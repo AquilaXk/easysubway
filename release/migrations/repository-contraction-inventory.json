@@ -2,7 +2,7 @@
   "$schema": "../../contracts/repository-contraction-inventory.schema.json",
   "schemaVersion": 1,
   "sourceRepository": "AquilaXk/easysubway",
-  "inventoryBaseHead": "4ccf78d8bf60db2d25233d6fe744daf805c7b0ac",
+  "inventoryBaseHead": "851092086f641a3e61401c01bd296a77666a3787",
   "entries": [
     {
       "resourceId": "hub-ci-fan-in",

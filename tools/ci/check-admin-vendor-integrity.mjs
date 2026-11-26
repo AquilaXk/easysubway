@@ -12,14 +12,22 @@ const defaultRoot = path.resolve(path.dirname(scriptPath), "../..");
 export function checkAdminVendorIntegrity(root = defaultRoot) {
   const vendorRoot = path.join(root, "backend/src/main/resources/static/vendor");
   if (!existsSync(vendorRoot)) {
-    return { checkedVendorFiles: 0, checkedTemplateScripts: 0, skipped: true };
+    throw new Error(`vendor root not found: ${vendorRoot}`);
   }
   const templateRoots = [
     path.join(root, "backend/src/main/resources/templates/admin"),
     path.join(root, "backend/src/main/resources/templates/operator"),
   ];
+  for (const templateRoot of templateRoots) {
+    if (!existsSync(templateRoot)) {
+      throw new Error(`template root not found: ${templateRoot}`);
+    }
+  }
   const failures = [];
   const vendorFiles = vendorManifestFiles(vendorRoot);
+  if (vendorFiles.length === 0) {
+    throw new Error(`no vendor manifest files found under ${vendorRoot}`);
+  }
   const scriptRefs = templateReferences(templateRoots);
   const refsBySrc = new Map();
   for (const ref of scriptRefs) {
@@ -119,10 +127,9 @@ function templateReferences(templateRoots) {
       if (!src) {
         continue;
       }
-      const normalized = normalizeTemplateSrc(src);
       refs.push({
         templatePath,
-        src: normalized,
+        src: normalizeTemplateSrc(src),
         integrity: attr(tag, "integrity"),
         crossorigin: attr(tag, "crossorigin"),
       });
@@ -160,11 +167,7 @@ function htmlFiles(roots) {
     }
     collectHtml(root, files);
   }
-  return files.sort((a, b) => {
-    if (a < b) return -1;
-    if (a > b) return 1;
-    return 0;
-  });
+  return files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 function collectHtml(dir, files) {
@@ -196,12 +199,14 @@ function hashFile(filePath, algorithm, encoding) {
 
 if (isMainModule(import.meta.url)) {
   const rootIndex = process.argv.indexOf("--root");
-  const root = rootIndex >= 0 ? path.resolve(process.argv[rootIndex + 1]) : defaultRoot;
-  try {
-    const result = checkAdminVendorIntegrity(root);
-    console.log(`admin vendor integrity ok: ${JSON.stringify(result)}`);
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+  let root = defaultRoot;
+  if (rootIndex >= 0) {
+    const candidate = process.argv[rootIndex + 1];
+    if (!candidate || candidate.startsWith("--")) {
+      throw new Error("--root requires a directory path");
+    }
+    root = path.resolve(candidate);
   }
+  const result = checkAdminVendorIntegrity(root);
+  console.log(`admin vendor integrity ok: ${JSON.stringify(result)}`);
 }

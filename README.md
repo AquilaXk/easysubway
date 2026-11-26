@@ -26,9 +26,9 @@ EasySubway changes the question.
 
 Route maps and station search live directly on your device. You can check your way even where cellular signal drops.
 
-## Route search holds to release standards.
+## Built around accessible paths first.
 
-Navigation runs on our Journey V3 server. We do not return a route until every piece of required data and safety evidence is verified.
+Server-side route guidance prioritizes elevators, wheelchair lifts, ramps, and step-free transfer paths based on verified official transit data.
 
 ## Your situation sets the standard.
 
@@ -48,13 +48,13 @@ No account. No tracking. No selling your habits. Your saved favorites never leav
 
 ## Current focus
 
-We are preparing accessibility route planning for the Seoul metropolitan area, starting with Sangnoksu and Sadang stations, as well as route planning for the Gyeongchun Line ITX-Cheongchun. EasySubway is not yet publicly released.
+EasySubway covers accessible subway maps, station facilities, and step-free routing across five South Korean metropolitan rail areas: Capital Area, Busan, Daegu, Daejeon, and Gwangju. EasySubway is not yet publicly released.
 
 ## Downloads
 
-Public downloads are not available yet while we finish Android release checks.
+Public downloads are not available yet while Android release preparation wraps up.
 
-Updates and questions live in [Issues](https://github.com/AquilaXk/easysubway/issues).
+Contact: [aquila@aquilaxk.site](mailto:aquila@aquilaxk.site)
 
 ---
 

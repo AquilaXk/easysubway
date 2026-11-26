@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
 import { createHash, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
-import { appendFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { appendFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
@@ -15,6 +16,35 @@ import { canonicalJson, withoutSignature } from "../datapack/lib/manifest-valida
 import { sendReleaseCallback } from "../datapack/send-release-callback.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 const GATE_LIFETIME_MS = 14 * 86_400_000;
+const MAX_DATAPACK_COMPRESSED_BYTES = 128 * 1024 * 1024;
+const MAX_DATAPACK_SQLITE_BYTES = 512 * 1024 * 1024;
+
+function resolveSiblingRoot(explicitRoot, envVarName, hubRoot, sentinelRelative, siblingDirName, label) {
+  if (explicitRoot) {
+    const resolved = path.resolve(explicitRoot);
+    if (!existsSync(path.join(resolved, sentinelRelative))) {
+      throw new Error(`${label} root is missing ${sentinelRelative}: ${resolved}`);
+    }
+    return resolved;
+  }
+  if (process.env[envVarName]) {
+    const resolved = path.resolve(process.env[envVarName]);
+    if (!existsSync(path.join(resolved, sentinelRelative))) {
+      throw new Error(`${envVarName} is missing ${sentinelRelative}: ${resolved}`);
+    }
+    return resolved;
+  }
+  if (existsSync(path.join(hubRoot, sentinelRelative))) {
+    return hubRoot;
+  }
+  const sibling = path.resolve(hubRoot, "..", siblingDirName);
+  if (existsSync(path.join(sibling, sentinelRelative))) {
+    return sibling;
+  }
+  throw new Error(
+    `${label} root not found (missing ${sentinelRelative}); pass --${label.toLowerCase()}-root or set ${envVarName}`,
+  );
+}
 const REQUIRED_SUITES = ["source", "freshness", "rollback", "android", "callback", "backend"];
 const execFileAsync = promisify(execFile);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -349,6 +379,14 @@ async function main(argv) {
 }
 async function prepare(args) {
   const repoRoot = path.resolve(args.get("repo-root") ?? ".");
+  const dataRoot = resolveSiblingRoot(
+    args.get("data-root"),
+    "EASYSUBWAY_DATA_ROOT",
+    repoRoot,
+    "tools/datapack/build-datapack.mjs",
+    "easysubway-data",
+    "data",
+  );
   const outputDir = path.resolve(requiredArg(args, "output-dir"));
   const buildSpecPath = path.resolve(requiredArg(args, "build-spec"));
   const reviewedPackPath = path.resolve(requiredArg(args, "reviewed-pack"));
@@ -362,7 +400,8 @@ async function prepare(args) {
   if (!reviewedPack || !/^[a-f0-9]{64}$/.test(buildSpec.sourceSnapshotSetHash ?? "")) {
     throw new Error("reviewed pack and build spec are required");
   }
-  if (path.resolve(repoRoot, buildSpec.fixturePath ?? "") !== reviewedPackPath) {
+  if (path.resolve(dataRoot, buildSpec.fixturePath ?? "") !== reviewedPackPath
+    && path.resolve(repoRoot, buildSpec.fixturePath ?? "") !== reviewedPackPath) {
     throw new Error("build spec reviewed pack binding mismatch");
   }
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -372,10 +411,10 @@ async function prepare(args) {
   const buildOutput = path.join(outputDir, "built-datapack");
   await mkdir(outputDir, { recursive: true });
   await execFileAsync(process.execPath, [
-    path.join(repoRoot, "tools/datapack/build-datapack.mjs"),
+    path.join(dataRoot, "tools/datapack/build-datapack.mjs"),
     "--build-spec", buildSpecPath, "--output", buildOutput,
   ], {
-    cwd: repoRoot,
+    cwd: dataRoot,
     env: {
       ...process.env,
       EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: privateKeyPem,
@@ -388,9 +427,16 @@ async function prepare(args) {
   const pack = builtManifest.packs?.[0];
   if (pack?.artifactKind !== "production") throw new Error("production pack build failed");
   const artifactPath = path.join(buildOutput, `catalog/${pack.id}-v${pack.version}.sqlite.gz`);
+  const artifactStat = await stat(artifactPath);
+  if (artifactStat.size > MAX_DATAPACK_COMPRESSED_BYTES) {
+    throw new Error(`built data pack exceeds compressed limit (${MAX_DATAPACK_COMPRESSED_BYTES})`);
+  }
   const artifactBytes = await readFile(artifactPath);
-  const knownGoodSqliteBytes = gunzipSync(artifactBytes);
-  if (pack.sha256 !== sha256(artifactBytes) || pack.sqliteSha256 !== sha256(knownGoodSqliteBytes)) {
+  if (pack.sha256 !== sha256(artifactBytes)) {
+    throw new Error("built data pack identity mismatch");
+  }
+  const knownGoodSqliteBytes = gunzipSync(artifactBytes, { maxOutputLength: MAX_DATAPACK_SQLITE_BYTES });
+  if (pack.sqliteSha256 !== sha256(knownGoodSqliteBytes)) {
     throw new Error("built data pack identity mismatch");
   }
   const failedSqlitePath = path.join(outputDir, "failed-datapack.sqlite");
@@ -515,7 +561,7 @@ async function prepare(args) {
     writeFile(paths.publicKey, publicKeyPem, { mode: 0o600 }),
   ]);
   const isolatedPublish = await runIsolatedPublishExecutor({
-    repoRoot, outputDir, rescue, artifactBytes, publicKeyPem,
+    repoRoot, dataRoot, outputDir, rescue, artifactBytes, publicKeyPem,
   });
   const conditionalPublishReport = await buildConditionalPublishReport({
     buildSpec, buildSpecBytes, evaluatedAt, rescue, failed, artifactBytes,
@@ -644,20 +690,28 @@ async function collect(args) {
   }
   const gitSha = candidate.releaseCandidateIdentity.gitSha;
   const finalPath = path.join(outputDir, "final-readiness.json");
+  const mobileRoot = resolveSiblingRoot(
+    args.get("mobile-root"),
+    "EASYSUBWAY_MOBILE_ROOT",
+    repoRoot,
+    "apps/mobile/pubspec.yaml",
+    "easysubway-mobile",
+    "mobile",
+  );
   await runGenerator({
-    repoRoot, gitSha, evaluatedAt, manifestPath: files["data-pack-manifest"],
+    repoRoot, mobileRoot, gitSha, evaluatedAt, manifestPath: files["data-pack-manifest"],
     artifactPath: files["data-pack-artifact"], rehearsalBindingPath: files["data-pack-rehearsal-binding"],
     publicKeyPem, phase: "FINAL", candidatePath: files.candidate, gatePaths, outputPath: finalPath,
   });
   process.stdout.write(`${JSON.stringify({ status: "PASS", finalReadiness: finalPath, gateIds: Object.keys(fragments) })}\n`);
 }
 async function runGenerator({
-  repoRoot, gitSha, evaluatedAt, manifestPath, artifactPath, rehearsalBindingPath, publicKeyPem,
+  repoRoot, mobileRoot, gitSha, evaluatedAt, manifestPath, artifactPath, rehearsalBindingPath, publicKeyPem,
   phase, candidatePath, gatePaths = {}, outputPath,
 }) {
   const argv = [
     path.join(repoRoot, "tools/release/generate-rc-evidence-manifest.mjs"),
-    "--repo-root", repoRoot, "--app-root", path.join(repoRoot, "apps/mobile"),
+    "--repo-root", repoRoot, "--app-root", path.join(mobileRoot, "apps/mobile"),
     "--git-sha", gitSha, "--now", evaluatedAt,
     "--data-pack-manifest", manifestPath, "--data-pack-artifact", artifactPath,
     "--data-pack-fallback-artifact", artifactPath,
@@ -730,7 +784,7 @@ async function buildConditionalPublishReport({
     },
   };
 }
-async function runIsolatedPublishExecutor({ repoRoot, outputDir, rescue, artifactBytes, publicKeyPem }) {
+async function runIsolatedPublishExecutor({ repoRoot, dataRoot, outputDir, rescue, artifactBytes, publicKeyPem }) {
   const stageRoot = path.join(outputDir, "isolated-publish-stage");
   const pack = rescue.manifest.packs[0];
   const stagedPackPath = path.join(stageRoot, `catalog/${pack.id}-v${pack.version}.sqlite.gz`);
@@ -742,12 +796,12 @@ async function runIsolatedPublishExecutor({ repoRoot, outputDir, rescue, artifac
     writeFile(stagedManifestPath, rescue.manifestBytes),
   ]);
   await execFileAsync(process.execPath, [
-    path.join(repoRoot, "tools/datapack/create-publish-plan.mjs"),
+    path.join(dataRoot, "tools/datapack/create-publish-plan.mjs"),
     "--manifest", stagedManifestPath,
     "--root", stageRoot,
     "--output", planPath,
   ], {
-    cwd: repoRoot,
+    cwd: dataRoot,
     env: { ...process.env, EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: publicKeyPem },
   });
   const objects = new Map();
@@ -791,11 +845,11 @@ async function runIsolatedPublishExecutor({ repoRoot, outputDir, rescue, artifac
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("isolated publish server address is invalid");
     const runExecutor = () => execFileAsync(process.execPath, [
-      path.join(repoRoot, "tools/datapack/publish-object-storage.mjs"),
+      path.join(dataRoot, "tools/datapack/publish-object-storage.mjs"),
       "--plan", planPath,
       "--root", stageRoot,
     ], {
-      cwd: repoRoot,
+      cwd: dataRoot,
       env: {
         ...process.env,
         EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: `http://127.0.0.1:${address.port}`,

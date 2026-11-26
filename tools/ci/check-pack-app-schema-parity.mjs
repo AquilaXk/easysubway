@@ -33,11 +33,15 @@
 // 사용:
 //   node tools/ci/check-pack-app-schema-parity.mjs
 //   node tools/ci/check-pack-app-schema-parity.mjs --allowlist <경로>
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
+
+export const MAX_PACK_COMPRESSED_BYTES = 128 * 1024 * 1024;
+export const MAX_PACK_OUTPUT_BYTES = 512 * 1024 * 1024;
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
@@ -501,10 +505,10 @@ function nameBlock(label, names) {
 }
 
 /** raw SQL 스캔 대상: 사용자 DB 구현 파일을 뺀 앱 소스 전체. */
-async function readMobileSources(root) {
+async function readMobileSources(mobileRoot) {
   const sources = [];
   const visit = async (relative) => {
-    for (const entry of await readdir(path.resolve(root, relative), { withFileTypes: true })) {
+    for (const entry of await readdir(path.resolve(mobileRoot, relative), { withFileTypes: true })) {
       const child = path.posix.join(relative, entry.name);
       if (entry.isDirectory()) {
         await visit(child);
@@ -512,38 +516,86 @@ async function readMobileSources(root) {
       }
       if (!entry.name.endsWith(".dart")) continue;
       if (child.startsWith(USER_DATABASE_SOURCE_PREFIX)) continue;
-      sources.push({ path: child, text: await readFile(path.resolve(root, child), "utf8") });
+      sources.push({ path: child, text: await readFile(path.resolve(mobileRoot, child), "utf8") });
     }
   };
   await visit(MOBILE_SOURCE_ROOT);
   return sources;
 }
 
+function resolveComponentRoot(explicitRoot, envVarName, hubRoot, sentinelRelative, siblingDirName, label) {
+  if (explicitRoot) {
+    const resolved = path.resolve(explicitRoot);
+    if (!existsSync(path.join(resolved, sentinelRelative))) {
+      throw new Error(`${label} root is missing ${sentinelRelative}: ${resolved}`);
+    }
+    return resolved;
+  }
+  const envRoot = process.env[envVarName];
+  if (envRoot) {
+    const resolved = path.resolve(envRoot);
+    if (!existsSync(path.join(resolved, sentinelRelative))) {
+      throw new Error(`${envVarName} is missing ${sentinelRelative}: ${resolved}`);
+    }
+    return resolved;
+  }
+  if (existsSync(path.join(hubRoot, sentinelRelative))) {
+    return hubRoot;
+  }
+  const sibling = path.resolve(hubRoot, "..", siblingDirName);
+  if (existsSync(path.join(sibling, sentinelRelative))) {
+    return sibling;
+  }
+  throw new Error(
+    `${label} root not found (missing ${sentinelRelative}); pass --${label.toLowerCase()}-root or set ${envVarName}`,
+  );
+}
+
 export async function checkPackAppSchemaParity({
   root = REPOSITORY_ROOT,
+  mobileRoot,
+  dataRoot,
   allowlistPath = ALLOWLIST_PATH,
   packPath,
 } = {}) {
-  const read = (relative) => readFile(path.resolve(root, relative), "utf8");
-  const driftTables = parseDriftDeclaredTables(await read(DRIFT_GENERATED_PATH));
-  const userDriftTables = parseDriftDeclaredTables(await read(USER_DRIFT_GENERATED_PATH));
-  const catalogDatabaseSource = await read(CATALOG_DATABASE_PATH);
+  const resolvedMobileRoot = resolveComponentRoot(
+    mobileRoot,
+    "EASYSUBWAY_MOBILE_ROOT",
+    root,
+    DATAPACK_INDEX_PATH,
+    "easysubway-mobile",
+    "mobile",
+  );
+  const resolvedDataRoot = resolveComponentRoot(
+    dataRoot,
+    "EASYSUBWAY_DATA_ROOT",
+    root,
+    PACK_SCHEMA_PATH,
+    "easysubway-data",
+    "data",
+  );
+  const readHub = (relative) => readFile(path.resolve(root, relative), "utf8");
+  const readMobile = (relative) => readFile(path.resolve(resolvedMobileRoot, relative), "utf8");
+  const readData = (relative) => readFile(path.resolve(resolvedDataRoot, relative), "utf8");
+  const driftTables = parseDriftDeclaredTables(await readMobile(DRIFT_GENERATED_PATH));
+  const userDriftTables = parseDriftDeclaredTables(await readMobile(USER_DRIFT_GENERATED_PATH));
+  const catalogDatabaseSource = await readMobile(CATALOG_DATABASE_PATH);
   const appSchemaVersion = parseAppSchemaVersion(catalogDatabaseSource);
   const rescuableTables = parseRescuableTableNames(catalogDatabaseSource);
   const declaredRawSqlTables = parseDartStringSetConstant(
     catalogDatabaseSource,
     "rawSqlCatalogTableNames",
   );
-  const schemaIndexes = parsePackSchemaIndexes(await read(PACK_SCHEMA_PATH));
-  const catalogPackId = parseCatalogPackId(await read(CATALOG_OPENER_PATH));
-  const index = JSON.parse(await read(DATAPACK_INDEX_PATH));
+  const schemaIndexes = parsePackSchemaIndexes(await readData(PACK_SCHEMA_PATH));
+  const catalogPackId = parseCatalogPackId(await readMobile(CATALOG_OPENER_PATH));
+  const index = JSON.parse(await readMobile(DATAPACK_INDEX_PATH));
   const { entriesByPackId, errors: allowlistErrors } = normalizeAllowlist(
     JSON.parse(await readFile(path.resolve(root, allowlistPath), "utf8")),
   );
-  const rawSqlContract = JSON.parse(await read(RAW_SQL_TABLES_PATH));
+  const rawSqlContract = JSON.parse(await readHub(RAW_SQL_TABLES_PATH));
   const contractTables = (rawSqlContract.tables ?? []).map((entry) => String(entry.name));
   const rawSqlScan = evaluateRawSqlTableContract({
-    tokens: scanRawSqlTableTokens(await readMobileSources(root)),
+    tokens: scanRawSqlTableTokens(await readMobileSources(resolvedMobileRoot)),
     driftTables,
     userDriftTables,
     contractTables,
@@ -584,9 +636,14 @@ export async function checkPackAppSchemaParity({
     for (const pack of catalogPacks) {
       const assetPath = path.posix.join(DATAPACK_ASSET_ROOT, String(pack.asset));
       const sqlitePath = path.join(workDirectory, `${pack.id}.sqlite`);
-      await writeFile(sqlitePath, gunzipSync(await readFile(
-        packPath ? path.resolve(packPath) : path.resolve(root, assetPath),
-      )));
+      const targetPackPath = packPath ? path.resolve(packPath) : path.resolve(resolvedMobileRoot, assetPath);
+      const packStat = await stat(targetPackPath);
+      if (packStat.size > MAX_PACK_COMPRESSED_BYTES) {
+        throw new Error(`${pack.id} compressed pack exceeds limit ${MAX_PACK_COMPRESSED_BYTES}`);
+      }
+      const compressedBytes = await readFile(targetPackPath);
+      const sqliteBytes = gunzipSync(compressedBytes, { maxOutputLength: MAX_PACK_OUTPUT_BYTES });
+      await writeFile(sqlitePath, sqliteBytes);
       const packSchema = readPackSchema(sqlitePath);
       results.push(evaluatePackAppSchemaParity({
         packId: String(pack.id),
@@ -626,7 +683,7 @@ export async function checkPackAppSchemaParity({
 }
 
 function parseCliArgs(argv) {
-  const args = { allowlistPath: ALLOWLIST_PATH, packPath: undefined };
+  const args = { allowlistPath: ALLOWLIST_PATH, packPath: undefined, mobileRoot: undefined, dataRoot: undefined };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--allowlist" && index + 1 < argv.length) {
       args.allowlistPath = argv[index + 1];
@@ -638,14 +695,24 @@ function parseCliArgs(argv) {
       index += 1;
       continue;
     }
+    if (argv[index] === "--mobile-root" && index + 1 < argv.length) {
+      args.mobileRoot = argv[index + 1];
+      index += 1;
+      continue;
+    }
+    if (argv[index] === "--data-root" && index + 1 < argv.length) {
+      args.dataRoot = argv[index + 1];
+      index += 1;
+      continue;
+    }
     throw new Error(`알 수 없는 인자: ${argv[index]}`);
   }
   return args;
 }
 
 if (isMainModule(import.meta.url)) {
-  const { allowlistPath, packPath } = parseCliArgs(process.argv.slice(2));
-  const report = await checkPackAppSchemaParity({ allowlistPath, packPath });
+  const { allowlistPath, packPath, mobileRoot, dataRoot } = parseCliArgs(process.argv.slice(2));
+  const report = await checkPackAppSchemaParity({ allowlistPath, packPath, mobileRoot, dataRoot });
   console.log(formatReport(report));
   for (const error of report.documentErrors) {
     console.error(`allowlist 오류: ${error}`);

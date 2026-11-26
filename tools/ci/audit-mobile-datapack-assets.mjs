@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
+
+export const DEFAULT_MAX_COMPRESSED_BYTES = 128 * 1024 * 1024;
+export const DEFAULT_MAX_OUTPUT_BYTES = 512 * 1024 * 1024;
 
 const minimumRows = {
   station_exits: 1,
@@ -12,36 +15,99 @@ const minimumRows = {
 };
 const bundledAccessibilityTables = ["facilities", "station_facility_evidence"];
 
-const args = parseArgs(process.argv.slice(2));
-const indexPath = path.resolve(requiredArg(args, "index"));
-const root = path.resolve(requiredArg(args, "root"));
-const index = JSON.parse(await readFile(indexPath, "utf8"));
-const temporaryDir = await mkdtemp(path.join(tmpdir(), "easysubway-mobile-datapack-audit-"));
+function parsePositiveIntOption(value, flagName, fallback) {
+  if (value === undefined) return fallback;
+  if (!/^[1-9]\d*$/.test(String(value))) {
+    throw new Error(`${flagName} must be a positive integer byte limit`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new Error(`${flagName} must be a safe positive integer`);
+  }
+  return parsed;
+}
 
-try {
-  const packs = [];
-  for (const pack of index.packs ?? []) {
-    const id = requiredString(pack.id, "pack.id");
-    assertNoFixtureManifestMetadata(pack, id);
-    const compressedPath = path.join(root, requiredString(pack.asset, "pack.asset"));
-    const compressedBytes = await readFile(compressedPath);
-    const sqliteBytes = gunzipSync(compressedBytes);
-    const sqlitePath = path.join(temporaryDir, `${id}.sqlite`);
-    await writeFile(sqlitePath, sqliteBytes);
-    packs.push(auditPack(sqlitePath, pack, compressedBytes, sqliteBytes));
+async function resolveSafeAssetPath(root, assetRelPath, packId) {
+  if (path.isAbsolute(assetRelPath) || assetRelPath.includes("\\")) {
+    throw new Error(`${packId} pack.asset must be a relative POSIX path`);
   }
-  for (const tableName of bundledAccessibilityTables) {
-    const count = packs.reduce((sum, pack) => sum + pack.rowCounts[tableName], 0);
-    if (count < 1) throw new Error(`bundled ${tableName} row count ${count} is below 1`);
+  const segments = assetRelPath.split("/");
+  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+    throw new Error(`${packId} pack.asset contains unsafe segment: ${assetRelPath}`);
   }
-  const report = {
-    artifactKind: "mobile-datapack-asset-audit",
-    auditedAt: new Date().toISOString(),
-    packs,
-  };
-  console.log(JSON.stringify(report, null, 2));
-} finally {
-  await rm(temporaryDir, { recursive: true, force: true });
+  const canonicalRoot = await realpath(root);
+  let cursor = canonicalRoot;
+  for (const segment of segments) {
+    cursor = path.join(cursor, segment);
+    const entry = await lstat(cursor);
+    if (entry.isSymbolicLink()) {
+      throw new Error(`${packId} pack.asset must not traverse symlinks: ${assetRelPath}`);
+    }
+  }
+  const resolved = await realpath(cursor);
+  if (!resolved.startsWith(`${canonicalRoot}${path.sep}`)) {
+    throw new Error(`${packId} pack.asset escapes root: ${assetRelPath}`);
+  }
+  return resolved;
+}
+
+export async function runAudit({
+  indexPath,
+  root,
+  maxCompressedBytes = DEFAULT_MAX_COMPRESSED_BYTES,
+  maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
+}) {
+  const index = JSON.parse(await readFile(indexPath, "utf8"));
+  const temporaryDir = await mkdtemp(path.join(tmpdir(), "easysubway-mobile-datapack-audit-"));
+
+  try {
+    const packs = [];
+    for (const pack of index.packs ?? []) {
+      const id = requiredString(pack.id, "pack.id");
+      assertNoFixtureManifestMetadata(pack, id);
+      const compressedPath = await resolveSafeAssetPath(root, requiredString(pack.asset, "pack.asset"), id);
+      const compressedStat = await stat(compressedPath);
+      if (!compressedStat.isFile()) {
+        throw new Error(`${id} pack.asset is not a regular file`);
+      }
+      if (compressedStat.size > maxCompressedBytes) {
+        throw new Error(`${id} compressed archive size ${compressedStat.size} exceeds limit ${maxCompressedBytes}`);
+      }
+      const compressedBytes = await readFile(compressedPath);
+      if (compressedBytes.length > maxCompressedBytes) {
+        throw new Error(`${id} compressed archive exceeds limit ${maxCompressedBytes}`);
+      }
+      if (pack.sha256 && pack.sha256 !== sha256(compressedBytes)) {
+        throw new Error(`${id} compressed checksum mismatch`);
+      }
+      let sqliteBytes;
+      try {
+        sqliteBytes = gunzipSync(compressedBytes, { maxOutputLength: maxOutputBytes });
+      } catch (error) {
+        if (error?.code === "ERR_BUFFER_TOO_LARGE" || /Cannot create a Buffer larger than|maxOutputLength/i.test(error?.message ?? "")) {
+          throw new Error(`${id} decompressed SQLite size exceeds limit ${maxOutputBytes}`, { cause: error });
+        }
+        throw error;
+      }
+      if (pack.sqliteSha256 && pack.sqliteSha256 !== sha256(sqliteBytes)) {
+        throw new Error(`${id} sqlite checksum mismatch`);
+      }
+      const sqlitePath = path.join(temporaryDir, `${id}.sqlite`);
+      await writeFile(sqlitePath, sqliteBytes);
+      packs.push(auditPack(sqlitePath, pack, compressedBytes, sqliteBytes));
+    }
+    for (const tableName of bundledAccessibilityTables) {
+      const count = packs.reduce((sum, pack) => sum + pack.rowCounts[tableName], 0);
+      if (count < 1) throw new Error(`bundled ${tableName} row count ${count} is below 1`);
+    }
+    return {
+      artifactKind: "mobile-datapack-asset-audit",
+      auditedAt: new Date().toISOString(),
+      packs,
+    };
+  } finally {
+    await rm(temporaryDir, { recursive: true, force: true });
+  }
 }
 
 function assertNoFixtureManifestMetadata(pack, packId) {
@@ -141,6 +207,9 @@ function parseArgs(values) {
     if (!value.startsWith("--")) {
       throw new Error(`unexpected argument: ${value}`);
     }
+    if (index + 1 >= values.length || values[index + 1].startsWith("--")) {
+      throw new Error(`${value} requires a value`);
+    }
     parsed[value.slice(2)] = values[index + 1];
     index += 1;
   }
@@ -160,4 +229,23 @@ function requiredString(value, label) {
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+if (path.resolve(process.argv[1] ?? "") === path.resolve(import.meta.filename)) {
+  const args = parseArgs(process.argv.slice(2));
+  const report = await runAudit({
+    indexPath: path.resolve(requiredArg(args, "index")),
+    root: path.resolve(requiredArg(args, "root")),
+    maxCompressedBytes: parsePositiveIntOption(
+      args["max-compressed-bytes"],
+      "--max-compressed-bytes",
+      DEFAULT_MAX_COMPRESSED_BYTES,
+    ),
+    maxOutputBytes: parsePositiveIntOption(
+      args["max-output-bytes"],
+      "--max-output-bytes",
+      DEFAULT_MAX_OUTPUT_BYTES,
+    ),
+  });
+  console.log(JSON.stringify(report, null, 2));
 }

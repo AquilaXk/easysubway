@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,17 +19,41 @@ const requiredLicenseFields = [
   "reviewStatus",
 ];
 
-// reviewStatus 허용 enum — 정본(route-map-license-decision.json)의 reviewStatusValues에서
-// 파생한다. 리터럴 복사(이중 정의)는 정본과 이 게이트가 어긋나도(enum drift) 잡지 못하므로
-// 정본을 단일 출처로 읽는다. 스크립트 위치 기준으로 리포 루트를 산출해 cwd에 의존하지 않는다.
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const licenseDecisionPath = path.join(repoRoot, "tools/route-map/route-map-license-decision.json");
-const allowedReviewStatus = existsSync(licenseDecisionPath)
-  ? JSON.parse(readFileSync(licenseDecisionPath, "utf8")).reviewStatusValues
-  : ["APPROVED", "REVIEW_REQUIRED", "BLOCKED", "EXPIRED", "UNREVIEWED"];
+// Canonical values mirrored from tools/route-map/route-map-license-decision.json in easysubway-data.
+export const CANONICAL_REVIEW_STATUS_VALUES = Object.freeze([
+  "self-drawn-confirmed",
+  "self-drawn-fact-based",
+  "legal-review-required",
+  "permission-required",
+]);
 
-export function validateMapAttributionManifest(manifest) {
-  const maps = Array.isArray(manifest.maps) ? manifest.maps : [];
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+function resolveAllowedReviewStatuses(licenseDecisionPath) {
+  if (!licenseDecisionPath) {
+    return CANONICAL_REVIEW_STATUS_VALUES;
+  }
+  if (!existsSync(licenseDecisionPath)) {
+    throw new Error(`route-map license decision not found: ${licenseDecisionPath}`);
+  }
+  const decision = JSON.parse(readFileSync(licenseDecisionPath, "utf8"));
+  if (!Array.isArray(decision.reviewStatusValues) || decision.reviewStatusValues.length === 0) {
+    throw new Error(`invalid reviewStatusValues in ${licenseDecisionPath}`);
+  }
+  return decision.reviewStatusValues;
+}
+
+export function validateMapAttributionManifest(
+  manifest,
+  {
+    allowedReviewStatus = CANONICAL_REVIEW_STATUS_VALUES,
+    mobileAppRoot = null,
+  } = {},
+) {
+  const maps = Array.isArray(manifest?.maps) ? manifest.maps : [];
+  if (maps.length === 0) {
+    return ["manifest.maps must contain at least one map entry"];
+  }
   const failures = [];
   for (const map of maps) {
     const id = map.id ?? "(unknown)";
@@ -61,20 +85,58 @@ export function validateMapAttributionManifest(manifest) {
         `${id}: license.reviewStatus must be one of ${allowedReviewStatus.join(", ")}`,
       );
     }
+    if (mobileAppRoot && map.offline?.included === true) {
+      const assetRel = map.offline?.path;
+      if (typeof assetRel !== "string" || assetRel.length === 0 || path.isAbsolute(assetRel) || assetRel.split(/[\\/]/).includes("..")) {
+        failures.push(`${id}: invalid offline.path`);
+      } else {
+        const assetPath = path.resolve(mobileAppRoot, assetRel);
+        if (!existsSync(assetPath) || !lstatSync(assetPath).isFile()) {
+          failures.push(`${id}: missing bundled map asset ${assetRel}`);
+        }
+      }
+    }
   }
   return failures;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const manifestPath = path.join(repoRoot, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json");
-  if (!existsSync(manifestPath)) {
-    console.log("map attribution ok (manifest not present; skipping)");
-    process.exit(0);
+function parseCliArgs(argv) {
+  const parsed = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--manifest" || arg === "--license-decision") {
+      const value = argv[i + 1];
+      if (!value || value.startsWith("--")) {
+        throw new Error(`${arg} requires a file path`);
+      }
+      parsed[arg.slice(2)] = path.resolve(value);
+      i += 1;
+      continue;
+    }
+    throw new Error(`unexpected argument: ${arg}`);
   }
+  return parsed;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = parseCliArgs(process.argv.slice(2));
+  const defaultManifest = path.join(repoRoot, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json");
+  const siblingMobileManifest = path.resolve(repoRoot, "../easysubway-mobile/apps/mobile/assets/datapacks/metro_map_pack/manifest.json");
+  const manifestPath = args.manifest ?? (existsSync(defaultManifest) ? defaultManifest : siblingMobileManifest);
+  if (!existsSync(manifestPath)) {
+    throw new Error(`map attribution manifest not found: ${manifestPath}`);
+  }
+  const defaultDecisionPath = path.join(repoRoot, "tools/route-map/route-map-license-decision.json");
+  const siblingDecisionPath = path.resolve(repoRoot, "../easysubway-data/tools/route-map/route-map-license-decision.json");
+  const decisionPath = args["license-decision"]
+    ?? (existsSync(defaultDecisionPath) ? defaultDecisionPath : (existsSync(siblingDecisionPath) ? siblingDecisionPath : null));
+  const allowedReviewStatus = resolveAllowedReviewStatuses(decisionPath);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const failures = validateMapAttributionManifest(manifest);
+  const failures = validateMapAttributionManifest(manifest, { allowedReviewStatus });
   if (failures.length > 0) {
     console.error(failures.join("\n"));
     process.exitCode = 1;
+  } else {
+    console.log(`map attribution ok: ${manifest.maps.length} map(s) verified`);
   }
 }

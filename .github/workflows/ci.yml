@@ -130,15 +130,14 @@ jobs:
       - name: Release Gate Consistency / Set up Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Release Gate Consistency / Run release gate contract tests
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         run: |
           node --test tools/ci/check-contracts.test.mjs
-          node tools/ci/check-admin-vendor-integrity.mjs
-          node tools/ci/check-map-attribution.mjs
+          node --test tools/ci/check-admin-vendor-integrity.test.mjs
           node --test tools/ci/check-map-attribution.test.mjs
           node tools/release/build-system-release-governance-inventory.mjs --check
           node tools/ci/guard-anti-cheat.mjs
@@ -162,7 +161,7 @@ jobs:
       - name: Admin QA Gates / Set up Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Admin QA Gates / Install pinned QA tools
         run: npm ci --prefix tools/qa --ignore-scripts
@@ -171,7 +170,7 @@ jobs:
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         run: |
-          node tools/ci/check-admin-vendor-integrity.mjs
+          node --test tools/ci/check-admin-vendor-integrity.test.mjs
           npm test --prefix tools/qa
 
   repository-contracts:
@@ -197,7 +196,7 @@ jobs:
         if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.mobile == 'true' || needs.changes.outputs.datapack == 'true' }}
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
-          node-version: "24"
+          node-version-file: .nvmrc
 
       - name: Repository CI / Validate whitespace
         if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.ci == 'true' }}

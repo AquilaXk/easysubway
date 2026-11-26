@@ -35,10 +35,6 @@
       "reason": "SQLite 내부 카탈로그. 데이터팩이 담는 테이블이 아니다."
     },
     {
-      "token": "sqlite_schema",
-      "reason": "sqlite_master의 별칭. 데이터팩이 담는 테이블이 아니다."
-    },
-    {
       "token": "in",
       "reason": "Dart의 for-in 반복문이 'for (final table in allTables)' 형태로 잡히는 오탐이다."
     },
@@ -65,6 +61,38 @@
     {
       "token": "svg",
       "reason": "에셋 라이선스 표기 문장 'converted from SVG to PNG'가 잡히는 오탐이다."
+    },
+    {
+      "token": "the",
+      "reason": "다국어 문구 'Please update the app to the latest version'(app_localization_foundation.dart)에서 'update the'가 잡히는 오탐이다."
+    },
+    {
+      "token": "base_stops",
+      "reason": "drift_station_timetable_repository.dart 시간표 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "date_exceptions",
+      "reason": "drift_station_timetable_repository.dart 시간표 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "next_seq",
+      "reason": "drift_station_timetable_repository.dart 시간표 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "latest_exit_quality",
+      "reason": "drift_station_repository.dart 출구 품질 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "connected_elevator_exits",
+      "reason": "drift_station_repository.dart 출구 엘리베이터 연결 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "latest_facility_quality",
+      "reason": "drift_station_repository.dart 시설 품질 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+    },
+    {
+      "token": "ranked_quality",
+      "reason": "drift_favorite_repositories.dart 즐겨찾기 시설 품질 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
     }
   ]
 }
