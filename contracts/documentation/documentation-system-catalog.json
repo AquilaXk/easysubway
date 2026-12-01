@@ -37,8 +37,8 @@
       "fragment": {
         "gitSha": "0000000000000000000000000000000000000000",
         "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "0608e311c93ae4bd63c269aecaa4cb09b67ecceb",
-        "lastVerifiedAt": "2026-12-01T15:47:46.240Z",
+        "blobSha": "8b6e887e35fffd8049b1a4c97d16b2fb81dc7dee",
+        "lastVerifiedAt": "2026-12-01T17:11:55.908Z",
         "verificationEvidence": [
           "https://github.com/AquilaXk/easysubway-backend/issues/247",
           "https://github.com/AquilaXk/easysubway-backend/issues/261",
@@ -59,8 +59,8 @@
       "fragment": {
         "gitSha": "0000000000000000000000000000000000000000",
         "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "eef545129cd73a94e3641aa8d059e281c0c28b7a",
-        "lastVerifiedAt": "2026-12-01T15:47:46.759Z",
+        "blobSha": "91c693ca5e4e9910a6b0a9e307591c2644ac9b42",
+        "lastVerifiedAt": "2026-12-01T16:39:39.490Z",
         "verificationEvidence": [
           "https://github.com/AquilaXk/easysubway-data/issues/1060",
           "https://github.com/AquilaXk/easysubway-data/issues/237",
