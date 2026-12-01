@@ -59,8 +59,14 @@ const FORBIDDEN_FIELD_NORMALIZED_SET = new Set(
   FORBIDDEN_METRIC_FIELDS.map(normalizeFieldIdentifier),
 );
 
-const SIMPLE_IDENTIFIER_HASH_REGEX =
-  /(?:^|_)(?:sha256|sha1|sha512|md5|blake2|murmur|fnv|hash|hashed)_?(?:device|ip|clientip|session|request|journey|ad|adid|androidid|installation|user|useragent|account|email|phone|origin|destination|stationpair|route|lat|lng|location)|(?:device|ip|clientip|session|request|journey|adid|useragent|account|email|phone|origin|destination)_?(?:hash|sha256|sha1|md5)$/i;
+const HASH_PREFIX_IDENTIFIER_REGEX =
+  /(?:^|_)(?:sha256|sha1|sha512|md5|blake2|murmur|fnv|hash|hashed)_?(?:device|ip|clientip|session|request|journey|ad|adid|androidid|installation|user|useragent|account|email|phone|origin|destination|stationpair|route|lat|lng|location)/i;
+const IDENTIFIER_HASH_SUFFIX_REGEX =
+  /(?:device|ip|clientip|session|request|journey|adid|useragent|account|email|phone|origin|destination)_?(?:hash|sha256|sha1|md5)$/i;
+
+function matchesSimpleIdentifierHash(value) {
+  return HASH_PREFIX_IDENTIFIER_REGEX.test(value) || IDENTIFIER_HASH_SUFFIX_REGEX.test(value);
+}
 
 export class PrivacyOutcomeMetricsError extends Error {
   constructor(code, message, classification = "DISALLOWED", details = null) {
@@ -139,7 +145,7 @@ function isForbiddenOrHashedIdentifierField(fieldEntry) {
     return { forbidden: true, field: rawName, reason: "FORBIDDEN_RAW_FIELD" };
   }
 
-  if (SIMPLE_IDENTIFIER_HASH_REGEX.test(rawName) || SIMPLE_IDENTIFIER_HASH_REGEX.test(normalized)) {
+  if (matchesSimpleIdentifierHash(rawName) || matchesSimpleIdentifierHash(normalized)) {
     return { forbidden: true, field: rawName, reason: "SIMPLE_IDENTIFIER_HASH" };
   }
 

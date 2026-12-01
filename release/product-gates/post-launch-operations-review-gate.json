@@ -66,7 +66,7 @@
           "refreshOn": "support-contact-or-help-ui-change",
           "files": [
             {"path": "release/product-gates/support-incident-response-gate.json", "sha256": "82604501ba8e6aebc03e75d18fdaf6a4119bc54289c632f8c0b0a65d9a7cd483"},
-            {"path": "apps/mobile/release/play-store-submission-content.json", "sha256": "8e3758f22752a5b58a55357b5b492caef3a6c719ffdee8f7809e83187b1c33df"},
+            {"path": "apps/mobile/release/play-store-submission-content.json", "sha256": "05df48a92dcc508ec85ffd7b3fe15d8abd6c019d218090fc26fe8d02ef85b02b"},
             {"path": "contracts/bundles/generic-mobile-consumer-bundle-v1.json", "sha256": "7f666d016119591e5c958e7d55c936fffb5e753898e69ec28e4f0cb50b5555ff"}
           ]
         },
@@ -81,7 +81,7 @@
         {
           "refreshOn": "fixed-release-procedure-change",
           "files": [
-            {"path": "apps/mobile/release/signed-release-artifact-gate.json", "sha256": "e5f8321dcdce78d7d408a052cf9f58afe840c1a3f0838337d398eabd683e03d1"},
+            {"path": "apps/mobile/release/signed-release-artifact-gate.json", "sha256": "0eb494b39bd205225e35e02d63d3eab53f7e0a9d3f6565c63b0294a8b681c595"},
             {"path": "apps/mobile/pubspec.yaml", "sha256": "3b1c5d56e16c3a45123924e08e183ecb42a9c6ddad9a58432ea990a44e2ab733"},
             {"path": ".github/workflows/release-artifacts.yml", "sha256": "26ea7caa95cf71ea73bb714b3cc10a4e23b3774795f32c73eb09a16c8260c92d"},
             {"path": ".github/workflows/datapack-release.yml", "sha256": "5cfd322afbf316c70862049d8d62eeb60e8d44727aaa0cd115c157e4f9b07996"},

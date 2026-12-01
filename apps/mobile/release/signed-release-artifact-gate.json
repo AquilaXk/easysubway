@@ -3,7 +3,7 @@
   "applicationId": "easysubway",
   "androidApplicationId": "com.easysubway.app",
   "releaseGate": "mobile-signed-release-artifacts",
-  "storeReadyStatus": "ready",
+  "storeReadyStatus": "blocked_external_distribution_evidence_missing",
   "androidRcEvidenceManifest": "apps/mobile/release/android-rc-store-evidence.json",
   "rcEvidenceManifestContract": "release/product-gates/rc-evidence-manifest-contract.json",
   "androidPageSize16kbGate": "apps/mobile/release/android-16kb-page-size-gate.json",
@@ -33,35 +33,10 @@
   "artifacts": {
     "android": {
       "format": "aab",
-      "ciArtifactStoreReady": true,
-      "ciSigningKeyType": "production-upload-key",
+      "ciArtifactStoreReady": false,
+      "ciSigningKeyType": "temporary-self-signed",
       "productionRcArtifactStoreReadyCandidate": true,
       "productionRcSigningKeyType": "production-upload-key",
-      "productionUploadKeySpec": {
-        "algorithm": "RSA",
-        "keysize": 4096,
-        "validityDays": 10000,
-        "alias": "easysubway-upload",
-        "keystoreType": "PKCS12",
-        "generationKeytoolCommand": "keytool -genkeypair -v -keystore easysubway-upload-key.jks -alias easysubway-upload -keyalg RSA -keysize 4096 -validity 10000 -storetype PKCS12 -dname \"CN=EasySubway Release, OU=Release Engineering, O=AquilaXk, L=Seoul, ST=Seoul, C=KR\"",
-        "exportCertificateCommand": "keytool -exportcert -rfc -keystore easysubway-upload-key.jks -alias easysubway-upload -file easysubway-upload-cert.pem",
-        "fingerprintVerificationCommand": "keytool -list -v -keystore easysubway-upload-key.jks -alias easysubway-upload"
-      },
-      "playAppSigningEnrollment": {
-        "enrolled": true,
-        "mode": "google_managed_app_signing",
-        "appSigningKeySha256Fingerprint": "55:87:FE:52:CA:7F:90:30:4F:24:7A:1F:C0:E5:03:32:94:56:A4:89:4E:03:0E:02:30:6A:F0:7A:8D:C6:7F:6A",
-        "uploadKeySha256Fingerprint": "17:58:5A:E3:9E:19:11:8B:CA:29:97:48:17:3A:94:05:55:79:DB:BA:C1:7A:70:F4:43:97:22:29:F6:2F:10:54",
-        "uploadKeyBackupRecoveryOwner": "release-owner@aquilaxk.site",
-        "uploadKeyResetProcedureKo": "Play Console 설정 > 앱 무결성 > Play App Signing > Google Play 개발자 지원팀에 신규 export PEM 인증서 제출을 통한 업로드 키 재설정 요청 절차 표준화"
-      },
-      "ciSecretConfiguration": [
-        "EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64",
-        "EASYSUBWAY_ANDROID_STORE_PASSWORD",
-        "EASYSUBWAY_ANDROID_KEY_ALIAS",
-        "EASYSUBWAY_ANDROID_KEY_PASSWORD",
-        "EASYSUBWAY_PLAY_APP_SIGNING_KEY_SHA256"
-      ],
       "productionRcRequiredMetadata": [
         "gitSha",
         "versionName",
@@ -85,7 +60,8 @@
         "production signing key material",
         "Play App Signing enrollment",
         "Play internal track upload or pre-launch report evidence",
-        "Play-generated APK or Play-installed build smoke evidence",
+        "exact current-RC Play-installed package/version/signing/manifest identity evidence",
+        "Play-generated APK identity/inspection and exact current-RC Play-installed smoke evidence",
         "Android 16 KB page-size AAB and runtime smoke evidence",
         "Play production access or closed test requirement satisfaction evidence",
         "Play-generated APK device compatibility matrix evidence",

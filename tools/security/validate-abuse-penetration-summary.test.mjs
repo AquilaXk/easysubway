@@ -332,7 +332,10 @@ test("B RED envelope rejects missing string and unsupported versions and v2 stat
   await rejectSummary(t, schemaV2Blocked(), (s) => { delete s.status; }, "SUMMARY_V2_SCHEMA_INVALID");
 });
 test("B RED v1 non-PASS accepts minimal and valid optional containers", async (t) => {
-  await runSummary(t, v1Minimal("FAIL")); await runSummary(t, v1Minimal("BLOCKED_EXTERNAL")); await runSummary(t, v1Optional());
+  for (const summary of [v1Minimal("FAIL"), v1Minimal("BLOCKED_EXTERNAL"), v1Optional()]) {
+    const result = await runSummary(t, summary);
+    assert.deepEqual(result, { stdout: "", stderr: "" });
+  }
 });
 test("B RED v1 malformed optional containers fail closed before iteration", async (t) => {
   const mutations = [
@@ -498,18 +501,18 @@ test("B RED privacy rejects network credential identifier command and normalized
   }
 });
 test("B RED privacy allows every controlled id and approved relative evidence path", async (t) => {
-  await runSummary(t, schemaV2Blocked());
-  await runSummary(t, freshV2Pass(), { requirePass: true });
+  assert.deepEqual(await runSummary(t, schemaV2Blocked()), { stdout: "", stderr: "" });
+  assert.deepEqual(await runSummary(t, freshV2Pass(), { requirePass: true }), { stdout: "", stderr: "" });
   const encodedBenign = Buffer.from(["sanitized", " normal", " evidence"].join(""), "utf8").toString("base64url");
   const encodedSummary = freshV2Pass();
   encodedSummary.evidence[0].localEvidencePath = `${schemaV2EvidenceRoot}/${encodedBenign}.json`;
-  await runSummary(t, encodedSummary, { requirePass: true });
+  assert.deepEqual(await runSummary(t, encodedSummary, { requirePass: true }), { stdout: "", stderr: "" });
   const legacy = v1Optional(); legacy.matrices[0].commandOrManualCheck = "sanitized local rehearsal";
   legacy.matrices[0].redactionNotes = "sanitized values removed";
   legacy.matrices[0].cases[0].endpoint = "/sanitized-relative-route";
   legacy.matrices[0].cases[0].commandOrManualCheck = joined(["synthetic", ".invalid"]);
   legacy.matrices[0].redactionNotes = joined(["user", " agent", " fields removed"]);
-  await runSummary(t, legacy);
+  assert.deepEqual(await runSummary(t, legacy), { stdout: "", stderr: "" });
 });
 
 test("B RED privacy rejects canonical Base64url sensitive evidence-path segments without echo", async (t) => {
@@ -541,7 +544,8 @@ test("B RED privacy rejects canonical standard Base64 split across allowed evide
 test("B RED privacy allows benign multi-segment evidence paths", async (t) => {
   const summary = freshV2Pass();
   summary.evidence[0].localEvidencePath = `${schemaV2EvidenceRoot}/nested/redacted.json`;
-  await runSummary(t, summary, { requirePass: true });
+  const result = await runSummary(t, summary, { requirePass: true });
+  assert.deepEqual(result, { stdout: "", stderr: "" });
 });
 
 test("B RED privacy rejects a sixth nested Base64url network-shaped evidence segment without echo", async (t) => {
@@ -573,7 +577,8 @@ test("B RED privacy allows a benign Base64url value decoded at the maximum decod
     .reduce((value) => Buffer.from(value, "utf8").toString("base64url"), "sanitized evidence");
   const summary = freshV2Pass();
   summary.evidence[0].localEvidencePath = `${schemaV2EvidenceRoot}/${encoded}.json`;
-  await runSummary(t, summary, { requirePass: true });
+  const result = await runSummary(t, summary, { requirePass: true });
+  assert.deepEqual(result, { stdout: "", stderr: "" });
 });
 
 test("B RED direct validator rejects prototype-inherited v2 summaries as schema-invalid", () => {
