@@ -2306,8 +2306,8 @@ test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform l
     fragment: {
       gitSha: "0000000000000000000000000000000000000000",
       path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "8b6e887e35fffd8049b1a4c97d16b2fb81dc7dee",
-      lastVerifiedAt: "2026-12-01T17:11:55.908Z",
+      blobSha: "148bfb682c537d50ba5abd5ad9ddec2492c50d0c",
+      lastVerifiedAt: "2026-12-01T18:13:47.058Z",
       verificationEvidence: [
         "https://github.com/AquilaXk/easysubway-backend/issues/247",
         "https://github.com/AquilaXk/easysubway-backend/issues/261",
@@ -2329,8 +2329,8 @@ test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform l
     fragment: {
       gitSha: "0000000000000000000000000000000000000000",
       path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "91c693ca5e4e9910a6b0a9e307591c2644ac9b42",
-      lastVerifiedAt: "2026-12-01T16:39:39.490Z",
+      blobSha: "c0982b595112322d3fa7a6c629b1c45448915cab",
+      lastVerifiedAt: "2026-12-01T17:59:12.656Z",
       verificationEvidence: [
         "https://github.com/AquilaXk/easysubway-data/issues/1060",
         "https://github.com/AquilaXk/easysubway-data/issues/237",
