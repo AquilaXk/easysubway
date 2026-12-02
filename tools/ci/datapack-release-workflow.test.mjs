@@ -6,6 +6,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { sha256 } from "../lib/hash.mjs";
+import { evaluateGithubExpression } from "./github-expression.mjs";
 import {
   MODE_ARGS_KEYS,
   assertExecutableProductionDecision,
@@ -255,7 +256,7 @@ test("candidate-create는 생성 입력만 받고 release·provider credential �
     "Data Pack Release / Decide conditional publish",
   ]) assert.match(step(name), /mode != 'candidate-create'/, `${name}는 candidate-create에서 실행되면 안 됨`);
   const webhook = yml.slice(yml.indexOf("  notify-slack-datapack-result:"));
-  assert.match(webhook, /if: \$\{\{ always\(\) && github\.event\.inputs\.mode != 'candidate-create' && github\.event\.inputs\.mode != 'map-catalog-publish' \}\}/);
+  assert.match(webhook, /if: \$\{\{ always\(\) && needs\.data-pack-release\.result != 'skipped' && github\.event\.inputs\.mode != 'candidate-create' && github\.event\.inputs\.mode != 'map-catalog-publish' \}\}/);
   assert.match(webhook, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/);
 });
 
@@ -387,7 +388,14 @@ test("map-catalog production publication은 current main·검증된 server-route
   );
 
   assert.match(yml, /options: \[exploratory, candidate-create, release-candidate, production-publish, rollback, rollout-update, map-catalog-publish\]/);
-  assert.match(yml, /data-pack-release:[\s\S]*?if: \$\{\{ github\.event\.inputs\.mode != 'map-catalog-publish' \}\}/);
+  assert.match(yml, /data-pack-release:[\s\S]*?if: \$\{\{ github\.event\.inputs\.mode != 'map-catalog-publish' && \(github\.event_name != 'schedule' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\) \}\}/);
+  const releaseIf = /data-pack-release:\n    name: Data Pack Release\n    if: (\$\{\{[^\n]+\}\})/.exec(yml)?.[1];
+  assert.ok(releaseIf, "data-pack-release job if를 찾지 못함");
+  assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "schedule", event: { inputs: {} } }, vars: {} }), false);
+  assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "schedule", event: { inputs: {} } }, vars: { MONOREPO_SCHEDULED_AUTOMATION_ENABLED: "true" } }), true);
+  assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "push", event: { inputs: {} } }, vars: {} }), true);
+  assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "workflow_dispatch", event: { inputs: { mode: "exploratory" } } }, vars: {} }), true);
+  assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "workflow_dispatch", event: { inputs: { mode: "map-catalog-publish" } } }, vars: {} }), false);
   assert.match(job, /if: \$\{\{ github\.event_name == 'workflow_dispatch' && github\.event\.inputs\.mode == 'map-catalog-publish' \}\}/);
   assert.match(job, /environment:\s*\n\s+name: production-datapack/);
   assert.match(job, /contents: read/);

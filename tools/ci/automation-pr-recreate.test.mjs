@@ -191,17 +191,20 @@ const SCHEDULED_VARIABLES = {
   "itx-current-promotion.yml": "DATAPACK_SCHEDULED_ITX_PROMOTION", "source-reverification.yml": "DATAPACK_SCHEDULED_SOURCE_REVERIFICATION",
 };
 
-test("recreate의 dispatch(github-actions[bot])와 변수 게이트: 갱신 4종은 게이트가 없어 항상 돌고, 게이트가 있는 단계는 변수 true일 때만 돈다", async () => {
+test("recreate의 dispatch(github-actions[bot])와 변수 게이트: 갱신 4종은 dispatch에서 항상 돌고 schedule은 전환 변수로 제어하며, 게이트 단계는 변수 true일 때만 돈다", async () => {
   const APP = "easysubway-release-chain[bot]";
   for (const stage of REFRESH_STAGE_IDS) {
     const workflow = AUTOMATION_STAGE_WORKFLOWS[stage];
     assert.equal(STAGE_REDISPATCH[stage], true, stage);
-    assert.doesNotMatch(jobIfOf(workflow), /vars\./u, `${workflow}: 변수 게이트 없음`);
+    const expr = jobIfOf(workflow);
+    assert.match(expr, /vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'/u, `${workflow}: schedule 전환 게이트`);
     for (const actor of ["github-actions[bot]", APP, "AquilaXk"]) {
       for (const vars of [{}, { DATAPACK_AUTOMATION_AUTOMERGE: "true" }, { DATAPACK_AUTOMATION_AUTOMERGE: "false" }]) assert.equal(runsOn(workflow, { actor, vars }), true, `${workflow} ${actor} ${JSON.stringify(vars)}`);
     }
+    assert.equal(evaluateGithubExpression(expr, { github: { event_name: "schedule", ref: "refs/heads/main" }, vars: {} }), false, `${workflow}: schedule은 전환 변수 없이 건너뛴다`);
+    assert.equal(evaluateGithubExpression(expr, { github: { event_name: "schedule", ref: "refs/heads/main" }, vars: { MONOREPO_SCHEDULED_AUTOMATION_ENABLED: "true" } }), true, `${workflow}: schedule은 전환 변수 true에서 돈다`);
     // main이 아닌 ref에서는 돌지 않는다(recreate는 --ref main으로만 부른다).
-    assert.equal(evaluateGithubExpression(jobIfOf(workflow), { github: { event_name: "workflow_dispatch", triggering_actor: "github-actions[bot]", ref: "refs/heads/feature" }, vars: {} }), false, workflow);
+    assert.equal(evaluateGithubExpression(expr, { github: { event_name: "workflow_dispatch", triggering_actor: "github-actions[bot]", ref: "refs/heads/feature" }, vars: { MONOREPO_SCHEDULED_AUTOMATION_ENABLED: "true" } }), false, workflow);
   }
   for (const [workflow, variable] of Object.entries(SCHEDULED_VARIABLES)) {
     assert.equal(runsOn(workflow, { actor: "github-actions[bot]", vars: { [variable]: "true" } }), true, `${workflow}: 변수 true`);

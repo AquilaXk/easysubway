@@ -46,7 +46,7 @@ jobs:
       - name: ITX continuation / Download retained provider capture
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          repository: AquilaXk/easysubway-data
+          repository: AquilaXk/easysubway
           run-id: ${{ inputs.source_run_id }}
           name: itx-current-collection-${{ inputs.source_run_id }}
           path: ${{ runner.temp }}/itx-continuation-base

@@ -43,7 +43,7 @@ concurrency:
 jobs:
   data-pack-release:
     name: Data Pack Release
-    if: ${{ github.event.inputs.mode != 'map-catalog-publish' }}
+    if: ${{ github.event.inputs.mode != 'map-catalog-publish' && (github.event_name != 'schedule' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1677,7 +1677,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     needs: data-pack-release
-    if: ${{ always() && github.event.inputs.mode != 'candidate-create' && github.event.inputs.mode != 'map-catalog-publish' }}
+    if: ${{ always() && needs.data-pack-release.result != 'skipped' && github.event.inputs.mode != 'candidate-create' && github.event.inputs.mode != 'map-catalog-publish' }}
     env:
       SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
     steps:

@@ -83,8 +83,8 @@
           "files": [
             {"path": "apps/mobile/release/signed-release-artifact-gate.json", "sha256": "0eb494b39bd205225e35e02d63d3eab53f7e0a9d3f6565c63b0294a8b681c595"},
             {"path": "apps/mobile/pubspec.yaml", "sha256": "702ee0d4abbc5ec3434a5f7dd4f34be43b725c98c5efedef72f40849d12a8499"},
-            {"path": ".github/workflows/release-artifacts.yml", "sha256": "bfe7f5290da665a0f1294e34def6f005d7be566997160fe7273bf1486a02f9de"},
-            {"path": ".github/workflows/datapack-release.yml", "sha256": "a923299ab817919b5bd74c761de755f4700d1f744303822d2de46ab0b7a23ac3"},
+            {"path": ".github/workflows/release-artifacts.yml", "sha256": "bb1154b134312b3031918c7737df81f6af02dc8342fe9026cf2b32d06700e457"},
+            {"path": ".github/workflows/datapack-release.yml", "sha256": "380bb7db32457cc9be16b1700ab908c0cc6e81a54594b11c43fa21f8fbc76c18"},
             {"path": "tools/ci/validate-store-privacy-env.mjs", "sha256": "2e1781f02071639107bec9730fe1ae58b5ab6ca008351f72c79dff293af801cd"},
             {"path": "release/product-gates/rc-evidence-manifest-contract.json", "sha256": "0ca819602a478b4657004cebdcf6cfae46170fc84a1e027baac6c52d1e8a35ce"},
             {"path": "tools/datapack/lib/manifest-validation.mjs", "sha256": "f6bb3c539bc7d9d0734c7425e391dc387aa570c6a679c77acbfa12490afca147"},

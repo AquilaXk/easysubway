@@ -46,7 +46,8 @@ test("offline replay는 source_run_id 입력을 검증하고 해당 continuation
 
   const download = step(yml, "ITX offline replay / Download retained extended capture");
   assert.match(download, /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/);
-  assert.match(download, /repository:\s*AquilaXk\/easysubway-data/);
+  assert.match(download, /repository:\s*AquilaXk\/easysubway(?:\s|$)/);
+  assert.doesNotMatch(download, /repository:\s*AquilaXk\/easysubway-data/);
   assert.match(download, /run-id:\s*\$\{\{\s*inputs\.source_run_id\s*\}\}/);
   assert.match(download, /name:\s*itx-current-collection-continuation-\$\{\{\s*inputs\.source_run_id\s*\}\}/);
   assert.match(download, /github-token:\s*\$\{\{ github\.token \}\}/);

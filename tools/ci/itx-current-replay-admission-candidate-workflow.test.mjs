@@ -42,7 +42,8 @@ test("candidate workflow는 continuation_run_id와 replay_run_id 입력을 검�
 
   const capture = step(yml, "ITX replay admission / Download retained extended capture");
   assert.match(capture, /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/);
-  assert.match(capture, /repository:\s*AquilaXk\/easysubway-data/);
+  assert.match(capture, /repository:\s*AquilaXk\/easysubway(?:\s|$)/);
+  assert.doesNotMatch(capture, /repository:\s*AquilaXk\/easysubway-data/);
   assert.match(capture, /run-id:\s*\$\{\{\s*inputs\.continuation_run_id\s*\}\}/);
   assert.match(capture, /name:\s*itx-current-collection-continuation-\$\{\{\s*inputs\.continuation_run_id\s*\}\}/);
   assert.match(capture, /github-token:\s*\$\{\{ github\.token \}\}/);
@@ -50,7 +51,8 @@ test("candidate workflow는 continuation_run_id와 replay_run_id 입력을 검�
 
   const replay = step(yml, "ITX replay admission / Download successful replay evidence");
   assert.match(replay, /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/);
-  assert.match(replay, /repository:\s*AquilaXk\/easysubway-data/);
+  assert.match(replay, /repository:\s*AquilaXk\/easysubway(?:\s|$)/);
+  assert.doesNotMatch(replay, /repository:\s*AquilaXk\/easysubway-data/);
   assert.match(replay, /run-id:\s*\$\{\{\s*inputs\.replay_run_id\s*\}\}/);
   assert.match(replay, /name:\s*itx-current-collection-offline-replay-\$\{\{\s*inputs\.replay_run_id\s*\}\}/);
   assert.match(replay, /github-token:\s*\$\{\{ github\.token \}\}/);
