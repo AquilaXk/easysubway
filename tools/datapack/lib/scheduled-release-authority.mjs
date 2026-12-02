@@ -21,7 +21,10 @@ export const SCHEDULED_ROLE_EVENTS = Object.freeze(["schedule"]);
 export const PERSON_ROLE_EVENT = "workflow_dispatch";
 // 외부 스케줄러 App. release/product-gates/external-scheduler-heartbeat.json의 dispatcher.login과 같아야 한다(계약 테스트가 대조한다).
 export const SCHEDULER_APP_LOGIN = "easysubway-release-chain[bot]";
-export const GATE_RUN_REPOSITORY = "AquilaXk/easysubway-data";
+// 모노레포 통합 기준 저장소(이관 프로토콜 제약 값). 이관 전 커밋 provenance 대조만 PRE_MONOREPO_GATE_RUN_REPOSITORY를 허용한다.
+export const GATE_RUN_REPOSITORY = "AquilaXk/easysubway";
+export const PRE_MONOREPO_GATE_RUN_REPOSITORY = "AquilaXk/easysubway-data";
+const ALLOWED_GATE_RUN_REPOSITORIES = Object.freeze([GATE_RUN_REPOSITORY, PRE_MONOREPO_GATE_RUN_REPOSITORY]);
 export const GATE_RUN_WORKFLOW_PATH = ".github/workflows/nationwide-candidate-refresh.yml";
 
 const GATE_RUN_KEYS = Object.freeze(["repository", "workflowPath", "runId", "runAttempt", "event", "headSha"]);
@@ -66,7 +69,7 @@ export function gateRunViolations(gateRun) {
   if (keys.length !== expectedKeys.length || !expectedKeys.every((key) => keys.includes(key))) {
     violations.push(`gateRun keys must be ${expectedKeys.join(",")}`);
   }
-  if (gateRun.repository !== GATE_RUN_REPOSITORY) violations.push(`gateRun repository must be ${GATE_RUN_REPOSITORY}`);
+  if (!ALLOWED_GATE_RUN_REPOSITORIES.includes(gateRun.repository)) violations.push(`gateRun repository must be ${GATE_RUN_REPOSITORY}`);
   if (gateRun.workflowPath !== GATE_RUN_WORKFLOW_PATH) violations.push(`gateRun workflowPath must be ${GATE_RUN_WORKFLOW_PATH}`);
   if (!positiveInteger(gateRun.runId)) violations.push("gateRun runId must be a positive integer");
   if (!positiveInteger(gateRun.runAttempt)) violations.push("gateRun runAttempt must be a positive integer");

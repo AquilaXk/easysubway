@@ -14,9 +14,9 @@ import { readProductionPublishModeArgs } from "./plan-datapack-release-chain.mjs
 export const RELEASE_CHAIN_APP = "easysubway-release-chain[bot]";
 export const REPOSITORIES = Object.freeze({
   hub: "AquilaXk/easysubway",
-  data: "AquilaXk/easysubway-data",
-  platform: "AquilaXk/easysubway-platform",
-  backend: "AquilaXk/easysubway-backend",
+  data: "AquilaXk/easysubway",
+  platform: "AquilaXk/easysubway",
+  backend: "AquilaXk/easysubway",
 });
 /** platform 배포 workflow를 실행할 수 있는 행위자(릴리스 체인 App, 수동 bootstrap용 저장소 소유자). platform의 행위자 게이트와 같은 목록이다. */
 export const PLATFORM_DEPLOY_ACTORS = Object.freeze([RELEASE_CHAIN_APP, "AquilaXk"]);
@@ -30,7 +30,7 @@ export const MIN_MANIFEST_REMAINING_SECONDS = 12 * 3600;
 const ISSUE_REF_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/u;
 const MAX_HUB_ATTEMPTS = 3;
 const DEPLOY_WORKFLOW = "source-free-journey-k3s-deploy.yml";
-const BACKEND_WORKFLOW_PATH = ".github/workflows/release-artifacts.yml";
+const BACKEND_WORKFLOW_PATH = ".github/workflows/backend-release-artifacts.yml";
 
 export class ChainError extends Error {
   constructor(code, detail = "") {
@@ -410,7 +410,7 @@ export async function selectDeployInputsStage(ctx, state) {
     namePattern: /^easysubway-datapacks-[0-9a-f]{40}$/u,
   });
 
-  const producers = await ctx.gh.api(`repos/${REPOSITORIES.backend}/actions/workflows/release-artifacts.yml/runs?branch=main&status=success&per_page=30`, { token: backendToken });
+  const producers = await ctx.gh.api(`repos/${REPOSITORIES.backend}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=30`, { token: backendToken });
   const producer = selectBackendProducerRun(producers.workflow_runs);
   const backendName = `easysubway-backend-release-${producer.head_sha}-${producer.run_attempt}`;
   const backendArtifact = requireReleaseArtifact(
@@ -576,6 +576,9 @@ export async function buildContext(env, { repositoryRoot, gh = createGh(), issue
     const request = JSON.parse(await readFile(`${repositoryRoot}/tools/datapack/release/release-request.json`, "utf8"));
     let gateRunRecord;
     if (request.gateRun !== undefined) {
+      if (request.gateRun?.repository !== REPOSITORIES.data) {
+        fail("CHAIN_STATE_INVALID", `release request gateRun repository ${String(request.gateRun?.repository)} does not match ${REPOSITORIES.data}`);
+      }
       const gateRunId = String(request.gateRun?.runId);
       if (!DECIMAL.test(gateRunId)) fail("CHAIN_STATE_INVALID", "release request gateRun runId is invalid");
       gateRunRecord = await gh.api(`repos/${REPOSITORIES.data}/actions/runs/${gateRunId}`, { token: tokens.data });

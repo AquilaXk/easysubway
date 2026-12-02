@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -29,9 +29,9 @@ import {
 } from "./datapack-release-chain.mjs";
 
 const HUB = "AquilaXk/easysubway";
-const DATA = "AquilaXk/easysubway-data";
-const PLATFORM = "AquilaXk/easysubway-platform";
-const BACKEND = "AquilaXk/easysubway-backend";
+const DATA = "AquilaXk/easysubway";
+const PLATFORM = "AquilaXk/easysubway";
+const BACKEND = "AquilaXk/easysubway";
 const RC_SHA = "a".repeat(40);
 const OLD_BACKEND_SHA = "1".repeat(40);
 const NEW_BACKEND_SHA = "2".repeat(40);
@@ -139,7 +139,7 @@ test("backend는 활성 backend보다 오래되거나 갈라진 커밋이면 거
 test("backend producer는 main의 push·dispatch 성공 run 중 가장 최근 것만 고른다", () => {
   const run = (id, at, extra = {}) => ({
     id, created_at: at, status: "completed", conclusion: "success", event: "push", head_branch: "main",
-    head_sha: String(id % 10).repeat(40), path: ".github/workflows/release-artifacts.yml", run_attempt: 1, ...extra,
+    head_sha: String(id % 10).repeat(40), path: ".github/workflows/backend-release-artifacts.yml", run_attempt: 1, ...extra,
   });
   const picked = selectBackendProducerRun([
     run(1, "2026-10-09T01:00:00Z"),
@@ -159,7 +159,7 @@ test("backend producer는 main의 push·dispatch 성공 run 중 가장 최근 �
 class World {
   constructor() {
     this.clock = Date.parse("2026-10-09T12:00:00Z");
-    this.refs = { [HUB]: "b".repeat(40), [DATA]: RC_SHA };
+    this.refs = { [HUB]: RC_SHA };
     this.runs = new Map(); // `${repo}|${workflow}` -> run[]
     this.runById = new Map(); // `${repo}|${id}` -> run
     this.artifactsByRun = new Map(); // `${repo}|${runId}` -> artifact[]
@@ -306,7 +306,7 @@ test("hub 게이트: 호환성 run 성공 뒤 hub main이 그대로일 때만 �
     compatibilityEvidenceArtifactName: `easysubway-datapack-compatibility-${state.hub.compatRunId}`,
     issueRef: "AquilaXk/easysubway#2705",
   });
-  assert.equal(state.hub.hubSha, "b".repeat(40));
+  assert.equal(state.hub.hubSha, RC_SHA);
   assert.equal(state.hub.attempts, 1);
   assert.ok(Number.isSafeInteger(state.hub.promotionRunId));
 });
@@ -501,13 +501,12 @@ const PREV = { backendRunId: "100", backendArtifactId: "101", dataRunId: "200", 
 
 function deployWorld({ compare = "ahead", previousExpired = false, previousPurged = false, backendDigest = digest("b"), inFlight = false, legacy = false } = {}) {
   const world = new World();
-  world.refs[PLATFORM] = "p".repeat(40);
   const previous = deployRun(50, legacy ? "Source-free Journey K3s Deploy" : formatDeployRunName("DEPLOY", PREV), "success", { created_at: "2026-10-08T00:00:00Z" });
   const runs = [previous];
   if (inFlight) runs.push(deployRun(51, formatDeployRunName("PREVIEW", PREV), null, { status: "in_progress", created_at: "2026-10-09T11:59:00Z" }));
   world.seedRuns(PLATFORM, "source-free-journey-k3s-deploy.yml", runs);
   // previous release artifacts (rollback inputs)
-  world.runById.set(`${BACKEND}|100`, { id: 100, head_sha: OLD_BACKEND_SHA, conclusion: "success", head_branch: "main", path: ".github/workflows/release-artifacts.yml" });
+  world.runById.set(`${BACKEND}|100`, { id: 100, head_sha: OLD_BACKEND_SHA, conclusion: "success", head_branch: "main", path: ".github/workflows/backend-release-artifacts.yml" });
   if (!previousPurged) {
     world.artifactsById.set(`${BACKEND}|101`, { id: 101, name: `easysubway-backend-release-${OLD_BACKEND_SHA}-1`, expired: previousExpired, digest: digest("1"), workflow_run: { id: 100 } });
   }
@@ -515,9 +514,9 @@ function deployWorld({ compare = "ahead", previousExpired = false, previousPurge
   // new backend producer
   const newRun = {
     id: 300, created_at: "2026-10-09T09:00:00Z", status: "completed", conclusion: "success", event: "push", head_branch: "main",
-    head_sha: NEW_BACKEND_SHA, path: ".github/workflows/release-artifacts.yml", run_attempt: 1,
+    head_sha: NEW_BACKEND_SHA, path: ".github/workflows/backend-release-artifacts.yml", run_attempt: 1,
   };
-  world.seedRuns(BACKEND, "release-artifacts.yml", [newRun]);
+  world.seedRuns(BACKEND, "backend-release-artifacts.yml", [newRun]);
   world.addArtifact(BACKEND, 300, { id: 301, name: `easysubway-backend-release-${NEW_BACKEND_SHA}-1`, expired: false, digest: backendDigest, workflow_run: { id: 300 } });
   world.compare.set(`${OLD_BACKEND_SHA}...${NEW_BACKEND_SHA}`, compare);
   world.script(`${PLATFORM}|source-free-journey-k3s-deploy.yml`, (inputs) => ({
@@ -555,9 +554,19 @@ test("배포 입력: 활성 release를 읽고 최신 backend producer artifact�
   assert.equal(state.deploy.activeBackendSha, OLD_BACKEND_SHA);
   assert.equal(state.deploy.nextBackendSha, NEW_BACKEND_SHA);
   assert.equal(world.dispatches.length, 0);
-  // 백엔드 읽기에는 backend 토큰, 플랫폼 읽기에는 platform 토큰을 쓴다.
-  assert.ok(world.calls.filter((c) => c.endpoint.includes(`repos/${BACKEND}/`)).every((c) => c.token === "backend-token"));
-  assert.ok(world.calls.filter((c) => c.endpoint.includes(`repos/${PLATFORM}/`)).every((c) => c.token === "platform-token"));
+  // 백엔드 읽기에는 backend 토큰, 플랫폼 읽기에는 platform 토큰, 데이터 artifact 조회에는 data 토큰을 쓴다.
+  const platformCalls = world.calls.filter((c) => c.endpoint.includes("source-free-journey-k3s-deploy.yml"));
+  const backendCalls = world.calls.filter((c) =>
+    c.endpoint.includes("backend-release-artifacts.yml")
+    || c.endpoint.includes("/actions/runs/100")
+    || c.endpoint.includes("/actions/runs/300/")
+    || c.endpoint.includes("/actions/artifacts/101")
+    || c.endpoint.includes("/compare/"),
+  );
+  const dataCalls = world.calls.filter((c) => c.endpoint.includes("/actions/artifacts/201"));
+  assert.ok(platformCalls.length > 0 && platformCalls.every((c) => c.token === "platform-token"));
+  assert.ok(backendCalls.length > 0 && backendCalls.every((c) => c.token === "backend-token"));
+  assert.ok(dataCalls.length > 0 && dataCalls.every((c) => c.token === "data-token"));
 });
 
 test("배포 입력: 활성보다 오래된 backend·digest 불량·이전 artifact 만료·진행 중 배포·기록 없음은 모두 배포 전에 실패한다", async () => {
@@ -807,6 +816,28 @@ test("승격 이슈 참조: 기본값(AquilaXk/easysubway#2705)을 유지하고 
     assert.throws(() => resolvePromotionIssueRef({ env: { PROMOTION_ISSUE_REF: invalid } }), (error) => error instanceof ChainError && error.code === "CHAIN_ENV_INVALID", invalid);
     assert.throws(() => parseChainCliArgs(["hub-gates", "--state", "/tmp/state.json", "--issue-ref", invalid]), (error) => error instanceof ChainError && error.code === "CHAIN_ARGUMENTS", invalid);
     await rejectsWith(hubGatesStage(world.context({ promotionIssueRef: invalid }), initialState()), "CHAIN_ARGUMENTS");
+  }
+});
+
+test("buildContext readModeArgs는 gateRun.repository가 현재 모노레포(AquilaXk/easysubway)가 아니면 API 호출 전에 CHAIN_STATE_INVALID로 거부한다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "chain-gate-repo-"));
+  try {
+    await mkdir(path.join(dir, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(dir, "tools/datapack/release/candidate-build-spec.json"), JSON.stringify({ releaseSequence: 195 }));
+    await writeFile(path.join(dir, "tools/datapack/release/release-request.json"), JSON.stringify({
+      gateRun: { repository: "AquilaXk/easysubway-data", runId: 46810647483 },
+    }));
+    let called = 0;
+    const gh = {
+      api: async () => { called += 1; return {}; },
+      dispatch: async () => {},
+      cancel: async () => {},
+    };
+    const ctx = await buildContext({ GH_TOKEN: "t" }, { repositoryRoot: dir, gh });
+    await rejectsWith(ctx.readModeArgs({ candidateRunId: "7001", promotionRunId: "8002" }), "CHAIN_STATE_INVALID");
+    assert.equal(called, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

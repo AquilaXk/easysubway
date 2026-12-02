@@ -53,10 +53,11 @@ jobs:
           set -e
           case "${diff_status}" in
             0)
-              unchanged="$(node --input-type=module -e '
+              skip_reason="$(node --input-type=module -e '
                 import { execFileSync } from "node:child_process";
                 const before = process.env.BEFORE_SHA ?? "";
                 const current = process.env.GITHUB_SHA ?? "";
+                const repo = process.env.GITHUB_REPOSITORY ?? "";
                 if (!/^[0-9a-f]{40}$/u.test(before) || /^0{40}$/u.test(before)) process.exit(0);
                 try {
                   execFileSync("git", ["cat-file", "-e", before + "^{commit}"], { stdio: "ignore" });
@@ -78,10 +79,20 @@ jobs:
                 const currReq = loadJson(current, rr);
                 const sameCandidate = typeof prevSpec?.candidateId === "string" && prevSpec.candidateId.length > 0 && prevSpec.candidateId === currSpec?.candidateId;
                 const sameApproval = typeof prevReq?.approvalId === "string" && prevReq.approvalId.length > 0 && prevReq.approvalId === currReq?.approvalId;
-                if (sameCandidate && sameApproval) process.stdout.write("true");
+                if (sameCandidate && sameApproval) {
+                  process.stdout.write("unchanged");
+                  process.exit(0);
+                }
+                const gateRepo = typeof currReq?.gateRun?.repository === "string" ? currReq.gateRun.repository : "";
+                if (prevSpec === null && prevReq === null && gateRepo.length > 0 && repo.length > 0 && gateRepo !== repo) {
+                  process.stdout.write("pre-monorepo-import");
+                }
               ')"
-              if [[ "${unchanged}" == "true" ]]; then
+              if [[ "${skip_reason}" == "unchanged" ]]; then
                 echo "::notice title=Release candidate chain::candidateId와 approvalId가 ${BEFORE_SHA}..${GITHUB_SHA} 사이에서 바뀌지 않아 RC dispatch를 건너뛴다."
+                echo "current=false" >> "${GITHUB_OUTPUT}"
+              elif [[ "${skip_reason}" == "pre-monorepo-import" ]]; then
+                echo "::notice title=Release candidate chain::초기 모노레포 이관 push(${BEFORE_SHA}..${GITHUB_SHA})에 포함된 이관 전 저장소 gateRun 후보는 RC dispatch를 건너뛴다."
                 echo "current=false" >> "${GITHUB_OUTPUT}"
               else
                 echo "current=true" >> "${GITHUB_OUTPUT}"
@@ -104,12 +115,17 @@ jobs:
         run: |
           set -euo pipefail
           # #929 D3: release request가 결속한 후보 생성 run의 GitHub 기록을 가져온다. 결속이 없으면(사람 역할) 가져오지 않는다.
-          run_id="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; const request = JSON.parse(readFileSync("tools/datapack/release/release-request.json", "utf8")); process.stdout.write(request.gateRun === undefined ? "" : String(request.gateRun.runId));')"
-          if [[ -z "${run_id}" ]]; then
+          run_meta="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; const request = JSON.parse(readFileSync("tools/datapack/release/release-request.json", "utf8")); if (request.gateRun === undefined) process.exit(0); process.stdout.write(`${String(request.gateRun?.runId ?? "")}\t${String(request.gateRun?.repository ?? "")}`);')"
+          if [[ -z "${run_meta}" ]]; then
             echo "record=" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
+          IFS=$'\t' read -r run_id gate_repo <<< "${run_meta}"
           [[ "${run_id}" =~ ^[1-9][0-9]*$ ]] || { echo "release request gateRun runId is invalid" >&2; exit 1; }
+          if [[ "${gate_repo}" != "${GITHUB_REPOSITORY}" ]]; then
+            echo "release request gateRun repository (${gate_repo}) does not match current repository (${GITHUB_REPOSITORY}); refresh the candidate on main first" >&2
+            exit 1
+          fi
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" > "${RUNNER_TEMP}/candidate-gate-run-record.json"
           echo "record=${RUNNER_TEMP}/candidate-gate-run-record.json" >> "${GITHUB_OUTPUT}"
       - name: Build release-candidate modeArgs from repository files

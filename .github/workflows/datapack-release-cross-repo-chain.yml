@@ -213,7 +213,7 @@ jobs:
           client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
           owner: AquilaXk
-          repositories: easysubway-platform
+          repositories: easysubway
           permission-actions: write
       - name: Create the backend read token
         id: backend-token
@@ -222,7 +222,7 @@ jobs:
           client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
           owner: AquilaXk
-          repositories: easysubway-backend
+          repositories: easysubway
           permission-actions: read
           permission-contents: read
       - name: Select the deploy inputs
@@ -248,7 +248,7 @@ jobs:
           client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
           owner: AquilaXk
-          repositories: easysubway-platform
+          repositories: easysubway
           permission-actions: write
       - name: Roll back to the previous active release
         if: ${{ failure() && steps.deploy.outcome == 'success' && steps.verify.outcome == 'failure' }}

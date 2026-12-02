@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   GATE_RUN_REPOSITORY,
   GATE_RUN_WORKFLOW_PATH,
+  PRE_MONOREPO_GATE_RUN_REPOSITORY,
   SCHEDULED_RELEASE_ROLES,
   SCHEDULED_ROLE_EVENTS,
   SCHEDULER_APP_LOGIN,
@@ -148,12 +149,16 @@ test("the gate run is read only from the GitHub Actions environment of the refre
   for (const [key, value] of [
     ["GITHUB_WORKFLOW_REF", `${GATE_RUN_REPOSITORY}/${GATE_RUN_WORKFLOW_PATH}@refs/heads/feature`],
     ["GITHUB_WORKFLOW_REF", `${GATE_RUN_REPOSITORY}/.github/workflows/other.yml@refs/heads/main`],
-    ["GITHUB_REPOSITORY", "fork/easysubway-data"],
+    ["GITHUB_REPOSITORY", PRE_MONOREPO_GATE_RUN_REPOSITORY],
+    ["GITHUB_REPOSITORY", "fork/easysubway"],
     ["GITHUB_RUN_ID", "abc"],
     ["GITHUB_SHA", "short"],
   ]) {
     assert.throws(() => gateRunFromEnvironment({ ...env, [key]: value }), /SCHEDULED_AUTHORITY_GATE_RUN/u, `${key}=${value}`);
   }
+  assert.equal(GATE_RUN_REPOSITORY, "AquilaXk/easysubway");
+  assert.equal(PRE_MONOREPO_GATE_RUN_REPOSITORY, "AquilaXk/easysubway-data");
+  assert.deepEqual(scheduledAuthorityViolations(request({ gateRun: { ...scheduledRun(), repository: PRE_MONOREPO_GATE_RUN_REPOSITORY } })), []);
 });
 
 test("the recorded gate run must match the GitHub run record and have succeeded on main", () => {

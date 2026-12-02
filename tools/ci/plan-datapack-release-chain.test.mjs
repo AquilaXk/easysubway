@@ -451,6 +451,90 @@ test("candidate chain skips dispatching RC when candidateId and approvalId are u
   }
 });
 
+test("candidate chain skips pre-monorepo gateRun on initial import only and fails closed on gateRun repository mismatch thereafter", async () => {
+  const yml = workflowText("datapack-release-candidate-chain.yml");
+  const origin = await gitRepository();
+  const clone = path.join(origin, "clone");
+  try {
+    await writeFile(path.join(origin, "README.md"), "hub before monorepo\n");
+    git(origin, "add", "README.md");
+    git(origin, "commit", "-q", "-m", "pre-monorepo hub");
+    const preMonorepoSha = git(origin, "rev-parse", "HEAD");
+
+    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await writeFile(
+      path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
+      `${JSON.stringify({ candidateId: "nationwide-candidate-20261202-seq195", releaseSequence: 195 })}\n`,
+    );
+    await writeFile(
+      path.join(origin, RELEASE_CANDIDATE_PATHS.releaseRequestPath),
+      `${JSON.stringify({
+        candidateId: "nationwide-candidate-20261202-seq195",
+        approvalId: "release-request-nationwide-candidate-20261202-seq195",
+        gateRun: { repository: "AquilaXk/easysubway-data", runId: 46810647483 },
+      })}\n`,
+    );
+    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+    git(origin, "commit", "-q", "-m", "monorepo initial import");
+    const importSha = git(origin, "rev-parse", "HEAD");
+
+    git(path.dirname(clone), "clone", "-q", origin, clone);
+    const runSupersede = async (sha, beforeSha, repo = "AquilaXk/easysubway") => {
+      git(clone, "fetch", "-q", "--no-tags", "origin", "main");
+      const output = path.join(clone, `github-output-${Math.random()}`);
+      await writeFile(output, "");
+      const result = runStep(yml, "Skip a candidate superseded on main", {
+        cwd: clone,
+        env: { GITHUB_SHA: sha, BEFORE_SHA: beforeSha, GITHUB_REPOSITORY: repo, GITHUB_OUTPUT: output },
+      });
+      return { ...result, output: await readFile(output, "utf8") };
+    };
+
+    // 1. Initial monorepo import from pre-monorepo commit with old-repo gateRun skips cleanly.
+    const initialImport = await runSupersede(importSha, preMonorepoSha, "AquilaXk/easysubway");
+    assert.equal(initialImport.status, 0, initialImport.stderr);
+    assert.equal(initialImport.output, "current=false\n");
+    assert.match(initialImport.stdout, /초기 모노레포 이관 push/u);
+
+    // 2. If repository already matches gateRun.repository on initial import, it does NOT skip.
+    const sameRepoImport = await runSupersede(importSha, preMonorepoSha, "AquilaXk/easysubway-data");
+    assert.equal(sameRepoImport.status, 0, sameRepoImport.stderr);
+    assert.equal(sameRepoImport.output, "current=true\n");
+
+    // 3. Subsequent push after candidate files exist on main must NOT skip even if gateRun points to old repo.
+    await writeFile(
+      path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
+      `${JSON.stringify({ candidateId: "nationwide-candidate-20261203-seq196", releaseSequence: 196 })}\n`,
+    );
+    await writeFile(
+      path.join(origin, RELEASE_CANDIDATE_PATHS.releaseRequestPath),
+      `${JSON.stringify({
+        candidateId: "nationwide-candidate-20261203-seq196",
+        approvalId: "release-request-nationwide-candidate-20261203-seq196",
+        gateRun: { repository: "AquilaXk/easysubway-data", runId: 46810647483 },
+      })}\n`,
+    );
+    git(origin, "commit", "-q", "-am", "seq196 with stale gateRun repo");
+    const followupSha = git(origin, "rev-parse", "HEAD");
+    const followup = await runSupersede(followupSha, importSha, "AquilaXk/easysubway");
+    assert.equal(followup.status, 0, followup.stderr);
+    assert.equal(followup.output, "current=true\n");
+
+    // 4. Fetch step fails closed before calling gh api when gateRun.repository != GITHUB_REPOSITORY.
+    const fetchOutput = path.join(clone, "fetch-output");
+    await writeFile(fetchOutput, "");
+    const fetchMismatch = runStep(yml, "Fetch the candidate gate run record", {
+      cwd: clone,
+      env: { GITHUB_REPOSITORY: "AquilaXk/easysubway", GITHUB_OUTPUT: fetchOutput, RUNNER_TEMP: clone, GH_TOKEN: "test" },
+    });
+    assert.notEqual(fetchMismatch.status, 0);
+    assert.match(fetchMismatch.stderr, /does not match current repository/u);
+    assert.equal(await readFile(fetchOutput, "utf8"), "");
+  } finally {
+    await rm(origin, { recursive: true, force: true });
+  }
+});
+
 test("candidate direct push aborts cleanly with pushed=false when origin/main moved after CANDIDATE_BASE_SHA (F2)", async () => {
   const yml = workflowText("nationwide-candidate-refresh.yml");
   const report = stepBody(yml, "Report refresh failure summary");
@@ -536,7 +620,7 @@ test("candidate output scope guard runs for real: only declared outputs, somethi
 });
 
 const GATE_RUN = Object.freeze({
-  repository: "AquilaXk/easysubway-data", workflowPath: ".github/workflows/nationwide-candidate-refresh.yml",
+  repository: "AquilaXk/easysubway", workflowPath: ".github/workflows/nationwide-candidate-refresh.yml",
   runId: 37200000001, runAttempt: 1, event: "schedule", headSha: "a".repeat(40),
 });
 
@@ -759,7 +843,7 @@ test("#931 F1 the chain dispatches RC only for the verified commit and fails whe
       ].join("\n"));
       spawnSync("/bin/chmod", ["755", path.join(directory, "gh")]);
       const result = runStep(yml, "Dispatch release candidate", { cwd: directory, env: {
-        PATH: `${directory}:${process.env.PATH}`, GITHUB_SHA: verified, GITHUB_REPOSITORY: "AquilaXk/easysubway-data",
+        PATH: `${directory}:${process.env.PATH}`, GITHUB_SHA: verified, GITHUB_REPOSITORY: "AquilaXk/easysubway",
         GH_TOKEN: "test", RUNNER_TEMP: directory, GITHUB_OUTPUT: output, MAIN_SHA: mainSha, RUN_LINE: runLine, LOG: log,
       } });
       return { ...result, log: await readFile(log, "utf8"), output: await readFile(output, "utf8") };

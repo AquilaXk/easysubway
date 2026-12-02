@@ -103,9 +103,9 @@ test("the chain reacts only to a main workflow_dispatch Data Pack Release run of
 test("each app token is scoped to one repository with least privilege and never reaches a run script as an expression", () => {
   const tokens = [
     ["Create the hub token", "easysubway", ["permission-actions: write", "permission-contents: read"]],
-    ["Create the platform token", "easysubway-platform", ["permission-actions: write"]],
-    ["Create the backend read token", "easysubway-backend", ["permission-actions: read", "permission-contents: read"]],
-    ["Create the platform token for the rollback", "easysubway-platform", ["permission-actions: write"]],
+    ["Create the platform token", "easysubway", ["permission-actions: write"]],
+    ["Create the backend read token", "easysubway", ["permission-actions: read", "permission-contents: read"]],
+    ["Create the platform token for the rollback", "easysubway", ["permission-actions: write"]],
   ];
   for (const [name, repository, permissions] of tokens) {
     const token = stepBody(name);
@@ -176,7 +176,7 @@ test("only a run with exactly one unexpired RC candidate artifact of the same ru
   const headSha = "a".repeat(40);
   // workflow_run 경로는 이벤트의 head_sha를 함께 주고, workflow_dispatch 경로는 비운다(둘 다 API로 다시 읽은 값으로 판정한다).
   // GITHUB_RUN_ID는 이 체인 run 자신이다(RC run과 다른 번호). workflow_dispatch 경로만 이 run의 시작 행위자를 API로 읽는다.
-  const env = { GITHUB_REPOSITORY: "AquilaXk/easysubway-data", GITHUB_RUN_ID: "5555", EVENT_NAME: "workflow_run", RUN_ID: String(runId), EVENT_HEAD_SHA: headSha, GH_TOKEN: "test" };
+  const env = { GITHUB_REPOSITORY: "AquilaXk/easysubway", GITHUB_RUN_ID: "5555", EVENT_NAME: "workflow_run", RUN_ID: String(runId), EVENT_HEAD_SHA: headSha, GH_TOKEN: "test" };
   const dispatchEnv = { ...env, EVENT_NAME: "workflow_dispatch", EVENT_HEAD_SHA: "" };
   const artifact = (overrides = {}) => ({
     id: 11269456267, name: `easysubway-datapack-candidate-${runId}`, expired: false,
@@ -184,7 +184,7 @@ test("only a run with exactly one unexpired RC candidate artifact of the same ru
   });
   const runRecord = (actor, overrides = {}) => ({
     path: ".github/workflows/datapack-release.yml", event: "workflow_dispatch", head_branch: "main",
-    head_repository: { full_name: "AquilaXk/easysubway-data" }, display_title: "Data Pack Release (release-candidate)",
+    head_repository: { full_name: "AquilaXk/easysubway" }, display_title: "Data Pack Release (release-candidate)",
     conclusion: "success", head_sha: headSha, created_at: "2026-10-11T04:30:00Z", triggering_actor: { login: actor }, ...overrides,
   });
   // 가짜 gh: artifact 조회는 payload를, 그 밖의 run 조회는 run 기록을 답한다. 판정은 이벤트 값이 아니라 이 API 응답이 근거다.
@@ -251,7 +251,7 @@ esac`;
     ["other workflow", { path: ".github/workflows/ci.yml" }],
     ["not dispatched", { event: "push" }],
     ["other branch", { head_branch: "feature" }],
-    ["other repository", { head_repository: { full_name: "someone/easysubway-data" } }],
+    ["other repository", { head_repository: { full_name: "someone/easysubway" } }],
     ["publish run", { display_title: "Data Pack Release (production-publish)" }],
     ["failed run", { conclusion: "failure" }],
     ["unfinished run", { conclusion: null }],
