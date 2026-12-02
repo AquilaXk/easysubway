@@ -15,6 +15,14 @@ export const DETECTORS = ["PRIVATE_KEY_BLOCK", "KNOWN_TOKEN_FORMAT", "AUTHORIZAT
 const PAGE_LIMIT = 1000;
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
 const BINARY_OUTPUT_LIMIT = 16 * 1024 * 1024;
+// 실측·안전 제약 값: 모노레포 git/trees?recursive=1 응답(2MiB 초과)을 수용하되 메모리 고갈을 차단하는 상한(16MiB).
+const TREE_OUTPUT_LIMIT = 16 * 1024 * 1024;
+const RECURSIVE_TREE_ENDPOINT = /\/git\/trees\/[0-9a-f]{40}\?recursive=1$/;
+
+export function responseByteLimit(endpoint, binary = false) {
+  if (binary) return BINARY_OUTPUT_LIMIT;
+  return RECURSIVE_TREE_ENDPOINT.test(endpoint) ? TREE_OUTPUT_LIMIT : OUTPUT_LIMIT;
+}
 
 export function validateScope(scope, errors = []) {
   if (scope?.schemaVersion !== 1) errors.push("INVALID_SCOPE");
@@ -334,7 +342,7 @@ async function boundedGh({ method, endpoint, binary = false }) {
   if (method !== "GET" || !/^repos\/AquilaXk\/easysubway(?:-(?:backend|data|mobile|platform))?(?:\/|$)/.test(endpoint)) throw new Error("invalid provider request");
   const ghExecutable = resolveGhExecutable();
   if (ghExecutable == null) throw new Error("provider unavailable");
-  return new Promise((resolvePromise, reject) => { const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let length = 0; const limit = binary ? BINARY_OUTPUT_LIMIT : OUTPUT_LIMIT; const timer = setTimeout(() => child.kill(), 30_000); child.stdout.on("data", (chunk) => { chunks.push(chunk); length += chunk.length; if (length > limit) child.kill(); }); child.on("error", reject); child.on("close", (code) => { clearTimeout(timer); if (code !== 0 || length > limit) reject(new Error("provider unavailable")); else { const output = Buffer.concat(chunks); try { resolvePromise(binary ? output : JSON.parse(output.toString("utf8"))); } catch { reject(new Error("malformed response")); } } }); });
+  return new Promise((resolvePromise, reject) => { const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let length = 0; const limit = responseByteLimit(endpoint, binary); const timer = setTimeout(() => child.kill(), 30_000); child.stdout.on("data", (chunk) => { chunks.push(chunk); length += chunk.length; if (length > limit) child.kill(); }); child.on("error", reject); child.on("close", (code) => { clearTimeout(timer); if (code !== 0 || length > limit) reject(new Error("provider unavailable")); else { const output = Buffer.concat(chunks); try { resolvePromise(binary ? output : JSON.parse(output.toString("utf8"))); } catch { reject(new Error("malformed response")); } } }); });
 }
 
 async function readContracts() {

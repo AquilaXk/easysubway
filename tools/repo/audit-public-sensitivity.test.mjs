@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
-import { auditPublicSensitivity, collectActionsArtifacts, collectArtifactCatalog, collectPublicMetadata, createReport, runAuditCli, scanArtifactArchive, validateReceipt, validateReport, validateScope } from "./audit-public-sensitivity.mjs";
+import { auditPublicSensitivity, collectActionsArtifacts, collectArtifactCatalog, collectPublicMetadata, createReport, responseByteLimit, runAuditCli, scanArtifactArchive, validateReceipt, validateReport, validateScope } from "./audit-public-sensitivity.mjs";
 
 const REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
 const SHA = "a".repeat(40); const OBSERVED_AT = "2026-08-09T03:00:00.000Z";
@@ -329,6 +329,12 @@ test("D20.1a preserves stable double catalog watermarks and rejects same-count d
     assert.equal(report.inputs.repositories.every((entry) => /^[0-9a-f]{64}$/.test(entry.artifactBeginWatermark) && /^[0-9a-f]{64}$/.test(entry.artifactEndWatermark)), true);
     assert.equal(audit.incomplete.some(({ code }) => code === "ARTIFACT_WATERMARK_DRIFT"), drift);
   }
+});
+
+test("D20.1 responseByteLimit grants 16MiB for recursive git trees while preserving 2MiB JSON limit", () => {
+  assert.equal(responseByteLimit(`repos/${REPOSITORIES[0]}/git/trees/${SHA}?recursive=1`), 16 * 1024 * 1024);
+  assert.equal(responseByteLimit(`repos/${REPOSITORIES[0]}/issues?state=all`), 2 * 1024 * 1024);
+  assert.equal(responseByteLimit(`repos/${REPOSITORIES[0]}/actions/artifacts/1/zip`, true), 16 * 1024 * 1024);
 });
 
 function zip(entries) {

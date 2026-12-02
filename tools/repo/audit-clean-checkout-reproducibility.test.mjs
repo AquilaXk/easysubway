@@ -14,6 +14,7 @@ import {
   collectCurrentHeadWorkflowRuns,
   collectLive,
   evaluateReadyEvidence,
+  gh,
   readSingleReceiptZip,
   runAuditCli,
   selectCurrentHeadWorkflowRun,
@@ -432,6 +433,29 @@ test("clean checkout reproducibility audit CLI writes schema-valid exit 0, 1 and
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("clean checkout reproducibility audit separates git/trees maxBuffer limit and fails closed on overflow", async () => {
+  const seenOptions = [];
+  const execute = async (_cmd, _args, options) => {
+    seenOptions.push(options);
+    return { stdout: options.encoding === null ? Buffer.from("zip-bytes") : "{}" };
+  };
+
+  await gh({ endpoint: `repos/AquilaXk/easysubway/git/trees/${SOURCE_SHA}?recursive=1` }, execute);
+  await gh({ endpoint: "repos/AquilaXk/easysubway/issues/1" }, execute);
+  await gh({ endpoint: "repos/AquilaXk/easysubway/actions/artifacts/1/zip", binary: true }, execute);
+
+  assert.equal(seenOptions[0].maxBuffer, 16 * 1024 * 1024);
+  assert.equal(seenOptions[1].maxBuffer, 2 * 1024 * 1024);
+  assert.equal(seenOptions[2].maxBuffer, 16 * 1024 * 1024);
+
+  await assert.rejects(
+    () => gh({ endpoint: `repos/AquilaXk/easysubway/git/trees/${SOURCE_SHA}?recursive=1` }, async () => {
+      throw Object.assign(new Error("stdout maxBuffer length exceeded"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
+    }),
+    (error) => error instanceof AuditIncomplete && error.code === "PROVIDER_ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+  );
 });
 
 function zip(name, text, { dataDescriptor = false } = {}) {

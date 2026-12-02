@@ -37,6 +37,10 @@ const DEFAULT_BRANCH = /^[A-Za-z0-9._-]{1,255}$/;
 const CODE = /^[A-Z][A-Z0-9_]*$/;
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
 const ARCHIVE_LIMIT = 16 * 1024 * 1024;
+// 실측·안전 제약 값: 5개 레포 통합 모노레포 git/trees?recursive=1 응답 실측 2,119,374B(2.02MiB)를
+// 수용하면서 과대 GitHub API 응답에 의한 메모리 고갈을 막는 fail-closed 상한(16MiB).
+const TREE_OUTPUT_LIMIT = 16 * 1024 * 1024;
+const RECURSIVE_TREE_ENDPOINT = /\/git\/trees\/[0-9a-f]{40}\?recursive=1$/;
 const ARTIFACT_PAGE_SIZE = 100;
 const ARTIFACT_LIMIT = 1_000;
 const WORKFLOW_RUN_PAGE_SIZE = 100;
@@ -545,8 +549,13 @@ function allowedEndpoint(endpoint, binary) {
 
 export async function gh({ endpoint, binary = false }, execute = execFileAsync) {
   if (typeof endpoint !== "string" || !allowedEndpoint(endpoint, binary)) throw new AuditIncomplete("PROVIDER_ENDPOINT_REJECTED", "github");
+  const maxBuffer = binary
+    ? ARCHIVE_LIMIT
+    : RECURSIVE_TREE_ENDPOINT.test(endpoint)
+      ? TREE_OUTPUT_LIMIT
+      : OUTPUT_LIMIT;
   try {
-    const { stdout } = await execute("gh", ["api", "--method", "GET", endpoint], { encoding: binary ? null : "utf8", timeout: 30_000, killSignal: "SIGTERM", maxBuffer: binary ? ARCHIVE_LIMIT : OUTPUT_LIMIT });
+    const { stdout } = await execute("gh", ["api", "--method", "GET", endpoint], { encoding: binary ? null : "utf8", timeout: 30_000, killSignal: "SIGTERM", maxBuffer });
     if (binary) return Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);
     return JSON.parse(stdout);
   } catch (error) { providerFailure(error, "github", endpoint.split("/").slice(0, 3).join("/")); }
