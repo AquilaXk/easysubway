@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MODULE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 // 안전 제약 값: 현재 platform-contracts-v1.3.0 번들(~24 KiB)을 충분히 수용하면서 비정상 대용량 입력을 차단한다.
-const MAX_BUNDLE_BYTES = 4n * 1024n * 1024n;
+const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
+const MAX_BUNDLE_BYTES_BIGINT = BigInt(MAX_BUNDLE_BYTES);
+// 임의(휴리스틱) 값: 로컬 번들 순차 읽기 시 단일 할당 크기를 64 KiB로 제한한다.
+const READ_CHUNK_BYTES = 64 * 1024;
+const DARWIN_SYSTEM_SYMLINK_DIRS = new Set(["/etc", "/tmp", "/var"]);
 
 export const BUNDLE_VERSION = "1.3.0";
 export const HUB_REVISION = "monorepo-local:platform-contracts-v1.3.0";
@@ -86,20 +90,57 @@ export async function inspectStagedPlatformContractBundle({ runtimeContractPath,
   };
 }
 
+async function assertNoSymlinkAncestors(bundlePath) {
+  const resolved = path.resolve(bundlePath);
+  let current = path.dirname(resolved);
+  while (true) {
+    const parent = path.dirname(current);
+    if (current === parent) break;
+    const stat = await lstat(current);
+    const allowedDarwinSystemLink = process.platform === "darwin" && DARWIN_SYSTEM_SYMLINK_DIRS.has(current);
+    if (stat.isSymbolicLink()) {
+      if (!allowedDarwinSystemLink) {
+        throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
+      }
+    } else if (!stat.isDirectory()) {
+      throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
+    }
+    current = parent;
+  }
+}
+
+async function readBounded(handle, maxBytes) {
+  const chunks = [];
+  let totalRead = 0;
+  while (true) {
+    const toRead = Math.min(READ_CHUNK_BYTES, maxBytes - totalRead + 1);
+    const chunk = Buffer.allocUnsafe(toRead);
+    const { bytesRead } = await handle.read(chunk, 0, toRead, totalRead);
+    if (bytesRead === 0) break;
+    totalRead += bytesRead;
+    if (totalRead > maxBytes) {
+      throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
+    }
+    chunks.push(bytesRead === chunk.length ? chunk : chunk.subarray(0, bytesRead));
+  }
+  return Buffer.concat(chunks, totalRead);
+}
+
 async function readPinnedLocalBundle(bundlePath) {
+  await assertNoSymlinkAncestors(bundlePath);
   const lexical = await lstat(bundlePath, { bigint: true });
-  if (!lexical.isFile() || lexical.isSymbolicLink() || lexical.size < 1n || lexical.size > MAX_BUNDLE_BYTES) {
+  if (!lexical.isFile() || lexical.isSymbolicLink() || lexical.size < 1n || lexical.size > MAX_BUNDLE_BYTES_BIGINT) {
     throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
   }
   let handle;
   try {
-    handle = await open(bundlePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+    handle = await open(bundlePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const before = await handle.stat({ bigint: true });
     if (!before.isFile() || before.dev !== lexical.dev || before.ino !== lexical.ino ||
-      before.size !== lexical.size || before.size > MAX_BUNDLE_BYTES) {
+      before.size !== lexical.size || before.size < 1n || before.size > MAX_BUNDLE_BYTES_BIGINT) {
       throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
     }
-    const bytes = await handle.readFile();
+    const bytes = await readBounded(handle, MAX_BUNDLE_BYTES);
     const after = await handle.stat({ bigint: true });
     if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size ||
       BigInt(bytes.length) !== before.size) {
@@ -162,6 +203,16 @@ async function main() {
     process.exitCode = 1;
   }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+function isCliEntrypoint() {
+  if (!process.argv[1]) return false;
+  const selfPath = fileURLToPath(import.meta.url);
+  if (path.resolve(process.argv[1]) === selfPath) return true;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(selfPath);
+  } catch {
+    return false;
+  }
+}
+if (isCliEntrypoint()) {
   await main();
 }

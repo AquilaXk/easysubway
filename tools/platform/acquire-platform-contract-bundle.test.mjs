@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,31 @@ test("Hub contract bundle stages the tracked v1.3.0 bundle and passes staged ins
     (error) => error.code === "HUB_BUNDLE_UNAVAILABLE",
   );
 
+  const linkDir = path.join(root, "bundle-dir-link");
+  await symlink(path.dirname(BUNDLE_PATH), linkDir);
+  await assert.rejects(
+    acquirePlatformContractBundle({
+      outputRoot: path.join(root, "from-link-dir"),
+      bundlePath: path.join(linkDir, path.basename(BUNDLE_PATH)),
+    }),
+    (error) => error.code === "HUB_BUNDLE_UNAVAILABLE",
+  );
+
+  const emptyPath = path.join(root, "empty-bundle.json");
+  await writeFile(emptyPath, "");
+  await assert.rejects(
+    acquirePlatformContractBundle({ outputRoot: path.join(root, "from-empty"), bundlePath: emptyPath }),
+    (error) => error.code === "HUB_BUNDLE_UNAVAILABLE",
+  );
+
+  const oversizedPath = path.join(root, "oversized-bundle.json");
+  await writeFile(oversizedPath, "");
+  await truncate(oversizedPath, 4 * 1024 * 1024 + 1);
+  await assert.rejects(
+    acquirePlatformContractBundle({ outputRoot: path.join(root, "from-oversized"), bundlePath: oversizedPath }),
+    (error) => error.code === "HUB_BUNDLE_UNAVAILABLE",
+  );
+
   const tamperedPath = path.join(root, "tampered-bundle.json");
   await writeFile(tamperedPath, "{}\n");
   await assert.rejects(
@@ -113,4 +138,28 @@ test("Hub bundle CLI reports malformed arguments as one typed line without a sta
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "HUB_BUNDLE_USAGE\n");
+});
+
+test("Hub bundle CLI stages the tracked bundle and executes from paths containing spaces", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "platform-bundle-cli-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const outputRoot = path.join(root, "cli-staged");
+  const scriptPath = fileURLToPath(new URL("./acquire-platform-contract-bundle.mjs", import.meta.url));
+
+  const staged = spawnSync(process.execPath, [scriptPath, "--output-root", outputRoot], { encoding: "utf8" });
+  assert.equal(staged.status, 0);
+  assert.equal(staged.stderr, "");
+  const parsed = JSON.parse(staged.stdout);
+  assert.equal(parsed.hubRevision, HUB_REVISION);
+  assert.equal(parsed.bundleSha256, `sha256:${BUNDLE_SHA256}`);
+  assert.equal(parsed.outputRoot, outputRoot);
+
+  const spacedDir = path.join(root, "dir with space");
+  await mkdir(spacedDir, { recursive: true });
+  const copiedScript = path.join(spacedDir, "acquire-platform-contract-bundle.mjs");
+  await copyFile(scriptPath, copiedScript);
+  const spacedResult = spawnSync(process.execPath, [copiedScript, "--wrong"], { encoding: "utf8" });
+  assert.equal(spacedResult.status, 1);
+  assert.equal(spacedResult.stdout, "");
+  assert.equal(spacedResult.stderr, "HUB_BUNDLE_USAGE\n");
 });
