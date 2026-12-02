@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "seoul-transfer-distance-duration-source-snapshot",
+  "sourceId": "seoul-metro-transfer-distance-duration",
+  "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
+  "sourceEffectiveDate": "2025-12-31",
+  "sourceUpdatedAt": null,
+  "capturedAt": "2026-11-15T02:40:33.480Z",
+  "observedAt": "2026-11-15T02:40:33.480Z",
+  "freshUntil": "2027-11-15T02:40:33.480Z",
+  "credentialRedacted": true,
+  "absenceEvidenceMode": "EXHAUSTIVE_LIST",
+  "rowCount": 145,
+  "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
+  "contentSha256": "77725b1fdfa25173c5f009daf5b221a0e674cf667fb88110a6d8790081e87cf8",
+  "schemaFingerprint": "18cb8d6e4775fcb5d02ca80e03255dbb4021dabfbe95edd054e32923f767117e",
+  "observationIdentity": {
+    "endpointSha256": "ed67b36c04c87883ad96eb0b28d1471b4c2ecce3b73d55028ab6e7acd81c74da",
+    "manifestSha256": "d636509743a3bd04b8764f48ba651539adef0d8324a7a6373cdbd19dbfd70ccf",
+    "observationSha256": "d2c1fc0af1610c6bf607ce3063738e7c3bf68eb68bc46bf28724c3ab6af69497",
+    "rawSnapshotSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
+    "sourceCandidateSha256": "c9b620dd4339df4f52df2b9d751219b6649b6dd908dd07213dff738d3da692fa",
+    "kricProviderCatalogSha256": "18ef12fce6a42f63e39f6804e62654f27c2dc199485fc5e6e49c77a02acbb837"
+  },
+  "transferTopology": {
+    "canonicalPackSha256": "e54f5f5a06a4e17391902ac8e369c3c699b50dd9e6ff6f2f0c7708e4bffdb081",
+    "metricsArtifactSha256": "7e520ad1c86e390cfe8104dd4ca737d2d71dde55cea66a8c73c91932d1fda8ec",
+    "applicabilityArtifactSha256": "8a430e04c29bba36a90b0dcb894978ec4448743d442ec313cd48b8d7dd1cae62",
+    "stationLineCount": 698,
+    "stationCount": 567,
+    "physicalPairCount": 102,
+    "directedMetricCount": 204,
+    "officialMetricCount": 140,
+    "derivedReciprocalMetricCount": 64,
+    "applicableStationLineCount": 160,
+    "notApplicableStationLineCount": 538,
+    "durationRole": "REFERENCE_ONLY"
+  },
+  "snapshotSha256": "163c6619e0fadfdf77a31b778fbef2e1ab302a59059beefbe46f4f64b0acca3b"
+}

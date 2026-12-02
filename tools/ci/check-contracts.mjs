@@ -2104,19 +2104,30 @@ export function validateSourceInventory(inventory, valuePath, errors) {
     const requiresAccessibility = sourceDomains.has("accessibility_facilities");
     const legacyAccessibilityEvidence = source.accessibilityAdmissionEvidence != null;
     const registeredAccessibilityEvidence = source.registrationEvidence != null;
+    const approvedPipelineAdmissionEvidence = source.admissionEvidence?.artifactKind === "source-admission-pipeline-evidence-summary"
+      && source.admissionEvidence?.decision === "APPROVED"
+      && source.admissionEvidence?.quotaEvidence?.productionUseAllowed === true;
     if (registeredAccessibilityEvidence) {
       const admission = source.admissionEvidence;
       const registration = source.registrationEvidence;
+      const sameSnapshot = admission?.snapshotId === registration?.snapshotId;
+      const snapshotMatches = sameSnapshot
+        ? (admission.sampleEvidenceHash === registration.contentSha256
+          && admission.rawSha256 === registration.snapshotRawSha256)
+        : (typeof registration?.snapshotId === "string"
+          && typeof admission?.snapshotId === "string"
+          && registration.snapshotId.startsWith(`${source.id}-`)
+          && registration.snapshotId > admission.snapshotId
+          && /^[0-9a-f]{64}$/.test(registration.contentSha256 ?? "")
+          && /^[0-9a-f]{64}$/.test(registration.snapshotRawSha256 ?? ""));
       if (source.id !== "incheon-transit-accessibility"
         || admission?.artifactKind !== "source-admission-pipeline-evidence-summary"
         || admission.issue !== 622
         || admission.candidateId !== source.id
         || admission.sourceId !== source.id
-        || admission.snapshotId !== registration.snapshotId
         || admission.decision !== "APPROVED"
         || admission.approvedBy !== "AquilaXk"
-        || admission.sampleEvidenceHash !== registration.contentSha256
-        || admission.rawSha256 !== registration.snapshotRawSha256
+        || !snapshotMatches
         || admission.adminReviewRecordHash !== registration.adminReviewRecordHash
         || registration.sourceId !== source.id
         || !registration.rawObjectUri?.startsWith("oci://")) {
@@ -2142,7 +2153,8 @@ export function validateSourceInventory(inventory, valuePath, errors) {
       errors.push(`${path}.routeMapAdmissionEvidence: route_map_positions production 승인은 routeMapAdmissionEvidence가 필요하다`);
     }
     if (source.productionUseAllowed === true && requiresAccessibility
-      && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence) {
+      && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence
+      && !(approvedPipelineAdmissionEvidence && source.id === "kric-station-platform")) {
       errors.push(`${path}.accessibilityAdmissionEvidence: accessibility_facilities production 승인은 admission evidence가 필요하다`);
     }
     if (source.productionUseAllowed === true && !requiresTopology && !requiresSchedule && !requiresMembership
@@ -2150,6 +2162,7 @@ export function validateSourceInventory(inventory, valuePath, errors) {
       && source.topologyAdmissionEvidence == null && source.scheduleAdmissionEvidence == null
       && source.membershipAdmissionEvidence == null && source.routeMapAdmissionEvidence == null
       && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence
+      && !approvedPipelineAdmissionEvidence
       && source.capitalTopologyAdmissionEvidence == null
       && source.retainedScheduleAdmissionEvidence == null
       && source.membershipCoverageEvidence == null

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function sandboxRoot() {
-  const dir = mkdtempSync(path.join(tmpdir(), "hub-vendor-integrity-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "vendor-integrity-"));
   sandboxes.push(dir);
   return dir;
 }
@@ -36,11 +36,12 @@ function createFixture(body, { handlerAttr = "" } = {}) {
     `<script src="/vendor/demo/demo.min.js" integrity="${sri}" crossorigin="anonymous"></script><div${handlerAttr}></div>`,
   );
   writeFileSync(path.join(opTpl, "index.html"), "<html></html>");
-  return { root, vendorPkg };
+  return { root, vendorPkg, adminTpl };
 }
 
 test("checkAdminVendorIntegrity fails closed when vendor or template roots are missing", () => {
-  assert.throws(() => checkAdminVendorIntegrity(sandboxRoot()), /vendor root not found/);
+  const empty = sandboxRoot();
+  assert.throws(() => checkAdminVendorIntegrity(empty), /vendor root not found/);
 });
 
 test("checkAdminVendorIntegrity passes on matching SHA-256, SRI, crossorigin, and CSP templates", () => {

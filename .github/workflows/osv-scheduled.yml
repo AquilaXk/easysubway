@@ -1,13 +1,11 @@
 name: Scheduled Dependency Vulnerability Scan
 
-# The PR-triggered OSV scan in ci.yml only catches CVEs when a PR is open.
-# This scheduled scan closes the "no PR" detection gap by re-scanning the same
-# lockfiles weekly and on demand (issue #1684). It uses the non-PR OSV reusable
-# workflow pinned to the same SHA as ci.yml.
+# Re-scans all monorepo lockfiles weekly and on demand to catch newly disclosed CVEs
+# even when no pull request is open.
 
 on:
   schedule:
-    # Tuesday 06:17 KST (Monday 21:17 UTC) — offset from the other repo crons.
+    # Tuesday 06:17 KST (Monday 21:17 UTC)
     - cron: "17 21 * * 1"
   workflow_dispatch:
 
@@ -20,15 +18,16 @@ jobs:
       actions: read
       security-events: write
       contents: read
-    # Same SHA as ci.yml dependency-vulnerability-scan (export-results gate).
-    # Upstream: google/osv-scanner-action#129 / fix PR #130 / commit 3a7550f…
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@3a7550f43ba5b58905a821ce3a0ed24c4858b3f4
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@9a96bc4d2b09685b6142bcfe25a3dc17cb2d7347
     with:
       export-results: false
       upload-sarif: true
       fail-on-vuln: true
       scan-args: |-
+        --lockfile=backend/gradle.lockfile
         --lockfile=tools/qa/package-lock.json
+        --lockfile=apps/mobile/pubspec.lock
+        --lockfile=apps/mobile/android/app/gradle.lockfile
 
   notify-slack-security-failure:
     name: Slack / Security failure

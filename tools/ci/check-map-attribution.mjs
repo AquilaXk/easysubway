@@ -120,19 +120,16 @@ function parseCliArgs(argv) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = parseCliArgs(process.argv.slice(2));
-  const defaultManifest = path.join(repoRoot, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json");
-  const siblingMobileManifest = path.resolve(repoRoot, "../easysubway-mobile/apps/mobile/assets/datapacks/metro_map_pack/manifest.json");
-  const manifestPath = args.manifest ?? (existsSync(defaultManifest) ? defaultManifest : siblingMobileManifest);
+  const manifestPath = args.manifest ?? path.join(repoRoot, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json");
   if (!existsSync(manifestPath)) {
     throw new Error(`map attribution manifest not found: ${manifestPath}`);
   }
   const defaultDecisionPath = path.join(repoRoot, "tools/route-map/route-map-license-decision.json");
-  const siblingDecisionPath = path.resolve(repoRoot, "../easysubway-data/tools/route-map/route-map-license-decision.json");
-  const decisionPath = args["license-decision"]
-    ?? (existsSync(defaultDecisionPath) ? defaultDecisionPath : (existsSync(siblingDecisionPath) ? siblingDecisionPath : null));
+  const decisionPath = args["license-decision"] ?? (existsSync(defaultDecisionPath) ? defaultDecisionPath : null);
   const allowedReviewStatus = resolveAllowedReviewStatuses(decisionPath);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const failures = validateMapAttributionManifest(manifest, { allowedReviewStatus });
+  const mobileAppRoot = args.manifest ? null : path.join(repoRoot, "apps/mobile");
+  const failures = validateMapAttributionManifest(manifest, { allowedReviewStatus, mobileAppRoot });
   if (failures.length > 0) {
     console.error(failures.join("\n"));
     process.exitCode = 1;

@@ -547,7 +547,7 @@ function createExternalWorkspace() {
   mkdirSync(join(directory, "inputs"), { recursive: true });
   const copy = (source, target) => cpSync(source, join(directory, target), { recursive: true });
   copy("apps/mobile/assets/datapacks/index.json", "inputs/datapack-index.json");
-  copy("apps/mobile/assets/datapacks/source-inventory.json", "inputs/source-inventory.json");
+  copy("tools/datapack/source-inventory.json", "inputs/source-inventory.json");
   copy("tools/datapack/source-governance-policy.json", "inputs/governance-policy.json");
   copy("release/product-gates/datapack-freshness-sla.json", "inputs/freshness-policy.json");
   copy("release/product-gates", "gates/hub");
@@ -1499,7 +1499,7 @@ test("[gate-ownership] workspace는 필수 키 누락을 fail closed한다", () 
       contracts: "contracts",
       gateDirectories: { hub: "release/product-gates", mobile: "apps/mobile/release" },
       datapackIndex: "apps/mobile/assets/datapacks/index.json",
-      sourceInventory: "apps/mobile/assets/datapacks/source-inventory.json",
+      sourceInventory: "tools/datapack/source-inventory.json",
       governancePolicy: "tools/datapack/source-governance-policy.json",
     }));
 
@@ -3155,7 +3155,7 @@ test("문서 거버넌스 계약은 base-ref에서 전체 supersession chain을 
       contracts: resolve(previousCwd, "contracts"),
       gateDirectories: { hub: resolve(previousCwd, "release/product-gates"), mobile: resolve(previousCwd, "apps/mobile/release") },
       datapackIndex: resolve(previousCwd, "apps/mobile/assets/datapacks/index.json"),
-      sourceInventory: resolve(previousCwd, "apps/mobile/assets/datapacks/source-inventory.json"),
+      sourceInventory: resolve(previousCwd, "tools/datapack/source-inventory.json"),
       governancePolicy: resolve(previousCwd, "tools/datapack/source-governance-policy.json"),
       freshnessPolicy: resolve(previousCwd, "release/product-gates/datapack-freshness-sla.json"),
       architectureDecision: "docs/ADR-HUB-0001.json",
@@ -3345,14 +3345,14 @@ test("번들 datapack index semantic 검증은 비객체 입력에서 schema 오
 
 test("번들 source-inventory 실물이 계약 스키마를 통과한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
 
   assert.deepEqual(validateSchema(schema, inventory).errors, []);
 });
 
 test("UNMAPPED_RAW_SNAPSHOT schema는 raw admission과 non-production 빈 scope를 결합한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const raw = inventory.sources.find(({ coverageScope }) => coverageScope.mappingStatus === "UNMAPPED_RAW_SNAPSHOT");
   assert.ok(raw);
   assert.deepEqual(validateSchema(schema, inventory).errors, []);
@@ -3378,7 +3378,7 @@ test("accessibility admission evidence는 기존형과 source-governance형 필�
     [(evidence) => evidence.materializer != null, "materializer"],
     [(evidence) => evidence.decision != null, "decision"],
   ]) {
-    const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+    const inventory = loadJson("tools/datapack/source-inventory.json");
     const source = inventory.sources.find(({ accessibilityAdmissionEvidence: evidence }) => evidence && selector(evidence));
     delete source.accessibilityAdmissionEvidence[requiredField];
     assert.ok(validateSchema(schema, inventory).errors.some((error) => (
@@ -3386,7 +3386,7 @@ test("accessibility admission evidence는 기존형과 source-governance형 필�
     )));
   }
 
-  const combined = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const combined = loadJson("tools/datapack/source-inventory.json");
   const legacy = combined.sources.find((source) => source.accessibilityAdmissionEvidence?.materializer != null);
   const governed = combined.sources.find((source) => source.accessibilityAdmissionEvidence?.decision != null);
   Object.assign(legacy.accessibilityAdmissionEvidence, governed.accessibilityAdmissionEvidence);
@@ -3397,7 +3397,7 @@ test("accessibility admission evidence는 기존형과 source-governance형 필�
 
 test("receipt-bound accessibility registration schema는 exact OCI evidence를 요구한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const source = inventory.sources.find(({ id }) => id === "incheon-transit-accessibility");
   assert.ok(source?.registrationEvidence);
   assert.deepEqual(validateSchema(schema, inventory).errors, []);
@@ -3409,17 +3409,27 @@ test("receipt-bound accessibility registration schema는 exact OCI evidence를 �
 });
 
 test("receipt-bound accessibility admission은 Data identity를 결속하고 legacy 공존을 거부한다", () => {
-  const current = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const current = loadJson("tools/datapack/source-inventory.json");
   const currentErrors = [];
   validateSourceInventory(current, "source-inventory.json", currentErrors);
   assert.deepEqual(currentErrors, []);
 
   const mismatched = structuredClone(current);
   const mismatchedSource = mismatched.sources.find(({ id }) => id === "incheon-transit-accessibility");
-  mismatchedSource.admissionEvidence.sampleEvidenceHash = "0".repeat(64);
+  mismatchedSource.admissionEvidence.adminReviewRecordHash = "0".repeat(64);
   const mismatchedErrors = [];
   validateSourceInventory(mismatched, "source-inventory.json", mismatchedErrors);
   assert.ok(mismatchedErrors.some((error) => error.includes(
+    "registrationEvidence: receipt-bound accessibility identity가 admission과 일치해야 한다",
+  )));
+
+  const sameSnapshotMismatch = structuredClone(current);
+  const sameSnapshotSource = sameSnapshotMismatch.sources.find(({ id }) => id === "incheon-transit-accessibility");
+  sameSnapshotSource.registrationEvidence.snapshotId = sameSnapshotSource.admissionEvidence.snapshotId;
+  sameSnapshotSource.admissionEvidence.sampleEvidenceHash = "0".repeat(64);
+  const sameSnapshotErrors = [];
+  validateSourceInventory(sameSnapshotMismatch, "source-inventory.json", sameSnapshotErrors);
+  assert.ok(sameSnapshotErrors.some((error) => error.includes(
     "registrationEvidence: receipt-bound accessibility identity가 admission과 일치해야 한다",
   )));
 
@@ -3446,7 +3456,7 @@ test("receipt-bound accessibility admission은 Data identity를 결속하고 leg
 
 test("source quota defaultDailyLimit는 허용된 scalar만 받는다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const admitted = inventory.sources.find((source) => source.admissionEvidence?.quotaEvidence != null);
   admitted.admissionEvidence.quotaEvidence.defaultDailyLimit = { unexpected: true };
 
@@ -3457,7 +3467,7 @@ test("source quota defaultDailyLimit는 허용된 scalar만 받는다", () => {
 
 test("source admission evidence가 있으면 license evidence hash를 요구한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const admitted = inventory.sources.find((source) => source.admissionEvidence != null);
   delete admitted.admissionEvidence.licenseEvidenceHash;
 
@@ -3468,7 +3478,7 @@ test("source admission evidence가 있으면 license evidence hash를 요구한�
 
 test("source admission evidence envelope는 승인 필드 외 값을 거부하고 선택적으로 남는다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const admitted = inventory.sources.find((source) => source.admissionEvidence != null);
   admitted.admissionEvidence.serviceKey = "must-never-enter-contract";
 
@@ -3482,7 +3492,7 @@ test("source admission evidence envelope는 승인 필드 외 값을 거부하�
 
 test("inventory production 사용 승인은 domain별 admission evidence를 요구한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const admissionDomains = new Set([
     "route_graph_topology",
     "schedule_timetable",
@@ -3514,7 +3524,7 @@ test("inventory production 사용 승인은 domain별 admission evidence를 요�
 });
 
 test("production admission evidence는 coverage source domain과 일치해야 한다", () => {
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const topologySource = inventory.sources.find((source) => source.topologyAdmissionEvidence != null);
   const scheduleSource = inventory.sources.find((source) => source.scheduleAdmissionEvidence != null);
   const scheduleEvidence = structuredClone(scheduleSource.scheduleAdmissionEvidence);
@@ -3529,7 +3539,7 @@ test("production admission evidence는 coverage source domain과 일치해야 �
 });
 
 test("membership production admission evidence는 domain과 production 승인을 함께 요구한다", () => {
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const membershipSource = inventory.sources.find((source) => source.membershipAdmissionEvidence != null);
   delete membershipSource.membershipAdmissionEvidence;
 
@@ -3539,7 +3549,7 @@ test("membership production admission evidence는 domain과 production 승인을
     "station_line_membership production 승인은 membershipAdmissionEvidence가 필요하다",
   )));
 
-  const freshInventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const freshInventory = loadJson("tools/datapack/source-inventory.json");
   const mismatchedSource = freshInventory.sources.find((source) => source.membershipAdmissionEvidence != null);
   mismatchedSource.coverageScope.sourceDomains = mismatchedSource.coverageScope.sourceDomains
     .filter((domain) => domain !== "station_line_membership");
@@ -3551,7 +3561,7 @@ test("membership production admission evidence는 domain과 production 승인을
 });
 
 test("route map production admission evidence는 domain과 production 승인을 함께 요구한다", () => {
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const routeMapSource = inventory.sources.find((source) => source.routeMapAdmissionEvidence != null);
   delete routeMapSource.routeMapAdmissionEvidence;
 
@@ -3561,7 +3571,7 @@ test("route map production admission evidence는 domain과 production 승인을 
     "route_map_positions production 승인은 routeMapAdmissionEvidence가 필요하다",
   )));
 
-  const freshInventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const freshInventory = loadJson("tools/datapack/source-inventory.json");
   const mismatchedSource = freshInventory.sources.find((source) => source.routeMapAdmissionEvidence != null);
   mismatchedSource.coverageScope.sourceDomains = mismatchedSource.coverageScope.sourceDomains
     .filter((domain) => domain !== "route_map_positions");
@@ -3571,7 +3581,7 @@ test("route map production admission evidence는 domain과 production 승인을 
     "routeMapAdmissionEvidence: route_map_positions source domain이 필요하다",
   )));
 
-  const prohibitedInventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const prohibitedInventory = loadJson("tools/datapack/source-inventory.json");
   const prohibitedSource = prohibitedInventory.sources.find((source) => source.routeMapAdmissionEvidence != null);
   prohibitedSource.productionUseAllowed = false;
   const prohibitedErrors = [];
@@ -3582,7 +3592,7 @@ test("route map production admission evidence는 domain과 production 승인을 
 });
 
 test("accessibility production admission evidence는 domain과 production 승인을 함께 요구한다", () => {
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const accessibilitySource = inventory.sources.find((source) => source.accessibilityAdmissionEvidence != null);
   delete accessibilitySource.accessibilityAdmissionEvidence;
 
@@ -3592,7 +3602,7 @@ test("accessibility production admission evidence는 domain과 production 승인
     "accessibility_facilities production 승인은 admission evidence가 필요하다",
   )));
 
-  const freshInventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const freshInventory = loadJson("tools/datapack/source-inventory.json");
   const mismatchedSource = freshInventory.sources.find((source) => source.accessibilityAdmissionEvidence != null);
   mismatchedSource.coverageScope.sourceDomains = mismatchedSource.coverageScope.sourceDomains
     .filter((domain) => domain !== "accessibility_facilities");
@@ -3602,7 +3612,7 @@ test("accessibility production admission evidence는 domain과 production 승인
     "accessibilityAdmissionEvidence: accessibility_facilities source domain이 필요하다",
   )));
 
-  const prohibitedInventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const prohibitedInventory = loadJson("tools/datapack/source-inventory.json");
   const prohibitedSource = prohibitedInventory.sources.find((source) => source.accessibilityAdmissionEvidence != null);
   prohibitedSource.productionUseAllowed = false;
   const prohibitedErrors = [];
@@ -3620,7 +3630,7 @@ test("source inventory semantic 검증은 schema-invalid sourceDomains에서 오
 
 test("topology admission evidence는 승인 필드 외 값을 거부한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const topologySource = inventory.sources.find((source) => source.topologyAdmissionEvidence != null);
 
   topologySource.topologyAdmissionEvidence.serviceKey = "must-never-enter-contract";
@@ -3632,7 +3642,7 @@ test("topology admission evidence는 승인 필드 외 값을 거부한다", () 
 
 test("schedule admission evidence는 승인 필드 외 값을 거부한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const scheduleSource = inventory.sources.find((source) => source.scheduleAdmissionEvidence != null);
 
   scheduleSource.scheduleAdmissionEvidence.serviceKey = "must-never-enter-contract";
@@ -3644,7 +3654,7 @@ test("schedule admission evidence는 승인 필드 외 값을 거부한다", () 
 
 test("membership admission evidence는 승인 필드 외 값을 거부한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const membershipSource = inventory.sources.find((source) => source.membershipAdmissionEvidence != null);
 
   membershipSource.membershipAdmissionEvidence.serviceKey = "must-never-enter-contract";
@@ -3656,7 +3666,7 @@ test("membership admission evidence는 승인 필드 외 값을 거부한다", (
 
 test("route map admission evidence는 승인 필드 외 값을 거부한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const routeMapSource = inventory.sources.find((source) => source.routeMapAdmissionEvidence != null);
 
   routeMapSource.routeMapAdmissionEvidence.serviceKey = "must-never-enter-contract";
@@ -3676,7 +3686,7 @@ test("route map admission evidence는 승인 필드 외 값을 거부한다", ()
 
 test("capital topology route-map source는 currentTopologyAdmission을 필수로 요구한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const source = inventory.sources.find((entry) =>
     entry.routeMapAdmissionEvidence?.topologySourceId === "capital-route-topology");
   assert.ok(source);
@@ -3690,7 +3700,7 @@ test("capital topology route-map source는 currentTopologyAdmission을 필수로
 
 test("source inventory schema allOf는 kric-nationwide-timetable-file의 retainedScheduleAdmission과 scheduleAdmission 공존을 거부한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const source = inventory.sources.find((entry) => entry.id === "kric-nationwide-timetable-file");
   if (!source) return;
 
@@ -3722,7 +3732,7 @@ test("source inventory schema allOf는 kric-nationwide-timetable-file의 retaine
 
 test("source inventory schema allOf는 seoul-metro-transfer production 필수 시 transferAdmissionEvidence와 transfer capability를 강제한다", () => {
   const schema = loadJson("contracts/datapack/source-inventory.schema.json");
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const source = inventory.sources.find((entry) => entry.id === "seoul-metro-transfer-distance-duration");
   assert.ok(source);
 
@@ -3830,7 +3840,7 @@ test("check-contracts CLI 검증 오류가 없다", () => {
 });
 
 test("check-contracts는 inventory·freshness·governance 참조를 함께 검증한다", () => {
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const freshnessPolicy = loadJson("release/product-gates/datapack-freshness-sla.json");
   const governancePolicy = loadJson("tools/datapack/source-governance-policy.json");
   governancePolicy.sources[0].retentionClassId = "missing-retention-class";
@@ -3843,7 +3853,7 @@ test("check-contracts는 inventory·freshness·governance 참조를 함께 검�
 });
 
 test("check-contracts는 governance registrationLineage 변조를 거부한다", () => {
-  const inventory = loadJson("apps/mobile/assets/datapacks/source-inventory.json");
+  const inventory = loadJson("tools/datapack/source-inventory.json");
   const freshnessPolicy = loadJson("release/product-gates/datapack-freshness-sla.json");
   const governancePolicy = loadJson("tools/datapack/source-governance-policy.json");
   governancePolicy.registrationLineage.predecessorPolicySha256 = "0".repeat(64);

@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 
-import { deriveFreshness } from "./freshness-policy.mjs";
+import { deriveFreshness, deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import { sha256 } from "../lib/hash.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const LEGACY_GOVERNANCE_POLICY_SHA256 = "96fb678f2ec5da7f555d81d9d2009ac838e6145cc48ed2ae4757bce42c90ef70";
@@ -12,10 +12,6 @@ const CURRENT_GOVERNANCE_POLICY_VERSION = "2026-07-15";
 const ADMISSION_GOVERNANCE_POLICY_VERSION = "2026-08-29";
 const ADMISSION_GOVERNANCE_POLICY_SHA256 = "b4656dca1fdb660da495d0269ff91c7d31469045fd1db66a1534e3feffeeba33";
 const TRANSFER_SOURCE_ID = "seoul-metro-transfer-distance-duration";
-const DATA_REPOSITORY_ONLY_GOVERNANCE_SOURCE_IDS = new Set([
-  "kric-station-escalator-detailed",
-  "kric-subway-timetable-station-lines",
-]);
 const RELEASE_PROTECTION_MAX_AGE_MS = 5 * 60 * 1_000;
 const RELEASE_PROTECTION_REASONS = new Set(["ACTIVE_RELEASE", "ROLLBACK_WINDOW"]);
 const LICENSE_STATUSES = new Set(["APPROVED", "REVIEW_REQUIRED", "BLOCKED", "EXPIRED"]);
@@ -32,49 +28,6 @@ const GOVERNANCE_REASON_CODES = new Set([
   "SOURCE_GOVERNANCE_OWNER_MISSING",
 ]);
 
-function indexRetentionClasses(classes) {
-  const retentionClasses = new Map();
-  for (const retentionClass of requiredArray(classes, "retentionClasses")) {
-    const id = requiredRole(retentionClass?.id, "retentionClasses[].id");
-    requiredPositiveInteger(retentionClass.retentionDays, `${id}.retentionDays`);
-    if (retentionClasses.has(id)) throw new Error(`RAW_RETENTION_OVERDUE: duplicate retention class ${id}`);
-    retentionClasses.set(id, retentionClass);
-  }
-  return retentionClasses;
-}
-
-function indexInventorySources(sources) {
-  const inventorySources = new Map();
-  for (const source of requiredArray(sources, "inventory.sources")) {
-    const sourceId = requiredText(source?.id, "inventory source id");
-    if (inventorySources.has(sourceId)) {
-      throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: duplicate inventory source ${sourceId}`);
-    }
-    inventorySources.set(sourceId, source);
-  }
-  return inventorySources;
-}
-
-function indexPolicySources(sources, { inventorySources, retentionClasses, freshnessPolicy }) {
-  if (!Array.isArray(sources)) {
-    throw new Error("SOURCE_GOVERNANCE_OWNER_MISSING: policy.sources");
-  }
-  const policySources = new Map();
-  for (const entry of sources) {
-    validatePolicySource(entry, { inventorySources, retentionClasses, freshnessPolicy });
-    if (policySources.has(entry.sourceId)) {
-      throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: duplicate source ${entry.sourceId}`);
-    }
-    policySources.set(entry.sourceId, entry);
-  }
-  for (const source of inventorySources.values()) {
-    if (source.requiredForProductionPack === true && !policySources.has(source.id)) {
-      throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: ${source.id}`);
-    }
-  }
-  return policySources;
-}
-
 function normalizePolicyBytes(policy, policyBytes) {
   if (policyBytes === undefined) return prettyPolicyBytes(policy);
   if (Buffer.isBuffer(policyBytes)) return policyBytes;
@@ -86,9 +39,38 @@ export function validateSourceGovernancePolicy({ policy, inventory, freshnessPol
     throw new Error("SOURCE_GOVERNANCE_OWNER_MISSING: policy identity");
   }
   requiredUtcDate(policy.policyVersion, "policyVersion");
-  const retentionClasses = indexRetentionClasses(policy.retentionClasses);
-  const inventorySources = indexInventorySources(inventory?.sources);
-  const policySources = indexPolicySources(policy.sources, { inventorySources, retentionClasses, freshnessPolicy });
+  const retentionClasses = new Map();
+  for (const retentionClass of requiredArray(policy.retentionClasses, "retentionClasses")) {
+    const id = requiredRole(retentionClass?.id, "retentionClasses[].id");
+    requiredPositiveInteger(retentionClass.retentionDays, `${id}.retentionDays`);
+    if (retentionClasses.has(id)) throw new Error(`RAW_RETENTION_OVERDUE: duplicate retention class ${id}`);
+    retentionClasses.set(id, retentionClass);
+  }
+
+  const inventorySources = new Map();
+  for (const source of requiredArray(inventory?.sources, "inventory.sources")) {
+    const sourceId = requiredText(source?.id, "inventory source id");
+    if (inventorySources.has(sourceId)) {
+      throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: duplicate inventory source ${sourceId}`);
+    }
+    inventorySources.set(sourceId, source);
+  }
+  if (!Array.isArray(policy.sources)) {
+    throw new Error("SOURCE_GOVERNANCE_OWNER_MISSING: policy.sources");
+  }
+  const policySources = new Map();
+  for (const entry of policy.sources) {
+    validatePolicySource(entry, { inventorySources, retentionClasses, freshnessPolicy });
+    if (policySources.has(entry.sourceId)) {
+      throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: duplicate source ${entry.sourceId}`);
+    }
+    policySources.set(entry.sourceId, entry);
+  }
+  for (const source of inventorySources.values()) {
+    if (source.requiredForProductionPack === true && !policySources.has(source.id)) {
+      throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: ${source.id}`);
+    }
+  }
   validateReasonCodeEscalations(policy.reasonCodeEscalations);
   if (policyBytes !== undefined || policy.registrationLineage !== undefined) {
     const bytes = normalizePolicyBytes(policy, policyBytes);
@@ -225,29 +207,6 @@ function sourcesBeforeRetirement(sources, lineage) {
   return restored;
 }
 
-function reconstructPredecessorStep(policy, bytes) {
-  if (!bytes.equals(prettyPolicyBytes(policy))) governanceBindingError();
-  const lineage = registrationLineage(policy);
-  const predecessorSources = "retiredSourceIds" in lineage
-    ? sourcesBeforeRetirement(policy.sources, lineage)
-    : sourcesBeforeRegistration(policy.sources, lineage);
-  const predecessor = { ...policy, sources: predecessorSources };
-  if (lineage.predecessorLineage === null) delete predecessor.registrationLineage;
-  else predecessor.registrationLineage = lineage.predecessorLineage;
-  let predecessorBytes = prettyPolicyBytes(predecessor);
-  // 최초 승인 원문의 서식도 증거다. 내용이 같은 원문만 원래 SHA로 검증한다.
-  if (lineage.predecessorPolicyText !== null) {
-    const originalBytes = Buffer.from(lineage.predecessorPolicyText);
-    const original = exactPolicyBytes(originalBytes);
-    if (original.registrationLineage != null
-      || JSON.stringify(original) !== JSON.stringify(predecessor)
-      || !governanceEpoch(original.policyVersion, sha256(originalBytes))) governanceBindingError();
-    predecessorBytes = originalBytes;
-  }
-  if (sha256(predecessorBytes) !== lineage.predecessorPolicySha256) governanceBindingError();
-  return { policy: predecessor, bytes: predecessorBytes };
-}
-
 export function validateGovernancePolicyLineage({ currentPolicyVersion, currentPolicySha256, currentPolicyBytes }) {
   if (!isSha256(currentPolicySha256)) governanceBindingError();
   if (currentPolicyBytes === undefined) {
@@ -271,9 +230,28 @@ export function validateGovernancePolicyLineage({ currentPolicyVersion, currentP
     states.push({ policy, bytes, sha256: digest, sourceIds: new Set(ids) });
     const epoch = governanceEpoch(policy.policyVersion, digest);
     if (epoch) return { states, root: epoch };
-    const previous = reconstructPredecessorStep(policy, bytes);
-    policy = previous.policy;
-    bytes = previous.bytes;
+    if (!bytes.equals(prettyPolicyBytes(policy))) governanceBindingError();
+    const lineage = registrationLineage(policy);
+    const predecessor = {
+      ...policy,
+      sources: "retiredSourceIds" in lineage
+        ? sourcesBeforeRetirement(policy.sources, lineage)
+        : sourcesBeforeRegistration(policy.sources, lineage),
+    };
+    if (lineage.predecessorLineage === null) delete predecessor.registrationLineage;
+    else predecessor.registrationLineage = lineage.predecessorLineage;
+    bytes = prettyPolicyBytes(predecessor);
+    // 최초 승인 원문의 서식도 증거다. 내용이 같은 원문만 원래 SHA로 검증한다.
+    if (lineage.predecessorPolicyText !== null) {
+      const originalBytes = Buffer.from(lineage.predecessorPolicyText);
+      const original = exactPolicyBytes(originalBytes);
+      if (original.registrationLineage != null
+        || JSON.stringify(original) !== JSON.stringify(predecessor)
+        || !governanceEpoch(original.policyVersion, sha256(originalBytes))) governanceBindingError();
+      bytes = originalBytes;
+    }
+    if (sha256(bytes) !== lineage.predecessorPolicySha256) governanceBindingError();
+    policy = predecessor;
   }
 }
 
@@ -484,9 +462,7 @@ export function isValidLegalHold({ hold, policy, sourceId, snapshotId, evaluatio
 function validatePolicySource(entry, { inventorySources, retentionClasses, freshnessPolicy }) {
   const sourceId = requiredText(entry?.sourceId, "sourceId");
   const source = inventorySources.get(sourceId);
-  if (!source && !DATA_REPOSITORY_ONLY_GOVERNANCE_SOURCE_IDS.has(sourceId)) {
-    throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: unknown source ${sourceId}`);
-  }
+  if (!source) throw new Error(`SOURCE_GOVERNANCE_OWNER_MISSING: unknown source ${sourceId}`);
   const sourceClassId = requiredIdentifier(entry.sourceClassId, `${sourceId}.sourceClassId`);
   const sourceClass = freshnessPolicy?.sourceClasses?.find((candidate) => candidate.id === sourceClassId);
   if (!sourceClass || !sourceClass.sourceIds?.includes(sourceId)) {
@@ -499,7 +475,7 @@ function validatePolicySource(entry, { inventorySources, retentionClasses, fresh
   requiredPositiveInteger(entry.escalationHours, `${sourceId}.escalationHours`);
   requiredText(entry.alertRoute, `${sourceId}.alertRoute`);
   validateLicenseReview(entry.licenseReview, entry, sourceId);
-  if (source && !isSha256(source.admissionEvidence?.licenseEvidenceHash)) {
+  if (!isSha256(source.admissionEvidence?.licenseEvidenceHash)) {
     throw new Error(`LICENSE_REVIEW_REQUIRED: ${sourceId}.licenseEvidenceHash`);
   }
 }
@@ -764,10 +740,6 @@ function requiredHttpsUrl(value, label) {
   }
   if (url.protocol !== "https:") throw new Error(`${label} must use HTTPS`);
   return value;
-}
-
-function sha256(value) {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 function compareText(left, right) {

@@ -433,7 +433,7 @@ function productionManifest(packBytes) {
     packs: [{
       id: "capital", version: "1", artifactKind: "production", url: "https://datapack.example.org/catalog/capital-v1.sqlite.gz",
       sha256: sha256(packBytes), sqliteSha256: "b".repeat(64), sizeBytes: packBytes.length,
-      signature: { algorithm: "rsa-sha256-pack-manifest-v2", value: "x" }, schemaVersion: "1",
+      signature: { algorithm: "rsa-sha256-pack-manifest-v2", value: "AAAA" }, schemaVersion: "1",
       sourceInventory: [{ id: "source", owner: "owner", url: "https://data.example.org/source", license: "open", licenseStatus: "redistributable", redistributionAllowed: true, updateFrequency: "daily", updatedAt: "2026-07-30T00:00:00.000Z", fields: ["stations"], coverageScope: { regionIds: ["capital"], operatorIds: ["operator"], sourceDomains: ["data.example.org"] } }],
       regionalQualityMetrics: { stationCount: 1, edgeCount: 1, facilityCoverageRatio: 1, requiredFacilityEvidenceCoverageRatio: 1, strictRouteEligibleFacilityRatio: 1, operationalKnownRatio: 1, freshnessValidRatio: 1, fieldVerifiedPathwayRatio: 1, unknownAccessibilityRatio: 0, unknownEdgeRatioByProfile: { wheelchair: 0, stroller: 0, lowMobility: 0 } },
       representativeRouteRegressions: [], representativeRouteRegressionSignature: { algorithm: "sha256-route-regression-v1", value: "d".repeat(64) },

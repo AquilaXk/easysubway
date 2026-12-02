@@ -4,7 +4,7 @@ import { lstat, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 export const DEFAULT_MAX_COMPRESSED_BYTES = 128 * 1024 * 1024;
 export const DEFAULT_MAX_OUTPUT_BYTES = 512 * 1024 * 1024;
@@ -14,6 +14,8 @@ const minimumRows = {
   data_quality_records: 1,
 };
 const bundledAccessibilityTables = ["facilities", "station_facility_evidence"];
+// 번들 gz는 APK와 최초 설치 자산 읽기량을 정한다. Z_RLE 같은 전략은 SQLite에서 약 6배 커진다(#453).
+const maxCompressedRatioVsDefaultLevel9 = 1.05;
 
 function parsePositiveIntOption(value, flagName, fallback) {
   if (value === undefined) return fallback;
@@ -85,7 +87,7 @@ export async function runAudit({
         sqliteBytes = gunzipSync(compressedBytes, { maxOutputLength: maxOutputBytes });
       } catch (error) {
         if (error?.code === "ERR_BUFFER_TOO_LARGE" || /Cannot create a Buffer larger than|maxOutputLength/i.test(error?.message ?? "")) {
-          throw new Error(`${id} decompressed SQLite size exceeds limit ${maxOutputBytes}`, { cause: error });
+          throw new Error(`${id} decompressed SQLite size exceeds limit ${maxOutputBytes} (maxOutputLength)`, { cause: error });
         }
         throw error;
       }
@@ -137,6 +139,12 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
   }
   if (pack.sqliteSha256 && pack.sqliteSha256 !== sha256(sqliteBytes)) {
     throw new Error(`${id} sqlite checksum mismatch`);
+  }
+  const baselineSize = gzipSync(sqliteBytes, { level: 9, mtime: 0 }).length;
+  if (compressedBytes.length > baselineSize * maxCompressedRatioVsDefaultLevel9) {
+    throw new Error(
+      `${id} compression is inefficient: ${compressedBytes.length} B exceeds ${maxCompressedRatioVsDefaultLevel9}x of default deflate level 9 (${baselineSize} B)`,
+    );
   }
 
   const database = new DatabaseSync(sqlitePath, { readOnly: true });

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalScopeHash } from "../datapack/build-launch-denominator-report.mjs";
-import { selectEffectiveDataPack, selectFallbackDataPack, validateManifest } from "../datapack/lib/manifest-validation.mjs";
+import { selectEffectiveDataPack, selectPackWithoutEmergencyOverride, validateManifest } from "../datapack/lib/manifest-validation.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isSemVer } from "./lib/semver.mjs";
 import {
@@ -730,7 +730,7 @@ function validateProductionDataPackBinding(
     fail("production data pack manifest is expired");
   }
   const activePack = selectEffectiveDataPack(manifest);
-  const fallbackPack = selectFallbackDataPack(manifest);
+  const fallbackPack = selectPackWithoutEmergencyOverride(manifest);
   if (!activePack) {
     fail("production data pack manifest must identify exactly one active pack");
   }

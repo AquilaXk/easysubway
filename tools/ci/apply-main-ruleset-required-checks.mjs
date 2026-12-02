@@ -17,15 +17,16 @@ import { argValue } from "../release/summary-validation-utils.mjs";
 
 export const MAIN_RULESET_ID = "17584352";
 
-// 1:1 with the ci.yml job `name:` values. Renaming a job here without updating
-// ci.yml (or vice versa) is caught by repository-contract.test.mjs.
+// 1:1 with the monorepo CI workflow job `name:` values (ci.yml, backend-ci.yml,
+// mobile-ci.yml, platform-ci.yml).
 export const REQUIRED_STATUS_CHECK_CONTEXTS = [
   "Changes",
   "Repository CI",
   "Admin QA Gates",
   "Backend CI",
-  "Mobile App CI",
+  "Mobile CI",
   "Android CI",
+  "Platform CI",
   "Release Gate Consistency",
   "PR Title",
 ];

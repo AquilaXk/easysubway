@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="utf-8">
+	<title>운영기관 공용 셸</title>
+</head>
+<body>
+<aside class="desktop-sidebar" th:fragment="sidebar(active)" aria-label="운영기관 포털 메뉴">
+	<div class="desktop-brand">
+		<div class="desktop-brand-lockup">
+			<img class="desktop-brand-icon" th:src="@{/images/admin-app-icon.png}" src="/images/admin-app-icon.png" width="32" height="32" alt="">
+			<div><strong>쉬운 지하철</strong><span>운영기관 포털</span></div>
+		</div>
+		<button type="button"
+		        class="operator-nav-toggle"
+		        aria-expanded="false"
+		        aria-controls="operator-primary-nav"
+		        aria-label="메뉴 열기">
+			<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+				<use th:attr="href=|@{/icons/tabler-symbols.svg}#menu|" href="/icons/tabler-symbols.svg#menu"></use>
+			</svg>
+		</button>
+	</div>
+	<nav class="desktop-nav" id="operator-primary-nav">
+		<div class="nav-group">보고서</div>
+		<a class="nav-link" th:classappend="${active == 'accessibility'} ? ' active'" th:href="@{/operator/accessibility-report/page}" href="/operator/accessibility-report/page">
+			<svg class="nav-link-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+				<use th:attr="href=|@{/icons/tabler-symbols.svg}#wheelchair|" href="/icons/tabler-symbols.svg#wheelchair"></use>
+			</svg>
+			<span>접근성 현황</span>
+		</a>
+		<a class="nav-link" th:classappend="${active == 'repeated-broken'} ? ' active'" th:href="@{/operator/repeated-broken-facilities/page}" href="/operator/repeated-broken-facilities/page">
+			<svg class="nav-link-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+				<use th:attr="href=|@{/icons/tabler-symbols.svg}#alert-triangle|" href="/icons/tabler-symbols.svg#alert-triangle"></use>
+			</svg>
+			<span>반복 고장 시설</span>
+		</a>
+		<a class="nav-link" th:classappend="${active == 'data-collection'} ? ' active'" th:href="@{/operator/data-collection-failures/page}" href="/operator/data-collection-failures/page">
+			<svg class="nav-link-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+				<use th:attr="href=|@{/icons/tabler-symbols.svg}#database|" href="/icons/tabler-symbols.svg#database"></use>
+			</svg>
+			<span>수집 실패</span>
+		</a>
+		<a class="nav-link" th:classappend="${active == 'route-feedback'} ? ' active'" th:href="@{/operator/route-feedback-report/page}" href="/operator/route-feedback-report/page">
+			<svg class="nav-link-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+				<use th:attr="href=|@{/icons/tabler-symbols.svg}#message-circle|" href="/icons/tabler-symbols.svg#message-circle"></use>
+			</svg>
+			<span>현장 피드백</span>
+		</a>
+		<a class="nav-link" th:classappend="${active == 'push'} ? ' active'" th:href="@{/operator/push-notification-report/page}" href="/operator/push-notification-report/page">
+			<svg class="nav-link-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+				<use th:attr="href=|@{/icons/tabler-symbols.svg}#bell|" href="/icons/tabler-symbols.svg#bell"></use>
+			</svg>
+			<span>알림 보고서</span>
+		</a>
+	</nav>
+	<div class="desktop-user">
+		<div class="desktop-user-info">
+			<div class="avatar" aria-hidden="true">
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+					<use th:attr="href=|@{/icons/tabler-symbols.svg}#user|" href="/icons/tabler-symbols.svg#user"></use>
+				</svg>
+			</div>
+			<div class="desktop-user-meta">
+				<strong th:text="${operatorUsername ?: T(com.easysubway.operator.adapter.in.web.OperatorTextStyle).currentOperatorUsername()}">운영기관 담당자</strong>
+				<span>운영기관 포털</span>
+			</div>
+		</div>
+		<!--/* th:action이 POST 폼에 _csrf hidden 필드를 넣는다. */-->
+		<form class="operator-logout-form" th:action="@{/operator/logout}" action="/operator/logout" method="post">
+			<button type="submit" class="operator-logout-btn" aria-label="로그아웃">로그아웃</button>
+		</form>
+	</div>
+</aside>
+
+<header class="desktop-topbar" th:fragment="topbar(pageName, note)" role="banner">
+	<div>
+		<div class="desktop-breadcrumb">운영기관 보고서</div>
+		<div class="desktop-page-name" th:text="${pageName}">보고서</div>
+	</div>
+	<div class="topbar-note" th:text="${note}">읽기 전용 리포트</div>
+</header>
+
+<th:block th:fragment="chartScripts">
+	<script th:src="@{/vendor/chartjs-4.5.1/chart.umd.js}"
+	        integrity="sha384-hfkuqrKeWFmnTMWN31VWyoe8xgdTADD11kgxmdpx2uyE6j5Az5uZq6u6AKYYmAOw"
+	        crossorigin="anonymous" defer></script>
+	<script th:src="@{/js/operator/report-charts.js}" defer></script>
+	<script th:src="@{/js/operator/shell.js}" defer></script>
+</th:block>
+</body>
+</html>

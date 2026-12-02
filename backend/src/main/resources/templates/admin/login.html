@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>관리자 로그인 - 쉬운 지하철</title>
+	<link rel="icon" type="image/png" th:href="@{/images/admin-app-icon.png}" href="/images/admin-app-icon.png">
+	<link rel="stylesheet" th:href="@{/css/admin-v3.css}">
+</head>
+<body class="admin-v3">
+<main class="login-screen">
+	<form class="login-card" method="post" th:action="@{/admin/login}">
+		<div class="login-brand">
+			<img th:src="@{/images/admin-app-icon.png}" src="/images/admin-app-icon.png" alt="쉬운 지하철 로고">
+			<strong>쉬운 지하철 관리자</strong>
+		</div>
+		<h1>관리자 로그인</h1>
+		<input th:if="${_csrf != null}" type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+		<div class="login-field">
+			<label for="username">아이디</label>
+			<div class="login-input-wrap">
+				<span class="login-field-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+						<use th:attr="href=|@{/icons/admin-symbols.svg}#account|" href="/icons/admin-symbols.svg#account"></use>
+					</svg>
+				</span>
+				<input id="username" name="username" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required placeholder="아이디">
+			</div>
+		</div>
+		<div class="login-field">
+			<label for="password">비밀번호</label>
+			<div class="login-input-wrap">
+				<span class="login-field-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+						<use th:attr="href=|@{/icons/tabler-symbols.svg}#lock|" href="/icons/tabler-symbols.svg#lock"></use>
+					</svg>
+				</span>
+				<input id="password" name="password" type="password" autocomplete="current-password" required placeholder="비밀번호">
+			</div>
+		</div>
+		<div class="login-meta-row">
+			<label class="login-remember" for="remember-me">
+				<input id="remember-me" name="remember-me" type="checkbox">
+				<span>로그인 유지</span>
+			</label>
+		</div>
+		<button class="login-submit primary" type="submit">로그인</button>
+		<div class="login-note"
+		     role="alert"
+		     th:if="${loginNotice == T(com.easysubway.common.security.LoginNotice).RETRY_WARNING}">아이디 또는 비밀번호를 확인하고 다시 시도해 주세요.</div>
+		<output class="login-note info"
+		        th:if="${param.logout != null and loginNotice != T(com.easysubway.common.security.LoginNotice).RETRY_WARNING}">로그아웃되었습니다.</output>
+		<div class="login-footer">
+			<p class="login-security-notice">관리자 전용 보안 접속 · 모든 작업이 감사 로그에 기록됩니다</p>
+		</div>
+	</form>
+</main>
+</body>
+</html>

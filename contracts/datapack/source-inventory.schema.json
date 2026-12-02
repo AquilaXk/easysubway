@@ -255,7 +255,14 @@
               "revalidationResponseSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "revalidatedAt": { "type": "string" },
               "rawObjectUri": { "type": "string" },
-              "retainedReceiptSourceId": { "type": "string" }
+              "retainedReceiptSourceId": { "type": "string" },
+              "catalogProviderId": { "type": "string", "minLength": 1 },
+              "adminReviewRecordPath": { "type": "string", "minLength": 1 },
+              "reverifiedFromSnapshotIds": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              }
             }
           },
           "transferAdmissionEvidence": {
@@ -647,6 +654,156 @@
               "topologyContentSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
             }
           },
+          "capitalScheduleAdmissionEvidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["issue", "materializer", "verificationTest", "snapshotId", "snapshotPath", "rawByteLength", "rawSha256", "observationRecordsSha256", "recordsSha256", "recordCount", "routes", "dataReferenceDateByLine", "coverageScope", "observedAt", "reverifications"],
+            "properties": {
+              "issue": { "type": "integer", "minimum": 1 },
+              "materializer": { "type": "string", "minLength": 1 },
+              "verificationTest": { "type": "string", "minLength": 1 },
+              "snapshotId": { "type": "string", "minLength": 1 },
+              "snapshotPath": { "type": "string", "minLength": 1 },
+              "rawByteLength": { "type": "integer", "minimum": 1 },
+              "rawSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "observationRecordsSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "recordsSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "recordCount": { "type": "integer", "minimum": 1 },
+              "routes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["routeNumber", "routeName", "lineId"],
+                  "properties": {
+                    "routeNumber": { "type": "string", "minLength": 1 },
+                    "routeName": { "type": "string", "minLength": 1 },
+                    "lineId": { "type": "string", "minLength": 1 }
+                  }
+                }
+              },
+              "dataReferenceDateByLine": {
+                "type": "object",
+                "additionalProperties": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+              },
+              "coverageScope": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["regionIds", "operatorIds", "lineIds", "sourceDomains"],
+                "properties": {
+                  "regionIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                  "operatorIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                  "lineIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                  "sourceDomains": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                }
+              },
+              "observedAt": { "type": "string", "format": "date-time" },
+              "reverifications": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["observedAt", "rawSha256", "collectionReceiptSha256"],
+                  "properties": {
+                    "observedAt": { "type": "string", "format": "date-time" },
+                    "rawSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "collectionReceiptSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  }
+                }
+              }
+            }
+          },
+          "korailScheduleAdmissionEvidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["issue", "materializer", "verificationTest", "snapshotId", "snapshotPath", "rawByteLength", "rawSha256", "observationRecordsSha256", "recordsSha256", "recordCount", "routes", "dataReferenceDateByLine", "coverageScope", "observedAt", "reverifications"],
+            "properties": {
+              "issue": { "type": "integer", "minimum": 1 },
+              "materializer": { "type": "string", "minLength": 1 },
+              "verificationTest": { "type": "string", "minLength": 1 },
+              "snapshotId": { "type": "string", "minLength": 1 },
+              "snapshotPath": { "type": "string", "minLength": 1 },
+              "rawByteLength": { "type": "integer", "minimum": 1 },
+              "rawSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "observationRecordsSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "recordsSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "recordCount": { "type": "integer", "minimum": 1 },
+              "routes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["routeNumber", "routeName", "lineId"],
+                  "properties": {
+                    "routeNumber": { "type": "string", "minLength": 1 },
+                    "routeName": { "type": "string", "minLength": 1 },
+                    "lineId": { "type": "string", "minLength": 1 }
+                  }
+                }
+              },
+              "dataReferenceDateByLine": {
+                "type": "object",
+                "additionalProperties": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+              },
+              "coverageScope": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["regionIds", "operatorIds", "lineIds", "sourceDomains"],
+                "properties": {
+                  "regionIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                  "operatorIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                  "lineIds": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                  "sourceDomains": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                }
+              },
+              "observedAt": { "type": "string", "format": "date-time" },
+              "reverifications": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["observedAt", "rawSha256", "collectionReceiptSha256"],
+                  "properties": {
+                    "observedAt": { "type": "string", "format": "date-time" },
+                    "rawSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "collectionReceiptSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  }
+                }
+              }
+            }
+          },
+          "retainedGwangjuProjectionEvidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["snapshotId", "snapshotPath", "contentSha256", "retainedSnapshotId", "observationRawObjectSha256", "routeNumber", "recordCount", "recordsSha256"],
+            "properties": {
+              "snapshotId": { "type": "string", "minLength": 1 },
+              "snapshotPath": { "type": "string", "minLength": 1 },
+              "contentSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "retainedSnapshotId": { "type": "string", "minLength": 1 },
+              "observationRawObjectSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "routeNumber": { "type": "string", "minLength": 1 },
+              "recordCount": { "type": "integer", "minimum": 1 },
+              "recordsSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          },
+          "retainedDaejeonProjectionEvidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["snapshotId", "snapshotPath", "contentSha256", "retainedSnapshotId", "observationRawObjectSha256", "routeNumber", "recordCount", "recordsSha256"],
+            "properties": {
+              "snapshotId": { "type": "string", "minLength": 1 },
+              "snapshotPath": { "type": "string", "minLength": 1 },
+              "contentSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "retainedSnapshotId": { "type": "string", "minLength": 1 },
+              "observationRawObjectSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "routeNumber": { "type": "string", "minLength": 1 },
+              "recordCount": { "type": "integer", "minimum": 1 },
+              "recordsSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          },
           "scheduleAdmissionEvidence": {
             "type": "object",
             "description": "공식 timetable snapshot의 production materialization 승인 근거다.",
@@ -659,15 +816,30 @@
               "snapshotPath",
               "capturedAt",
               "freshUntil",
-              "rowCount",
-              "departureCount",
               "tripCount",
               "stopTimeCount",
-              "rawSha256",
-              "rowsSha256",
-              "topologySourceId",
-              "topologySnapshotId",
-              "topologyContentSha256"
+              "rawSha256"
+            ],
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "rowCount",
+                  "departureCount",
+                  "rowsSha256",
+                  "topologySourceId",
+                  "topologySnapshotId",
+                  "topologyContentSha256"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "lineIds",
+                  "tripsSha256",
+                  "contentSha256"
+                ]
+              }
             ],
             "properties": {
               "issue": { "type": "integer", "minimum": 1 },
@@ -677,6 +849,7 @@
               "snapshotPath": { "type": "string", "minLength": 1 },
               "capturedAt": { "type": "string", "format": "date-time" },
               "freshUntil": { "type": "string", "format": "date-time" },
+              "lineIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
               "rowCount": { "type": "integer", "minimum": 1 },
               "departureCount": { "type": "integer", "minimum": 1 },
               "tripCount": { "type": "integer", "minimum": 1 },

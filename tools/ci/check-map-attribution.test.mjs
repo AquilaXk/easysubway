@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import test, { afterEach } from "node:test";
-import path from "node:path";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import path from "node:path";
+import test, { afterEach } from "node:test";
 import { CANONICAL_REVIEW_STATUS_VALUES, validateMapAttributionManifest } from "./check-map-attribution.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -14,61 +14,58 @@ afterEach(() => {
   for (const dir of sandboxes.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture(name) {
-  return JSON.parse(readFileSync(path.join(root, "tools/ci/fixtures", name), "utf8"));
+function sampleMap(overrides = {}) {
+  return {
+    id: "busan",
+    license: {
+      name: "self-drawn",
+      spdx: "LicenseRef-Self-Drawn",
+      url: "internal:route-map/busan.svg",
+      source: "self-drawn schematic",
+      source_page: "internal:route-map/busan.svg",
+      date: "2026-07-25",
+      authors: ["owner"],
+      changes: "compiled vec basemap",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      derivativeWorkAllowed: true,
+      redistributionAllowed: true,
+      reviewStatus: CANONICAL_REVIEW_STATUS_VALUES[0],
+      ...overrides,
+    },
+  };
 }
 
-test("지도 asset license 누락은 실패한다", () => {
-  assert.deepEqual(validateMapAttributionManifest(fixture("map-attribution-missing-license.json")), [
+test("validateMapAttributionManifest rejects missing license, invalid booleans, and invalid reviewStatus", () => {
+  assert.deepEqual(validateMapAttributionManifest({ maps: [{ id: "busan" }] }), [
     "busan: missing license block",
   ]);
-});
-
-test("지도 asset license boolean 타입 오류는 실패한다", () => {
   assert.ok(
-    validateMapAttributionManifest(fixture("map-attribution-invalid-boolean.json")).includes(
-      "busan: license.attributionRequired must be boolean",
-    ),
+    validateMapAttributionManifest({
+      maps: [sampleMap({ attributionRequired: "yes" })],
+    }).includes("busan: license.attributionRequired must be boolean"),
+  );
+  assert.ok(
+    validateMapAttributionManifest({
+      maps: [sampleMap({ reviewStatus: "UNKNOWN_STATUS" })],
+    }).some((msg) => msg.includes("license.reviewStatus must be one of")),
   );
 });
 
-test("canonical self-drawn-confirmed manifest는 CLI 검증을 통과하고 누락 manifest는 fail closed한다", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "hub-map-attr-"));
-  sandboxes.push(dir);
-  const manifestPath = path.join(dir, "manifest.json");
-  writeFileSync(
-    manifestPath,
-    JSON.stringify({
-      maps: [
-        {
-          id: "seoul",
-          license: {
-            name: "self-drawn",
-            spdx: "LicenseRef-Self-Drawn",
-            url: "internal:route-map/seoul.svg",
-            source: "self-drawn schematic",
-            source_page: "internal:route-map/seoul.svg",
-            date: "2026-07-12",
-            authors: ["owner"],
-            changes: "compiled vec",
-            attributionRequired: false,
-            commercialUseAllowed: true,
-            derivativeWorkAllowed: true,
-            redistributionAllowed: true,
-            reviewStatus: CANONICAL_REVIEW_STATUS_VALUES[0],
-          },
-        },
-      ],
-    }),
-  );
-  const ok = spawnSync(process.execPath, [script, "--manifest", manifestPath], { cwd: root, encoding: "utf8" });
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /map attribution ok: 1 map/);
+test("bundled metro_map_pack manifest and offline assets pass attribution check", () => {
+  const res = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /map attribution ok:/);
+});
 
-  const missing = spawnSync(process.execPath, [script, "--manifest", path.join(dir, "missing.json")], {
+test("CLI fails closed when target manifest is missing", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "map-attr-missing-"));
+  sandboxes.push(dir);
+  const missingManifest = path.join(dir, "missing-manifest.json");
+  const res = spawnSync(process.execPath, [script, "--manifest", missingManifest], {
     cwd: root,
     encoding: "utf8",
   });
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stderr, /manifest not found/);
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr, /manifest not found/);
 });

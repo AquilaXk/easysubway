@@ -11,19 +11,36 @@ import { readFile as readFileFs, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import {
+  assertRequestUrl,
   defaultApiBaseUrl,
   encodePath,
   fetchAccessToken,
   maskSecrets,
   parseDotenv,
   PlayApiError,
+  readResponseBody,
   readServiceAccount,
   requestJson,
   requireJsonString,
-  uploadMedia,
 } from "../ci/lib/google-play-auth.mjs";
 
 const defaultUploadBaseUrl = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3";
+
+// Uploads a binary body (AAB / mapping) to an Android Publisher upload endpoint.
+// Kept local to the release uploader so tools/ci/lib/google-play-auth.mjs remains no-upload only.
+async function uploadMedia(url, { token, contentType, data }, fetchImpl = fetch) {
+  const response = await fetchImpl(assertRequestUrl(url), {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": contentType },
+    body: data,
+  });
+  const text = await response.text();
+  const parsed = readResponseBody(text, "google play upload", response);
+  if (!response.ok) {
+    throw new PlayApiError("google play upload failed", response.status, text, parsed);
+  }
+  return parsed;
+}
 
 function maxTrackVersionCode(tracks) {
   const list = Array.isArray(tracks) ? tracks : [];

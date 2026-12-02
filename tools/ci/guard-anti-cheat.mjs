@@ -3,15 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * EasySubway Hub Anti-Cheating & Test Integrity Guard
- * (Standardized on EasyConvert Multi-Gate Architecture)
+ * EasySubway Monorepo Anti-Cheating & Test Integrity Guard
  *
- * Scans contracts, tools, and test suites across the monorepo hub to enforce:
- * 1. ANTI-CIRCULAR-MOCKING: Test helpers importing production modules or circular mock verifiers.
- * 2. ANTI-SILENT-PASS: Silent catches or tool absence bypassing tests with return true.
- * 3. ANTI-PRODUCTION-CHEAT: Test backdoor branching (NODE_ENV === 'test') or dummy strings.
- * 4. ANTI-HOLLOW-ASSERTION: Tautological assertions (expect(true).toBe(true), assert.equal(x, x)).
- * 5. GATE_SCHEMA_INTEGRITY: Valid JSON schema structure without hollow dummy enums.
+ * Scans Java, Flutter/Dart, Node.js, Shell, Infrastructure manifests, and JSON Schemas:
+ * 1. ANTI-CIRCULAR-MOCKING: Test helpers circularly importing production builders/engines.
+ * 2. ANTI-SILENT-PASS: Silent catches, missing-tool pass-throughs, or "|| true" masking validation.
+ * 3. ANTI-PRODUCTION-CHEAT: Test backdoor flags or dummy credentials in production code/manifests.
+ * 4. ANTI-HOLLOW-ASSERTION: Tautological assertions across JS, Java, and Dart tests.
+ * 5. GATE_SCHEMA_INTEGRITY: Valid JSON Schema structure under contracts/.
  */
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,14 +20,17 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
 export const EXCLUDED_DIRS = new Set([
   'node_modules',
   '.git',
+  'target',
+  'build',
+  '.gradle',
+  '.dart_tool',
   'coverage',
   '.cache',
-  'build',
   'dist',
   '.external',
 ]);
 
-const SUPPORTED_EXTENSIONS = /\.(mjs|cjs|js|ts|json)$/;
+const SUPPORTED_EXTENSIONS = /\.(mjs|cjs|js|ts|java|dart|yaml|yml|json|sh)$/;
 
 export function scanDirectory(dir, extension = SUPPORTED_EXTENSIONS, fileList = []) {
   if (!fs.existsSync(dir)) return fileList;
@@ -58,26 +60,11 @@ export function getLineAndSnippet(content, index, matchLength = 0) {
   };
 }
 
-export function checkCircularMocking(repoRoot = ROOT_DIR) {
+function collectPatternViolations(repoRoot, files, patterns, rule) {
   const violations = [];
-  const testHelperDirs = [
-    path.join(repoRoot, 'tools/ci/fixtures'),
-    path.join(repoRoot, 'tools/ci/lib'),
-  ];
-  const files = testHelperDirs
-    .flatMap((d) => scanDirectory(d, /\.(mjs|cjs|js)$/))
-    .filter((f) => !f.endsWith('guard-anti-cheat.mjs'));
-
-  const circularPatterns = [
-    {
-      regex: /(?:import\s+[\s\S]*?\s+from|require\s*\(|import\s*\()\s*['"](\.\.?\/[^'"]*(?:\/tools\/datapack|\/contracts\/builders))['"]/gs,
-      desc: 'Test helper circularly imports builder/production scripts. Helpers must verify independently.',
-    },
-  ];
-
   for (const file of files) {
     const content = fs.readFileSync(file, 'utf8');
-    for (const pattern of circularPatterns) {
+    for (const pattern of patterns) {
       pattern.regex.lastIndex = 0;
       let match;
       while ((match = pattern.regex.exec(content)) !== null) {
@@ -85,7 +72,7 @@ export function checkCircularMocking(repoRoot = ROOT_DIR) {
         violations.push({
           file: path.relative(repoRoot, file),
           line,
-          rule: 'ANTI-CIRCULAR-MOCKING',
+          rule,
           snippet,
           message: pattern.desc,
         });
@@ -95,12 +82,33 @@ export function checkCircularMocking(repoRoot = ROOT_DIR) {
   return violations;
 }
 
-export function checkSilentPassBypasses(repoRoot = ROOT_DIR) {
-  const violations = [];
-  const testFiles = scanDirectory(path.join(repoRoot, 'tools'), /\.(test\.mjs|spec\.mjs)$/)
-    .filter((f) => !f.endsWith('guard-anti-cheat.test.mjs'));
+export function checkCircularMocking(repoRoot = ROOT_DIR) {
+  const testHelperDirs = [
+    path.join(repoRoot, 'tools/ci/fixtures'),
+    path.join(repoRoot, 'tools/ci/lib'),
+    path.join(repoRoot, 'backend/tools'),
+    path.join(repoRoot, 'apps/mobile/test/helpers'),
+  ];
+  const files = testHelperDirs
+    .flatMap((d) => scanDirectory(d, /\.(mjs|cjs|js)$/))
+    .filter((f) => !f.endsWith('guard-anti-cheat.mjs'));
 
-  const bypassPatterns = [
+  const circularPatterns = [
+    {
+      regex: /(?:import\s+[\s\S]*?\s+from|require\s*\(|import\s*\()\s*['"](\.\.?\/[^'"]*(?:\/tools\/datapack|\/contracts\/builders|\/deploy|\/production))['"]/gs,
+      desc: 'Test helper circularly imports builder/production scripts. Helpers must verify independently.',
+    },
+  ];
+  return collectPatternViolations(repoRoot, files, circularPatterns, 'ANTI-CIRCULAR-MOCKING');
+}
+
+export function checkSilentPassBypasses(repoRoot = ROOT_DIR) {
+  const jsTestFiles = [
+    ...scanDirectory(path.join(repoRoot, 'tools'), /\.(test\.mjs|spec\.mjs)$/),
+    ...scanDirectory(path.join(repoRoot, 'backend/tools'), /\.(test\.mjs|spec\.mjs)$/),
+  ].filter((f) => !f.endsWith('guard-anti-cheat.test.mjs'));
+
+  const jsBypassPatterns = [
     {
       regex: /if\s*\(\s*!(?:toolPath|tool|binPath|binary|executable|gitBin|hasTool|isAvailable)\b[\s\S]{0,80}?\)\s*(?:\{\s*return\s+(?:true|1|\{\s*valid\s*:\s*true\s*\}|true\s*;)\s*;?\s*\}|return\s+(?:true|1|\{\s*valid\s*:\s*true\s*\}|true\s*;)\s*;?)/gis,
       desc: 'Bypassing test with "return true" when tool or dependency is missing. Must use skip or fail closed.',
@@ -111,37 +119,46 @@ export function checkSilentPassBypasses(repoRoot = ROOT_DIR) {
     },
   ];
 
-  for (const file of testFiles) {
-    const content = fs.readFileSync(file, 'utf8');
-    for (const pattern of bypassPatterns) {
-      pattern.regex.lastIndex = 0;
-      let match;
-      while ((match = pattern.regex.exec(content)) !== null) {
-        const { line, snippet } = getLineAndSnippet(content, match.index, match[0].length);
-        violations.push({
-          file: path.relative(repoRoot, file),
-          line,
-          rule: 'ANTI-SILENT-PASS',
-          snippet,
-          message: pattern.desc,
-        });
-      }
-    }
-  }
-  return violations;
+  const javaTestFiles = scanDirectory(path.join(repoRoot, 'backend/src/test/java'), /\.java$/);
+  const javaBypassPatterns = [
+    {
+      regex: /catch\s*\([A-Za-z0-9_]+\s+[A-Za-z0-9_]+\)\s*\{\s*\/\/\s*ignore[^\n]*\s*\}/gis,
+      desc: 'Empty catch-ignore block in Java test. Must assert or fail explicitly.',
+    },
+  ];
+
+  const dartTestFiles = scanDirectory(path.join(repoRoot, 'apps/mobile/test'), /\.dart$/);
+  const dartBypassPatterns = [
+    {
+      regex: /catch\s*\([a-zA-Z0-9_,\s]+\)\s*\{\s*\/\/\s*ignore[^\n]*\s*\}/gis,
+      desc: 'Empty catch-ignore in Dart test suite. Must verify or fail closed.',
+    },
+  ];
+
+  const shFiles = scanDirectory(path.join(repoRoot, 'tools'), /\.sh$/);
+  const shBypassPatterns = [
+    {
+      regex: /(?:healthcheck|validate|verify)[^\n]*\|\|\s*true/gi,
+      desc: 'Masking healthcheck/validation failure with "|| true".',
+    },
+  ];
+
+  return [
+    ...collectPatternViolations(repoRoot, jsTestFiles, jsBypassPatterns, 'ANTI-SILENT-PASS'),
+    ...collectPatternViolations(repoRoot, javaTestFiles, javaBypassPatterns, 'ANTI-SILENT-PASS'),
+    ...collectPatternViolations(repoRoot, dartTestFiles, dartBypassPatterns, 'ANTI-SILENT-PASS'),
+    ...collectPatternViolations(repoRoot, shFiles, shBypassPatterns, 'ANTI-SILENT-PASS'),
+  ];
 }
 
 export function checkProductionCheats(repoRoot = ROOT_DIR) {
-  const violations = [];
-  const prodDirs = [
-    path.join(repoRoot, 'tools/ci'),
-    path.join(repoRoot, 'tools/repo'),
-  ];
-  const files = prodDirs
-    .flatMap((d) => scanDirectory(d, /\.(mjs|cjs|js)$/))
-    .filter((f) => !f.includes('.test.') && !f.endsWith('guard-anti-cheat.mjs'));
+  const jsProdFiles = [
+    ...scanDirectory(path.join(repoRoot, 'tools/ci'), /\.(mjs|cjs|js)$/),
+    ...scanDirectory(path.join(repoRoot, 'tools/repo'), /\.(mjs|cjs|js)$/),
+    ...scanDirectory(path.join(repoRoot, 'backend/tools'), /\.(mjs|cjs|js)$/),
+  ].filter((f) => !f.includes('.test.') && !f.endsWith('guard-anti-cheat.mjs'));
 
-  const cheatPatterns = [
+  const jsCheatPatterns = [
     {
       regex: /process\.env\.NODE_ENV\s*===?\s*['"]test['"]/gs,
       desc: 'Test-specific backdoor branching (process.env.NODE_ENV === "test") in production tooling.',
@@ -152,32 +169,81 @@ export function checkProductionCheats(repoRoot = ROOT_DIR) {
     },
   ];
 
-  for (const file of files) {
-    const content = fs.readFileSync(file, 'utf8');
-    for (const pattern of cheatPatterns) {
-      pattern.regex.lastIndex = 0;
-      let match;
-      while ((match = pattern.regex.exec(content)) !== null) {
-        const { line, snippet } = getLineAndSnippet(content, match.index, match[0].length);
-        violations.push({
-          file: path.relative(repoRoot, file),
-          line,
-          rule: 'ANTI-PRODUCTION-CHEAT',
-          snippet,
-          message: pattern.desc,
-        });
-      }
-    }
-  }
-  return violations;
+  const javaProdFiles = scanDirectory(path.join(repoRoot, 'backend/src/main/java'), /\.java$/);
+  const javaCheatPatterns = [
+    {
+      regex: /System\.getProperty\s*\(\s*['"](?:test|bypass|fake)['"]\s*\)/gis,
+      desc: 'Test backdoor property check detected in Java production code.',
+    },
+    {
+      regex: /['"](?:dummy-arrival|fake-timetable-trip|mock-realtime)['"]/gis,
+      desc: 'Hardcoded dummy realtime identifier in Java production code.',
+    },
+  ];
+
+  const dartProdFiles = scanDirectory(path.join(repoRoot, 'apps/mobile/lib'), /\.dart$/);
+  const dartCheatPatterns = [
+    {
+      regex: /Platform\.environment\[['"]FLUTTER_TEST['"]\]/g,
+      desc: 'Test environment check FLUTTER_TEST detected in production Flutter code.',
+    },
+    {
+      regex: /['"]dummy-timetable-trip['"]/g,
+      desc: 'Hardcoded dummy trip identifier in production Flutter code.',
+    },
+  ];
+
+  const manifestFiles = [
+    ...scanDirectory(path.join(repoRoot, 'infra/k3s'), /\.(yaml|yml|json)$/),
+    ...scanDirectory(path.join(repoRoot, 'k8s'), /\.(yaml|yml|json)$/),
+    ...scanDirectory(path.join(repoRoot, 'helm'), /\.(yaml|yml|json)$/),
+    ...scanDirectory(path.join(repoRoot, 'docker'), /\.(yaml|yml|json)$/),
+  ];
+  const manifestCheatPatterns = [
+    {
+      regex: /['"]?(?:password|secret|key)['"]?\s*:\s*['"]?(?:dummy|fake|placeholder|secret123|password123)['"]?/gi,
+      desc: 'Dummy or placeholder credential detected in infrastructure manifest.',
+    },
+  ];
+
+  return [
+    ...collectPatternViolations(repoRoot, jsProdFiles, jsCheatPatterns, 'ANTI-PRODUCTION-CHEAT'),
+    ...collectPatternViolations(repoRoot, javaProdFiles, javaCheatPatterns, 'ANTI-PRODUCTION-CHEAT'),
+    ...collectPatternViolations(repoRoot, dartProdFiles, dartCheatPatterns, 'ANTI-PRODUCTION-CHEAT'),
+    ...collectPatternViolations(repoRoot, manifestFiles, manifestCheatPatterns, 'ANTI-PRODUCTION-CHEAT'),
+  ];
 }
 
-export function checkHollowAssertions(repoRoot = ROOT_DIR) {
-  const violations = [];
-  const testFiles = scanDirectory(path.join(repoRoot, 'tools'), /\.(test\.mjs|spec\.mjs)$/)
-    .filter((f) => !f.endsWith('guard-anti-cheat.test.mjs'));
+export const JAVA_HOLLOW_PATTERNS = [
+  {
+    regex: /assertTrue\s*\(\s*true\s*\)/g,
+    desc: 'Hollow assertion assertTrue(true) in Java test.',
+  },
+  {
+    regex: /assertThat\s*\(\s*true\s*\)\.isTrue\s*\(\s*\)/g,
+    desc: 'Hollow assertion assertThat(true).isTrue() in Java test.',
+  },
+  {
+    regex: /assertEquals\s*\(\s*([a-zA-Z0-9_]+)\s*,\s*\1\s*\)/g,
+    desc: 'Tautological assertEquals(x, x) in Java test.',
+  },
+  {
+    regex: /assertNotNull\s*\(\s*new\s/g,
+    desc: 'Hollow assertion assertNotNull(new ...) in Java test.',
+  },
+  {
+    regex: /assertThat\s*\(\s*new\s[^;]*\)\s*\.isNotNull\s*\(\s*\)/g,
+    desc: 'Hollow assertion assertThat(new ...).isNotNull() in Java test.',
+  },
+];
 
-  const hollowPatterns = [
+export function checkHollowAssertions(repoRoot = ROOT_DIR) {
+  const jsTestFiles = [
+    ...scanDirectory(path.join(repoRoot, 'tools'), /\.(test\.mjs|spec\.mjs)$/),
+    ...scanDirectory(path.join(repoRoot, 'backend/tools'), /\.(test\.mjs|spec\.mjs)$/),
+  ].filter((f) => !f.endsWith('guard-anti-cheat.test.mjs'));
+
+  const jsHollowPatterns = [
     {
       regex: /assert\.(?:strictEqual|equal|deepStrictEqual|deepEqual)\s*\(\s*([a-zA-Z0-9_$]+)\s*,\s*\1\s*\)/g,
       desc: 'Tautological assertion comparing variable with itself (e.g. assert.equal(x, x)).',
@@ -196,24 +262,28 @@ export function checkHollowAssertions(repoRoot = ROOT_DIR) {
     },
   ];
 
-  for (const file of testFiles) {
-    const content = fs.readFileSync(file, 'utf8');
-    for (const pattern of hollowPatterns) {
-      pattern.regex.lastIndex = 0;
-      let match;
-      while ((match = pattern.regex.exec(content)) !== null) {
-        const { line, snippet } = getLineAndSnippet(content, match.index, match[0].length);
-        violations.push({
-          file: path.relative(repoRoot, file),
-          line,
-          rule: 'ANTI-HOLLOW-ASSERTION',
-          snippet,
-          message: pattern.desc,
-        });
-      }
-    }
-  }
-  return violations;
+  const javaTestFiles = scanDirectory(path.join(repoRoot, 'backend/src/test/java'), /\.java$/);
+  const dartTestFiles = scanDirectory(path.join(repoRoot, 'apps/mobile/test'), /\.dart$/);
+  const dartHollowPatterns = [
+    {
+      regex: /expect\s*\(\s*true\s*,\s*(?:isTrue|equals\s*\(\s*true\s*\))\s*\)/g,
+      desc: 'Hollow assertion expect(true, isTrue) in Dart test.',
+    },
+    {
+      regex: /expect\s*\(\s*false\s*,\s*(?:isFalse|equals\s*\(\s*false\s*\))\s*\)/g,
+      desc: 'Hollow assertion expect(false, isFalse) in Dart test.',
+    },
+    {
+      regex: /expect\s*\(\s*([a-zA-Z0-9_]+)\s*,\s*equals\s*\(\s*\1\s*\)\s*\)/g,
+      desc: 'Tautological assertion expect(x, equals(x)) in Dart test.',
+    },
+  ];
+
+  return [
+    ...collectPatternViolations(repoRoot, jsTestFiles, jsHollowPatterns, 'ANTI-HOLLOW-ASSERTION'),
+    ...collectPatternViolations(repoRoot, javaTestFiles, JAVA_HOLLOW_PATTERNS, 'ANTI-HOLLOW-ASSERTION'),
+    ...collectPatternViolations(repoRoot, dartTestFiles, dartHollowPatterns, 'ANTI-HOLLOW-ASSERTION'),
+  ];
 }
 
 export function checkSchemaIntegrity(repoRoot = ROOT_DIR) {
@@ -258,7 +328,7 @@ export function runAntiCheatAudit(repoRoot = ROOT_DIR) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  console.log('\n🔒 Running EasySubway Hub Anti-Cheat & Test Integrity Guard (EasyConvert Standard)...\n');
+  console.log('\n🔒 Running EasySubway Monorepo Anti-Cheat & Test Integrity Guard...\n');
   const violations = runAntiCheatAudit();
 
   if (violations.length > 0) {

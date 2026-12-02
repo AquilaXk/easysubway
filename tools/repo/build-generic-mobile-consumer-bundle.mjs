@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 const inventoryPath = "contracts/mobile/generic-mobile-resource-inventory.json";
 const schemaPath = "contracts/mobile/generic-mobile-consumer-bundle.schema.json";
 const producerRepository = "AquilaXk/easysubway";
-const inventorySha256 = "84238dab7ff8146394f5de1b4c1510a49498b52ec042b24f08cacd479e4e5a70";
+const inventorySha256 = "bd4a42f2f3392beb99825badc27363f19b7d33911f9fe29988de491498c94353";
 const schemaSha256 = "0ee451e24ef2ff217b16f65501c1e2812abefbf9f936ef99f3eb02cec995bc63";
 const expectedCandidates = new Map([
   ["api/report-status.ok.json", ["contracts/api/fixtures/report-status.ok.json", "1ea9a8511b290acb8092f87d7d087e16636013b5cd950157d4782b4437da17fe", "AquilaXk/easysubway-backend", 37, "OTHER_TARGET_RESOURCE", "EXCLUDE_BACKEND_OWNED"]],
   ["api/report-upload-intent.created.json", ["contracts/api/fixtures/report-upload-intent.created.json", "351ed8d5021c825751eaadaf97a3a76621480ea8f5e8ae522e028a416fcc655d", "AquilaXk/easysubway-backend", 37, "OTHER_TARGET_RESOURCE", "EXCLUDE_BACKEND_OWNED"]],
-  ["backend/messages.properties", ["backend/src/main/resources/messages.properties", "c3f6f3e8d13806dc6a3f10ce5e900b5477f8f866c04225f9eca85d278597bb31", "AquilaXk/easysubway-backend", 48, "OTHER_TARGET_RESOURCE", "EXCLUDE_BACKEND_OWNED"]],
+  ["backend/messages.properties", ["backend/src/main/resources/messages.properties", "30452f7e5d23cb9830936e97cf644c2725a1dd6ed4d9eef67978032c55559c90", "AquilaXk/easysubway-backend", 48, "OTHER_TARGET_RESOURCE", "EXCLUDE_BACKEND_OWNED"]],
   ["datapack/canonical-number-contract.json", ["contracts/datapack/canonical-number-contract.json", "b2eef2284186a12e18ac06de1d339c0feca2194c5d556db8628e84287536d7e0", "AquilaXk/easysubway-data", 38, "DATA_ARTIFACT_OR_SCHEMA", "EXCLUDE_DATA_OWNED"]],
   ["errors/error-codes.json", ["contracts/error-codes.json", "7527a60514a7000ae8df0c958516a856dfdc288b6e085e4efbde9e3ce61d4bf9", producerRepository, 2747, "HUB_GENERIC_MOBILE_RESOURCE", "INCLUDE"]],
   ["product/mobility-profile-policy.json", ["release/product-gates/mobility-profile-policy.json", "5a63a03ff9ec9b61e0366d947251ee9294ebd48777b28b1ad6e2bdbe2d3fcc50", producerRepository, 2747, "HUB_GENERIC_MOBILE_RESOURCE", "INCLUDE"]],

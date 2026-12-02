@@ -217,7 +217,40 @@ jobs:
         if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.ci == 'true' }}
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
-        run: node --test tools/ci/*.test.mjs tools/ci/lib/*.test.mjs tools/ops/*.test.mjs tools/release/*.test.mjs tools/repo/*.test.mjs tools/lib/*.test.mjs tools/qa/*.test.mjs
+        run: |
+          node --test \
+            tools/ci/accessibility-field-verification-sla-gate.test.mjs \
+            tools/ci/api-catalog-provider-endpoint.test.mjs \
+            tools/ci/apply-main-ruleset-required-checks.test.mjs \
+            tools/ci/audit-mobile-datapack-assets.test.mjs \
+            tools/ci/cd-workflow-contract.test.mjs \
+            tools/ci/check-admin-vendor-integrity.test.mjs \
+            tools/ci/check-boundaries.test.mjs \
+            tools/ci/check-contracts.test.mjs \
+            tools/ci/check-documentation-fragment-sync.test.mjs \
+            tools/ci/check-google-play-api-access.test.mjs \
+            tools/ci/check-map-attribution.test.mjs \
+            tools/ci/clean-checkout-reproducibility-owner-contract.test.mjs \
+            tools/ci/custody-and-recovery-drill-gate.test.mjs \
+            tools/ci/datapack-callback-reconciliation-evidence-workflow.test.mjs \
+            tools/ci/documentation-inventory.test.mjs \
+            tools/ci/easysubway-color-system.test.mjs \
+            tools/ci/guard-anti-cheat.test.mjs \
+            tools/ci/journey-n-minus-1-compatibility.test.mjs \
+            tools/ci/prepare-documentation-fragment-workspace.test.mjs \
+            tools/ci/privacy-outcome-metrics-policy-gate.test.mjs \
+            tools/ci/public-sensitivity-owner-receipt-caller.test.mjs \
+            tools/ci/public-sensitivity-workflows.test.mjs \
+            tools/ci/require-successful-workflow-run.test.mjs \
+            tools/ci/require-workflow-artifact.test.mjs \
+            tools/ci/supply-chain-sbom-provenance-binding.test.mjs \
+            tools/ci/validate-store-privacy-env.test.mjs \
+            tools/ci/lib/*.test.mjs \
+            tools/ops/*.test.mjs \
+            tools/release/*.test.mjs \
+            tools/repo/*.test.mjs \
+            tools/lib/*.test.mjs \
+            tools/qa/*.test.mjs
 
       - name: Repository CI / Prepare active documentation fragment workspace
         if: ${{ needs.changes.outputs.contracts == 'true' }}
@@ -323,77 +356,6 @@ jobs:
             exit 1
           fi
 
-  backend:
-    name: Backend CI
-    runs-on: ubuntu-latest
-    needs: changes
-    permissions:
-      contents: read
-
-    steps:
-      - name: Backend CI / Skip unchanged area
-        if: ${{ needs.changes.outputs.backend != 'true' }}
-        run: echo "No backend changes; skipping backend checks."
-
-      - name: Backend CI / Checkout repository
-        if: ${{ needs.changes.outputs.backend == 'true' }}
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          persist-credentials: false
-
-      - name: Backend CI / Detect backend scaffold
-        if: ${{ needs.changes.outputs.backend == 'true' }}
-        id: scaffold
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -f backend/gradlew ]]; then
-            chmod +x backend/gradlew
-            echo "present=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "present=false" >> "${GITHUB_OUTPUT}"
-            echo "Backend scaffold not found; skipping backend checks."
-          fi
-
-      - name: Backend CI / Set up Java
-        if: ${{ needs.changes.outputs.backend == 'true' && steps.scaffold.outputs.present == 'true' }}
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-
-      - name: Backend CI / Run Gradle checks
-        if: ${{ needs.changes.outputs.backend == 'true' && steps.scaffold.outputs.present == 'true' }}
-        working-directory: backend
-        env:
-          EASYSUBWAY_CONTRACTS_BUNDLE: ${{ github.workspace }}/contracts/bundles/backend-contracts-v1.0.0.json
-        run: ./gradlew check --no-daemon
-
-  mobile-app:
-    name: Mobile App CI
-    runs-on: ubuntu-latest
-    needs: changes
-    permissions:
-      contents: read
-
-    steps:
-      - name: Mobile App CI / Skip unchanged area
-        if: ${{ needs.changes.outputs.mobile != 'true' }}
-        run: echo "No mobile app changes; skipping mobile checks."
-
-  android:
-    name: Android CI
-    runs-on: ubuntu-latest
-    needs: changes
-    permissions:
-      contents: read
-
-    steps:
-      - name: Android CI / Skip unchanged area
-        if: ${{ needs.changes.outputs.android != 'true' }}
-        run: echo "No Android changes; skipping Android checks."
-
   notify-slack-ci-failure:
     name: Slack / CI failure
     runs-on: ubuntu-latest
@@ -403,9 +365,6 @@ jobs:
       - release-gate-consistency
       - repository-contracts
       - admin-qa-gates
-      - backend
-      - mobile-app
-      - android
       - dependency-vulnerability-scan
     if: >-
       ${{

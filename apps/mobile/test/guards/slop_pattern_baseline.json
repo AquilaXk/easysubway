@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "rules": {
+    "gradient": {
+      "lib/accessible_design.dart": 1
+    },
+    "blur": {
+      "lib/features/network_map/presentation/network_map_draft_pin.dart": 4
+    },
+    "shadow": {
+      "lib/app/app_components.dart": 1,
+      "lib/features/stations/presentation/station_exit_section.dart": 1
+    },
+    "bounce": {},
+    "side_border": {},
+    "emoji": {},
+    "long_dash": {},
+    "raw_radius": {
+      "lib/app/app_components.dart": 2,
+      "lib/core/ui/region_menu.dart": 4,
+      "lib/features/ads/active_ad_banner.dart": 1,
+      "lib/features/journey/presentation/journey_search_screen.dart": 8,
+      "lib/features/journey/presentation/result/journey_result_widgets.dart": 4,
+      "lib/features/mobility_profile/mobility_preset_picker.dart": 1,
+      "lib/features/network_map/presentation/nearby_station_line_bar.dart": 2,
+      "lib/features/network_map/presentation/network_map_chrome_controls.dart": 2,
+      "lib/features/network_map/presentation/route_map_basemap_view.dart": 1,
+      "lib/features/network_map/presentation/structured_route_map_painter.dart": 1,
+      "lib/features/stations/presentation/station_detail_body.dart": 2,
+      "lib/features/stations/presentation/station_exit_map_preview.dart": 4,
+      "lib/features/stations/presentation/station_exit_section.dart": 1,
+      "lib/features/stations/presentation/station_facility_card.dart": 2,
+      "lib/features/stations/presentation/station_timetable_screen.dart": 3,
+      "lib/search_field.dart": 1
+    },
+    "raw_color": {
+      "lib/app/accessibility_theme.dart": 5,
+      "lib/app/network_map_screen.dart": 1,
+      "lib/core/ui/region_menu.dart": 1,
+      "lib/features/network_map/presentation/network_map_chrome_controls.dart": 1,
+      "lib/features/network_map/presentation/route_map_basemap_view.dart": 2,
+      "lib/features/network_map/presentation/route_map_label_layout.dart": 1,
+      "lib/features/network_map/presentation/structured_route_map_painter.dart": 9,
+      "lib/features/stations/domain/station_line.dart": 1,
+      "lib/features/train_search/presentation/train_search_screen.dart": 3
+    },
+    "box_decoration": {
+      "lib/accessible_design.dart": 1,
+      "lib/app/home_screen.dart": 1,
+      "lib/core/ui/line_mark.dart": 2,
+      "lib/core/ui/selectable_option_row.dart": 1,
+      "lib/features/ads/ad_slot.dart": 2,
+      "lib/features/facility_report/presentation/my_facility_reports_screens.dart": 2,
+      "lib/features/journey/presentation/journey_departure_sheet.dart": 1,
+      "lib/features/journey/presentation/journey_search_screen.dart": 4,
+      "lib/features/journey/presentation/result/journey_result_widgets.dart": 4,
+      "lib/features/network_map/presentation/nearby_station_line_bar.dart": 2,
+      "lib/features/network_map/presentation/network_map_canvas.dart": 1,
+      "lib/features/network_map/presentation/network_map_chrome_controls.dart": 4,
+      "lib/features/network_map/presentation/network_map_draft_pin.dart": 2,
+      "lib/features/network_map/presentation/network_map_nearby_panel_shell.dart": 1,
+      "lib/features/notifications/presentation/new_notification_bar.dart": 1,
+      "lib/features/notifications/presentation/notification_inbox_screen.dart": 1,
+      "lib/features/onboarding/onboarding.dart": 1,
+      "lib/features/service_notice/presentation/service_notice_list_screen.dart": 2,
+      "lib/features/stations/presentation/service_pattern_badge.dart": 1,
+      "lib/features/stations/presentation/station_detail_body.dart": 1,
+      "lib/features/stations/presentation/station_exit_map_preview.dart": 4,
+      "lib/features/stations/presentation/station_facility_card.dart": 1,
+      "lib/features/stations/presentation/station_facility_detail_screen.dart": 1,
+      "lib/features/stations/presentation/station_info_basis_disclosure.dart": 1,
+      "lib/features/stations/presentation/station_layout_summary.dart": 1,
+      "lib/features/stations/presentation/station_line_badges.dart": 1,
+      "lib/features/stations/presentation/station_search_body.dart": 1,
+      "lib/features/stations/presentation/station_timetable_screen.dart": 2,
+      "lib/search_field.dart": 1
+    },
+    "icon": {
+      "lib/features/journey/presentation/result/journey_result_widgets.dart": 3
+    }
+  }
+}

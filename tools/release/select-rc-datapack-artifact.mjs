@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   selectEffectiveDataPack,
-  selectFallbackDataPack,
+  selectPackWithoutEmergencyOverride,
   stagedPackPath,
 } from "../datapack/lib/manifest-validation.mjs";
 
@@ -34,7 +34,7 @@ export async function selectRcDataPackArtifact(artifactRoot, outputRoot) {
     throw new Error("selected manifest does not match the final release decision");
   }
   const activePack = selectEffectiveDataPack(manifest);
-  const fallbackPack = selectFallbackDataPack(manifest);
+  const fallbackPack = selectPackWithoutEmergencyOverride(manifest);
   if (!activePack) throw new Error("selected production manifest must identify exactly one active pack");
   if (!fallbackPack) throw new Error("selected production manifest must identify exactly one fallback pack");
   validateSelectedPack(activePack);

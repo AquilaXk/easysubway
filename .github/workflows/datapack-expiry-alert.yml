@@ -1,18 +1,36 @@
 name: Data Pack Expiry Alert
 
+# #1001: run 이름에 dispatch target이 들어가 heartbeat 점검(check-scheduler-heartbeat)이 4시간 점검과 하루 한 번 알림을 구분한다.
+run-name: ${{ github.workflow }} (${{ inputs.target || github.event_name }})
+
 on:
+  schedule:
+    - cron: "23 */4 * * *"
+    - cron: "41 0 * * *"
   workflow_dispatch:
+    inputs:
+      target:
+        description: >-
+          Which check to run. all runs both jobs (manual default). The external scheduler (#1001) dispatches datapack-expiry
+          every 4 hours and provider-approval once a day so the daily Slack notice is not repeated.
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - datapack-expiry
+          - provider-approval
 
 concurrency:
-  group: datapack-expiry-alert-${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule || github.event_name }}
-  cancel-in-progress: true
+  group: datapack-expiry-alert-${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule || inputs.target || github.event_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   provider-approval-expiry:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '41 0 * * *' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'provider-approval')) || github.event.schedule == '41 0 * * *' }}
     name: Provider Approval Expiry
     runs-on: ubuntu-latest
     permissions:
@@ -21,12 +39,12 @@ jobs:
       SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
     steps:
       - name: Provider Approval Expiry / Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
       - name: Provider Approval Expiry / Set up Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
 
@@ -40,7 +58,7 @@ jobs:
 
       - name: Provider Approval Expiry / Notify Slack on renewal window
         if: ${{ steps.check.outputs.status == 'WARNING' && env.SLACK_RELEASE_WEBHOOK_URL != '' }}
-        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
         with:
           webhook: ${{ env.SLACK_RELEASE_WEBHOOK_URL }}
           webhook-type: incoming-webhook
@@ -57,7 +75,7 @@ jobs:
                     • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>
 
   datapack-expiry-alert:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '23 */4 * * *' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'datapack-expiry')) || github.event.schedule == '23 */4 * * *' }}
     name: Data Pack Expiry Alert
     runs-on: ubuntu-latest
     permissions:
@@ -65,19 +83,23 @@ jobs:
     env:
       NODE_OPTIONS: --disable-warning=ExperimentalWarning
       SLACK_RELEASE_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE_WEBHOOK_URL }}
+      EASYSUBWAY_DATAPACK_FRESHNESS_POLICY: build/contracts/datapack/datapack-freshness-sla.json
     outputs:
       status: ${{ steps.check.outputs.status }}
       severity: ${{ steps.check.outputs.severity }}
     steps:
       - name: Data Pack Expiry Alert / Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
       - name: Data Pack Expiry Alert / Set up Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
+
+      - name: Data Pack Expiry Alert / Stage product contracts
+        run: node tools/datapack/stage-contracts.mjs
 
       - name: Data Pack Expiry Alert / Configure temp paths
         run: |
@@ -128,12 +150,13 @@ jobs:
           node tools/datapack/check-datapack-expiry-alert.mjs \
             --manifest "${EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST}" \
             --output "${EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE}" \
-            --policy release/product-gates/datapack-freshness-sla.json
+            --policy "${EASYSUBWAY_DATAPACK_FRESHNESS_POLICY}"
           node tools/datapack/decide-datapack-release.mjs \
             --alert-only \
             --current-manifest "${EASYSUBWAY_DATAPACK_EXPIRY_MANIFEST}" \
-            --freshness-policy release/product-gates/datapack-freshness-sla.json \
+            --freshness-policy "${EASYSUBWAY_DATAPACK_FRESHNESS_POLICY}" \
             --output "${EASYSUBWAY_DATAPACK_EXPIRY_DECISION}"
+          # shellcheck disable=SC2016
           node -e '
             const fs = require("fs");
             const evidence = JSON.parse(fs.readFileSync(process.env.EASYSUBWAY_DATAPACK_EXPIRY_EVIDENCE, "utf8"));
@@ -143,7 +166,7 @@ jobs:
 
       - name: Data Pack Expiry Alert / Upload evidence artifact
         if: ${{ steps.restore-env.outputs.enabled == 'true' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: easysubway-datapack-expiry-alert-${{ github.run_id }}
           path: |
@@ -158,7 +181,7 @@ jobs:
 
       - name: Data Pack Expiry Alert / Notify Slack on firing alert
         if: ${{ steps.restore-env.outputs.enabled == 'true' && steps.check.outputs.status == 'FIRING' && env.SLACK_RELEASE_WEBHOOK_URL != '' }}
-        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c
+        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d
         with:
           webhook: ${{ env.SLACK_RELEASE_WEBHOOK_URL }}
           webhook-type: incoming-webhook

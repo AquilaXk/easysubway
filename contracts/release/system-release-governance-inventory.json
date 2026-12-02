@@ -4,7 +4,7 @@
   "files": [
     {
       "path": ".github/workflows/datapack-release.yml",
-      "sha256": "5cfd322afbf316c70862049d8d62eeb60e8d44727aaa0cd115c157e4f9b07996"
+      "sha256": "a923299ab817919b5bd74c761de755f4700d1f744303822d2de46ab0b7a23ac3"
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
@@ -12,7 +12,7 @@
     },
     {
       "path": "apps/mobile/pubspec.yaml",
-      "sha256": "3b1c5d56e16c3a45123924e08e183ecb42a9c6ddad9a58432ea990a44e2ab733"
+      "sha256": "702ee0d4abbc5ec3434a5f7dd4f34be43b725c98c5efedef72f40849d12a8499"
     },
     {
       "path": "apps/mobile/release/signed-release-artifact-gate.json",
@@ -24,11 +24,11 @@
     },
     {
       "path": "contracts/bundles/data-contracts-v1.0.0.json",
-      "sha256": "53101d2a2150373c9b6cbb565753be9534ac54ebdfb3dbe4e6abe056b3ae22e6"
+      "sha256": "747cb4573288a3ca7d59613f1459d580d0ab597157d54ab023043de740d58d57"
     },
     {
       "path": "contracts/bundles/data-contracts-v1.1.0.json",
-      "sha256": "88c61934e0e6c850dfb6fa60f8c5bd93ac83f44f4b0da4e36aec427292ac8dde"
+      "sha256": "f80604001cdddf1a542dda327f2e1a99af2c8b9cc1964666c4b231b144ee740d"
     },
     {
       "path": "contracts/bundles/generic-mobile-consumer-bundle-v1.json",
@@ -84,11 +84,11 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "3c7c4950dc5f234fc47c957ec3476c378b06d796c23a30396ff532922d78f1f1"
+      "sha256": "dc6a5dba3508b31077b88a441766c97b074843fb80504435752d31edd6e47034"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
-      "sha256": "9d490eae8e42f83154e2c7fe81510ad14236f8206e588bca9c39850f76d917d4"
+      "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
     },
     {
       "path": "release/product-gates/rc-evidence-manifest-contract.json",
@@ -116,7 +116,7 @@
     },
     {
       "path": "tools/datapack/lib/manifest-validation.mjs",
-      "sha256": "9e35372f21307b9c20258fde15556ef4cfc2c28276a46435974fe30253055e81"
+      "sha256": "f6bb3c539bc7d9d0734c7425e391dc387aa570c6a679c77acbfa12490afca147"
     },
     {
       "path": "tools/datapack/production-url-policy.mjs",
@@ -144,7 +144,7 @@
     },
     {
       "path": "tools/release/generate-rc-evidence-manifest.mjs",
-      "sha256": "6f28e8a0c3c2a255619a3035010e0308fc0b92d948f8579778b7d9742347f685"
+      "sha256": "213441ea420cf187ec8dc0ddda8f6170a2ceb0c1422e99dc75404aa440bbde65"
     },
     {
       "path": "tools/release/hash-android-bundle-payload.mjs",
@@ -156,7 +156,7 @@
     },
     {
       "path": "tools/release/select-rc-datapack-artifact.mjs",
-      "sha256": "06b1d4e60c041e7cd44e461722a7e5519c515e1135612a16429845bdeac32287"
+      "sha256": "aec1a00bea93483e06bbb1c3c0f756a49fb91dc09623384e6dddab7c71cd5894"
     },
     {
       "path": "tools/release/summary-validation-utils.mjs",
@@ -164,7 +164,7 @@
     },
     {
       "path": "tools/release/upload-play-internal.mjs",
-      "sha256": "7bc41b1fb3ce86b2e24043a9a43e47e91577ab33c5170535c8e8c85c09b5c5eb"
+      "sha256": "59e4f4cd67edf8ff9fa029c071648f2b999cea3873aac3f6a2820e23a6eeff60"
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",

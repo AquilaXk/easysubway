@@ -35,6 +35,10 @@
       "reason": "SQLite 내부 카탈로그. 데이터팩이 담는 테이블이 아니다."
     },
     {
+      "token": "sqlite_schema",
+      "reason": "sqlite_master의 별칭. 데이터팩이 담는 테이블이 아니다."
+    },
+    {
       "token": "in",
       "reason": "Dart의 for-in 반복문이 'for (final table in allTables)' 형태로 잡히는 오탐이다."
     },

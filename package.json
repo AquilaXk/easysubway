@@ -7,9 +7,17 @@
     "test": "node --test tools/ci/*.test.mjs tools/repo/*.test.mjs",
     "test:ci": "node --test tools/ci/*.test.mjs",
     "test:repo": "node --test tools/repo/*.test.mjs",
+    "test:backend": "node --test backend/tools/*.test.mjs tools/routes/*.test.mjs tools/realtime/*.test.mjs",
+    "test:datapack": "node --test tools/datapack/*.test.mjs",
+    "test:route-map": "node --test tools/route-map/*.test.mjs",
+    "test:mobile": "node --test tools/mobile/*.test.mjs",
+    "test:platform": "node --test tools/platform/*.test.mjs tools/ops/*.test.mjs",
+    "test:affected": "node tools/ci/run-affected-tests.mjs",
     "test:worktree": "node --test tools/repo/worktree-helper.test.mjs",
     "check:fragment": "node tools/ci/check-documentation-fragment-sync.mjs --base origin/main",
     "refresh:fragment": "node tools/repo/refresh-documentation-fragment.mjs --worktree",
-    "guard:anti-cheat": "node tools/ci/guard-anti-cheat.mjs"
+    "guard:anti-cheat": "node tools/ci/guard-anti-cheat.mjs",
+    "guard:datapack-anti-cheat": "node tools/ci/guard-datapack-anti-cheat.mjs",
+    "candidate:refresh-nationwide": "node tools/datapack/refresh-nationwide-candidate.mjs"
   }
 }

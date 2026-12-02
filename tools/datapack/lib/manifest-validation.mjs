@@ -1,6 +1,7 @@
-import { createHash, createPublicKey, createVerify } from "node:crypto";
+import { createPublicKey, createVerify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { sha256 } from "../../lib/hash.mjs";
 import { usesLocalPlaceholderHost } from "../production-url-policy.mjs";
 
 const productionMinimumTableRowNames = [
@@ -11,34 +12,128 @@ const productionMinimumTableRowNames = [
   "station_facility_evidence",
 ];
 
-export function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
+const MIN_RSA_MODULUS_BITS = 2048;
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
+const KEY_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+export function isCanonicalBase64Url(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length % 4 === 1 || !BASE64URL_PATTERN.test(value)) {
+    return false;
+  }
+  return Buffer.from(value, "base64url").toString("base64url") === value;
 }
 
 export function verifyRsaSha256Signature(publicKey, value, signature) {
+  if (typeof signature !== "string" || !isCanonicalBase64Url(signature)) {
+    return false;
+  }
   return createVerify("RSA-SHA256").update(value).verify(publicKey, Buffer.from(signature, "base64url"));
 }
 
-export function signingPublicKey() {
-  const key = process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM?.trim();
-  if (key) return key;
-  const n = process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_N?.trim();
-  const e = process.env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_E?.trim();
+function assertRsaKeyStrength(keyObject, errorMessage) {
+  const modulusLength = keyObject.asymmetricKeyDetails?.modulusLength;
+  if (keyObject.asymmetricKeyType !== "rsa" || !Number.isInteger(modulusLength) || modulusLength < MIN_RSA_MODULUS_BITS) {
+    throw new Error(errorMessage);
+  }
+}
+
+function normalizeRsaPublicKeyPem(pem, errorMessage) {
+  try {
+    const keyObject = createPublicKey(pem);
+    assertRsaKeyStrength(keyObject, errorMessage);
+    return keyObject.export({ type: "spki", format: "pem" });
+  } catch {
+    throw new Error(errorMessage);
+  }
+}
+
+function normalizeRsaPublicKeyJwk(n, e, errorMessage) {
+  if (!isCanonicalBase64Url(n) || !isCanonicalBase64Url(e)) {
+    throw new Error(errorMessage);
+  }
+  try {
+    const keyObject = createPublicKey({ key: { kty: "RSA", n, e }, format: "jwk" });
+    assertRsaKeyStrength(keyObject, errorMessage);
+    return keyObject.export({ type: "spki", format: "pem" });
+  } catch {
+    throw new Error(errorMessage);
+  }
+}
+
+export function signingPublicKey(env = process.env) {
+  const key = env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM?.trim();
+  if (key) {
+    return normalizeRsaPublicKeyPem(key, "production data pack RSA public key PEM is invalid");
+  }
+  const n = env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_N?.trim();
+  const e = env.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_E?.trim();
   if (n && e) {
-    try {
-      return createPublicKey({ key: { kty: "RSA", n, e }, format: "jwk" })
-        .export({ type: "spki", format: "pem" });
-    } catch {
-      throw new Error("production data pack RSA public key parameters are invalid");
-    }
+    return normalizeRsaPublicKeyJwk(n, e, "production data pack RSA public key parameters are invalid");
   }
   throw new Error(
     "EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM or RSA N/E is required for production data pack validation",
   );
 }
 
-export function signingKeyId() {
-  return process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID?.trim() || "production-v1";
+export function signingKeyId(env = process.env) {
+  const keyId = env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID?.trim() || "production-v1";
+  if (!KEY_ID_PATTERN.test(keyId)) {
+    throw new Error("EASYSUBWAY_DATAPACK_SIGNING_KEY_ID must match ^[A-Za-z0-9._-]+$");
+  }
+  return keyId;
+}
+
+export function trustedSigningPublicKeys(env = process.env) {
+  const primaryKeyId = signingKeyId(env);
+  const primaryPublicKey = signingPublicKey(env);
+  const keys = new Map([[primaryKeyId, primaryPublicKey]]);
+
+  const nextKeyId = env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_KEY_ID?.trim() ?? "";
+  const nextPem = env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_PEM?.trim() ?? "";
+  const nextN = env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_N?.trim() ?? "";
+  const nextE = env.EASYSUBWAY_DATAPACK_NEXT_SIGNING_PUBLIC_KEY_E?.trim() ?? "";
+
+  if (!nextKeyId && !nextPem && !nextN && !nextE) {
+    return keys;
+  }
+
+  const hasNextPem = nextPem.length > 0;
+  const hasNextJwk = nextN.length > 0 && nextE.length > 0;
+  const hasPartialNextJwk = (nextN.length > 0) !== (nextE.length > 0);
+  if (
+    !nextKeyId ||
+    !KEY_ID_PATTERN.test(nextKeyId) ||
+    nextKeyId === primaryKeyId ||
+    hasPartialNextJwk ||
+    hasNextPem === hasNextJwk
+  ) {
+    throw new Error("next signing public key configuration is invalid");
+  }
+
+  const nextPublicKey = hasNextPem
+    ? normalizeRsaPublicKeyPem(nextPem, "next signing public key configuration is invalid")
+    : normalizeRsaPublicKeyJwk(nextN, nextE, "next signing public key configuration is invalid");
+  keys.set(nextKeyId, nextPublicKey);
+  return keys;
+}
+
+export function signingPublicKeyForKeyId(keyId, env = process.env) {
+  if (typeof keyId !== "string" || keyId.trim() === "") {
+    return null;
+  }
+  return trustedSigningPublicKeys(env).get(keyId) ?? null;
+}
+
+export function findMatchingPackSigningPublicKey(payload, signatureValue, env = process.env) {
+  if (typeof signatureValue !== "string" || signatureValue.length === 0) {
+    return null;
+  }
+  for (const publicKey of trustedSigningPublicKeys(env).values()) {
+    if (verifyRsaSha256Signature(publicKey, payload, signatureValue)) {
+      return publicKey;
+    }
+  }
+  return null;
 }
 
 export function requiredString(value, label) {
@@ -117,6 +212,134 @@ export function canonicalJson(value) {
   const parts = [];
   writeCanonical(value, parts);
   return parts.join("");
+}
+
+export function validateArtifactComponentManifest(manifest, expectedStationSetSha256 = undefined) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("artifact component manifest must be an object");
+  }
+
+  const artifactKind = requiredArtifactComponentRawString(manifest.artifactKind, "artifactKind");
+  const requiredFields = artifactKind === "map-pack"
+    ? ["manifestVersion", "artifactKind", "mapPackId", "stationSetSha256", "payloadSha256"]
+    : artifactKind === "station-catalog-pack"
+      ? ["manifestVersion", "artifactKind", "catalogPackId", "stationSetSha256", "payloadSha256"]
+      : artifactKind === "server-route-bundle"
+        ? [
+          "manifestVersion", "artifactKind", "bundleId", "releaseSequence", "stationSetSha256", "payloadSha256",
+          "topologySha256", "timetableSha256", "accessibilitySha256", "fareSha256", "provenanceSha256",
+          "compatibilitySha256", "serviceTimezone", "activeFrom", "freshUntil", "schemaCompatibility", "keyId", "signature",
+        ]
+        : null;
+  if (!requiredFields) {
+    throw new Error("artifactKind is unsupported");
+  }
+  validateExactFields(manifest, requiredFields, "artifact component manifest");
+  if (manifest.manifestVersion !== 1) {
+    throw new Error("manifestVersion must be 1");
+  }
+
+  if (artifactKind === "map-pack") requiredArtifactComponentRawString(manifest.mapPackId, "mapPackId");
+  if (artifactKind === "station-catalog-pack") requiredArtifactComponentRawString(manifest.catalogPackId, "catalogPackId");
+  if (artifactKind === "server-route-bundle") {
+    requiredArtifactComponentRawString(manifest.bundleId, "bundleId");
+    if (!Number.isSafeInteger(manifest.releaseSequence) || manifest.releaseSequence < 1) {
+      throw new Error("releaseSequence must be a safe positive integer");
+    }
+    requiredArtifactComponentSha256(manifest.topologySha256, "topologySha256");
+    requiredArtifactComponentSha256(manifest.timetableSha256, "timetableSha256");
+    requiredArtifactComponentSha256(manifest.accessibilitySha256, "accessibilitySha256");
+    requiredArtifactComponentSha256(manifest.fareSha256, "fareSha256");
+    requiredArtifactComponentSha256(manifest.provenanceSha256, "provenanceSha256");
+    requiredArtifactComponentSha256(manifest.compatibilitySha256, "compatibilitySha256");
+    if (manifest.serviceTimezone !== "Asia/Seoul") {
+      throw new Error("serviceTimezone must be Asia/Seoul");
+    }
+    const activeFrom = requiredKstMillisecondInstant(manifest.activeFrom, "activeFrom");
+    const freshUntil = requiredKstMillisecondInstant(manifest.freshUntil, "freshUntil");
+    if (activeFrom >= freshUntil) {
+      throw new Error("activeFrom must be before freshUntil");
+    }
+    validateSchemaCompatibility(manifest.schemaCompatibility);
+    requiredArtifactComponentRawString(manifest.keyId, "keyId");
+    validateArtifactComponentSignature(manifest.signature);
+  }
+
+  const stationSetSha256 = requiredArtifactComponentSha256(manifest.stationSetSha256, "stationSetSha256");
+  requiredArtifactComponentSha256(manifest.payloadSha256, "payloadSha256");
+  if (expectedStationSetSha256 !== undefined && stationSetSha256 !== requiredArtifactComponentSha256(expectedStationSetSha256, "expectedStationSetSha256")) {
+    throw new Error("stationSetSha256 must match expectedStationSetSha256");
+  }
+  if (artifactKind === "server-route-bundle") {
+    canonicalJson(withoutSignature(manifest));
+  }
+  return stationSetSha256;
+}
+
+function validateExactFields(value, requiredFields, label) {
+  for (const field of requiredFields) {
+    if (!Object.hasOwn(value, field)) {
+      throw new Error(`${label} required field missing: ${field}`);
+    }
+  }
+  const allowedFields = new Set(requiredFields);
+  for (const field of Object.keys(value)) {
+    if (!allowedFields.has(field)) {
+      throw new Error(`${label} additional field is unsupported: ${field}`);
+    }
+  }
+}
+
+function validateArtifactComponentSignature(signature) {
+  if (!signature || typeof signature !== "object" || Array.isArray(signature)) {
+    throw new Error("signature must be an object");
+  }
+  validateExactFields(signature, ["algorithm", "value"], "signature");
+  if (requiredArtifactComponentRawString(signature.algorithm, "signature.algorithm") !== "rsa-sha256-server-route-bundle-v1") {
+    throw new Error("signature algorithm is unsupported");
+  }
+  const value = requiredArtifactComponentRawString(signature.value, "signature.value");
+  if (!isCanonicalBase64Url(value)) {
+    throw new Error("signature.value must be a base64url string");
+  }
+}
+
+function requiredArtifactComponentRawString(value, label) {
+  if (typeof value !== "string" || value === "" || value.trim() !== value) {
+    throw new Error(`${label} must be a non-empty raw string`);
+  }
+  return value;
+}
+
+function requiredArtifactComponentSha256(value, label) {
+  const hash = requiredArtifactComponentRawString(value, label);
+  if (!/^[a-f0-9]{64}$/.test(hash)) {
+    throw new Error(`${label} must be a lowercase sha256 hex string`);
+  }
+  return hash;
+}
+
+function requiredKstMillisecondInstant(value, label) {
+  const instant = requiredArtifactComponentRawString(value, label);
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\+09:00(?![\s\S])/.test(instant)) {
+    throw new Error(`${label} must be an exact KST millisecond instant`);
+  }
+  const date = new Date(instant);
+  // Date accepts overflow calendar dates; reformatting at +09:00 proves the parsed instant preserved the supplied KST fields.
+  if (Number.isNaN(date.getTime()) || new Date(date.getTime() + (9 * 60 * 60 * 1000)).toISOString().replace("Z", "+09:00") !== instant) {
+    throw new Error(`${label} must be a valid KST millisecond instant`);
+  }
+  return date.getTime();
+}
+
+function validateSchemaCompatibility(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("schemaCompatibility must be an object");
+  }
+  validateExactFields(value, ["backendMin", "backendMax"], "schemaCompatibility");
+  if (value.backendMin !== 3 || value.backendMax !== 3) {
+    throw new Error("schemaCompatibility must be exactly backendMin=backendMax=3");
+  }
 }
 
 function writeCanonical(value, out) {
@@ -211,30 +434,28 @@ export function validatePackIdentity(value, label) {
   }
 }
 
-export function selectEffectiveDataPack(manifest, defaultPackId = "capital") {
+export function selectEffectiveDataPack(manifest) {
   const selectedIdentity = manifest?.emergencyOverride ?? manifest?.activePack;
   if (selectedIdentity && typeof selectedIdentity === "object") {
-    const candidates = manifest.packs.filter((pack) => (
+    const candidates = manifest?.packs?.filter((pack) => (
       pack.id === selectedIdentity.id && String(pack.version) === String(selectedIdentity.version)
-    ));
+    )) ?? [];
     return candidates.length === 1 ? candidates[0] : null;
   }
   if (typeof selectedIdentity === "string") {
-    const candidates = manifest.packs.filter((pack) => pack.id === selectedIdentity);
+    const candidates = manifest?.packs?.filter((pack) => pack.id === selectedIdentity) ?? [];
     return candidates.length === 1 ? candidates[0] : null;
   }
-  const defaults = manifest?.packs?.filter((pack) => pack.id === defaultPackId) ?? [];
-  return defaults.reduce((selected, pack) => (
-    selected === null || BigInt(pack.version) > BigInt(selected.version) ? pack : selected
-  ), null);
+  return null;
 }
 
-export function selectFallbackDataPack(manifest, defaultPackId = "capital") {
-  if (!manifest?.emergencyOverride) return selectEffectiveDataPack(manifest, defaultPackId);
+export function selectPackWithoutEmergencyOverride(manifest) {
+  if (!manifest?.emergencyOverride) return selectEffectiveDataPack(manifest);
   const withoutEmergencyOverride = { ...manifest };
   delete withoutEmergencyOverride.emergencyOverride;
-  return selectEffectiveDataPack(withoutEmergencyOverride, defaultPackId);
+  return selectEffectiveDataPack(withoutEmergencyOverride);
 }
+
 
 export function validatePackUrl(packUrl, label) {
   if (/%[0-9a-f]{2}/i.test(packUrl)) {
@@ -299,7 +520,7 @@ function validateSignature(signature, label, manifestVersion, artifactKind) {
   const value = requiredString(signature.value, "signature.value");
   if (algorithm.startsWith("sha256-")) {
     requiredSha256(value, "signature.value");
-  } else if (!/^[A-Za-z0-9_-]+$/.test(value)) {
+  } else if (!isCanonicalBase64Url(value)) {
     throw new Error("signature.value must be a base64url string");
   }
 }
@@ -479,7 +700,7 @@ function validateRepresentativeRouteRegressionSignature(signature, label) {
   const value = requiredString(signature.value, "representativeRouteRegressionSignature.value");
   if (algorithm === "sha256-route-regression-v1") {
     requiredSha256(value, "representativeRouteRegressionSignature.value");
-  } else if (!/^[A-Za-z0-9_-]+$/.test(value)) {
+  } else if (!isCanonicalBase64Url(value)) {
     throw new Error("representativeRouteRegressionSignature.value must be a base64url string");
   }
 }
@@ -562,7 +783,7 @@ export function validateManifestV2Envelope(manifest) {
   const value = requiredString(manifest.signature.value, "manifest.signature.value");
   if (algorithm === "sha256-manifest-v2") {
     requiredSha256(value, "manifest.signature.value");
-  } else if (!/^[A-Za-z0-9_-]+$/.test(value)) {
+  } else if (!isCanonicalBase64Url(value)) {
     throw new Error("manifest.signature.value must be a base64url string");
   }
   if (manifest.rollbackProvenance !== undefined) {
@@ -609,12 +830,13 @@ export function validateManifestSignature(manifest) {
   const canonical = canonicalJson(withoutSignature(manifest));
   const hasProductionPack = manifest.packs.some((pack) => pack.artifactKind === "production");
   if (hasProductionPack) {
-    if (manifest.keyId !== signingKeyId()) {
+    const publicKey = signingPublicKeyForKeyId(manifest.keyId);
+    if (!publicKey) {
       throw new Error("manifest.keyId is unknown");
     }
     if (
       manifest.signature.algorithm !== "rsa-sha256-manifest-v2" ||
-      !verifyRsaSha256Signature(signingPublicKey(), canonical, manifest.signature.value)
+      !verifyRsaSha256Signature(publicKey, canonical, manifest.signature.value)
     ) {
       throw new Error("manifest signature mismatch");
     }

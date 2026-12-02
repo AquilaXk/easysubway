@@ -1,3 +1,16 @@
+# 운영 배포 신뢰 기점 및 영역별 코드오너 지정
+#
+# 1. 1인 저장소 운영 제약:
+#    - GitHub는 PR 작성자의 자기 PR 승인을 허용하지 않으므로, 쓰기/리뷰 권한 계정이 @AquilaXk 1명뿐인
+#      단계에서는 main ruleset에서 `require_code_owner_review: false`를 유지하고,
+#      이 파일과 `tools/ci/production-deploy-actor-gates.test.mjs` 계약 게이트로 소유자 규칙 삭제·약화를 차단한다.
+#
+# 2. 협업자 추가 시 required code owner review 활성화 절차:
+#    - 저장소에 쓰기(write) 이상 권한을 가진 두 번째 사람 계정이 추가되면
+#      `gh api repos/AquilaXk/easysubway/collaborators`로 권한을 확인하고
+#      main ruleset의 `pull_request` 규칙에서 `require_code_owner_review: true`와
+#      `required_approving_review_count: 1` 이상으로 갱신한다.
+
 /apps/mobile/ @AquilaXk
 /backend/ @AquilaXk
 /tools/datapack/ @AquilaXk
@@ -7,4 +20,6 @@
 /tools/release/ @AquilaXk
 /infra/ @AquilaXk
 /contracts/ @AquilaXk
-/.github/workflows/ @AquilaXk
+.github/workflows/** @AquilaXk
+.github/CODEOWNERS @AquilaXk
+tools/ci/production-deploy-actor-gates.test.mjs @AquilaXk

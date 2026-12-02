@@ -1,263 +1,304 @@
 #!/usr/bin/env node
-// backend Flyway 마이그레이션의 파괴적 DDL을 정적으로 탐지하는 게이트.
-//
-// 배경(issue #2365): blue/green standby+promotion 배포(tools/deploy/deploy-backend.sh)는
-// standby 컨테이너가 구 canonical과 동일한 live Postgres에 대해 부팅하며, 구 canonical이
-// 라이브 트래픽을 서빙하는 동안 Flyway 마이그레이션을 커밋한다. 따라서 모든 마이그레이션은
-// expand/contract(순수 additive) 계약을 지켜야 안전하다. 이 게이트는 baseline 초과 버전의
-// postgresql 마이그레이션에서 파괴적 DDL을 탐지해 fail closed 시킨다.
-//
-// h2 디렉토리(db/migration/h2)는 테스트 전용 스키마이므로 이 게이트의 검사 대상에서 제외한다
-// (라이브 배포 대상이 아니며 standby 부팅 윈도우와 무관).
-import { isMainModule } from "../lib/is-main-module.mjs";
-import { readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const POLICY_PATH = "backend/quality/migration-ddl-gate.json";
-const MIGRATION_DIR = "backend/src/main/resources/db/migration/postgresql";
+const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const MIGRATIONS = "backend/src/main/resources/db/migration/postgresql";
+const POLICY_FILE = "backend/quality/migration-ddl-gate.json";
+const GITHUB_ISSUE = /^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/[1-9]\d*$/;
+const SHA256 = /^[a-f0-9]{64}$/;
+const unsupported = "unsupported / exact approval required";
 
-export function loadJson(filePath) {
-  return JSON.parse(readFileSync(filePath, "utf8"));
-}
+const fail = (category) => {
+  const error = new Error(category);
+  error.category = category;
+  throw error;
+};
+const hash = (text) => createHash("sha256").update(text).digest("hex");
+const word = (token, value) => token?.kind === "word" && token.value.toUpperCase() === value;
+const punctuation = (token, value) => token?.kind === "punctuation" && token.value === value;
+const identifier = (token) => token?.kind === "word" || token?.kind === "quoted-identifier";
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-// SQL 전처리: 라인 주석(--), 블록 주석(/* */, 중첩 허용), 단일따옴표 문자열의 내용을 제거한다.
-// dollar-quoted 블록($$...$$, $tag$...$tag$)은 델리미터만 제거하고 본문은 인라인으로 남겨,
-// DO/함수 본문 안의 파괴적 DDL이 사각지대 없이 스캔되도록 한다. 본문 내부의 단일따옴표
-// 문자열(예: RAISE EXCEPTION 메시지)은 본문 인라인 후에도 동일 규칙으로 제거되어 오탐을 막는다.
-export function stripSqlNoise(sql) {
-  let out = "";
+export function splitSql(sql) {
+  if (typeof sql !== "string" || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(sql)) fail("unsupported / invalid SQL input");
+  const statements = [];
+  let raw = "";
+  let tokens = [];
   let i = 0;
-  const n = sql.length;
-  const dollarStack = [];
-  while (i < n) {
-    // 라인 주석
-    if (sql[i] === "-" && sql[i + 1] === "-") {
-      while (i < n && sql[i] !== "\n") i++;
-      out += " ";
+  const emit = (kind, value) => tokens.push({ kind, value });
+  const finish = () => {
+    if (tokens.length) statements.push({ raw, tokens });
+    raw = "";
+    tokens = [];
+  };
+  while (i < sql.length) {
+    const c = sql[i];
+    if (/\s/.test(c)) { raw += c; i++; continue; }
+    if (sql.startsWith("--", i)) {
+      const end = sql.slice(i).search(/[\r\n]/);
+      const lineEnd = end < 0 ? -1 : i + end;
+      raw += lineEnd < 0 ? sql.slice(i) : sql.slice(i, lineEnd + 1);
+      i = lineEnd < 0 ? sql.length : lineEnd + 1;
       continue;
     }
-    // 블록 주석 (중첩 허용)
-    if (sql[i] === "/" && sql[i + 1] === "*") {
+    if (sql.startsWith("/*", i)) {
       let depth = 1;
+      const start = i;
       i += 2;
-      while (i < n && depth > 0) {
-        if (sql[i] === "/" && sql[i + 1] === "*") {
-          depth++;
-          i += 2;
-        } else if (sql[i] === "*" && sql[i + 1] === "/") {
-          depth--;
-          i += 2;
-        } else {
-          i++;
-        }
+      while (i < sql.length && depth) {
+        if (sql.startsWith("/*", i)) { depth++; i += 2; }
+        else if (sql.startsWith("*/", i)) { depth--; i += 2; }
+        else i++;
       }
-      out += " ";
+      if (depth) fail("unsupported / unterminated block comment");
+      raw += sql.slice(start, i);
       continue;
     }
-    // 단일따옴표 문자열 ('' 이스케이프 인지)
-    if (sql[i] === "'") {
-      i++;
-      while (i < n) {
-        if (sql[i] === "'" && sql[i + 1] === "'") {
-          i += 2;
-          continue;
-        }
-        if (sql[i] === "'") {
-          i++;
-          break;
-        }
+    if ((c === "E" || c === "e") && sql[i + 1] === "'") fail(unsupported);
+    if (c === "'" || c === '"') {
+      const quote = c;
+      const start = i++;
+      let terminated = false;
+      while (i < sql.length) {
+        if (sql[i] === quote && sql[i + 1] === quote) { i += 2; continue; }
+        if (sql[i] === quote) { i++; terminated = true; break; }
         i++;
       }
-      out += " ";
+      if (!terminated) fail(`unsupported / unterminated ${quote === "'" ? "string" : "quoted identifier"}`);
+      const value = sql.slice(start, i);
+      raw += value;
+      emit(quote === "'" ? "string" : "quoted-identifier", value);
       continue;
     }
-    // dollar-quoted 델리미터
-    const tag = matchDollarTag(sql, i);
-    if (tag !== null) {
-      if (dollarStack.length && dollarStack[dollarStack.length - 1] === tag) {
-        dollarStack.pop();
-      } else {
-        dollarStack.push(tag);
+    if (c === "$") {
+      const marker = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(sql.slice(i));
+      if (marker) {
+        const end = sql.indexOf(marker[0], i + marker[0].length);
+        if (end < 0) fail("unsupported / unterminated dollar quote");
+        fail("unsupported / exact approval required");
       }
-      out += " ";
-      i += tag.length + 2;
+    }
+    if (c === ";") { raw += c; i++; finish(); continue; }
+    if (/[A-Za-z_]/.test(c)) {
+      const match = /^[A-Za-z_][A-Za-z0-9_$]*/.exec(sql.slice(i))[0];
+      raw += match;
+      emit("word", match);
+      i += match.length;
       continue;
     }
-    out += sql[i];
+    if (/\d/.test(c)) {
+      const match = /^\d+(?:\.\d+)?/.exec(sql.slice(i))[0];
+      raw += match;
+      emit("number", match);
+      i += match.length;
+      continue;
+    }
+    raw += c;
+    emit("punctuation", c);
     i++;
   }
-  return out;
+  finish();
+  return statements;
 }
 
-// 위치 i에서 dollar-quote 태그($$ 또는 $tag$)를 인식한다. 태그(빈 문자열 허용)를 반환하고,
-// 아니면 null. 위치 파라미터($1 등)는 null을 반환한다.
-function matchDollarTag(sql, i) {
-  if (sql[i] !== "$") return null;
-  let j = i + 1;
-  while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
-  if (sql[j] === "$") {
-    const tag = sql.slice(i + 1, j);
-    if (tag.length && /^[0-9]/.test(tag)) return null;
-    return tag;
-  }
-  return null;
-}
-
-function normalizeId(id) {
-  return id.replace(/"/g, "").toLowerCase();
-}
-
-// 문자열이 아니거나(누락·잘못된 타입) 공백만 있으면 비어있는 것으로 본다.
-// non-string에 .trim()을 호출하지 않아 타입 안전하다.
-function isBlank(value) {
-  return typeof value !== "string" || value.trim() === "";
-}
-
-function collectCreatedTables(cleaned) {
-  const set = new Set();
-  const re =
-    /\bCREATE\s+(?:UNLOGGED\s+|GLOBAL\s+|LOCAL\s+|TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w".]+)/gi;
-  for (const m of cleaned.matchAll(re)) set.add(normalizeId(m[1]));
-  return set;
-}
-
-function splitStatements(cleaned) {
-  return cleaned.split(";");
-}
-
-// 문장에서 index 위치부터 최상위(괄호 depth 0) 콤마 또는 끝까지의 절을 잘라낸다.
-function clauseFrom(text, index) {
+function balanced(tokens, start) {
+  if (!punctuation(tokens[start], "(")) return -1;
   let depth = 0;
-  let i = index;
-  for (; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "(") depth++;
-    else if (ch === ")") {
-      if (depth === 0) break;
-      depth--;
-    } else if (ch === "," && depth === 0) {
-      break;
-    }
+  for (let i = start; i < tokens.length; i++) {
+    if (punctuation(tokens[i], "(")) depth++;
+    if (punctuation(tokens[i], ")") && --depth === 0) return i;
   }
-  return text.slice(index, i);
+  return -1;
 }
-
-// 단일 SQL 텍스트를 스캔해 파괴적 DDL 규칙 위반 라벨의 (중복 제거된) 배열을 반환한다.
-export function scanSqlForViolations(rawSql) {
-  const cleaned = stripSqlNoise(rawSql);
-  const createdTables = collectCreatedTables(cleaned);
-  const findings = [];
-  const add = (label) => findings.push(label);
-  for (const stmt of splitStatements(cleaned)) {
-    const s = stmt.trim();
-    if (!s) continue;
-
-    if (/\bTRUNCATE\b/i.test(s)) add("TRUNCATE");
-    if (/\bEXECUTE\b(?!\s+(?:FUNCTION|PROCEDURE)\b)/i.test(s)) add("동적 EXECUTE");
-    if (/\bRENAME\b/i.test(s)) add("RENAME");
-    if (/\bDROP\s+TABLE\b/i.test(s)) add("DROP TABLE");
-    if (/\bDROP\s+(?:MATERIALIZED\s+)?VIEW\b/i.test(s)) add("DROP VIEW");
-    if (/\bDROP\s+SEQUENCE\b/i.test(s)) add("DROP SEQUENCE");
-    if (/\bSET\s+NOT\s+NULL\b/i.test(s)) add("SET NOT NULL");
-    if (/\bALTER\s+(?:COLUMN\s+)?(?!TABLE\b)"?\w+"?\s+(?:SET\s+DATA\s+)?TYPE\b/i.test(s)) {
-      add("ALTER COLUMN TYPE");
-    }
-
-    for (const m of s.matchAll(/\bADD\s+COLUMN\b/gi)) {
-      const clause = clauseFrom(s, m.index + m[0].length);
-      if (/\bNOT\s+NULL\b/i.test(clause) && !/\bDEFAULT\b/i.test(clause)) {
-        add("DEFAULT 없는 NOT NULL 컬럼 추가");
-      }
-    }
-
-    const isAlterTable = /\bALTER\s+TABLE\b/i.test(s);
-    if (isAlterTable) {
-      const targetMatch = s.match(
-        /\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?([\w".]+)/i,
-      );
-      const alterTarget = targetMatch ? normalizeId(targetMatch[1]) : null;
-
-      for (const m of s.matchAll(/\bDROP\s+(?:IF\s+EXISTS\s+)?([A-Za-z_][\w".]*)/gi)) {
-        const word = m[1].toLowerCase();
-        if (word === "constraint" || word === "default" || word === "not" || word === "index") {
-          continue;
-        }
-        add("DROP COLUMN");
-        break;
-      }
-
-      if (/\bADD\s+(?:CONSTRAINT\b|PRIMARY\s+KEY\b|UNIQUE\b|FOREIGN\s+KEY\b|CHECK\b)/i.test(s)) {
-        if (!alterTarget || !createdTables.has(alterTarget)) {
-          add("기존 테이블에 제약(ADD CONSTRAINT) 추가");
-        }
-      }
-    }
-
-    if (/\bCREATE\s+UNIQUE\s+INDEX\b/i.test(s)) {
-      const onMatch = s.match(/\bON\s+(?:ONLY\s+)?([\w".]+)/i);
-      const target = onMatch ? normalizeId(onMatch[1]) : null;
-      if (!target || !createdTables.has(target)) {
-        add("기존 테이블에 UNIQUE INDEX 추가");
-      }
-    }
+function qualified(tokens, index) {
+  if (!identifier(tokens[index])) return -1;
+  index++;
+  while (punctuation(tokens[index], ".") && identifier(tokens[index + 1])) index += 2;
+  return index;
+}
+function closedType(tokens, index) {
+  const type = tokens[index]?.value?.toUpperCase();
+  if (["SMALLINT", "INTEGER", "BIGINT", "BOOLEAN", "TEXT", "UUID", "DATE", "BYTEA", "JSONB", "TIMESTAMPTZ"].includes(type)) return index + 1;
+  if (type === "TIMESTAMP") {
+    if (word(tokens[index + 1], "WITH") && word(tokens[index + 2], "TIME") && word(tokens[index + 3], "ZONE")) return index + 4;
+    return index + 1;
   }
-  return [...new Set(findings)];
+  if (!["VARCHAR", "CHAR", "NUMERIC"].includes(type) || !punctuation(tokens[index + 1], "(")) return -1;
+  const end = balanced(tokens, index + 1);
+  if (end < 0) return -1;
+  const values = tokens.slice(index + 2, end);
+  const numeric = values.length === 1 && values[0].kind === "number" ||
+    type === "NUMERIC" && values.length === 3 && values[0].kind === "number" && punctuation(values[1], ",") && values[2].kind === "number";
+  return numeric ? end + 1 : -1;
 }
 
-export function parseVersion(fileName) {
-  const m = fileName.match(/^V(\d+)__/);
-  return m ? Number.parseInt(m[1], 10) : null;
+export function classifyStatement(statement) {
+  try {
+    const tokens = statement?.tokens ?? [];
+    if (!tokens.length) return { ok: true, category: "empty" };
+    if (word(tokens[0], "DROP")) return { ok: false, category: word(tokens[1], "TABLE") ? "DROP" : unsupported };
+    if (word(tokens[0], "TRUNCATE")) return { ok: false, category: "TRUNCATE" };
+    if (word(tokens[0], "ALTER") && word(tokens[1], "TABLE")) {
+      let i = qualified(tokens, 2);
+      if (i < 0) return { ok: false, category: unsupported };
+      if (word(tokens[i], "DROP")) return { ok: false, category: "DROP" };
+      if (word(tokens[i], "RENAME")) return { ok: false, category: "RENAME" };
+      if (word(tokens[i], "ALTER") && word(tokens[i + 1], "COLUMN")) {
+        if (word(tokens[i + 3], "TYPE")) return { ok: false, category: "ALTER COLUMN TYPE" };
+        if (word(tokens[i + 3], "SET") && word(tokens[i + 4], "NOT") && word(tokens[i + 5], "NULL")) return { ok: false, category: "SET NOT NULL" };
+        return { ok: false, category: unsupported };
+      }
+      if (word(tokens[i], "ADD")) {
+        i += word(tokens[i + 1], "COLUMN") ? 2 : 1;
+        if (word(tokens[i], "CONSTRAINT")) return { ok: false, category: "existing-table constraint strengthening" };
+        if (!identifier(tokens[i])) return { ok: false, category: "existing-table constraint strengthening" };
+        const end = closedType(tokens, i + 1);
+        if (end === tokens.length) return { ok: true, category: "ALTER TABLE ADD COLUMN" };
+        const tail = tokens.slice(end);
+        const strengthening = end > 0 && (
+          tail.length === 2 && word(tail[0], "NOT") && word(tail[1], "NULL") ||
+          tail.length === 1 && word(tail[0], "NULL") ||
+          word(tail[0], "DEFAULT")
+        );
+        return { ok: false, category: strengthening ? "existing-table constraint strengthening" : unsupported };
+      }
+      return { ok: false, category: unsupported };
+    }
+    if (word(tokens[0], "CREATE") && word(tokens[1], "TABLE")) {
+      let i = 2;
+      if (word(tokens[i], "IF") && word(tokens[i + 1], "NOT") && word(tokens[i + 2], "EXISTS")) i += 3;
+      i = qualified(tokens, i);
+      const end = i < 0 ? -1 : balanced(tokens, i);
+      return { ok: end === tokens.length - 1, category: end === tokens.length - 1 ? "CREATE TABLE" : unsupported };
+    }
+    if (word(tokens[0], "CREATE")) {
+      if (word(tokens[1], "UNIQUE")) return { ok: false, category: "existing-table constraint strengthening" };
+      if (!word(tokens[1], "INDEX")) return { ok: false, category: unsupported };
+      let i = word(tokens[2], "CONCURRENTLY") ? 3 : 2;
+      i = qualified(tokens, i);
+      if (i < 0 || !word(tokens[i], "ON")) return { ok: false, category: unsupported };
+      i = qualified(tokens, i + 1);
+      const end = i < 0 ? -1 : balanced(tokens, i);
+      return { ok: end === tokens.length - 1, category: end === tokens.length - 1 ? "CREATE INDEX" : unsupported };
+    }
+    return { ok: false, category: unsupported };
+  } catch {
+    return { ok: false, category: unsupported };
+  }
 }
 
+function normalizedVersion(parts) {
+  const normalized = [...parts];
+  while (normalized.length > 1 && normalized.at(-1) === 0) normalized.pop();
+  return normalized.join(".");
+}
+function afterBaseline(version, baseline) {
+  const parts = Array.isArray(version) ? version : [version];
+  const base = Array.isArray(baseline) ? baseline : [baseline];
+  for (let index = 0; index < Math.max(parts.length, base.length); index++) {
+    const difference = (parts[index] ?? 0) - (base[index] ?? 0);
+    if (difference) return difference > 0;
+  }
+  return false;
+}
+function parseName(name) {
+  const versioned = /^V(\d+(?:[._]\d+)*)__([^/]+)\.sql$/.exec(name);
+  if (versioned) return { version: versioned[1].split(/[._]/).map(Number), canonical: true };
+  if (/^R__[^/]+\.sql$/.test(name) || /^(?:before|after)[A-Za-z0-9_]*\.sql$/.test(name)) return { version: null, canonical: true };
+  return { version: null, canonical: false };
+}
 export function loadMigrationFiles(dir) {
-  return readdirSync(dir)
-    .filter((name) => /^V\d+__.*\.sql$/.test(name))
-    .map((name) => ({
-      file: name,
-      version: parseVersion(name),
-      sql: readFileSync(path.join(dir, name), "utf8"),
-    }));
+  const root = resolve(dir);
+  const files = [];
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = resolve(current, entry.name);
+      const stat = lstatSync(full);
+      const name = relative(root, full).replaceAll("\\", "/");
+      if (stat.isSymbolicLink()) fail(`unsupported / symlink migration entry: ${name}`);
+      if (entry.name.endsWith(".sql") && !stat.isFile()) fail(`unsupported / non-regular SQL migration entry: ${name}`);
+      if (stat.isDirectory()) { walk(full); continue; }
+      if (!entry.name.endsWith(".sql")) continue;
+      const parsed = parseName(name);
+      if (!parsed.canonical) fail(`unsupported / migration filename: ${name}`);
+      const bytes = readFileSync(full);
+      let content;
+      try {
+        content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        fail(`unsupported / invalid UTF-8 migration: ${name}`);
+      }
+      files.push({ path: full, file: name, name, version: parsed.version, content, sha256: hash(bytes) });
+    }
+  };
+  walk(root);
+  const versions = new Set();
+  for (const file of files) if (file.version !== null) {
+    const version = normalizedVersion(file.version);
+    if (versions.has(version)) fail(`unsupported / duplicate migration version: ${version}`);
+    versions.add(version);
+  }
+  return files.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// baseline 초과 버전 파일만 스캔하고 allowlist로 fail closed를 적용한다.
-export function evaluateMigrationSet(files, { baselineVersion = 0, allowlist = [] } = {}) {
-  const allow = new Map(allowlist.map((entry) => [entry.file, entry]));
+function assertKeys(value, keys, name) {
+  if (!isObject(value) || Object.keys(value).length !== keys.length || Object.keys(value).some((key) => !keys.includes(key))) fail(`unsupported / invalid policy ${name}`);
+}
+export function validatePolicy(policy, files, now = new Date()) {
+  assertKeys(policy, ["schemaVersion", "gateId", "issue", "baselineVersion", "scannedDirectory", "excludedDirectories", "note", "allowlistEntryFormat", "inventory", "allowlist"], "top-level fields");
+  if (policy.schemaVersion !== 2 || policy.gateId !== "backend-migration-ddl-compat" || policy.issue !== "https://github.com/AquilaXk/easysubway/issues/2365" || policy.baselineVersion !== 66 || policy.scannedDirectory !== MIGRATIONS || !Array.isArray(policy.excludedDirectories) || policy.excludedDirectories.length !== 1 || policy.excludedDirectories[0] !== "backend/src/main/resources/db/migration/h2" || typeof policy.note !== "string" || !policy.note.trim()) fail("unsupported / invalid policy identity");
+  assertKeys(policy.allowlistEntryFormat, ["file", "reason", "approval", "expiresAt", "sha256"], "allowlist format");
+  if (Object.values(policy.allowlistEntryFormat).some((value) => typeof value !== "string" || !value.trim()) || !Array.isArray(policy.inventory) || !Array.isArray(policy.allowlist)) fail("unsupported / invalid policy types");
+  const inventoried = files.filter((file) => file.version === null || afterBaseline(file.version, policy.baselineVersion));
+  const actual = new Map(files.map((file) => [file.name, file]));
+  const inventory = new Set();
+  for (const entry of policy.inventory) {
+    assertKeys(entry, ["file", "sha256"], "inventory entry");
+    if (typeof entry.file !== "string" || !SHA256.test(entry.sha256) || inventory.has(entry.file) || !actual.get(entry.file) || actual.get(entry.file).sha256 !== entry.sha256) fail("unsupported / inventory mismatch");
+    inventory.add(entry.file);
+  }
+  if (inventoried.some((file) => !inventory.has(file.name)) || inventory.size !== inventoried.length) fail("unsupported / inventory incomplete");
+  const allowlist = new Set();
+  for (const entry of policy.allowlist) {
+    assertKeys(entry, ["file", "reason", "approval", "expiresAt", "sha256"], "allowlist entry");
+    const expiry = new Date(entry.expiresAt);
+    if (typeof entry.file !== "string" || typeof entry.reason !== "string" || !entry.reason.trim() || !GITHUB_ISSUE.test(entry.approval) || !SHA256.test(entry.sha256) || allowlist.has(entry.file) || !actual.get(entry.file) || actual.get(entry.file).sha256 !== entry.sha256 || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(entry.expiresAt) || Number.isNaN(expiry.getTime()) || expiry.toISOString() !== entry.expiresAt || expiry <= now) fail("unsupported / allowlist mismatch");
+    allowlist.add(entry.file);
+  }
+  const v69 = actual.get("V69__admin_error_events_permission.sql");
+  if (v69) {
+    const entry = policy.allowlist.find((item) => item.file === v69.name);
+    if (!entry || entry.approval !== "https://github.com/AquilaXk/easysubway/issues/2433") fail("unsupported / V69 allowlist mismatch");
+  }
+}
+
+export function evaluateMigrationSet(files, policy) {
+  const allowed = new Map((policy.allowlist ?? []).map((entry) => [entry.file, entry.sha256]));
   const violations = [];
-  for (const f of files) {
-    if (f.version == null || f.version <= baselineVersion) continue;
-    const findings = scanSqlForViolations(f.sql);
-    if (findings.length === 0) continue;
-    const entry = allow.get(f.file);
-    if (entry) {
-      if (isBlank(entry.reason) || isBlank(entry.approval)) {
-        violations.push({ file: f.file, findings, why: "allowlist reason/approval 누락" });
-      }
-      continue;
-    }
-    violations.push({ file: f.file, findings });
+  for (const file of files) {
+    if (file.version !== null && !afterBaseline(file.version, policy.baselineVersion)) continue;
+    if (allowed.get(file.name) === file.sha256) continue;
+    try {
+      const findings = splitSql(file.content).map(classifyStatement).filter((result) => !result.ok).map((result) => result.category);
+      if (findings.length) violations.push({ file: file.name, findings });
+    } catch (error) { violations.push({ file: file.name, findings: [error.category ?? unsupported] }); }
   }
   return violations;
 }
 
-if (isMainModule(import.meta.url)) {
-  const policy = loadJson(path.join(repoRoot, POLICY_PATH));
-  const files = loadMigrationFiles(path.join(repoRoot, MIGRATION_DIR));
-  const violations = evaluateMigrationSet(files, {
-    baselineVersion: policy.baselineVersion,
-    allowlist: policy.allowlist ?? [],
-  });
-  if (violations.length) {
-    console.error("파괴적 DDL 마이그레이션 위반:");
-    for (const v of violations) {
-      const why = v.why ? ` (${v.why})` : "";
-      console.error(`- ${v.file}: ${v.findings.join(", ")}${why}`);
-    }
-    console.error(
-      "\nexpand/contract(순수 additive) 계약 위반입니다. 의도적 contract 단계라면",
-    );
-    console.error(`${POLICY_PATH}의 allowlist에 사유(reason)와 승인 근거(approval)를 명기하세요.`);
-    process.exit(1);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    const policy = JSON.parse(readFileSync(resolve(ROOT, POLICY_FILE), "utf8"));
+    const files = loadMigrationFiles(resolve(ROOT, MIGRATIONS));
+    validatePolicy(policy, files, new Date());
+    const violations = evaluateMigrationSet(files, policy);
+    if (violations.length) throw new Error(JSON.stringify(violations));
+    console.log("migration DDL compatibility: passed");
+  } catch (error) {
+    console.error(`migration DDL compatibility: ${error.message}`);
+    process.exitCode = 1;
   }
 }

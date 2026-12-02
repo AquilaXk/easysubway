@@ -1,0 +1,78 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # backend 수집 대상(Issue #221, #225): K3s 활성화는 compose backend를 drain하고 트래픽을 journey-active Service로
+  # 옮긴다. 두 backend job은 가변 ClusterIP 하드코딩 없이 호스트 Nginx 내부 경로(host.docker.internal)를 통해
+  # K3s 활성 Service(journey-active:8081)를 수집한다. 이 경로를 허용하는 NetworkPolicy와 compose 네트워크 계약은
+  # contracts/release/platform-k3s-observability-contract.json 한 곳에 있다.
+  # 활성 Service가 응답하지 않으면 대체 대상 없이 down으로 드러나 경보가 발화한다.
+  - job_name: "easysubway-backend"
+    metrics_path: "/probe"
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - "http://host.docker.internal/actuator/health/readiness"
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: public-edge-probe:9115
+
+  # backend actuator Prometheus 메트릭 직접 scrape(Hub Issue #2376). actuator는 공개 노출하지 않고(nginx 공개
+  # 경로에서 /actuator/* 차단, readiness/liveness probe만 예외), 이 job은 host.docker.internal 내부 경로(172.18.0.0/16 허용)로
+  # /actuator/prometheus 를 수집해 easysubway_timetable_snapshot_remaining_seconds 등 앱 메트릭을 읽는다.
+  - job_name: "backend_app_metrics"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets:
+          - "host.docker.internal"
+
+  - job_name: "docker_runtime_probe"
+    static_configs:
+      - targets: ["docker-runtime-probe:8080"]
+
+  - job_name: "public_edge_probe"
+    metrics_path: "/probe"
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - "https://easysubway-api.aquilaxk.site/actuator/health/readiness"
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: public-edge-probe:9115
+
+  # 원 서버 인증서 만료 감시(platform#270). 공개 주소는 Cloudflare 엣지 인증서를 보여 주므로 호스트 nginx 443에 직접 붙는다.
+  # host.docker.internal은 origin-certificate-probe의 extra_hosts(host-gateway)로 docker 네트워크 게이트웨이를 가리킨다.
+  - job_name: "origin_certificate_probe"
+    metrics_path: "/probe"
+    scrape_interval: 1m
+    params:
+      module: [origin_tls_expiry]
+    static_configs:
+      - targets:
+          - "host.docker.internal:443"
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: origin-certificate-probe:9115

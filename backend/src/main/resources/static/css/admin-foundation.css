@@ -1,0 +1,254 @@
+/*
+ * admin-foundation.css — V6-04 CSS 책임 분리(#2276): 전역 리셋·루트 요소 기본값·포커스·skip-link.
+ * import 순서: tokens → foundation → shell → components → data. tokens는 admin-v3.css가 먼저 import한다.
+ * 이 레이어는 요소 기본값과 전역 접근성 chrome만 소유한다.
+ */
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body.admin-v3 {
+	overflow-x: hidden;
+}
+
+body.admin-v3 {
+	margin: 0;
+	background: var(--admin-bg);
+	color: var(--admin-ink);
+	font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	/* 본문·카드 문구는 한국어 어절 단위로 줄바꿈하고, 공백 없는 긴 토큰만 경계에서 끊는다. */
+	word-break: keep-all;
+	overflow-wrap: break-word;
+}
+
+.admin-v3 a:focus-visible,
+.admin-v3 button:focus-visible,
+.admin-v3 input:focus-visible,
+.admin-v3 select:focus-visible,
+.admin-v3 textarea:focus-visible,
+.admin-v3 .admin-panel:focus-visible {
+	outline: 3px solid var(--admin-focus);
+	outline-offset: 3px;
+}
+
+.skip-link {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	z-index: 10;
+	transform: translateY(-140%);
+	padding: 10px 14px;
+	border-radius: var(--admin-radius-control);
+	background: var(--admin-ink);
+	color: var(--admin-on-primary);
+	font-weight: var(--admin-w-strong);
+	text-decoration: none;
+}
+
+.skip-link:focus-visible {
+	transform: translateY(0);
+}
+
+.admin-v3 ::selection {
+	background: var(--admin-accent-soft);
+	color: var(--admin-ink);
+}
+
+.admin-v3 code,
+.admin-v3 kbd,
+.admin-v3 time {
+	font-variant-numeric: tabular-nums;
+}
+
+.admin-v3 code {
+	overflow-wrap: anywhere;
+}
+
+.admin-v3 kbd {
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.admin-v3 *,
+	.admin-v3 *::before,
+	.admin-v3 *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+@media (prefers-contrast: more) {
+	html:has(> body.admin-v3),
+	body.admin-v3 {
+		--admin-bg: var(--es-neutral-white);
+		--admin-surface-2: var(--es-neutral-white);
+		--admin-surface-hover: var(--es-brand-50);
+		--admin-border: var(--es-brand-900);
+		--admin-border-strong: var(--es-brand-950);
+		--admin-ink: var(--es-brand-950);
+		--admin-ink-2: var(--es-brand-950);
+		--admin-ink-3: var(--es-content-secondary);
+		--admin-accent: var(--es-brand-900);
+		--admin-accent-soft: var(--es-brand-100);
+		--admin-accent-ink: var(--es-brand-950);
+		--admin-sidebar-accent: var(--es-neutral-white);
+		--admin-sidebar-accent-border: var(--es-brand-950);
+		--admin-primary: var(--es-brand-900);
+		--admin-primary-hover: var(--es-brand-950);
+		--admin-focus: var(--es-brand-950);
+		--admin-focus-on-signature: var(--es-brand-950);
+		--admin-shadow-card: none;
+		scrollbar-color: var(--es-brand-950) var(--es-neutral-white);
+	}
+
+	.admin-v3 .admin-card,
+	.admin-v3 .admin-panel,
+	.admin-v3 .login-card,
+	.admin-v3 .admin-table-scroll {
+		border-color: var(--admin-border-strong);
+	}
+
+	.admin-v3 .login-note {
+		border-color: var(--admin-warn);
+		background: var(--admin-surface);
+	}
+
+	.admin-v3 .login-note.info {
+		border-color: var(--admin-info);
+		background: var(--admin-surface);
+	}
+
+	.admin-v3 .admin-status.good {
+		border-color: var(--admin-good);
+	}
+
+	.admin-v3 .admin-status.warn {
+		border-color: var(--admin-warn);
+	}
+
+	.admin-v3 .admin-status.bad {
+		border-color: var(--admin-danger);
+	}
+
+	.admin-v3 .admin-status.info {
+		border-color: var(--admin-info);
+	}
+
+	.admin-v3 .admin-brand span {
+		color: var(--admin-on-primary);
+	}
+
+	.admin-v3 .admin-nav-workspace-caret {
+		border-color: var(--admin-on-primary);
+	}
+
+	.admin-v3 .admin-nav-workspace.is-current .admin-nav-workspace-caret {
+		opacity: 1;
+	}
+
+	.admin-v3 .dashboard-week-day::before {
+		opacity: 1;
+	}
+
+	.admin-v3 .dashboard-week-day[data-bar-level="none"]::before,
+	.admin-v3 .dashboard-week-day[data-bar-level="zero"]::before {
+		background: var(--admin-surface);
+		border: 1px solid var(--admin-border-strong);
+	}
+
+	.admin-v3 .admin-sidebar .admin-nav-item.is-active,
+	.admin-v3 .admin-sidebar .admin-nav-item:hover {
+		border-left-width: 4px;
+	}
+
+	.admin-v3 a:focus-visible,
+	.admin-v3 button:focus-visible,
+	.admin-v3 input:focus-visible,
+	.admin-v3 select:focus-visible,
+	.admin-v3 textarea:focus-visible,
+	.admin-v3 .admin-panel:focus-visible {
+		outline-width: 3px;
+		outline-offset: 3px;
+	}
+}
+
+@media (forced-colors: active) {
+	.admin-v3 .admin-card,
+	.admin-v3 .admin-panel,
+	.admin-v3 .login-card,
+	.admin-v3 .admin-table-scroll,
+	.admin-v3 .admin-modal,
+	.admin-v3 .admin-drawer,
+	.admin-v3 .command-palette,
+	.admin-v3 .admin-toast,
+	.admin-v3 .admin-alert-panel,
+	.admin-v3 .admin-topbar-search,
+	.admin-v3 .admin-topbar-location,
+	.admin-v3 .dashboard-week-day,
+	.admin-v3 .dashboard-urgent-item,
+	.admin-v3 .admin-status,
+	.admin-v3 .login-note,
+	.admin-v3 button,
+	.admin-v3 .admin-btn,
+	.admin-v3 input,
+	.admin-v3 select,
+	.admin-v3 textarea,
+	.admin-v3 th,
+	.admin-v3 td {
+		border-color: ButtonBorder;
+		box-shadow: none;
+	}
+
+	.admin-v3 .admin-sidebar-toggle,
+	.admin-v3 .admin-alert-bell,
+	.admin-v3 .admin-user-menu-trigger,
+	.admin-v3 .admin-topbar-logout {
+		border: 1px solid ButtonBorder;
+	}
+
+	.admin-v3 .dashboard-week-day::before,
+	.admin-v3 .dashboard-service-dot,
+	.admin-v3 .dashboard-current-metrics dt::before,
+	.admin-v3 .login-security-notice::before {
+		border: 1px solid CanvasText;
+		background: CanvasText;
+		opacity: 1;
+	}
+
+	.admin-v3 .dashboard-week-day.is-today::before {
+		border-color: Highlight;
+		background: Highlight;
+	}
+
+	.admin-v3 .admin-sidebar .admin-nav-item.is-active,
+	.admin-v3 .admin-sidebar .admin-nav-item:hover {
+		background: Highlight;
+		color: HighlightText;
+		border-left: 4px solid HighlightText;
+	}
+
+	.admin-v3 button.primary,
+	.admin-v3 .admin-btn.primary,
+	.admin-v3 .login-submit.primary {
+		background: Highlight;
+		color: HighlightText;
+		border: 1px solid HighlightText;
+	}
+
+	.admin-v3 a:focus-visible,
+	.admin-v3 button:focus-visible,
+	.admin-v3 input:focus-visible,
+	.admin-v3 select:focus-visible,
+	.admin-v3 textarea:focus-visible,
+	.admin-v3 .admin-panel:focus-visible,
+	.admin-v3 .admin-table-scroll:focus-visible {
+		outline: 3px solid Highlight;
+		outline-offset: 2px;
+	}
+}

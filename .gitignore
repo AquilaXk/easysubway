@@ -55,6 +55,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Build outputs
+artifacts/
 build/
 dist/
 coverage/
@@ -63,6 +64,7 @@ logs/
 tmp/
 temp/
 .cache/
+.external/
 
 # Backend / Gradle
 .gradle/
@@ -98,11 +100,15 @@ apps/mobile/ios/DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 **/*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+!apps/mobile/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+!apps/mobile/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 *.xcuserstate
 
 # Infrastructure local state
 **/.terraform/
 **/.terraform.lock.hcl
+!infra/terraform/oci/always-free-a1-flex/.terraform.lock.hcl
+!infra/terraform/oci/data-volume-backup-control/.terraform.lock.hcl
 **/*.tfstate
 **/*.tfstate.*
 **/*.tfplan
@@ -113,6 +119,9 @@ apps/mobile/ios/DerivedData/
 !**/terraform.tfvars.example
 
 .worktrees/
+
+# Golden test diff outputs (local only)
+apps/mobile/test/**/failures/
 
 # svg-crop 렌더 산출물(로컬 전용)
 tools/route-map/svg-crop/.out/

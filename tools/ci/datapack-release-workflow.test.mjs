@@ -1,38 +1,347 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { sha256 } from "../lib/hash.mjs";
+import {
+  MODE_ARGS_KEYS,
+  assertExecutableProductionDecision,
+  assertReleaseBuildSpecContent,
+  extractMapCatalogSourceSqlite,
+  parseModeArgs,
+  prepareNoChangeReleaseIdentity,
+  readScheduledReleaseRequestId,
+  validateReleaseBuildSpecAndRequest,
+  verifyMapCatalogPublicationHandoff,
+  verifyRemoteValidationSummary,
+  writeObservabilityMetadata,
+  writePublishedReleaseOutputs,
+  writeReleaseDecisionSummary,
+} from "./datapack-release-steps.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const yml = readFileSync(path.join(root, ".github/workflows/datapack-release.yml"), "utf8");
+const stepsSource = readFileSync(path.join(root, "tools/ci/datapack-release-steps.mjs"), "utf8");
 
-test("production release workflow는 test fixture clock을 사용하지 않는다", () => {
-  assert.doesNotMatch(yml, /EASYSUBWAY_DATAPACK_BUILD_NOW/);
-});
-
-test("datapack release workflow는 mobile 빌드 도구와 mobile 경로에 의존하지 않는다", () => {
-  assert.doesNotMatch(yml, /flutter/i);
-  assert.doesNotMatch(yml, /apps\/mobile/);
-});
-
-test("product datapack 정책 변경은 release workflow를 실행한다", () => {
-  assert.match(yml, /paths:[\s\S]*release\/product-gates\/datapack-freshness-sla\.json/);
-  assert.match(yml, /paths:[\s\S]*release\/product-gates\/production-datapack-scope\.json/);
-});
-
-test("production-publish는 current nationwide coverage GO를 요구한다", () => {
-  const gate = yml.match(
-    /- name: Data Pack Release \/ Require current nationwide coverage GO[\s\S]*?\n\s+- name:/,
+test("release workflow는 owned deterministic-release subset만 실행한다", () => {
+  const step = yml.match(
+    /- name: Data Pack Release \/ Validate ITX-청춘 coverage contract[\s\S]*?\n\s+- name:/,
   )?.[0];
-  assert.ok(gate, "nationwide coverage publication gate를 찾지 못함");
-  assert.match(gate, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' \}\}/);
-  assert.match(gate, /require-nationwide-coverage-publication-ready\.mjs/);
-  assert.match(gate, /nationwide-candidate-coverage-gate\.json/);
+  assert.ok(step, "ITX coverage contract 검증 스텝을 찾지 못함");
+  assert.match(
+    step,
+    /node tools\/ci\/data-test-discovery\.mjs run --class deterministic-release/,
+  );
+  assert.doesNotMatch(step, /node\s+--test|\.test\.mjs/);
+});
+
+test("nationwide candidate binding은 candidate effects 전에 release 경계에서 검증한다", () => {
+  assert.match(yml, /EASYSUBWAY_DATAPACK_SCOPE_POLICY: release\/product-gates\/production-datapack-scope\.json/);
+  const step = yml.match(
+    /- name: Data Pack Release \/ Validate nationwide candidate binding[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(step, "nationwide candidate binding 검증 스텝을 찾지 못함");
+  assert.match(step, /mode == 'release-candidate' \|\| steps\.release-mode\.outputs\.mode == 'candidate-create'/);
+  assert.match(step, /node tools\/datapack\/validate-candidate-source-set\.mjs --build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}" --scope "\$\{EASYSUBWAY_DATAPACK_SCOPE_POLICY\}"/);
   assert.ok(
-    yml.indexOf("Require current nationwide coverage GO") < yml.indexOf("Validate source snapshot freshness"),
-    "nationwide coverage GO gate must run before production freshness and publication",
+    yml.indexOf("Data Pack Release / Stage product contracts")
+      < yml.indexOf("Data Pack Release / Validate nationwide candidate binding")
+      && yml.indexOf("Data Pack Release / Validate nationwide candidate binding")
+        < yml.indexOf("Data Pack Release / Validate source snapshot freshness"),
+    "candidate binding은 contracts 뒤, freshness와 credential effects 전에 있어야 한다",
+  );
+  assert.ok(
+    yml.indexOf("Data Pack Release / Validate nationwide candidate binding")
+      < yml.indexOf("Data Pack Release / Restore candidate signing credentials"),
+  );
+});
+
+test("current release freshness gate는 deterministic-release와 같은 조건에서 evidence generation 전에 실행된다", () => {
+  const step = (name) => yml.match(
+    new RegExp(`- name: ${name}[\\s\\S]*?\\n\\s+- name:`),
+  )?.[0];
+  const deterministicRelease = step("Data Pack Release / Validate ITX-청춘 coverage contract");
+  const currentFreshness = step("Data Pack Release / Verify current ITX-청춘 release freshness");
+  assert.ok(deterministicRelease, "deterministic-release step을 찾지 못함");
+  assert.ok(currentFreshness, "current release freshness step을 찾지 못함");
+  const condition = "steps.release-mode.outputs.is-pointer-only != 'true' && steps.release-mode.outputs.mode != 'production-publish'";
+  assert.match(deterministicRelease, new RegExp(condition));
+  assert.match(currentFreshness, new RegExp(condition));
+  assert.match(currentFreshness, /node tools\/datapack\/apply-itx-topology-to-bundled-pack\.mjs --check/);
+  assert.ok(
+    yml.indexOf("Data Pack Release / Validate ITX-청춘 coverage contract")
+      < yml.indexOf("Data Pack Release / Verify current ITX-청춘 release freshness"),
+    "current release freshness는 deterministic-release 뒤에 실행되어야 한다",
+  );
+  assert.ok(
+    yml.indexOf("Data Pack Release / Verify current ITX-청춘 release freshness")
+      < yml.indexOf("Data Pack Release / Write release evidence bundle"),
+    "current release freshness는 release evidence 생성 전에 실행되어야 한다",
+  );
+});
+
+test("candidate pin currency 검사는 release-candidate 전용 class로 evidence 생성 전에 실행한다", () => {
+  const step = yml.match(
+    /- name: Data Pack Release \/ Validate candidate pin currency[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(step, "candidate pin currency 검증 스텝을 찾지 못함");
+  assert.match(step, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'release-candidate' \}\}/);
+  assert.match(step, /node tools\/ci\/data-test-discovery\.mjs run --class release-candidate-currency --max-workers 1/);
+  assert.doesNotMatch(step, /continue-on-error:\s*true|node\s+--test|\.test\.mjs/);
+  assert.ok(
+    yml.indexOf("Data Pack Release / Validate candidate pin currency")
+      < yml.indexOf("Data Pack Release / Write release evidence bundle"),
+    "candidate pin currency 검사는 release evidence 생성 전에 실행되어야 한다",
+  );
+});
+
+test("observability metadata는 active pack만 식별하고 첫 pack으로 대체하지 않는다", () => {
+  const metadata = yml.match(
+    /- name: Data Pack Release \/ Write observability metadata[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(metadata, "observability metadata 스텝을 찾지 못함");
+  assert.match(metadata, /node tools\/ci\/datapack-release-steps\.mjs write-observability-metadata/);
+  const observabilityFn = stepsSource.match(
+    /export function writeObservabilityMetadata\([\s\S]*?\n\}\n/,
+  )?.[0];
+  assert.ok(observabilityFn, "writeObservabilityMetadata 함수를 찾지 못함");
+  assert.match(observabilityFn, /const activePack = manifest\.activePack;/);
+  assert.match(observabilityFn, /packVersion = "unselected";/);
+  assert.match(observabilityFn, /if \(activePack\?\.id && activePack\?\.version\) \{/);
+  assert.doesNotMatch(observabilityFn, /fallbackPack/);
+  assert.doesNotMatch(observabilityFn, /manifest\.packs\?\.\[0\]/);
+});
+
+test("candidate-create는 전용 OCI credential과 descriptor-last writer만 사용한다", () => {
+  const credentials = yml.match(/- name: Data Pack Release \/ Restore candidate OCI credentials[\s\S]*?\n\s+- name:/)?.[0];
+  const publish = yml.match(/- name: Data Pack Release \/ Publish OCI candidate descriptor[\s\S]*?\n\s+- name:/)?.[0];
+  assert.ok(credentials); assert.ok(publish);
+  assert.match(credentials, /mode == 'candidate-create'/);
+  assert.match(credentials, /EASYSUBWAY_CANDIDATE_OCI_BUCKET/);
+  assert.match(publish, /build-datapack-candidate-tuple\.mjs/);
+  assert.match(publish, /--root "\$\{EASYSUBWAY_DATAPACK_STAGE\}" --repo-root "\$\{GITHUB_WORKSPACE\}" --build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
+  assert.match(publish, /build-candidate-oci-artifact-descriptor\.mjs/);
+  assert.match(publish, /publish-candidate-oci-artifact\.mjs/);
+  assert.doesNotMatch(publish, /actions\/upload-artifact|publish-object-storage|catalog\/current\.json.*PUT/);
+  assert.match(yml, /GITHUB_RUN_ATTEMPT.*!= "1"/);
+  for (const matched of yml.matchAll(/- name:.*?[\s\S]*?uses: actions\/upload-artifact@[\s\S]*?(?=\n\s+- name:|$)/g)) {
+    assert.match(matched[0], /if:.*mode != 'candidate-create'/, "candidate-create must not upload Actions artifacts");
+  }
+});
+
+test("route-final candidate parity는 runtime receipts를 canonical stage 밖 companion artifact로 분리한다", () => {
+  const step = (name) => yml.indexOf(`- name: ${name}`);
+  const coverage = yml.slice(step("Data Pack Release / Validate accessibility source coverage"), step("Data Pack Release / Write coverage gap evidence"));
+  assert.match(coverage, /buildSpec\.publishedAt/);
+  assert.doesNotMatch(coverage, /date -u/);
+  const override = yml.slice(step("Data Pack Release / Configure candidate execution evidence"), step("Data Pack Release / Write release evidence bundle"));
+  assert.match(override, /mode == 'release-candidate'/);
+  assert.match(override, /EASYSUBWAY_RELEASE_EVIDENCE_BUNDLE=\$\{EASYSUBWAY_DATAPACK_EXECUTION_EVIDENCE_DIR\}/);
+  assert.match(override, /EASYSUBWAY_DATAPACK_RELEASE_DECISION=\$\{EASYSUBWAY_DATAPACK_EXECUTION_EVIDENCE_DIR\}/);
+  assert.match(yml, /EASYSUBWAY_DATAPACK_EXECUTION_EVIDENCE_DIR=.*execution-evidence/);
+  const metadata = step("Data Pack Release / Build candidate promotion metadata");
+  const companion = step("Data Pack Release / Upload candidate execution evidence");
+  const canonical = step("Data Pack Release / Upload candidate promotion artifact");
+  assert.ok(metadata < canonical && metadata < companion);
+  const companionText = yml.slice(companion, step("Data Pack Release / Publish staged data packs to object storage"));
+  assert.match(companionText, /release-evidence-bundle\.json/);
+  assert.match(companionText, /release-decision\.json/);
+  assert.doesNotMatch(yml.slice(step("Data Pack Release / Configure temp directories"), step("Data Pack Release / Configure candidate execution evidence")), /execution-evidence\/release-evidence-bundle/);
+  assert.ok(step("Data Pack Release / Stage current server route bundle candidate") < metadata);
+  const productionMetadata = yml.slice(step("Data Pack Release / Validate production artifact metadata"), step("Data Pack Release / Download exact production artifacts"));
+  assert.match(productionMetadata, /easysubway-datapack-candidate-execution-evidence-\$\{EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID\}/);
+  assert.match(productionMetadata, /require-workflow-artifact\.mjs/);
+  const download = yml.slice(step("Data Pack Release / Download exact candidate execution evidence"), step("Data Pack Release / Download exact promotion artifact"));
+  assert.match(download, /name: easysubway-datapack-candidate-execution-evidence-\$\{\{ steps\.release-mode\.outputs\.candidate_run_id \}\}/);
+  assert.match(download, /run-id: \$\{\{ steps\.release-mode\.outputs\.candidate_run_id \}\}/);
+  assert.doesNotMatch(download, /EASYSUBWAY_DATAPACK_STAGE/);
+  const verify = yml.slice(step("Data Pack Release / Verify attested promotion and candidate bytes"), step("Data Pack Release / Stage verified candidate artifact"));
+  assert.match(verify, /execution_entries[\s\S]*== 2/);
+  assert.match(verify, /release-evidence-bundle\.json release-decision\.json/);
+  assert.match(verify, /execution_root="\$\{RUNNER_TEMP\}\/downloaded-candidate-execution-evidence"/);
+  assert.match(verify, /EASYSUBWAY_RELEASE_EVIDENCE_BUNDLE=\$\{execution_root\}\/release-evidence-bundle\.json/);
+  assert.doesNotMatch(verify, /EASYSUBWAY_DATAPACK_RELEASE_DECISION=/);
+  const lateDecision = yml.slice(step("Data Pack Release / Upload release decision artifact"), step("Data Pack Release / Upload staged data packs"));
+  assert.match(lateDecision, /always\(\) && steps\.release-mode\.outputs\.mode != 'release-candidate' && (?:steps\.release-mode\.outputs\.mode != 'candidate-create' && )?steps\.release-decision\.outputs\.outcome != ''/);
+});
+
+test("release-candidate parity는 runtime GO와 분리되고 production publish는 GO를 유지한다", () => {
+  const validation = yml.match(
+    /- name: Data Pack Release \/ Validate release evidence bundle[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(validation, "release evidence validation 스텝을 찾지 못함");
+  assert.match(
+    validation,
+    /if \[\[ "\$\{EASYSUBWAY_DATAPACK_RELEASE_MODE\}" == "production-publish" \]\]; then\s*\n\s*bundle_args\+=\(--require-pass\)/,
+  );
+  assert.doesNotMatch(validation, /\^\(release-candidate\|production-publish\)\$/);
+  const publishValidation = yml.match(
+    /- name: Data Pack Release \/ Publish staged data packs to object storage[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(publishValidation, "production publish evidence validation 스텝을 찾지 못함");
+  assert.match(publishValidation, /--require-pass/);
+});
+
+test("candidate-create는 생성 입력만 받고 release·provider credential 경로와 격리된다", () => {
+  const step = (name) => {
+    const start = yml.indexOf(`- name: ${name}`);
+    assert.notEqual(start, -1, `${name} 스텝을 찾지 못함`);
+    const next = yml.indexOf("\n      - name:", start + 1);
+    return yml.slice(start, next === -1 ? undefined : next);
+  };
+  assert.match(yml, /options: \[exploratory, candidate-create, release-candidate, production-publish, rollback, rollout-update, map-catalog-publish\]/);
+  const mode = step("Data Pack Release / Validate release mode inputs");
+  assert.match(mode, /mode\}" == "candidate-create"/);
+  assert.match(mode, /GITHUB_EVENT_NAME\}" != "workflow_dispatch"/);
+  assert.match(mode, /target_channel\}" != "production"/);
+  assert.match(mode, /allow_gaps\}" != "false"/);
+  assert.match(mode, /repo-relative non-fixture build spec/);
+  assert.match(mode, /assert_release_build_spec_content\(\) \{/);
+  assert.match(mode, /node tools\/ci\/datapack-release-steps\.mjs assert-release-build-spec-content "\$1"/);
+  assert.match(stepsSource, /buildSpec\.fixturePath/);
+  assert.match(stepsSource, /\(fixture\|debug\|demo\|sample\)\/i/);
+  assert.match(stepsSource, /fixtures/);
+  const buildSpecContentGuards = mode.match(/assert_release_build_spec_content "\$\{build_spec\}"/g) ?? [];
+  assert.equal(buildSpecContentGuards.length, 2, "candidate-create와 release mode는 같은 build spec content gate를 사용해야 한다");
+  assert.ok(
+    mode.indexOf('assert_release_build_spec_content "${build_spec}"') < yml.indexOf("Data Pack Release / Restore candidate OCI credentials"),
+    "candidate-create build spec content gate는 OCI credential 복원 전에 있어야 한다",
+  );
+  assert.match(mode, /candidate-create forbids release and execution inputs/);
+  assert.match(mode, /release_request_id="\$\{RELEASE_REQUEST_ID_INPUT:-\}"/);
+  assert.match(mode, /mode\}" == "exploratory" && -z "\$\{release_request_id\}"/);
+  assert.doesNotMatch(mode, /candidate-create.*release-candidate|release-candidate.*candidate-create/);
+
+  const dotenv = step("Data Pack Release / Restore GitHub Actions dotenv secret");
+  assert.match(dotenv, /mode != 'release-candidate' && steps\.release-mode\.outputs\.mode != 'candidate-create'/);
+  const freshness = step("Data Pack Release / Validate source snapshot freshness");
+  assert.match(freshness, /mode == 'release-candidate'/);
+  assert.doesNotMatch(freshness, /candidate-create/);
+  const signing = step("Data Pack Release / Restore candidate signing credentials");
+  assert.match(signing, /mode == 'release-candidate'/);
+  assert.doesNotMatch(signing, /candidate-create/);
+  const fixture = step("Data Pack Release / Prepare release fixture");
+  assert.match(fixture, /release-candidate" \|\| "\$\{EASYSUBWAY_DATAPACK_RELEASE_MODE\}" == "candidate-create"/);
+  assert.doesNotMatch(fixture.match(/candidate-create[\s\S]*?(?:elif|else)/)?.[0] ?? "", /import-official-sources|apply-admin-review-overrides/);
+  const build = step("Data Pack Release / Build data packs");
+  assert.match(build, /\^\(release-candidate\|candidate-create\|production-publish\)\$/);
+  assert.match(build, /--build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
+  assert.doesNotMatch(build.match(/candidate-create[\s\S]*?(?:else|fi)/)?.[0] ?? "", /--fixture "\$\{EASYSUBWAY_DATAPACK_BUILD_FIXTURE\}"/);
+  for (const name of [
+    "Data Pack Release / Validate generated data packs",
+    "Data Pack Release / Verify uploaded pack checksums before manifest publish",
+    "Data Pack Release / Stage manifest",
+  ]) {
+    const validation = step(name);
+    assert.match(validation, /release-candidate" \|\| "\$\{EASYSUBWAY_DATAPACK_RELEASE_MODE\}" == "candidate-create/);
+    assert.match(validation, /--require-production/);
+  }
+  assert.match(step("Data Pack Release / Validate generated data packs"), /manifest channel must match targetChannel/);
+  const coverage = step("Data Pack Release / Write coverage gap evidence");
+  assert.match(coverage, /\^\(release-candidate\|candidate-create\|production-publish\)\$/);
+  assert.match(coverage, /--manifest "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}\/current\.json"/);
+  assert.match(coverage, /--provenance "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}\/current\.provenance\.json"/);
+  assert.match(coverage, /--release-scope "\$\{EASYSUBWAY_DATAPACK_SCOPE_POLICY\}"/);
+  for (const name of [
+    "Data Pack Release / Validate remote object storage publish env",
+    "Data Pack Release / Write release evidence bundle",
+    "Data Pack Release / Validate release evidence bundle",
+    "Data Pack Release / Create manifest-last publish preflight plan",
+    "Data Pack Release / Validate object storage publish executor dry run",
+    "Data Pack Release / Download current production manifest for change detection",
+    "Data Pack Release / Decide conditional publish",
+  ]) assert.match(step(name), /mode != 'candidate-create'/, `${name}는 candidate-create에서 실행되면 안 됨`);
+  const webhook = yml.slice(yml.indexOf("  notify-slack-datapack-result:"));
+  assert.match(webhook, /if: \$\{\{ always\(\) && github\.event\.inputs\.mode != 'candidate-create' && github\.event\.inputs\.mode != 'map-catalog-publish' \}\}/);
+  assert.match(webhook, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/);
+});
+
+function assertRouteCoveragePair(source) {
+  assert.match(source, /--require-production/);
+  assert.match(source, /--server-route-coverage-evidence "\$\{EASYSUBWAY_DATAPACK_ROUTE_COVERAGE_AUTHORITY\}"/);
+  assert.match(source, /--server-route-coverage-provenance "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/current\.provenance\.json"/);
+}
+
+test("route-final candidate는 authority·strict validation·signed route stage를 candidate 경계에서 순서대로 결속한다", () => {
+  const step = (name) => yml.indexOf(`- name: ${name}`);
+  const prepare = yml.slice(step("Data Pack Release / Prepare release fixture"), step("Data Pack Release / Audit route map coordinate coverage"));
+  assert.match(prepare, /EASYSUBWAY_DATAPACK_ROUTE_COVERAGE_AUTHORITY/);
+  assert.match(yml, /EASYSUBWAY_DATAPACK_CANDIDATE_FIXTURE=.*candidate-fixture\.json/);
+  assert.match(prepare, /build-current-release-candidate-accessibility-input\.mjs/);
+  assert.match(prepare, /--fixture "\$\{build_fixture\}"/);
+  assert.match(prepare, /--station-line-output "\$\{EASYSUBWAY_DATAPACK_STATION_LINE_INPUT\}"/);
+  assert.match(prepare, /--route-edge-output "\$\{EASYSUBWAY_DATAPACK_ROUTE_EDGE_INPUT\}"/);
+  assert.doesNotMatch(prepare, /--station-line-input|--route-edge-input/);
+  assert.match(prepare, /--fixture-output "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_FIXTURE\}"/);
+  assert.match(prepare, /--authority-output "\$\{EASYSUBWAY_DATAPACK_ROUTE_COVERAGE_AUTHORITY\}"/);
+  assert.match(prepare, /build_fixture="\$\{EASYSUBWAY_DATAPACK_CANDIDATE_FIXTURE\}"/);
+  assert.doesNotMatch(prepare.match(/release-candidate[\s\S]*?(?:elif|else)/)?.[0] ?? "", /import-official-sources|apply-admin-review-overrides/);
+  const build = yml.slice(step("Data Pack Release / Build data packs"), step("Data Pack Release / Validate source inventory"));
+  assert.match(build, /--build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
+  assert.match(build, /--candidate-fixture-override "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_FIXTURE\}"/);
+  assert.match(build, /--server-route-coverage-authority "\$\{EASYSUBWAY_DATAPACK_ROUTE_COVERAGE_AUTHORITY\}"/);
+  assert.match(build, /--current-capital-station-line-input "\$\{EASYSUBWAY_DATAPACK_STATION_LINE_INPUT\}"/);
+  assert.match(build, /--current-capital-route-edge-input "\$\{EASYSUBWAY_DATAPACK_ROUTE_EDGE_INPUT\}"/);
+  assert.doesNotMatch(prepare, /writeFile|cp .*candidate-build-spec|EASYSUBWAY_DATAPACK_EPHEMERAL_BUILD_SPEC/);
+  const validate = yml.slice(step("Data Pack Release / Validate generated data packs"), step("Data Pack Release / Validate accessibility source coverage"));
+  assertRouteCoveragePair(validate);
+  const stager = step("Data Pack Release / Stage current server route bundle candidate");
+  const metadata = step("Data Pack Release / Build candidate promotion metadata");
+  assert.ok(stager > step("Data Pack Release / Validate generated data packs") && stager < metadata);
+  const stagerText = yml.slice(stager, step("Data Pack Release / Validate accessibility source coverage"));
+  assert.match(stagerText, /mode == 'release-candidate'/);
+  assert.doesNotMatch(stagerText, /candidate-create/);
+  assert.match(stagerText, /stage-current-server-route-bundle-candidate\.mjs/);
+  assert.match(stagerText, /--station-line-input "\$\{EASYSUBWAY_DATAPACK_STATION_LINE_INPUT\}"/);
+  assert.match(stagerText, /--route-edge-input "\$\{EASYSUBWAY_DATAPACK_ROUTE_EDGE_INPUT\}"/);
+  assert.match(stagerText, /--output "\$\{EASYSUBWAY_DATAPACK_STAGE\}"/);
+  assert.match(stagerText, /--candidate-preparation tools\/datapack\/release\/nationwide-candidate-preparation\.json/);
+  assert.doesNotMatch(stagerText, /--output "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/server-route-bundle"/);
+  assert.ok(stager < step("Data Pack Release / Publish OCI candidate descriptor"));
+  const evidenceBundle = yml.slice(step("Data Pack Release / Write release evidence bundle"), step("Data Pack Release / Validate release evidence bundle"));
+  assert.match(evidenceBundle, /node tools\/ci\/datapack-release-steps\.mjs write-release-evidence-bundle/);
+  assert.match(stepsSource, /candidateServerRouteEvidence/);
+  assert.match(stepsSource, /releaseMode,/);
+  assert.match(stepsSource, /server-route-bundle-evidence\/route-accessibility-eligibility\.json/);
+  assert.match(stepsSource, /server-route-bundle-evidence\/server-route-bundle-final\.json/);
+  const evidenceValidation = yml.slice(step("Data Pack Release / Validate release evidence bundle"), step("Data Pack Release / Build candidate promotion metadata"));
+  assert.match(evidenceValidation, /--candidate-server-route-root "\$\{EASYSUBWAY_DATAPACK_STAGE\}"/);
+  const metadataText = yml.slice(metadata, step("Data Pack Release / Upload candidate promotion artifact"));
+  assert.match(metadataText, /--candidate-server-route-only/);
+  assert.match(metadataText, /--candidate-artifact-inventory "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/data-artifact-inventory\.json"/);
+  assert.match(metadataText, /--candidate-component-manifest "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/data-component-manifest\.json"/);
+  const checksums = yml.slice(step("Data Pack Release / Verify uploaded pack checksums before manifest publish"), step("Data Pack Release / Stage manifest"));
+  assertRouteCoveragePair(checksums);
+  const stagedManifest = yml.slice(step("Data Pack Release / Stage manifest"), step("Data Pack Release / Write route graph topology evidence"));
+  assertRouteCoveragePair(stagedManifest);
+  const publish = yml.slice(step("Data Pack Release / Publish staged data packs to object storage"), step("Data Pack Release / Prepare no-change release identity"));
+  assert.match(publish, /--candidate-server-route-root "\$\{EASYSUBWAY_DATAPACK_STAGE\}"/);
+  assert.match(publish, /--server-route-coverage-evidence "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/server-route-coverage-authority\.json"/);
+  assert.match(publish, /--server-route-coverage-provenance "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/current\.provenance\.json"/);
+  assert.match(publish, /--max-public-catalog-user-version 19/);
+  const remote = yml.slice(step("Data Pack Release / Validate published remote artifact"), step("Data Pack Release / Upload remote validation artifact"));
+  assert.match(remote, /--server-route-coverage-evidence "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/server-route-coverage-authority\.json"/);
+  assert.match(remote, /--server-route-coverage-provenance "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/current\.provenance\.json"/);
+  assert.match(prepare, /elif \[\[ "\$\{EASYSUBWAY_DATAPACK_RELEASE_MODE\}" == "release-candidate" \|\| "\$\{EASYSUBWAY_DATAPACK_RELEASE_MODE\}" == "candidate-create" \]\]; then/);
+});
+
+test("고정된 hub 계약은 mode 해석 뒤 pointer가 아닌 release에서만 stage한다", () => {
+  // trigger 범위만 검사한다. jobs의 정상적인 정책 입력까지 포함하지 않는다.
+  const push = yml.match(/^  push:\n(?:[ \t]*\n| {4}[^\n]*\n)*/m)?.[0];
+  assert.ok(push, "push trigger 블록을 찾지 못함");
+  assert.match(push, /paths:[\s\S]*contracts\.lock\.json/);
+  assert.doesNotMatch(push, /paths:[\s\S]*release\/product-gates/);
+  const stage = yml.match(/- name: Data Pack Release \/ Stage product contracts[\s\S]*?\n\s+- name:/)?.[0];
+  assert.ok(stage, "product contract stage 스텝을 찾지 못함");
+  assert.match(stage, /if:\s*\$\{\{ steps\.release-mode\.outputs\.is-pointer-only != 'true' \}\}/);
+  assert.match(stage, /node tools\/datapack\/stage-contracts\.mjs/);
+  assert.ok(
+    yml.indexOf("Data Pack Release / Stage product contracts")
+      > yml.indexOf("Data Pack Release / Validate release mode inputs"),
+    "contract stage는 pointer-only 여부가 확정된 뒤여야 한다",
   );
 });
 
@@ -62,21 +371,130 @@ test("workflow_dispatch 입력은 mode·targetChannel·modeArgs 3개로 통합�
   assert.match(yml, /modeArgs:[\s\S]*?buildSpecPath/);
 });
 
+test("map-catalog production publication은 current main·검증된 server-route descriptor만으로 OCI에 단발 게시한다", () => {
+  const jobStart = yml.indexOf("  map-catalog-publication:");
+  assert.notEqual(jobStart, -1, "map-catalog publication 전용 job을 찾지 못함");
+  const jobEnd = yml.indexOf("\n  notify-slack-datapack-result:", jobStart);
+  const job = yml.slice(jobStart, jobEnd === -1 ? undefined : jobEnd);
+  const step = (name) => {
+    const start = job.indexOf(`- name: ${name}`);
+    assert.notEqual(start, -1, `${name} 스텝을 찾지 못함`);
+    const next = job.indexOf("\n      - name:", start + 1);
+    return { start, text: job.slice(start, next === -1 ? undefined : next) };
+  };
+  const mapCatalogStepsSource = stepsSource.slice(
+    stepsSource.indexOf("export async function validateMapCatalogInputs"),
+  );
+
+  assert.match(yml, /options: \[exploratory, candidate-create, release-candidate, production-publish, rollback, rollout-update, map-catalog-publish\]/);
+  assert.match(yml, /data-pack-release:[\s\S]*?if: \$\{\{ github\.event\.inputs\.mode != 'map-catalog-publish' \}\}/);
+  assert.match(job, /if: \$\{\{ github\.event_name == 'workflow_dispatch' && github\.event\.inputs\.mode == 'map-catalog-publish' \}\}/);
+  assert.match(job, /environment:\s*\n\s+name: production-datapack/);
+  assert.match(job, /contents: read/);
+  assert.match(job, /TARGET_CHANNEL_INPUT.*github\.event\.inputs\.targetChannel/);
+  assert.match(job, /GITHUB_RUN_ATTEMPT.*== "1"/);
+  assert.match(job, /AquilaXk\/easysubway-data/);
+  assert.match(job, /refs\/heads\/main/);
+  assert.match(job, /fetch-depth: 0/);
+  assert.match(mapCatalogStepsSource, /allowGaps/);
+  assert.match(mapCatalogStepsSource, /buildSpecPath/);
+  assert.match(mapCatalogStepsSource, /serverRouteDescriptorSha256/);
+  assert.match(mapCatalogStepsSource, /tracked non-symlink regular file/);
+  assert.match(mapCatalogStepsSource, /execFileSync\(GIT_EXECUTABLE, \["ls-files", "--error-unmatch", "--", value\]/);
+  assert.match(mapCatalogStepsSource, /execFileSync\(GIT_EXECUTABLE, \["show", `\$\{process\.env\.GITHUB_SHA\}:\$\{value\}`\]\)/);
+  assert.match(mapCatalogStepsSource, /bytes must equal GITHUB_SHA:path/);
+  assert.match(job, /OCI_SERVER_ROUTE_PUBLIC_BASE_URL.*vars\.OCI_SERVER_ROUTE_PUBLIC_BASE_URL/);
+  assert.match(mapCatalogStepsSource, /objectstorage\\\.\[a-z0-9\]/);
+  assert.match(mapCatalogStepsSource, /server-route-bundle-publication-descriptors\/v2\/\$\{args\.serverRouteDescriptorSha256\}\.json/);
+  assert.match(stepsSource, /readCredentialFreeObject/);
+  assert.match(mapCatalogStepsSource, /await readCredentialFreeObject\(serverRouteDescriptorUrl, 1_048_576\)/);
+  assert.match(mapCatalogStepsSource, /statusCode !== 200/);
+  assert.match(mapCatalogStepsSource, /server route descriptor SHA mismatch/);
+  assert.match(mapCatalogStepsSource, /unsafe for GITHUB_ENV/);
+  assert.doesNotMatch(job, /for path in "\$\{MAP_CATALOG_BUILD_SPEC_PATH\}"/);
+  assert.doesNotMatch(mapCatalogStepsSource, /for path in "\$\{MAP_CATALOG_BUILD_SPEC_PATH\}"/);
+  assert.doesNotMatch(job, /serverRouteDescriptorPath/);
+  assert.doesNotMatch(mapCatalogStepsSource, /serverRouteDescriptorPath/);
+  assert.doesNotMatch(job, /AWS_|_READER|PAR_|dotenv|upload-artifact|download-artifact|retry|fallback/i);
+  assert.doesNotMatch(mapCatalogStepsSource, /AWS_|_READER|PAR_|dotenv|upload-artifact|download-artifact|retry|fallback/i);
+  assert.match(stepsSource, /validateServerRouteBundlePublicationDescriptor/);
+  assert.match(mapCatalogStepsSource, /descriptor\.release\.result !== "GO"/);
+  assert.match(mapCatalogStepsSource, /descriptor\.producer\.repository !== process\.env\.GITHUB_REPOSITORY/);
+  assert.doesNotMatch(mapCatalogStepsSource, /descriptor\.producer\.gitSha !== process\.env\.GITHUB_SHA/);
+  assert.match(mapCatalogStepsSource, /descriptor\.producer\.gitSha === process\.env\.GITHUB_SHA/);
+  assert.match(mapCatalogStepsSource, /execFileSync\(\s*GIT_EXECUTABLE,\s*\["merge-base", "--is-ancestor", descriptor\.producer\.gitSha, process\.env\.GITHUB_SHA\]/);
+  assert.match(mapCatalogStepsSource, /buildSpec\.releaseSequence !== descriptor\.manifest\.releaseSequence/);
+  assert.match(mapCatalogStepsSource, /buildSpec\.sourceSnapshotSetHash !== descriptor\.sourceSnapshotSetHash/);
+  assert.match(mapCatalogStepsSource, /descriptor\.manifest\.stationSetSha256/);
+  assert.match(mapCatalogStepsSource, /descriptor\.manifest\.releaseSequence/);
+  assert.match(mapCatalogStepsSource, /descriptor\.manifest\.activeFrom/);
+  assert.match(mapCatalogStepsSource, /descriptor\.manifest\.freshUntil/);
+  assert.match(mapCatalogStepsSource, /descriptor\.manifest\.bundleId/);
+  assert.match(mapCatalogStepsSource, /descriptor\.manifest\.keyId/);
+  // #866 PR-B(D3): map-catalog도 전국 후보 입력·nationwide@1·RC stage와 같은 식별자를 쓴다.
+  assert.match(mapCatalogStepsSource, /active\?\.id !== "nationwide" \|\| active\.version !== "1"\) throw new Error\("current build must select nationwide@1"\)/);
+  assert.match(job, /--map-pack-id "nationwide-map-1"/);
+  assert.match(job, /--catalog-pack-id "nationwide-catalog-1"/);
+  assert.doesNotMatch(job, /capital@1|capital-map-1|capital-catalog-1/);
+  assert.doesNotMatch(mapCatalogStepsSource, /capital@1|capital-map-1|capital-catalog-1/);
+  assert.match(job, /build-datapack\.mjs/);
+  assert.match(stepsSource, /gunzipSync/);
+  assert.match(job, /emit-artifact-components\.mjs/);
+  assert.match(stepsSource, /buildMapCatalogSignedCurrentPublication/);
+  assert.match(mapCatalogStepsSource, /mapCatalog\.stationSetSha256 !== serverRoute\.stationSetSha256/);
+
+  const buildText = step("Map catalog publication / Build signed current publication").text;
+  const binding = buildText.indexOf("node tools/datapack/nationwide-candidate-input-binding.mjs");
+  const emit = buildText.indexOf("node tools/datapack/emit-artifact-components.mjs");
+  assert.ok(binding !== -1 && binding < emit, "map-catalog은 emit 전에 preparation sha 결속을 확인한다");
+  assert.match(buildText, /nationwide-candidate-input-binding\.mjs \\\n\s+--build-spec "\$\{MAP_CATALOG_BUILD_SPEC_PATH\}" \\\n\s+--candidate-preparation tools\/datapack\/release\/nationwide-candidate-preparation\.json \\\n\s+--station-line-input tools\/datapack\/release\/nationwide-station-line-input\.json \\\n\s+--route-edge-input tools\/datapack\/release\/nationwide-route-edge-input\.json/);
+  assert.match(buildText, /--station-line-input tools\/datapack\/release\/nationwide-station-line-input\.json \\\n\s+--route-edge-input tools\/datapack\/release\/nationwide-route-edge-input\.json\n/);
+  assert.match(buildText, /node tools\/ci\/datapack-release-steps\.mjs extract-map-catalog-source-sqlite "\$\{datapack_root\}" "\$\{source_sqlite\}"/);
+  assert.match(buildText, /node tools\/ci\/datapack-release-steps\.mjs build-map-catalog-signed-publication "\$\{artifact_root\}" "\$\{RUNNER_TEMP\}\/map-catalog-signed-current-publication\.json"/);
+
+  const preflight = step("Map catalog publication / Validate immutable inputs");
+  const build = step("Map catalog publication / Build signed current publication");
+  const currentMain = step("Map catalog publication / Recheck current main");
+  const publish = step("Map catalog publication / Publish immutable OCI objects");
+  const handoff = step("Map catalog publication / Write safe handoff");
+  assert.ok(preflight.start < build.start && build.start < currentMain.start && currentMain.start < publish.start && publish.start < handoff.start);
+  assert.match(preflight.text, /node tools\/ci\/datapack-release-steps\.mjs validate-map-catalog-inputs/);
+  assert.ok(mapCatalogStepsSource.includes("const serverRoutePublicBasePattern = /^https:\\/\\/objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com\\/n\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/b\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/o$/;"));
+  assert.match(mapCatalogStepsSource, /!serverRoutePublicBasePattern\.test\(serverRoutePublicBaseUrl\) \|\| new URL\(serverRoutePublicBaseUrl\)\.toString\(\) !== serverRoutePublicBaseUrl/);
+  assert.match(mapCatalogStepsSource, /descriptor\.descriptorSha256 !== args\.serverRouteDescriptorSha256/);
+  assert.match(currentMain.text, /gh api repos\/AquilaXk\/easysubway-data\/git\/ref\/heads\/main/);
+  assert.match(currentMain.text, /GITHUB_SHA/);
+  assert.match(publish.text, /OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY/);
+  assert.match(publish.text, /OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY/);
+  for (const name of ["OCI_MAP_CATALOG_NAMESPACE", "OCI_MAP_CATALOG_BUCKET", "OCI_MAP_CATALOG_REGION", "OCI_MAP_CATALOG_COMPAT_ENDPOINT", "OCI_MAP_CATALOG_OBJECT_PREFIX"]) assert.match(publish.text, new RegExp(name));
+  assert.match(publish.text, /publish-map-catalog-signed-current-publication\.mjs/);
+  assert.match(publish.text, /node tools\/ci\/datapack-release-steps\.mjs verify-map-catalog-handoff "\$\{handoff\}"/);
+  assert.doesNotMatch(publish.text, /AWS_|READER|CANDIDATE|PAR|dotenv|upload-artifact|download-artifact|retry|fallback/i);
+  assert.match(handoff.text, /DESCRIPTOR_SHA/);
+  assert.match(handoff.text, /DESCRIPTOR_LOCATOR/);
+  assert.match(handoff.text, /RECEIPT_SHA/);
+  assert.match(handoff.text, /RECEIPT_LOCATOR/);
+  assert.doesNotMatch(handoff.text, /upload-artifact|receipt\.json|descriptor\.json/i);
+  const slack = yml.slice(yml.indexOf("  notify-slack-datapack-result:"));
+  assert.match(slack, /mode != 'candidate-create' && github\.event\.inputs\.mode != 'map-catalog-publish'/);
+});
+
 test("modeArgs 파싱 스텝이 개별 인자를 output으로 펼친다", () => {
   const parseStep = yml.match(/- name: Data Pack Release \/ Parse modeArgs[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(parseStep, "Parse modeArgs 스텝을 찾지 못함");
   assert.match(parseStep, /id:\s*args/);
   assert.match(parseStep, /modeArgs/);
-  assert.match(parseStep, /buildSpecPath/);
-  assert.match(parseStep, /releaseRequestId/);
-  assert.match(parseStep, /sourceGovernanceEvaluationAt/);
+  assert.match(parseStep, /node tools\/ci\/datapack-release-steps\.mjs parse-mode-args/);
+  assert.match(stepsSource, /buildSpecPath/);
+  assert.match(stepsSource, /releaseRequestId/);
+  assert.match(stepsSource, /sourceGovernanceEvaluationAt/);
 });
 
 test("modeArgs 파싱 스텝은 비-JSON·개행 주입을 방어한다", () => {
   // JSON.parse 실패·비객체 입력 → 명확한 실패(try/catch + object 검증)
-  assert.match(yml, /modeArgs must be a JSON object/);
+  assert.match(stepsSource, /modeArgs must be a JSON object/);
   // GITHUB_OUTPUT 개행 주입 차단 — 값에 개행이 있으면 거부
-  assert.match(yml, /must not contain newlines/);
+  assert.match(stepsSource, /must not contain newlines/);
 });
 
 test("production-publish는 파일 전용 release request 입력과 !cancelled() 콜백 스텝을 가진다", () => {
@@ -88,8 +506,110 @@ test("production-publish는 파일 전용 release request 입력과 !cancelled()
   assert.match(yml, /manifestSha256/);
   // 콜백 조건은 production-publish 스텝 출력 기준이어야 한다 — 비-production 모드에선 빈값
   assert.match(yml, /steps\.production-publish\.outputs\.manifestSha256/);
-  // evidence-bundle 출력은 production publish 결과가 아니므로 콜백 게이트로 사용 금지
+  // evidence-bundle 출력을 콜백 게이트로 사용하면 release-candidate에서도 발사 → 금지
   assert.doesNotMatch(yml, /steps\.evidence-bundle\.outputs\.manifestSha256/);
+});
+
+test("production-publish injects dedicated callback secrets into the temporary dotenv before OCI publication", () => {
+  const step = yml.match(
+    /- name: Data Pack Release \/ Inject production callback secrets[\s\S]*?\n\s+- name:/,
+  )?.[0];
+  assert.ok(step, "production callback secret injection step was not found");
+  assert.match(
+    step,
+    /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' && github\.ref == 'refs\/heads\/main' \}\}/,
+  );
+  for (const key of ["EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN", "EASYSUBWAY_DATAPACK_CALLBACK_HMAC_KEY"]) {
+    assert.match(step, new RegExp(`${key}:\\s*\\$\\{\\{ secrets\\.${key} \\}\\}`));
+  }
+  assert.match(step, /node tools\/datapack\/inject-production-callback-secrets\.mjs/);
+  assert.doesNotMatch(step, /EASYSUBWAY_ENV_SECRET|EASYSUBWAY_ENV_FILE|--env-file/);
+  assert.ok(
+    yml.indexOf("Data Pack Release / Restore GitHub Actions dotenv secret")
+      < yml.indexOf("Data Pack Release / Inject production callback secrets"),
+    "callback secrets must follow dotenv restoration",
+  );
+  assert.ok(
+    yml.indexOf("Data Pack Release / Inject production callback secrets")
+      < yml.indexOf("Data Pack Release / Publish staged data packs to object storage"),
+    "callback secrets must be injected before OCI publication",
+  );
+  const tokenUses = yml.match(/EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN/g) ?? [];
+  assert.equal(tokenUses.length, 3, "token must be injected exactly once and remain available to rollback approval only");
+});
+
+test("production-publish는 current-head server route OCI·GO FINAL·v2 descriptor를 generic publish 전에 닫는다", () => {
+  const step = (name) => {
+    const value = yml.match(new RegExp(`- name: ${name}[\\s\\S]*?\\n\\s+- name:`))?.[0];
+    assert.ok(value, `${name} 스텝을 찾지 못함`);
+    return value;
+  };
+  const candidate = step("Data Pack Release / Validate production candidate and promotion runs");
+  const publish = step("Data Pack Release / Publish current server route bundle and descriptor");
+  const production = step("Data Pack Release / Publish staged data packs to object storage");
+  const standaloneValidation = step("Data Pack Release / Validate release evidence bundle");
+  assert.ok(yml.indexOf("Data Pack Release / Validate production candidate and promotion runs") < yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor"));
+  assert.match(candidate, /\[\[ "\$\{candidate_head_sha\}" == "\$\{GITHUB_SHA\}" \]\]/);
+  assert.ok(yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor") < yml.indexOf("Data Pack Release / Publish staged data packs to object storage"));
+  assert.ok(yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor") < yml.indexOf("Data Pack Release / Finalize production decision"));
+  assert.match(publish, /steps\.release-mode\.outputs\.mode == 'production-publish'/);
+  assert.match(publish, /steps\.remote-publish-env\.outputs\.enabled == 'true'/);
+  assert.match(publish, /steps\.release-decision\.outputs\.outcome == 'PUBLISH_REQUIRED'/);
+  assert.match(publish, /steps\.release-decision\.outputs\.productionWriteAllowed == 'true'/);
+  assert.match(publish, /github\.ref == 'refs\/heads\/main'/);
+  assert.doesNotMatch(publish, /steps\.final-release-decision\.outputs/);
+  assert.match(standaloneValidation, /steps\.release-mode\.outputs\.mode != 'production-publish'/);
+  assert.match(production, /validate-release-evidence-bundle\.mjs/);
+  assert.match(production, /--require-pass/);
+  assert.match(publish, /CANDIDATE_HEAD_SHA.*GITHUB_SHA/);
+  assert.match(publish, /\[\[ "\$\{CANDIDATE_HEAD_SHA\}" == "\$\{GITHUB_SHA\}" \]\]/);
+  assert.match(publish, /git checkout --detach "\$\{GITHUB_SHA\}"/);
+  assert.ok(publish.indexOf('git checkout --detach "${GITHUB_SHA}"') < publish.indexOf("publish-server-route-bundle.mjs"));
+  for (const name of ["EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM", "EASYSUBWAY_DATAPACK_SIGNING_KEY_ID"]) assert.match(publish, new RegExp(name));
+  for (const name of ["OCI_SERVER_ROUTE_NAMESPACE", "OCI_SERVER_ROUTE_BUCKET", "OCI_SERVER_ROUTE_REGION", "OCI_SERVER_ROUTE_COMPAT_ENDPOINT", "OCI_SERVER_ROUTE_PUBLIC_BASE_URL", "OCI_SERVER_ROUTE_PUBLISHER_ACCESS_KEY", "OCI_SERVER_ROUTE_PUBLISHER_SECRET_KEY"]) assert.match(publish, new RegExp(name));
+  assert.match(publish, /publish-server-route-bundle\.mjs/);
+  assert.match(publish, /deriveCurrentReleaseCandidateObservedAt/);
+  assert.match(publish, /build-server-route-bundle-final\.mjs/);
+  assert.match(publish, /--eligibility-report "\$\{route_evidence\}\/route-accessibility-eligibility\.json"/);
+  assert.match(publish, /--candidate-execution-evidence-root "\$\{execution_root\}"/);
+  assert.doesNotMatch(publish, /--rebuild-parity-evidence/);
+  assert.doesNotMatch(publish, /--route-accessibility-eligibility/);
+  assert.match(publish, /build-server-route-bundle-publication-descriptor\.mjs/);
+  assert.match(publish, /publish-server-route-bundle-publication-descriptor\.mjs/);
+  assert.ok(publish.indexOf("publish-server-route-bundle.mjs") < publish.indexOf("build-server-route-bundle-final.mjs"));
+  assert.ok(publish.indexOf("build-server-route-bundle-final.mjs") < publish.indexOf("build-server-route-bundle-publication-descriptor.mjs"));
+  assert.ok(publish.indexOf("build-server-route-bundle-publication-descriptor.mjs") < publish.indexOf("publish-server-route-bundle-publication-descriptor.mjs"));
+  assert.match(publish, /staged_descriptor="\$\{EASYSUBWAY_DATAPACK_STAGE\}\/server-route-bundle-publication-descriptor\.json"/);
+  assert.match(publish, /cp -- "\$\{descriptor\}" "\$\{staged_descriptor\}"/);
+  assert.match(publish, /cmp -s -- "\$\{descriptor\}" "\$\{staged_descriptor\}"/);
+  assert.match(publish, /mapfile -d '' -t staged_descriptors < <\(find "\$\{EASYSUBWAY_DATAPACK_STAGE\}" -type f -name 'server-route-bundle-publication-descriptor\.json' -print0\)/);
+  assert.match(publish, /\[\[ "\$\{#staged_descriptors\[@\]\}" -eq 1 \]\]/);
+  assert.match(publish, /\[\[ "\$\{staged_descriptors\[0\]\}" == "\$\{staged_descriptor\}" \]\]/);
+  assert.ok(publish.indexOf("publish-server-route-bundle-publication-descriptor.mjs") < publish.indexOf('cp -- "${descriptor}" "${staged_descriptor}"'));
+  assert.ok(yml.indexOf('cp -- "${descriptor}" "${staged_descriptor}"') < yml.indexOf("Data Pack Release / Upload staged data packs"));
+  assert.doesNotMatch(publish, /AWS_|fallback|retry|upload-artifact|download-artifact/i);
+});
+
+test("production-publish NO_CHANGE_VALID validates standalone evidence while PUBLISH_REQUIRED waits for GO FINAL", () => {
+  const step = (name) => {
+    const value = yml.match(new RegExp(`- name: ${name}[\\s\\S]*?\\n\\s+- name:`))?.[0];
+    assert.ok(value, `${name} step was not found`);
+    return value;
+  };
+  const decision = step("Data Pack Release / Decide conditional publish");
+  const standaloneValidation = step("Data Pack Release / Validate release evidence bundle");
+  const route = step("Data Pack Release / Publish current server route bundle and descriptor");
+  const genericPublication = step("Data Pack Release / Publish staged data packs to object storage");
+  assert.ok(yml.indexOf("Data Pack Release / Decide conditional publish") < yml.indexOf("Data Pack Release / Validate release evidence bundle"));
+  assert.match(decision, /id:\s*release-decision/);
+  assert.match(standaloneValidation, /steps\.release-mode\.outputs\.mode != 'production-publish'/);
+  assert.match(standaloneValidation, /steps\.release-decision\.outputs\.outcome == 'NO_CHANGE_VALID'/);
+  assert.doesNotMatch(standaloneValidation, /PUBLISH_REQUIRED/);
+  assert.match(standaloneValidation, /--require-pass/);
+  assert.ok(yml.indexOf("Data Pack Release / Publish current server route bundle and descriptor") < yml.indexOf("Data Pack Release / Publish staged data packs to object storage"));
+  assert.match(genericPublication, /validate-release-evidence-bundle\.mjs/);
+  assert.match(genericPublication, /--require-pass/);
+  assert.doesNotMatch(route, /steps\.production-publish\.outputs|steps\.final-release-decision\.outputs/);
 });
 
 test("production-publish는 pack 빌드 전에 release request ↔ build spec 결속을 확인한다", () => {
@@ -97,7 +617,12 @@ test("production-publish는 pack 빌드 전에 release request ↔ build spec �
     /- name: Data Pack Release \/ Verify release request binding[\s\S]*?\n\s+- name:/,
   )?.[0];
   assert.ok(verifyStep, "release request binding 검증 스텝을 찾지 못함");
-  assert.match(verifyStep, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' \}\}/);
+  // #931 F1: release request를 쓰는 RC도 같은 결속(정기 역할이면 GitHub run 기록 대조)을 거친다.
+  assert.match(verifyStep, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' \|\| \(steps\.release-mode\.outputs\.mode == 'release-candidate' && env\.EASYSUBWAY_DATAPACK_RELEASE_REQUEST_PATH != ''\) \}\}/);
+  assert.match(verifyStep, /\[\[ "\$\{gate_run_id\}" =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
+  assert.match(verifyStep, /gh api "repos\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{gate_run_id\}" > "\$\{RUNNER_TEMP\}\/release-request-gate-run\.json"/);
+  assert.match(verifyStep, /gate_run_args=\(--gate-run-record "\$\{RUNNER_TEMP\}\/release-request-gate-run\.json"\)/);
+  assert.match(verifyStep, /"\$\{gate_run_args\[@\]\}"/);
   assert.match(verifyStep, /verify-release-request-binding\.mjs/);
   assert.match(verifyStep, /--build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
   assert.match(verifyStep, /--release-request/);
@@ -172,9 +697,9 @@ test("production-publish의 release request 입력은 리포 파일 전용이고
     "스케줄 분기의 경로 가드는 파일 존재 확인보다 앞서야 한다",
   );
 
-  // EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN은 rollback approval 조회 하나에만 남는다(별도 아티팩트).
+  // Dedicated token은 production callback dotenv 주입과 rollback approval 조회에만 남는다.
   const tokenUses = yml.match(/EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN/g) ?? [];
-  assert.equal(tokenUses.length, 1, "workflow token은 rollback approval 조회에만 남아야 한다");
+  assert.equal(tokenUses.length, 3, "workflow token은 production injection과 rollback approval에만 남아야 한다");
   const rollbackApprovalStep = yml.match(
     /- name: Data Pack Release \/ Fetch rollback approval[\s\S]*?\n\s+- name:/,
   )?.[0];
@@ -203,8 +728,9 @@ test("production callback은 bounded sender 증적을 항상 보존하고 실패
     /- name: Data Pack Release \/ Publish staged data packs to object storage[\s\S]*?\n\s+- name:/,
   )?.[0];
   assert.ok(productionPublishStep, "production publish 스텝을 찾지 못함");
-  assert.match(productionPublishStep, /validatorStatus=\$\{bundle\.validatorStatus\}/);
-  assert.match(productionPublishStep, /routeRegressionStatus=\$\{bundle\.strictRouteRegressionStatus\}/);
+  assert.match(productionPublishStep, /node tools\/ci\/datapack-release-steps\.mjs write-published-release-outputs/);
+  assert.match(stepsSource, /validatorStatus=\$\{bundle\.validatorStatus\}/);
+  assert.match(stepsSource, /routeRegressionStatus=\$\{bundle\.strictRouteRegressionStatus\}/);
 
   const callbackStep = yml.match(
     /- name: Data Pack Release \/ Send release callback[\s\S]*?\n\s+- name:/,
@@ -261,7 +787,7 @@ test("production request identity는 manifest 밖의 서명된 immutable binding
   assert.match(verifiedBindingArtifact,
     /Data Pack Release \/ Upload verified release request binding/);
   assert.match(verifiedBindingArtifact,
-    /if:\s*\$\{\{ steps\.release-request-binding\.outcome == 'success' \}\}/);
+    /if:\s*\$\{\{ (?:steps\.release-mode\.outputs\.mode != 'candidate-create' && )?steps\.release-request-binding\.outcome == 'success' \}\}/);
   assert.match(verifiedBindingArtifact,
     /name:\s*easysubway-published-release-request-binding-\$\{\{ github\.sha \}\}/);
   assert.match(verifiedBindingArtifact, /path:\s*\$\{\{ runner\.temp \}\}\/easysubway-datapack-stage\/catalog\/release-request-binding\.json/);
@@ -277,9 +803,10 @@ test("NO_CHANGE_VALID 재실행은 current manifest binding과 callback을 복�
   )?.[0];
   assert.ok(noChangeIdentity, "no-change release identity 스텝을 찾지 못함");
   assert.match(noChangeIdentity, /steps\.release-decision\.outputs\.outcome == 'NO_CHANGE_VALID'/);
-  assert.match(noChangeIdentity, /EASYSUBWAY_DATAPACK_CURRENT_MANIFEST/);
-  assert.match(noChangeIdentity, /manifestSha256/);
-  assert.match(noChangeIdentity, /releaseSequence/);
+  assert.match(noChangeIdentity, /node tools\/ci\/datapack-release-steps\.mjs prepare-no-change-release-identity/);
+  assert.match(stepsSource, /EASYSUBWAY_DATAPACK_CURRENT_MANIFEST/);
+  assert.match(stepsSource, /manifestSha256/);
+  assert.match(stepsSource, /releaseSequence/);
 
   const remoteValidation = yml.match(
     /- name: Data Pack Release \/ Validate published remote artifact[\s\S]*?\n\s+- name:/,
@@ -316,14 +843,25 @@ test("NO_CHANGE_VALID 재실행은 current manifest binding과 callback을 복�
   assert.match(noChangeValidationGate, /exit 1/);
 });
 
-test("exploratory coverage gap 스텝은 production provenance를 배선하지 않는다", () => {
-  // production-publish는 attested data-repo candidate를 소비하므로 Hub exploratory fixture를 승격하지 않는다.
+test("coverage gap 스텝은 release 모드에서만 production provenance와 release-scope를 배선한다", () => {
+  // release-scope 게이트는 게시 범위(pilot region/operator × capitalPilotTargets domains) 내 gap만 차단한다(#1999).
+  assert.match(yml, /--release-scope "\$\{EASYSUBWAY_DATAPACK_SCOPE_POLICY\}"/);
+  // release 모드에서만 production manifest/provenance와 --release-scope를 붙인다.
+  // exploratory fixture는 inventory 기준으로 전량 MISSING을 기록하며 --allow-gaps로 통과해야 한다.
+  assert.match(
+    yml,
+    /EASYSUBWAY_DATAPACK_RELEASE_MODE\}" =~ \^\(release-candidate\|candidate-create\|production-publish\)\$ \]\]; then\s*\n\s*coverage_args\+=\(\s*--manifest "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}\/current\.json"\s*--provenance "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}\/current\.provenance\.json"\s*--release-scope/,
+  );
   // 전국 gap 산출은 유지 — nationwide-coverage-targets.json을 계속 targets로 쓴다.
   assert.match(yml, /--targets tools\/datapack\/nationwide-coverage-targets\.json/);
   const coverageStep = yml.match(/- name: Data Pack Release \/ Write coverage gap evidence[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(coverageStep, "coverage gap evidence 스텝을 찾지 못함");
-  assert.doesNotMatch(coverageStep, /--manifest|--provenance|--release-scope/);
-  // production-publish --allow-gaps 금지 로직은 불변이어야 한다.
+  const baseArgs = coverageStep.match(/coverage_args=\([\s\S]*?\n\s*\)/)?.[0];
+  assert.ok(baseArgs, "coverage_args 기본 배열을 찾지 못함");
+  assert.doesNotMatch(baseArgs, /--manifest|--provenance|--release-scope/);
+  // 게이트는 실행 시각으로 nextReviewAt 만료를 판정한다. --now는 테스트 전용 주입이라 workflow 스텝이 고정 시각을 넘기면 만료 판정이 멎는다.
+  assert.doesNotMatch(coverageStep, /--now/);
+  // release 모드 --allow-gaps 금지 로직은 불변이어야 한다.
   assert.match(yml, /release mode cannot use --allow-gaps/);
 });
 
@@ -332,20 +870,24 @@ test("release evidence는 canonical launch denominator report identity와 decisi
     /- name: Data Pack Release \/ Write release evidence bundle[\s\S]*?\n\s+- name:/,
   )?.[0];
   assert.ok(evidenceStep, "release evidence bundle 스텝을 찾지 못함");
-  assert.match(evidenceStep, /EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT/);
-  assert.match(evidenceStep, /buildLaunchCandidateBinding/);
-  assert.match(evidenceStep, /buildLaunchDenominatorReport/);
-  assert.match(evidenceStep, /launchDenominatorReportRaw/);
-  assert.match(evidenceStep, /verifiedAccessibilityScopeSha256:\s*launchReport\.scopes\.verifiedAccessibilityScope\.sha256/);
-  assert.match(evidenceStep, /launchScopeSha256:\s*launchReport\.scopes\.routingLaunchScope\.sha256/);
-  assert.match(evidenceStep, /nationwideRoadmapScopeId:\s*launchReport\.scopes\.nationwideFinalLaunchScope\.id/);
-  assert.match(evidenceStep, /nationwideRoadmapScopeSha256:\s*launchReport\.scopes\.nationwideFinalLaunchScope\.sha256/);
-  assert.match(evidenceStep, /nationwideTargetsSha256:\s*productionScope\.nationwideFinalLaunchScope\.targetsSha256/);
-  assert.match(evidenceStep, /identityLinkageMatrixSha256:\s*launchReport\.identityLinkage\.matrixSha256/);
-  assert.match(evidenceStep, /launchDenominatorDecision:\s*launchReport\.decision/);
-  assert.match(evidenceStep, /launchDenominatorReportSha256:\s*hashBytes\(launchDenominatorReportRaw\)/);
+  assert.match(evidenceStep, /node tools\/ci\/datapack-release-steps\.mjs write-release-evidence-bundle/);
+  assert.match(stepsSource, /EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT/);
+  assert.match(stepsSource, /buildLaunchCandidateBinding/);
+  assert.doesNotMatch(evidenceStep, /launchTemplate|launchDenominatorTemplatePath|android-v1-launch-denominator-20260715/);
+  assert.doesNotMatch(stepsSource, /launchTemplate|launchDenominatorTemplatePath|android-v1-launch-denominator-20260715/);
+  assert.match(stepsSource, /buildLaunchDenominatorReport/);
+  assert.match(stepsSource, /launchDenominatorReportRaw/);
+  assert.match(stepsSource, /verifiedAccessibilityScopeSha256:\s*launchReport\.scopes\.verifiedAccessibilityScope\.sha256/);
+  assert.match(stepsSource, /launchScopeSha256:\s*launchReport\.scopes\.routingLaunchScope\.sha256/);
+  assert.match(stepsSource, /nationwideRoadmapScopeSha256:\s*launchReport\.scopes\.nationwideRoadmapScope\.sha256/);
+  assert.match(stepsSource, /nationwideTargetsSha256:\s*hashFile\("tools\/datapack\/nationwide-coverage-targets\.json"\)/);
+  assert.match(stepsSource, /identityLinkageMatrixSha256:\s*launchReport\.identityLinkage\.matrixSha256/);
+  assert.match(stepsSource, /launchDenominatorDecision:\s*launchReport\.decision/);
+  assert.match(stepsSource, /launchDenominatorReportSha256:\s*sha256\(launchDenominatorReportRaw\)/);
+  assert.match(stepsSource, /releaseSequence:\s*manifest\.releaseSequence/);
   assert.doesNotMatch(evidenceStep, /scopeId:\s*"capital_pilot_android_v1"/);
-  assert.match(yml, /--scope release\/product-gates\/production-datapack-scope\.json/);
+  assert.doesNotMatch(stepsSource, /scopeId:\s*"capital_pilot_android_v1"/);
+  assert.match(yml, /--scope "\$\{EASYSUBWAY_DATAPACK_SCOPE_POLICY\}"/);
   const normalValidationStep = yml.match(
     /- name: Data Pack Release \/ Validate release evidence bundle[\s\S]*?\n\s+- name:/,
   )?.[0];
@@ -358,7 +900,7 @@ test("release evidence는 canonical launch denominator report identity와 decisi
     ["normal", normalValidationStep],
     ["publish", publishValidationStep],
   ]) {
-    assert.match(step, /--scope release\/product-gates\/production-datapack-scope\.json/, `${label} scope binding`);
+    assert.match(step, /--scope "\$\{EASYSUBWAY_DATAPACK_SCOPE_POLICY\}"/, `${label} scope binding`);
     assert.match(step, /--launch-report "?\$\{EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT\}"?/, `${label} report binding`);
     assert.match(step, /--build-spec/, `${label} build spec binding`);
     assert.match(step, /--manifest/, `${label} manifest binding`);
@@ -369,8 +911,8 @@ test("release evidence는 canonical launch denominator report identity와 decisi
 test("워크플로는 rollout-update 모드·publish-rollout 스텝을 가지고 빌드 스텝을 pointer-only로 게이트한다", () => {
   assert.match(yml, /rollout-update/);
   assert.match(yml, /publish-rollout\.mjs/);
-  assert.match(yml, /rolloutPercentage/);
-  assert.match(yml, /rolloutTargetSequence/);
+  assert.match(tagsAndOutputs(), /rolloutPercentage/);
+  assert.match(tagsAndOutputs(), /rolloutTargetSequence/);
   assert.match(yml, /is-pointer-only/);            // 빌드 스텝 게이팅 output
   assert.doesNotMatch(yml, /mode != 'rollback'/);  // 구 게이트가 pointer-only로 통합됨
   const rolloutStep = yml.match(
@@ -382,18 +924,26 @@ test("워크플로는 rollout-update 모드·publish-rollout 스텝을 가지고
   assert.match(rolloutStep, /ROLLOUT_PERCENTAGE\s*>\s*10\b/);
 });
 
+function tagsAndOutputs() {
+  return `${yml}\n${stepsSource}`;
+}
+
 test("rollback 모드는 trusted approval·원격 catalog inventory와 sanitized report를 강제한다", () => {
   const parseStep = yml.match(/- name: Data Pack Release \/ Parse modeArgs[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(parseStep, "Parse modeArgs 스텝을 찾지 못함");
+  assert.match(parseStep, /node tools\/ci\/datapack-release-steps\.mjs parse-mode-args/);
   for (const field of [
     "rollbackFailedSequence",
     "rollbackPublishedAt",
     "rollbackExpiresAt",
   ]) {
-    assert.match(parseStep, new RegExp(field));
+    assert.equal(MODE_ARGS_KEYS.includes(field), true, field);
+    assert.match(stepsSource, new RegExp(field));
   }
   for (const untrustedField of ["rollbackCatalogSequences", "rollbackApprovedByRole", "rollbackApprovedAt", "rollbackReasonCode"]) {
+    assert.equal(MODE_ARGS_KEYS.includes(untrustedField), false, untrustedField);
     assert.doesNotMatch(parseStep, new RegExp(untrustedField));
+    assert.doesNotMatch(stepsSource, new RegExp(untrustedField));
   }
   const approvalStep = yml.match(/- name: Data Pack Release \/ Fetch rollback approval[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(approvalStep, "trusted rollback approval 조회 스텝을 찾지 못함");
@@ -421,21 +971,11 @@ test("production publish는 canonical decision의 write 허용 뒤에만 실행�
   const publishStep = yml.match(/- name: Data Pack Release \/ Publish staged data packs to object storage[\s\S]*?\n\s+- name:/)?.[0];
   assert.ok(publishStep, "production publish 스텝을 찾지 못함");
   assert.match(publishStep, /steps\.release-decision\.outputs\.productionWriteAllowed == 'true'/);
-  assert.match(yml, /production decision did not authorize executable run/);
-  assert.match(yml, /decision\.outcome === "NO_CHANGE_VALID"/);
-  assert.match(yml, /decision\.outcome === "PUBLISH_REQUIRED" && decision\.productionWriteAllowed === true/);
-});
-
-test("최종 production decision은 staged candidate와 전국 evidence receipt를 end-to-end 결속한다", () => {
-  const finalStep = yml.match(
-    /- name: Data Pack Release \/ Finalize production decision[\s\S]*?\n\s+- name:/,
-  )?.[0];
-  assert.ok(finalStep, "Finalize production decision 스텝을 찾지 못함");
-  assert.match(finalStep, /candidate_manifest="\$\{EASYSUBWAY_DATAPACK_STAGE\}\/catalog\/current\.json"/);
-  assert.doesNotMatch(finalStep, /candidate_manifest="\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}"/);
-  assert.match(finalStep, /--release-evidence-bundle "\$\{EASYSUBWAY_RELEASE_EVIDENCE_BUNDLE\}"/);
-  assert.match(finalStep, /--launch-report "\$\{EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT\}"/);
-  assert.match(finalStep, /--production-scope release\/product-gates\/production-datapack-scope\.json/);
+  assert.match(yml, /node tools\/ci\/datapack-release-steps\.mjs assert-executable-production-decision "\$\{EASYSUBWAY_DATAPACK_RELEASE_DECISION\}"/);
+  assert.match(stepsSource, /production decision did not authorize executable run/);
+  assert.match(stepsSource, /production decision did not authorize executable run: \$\{decision\.outcome\} reasonCodes=\$\{decision\.reasonCodes\.join\(","\) \|\| "NONE"\}/);
+  assert.match(stepsSource, /decision\.outcome === "NO_CHANGE_VALID"/);
+  assert.match(stepsSource, /decision\.outcome === "PUBLISH_REQUIRED" && decision\.productionWriteAllowed === true/);
 });
 
 test("scheduled publish는 명시적 opt-in과 승인된 입력 경로 없이는 exploratory로 남는다", () => {
@@ -449,21 +989,21 @@ test("scheduled publish는 명시적 opt-in과 승인된 입력 경로 없이는
   assert.match(yml, /release_request_path="\$\{SCHEDULED_RELEASE_REQUEST_PATH:-\}"/);
   // 승인 식별자는 그 파일의 approvalId에서 파생한다(별도 ID 입력 없음).
   assert.match(yml, /scheduled release request not found: \$\{release_request_path\}"? >&2/);
-  assert.match(yml, /release_request_id="\$\(RELEASE_REQUEST_FILE="\$\{release_request_path\}" node -e/);
-  assert.match(yml, /scheduled release request approvalId is required/);
+  assert.match(yml, /release_request_id="\$\(node tools\/ci\/datapack-release-steps\.mjs read-scheduled-release-request-id "\$\{release_request_path\}"\)"/);
+  assert.match(stepsSource, /scheduled release request approvalId is required/);
   // 파생값은 GITHUB_ENV·GITHUB_OUTPUT으로 흘러가므로 개행 주입을 막는 단일 토큰 형식 검사가 필수다.
   // (같은 파일 "Parse modeArgs"의 `must not contain newlines` 가드와 같은 수준)
-  assert.match(yml, /!\/\^\[A-Za-z0-9\._-\]\+\\?\$\/\.test\(request\.approvalId\)/);
-  assert.match(yml, /scheduled release request approvalId must be a single \[A-Za-z0-9\._-\] token/);
+  assert.match(stepsSource, /!\/\^\[A-Za-z0-9\._-\]\+\\?\$\/\.test\(request\.approvalId\)/);
+  assert.match(stepsSource, /scheduled release request approvalId must be a single \[A-Za-z0-9\._-\] token/);
   // 비-JSON 파일은 raw SyntaxError 스택·파일 내용 대신 한 줄 진단으로 종료한다.
-  assert.match(yml, /scheduled release request is not valid JSON: ' \+ file/);
-  assert.match(yml, /try \{\s*\n\s*request = JSON\.parse\(fs\.readFileSync\(file, 'utf8'\)\);\s*\n\s*\} catch \{/);
+  assert.match(stepsSource, /scheduled release request is not valid JSON: ` \+ file|scheduled release request is not valid JSON: \$\{file\}/);
+  assert.match(stepsSource, /try \{\s*\n\s*request = JSON\.parse\(fs\.readFileSync\(file, "utf8"\)\);\s*\n\s*\} catch \{/);
   assert.match(yml, /SCHEDULED_ANDROID_EVIDENCE_PATH/);
   assert.match(yml, /SCHEDULED_STRICT_ROUTE_REGRESSION_PATH/);
   // 변수군이 없으면 기존과 동일하게 fail-closed로 남는다(활성화는 별도 오너 결정).
   assert.match(yml, /-z "\$\{release_request_path\}"[\s\S]*?scheduled production publish requires configured approval evidence/);
   assert.doesNotMatch(yml, /SCHEDULED_SOURCE_GOVERNANCE_EVALUATION_AT/);
-  assert.match(yml, /scheduled production publish requires a fresh protection evidence pipeline/);
+  assert.match(stepsSource, /scheduled production publish requires a fresh protection evidence pipeline/);
   assert.match(yml, /steps\.release-mode\.outputs\.release_request_id/);
 });
 
@@ -475,25 +1015,28 @@ test("release build는 source snapshot freshness를 build 전에 fail closed로 
   assert.match(freshnessStep, /validate-source-snapshot-freshness\.mjs/);
   assert.match(freshnessStep, /--build-spec/);
   assert.doesNotMatch(freshnessStep, /--snapshots/);
-  assert.match(freshnessStep, /--policy release\/product-gates\/datapack-freshness-sla\.json/);
+  assert.match(freshnessStep, /--policy "\$\{EASYSUBWAY_DATAPACK_FRESHNESS_POLICY\}"/);
   assert.match(freshnessStep, /--governance-policy tools\/datapack\/source-governance-policy\.json/);
   assert.match(freshnessStep, /--inventory tools\/datapack\/source-inventory\.json/);
+  assert.match(freshnessStep, /steps\.release-mode\.outputs\.is-nationwide != 'true'/);
+  assert.match(yml, /is-nationwide=\$\{is_nationwide\}/);
   assert.match(
     freshnessStep,
     /EASYSUBWAY_SOURCE_RAW_PURGE_ATTESTATION_PUBLIC_KEY_SHA256: \$\{\{ secrets\.EASYSUBWAY_SOURCE_RAW_PURGE_ATTESTATION_PUBLIC_KEY_SHA256 \}\}/,
   );
   assert.match(freshnessStep, /--purge-evaluation-at "\$\{EASYSUBWAY_SOURCE_GOVERNANCE_EVALUATION_AT\}"/);
   assert.doesNotMatch(freshnessStep, /--evaluation-at/);
-  assert.match(yml, /sourceGovernanceEvaluationAt is required with sourceRawPurgeReportPath/);
-  assert.match(yml, /sourceRawPurgeAttestationPublicKey/);
-  assert.match(yml, /sourceRawPurgeJournal/);
-  assert.match(yml, /sourceRawPurgeLedger/);
+  assert.match(yml, /node tools\/ci\/datapack-release-steps\.mjs validate-release-build-spec-and-request/);
+  assert.match(stepsSource, /sourceGovernanceEvaluationAt is required with sourceRawPurgeReportPath/);
+  assert.match(stepsSource, /sourceRawPurgeAttestationPublicKey/);
+  assert.match(stepsSource, /sourceRawPurgeJournal/);
+  assert.match(stepsSource, /sourceRawPurgeLedger/);
   const inventoryStep = yml.match(
     /- name: Data Pack Release \/ Validate source inventory[\s\S]*?\n\s+- name:/,
   )?.[0];
   assert.ok(inventoryStep, "source inventory 검증 스텝을 찾지 못함");
   assert.match(inventoryStep, /--governance-policy tools\/datapack\/source-governance-policy\.json/);
-  assert.match(inventoryStep, /--freshness-policy release\/product-gates\/datapack-freshness-sla\.json/);
+  assert.match(inventoryStep, /--freshness-policy "\$\{EASYSUBWAY_DATAPACK_FRESHNESS_POLICY\}"/);
   assert.ok(
     yml.indexOf("Validate source snapshot freshness") < yml.indexOf("Build data packs"),
     "source snapshot freshness는 build 전에 검증해야 함",
@@ -528,9 +1071,9 @@ test("publish run은 remote artifact validation 뒤 최종 decision과 callback�
   assert.match(remoteValidation, /EXPECTED_MANIFEST_SHA256/);
   assert.match(remoteValidation, /for attempt in 1 2 3 4/);
   assert.match(remoteValidation, /sleep 20/);
-  assert.match(remoteValidation, /remote validation manifestSha256 mismatch/);
+  assert.match(remoteValidation, /node tools\/ci\/datapack-release-steps\.mjs verify-remote-validation-summary "\$\{EASYSUBWAY_DATAPACK_REMOTE_VALIDATION\}\/remote-datapack-validation-summary\.json"/);
   assert.match(yml, /steps\.production-publish\.outputs\.manifestSha256/);
-  assert.match(yml, /remote validation manifestSha256 mismatch/);
+  assert.match(stepsSource, /remote validation manifestSha256 mismatch/);
   const finalDecision = yml.match(
     /- name: Data Pack Release \/ Finalize production decision[\s\S]*?\n\s+- name:/,
   )?.[0];
@@ -539,307 +1082,102 @@ test("publish run은 remote artifact validation 뒤 최종 decision과 callback�
   assert.match(finalDecision, /REMOTE_VALIDATION_OUTCOME/);
   assert.match(finalDecision, /if \[\[ -f "\$\{EASYSUBWAY_DATAPACK_CURRENT_MANIFEST\}" \]\]; then/);
   assert.match(finalDecision, /final_decision_args\+=\(--current-manifest/);
-  assert.match(yml, /GITHUB_STEP_SUMMARY/);
-});
-
-test("RC producer는 현재 remote production manifest를 다시 검증한다", () => {
-  const releaseWorkflow = readFileSync(path.join(root, ".github/workflows/release-artifacts.yml"), "utf8");
-  assert.match(releaseWorkflow, /validate-remote-datapack-artifact\.mjs/);
-  assert.match(releaseWorkflow, /--expected-manifest release-artifacts\/downloaded\/datapack-selected\/current\.json/);
-});
-
-test("Android production RC는 build와 upload 전에 bundled artifact identity를 검증한다", () => {
-  const releaseWorkflow = readFileSync(path.join(root, ".github/workflows/release-artifacts.yml"), "utf8");
-  const job = releaseWorkflow.slice(
-    releaseWorkflow.indexOf("  android-production-rc-release:"),
-    releaseWorkflow.indexOf("  play-internal-upload:"),
-  );
-  const audit = job.indexOf("Android Production RC Artifact / Audit bundled datapacks");
-  const build = job.indexOf("Android Production RC Artifact / Build production signed app bundle");
-  const upload = job.indexOf("Android Production RC Artifact / Upload app bundle");
-
-  assert.match(job, /node tools\/datapack\/verify-production-pack-artifact-identity\.mjs/);
-  assert.ok(audit < build && build < upload);
+  assert.match(finalDecision, /--release-evidence-bundle "\$\{EASYSUBWAY_RELEASE_EVIDENCE_BUNDLE\}"/);
+  assert.match(finalDecision, /--launch-denominator-report "\$\{EASYSUBWAY_LAUNCH_DENOMINATOR_REPORT\}"/);
+  assert.match(finalDecision, /\[\[ "\$\{publish_attempted\}" == "true" \]\]/);
+  assert.match(yml, /node tools\/ci\/datapack-release-steps\.mjs write-release-decision-summary "\$\{decision\}"/);
+  assert.match(stepsSource, /GITHUB_STEP_SUMMARY/);
 });
 
 test("expiry alert는 publish 없이 같은 decision engine을 소비한다", () => {
   const expiryWorkflow = readFileSync(path.join(root, ".github/workflows/datapack-expiry-alert.yml"), "utf8");
+  assert.match(expiryWorkflow, /node tools\/datapack\/stage-contracts\.mjs/);
+  assert.match(expiryWorkflow, /--policy "\$\{EASYSUBWAY_DATAPACK_FRESHNESS_POLICY\}"/);
   assert.match(expiryWorkflow, /decide-datapack-release\.mjs/);
   assert.match(expiryWorkflow, /--current-manifest/);
   assert.doesNotMatch(expiryWorkflow, /productionWriteAllowed == 'true'/);
 });
 
-test("candidate promotion은 정확한 단일 성공 후보와 compatibility 증거를 검증하고 v2/v3 request만 attest한다", () => {
-  const promotion = readFileSync(path.join(root, ".github/workflows/datapack-promotion.yml"), "utf8");
-  const releaseArtifacts = readFileSync(path.join(root, ".github/workflows/release-artifacts.yml"), "utf8");
-  const promotionBuilder = readFileSync(path.join(root, "tools/release/build-promotion-request.mjs"), "utf8");
-
-  assert.doesNotMatch(yml, /release-candidate|build-data-component-manifest\.mjs|easysubway-datapack-candidate-\$\{\{ github\.run_id \}\}/);
-  assert.doesNotMatch(yml, /Data Pack Release \/ (Build candidate promotion metadata|Upload candidate promotion artifact|Restore candidate signing credentials|Restore candidate source API credentials)/);
-
-  assert.deepEqual([...workflowDispatchInputNames(promotion)].sort(), [
-    "candidateRunId", "compatibilityEvidenceArtifactName", "compatibilityEvidenceRunId", "issueRef",
-  ]);
-  const permissionBlock = promotion.match(/permissions:\n([\s\S]*?)\n {4}environment:/)?.[1];
-  assert.ok(permissionBlock, "promotion permissions 블록을 찾지 못함");
-  const permissions = Object.fromEntries(
-    [...permissionBlock.matchAll(/^ {6}([\w-]+):\s*(read|write)$/gm)].map(([, key, value]) => [key, value]),
-  );
-  assert.deepEqual(permissions, {
-    contents: "read", actions: "read", "id-token": "write", attestations: "write",
-  });
-  assert.match(promotion, /data_repository="AquilaXk\/easysubway-data"/);
-  assert.match(promotion, /repos\/\$\{data_repository\}\/actions\/runs\/\$\{CANDIDATE_RUN_ID\}/);
-  assert.match(promotion, /repository}" != "\$\{data_repository\}"/);
-  assert.match(promotion, /head_repository}" != "\$\{data_repository\}"/);
-  assert.match(promotion, /\.github\/workflows\/datapack-release\.yml/);
-  assert.match(promotion, /head_sha/);
-  assert.match(promotion, /workflow_path="\$\{workflow_path_raw%@\*\}"/);
-  assert.match(promotion, /require-workflow-artifact\.mjs/);
-  assert.match(promotion, /require-workflow-artifact\.mjs[\s\S]*?"\$\{compatibility_head_sha\}"/);
-  assert.doesNotMatch(promotion, /require-workflow-artifact\.mjs[\s\S]*?"\$\{COMPATIBILITY_HEAD_SHA\}"/);
-  assert.match(promotion, /compatibility-evidence\.json/);
-  assert.match(promotion, /compatibility_event\}" != "workflow_dispatch"/);
-  assert.match(promotion, /compatibility_head_sha\}" != "\$\{GITHUB_SHA\}"/);
-  assert.match(promotion, /compatibility_workflow_path\}" != "\.github\/workflows\/release-artifacts\.yml"/);
-  assert.match(promotion, /actions\/runs\/\$\{GITHUB_RUN_ID\}\/approvals/);
-  assert.match(promotion, /build-promotion-request\.mjs/);
-  assert.match(promotion, /validate-promotion-request\.mjs/);
-  assert.match(promotion, /actions\/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d/);
-  assert.match(promotion, /subject-path:.*promotion-request\.json/);
-  assert.match(promotion, /promotion-approvals\.json/);
-  assert.match(promotion, /easysubway-datapack-promotion-\$\{\{ github\.run_id \}\}/);
-  assert.match(promotion, /environment:\s*datapack-promotion/);
-  assert.match(promotion, /contents:\s*read/);
-  assert.match(promotion, /actions:\s*read/);
-  assert.match(promotion, /id-token:\s*write/);
-  assert.match(promotion, /attestations:\s*write/);
-  assert.match(promotion, /data-component-manifest\.json/);
-  assert.match(promotion, /data-artifact-inventory\.json/);
-  assert.match(promotion, /EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN/);
-  assert.match(promotion, /repository: AquilaXk\/easysubway-data/);
-  assert.match(promotion, /run-id: \$\{\{ inputs\.candidateRunId \}\}/);
-  assert.match(promotion, /candidate/);
-  assert.doesNotMatch(promotion, /rebuildCandidateRunId|candidate-[123]|rebuild-parity-evidence/);
-  assert.doesNotMatch(promotionBuilder, /rebuildParityEvidenceSha256|rebuild-parity/);
-  assert.doesNotMatch(promotion, /repository: \$\{\{ github\.repository \}\}/);
-  assert.doesNotMatch(promotion, /repos\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{candidate_run_id\}/);
-  assert.match(promotion, /shopt -s dotglob nullglob/);
-  assert.match(promotion, /entries=\("\$\{compatibility_root\}"\/\*\)/);
-  assert.match(promotion, /-L "\$\{entries\[0\]\}"/);
-  const nodeSetup = promotion.match(
-    /- name: Data Pack Promotion \/ Set up Node\.js[\s\S]*?\n\s+- name:/,
+test("candidate artifact는 data identity를 발행하고 promotion은 hub artifact만 소비한다", () => {
+  assert.match(yml, /build-data-component-manifest\.mjs/);
+  assert.match(yml, /--repository "\$\{GITHUB_REPOSITORY\}"/);
+  assert.match(yml, /--issue-ref "AquilaXk\/easysubway#2705"/);
+  assert.match(yml, /easysubway-datapack-candidate-\$\{\{ github\.run_id \}\}/);
+  assert.match(yml, /current\.provenance\.json/);
+  assert.match(yml, /--inventory-output "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/data-artifact-inventory\.json"/);
+  assert.match(yml, /--output "\$\{EASYSUBWAY_DATAPACK_STAGE\}\/data-component-manifest\.json"/);
+  const candidateUpload = yml.match(
+    /- name: Data Pack Release \/ Upload candidate promotion artifact[\s\S]*?\n\s+- name:/,
   )?.[0];
-  assert.ok(nodeSetup, "promotion Node setup 스텝을 찾지 못함");
-  assert.match(nodeSetup, /actions\/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e/);
-  assert.match(nodeSetup, /node-version:\s*"24"/);
-  assert.ok(
-    promotion.indexOf("Data Pack Promotion / Set up Node.js")
-      < promotion.indexOf("Data Pack Promotion / Validate candidate producer runs"),
-    "Node setup은 candidate validator 전에 실행해야 함",
-  );
-  const candidateBinding = promotion.match(
-    /- name: Data Pack Promotion \/ Build and validate promotion request[\s\S]*?\n\s+- name:/,
-  )?.[0];
-  assert.ok(candidateBinding, "candidate bytes 결속 스텝을 찾지 못함");
-  assert.match(candidateBinding, /--candidate-root "\$\{RUNNER_TEMP\}\/candidate"/);
-  assert.match(candidateBinding, /--candidate-workflow-run-id "\$\{CANDIDATE_RUN_ID\}"/);
-  assert.match(candidateBinding, /--candidate-head-sha "\$\{CANDIDATE_HEAD_SHA\}"/);
-  assert.equal((candidateBinding.match(/--candidate-execution-evidence-root "\$\{RUNNER_TEMP\}\/candidate-execution-evidence"/g) ?? []).length, 2);
-  assert.match(promotion, /easysubway-datapack-candidate-execution-evidence-\$\{\{ inputs\.candidateRunId \}\}/);
-  assert.match(candidateBinding, /EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: \$\{\{ secrets\.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM \}\}/);
-  assert.match(candidateBinding, /EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: \$\{\{ secrets\.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID \}\}/);
-  assert.equal((promotion.match(/secrets\.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM/g) ?? []).length, 1);
-  assert.equal((promotion.match(/secrets\.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID/g) ?? []).length, 1);
-  assert.doesNotMatch(candidateBinding, /rebuild-parity|candidate-root-[123]|candidate-workflow-run-id-[123]|candidate-head-sha-[123]/);
-  assert.match(promotion, /compatibility evidence must contain exactly one regular non-empty file/);
-  assert.doesNotMatch(candidateBinding.split("run: |", 2)[1], /\$\{\{ inputs\./);
-  assert.doesNotMatch(candidateBinding, /build-data-component-manifest\.mjs/);
-  assert.doesNotMatch(promotion, /EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM/);
-  assert.doesNotMatch(promotion, /\bcurl\b/);
-  assert.doesNotMatch(promotion, /node --input-type=module/);
-  assert.doesNotMatch(promotion, /<<'NODE'/);
-  assert.doesNotMatch(promotion, /EASYSUBWAY_DATA_PACK/);
-  assert.doesNotMatch(promotion, /OBJECT_STORAGE/);
-  assert.match(releaseArtifacts, /datapack_candidate_run_id:/);
-  assert.match(releaseArtifacts, /Data Pack Mobile Compatibility/);
-  assert.match(releaseArtifacts, /build-datapack-mobile-compatibility-evidence\.mjs/);
-  assert.match(releaseArtifacts, /name: easysubway-datapack-compatibility-\$\{\{ github\.run_id \}\}/);
-  assert.match(releaseArtifacts, /path: \$\{\{ runner\.temp \}\}\/compatibility-evidence\.json/);
+  assert.ok(candidateUpload, "candidate promotion artifact upload 스텝을 찾지 못함");
+  assert.match(candidateUpload, /path:\s*\$\{\{ env\.EASYSUBWAY_DATAPACK_STAGE \}\}/);
+  assert.doesNotMatch(candidateUpload, /candidate-component|candidate-inventory|data-component-manifest|data-artifact-inventory/);
 });
 
-function promotionStepScript() {
-  const promotion = readFileSync(path.join(root, ".github/workflows/datapack-promotion.yml"), "utf8");
-  const steps = promotion.slice(promotion.indexOf("    steps:\n"));
-  const begin = steps.indexOf("      - name: Data Pack Promotion / Require an authorized dispatcher\n");
-  const end = steps.indexOf("\n      - name: Data Pack Promotion / Checkout repository");
-  const body = steps.slice(begin, end);
-  assert.match(body, /TRIGGERING_ACTOR: \$\{\{ github\.triggering_actor \}\}\n/u);
-  assert.match(body, /RUN_ATTEMPT: \$\{\{ github\.run_attempt \}\}\n/u);
-  assert.match(body, /REF: \$\{\{ github\.ref \}\}\n/u);
-  assert.ok(body.includes('          case "${TRIGGERING_ACTOR}" in\n'));
-  const marker = "\n        run: |\n";
-  return { promotion, steps, script: body.slice(body.indexOf(marker) + marker.length).split("\n").map((line) => line.replace(/^ {10}/u, "")).join("\n") };
-}
-
-test("promotion은 허용된 행위자·첫 실행·main에서만 시작하고 어떤 외부 접근보다 먼저 확인한다 (#3030)", () => {
-  const { promotion, steps, script } = promotionStepScript();
-  assert.equal(script.includes("${{"), false);
-  assert.ok(steps.indexOf("Require an authorized dispatcher") < steps.indexOf("actions/checkout@"));
-  assert.ok(steps.indexOf("Require an authorized dispatcher") < steps.indexOf("secrets."));
-  assert.match(promotion, /actions\/runs\/\$\{GITHUB_RUN_ID\}\/approvals/);
-  // job 조건도 같은 허용 목록이라 허용되지 않은 dispatch는 환경을 잡기 전에 건너뛴다.
-  assert.ok(promotion.includes("    if: github.triggering_actor == 'easysubway-release-chain[bot]' || github.triggering_actor == 'AquilaXk'\n"));
-});
-
-// step을 실제 bash로 실행한다. case subject를 상수로 바꾸거나 allow list를 넓히는 변이가 실패해야 한다(#3030 F2).
-test("promotion 행위자 step은 허용 행위자의 첫 실행·main만 통과시키고 나머지는 거부한다 (#3030)", () => {
-  const { script } = promotionStepScript();
-  const run = (env) => spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
-  const base = { RUN_ATTEMPT: "1", REF: "refs/heads/main" };
-  for (const actor of ["easysubway-release-chain[bot]", "AquilaXk"]) assert.equal(run({ ...base, TRIGGERING_ACTOR: actor }).status, 0, actor);
-  for (const actor of ["AquilaXk-evil", "aquilaxk", "easysubway-release-chain", "easysubway-release-chain[bot]x", "other-collaborator", "", "*"]) {
-    const result = run({ ...base, TRIGGERING_ACTOR: actor });
-    assert.notEqual(result.status, 0, JSON.stringify(actor));
-    assert.match(result.stderr, /promotion dispatcher is not authorized/u, JSON.stringify(actor));
-  }
-  for (const [label, env] of [["rerun", { RUN_ATTEMPT: "2", REF: "refs/heads/main" }], ["other branch", { RUN_ATTEMPT: "1", REF: "refs/heads/feature" }], ["empty ref", { RUN_ATTEMPT: "1", REF: "" }]]) {
-    const result = run({ ...env, TRIGGERING_ACTOR: "AquilaXk" });
-    assert.notEqual(result.status, 0, label);
-    assert.match(result.stderr, /first attempt on main/u, label);
-  }
-});
-
-test("승격 요청자는 실제 dispatch 행위자(GITHUB_ACTOR)에서 오고 상수·다른 값으로 바뀌지 않는다 (#3030 F1)", () => {
-  const promotion = readFileSync(path.join(root, ".github/workflows/datapack-promotion.yml"), "utf8");
-  const occurrences = promotion.match(/--requested-by [^\n]*/gu) ?? [];
-  assert.deepEqual(occurrences, ['--requested-by "${GITHUB_ACTOR}" \\']);
-  const build = promotion.match(/- name: Data Pack Promotion \/ Build and validate promotion request[\s\S]*?\n\s+- name:/)?.[0] ?? "";
-  assert.ok(build.includes('--requested-by "${GITHUB_ACTOR}"'));
-  assert.equal(build.includes("GITHUB_ACTOR: "), false, "env로 덮어쓰지 않는다");
-  assert.equal(/GITHUB_ACTOR=/u.test(promotion), false);
-});
-
-test("체인이 dispatch한 호환성 run은 hub main push에 취소되지 않는다 (#3030)", () => {
-  const releaseArtifacts = readFileSync(path.join(root, ".github/workflows/release-artifacts.yml"), "utf8");
-  const group = "  group: release-artifacts-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.datapack_candidate_run_id != '' && format('-datapack-compat-{0}', inputs.datapack_candidate_run_id) || '' }}\n  cancel-in-progress: true\n";
-  assert.equal(releaseArtifacts.split(group).length - 1, 1);
-  // 후보를 지정하지 않은 실행(push·PR·일반 dispatch)의 그룹은 기존과 같은 값으로 평가된다.
-  assert.equal(releaseArtifacts.includes("group: release-artifacts-${{ github.workflow }}-${{ github.ref }}\n"), false);
-});
-
-test("compatibility producer는 data repository 후보만 token으로 내려받고 Hub 후보로 대체하지 않는다", () => {
-  const releaseArtifacts = readFileSync(path.join(root, ".github/workflows/release-artifacts.yml"), "utf8");
-  const start = releaseArtifacts.indexOf("  datapack-mobile-compatibility:");
-  const end = releaseArtifacts.indexOf("  android-production-rc-release:");
-  assert.ok(start >= 0 && end > start, "compatibility job 범위를 찾지 못함");
-  const job = releaseArtifacts.slice(start, end);
-
-  assert.match(job, /data_repository="AquilaXk\/easysubway-data"/);
-  assert.match(job, /EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN: \$\{\{ secrets\.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN \}\}/);
-  assert.match(job, /repos\/\$\{data_repository\}\/actions\/runs\/\$\{CANDIDATE_RUN_ID\}/);
-  assert.match(job, /repository: AquilaXk\/easysubway-data/);
-  assert.match(job, /github-token: \$\{\{ secrets\.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN \}\}/);
-  assert.match(job, /candidate run ID must be a positive decimal/);
-  assert.match(job, /candidate must be a successful easysubway-data workflow_dispatch Data Pack Release run/);
-  assert.doesNotMatch(job, /repository: \$\{\{ github\.repository \}\}/);
-  assert.match(releaseArtifacts, /needs\.changes\.outputs\.backend == 'true'/);
-});
-
-test("production-publish는 data-repo attested candidate를 재생성 없이 소비한다", () => {
+test("production-publish는 attested candidate를 no-rebuild로 소비한다", () => {
   const step = (name) => {
     const value = yml.match(new RegExp(`- name: ${name}[\\s\\S]*?\\n\\s+- name:`))?.[0];
     assert.ok(value, `${name} 스텝을 찾지 못함`);
     return value;
   };
-  const candidateRun = step("Data Pack Release / Validate production data candidate run");
-  assert.match(candidateRun, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' \}\}/);
-  assert.match(candidateRun, /CANDIDATE_RUN_ID: \$\{\{ steps\.release-mode\.outputs\.candidate_run_id \}\}/);
-  assert.match(candidateRun, /GH_TOKEN: \$\{\{ secrets\.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN \}\}/);
-  assert.match(candidateRun, /production candidate run ID must be a positive decimal/);
-  assert.match(candidateRun, /production candidate must be a successful easysubway-data workflow_dispatch Data Pack Release run/);
-  assert.match(candidateRun, /data_repository="AquilaXk\/easysubway-data"/);
-  assert.match(candidateRun, /repos\/\$\{data_repository\}\/actions\/runs\/\$\{CANDIDATE_RUN_ID\}/);
-  assert.match(candidateRun, /candidate_id\}" == "\$\{CANDIDATE_RUN_ID\}/);
-  assert.match(candidateRun, /candidate_conclusion\}" == "success"/);
-  assert.match(candidateRun, /candidate_repository\}" == "\$\{data_repository\}/);
-  assert.match(candidateRun, /candidate_head_repository\}" == "\$\{data_repository\}/);
-  assert.match(candidateRun, /candidate_event\}" == "workflow_dispatch"/);
-  assert.match(candidateRun, /candidate_head_sha\}" =~ \^\[a-f0-9\]\{40\}\$/);
-  assert.match(candidateRun, /candidate_path\}" == "\.github\/workflows\/datapack-release\.yml"/);
+  assert.match(yml, /GH_TOKEN:\s*\$\{\{ github\.token \}\}/);
 
-  const promotionRun = step("Data Pack Release / Validate production promotion run");
-  assert.match(promotionRun, /PROMOTION_RUN_ID: \$\{\{ steps\.release-mode\.outputs\.promotion_run_id \}\}/);
-  assert.match(promotionRun, /production promotion run ID must be a positive decimal/);
-  assert.match(promotionRun, /production promotion must be a successful main workflow_dispatch Data Pack Promotion run/);
-  assert.match(promotionRun, /\.github\/workflows\/datapack-promotion\.yml/);
-  assert.match(promotionRun, /promotion_ref\}" == "main"/);
+  const runs = step("Data Pack Release / Validate production candidate and promotion runs");
+  assert.match(runs, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' \}\}/);
+  assert.match(runs, /CANDIDATE_RUN_ID: \$\{\{ steps\.release-mode\.outputs\.candidate_run_id \}\}/);
+  assert.match(runs, /PROMOTION_RUN_ID: \$\{\{ steps\.release-mode\.outputs\.promotion_run_id \}\}/);
+  assert.match(runs, /EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
+  assert.doesNotMatch(runs, /GH_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
+  assert.match(runs, /GH_TOKEN="\$\{EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN\}" gh api "repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}/);
+  assert.match(runs, /\.github\/workflows\/datapack-release\.yml/);
+  assert.match(runs, /\.github\/workflows\/datapack-promotion\.yml/);
+  assert.match(runs, /promotion_ref\}" == "main"/);
   for (const predicate of [
+    /candidate_id\}" == "\$\{CANDIDATE_RUN_ID\}/,
+    /candidate_conclusion\}" == "success"/,
+    /candidate_repository\}" == "\$\{GITHUB_REPOSITORY\}/,
+    /candidate_head_repository\}" == "\$\{GITHUB_REPOSITORY\}/,
+    /candidate_event\}" == "workflow_dispatch"/,
+    /candidate_head_sha\}" =~ \^\[a-f0-9\]\{40\}\$/,
+    /candidate_path\}" == "\.github\/workflows\/datapack-release\.yml"/,
     /promotion_id\}" == "\$\{PROMOTION_RUN_ID\}/,
     /promotion_conclusion\}" == "success"/,
-    /promotion_repository\}" == "\$\{GITHUB_REPOSITORY\}/,
-    /promotion_head_repository\}" == "\$\{GITHUB_REPOSITORY\}/,
+    /promotion_repository\}" == "\$\{EASYSUBWAY_HUB_REPOSITORY\}/,
+    /promotion_head_repository\}" == "\$\{EASYSUBWAY_HUB_REPOSITORY\}/,
     /promotion_event\}" == "workflow_dispatch"/,
     /promotion_ref\}" == "main"/,
     /promotion_head_sha\}" =~ \^\[a-f0-9\]\{40\}\$/,
     /promotion_path\}" == "\.github\/workflows\/datapack-promotion\.yml"/,
-  ]) assert.match(promotionRun, predicate);
+  ]) assert.match(runs, predicate);
 
   const metadata = step("Data Pack Release / Validate production artifact metadata");
+  assert.match(metadata, /EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
+  assert.doesNotMatch(metadata, /GH_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
+  assert.match(metadata, /repos\/\$\{GITHUB_REPOSITORY\}\/actions\/runs/);
+  assert.match(metadata, /repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}\/actions\/runs/);
+  assert.match(metadata, /GH_TOKEN="\$\{EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN\}" gh api "repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}/);
   assert.match(metadata, /easysubway-datapack-candidate-\$\{EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID\}/);
-  assert.match(metadata, /data_repository="AquilaXk\/easysubway-data"/);
-  assert.match(metadata, /GH_TOKEN: \$\{\{ secrets\.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN \}\}/);
+  assert.match(metadata, /easysubway-datapack-promotion-\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}/);
   assert.match(metadata, /require-workflow-artifact\.mjs/);
-  assert.match(metadata, /"\$\{artifact_name\}" "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID\}" "\$\{CANDIDATE_HEAD_SHA\}"/);
-  const promotionMetadata = step("Data Pack Release / Validate production promotion artifact metadata");
-  assert.match(promotionMetadata, /easysubway-datapack-promotion-\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}/);
-  assert.match(promotionMetadata, /require-workflow-artifact\.mjs/);
-  assert.match(promotionMetadata, /"\$\{artifact_name\}" "\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}" "\$\{PROMOTION_HEAD_SHA\}"/);
-  for (const [name, runId, artifactName] of [
-    ["Data Pack Release / Download exact production artifacts", "candidate_run_id", "easysubway-datapack-candidate"],
-    ["Data Pack Release / Download exact candidate execution evidence", "candidate_run_id", "easysubway-datapack-candidate-execution-evidence"],
-    ["Data Pack Release / Download exact promotion artifact", "promotion_run_id", "easysubway-datapack-promotion"],
-  ]) {
-    const download = step(name);
-    assert.match(download, new RegExp(`name: ${artifactName}-\\$\\{\\{ steps\\.release-mode\\.outputs\\.${runId} \\}\\}`));
-    assert.match(download, new RegExp(`run-id: \\$\\{\\{ steps\\.release-mode\\.outputs\\.${runId} \\}\\}`));
-    if (runId === "candidate_run_id") {
-      assert.match(download, /repository: AquilaXk\/easysubway-data/);
-      assert.match(download, /github-token: \$\{\{ secrets\.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN \}\}/);
-    } else {
-      assert.match(download, /github-token: \$\{\{ github\.token \}\}/);
-    }
-  }
+  assert.match(metadata, /"\$\{CANDIDATE_HEAD_SHA\}"/);
+  assert.match(metadata, /"\$\{PROMOTION_HEAD_SHA\}"/);
+  const candidateDownload = step("Data Pack Release / Download exact production artifacts");
+  assert.match(candidateDownload, /github-token: \$\{\{ github\.token \}\}/);
+  const promotionDownload = step("Data Pack Release / Download exact promotion artifact");
+  assert.match(promotionDownload, /repository: AquilaXk\/easysubway/);
+  assert.match(promotionDownload, /github-token: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
 
   const verify = step("Data Pack Release / Verify attested promotion and candidate bytes");
-  assert.match(verify, /gh attestation verify[\s\S]*?--repo "\$\{GITHUB_REPOSITORY\}"[\s\S]*?--signer-workflow "AquilaXk\/easysubway\/\.github\/workflows\/datapack-promotion\.yml"[\s\S]*?--source-ref refs\/heads\/main[\s\S]*?--deny-self-hosted-runners/);
+  assert.match(verify, /gh attestation verify[\s\S]*?--repo "\$\{EASYSUBWAY_HUB_REPOSITORY\}"[\s\S]*?--signer-workflow "AquilaXk\/easysubway\/\.github\/workflows\/datapack-promotion\.yml"[\s\S]*?--source-ref refs\/heads\/main[\s\S]*?--deny-self-hosted-runners/);
   assert.match(verify, /validate-promotion-request\.mjs/);
-  assert.match(verify, /--workflow-run-id "\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}"/);
-  assert.match(verify, /--candidate-execution-evidence-root "\$\{RUNNER_TEMP\}\/downloaded-candidate-execution-evidence"/);
+  assert.match(verify, /promotion_entries.*== 3/);
   assert.doesNotMatch(verify, /rebuild-parity-evidence/);
-  assert.match(
-    verify,
-    /if \[\[ "\$\{#promotion_entries\[@\]\}" -ne 3 \]\]; then\s+echo "production promotion artifact must contain exactly three files" >&2\s+exit 1\s+fi/,
-  );
-  assert.match(verify, /for name in promotion-request\.json promotion-approvals\.json compatibility-evidence\.json; do/);
-  assert.match(
-    verify,
-    /if ! \[\[ -f "\$\{promotion_root\}\/\$\{name\}" && ! -L "\$\{promotion_root\}\/\$\{name\}" && -s "\$\{promotion_root\}\/\$\{name\}" \]\]; then\s+echo "production promotion artifact has an invalid required file: \$\{name\}" >&2\s+exit 1\s+fi/,
-  );
-  assert.doesNotMatch(verify, /build-data-component-manifest\.mjs/);
-  assert.doesNotMatch(verify, /candidate-original-component-manifest/);
+  assert.match(verify, /--workflow-run-id "\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}"/);
+  assert.match(verify, /build-data-component-manifest\.mjs/);
+  assert.match(verify, /candidate_issue_ref=/);
+  assert.match(verify, /--issue-ref "\$\{candidate_issue_ref\}"/);
+  assert.match(verify, /cmp -s "\$\{component_manifest\}" "\$\{original_component_manifest\}"/);
   const stage = step("Data Pack Release / Stage verified candidate artifact");
-  assert.match(stage, /set -euo pipefail/);
-  assert.match(stage, /verify-promotion-candidate-root\.mjs/);
-  assert.match(stage, /EASYSUBWAY_ENV_FILE: ""/);
-  assert.match(stage, /EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: ""/);
-  assert.match(stage, /EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: \$\{\{ secrets\.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM \}\}/);
-  assert.match(stage, /EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: \$\{\{ secrets\.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID \}\}/);
-  assert.doesNotMatch(stage, /node --env-file/);
-  assert.match(stage, /--workflow-run-id "\$\{EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID\}"/);
-  assert.match(stage, /--git-sha "\$\{CANDIDATE_HEAD_SHA\}"/);
-  assert.match(stage, /--build-spec "\$\{EASYSUBWAY_DATAPACK_BUILD_SPEC_PATH\}"/);
-  assert.ok(stage.indexOf("verify-promotion-candidate-root.mjs") < stage.indexOf("cp -a"));
   assert.match(stage, /cp -a "\$\{RUNNER_TEMP\}\/downloaded-candidate\/\." "\$\{EASYSUBWAY_DATAPACK_STAGE\}\//);
 
   const publishPlan = step("Data Pack Release / Create manifest-last publish preflight plan");
@@ -848,14 +1186,28 @@ test("production-publish는 data-repo attested candidate를 재생성 없이 소
   assert.match(publishPlan, /cmp -s "\$\{candidate_publish_plan\}" "\$\{EASYSUBWAY_DATAPACK_PUBLISH_PLAN\}"/);
   assert.match(publishPlan, /--output "\$\{candidate_publish_plan\}"/);
 
+  const productionPublish = step("Data Pack Release / Publish staged data packs to object storage");
+  assert.match(productionPublish, /EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM:\s*\$\{\{ secrets\.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM \}\}/);
+  assert.doesNotMatch(productionPublish, /SIGNING_PRIVATE_KEY|SIGNING_KEY_ID/);
+
+  const signing = step("Data Pack Release / Restore candidate signing credentials");
+  assert.match(signing, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'release-candidate' \}\}/);
+  assert.doesNotMatch(signing, /candidate-create/);
+  const signingSecrets = [...signing.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]).sort();
+  assert.deepEqual(signingSecrets, [
+    "EASYSUBWAY_DATAPACK_SIGNING_KEY_ID",
+    "EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM",
+    "EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM",
+  ]);
+  assert.doesNotMatch(signing, /EASYSUBWAY_ENV|OBJECT_STORAGE/);
+  assert.match(signing, /::add-mask::/);
+  assert.match(signing, /printf '%s<<%s/);
+
   const dotenv = step("Data Pack Release / Restore GitHub Actions dotenv secret");
-  assert.match(dotenv, /mode == 'production-publish'.*mode == 'rollback'.*mode == 'rollout-update'/);
+  assert.match(dotenv, /mode != 'release-candidate'/);
   const remotePublish = step("Data Pack Release / Validate remote object storage publish env");
-  assert.match(remotePublish, /mode == 'production-publish'.*mode == 'rollback'.*mode == 'rollout-update'/);
-  const requireReleaseEnv = step("Data Pack Release / Require release operation environment");
-  assert.match(requireReleaseEnv, /mode == 'production-publish'.*mode == 'rollback'.*mode == 'rollout-update'/);
-  assert.match(requireReleaseEnv, /REMOTE_PUBLISH_ENABLED: \$\{\{ steps\.remote-publish-env\.outputs\.enabled \}\}/);
-  assert.match(requireReleaseEnv, /REMOTE_PUBLISH_ENABLED\}" != "true"[\s\S]*?exit 1/);
+  assert.match(remotePublish, /mode != 'release-candidate'/);
+  assert.match(remotePublish, /production-publish.*--require-oci-s3-compat/s);
 
   for (const name of [
     "Data Pack Release / Prepare release fixture",
@@ -879,9 +1231,325 @@ test("production-publish는 data-repo attested candidate를 재생성 없이 소
     provenance,
     /if:\s*\$\{\{ steps\.release-mode\.outputs\.is-pointer-only != 'true' && steps\.release-mode\.outputs\.mode != 'production-publish' \}\}/,
   );
-  assert.match(step("Data Pack Release / Validate source snapshot freshness"), /mode == 'production-publish'/);
-  assert.doesNotMatch(yml, /Data Pack Release \/ Validate accessibility source coverage/);
+  assert.match(step("Data Pack Release / Validate source snapshot freshness"), /mode == 'release-candidate'/);
+  const accessibility = step("Data Pack Release / Validate accessibility source coverage");
+  assert.match(accessibility, /mode == 'release-candidate'/);
+  assert.match(accessibility, /--manifest "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}\/current\.json"/);
+  assert.match(accessibility, /--manifest-root "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}"/);
+  assert.match(accessibility, /--bundled-index "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}\/current\.json"/);
+  assert.match(accessibility, /--bundled-root "\$\{EASYSUBWAY_DATAPACK_OUTPUT\}"/);
   assert.ok(yml.indexOf("Data Pack Release / Build data packs") < yml.indexOf("Data Pack Release / Stage candidate provenance"));
   assert.ok(yml.indexOf("Data Pack Release / Stage candidate provenance") < yml.indexOf("Data Pack Release / Validate release evidence bundle"));
-  assert.doesNotMatch(yml, /apps\/mobile/);
+
+  for (const name of [
+    "Data Pack Release / Checkout pinned Mobile fixture",
+    "Data Pack Release / Stage pinned Mobile fixture",
+  ]) {
+    assert.match(
+      step(name),
+      /if:\s*\$\{\{ steps\.release-mode\.outputs\.is-pointer-only != 'true' && steps\.release-mode\.outputs\.mode != 'production-publish' && steps\.release-mode\.outputs\.mode != 'candidate-create' \}\}/,
+      `${name}는 production-publish 및 candidate-create에서 실행되면 안 됨`,
+    );
+  }
+});
+
+test("required PR CI는 release와 같은 인자로 고정 Hub 계약 기준 source inventory를 검증한다", () => {
+  // #876: release만 Hub 번들 신선도 정책으로 governance 결속을 판정해, data 사본에만 등록된 원천이
+  // main release에서야 SOURCE_FRESHNESS_POLICY_MISSING으로 드러났다. required CI가 같은 판정을 먼저 한다.
+  const ciYml = readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8");
+  const stepOf = (text, name) => text.match(
+    new RegExp(`- name: ${name}[\\s\\S]*?(?=\\n\\s+- name:|\\n\\s{2}[a-z_]+:\\n|$)`),
+  )?.[0];
+  const inventoryCommand = (step) => step?.match(
+    /node tools\/datapack\/validate-source-inventory\.mjs(?:[^\n]*\\\n)*[^\n]*/,
+  )?.[0].replace(/\\\n/g, " ").replace(/\s+/g, " ").trim();
+  const envValue = (text, name) => text.match(new RegExp(`\\n\\s+${name}: ([^\\n]+)`))?.[1];
+
+  const releaseStep = stepOf(yml, "Data Pack Release / Validate source inventory");
+  const ciStep = stepOf(ciYml, "Validate source inventory against pinned Hub contracts");
+  assert.ok(releaseStep, "release source inventory 스텝을 찾지 못함");
+  assert.ok(ciStep, "required CI의 고정 Hub 계약 source inventory 스텝을 찾지 못함");
+  assert.ok(inventoryCommand(releaseStep), "release validate-source-inventory 명령을 찾지 못함");
+  assert.equal(inventoryCommand(ciStep), inventoryCommand(releaseStep));
+  for (const name of ["EASYSUBWAY_DATAPACK_FRESHNESS_POLICY", "EASYSUBWAY_DATAPACK_SCOPE_POLICY"]) {
+    assert.ok(envValue(yml, name), `release ${name}를 찾지 못함`);
+    assert.equal(envValue(ciStep, name), envValue(yml, name), `${name}가 release와 다름`);
+  }
+  assert.ok(
+    ciStep.indexOf("node tools/datapack/stage-contracts.mjs") >= 0
+      && ciStep.indexOf("node tools/datapack/stage-contracts.mjs")
+        < ciStep.indexOf("node tools/datapack/validate-source-inventory.mjs"),
+    "CI 스텝은 고정 Hub 계약을 stage한 뒤 검증해야 함",
+  );
+  const job = ciYml.match(/\n  contracts_mobile_v19:\n[\s\S]*?(?=\n  [a-z_0-9]+:\n)/)?.[0];
+  assert.ok(job?.includes("- name: Validate source inventory against pinned Hub contracts"),
+    "검증 스텝은 required 집계가 요구하는 contracts_mobile_v19 job 안에 있어야 함");
+  assert.match(ciYml, /needs: \[contracts_mobile_v19,/);
+});
+
+test("datapack-release-steps.mjs 단위 테스트: parseModeArgs·buildSpec·scheduled request·decision·outputs·observability·map-catalog 헬퍼가 입출력 및 실패 경계를 지킨다", () => {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), "datapack-release-steps-"));
+  try {
+    const githubOutput = path.join(tempDir, "github-output.txt");
+    writeFileSync(githubOutput, "", "utf8");
+    parseModeArgs({
+      modeArgsInput: JSON.stringify({
+        buildSpecPath: "tools/datapack/release/candidate-build-spec.json",
+        allowGaps: "false",
+        candidateRunId: "12345",
+      }),
+      githubOutputPath: githubOutput,
+    });
+    const parsedLines = readFileSync(githubOutput, "utf8");
+    assert.match(parsedLines, /^buildSpecPath=tools\/datapack\/release\/candidate-build-spec\.json$/m);
+    assert.match(parsedLines, /^allowGaps=false$/m);
+    assert.match(parsedLines, /^candidateRunId=12345$/m);
+    assert.match(parsedLines, /^releaseRequestId=$/m);
+
+    assert.throws(
+      () => parseModeArgs({ modeArgsInput: "{invalid", githubOutputPath: githubOutput }),
+      /modeArgs must be a JSON object:/,
+    );
+    assert.throws(
+      () => parseModeArgs({ modeArgsInput: "[]", githubOutputPath: githubOutput }),
+      /modeArgs must be a JSON object$/,
+    );
+    assert.throws(
+      () =>
+        parseModeArgs({
+          modeArgsInput: JSON.stringify({ buildSpecPath: "a\nb" }),
+          githubOutputPath: githubOutput,
+        }),
+      /modeArgs\.buildSpecPath must not contain newlines/,
+    );
+
+    const validBuildSpecPath = path.join(tempDir, "valid-build-spec.json");
+    const hashA = "a".repeat(64);
+    const validBuildSpec = {
+      artifactKind: "datapack-candidate-build-spec",
+      sourceSnapshotIds: ["snap-1"],
+      sourceSnapshotSetHash: hashA,
+      approvedAliasLedgerHash: hashA,
+      facilityEvidenceLedgerHash: hashA,
+      routeEvidenceLedgerHash: hashA,
+      approvedOverrideSetHash: hashA,
+      sourceInventorySha256: hashA,
+    };
+    writeFileSync(validBuildSpecPath, JSON.stringify(validBuildSpec), "utf8");
+    assertReleaseBuildSpecContent(validBuildSpecPath);
+
+    const fixtureBuildSpecPath = path.join(tempDir, "fixture-build-spec.json");
+    writeFileSync(
+      fixtureBuildSpecPath,
+      JSON.stringify({ ...validBuildSpec, fixturePath: "tools/datapack/fixtures/sample.json" }),
+      "utf8",
+    );
+    assert.throws(
+      () => assertReleaseBuildSpecContent(fixtureBuildSpecPath),
+      /release mode cannot use fixture input/,
+    );
+
+    const invalidJsonPath = path.join(tempDir, "invalid.json");
+    writeFileSync(invalidJsonPath, "{broken", "utf8");
+    assert.throws(
+      () => assertReleaseBuildSpecContent(invalidJsonPath),
+      /release build spec is not valid JSON:/,
+    );
+
+    const requestPath = path.join(tempDir, "release-request.json");
+    writeFileSync(
+      requestPath,
+      JSON.stringify({
+        artifactKind: "datapack-release-request",
+        approvalId: "approval-2026.11_01",
+        requestedBy: "operator-a",
+        approvedBy: "operator-b",
+        targetChannel: "production",
+        buildSpecSha256: sha256(readFileSync(validBuildSpecPath)),
+        sourceSnapshotSetHash: hashA,
+        approvedLedgerHash: hashA,
+      }),
+      "utf8",
+    );
+    assert.equal(readScheduledReleaseRequestId(requestPath), "approval-2026.11_01");
+    assert.throws(
+      () => readScheduledReleaseRequestId(invalidJsonPath),
+      /scheduled release request is not valid JSON:/,
+    );
+    const badApprovalPath = path.join(tempDir, "bad-approval.json");
+    writeFileSync(badApprovalPath, JSON.stringify({ approvalId: "bad\ninjection" }), "utf8");
+    assert.throws(
+      () => readScheduledReleaseRequestId(badApprovalPath),
+      /scheduled release request approvalId must be a single \[A-Za-z0-9\._-\] token/,
+    );
+
+    validateReleaseBuildSpecAndRequest({
+      buildSpecPath: validBuildSpecPath,
+      releaseRequestId: "approval-2026.11_01",
+      releaseRequestPath: requestPath,
+      targetChannel: "production",
+      mode: "production-publish",
+      sourceGovernanceEvaluationAt: "",
+      eventName: "workflow_dispatch",
+    });
+    assert.throws(
+      () =>
+        validateReleaseBuildSpecAndRequest({
+          buildSpecPath: validBuildSpecPath,
+          releaseRequestId: "wrong-id",
+          releaseRequestPath: requestPath,
+          targetChannel: "production",
+          mode: "production-publish",
+          sourceGovernanceEvaluationAt: "",
+          eventName: "workflow_dispatch",
+        }),
+      /releaseRequestId must match approvalId/,
+    );
+
+    const decisionPath = path.join(tempDir, "decision.json");
+    writeFileSync(
+      decisionPath,
+      JSON.stringify({
+        outcome: "PUBLISH_REQUIRED",
+        productionWriteAllowed: true,
+        sourceSnapshotSetHash: hashA,
+        reasonCodes: [],
+      }),
+      "utf8",
+    );
+    assertExecutableProductionDecision(decisionPath);
+
+    const summaryPath = path.join(tempDir, "step-summary.md");
+    writeFileSync(summaryPath, "", "utf8");
+    writeReleaseDecisionSummary(decisionPath, summaryPath);
+    const summaryText = readFileSync(summaryPath, "utf8");
+    assert.match(summaryText, /## Data pack release decision/);
+    assert.match(summaryText, /- outcome: `PUBLISH_REQUIRED`/);
+    assert.match(summaryText, /- reasons: `NONE`/);
+
+    writeFileSync(
+      decisionPath,
+      JSON.stringify({
+        outcome: "BLOCKED",
+        productionWriteAllowed: false,
+        sourceSnapshotSetHash: hashA,
+        reasonCodes: ["STALE_SNAPSHOT"],
+      }),
+      "utf8",
+    );
+    assert.throws(
+      () => assertExecutableProductionDecision(decisionPath),
+      /production decision did not authorize executable run: BLOCKED reasonCodes=STALE_SNAPSHOT/,
+    );
+
+    const stageDir = path.join(tempDir, "stage");
+    mkdirSync(path.join(stageDir, "catalog"), { recursive: true });
+    const currentManifestPath = path.join(stageDir, "catalog", "current.json");
+    const currentManifestBytes = Buffer.from(
+      JSON.stringify({
+        releaseSequence: 12,
+        activePack: { id: "nationwide", version: "1" },
+        packs: [{ id: "nationwide", version: "1", sourceInventory: [{ updatedAt: "2026-11-01T00:00:00Z" }] }],
+      }),
+    );
+    writeFileSync(currentManifestPath, currentManifestBytes);
+    const bundlePath = path.join(tempDir, "bundle.json");
+    const bundleBytes = Buffer.from(
+      JSON.stringify({
+        manifestSha256: sha256(currentManifestBytes),
+        sqliteSha256: "b".repeat(64),
+        gzipSha256: "c".repeat(64),
+        validatorStatus: "PASS",
+        strictRouteRegressionStatus: "PASS",
+      }),
+    );
+    writeFileSync(bundlePath, bundleBytes);
+
+    const publishOut = path.join(tempDir, "publish-out.txt");
+    writeFileSync(publishOut, "", "utf8");
+    writePublishedReleaseOutputs({
+      stageDir,
+      evidenceBundlePath: bundlePath,
+      githubOutputPath: publishOut,
+    });
+    assert.match(readFileSync(publishOut, "utf8"), /^releaseSequence=12$/m);
+    assert.match(readFileSync(publishOut, "utf8"), /^validatorStatus=PASS$/m);
+
+    const noChangeOut = path.join(tempDir, "no-change-out.txt");
+    writeFileSync(noChangeOut, "", "utf8");
+    prepareNoChangeReleaseIdentity({
+      currentManifestPath,
+      evidenceBundlePath: bundlePath,
+      githubOutputPath: noChangeOut,
+    });
+    assert.match(readFileSync(noChangeOut, "utf8"), /^releaseSequence=12$/m);
+    assert.match(readFileSync(noChangeOut, "utf8"), new RegExp(`^manifestSha256=${sha256(currentManifestBytes)}$`, "m"));
+
+    const remoteSummaryPath = path.join(tempDir, "remote-summary.json");
+    writeFileSync(remoteSummaryPath, JSON.stringify({ manifestSha256: hashA }), "utf8");
+    verifyRemoteValidationSummary(remoteSummaryPath, hashA);
+    assert.throws(
+      () => verifyRemoteValidationSummary(remoteSummaryPath, "d".repeat(64)),
+      /remote validation manifestSha256 mismatch/,
+    );
+
+    writeObservabilityMetadata({
+      stageDir,
+      githubSha: "1".repeat(40),
+      githubRef: "refs/heads/main",
+      remotePublishEnabled: "true",
+      remotePublishReady: "true",
+      remotePublishResult: "success",
+    });
+    const observability = readFileSync(path.join(stageDir, "datapack-observability.txt"), "utf8");
+    assert.match(observability, /^pack_version=nationwide@1$/m);
+    assert.match(observability, /^source_updated_at=2026-11-01T00:00:00Z$/m);
+    assert.match(observability, /^publish_result=success$/m);
+
+    const handoffPath = path.join(tempDir, "handoff.txt");
+    writeFileSync(
+      handoffPath,
+      [
+        `DESCRIPTOR_SHA ${"a".repeat(64)}`,
+        "DESCRIPTOR_LOCATOR oci://ns/bucket/desc.json",
+        `RECEIPT_SHA ${"b".repeat(64)}`,
+        "RECEIPT_LOCATOR oci://ns/bucket/receipt.json",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    verifyMapCatalogPublicationHandoff(handoffPath);
+    writeFileSync(handoffPath, "DESCRIPTOR_SHA invalid\n", "utf8");
+    assert.throws(
+      () => verifyMapCatalogPublicationHandoff(handoffPath),
+      /publication handoff must contain exactly four lines/,
+    );
+
+    const datapackRoot = path.join(tempDir, "datapack-root");
+    mkdirSync(path.join(datapackRoot, "catalog"), { recursive: true });
+    const sqliteBytes = Buffer.from("sqlite-binary-payload");
+    const gzipBytes = gzipSync(sqliteBytes);
+    writeFileSync(path.join(datapackRoot, "catalog", "nationwide-v1.sqlite.gz"), gzipBytes);
+    writeFileSync(
+      path.join(datapackRoot, "current.json"),
+      JSON.stringify({
+        activePack: { id: "nationwide", version: "1" },
+        packs: [
+          {
+            id: "nationwide",
+            version: "1",
+            url: "https://example.invalid/catalog/nationwide-v1.sqlite.gz",
+            sha256: sha256(gzipBytes),
+            sqliteSha256: sha256(sqliteBytes),
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const extractedSqlitePath = path.join(tempDir, "extracted.sqlite");
+    extractMapCatalogSourceSqlite(datapackRoot, extractedSqlitePath);
+    assert.deepEqual(readFileSync(extractedSqlitePath), sqliteBytes);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });

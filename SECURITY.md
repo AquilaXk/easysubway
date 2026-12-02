@@ -2,31 +2,25 @@
 
 ## 지원 범위 (Supported versions)
 
-쉬운 지하철 프로젝트는 5개 저장소의 `main` 브랜치를 기준으로 보안 업데이트를 제공합니다.
+쉬운 지하철(EasySubway) 프로젝트는 단일 저장소(`AquilaXk/easysubway`)의 `main` 브랜치를 기준으로 백엔드, 데이터 파이프라인, 모바일 앱, 플랫폼 인프라 전반의 보안 업데이트를 제공합니다.
 
-- `AquilaXk/easysubway`
-- `AquilaXk/easysubway-backend`
-- `AquilaXk/easysubway-data`
-- `AquilaXk/easysubway-mobile`
-- `AquilaXk/easysubway-platform`
+EasySubway provides security updates for the `main` branch of `AquilaXk/easysubway` across backend, data pipeline, mobile app, and platform infrastructure.
 
-EasySubway provides security updates for the `main` branch across all five repositories listed above.
+## 취약점 제보 방법 (Reporting a Vulnerability)
 
-## 취약점 제보 방법 (Report a vulnerability)
-
-보안 취약점을 발견하면 공개 Issue나 Pull Request에 등록하지 마십시오. 해당 구성 요소 저장소의 GitHub Security Advisories 비공개 제보 기능(Private Vulnerability Reporting)으로 제출해 주십시오. 어느 저장소에 해당하는지 불분명한 경우 `AquilaXk/easysubway` 저장소의 Security 탭에서 비공개 보안 권고 초안을 열어 제보해 주십시오.
+보안 취약점을 발견하면 공개 Issue나 Pull Request에 등록하지 마십시오. `AquilaXk/easysubway` 저장소의 [GitHub Security Advisories](https://github.com/AquilaXk/easysubway/security/advisories/new) 비공개 제보 기능(Private Vulnerability Reporting)으로 제출해 주십시오.
 
 제보 내용에는 다음 정보를 포함해 주십시오.
 
-1. 영향받는 저장소와 실행 경로
+1. 영향받는 구성 요소와 실행 경로
 2. 재현 절차와 최소 검증 입력
 3. 예상되는 보안 영향 범위
 
-Do not report security vulnerabilities in public GitHub issues, pull requests, or discussions. Submit a private report through GitHub Private Vulnerability Reporting under the Security tab of the affected repository. If the affected component is unclear, submit the report in `AquilaXk/easysubway`.
+Do not report security vulnerabilities in public GitHub issues, pull requests, or discussions. Submit a private report through [GitHub Security Advisories](https://github.com/AquilaXk/easysubway/security/advisories/new) on `AquilaXk/easysubway`.
 
 Include the following details in your report:
 
-1. Affected repository and code path.
+1. Affected component and code path.
 2. Reproduction steps with minimal verification input.
 3. Expected security impact.
 

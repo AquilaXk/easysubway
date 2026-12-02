@@ -47,7 +47,7 @@
       "reason": "mobile은 backend 소스를 모른다"
     },
     {
-      "from": "backend/src",
+      "from": "backend/src/main",
       "pattern": "apps/mobile",
       "reason": "backend는 mobile 소스를 모른다"
     },

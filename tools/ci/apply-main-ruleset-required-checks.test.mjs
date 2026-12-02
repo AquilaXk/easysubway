@@ -24,7 +24,7 @@ function baselineRuleset() {
             { context: "Changes" },
             { context: "Repository CI" },
             { context: "Backend CI" },
-            { context: "Mobile App CI" },
+            { context: "Mobile CI" },
             { context: "Android CI" },
           ],
         },
@@ -35,16 +35,17 @@ function baselineRuleset() {
 
 test("adds only the missing contexts and reports them", () => {
   const { ruleset, added } = ensureRequiredChecks(baselineRuleset(), REQUIRED_STATUS_CHECK_CONTEXTS);
-  assert.deepEqual(added, ["Admin QA Gates", "Release Gate Consistency", "PR Title"]);
+  assert.deepEqual(added, ["Admin QA Gates", "Platform CI", "Release Gate Consistency", "PR Title"]);
   const rule = ruleset.rules.find((entry) => entry.type === "required_status_checks");
   const contexts = rule.parameters.required_status_checks.map((check) => check.context);
   assert.deepEqual(contexts, [
     "Changes",
     "Repository CI",
     "Backend CI",
-    "Mobile App CI",
+    "Mobile CI",
     "Android CI",
     "Admin QA Gates",
+    "Platform CI",
     "Release Gate Consistency",
     "PR Title",
   ]);
@@ -101,15 +102,16 @@ test("toWritableRuleset keeps only the PUT-writable fields and drops read-only e
   assert.deepEqual(writable.rules, [{ type: "deletion" }]);
 });
 
-test("targets the documented main ruleset id and the eight gate contexts", () => {
+test("targets the documented main ruleset id and the nine monorepo gate contexts", () => {
   assert.equal(MAIN_RULESET_ID, "17584352");
   assert.deepEqual(REQUIRED_STATUS_CHECK_CONTEXTS, [
     "Changes",
     "Repository CI",
     "Admin QA Gates",
     "Backend CI",
-    "Mobile App CI",
+    "Mobile CI",
     "Android CI",
+    "Platform CI",
     "Release Gate Consistency",
     "PR Title",
   ]);

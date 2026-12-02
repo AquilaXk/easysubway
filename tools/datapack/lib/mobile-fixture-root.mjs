@@ -1,0 +1,35 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+// 단일 모노레포에서 live `apps/mobile`을 덮어쓰지 않도록 data 고정 Mobile fixture는
+// gitignored `.external/mobile-fixture/apps/mobile` 아래에만 격리 스테이징한다.
+export const MOBILE_FIXTURE_PARENT_RELATIVE_DIR = ".external/mobile-fixture/apps";
+export const MOBILE_FIXTURE_RELATIVE_DIR = ".external/mobile-fixture/apps/mobile";
+
+export function resolveMobileFixtureDir(repositoryRoot) {
+  return path.join(path.resolve(repositoryRoot), MOBILE_FIXTURE_RELATIVE_DIR);
+}
+
+export function resolveMobileFixturePath(repositoryRoot, ...segments) {
+  return path.join(resolveMobileFixtureDir(repositoryRoot), ...segments);
+}
+
+/**
+ * 스테이징된 `.external/mobile-fixture/apps/mobile/<segments>`가 있으면 그 경로를 쓰고,
+ * 격리된 임시 테스트 디렉터리처럼 legacy `apps/mobile/<segments>`만 존재할 때만 그 경로를 돌려준다.
+ */
+export function resolveMobileFixtureOrLegacyPath(repositoryRoot, ...segments) {
+  const fixturePath = resolveMobileFixturePath(repositoryRoot, ...segments);
+  if (existsSync(fixturePath)) {
+    return fixturePath;
+  }
+  return path.join(path.resolve(repositoryRoot), "apps/mobile", ...segments);
+}
+
+export function resolveMobileFixtureOrLegacyRelPath(repositoryRoot, ...segments) {
+  const fixtureRel = path.posix.join(MOBILE_FIXTURE_RELATIVE_DIR, ...segments);
+  if (existsSync(path.join(path.resolve(repositoryRoot), fixtureRel))) {
+    return fixtureRel;
+  }
+  return path.posix.join("apps/mobile", ...segments);
+}

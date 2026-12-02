@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { afterEach } from "node:test";
-import { gzipSync } from "node:zlib";
-import { runAudit } from "./audit-mobile-datapack-assets.mjs";
+import { promisify } from "node:util";
+import { constants as zlibConstants, gzipSync } from "node:zlib";
+import { runAudit as runAuditDirect } from "./audit-mobile-datapack-assets.mjs";
 
+const execFileAsync = promisify(execFile);
+const script = path.resolve(import.meta.dirname, "audit-mobile-datapack-assets.mjs");
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sandboxes = [];
 
 afterEach(() => {
@@ -31,13 +37,110 @@ function createValidGzPack(sqlitePath) {
   db.close();
 }
 
+async function buildSqlitePack(directory) {
+  const sqlitePath = path.join(directory, "source.sqlite");
+  const database = new DatabaseSync(sqlitePath);
+  try {
+    database.exec(`
+      CREATE TABLE catalog_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO catalog_metadata VALUES ('artifactKind', 'production'), ('schemaVersion', '1');
+      CREATE TABLE station_exits (id TEXT PRIMARY KEY, station_id TEXT NOT NULL, label TEXT NOT NULL);
+      CREATE TABLE data_quality_records (id TEXT PRIMARY KEY, target_id TEXT NOT NULL, quality_level TEXT NOT NULL);
+      CREATE TABLE facilities (id TEXT PRIMARY KEY, station_id TEXT NOT NULL, kind TEXT NOT NULL);
+      CREATE TABLE station_facility_evidence (id TEXT PRIMARY KEY, station_id TEXT NOT NULL, facility_id TEXT NOT NULL);
+      CREATE INDEX station_exits_by_station ON station_exits (station_id, label);
+      CREATE INDEX facilities_by_station ON facilities (station_id, kind);
+    `);
+    const insertExit = database.prepare("INSERT INTO station_exits VALUES (?, ?, ?)");
+    const insertFacility = database.prepare("INSERT INTO facilities VALUES (?, ?, ?)");
+    database.exec("BEGIN");
+    for (let index = 0; index < 20000; index += 1) {
+      const station = `station-${String(index % 700).padStart(4, "0")}`;
+      insertExit.run(`exit-${index}`, station, `${index % 9 + 1}번 출구`);
+      insertFacility.run(`facility-${index}`, station, index % 3 === 0 ? "ELEVATOR" : "ESCALATOR");
+    }
+    database.exec(`
+      INSERT INTO data_quality_records VALUES ('quality-1', 'station-0001', 'LEVEL_1');
+      INSERT INTO station_facility_evidence VALUES ('evidence-1', 'station-0001', 'facility-1');
+      COMMIT;
+    `);
+  } finally {
+    database.close();
+  }
+  return readFile(sqlitePath);
+}
+
+async function stageAudit(compress) {
+  const root = await mkdtemp(path.join(tmpdir(), "easysubway-mobile-datapack-audit-test-"));
+  const sqliteBytes = await buildSqlitePack(root);
+  const gzipBytes = compress(sqliteBytes);
+  await mkdir(path.join(root, "assets/datapacks"), { recursive: true });
+  await writeFile(path.join(root, "assets/datapacks/test.sqlite.gz"), gzipBytes);
+  const indexPath = path.join(root, "assets/datapacks/index.json");
+  await writeFile(indexPath, `${JSON.stringify({
+    schemaVersion: 1,
+    packs: [{
+      id: "test",
+      asset: "assets/datapacks/test.sqlite.gz",
+      sha256: sha256(gzipBytes),
+      sqliteSha256: sha256(sqliteBytes),
+      byteSize: gzipBytes.length,
+    }],
+  }, null, 2)}\n`);
+  return { root, indexPath, gzipBytes, sqliteBytes };
+}
+
+function runAuditCli({ root, indexPath, extraArgs = [] }) {
+  return execFileAsync(process.execPath, [script, "--index", indexPath, "--root", root, ...extraArgs]);
+}
+
+const acceptedCases = [
+  ["기본 deflate level 9", { level: 9 }],
+  ["level 6(약 1.013배)", { level: 6 }],
+];
+const rejectedCases = [
+  ["level 4(약 1.084배)", { level: 4 }],
+  ["level 1(약 1.155배)", { level: 1 }],
+  ["Z_RLE(3배 이상)", { level: 9, strategy: zlibConstants.Z_RLE }],
+];
+
+for (const [name, options] of acceptedCases) {
+  test(`감사는 ${name}로 압축된 번들 팩을 통과시킨다`, async () => {
+    const staged = await stageAudit((bytes) => gzipSync(bytes, { ...options, mtime: 0 }));
+    try {
+      const baseline = gzipSync(staged.sqliteBytes, { level: 9, mtime: 0 });
+      assert.ok(staged.gzipBytes.length <= baseline.length * 1.05, "fixture must be within the tolerance");
+      const { stdout } = await runAuditCli(staged);
+      assert.equal(JSON.parse(stdout).packs[0].id, "test");
+    } finally {
+      await rm(staged.root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [name, options] of rejectedCases) {
+  test(`감사는 내용·해시가 맞아도 ${name}로 비효율 압축된 번들 팩을 거부한다`, async () => {
+    const staged = await stageAudit((bytes) => gzipSync(bytes, { ...options, mtime: 0 }));
+    try {
+      const baseline = gzipSync(staged.sqliteBytes, { level: 9, mtime: 0 });
+      assert.ok(staged.gzipBytes.length > baseline.length * 1.05, "fixture must be inefficiently compressed");
+      await assert.rejects(runAuditCli(staged), (error) => {
+        assert.match(error.stderr, /compression/);
+        return true;
+      });
+    } finally {
+      await rm(staged.root, { recursive: true, force: true });
+    }
+  });
+}
+
 test("audit-mobile-datapack-assets rejects gzip bombs exceeding maxOutputBytes", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-"));
   sandboxes.push(dir);
   const assetsDir = path.join(dir, "assets");
   mkdirSync(assetsDir, { recursive: true });
   const bombBytes = gzipSync(Buffer.alloc(2 * 1024 * 1024, 0x41));
-  const bombSha = createHash("sha256").update(bombBytes).digest("hex");
+  const bombSha = sha256(bombBytes);
   writeFileSync(path.join(assetsDir, "bomb.sqlite.gz"), bombBytes);
   const indexPath = path.join(dir, "index.json");
   writeFileSync(
@@ -48,8 +151,15 @@ test("audit-mobile-datapack-assets rejects gzip bombs exceeding maxOutputBytes",
   );
 
   await assert.rejects(
-    () => runAudit({ indexPath, root: dir, maxOutputBytes: 64 * 1024 }),
+    () => runAuditDirect({ indexPath, root: dir, maxOutputBytes: 64 * 1024 }),
     /decompressed SQLite size exceeds limit/,
+  );
+  await assert.rejects(
+    runAuditCli({ root: dir, indexPath, extraArgs: ["--max-output-bytes", "65536"] }),
+    (error) => {
+      assert.match(error.stderr, /maxOutputLength/);
+      return true;
+    },
   );
 });
 
@@ -59,7 +169,6 @@ test("audit-mobile-datapack-assets rejects symlinks and checksum tampering befor
   const outside = path.join(dir, "outside.sqlite.gz");
   const sqliteFile = path.join(dir, "raw.sqlite");
   createValidGzPack(sqliteFile);
-  const { readFileSync } = await import("node:fs");
   const sqliteBytes = readFileSync(sqliteFile);
   const gzBytes = gzipSync(sqliteBytes);
   writeFileSync(outside, gzBytes);
@@ -72,7 +181,7 @@ test("audit-mobile-datapack-assets rejects symlinks and checksum tampering befor
     indexPath,
     JSON.stringify({ packs: [{ id: "link", asset: "assets/link.sqlite.gz" }] }),
   );
-  await assert.rejects(() => runAudit({ indexPath, root }), /must not traverse symlinks/);
+  await assert.rejects(() => runAuditDirect({ indexPath, root }), /must not traverse symlinks/);
 
   writeFileSync(path.join(root, "assets", "real.sqlite.gz"), gzBytes);
   writeFileSync(
@@ -83,10 +192,18 @@ test("audit-mobile-datapack-assets rejects symlinks and checksum tampering befor
           id: "real",
           asset: "assets/real.sqlite.gz",
           sha256: "0".repeat(64),
-          sqliteSha256: createHash("sha256").update(sqliteBytes).digest("hex"),
+          sqliteSha256: sha256(sqliteBytes),
         },
       ],
     }),
   );
-  await assert.rejects(() => runAudit({ indexPath, root }), /compressed checksum mismatch/);
+  await assert.rejects(() => runAuditDirect({ indexPath, root }), /compressed checksum mismatch/);
+});
+
+test("mobile-ci.yml과 ci.yml은 floating Node 버전 대신 .nvmrc를 쓴다", async () => {
+  for (const wf of [".github/workflows/ci.yml", ".github/workflows/mobile-ci.yml"]) {
+    const workflow = await readFile(path.resolve(import.meta.dirname, "../..", wf), "utf8");
+    assert.doesNotMatch(workflow, /^\s*node-version:/mu, `${wf} must not hardcode node-version`);
+    assert.match(workflow, /^\s*node-version-file: \.nvmrc$/mu, `${wf} must use .nvmrc`);
+  }
 });
