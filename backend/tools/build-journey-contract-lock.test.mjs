@@ -49,6 +49,14 @@ test("test seam은 synthetic admitted anchors 아래 exact artifact lock을 생�
       () => buildJourneyContractLock(["--artifact-directory", unauthorizedArtifact, "--output", join(directory, "unauthorized-lock.json")], { trustAnchor: trustFor(unauthorizedArtifact) }),
       /trust anchor is invalid/,
     );
+    const crossSlugTrust = JSON.parse(readFileSync(trustFor(legacyArtifact), "utf8"));
+    crossSlugTrust.producer.repository = "AquilaXk/easysubway";
+    const crossSlugTrustPath = join(directory, "cross-slug-trust.json");
+    writeFileSync(crossSlugTrustPath, `${JSON.stringify(crossSlugTrust, null, 2)}\n`);
+    assert.throws(
+      () => buildJourneyContractLock(["--artifact-directory", legacyArtifact, "--output", join(directory, "cross-slug-lock.json")], { trustAnchor: crossSlugTrustPath }),
+      /component manifest is invalid/,
+    );
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
