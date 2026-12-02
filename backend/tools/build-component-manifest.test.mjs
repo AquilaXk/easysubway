@@ -85,12 +85,20 @@ test("backend immutable producer는 no-push preflight와 digest evidence ledger�
   const workflow = readFileSync(join(repositoryRoot, ".github/workflows/backend-release-artifacts.yml"), "utf8");
   const preflight = workflow.slice(0, workflow.indexOf("  backend-release:"));
 
+  const release = workflow.slice(workflow.indexOf("  backend-release:"));
   assert.match(workflow, /image-preflight:[\s\S]*?if: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   assert.doesNotMatch(preflight, /--push|push=true|docker\/login-action/);
   assert.match(
     workflow,
-    /backend-release:[\s\S]*?github\.event_name == 'push'[\s\S]*?github\.event_name == 'workflow_dispatch'[\s\S]*?github\.ref == 'refs\/heads\/main'/,
+    /backend-release:[\s\S]*?github\.event_name == 'push' && vars\.BACKEND_IMAGE_PUBLISH_ENABLED == 'true'[\s\S]*?github\.event_name == 'workflow_dispatch'[\s\S]*?github\.ref == 'refs\/heads\/main'/,
   );
+  assert.ok(
+    release.indexOf("Log in to GHCR with ORAS") !== -1
+      && release.indexOf("Log in to GHCR with ORAS") < release.indexOf("Stage pinned Journey contracts"),
+    "ORAS login must precede pinned Journey contract pull in backend-release",
+  );
+  assert.match(release, /--repository "\$\{GITHUB_REPOSITORY\}"/);
+  assert.doesNotMatch(release, /--repository AquilaXk\/easysubway-backend/);
   assert.match(workflow, /type=image,name=\$\{repository\},push-by-digest=true,name-canonical=true,push=true/);
   assert.doesNotMatch(workflow, /ghcr\.io\/aquilaxk\/easysubway-backend:/);
   assert.match(workflow, /release-artifacts\/backend\/sbom\.json/);
