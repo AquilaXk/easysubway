@@ -183,6 +183,12 @@ class JourneyV3BenchmarkContractTest {
 			new String(valid, StandardCharsets.UTF_8).concat("{}").getBytes(StandardCharsets.UTF_8),
 			"4".repeat(64), "5".repeat(40)))
 			.isInstanceOf(java.io.IOException.class);
+		assertThatThrownBy(() -> JourneyV3BenchmarkRuntimeAdapter.verifyActiveReceipt(
+			new String(valid, StandardCharsets.UTF_8)
+				.replace("AquilaXk/easysubway/actions/runs/1", "AquilaXk/easysubway-platform/actions/runs/1")
+				.getBytes(StandardCharsets.UTF_8),
+			"4".repeat(64), "5".repeat(40)))
+			.hasMessageContaining("operation is invalid");
 	}
 
 	@Test
@@ -457,7 +463,7 @@ class JourneyV3BenchmarkContractTest {
 		value.put("orchestrator", "K3S");
 		value.put("outcome", outcome);
 		value.put("operation", Map.of("operationId", "sha256:" + "8".repeat(64),
-			"runUrl", "https://github.com/AquilaXk/easysubway-platform/actions/runs/1",
+			"runUrl", "https://github.com/AquilaXk/easysubway/actions/runs/1",
 			"generatedAt", "2026-08-28T10:00:00Z"));
 		value.put("releaseIdentity", identity);
 		value.put("verification", Map.of("inputsEvidenceDigest", "sha256:" + "9".repeat(64),

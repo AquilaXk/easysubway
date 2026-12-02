@@ -3,16 +3,22 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const HUB_REVISION = "851092086f641a3e61401c01bd296a77666a3787";
-export const BUNDLE_SHA256 = "539229491d8cf072118c8a5d658459ce51d993daac099ee6f00afd019f9059fa";
-export const BUNDLE_URL = `https://raw.githubusercontent.com/AquilaXk/easysubway/${HUB_REVISION}/contracts/bundles/platform-contracts-v1.2.0.json`;
+const MODULE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
+// 안전 제약 값: 현재 platform-contracts-v1.3.0 번들(~24 KiB)을 충분히 수용하면서 비정상 대용량 입력을 차단한다.
+const MAX_BUNDLE_BYTES = 4n * 1024n * 1024n;
+
+export const BUNDLE_VERSION = "1.3.0";
+export const HUB_REVISION = "monorepo-local:platform-contracts-v1.3.0";
+export const BUNDLE_SHA256 = "b93f2bfd82337acab79111f29952ee100fb4c716f5f3276f6c4af0df4424aa31";
+export const BUNDLE_PATH = path.resolve(MODULE_DIRECTORY, "../../contracts/bundles/platform-contracts-v1.3.0.json");
 export const RESOURCE_IDENTITIES = Object.freeze([
   ["platform/deployment-contract.json", "e5fba2310dcda64ca1a25ada3d933a22058857c66bb4772c2cb7e44af8a59ad8"],
   ["platform/k3s-activation-contract.json", "dc89f0fdacbc1116dbc8341d62338c3dd38b0b15cb3150234ccb367ec4631d02"],
   ["platform/k3s-runtime-contract.json", "ce226499224b3a3279d6bf1e41a181fc2a47afe100d9230411e3d782de36220b"],
   ["platform/k3s-runtime-contract.schema.json", "9b7a6d208d826a7046a80bab99d2c6856f4e59f15b923f9081926c95a8c88bdd"],
-  ["platform/k3s-activation-receipt.schema.json", "bb4d9e3e57e52186f29a651cd514c095790cb10b36ddb60dfa490e80c16fe8b4"],
+  ["platform/k3s-activation-receipt.schema.json", "f743eb8ff47d75e0bffa0854ec499283454b487dd6c4533ee383930b03877353"],
 ]);
 
 export class PlatformContractBundleError extends Error {
@@ -29,7 +35,7 @@ export function inspectPlatformContractBundle(bytes, { bundleSha256 = BUNDLE_SHA
   let bundle;
   try { bundle = JSON.parse(bytes.toString("utf8")); } catch { throw new PlatformContractBundleError("HUB_BUNDLE_MALFORMED"); }
   if (!bundle || typeof bundle !== "object" || Array.isArray(bundle) ||
-    Object.keys(bundle).length !== 5 || bundle.schemaVersion !== 1 || bundle.bundleVersion !== "1.2.0" ||
+    Object.keys(bundle).length !== 5 || bundle.schemaVersion !== 1 || bundle.bundleVersion !== BUNDLE_VERSION ||
     !/^[a-f0-9]{64}$/.test(bundle.componentManifestSchemaSha256 ?? "") ||
     !/^[a-f0-9]{64}$/.test(bundle.issueRefSchemaSha256 ?? "") ||
     !bundle.resources || typeof bundle.resources !== "object" || Array.isArray(bundle.resources)) {
@@ -80,13 +86,38 @@ export async function inspectStagedPlatformContractBundle({ runtimeContractPath,
   };
 }
 
-export async function acquirePlatformContractBundle({ outputRoot, fetchImpl = fetch }) {
-  if (typeof outputRoot !== "string" || !path.isAbsolute(outputRoot) || typeof fetchImpl !== "function") throw new PlatformContractBundleError("HUB_BUNDLE_USAGE");
+async function readPinnedLocalBundle(bundlePath) {
+  const lexical = await lstat(bundlePath, { bigint: true });
+  if (!lexical.isFile() || lexical.isSymbolicLink() || lexical.size < 1n || lexical.size > MAX_BUNDLE_BYTES) {
+    throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
+  }
+  let handle;
+  try {
+    handle = await open(bundlePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const before = await handle.stat({ bigint: true });
+    if (!before.isFile() || before.dev !== lexical.dev || before.ino !== lexical.ino ||
+      before.size !== lexical.size || before.size > MAX_BUNDLE_BYTES) {
+      throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
+    }
+    const bytes = await handle.readFile();
+    const after = await handle.stat({ bigint: true });
+    if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size ||
+      BigInt(bytes.length) !== before.size) {
+      throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
+    }
+    return bytes;
+  } finally {
+    await handle?.close();
+  }
+}
+
+export async function acquirePlatformContractBundle({ outputRoot, bundlePath = BUNDLE_PATH } = {}) {
+  if (typeof outputRoot !== "string" || !path.isAbsolute(outputRoot) || typeof bundlePath !== "string" || !path.isAbsolute(bundlePath)) {
+    throw new PlatformContractBundleError("HUB_BUNDLE_USAGE");
+  }
   let stage;
   try {
-    const response = await fetchImpl(BUNDLE_URL, { redirect: "error", signal: AbortSignal.timeout(15_000) });
-    if (!response || response.status !== 200 || response.redirected) throw new PlatformContractBundleError("HUB_BUNDLE_UNAVAILABLE");
-    const bytes = Buffer.from(await response.arrayBuffer());
+    const bytes = await readPinnedLocalBundle(bundlePath);
     const inspected = inspectPlatformContractBundle(bytes);
     stage = await mkdtemp(path.join(path.dirname(outputRoot), ".platform-contract-bundle-"));
     for (const resource of inspected.resources) await writeCreateOnly(path.join(stage, "resources", resource.resourcePath), resource.bytes);

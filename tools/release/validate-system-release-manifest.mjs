@@ -27,6 +27,7 @@ export const governanceInventoryPaths = Object.freeze([
   "contracts/bundles/platform-contracts-v1.0.0.json",
   "contracts/bundles/platform-contracts-v1.1.0.json",
   "contracts/bundles/platform-contracts-v1.2.0.json",
+  "contracts/bundles/platform-contracts-v1.3.0.json",
   "contracts/release/android-datapack-candidate-evidence.schema.json",
   "contracts/release/component-manifest.schema.json",
   "contracts/release/issue-ref.schema.json",

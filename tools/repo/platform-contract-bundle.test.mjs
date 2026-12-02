@@ -104,3 +104,39 @@ test("platform contract bundle v1.2.0은 canary 대표 출발 시각 기준을 a
     reasonPresence: "UNAVAILABLE_RESPONSE_ONLY",
   });
 });
+
+test("platform contract bundle v1.3.0은 K3s 활성화 영수증 runUrl을 모노레포 슬러그로 전환하고 나머지 resource는 v1.2.0과 같다", async () => {
+  const v120 = JSON.parse(await readFile("contracts/bundles/platform-contracts-v1.2.0.json", "utf8"));
+  const bytes = await readFile("contracts/bundles/platform-contracts-v1.3.0.json");
+  const bundle = JSON.parse(bytes);
+  const liveReceiptSchema = await readFile("contracts/release/platform-k3s-activation-receipt.schema.json", "utf8");
+
+  assert.equal(sha256(bytes), "b93f2bfd82337acab79111f29952ee100fb4c716f5f3276f6c4af0df4424aa31");
+  assert.equal(sha256(bundle.resources["platform/k3s-activation-receipt.schema.json"]), "f743eb8ff47d75e0bffa0854ec499283454b487dd6c4533ee383930b03877353");
+  assert.equal(bundle.resources["platform/k3s-activation-receipt.schema.json"], liveReceiptSchema);
+  assert.deepEqual(Object.keys(bundle), Object.keys(v120));
+  assert.equal(bundle.bundleVersion, "1.3.0");
+  assert.equal(bundle.componentManifestSchemaSha256, v120.componentManifestSchemaSha256);
+  assert.equal(bundle.issueRefSchemaSha256, v120.issueRefSchemaSha256);
+  assert.deepEqual(Object.keys(bundle.resources), resourceKeys);
+  for (const key of resourceKeys.filter((name) => name !== "platform/k3s-activation-receipt.schema.json")) {
+    assert.equal(bundle.resources[key], v120.resources[key], `${key} 바이트는 바뀌지 않는다`);
+  }
+
+  const before = JSON.parse(v120.resources["platform/k3s-activation-receipt.schema.json"]);
+  const after = JSON.parse(bundle.resources["platform/k3s-activation-receipt.schema.json"]);
+  assert.equal(
+    after.$defs.success.properties.operation.properties.runUrl.pattern,
+    "^https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*$",
+  );
+  assert.equal(
+    after.$defs.failure.properties.runUrl.pattern,
+    "^https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*$",
+  );
+  const normalizedBefore = structuredClone(before);
+  normalizedBefore.$defs.success.properties.operation.properties.runUrl.pattern =
+    after.$defs.success.properties.operation.properties.runUrl.pattern;
+  normalizedBefore.$defs.failure.properties.runUrl.pattern =
+    after.$defs.failure.properties.runUrl.pattern;
+  assert.deepEqual(after, normalizedBefore, "runUrl 패턴 외 기존 K3s 활성화 영수증 스키마는 그대로다");
+});

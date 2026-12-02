@@ -16,9 +16,16 @@ import {
   runK3sJourneyActivation,
   waitForActiveEndpoint,
 } from "./run-k3s-journey-activation.mjs";
+import {
+  BUNDLE_SHA256,
+  HUB_REVISION,
+} from "./acquire-platform-contract-bundle.mjs";
 import { prepareSourceFreeK3sDeployment } from "./prepare-source-free-k3s-deployment.mjs";
 import { JourneyCandidateCanaryAdapterError } from "./run-journey-candidate-canary.mjs";
 const digest = (value) => `sha256:${value.repeat(64)}`;
+const ACTIVATION_RECEIPT_SCHEMA = JSON.parse(readFileSync(new URL(
+  "../../contracts/release/platform-k3s-activation-receipt.schema.json", import.meta.url,
+), "utf8"));
 const OBSERVABILITY_CONTRACT = JSON.parse(readFileSync(new URL(
   "../../contracts/release/platform-k3s-observability-contract.json", import.meta.url,
 ), "utf8"));
@@ -38,10 +45,12 @@ function schemaAccepts(value, schema, root = schema) {
   if (Object.hasOwn(schema, "const") && !Object.is(value, schema.const)) return false;
   if (schema.enum && !schema.enum.some((entry) => Object.is(value, entry))) return false;
   if (schema.type === "null") return value === null;
+  if (schema.type === "boolean") return typeof value === "boolean";
   if (schema.type === "integer" && (!Number.isInteger(value) || value < (schema.minimum ?? -Infinity))) return false;
   if (schema.type === "string" && (typeof value !== "string" ||
     value.length < (schema.minLength ?? 0) || value.length > (schema.maxLength ?? Infinity) ||
-    (schema.pattern && !(new RegExp(schema.pattern).test(value))))) return false;
+    (schema.pattern && !(new RegExp(schema.pattern).test(value))) ||
+    (schema.format === "date-time" && Number.isNaN(Date.parse(value))))) return false;
   if (schema.type !== "object" && !schema.properties) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   if ((schema.required ?? []).some((key) => !Object.hasOwn(value, key))) return false;
@@ -60,7 +69,7 @@ function failureReceipt(phase, failureCode) {
     orchestrator: "K3S",
     phase,
     operationId: digest("0"),
-    runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+    runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/31700000000",
     failedAt: "2026-08-14T04:01:00.000Z",
     releaseIdentity: {
       tupleSha256: digest("1"), backendImageDigest: digest("2"), backendConfigDigest: digest("3"),
@@ -111,9 +120,9 @@ function request(root) {
       maxTransfers: 2, alternativeCount: 1,
     },
     platformBundle: {
-      hubRevision: "851092086f641a3e61401c01bd296a77666a3787",
-      bundleSha256: "sha256:539229491d8cf072118c8a5d658459ce51d993daac099ee6f00afd019f9059fa",
-      resourceSetSha256: "sha256:024e239b18364a3b1be9465cf3f9af0b3127344462c72ace7ff5071d332f48c6",
+      hubRevision: HUB_REVISION,
+      bundleSha256: `sha256:${BUNDLE_SHA256}`,
+      resourceSetSha256: "sha256:19d655ee5c7546251d07f40367b3da2b627da903eef681d6469c82b35eb5140b",
       acquisitionEvidenceDigest: digest("7"),
       runtimeContractPath: path.join(root, "platform-contracts", "resources", "platform", "k3s-runtime-contract.json"),
     },
@@ -160,14 +169,14 @@ async function writePlatformBundle(root) {
   const resourceSetSha256 = sha256(Buffer.from(evidenceResources.map((entry) => `${entry.resourcePath}\n${entry.sha256.slice(7)}\n`).join("")));
   const evidenceBytes = Buffer.from(`${JSON.stringify({
     schemaVersion: "PLATFORM_HUB_BUNDLE_ACQUISITION_EVIDENCE_V1", artifactKind: "platform-hub-bundle-acquisition-evidence",
-    hubRevision: "851092086f641a3e61401c01bd296a77666a3787",
-    bundleSha256: "sha256:539229491d8cf072118c8a5d658459ce51d993daac099ee6f00afd019f9059fa",
+    hubRevision: HUB_REVISION,
+    bundleSha256: `sha256:${BUNDLE_SHA256}`,
     resourceSetSha256, resources: evidenceResources,
   }, null, 2)}\n`);
   await writeFile(path.join(bundleRoot, "evidence.json"), evidenceBytes);
   return {
-    hubRevision: "851092086f641a3e61401c01bd296a77666a3787",
-    bundleSha256: "sha256:539229491d8cf072118c8a5d658459ce51d993daac099ee6f00afd019f9059fa",
+    hubRevision: HUB_REVISION,
+    bundleSha256: `sha256:${BUNDLE_SHA256}`,
     resourceSetSha256,
     acquisitionEvidenceDigest: sha256(evidenceBytes),
     runtimeContractPath: path.join(bundleRoot, "resources", "platform", "k3s-runtime-contract.json"),
@@ -317,8 +326,8 @@ test("preparer projects validated fixed-host inputs into a distinct secret-free 
   assert.equal(candidateInput.secretIdentity, sha256(backendEnvironment));
   assert.equal(candidateInput.nodeInternalIp, "10.0.0.17");
   assert.equal(k3sRequest.releaseTuple.tupleSha256, tuple.tupleSha256);
-  assert.equal(k3sRequest.platformBundle.hubRevision, "851092086f641a3e61401c01bd296a77666a3787");
-  assert.match(k3sRequest.platformBundle.bundleSha256, /^sha256:[a-f0-9]{64}$/);
+  assert.equal(k3sRequest.platformBundle.hubRevision, HUB_REVISION);
+  assert.equal(k3sRequest.platformBundle.bundleSha256, `sha256:${BUNDLE_SHA256}`);
   assert.match(k3sRequest.platformBundle.acquisitionEvidenceDigest, /^sha256:[a-f0-9]{64}$/);
   assert.equal(k3sRequest.operationDirectory, fixedRequest.operationDirectory);
   assert.doesNotMatch(JSON.stringify(result), /private-test-value/);
@@ -615,6 +624,17 @@ test("success linearizes traffic with Service resourceVersion CAS before Nginx a
     )),
     receipt,
   );
+  assert.equal(schemaAccepts(receipt, ACTIVATION_RECEIPT_SCHEMA), true);
+  assert.equal(
+    schemaAccepts({
+      ...receipt,
+      operation: {
+        ...receipt.operation,
+        runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+      },
+    }, ACTIVATION_RECEIPT_SCHEMA),
+    false,
+  );
   await missing(path.join(root, "operation", "k3s-activation-failure.json"));
 });
 test("Nginx cutover routes public health probes to resolved management target and app traffic to 32080 while failing closed on missing or invalid targets", async () => {
@@ -792,6 +812,14 @@ test("precommit failure cleans only candidate and leaves active traffic surfaces
   assert.equal(failure.rollbackAttemptCount, 0);
   assert.equal(failure.successReceiptCreated, false);
   assert.equal(failure.bundleAcquisitionEvidenceDigest, digest("7"));
+  assert.equal(schemaAccepts(failure, ACTIVATION_RECEIPT_SCHEMA), true);
+  assert.equal(
+    schemaAccepts({
+      ...failure,
+      runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+    }, ACTIVATION_RECEIPT_SCHEMA),
+    false,
+  );
   await missing(path.join(root, "operation", "k3s-activation-receipt.json"));
 });
 test("a failing canary probe aborts activation and the activation CLI stderr names the probe and reason", async () => {
@@ -875,6 +903,7 @@ test("post-switch failure records typed failure and never rolls traffic back", a
   assert.equal(failure.rollbackAttemptCount, 0);
   assert.equal(failure.degradedSuccess, false);
   assert.equal(failure.successReceiptCreated, false);
+  assert.equal(schemaAccepts(failure, ACTIVATION_RECEIPT_SCHEMA), true);
   await missing(path.join(root, "operation", "k3s-activation-receipt.json"));
 });
 test("contract and workflow keep K3s activation source-free, protected and Compose-runner-free", async () => {

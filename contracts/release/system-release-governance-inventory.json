@@ -47,6 +47,10 @@
       "sha256": "539229491d8cf072118c8a5d658459ce51d993daac099ee6f00afd019f9059fa"
     },
     {
+      "path": "contracts/bundles/platform-contracts-v1.3.0.json",
+      "sha256": "b93f2bfd82337acab79111f29952ee100fb4c716f5f3276f6c4af0df4424aa31"
+    },
+    {
       "path": "contracts/release/android-datapack-candidate-evidence.schema.json",
       "sha256": "439493f21fcc9b4cb2a2e6ed10d0bf04ccab2db369413c0222c16fb663ae3e79"
     },
@@ -168,7 +172,7 @@
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",
-      "sha256": "3e8328ce07a5c8491416d4b49aef6e9a661ed579445f9c064c9d8d9cc95f51d3"
+      "sha256": "98abf77d8b4b2d95572fe7db8f20cf3ed2dcffe763dfa03d81f0f85cbc29ab83"
     },
     {
       "path": "tools/security/abuse-penetration-summary-schema.mjs",

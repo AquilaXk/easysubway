@@ -207,7 +207,7 @@ public final class JourneyV3BenchmarkRuntimeAdapter {
 			throw new IllegalArgumentException("active receipt does not bind the descriptor identity");
 		}
 		digests(object(receipt, "operation", Set.of("operationId", "runUrl", "generatedAt")), "operationId");
-		if (!text(receipt.path("operation"), "runUrl").matches("https://github\\.com/AquilaXk/easysubway-platform/actions/runs/[1-9][0-9]*")) throw new IllegalArgumentException("receipt operation is invalid");
+		if (!text(receipt.path("operation"), "runUrl").matches("https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*")) throw new IllegalArgumentException("receipt operation is invalid");
 		try { Instant.parse(text(receipt.path("operation"), "generatedAt")); } catch (RuntimeException exception) { throw new IllegalArgumentException("receipt operation is invalid", exception); }
 		digests(object(receipt, "verification", Set.of("inputsEvidenceDigest", "runtimeEvidenceDigest")), "inputsEvidenceDigest", "runtimeEvidenceDigest");
 		JsonNode candidate = object(receipt, "candidate", Set.of("deploymentName", "candidateEvidenceDigest", "canaryEvidenceDigest", "observationEvidenceDigest", "candidateAdmissionSha256", "activeReadinessEvidenceDigest"));

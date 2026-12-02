@@ -1,15 +1,25 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { inspectPlatformContractBundle } from "./acquire-platform-contract-bundle.mjs";
+import {
+  BUNDLE_PATH,
+  BUNDLE_SHA256,
+  HUB_REVISION,
+  acquirePlatformContractBundle,
+  inspectPlatformContractBundle,
+  inspectStagedPlatformContractBundle,
+} from "./acquire-platform-contract-bundle.mjs";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const identities = [["platform/a.json", sha256("{}")], ["platform/b.json", sha256("[]")]];
 const bundleFixture = (overrides = {}) => Buffer.from(JSON.stringify({
   schemaVersion: 1,
-  bundleVersion: "1.2.0",
+  bundleVersion: "1.3.0",
   componentManifestSchemaSha256: "0".repeat(64),
   issueRefSchemaSha256: "0".repeat(64),
   resources: { "platform/a.json": "{}", "platform/b.json": "[]" },
@@ -27,6 +37,43 @@ test("Hub contract bundle accepts a bundle that satisfies every pin", () => {
   assert.deepEqual(inspected.resources.map(({ resourcePath }) => resourcePath), ["platform/a.json", "platform/b.json"]);
 });
 
+test("Hub contract bundle stages the tracked v1.3.0 bundle and passes staged inspection", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "platform-bundle-acquire-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const outputRoot = path.join(root, "staged-bundle");
+
+  const acquired = await acquirePlatformContractBundle({ outputRoot });
+  assert.equal(acquired.hubRevision, HUB_REVISION);
+  assert.equal(acquired.bundleSha256, `sha256:${BUNDLE_SHA256}`);
+
+  const staged = await inspectStagedPlatformContractBundle({
+    runtimeContractPath: path.join(outputRoot, "resources", "platform", "k3s-runtime-contract.json"),
+    readStableFile: (target) => readFile(target),
+  });
+  assert.equal(staged.hubRevision, HUB_REVISION);
+  assert.equal(staged.bundleSha256, `sha256:${BUNDLE_SHA256}`);
+  assert.equal(staged.acquisitionEvidenceDigest, acquired.evidenceSha256);
+
+  await assert.rejects(
+    acquirePlatformContractBundle({ outputRoot }),
+    (error) => error.code === "HUB_BUNDLE_OUTPUT_EXISTS",
+  );
+
+  const linkPath = path.join(root, "bundle-link.json");
+  await symlink(BUNDLE_PATH, linkPath);
+  await assert.rejects(
+    acquirePlatformContractBundle({ outputRoot: path.join(root, "from-link"), bundlePath: linkPath }),
+    (error) => error.code === "HUB_BUNDLE_UNAVAILABLE",
+  );
+
+  const tamperedPath = path.join(root, "tampered-bundle.json");
+  await writeFile(tamperedPath, "{}\n");
+  await assert.rejects(
+    acquirePlatformContractBundle({ outputRoot: path.join(root, "from-tampered"), bundlePath: tamperedPath }),
+    (error) => error.code === "HUB_BUNDLE_DIGEST_DRIFT",
+  );
+});
+
 test("Hub contract bundle rejects a bundle whose digest differs from the pin", () => {
   for (const bytes of [Buffer.from("{}"), bundleFixture()]) {
     assert.equal(codeOf(() => inspectPlatformContractBundle(bytes)), "HUB_BUNDLE_DIGEST_DRIFT");
@@ -37,7 +84,7 @@ test("Hub contract bundle rejects a bundle whose digest differs from the pin", (
 });
 
 test("Hub contract bundle rejects a stale or unexpected bundleVersion even when its digest matches", () => {
-  for (const bundleVersion of ["1.1.0", "1.3.0", undefined]) {
+  for (const bundleVersion of ["1.1.0", "1.2.0", "1.4.0", undefined]) {
     assert.equal(codeOf(() => inspect(bundleFixture({ bundleVersion }))), "HUB_BUNDLE_MALFORMED", String(bundleVersion));
   }
 });
