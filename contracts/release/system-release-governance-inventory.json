@@ -8,7 +8,7 @@
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
-      "sha256": "26ea7caa95cf71ea73bb714b3cc10a4e23b3774795f32c73eb09a16c8260c92d"
+      "sha256": "bfe7f5290da665a0f1294e34def6f005d7be566997160fe7273bf1486a02f9de"
     },
     {
       "path": "apps/mobile/pubspec.yaml",
@@ -28,7 +28,7 @@
     },
     {
       "path": "contracts/bundles/data-contracts-v1.1.0.json",
-      "sha256": "f80604001cdddf1a542dda327f2e1a99af2c8b9cc1964666c4b231b144ee740d"
+      "sha256": "c19b08e46be2981b85c18ac16e1cf13a38b1d5c9db56bb7dc1369116d944855f"
     },
     {
       "path": "contracts/bundles/generic-mobile-consumer-bundle-v1.json",
@@ -84,7 +84,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "dc6a5dba3508b31077b88a441766c97b074843fb80504435752d31edd6e47034"
+      "sha256": "0e8e4d09d1921275de16b4a056fa8a2f2348c76412a6ef65cc11c82006fdbb1b"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",

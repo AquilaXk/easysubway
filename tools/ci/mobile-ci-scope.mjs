@@ -21,9 +21,11 @@ const SKIP_ELIGIBLE_EXACT = new Set([
   "README.md",
   "README.ko.md",
   "SECURITY.md",
+  "THIRD_PARTY_NOTICES.md",
 ]);
 const OTHER_WORKFLOW = /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/u;
 const NODE_CONTRACT_TEST = /^tools\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.test\.mjs$/u;
+const NON_MOBILE_MONOREPO_PREFIX = /^(?:backend|infra|release|tools\/(?:datapack|route-map|routes|realtime|platform|deploy|ops|qa|repo|security)|contracts\/(?:api|route|datapack|platform|release|repo|env|workspaces))\//u;
 const SAFE_SEGMENT = /^[A-Za-z0-9_.-]+$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
@@ -38,6 +40,7 @@ export function isSkipEligiblePath(value) {
   if (value === ".github/workflows/mobile-ci.yml") return false;
   if (SKIP_ELIGIBLE_EXACT.has(value)) return true;
   if (OTHER_WORKFLOW.test(value)) return true;
+  if (NON_MOBILE_MONOREPO_PREFIX.test(value)) return true;
   if (NODE_CONTRACT_TEST.test(value)) return !value.split("/").includes("fixtures");
   return false;
 }

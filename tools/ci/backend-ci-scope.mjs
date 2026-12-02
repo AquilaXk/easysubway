@@ -16,11 +16,16 @@ const fail = (message) => { throw new Error(`backend CI scope: ${message}`); };
 // Node 계약 테스트만으로 검증되는 경로. 여기 없는 경로는 모두 무거운 단계 대상이다.
 export const LIGHT_PATHS = [
   { pattern: /^README(?:\.ko)?\.md$/, reason: 'product README' },
+  { pattern: /^SECURITY\.md$/, reason: 'security policy' },
+  { pattern: /^THIRD_PARTY_NOTICES\.md$/, reason: 'third-party notices' },
   { pattern: /^\.github\/dependabot\.yml$/, reason: 'Dependabot configuration' },
   { pattern: /^\.github\/workflows\/(?!backend-ci\.ya?ml$)[^/]+\.ya?ml$/, reason: 'workflow other than Backend CI (Node workflow contracts)' },
-  { pattern: /^tools\/(?:realtime|routes|qa|repo)\/[^\0]+$/, reason: 'Node-only tooling' },
+  { pattern: /^apps\/mobile\/[^\0]+$/, reason: 'mobile workspace outside Backend CI' },
+  { pattern: /^infra\/[^\0]+$/, reason: 'platform infrastructure outside Backend CI' },
+  { pattern: /^release\/[^\0]+$/, reason: 'release governance outside Backend CI' },
+  { pattern: /^tools\/(?:datapack|route-map|mobile|platform|deploy|ops|design|release|security|realtime|routes|qa|repo)\/[^\0]+$/, reason: 'Node-only or non-backend monorepo tooling' },
   { pattern: /^tools\/ci\/(?!backend-)[^/]+$/, reason: 'Node-only CI tooling outside backend gates' },
-  { pattern: /^contracts\/documentation\/[^\0]+$/, reason: 'documentation fragment' },
+  { pattern: /^contracts\/(?:documentation|mobile|datapack|platform|release|repo|env|workspaces)\/[^\0]+$/, reason: 'non-backend monorepo contracts' },
   { pattern: /^package\.json$/, reason: 'Node test scripts' },
   { pattern: /^\.nvmrc$/, reason: 'Node version' },
 ];

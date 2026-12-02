@@ -34,7 +34,13 @@ test("단독 운영 전환 뒤 workflow들은 collect-automation-prs·gh pr list
 });
 
 test("도구 코드의 PR 전 상태 목록 조회는 이 허용 목록뿐이다", () => {
-  const allowed = new Set(["tools/ci/automation-pr-recreate.mjs", "tools/ci/collect-automation-prs.mjs", "tools/ci/remove-orphan-claims.mjs"]);
+  // audit-public-sensitivity.mjs는 D20 공개 민감도 감사를 위해 저장소 PR 이력 전체(state=all)를 의도적으로 검사한다.
+  const allowed = new Set([
+    "tools/ci/automation-pr-recreate.mjs",
+    "tools/ci/collect-automation-prs.mjs",
+    "tools/ci/remove-orphan-claims.mjs",
+    "tools/repo/audit-public-sensitivity.mjs",
+  ]);
   const visit = (directory) => readdirSync(path.join(ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
     const relative = path.posix.join(directory, entry.name);
     if (entry.isDirectory()) return relative === "tools/node_modules" ? [] : visit(relative);

@@ -1678,6 +1678,7 @@ async function inspectedImageIsBackendOrUnknown(commandRunner, imageId) {
     }
     image = parsed[0];
   } catch {
+    // Fail-closed: treat an uninspectable image ID as a foreign backend image so activation rejects it.
     return true;
   }
   const references = [...(image.RepoTags ?? []), ...(image.RepoDigests ?? [])];

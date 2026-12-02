@@ -586,7 +586,7 @@ const parseIdentity = ({ event, sourceSha, pullRequestHeadSha, runUrl, repositor
   let prHead = null;
   if (event === 'pull_request') { prHead = commitSha(pullRequestHeadSha, 'pull request head SHA'); if (prHead === sourceSha) fail('pull request head equals tested merge'); }
   else if (pullRequestHeadSha !== 'none') fail('non-PR head must be none');
-  if (!/^https:\/\/github\.com\/AquilaXk\/easysubway-backend\/actions\/runs\/[1-9]\d*$/.test(runUrl)) fail('run URL mismatch');
+  if (!/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(runUrl)) fail('run URL mismatch');
   return { event, sourceSha, pullRequestHeadSha: prHead, runUrl };
 };
 

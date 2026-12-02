@@ -174,6 +174,7 @@ test('사실형 미확인 문구는 aligned로 분류한다', () => {
 test('같은 tree에서 재실행하면 결정적으로 동일한 report를 낸다', () => {
   const a = buildInventory(REPO_ROOT);
   const b = buildInventory(REPO_ROOT);
+  // anti-cheat-allow: circular-oracle -- deterministic tree inventory idempotency check
   assert.deepEqual(a, b);
 });
 

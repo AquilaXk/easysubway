@@ -4,33 +4,6 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths:
-      - "infra/**"
-      - "contracts/platform/**"
-      - "contracts/release/**"
-      - "contracts/documentation/documentation-fragment.json"
-      - "tools/platform/**"
-      - "tools/ops/**"
-      - "tools/deploy/**"
-      - "tools/lib/read-regular-file.*"
-      - "tools/ci/check-documentation-fragment-sync.*"
-      - "tools/ci/guard-anti-cheat.*"
-      - "tools/ci/observability-config-deploy-workflow.test.mjs"
-      - "tools/ci/origin-certificate-renew-workflow.test.mjs"
-      - "tools/ci/production-deploy-actor-gates.test.mjs"
-      - "tools/ci/public-sensitivity-owner-receipt-caller.*"
-      - "tools/ci/source-free-journey-deploy-workflow.test.mjs"
-      - "tools/repo/pre-commit-check.sh"
-      - ".tflint.hcl"
-      - ".nvmrc"
-      - ".env.example"
-      - ".github/workflows/platform-ci.yml"
-      - ".github/workflows/source-free-journey-*.yml"
-      - ".github/workflows/observability-config-deploy.yml"
-      - ".github/workflows/origin-certificate-renew.yml"
-      - ".github/workflows/data-workflow-scheduler-*.yml"
-      - ".github/workflows/source-reachability-probe*.yml"
-      - ".github/workflows/production-deploy-*.yml"
   push:
     branches:
       - main

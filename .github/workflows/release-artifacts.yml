@@ -1,12 +1,8 @@
 name: Release Artifacts
 
+# PR·main push 백엔드 이미지 및 모바일 AAB 검증은 backend-release-artifacts.yml과 mobile-ci.yml이 전담한다.
+# 이 워크플로는 데이터팩 호환성(datapack-release-chain dispatch)과 수동 RC·Play 내부 트랙 배포 전용이다.
 on:
-  pull_request:
-    branches:
-      - main
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       android_rc_signing_mode:
@@ -836,8 +832,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker buildx build --load --platform linux/arm64 -f backend/Dockerfile -t easysubway-backend:${GITHUB_SHA} backend
-          docker image inspect easysubway-backend:${GITHUB_SHA}
+          docker buildx build --load --platform linux/arm64 -f backend/Dockerfile -t "easysubway-backend:${GITHUB_SHA}" backend
+          docker image inspect "easysubway-backend:${GITHUB_SHA}"
 
       - name: Backend Release Image / Log in to GHCR
         if: ${{ github.event_name == 'push' }}
@@ -913,7 +909,7 @@ jobs:
           fi
           cp "${boot_jar[0]}" release-artifacts/backend/backend-boot.jar
           if [[ "${GITHUB_EVENT_NAME}" != "push" ]]; then
-            docker image inspect easysubway-backend:${GITHUB_SHA} > release-artifacts/backend/image-inspect.json
+            docker image inspect "easysubway-backend:${GITHUB_SHA}" > release-artifacts/backend/image-inspect.json
           fi
           backend_artifact_sha256="$(sha256sum release-artifacts/backend/backend-boot.jar | awk '{print $1}')"
           {

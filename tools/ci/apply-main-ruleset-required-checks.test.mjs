@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   MAIN_RULESET_ID,
   REQUIRED_STATUS_CHECK_CONTEXTS,
   ensureRequiredChecks,
   toWritableRuleset,
 } from "./apply-main-ruleset-required-checks.mjs";
+
+const REPO_ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
 function baselineRuleset() {
   return {
@@ -115,4 +120,26 @@ test("targets the documented main ruleset id and the nine monorepo gate contexts
     "Release Gate Consistency",
     "PR Title",
   ]);
+});
+
+test("every required status check maps to a workflow without top-level pull_request paths filter", () => {
+  const workflowFiles = [
+    ".github/workflows/ci.yml",
+    ".github/workflows/backend-ci.yml",
+    ".github/workflows/mobile-ci.yml",
+    ".github/workflows/platform-ci.yml",
+  ];
+  const jobToWorkflow = new Map();
+  for (const relativePath of workflowFiles) {
+    const text = readFileSync(path.join(REPO_ROOT, relativePath), "utf8");
+    const onSection = text.slice(0, text.indexOf("\njobs:"));
+    const hasPullRequestPaths = /\bpull_request:\n(?: {4}[^\n]+\n)* {4}paths:/u.test(onSection);
+    assert.equal(hasPullRequestPaths, false, `${relativePath} must not filter pull_request with paths: while owning required checks`);
+    for (const match of text.matchAll(/^ {4}name:\s*(.+)$/gmu)) {
+      jobToWorkflow.set(match[1].trim(), relativePath);
+    }
+  }
+  for (const context of REQUIRED_STATUS_CHECK_CONTEXTS) {
+    assert.ok(jobToWorkflow.has(context), `required check ${context} must match an actual workflow job name`);
+  }
 });

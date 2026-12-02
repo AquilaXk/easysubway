@@ -60,6 +60,7 @@ test("producer는 두 Hub resource의 raw bytes와 canonical digest를 결정론
   const repositoryRoot = await fixtureRoot(t);
   const first = await buildGenericMobileConsumerBundle({ repositoryRoot, producerSha });
   const second = await buildGenericMobileConsumerBundle({ repositoryRoot, producerSha });
+  // anti-cheat-allow: circular-oracle -- deterministic bundle serialization idempotency check
   assert.deepEqual(first, second);
   const bundle = JSON.parse(first);
   const schema = JSON.parse(await readFile("contracts/mobile/generic-mobile-consumer-bundle.schema.json", "utf8"));

@@ -527,6 +527,30 @@ test("F2 injected seam은 event payload/ref/unique ancestor contract를 fail-clo
   assert.throws(() => validateEventIdentity({ ...options, eventRef: "refs/heads/main" }, event, git));
   assert.throws(() => validateEventIdentity({ ...options, event: "push", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: "0".repeat(40) }, { ref: "refs/heads/main", before: "0".repeat(40), after: options.headSha }, git));
   assert.throws(() => validateEventIdentity({ ...options, event: "workflow_dispatch", pullRequestNumber: "none", eventRef: "refs/heads/main", baseSha: options.headSha, testedMergeSha: options.headSha }, { ref: "refs/heads/other" }, git));
+  const pushBase = "a".repeat(40);
+  const pushHead = "b".repeat(40);
+  const pushOptions = { event: "push", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: pushBase, headSha: pushHead, testedMergeSha: pushHead };
+  const pushEvent = { ref: "refs/heads/main", before: pushBase, after: pushHead };
+  assert.deepEqual(
+    validateEventIdentity(pushOptions, pushEvent, (args) => {
+      if (args[0] === "rev-parse") return pushHead;
+      if (args[0] === "rev-list") return `${pushHead} ${pushBase}`;
+      if (args.includes("--is-ancestor")) return "";
+      if (args[0] === "ls-tree") return "apps/mobile/lib/main.dart\n";
+      return "";
+    }),
+    { eventMode: "PUSH_MAIN", mergeBaseSha: pushBase, range: `${pushBase}..${pushHead}` },
+  );
+  assert.deepEqual(
+    validateEventIdentity(pushOptions, pushEvent, (args) => {
+      if (args[0] === "rev-parse") return pushHead;
+      if (args[0] === "rev-list") return `${pushHead} ${pushBase}`;
+      if (args.includes("--is-ancestor")) return "";
+      if (args[0] === "ls-tree") return "";
+      return "";
+    }),
+    { eventMode: "PUSH_MAIN", mergeBaseSha: pushHead, range: null },
+  );
 });
 
 test("F2는 PR base·head에서 tested merge로의 조상 관계를 각각 독립적으로 닫는다", () => {

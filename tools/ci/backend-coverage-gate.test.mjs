@@ -314,6 +314,14 @@ test('Phase A CLI binds checkout, producer, report, sources and artifact bytes',
     assert.equal(result.outcome, 'DISCOVERY_REMOTE_RED');
     assert.deepEqual(result.reasons, ['BASELINE_UNREVIEWED']);
     assert.deepEqual(result.inventory.summary, { inventorySourceCount: 2, criticalSourceCount: 1, reportedSourceCount: 1, missingSourceCount: 0, excludedSourceCount: 1 });
+    const monorepoArtifactDir = join(artifactParent, 'monorepo-run', 'backend-critical-coverage');
+    mkdirSync(join(artifactParent, 'monorepo-run'));
+    const monorepoInputs = { ...inputs, runUrl: 'https://github.com/AquilaXk/easysubway/actions/runs/42' };
+    const monorepoFlags = ['--repo-root', monorepoInputs.repoRoot, '--policy', monorepoInputs.policyPath, '--baseline', monorepoInputs.baselinePath, '--raw-xml', monorepoInputs.rawXmlPath, '--gradle-evidence', monorepoInputs.gradleEvidencePath, '--java-home', monorepoInputs.javaHome, '--event', monorepoInputs.event, '--source-sha', monorepoInputs.sourceSha, '--pull-request-head-sha', monorepoInputs.pullRequestHeadSha, '--run-url', monorepoInputs.runUrl, '--artifact-dir', monorepoArtifactDir];
+    assert.equal(runCli(['analyze', ...monorepoFlags], expectedDigests), 0);
+    assert.equal(verifyArtifactDirectory({ artifactDirectory: monorepoArtifactDir, inputs: monorepoInputs, ...expectedDigests }).identity.runUrl, monorepoInputs.runUrl);
+    const badRunUrlFlags = monorepoFlags.map((value) => value === monorepoInputs.runUrl ? 'https://github.com/OtherOrg/easysubway/actions/runs/42' : value);
+    assert.equal(runCli(['analyze', ...badRunUrlFlags], expectedDigests), 1);
     writeFileSync(join(artifactDirectory, 'backend-critical-coverage-summary.md'), 'tampered\n');
     assert.throws(() => verifyArtifactDirectory({ artifactDirectory, inputs, ...expectedDigests }), /summary mismatch/);
   } finally { rmSync(directory, { recursive: true, force: true }); }

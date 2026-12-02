@@ -11,6 +11,7 @@ jobs:
   probe:
     name: Seoul Fare API Probe
     runs-on: ubuntu-latest
+    environment: datapack-release-check
     permissions:
       contents: read
     steps:

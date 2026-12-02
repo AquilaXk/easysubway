@@ -2,27 +2,8 @@ name: Backend CI
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/backend-ci.yml"
-      - ".github/workflows/backend-release-artifacts.yml"
-      - ".github/actions/backend-setup/**"
-      - "backend/**"
-      - "contracts/api/**"
-      - "contracts/route/**"
-      - "contracts/bundles/backend-contracts-*.json"
-      - "contracts/documentation/documentation-fragment.json"
-      - "tools/ci/backend-*"
-      - "tools/ci/journey-*"
-      - "tools/ci/gradle/**"
-      - "tools/ci/check-admin-vendor-integrity.*"
-      - "tools/ci/check-migration-ddl-compat.*"
-      - "tools/ci/egovframe-control-plane-gate.*"
-      - "tools/ci/guard-anti-cheat.*"
-      - "tools/routes/**"
-      - "tools/realtime/**"
-      - "tools/qa/**"
-      - ".nvmrc"
-      - ".tool-versions"
+    branches:
+      - main
   workflow_dispatch:
   push:
     branches:

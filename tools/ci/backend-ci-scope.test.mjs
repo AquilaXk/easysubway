@@ -59,6 +59,9 @@ test('Backend #416 path table: backend build, gates, contracts, and unknown path
     ['contracts/documentation/documentation-fragment.json', false],
     ['package.json', false],
     ['.nvmrc', false],
+    ['apps/mobile/lib/main.dart', false],
+    ['infra/k3s/base/deployment.yaml', false],
+    ['tools/datapack/build-datapack.mjs', false],
     ['.github/actions/backend-setup/action.yml', true],
     ['.github/actions/other/action.yml', true],
   ]) assert.equal(classifyPath(path).heavy, heavy, path);

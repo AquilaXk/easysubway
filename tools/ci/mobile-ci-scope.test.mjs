@@ -23,6 +23,10 @@ const SKIP_ELIGIBLE = [
   "README.md",
   "README.ko.md",
   "SECURITY.md",
+  "THIRD_PARTY_NOTICES.md",
+  "backend/src/main/java/com/easysubway/App.java",
+  "infra/k3s/base/deployment.yaml",
+  "tools/datapack/build-datapack.mjs",
   "tools/ci/mobile-ci-scope.test.mjs",
   "tools/release/hash-android-bundle-payload.test.mjs",
 ];

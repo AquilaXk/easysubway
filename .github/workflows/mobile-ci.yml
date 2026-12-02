@@ -4,29 +4,6 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths:
-      - "apps/mobile/**"
-      - "contracts/mobile/**"
-      - "contracts/documentation/documentation-fragment.json"
-      - "tools/mobile/**"
-      - "tools/design/**"
-      - "tools/ci/mobile-*"
-      - "tools/ci/audit-mobile-datapack-assets.*"
-      - "tools/ci/check-documentation-fragment-sync.*"
-      - "tools/ci/check-google-play-api-access.*"
-      - "tools/ci/check-map-attribution.*"
-      - "tools/ci/filter-mobile-lcov.*"
-      - "tools/ci/flutter-sdk-pin.*"
-      - "tools/ci/guard-anti-cheat.*"
-      - "tools/ci/lib/**"
-      - "tools/ci/public-sensitivity-owner-receipt-caller.*"
-      - "tools/release/hash-android-bundle-payload.*"
-      - ".fvmrc"
-      - ".nvmrc"
-      - ".tool-versions"
-      - "package.json"
-      - ".github/workflows/mobile-ci.yml"
-      - ".github/workflows/mobile-release-artifacts.yml"
   push:
     branches: [main]
 
