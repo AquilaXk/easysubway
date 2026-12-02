@@ -84,7 +84,12 @@ jobs:
                   process.exit(0);
                 }
                 const gateRepo = typeof currReq?.gateRun?.repository === "string" ? currReq.gateRun.repository : "";
-                if (prevSpec === null && prevReq === null && gateRepo.length > 0 && repo.length > 0 && gateRepo !== repo) {
+                let hasPrevWorkflow = false;
+                try {
+                  execFileSync("git", ["cat-file", "-e", before + ":.github/workflows/datapack-release-candidate-chain.yml"], { stdio: "ignore" });
+                  hasPrevWorkflow = true;
+                } catch {}
+                if (prevReq === null && !hasPrevWorkflow && gateRepo.length > 0 && repo.length > 0 && gateRepo !== repo) {
                   process.stdout.write("pre-monorepo-import");
                 }
               ')"

@@ -456,12 +456,18 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
   const origin = await gitRepository();
   const clone = path.join(origin, "clone");
   try {
-    await writeFile(path.join(origin, "README.md"), "hub before monorepo\n");
-    git(origin, "add", "README.md");
-    git(origin, "commit", "-q", "-m", "pre-monorepo hub");
+    // Real pre-monorepo hub (0be30bb9d) had a legacy candidate-build-spec.json, but neither release-request.json nor this workflow.
+    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await writeFile(
+      path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
+      `${JSON.stringify({ candidateId: "capital-pilot-candidate-20260712" })}\n`,
+    );
+    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath);
+    git(origin, "commit", "-q", "-m", "pre-monorepo hub with legacy candidate-build-spec");
     const preMonorepoSha = git(origin, "rev-parse", "HEAD");
 
-    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await mkdir(path.join(origin, ".github/workflows"), { recursive: true });
+    await writeFile(path.join(origin, ".github/workflows/datapack-release-candidate-chain.yml"), yml);
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
       `${JSON.stringify({ candidateId: "nationwide-candidate-20261202-seq195", releaseSequence: 195 })}\n`,
@@ -474,7 +480,7 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
         gateRun: { repository: "AquilaXk/easysubway-data", runId: 46810647483 },
       })}\n`,
     );
-    git(origin, "add", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+    git(origin, "add", ".github/workflows/datapack-release-candidate-chain.yml", RELEASE_CANDIDATE_PATHS.buildSpecPath, RELEASE_CANDIDATE_PATHS.releaseRequestPath);
     git(origin, "commit", "-q", "-m", "monorepo initial import");
     const importSha = git(origin, "rev-parse", "HEAD");
 
@@ -490,7 +496,7 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
       return { ...result, output: await readFile(output, "utf8") };
     };
 
-    // 1. Initial monorepo import from pre-monorepo commit with old-repo gateRun skips cleanly.
+    // 1. Initial monorepo import from pre-monorepo commit (even when legacy candidate-build-spec.json existed) skips cleanly.
     const initialImport = await runSupersede(importSha, preMonorepoSha, "AquilaXk/easysubway");
     assert.equal(initialImport.status, 0, initialImport.stderr);
     assert.equal(initialImport.output, "current=false\n");
@@ -501,7 +507,7 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
     assert.equal(sameRepoImport.status, 0, sameRepoImport.stderr);
     assert.equal(sameRepoImport.output, "current=true\n");
 
-    // 3. Subsequent push after candidate files exist on main must NOT skip even if gateRun points to old repo.
+    // 3. Subsequent push after workflow & release-request exist on main must NOT skip even if gateRun points to old repo.
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
       `${JSON.stringify({ candidateId: "nationwide-candidate-20261203-seq196", releaseSequence: 196 })}\n`,
@@ -520,7 +526,26 @@ test("candidate chain skips pre-monorepo gateRun on initial import only and fail
     assert.equal(followup.status, 0, followup.stderr);
     assert.equal(followup.output, "current=true\n");
 
-    // 4. Fetch step fails closed before calling gh api when gateRun.repository != GITHUB_REPOSITORY.
+    // 4. Even if release-request.json was removed and re-added after workflow already existed on main, it must NOT skip.
+    await rm(path.join(origin, RELEASE_CANDIDATE_PATHS.releaseRequestPath));
+    git(origin, "commit", "-q", "-am", "remove release request");
+    const removedReqSha = git(origin, "rev-parse", "HEAD");
+    await writeFile(
+      path.join(origin, RELEASE_CANDIDATE_PATHS.releaseRequestPath),
+      `${JSON.stringify({
+        candidateId: "nationwide-candidate-20261203-seq196",
+        approvalId: "release-request-nationwide-candidate-20261203-seq196",
+        gateRun: { repository: "AquilaXk/easysubway-data", runId: 46810647483 },
+      })}\n`,
+    );
+    git(origin, "add", RELEASE_CANDIDATE_PATHS.releaseRequestPath);
+    git(origin, "commit", "-q", "-m", "re-add stale release request");
+    const readdedSha = git(origin, "rev-parse", "HEAD");
+    const readded = await runSupersede(readdedSha, removedReqSha, "AquilaXk/easysubway");
+    assert.equal(readded.status, 0, readded.stderr);
+    assert.equal(readded.output, "current=true\n");
+
+    // 5. Fetch step fails closed before calling gh api when gateRun.repository != GITHUB_REPOSITORY.
     const fetchOutput = path.join(clone, "fetch-output");
     await writeFile(fetchOutput, "");
     const fetchMismatch = runStep(yml, "Fetch the candidate gate run record", {
