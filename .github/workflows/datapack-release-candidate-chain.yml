@@ -115,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           # #929 D3: release request가 결속한 후보 생성 run의 GitHub 기록을 가져온다. 결속이 없으면(사람 역할) 가져오지 않는다.
-          run_meta="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; const request = JSON.parse(readFileSync("tools/datapack/release/release-request.json", "utf8")); if (request.gateRun === undefined) process.exit(0); process.stdout.write(`${String(request.gateRun?.runId ?? "")}\t${String(request.gateRun?.repository ?? "")}`);')"
+          run_meta="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; const request = JSON.parse(readFileSync("tools/datapack/release/release-request.json", "utf8")); if (request.gateRun === undefined) process.exit(0); process.stdout.write([String(request.gateRun?.runId ?? ""), String(request.gateRun?.repository ?? "")].join("\t"));')"
           if [[ -z "${run_meta}" ]]; then
             echo "record=" >> "${GITHUB_OUTPUT}"
             exit 0
