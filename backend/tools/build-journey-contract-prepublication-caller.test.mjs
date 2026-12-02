@@ -15,7 +15,7 @@ test("caller builder는 ZIP과 run identity를 exact caller metadata로 결속�
     const output = join(directory, "caller.json");
     run(directory, output);
     const zip = readFileSync(join(directory, "artifact.zip"));
-    assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), { schemaVersion: 1, artifactKind: "journey-contract-prepublication-caller", repository: "AquilaXk/easysubway-backend", pullRequestNumber: 253, sourceSha, workflowRunId: "123", workflowRunAttempt: "2", artifactName: `journey-contract-prepublication-pr-253-${sourceSha}-run-123-attempt-2`, archiveSha256: sha(zip) });
+    assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), { schemaVersion: 1, artifactKind: "journey-contract-prepublication-caller", repository: "AquilaXk/easysubway", pullRequestNumber: 253, sourceSha, workflowRunId: "123", workflowRunAttempt: "2", artifactName: `journey-contract-prepublication-pr-253-${sourceSha}-run-123-attempt-2`, archiveSha256: sha(zip) });
     assert.equal(lstatSync(output).mode & 0o777, 0o600);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

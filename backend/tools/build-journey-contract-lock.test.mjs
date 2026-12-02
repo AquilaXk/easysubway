@@ -40,6 +40,15 @@ test("test seam은 synthetic admitted anchors 아래 exact artifact lock을 생�
       publicationReceiptSha256: sha256(receiptBytes),
       resources: bundle.resources.map(({ contentBase64: _contentBase64, ...resource }) => resource),
     });
+    const legacyArtifact = createArtifact(join(directory, "legacy-artifact"), "AquilaXk/easysubway-backend");
+    const legacyOutput = join(directory, "legacy-lock.json");
+    buildJourneyContractLock(["--artifact-directory", legacyArtifact, "--output", legacyOutput], { trustAnchor: trustFor(legacyArtifact) });
+    assert.equal(JSON.parse(readFileSync(legacyOutput, "utf8")).producer.repository, "AquilaXk/easysubway-backend");
+    const unauthorizedArtifact = createArtifact(join(directory, "unauthorized-artifact"), "AquilaXk/unauthorized");
+    assert.throws(
+      () => buildJourneyContractLock(["--artifact-directory", unauthorizedArtifact, "--output", join(directory, "unauthorized-lock.json")], { trustAnchor: trustFor(unauthorizedArtifact) }),
+      /trust anchor is invalid/,
+    );
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -206,7 +215,7 @@ test("symlink/non-regular artifact and output overlap/symlink은 redirect 없이
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-function createArtifact(directory) {
+function createArtifact(directory, producerRepository = "AquilaXk/easysubway") {
   mkdirSync(directory, { recursive: true });
   const resources = [
     ["journey-v3-error-catalog", "contracts/api/journey-v3-error-catalog.json", "application/json", "journey-v3-error-catalog.json"],
@@ -215,18 +224,18 @@ function createArtifact(directory) {
     ["journey-v3-openapi", "contracts/api/journey-v3.openapi.yaml", "application/yaml", "journey-v3.openapi.yaml"],
   ].map(([id, path, mediaType, source]) => {
     const bytes = readFileSync(join(repositoryRoot, "contracts/api", source));
-    return { id, path, owner: "AquilaXk/easysubway-backend", mediaType, sha256: sha256(bytes), contentBase64: bytes.toString("base64") };
+    return { id, path, owner: producerRepository, mediaType, sha256: sha256(bytes), contentBase64: bytes.toString("base64") };
   });
-  const bundle = Buffer.from(`${JSON.stringify({ schemaVersion: 2, bundleVersion: "2.0.0", component: "backend", producerRepository: "AquilaXk/easysubway-backend", producerSha, resources })}\n`);
+  const bundle = Buffer.from(`${JSON.stringify({ schemaVersion: 2, bundleVersion: "2.0.0", component: "backend", producerRepository, producerSha, resources })}\n`);
   const payloadDigest = sha256(bundle);
   const manifest = Buffer.from(JSON.stringify({ schemaVersion: 2, mediaType: "application/vnd.oci.image.manifest.v1+json", artifactType: "application/vnd.easysubway.journey.contract-bundle.v2", config: { mediaType: "application/vnd.oci.empty.v1+json", digest: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", size: 2, data: "e30=" }, layers: [{ mediaType: "application/vnd.easysubway.journey.contract-bundle.v2+json", digest: `sha256:${payloadDigest}`, size: bundle.byteLength, annotations: { "org.opencontainers.image.title": "journey-v3-contract-bundle-v2.json" } }], annotations: { "org.opencontainers.image.created": "2026-08-11T11:27:04Z" } }));
   const manifestDigest = sha256(manifest);
-  const receipt = Buffer.from(`${JSON.stringify({ schemaVersion: 1, component: "backend", bundleVersion: "2.0.0", producer: { repository: "AquilaXk/easysubway-backend", gitSha: producerSha }, artifact: { repository: "ghcr.io/aquilaxk/easysubway-backend-contracts", manifestDigest: `sha256:${manifestDigest}`, artifactType: "application/vnd.easysubway.journey.contract-bundle.v2" }, payload: { fileName: "journey-v3-contract-bundle-v2.json", mediaType: "application/vnd.easysubway.journey.contract-bundle.v2+json", sha256: payloadDigest } })}\n`);
+  const receipt = Buffer.from(`${JSON.stringify({ schemaVersion: 1, component: "backend", bundleVersion: "2.0.0", producer: { repository: producerRepository, gitSha: producerSha }, artifact: { repository: "ghcr.io/aquilaxk/easysubway-backend-contracts", manifestDigest: `sha256:${manifestDigest}`, artifactType: "application/vnd.easysubway.journey.contract-bundle.v2" }, payload: { fileName: "journey-v3-contract-bundle-v2.json", mediaType: "application/vnd.easysubway.journey.contract-bundle.v2+json", sha256: payloadDigest } })}\n`);
   const descriptor = Buffer.from(JSON.stringify({ reference: `ghcr.io/aquilaxk/easysubway-backend-contracts@sha256:${manifestDigest}`, mediaType: "application/vnd.oci.image.manifest.v1+json", digest: `sha256:${manifestDigest}`, size: manifest.byteLength, content: JSON.parse(manifest) }));
   const files = new Map([["image-index.json", "{}\n"], ["image-inspect.json", "{}\n"], ["provenance.json", "{}\n"], ["release-metadata.txt", "release\n"], ["sbom.json", "{}\n"], ["journey-v3-contract-bundle-v2.json", bundle], ["journey-v3-contract-bundle-v2-descriptor.json", descriptor], ["journey-v3-contract-bundle-v2-manifest.json", manifest], ["journey-v3-contract-bundle-v2-receipt.json", receipt]]);
   const ledger = `${[...files].map(([name, bytes]) => `${sha256(bytes)}  ${name}`).join("\n")}\n`;
   files.set("evidence-ledger.sha256", ledger);
-  files.set("backend-component-manifest.json", JSON.stringify({ schemaVersion: 1, component: "backend", repository: "AquilaXk/easysubway-backend", gitSha: producerSha, artifactIdentity: { imageDigest: "sha256:27e4c76a1e6e00c27c80368348f5fe0b53a5fc9c451d8c19d4f113883cafa284", apiContractVersion: "1.0.0" }, contractVersion: "1.0.0", evidenceSha256: sha256(Buffer.from(ledger)), issueRefs: ["AquilaXk/easysubway-backend#17"] }));
+  files.set("backend-component-manifest.json", JSON.stringify({ schemaVersion: 1, component: "backend", repository: producerRepository, gitSha: producerSha, artifactIdentity: { imageDigest: "sha256:27e4c76a1e6e00c27c80368348f5fe0b53a5fc9c451d8c19d4f113883cafa284", apiContractVersion: "1.0.0" }, contractVersion: "1.0.0", evidenceSha256: sha256(Buffer.from(ledger)), issueRefs: ["AquilaXk/easysubway-backend#17"] }));
   for (const name of names) writeFileSync(join(directory, name), files.get(name));
   return directory;
 }

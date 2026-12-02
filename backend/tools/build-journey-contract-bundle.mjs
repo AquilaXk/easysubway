@@ -17,7 +17,7 @@ try {
     schemaVersion: 2,
     bundleVersion: "2.0.0",
     component: "backend",
-    producerRepository: "AquilaXk/easysubway-backend",
+    producerRepository: "AquilaXk/easysubway",
     producerSha: arguments_["producer-sha"],
     resources,
   });
@@ -56,7 +56,7 @@ function readResources(contractRoot) {
     return {
       id: expected.id,
       path: expected.path,
-      owner: "AquilaXk/easysubway-backend",
+      owner: "AquilaXk/easysubway",
       mediaType: expected.mediaType,
       sha256,
       contentBase64: bytes.toString("base64"),

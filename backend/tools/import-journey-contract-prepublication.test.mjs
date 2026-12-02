@@ -13,7 +13,7 @@ const root = resolve(import.meta.dirname, "../..");
 const script = join(root, "backend/tools/import-journey-contract-prepublication.mjs");
 const receiptScript = join(root, "backend/tools/build-journey-contract-prepublication-receipt.mjs");
 const metadataScript = join(root, "backend/tools/build-journey-contract-prepublication-run-metadata.mjs");
-const repository = "AquilaXk/easysubway-backend"; const sourceSha = "a".repeat(40); const workflowSha = "b".repeat(40); const runId = "123"; const attempt = "1"; const pr = 252;
+const repository = "AquilaXk/easysubway"; const sourceSha = "a".repeat(40); const workflowSha = "b".repeat(40); const runId = "123"; const attempt = "1"; const pr = 252;
 
 test("importer는 closed artifact와 caller identity가 모두 일치할 때만 lock/trust를 만든다", () => {
   mkdirSync(join(root, "backend/build"), { recursive: true }); const directory = mkdtempSync(join(root, "backend/build/journey-prepublish-import-test-"));
@@ -28,6 +28,8 @@ test("importer는 closed artifact와 caller identity가 모두 일치할 때만 
     assert.equal(JSON.parse(readFileSync(rebuilt)).payload.sha256, JSON.parse(readFileSync(lock)).payload.sha256);
     const wrong = join(directory, "wrong.json"); writeFileSync(wrong, JSON.stringify({ ...JSON.parse(readFileSync(caller)), sourceSha: "d".repeat(40) }));
     assert.throws(() => run(artifact.zip, wrong, join(directory, "rejected-lock.json"), join(directory, "rejected-trust.json")), /match|invalid/i);
+    const legacyCaller = join(directory, "legacy-caller.json"); writeFileSync(legacyCaller, JSON.stringify({ ...JSON.parse(readFileSync(caller)), repository: "AquilaXk/easysubway-backend" }));
+    assert.throws(() => run(artifact.zip, legacyCaller, join(directory, "legacy-lock.json"), join(directory, "legacy-trust.json")), /caller metadata is invalid/i);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 

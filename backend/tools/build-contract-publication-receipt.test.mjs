@@ -15,10 +15,10 @@ const layerMediaType = "application/vnd.easysubway.journey.contract-bundle.v2+js
 const resourceContent = "e30=";
 const resourceSha256 = sha256(Buffer.from(resourceContent, "base64"));
 const resources = [
-  { id: "journey-v3-error-catalog", path: "contracts/api/journey-v3-error-catalog.json", owner: "AquilaXk/easysubway-backend", mediaType: "application/json", sha256: resourceSha256, contentBase64: resourceContent },
-  { id: "journey-v3-error-disposition", path: "contracts/api/journey-v3-error-disposition.json", owner: "AquilaXk/easysubway-backend", mediaType: "application/json", sha256: resourceSha256, contentBase64: resourceContent },
-  { id: "journey-v3-session-integrity", path: "contracts/api/journey-v3-session-integrity.json", owner: "AquilaXk/easysubway-backend", mediaType: "application/json", sha256: resourceSha256, contentBase64: resourceContent },
-  { id: "journey-v3-openapi", path: "contracts/api/journey-v3.openapi.yaml", owner: "AquilaXk/easysubway-backend", mediaType: "application/yaml", sha256: resourceSha256, contentBase64: resourceContent },
+  { id: "journey-v3-error-catalog", path: "contracts/api/journey-v3-error-catalog.json", owner: "AquilaXk/easysubway", mediaType: "application/json", sha256: resourceSha256, contentBase64: resourceContent },
+  { id: "journey-v3-error-disposition", path: "contracts/api/journey-v3-error-disposition.json", owner: "AquilaXk/easysubway", mediaType: "application/json", sha256: resourceSha256, contentBase64: resourceContent },
+  { id: "journey-v3-session-integrity", path: "contracts/api/journey-v3-session-integrity.json", owner: "AquilaXk/easysubway", mediaType: "application/json", sha256: resourceSha256, contentBase64: resourceContent },
+  { id: "journey-v3-openapi", path: "contracts/api/journey-v3.openapi.yaml", owner: "AquilaXk/easysubway", mediaType: "application/yaml", sha256: resourceSha256, contentBase64: resourceContent },
 ];
 
 test("release workflow는 exact Journey contract OCI publication과 digest 재검증을 고정한다", () => {
@@ -67,7 +67,7 @@ test("Journey contract publication receipt는 exact raw manifest와 bundle을 de
       schemaVersion: 1,
       component: "backend",
       bundleVersion: "2.0.0",
-      producer: { repository: "AquilaXk/easysubway-backend", gitSha },
+      producer: { repository: "AquilaXk/easysubway", gitSha },
       artifact: { repository, manifestDigest: `sha256:${sha256(fixture.manifest)}`, artifactType },
       payload: { fileName: "journey-v3-contract-bundle-v2.json", mediaType: layerMediaType, sha256: sha256(fixture.bundle) },
     });
@@ -83,7 +83,8 @@ test("Journey contract publication receipt는 descriptor와 raw manifest contrac
     ["bundle resource count", (fixture) => mutateBundle(fixture, (value) => { value.resources = []; })],
     ["bundle resource identity", (fixture) => mutateBundle(fixture, (value) => { value.resources[0].id = "other"; })],
     ["bundle resource path", (fixture) => mutateBundle(fixture, (value) => { value.resources[0].path = "other.json"; })],
-    ["bundle resource owner", (fixture) => mutateBundle(fixture, (value) => { value.resources[0].owner = "other/repository"; })],
+    ["bundle legacy producer repository", (fixture) => mutateBundle(fixture, (value) => { value.producerRepository = "AquilaXk/easysubway-backend"; })],
+    ["bundle resource owner", (fixture) => mutateBundle(fixture, (value) => { value.resources[0].owner = "AquilaXk/easysubway-backend"; })],
     ["bundle resource media type", (fixture) => mutateBundle(fixture, (value) => { value.resources[0].mediaType = "text/plain"; })],
     ["bundle resource digest mismatch", (fixture) => mutateBundle(fixture, (value) => { value.resources[0].sha256 = "0".repeat(64); })],
     ["descriptor digest", (fixture) => mutateJson(fixture.descriptorPath, (value) => { value.digest = `sha256:${"0".repeat(64)}`; })],
@@ -157,7 +158,7 @@ test("Journey contract publication receipt는 confined output, symlink, malforme
 function createFixture() {
   mkdirSync(outputRoot, { recursive: true });
   const directory = mkdtempSync(join(outputRoot, "journey-contract-receipt-test-"));
-  const bundle = Buffer.from(`${JSON.stringify({ schemaVersion: 2, bundleVersion: "2.0.0", component: "backend", producerRepository: "AquilaXk/easysubway-backend", producerSha: gitSha, resources })}\n`);
+  const bundle = Buffer.from(`${JSON.stringify({ schemaVersion: 2, bundleVersion: "2.0.0", component: "backend", producerRepository: "AquilaXk/easysubway", producerSha: gitSha, resources })}\n`);
   const bundlePath = join(directory, "journey-v3-contract-bundle-v2.json");
   const manifestPath = join(directory, "manifest.json");
   const descriptorPath = join(directory, "descriptor.json");

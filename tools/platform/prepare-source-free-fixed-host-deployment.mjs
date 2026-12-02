@@ -376,7 +376,7 @@ function validateContractReceipt(bytes, backendRevision) {
     value.schemaVersion !== 1 || value.component !== "backend" ||
     value.bundleVersion !== "2.0.0" ||
     !exactKeys(value.producer, ["repository", "gitSha"]) ||
-    value.producer.repository !== "AquilaXk/easysubway-backend" ||
+    value.producer.repository !== "AquilaXk/easysubway" ||
     value.producer.gitSha !== backendRevision ||
     !exactKeys(value.artifact, ["repository", "manifestDigest", "artifactType"]) ||
     value.artifact.repository !== "ghcr.io/aquilaxk/easysubway-backend-contracts" ||

@@ -18,6 +18,8 @@ test("Journey contract bundle v2 schema는 ordered resource identities와 comple
   const producerShaSchema = schema.properties.producerSha;
   const resourceSchema = schema.$defs.resource.properties;
 
+  assert.equal(schema.properties.producerRepository.const, "AquilaXk/easysubway");
+  assert.equal(resourceSchema.owner.const, "AquilaXk/easysubway");
   assert.equal(producerShaSchema.minLength, 40);
   assert.equal(producerShaSchema.maxLength, 40);
   assert.match(producerSha, new RegExp(producerShaSchema.pattern));
@@ -60,10 +62,12 @@ test("Journey contract bundle v2는 exact raw resources를 deterministic하게 �
     assert.deepEqual(Object.keys(bundle), [
       "schemaVersion", "bundleVersion", "component", "producerRepository", "producerSha", "resources",
     ]);
+    assert.equal(bundle.producerRepository, "AquilaXk/easysubway");
     assert.deepEqual(bundle.resources.map(({ id, path, mediaType }) => ({ id, path, mediaType })),
       JOURNEY_CONTRACT_RESOURCES);
     for (const resource of bundle.resources) {
       assert.deepEqual(Object.keys(resource), ["id", "path", "owner", "mediaType", "sha256", "contentBase64"]);
+      assert.equal(resource.owner, "AquilaXk/easysubway");
       const raw = readFileSync(resolve(repositoryRoot, resource.path));
       assert.deepEqual(Buffer.from(resource.contentBase64, "base64"), raw);
       assert.equal(resource.sha256, sha256(raw));

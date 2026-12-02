@@ -20,7 +20,7 @@ test("prepublication producer는 trusted source의 네 fixed resource만 byte-de
     run(source, first); run(source, second);
     assert.deepEqual(readFileSync(first), readFileSync(second));
     const bundle = JSON.parse(readFileSync(first));
-    assert.equal(bundle.producerRepository, "AquilaXk/easysubway-backend");
+    assert.equal(bundle.producerRepository, "AquilaXk/easysubway");
     assert.equal(bundle.producerSha, sha);
     assert.deepEqual(bundle.resources.map(({ id, path, mediaType }) => ({ id, path, mediaType })),
       JOURNEY_CONTRACT_RESOURCES);

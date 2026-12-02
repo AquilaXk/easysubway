@@ -169,6 +169,22 @@ test("duplicate artifact names and producer identity mismatch fail before reques
     ),
     matchesError("SOURCE_FREE_PREPARE_INPUT", 1),
   );
+
+  const legacyReceiptRepository = await createFixture(t);
+  const legacyReceiptPath = path.join(
+    legacyReceiptRepository.input.backendArtifactRoot,
+    "journey-v3-contract-bundle-v2-receipt.json",
+  );
+  const legacyReceipt = JSON.parse(await readFile(legacyReceiptPath, "utf8"));
+  legacyReceipt.producer.repository = "AquilaXk/easysubway-backend";
+  await writeFile(legacyReceiptPath, compact(legacyReceipt));
+  await assert.rejects(
+    prepareSourceFreeFixedHostDeployment(
+      legacyReceiptRepository.input,
+      legacyReceiptRepository.dependencies,
+    ),
+    matchesError("SOURCE_FREE_PREPARE_INPUT", 1),
+  );
 });
 
 test("existing output root is never reused and CLI usage is typed stdout-zero", async (t) => {
@@ -240,7 +256,7 @@ async function createFixture(t) {
         component: "backend",
         bundleVersion: "2.0.0",
         producer: {
-          repository: "AquilaXk/easysubway-backend",
+          repository: "AquilaXk/easysubway",
           gitSha: BACKEND_REVISION,
         },
         artifact: {

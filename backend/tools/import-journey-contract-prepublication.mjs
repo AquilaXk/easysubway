@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { JOURNEY_CONTRACT_RESOURCES } from "./journey-contract-resources.mjs";
 
-const repository = "AquilaXk/easysubway-backend";
+const repository = "AquilaXk/easysubway";
 const artifactRepository = "ghcr.io/aquilaxk/easysubway-backend-contracts";
 const payloadName = "journey-v3-contract-bundle-v2.json";
 const artifactType = "application/vnd.easysubway.journey.contract-bundle.v2";

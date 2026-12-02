@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
-const producerRepository = "AquilaXk/easysubway-backend";
+const allowedProducerRepositories = new Set(["AquilaXk/easysubway", "AquilaXk/easysubway-backend"]);
 const defaultTrustAnchor = resolve(repositoryRoot, "backend/journey-contracts.trust.json");
 const legacyAnchors = {
   "evidence-ledger.sha256": "ffe221cd37cf770d18ffebd9bc8a166767dff53807c1d14ddfc626eb3b00e0aa",
@@ -90,7 +90,7 @@ function readTrustAnchor(path, override) {
   assertExactKeys(value, ["schemaVersion", "artifactKind", "producer", "artifact", "payload", "artifactInventory", "artifactTrustAnchors"], "trust anchor");
   assertExactKeys(value.producer, ["repository", "gitSha"], "trust producer"); assertExactKeys(value.artifact, ["repository", "manifestDigest", "artifactType"], "trust artifact"); assertExactKeys(value.payload, ["fileName", "mediaType", "sha256"], "trust payload");
   const legacy = JSON.stringify([...value.artifactInventory].sort()) === JSON.stringify([...expectedFiles].sort()); const prepublication = JSON.stringify([...value.artifactInventory].sort()) === JSON.stringify([...prepublicationFiles].sort());
-  if (value.schemaVersion !== 1 || value.artifactKind !== "journey-contract-publication-trust" || value.producer.repository !== producerRepository || !/^[a-f0-9]{40}$/.test(value.producer.gitSha) || !/^sha256:[a-f0-9]{64}$/.test(value.artifact.manifestDigest) || value.artifact.artifactType !== artifactType || value.payload.fileName !== payloadName || value.payload.mediaType !== payloadMediaType || !/^[a-f0-9]{64}$/.test(value.payload.sha256) || !Array.isArray(value.artifactInventory) || (!legacy && !prepublication)) throw new Error("trust anchor is invalid");
+  if (value.schemaVersion !== 1 || value.artifactKind !== "journey-contract-publication-trust" || !allowedProducerRepositories.has(value.producer.repository) || !/^[a-f0-9]{40}$/.test(value.producer.gitSha) || !/^sha256:[a-f0-9]{64}$/.test(value.artifact.manifestDigest) || value.artifact.artifactType !== artifactType || value.payload.fileName !== payloadName || value.payload.mediaType !== payloadMediaType || !/^[a-f0-9]{64}$/.test(value.payload.sha256) || !Array.isArray(value.artifactInventory) || (!legacy && !prepublication)) throw new Error("trust anchor is invalid");
   const anchors = override ?? value.artifactTrustAnchors; const required = legacy ? Object.keys(legacyAnchors).sort() : [...prepublicationFiles].sort(); if (!anchors || typeof anchors !== "object" || Array.isArray(anchors) || JSON.stringify(Object.keys(anchors).sort()) !== JSON.stringify(required) || Object.entries(anchors).some(([name, digest]) => !/^[a-f0-9]{64}$/.test(digest))) throw new Error("trust anchor is invalid");
   return { ...value, artifactTrustAnchors: anchors };
 }

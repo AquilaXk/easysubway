@@ -6,7 +6,7 @@ import { dirname, relative, resolve } from "node:path";
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 const releaseArtifactsRoot = resolve(repositoryRoot, "release-artifacts/backend");
 const repository = "ghcr.io/aquilaxk/easysubway-backend-contracts";
-const producerRepository = "AquilaXk/easysubway-backend";
+const producerRepository = "AquilaXk/easysubway";
 const artifactType = "application/vnd.easysubway.journey.contract-bundle.v2";
 const layerMediaType = "application/vnd.easysubway.journey.contract-bundle.v2+json";
 const emptyConfigMediaType = "application/vnd.oci.empty.v1+json";

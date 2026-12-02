@@ -7,7 +7,7 @@ import { JOURNEY_CONTRACT_RESOURCES } from "./journey-contract-resources.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const build = resolve(root, "backend/build");
-const repository = "AquilaXk/easysubway-backend";
+const repository = "AquilaXk/easysubway";
 
 try {
   const args = parse(process.argv.slice(2));

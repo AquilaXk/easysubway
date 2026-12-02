@@ -37,7 +37,11 @@ test("prepublication receipt는 ORAS 1.3.3 일곱 키 tag-push descriptor와 man
     writeFileSync(descriptor, JSON.stringify(valid));
     const output = join(directory, "receipt.json");
     run(bundle, manifest, descriptor, output);
-    assert.equal(JSON.parse(readFileSync(output, "utf8")).artifact.manifestDigest, digest);
+    const receipt = JSON.parse(readFileSync(output, "utf8"));
+    assert.equal(receipt.artifact.manifestDigest, digest);
+    assert.equal(receipt.producer.repository, "AquilaXk/easysubway");
+    assert.equal(receipt.publication.sourceRepository, "AquilaXk/easysubway");
+    assert.equal(receipt.publication.workflowRepository, "AquilaXk/easysubway");
 
     const invalid = [
       ...Object.keys(valid).map((key) => [`missing ${key}`, (value) => delete value[key]]),

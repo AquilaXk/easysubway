@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fchmodSync, fsyncSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
-const repository = "AquilaXk/easysubway-backend";
+const repository = "AquilaXk/easysubway";
 try {
   const args = parse(process.argv.slice(2));
   if (!/^[1-9][0-9]*$/.test(args.pr) || !Number.isSafeInteger(Number(args.pr)) || !/^[a-f0-9]{40}$/.test(args.sourceSha) || !/^[1-9][0-9]*$/.test(args.runId) || !/^[1-9][0-9]*$/.test(args.attempt)) throw new Error("caller input is invalid");
