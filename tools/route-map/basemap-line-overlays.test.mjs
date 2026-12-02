@@ -18,6 +18,7 @@ import {
   variantManifestEntry,
 } from "./compile-basemap-vec.mjs";
 import { cleanupPackDir, openDefaultPack, resolveBundledRouteMapPackPath } from "./pack-io.mjs";
+import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 import { REGION_CONFIGS } from "./sma-region-configs.mjs";
 import { decodeVec, encodeVec, VERB } from "./vec-codec.mjs";
 
@@ -628,8 +629,9 @@ test("build manifest가 기록한 변형별 강조 레이어 파일·색인 sha�
     path: `${basemapDir}/${LINE_OVERLAY_INDEX_FILE}`,
     sha256: sha256(index),
   });
-  assert.equal(readFileSync(path.join(root, basemapDir, LINE_OVERLAY_INDEX_FILE), "utf8"), index);
+  const basemapFixtureDir = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack/basemap");
+  assert.equal(readFileSync(path.join(basemapFixtureDir, LINE_OVERLAY_INDEX_FILE), "utf8"), index);
   for (const [fileName, digest] of digests) {
-    assert.equal(sha256(readFileSync(path.join(root, basemapDir, fileName))), digest, fileName);
+    assert.equal(sha256(readFileSync(path.join(basemapFixtureDir, fileName))), digest, fileName);
   }
 });

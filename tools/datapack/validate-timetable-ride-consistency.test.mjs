@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { resolveMobileFixtureOrLegacyPath } from "./lib/mobile-fixture-root.mjs";
 import { checkTimetableRideConsistency } from "./validate-timetable-ride-consistency.mjs";
 
 // 3역(A→B→C) 하행 코리도, trip 2개. 인접역 구간 소요 = arrival(next) - departure(current).
@@ -119,9 +120,9 @@ test("번들 수도권 pack의 KRIC pilot stop_times는 직접 RIDE edge와 정�
     path.dirname(fileURLToPath(import.meta.url)),
     "../..",
   );
-  const capitalPackPath = path.join(
+  const capitalPackPath = resolveMobileFixtureOrLegacyPath(
     repoRoot,
-    "apps/mobile/assets/datapacks/capital.sqlite.gz",
+    "assets/datapacks/capital.sqlite.gz",
   );
   let database;
   try {

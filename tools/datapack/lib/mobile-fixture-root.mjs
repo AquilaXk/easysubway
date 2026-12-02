@@ -33,3 +33,11 @@ export function resolveMobileFixtureOrLegacyRelPath(repositoryRoot, ...segments)
   }
   return path.posix.join("apps/mobile", ...segments);
 }
+
+export function resolveMobileRepoRelativePath(repositoryRoot, repoRelPath) {
+  const normalized = String(repoRelPath ?? "").replace(/^\/+/, "");
+  if (normalized.startsWith("apps/mobile/")) {
+    return resolveMobileFixtureOrLegacyPath(repositoryRoot, normalized.slice("apps/mobile/".length));
+  }
+  return path.join(path.resolve(repositoryRoot), normalized);
+}

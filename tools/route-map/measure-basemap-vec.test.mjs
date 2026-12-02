@@ -7,6 +7,7 @@ import { mergeBasemapDraws } from "./merge-basemap-vec-draws.mjs";
 import { parseBasemapVectorFileName } from "./basemap-variants.mjs";
 import { MAX_ZOOM_VIEWPORT, measureVec, summarizeVecMeasures } from "./measure-basemap-vec.mjs";
 import { encodeVec, VERB } from "./vec-codec.mjs";
+import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 
 const FILL = { style: "fill", color: 0xff000000, blendMode: 3, shaderId: null };
 
@@ -48,7 +49,10 @@ test("명령 종류별 수, 그리는 좌표 수, 최대 줌 한 화면에 걸�
 // 약 10% 여유를 둔 상한이고, 기기 래스터 시간을 뜻하지 않는다. 기기 실측(#517)으로 상한을 다시 고르면
 // 이 예산도 함께 바꾼다. 측정치: seoul 2847, busan 1231, daegu 1570, daejeon 892, gwangju 1209.
 const MAX_ZOOM_WINDOW_POINTS_BUDGET = Object.freeze({ seoul: 3100, busan: 1350, daegu: 1730, daejeon: 980, gwangju: 1330 });
-const basemapDir = path.resolve(import.meta.dirname, "../../apps/mobile/assets/datapacks/metro_map_pack/basemap");
+const basemapDir = resolveMobileFixtureOrLegacyPath(
+  path.resolve(import.meta.dirname, "../.."),
+  "assets/datapacks/metro_map_pack/basemap",
+);
 
 // 텍스트 변형(#1495)의 글자는 기기 서체로 그려 영역을 모르므로 창 부하는 path 그리기만 센다.
 test("텍스트 그리기와 위치 갱신은 명령 수로 세고, 창 부하에는 path 그리기만 든다", () => {

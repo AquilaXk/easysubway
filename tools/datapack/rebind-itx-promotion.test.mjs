@@ -12,6 +12,7 @@ import test from "node:test";
 import { promoteItxSourceCandidate } from "./collect-korail-itx-cheongchun-timetable.mjs";
 import { ALIGNMENT_FIXTURES, rebindItxPromotion } from "./rebind-itx-promotion.mjs";
 import { verifyCurrentItxPromotion } from "./lib/itx-promotion-authority.mjs";
+import { resolveMobileFixtureDir } from "./lib/mobile-fixture-root.mjs";
 import { synthesizeNextItxCollection } from "./test-fixtures/itx-synthetic-collection.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -143,8 +144,8 @@ async function rebindScenario(context, synthesisOptions) {
 
   // 2. 재결속(승격 workflow가 같은 job에서 돌리는 도구)
   const buildNow = new Date(collection.now.getTime() + 30 * 60_000).toISOString();
-  // CI staging과 같다: 고정 입력 fixture를 저장소 안 apps/mobile로 복사한다.
-  const stagedFixture = path.join(worktree, "apps/mobile");
+  // CI staging과 같다: 고정 입력 fixture를 저장소 안 격리 경로(.external/mobile-fixture/apps/mobile)로 복사한다.
+  const stagedFixture = resolveMobileFixtureDir(worktree);
   stageInputFixture(stagedFixture);
   const changed = await rebindItxPromotion({ repositoryRoot: worktree, buildNow });
   const versionedEvidence = `tools/datapack/itx-cheongchun-topology-evidence-${reference.artifactId.replace("itx-cheongchun-source-timetable-", "")}.json`;

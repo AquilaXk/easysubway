@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { parseBasemapVectorFileName } from "./basemap-variants.mjs";
+import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 import {
   decodeVec,
   encodeVec,
@@ -28,7 +29,7 @@ import {
 } from "./vec-codec.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const basemapDir = path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/basemap");
+const basemapDir = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack/basemap");
 
 const FILL = { style: "fill", color: 0xff112233, blendMode: 3, shaderId: null };
 const STROKE = { style: "stroke", color: 0x80ffffff, cap: 2, join: 0, blendMode: 3, miterLimit: 4, width: 1.5, shaderId: null };

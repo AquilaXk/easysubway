@@ -34,7 +34,13 @@ function normalizePolicyBytes(policy, policyBytes) {
   return Buffer.from(policyBytes);
 }
 
-export function validateSourceGovernancePolicy({ policy, inventory, freshnessPolicy, policyBytes = undefined }) {
+export function validateSourceGovernancePolicy({
+  policy,
+  inventory,
+  freshnessPolicy,
+  policyBytes = undefined,
+  enforceLineage = false,
+}) {
   if (policy?.schemaVersion !== 1 || policy?.artifactKind !== "datapack-source-governance-policy") {
     throw new Error("SOURCE_GOVERNANCE_OWNER_MISSING: policy identity");
   }
@@ -72,7 +78,7 @@ export function validateSourceGovernancePolicy({ policy, inventory, freshnessPol
     }
   }
   validateReasonCodeEscalations(policy.reasonCodeEscalations);
-  if (policyBytes !== undefined || policy.registrationLineage !== undefined) {
+  if (policyBytes !== undefined || enforceLineage === true) {
     const bytes = normalizePolicyBytes(policy, policyBytes);
     validateGovernancePolicyLineage({
       currentPolicyVersion: policy.policyVersion,

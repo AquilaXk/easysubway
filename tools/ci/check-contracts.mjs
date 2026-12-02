@@ -1094,6 +1094,7 @@ export function validateSourceGovernanceContracts(
       inventory,
       freshnessPolicy,
       policyBytes: governancePolicyBytes,
+      enforceLineage: governancePolicyBytes !== undefined || governancePolicy?.registrationLineage !== undefined,
     });
   } catch (error) {
     errors.push(`source-governance: ${error instanceof Error ? error.message : String(error)}`);

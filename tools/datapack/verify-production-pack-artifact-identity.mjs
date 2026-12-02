@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
+import { resolveMobileFixtureDir } from "./lib/mobile-fixture-root.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -81,6 +82,17 @@ function networkEdgeCounts(sqlitePath) {
   }
 }
 
+export function resolvePackAssetRelativePath(assetPath, repositoryRoot = root) {
+  const resolvedAsset = path.resolve(assetPath);
+  const fixtureMobileRoot = resolveMobileFixtureDir(repositoryRoot);
+  const fixtureRelative = path.relative(fixtureMobileRoot, resolvedAsset);
+  const isInsideFixtureRoot = fixtureRelative !== ""
+    && !fixtureRelative.startsWith("..")
+    && !path.isAbsolute(fixtureRelative);
+  const mobileRoot = isInsideFixtureRoot ? fixtureMobileRoot : path.join(path.resolve(repositoryRoot), "apps/mobile");
+  return path.relative(mobileRoot, resolvedAsset).split(path.sep).join("/");
+}
+
 export function verifyProductionPackArtifactIdentity(inputs) {
   return verifyProductionPackArtifact(inputs, "current");
 }
@@ -132,7 +144,7 @@ async function verifyProductionPackArtifact({ evidencePath, assetPath, indexPath
     const index = JSON.parse(await readFile(indexPath, "utf8"));
     const indexPacks = index.packs?.filter(({ id }) => id === packId) ?? [];
     if (indexPacks.length !== 1) throw new Error(`index must contain exactly one pack: ${packId}`);
-    assertEqual(indexPacks[0].asset, path.relative(path.join(root, "apps/mobile"), assetPath).split(path.sep).join("/"), "index asset");
+    assertEqual(indexPacks[0].asset, resolvePackAssetRelativePath(assetPath, root), "index asset");
     assertEqual(indexPacks[0].sha256, gzipSha256, "index sha256");
     assertEqual(indexPacks[0].sqliteSha256, sqliteSha256, "index SQLite sha256");
     assertEqual(indexPacks[0].byteSize, byteSize, "index byteSize");

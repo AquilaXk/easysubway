@@ -4,7 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
+import {
+  resolveMobileFixtureOrLegacyPath,
+  resolveMobileRepoRelativePath,
+} from "../datapack/lib/mobile-fixture-root.mjs";
 
 import {
   applyStylesheet,
@@ -597,9 +600,9 @@ test("5권역 오너 라벨 sidecar·정규화 SVG가 커밋된 산출물과 완
   );
   const sidecar = JSON.parse(
     readFileSync(
-      path.join(
+      resolveMobileFixtureOrLegacyPath(
         root,
-        "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
+        "assets/datapacks/metro_map_pack/basemap/labels.json",
       ),
       "utf8",
     ),
@@ -633,9 +636,9 @@ test("대전·광주 sidecar 키는 마크업 원문이 아니라 카탈로그 �
   const root = path.resolve(import.meta.dirname, "../..");
   const sidecar = JSON.parse(
     readFileSync(
-      path.join(
+      resolveMobileFixtureOrLegacyPath(
         root,
-        "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
+        "assets/datapacks/metro_map_pack/basemap/labels.json",
       ),
       "utf8",
     ),
@@ -1175,7 +1178,7 @@ test("build manifest가 source·normalized·vec hash와 viewBox를 결합한다"
         variant.compiledVector,
         `apps/mobile/assets/datapacks/metro_map_pack/basemap/${basemapVectorFileName(variantId, map.id)}`,
       );
-      assert.equal(variant.compiledVectorSha256, hash(readFileSync(path.join(root, variant.compiledVector))), `${map.id}/${variantId}`);
+      assert.equal(variant.compiledVectorSha256, hash(readFileSync(resolveMobileRepoRelativePath(root, variant.compiledVector))), `${map.id}/${variantId}`);
     }
     // manifest viewBox는 원본 SVG의 viewBox와 **값까지** 같아야 한다. 길이(4)만
     // 보면 크롭·캔버스 변경 뒤 값이 낡아도 그대로 통과한다(#2603).
@@ -1200,7 +1203,7 @@ test("build manifest가 source·normalized·vec hash와 viewBox를 결합한다"
     assert.equal(map.ownerLabelCount, ownerLabels.length);
   }
 
-  const sidecarPath = path.join(root, manifest.ownerLabelsSidecar.path);
+  const sidecarPath = resolveMobileRepoRelativePath(root, manifest.ownerLabelsSidecar.path);
   const sidecar = readFileSync(sidecarPath, "utf8");
   const hash = (value) => createHash("sha256").update(value).digest("hex");
   assert.equal(manifest.ownerLabelsSidecar.sha256, hash(sidecar));
@@ -1244,9 +1247,9 @@ test("markLineTerminalBadgeEntries: 있으면 terminal role 엔트리에만 표�
 
 test("labels.json sidecar: 5권역 모두 terminal 엔트리에 hasLineTerminalBadge, 비-terminal은 플래그 없음", () => {
   const root = path.resolve(import.meta.dirname, "../..");
-  const sidecarPath = path.join(
+  const sidecarPath = resolveMobileFixtureOrLegacyPath(
     root,
-    "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
+    "assets/datapacks/metro_map_pack/basemap/labels.json",
   );
   const sidecar = JSON.parse(readFileSync(sidecarPath, "utf8"));
   // 부산(#2068): 6개 노선의 비환승 종점 7곳에 line-terminal-badge를 그려
@@ -1739,9 +1742,9 @@ test("extractServiceTagObstacles·extractRailTransferChipObstacles: 비수도권
     ];
     const sidecar = JSON.parse(
       readFileSync(
-        path.join(
-          import.meta.dirname,
-          "../../apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
+        resolveMobileFixtureOrLegacyPath(
+          path.resolve(import.meta.dirname, "../.."),
+          "assets/datapacks/metro_map_pack/basemap/labels.json",
         ),
         "utf8",
       ),

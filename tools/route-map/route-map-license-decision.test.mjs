@@ -3,11 +3,15 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import {
+  resolveMobileFixtureOrLegacyPath,
+  resolveMobileRepoRelativePath,
+} from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
 function readJson(relativePath) {
-  return JSON.parse(readFileSync(path.join(root, relativePath), "utf8"));
+  return JSON.parse(readFileSync(resolveMobileRepoRelativePath(root, relativePath), "utf8"));
 }
 
 test("route map license decision pins 대안 A(self-drawn) 전환과 근거", () => {
@@ -357,9 +361,9 @@ test("배포 basemap 콘텐츠 정책이 실제 컴파일 입력과 일치한다
   const { decodeVec } = await import("./vec-codec.mjs");
   const manifest = readJson("tools/route-map/basemap-build-manifest.json");
   assert.deepEqual(manifest.content.labels, { outlined: "outlined-into-vec", text: "text-into-vec" });
-  const basemapDir = path.join(
+  const basemapDir = resolveMobileFixtureOrLegacyPath(
     root,
-    "apps/mobile/assets/datapacks/metro_map_pack/basemap",
+    "assets/datapacks/metro_map_pack/basemap",
   );
   const distributed = {
     seoul: { svg: "easy-subway-sma-v4.svg", stations: ["전곡", "뚝섬"] },

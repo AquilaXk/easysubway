@@ -5,6 +5,10 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
+import {
+  resolveMobileFixtureOrLegacyPath,
+  resolveMobileRepoRelativePath,
+} from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
@@ -15,7 +19,7 @@ const root = path.resolve(import.meta.dirname, "../..");
 function readIndex() {
   return JSON.parse(
     readFileSync(
-      path.join(root, "apps/mobile/assets/datapacks/index.json"),
+      resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/index.json"),
       "utf8",
     ),
   );
@@ -28,8 +32,8 @@ function openPack(id) {
   // index.json의 asset/url 경로는 apps/mobile 기준 상대경로다.
   const packRel = (pack.asset ?? pack.url).replace(/^\/+/, "");
   const packFile = packRel.startsWith("apps/mobile/")
-    ? path.join(root, packRel)
-    : path.join(root, "apps/mobile", packRel);
+    ? resolveMobileRepoRelativePath(root, packRel)
+    : resolveMobileFixtureOrLegacyPath(root, packRel);
   const sqliteBytes = gunzipSync(readFileSync(packFile));
   const dir = mkdtempSync(path.join(tmpdir(), "route-map-single-source-"));
   const sqlitePath = path.join(dir, `${id}.sqlite`);

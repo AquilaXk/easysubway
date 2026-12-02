@@ -41,6 +41,7 @@ import {
   PAINT_ORDER_STROKE_COPY_ID_SUFFIX,
 } from "./compile-basemap-vec.mjs";
 import { decodeVec } from "./vec-codec.mjs";
+import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const sourcesDir = path.join(
@@ -389,7 +390,7 @@ function textDrawsOf(doc) {
 }
 
 test("텍스트 변형 .vec에는 채우기와 선을 한 번에 그리는 텍스트가 없고, 테두리마다 같은 글자 채우기가 뒤에 온다", () => {
-  const basemapDir = path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/basemap");
+  const basemapDir = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack/basemap");
   const haloCounts = {};
   for (const region of REGIONS) {
     const draws = textDrawsOf(decodeVec(new Uint8Array(readFileSync(path.join(basemapDir, `${region.id}.text.vec`)))));

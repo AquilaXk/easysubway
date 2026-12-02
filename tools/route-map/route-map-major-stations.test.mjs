@@ -5,6 +5,10 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
+import {
+  resolveMobileFixtureOrLegacyPath,
+  resolveMobileRepoRelativePath,
+} from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 
@@ -22,9 +26,9 @@ const decision = JSON.parse(
 /// region-key deepEqual이 누락을 실패로 잡으므로 vacuous pass는 아니다).
 function parseDartLandmarks() {
   const source = readFileSync(
-    path.join(
+    resolveMobileFixtureOrLegacyPath(
       root,
-      "apps/mobile/lib/features/network_map/domain/route_map_major_stations.dart",
+      "lib/features/network_map/domain/route_map_major_stations.dart",
     ),
     "utf8",
   );
@@ -56,7 +60,7 @@ function jsonLandmarks() {
 function openCapitalPack() {
   const index = JSON.parse(
     readFileSync(
-      path.join(root, "apps/mobile/assets/datapacks/index.json"),
+      resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/index.json"),
       "utf8",
     ),
   );
@@ -65,8 +69,8 @@ function openCapitalPack() {
   );
   const packRel = (pack.asset ?? pack.url).replace(/^\/+/, "");
   const packFile = packRel.startsWith("apps/mobile/")
-    ? path.join(root, packRel)
-    : path.join(root, "apps/mobile", packRel);
+    ? resolveMobileRepoRelativePath(root, packRel)
+    : resolveMobileFixtureOrLegacyPath(root, packRel);
   const sqliteBytes = gunzipSync(readFileSync(packFile));
   const dir = mkdtempSync(path.join(tmpdir(), "major-stations-"));
   const sqlitePath = path.join(dir, "capital.sqlite");

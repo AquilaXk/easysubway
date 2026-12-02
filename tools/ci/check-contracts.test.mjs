@@ -3692,8 +3692,8 @@ test("capital topology route-map source는 currentTopologyAdmission을 필수로
   delete source.routeMapAdmissionEvidence.currentTopologyAdmission;
 
   assert.ok(validateSchema(schema, inventory).errors.some((error) => (
-    error.includes("routeMapAdmissionEvidence")
-      && error.includes("oneOf 분기 정확히 하나")
+    error.includes("routeMapAdmissionEvidence.currentTopologyAdmission")
+      && error.includes("필수 필드 누락")
   )));
 });
 

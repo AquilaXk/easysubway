@@ -21,7 +21,7 @@ const SCHEMATIC_PATH = path.join(
   "tools/datapack/fixtures/daejeon-route-map-positions-raw/owner-self-drawn-sma-schematic-canvas-20260725.json",
 );
 const TOPOLOGY_PATH = path.join(root, "tools/datapack/sources/daejeon-route-topology-20260720.json");
-const METRO_MAP_PACK_DIR = path.join(root, "apps/mobile/assets/datapacks/metro_map_pack");
+const METRO_MAP_PACK_DIR = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack");
 const CAPITAL_SQLITE_GZ = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/capital.sqlite.gz");
 const capturedAt = "2026-07-25T03:00:00.000Z";
 const SCHEMATIC_X_MIN = 540;

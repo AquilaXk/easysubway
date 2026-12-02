@@ -191,8 +191,12 @@ test("2048비트 미만 RSA 비공개키와 잘못된 keyId는 거부하고 정�
 const PRIVATE_KEY_LITERAL = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
 // 비공개키 리터럴 가드에서 제외하는 파일. 경로마다 사유를 적고, 가드 테스트가 목록이 낡지 않았는지(여전히 추적되고
-// 실제로 리터럴을 담고 있는지) 함께 확인한다. 서명 테스트 키는 실행 시 생성하므로 현재 제외 파일이 없다.
-const PRIVATE_KEY_LITERAL_ALLOWLIST = new Map();
+// 실제로 리터럴을 담고 있는지) 함께 확인한다. 실제 서명 키는 절대 허용하지 않고, 합성 마스킹/검증 fixture만 등록한다.
+const PRIVATE_KEY_LITERAL_ALLOWLIST = new Map([
+  ["tools/ci/fixtures/deployment-prod-valid.env", "배포 환경 파서 검증용 합성 PEM 플레이스홀더(fixture)"],
+  ["tools/ci/lib/google-play-auth.test.mjs", "maskSecrets() PEM 마스킹 단위 테스트용 합성 문자열"],
+  ["tools/platform/verify-clean-room-host-bootstrap.test.mjs", "호스트 부트스트랩 비밀 노출 차단 테스트용 합성 센티넬"],
+]);
 
 function findPrivateKeyLiterals(repoRoot, allowlist) {
   const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, maxBuffer: 256 * 1024 * 1024 })

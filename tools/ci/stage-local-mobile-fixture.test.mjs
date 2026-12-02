@@ -14,7 +14,9 @@ import {
 import {
   MOBILE_FIXTURE_PARENT_RELATIVE_DIR,
   MOBILE_FIXTURE_RELATIVE_DIR,
+  resolveMobileRepoRelativePath,
 } from "../datapack/lib/mobile-fixture-root.mjs";
+import { resolvePackAssetRelativePath } from "../datapack/verify-production-pack-artifact-identity.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -52,6 +54,45 @@ test("stageLocalMobileFixture rejects symlink target directory before staging", 
     assert.throws(
       () => stageLocalMobileFixture({ repositoryRoot: scratch, candidatePaths: [] }),
       /Target mobile directory must be a real directory/
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("resolvePackAssetRelativePath maps isolated fixture and legacy apps/mobile assets to mobile-relative paths", () => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "pack-asset-rel-"));
+  try {
+    const fixtureAsset = path.join(scratch, MOBILE_FIXTURE_RELATIVE_DIR, "assets/datapacks/capital.sqlite.gz");
+    const legacyAsset = path.join(scratch, "apps/mobile/assets/datapacks/capital.sqlite.gz");
+    const outsideAsset = path.join(scratch, "other/capital.sqlite.gz");
+
+    assert.equal(resolvePackAssetRelativePath(fixtureAsset, scratch), "assets/datapacks/capital.sqlite.gz");
+    assert.equal(resolvePackAssetRelativePath(legacyAsset, scratch), "assets/datapacks/capital.sqlite.gz");
+    assert.notEqual(resolvePackAssetRelativePath(outsideAsset, scratch), "assets/datapacks/capital.sqlite.gz");
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("resolveMobileRepoRelativePath prefers isolated fixture over live apps/mobile when staged", async () => {
+  const { writeFileSync } = await import("node:fs");
+  const scratch = mkdtempSync(path.join(tmpdir(), "mobile-repo-rel-"));
+  try {
+    const liveFile = path.join(scratch, "apps/mobile/assets/datapacks/index.json");
+    mkdirSync(path.dirname(liveFile), { recursive: true });
+    writeFileSync(liveFile, "{}\n");
+    assert.equal(
+      resolveMobileRepoRelativePath(scratch, "apps/mobile/assets/datapacks/index.json"),
+      liveFile,
+    );
+
+    const fixtureFile = path.join(scratch, MOBILE_FIXTURE_RELATIVE_DIR, "assets/datapacks/index.json");
+    mkdirSync(path.dirname(fixtureFile), { recursive: true });
+    writeFileSync(fixtureFile, "{}\n");
+    assert.equal(
+      resolveMobileRepoRelativePath(scratch, "apps/mobile/assets/datapacks/index.json"),
+      fixtureFile,
     );
   } finally {
     rmSync(scratch, { recursive: true, force: true });

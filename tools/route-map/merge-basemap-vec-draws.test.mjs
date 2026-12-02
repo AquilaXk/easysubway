@@ -5,6 +5,7 @@ import test from "node:test";
 
 import { MAX_OP_CHAIN_DISTANCE, mergeBasemapDraws } from "./merge-basemap-vec-draws.mjs";
 import { decodeVec, encodeVec, VERB } from "./vec-codec.mjs";
+import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 
 const OPEN = { width: 10_000, height: 10_000 };
 const RED = { style: "fill", color: 0xffff0000, blendMode: 3, shaderId: null };
@@ -784,7 +785,10 @@ test("무작위 장면 20개에서 합치지 않으면 바탕과 레이어 모�
 
 // ── 배포 산출물(고정 mobile 픽스처) ─────────────────────────────────────────────
 
-const basemapDir = path.resolve(import.meta.dirname, "../../apps/mobile/assets/datapacks/metro_map_pack/basemap");
+const basemapDir = resolveMobileFixtureOrLegacyPath(
+  path.resolve(import.meta.dirname, "../.."),
+  "assets/datapacks/metro_map_pack/basemap",
+);
 
 function drawValues(doc) {
   return resolvedCommands(doc).map((values) => JSON.stringify(values));

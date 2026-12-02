@@ -506,10 +506,14 @@ test("source inventory schema는 capital topology source에 current admission을
 
   assert.deepEqual(routeMapEvidence.allOf, [{
     if: {
+      type: "object",
       required: ["topologySourceId"],
       properties: { topologySourceId: { const: "capital-route-topology" } },
     },
-    then: { required: ["currentTopologyAdmission"] },
+    then: {
+      type: "object",
+      required: ["currentTopologyAdmission"],
+    },
   }]);
   assert.equal(current.additionalProperties, false);
   assert.deepEqual(current.required, [

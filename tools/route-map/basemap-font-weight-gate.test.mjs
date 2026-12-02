@@ -48,6 +48,7 @@ import {
   VEC_UNCARRIED_TEXT_PROPERTIES,
 } from "./compile-basemap-vec.mjs";
 import { decodeVec } from "./vec-codec.mjs";
+import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const sourcesDir = path.join(
@@ -207,7 +208,7 @@ test("권역별 font-weight 구성 기준선", () => {
 // .vec 텍스트 설정의 굵기는 Flutter FontWeight.values 색인이다(w100 = 0, vector_graphics_compiler
 // 1.3.0 vector_graphics_compiler.dart 257행 fontWeight.index).
 test("배포 텍스트 변형 .vec의 텍스트 굵기는 모두 참조 페이스 집합 안이다", () => {
-  const basemapDir = path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/basemap");
+  const basemapDir = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack/basemap");
   const reference = new Set(REFERENCE_TEXT_FONT_WEIGHTS);
   for (const region of REGIONS) {
     const { texts } = decodeVec(new Uint8Array(readFileSync(path.join(basemapDir, `${region.id}.text.vec`))));
@@ -251,7 +252,7 @@ test("텍스트 변형에서 표현 불가 텍스트 선언(letter-spacing 등) 
 // 윤곽선 단계는 첫 서체가 Pretendard가 아니면 던진다. 텍스트 변형은 그 검사를 거치지 않으므로
 // 배포 바이트에서 직접 확인한다.
 test("배포 텍스트 변형 .vec의 모든 텍스트 설정 서체는 Pretendard 하나다", () => {
-  const basemapDir = path.join(root, "apps/mobile/assets/datapacks/metro_map_pack/basemap");
+  const basemapDir = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack/basemap");
   const files = readdirSync(basemapDir).filter((name) => name.endsWith(".text.vec")).sort();
   assert.ok(files.length >= REGIONS.length, "텍스트 변형 .vec가 없습니다");
   const families = new Map();
