@@ -108,7 +108,7 @@ test("candidate server route evidence는 stage·inventory·component digest를 �
     writeFile(path.join(routeRoot, "provenance.json"), provenanceBytes),
   ]);
   const candidate = {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     gitSha: "e".repeat(40),
     bundleId: signingInput.bundleId,
     releaseSequence: 1,
