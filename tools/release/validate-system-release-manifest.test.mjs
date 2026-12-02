@@ -36,6 +36,7 @@ function buildManifest({
     platform: "AquilaXk/easysubway",
   },
   journeyOwnerRepository = repositories.backend,
+  includeJourneyV3 = true,
   decision = "GO",
   phase = "FINAL",
   governanceInventory,
@@ -53,26 +54,28 @@ function buildManifest({
     issueRefs: ["AquilaXk/easysubway#1"],
     hubObservedRevision: { repository: "AquilaXk/easysubway", gitSha },
     contracts: { version: "1.0.0", sha256: sha("3") },
-    journeyV3: {
-      executionMode: "SERVER_ONLY",
-      owner: {
-        repository: journeyOwnerRepository,
-        gitSha,
-        apiContractVersion: "1.0.0",
+    ...(includeJourneyV3 ? {
+      journeyV3: {
+        executionMode: "SERVER_ONLY",
+        owner: {
+          repository: journeyOwnerRepository,
+          gitSha,
+          apiContractVersion: "1.0.0",
+        },
+        evidenceSha256: sha("4"),
+        fallbackSuccessCounters: {
+          hubSource: 0,
+          legacy: 0,
+          local: 0,
+          routeV1: 0,
+          routeV2: 0,
+          stale: 0,
+          previous: 0,
+          alternateProvider: 0,
+          bestEffort: 0,
+        },
       },
-      evidenceSha256: sha("4"),
-      fallbackSuccessCounters: {
-        hubSource: 0,
-        legacy: 0,
-        local: 0,
-        routeV1: 0,
-        routeV2: 0,
-        stale: 0,
-        previous: 0,
-        alternateProvider: 0,
-        bestEffort: 0,
-      },
-    },
+    } : {}),
     mobile: {
       schemaVersion: 1,
       component: "mobile",
@@ -196,4 +199,31 @@ test("journeyV3.owner.repository가 backend 컴포넌트 저장소와 다르거�
   const unauthorizedErrors = validateSystemReleaseManifest({ manifest: unauthorized, ...context });
   assert.ok(unauthorizedErrors.includes("backend: repository is not allowed for slot"));
   assert.ok(unauthorizedErrors.includes("system: Journey V3 owner repository must match allowed backend repository"));
+});
+
+test("journeyV3가 없는 모노레포 GO 매니페스트는 누락 오류만 내고 저장소 오류를 중복 보고하지 않는다", () => {
+  const context = validationContext();
+  const manifest = buildManifest({
+    includeJourneyV3: false,
+    decision: "GO",
+    governanceInventory: context.governanceInventory,
+  });
+  const errors = validateSystemReleaseManifest({ manifest, ...context });
+  assert.deepEqual(errors, ["system: GO requires Journey V3 server-only evidence"]);
+});
+
+test("일부 슬롯만 구 분리 저장소인 혼합 매니페스트는 GO 승격을 거부한다", () => {
+  const context = validationContext();
+  const mixed = buildManifest({
+    repositories: {
+      mobile: "AquilaXk/easysubway",
+      backend: "AquilaXk/easysubway",
+      data: "AquilaXk/easysubway-data",
+      platform: "AquilaXk/easysubway",
+    },
+    decision: "GO",
+    governanceInventory: context.governanceInventory,
+  });
+  const errors = validateSystemReleaseManifest({ manifest: mixed, ...context });
+  assert.deepEqual(errors, ["system: GO requires canonical monorepo repositories"]);
 });

@@ -241,12 +241,13 @@ export function validateSystemReleaseManifest({
     }
   }
   if (manifest.decision === "GO") {
-    if (!journeyV3 || typeof journeyV3 !== "object" || Array.isArray(journeyV3)) {
+    const hasJourneyV3Object = Boolean(journeyV3 && typeof journeyV3 === "object" && !Array.isArray(journeyV3));
+    if (!hasJourneyV3Object) {
       errors.push("system: GO requires Journey V3 server-only evidence");
     }
     if (manifest.phase !== "FINAL") errors.push("system: GO requires FINAL phase");
     if (slots.some((slot) => manifest[slot]?.repository !== canonicalHubRepository)
-      || journeyV3?.owner?.repository !== canonicalHubRepository) {
+      || (hasJourneyV3Object && journeyV3.owner?.repository !== canonicalHubRepository)) {
       errors.push("system: GO requires canonical monorepo repositories");
     }
     if (manifest.platform?.artifactIdentity?.environment !== "production") errors.push("system: GO requires production platform");

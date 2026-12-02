@@ -172,7 +172,7 @@
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",
-      "sha256": "4553d024baa2ab09b1d050ec9eed8d56d11c04ea57bb9fe02f9347356f45cbd5"
+      "sha256": "54308092991c1ebf7c2ed8adf66a6fc4e9fbc8928fd37671741fedde71a0ea6e"
     },
     {
       "path": "tools/security/abuse-penetration-summary-schema.mjs",
