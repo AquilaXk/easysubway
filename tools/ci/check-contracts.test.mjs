@@ -2306,8 +2306,8 @@ test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform l
     fragment: {
       gitSha: "0000000000000000000000000000000000000000",
       path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "cc67f479e1ce3d913cbaf859fcfb6a2c7b90f8b8",
-      lastVerifiedAt: "2026-12-01T18:51:32.936Z",
+      blobSha: "768c5980c3c0d9d56e00493a3c7380d9593b1cfb",
+      lastVerifiedAt: "2026-12-02T02:23:18.028Z",
       verificationEvidence: [
         "https://github.com/AquilaXk/easysubway-backend/issues/247",
         "https://github.com/AquilaXk/easysubway-backend/issues/261",
