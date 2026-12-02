@@ -15,6 +15,7 @@ import {
   MOBILE_FIXTURE_PARENT_RELATIVE_DIR,
   MOBILE_FIXTURE_RELATIVE_DIR,
   resolveMobileRepoRelativePath,
+  toLogicalMobileRelPath,
 } from "../datapack/lib/mobile-fixture-root.mjs";
 import { resolvePackAssetRelativePath } from "../datapack/verify-production-pack-artifact-identity.mjs";
 
@@ -97,4 +98,16 @@ test("resolveMobileRepoRelativePath prefers isolated fixture over live apps/mobi
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test("toLogicalMobileRelPath normalizes isolated fixture paths back to canonical apps/mobile relative paths", () => {
+  assert.equal(
+    toLogicalMobileRelPath(".external/mobile-fixture/apps/mobile/assets/datapacks/capital.sqlite.gz"),
+    "apps/mobile/assets/datapacks/capital.sqlite.gz",
+  );
+  assert.equal(
+    toLogicalMobileRelPath("apps/mobile/assets/datapacks/capital.sqlite.gz"),
+    "apps/mobile/assets/datapacks/capital.sqlite.gz",
+  );
+  assert.equal(toLogicalMobileRelPath("other/path.gz"), "other/path.gz");
 });

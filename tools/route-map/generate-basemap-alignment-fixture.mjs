@@ -25,6 +25,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buildAssignments } from "./apply-sma-svg-positions.mjs";
 import { cleanupPackDir, openPack, repoRoot, resolveBundledRouteMapPackPath } from "./pack-io.mjs";
+import { toLogicalMobileRelPath } from "../datapack/lib/mobile-fixture-root.mjs";
 import { getRegionConfig } from "./sma-region-configs.mjs";
 
 function codeUnitCompare(a, b) {
@@ -132,7 +133,7 @@ function main() {
       generatedFrom: {
         geometry: o.geometry,
         geometrySha256: sha256(geometryBytes),
-        pack: o.pack,
+        pack: toLogicalMobileRelPath(o.pack),
         packSha256: sha256(packBytes),
       },
       stationCount: entries.length,

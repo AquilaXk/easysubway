@@ -41,3 +41,16 @@ export function resolveMobileRepoRelativePath(repositoryRoot, repoRelPath) {
   }
   return path.join(path.resolve(repositoryRoot), normalized);
 }
+
+/**
+ * 격리 스테이징 경로(`.external/mobile-fixture/apps/mobile/...`)를
+ * 산출물 메타데이터용 정본 논리 경로(`apps/mobile/...`)로 되돌린다.
+ */
+export function toLogicalMobileRelPath(relPath) {
+  const normalized = String(relPath ?? "").replace(/\\/g, "/").replace(/^\/+/, "");
+  const prefix = `${MOBILE_FIXTURE_RELATIVE_DIR}/`;
+  if (normalized.startsWith(prefix)) {
+    return `apps/mobile/${normalized.slice(prefix.length)}`;
+  }
+  return normalized;
+}
