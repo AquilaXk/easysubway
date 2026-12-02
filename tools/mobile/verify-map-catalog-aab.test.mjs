@@ -22,7 +22,7 @@ function fixture({ catalogPayload = Buffer.from("SQLite fixture") } = {}) {
   const files = { ...payloads, ...Object.fromEntries(Object.entries(manifests).map(([entryPath, value]) => [entryPath, Buffer.from(`${JSON.stringify(value)}\n`)])) };
   const file = (entryPath) => ({ path: entryPath, sizeBytes: files[entryPath].length, sha256: sha256(files[entryPath]) });
   const artifact = (artifactKind) => ({ artifactKind, manifest: { ...file(`${artifactKind}/manifest.json`), ...manifests[`${artifactKind}/manifest.json`] }, payload: pathsFor(artifactKind).map(file) });
-  return { files, lock: { schemaVersion: 1, contractVersion: "mobile-map-catalog-content-lock-v1", dataRelease: { producerRepository: "AquilaXk/easysubway-data", producerGitSha: "a".repeat(40), releaseSequence: 1, signedFinalDescriptorSha256: "b".repeat(64), publicationReceiptSha256: "c".repeat(64) }, artifacts: [artifact("map-pack"), artifact("station-catalog-pack")] } };
+  return { files, lock: { schemaVersion: 1, contractVersion: "mobile-map-catalog-content-lock-v1", dataRelease: { producerRepository: "AquilaXk/easysubway", producerGitSha: "a".repeat(40), releaseSequence: 1, signedFinalDescriptorSha256: "b".repeat(64), publicationReceiptSha256: "c".repeat(64) }, artifacts: [artifact("map-pack"), artifact("station-catalog-pack")] } };
 }
 
 async function makeAab({ forbidden = false, drift = false, catalogPayload } = {}) {
@@ -34,7 +34,7 @@ async function makeAab({ forbidden = false, drift = false, catalogPayload } = {}
   return { ...value, aabPath, receiptPath: path.join(root, "evidence.json") };
 }
 
-const mobile = { repository: "AquilaXk/easysubway-mobile", gitSha: "d".repeat(40), versionName: "1.0.0", versionCode: 1 };
+const mobile = { repository: "AquilaXk/easysubway", gitSha: "d".repeat(40), versionName: "1.0.0", versionCode: 1 };
 
 test("AAB readback validates exact map/catalog content and creates a receipt once", async () => {
   const { lock, aabPath, receiptPath } = await makeAab();
@@ -46,6 +46,9 @@ test("AAB readback validates exact map/catalog content and creates a receipt onc
 
 test("AAB readback rejects content drift and route/server/legacy payload entries", async () => {
   for (const options of [{ drift: true }, { forbidden: true }]) { const { lock, aabPath, receiptPath } = await makeAab(options); await assert.rejects(verifyMapCatalogAab({ lock, aabPath, receiptPath, mobile })); }
+  const { lock, aabPath, receiptPath } = await makeAab();
+  lock.dataRelease.producerRepository = "AquilaXk/easysubway-data";
+  await assert.rejects(verifyMapCatalogAab({ lock, aabPath, receiptPath, mobile }), /producer identity is invalid/);
   const source = await readFile(new URL("./verify-map-catalog-aab.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /\b(fetch|https?\.request|net\.connect)\b/);
 });

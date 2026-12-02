@@ -38,7 +38,10 @@ test("receipt는 descriptor의 정확한 7개 inventory, closed OCI keys, full G
   assert.throws(() => validateMapCatalogSignedCurrentOciPublicationReceipt(coercedTarget, { descriptor, publicKey, now: Date.parse("2098-01-01T00:00:00.000Z") }), /target identity mismatch/);
   const futureCompletion = structuredClone(receipt); futureCompletion.operation.completedAt = "2099-01-02T00:00:00.000Z";
   assert.throws(() => validateMapCatalogSignedCurrentOciPublicationReceipt(futureCompletion, { descriptor, publicKey, now: Date.parse("2098-01-01T00:00:00.000Z") }), /operation identity mismatch/);
+  const legacyRepository = structuredClone(receipt); legacyRepository.operation.repository = "AquilaXk/easysubway-data";
+  assert.throws(() => validateMapCatalogSignedCurrentOciPublicationReceipt(legacyRepository, { descriptor, publicKey, now: Date.parse("2098-01-01T00:00:00.000Z") }), /operation identity mismatch/);
   const schema = JSON.parse(await readFile("contracts/datapack/map-catalog-signed-current-publication-receipt.schema.json", "utf8"));
+  assert.equal(schema.$defs.operation.properties.repository.const, "AquilaXk/easysubway");
   assert.deepEqual(schema.required, ["schemaVersion", "artifactKind", "producerGitSha", "releaseSequence", "signedFinalDescriptorSha256", "stationSetSha256", "freshUntil", "target", "contentDescriptor", "objects", "operation", "receiptSha256", "keyId", "signature"]);
   assert.deepEqual(schema.properties.objects, {
     type: "array",
@@ -90,7 +93,7 @@ export function receiptInput(descriptor) {
     ...descriptor.mapPack.objects.map((object) => ({ pack: "map-pack", path: object.path, objectKey: `${root}/objects/map-pack/${object.path}`, sizeBytes: object.sizeBytes, sha256: object.sha256, fullGet: { statusCode: 200, sizeBytes: object.sizeBytes, sha256: object.sha256 } })),
     ...descriptor.stationCatalogPack.objects.map((object) => ({ pack: "station-catalog-pack", path: object.path, objectKey: `${root}/objects/station-catalog-pack/${object.path}`, sizeBytes: object.sizeBytes, sha256: object.sha256, fullGet: { statusCode: 200, sizeBytes: object.sizeBytes, sha256: object.sha256 } })),
   ];
-  return { target, contentDescriptor: { objectKey: `${target.objectPrefix}/v1/content-descriptors/${descriptor.descriptorSha256}.json`, sizeBytes: descriptorBytes.length, rawSha256: sha256(descriptorBytes), fullGet: { statusCode: 200, sizeBytes: descriptorBytes.length, sha256: sha256(descriptorBytes) } }, objects, operation: { repository: "AquilaXk/easysubway-data", headSha: descriptor.producerGitSha, workflowRunId: 123, runAttempt: 1, completedAt: "2098-01-01T00:00:00.000Z" } };
+  return { target, contentDescriptor: { objectKey: `${target.objectPrefix}/v1/content-descriptors/${descriptor.descriptorSha256}.json`, sizeBytes: descriptorBytes.length, rawSha256: sha256(descriptorBytes), fullGet: { statusCode: 200, sizeBytes: descriptorBytes.length, sha256: sha256(descriptorBytes) } }, objects, operation: { repository: "AquilaXk/easysubway", headSha: descriptor.producerGitSha, workflowRunId: 123, runAttempt: 1, completedAt: "2098-01-01T00:00:00.000Z" } };
 }
 
 function pack(kind, stationSetSha256, paths) { const payload = paths.filter((item) => item !== "manifest.json").map((item, index) => ({ path: item, sizeBytes: index + 1, sha256: `${index}`.repeat(64) })); const manifest = { manifestVersion: 1, artifactKind: kind, [kind === "map-pack" ? "mapPackId" : "catalogPackId"]: "current", stationSetSha256, payloadSha256: sha256(Buffer.from(canonicalJson(payload))) }; const bytes = Buffer.from(canonicalJson(manifest)); return { manifest, objects: [{ path: "manifest.json", sizeBytes: bytes.length, sha256: sha256(bytes) }, ...payload] }; }

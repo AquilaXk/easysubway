@@ -76,7 +76,7 @@ function objects(value, descriptor, targetValue) {
 function operation(value, descriptor, now) {
   exactKeys(value, ["repository", "headSha", "workflowRunId", "runAttempt", "completedAt"], "operation");
   const completedAt = rfc3339(value.completedAt);
-  if (value.repository !== "AquilaXk/easysubway-data" || value.headSha !== descriptor.producerGitSha || !validGitSha(value.headSha) || !Number.isSafeInteger(value.workflowRunId) || value.workflowRunId < 1 || !Number.isSafeInteger(value.runAttempt) || value.runAttempt < 1 || !Number.isFinite(completedAt) || completedAt > now) throw new Error("operation identity mismatch");
+  if (value.repository !== "AquilaXk/easysubway" || value.headSha !== descriptor.producerGitSha || !validGitSha(value.headSha) || !Number.isSafeInteger(value.workflowRunId) || value.workflowRunId < 1 || !Number.isSafeInteger(value.runAttempt) || value.runAttempt < 1 || !Number.isFinite(completedAt) || completedAt > now) throw new Error("operation identity mismatch");
 }
 
 function fullGet(value, sizeBytes, digest, label) {

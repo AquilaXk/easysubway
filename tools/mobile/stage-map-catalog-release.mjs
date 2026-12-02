@@ -56,7 +56,7 @@ export function validateMapCatalogReleaseLock(lock) {
   exactKeys(lock, ["schemaVersion", "contractVersion", "dataRelease", "artifacts"], "lock");
   if (lock.schemaVersion !== 1 || lock.contractVersion !== CONTRACT_VERSION) throw new Error("lock schema or contract version is unsupported");
   exactKeys(lock.dataRelease, ["producerRepository", "producerGitSha", "releaseSequence", "signedFinalDescriptorSha256", "publicationReceiptSha256"], "lock.dataRelease");
-  if (lock.dataRelease.producerRepository !== "AquilaXk/easysubway-data" || typeof lock.dataRelease.producerGitSha !== "string" || !GIT_SHA.test(lock.dataRelease.producerGitSha)) throw new Error("lock data release producer identity is invalid");
+  if (lock.dataRelease.producerRepository !== "AquilaXk/easysubway" || typeof lock.dataRelease.producerGitSha !== "string" || !GIT_SHA.test(lock.dataRelease.producerGitSha)) throw new Error("lock data release producer identity is invalid");
   const dataRelease = { producerRepository: lock.dataRelease.producerRepository, producerGitSha: lock.dataRelease.producerGitSha, releaseSequence: requirePositive(lock.dataRelease.releaseSequence, "lock.dataRelease.releaseSequence"), signedFinalDescriptorSha256: requireSha(lock.dataRelease.signedFinalDescriptorSha256, "lock.dataRelease.signedFinalDescriptorSha256"), publicationReceiptSha256: requireSha(lock.dataRelease.publicationReceiptSha256, "lock.dataRelease.publicationReceiptSha256") };
   if (!Array.isArray(lock.artifacts) || lock.artifacts.length !== ARTIFACTS.length) throw new Error("lock must contain map-pack then station-catalog-pack");
   const artifacts = lock.artifacts.map((artifact, index) => validateArtifact(artifact, ARTIFACTS[index], index));

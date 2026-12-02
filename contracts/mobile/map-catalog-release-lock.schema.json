@@ -13,7 +13,7 @@
       "additionalProperties": false,
       "required": ["producerRepository", "producerGitSha", "releaseSequence", "signedFinalDescriptorSha256", "publicationReceiptSha256"],
       "properties": {
-        "producerRepository": { "const": "AquilaXk/easysubway-data" },
+        "producerRepository": { "const": "AquilaXk/easysubway" },
         "producerGitSha": { "$ref": "#/$defs/gitSha" },
         "releaseSequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
         "signedFinalDescriptorSha256": { "$ref": "#/$defs/sha256" },

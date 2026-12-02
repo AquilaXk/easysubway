@@ -37,7 +37,7 @@ function fixture() {
     lock: {
       schemaVersion: 1,
       contractVersion: "mobile-map-catalog-content-lock-v1",
-      dataRelease: { producerRepository: "AquilaXk/easysubway-data", producerGitSha: "a".repeat(40), releaseSequence: 1, signedFinalDescriptorSha256: "b".repeat(64), publicationReceiptSha256: "c".repeat(64) },
+      dataRelease: { producerRepository: "AquilaXk/easysubway", producerGitSha: "a".repeat(40), releaseSequence: 1, signedFinalDescriptorSha256: "b".repeat(64), publicationReceiptSha256: "c".repeat(64) },
       artifacts: [artifact("map-pack", "mapPackId", mapPayloadPaths), artifact("station-catalog-pack", "catalogPackId", catalogPayloadPaths)],
     },
   };
@@ -51,10 +51,14 @@ test("lock is closed and fixes Data release raw identities plus ordered current 
   const schema = JSON.parse(await readFile(new URL("../../contracts/mobile/map-catalog-release-lock.schema.json", import.meta.url), "utf8"));
   assert.equal(schema.$id, "https://easysubway.kr/contracts/mobile/map-catalog-release-lock.schema.json");
   assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.dataRelease.properties.producerRepository.const, "AquilaXk/easysubway");
   assert.deepEqual(schema.properties.artifacts.prefixItems.map((item) => item.properties.artifactKind.const), ["map-pack", "station-catalog-pack"]);
   const { lock } = fixture();
   assert.equal(validateMapCatalogReleaseLock(lock).artifacts[0].payload.length, 4);
   assert.equal(validateMapCatalogReleaseLock(lock).artifacts[1].payload.length, 1);
+  const legacyLock = structuredClone(lock);
+  legacyLock.dataRelease.producerRepository = "AquilaXk/easysubway-data";
+  assert.throws(() => validateMapCatalogReleaseLock(legacyLock), /producer identity is invalid/);
 });
 
 test("JSON parser rejects malformed UTF-8 and non-JSON whitespace, and retains __proto__ as an own unknown key", () => {
