@@ -49,7 +49,7 @@ jobs:
           client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
           owner: AquilaXk
-          repositories: easysubway,easysubway-platform
+          repositories: easysubway
           permission-actions: read
       - name: Collect and publish the automation status
         env:

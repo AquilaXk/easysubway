@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   prepublish:
-    if: ${{ github.repository == 'AquilaXk/easysubway-backend' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.repository == 'AquilaXk/easysubway' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -38,15 +38,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "${PR}" =~ ^[1-9][0-9]*$ && "${EXPECTED_SHA}" =~ ^[a-f0-9]{40}$ ]]
-          gh api "repos/AquilaXk/easysubway-backend/pulls/${PR}" > "${RUNNER_TEMP}/source-pr.json"
-          jq -e --arg sha "${EXPECTED_SHA}" '.state == "open" and .base.ref == "main" and .head.repo.full_name == "AquilaXk/easysubway-backend" and .head.sha == $sha and .head.repo.fork == false' "${RUNNER_TEMP}/source-pr.json" >/dev/null
+          gh api "repos/AquilaXk/easysubway/pulls/${PR}" > "${RUNNER_TEMP}/source-pr.json"
+          jq -e --arg sha "${EXPECTED_SHA}" '.state == "open" and .base.ref == "main" and .head.repo.full_name == "AquilaXk/easysubway" and .head.sha == $sha and .head.repo.fork == false' "${RUNNER_TEMP}/source-pr.json" >/dev/null
       - name: Read exact source data without executing source code
         env:
           SOURCE_SHA: ${{ inputs.expectedHeadSha }}
         run: |
           set -euo pipefail
           git init "${RUNNER_TEMP}/source"
-          git -C "${RUNNER_TEMP}/source" remote add origin https://github.com/AquilaXk/easysubway-backend.git
+          git -C "${RUNNER_TEMP}/source" remote add origin https://github.com/AquilaXk/easysubway.git
           git -C "${RUNNER_TEMP}/source" fetch --depth=1 --no-tags origin "${SOURCE_SHA}"
           [[ "$(git -C "${RUNNER_TEMP}/source" rev-parse FETCH_HEAD)" == "${SOURCE_SHA}" ]]
           mkdir -p backend/build/journey-contract-prepublication
@@ -63,8 +63,8 @@ jobs:
           printf '%s' "${GITHUB_TOKEN}" | oras login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           gh api --paginate --slurp "users/AquilaXk/packages/container/easysubway-backend-contracts/versions?per_page=100" > "${RUNNER_TEMP}/journey-contract-package-versions.json"
           node backend/tools/verify-journey-contract-transport-tag-absent.mjs --pages "${RUNNER_TEMP}/journey-contract-package-versions.json" --tag "${tag}"
-          gh api "repos/AquilaXk/easysubway-backend/pulls/${PR}" > "${RUNNER_TEMP}/source-pr-before-push.json"
-          jq -e --arg sha "${SOURCE_SHA}" '.state == "open" and .base.ref == "main" and .head.repo.full_name == "AquilaXk/easysubway-backend" and .head.sha == $sha and .head.repo.fork == false' "${RUNNER_TEMP}/source-pr-before-push.json" >/dev/null
+          gh api "repos/AquilaXk/easysubway/pulls/${PR}" > "${RUNNER_TEMP}/source-pr-before-push.json"
+          jq -e --arg sha "${SOURCE_SHA}" '.state == "open" and .base.ref == "main" and .head.repo.full_name == "AquilaXk/easysubway" and .head.sha == $sha and .head.repo.fork == false' "${RUNNER_TEMP}/source-pr-before-push.json" >/dev/null
           (cd backend/build/journey-contract-prepublication && oras push --format json --export-manifest journey-v3-contract-bundle-v2-manifest.json "${repository}:${tag}" --artifact-type application/vnd.easysubway.journey.contract-bundle.v2 "journey-v3-contract-bundle-v2.json:application/vnd.easysubway.journey.contract-bundle.v2+json" > journey-v3-contract-bundle-v2-descriptor.json)
           manifest_digest="$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' backend/build/journey-contract-prepublication/journey-v3-contract-bundle-v2-descriptor.json)"
           oras pull "${repository}@${manifest_digest}" --output "${RUNNER_TEMP}/pullback"

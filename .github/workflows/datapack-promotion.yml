@@ -67,7 +67,7 @@ jobs:
           EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
         run: |
           set -euo pipefail
-          data_repository="AquilaXk/easysubway-data"
+          data_repository="AquilaXk/easysubway"
           if [[ ! "${CANDIDATE_RUN_ID}" =~ ^[1-9][0-9]*$ ]]; then
             echo "candidate run ID must be a positive decimal" >&2
             exit 1
@@ -79,7 +79,7 @@ jobs:
             || "${repository}" != "${data_repository}" || "${head_repository}" != "${data_repository}" \
             || "${event}" != "workflow_dispatch" || ! "${head_sha}" =~ ^[a-f0-9]{40}$ \
             || "${workflow_path}" != ".github/workflows/datapack-release.yml" ]]; then
-            echo "candidate must be a successful easysubway-data workflow_dispatch Data Pack Release run" >&2
+            echo "candidate must be a successful easysubway workflow_dispatch Data Pack Release run" >&2
             exit 1
           fi
           echo "CANDIDATE_HEAD_SHA=${head_sha}" >> "${GITHUB_ENV}"
@@ -90,7 +90,7 @@ jobs:
           EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
         run: |
           set -euo pipefail
-          data_repository="AquilaXk/easysubway-data"
+          data_repository="AquilaXk/easysubway"
           for artifact_name in \
             "easysubway-datapack-candidate-${CANDIDATE_RUN_ID}" \
             "easysubway-datapack-candidate-execution-evidence-${CANDIDATE_RUN_ID}"; do
@@ -103,7 +103,7 @@ jobs:
       - name: Data Pack Promotion / Download selected candidate artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway-data
+          repository: AquilaXk/easysubway
           name: easysubway-datapack-candidate-${{ inputs.candidateRunId }}
           path: ${{ runner.temp }}/candidate
           run-id: ${{ inputs.candidateRunId }}
@@ -112,7 +112,7 @@ jobs:
       - name: Data Pack Promotion / Download candidate execution evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway-data
+          repository: AquilaXk/easysubway
           name: easysubway-datapack-candidate-execution-evidence-${{ inputs.candidateRunId }}
           path: ${{ runner.temp }}/candidate-execution-evidence
           run-id: ${{ inputs.candidateRunId }}

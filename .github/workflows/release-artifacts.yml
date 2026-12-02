@@ -135,7 +135,7 @@ jobs:
           CANDIDATE_RUN_ID: ${{ inputs.datapack_candidate_run_id }}
         run: |
           set -euo pipefail
-          data_repository="AquilaXk/easysubway-data"
+          data_repository="AquilaXk/easysubway"
           if [[ ! "${CANDIDATE_RUN_ID}" =~ ^[1-9][0-9]*$ ]]; then
             echo "candidate run ID must be a positive decimal" >&2
             exit 1
@@ -147,7 +147,7 @@ jobs:
             || "${repository}" != "${data_repository}" || "${head_repository}" != "${data_repository}" \
             || "${event}" != "workflow_dispatch" || ! "${head_sha}" =~ ^[a-f0-9]{40}$ \
             || "${workflow_path}" != ".github/workflows/datapack-release.yml" ]]; then
-            echo "candidate must be a successful easysubway-data workflow_dispatch Data Pack Release run" >&2
+            echo "candidate must be a successful easysubway workflow_dispatch Data Pack Release run" >&2
             exit 1
           fi
           echo "CANDIDATE_HEAD_SHA=${head_sha}" >> "${GITHUB_ENV}"
@@ -156,7 +156,7 @@ jobs:
       - name: Data Pack Mobile Compatibility / Download candidate
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          repository: AquilaXk/easysubway-data
+          repository: AquilaXk/easysubway
           name: easysubway-datapack-candidate-${{ inputs.datapack_candidate_run_id }}
           path: ${{ runner.temp }}/candidate
           run-id: ${{ inputs.datapack_candidate_run_id }}
@@ -532,8 +532,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/release-gate"
+          # 라이브 모바일 번들(nationwide.sqlite.gz)은 audit-mobile-datapack-assets.mjs가 index·압축/SQLite SHA-256·접근성 행 수를 검증한다.
+          # 구 capital ITX 픽스처 정체성(verify-production-pack-artifact-identity.mjs --evidence)은 data-ci.yml 격리 픽스처 잡이 전담한다.
           node tools/ci/audit-mobile-datapack-assets.mjs --index apps/mobile/assets/datapacks/index.json --root apps/mobile > "${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json"
-          node tools/datapack/verify-production-pack-artifact-identity.mjs --build-spec tools/datapack/release/candidate-build-spec.json --asset apps/mobile/assets/datapacks/capital.sqlite.gz --index apps/mobile/assets/datapacks/index.json --pack-id capital > "${RUNNER_TEMP}/release-gate/production-pack-artifact-identity.json"
           echo "EASYSUBWAY_MOBILE_DATAPACK_ASSET_AUDIT=${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json" >> "${GITHUB_ENV}"
 
       - name: Android Production RC Artifact / Build production signed app bundle
@@ -1064,7 +1065,7 @@ jobs:
           mkdir -p release-artifacts/rc
           bundled_data_manifest=apps/mobile/assets/datapacks/index.json
           data_pack_manifest=apps/mobile/assets/datapacks/index.json
-          data_pack_artifact=apps/mobile/assets/datapacks/capital.sqlite.gz
+          data_pack_artifact=apps/mobile/assets/datapacks/nationwide.sqlite.gz
           data_pack_fallback_artifact="${data_pack_artifact}"
           data_pack_release_decision=""
           source_snapshot_evidence="${data_pack_manifest}"

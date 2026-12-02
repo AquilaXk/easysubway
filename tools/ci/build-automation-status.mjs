@@ -569,7 +569,7 @@ export async function main(env = process.env, { execGhImpl = execGh, fetchImpl =
   const repository = env.GITHUB_REPOSITORY;
   const owner = repository?.split("/")[0];
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository ?? "") || owner !== "AquilaXk") throw statusError("ENV_INVALID", "GITHUB_REPOSITORY");
-  const repositories = { data: repository, hub: "AquilaXk/easysubway", platform: "AquilaXk/easysubway-platform" };
+  const repositories = { data: repository, hub: "AquilaXk/easysubway", platform: "AquilaXk/easysubway" };
   const dataApi = ghApi(env.GH_TOKEN, execGhImpl);
   const appApi = ghApi(env.APP_READ_TOKEN, execGhImpl);
   const manifestBase = env.CHAIN_DATAPACK_BASE_URL;

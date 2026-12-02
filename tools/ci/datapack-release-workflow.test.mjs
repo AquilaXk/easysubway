@@ -393,7 +393,8 @@ test("map-catalog production publication은 current main·검증된 server-route
   assert.match(job, /contents: read/);
   assert.match(job, /TARGET_CHANNEL_INPUT.*github\.event\.inputs\.targetChannel/);
   assert.match(job, /GITHUB_RUN_ATTEMPT.*== "1"/);
-  assert.match(job, /AquilaXk\/easysubway-data/);
+  assert.match(job, /AquilaXk\/easysubway/);
+  assert.doesNotMatch(job, /AquilaXk\/easysubway-data/);
   assert.match(job, /refs\/heads\/main/);
   assert.match(job, /fetch-depth: 0/);
   assert.match(mapCatalogStepsSource, /allowGaps/);
@@ -462,7 +463,7 @@ test("map-catalog production publication은 current main·검증된 server-route
   assert.ok(mapCatalogStepsSource.includes("const serverRoutePublicBasePattern = /^https:\\/\\/objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com\\/n\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/b\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/o$/;"));
   assert.match(mapCatalogStepsSource, /!serverRoutePublicBasePattern\.test\(serverRoutePublicBaseUrl\) \|\| new URL\(serverRoutePublicBaseUrl\)\.toString\(\) !== serverRoutePublicBaseUrl/);
   assert.match(mapCatalogStepsSource, /descriptor\.descriptorSha256 !== args\.serverRouteDescriptorSha256/);
-  assert.match(currentMain.text, /gh api repos\/AquilaXk\/easysubway-data\/git\/ref\/heads\/main/);
+  assert.match(currentMain.text, /gh api repos\/AquilaXk\/easysubway\/git\/ref\/heads\/main/);
   assert.match(currentMain.text, /GITHUB_SHA/);
   assert.match(publish.text, /OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY/);
   assert.match(publish.text, /OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY/);

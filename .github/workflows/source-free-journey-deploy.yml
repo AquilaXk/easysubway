@@ -83,7 +83,7 @@ jobs:
         with:
           artifact-ids: ${{ inputs.backend_artifact_id }}
           run-id: ${{ inputs.backend_run_id }}
-          repository: AquilaXk/easysubway-backend
+          repository: AquilaXk/easysubway
           github-token: ${{ secrets.EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN }}
           path: ${{ runner.temp }}/backend-archive
           skip-decompress: true
@@ -93,7 +93,7 @@ jobs:
         with:
           artifact-ids: ${{ inputs.data_artifact_id }}
           run-id: ${{ inputs.data_run_id }}
-          repository: AquilaXk/easysubway-data
+          repository: AquilaXk/easysubway
           github-token: ${{ secrets.EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN }}
           path: ${{ runner.temp }}/data-archive
           skip-decompress: true
@@ -114,15 +114,15 @@ jobs:
           DATA_ARCHIVE_SHA256: ${{ inputs.data_archive_sha256 }}
         run: |
           set -euo pipefail
-          backend_metadata="$(gh api "repos/AquilaXk/easysubway-backend/actions/artifacts/${BACKEND_ARTIFACT_ID}" --jq '[.name, (.workflow_run.id|tostring), (.expired|tostring)] | @tsv')"
-          data_metadata="$(gh api "repos/AquilaXk/easysubway-data/actions/artifacts/${DATA_ARTIFACT_ID}" --jq '[.name, (.workflow_run.id|tostring), (.expired|tostring)] | @tsv')"
-          backend_run_metadata="$(gh api "repos/AquilaXk/easysubway-backend/actions/runs/${BACKEND_RUN_ID}" --jq '[.path, .conclusion, .head_branch, .head_sha] | @tsv')"
-          data_run_metadata="$(gh api "repos/AquilaXk/easysubway-data/actions/runs/${DATA_RUN_ID}" --jq '[.path, .conclusion, .head_branch, .head_sha] | @tsv')"
+          backend_metadata="$(gh api "repos/AquilaXk/easysubway/actions/artifacts/${BACKEND_ARTIFACT_ID}" --jq '[.name, (.workflow_run.id|tostring), (.expired|tostring)] | @tsv')"
+          data_metadata="$(gh api "repos/AquilaXk/easysubway/actions/artifacts/${DATA_ARTIFACT_ID}" --jq '[.name, (.workflow_run.id|tostring), (.expired|tostring)] | @tsv')"
+          backend_run_metadata="$(gh api "repos/AquilaXk/easysubway/actions/runs/${BACKEND_RUN_ID}" --jq '[.path, .conclusion, .head_branch, .head_sha] | @tsv')"
+          data_run_metadata="$(gh api "repos/AquilaXk/easysubway/actions/runs/${DATA_RUN_ID}" --jq '[.path, .conclusion, .head_branch, .head_sha] | @tsv')"
           IFS=$'\t' read -r backend_workflow backend_conclusion backend_branch backend_producer_sha <<< "${backend_run_metadata}"
           IFS=$'\t' read -r data_workflow data_conclusion data_branch data_producer_sha <<< "${data_run_metadata}"
           [[ "${backend_metadata}" == "${BACKEND_ARTIFACT_NAME}"$'\t'"${BACKEND_RUN_ID}"$'\tfalse' ]]
           [[ "${data_metadata}" == "${DATA_ARTIFACT_NAME}"$'\t'"${DATA_RUN_ID}"$'\tfalse' ]]
-          [[ "${backend_workflow}" == ".github/workflows/release-artifacts.yml" && "${backend_conclusion}" == "success" && "${backend_branch}" == "main" && "${backend_producer_sha}" =~ ^[a-f0-9]{40}$ ]]
+          [[ "${backend_workflow}" == ".github/workflows/backend-release-artifacts.yml" && "${backend_conclusion}" == "success" && "${backend_branch}" == "main" && "${backend_producer_sha}" =~ ^[a-f0-9]{40}$ ]]
           [[ "${data_workflow}" == ".github/workflows/datapack-release.yml" && "${data_conclusion}" =~ ^(success|failure)$ && "${data_branch}" == "main" && "${data_producer_sha}" =~ ^[a-f0-9]{40}$ ]]
           mapfile -t backend_archives < <(find "${RUNNER_TEMP}/backend-archive" -maxdepth 1 -type f -print)
           mapfile -t data_archives < <(find "${RUNNER_TEMP}/data-archive" -maxdepth 1 -type f -print)

@@ -36,7 +36,7 @@ test("job은 읽기 권한만 갖고, 서비스 토큰이 든 production-datapac
   assert.doesNotMatch(yml, /continue-on-error/u);
   const token = stepBody("Create the hub and platform read token");
   assert.match(token, /uses: actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510/u);
-  assert.match(token, /repositories: easysubway,easysubway-platform\n/u);
+  assert.match(token, /repositories: easysubway\n/u);
   assert.deepEqual(token.split("\n").filter((line) => /^ {10}permission-/u.test(line)).map((line) => line.trim()), ["permission-actions: read"]);
 });
 

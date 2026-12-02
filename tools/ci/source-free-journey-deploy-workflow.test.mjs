@@ -29,8 +29,8 @@ test("fixed-host workflow is PREVIEW-only and K3s is the sole Journey DEPLOY own
   assert.doesNotMatch(workflow, /--mode DEPLOY/);
   assert.doesNotMatch(workflow, /run-fixed-host-journey-activation\.mjs/);
   assert.match(workflow, /EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN/);
-  assert.match(workflow, /repository:\s*AquilaXk\/easysubway-backend/);
-  assert.match(workflow, /repository:\s*AquilaXk\/easysubway-data/);
+  assert.equal(count(workflow, "repository: AquilaXk/easysubway"), 2);
+  assert.doesNotMatch(workflow, /AquilaXk\/easysubway-(?:backend|data)/);
   assert.equal(count(workflow, "artifact-ids:"), 2);
   assert.equal(count(workflow, "run-id:"), 2);
   assert.equal(count(workflow, "skip-decompress: true"), 2);
@@ -38,11 +38,18 @@ test("fixed-host workflow is PREVIEW-only and K3s is the sole Journey DEPLOY own
   assert.equal(count(preview, "--mode PREVIEW"), 1);
   assert.equal(count(preview, "run-fixed-host-journey-activation.mjs"), 0);
   assert.equal(count(workflow,
-    'repos/AquilaXk/easysubway-backend/actions/runs/${BACKEND_RUN_ID}'), 1);
+    'repos/AquilaXk/easysubway/actions/runs/${BACKEND_RUN_ID}'), 1);
   assert.equal(count(workflow,
-    'repos/AquilaXk/easysubway-data/actions/runs/${DATA_RUN_ID}'), 1);
-  assert.equal(count(workflow, ".github/workflows/release-artifacts.yml"), 1);
+    'repos/AquilaXk/easysubway/actions/runs/${DATA_RUN_ID}'), 1);
+  assert.equal(count(workflow, ".github/workflows/backend-release-artifacts.yml"), 1);
   assert.equal(count(workflow, ".github/workflows/datapack-release.yml"), 1);
+  assert.equal(count(k3sWorkflow, "repository: AquilaXk/easysubway"), 2);
+  assert.doesNotMatch(k3sWorkflow, /AquilaXk\/easysubway-(?:backend|data)/);
+  assert.equal(count(k3sWorkflow,
+    'repos/AquilaXk/easysubway/actions/runs/${BACKEND_RUN_ID}'), 1);
+  assert.equal(count(k3sWorkflow,
+    'repos/AquilaXk/easysubway/actions/runs/${DATA_RUN_ID}'), 1);
+  assert.equal(count(k3sWorkflow, ".github/workflows/backend-release-artifacts.yml"), 1);
   assert.equal(count(workflow, "--backend-producer-sha"), 1);
   assert.equal(count(workflow, "--data-producer-sha"), 1);
   assert.equal(count(workflow, ".conclusion"), 2);

@@ -1581,7 +1581,7 @@ jobs:
           [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]
           [[ "${MODE_INPUT}" == "map-catalog-publish" ]]
           [[ "${TARGET_CHANNEL_INPUT}" == "production" ]]
-          [[ "${GITHUB_REPOSITORY}" == "AquilaXk/easysubway-data" ]]
+          [[ "${GITHUB_REPOSITORY}" == "AquilaXk/easysubway" ]]
           [[ "${GITHUB_REF}" == "refs/heads/main" ]]
           [[ "${GITHUB_SHA}" =~ ^[a-f0-9]{40}$ ]]
           [[ "${GITHUB_RUN_ATTEMPT}" == "1" ]]
@@ -1635,7 +1635,7 @@ jobs:
       - name: Map catalog publication / Recheck current main
         run: |
           set -euo pipefail
-          remote_main="$(gh api repos/AquilaXk/easysubway-data/git/ref/heads/main --jq '.object.sha')"
+          remote_main="$(gh api repos/AquilaXk/easysubway/git/ref/heads/main --jq '.object.sha')"
           [[ "${remote_main}" == "${GITHUB_SHA}" ]]
 
       - name: Map catalog publication / Publish immutable OCI objects

@@ -5,9 +5,11 @@ import test from "node:test";
 
 test("prepublication workflow는 trusted main과 exact same-repository PR source만 publish한다", () => {
   const workflow = readFileSync(resolve(import.meta.dirname, "../../.github/workflows/journey-contract-prepublication.yml"), "utf8");
+  assert.match(workflow, /github\.repository == 'AquilaXk\/easysubway'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /\.state == "open" and \.base\.ref == "main"/);
-  assert.match(workflow, /\.head\.repo\.full_name == "AquilaXk\/easysubway-backend"/);
+  assert.match(workflow, /\.head\.repo\.full_name == "AquilaXk\/easysubway"/);
+  assert.doesNotMatch(workflow, /AquilaXk\/easysubway-backend/);
   assert.match(workflow, /\.head\.repo\.fork == false/);
   assert.match(workflow, /git -C "\$\{RUNNER_TEMP\}\/source" fetch --depth=1 --no-tags origin "\$\{SOURCE_SHA\}"/);
   assert.doesNotMatch(workflow, /checkout --detach FETCH_HEAD/);
