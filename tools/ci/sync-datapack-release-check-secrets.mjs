@@ -12,8 +12,8 @@ import {
 import { syncGhSecret } from "./lib/sync-gh-secret.mjs";
 
 const FAILURE_MESSAGE = "Data Pack candidate secret synchronization failed";
-const REPOSITORY = "AquilaXk/easysubway-data";
-const GH_REPOSITORY = "github.com/AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
+const GH_REPOSITORY = "github.com/AquilaXk/easysubway";
 const ENVIRONMENT = "datapack-release-check";
 const SECRET_NAMES = Object.freeze([
   "EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM",

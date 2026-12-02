@@ -347,7 +347,7 @@ test("같은 KST 날 수동 수집이 먼저 ITX를 수집하면 승격 판정�
   const { decideItxCurrentPromotion } = await import("./decide-itx-current-promotion.mjs");
   const contract = { sourceTimetableArtifact: { status: "ADMITTED", freshUntil: "2026-10-12T00:00:00+09:00" } };
   const decideAt = (now, collectionEntries) => decideItxCurrentPromotion({
-    now, contract, pullRequests: [], branches: [], repository: "AquilaXk/easysubway-data", limits: { pullRequests: 1000 }, collectionEntries,
+    now, contract, pullRequests: [], branches: [], repository: "AquilaXk/easysubway", limits: { pullRequests: 1000 }, collectionEntries,
   });
   // 2026-10-10 03:00 KST: 수동 수집(01:47 KST)이 먼저 collector에 들어갔다.
   const sameDay = new Date("2026-10-09T18:00:00.000Z");
@@ -584,14 +584,14 @@ test("ITX current collection secret 동기화는 stdin으로 gh secret set을 �
 
   assert.deepEqual(result, {
     secretName: "DATA_GO_KR_SERVICE_KEY",
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     environment: "itx-current-collection",
   });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].command, "gh");
   assert.deepEqual(calls[0].args, [
     "secret", "set", "DATA_GO_KR_SERVICE_KEY",
-    "--repo", "github.com/AquilaXk/easysubway-data",
+    "--repo", "github.com/AquilaXk/easysubway",
     "--env", "itx-current-collection",
   ]);
   assert.equal(calls[0].options.shell, false);

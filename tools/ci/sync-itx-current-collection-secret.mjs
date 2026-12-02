@@ -11,8 +11,8 @@ import {
 import { syncGhSecret } from "./lib/sync-gh-secret.mjs";
 
 const SECRET_NAME = "DATA_GO_KR_SERVICE_KEY";
-const REPOSITORY = "AquilaXk/easysubway-data";
-const GH_REPOSITORY = "github.com/AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
+const GH_REPOSITORY = "github.com/AquilaXk/easysubway";
 const ENVIRONMENT = "itx-current-collection";
 const FAILURE_MESSAGE = "ITX current collection secret synchronization failed";
 

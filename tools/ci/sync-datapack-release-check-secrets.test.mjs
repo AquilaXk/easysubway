@@ -47,13 +47,13 @@ test("candidate release environment의 exact six secrets를 값 비노출 sync �
   });
 
   assert.deepEqual(result, {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     environment: "datapack-release-check",
     secretNames,
   });
   assert.deepEqual(calls.map(({ secretName }) => secretName), secretNames);
   for (const call of calls) {
-    assert.equal(call.ghRepository, "github.com/AquilaXk/easysubway-data");
+    assert.equal(call.ghRepository, "github.com/AquilaXk/easysubway");
     assert.equal(call.environment, "datapack-release-check");
     assert.equal(call.serviceKey, env[call.secretName]);
     assert.equal(call.env, env);
