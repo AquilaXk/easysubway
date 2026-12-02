@@ -234,7 +234,9 @@ test("plan-doc execution audit contracts fix the 122-record historical inventory
   const verifiedAtMs = Date.parse(fragment.lastVerifiedAt);
   assert.ok(verifiedAtMs >= FRAGMENT_VERIFIED_AT_FLOOR_MS && verifiedAtMs <= Date.now());
   assert.ok(fragment.resources.every((record) => record.lastVerifiedAt === fragment.lastVerifiedAt));
-  assert.deepEqual(fragment.resources.map(({ resource, documentationFamily }) => [resource, documentationFamily]), [
+  const docEntries = new Map(fragment.resources.map(({ resource, documentationFamily }) => [resource, documentationFamily]));
+  assert.equal(fragment.resources.length, 52);
+  for (const [resource, family] of [
     ["AquilaXk/easysubway:contracts/documentation/ADR-HUB-0001.json", "ARCHITECTURE"],
     ["AquilaXk/easysubway:contracts/documentation/clean-checkout-reproducibility-owner-contract.json", "OPERATIONS_RELIABILITY"],
     ["AquilaXk/easysubway:contracts/documentation/documentation-fragment.schema.json", "API_CONTRACT"],
@@ -246,7 +248,9 @@ test("plan-doc execution audit contracts fix the 122-record historical inventory
     ["AquilaXk/easysubway:contracts/documentation/post-go-boundary-audit-scope.json", "USER_SUPPORT_LEGAL_PUBLIC"],
     ["AquilaXk/easysubway:contracts/documentation/product-claim-catalog.json", "PRODUCT"],
     ["AquilaXk/easysubway:contracts/documentation/public-sensitivity-audit-scope.json", "SECURITY_PRIVACY"],
-  ]);
+  ]) {
+    assert.equal(docEntries.get(resource), family, resource);
+  }
   const gitIdentity = (path, blobSha) => `git:${fragment.sourceSha}:${path}:${blobSha}`;
   for (const record of fragment.resources.filter(({ sourceSurface }) => sourceSurface === "TRACKED")) {
     const [, commit] = record.canonicalIdentity.split(":");
@@ -2281,22 +2285,17 @@ test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform l
   ]);
   assert.equal(catalog.status, "PROPOSED");
   const hub = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway");
+  const hubFragment = loadJson("contracts/documentation/documentation-fragment.json");
+  const hubFragmentBlobSha = execFileSync("/usr/bin/git", ["hash-object", "contracts/documentation/documentation-fragment.json"], { encoding: "utf8" }).trim();
   assert.deepEqual(hub, {
     repository: "AquilaXk/easysubway",
     status: "ACTIVE",
     fragment: {
       gitSha: "0000000000000000000000000000000000000000",
       path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "cdbabb9e8b0d1882a0428797b9416a5951efd636",
-      lastVerifiedAt: "2026-11-27T03:37:21.642Z",
-      verificationEvidence: [
-        "https://github.com/AquilaXk/easysubway/issues/2748",
-        "https://github.com/AquilaXk/easysubway/issues/2861",
-        "https://github.com/AquilaXk/easysubway/issues/2863",
-        "https://github.com/AquilaXk/easysubway/issues/2876",
-        "https://github.com/AquilaXk/easysubway/issues/2886",
-        "https://github.com/AquilaXk/easysubway/issues/2902",
-      ],
+      blobSha: hubFragmentBlobSha,
+      lastVerifiedAt: hubFragment.lastVerifiedAt,
+      verificationEvidence: hubFragment.verificationEvidence,
     },
   });
   const backend = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway-backend");

@@ -160,8 +160,8 @@ test("서로 다른 pack identity가 같은 payload를 공유해도 선택한 st
   assert.deepEqual(await readFile(result.artifactPath), packBytes);
 });
 
-test("activePack이 없으면 런타임과 같이 최신 capital pack을 선택한다", async () => {
-  const { root, packBytes } = await fixture("PUBLISHED_AND_VERIFIED");
+test("activePack이 없으면 임의 fallback 선택 없이 fail-closed로 거부한다", async () => {
+  const { root } = await fixture("PUBLISHED_AND_VERIFIED");
   const manifestPath = path.join(root, "catalog/current.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   delete manifest.activePack;
@@ -176,9 +176,10 @@ test("activePack이 없으면 런타임과 같이 최신 capital pack을 선택�
   decision.selectedManifestSha256 = sha256(await readFile(manifestPath));
   await writeFile(decisionPath, JSON.stringify(decision));
 
-  const result = await selectRcDataPackArtifact(root, path.join(root, "selected-default"));
-
-  assert.deepEqual(await readFile(result.artifactPath), packBytes);
+  await assert.rejects(
+    selectRcDataPackArtifact(root, path.join(root, "selected-default")),
+    /selected production manifest must identify exactly one active pack/,
+  );
 });
 
 test("실패·미검증 decision과 manifest에 결속되지 않은 pack은 거부한다", async () => {

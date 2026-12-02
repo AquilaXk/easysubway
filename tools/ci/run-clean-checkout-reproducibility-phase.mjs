@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const NODE_MAJOR = "24";
 const TOOLCHAIN_LOCK_PATH = "tools/qa/package-lock.json";
-const TOOLCHAIN_DIGEST = "5be71cac61b3b979269168bef240b5cbe1ed349bacd94f3afdbc05ea9390f319";
+const TOOLCHAIN_DIGEST = "d49fa4d4948f68deb98fcf2cd18a47130ce20b5bb572817f7aeea054c69da6ca";
 
 const COMMANDS = new Map([
   ["build", ["tools/ci/check-contracts.mjs", "--workspace", "contracts/workspaces/hub.json", "--current-only", "--local-contracts-only"]],

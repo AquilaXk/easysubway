@@ -6,7 +6,7 @@ import test from "node:test";
 import { validateSchema } from "./lib/json-schema-lite.mjs";
 import { validateOwnerContract } from "../repo/audit-clean-checkout-reproducibility.mjs";
 
-const TOOLCHAIN_DIGEST = "5be71cac61b3b979269168bef240b5cbe1ed349bacd94f3afdbc05ea9390f319";
+const TOOLCHAIN_DIGEST = "d49fa4d4948f68deb98fcf2cd18a47130ce20b5bb572817f7aeea054c69da6ca";
 const ENTRYPOINT = "tools/ci/run-clean-checkout-reproducibility-phase.mjs";
 const CONTRACT_PATH = "contracts/documentation/clean-checkout-reproducibility-owner-contract.json";
 
