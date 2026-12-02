@@ -12,6 +12,7 @@ test("Incheon current accessibility refresh workflow는 최소 권한·2단계 c
   assert.match(yml, /\n  schedule:\n    - cron: "37 \*\/2 \* \* \*"\n/u);
   assert.match(yml, /\n  workflow_dispatch:\n/u);
   assert.match(yml, /\npermissions: \{\}\n/u);
+  assert.match(yml, /\n    if: \$\{\{ github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\) \}\}\n/u);
   assert.doesNotMatch(yml, /\bissues:\s*write\b|\bpull-requests:\s*write\b/u);
   assert.match(yml, /node tools\/ci\/decide-current-incheon-accessibility-refresh\.mjs/u);
   assert.match(yml, /node tools\/datapack\/run-current-incheon-accessibility-refresh\.mjs --observation-name "refresh-\$\{GITHUB_RUN_ID\}" --receipt "\$\{INCHEON_REFRESH_RECEIPT\}" --phase collect/u);

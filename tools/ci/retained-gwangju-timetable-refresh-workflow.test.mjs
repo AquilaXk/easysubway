@@ -12,6 +12,7 @@ const before = (earlier, later) => assert.ok(names().indexOf(earlier) !== -1 && 
 
 test("run 조회용 actions: read와 contents: write만 가지며 PR/이슈/App/workflow_dispatch 쓰기 권한이 없다", () => {
   assert.deepEqual(workflow.permissions, {});
+  assert.equal(job.if, "${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}");
   assert.deepEqual(job.permissions, {
     actions: "read",
     contents: "write",

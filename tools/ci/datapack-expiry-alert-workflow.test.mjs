@@ -16,12 +16,12 @@ test("트리거: 정기 실행 둘과 dispatch, dispatch는 target 입력으로 
   assert.match(inputs, /\n        options:\n          - all\n          - datapack-expiry\n          - provider-approval\n/u);
 });
 
-test("provider 승인 만료 job은 dispatch target이 all·provider-approval이거나 하루 한 번 정기 실행일 때만 돈다", () => {
-  assert.match(yml, /\n  provider-approval-expiry:\n    if: \$\{\{ \(github\.event_name == 'workflow_dispatch' && \(inputs\.target == 'all' \|\| inputs\.target == 'provider-approval'\)\) \|\| github\.event\.schedule == '41 0 \* \* \*' \}\}\n/u);
+test("provider 승인 만료 job은 dispatch target이 all·provider-approval이거나 전환 변수 활성 상태의 하루 한 번 정기 실행일 때만 돈다", () => {
+  assert.match(yml, /\n  provider-approval-expiry:\n    if: \$\{\{ \(github\.event_name == 'workflow_dispatch' && \(inputs\.target == 'all' \|\| inputs\.target == 'provider-approval'\)\) \|\| \(github\.event\.schedule == '41 0 \* \* \*' && vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\) \}\}\n/u);
 });
 
-test("데이터팩 만료 점검 job은 dispatch target이 all·datapack-expiry이거나 4시간 정기 실행일 때만 돈다", () => {
-  assert.match(yml, /\n  datapack-expiry-alert:\n    if: \$\{\{ \(github\.event_name == 'workflow_dispatch' && \(inputs\.target == 'all' \|\| inputs\.target == 'datapack-expiry'\)\) \|\| github\.event\.schedule == '23 \*\/4 \* \* \*' \}\}\n/u);
+test("데이터팩 만료 점검 job은 dispatch target이 all·datapack-expiry이거나 전환 변수 활성 상태의 4시간 정기 실행일 때만 돈다", () => {
+  assert.match(yml, /\n  datapack-expiry-alert:\n    if: \$\{\{ \(github\.event_name == 'workflow_dispatch' && \(inputs\.target == 'all' \|\| inputs\.target == 'datapack-expiry'\)\) \|\| \(github\.event\.schedule == '23 \*\/4 \* \* \*' && vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\) \}\}\n/u);
 });
 
 test("run 이름에 target이 들어가 heartbeat 점검이 dispatch 종류를 구분하고, 같은 target의 중복 dispatch는 실행 중인 점검을 취소하지 않는다", () => {

@@ -15,6 +15,7 @@ concurrency:
 jobs:
   check-drift:
     name: Check Component Mirror Drift
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

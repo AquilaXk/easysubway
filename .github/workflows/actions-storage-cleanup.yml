@@ -29,7 +29,7 @@ jobs:
 
   cleanup-ghcr-backend-images:
     name: Prune old GHCR backend images
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       packages: write

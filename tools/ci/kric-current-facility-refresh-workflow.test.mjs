@@ -46,7 +46,7 @@ test("KRIC refresh workflow has one scheduled, fail-closed, direct-to-main solo 
     "node-version": "24.19.0",
   });
   assert.equal(job.environment, "datapack-release-check");
-  assert.equal(job.if, "${{ github.ref == 'refs/heads/main' }}");
+  assert.equal(job.if, "${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}");
   assert.match(yml, /decide-current-kric-facility-refresh\.mjs/);
   assert.match(yml, /steps\.decision\.outputs\.state == 'DUE'/);
   assert.match(yml, /steps\.decision\.outputs\.state == 'EXPIRED'/);

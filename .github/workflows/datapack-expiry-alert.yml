@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   provider-approval-expiry:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'provider-approval')) || github.event.schedule == '41 0 * * *' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'provider-approval')) || (github.event.schedule == '41 0 * * *' && vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     name: Provider Approval Expiry
     runs-on: ubuntu-latest
     permissions:
@@ -75,7 +75,7 @@ jobs:
                     • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>
 
   datapack-expiry-alert:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'datapack-expiry')) || github.event.schedule == '23 */4 * * *' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'datapack-expiry')) || (github.event.schedule == '23 */4 * * *' && vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     name: Data Pack Expiry Alert
     runs-on: ubuntu-latest
     permissions:

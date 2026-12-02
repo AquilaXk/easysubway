@@ -14,7 +14,7 @@ concurrency:
 jobs:
   refresh:
     name: Current topology refresh
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       actions: read

@@ -9,7 +9,7 @@ test("Seoul refresh workflow is due-only, main-only, collector-retry, OCI regist
   assert.ok(existsSync(workflowPath));
   const yml = readFileSync(workflowPath, "utf8");
   assert.match(yml, /cron: "31 \*\/2 \* \* \*"/);
-  assert.match(yml, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(yml, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\)/);
   assert.match(yml, /cancel-in-progress: false/);
   assert.match(yml, /mkdir -p "\$\{RUNNER_TEMP\}\/seoul-current-accessibility-refresh\/\$\{GITHUB_RUN_ID\}"/);
   assert.match(yml, /decide-current-seoul-accessibility-refresh\.mjs/);

@@ -53,7 +53,7 @@ test("pending full fan-in cannot reach a topology side effect", () => {
 test("topology refresh workflow is a pinned, main-only, direct-to-main solo automation", () => {
   assert.match(yml, /permissions:\s*\{\}/);
   assert.match(yml, /cron: "47 \*\/2 \* \* \*"/);
-  assert.match(yml, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(yml, /github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'\)/);
   assert.match(yml, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
   assert.match(yml, /actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/);
   assert.match(yml, /node-version: "24\.19\.0"/);
