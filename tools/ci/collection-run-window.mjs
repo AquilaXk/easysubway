@@ -10,7 +10,7 @@ import { GITHUB_API_REASON } from "./failure-reason.mjs";
 import { MAX_WINDOW_RUNS_PER_EVENT } from "./provider-call-budget.mjs";
 
 const execFileAsync = promisify(execFile);
-export const COLLECTION_REPOSITORY = "AquilaXk/easysubway-data";
+export const COLLECTION_REPOSITORY = "AquilaXk/easysubway";
 const EXPECTED_REF = "refs/heads/main";
 const EXPECTED_BRANCH = "main";
 /** 한 workflow의 같은 KST 날 run은 event마다 한 페이지, 이 수까지만 읽는다. 넘으면 RUN_LIST_LIMIT로 멈춘다. */

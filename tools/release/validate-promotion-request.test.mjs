@@ -37,7 +37,8 @@ test("validator는 유효한 compatibility evidence와 다른 request evidence h
 test("validator는 execution evidence를 candidate run/head/manifest/source identity에 결속한다", () => {
   for (const [name, mutate] of [
     ["release-evidence-bundle.json", (value) => { value.builderGitSha = "f".repeat(40); }],
-    ["release-evidence-bundle.json", (value) => { value.workflowRunUrl = "https://github.com/AquilaXk/easysubway-data/actions/runs/999"; }],
+    ["release-evidence-bundle.json", (value) => { value.workflowRunUrl = "https://github.com/AquilaXk/easysubway/actions/runs/999"; }],
+    ["release-evidence-bundle.json", (value) => { value.workflowRunUrl = "https://github.com/AquilaXk/easysubway-data/actions/runs/123"; }],
     ["release-evidence-bundle.json", (value) => { value.manifestSha256 = "f".repeat(64); }],
     ["release-evidence-bundle.json", (value) => { value.candidateServerRouteEvidence.buildSpecSha256 = "f".repeat(64); }],
     ["release-decision.json", (value) => { value.sourceSnapshotSetHash = "f".repeat(64); }],
@@ -231,7 +232,7 @@ function rebindInventory(fixture, value) {
 }
 function inventoryValue() { return { schemaVersion: 1, artifactKind: "datapack-candidate-inventory", entries: [{ path: "artifact.bin", sizeBytes: 1, sha256: "d".repeat(64) }, { path: "server-route-bundle/manifest.json", sizeBytes: 1, sha256: "e".repeat(64) }] }; }
 function approvedReview() { return { state: "approved", environments: [{ name: "datapack-promotion" }], user: { login: "AquilaXk" } }; }
-function componentValue(workflowRunId, artifactInventorySha256) { return { schemaVersion: 1, component: "data", repository: "AquilaXk/easysubway-data", gitSha: "a".repeat(40), workflowRunId, dataVersion: "1", releaseSequence: 1, manifestSha256: "b".repeat(64), provenance: { sourceSnapshotSetHash: "c".repeat(64) }, artifactInventorySha256, contractVersion: "datapack-contract-v3", issueRef: "AquilaXk/easysubway#2705" }; }
+function componentValue(workflowRunId, artifactInventorySha256) { return { schemaVersion: 1, component: "data", repository: "AquilaXk/easysubway", gitSha: "a".repeat(40), workflowRunId, dataVersion: "1", releaseSequence: 1, manifestSha256: "b".repeat(64), provenance: { sourceSnapshotSetHash: "c".repeat(64) }, artifactInventorySha256, contractVersion: "datapack-contract-v3", issueRef: "AquilaXk/easysubway#2705" }; }
 function compatibilityValue(component) { return { schemaVersion: 1, artifactKind: "datapack-mobile-compatibility-evidence", decision: "PASS", candidate: structuredClone(component) }; }
 function releaseEvidenceBundleValue(component) {
   return {
@@ -240,7 +241,7 @@ function releaseEvidenceBundleValue(component) {
     builderGitSha: component.gitSha, buildSpecSha256: "8".repeat(64), manifestSha256: component.manifestSha256,
     releaseSequence: component.releaseSequence, sourceSnapshotSetHash: component.provenance.sourceSnapshotSetHash,
     validatorStatus: "PASS", manifestSignatureStatus: "PASS", createdAt: "2026-08-28T00:00:00.000Z",
-    workflowRunUrl: `https://github.com/AquilaXk/easysubway-data/actions/runs/${component.workflowRunId}`,
+    workflowRunUrl: `https://github.com/AquilaXk/easysubway/actions/runs/${component.workflowRunId}`,
     candidateServerRouteEvidence: {
       candidateId: "candidate-1", sourceSnapshotSetHash: component.provenance.sourceSnapshotSetHash,
       buildSpecSha256: "8".repeat(64), manifestSha256: component.manifestSha256,

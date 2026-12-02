@@ -14,7 +14,7 @@ import { guardItxCurrentCollectionBudget, runItxCurrentCollectionBudgetGuardCli 
 const GUARD = path.resolve(import.meta.dirname, "guard-itx-current-collection-budget.mjs");
 const STUB = path.resolve(import.meta.dirname, "test-fixtures/guard-itx-github-stub.mjs");
 const FAILURE_MESSAGE = "ITX current collection quota guard failed";
-const REPOSITORY = "AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
 const CURRENT_RUN = 39800679317;
 const PRIOR_RUN = 39798715632;
 const TOKEN = "synthetic-github-token-that-must-not-leak";

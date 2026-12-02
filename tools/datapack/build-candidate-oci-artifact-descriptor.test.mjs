@@ -35,6 +35,7 @@ test("stage 전량과 tuple·inventory·component를 OCI immutable object-set de
 
 test("descriptor object schema는 five-field closed object다", () => {
   const schema = JSON.parse(readFileSync("contracts/release/datapack-candidate-oci-descriptor.schema.json", "utf8"));
+  assert.equal(schema.properties.repository.const, "AquilaXk/easysubway");
   const object = schema.$defs.object;
   assert.equal(object.type, "object"); assert.equal(object.additionalProperties, false);
   assert.deepEqual(Object.keys(object.properties).sort(), ["objectKey", "ociUri", "path", "sha256", "sizeBytes"]);
@@ -46,6 +47,7 @@ test("descriptor object schema는 five-field closed object다", () => {
 
 test("publication receipt schema는 required fields를 선언한 closed object다", () => {
   const schema = JSON.parse(readFileSync("contracts/release/datapack-candidate-oci-publication-receipt.schema.json", "utf8"));
+  assert.equal(schema.properties.repository.const, "AquilaXk/easysubway");
   assert.equal(schema.type, "object"); assert.equal(schema.additionalProperties, false);
   assert.deepEqual([...schema.required].sort(), [
     "artifactKind", "artifactName", "candidateId", "contractVersion", "descriptor",
@@ -59,6 +61,7 @@ test("extra·symlink·traversal·identity drift·expired stage는 descriptor를 
     ["symlink", async (f) => { await symlink(path.join(f.root, "catalog/current.json"), path.join(f.root, "linked.json")); }],
     ["tuple drift", async (f) => { f.tuple.candidateBinding.manifestSha256 = "f".repeat(64); await writeFile(f.tuplePath, json(f.tuple)); }],
     ["component drift", async (f) => { f.component.workflowRunId = "43"; await writeFile(f.componentPath, json(f.component)); }],
+    ["legacy component repository", async (f) => { f.component.repository = "AquilaXk/easysubway-data"; await writeFile(f.componentPath, json(f.component)); }],
     ["expired", async (f) => { f.tuple.freshnessExpiresAt = "2026-08-23T00:00:00.000Z"; await writeFile(f.tuplePath, json(f.tuple)); }],
   ];
   for (const [name, mutate] of cases) {
@@ -72,7 +75,7 @@ test("extra·symlink·traversal·identity drift·expired stage는 descriptor를 
 });
 
 async function build(fixture) {
-  return buildCandidateOciArtifactDescriptor({ root: fixture.root, tuple: fixture.tuplePath, inventory: fixture.inventoryPath, component: fixture.componentPath, repository: "AquilaXk/easysubway-data", workflowRunId: "42", headSha: "a".repeat(40), namespace: "namespace", bucket: "candidate-private", createdAt: "2026-08-24T00:00:00.000Z", output: fixture.output });
+  return buildCandidateOciArtifactDescriptor({ root: fixture.root, tuple: fixture.tuplePath, inventory: fixture.inventoryPath, component: fixture.componentPath, repository: "AquilaXk/easysubway", workflowRunId: "42", headSha: "a".repeat(40), namespace: "namespace", bucket: "candidate-private", createdAt: "2026-08-24T00:00:00.000Z", output: fixture.output });
 }
 async function createFixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "candidate-oci-descriptor-"));
@@ -88,7 +91,7 @@ async function createFixture() {
   const componentPath = path.join(root, "data-component-manifest.json");
   const inventory = { schemaVersion: 1, artifactKind: "datapack-candidate-inventory", entries: await entries(root, new Set([inventoryPath, componentPath])) };
   const inventoryBytes = json(inventory);
-  const component = { schemaVersion: 1, component: "data", repository: "AquilaXk/easysubway-data", gitSha: "a".repeat(40), workflowRunId: "42", dataVersion: "1", releaseSequence: 1, manifestSha256: hash(manifestBytes), provenance: { sourceSnapshotSetHash: "c".repeat(64) }, artifactInventorySha256: hash(inventoryBytes), contractVersion: "datapack-contract-v3", issueRef: "AquilaXk/easysubway-data#529" };
+  const component = { schemaVersion: 1, component: "data", repository: "AquilaXk/easysubway", gitSha: "a".repeat(40), workflowRunId: "42", dataVersion: "1", releaseSequence: 1, manifestSha256: hash(manifestBytes), provenance: { sourceSnapshotSetHash: "c".repeat(64) }, artifactInventorySha256: hash(inventoryBytes), contractVersion: "datapack-contract-v3", issueRef: "AquilaXk/easysubway-data#529" };
   await Promise.all([writeFile(inventoryPath, inventoryBytes), writeFile(componentPath, json(component))]);
   const output = `${root}.descriptor.json`;
   return { root, tuplePath, inventoryPath, componentPath, output, tuple, component, cleanup: async () => { await rm(output, { force: true }); await rm(root, { recursive: true, force: true }); } };

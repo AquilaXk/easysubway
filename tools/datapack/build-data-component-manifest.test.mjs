@@ -37,7 +37,7 @@ test("candidate stage의 불변 data component manifest와 정렬된 artifact in
     assert.deepEqual(manifest, {
       schemaVersion: 1,
       component: "data",
-      repository: "AquilaXk/easysubway-data",
+      repository: "AquilaXk/easysubway",
       gitSha,
       workflowRunId: "123456789",
       dataVersion: "20260730",
@@ -49,7 +49,7 @@ test("candidate stage의 불변 data component manifest와 정렬된 artifact in
       issueRef: "AquilaXk/easysubway#2705",
     });
     assert.equal(manifest.artifactInventorySha256, "f17cdab0fb8d18b329dc12e21b9c4d612ab278b3dde374f2a20627620e7e50c0");
-    assert.equal(manifestHash(manifestBytes), "eee29229926cf4a2235ff1ba2ea13113f6993f21bac0dd04014c722e4203c17f");
+    assert.equal(manifestHash(manifestBytes), "1ae0ecd8484ff9fa2f75b5dda4cc538df710d5310ef119b834c799e1b3a0d962");
   } finally {
     fixture.cleanup();
   }
@@ -68,6 +68,20 @@ test("production manifest validation이 닫는 current manifest shape를 fail cl
       assert.notEqual(result.status, 0, name);
       assert.equal(exists(fixture.inventory), false, name);
       assert.equal(exists(fixture.output), false, name);
+    } finally {
+      fixture.cleanup();
+    }
+  }
+});
+
+test("repository는 모노레포 슬러그만 허용하고 구 분할 저장소 슬러그는 fail closed한다", () => {
+  for (const repository of ["AquilaXk/easysubway-data", "AquilaXk/other"]) {
+    const fixture = createFixture();
+    try {
+      const result = run(fixture, { repository });
+      assert.notEqual(result.status, 0, repository);
+      assert.equal(exists(fixture.inventory), false, repository);
+      assert.equal(exists(fixture.output), false, repository);
     } finally {
       fixture.cleanup();
     }
@@ -222,7 +236,7 @@ function commandArguments(fixture, overrides = {}) {
     "--root", fixture.root,
     "--manifest", fixture.manifest,
     "--provenance", fixture.provenance,
-    "--repository", "AquilaXk/easysubway-data",
+    "--repository", overrides.repository ?? "AquilaXk/easysubway",
     "--git-sha", gitSha,
     "--workflow-run-id", "123456789",
     "--contract-version", "datapack-contract-v3",

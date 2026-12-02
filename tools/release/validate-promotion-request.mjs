@@ -53,7 +53,7 @@ export function exactKeys(value, keys, label) {
 export function validateComponent(value) {
   exactKeys(value, componentKeys, "component");
   if (value.schemaVersion !== 1 || value.component !== "data"
-    || value.repository !== "AquilaXk/easysubway-data" || !sha40(value.gitSha)
+    || value.repository !== "AquilaXk/easysubway" || !sha40(value.gitSha)
     || !positiveDecimal(value.workflowRunId) || !text(value.dataVersion)
     || !Number.isInteger(value.releaseSequence) || value.releaseSequence < 1
     || !sha64(value.manifestSha256) || !sha64(value.artifactInventorySha256)
@@ -162,7 +162,7 @@ export function validateCandidateExecutionEvidence({ releaseEvidenceBundle, rele
     || releaseEvidenceBundle.manifestSignatureStatus !== "PASS"
     || !utcInstant(releaseEvidenceBundle.createdAt)
     || releaseEvidenceBundle.workflowRunUrl
-      !== `https://github.com/AquilaXk/easysubway-data/actions/runs/${component.workflowRunId}`) {
+      !== `https://github.com/AquilaXk/easysubway/actions/runs/${component.workflowRunId}`) {
     throw new Error("candidate release evidence identity is invalid");
   }
 

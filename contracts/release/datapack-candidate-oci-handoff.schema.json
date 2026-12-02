@@ -20,7 +20,7 @@
       "additionalProperties": false,
       "required": ["repository", "workflowRunId", "headSha", "candidateId", "artifactName", "artifactId"],
       "properties": {
-        "repository": { "const": "AquilaXk/easysubway-data" },
+        "repository": { "const": "AquilaXk/easysubway" },
         "workflowRunId": { "type": "string", "pattern": "^[1-9][0-9]*$" },
         "headSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
         "candidateId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },

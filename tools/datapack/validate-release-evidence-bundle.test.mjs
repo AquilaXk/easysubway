@@ -198,7 +198,7 @@ test("candidate server route evidence는 stage·inventory·component digest를 �
     await writeFile(componentPath, `${JSON.stringify({
       schemaVersion: 1,
       component: "data",
-      repository: "AquilaXk/easysubway-data",
+      repository: "AquilaXk/easysubway",
       gitSha: componentGitSha,
       workflowRunId: "1",
       dataVersion: "1",

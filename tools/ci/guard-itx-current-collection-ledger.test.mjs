@@ -15,7 +15,7 @@ import {
 import { writeFailedRunArtifact, writeKasiFailureArtifact } from "./test-fixtures/itx-failed-run-artifact.mjs";
 
 // 2026-10-16 18:00Z 승격 run 38943966334가 TAGO 장애로 실패한 뒤의 같은 KST 날(2026-10-17)을 재현한다.
-const REPOSITORY = "AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
 const FAILED_RUN = 38943966334;
 const CURRENT_RUN = 38952684012;
 const NOW = new Date("2026-10-16T19:08:25.000Z");

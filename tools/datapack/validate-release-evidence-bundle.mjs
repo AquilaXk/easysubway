@@ -667,7 +667,7 @@ async function candidateComponent(target) {
   if (!value || typeof value !== "object" || Array.isArray(value)
     || !sameKeys(value, expected)
     || value.schemaVersion !== 1 || value.component !== "data"
-    || value.repository !== "AquilaXk/easysubway-data"
+    || value.repository !== "AquilaXk/easysubway"
     || !SHA256.test(value.manifestSha256 ?? "")
     || !SHA256.test(value.artifactInventorySha256 ?? "")
     || !value.provenance || typeof value.provenance !== "object" || Array.isArray(value.provenance)

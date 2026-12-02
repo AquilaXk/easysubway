@@ -192,7 +192,7 @@ async function createFixture() {
   const component = {
     schemaVersion: 1,
     component: "data",
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     gitSha: "a".repeat(40),
     workflowRunId: "42",
     dataVersion: "1",
@@ -210,7 +210,7 @@ async function createFixture() {
     tuple: tuplePath,
     inventory: inventoryPath,
     component: componentPath,
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     workflowRunId: "42",
     headSha: "a".repeat(40),
     namespace: "namespace",

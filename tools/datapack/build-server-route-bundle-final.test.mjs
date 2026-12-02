@@ -1470,7 +1470,7 @@ async function createReleaseEvidence(fixture, prePublicationFinal) {
   const component = {
     schemaVersion: 1,
     component: "data",
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     gitSha: fixture.repositoryGitSha,
     workflowRunId: "123",
     dataVersion: "1",
@@ -1618,7 +1618,7 @@ async function createCandidateExecutionEvidence(rootParent, component) {
     builderGitSha: component.gitSha, buildSpecSha256: "8".repeat(64), manifestSha256: component.manifestSha256,
     releaseSequence: component.releaseSequence, sourceSnapshotSetHash: component.provenance.sourceSnapshotSetHash,
     validatorStatus: "PASS", manifestSignatureStatus: "PASS", createdAt: "2026-08-28T00:00:00.000Z",
-    workflowRunUrl: `https://github.com/AquilaXk/easysubway-data/actions/runs/${component.workflowRunId}`,
+    workflowRunUrl: `https://github.com/AquilaXk/easysubway/actions/runs/${component.workflowRunId}`,
     candidateServerRouteEvidence: { candidateId: "candidate-1", sourceSnapshotSetHash: component.provenance.sourceSnapshotSetHash, buildSpecSha256: "8".repeat(64), manifestSha256: component.manifestSha256, eligibility: { path: "server-route-bundle-evidence/route-accessibility-eligibility.json", sha256: "7".repeat(64) }, final: { path: "server-route-bundle-evidence/server-route-bundle-final.json", sha256: "6".repeat(64) } },
   };
   const decision = { schemaVersion: 1, artifactKind: "datapack-release-decision", outcome: "CHANGE_BLOCKED", productionWriteAllowed: false, materialChange: true, approvalValid: false, strictValidationPassed: true, publishRequired: true, publishAttempted: false, remoteValidationPassed: false, sourceSnapshotSetHash: component.provenance.sourceSnapshotSetHash, selectedManifestSha256: null, selectedReleaseSequence: null, reasonCodes: ["MATERIAL_CHANGE_UNAPPROVED"], evaluationAt: "2026-08-28T00:00:00.000Z" };

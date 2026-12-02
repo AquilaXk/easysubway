@@ -19,7 +19,7 @@ export async function buildDataComponentManifest(input) {
   const output = containedFile(root, input.output, "--output");
   if (inventoryOutput === output) throw new Error("metadata outputs must be distinct");
 
-  const repository = exact(input.repository, "--repository", "AquilaXk/easysubway-data");
+  const repository = exact(input.repository, "--repository", "AquilaXk/easysubway");
   const gitSha = matched(input.gitSha, "--git-sha", /^[a-f0-9]{40}$/);
   const workflowRunId = matched(input.workflowRunId, "--workflow-run-id", /^[1-9][0-9]*$/);
   const contractVersion = exact(input.contractVersion, "--contract-version", "datapack-contract-v3");

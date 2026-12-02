@@ -8,7 +8,7 @@ import { fetchDatapackCandidateOciHandoff } from "./fetch-datapack-candidate-oci
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const bytes = (value) => Buffer.from(JSON.stringify(value));
 const identity = {
-  repository: "AquilaXk/easysubway-data",
+  repository: "AquilaXk/easysubway",
   workflowRunId: "42",
   headSha: "a".repeat(40),
   candidateId: "candidate-1",
@@ -21,6 +21,7 @@ test("handoff schema는 storage와 six-field identity만 허용한다", () => {
   assert.deepEqual(schema.required, ["storage", "identity"]);
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual(schema.properties.identity.required, ["repository", "workflowRunId", "headSha", "candidateId", "artifactName", "artifactId"]);
+  assert.equal(schema.properties.identity.properties.repository.const, "AquilaXk/easysubway");
   assert.equal(schema.properties.identity.additionalProperties, false);
 });
 
@@ -37,6 +38,7 @@ test("missing/type/identity mismatch는 OCI GET 0이며 descriptor 실패는 pay
   for (const input of [
     { storage, identity: { ...identity, artifactId: "z".repeat(64) } },
     { storage, identity: { ...identity, artifactId: "0".repeat(64), workflowRunId: 42 } },
+    { storage, identity: { ...identity, repository: "AquilaXk/easysubway-data", artifactId: "0".repeat(64) } },
   ]) {
     const calls = [];
     const result = await fetchDatapackCandidateOciHandoff({ ...input, fetchImpl: async (key) => { calls.push(key); return { status: 404, body: Buffer.alloc(0) }; } });

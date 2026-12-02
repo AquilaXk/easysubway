@@ -136,7 +136,7 @@ async function loadBudgetGuard() {
 
 function budgetEnv(overrides = {}) {
   return {
-    GITHUB_REPOSITORY: "AquilaXk/easysubway-data",
+    GITHUB_REPOSITORY: "AquilaXk/easysubway",
     GITHUB_EVENT_NAME: "workflow_dispatch",
     GITHUB_REF: "refs/heads/main",
     GITHUB_RUN_ID: "9001",
@@ -219,7 +219,7 @@ test("KST quota guard는 fresh window의 exact current run과 자동 refresh led
   });
 
   assert.deepEqual(result, {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     runId: 9001,
     quotaWindow: "2026-08-13",
     otherRunCount: 0,
@@ -227,13 +227,21 @@ test("KST quota guard는 fresh window의 exact current run과 자동 refresh led
   assert.equal(calls.length, 3);
   const requestUrl = new URL(calls[0].url);
   assert.equal(requestUrl.origin, "https://api.github.com");
-  assert.equal(requestUrl.pathname, "/repos/AquilaXk/easysubway-data/actions/workflows/itx-current-collection.yml/runs");
+  assert.equal(requestUrl.pathname, "/repos/AquilaXk/easysubway/actions/workflows/itx-current-collection.yml/runs");
   assert.equal(requestUrl.searchParams.get("event"), "workflow_dispatch");
   assert.equal(requestUrl.searchParams.get("branch"), "main");
   assert.equal(requestUrl.searchParams.get("per_page"), "100");
   assert.equal(requestUrl.searchParams.get("created"), "2026-08-12T15:00:00.000Z..2026-08-13T14:59:59.999Z");
   assert.equal(calls[0].options.headers.authorization, "Bearer synthetic-github-token-that-must-not-leak");
   assert.doesNotMatch(calls[0].url, /synthetic-github-token/);
+  await assert.rejects(
+    () => guardItxCurrentCollectionBudget({
+      env: budgetEnv({ GITHUB_REPOSITORY: "AquilaXk/easysubway-data" }),
+      now: new Date("2026-08-12T15:15:00.000Z"),
+      async fetchImpl() { throw new Error("legacy repository must fail before fetch"); },
+    }),
+    /quota guard failed/u,
+  );
 });
 
 // #977: ITX 승격 workflow(정기·사람 dispatch)도 같은 KST 하루 한 번 제한을 나눠 쓴다.
@@ -400,7 +408,7 @@ test("KST quota guard는 all job attempts에서 earlier collector entry를 quota
           ? [workflowRun(9000), workflowRun(9001)] : [];
         return githubResponse({ total_count: runs.length, workflow_runs: runs });
       }
-      assert.equal(request.pathname, "/repos/AquilaXk/easysubway-data/actions/runs/9000/jobs");
+      assert.equal(request.pathname, "/repos/AquilaXk/easysubway/actions/runs/9000/jobs");
       if (request.searchParams.get("filter") === "all") {
         return githubResponse({
           total_count: 2,

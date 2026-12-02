@@ -139,7 +139,10 @@ test("candidate root의 symlink·실제 inventory drift·identity·approval·com
       value.builderGitSha = "f".repeat(40);
     }),
     (fixture) => rewriteExecutionEvidence(fixture, "release-evidence-bundle.json", (value) => {
-      value.workflowRunUrl = "https://github.com/AquilaXk/easysubway-data/actions/runs/999";
+      value.workflowRunUrl = "https://github.com/AquilaXk/easysubway/actions/runs/999";
+    }),
+    (fixture) => rewriteExecutionEvidence(fixture, "release-evidence-bundle.json", (value) => {
+      value.workflowRunUrl = "https://github.com/AquilaXk/easysubway-data/actions/runs/123";
     }),
     (fixture) => rewriteExecutionEvidence(fixture, "release-evidence-bundle.json", (value) => {
       value.manifestSha256 = "f".repeat(64);
@@ -338,7 +341,7 @@ function releaseEvidenceBundleValue(component) {
     validatorStatus: "PASS",
     manifestSignatureStatus: "PASS",
     createdAt: "2026-08-28T00:00:00.000Z",
-    workflowRunUrl: `https://github.com/AquilaXk/easysubway-data/actions/runs/${component.workflowRunId}`,
+    workflowRunUrl: `https://github.com/AquilaXk/easysubway/actions/runs/${component.workflowRunId}`,
     candidateServerRouteEvidence: {
       candidateId: "candidate-1",
       sourceSnapshotSetHash: component.provenance.sourceSnapshotSetHash,
@@ -418,7 +421,7 @@ function inventoryValue(root) {
 
 function componentValue(workflowRunId, artifactInventorySha256, manifestSha256) {
   return {
-    schemaVersion: 1, component: "data", repository: "AquilaXk/easysubway-data", gitSha: "a".repeat(40),
+    schemaVersion: 1, component: "data", repository: "AquilaXk/easysubway", gitSha: "a".repeat(40),
     workflowRunId, dataVersion: "1", releaseSequence: 1, manifestSha256,
     provenance: { sourceSnapshotSetHash: "c".repeat(64) }, artifactInventorySha256,
     contractVersion: "datapack-contract-v3", issueRef: "AquilaXk/easysubway#2705",

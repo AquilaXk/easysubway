@@ -13,7 +13,7 @@ import {
 } from "./provider-call-ledger.mjs";
 
 // 같은 KST 날 source-reverification run마다 원천 operation별 요청 수를 그 run의 수집 계측 artifact에서 읽는다(Refs AquilaXk/easysubway#3036).
-const REPOSITORY = "AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
 const WORKFLOW = "source-reverification.yml";
 const JOB = "Source reverification";
 const STEP = "Reverify due P7D sources";

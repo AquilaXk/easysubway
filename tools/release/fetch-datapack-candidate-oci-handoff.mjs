@@ -41,7 +41,7 @@ function validateInput(storage, identity, fetchImpl, now) {
   if (typeof fetchImpl !== "function") fail("INVALID_INPUT");
   const checkedStorage = { namespace: segment(storage.namespace), bucket: segment(storage.bucket) };
   const checkedIdentity = {
-    repository: exact(identity.repository, "AquilaXk/easysubway-data"),
+    repository: exact(identity.repository, "AquilaXk/easysubway"),
     workflowRunId: decimal(identity.workflowRunId), headSha: gitSha(identity.headSha), candidateId: token(identity.candidateId), artifactName: required(identity.artifactName), artifactId: hash(identity.artifactId),
   };
   if (checkedIdentity.artifactName !== `easysubway-datapack-candidate-${checkedIdentity.workflowRunId}`) fail("INVALID_INPUT");
