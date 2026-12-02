@@ -44,7 +44,7 @@ const DESCRIPTOR_BINDING_FIELDS = Object.freeze([
   "serverRouteBundleDigest",
 ]);
 const RESOURCE_VERSION = /^[1-9]\d*$/;
-const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway-platform\/actions\/runs\/[1-9]\d*$/;
+const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/[1-9]\d*$/;
 const SAFE_PROJECT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 // Issue #219: Compose 서비스 중 운영 DB에 붙는 backend는 이 집합뿐이며, K3s 활성화가 모두 drain한다.
 const OBSERVABILITY_CONTRACT_PATH = path.join(

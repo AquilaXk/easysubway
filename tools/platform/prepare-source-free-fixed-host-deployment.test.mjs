@@ -146,6 +146,29 @@ test("duplicate artifact names and producer identity mismatch fail before reques
     ),
     matchesError("SOURCE_FREE_PREPARE_INPUT", 1),
   );
+
+  const legacyRunUrl = await createFixture(t);
+  legacyRunUrl.input.runUrl = "https://github.com/AquilaXk/easysubway-platform/actions/runs/41";
+  await assert.rejects(
+    prepareSourceFreeFixedHostDeployment(
+      legacyRunUrl.input,
+      legacyRunUrl.dependencies,
+    ),
+    matchesError("SOURCE_FREE_PREPARE_USAGE", 2),
+  );
+
+  const legacyBackendRepository = await createFixture(t);
+  const manifestPath = path.join(legacyBackendRepository.input.backendArtifactRoot, "backend-component-manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.repository = "AquilaXk/easysubway-backend";
+  await writeFile(manifestPath, pretty(manifest));
+  await assert.rejects(
+    prepareSourceFreeFixedHostDeployment(
+      legacyBackendRepository.input,
+      legacyBackendRepository.dependencies,
+    ),
+    matchesError("SOURCE_FREE_PREPARE_INPUT", 1),
+  );
 });
 
 test("existing output root is never reused and CLI usage is typed stdout-zero", async (t) => {
@@ -196,7 +219,7 @@ async function createFixture(t) {
       pretty({
         schemaVersion: 1,
         component: "backend",
-        repository: "AquilaXk/easysubway-backend",
+        repository: "AquilaXk/easysubway",
         gitSha: BACKEND_REVISION,
         artifactIdentity: {
           imageDigest: IMAGE_DIGEST,
@@ -255,7 +278,7 @@ async function createFixture(t) {
     dataProducerGitSha: DATA_REVISION,
     platformRevision: PLATFORM_REVISION,
     trafficGeneration: 41,
-    runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/41",
+    runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/41",
     projectName: "easysubway",
   };
   const dependencies = {

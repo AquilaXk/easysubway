@@ -18,7 +18,7 @@ import { validateJourneyReleaseTupleBytes } from "./bind-journey-release-candida
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const REVISION = /^[a-f0-9]{40}$/;
 const OPERATION_ID = /^sha256:[a-f0-9]{64}$/;
-const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway-platform\/actions\/runs\/[1-9][0-9]*$/;
+const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/[1-9][0-9]*$/;
 const FALLBACK_ZERO = Object.freeze({
   legacyGraphSuccessCount: 0,
   localRouteInvocationCount: 0,

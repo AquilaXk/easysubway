@@ -86,7 +86,7 @@ function request(root) {
     artifactKind: "platform-source-free-k3s-activation-request",
     operationDirectory: path.join(root, "operation"), operationId: digest("7"),
     deployRoot: root,
-    runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+    runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/31700000000",
     generatedAt: "2026-08-14T04:00:00.000Z",
     runtimeContractSha256: digest("8"), candidateInputPath: path.join(root, "candidate-input.json"),
     tuplePath: path.join(root, "journey-release-tuple.json"), bindingPath: path.join(root, "candidate-binding.json"),
@@ -284,7 +284,7 @@ test("preparer projects validated fixed-host inputs into a distinct secret-free 
     schemaVersion: "PLATFORM_FIXED_HOST_ACTIVATION_REQUEST_V1", artifactKind: "platform-fixed-host-activation-request",
     operationDirectory: path.join(root, "receipts", "113"),
     operationId: digest("7"),
-    deployRoot: root, runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+    deployRoot: root, runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/31700000000",
     generatedAt: "2026-08-14T04:00:00.000Z",
     bindingPath: paths.binding, descriptorBindingPath: paths.descriptorBinding,
     tuplePath: paths.tuple,
@@ -323,6 +323,32 @@ test("preparer projects validated fixed-host inputs into a distinct secret-free 
   assert.equal(k3sRequest.operationDirectory, fixedRequest.operationDirectory);
   assert.doesNotMatch(JSON.stringify(result), /private-test-value/);
   assert.doesNotMatch(JSON.stringify(k3sRequest), /private-test-value/);
+
+  const legacyFixedRequestPath = path.join(root, "legacy-fixed-request.json");
+  await writeFile(legacyFixedRequestPath, `${JSON.stringify({
+    ...fixedRequest,
+    runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+  }, null, 2)}\n`);
+  await assert.rejects(
+    prepareSourceFreeK3sDeployment({
+      mode: "PREVIEW",
+      fixedHostRequestPath: legacyFixedRequestPath,
+      candidateInputOutputPath: path.join(root, "legacy-candidate-input.json"),
+      requestOutputPath: path.join(root, "legacy-k3s-request.json"),
+      nodeInternalIp: "10.0.0.17",
+      publicBaseUrl: "https://api.easysubway.kr",
+      platformContractBundlePath,
+    }),
+    (error) => error.code === "K3S_PREPARE_INPUT",
+  );
+
+  await assert.rejects(
+    runK3sJourneyActivation({
+      ...k3sRequest,
+      runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31700000000",
+    }, {}),
+    (error) => error instanceof K3sJourneyActivationError && error.code === "K3S_USAGE",
+  );
 });
 async function prepareStagedCandidateEnvironment({
   root,

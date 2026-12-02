@@ -6,6 +6,7 @@ import {
   open as openFileSystem,
   readFile,
   readdir,
+  rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -29,7 +30,7 @@ function input(root) {
     operationDirectory: path.join(root, "operation"),
     operationId: digest("7"),
     deployRoot: "/opt/easysubway",
-    runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31670000000",
+    runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/31670000000",
     generatedAt: "2026-08-13T05:00:00.000Z",
     tuple: {
       schemaVersion: "JOURNEY_RELEASE_TUPLE_V1",
@@ -828,4 +829,18 @@ test("concrete host rejects immutable input drift before another effect", async 
   await writeFile(immutableInput, "modified\n");
   await assert.rejects(host.verifyInputs(), /changed/);
   await host.close();
+});
+
+test("fixed-host activation rejects legacy platform repository runUrl", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "fixed-host-legacy-url-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const events = [];
+  await assert.rejects(
+    runFixedHostJourneyActivation({
+      ...input(root),
+      runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/31670000000",
+    }, effects(events)),
+    (error) => error instanceof FixedHostJourneyActivationError && error.code === "FIXED_HOST_USAGE",
+  );
+  assert.deepEqual(events, []);
 });

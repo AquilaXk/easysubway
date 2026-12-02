@@ -295,7 +295,7 @@
         },
         "runUrl": {
           "type": "string",
-          "pattern": "^https://github\\.com/AquilaXk/easysubway-platform/actions/runs/[1-9][0-9]*(?![\\s\\S])"
+          "pattern": "^https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*(?![\\s\\S])"
         }
       }
     }

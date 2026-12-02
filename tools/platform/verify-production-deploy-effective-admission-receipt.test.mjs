@@ -16,10 +16,10 @@ import {
 } from "./verify-production-deploy-effective-admission-receipt.mjs";
 
 const context = {
-  repository: "AquilaXk/easysubway-platform",
+  repository: "AquilaXk/easysubway",
   ref: "refs/heads/main",
   workflowSha: "a".repeat(40),
-  runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/68",
+  runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/68",
 };
 const environment = {
   name: "production-deploy",
@@ -58,8 +58,8 @@ test("emits one canonical effective-admission receipt from the exact live contra
   });
   assert.match(receipt.observedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/);
   assert.deepEqual(requests.map(({ url, options }) => [url, options]), [
-    ["https://api.github.com/repos/AquilaXk/easysubway-platform/environments/production-deploy", { method: "GET", signal: requests[0].options.signal, headers: { "X-GitHub-Api-Version": "2022-11-28" } }],
-    ["https://api.github.com/repos/AquilaXk/easysubway-platform/environments/production-deploy/deployment-branch-policies", { method: "GET", signal: requests[1].options.signal, headers: { "X-GitHub-Api-Version": "2022-11-28" } }],
+    ["https://api.github.com/repos/AquilaXk/easysubway/environments/production-deploy", { method: "GET", signal: requests[0].options.signal, headers: { "X-GitHub-Api-Version": "2022-11-28" } }],
+    ["https://api.github.com/repos/AquilaXk/easysubway/environments/production-deploy/deployment-branch-policies", { method: "GET", signal: requests[1].options.signal, headers: { "X-GitHub-Api-Version": "2022-11-28" } }],
   ]);
 });
 
@@ -79,7 +79,7 @@ test("emits an ACTOR_GATE receipt from the run record when the environment has n
   assert.deepEqual(allowedActorsFor(K3S_WORKFLOW), ["AquilaXk", "easysubway-release-chain[bot]"]);
   assert.deepEqual(allowedActorsFor(OWNER_ONLY_WORKFLOW), ["AquilaXk"]);
   // 현재 run 기록은 환경·브랜치 정책 다음에 같은 저장소의 run 한 건만 읽는다.
-  assert.equal(requests[2].url, "https://api.github.com/repos/AquilaXk/easysubway-platform/actions/runs/68");
+  assert.equal(requests[2].url, "https://api.github.com/repos/AquilaXk/easysubway/actions/runs/68");
   assert.equal(requests[2].options.method, "GET");
   // 검토자가 있는 환경은 run 기록을 읽지 않고 기존 REVIEWER 모드로 통과한다.
   const before = requests.length;
@@ -294,7 +294,12 @@ test("rejects malformed provider data and context mismatches without leaking pro
     });
   }
   for (const mismatch of [
-    { repository: "AquilaXk/other" }, { ref: "refs/heads/release" }, { workflowSha: "A".repeat(40) }, { runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/0?token=secret" },
+    { repository: "AquilaXk/other" },
+    { repository: "AquilaXk/easysubway-platform" },
+    { ref: "refs/heads/release" },
+    { workflowSha: "A".repeat(40) },
+    { runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/0?token=secret" },
+    { runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/68" },
   ]) await assert.rejects(verifyEffectiveAdmissionReceipt({ ...context, ...mismatch }, stubFetch()));
 });
 
@@ -307,7 +312,7 @@ test("never-settling requests and response JSON abort with a typed sanitized fai
 
 test("CLI failures are typed, silent on stdout, and redact supplied secrets", () => {
   const script = fileURLToPath(new URL("./verify-production-deploy-effective-admission-receipt.mjs", import.meta.url));
-  const result = spawnSync(process.execPath, [script, "--repository", "AquilaXk/other", "--ref", "refs/heads/main", "--workflow-sha", "a".repeat(40), "--run-url", "https://github.com/AquilaXk/easysubway-platform/actions/runs/68?token=super-secret"], {
+  const result = spawnSync(process.execPath, [script, "--repository", "AquilaXk/other", "--ref", "refs/heads/main", "--workflow-sha", "a".repeat(40), "--run-url", "https://github.com/AquilaXk/easysubway/actions/runs/68?token=super-secret"], {
     encoding: "utf8",
     env: { ...process.env, GITHUB_TOKEN: "super-secret" },
   });
@@ -375,6 +380,8 @@ test("schema and receipt workflow remain closed, least-privilege contracts", () 
   assert.equal(schema.properties.branchPolicy.additionalProperties, false);
   assert.equal(schema.properties.schemaVersion.const, "PRODUCTION_DEPLOY_EFFECTIVE_ADMISSION_RECEIPT_V2");
   assert.equal(schema.properties.artifactKind.const, "production-deploy-effective-admission-receipt-v2");
+  assert.equal(schema.properties.repository.const, "AquilaXk/easysubway");
+  assert.equal(schema.properties.runUrl.pattern, "^https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*$");
   // approval은 닫힌 두 모드의 oneOf다. 모드 밖 구조는 스키마가 거부한다.
   assert.equal(schema.properties.approval.type, "object");
   assert.equal(schema.properties.approval.oneOf.length, 2);

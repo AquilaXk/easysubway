@@ -10,9 +10,9 @@ import { validateJourneyReleaseTupleBytes } from "./bind-journey-release-candida
 import { allowedActorsFor } from "./production-deploy-actor-allowlist.mjs";
 
 const MAX_INPUT_BYTES = 1024 * 1024;
-const PLATFORM_REPOSITORY = "AquilaXk/easysubway-platform";
-const BACKEND_REPOSITORY = "AquilaXk/easysubway-backend";
-const DATA_REPOSITORY = "AquilaXk/easysubway-data";
+const PLATFORM_REPOSITORY = "AquilaXk/easysubway";
+const BACKEND_REPOSITORY = "AquilaXk/easysubway";
+const DATA_REPOSITORY = "AquilaXk/easysubway";
 const PLATFORM_ENVIRONMENT = "production-deploy";
 const DEPLOYMENT_ENVIRONMENT_IDENTITY = "production";
 const RAW_DIGEST = /^[a-f0-9]{64}$/;
@@ -332,7 +332,7 @@ function validateBackendComponent(component, tuple) {
     !Array.isArray(component.issueRefs) ||
     component.issueRefs.length < 1 ||
     component.issueRefs.some((reference) =>
-      !/^AquilaXk\/easysubway-backend#[1-9][0-9]*$/.test(reference))
+      !/^AquilaXk\/(?:easysubway|easysubway-backend)#[1-9][0-9]*$/.test(reference))
   ) {
     throw failure("DEPLOYMENT_ENVELOPE_BACKEND_MISMATCH", 2);
   }

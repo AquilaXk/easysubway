@@ -217,11 +217,12 @@ test("activation receipt closes the fixed-host activation and drain evidence", (
   assert.doesNotMatch("2026-08-04T22:30:60+09:00", generatedAt);
   assert.doesNotMatch("not-a-date", generatedAt);
   assert.equal(receipt.properties.evidence.properties.runUrl.type, "string");
-  assert.equal(receipt.properties.evidence.properties.runUrl.pattern, `^https://github\\.com/AquilaXk/easysubway-platform/actions/runs/[1-9][0-9]*${absoluteEnd}`);
+  assert.equal(receipt.properties.evidence.properties.runUrl.pattern, `^https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*${absoluteEnd}`);
   const runUrl = new RegExp(receipt.properties.evidence.properties.runUrl.pattern);
-  assert.match("https://github.com/AquilaXk/easysubway-platform/actions/runs/123", runUrl);
-  assert.doesNotMatch("https://github.com/AquilaXk/easysubway-platform/actions/runs/123?ok=true", runUrl);
-  assert.doesNotMatch("https://github.com/AquilaXk/easysubway-platform/actions/runs/123#receipt", runUrl);
+  assert.match("https://github.com/AquilaXk/easysubway/actions/runs/123", runUrl);
+  assert.doesNotMatch("https://github.com/AquilaXk/easysubway-platform/actions/runs/123", runUrl);
+  assert.doesNotMatch("https://github.com/AquilaXk/easysubway/actions/runs/123?ok=true", runUrl);
+  assert.doesNotMatch("https://github.com/AquilaXk/easysubway/actions/runs/123#receipt", runUrl);
 
   const exactPatterns = [
     ...["backendImageDigest", "backendConfigDigest", "journeyContractDigest", "serverRouteBundleDigest"].map((name) => [tuple.properties[name].pattern, `sha256:${"a".repeat(64)}`]),
@@ -235,7 +236,7 @@ test("activation receipt closes the fixed-host activation and drain evidence", (
     [receipt.properties.termination.properties.evidenceDigest.pattern, `sha256:${"e".repeat(64)}`],
     [receipt.properties.cleanup.properties.evidenceDigest.pattern, `sha256:${"f".repeat(64)}`],
     [receipt.properties.evidence.properties.generatedAt.pattern, "2026-08-04T22:30:00+09:00"],
-    [receipt.properties.evidence.properties.runUrl.pattern, "https://github.com/AquilaXk/easysubway-platform/actions/runs/123"],
+    [receipt.properties.evidence.properties.runUrl.pattern, "https://github.com/AquilaXk/easysubway/actions/runs/123"],
   ];
   for (const [pattern, value] of exactPatterns) {
     const exact = new RegExp(pattern);

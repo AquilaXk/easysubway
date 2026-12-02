@@ -30,7 +30,7 @@ export const COMMAND = [
   "--web.external-url=http://localhost:9090",
 ];
 export const sha256 = (value) => createHash("sha256").update(value).digest("hex");
-export const RUN_URL = "https://github.com/AquilaXk/easysubway-platform/actions/runs/123";
+export const RUN_URL = "https://github.com/AquilaXk/easysubway/actions/runs/123";
 // 이름과 서브넷은 실제 코드와 같은 계약 파일 값이다.
 export const COMPOSE_NETWORK_NAME = COMPOSE_NETWORK.name;
 export const COMPOSE_SUBNET = COMPOSE_NETWORK.subnet;

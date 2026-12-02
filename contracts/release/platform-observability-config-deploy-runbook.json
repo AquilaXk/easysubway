@@ -48,7 +48,7 @@
   "preview": [
     {
       "title": "main에서 PREVIEW 실행(운영 컨테이너·관리 디렉터리 변경 없음, 환경 승인 필요)",
-      "run": "gh workflow run observability-config-deploy.yml -R AquilaXk/easysubway-platform --ref main -f mode=PREVIEW"
+      "run": "gh workflow run observability-config-deploy.yml -R AquilaXk/easysubway --ref main -f mode=PREVIEW"
     },
     {
       "title": "결과 JSON 확인",
@@ -71,7 +71,7 @@
   "deploy": [
     {
       "title": "QA 승인 뒤 DEPLOY (기본값은 이 run의 main 커밋)",
-      "run": "gh workflow run observability-config-deploy.yml -R AquilaXk/easysubway-platform --ref main -f mode=DEPLOY"
+      "run": "gh workflow run observability-config-deploy.yml -R AquilaXk/easysubway --ref main -f mode=DEPLOY"
     }
   ],
   "postMerge": {

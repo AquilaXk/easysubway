@@ -7,11 +7,11 @@
   "properties": {
     "schemaVersion": { "type": "string", "const": "PRODUCTION_DEPLOY_EFFECTIVE_ADMISSION_RECEIPT_V2" },
     "artifactKind": { "type": "string", "const": "production-deploy-effective-admission-receipt-v2" },
-    "repository": { "type": "string", "const": "AquilaXk/easysubway-platform" },
+    "repository": { "type": "string", "const": "AquilaXk/easysubway" },
     "environment": { "type": "string", "const": "production-deploy" },
     "ref": { "type": "string", "const": "refs/heads/main" },
     "workflowSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
-    "runUrl": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway-platform/actions/runs/[1-9][0-9]*$" },
+    "runUrl": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway/actions/runs/[1-9][0-9]*$" },
     "observedAt": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$" },
     "approval": {
       "type": "object",

@@ -57,8 +57,11 @@ test("exact producer identities assemble one closed canonical COMPOSE envelope",
   assert.equal(schema.properties.schemaVersion.const, parsed.schemaVersion);
   assert.equal(schema.properties.artifactKind.const, parsed.artifactKind);
   assert.equal(schema.properties.orchestrator.const, parsed.orchestrator);
+  assert.equal(schema.properties.platform.properties.repository.const, "AquilaXk/easysubway");
+  assert.equal(schema.properties.backend.properties.repository.const, "AquilaXk/easysubway");
+  assert.equal(schema.properties.data.properties.repository.const, "AquilaXk/easysubway");
   assert.deepEqual(parsed.platform, {
-    repository: "AquilaXk/easysubway-platform",
+    repository: "AquilaXk/easysubway",
     gitSha: PLATFORM_REVISION,
     environment: "production-deploy",
     deploymentEnvironmentIdentity: "production",
@@ -66,7 +69,7 @@ test("exact producer identities assemble one closed canonical COMPOSE envelope",
     credentialInventorySha256: await fileDigest(fixture.input.credentialInventoryPath),
   });
   assert.deepEqual(parsed.backend, {
-    repository: "AquilaXk/easysubway-backend",
+    repository: "AquilaXk/easysubway",
     gitSha: BACKEND_REVISION,
     imageDigest: IMAGE_DIGEST,
     configDigest: CONFIG_DIGEST,
@@ -74,7 +77,7 @@ test("exact producer identities assemble one closed canonical COMPOSE envelope",
     componentManifestSha256: await fileDigest(fixture.input.backendComponentManifestPath),
   });
   assert.deepEqual(parsed.data, {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     producerGitSha: "c".repeat(40),
     descriptorSha256: "5".repeat(64),
     serverRouteBundleDigest: BUNDLE_DIGEST,
@@ -180,6 +183,8 @@ test("approval receipt rejects the V1 contract and every approval deviation", as
     ["actor gate rerun", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.runAttempt = 2; }],
     ["actor gate extra key", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.extra = true; }],
     ["actor gate missing gate", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); delete receipt.approval.actorGate; }],
+    ["legacy platform repository", (receipt) => { receipt.repository = "AquilaXk/easysubway-platform"; }],
+    ["legacy platform runUrl", (receipt) => { receipt.runUrl = "https://github.com/AquilaXk/easysubway-platform/actions/runs/123"; }],
   ];
   for (const [name, mutate] of cases) {
     await t.test(name, async (subtest) => {
@@ -205,6 +210,35 @@ test("Backend component identity must equal the Journey release tuple", async (t
     assemblePlatformDeploymentInputEnvelope(fixture.input),
     matchesError("DEPLOYMENT_ENVELOPE_BACKEND_MISMATCH", 2),
   );
+});
+
+test("Backend component manifest rejects legacy repository slug and allows monorepo issueRefs", async (t) => {
+  await t.test("legacy backend repository fails closed", async (subtest) => {
+    const fixture = await createFixture(subtest);
+    const component = JSON.parse(await readFile(fixture.input.backendComponentManifestPath, "utf8"));
+    component.repository = "AquilaXk/easysubway-backend";
+    await writePretty(fixture.input.backendComponentManifestPath, component);
+    await assert.rejects(
+      assemblePlatformDeploymentInputEnvelope(fixture.input),
+      matchesError("DEPLOYMENT_ENVELOPE_BACKEND_MISMATCH", 2),
+    );
+  });
+
+  await t.test("monorepo issueRef is accepted and unrelated repo issueRef is rejected", async (subtest) => {
+    const fixture = await createFixture(subtest);
+    const component = JSON.parse(await readFile(fixture.input.backendComponentManifestPath, "utf8"));
+    component.issueRefs = ["AquilaXk/easysubway#2748"];
+    await writePretty(fixture.input.backendComponentManifestPath, component);
+    const envelope = await assemblePlatformDeploymentInputEnvelope(fixture.input);
+    assert.equal(envelope.backend.repository, "AquilaXk/easysubway");
+
+    component.issueRefs = ["AquilaXk/other#1"];
+    await writePretty(fixture.input.backendComponentManifestPath, component);
+    await assert.rejects(
+      assemblePlatformDeploymentInputEnvelope(fixture.input),
+      matchesError("DEPLOYMENT_ENVELOPE_BACKEND_MISMATCH", 2),
+    );
+  });
 });
 
 test("candidate and descriptor bindings must match one COMPOSE tuple", async (t) => {
@@ -351,11 +385,11 @@ async function createFixture(t) {
   await writeCompact(paths.admissionReceiptPath, {
     schemaVersion: "PRODUCTION_DEPLOY_EFFECTIVE_ADMISSION_RECEIPT_V2",
     artifactKind: "production-deploy-effective-admission-receipt-v2",
-    repository: "AquilaXk/easysubway-platform",
+    repository: "AquilaXk/easysubway",
     environment: "production-deploy",
     ref: "refs/heads/main",
     workflowSha: PLATFORM_REVISION,
-    runUrl: "https://github.com/AquilaXk/easysubway-platform/actions/runs/123",
+    runUrl: "https://github.com/AquilaXk/easysubway/actions/runs/123",
     observedAt: "2026-08-13T03:30:00.000Z",
     approval: {
       mode: "REVIEWER",
@@ -391,7 +425,7 @@ async function createFixture(t) {
   await writePretty(paths.backendComponentManifestPath, {
     schemaVersion: 1,
     component: "backend",
-    repository: "AquilaXk/easysubway-backend",
+    repository: "AquilaXk/easysubway",
     gitSha: BACKEND_REVISION,
     artifactIdentity: { imageDigest: IMAGE_DIGEST, apiContractVersion: "1.0.0" },
     contractVersion: "1.0.0",

@@ -10,7 +10,7 @@ import { inspectStagedPlatformContractBundle } from "./acquire-platform-contract
 const MODULE_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = path.resolve(MODULE_DIRECTORY, "../..");
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
-const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway-platform\/actions\/runs\/[1-9]\d*$/;
+const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/[1-9]\d*$/;
 const SAFE_PROJECT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 const FIXED_REQUEST_FIELDS = Object.freeze([
   "schemaVersion", "artifactKind", "operationDirectory", "operationId",

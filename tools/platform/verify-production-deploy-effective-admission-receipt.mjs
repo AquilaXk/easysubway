@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 
 import { allowedActorsFor } from "./production-deploy-actor-allowlist.mjs";
 
-const REPOSITORY = "AquilaXk/easysubway-platform";
+const REPOSITORY = "AquilaXk/easysubway";
 const ENVIRONMENT = "production-deploy";
 const REF = "refs/heads/main";
 const API_VERSION = "2022-11-28";

@@ -29,7 +29,7 @@ import {
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const RAW_DIGEST = /^[a-f0-9]{64}$/;
 const REVISION = /^[a-f0-9]{40}$/;
-const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway-platform\/actions\/runs\/[1-9][0-9]*$/;
+const RUN_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/[1-9][0-9]*$/;
 const SAFE_PROJECT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_ARTIFACT_ENTRIES = 4096;
@@ -353,7 +353,7 @@ function validateBackendComponent(bytes) {
       "artifactIdentity", "contractVersion", "evidenceSha256", "issueRefs",
     ]) ||
     value.schemaVersion !== 1 || value.component !== "backend" ||
-    value.repository !== "AquilaXk/easysubway-backend" ||
+    value.repository !== "AquilaXk/easysubway" ||
     !matches(value.gitSha, REVISION) ||
     !exactKeys(value.artifactIdentity, ["imageDigest", "apiContractVersion"]) ||
     !matches(value.artifactIdentity.imageDigest, DIGEST) ||
