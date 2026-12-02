@@ -7,7 +7,7 @@
     "dataIssue": "AquilaXk/easysubway-data#1001"
   },
   "target": {
-    "repository": "AquilaXk/easysubway-data",
+    "repository": "AquilaXk/easysubway",
     "ref": "main",
     "permissions": {
       "actions": "write"

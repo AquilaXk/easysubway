@@ -17,7 +17,7 @@ const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" });
 const publicKeyPem = publicKey.export({ type: "spki", format: "pem" });
 const CLIENT_ID = "Iv23liTestClientId0001";
 const INSTALLATION_TOKEN = "ghs_installationTokenValueThatMustNeverBeLogged";
-const REPOSITORY = "AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
 
 const config = {
   target: { repository: REPOSITORY, ref: "main", permissions: { actions: "write" } },
@@ -102,7 +102,7 @@ test("때가 되면 설치를 찾고 범위를 줄인 token을 받아 정해진 
   ]);
   const [installation, mint, registration, expiry, reverification, revoke] = github.calls;
   assert.match(installation.headers.authorization, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/u);
-  assert.deepEqual(mint.body, { repositories: ["easysubway-data"], permissions: { actions: "write" } });
+  assert.deepEqual(mint.body, { repositories: ["easysubway"], permissions: { actions: "write" } });
   assert.equal(mint.headers.authorization, installation.headers.authorization);
   for (const call of [registration, reverification, expiry, revoke]) assert.equal(call.headers.authorization, `Bearer ${INSTALLATION_TOKEN}`);
   assert.deepEqual(registration.body, { ref: "main" });
@@ -159,6 +159,7 @@ test("요청보다 넓은 권한이나 다른 저장소가 섞인 token은 쓰�
     { repository_selection: "all" },
     { repositories: [{ full_name: REPOSITORY }, { full_name: "AquilaXk/other" }] },
     { repositories: [{ full_name: "AquilaXk/other" }] },
+    { repositories: [{ full_name: "AquilaXk/easysubway-data" }] },
     { token: "" },
   ]) {
     const github = fakeGitHub({ now: at("2026-10-07T04:00:00Z"), mint: mintWith(patch) });
@@ -256,6 +257,7 @@ test("설정은 닫힌 형식이고 main의 data 레포·actions write만 허용
     { ...config, extra: 1 },
     { ...config, target: { ...config.target, ref: "feature" } },
     { ...config, target: { ...config.target, repository: "AquilaXk/other" } },
+    { ...config, target: { ...config.target, repository: "AquilaXk/easysubway-data" } },
     { ...config, target: { ...config.target, permissions: { actions: "write", contents: "write" } } },
     { ...config, workflows: [] },
     { ...config, workflows: [config.workflows[0], config.workflows[0]] },

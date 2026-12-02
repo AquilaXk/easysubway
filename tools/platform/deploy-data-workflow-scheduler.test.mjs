@@ -224,7 +224,7 @@ test("DEPLOY는 클러스터를 건드리기 전에 App 자격을 확인하고 �
   assert.equal(accessChecks.length, 1);
   assert.equal(accessChecks[0].clientId, CLIENT_ID);
   assert.equal(accessChecks[0].privateKeyPem, PEM);
-  assert.equal(accessChecks[0].config.target.repository, "AquilaXk/easysubway-data");
+  assert.equal(accessChecks[0].config.target.repository, "AquilaXk/easysubway");
   assert.deepEqual(accessChecks[0].config.workflows.map(({ id }) => id), contract.workflows.map(({ id }) => id));
   const failing = fakeCluster();
   await assert.rejects(deployDataWorkflowScheduler({ mode: "DEPLOY", env, commandRunner: failing.commandRunner, verifyAccess: async () => { throw new Error("SCHEDULER_TOKEN_MINT_FAILED: HTTP 401 Bad credentials"); } }), /E_SCHEDULER_DEPLOY_APP_ACCESS: SCHEDULER_TOKEN_MINT_FAILED/u);

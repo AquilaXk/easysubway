@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
 import { checkSchedulerHeartbeat, main, parseMaxAge, validateHeartbeatPolicy } from "./check-scheduler-heartbeat.mjs";
 
-// #1001: 외부 스케줄러(OCI k3s CronJob)가 App(easysubway-release-chain[bot])으로 data workflow를 dispatch한다.
+// #1001: 외부 스케줄러(OCI k3s CronJob)가 App(easysubway-release-chain[bot])으로 모노레포 data workflow를 dispatch한다.
 // 이 점검은 정책에 적힌 workflow마다 그 App의 가장 최근 dispatch run이 maxAge 안에 있는지 본다. 없거나 늦으면 실패해 실패 이슈(#926)로 드러난다.
 const root = path.resolve(import.meta.dirname, "../..");
 const PLATFORM_SCHEDULER_CONTRACT_REL_PATH = "contracts/release/platform-data-workflow-scheduler-contract.json";
-const PLATFORM_SCHEDULER_CONTRACT_SOURCE_COMMIT = "864c638f13a16ed779773cd8902becd61b359c9a";
-const PLATFORM_SCHEDULER_CONTRACT_SHA256 = "c7f584c20da3f37d815c0e983ca172418dc1b08ede06af12a72354f8bc69f129";
-const repository = "AquilaXk/easysubway-data";
+const PLATFORM_SCHEDULER_CONTRACT_SHA256 = "d9c47de467eeb7344ba836ab16203a2cf20cf7a05f7f7e3d4436b3aa4ce2f6f7";
+const repository = "AquilaXk/easysubway";
 const APP = "easysubway-release-chain[bot]";
 const now = new Date("2026-10-07T12:00:00.000Z");
 const hoursAgo = (hours) => new Date(now.getTime() - hours * 3_600_000).toISOString();
@@ -214,27 +213,19 @@ function expectedRunNameForContractEntry(yml, entry) {
   return `${nameMatch[1]} (${target})`;
 }
 
-test("실제 정책 파일과 각 workflow 백업 schedule.cron은 미러된 platform 스케줄러 계약과 1:1 일치한다", () => {
+test("실제 정책 파일과 각 workflow 백업 schedule.cron은 모노레포 스케줄러 계약과 1:1 일치한다", () => {
   const actual = JSON.parse(readFileSync(path.join(root, "release/product-gates/external-scheduler-heartbeat.json"), "utf8"));
   validateHeartbeatPolicy(actual);
 
-  const mirrorPath = path.join(root, PLATFORM_SCHEDULER_CONTRACT_REL_PATH);
-  const mirrorBytes = readFileSync(mirrorPath);
+  const contractPath = path.join(root, PLATFORM_SCHEDULER_CONTRACT_REL_PATH);
+  const contractBytes = readFileSync(contractPath);
   assert.equal(
-    createHash("sha256").update(mirrorBytes).digest("hex"),
+    createHash("sha256").update(contractBytes).digest("hex"),
     PLATFORM_SCHEDULER_CONTRACT_SHA256,
-    `${PLATFORM_SCHEDULER_CONTRACT_REL_PATH} matches pinned sha256 from platform commit ${PLATFORM_SCHEDULER_CONTRACT_SOURCE_COMMIT}`,
+    `${PLATFORM_SCHEDULER_CONTRACT_REL_PATH} matches pinned sha256`,
   );
-  const siblingPath = path.resolve(root, "../easysubway-platform", PLATFORM_SCHEDULER_CONTRACT_REL_PATH);
-  if (existsSync(siblingPath)) {
-    assert.equal(
-      Buffer.compare(mirrorBytes, readFileSync(siblingPath)),
-      0,
-      `${PLATFORM_SCHEDULER_CONTRACT_REL_PATH} must match ../easysubway-platform/${PLATFORM_SCHEDULER_CONTRACT_REL_PATH} byte-for-byte`,
-    );
-  }
 
-  const platformContract = JSON.parse(mirrorBytes.toString("utf8"));
+  const platformContract = JSON.parse(contractBytes.toString("utf8"));
   assert.equal(platformContract.schemaVersion, "PLATFORM_DATA_WORKFLOW_SCHEDULER_CONTRACT_V1");
   assert.equal(platformContract.artifactKind, "platform-data-workflow-scheduler-contract");
   assert.equal(platformContract.target.repository, repository);

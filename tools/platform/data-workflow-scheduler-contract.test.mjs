@@ -20,7 +20,7 @@ const sha = (value) => createHash("sha256").update(value).digest("hex");
 test("계약은 닫힌 형식이고 data 레포 main에 actions:write만 쓴다", () => {
   assert.deepEqual(Object.keys(contract), ["schemaVersion", "artifactKind", "issueRef", "target", "app", "cronJob", "runtime", "deployer", "workflows", "excluded", "failureVisibility", "postDeployVerification"]);
   assert.equal(contract.schemaVersion, "PLATFORM_DATA_WORKFLOW_SCHEDULER_CONTRACT_V1");
-  assert.deepEqual(contract.target, { repository: "AquilaXk/easysubway-data", ref: "main", permissions: { actions: "write" }, githubScheduleRole: "BACKUP_PATH", tokenMaxLifetimeMinutes: 60 });
+  assert.deepEqual(contract.target, { repository: "AquilaXk/easysubway", ref: "main", permissions: { actions: "write" }, githubScheduleRole: "BACKUP_PATH", tokenMaxLifetimeMinutes: 60 });
   assert.deepEqual(contract.app.secretReferences, ["EASYSUBWAY_DISPATCH_APP_CLIENT_ID", "EASYSUBWAY_DISPATCH_APP_PRIVATE_KEY"]);
   assert.equal(contract.app.secretScope, "ENVIRONMENT:production-deploy");
 });

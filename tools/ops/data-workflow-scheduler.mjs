@@ -2,8 +2,8 @@
 // AquilaXk/easysubway-platform#237: data 레포 정기 workflow를 GitHub `schedule` 대신 OCI k3s CronJob이 깨운다.
 // 이 파일은 CronJob 안에서 도는 스크립트다(ConfigMap으로 마운트). 의존성 없이 node 내장 모듈만 쓴다.
 //
-// 흐름: 때가 된 항목 계산 -> App JWT(10분 이하) -> data 레포 설치 조회 -> 범위를 줄인 installation token 발급
-//       (repositories:[easysubway-data], permissions:{actions:write}) -> 항목마다 정해진 분에 workflow_dispatch(main) -> token 폐기.
+// 흐름: 때가 된 항목 계산 -> App JWT(10분 이하) -> 모노레포 설치 조회 -> 범위를 줄인 installation token 발급
+//       (repositories:[easysubway], permissions:{actions:write}) -> 항목마다 정해진 분에 workflow_dispatch(main) -> token 폐기.
 // 실패는 숨기지 않는다: 발급·범위 검증·dispatch 중 하나라도 실패하면 나머지 dispatch를 시도한 뒤 비0으로 끝난다.
 // 이전 결과로 대신하거나 재시도로 덮지 않는다. GitHub `schedule`은 data 레포에 백업으로 남아 있다.
 // token·JWT·private key는 로그와 오류에 남기지 않는다.
@@ -18,7 +18,7 @@ const API = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 const USER_AGENT = "easysubway-data-workflow-scheduler";
 const REQUEST_TIMEOUT_MS = 20_000;
-const TARGET_REPOSITORY = "AquilaXk/easysubway-data";
+const TARGET_REPOSITORY = "AquilaXk/easysubway";
 const TARGET_REF = "main";
 const HOUR_DIVISORS = Object.freeze([1, 2, 3, 4, 6, 8, 12, 24]);
 // CronJob activeDeadlineSeconds(3300)보다 충분히 작아야 마지막 dispatch 뒤에 token 폐기까지 끝난다.
