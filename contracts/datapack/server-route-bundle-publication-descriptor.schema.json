@@ -21,7 +21,7 @@
       "additionalProperties": false,
       "required": ["repository", "gitSha"],
       "properties": {
-        "repository": { "const": "AquilaXk/easysubway-data" },
+        "repository": { "const": "AquilaXk/easysubway" },
         "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
       }
     },

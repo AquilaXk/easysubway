@@ -991,6 +991,23 @@ test("descriptor v2 rejects consumer authority and identity drift without fallba
         value.schemaVersion = 3;
       },
     },
+    {
+      code: "DESCRIPTOR_SHAPE_INVALID",
+      mutate: (value) => {
+        value.producer.repository = "AquilaXk/easysubway-data";
+      },
+    },
+    {
+      code: "DESCRIPTOR_SHAPE_INVALID",
+      mutate: (value) => {
+        value.publicationReceipt.repository.name = "AquilaXk/easysubway-data";
+        const receiptPayload = structuredClone(value.publicationReceipt);
+        delete receiptPayload.receiptSha256;
+        value.publicationReceipt.receiptSha256 = sha(Buffer.from(canonicalJson(receiptPayload)));
+        value.release.publicationReceiptSha256 = value.publicationReceipt.receiptSha256;
+        value.release.publicationReceiptRawSha256 = sha(Buffer.from(canonicalJson(value.publicationReceipt)));
+      },
+    },
   ];
   for (const { code, mutate, rebind = true } of cases) {
     const fixture = makeDescriptorFixture();
@@ -1245,17 +1262,25 @@ function makeFixture({ largePayloadSize = 0 } = {}) {
 
 function makeDescriptorFixture() {
   const fixture = makeFixture();
+  const publicationReceipt = structuredClone(fixture.handoff.publicationReceipt);
+  publicationReceipt.repository.name = "AquilaXk/easysubway";
+  const receiptPayload = structuredClone(publicationReceipt);
+  delete receiptPayload.receiptSha256;
+  publicationReceipt.receiptSha256 = sha(Buffer.from(canonicalJson(receiptPayload)));
+  const release = structuredClone(fixture.handoff.release);
+  release.publicationReceiptSha256 = publicationReceipt.receiptSha256;
+  release.publicationReceiptRawSha256 = sha(Buffer.from(canonicalJson(publicationReceipt)));
   const descriptorPayload = {
     schemaVersion: 2,
     artifactKind: "server-route-bundle-publication-descriptor",
     producer: {
-      repository: fixture.handoff.publicationReceipt.repository.name,
-      gitSha: fixture.handoff.publicationReceipt.repository.gitSha,
+      repository: "AquilaXk/easysubway",
+      gitSha: publicationReceipt.repository.gitSha,
     },
     manifest: structuredClone(fixture.handoff.manifest),
     sourceSnapshotSetHash: fixture.handoff.sourceSnapshotSetHash,
-    publicationReceipt: structuredClone(fixture.handoff.publicationReceipt),
-    release: structuredClone(fixture.handoff.release),
+    publicationReceipt,
+    release,
   };
   const descriptor = {
     ...descriptorPayload,

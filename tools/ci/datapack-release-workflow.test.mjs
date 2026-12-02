@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { canonicalJson } from "../datapack/lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { evaluateGithubExpression } from "./github-expression.mjs";
 import {
@@ -12,6 +14,7 @@ import {
   assertExecutableProductionDecision,
   assertReleaseBuildSpecContent,
   extractMapCatalogSourceSqlite,
+  parseAndValidateServerRouteDescriptor,
   parseModeArgs,
   prepareNoChangeReleaseIdentity,
   readScheduledReleaseRequestId,
@@ -1560,5 +1563,182 @@ test("datapack-release-steps.mjs 단위 테스트: parseModeArgs·buildSpec·sch
     assert.deepEqual(readFileSync(extractedSqlitePath), sqliteBytes);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("parseAndValidateServerRouteDescriptor는 모노레포 descriptor를 통과시키고 구 data 슬러그를 거부한다", () => {
+  const tempRepo = mkdtempSync(path.join(os.tmpdir(), "datapack-release-descriptor-"));
+  try {
+    const git = (args) => execFileSync("git", args, {
+      cwd: tempRepo,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.invalid",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.invalid",
+      },
+    }).trim();
+    git(["init", "-q"]);
+    writeFileSync(path.join(tempRepo, "a.txt"), "one\n");
+    git(["add", "a.txt"]);
+    git(["commit", "-q", "-m", "first"]);
+    const producerGitSha = git(["rev-parse", "HEAD"]);
+    writeFileSync(path.join(tempRepo, "b.txt"), "two\n");
+    git(["add", "b.txt"]);
+    git(["commit", "-q", "-m", "second"]);
+    const currentGitSha = git(["rev-parse", "HEAD"]);
+
+    const makeDescriptor = (repository) => {
+      const components = ["accessibility", "fare", "timetable", "topology"];
+      const files = new Map();
+      for (const name of components) files.set(`payload/${name}.sqlite.zst`, Buffer.from(`payload-${name}`));
+      const compatibility = Buffer.from(canonicalJson({ schemaCompatibility: { backendMin: 3, backendMax: 3 } }));
+      const sourceSnapshotSetHash = "2".repeat(64);
+      const provenance = Buffer.from(canonicalJson({ sourceSnapshotSetHash }));
+      files.set("compatibility.json", compatibility);
+      files.set("provenance.json", provenance);
+      const payload = components
+        .map((name) => {
+          const entryPath = `payload/${name}.sqlite.zst`;
+          const bytes = files.get(entryPath);
+          return { path: entryPath, sizeBytes: bytes.length, sha256: sha256(bytes) };
+        })
+        .sort((left, right) => Buffer.compare(Buffer.from(left.path), Buffer.from(right.path)));
+      const manifestInput = {
+        manifestVersion: 1,
+        artifactKind: "server-route-bundle",
+        bundleId: "fixture-bundle",
+        releaseSequence: 1,
+        stationSetSha256: "1".repeat(64),
+        payloadSha256: sha256(Buffer.from(canonicalJson(payload))),
+        topologySha256: payload.find((entry) => entry.path.includes("topology")).sha256,
+        timetableSha256: payload.find((entry) => entry.path.includes("timetable")).sha256,
+        accessibilitySha256: payload.find((entry) => entry.path.includes("accessibility")).sha256,
+        fareSha256: payload.find((entry) => entry.path.includes("fare")).sha256,
+        provenanceSha256: sha256(provenance),
+        compatibilitySha256: sha256(compatibility),
+        serviceTimezone: "Asia/Seoul",
+        activeFrom: "2099-01-01T00:00:00.000+09:00",
+        freshUntil: "2099-02-01T00:00:00.000+09:00",
+        schemaCompatibility: { backendMin: 3, backendMax: 3 },
+        keyId: "production-v1",
+      };
+      const signingBytes = Buffer.from(canonicalJson(manifestInput));
+      const manifest = {
+        ...manifestInput,
+        signature: { algorithm: "rsa-sha256-server-route-bundle-v1", value: "AQID" },
+      };
+      const manifestBytes = Buffer.from(canonicalJson(manifest));
+      files.set("manifest.signing-input.json", signingBytes);
+      files.set("manifest.json", manifestBytes);
+      const manifestSha256 = sha256(manifestBytes);
+      const objectPrefix = `server-route-bundles/v1/${manifestSha256}/`;
+      const receiptPayload = {
+        schemaVersion: 1,
+        artifactKind: "server-route-bundle-publication-receipt",
+        repository: { name: repository, gitSha: producerGitSha },
+        candidate: {
+          bundleId: manifest.bundleId,
+          releaseSequence: manifest.releaseSequence,
+          stationSetSha256: manifest.stationSetSha256,
+          sourceSnapshotSetHash,
+          signingInputSha256: sha256(signingBytes),
+          signedManifestRawSha256: manifestSha256,
+          payloadRootSha256: manifest.payloadSha256,
+          componentInventorySha256: manifest.payloadSha256,
+          componentDigests: {
+            accessibility: manifest.accessibilitySha256,
+            fare: manifest.fareSha256,
+            timetable: manifest.timetableSha256,
+            topology: manifest.topologySha256,
+          },
+          activeFrom: manifest.activeFrom,
+          freshUntil: manifest.freshUntil,
+          keyId: manifest.keyId,
+          prePublicationFinalSha256: "3".repeat(64),
+        },
+        locator: {
+          publicBaseUrl: "https://objectstorage.ap-seoul-1.oraclecloud.com/n/example/b/easysubway/o",
+          objectPrefix,
+        },
+        objects: [...files.entries()]
+          .map(([entryPath, bytes]) => ({
+            path: entryPath,
+            objectKey: `${objectPrefix}${entryPath}`,
+            sizeBytes: bytes.length,
+            sha256: sha256(bytes),
+          }))
+          .sort((left, right) => Buffer.compare(Buffer.from(left.path), Buffer.from(right.path))),
+      };
+      const receipt = {
+        ...receiptPayload,
+        receiptSha256: sha256(Buffer.from(canonicalJson(receiptPayload))),
+      };
+      const receiptRawSha256 = sha256(Buffer.from(canonicalJson(receipt)));
+      const descriptorPayload = {
+        schemaVersion: 2,
+        artifactKind: "server-route-bundle-publication-descriptor",
+        producer: { repository, gitSha: producerGitSha },
+        manifest,
+        sourceSnapshotSetHash,
+        publicationReceipt: receipt,
+        release: {
+          result: "GO",
+          finalSha256: "4".repeat(64),
+          finalRawSha256: "5".repeat(64),
+          publicationReceiptSha256: receipt.receiptSha256,
+          publicationReceiptRawSha256: receiptRawSha256,
+          promotionEvidenceSha256: "6".repeat(64),
+        },
+      };
+      const descriptor = {
+        ...descriptorPayload,
+        descriptorSha256: sha256(Buffer.from(canonicalJson(descriptorPayload))),
+      };
+      return {
+        descriptor,
+        body: Buffer.from(canonicalJson(descriptor)),
+      };
+    };
+
+    const previousRepo = process.env.GITHUB_REPOSITORY;
+    const previousSha = process.env.GITHUB_SHA;
+    process.env.GITHUB_REPOSITORY = "AquilaXk/easysubway";
+    process.env.GITHUB_SHA = currentGitSha;
+    try {
+      const valid = makeDescriptor("AquilaXk/easysubway");
+      const validated = parseAndValidateServerRouteDescriptor(
+        { statusCode: 200, body: valid.body },
+        { serverRouteDescriptorSha256: valid.descriptor.descriptorSha256 },
+        {
+          gitCwd: tempRepo,
+          now: Date.parse("2099-01-02T00:00:00.000+09:00"),
+        },
+      );
+      assert.equal(validated.producer.repository, "AquilaXk/easysubway");
+      assert.equal(validated.descriptorSha256, valid.descriptor.descriptorSha256);
+
+      const legacy = makeDescriptor("AquilaXk/easysubway-data");
+      assert.throws(
+        () => parseAndValidateServerRouteDescriptor(
+          { statusCode: 200, body: legacy.body },
+          { serverRouteDescriptorSha256: legacy.descriptor.descriptorSha256 },
+          {
+            gitCwd: tempRepo,
+            now: Date.parse("2099-01-02T00:00:00.000+09:00"),
+          },
+        ),
+        /producer identity mismatch/,
+      );
+    } finally {
+      if (previousRepo === undefined) delete process.env.GITHUB_REPOSITORY;
+      else process.env.GITHUB_REPOSITORY = previousRepo;
+      if (previousSha === undefined) delete process.env.GITHUB_SHA;
+      else process.env.GITHUB_SHA = previousSha;
+    }
+  } finally {
+    rmSync(tempRepo, { recursive: true, force: true });
   }
 });

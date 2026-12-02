@@ -84,7 +84,7 @@ test("source-free inputs and one inherited COMPOSE deploy lock forbid substituti
       schemaVersion: "JOURNEY_RELEASE_TUPLE_V1",
     },
     serverRouteBundlePublicationDescriptor: {
-      repository: "AquilaXk/easysubway-data",
+      repository: "AquilaXk/easysubway",
       path: "contracts/datapack/server-route-bundle-publication-descriptor.schema.json",
       schemaVersion: 2,
       artifactKind: "server-route-bundle-publication-descriptor",

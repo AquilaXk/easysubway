@@ -12,7 +12,7 @@
       "additionalProperties": false,
       "required": ["name", "gitSha"],
       "properties": {
-        "name": { "const": "AquilaXk/easysubway-data" },
+        "name": { "const": "AquilaXk/easysubway" },
         "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
       }
     },

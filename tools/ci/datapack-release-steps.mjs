@@ -599,7 +599,7 @@ function assertTrackedMainRegularFile(label, value) {
   }
 }
 
-function parseAndValidateServerRouteDescriptor(response, args) {
+export function parseAndValidateServerRouteDescriptor(response, args, { gitCwd, now = Date.now() } = {}) {
   if (response?.statusCode !== 200 || !Buffer.isBuffer(response.body)) {
     throw new Error("server route descriptor OCI GET failed");
   }
@@ -626,14 +626,17 @@ function parseAndValidateServerRouteDescriptor(response, args) {
   if (descriptor.producer.gitSha === process.env.GITHUB_SHA) {
     throw new Error("server route descriptor producer SHA must precede current main");
   }
+  const gitOptions = gitCwd ? { cwd: gitCwd } : {};
   let skipPreSquashAncestry = false;
   if (
     execFileSync(GIT_EXECUTABLE, ["rev-list", "--count", process.env.GITHUB_SHA], {
+      ...gitOptions,
       encoding: "utf8",
     }).trim() === "1"
   ) {
     try {
       execFileSync(GIT_EXECUTABLE, ["cat-file", "-e", `${descriptor.producer.gitSha}^{commit}`], {
+        ...gitOptions,
         stdio: "ignore",
       });
     } catch {
@@ -642,10 +645,11 @@ function parseAndValidateServerRouteDescriptor(response, args) {
   }
   if (!skipPreSquashAncestry) {
     execFileSync(GIT_EXECUTABLE, ["merge-base", "--is-ancestor", descriptor.producer.gitSha, process.env.GITHUB_SHA], {
+      ...gitOptions,
       stdio: "ignore",
     });
   }
-  if (Date.parse(descriptor.manifest.freshUntil) <= Date.now()) {
+  if (Date.parse(descriptor.manifest.freshUntil) <= now) {
     throw new Error("server route descriptor manifest is stale");
   }
   return descriptor;

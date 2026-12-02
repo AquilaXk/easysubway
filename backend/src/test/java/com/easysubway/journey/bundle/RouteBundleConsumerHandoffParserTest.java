@@ -118,6 +118,28 @@ class RouteBundleConsumerHandoffParserTest {
 			canonicalBytes(producerDrift),
 			ACTIVATION_REQUEST);
 
+		var legacyProducerRepo = descriptor.node().deepCopy();
+		((ObjectNode) legacyProducerRepo.path("producer")).put("repository", "AquilaXk/easysubway-data");
+		rebindDescriptor(legacyProducerRepo);
+		assertDescriptorReason(
+			RouteBundleHandoffException.Reason.HANDOFF_SCHEMA_INVALID,
+			canonicalBytes(legacyProducerRepo),
+			ACTIVATION_REQUEST);
+
+		var legacyReceiptRepo = descriptor.node().deepCopy();
+		ObjectNode legacyReceipt = (ObjectNode) legacyReceiptRepo.path("publicationReceipt");
+		((ObjectNode) legacyReceipt.path("repository")).put("name", "AquilaXk/easysubway-data");
+		legacyReceipt.remove("receiptSha256");
+		String legacyReceiptSha = sha256(canonicalBytes(legacyReceipt));
+		legacyReceipt.put("receiptSha256", legacyReceiptSha);
+		((ObjectNode) legacyReceiptRepo.path("release")).put("publicationReceiptSha256", legacyReceiptSha);
+		((ObjectNode) legacyReceiptRepo.path("release")).put("publicationReceiptRawSha256", sha256(canonicalBytes(legacyReceipt)));
+		rebindDescriptor(legacyReceiptRepo);
+		assertDescriptorReason(
+			RouteBundleHandoffException.Reason.HANDOFF_SCHEMA_INVALID,
+			canonicalBytes(legacyReceiptRepo),
+			ACTIVATION_REQUEST);
+
 		var digestDrift = descriptor.node().deepCopy();
 		digestDrift.put("descriptorSha256", "f".repeat(64));
 		assertDescriptorReason(
@@ -373,7 +395,7 @@ class RouteBundleConsumerHandoffParserTest {
 		descriptor.put("schemaVersion", 2);
 		descriptor.put("artifactKind", "server-route-bundle-publication-descriptor");
 		var producer = descriptor.putObject("producer");
-		producer.put("repository", "AquilaXk/easysubway-data");
+		producer.put("repository", "AquilaXk/easysubway");
 		producer.put("gitSha", "9".repeat(40));
 		descriptor.remove(List.of("backendAdmission", "platformRelease", "handoffSha256"));
 		try {
@@ -462,7 +484,7 @@ class RouteBundleConsumerHandoffParserTest {
 		Map<String, Object> receiptPayload = map(
 			"schemaVersion", 1,
 			"artifactKind", "server-route-bundle-publication-receipt",
-			"repository", map("name", "AquilaXk/easysubway-data", "gitSha", "9".repeat(40)),
+			"repository", map("name", "AquilaXk/easysubway", "gitSha", "9".repeat(40)),
 			"candidate", candidate,
 			"locator", map(
 				"publicBaseUrl", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/testnamespace/b/easysubway-route-bundles/o",

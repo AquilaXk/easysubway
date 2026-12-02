@@ -34,7 +34,7 @@ const GATE_STATES = {
 function passingInput() {
   return {
     candidate: {
-      repository: "AquilaXk/easysubway-data",
+      repository: "AquilaXk/easysubway",
       gitSha: "1".repeat(40),
       bundleId: "capital-route-bundle-20260810",
       releaseSequence: 1,
@@ -220,6 +220,13 @@ test("tracked JSON schema는 runtime이 거부하는 GO identity, gate evidence,
   ));
   const valid = buildServerRouteBundleFinal(passingInput());
   assert.equal(validateSchemaNode(schema, valid, schema), true);
+
+  const legacyRepositoryInput = passingInput();
+  legacyRepositoryInput.candidate.repository = "AquilaXk/easysubway-data";
+  assert.throws(() => buildServerRouteBundleFinal(legacyRepositoryInput), /candidate repository mismatch/);
+  const legacyRepositoryFinal = structuredClone(valid);
+  legacyRepositoryFinal.candidate.repository = "AquilaXk/easysubway-data";
+  assert.equal(validateSchemaNode(schema, legacyRepositoryFinal, schema), false, "legacy repository");
 
   for (const field of ["signedManifestRawSha256", "payloadRootSha256", "componentInventorySha256"]) {
     const mutated = structuredClone(valid);

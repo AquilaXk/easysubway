@@ -303,7 +303,7 @@ class RouteBundleCurrentKeyVerifierTest {
 		descriptor.put("schemaVersion", 2);
 		descriptor.put("artifactKind", "server-route-bundle-publication-descriptor");
 		var producer = descriptor.putObject("producer");
-		producer.put("repository", "AquilaXk/easysubway-data");
+		producer.put("repository", "AquilaXk/easysubway");
 		producer.put("gitSha", "9".repeat(40));
 		descriptor.remove(List.of("backendAdmission", "platformRelease", "handoffSha256"));
 		descriptor.put("descriptorSha256", sha256(canonicalBytes(descriptor)));

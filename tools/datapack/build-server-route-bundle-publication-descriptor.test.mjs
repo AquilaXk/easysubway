@@ -208,6 +208,13 @@ test("v2 descriptor는 extra consumer field와 identity drift를 fail closed한�
     /producer identity mismatch/,
   );
 
+  const legacyRepository = structuredClone(descriptor);
+  legacyRepository.producer.repository = "AquilaXk/easysubway-data";
+  assert.throws(
+    () => validateServerRouteBundlePublicationDescriptor(legacyRepository),
+    /producer identity mismatch/,
+  );
+
   const digestDrift = structuredClone(descriptor);
   digestDrift.descriptorSha256 = "f".repeat(64);
   assert.throws(
@@ -477,7 +484,7 @@ async function createFixture(t, options = {}) {
   const manifestSha256 = sha256(manifestBytes);
   const objectPrefix = `server-route-bundles/v1/${manifestSha256}/`;
   const candidate = {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     gitSha: REPOSITORY_GIT_SHA,
     bundleId: manifest.bundleId,
     releaseSequence: manifest.releaseSequence,
@@ -514,7 +521,7 @@ async function createFixture(t, options = {}) {
   const receiptPayload = {
     schemaVersion: 1,
     artifactKind: "server-route-bundle-publication-receipt",
-    repository: { name: "AquilaXk/easysubway-data", gitSha: REPOSITORY_GIT_SHA },
+    repository: { name: "AquilaXk/easysubway", gitSha: REPOSITORY_GIT_SHA },
     candidate: {
       bundleId: manifest.bundleId,
       releaseSequence: manifest.releaseSequence,

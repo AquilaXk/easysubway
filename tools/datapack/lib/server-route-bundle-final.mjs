@@ -83,7 +83,7 @@ function finalized(candidate, gates) {
 
 function validateCandidate(value) {
   assertKeys(value, CANDIDATE_KEYS, "candidate keys");
-  if (value.repository !== "AquilaXk/easysubway-data") {
+  if (value.repository !== "AquilaXk/easysubway") {
     throw new Error("candidate repository mismatch");
   }
   if (typeof value.gitSha !== "string" || !/^[a-f0-9]{40}$/.test(value.gitSha)) {

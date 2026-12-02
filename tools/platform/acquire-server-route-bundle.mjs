@@ -127,7 +127,7 @@ export function inspectServerRouteBundlePublicationDescriptor(rawBytes) {
     descriptor.schemaVersion !== 2 ||
     descriptor.artifactKind !== "server-route-bundle-publication-descriptor" ||
     !isExactObject(descriptor.producer, ["repository", "gitSha"]) ||
-    descriptor.producer.repository !== "AquilaXk/easysubway-data" ||
+    descriptor.producer.repository !== "AquilaXk/easysubway" ||
     !matchesString(descriptor.producer.gitSha, GIT_SHA) ||
     !isSha256(descriptor.sourceSnapshotSetHash) ||
     !isSha256(descriptor.descriptorSha256) ||
@@ -146,6 +146,7 @@ export function inspectServerRouteBundlePublicationDescriptor(rawBytes) {
       descriptor,
       descriptor.producer.gitSha,
       "PRODUCER_IDENTITY_MISMATCH",
+      "AquilaXk/easysubway",
     );
   } catch (error) {
     if (!(error instanceof AcquisitionError)) throw error;
@@ -960,6 +961,7 @@ function validateHandoff(handoff, rawBytes, contract) {
     handoff,
     contract.producer.gitSha,
     "PRODUCER_IDENTITY_MISMATCH",
+    contract.producer.repository,
   );
 
   if (
@@ -976,13 +978,18 @@ function validateHandoff(handoff, rawBytes, contract) {
   ) throw failure("OBJECT_IDENTITY_MISMATCH");
 }
 
-function validatePublicationFacts(value, expectedProducerGitSha, producerFailureCode) {
+function validatePublicationFacts(
+  value,
+  expectedProducerGitSha,
+  producerFailureCode,
+  expectedProducerRepository,
+) {
   validateManifest(value.manifest);
-  validateReceipt(value.publicationReceipt);
+  validateReceipt(value.publicationReceipt, expectedProducerRepository);
   validateRelease(value.release);
   const receipt = value.publicationReceipt;
   if (
-    receipt.repository.name !== "AquilaXk/easysubway-data" ||
+    receipt.repository.name !== expectedProducerRepository ||
     receipt.repository.gitSha !== expectedProducerGitSha
   ) throw failure(producerFailureCode);
 
@@ -1074,7 +1081,7 @@ function validateManifest(value) {
   ) throw failure("HANDOFF_SHAPE_INVALID", 2);
 }
 
-function validateReceipt(value) {
+function validateReceipt(value, expectedProducerRepository) {
   if (
     !isExactObject(value, [
       "schemaVersion", "artifactKind", "repository", "candidate", "locator",
@@ -1083,7 +1090,7 @@ function validateReceipt(value) {
     value.schemaVersion !== 1 ||
     value.artifactKind !== "server-route-bundle-publication-receipt" ||
     !isExactObject(value.repository, ["name", "gitSha"]) ||
-    value.repository.name !== "AquilaXk/easysubway-data" ||
+    value.repository.name !== expectedProducerRepository ||
     !matchesString(value.repository.gitSha, GIT_SHA) ||
     !isSha256(value.receiptSha256) ||
     !isExactObject(value.locator, ["publicBaseUrl", "objectPrefix"])

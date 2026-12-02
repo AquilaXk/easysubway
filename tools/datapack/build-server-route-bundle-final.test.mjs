@@ -237,7 +237,7 @@ test("embedded #8/#9 evidence와 current keyless bytes를 deterministic NO_GO FI
     "routeAccessibilityEligibility:UNAVAILABLE",
     "signature:UNAVAILABLE",
   ]);
-  assert.equal(final.candidate.repository, "AquilaXk/easysubway-data");
+  assert.equal(final.candidate.repository, "AquilaXk/easysubway");
   assert.equal(final.candidate.gitSha, fixture.repositoryGitSha);
   assert.equal(final.candidate.bundleId, BUNDLE_ID);
   assert.equal(final.candidate.sourceSnapshotSetHash, fixture.buildSpec.sourceSnapshotSetHash);
@@ -1422,7 +1422,7 @@ async function createReleaseEvidence(fixture, prePublicationFinal) {
     schemaVersion: 1,
     artifactKind: "server-route-bundle-publication-receipt",
     repository: {
-      name: "AquilaXk/easysubway-data",
+      name: "AquilaXk/easysubway",
       gitSha: fixture.repositoryGitSha,
     },
     candidate: {

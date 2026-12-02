@@ -259,7 +259,7 @@ function buildPublicationReceipt({ final, repositoryGitSha, publicBaseUrl, snaps
     schemaVersion: 1,
     artifactKind: "server-route-bundle-publication-receipt",
     repository: {
-      name: "AquilaXk/easysubway-data",
+      name: "AquilaXk/easysubway",
       gitSha: repositoryGitSha,
     },
     candidate: {
@@ -298,7 +298,7 @@ export function validatePublicationReceipt(receipt) {
     throw new Error("receipt artifactKind mismatch");
   }
   assertKeys(receipt.repository, ["name", "gitSha"], "repository keys");
-  if (receipt.repository.name !== "AquilaXk/easysubway-data") throw new Error("receipt repository mismatch");
+  if (receipt.repository.name !== "AquilaXk/easysubway") throw new Error("receipt repository mismatch");
   requiredGitSha(receipt.repository.gitSha);
   validateReceiptCandidate(receipt.candidate);
   const expectedPrefix = validateReceiptLocator(receipt.locator, receipt.candidate.signedManifestRawSha256);

@@ -130,7 +130,7 @@ public final class RouteBundleConsumerHandoffParser {
 		requireExactText(
 			producer,
 			"repository",
-			"AquilaXk/easysubway-data",
+			"AquilaXk/easysubway",
 			"publicationDescriptor.producer");
 		String producerGitSha = requirePatternText(
 			producer, "gitSha", GIT_SHA, "publicationDescriptor.producer");
@@ -252,7 +252,7 @@ public final class RouteBundleConsumerHandoffParser {
 
 		ObjectNode repository = requireObject(receipt, "repository", "publicationReceipt");
 		requireKeys(repository, Set.of("name", "gitSha"), "publicationReceipt.repository");
-		requireExactText(repository, "name", "AquilaXk/easysubway-data", "publicationReceipt.repository");
+		requireExactText(repository, "name", "AquilaXk/easysubway", "publicationReceipt.repository");
 		String repositoryGitSha = requirePatternText(
 			repository, "gitSha", GIT_SHA, "publicationReceipt.repository");
 

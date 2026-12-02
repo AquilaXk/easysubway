@@ -15,7 +15,7 @@ import {
 
 const CANDIDATE = { candidateId: "capital-pilot-candidate-20260814", sourceSetSha256: "a".repeat(64) };
 const BUNDLE_CANDIDATE = {
-  repository: "AquilaXk/easysubway-data",
+  repository: "AquilaXk/easysubway",
   gitSha: "b".repeat(40),
   bundleId: "capital-route-bundle-1",
   releaseSequence: 1,

@@ -421,7 +421,7 @@ async function createFixture() {
   const descriptorPayload = {
     schemaVersion: 2,
     artifactKind: "server-route-bundle-publication-descriptor",
-    producer: { repository: "AquilaXk/easysubway-data", gitSha: "e".repeat(40) },
+    producer: { repository: "AquilaXk/easysubway", gitSha: "e".repeat(40) },
     manifest: { keyId },
     publicationReceipt: { locator: { publicBaseUrl } },
   };

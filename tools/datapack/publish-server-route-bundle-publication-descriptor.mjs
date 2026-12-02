@@ -10,7 +10,7 @@ import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const execFileAsync = promisify(execFile);
-const REPOSITORY = "AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
 
 export async function publishServerRouteBundlePublicationDescriptor({ descriptorPath, repositoryGitSha, repositoryRoot = process.cwd(), client = null, env = process.env, publicRead = null } = {}) {
   const sha = requiredSha(repositoryGitSha, "repository git sha");

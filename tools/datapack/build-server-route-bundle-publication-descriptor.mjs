@@ -29,7 +29,7 @@ import { inspectSignedServerRouteBundle } from "./sign-server-route-bundle.mjs";
 
 const execFileAsync = promisify(execFile);
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
-const REPOSITORY = "AquilaXk/easysubway-data";
+const REPOSITORY = "AquilaXk/easysubway";
 const COMPONENTS = ["accessibility", "fare", "timetable", "topology"];
 const SIGNED_PATHS = [
   "compatibility.json",

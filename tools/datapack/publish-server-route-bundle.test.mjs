@@ -122,9 +122,12 @@ test("signed server-route-bundle은 OCI immutable tree 검증 뒤에만 closed r
   assert.equal(receipt.schemaVersion, 1);
   assert.equal(receipt.artifactKind, "server-route-bundle-publication-receipt");
   assert.deepEqual(receipt.repository, {
-    name: "AquilaXk/easysubway-data",
+    name: "AquilaXk/easysubway",
     gitSha: REPOSITORY_GIT_SHA,
   });
+  const legacyReceipt = structuredClone(receipt);
+  legacyReceipt.repository.name = "AquilaXk/easysubway-data";
+  assert.throws(() => validatePublicationReceipt(legacyReceipt), /receipt repository mismatch/);
   assert.equal(receipt.candidate.bundleId, fixture.manifest.bundleId);
   assert.equal(receipt.candidate.prePublicationFinalSha256, fixture.final.finalSha256);
   assert.equal(receipt.candidate.signedManifestRawSha256, manifestSha256);
@@ -438,7 +441,7 @@ async function createFixture(t, options = {}) {
   const signedManifestRawSha256 = sha256(manifestBytes);
   const final = buildServerRouteBundleFinal({
     candidate: {
-      repository: "AquilaXk/easysubway-data",
+      repository: "AquilaXk/easysubway",
       gitSha: REPOSITORY_GIT_SHA,
       bundleId: options.bundleId ?? manifest.bundleId,
       releaseSequence: manifest.releaseSequence,

@@ -1072,7 +1072,7 @@ function buildValidDescriptorAndBinding({
     schemaVersion: 1,
     artifactKind: "server-route-bundle-publication-receipt",
     repository: {
-      name: "AquilaXk/easysubway-data",
+      name: "AquilaXk/easysubway",
       gitSha: producerGitSha,
     },
     candidate: {
@@ -1109,7 +1109,7 @@ function buildValidDescriptorAndBinding({
     schemaVersion: 2,
     artifactKind: "server-route-bundle-publication-descriptor",
     producer: {
-      repository: "AquilaXk/easysubway-data",
+      repository: "AquilaXk/easysubway",
       gitSha: producerGitSha,
     },
     manifest,

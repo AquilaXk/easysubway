@@ -62,11 +62,24 @@ class JourneyProfileMeasurementInputsTest {
 			.add("LAST_CONNECTION").add("ARRIVE_BY").add("DEPARTURE_PROFILE").add("POINT");
 		for (String invalid : List.of(original + " {}",
 			original.replaceFirst("\\{", "{\"schemaVersion\":1,"),
+			original.replace("\"AquilaXk/easysubway\"", "\"AquilaXk/easysubway-data\""),
 			JSON.writeValueAsString(numericRun), JSON.writeValueAsString(reversedQueries))) {
 			Files.writeString(fixture.input(), invalid);
 			assertThatThrownBy(() -> JourneyProfileMeasurementInputs.read(fixture.root(), fixture.input()))
 				.isInstanceOf(IllegalArgumentException.class);
 		}
+		Fixture legacyComponentFixture = fixture(temp.resolve("legacy-component"));
+		byte[] legacyComponent = Files.readString(legacyComponentFixture.root().resolve("data-component-manifest.json"))
+			.replace("\"AquilaXk/easysubway\"", "\"AquilaXk/easysubway-data\"")
+			.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		Files.write(legacyComponentFixture.root().resolve("data-component-manifest.json"), legacyComponent);
+		Files.writeString(
+			legacyComponentFixture.input(),
+			Files.readString(legacyComponentFixture.input())
+				.replace(sha(Files.readAllBytes(fixture.root().resolve("data-component-manifest.json"))), sha(legacyComponent)));
+		assertThatThrownBy(() -> JourneyProfileMeasurementInputs.read(legacyComponentFixture.root(), legacyComponentFixture.input()))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("component manifest binding");
 	}
 
 	@Test
@@ -157,7 +170,7 @@ class JourneyProfileMeasurementInputsTest {
 		Files.write(root.resolve("data-artifact-inventory.json"), inventory);
 		String inventorySha = sha(inventory); String routeManifestSha = sha(selected.get("server-route-bundle/manifest.json"));
 		byte[] component = JSON.writeValueAsBytes(Map.ofEntries(
-			Map.entry("schemaVersion", 1), Map.entry("component", "data"), Map.entry("repository", "AquilaXk/easysubway-data"),
+			Map.entry("schemaVersion", 1), Map.entry("component", "data"), Map.entry("repository", "AquilaXk/easysubway"),
 			Map.entry("gitSha", "a".repeat(40)), Map.entry("workflowRunId", 7), Map.entry("dataVersion", "v"),
 			Map.entry("releaseSequence", 1), Map.entry("manifestSha256", "9".repeat(64)),
 			Map.entry("provenance", Map.of("sourceSnapshotSetHash", "b".repeat(64))),
@@ -166,7 +179,7 @@ class JourneyProfileMeasurementInputsTest {
 		List<Map<String, Object>> route = entries.stream().filter(entry -> ((String) entry.get("path")).startsWith("server-route-bundle/")).toList();
 		String routeTuple = sha(JSON.writeValueAsBytes(route.stream().map(entry -> new java.util.TreeMap<>(entry)).toList()));
 		Map<String, Object> input = new LinkedHashMap<>();
-		input.put("schemaVersion", 1); input.put("artifactKind", "journey-profile-predeployment-measurement-input"); input.put("backendHeadSha", "c".repeat(40)); input.put("dataRepository", "AquilaXk/easysubway-data"); input.put("dataHeadSha", "a".repeat(40)); input.put("dataRunId", "7"); input.put("regionIds", List.of("busan", "capital", "daegu", "daejeon", "gwangju")); input.put("queryClasses", List.of("POINT", "DEPARTURE_PROFILE", "ARRIVE_BY", "LAST_CONNECTION", "CUTOFF", "TYPED_FAILURE")); input.put("fanIn", Map.of("path", "tools/datapack/release/current-five-region-source-fan-in.json", "sha256", sha(selected.get("tools/datapack/release/current-five-region-source-fan-in.json")))); input.put("routeBundleSha256", routeTuple); input.put("regionalMatrixSha256", "d".repeat(64)); input.put("componentSha256", sha(component)); input.put("inventorySha256", inventorySha); input.put("releaseEvidenceSha256", "e".repeat(64)); input.put("releaseDecisionSha256", "f".repeat(64));
+		input.put("schemaVersion", 1); input.put("artifactKind", "journey-profile-predeployment-measurement-input"); input.put("backendHeadSha", "c".repeat(40)); input.put("dataRepository", "AquilaXk/easysubway"); input.put("dataHeadSha", "a".repeat(40)); input.put("dataRunId", "7"); input.put("regionIds", List.of("busan", "capital", "daegu", "daejeon", "gwangju")); input.put("queryClasses", List.of("POINT", "DEPARTURE_PROFILE", "ARRIVE_BY", "LAST_CONNECTION", "CUTOFF", "TYPED_FAILURE")); input.put("fanIn", Map.of("path", "tools/datapack/release/current-five-region-source-fan-in.json", "sha256", sha(selected.get("tools/datapack/release/current-five-region-source-fan-in.json")))); input.put("routeBundleSha256", routeTuple); input.put("regionalMatrixSha256", "d".repeat(64)); input.put("componentSha256", sha(component)); input.put("inventorySha256", inventorySha); input.put("releaseEvidenceSha256", "e".repeat(64)); input.put("releaseDecisionSha256", "f".repeat(64));
 		Path inputPath = parent.resolve("input.json"); Files.write(inputPath, JSON.writeValueAsBytes(input));
 		return new Fixture(root, inputPath, inventorySha, routeTuple, routeManifestSha);
 	}

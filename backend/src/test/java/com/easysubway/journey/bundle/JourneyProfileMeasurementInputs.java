@@ -130,7 +130,7 @@ public final class JourneyProfileMeasurementInputs {
 			"inventorySha256", "releaseEvidenceSha256", "releaseDecisionSha256"), "measurement input");
 		if (!isOne(node.path("schemaVersion")) || !"journey-profile-predeployment-measurement-input".equals(text(node, "artifactKind"))) fail("measurement input identity");
 		String backendHeadSha = gitSha(node, "backendHeadSha");
-		if (!"AquilaXk/easysubway-data".equals(text(node, "dataRepository"))) fail("measurement input repository");
+		if (!"AquilaXk/easysubway".equals(text(node, "dataRepository"))) fail("measurement input repository");
 		String dataHeadSha = gitSha(node, "dataHeadSha");
 		String dataRunId = positiveDecimal(node, "dataRunId");
 		List<String> regionIds = orderedTexts(node, "regionIds");
@@ -160,7 +160,7 @@ public final class JourneyProfileMeasurementInputs {
 		exactKeys(node, Set.of("schemaVersion", "component", "repository", "gitSha", "workflowRunId", "dataVersion",
 			"releaseSequence", "manifestSha256", "provenance", "artifactInventorySha256", "contractVersion", "issueRef"), "component manifest");
 		if (!isOne(node.path("schemaVersion")) || !"data".equals(text(node, "component"))
-			|| !"AquilaXk/easysubway-data".equals(text(node, "repository")) || !input.dataHeadSha().equals(gitSha(node, "gitSha"))
+			|| !"AquilaXk/easysubway".equals(text(node, "repository")) || !input.dataHeadSha().equals(gitSha(node, "gitSha"))
 			|| !input.dataRunId().equals(decimalOrNumber(node, "workflowRunId")) || !"datapack-contract-v3".equals(text(node, "contractVersion"))
 			|| !sha256(inventoryBytes).equals(sha(node, "artifactInventorySha256"))) fail("component manifest binding");
 		JsonNode provenance = node.path("provenance"); exactKeys(provenance, Set.of("sourceSnapshotSetHash"), "component provenance");

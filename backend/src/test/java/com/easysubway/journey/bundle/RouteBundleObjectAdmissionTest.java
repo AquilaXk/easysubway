@@ -393,7 +393,7 @@ class RouteBundleObjectAdmissionTest {
 		Map<String, Object> receiptPayload = map(
 			"schemaVersion", 1,
 			"artifactKind", "server-route-bundle-publication-receipt",
-			"repository", map("name", "AquilaXk/easysubway-data", "gitSha", "9".repeat(40)),
+			"repository", map("name", "AquilaXk/easysubway", "gitSha", "9".repeat(40)),
 			"candidate", candidate,
 			"locator", map(
 				"publicBaseUrl", publicBaseUrl,
@@ -429,7 +429,7 @@ class RouteBundleObjectAdmissionTest {
 		descriptor.put("schemaVersion", 2);
 		descriptor.put("artifactKind", "server-route-bundle-publication-descriptor");
 		descriptor.put("producer", map(
-			"repository", "AquilaXk/easysubway-data",
+			"repository", "AquilaXk/easysubway",
 			"gitSha", "9".repeat(40)));
 		descriptor.remove("backendAdmission");
 		descriptor.remove("platformRelease");

@@ -163,7 +163,7 @@ export function evaluateDecompressedBudget(payloadBytesByComponent, maxTotalByte
 
 function buildCandidateMetadata(artifact, repositoryGitSha) {
   return {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     gitSha: repositoryGitSha,
     bundleId: artifact.manifest.bundleId,
     releaseSequence: artifact.manifest.releaseSequence,
