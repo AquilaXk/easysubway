@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -281,6 +281,7 @@ test("trusted changed-path workflow has the closed event, execution, and artifac
   assert.match(workflow, /node tools\/ci\/mobile-changed-path-classifier\.mjs run \\\n\s+--event pull_request \\\n\s+--base-sha "\$PR_BASE_SHA" \\\n\s+--head-sha "\$PR_HEAD_SHA"/u);
   assert.match(workflow, /--pull-request-number "\$PR_NUMBER"/u);
   assert.match(workflow, /--event push[^]*--pull-request-number none/u);
+  assert.match(workflow, /git cat-file -e "\$\{PUSH_BASE_SHA\}:tools\/ci\/mobile-changed-path-classifier\.mjs"[^]*git cat-file -e "\$\{PUSH_BASE_SHA\}:apps\/mobile\/pubspec\.yaml"[^]*git reset --hard "\$PUSH_BASE_SHA"/u);
   assert.match(workflow, /mobile-changed-path-classification\.json[^]*mobile-changed-path-classification-summary\.md[^]*mobile-changed-path-classification\.sha256[^]*if-no-files-found: error/u);
   assert.match(workflow, /cat "\$RUNNER_TEMP\/mobile-changed-path-classification\/mobile-changed-path-classification-summary\.md" >> "\$GITHUB_STEP_SUMMARY"/u);
   assert.doesNotMatch(workflow, /^\s*pull_request:/mu);
@@ -297,7 +298,7 @@ test("trusted changed-path workflow has the closed event, execution, and artifac
   assert.match(manual, /if \[\[ "\$GITHUB_REF" != "refs\/heads\/main" \]\]; then[^]*exit 1[^]*if \[\[ "\$MANUAL_HEAD_SHA" != "\$GITHUB_SHA" \]\]; then[^]*exit 1/u);
   assert.match(manual, /node tools\/ci\/mobile-changed-path-classifier\.mjs run \\\n\s+--event workflow_dispatch \\\n\s+--base-sha "\$MANUAL_BASE_SHA" \\\n\s+--head-sha "\$MANUAL_HEAD_SHA"[^]*--pull-request-number none/u);
   assert.match(manual, /mobile-changed-path-classification\.json[^]*mobile-changed-path-classification-summary\.md[^]*mobile-changed-path-classification\.sha256[^]*if-no-files-found: error/u);
-  assert.equal(createHash("sha256").update(workflow).digest("hex"), "6be63721a6b074978ed6564f665074ecc3ab2eb6b72e51196f4de7f07f0dcd6b");
+  assert.equal(createHash("sha256").update(workflow).digest("hex"), "0f38a900efc31b5d957617bd568074b4690dc548876a6d31d29f621e21a5cdda");
   assert.equal(createHash("sha256").update(manual).digest("hex"), "13581dcd9cc3d55b5800844b2b86effd60f005b9d5d04af7bf77aae30ac7d968");
 });
 
@@ -547,4 +548,64 @@ test("pull request fanout includes target-base consumers and emits closed requir
   assert.ok(lines.includes("requires-ios-compile=true"));
   assert.ok(!lines.some((line) => line.startsWith("requires-i-o-s-compile=")));
   assert.ok(lines.every((line) => !line.startsWith("requires-") || /=(true|false)$/u.test(line)));
+});
+
+test("initial mobile import push classifies conservatively against empty tree while PR remains fail-closed", (t) => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "mobile-classifier-initial-import-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const repository = path.join(scratch, "repo");
+  const runTemp = path.join(scratch, "runner-temp");
+  mkdirSync(repository);
+  const runGit = (...args) => execFileSync("git", ["-C", repository, ...args], { stdio: "ignore" });
+  const revision = (value) => execFileSync("git", ["-C", repository, "rev-parse", value], { encoding: "utf8" }).trim();
+  const write = (relative, value) => { const target = path.join(repository, relative); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, value); };
+  runGit("init"); runGit("config", "user.email", "classifier@example.invalid"); runGit("config", "user.name", "Classifier Test");
+  write("README.md", "# pre-monorepo hub\n");
+  runGit("add", "README.md"); runGit("commit", "-m", "pre-monorepo base");
+  const preMonorepoBaseSha = revision("HEAD");
+
+  write("tools/ci/mobile-changed-path-classifier.mjs", readFileSync(new URL("./mobile-changed-path-classifier.mjs", import.meta.url)));
+  write("tools/ci/lib/mobile-dart-source-graph.mjs", readFileSync(new URL("./lib/mobile-dart-source-graph.mjs", import.meta.url)));
+  write("tools/ci/mobile-changed-path-policy.json", readFileSync(new URL("./mobile-changed-path-policy.json", import.meta.url)));
+  write(".github/workflows/mobile-changed-path-classifier.yml", readFileSync(new URL("../../.github/workflows/mobile-changed-path-classifier.yml", import.meta.url)));
+  write("apps/mobile/pubspec.yaml", "name: easysubway_mobile\n");
+  write("apps/mobile/lib/main.dart", "void main() {}\n");
+  runGit("add", "tools", ".github", "apps"); runGit("commit", "-m", "import mobile into monorepo");
+  const importHeadSha = revision("HEAD");
+
+  mkdirSync(runTemp);
+  const initialRun = runClassifier(
+    { event: "push", baseSha: preMonorepoBaseSha, headSha: importHeadSha, eventRef: "refs/heads/main", pullRequestNumber: null },
+    { GITHUB_WORKSPACE: repository, RUNNER_TEMP: runTemp },
+  );
+  assert.equal(initialRun.result.outcome, "FULL_REQUIRED");
+  assert.equal(initialRun.result.comparison.baseSha, "4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+  assert.equal(initialRun.result.comparison.mergeBaseSha, "4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+  assert.deepEqual(initialRun.result.requirements, FULL_REQUIREMENTS);
+  assert.equal(validateArtifact(initialRun.output, importHeadSha).result.outcome, "FULL_REQUIRED");
+
+  // pull_request에서는 초기 이관 우회가 열리지 않고 신뢰 base blob 부재로 fail-closed 된다.
+  runGit("update-ref", "refs/pull/99/head", importHeadSha);
+  runGit("remote", "add", "origin", repository);
+  assert.throws(
+    () => runClassifier(
+      { event: "pull_request", baseSha: preMonorepoBaseSha, headSha: importHeadSha, eventRef: "refs/pull/99/merge", pullRequestNumber: 99 },
+      { GITHUB_WORKSPACE: repository, RUNNER_TEMP: runTemp },
+    ),
+  );
+
+  // 이후 main push는 base에 classifier와 pubspec이 모두 있으므로 정상 증분 분류를 수행한다.
+  write("apps/mobile/lib/features/home/next.dart", "const x = 1;\n");
+  runGit("add", "apps/mobile/lib/features/home/next.dart"); runGit("commit", "-m", "follow-up feature change");
+  const followUpHeadSha = revision("HEAD");
+  const followUpTemp = path.join(scratch, "runner-temp-followup");
+  mkdirSync(followUpTemp);
+  const followUpRun = runClassifier(
+    { event: "push", baseSha: importHeadSha, headSha: followUpHeadSha, eventRef: "refs/heads/main", pullRequestNumber: null },
+    { GITHUB_WORKSPACE: repository, RUNNER_TEMP: followUpTemp },
+  );
+  assert.equal(followUpRun.result.comparison.baseSha, importHeadSha);
+  assert.equal(followUpRun.result.comparison.mergeBaseSha, importHeadSha);
+  assert.equal(followUpRun.result.outcome, "CLASSIFIED");
+  assert.deepEqual(followUpRun.result.affectedFeatures, ["home"]);
 });

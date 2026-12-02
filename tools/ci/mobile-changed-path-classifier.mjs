@@ -363,6 +363,9 @@ export function validateArtifact(directory, headSha) {
 function git(repository, args, input) { return execFileSync("git", ["-C", repository, "-c", "core.quotepath=false", "-c", "diff.renameLimit=10000", "-c", "diff.algorithm=myers", ...args], { encoding: "buffer", input, stdio: ["ignore", "pipe", "pipe"], maxBuffer: GIT_MAX_BUFFER_BYTES }); }
 function gitText(repository, args) { return decodeUtf8(git(repository, args), "Git text").trim(); }
 function isAncestor(repository, base, head) { try { git(repository, ["merge-base", "--is-ancestor", base, head]); return true; } catch { return false; } }
+function hasCommitPath(repository, revision, repositoryPath) { try { git(repository, ["cat-file", "-e", `${revision}:${normalizePath(repositoryPath)}`]); return true; } catch { return false; } }
+// Git 프로토콜 표준 빈 트리 SHA-1 (실측·프로토콜 제약 값).
+const EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 function validateWorkspace(value, label) { if (typeof value !== "string" || !path.isAbsolute(value)) fail(`${label} must be an absolute path`); const info = lstatSync(value); if (!info.isDirectory() || info.isSymbolicLink()) fail(`${label} must be a regular directory`); return realpathSync(value); }
 function gitBlob(repository, revision, repositoryPath) { return git(repository, ["show", `${revision}:${normalizePath(repositoryPath)}`]); }
 function immutableDartTree(repository, revision) {
@@ -399,10 +402,15 @@ export function runClassifier(options, environment = process.env) {
   git(repository, ["cat-file", "-e", `${options.headSha}^{commit}`]);
   const isRootPush = options.event === "push" && gitText(repository, ["rev-list", "--parents", "-n", "1", options.headSha]) === options.headSha;
   if (!isRootPush) git(repository, ["cat-file", "-e", `${options.baseSha}^{commit}`]);
-  const trustedBaseSha = isRootPush ? options.headSha : options.baseSha;
-  const effectiveBaseSha = isRootPush && options.baseSha === options.headSha ? "4b825dc642cb6eb9a060e54bf8d69288fbee4904" : options.baseSha;
+  if (options.event !== "pull_request" && !isRootPush && !isAncestor(repository, options.baseSha, options.headSha)) fail("base must be ancestor of head");
+  const isInitialMobileImport = options.event === "push"
+    && !isRootPush
+    && (!hasCommitPath(repository, options.baseSha, "tools/ci/mobile-changed-path-classifier.mjs")
+      || !hasCommitPath(repository, options.baseSha, "apps/mobile/pubspec.yaml"));
+  const trustedBaseSha = isRootPush || isInitialMobileImport ? options.headSha : options.baseSha;
+  const effectiveBaseSha = (isRootPush && options.baseSha === options.headSha) || isInitialMobileImport ? EMPTY_TREE_SHA : options.baseSha;
   let mergeBase = effectiveBaseSha;
-  if (options.event === "pull_request") { mergeBase = gitText(repository, ["merge-base", options.baseSha, options.headSha]); assertSha(mergeBase, "merge base"); if (!isAncestor(repository, mergeBase, options.baseSha) || !isAncestor(repository, mergeBase, options.headSha)) fail("merge base must be ancestor of both"); } else if (!isRootPush && !isAncestor(repository, options.baseSha, options.headSha)) fail("base must be ancestor of head");
+  if (options.event === "pull_request") { mergeBase = gitText(repository, ["merge-base", options.baseSha, options.headSha]); assertSha(mergeBase, "merge base"); if (!isAncestor(repository, mergeBase, options.baseSha) || !isAncestor(repository, mergeBase, options.headSha)) fail("merge base must be ancestor of both"); }
   const source = gitBlob(repository, trustedBaseSha, "tools/ci/mobile-changed-path-classifier.mjs"); const helper = gitBlob(repository, trustedBaseSha, "tools/ci/lib/mobile-dart-source-graph.mjs"); const policyBytes = gitBlob(repository, trustedBaseSha, "tools/ci/mobile-changed-path-policy.json");
   const executingSource = readFileSync(fileURLToPath(import.meta.url)); const executingHelper = readFileSync(new URL("./lib/mobile-dart-source-graph.mjs", import.meta.url)); const workspacePolicy = readFileSync(path.join(repository, "tools/ci/mobile-changed-path-policy.json"));
   if (sha256(executingSource) !== sha256(source) || !executingSource.equals(source)) fail("executing module bytes do not equal trusted base blob");
@@ -412,7 +420,7 @@ export function runClassifier(options, environment = process.env) {
   try { policy = validatePolicy(JSON.parse(decodeUtf8(workspacePolicy, "workspace policy"))); } catch (error) { if (error instanceof ClassifierError) throw error; fail("invalid workspace policy"); }
   const headGraph = immutableDartTree(repository, options.headSha);
   let graphUncertainty = [...headGraph.uncertainty]; let changes = []; let fanoutPaths = [];
-  if (!isRootPush) {
+  if (!isRootPush && !isInitialMobileImport) {
     const stable = ["diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none"]; const raw = git(repository, [...stable, "--raw", "-z", "--abbrev=40", "--find-renames=90%", "--find-copies=90%", "--find-copies-harder", mergeBase, options.headSha, "--"]); const numstat = git(repository, [...stable, "--numstat", "-z", "--find-renames=90%", "--find-copies=90%", "--find-copies-harder", mergeBase, options.headSha, "--"]);
     const mergeBaseGraph = immutableDartTree(repository, mergeBase); const targetBaseGraph = mergeBase === options.baseSha ? mergeBaseGraph : immutableDartTree(repository, options.baseSha); graphUncertainty = [...mergeBaseGraph.uncertainty, ...targetBaseGraph.uncertainty, ...headGraph.uncertainty]; changes = joinDiffStreams(parseRawDiff(raw), parseNumstat(numstat)); const changedGraphPaths = sortedUnique(changes.flatMap((entry) => [entry.oldPath, entry.newPath].filter(Boolean))); fanoutPaths = sortedUnique([...reverseConsumerFanout(mergeBaseGraph, changedGraphPaths), ...reverseConsumerFanout(targetBaseGraph, changedGraphPaths), ...reverseConsumerFanout(headGraph, changedGraphPaths)]);
   }

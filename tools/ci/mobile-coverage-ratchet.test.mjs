@@ -169,14 +169,14 @@ test("비정규 policy/baseline과 mixed Phase 2 transition·floor drift를 거�
 });
 
 test("Phase 2 baseline serializer, owner API, Flutter producer는 closed contract를 강제한다", () => {
-  const owner = { statusCode: 200, redirected: false, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"open"}') };
+  const owner = { statusCode: 200, redirected: false, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"open"}') };
   const baselineBytes = readFileSync(baselineFile);
   const baseline = parseBaselineBytes(baselineBytes);
   assert.equal(serializeBaseline(baseline), baselineBytes.toString("utf8"));
   assert.throws(() => parseBaselineBytes(Buffer.from(baselineBytes.toString("utf8").replace('    {"path"', '     {"path"'))), /reviewed Phase 2 pin/i);
-  assert.equal(validateOwnerIssueResponse(owner).number, 102);
-  assert.equal(validateOwnerIssueResponse({ ...owner, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"closed"}') }).state, "closed");
-  for (const response of [{ ...owner, statusCode: 404 }, { ...owner, redirected: true }, { ...owner, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"invalid"}') }, { ...owner, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"open","pull_request":{}}') }]) assert.throws(() => validateOwnerIssueResponse(response));
+  assert.equal(validateOwnerIssueResponse(owner).number, 2627);
+  assert.equal(validateOwnerIssueResponse({ ...owner, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"closed"}') }).state, "closed");
+  for (const response of [{ ...owner, statusCode: 404 }, { ...owner, redirected: true }, { ...owner, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"invalid"}') }, { ...owner, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"open","pull_request":{}}') }, { ...owner, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"open"}') }]) assert.throws(() => validateOwnerIssueResponse(response));
   assert.equal(flutterVersionFromMachine(Buffer.from('{"frameworkVersion":"3.44.0"}')), "3.44.0");
   for (const output of [Buffer.from("not json"), Buffer.from('{"frameworkVersion":"3.45.0"}'), Buffer.from('{"other":"3.44.0"}')]) assert.throws(() => flutterVersionFromMachine(output));
 });
@@ -248,7 +248,7 @@ test("Home owner move만 reviewed sub-90 rename으로 허용한다", () => {
 
 test("F4 CLI는 invalid argument/outcome 전에 owner request를 만들지 않고 bounded injected request를 닫는다", async () => {
   let requests = 0;
-  const owner = async () => { requests += 1; return { statusCode: 200, redirected: false, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"open"}') }; };
+  const owner = async () => { requests += 1; return { statusCode: 200, redirected: false, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"open"}') }; };
   await assert.rejects(runCli(["analyze", "--event", "workflow_dispatch"], { requestOwnerIssueFn: owner }));
   await assert.rejects(runCli(["verdict", "--analysis-outcome", "failure", "--upload-outcome", "success"], { requestOwnerIssueFn: owner }));
   assert.equal(requests, 0);
@@ -257,7 +257,7 @@ test("F4 CLI는 invalid argument/outcome 전에 owner request를 만들지 않�
 
 test("F1 verdict는 Phase 2 FAIL artifact의 coordinated PASS/reasons/summary rewrite를 거부한다", () => {
   const dir = mkdtempSync(path.join(temporaryRoot, "mobile-ratchet-"));
-  const owner = { statusCode: 200, redirected: false, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"open"}') };
+  const owner = { statusCode: 200, redirected: false, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"open"}') };
   try {
     const artifact = path.join(dir, "artifact"); analyze(discoveryInput(dir), { repositoryRoot, reportDirectory: artifact });
     const inventoryFile = path.join(artifact, "mobile-coverage-source-inventory.json"); const resultFile = path.join(artifact, "mobile-coverage-result.json");
@@ -300,13 +300,14 @@ test("owner issue retry는 최대 두 번과 제한된 provider backoff만 허�
     };
     return call;
   };
-  const owner = JSON.stringify({ number: 102, html_url: "https://github.com/AquilaXk/easysubway-mobile/issues/102", state: "open" });
+  const owner = JSON.stringify({ number: 2627, html_url: "https://github.com/AquilaXk/easysubway/issues/2627", state: "open" });
   const success = { statusCode: 200, body: owner };
   const invoke = async (responses, { clock = () => 1000 } = {}) => requestOwnerIssue({ token: "test-token", requestImpl: requestSequence(responses), sleeper: async (delay) => delays.push(delay), clock });
 
   await invoke([{ statusCode: 503 }, success]);
   assert.equal(calls.length, 2);
   assert.deepEqual(delays, [1000]);
+  assert.equal(calls[0].path, "/repos/AquilaXk/easysubway/issues/2627");
   assert.equal(calls[0].headers.Authorization, "Bearer test-token");
   delays.length = 0; calls.length = 0;
 
@@ -417,7 +418,7 @@ test("accepted CRLF raw LCOV는 분석과 artifact 재검증에서 canonical LF�
 
 test("PR #140 상태의 tracked Journey 생성 5개와 LCOV 부재를 artifact 재계산까지 보존한다", () => {
   const dir = mkdtempSync(path.join(temporaryRoot, "journey-ratchet-"));
-  const owner = { statusCode: 200, redirected: false, body: Buffer.from('{"number":102,"html_url":"https://github.com/AquilaXk/easysubway-mobile/issues/102","state":"open"}') };
+  const owner = { statusCode: 200, redirected: false, body: Buffer.from('{"number":2627,"html_url":"https://github.com/AquilaXk/easysubway/issues/2627","state":"open"}') };
   const paths = ["journey_v3_contract.dart", "journey_v3_enums.dart", "journey_v3_error.dart", "journey_v3_models.dart", "journey_v3_validation.dart"].map((name) => `apps/mobile/lib/generated/journey_v3/${name}`);
   const baseGit = { text: (args) => execFileSync("git", ["-C", repositoryRoot, ...args], { encoding: "utf8" }).trim(), bytes: (args) => execFileSync("git", ["-C", repositoryRoot, ...args]) };
   const baseTree = treeSources(head, baseGit); const missingPaths = paths.filter((file) => !baseTree.has(file)); const blobs = new Map(missingPaths.map((file, index) => [file, String(index + 1).repeat(40)]));

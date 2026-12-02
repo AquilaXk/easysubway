@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -423,8 +423,18 @@ test("owner issue evidence is strict and bounded retry never leaks credentials",
   const response = await requestOwnerIssue(owner, { token: "owner-token", requestImpl, sleeper: async (delay) => delays.push(delay) });
   assert.deepEqual(delays, [1000]);
   assert.equal(requests.length, 2);
+  assert.equal(requests[0].path, "/repos/AquilaXk/easysubway-mobile/issues/22");
   assert.equal(requests[0].headers.Authorization, "Bearer owner-token");
   assert.equal(validateOwnerIssueResponse(response, owner).number, owner.number);
+
+  const monorepoRequests = [];
+  const monorepoOwner = { number: 2627, title: "[Build] backend package·mobile diff coverage ratchet", url: "https://github.com/AquilaXk/easysubway/issues/2627" };
+  await requestOwnerIssue(monorepoOwner, {
+    token: "owner-token",
+    requestImpl: fakeRequests([{ statusCode: 200, headers: {}, body: JSON.stringify({ number: 2627, title: monorepoOwner.title, html_url: monorepoOwner.url, state: "open" }) }], monorepoRequests),
+  });
+  assert.equal(monorepoRequests[0].path, "/repos/AquilaXk/easysubway/issues/2627");
+  await assert.rejects(requestOwnerIssue({ ...monorepoOwner, url: "https://example.com/not-github" }, { token: "owner-token", requestImpl: fakeRequests([]) }), /owner issue url is invalid/);
 
   await assert.rejects(requestOwnerIssue(owner, { token: "secret", requestImpl: fakeRequests([{ statusCode: 200, headers: {}, body: "oversize" }]), maxBytes: 2 }), (error) => !error.message.includes("secret") && /maximum bytes/.test(error.message));
   await assert.rejects(requestOwnerIssue(owner, { token: "secret", requestImpl: fakeRequests([{ neverRespond: true }]), timeoutMs: 5 }), /timed out/);
@@ -462,6 +472,79 @@ test("event identity closes PR, push, and manual relationships", () => {
   const manualGit = { bytes: () => Buffer.alloc(0), text: (args) => args[0] === "rev-parse" ? tested : tested };
   assert.equal(validateComparison({ event: "workflow_dispatch", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: tested, headSha: tested, testedMergeSha: tested }, { gitApi: manualGit }).range, null);
   assert.throws(() => validateComparison({ event: "pull_request", eventRef: "refs/pull/49/merge", pullRequestNumber: "49", baseSha: base, headSha: head, testedMergeSha: tested }, { gitApi: { bytes: () => Buffer.alloc(0), text: (args) => args[0] === "rev-parse" ? head : base } }), /EVENT_IDENTITY_MISMATCH/);
+
+  // 초기 모바일 이관 push(base에 apps/mobile/pubspec.yaml과 Dart 소스가 모두 없음)는 empty base tree로 비교한다.
+  const initialImportGit = {
+    bytes: (args) => {
+      if (args[0] === "cat-file" && args[1] === "-e" && args[2] === `${base}:apps/mobile/pubspec.yaml`) throw new Error("missing pubspec");
+      return Buffer.alloc(0);
+    },
+    text: (args) => args[0] === "rev-parse" ? tested : `${tested} ${base}`,
+  };
+  assert.deepEqual(
+    validateComparison({ event: "push", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: base, headSha: tested, testedMergeSha: tested }, { gitApi: initialImportGit }),
+    { event: "push", eventMode: "PUSH_MAIN", eventRef: "refs/heads/main", pullRequestNumber: null, baseSha: base, pullRequestHeadSha: null, headSha: tested, testedMergeSha: tested, mergeBaseSha: tested, range: null },
+  );
+
+  // base에 pubspec.yaml이 없더라도 Dart 소스가 있으면 초기 이관으로 취급하지 않고 기존 범위 비교로 fail-closed 한다.
+  const partialTreeGit = {
+    bytes: (args) => {
+      if (args[0] === "cat-file" && args[1] === "-e" && args[2] === `${base}:apps/mobile/pubspec.yaml`) throw new Error("missing pubspec");
+      if (args[0] === "ls-tree") return Buffer.from(`100644 blob ${"1".repeat(40)}\tapps/mobile/lib/main.dart\0`);
+      return Buffer.alloc(0);
+    },
+    text: (args) => args[0] === "rev-parse" ? tested : `${tested} ${base}`,
+  };
+  assert.equal(
+    validateComparison({ event: "push", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: base, headSha: tested, testedMergeSha: tested }, { gitApi: partialTreeGit }).range,
+    `${base}..${tested}`,
+  );
+});
+
+test("initial mobile import push analyzes and verifies cleanly against a pre-monorepo base without apps/mobile", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "mobile-root-import-initial-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "repo");
+  const runTemp = path.join(root, "runner-temp");
+  mkdirSync(repo);
+  mkdirSync(runTemp);
+  const runGit = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+  runGit("init", "-q");
+  runGit("config", "user.email", "ratchet@example.invalid");
+  runGit("config", "user.name", "Ratchet Test");
+  writeFileSync(path.join(repo, "README.md"), "# pre-monorepo hub\n");
+  runGit("add", "README.md");
+  runGit("commit", "-q", "-m", "pre-monorepo base");
+  const base = runGit("rev-parse", "HEAD");
+  mkdirSync(path.join(repo, "apps/mobile/lib"), { recursive: true });
+  writeFileSync(path.join(repo, "apps/mobile/pubspec.yaml"), "name: easysubway_mobile\n");
+  writeFileSync(path.join(repo, "apps/mobile/lib/main.dart"), "void main() {}\n");
+  runGit("add", "apps/mobile/pubspec.yaml", "apps/mobile/lib/main.dart");
+  runGit("commit", "-q", "-m", "import mobile into monorepo");
+  const head = runGit("rev-parse", "HEAD");
+  const options = { event: "push", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: base, headSha: head, testedMergeSha: head };
+  const result = await analyze(options, { repositoryRoot: repo, environment: { RUNNER_TEMP: runTemp, OWNER_ISSUE_TOKEN: "test-token" }, requestOwnerIssueFn: async (owner) => RESPONSE(owner) });
+  assert.equal(result.outcome, "PASS");
+  assert.equal(result.comparison.baseSha, base);
+  assert.equal(result.comparison.mergeBaseSha, head);
+  assert.equal(result.comparison.range, null);
+  const directory = path.join(runTemp, "mobile-root-import-ratchet");
+  assert.equal(verifyArtifactDirectory(directory, { repositoryRoot: repo }).outcome, "PASS");
+
+  // 이후 main push에서는 base에 apps/mobile이 존재하므로 정상 범위 비교를 수행한다.
+  writeFileSync(path.join(repo, "apps/mobile/lib/main.dart"), "void main() { final ok = 1; }\n");
+  runGit("add", "apps/mobile/lib/main.dart");
+  runGit("commit", "-q", "-m", "follow-up mobile change");
+  const followUpHead = runGit("rev-parse", "HEAD");
+  const followUpTemp = path.join(root, "runner-temp-followup");
+  mkdirSync(followUpTemp);
+  const followUp = await analyze(
+    { event: "push", eventRef: "refs/heads/main", pullRequestNumber: "none", baseSha: head, headSha: followUpHead, testedMergeSha: followUpHead },
+    { repositoryRoot: repo, environment: { RUNNER_TEMP: followUpTemp, OWNER_ISSUE_TOKEN: "test-token" }, requestOwnerIssueFn: async (owner) => RESPONSE(owner) },
+  );
+  assert.equal(followUp.outcome, "PASS");
+  assert.equal(followUp.comparison.range, `${head}..${followUpHead}`);
+  assert.equal(verifyArtifactDirectory(path.join(followUpTemp, "mobile-root-import-ratchet"), { repositoryRoot: repo }).outcome, "PASS");
 });
 
 test("analyze writes exact evidence and verdict recomputes coordinated mutations", async (t) => {

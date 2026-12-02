@@ -65,7 +65,10 @@ jobs:
                 --pull-request-number "$PR_NUMBER"
               ;;
             push)
-              if git cat-file -e "${PUSH_BASE_SHA}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$PUSH_BASE_SHA" "$PUSH_HEAD_SHA" 2>/dev/null; then
+              if git cat-file -e "${PUSH_BASE_SHA}^{commit}" 2>/dev/null \
+                && git merge-base --is-ancestor "$PUSH_BASE_SHA" "$PUSH_HEAD_SHA" 2>/dev/null \
+                && git cat-file -e "${PUSH_BASE_SHA}:tools/ci/mobile-changed-path-classifier.mjs" 2>/dev/null \
+                && git cat-file -e "${PUSH_BASE_SHA}:apps/mobile/pubspec.yaml" 2>/dev/null; then
                 git reset --hard "$PUSH_BASE_SHA"
               fi
               node tools/ci/mobile-changed-path-classifier.mjs run \

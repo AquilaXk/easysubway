@@ -382,6 +382,26 @@ function isAncestor(base, target, gitApi) {
   }
 }
 
+function isInitialMobileImportBase(commit, gitApi) {
+  try {
+    gitApi.bytes(["cat-file", "-e", `${commit}:apps/mobile/pubspec.yaml`]);
+    return false;
+  } catch {
+    // apps/mobile/pubspec.yaml이 없으면 Dart 소스도 전혀 없을 때만 초기 모바일 이관으로 인정한다.
+    const raw = gitApi.bytes(["ls-tree", "-r", "-z", "--full-tree", commit, "--", "apps/mobile/lib", "apps/mobile/test", "apps/mobile/integration_test", "apps/mobile/test_driver", "apps/mobile/pubspec.yaml"]);
+    const entries = utf8(raw, "git ls-tree", { allowNul: true }).split("\0");
+    if (entries.pop() !== "") fail("git ls-tree stream is malformed");
+    return entries.length === 0;
+  }
+}
+
+function isInitialMobileImportComparison(comparison) {
+  return comparison.event === "push"
+    && comparison.range === null
+    && comparison.mergeBaseSha === comparison.headSha
+    && comparison.baseSha !== comparison.headSha;
+}
+
 export function validateComparison(options, { repositoryRoot = process.cwd(), gitApi = defaultGit(repositoryRoot) } = {}) {
   for (const key of ["baseSha", "headSha", "testedMergeSha"]) if (!SHA.test(options[key] ?? "")) fail(`${key} must be lowercase 40-hex`, 2);
   if (!SAFE_TEXT.test(options.eventRef ?? "")) fail("event-ref is invalid", 2);
@@ -408,8 +428,13 @@ export function validateComparison(options, { repositoryRoot = process.cwd(), gi
       comparison.range = null;
     } else {
       if (/^0{40}$/u.test(options.baseSha) || options.baseSha === options.headSha || options.headSha !== options.testedMergeSha || !isAncestor(options.baseSha, options.headSha, gitApi)) fail("EVENT_IDENTITY_MISMATCH: push graph is invalid");
-      comparison.mergeBaseSha = options.baseSha;
-      comparison.range = `${options.baseSha}..${options.headSha}`;
+      if (isInitialMobileImportBase(options.baseSha, gitApi)) {
+        comparison.mergeBaseSha = options.headSha;
+        comparison.range = null;
+      } else {
+        comparison.mergeBaseSha = options.baseSha;
+        comparison.range = `${options.baseSha}..${options.headSha}`;
+      }
     }
   } else {
     if (options.baseSha !== options.headSha || options.headSha !== options.testedMergeSha) fail("EVENT_IDENTITY_MISMATCH: manual graph is invalid");
@@ -573,7 +598,9 @@ export function verifyArtifactDirectory(directory, { repositoryRoot = process.cw
   const comparison = validateComparison({ event: result.comparison.event, eventRef: result.comparison.eventRef, pullRequestNumber: result.comparison.pullRequestNumber === null ? "none" : String(result.comparison.pullRequestNumber), baseSha: result.comparison.baseSha, headSha: result.comparison.headSha, testedMergeSha: result.comparison.testedMergeSha }, { repositoryRoot, gitApi });
   if (JSON.stringify(comparison) !== JSON.stringify(result.comparison)) fail("ARTIFACT_MISMATCH: comparison changed");
   const tree = loadImmutableMobileTree(comparison.testedMergeSha, { repositoryRoot, gitApi });
-  const baseTree = loadImmutableMobileTree(comparison.baseSha, { repositoryRoot, gitApi });
+  const baseTree = isInitialMobileImportComparison(comparison)
+    ? { files: {}, packageName: tree.packageName }
+    : loadImmutableMobileTree(comparison.baseSha, { repositoryRoot, gitApi });
   const files = tree.files;
   const baseFiles = baseTree.files;
   const graph = buildImmutableDartSourceGraph({ files, packageName: tree.packageName });
@@ -602,6 +629,12 @@ function providerError(response) {
   return error;
 }
 
+function ownerIssueApiPath(owner) {
+  const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/issues\/([1-9][0-9]*)$/u.exec(owner?.url ?? "");
+  if (!match || Number(match[2]) !== owner?.number) fail("owner issue url is invalid");
+  return `/repos/${match[1]}/issues/${owner.number}`;
+}
+
 function requestOwnerAttempt({ owner, token, requestImpl, timeoutMs, maxBytes }) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -612,7 +645,7 @@ function requestOwnerAttempt({ owner, token, requestImpl, timeoutMs, maxBytes })
       clearTimeout(deadline);
       error ? reject(error) : resolve(value);
     };
-    call = requestImpl({ protocol: "https:", hostname: "api.github.com", path: `/repos/AquilaXk/easysubway-mobile/issues/${owner.number}`, method: "GET", headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "easysubway-mobile-root-import-ratchet", Authorization: `Bearer ${token}` } }, (response) => {
+    call = requestImpl({ protocol: "https:", hostname: "api.github.com", path: ownerIssueApiPath(owner), method: "GET", headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "easysubway-mobile-root-import-ratchet", Authorization: `Bearer ${token}` } }, (response) => {
       const chunks = [];
       let size = 0;
       response.once("error", (error) => done(error));
@@ -668,7 +701,9 @@ export async function analyze(options, { repositoryRoot = process.cwd(), gitApi 
   const comparison = validateComparison(options, { repositoryRoot, gitApi });
   const contract = readProductionContract();
   const tree = loadImmutableMobileTree(comparison.testedMergeSha, { repositoryRoot, gitApi });
-  const baseTree = loadImmutableMobileTree(comparison.baseSha, { repositoryRoot, gitApi });
+  const baseTree = isInitialMobileImportComparison(comparison)
+    ? { files: {}, packageName: tree.packageName }
+    : loadImmutableMobileTree(comparison.baseSha, { repositoryRoot, gitApi });
   const files = tree.files;
   const baseFiles = baseTree.files;
   const graph = buildImmutableDartSourceGraph({ files, packageName: tree.packageName });
