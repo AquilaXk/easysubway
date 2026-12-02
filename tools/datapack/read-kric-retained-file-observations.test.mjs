@@ -55,21 +55,29 @@ const canonical = (value) => Array.isArray(value) ? value.map(canonical) : !valu
 const jsonBytes = (value) => Buffer.from(`${JSON.stringify(canonical(value))}\n`);
 
 test("reads the exact pending bundle and its two source-native observations", async () => {
-  const fixture = validFixture();
-  const calls = [];
-  const reader = memoryReader(fixture.objects, calls);
-  const result = await readKricRetainedFileObservations({
-    bundleSha256: fixture.bundleSha256, handoffSha256: fixture.handoff.handoffSha256, reader,
-  });
+  for (const repository of ["AquilaXk/easysubway", "AquilaXk/easysubway-data"]) {
+    const fixture = validFixture(repository);
+    const calls = [];
+    const reader = memoryReader(fixture.objects, calls);
+    const result = await readKricRetainedFileObservations({
+      bundleSha256: fixture.bundleSha256, handoffSha256: fixture.handoff.handoffSha256, reader,
+    });
 
-  assert.deepEqual(calls, [fixture.bundleKey, fixture.timetableKey, fixture.stationLineKey]);
-  assert.equal(result.bundleBytes.equals(fixture.bundleBytes), true);
-  assert.equal(result.timetable.bytes.equals(fixture.timetableBytes), true);
-  assert.equal(result.stationLine.bytes.equals(fixture.stationLineBytes), true);
-  assert.equal(result.handoff.status, "PENDING");
-  assert.equal(result.handoff.decision, "CONTRACT_GAP");
-  assert.equal(result.handoff.releaseEligible, undefined);
-  assert.equal(result.bundle.releaseEligible, false);
+    assert.deepEqual(calls, [fixture.bundleKey, fixture.timetableKey, fixture.stationLineKey]);
+    assert.equal(result.bundleBytes.equals(fixture.bundleBytes), true);
+    assert.equal(result.timetable.bytes.equals(fixture.timetableBytes), true);
+    assert.equal(result.stationLine.bytes.equals(fixture.stationLineBytes), true);
+    assert.equal(result.bundle.provenance.repository, repository);
+    assert.equal(result.handoff.status, "PENDING");
+    assert.equal(result.handoff.decision, "CONTRACT_GAP");
+    assert.equal(result.handoff.releaseEligible, undefined);
+    assert.equal(result.bundle.releaseEligible, false);
+  }
+  const unauthorized = validFixture("AquilaXk/other");
+  await assert.rejects(readKricRetainedFileObservations({
+    bundleSha256: unauthorized.bundleSha256, handoffSha256: unauthorized.handoff.handoffSha256,
+    reader: memoryReader(unauthorized.objects, []),
+  }), /KRIC_RETAINED_FILE_OBSERVATION_READER_PROVENANCE/u);
 });
 
 test("fails before output for missing, corrupt, and identity-mismatched objects", async () => {
@@ -93,7 +101,7 @@ test("fails before output for missing, corrupt, and identity-mismatched objects"
   }
 });
 
-function validFixture() {
+function validFixture(repository = "AquilaXk/easysubway") {
   const timetable = observation({
     artifactKind: "kric-nationwide-timetable-observation", sourceId: "kric-nationwide-timetable-file",
     rawFile: "timetable.xlsx", records: [timetableRecord()], groupCount: 1,
@@ -116,7 +124,7 @@ function validFixture() {
       observation: { objectKey: `source-observation/${observationValue.sourceId}/${date}/${observationValue.recordsSha256}.json`, sizeBytes: bytes.length, sha256: sha256(bytes) },
     };
   };
-  const provenance = canonical({ repository: "AquilaXk/easysubway-data", mainSha: "a".repeat(40), operationId: "retained-reader-test", sources: [source(timetable, timetableBytes), source(stationLine, stationLineBytes)] });
+  const provenance = canonical({ repository, mainSha: "a".repeat(40), operationId: "retained-reader-test", sources: [source(timetable, timetableBytes), source(stationLine, stationLineBytes)] });
   const releaseTuple = canonical({ artifactKind: "kric-retained-file-pending-release-tuple", status: "PENDING", decision: "CONTRACT_GAP", releaseEligible: false, provenanceSha256: sha256(jsonBytes(provenance)), handoffSha256: handoff.handoffSha256 });
   const bundle = canonical({ schemaVersion: 1, artifactKind: "kric-retained-file-operation-bundle", status: "PENDING", decision: "CONTRACT_GAP", releaseEligible: false, receipts: { timetable: canonical(timetableReceipt), stationLine: canonical(stationLineReceipt) }, handoff, provenance, releaseTuple });
   const bundleBytes = jsonBytes(bundle); const bundleSha256 = sha256(bundleBytes);

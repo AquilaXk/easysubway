@@ -52,7 +52,7 @@ export async function runKricRetainedFileOperation({
     sourceObjectPair(stationLineObservation, stationLineFile.bytes),
   ];
   const provenance = canonical({
-    repository: "AquilaXk/easysubway-data", mainSha, operationId,
+    repository: "AquilaXk/easysubway", mainSha, operationId,
     sources: sourceObjects.map(({ sourceId, raw, observation }) => ({ sourceId, raw: objectIdentity(raw), observation: objectIdentity(observation) })),
   });
   const releaseTuple = canonical({

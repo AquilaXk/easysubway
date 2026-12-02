@@ -9,6 +9,7 @@ import { objectStorageClient } from "./publish-object-storage.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
+const ALLOWED_PROVENANCE_REPOSITORIES = new Set(["AquilaXk/easysubway", "AquilaXk/easysubway-data"]);
 const MAXIMUM_BUNDLE_BYTES = 64 * 1024;
 const SOURCE_IDS = ["kric-nationwide-timetable-file", "kric-current-station-line-file"];
 function canonical(value) {
@@ -111,7 +112,7 @@ function validateBundleHeader(bundle, handoffSha256) {
 
 function sourceMap(provenance) {
   exactKeys(provenance, ["mainSha", "operationId", "repository", "sources"], "PROVENANCE");
-  if (provenance.repository !== "AquilaXk/easysubway-data" || !/^[a-f0-9]{40}$/u.test(provenance.mainSha)
+  if (!ALLOWED_PROVENANCE_REPOSITORIES.has(provenance.repository) || !/^[a-f0-9]{40}$/u.test(provenance.mainSha)
     || !/^[a-z0-9][a-z0-9-]{0,127}$/u.test(provenance.operationId) || !Array.isArray(provenance.sources)
     || provenance.sources.length !== SOURCE_IDS.length) fail("PROVENANCE");
   const values = new Map();

@@ -47,6 +47,10 @@ test("the scheduler App login is the dispatcher of the external scheduler heartb
   const heartbeat = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../release/product-gates/external-scheduler-heartbeat.json"), "utf8"));
   assert.equal(SCHEDULER_APP_LOGIN, heartbeat.dispatcher.login);
   assert.equal(SCHEDULER_APP_LOGIN, "easysubway-release-chain[bot]");
+  const releaseRequestSchema = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../schema/release-request.schema.json"), "utf8"));
+  assert.deepEqual(releaseRequestSchema.properties.gateRun.properties.repository, {
+    enum: [GATE_RUN_REPOSITORY, PRE_MONOREPO_GATE_RUN_REPOSITORY],
+  });
 });
 
 test("scheduled roles are allowed only for the schedule event or a workflow_dispatch started by the scheduler App, and only as the exact pair", () => {

@@ -35,7 +35,7 @@
       "additionalProperties": false,
       "required": ["repository", "workflowPath", "runId", "runAttempt", "event", "headSha"],
       "properties": {
-        "repository": { "const": "AquilaXk/easysubway-data" },
+        "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-data"] },
         "workflowPath": { "const": ".github/workflows/nationwide-candidate-refresh.yml" },
         "runId": { "type": "integer", "minimum": 1 },
         "runAttempt": { "type": "integer", "minimum": 1 },

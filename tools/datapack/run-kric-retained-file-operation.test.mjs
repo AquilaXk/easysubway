@@ -71,6 +71,7 @@ test("publishes the fixed retained-file sequence and writes a pending receipt la
     assert.equal((await stat(path.join(value.operationRoot, "publication-receipt.json"))).mode & 0o777, 0o600);
     assert.equal((await stat(value.operationRoot)).mode & 0o777, 0o700);
     assert.equal(result.receipt.objects.length, 5);
+    assert.equal(result.bundle.provenance.repository, "AquilaXk/easysubway");
     assert.equal(result.receipt.objects.at(-1).sha256, result.receipt.bundleSha256);
     for (const payload of [JSON.stringify(result.bundle), receiptBytes.toString("utf8")]) for (const forbidden of ["GO", "activation", "provider", "AWS"]) assert.equal(payload.includes(forbidden), false);
   } finally { await cleanup(value); }

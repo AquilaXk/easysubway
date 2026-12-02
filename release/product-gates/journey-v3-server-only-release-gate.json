@@ -9,7 +9,7 @@
   "currentDecision": "NO_GO",
   "canonicalOwner": {
     "component": "backend",
-    "repository": "AquilaXk/easysubway-backend"
+    "repository": "AquilaXk/easysubway"
   },
   "executionPolicy": {
     "mode": "SERVER_ONLY",

@@ -224,7 +224,9 @@ export function validateSystemReleaseManifest({
   const journeyV3 = manifest.journeyV3;
   if (journeyV3 && typeof journeyV3 === "object" && !Array.isArray(journeyV3)) {
     if (journeyV3.executionMode !== "SERVER_ONLY") errors.push("system: Journey V3 execution mode must be SERVER_ONLY");
-    if (journeyV3.owner?.repository !== canonicalRepositories.backend) errors.push("system: Journey V3 owner repository must be canonical backend");
+    if (!allowedRepositories.backend.has(journeyV3.owner?.repository) || journeyV3.owner?.repository !== manifest.backend?.repository) {
+      errors.push("system: Journey V3 owner repository must match allowed backend repository");
+    }
     if (journeyV3.owner?.gitSha !== manifest.backend?.gitSha) errors.push("system: Journey V3 owner git SHA must match backend component");
     if (journeyV3.owner?.apiContractVersion !== manifest.backend?.artifactIdentity?.apiContractVersion) {
       errors.push("system: Journey V3 API contract must match backend component");
@@ -243,7 +245,10 @@ export function validateSystemReleaseManifest({
       errors.push("system: GO requires Journey V3 server-only evidence");
     }
     if (manifest.phase !== "FINAL") errors.push("system: GO requires FINAL phase");
-    if (slots.some((slot) => manifest[slot]?.repository !== canonicalRepositories[slot])) errors.push("system: GO requires canonical target repositories");
+    if (slots.some((slot) => manifest[slot]?.repository !== canonicalHubRepository)
+      || journeyV3?.owner?.repository !== canonicalHubRepository) {
+      errors.push("system: GO requires canonical monorepo repositories");
+    }
     if (manifest.platform?.artifactIdentity?.environment !== "production") errors.push("system: GO requires production platform");
     if (manifest.data?.artifactIdentity?.releaseSequence < 1) errors.push("system: GO requires data release sequence");
   }

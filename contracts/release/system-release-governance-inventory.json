@@ -72,7 +72,7 @@
     },
     {
       "path": "contracts/release/system-release-manifest.schema.json",
-      "sha256": "aeb97a3bd43be169c873eb4c0b018b295da557ae3a3d4ac9a81d494bf1a16f68"
+      "sha256": "fd8e126d6dc5fd887148e1424459198f75247da6b91684641f64be233095585b"
     },
     {
       "path": "release/product-gates/abuse-penetration-rehearsal-gate.json",
@@ -172,7 +172,7 @@
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",
-      "sha256": "98abf77d8b4b2d95572fe7db8f20cf3ed2dcffe763dfa03d81f0f85cbc29ab83"
+      "sha256": "4553d024baa2ab09b1d050ec9eed8d56d11c04ea57bb9fe02f9347356f45cbd5"
     },
     {
       "path": "tools/security/abuse-penetration-summary-schema.mjs",

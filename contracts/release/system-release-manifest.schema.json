@@ -34,7 +34,7 @@
           "additionalProperties": false,
           "required": ["repository", "gitSha", "apiContractVersion"],
           "properties": {
-            "repository": { "const": "AquilaXk/easysubway-backend" },
+            "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend"] },
             "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
             "apiContractVersion": { "type": "string", "minLength": 1 }
           }
