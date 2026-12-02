@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -9,10 +9,11 @@ import { pathToFileURL } from "node:url";
 import { loadWorkflow } from "./refresh-workflow-contract-helpers.mjs";
 
 // hub easysubway#3036: 미국 호스티드 러너 도달성 측정 workflow는 읽기 전용이고 한시적이다.
-// 서울 k3s와 같은 스크립트를 platform의 고정 커밋에서 받아 쓰고, 비밀·환경·쓰기 권한이 없다.
+// 서울 k3s와 같은 스크립트를 모노레포(AquilaXk/easysubway)의 고정 커밋에서 받아 쓰고, 비밀·환경·쓰기 권한이 없다.
 const root = path.resolve(import.meta.dirname, "../..");
 const PLATFORM_PROBE_SCRIPT_REL_PATH = "tools/ops/source-reachability-probe.mjs";
-const PINNED_PLATFORM_PROBE_REF = "8a0e30829d8d349c0bc6b942f17b4d9260a9caf5";
+const PINNED_PROBE_REPOSITORY = "AquilaXk/easysubway";
+const PINNED_PLATFORM_PROBE_REF = "bb29348b51492f79b6847618586e73d1d8d3415a";
 const PINNED_PLATFORM_PROBE_SHA256 = "0d21a078fdac3af74fe2a8b7feaeb6b65973e9d6a772149f2cd531f4eeceedd7";
 const { yml, workflow, job, steps, step } = loadWorkflow(root, "source-reachability-probe.yml");
 
@@ -56,9 +57,9 @@ test("권한은 job의 contents: read뿐이고 비밀·환경·쓰기 도구가 
   }
 });
 
-test("측정 스크립트는 platform의 고정 커밋에서 그 파일 하나만 받는다", () => {
+test("측정 스크립트는 모노레포의 고정 커밋에서 그 파일 하나만 받는다", () => {
   const checkout = step("Checkout the shared probe script");
-  assert.equal(checkout.with.repository, "AquilaXk/easysubway-platform");
+  assert.equal(checkout.with.repository, PINNED_PROBE_REPOSITORY);
   assert.match(checkout.with.ref, /^[0-9a-f]{40}$/u);
   assert.equal(checkout.with.path, "platform-probe");
   assert.equal(checkout.with["sparse-checkout"], "tools/ops/source-reachability-probe.mjs");
@@ -96,22 +97,28 @@ test("받은 스크립트의 SHA-256을 기대값과 대조하고 다르면 측�
   assert.ok(verify.run.includes("set -euo pipefail"));
 });
 
-test("workflow의 ref·EXPECTED_SHA256은 고정 계약 핀 및 platform 스크립트·서울 k3s ConfigMap 해시와 정확히 일치한다", async () => {
+test("workflow의 ref·EXPECTED_SHA256은 고정 계약 핀 및 모노레포 스크립트·서울 k3s ConfigMap 해시와 정확히 일치한다", async () => {
   const { ref, expectedSha256 } = parseWorkflowProbePins();
   assert.equal(ref, PINNED_PLATFORM_PROBE_REF);
   assert.equal(expectedSha256, PINNED_PLATFORM_PROBE_SHA256);
 
-  const platformRoot = path.resolve(root, "../easysubway-platform");
-  const platformProbePath = path.join(platformRoot, PLATFORM_PROBE_SCRIPT_REL_PATH);
-  if (!existsSync(platformProbePath)) return;
+  const probeScriptPath = path.join(root, PLATFORM_PROBE_SCRIPT_REL_PATH);
+  assert.equal(sha256Hex(readFileSync(probeScriptPath)), expectedSha256, "working tree tools/ops/source-reachability-probe.mjs matches EXPECTED_SHA256");
 
-  const pinnedBlob = execFileSync("git", ["-C", platformRoot, "show", `${ref}:${PLATFORM_PROBE_SCRIPT_REL_PATH}`]);
-  assert.equal(sha256Hex(pinnedBlob), expectedSha256, "platform <ref>:tools/ops/source-reachability-probe.mjs matches EXPECTED_SHA256");
+  // Shallow CI checkouts may not contain the historical pinned commit object locally; verify when present.
+  let hasPinnedCommit = false;
+  try {
+    execFileSync("git", ["-C", root, "cat-file", "-e", `${ref}^{commit}`], { stdio: "ignore" });
+    hasPinnedCommit = true;
+  } catch {
+    hasPinnedCommit = false;
+  }
+  if (hasPinnedCommit) {
+    const pinnedBlob = execFileSync("git", ["-C", root, "show", `${ref}:${PLATFORM_PROBE_SCRIPT_REL_PATH}`]);
+    assert.equal(sha256Hex(pinnedBlob), expectedSha256, "monorepo <ref>:tools/ops/source-reachability-probe.mjs matches EXPECTED_SHA256");
+  }
 
-  const originMainBlob = execFileSync("git", ["-C", platformRoot, "show", `origin/main:${PLATFORM_PROBE_SCRIPT_REL_PATH}`]);
-  assert.equal(sha256Hex(originMainBlob), expectedSha256, "platform origin/main:tools/ops/source-reachability-probe.mjs matches EXPECTED_SHA256");
-
-  const deployModuleUrl = pathToFileURL(path.join(platformRoot, "tools/platform/deploy-source-reachability-probe.mjs")).href;
+  const deployModuleUrl = pathToFileURL(path.join(root, "tools/platform/deploy-source-reachability-probe.mjs")).href;
   const { probeScriptSha256, readProbeScript, renderSourceReachabilityProbe } = await import(deployModuleUrl);
   const scriptBytes = readProbeScript();
   assert.equal(probeScriptSha256(scriptBytes), expectedSha256);

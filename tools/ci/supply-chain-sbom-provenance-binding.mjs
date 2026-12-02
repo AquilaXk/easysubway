@@ -62,23 +62,21 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
+const CANONICAL_MONOREPO_REPOSITORY = "AquilaXk/easysubway";
+
 export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
   schemaVersion: 1,
-  catalogId: "easysubway-5-repo-production-supply-chain-catalog",
+  catalogId: "easysubway-monorepo-production-supply-chain-catalog",
   slsaPredicateType: SLSA_PROVENANCE_PREDICATE_V1,
   allowedSbomFormats: ALLOWED_SBOM_FORMATS,
   forbiddenLicenses: FORBIDDEN_COPYLEFT_LICENSES,
   repositories: [
-    "AquilaXk/easysubway",
-    "AquilaXk/easysubway-data",
-    "AquilaXk/easysubway-backend",
-    "AquilaXk/easysubway-mobile",
-    "AquilaXk/easysubway-platform",
+    CANONICAL_MONOREPO_REPOSITORY,
   ],
   artifacts: [
     {
       artifactId: "hub-contract-bundle",
-      producerRepository: "AquilaXk/easysubway",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -86,7 +84,7 @@ export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
     },
     {
       artifactId: "datapack-bundle",
-      producerRepository: "AquilaXk/easysubway-data",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -94,7 +92,7 @@ export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
     },
     {
       artifactId: "server-route-bundle",
-      producerRepository: "AquilaXk/easysubway-data",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -102,7 +100,7 @@ export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
     },
     {
       artifactId: "map-catalog-bundle",
-      producerRepository: "AquilaXk/easysubway-data",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -110,7 +108,7 @@ export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
     },
     {
       artifactId: "backend-oci-image",
-      producerRepository: "AquilaXk/easysubway-backend",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -118,7 +116,7 @@ export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
     },
     {
       artifactId: "mobile-android-aab",
-      producerRepository: "AquilaXk/easysubway-mobile",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -126,7 +124,7 @@ export const PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG = deepFreeze({
     },
     {
       artifactId: "platform-deployment-receipt",
-      producerRepository: "AquilaXk/easysubway-platform",
+      producerRepository: CANONICAL_MONOREPO_REPOSITORY,
       requiredWorkflowPrefix: ".github/workflows/",
       requireSbom: true,
       requireSlsaProvenance: true,
@@ -166,10 +164,10 @@ export function validateSupplyChainCatalog(catalog = PRODUCTION_ARTIFACT_SUPPLY_
       "Supply chain catalog must be a non-null object",
     );
   }
-  if (!Array.isArray(catalog.repositories) || catalog.repositories.length !== 5) {
+  if (!Array.isArray(catalog.repositories) || catalog.repositories.length !== 1 || catalog.repositories[0] !== CANONICAL_MONOREPO_REPOSITORY) {
     throw new SupplyChainBindingError(
       "E_SUPPLY_CHAIN_CATALOG_INVALID",
-      "Catalog must define all 5 canonical repositories",
+      `Catalog must define only the canonical monorepo repository '${CANONICAL_MONOREPO_REPOSITORY}'`,
     );
   }
   if (!Array.isArray(catalog.artifacts) || catalog.artifacts.length !== 7) {
@@ -203,7 +201,7 @@ export function validateSupplyChainCatalog(catalog = PRODUCTION_ARTIFACT_SUPPLY_
   if (coveredRepos.size !== repoSet.size) {
     throw new SupplyChainBindingError(
       "E_SUPPLY_CHAIN_CATALOG_INVALID",
-      "Every repository in the 5-repo split must produce at least one governed artifact",
+      "Canonical monorepo repository must produce all governed artifacts",
     );
   }
 

@@ -29,38 +29,38 @@ function buildValidEvidenceRecords(rcId = RC_ID) {
     },
     {
       artifactId: "datapack-bundle",
-      producerRepository: "AquilaXk/easysubway-data",
+      producerRepository: "AquilaXk/easysubway",
       builderWorkflow: ".github/workflows/datapack-release.yml",
       seed: "2",
     },
     {
       artifactId: "server-route-bundle",
-      producerRepository: "AquilaXk/easysubway-data",
+      producerRepository: "AquilaXk/easysubway",
       builderWorkflow: ".github/workflows/datapack-release.yml",
       seed: "3",
     },
     {
       artifactId: "map-catalog-bundle",
-      producerRepository: "AquilaXk/easysubway-data",
+      producerRepository: "AquilaXk/easysubway",
       builderWorkflow: ".github/workflows/datapack-release.yml",
       seed: "4",
     },
     {
       artifactId: "backend-oci-image",
-      producerRepository: "AquilaXk/easysubway-backend",
-      builderWorkflow: ".github/workflows/release-backend-image.yml",
+      producerRepository: "AquilaXk/easysubway",
+      builderWorkflow: ".github/workflows/backend-release-artifacts.yml",
       seed: "5",
     },
     {
       artifactId: "mobile-android-aab",
-      producerRepository: "AquilaXk/easysubway-mobile",
-      builderWorkflow: ".github/workflows/release-mobile-aab.yml",
+      producerRepository: "AquilaXk/easysubway",
+      builderWorkflow: ".github/workflows/release-artifacts.yml",
       seed: "6",
     },
     {
       artifactId: "platform-deployment-receipt",
-      producerRepository: "AquilaXk/easysubway-platform",
-      builderWorkflow: ".github/workflows/deploy-k3s-production.yml",
+      producerRepository: "AquilaXk/easysubway",
+      builderWorkflow: ".github/workflows/source-free-journey-k3s-deploy.yml",
       seed: "7",
     },
   ];
@@ -98,11 +98,22 @@ function buildValidEvidenceRecords(rcId = RC_ID) {
   });
 }
 
-test("PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG covers all 5 repositories and 7 canonical production artifacts", () => {
+test("PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG binds the canonical monorepo and all 7 production artifacts", () => {
   const validation = validateSupplyChainCatalog(PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG);
   assert.equal(validation.valid, true);
-  assert.equal(PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG.repositories.length, 5);
+  assert.deepEqual(PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG.repositories, ["AquilaXk/easysubway"]);
   assert.equal(PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG.artifacts.length, 7);
+  assert.ok(PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG.artifacts.every(
+    (entry) => entry.producerRepository === "AquilaXk/easysubway",
+  ));
+
+  assert.throws(
+    () => validateSupplyChainCatalog({
+      ...PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG,
+      repositories: ["AquilaXk/easysubway", "AquilaXk/easysubway-data"],
+    }),
+    (err) => err instanceof SupplyChainBindingError && err.code === "E_SUPPLY_CHAIN_CATALOG_INVALID",
+  );
 
   const artifactIds = PRODUCTION_ARTIFACT_SUPPLY_CHAIN_CATALOG.artifacts.map((entry) => entry.artifactId);
   assert.deepEqual(artifactIds, [

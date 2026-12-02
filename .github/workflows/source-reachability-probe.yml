@@ -1,7 +1,7 @@
 name: Source Reachability Probe
 
 # hub AquilaXk/easysubway#3036: GitHub 호스티드 러너(미국)에서 공공 원천 호스트의 연결 성공률·단계별 지연(dns·connect·tls·first-byte)을 잰다.
-# 서울 k3s CronJob(platform source-reachability-probe-deploy)과 같은 스크립트(platform tools/ops/source-reachability-probe.mjs)를 같은 커밋으로 받아 쓴다.
+# 서울 k3s CronJob(source-reachability-probe-deploy)과 같은 스크립트(tools/ops/source-reachability-probe.mjs)를 AquilaXk/easysubway 고정 커밋에서 받아 쓴다.
 # - 키·토큰·쿠키 없이 호스트 루트에 HEAD 한 번만 보낸다. 환경 비밀·쓰기 권한이 없고 저장소·PR·이슈를 바꾸지 않는다(contents: read).
 # - 한 번의 실행은 실제 벽시계 10분 경계(--align)에 맞춘 6라운드(약 53분)이고 매시 7분에 시작한다. 시작이 늦어져도 샘플은 같은 10분 격자에 놓이고,
 #   concurrency가 실행을 직렬화하므로 호스트당 요청은 10분에 1회를 넘지 않는다(실행을 취소하지 않아 표본을 잃지 않는다).
@@ -32,8 +32,8 @@ jobs:
       - name: Checkout the shared probe script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: AquilaXk/easysubway-platform
-          ref: 8a0e30829d8d349c0bc6b942f17b4d9260a9caf5
+          repository: AquilaXk/easysubway
+          ref: bb29348b51492f79b6847618586e73d1d8d3415a
           path: platform-probe
           sparse-checkout: tools/ops/source-reachability-probe.mjs
           sparse-checkout-cone-mode: false
