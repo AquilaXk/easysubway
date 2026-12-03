@@ -5,7 +5,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   MAIN_RULESET_ID,
+  REPOSITORY_ADMIN_ROLE_ID,
   REQUIRED_STATUS_CHECK_CONTEXTS,
+  ensureRepositoryAdminBypass,
   ensureRequiredChecks,
   toWritableRuleset,
 } from "./apply-main-ruleset-required-checks.mjs";
@@ -18,6 +20,7 @@ function baselineRuleset() {
     name: "main",
     target: "branch",
     enforcement: "active",
+    bypass_actors: [],
     conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
     rules: [
       { type: "deletion" },
@@ -39,8 +42,9 @@ function baselineRuleset() {
 }
 
 test("adds only the missing contexts and reports them", () => {
-  const { ruleset, added } = ensureRequiredChecks(baselineRuleset(), REQUIRED_STATUS_CHECK_CONTEXTS);
-  assert.deepEqual(added, ["Admin QA Gates", "Platform CI", "Release Gate Consistency", "PR Title"]);
+  const { ruleset, added, created } = ensureRequiredChecks(baselineRuleset(), REQUIRED_STATUS_CHECK_CONTEXTS);
+  assert.equal(created, false);
+  assert.deepEqual(added, ["Admin QA Gates", "Platform CI", "Release Gate Consistency"]);
   const rule = ruleset.rules.find((entry) => entry.type === "required_status_checks");
   const contexts = rule.parameters.required_status_checks.map((check) => check.context);
   assert.deepEqual(contexts, [
@@ -52,7 +56,6 @@ test("adds only the missing contexts and reports them", () => {
     "Admin QA Gates",
     "Platform CI",
     "Release Gate Consistency",
-    "PR Title",
   ]);
   assert.deepEqual(new Set(contexts), new Set(REQUIRED_STATUS_CHECK_CONTEXTS));
   // Strict policy and other rules are preserved.
@@ -62,7 +65,8 @@ test("adds only the missing contexts and reports them", () => {
 
 test("is idempotent once all contexts are present", () => {
   const once = ensureRequiredChecks(baselineRuleset(), REQUIRED_STATUS_CHECK_CONTEXTS).ruleset;
-  const { added } = ensureRequiredChecks(once, REQUIRED_STATUS_CHECK_CONTEXTS);
+  const { added, created } = ensureRequiredChecks(once, REQUIRED_STATUS_CHECK_CONTEXTS);
+  assert.equal(created, false);
   assert.deepEqual(added, []);
 });
 
@@ -73,9 +77,38 @@ test("does not mutate the input ruleset", () => {
   assert.equal(rule.parameters.required_status_checks.length, 5);
 });
 
-test("throws when the ruleset has no required_status_checks rule", () => {
-  const ruleset = { rules: [{ type: "deletion" }] };
-  assert.throws(() => ensureRequiredChecks(ruleset, REQUIRED_STATUS_CHECK_CONTEXTS), /no required_status_checks rule/);
+test("creates required_status_checks rule when absent by default and throws when createIfMissing is false", () => {
+  const ruleset = { rules: [{ type: "deletion" }, { type: "non_fast_forward" }] };
+  const { ruleset: next, added, created } = ensureRequiredChecks(ruleset, REQUIRED_STATUS_CHECK_CONTEXTS);
+  assert.equal(created, true);
+  assert.deepEqual(added, REQUIRED_STATUS_CHECK_CONTEXTS);
+  assert.equal(ruleset.rules.length, 2);
+  const rule = next.rules.find((entry) => entry.type === "required_status_checks");
+  assert.ok(rule);
+  assert.equal(rule.parameters.strict_required_status_checks_policy, true);
+  assert.equal(rule.parameters.do_not_enforce_on_create, false);
+  assert.deepEqual(
+    rule.parameters.required_status_checks.map((check) => check.context),
+    REQUIRED_STATUS_CHECK_CONTEXTS,
+  );
+  assert.throws(
+    () => ensureRequiredChecks(ruleset, REQUIRED_STATUS_CHECK_CONTEXTS, { createIfMissing: false }),
+    /no required_status_checks rule/,
+  );
+  assert.throws(() => ensureRequiredChecks({}, REQUIRED_STATUS_CHECK_CONTEXTS), /rules array/);
+});
+
+test("ensureRepositoryAdminBypass adds RepositoryRole(5) always bypass idempotently without mutating input", () => {
+  const input = baselineRuleset();
+  const first = ensureRepositoryAdminBypass(input);
+  assert.equal(first.addedAdminBypass, true);
+  assert.deepEqual(input.bypass_actors, []);
+  assert.deepEqual(first.ruleset.bypass_actors, [
+    { actor_id: REPOSITORY_ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "always" },
+  ]);
+  const second = ensureRepositoryAdminBypass(first.ruleset);
+  assert.equal(second.addedAdminBypass, false);
+  assert.equal(second.ruleset.bypass_actors.length, 1);
 });
 
 test("toWritableRuleset keeps only the PUT-writable fields and drops read-only envelope", () => {
@@ -107,7 +140,7 @@ test("toWritableRuleset keeps only the PUT-writable fields and drops read-only e
   assert.deepEqual(writable.rules, [{ type: "deletion" }]);
 });
 
-test("targets the documented main ruleset id and the nine monorepo gate contexts", () => {
+test("targets the documented main ruleset id and the eight cross-event monorepo gate contexts", () => {
   assert.equal(MAIN_RULESET_ID, "17584352");
   assert.deepEqual(REQUIRED_STATUS_CHECK_CONTEXTS, [
     "Changes",
@@ -118,8 +151,9 @@ test("targets the documented main ruleset id and the nine monorepo gate contexts
     "Android CI",
     "Platform CI",
     "Release Gate Consistency",
-    "PR Title",
   ]);
+  assert.equal(REQUIRED_STATUS_CHECK_CONTEXTS.includes("PR Title"), false);
+  assert.equal(REQUIRED_STATUS_CHECK_CONTEXTS.includes("Data contracts"), false);
 });
 
 test("every required status check maps to a workflow without top-level pull_request paths filter", () => {
@@ -142,4 +176,8 @@ test("every required status check maps to a workflow without top-level pull_requ
   for (const context of REQUIRED_STATUS_CHECK_CONTEXTS) {
     assert.ok(jobToWorkflow.has(context), `required check ${context} must match an actual workflow job name`);
   }
+  // data-ci.yml keeps pull_request.paths to avoid running 40-minute data shards on non-data PRs.
+  const dataCi = readFileSync(path.join(REPO_ROOT, ".github/workflows/data-ci.yml"), "utf8");
+  const dataOnSection = dataCi.slice(0, dataCi.indexOf("\njobs:"));
+  assert.equal(/\bpull_request:\n(?: {4}[^\n]+\n)* {4}paths:/u.test(dataOnSection), true);
 });
