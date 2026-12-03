@@ -2,9 +2,9 @@
   "$schema": "https://raw.githubusercontent.com/AquilaXk/easysubway/32ce139789b97ce1f0c9bb059966cfc19f497480/contracts/documentation/documentation-fragment.schema.json",
   "schemaVersion": 1,
   "repository": "AquilaXk/easysubway",
-  "sourceSha": "cd1a34927a7beb00b3c9342f4816bf2cc58f8352",
+  "sourceSha": "ac409e76123d81362c6bc9936ae1d00ae820b6fb",
   "status": "ACTIVE",
-  "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
+  "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
   "verificationEvidence": [
     "https://github.com/AquilaXk/easysubway-backend/issues/247",
     "https://github.com/AquilaXk/easysubway-backend/issues/261",
@@ -68,7 +68,7 @@
       "documentationFamily": "QUALITY_TEST",
       "kindCandidate": "BACKEND_REQUIRED_CI_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/backend-ci.yml:f76ad8c781eb888d8f35388a516d17f83283ac47",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/backend-ci.yml:f76ad8c781eb888d8f35388a516d17f83283ac47",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -92,8 +92,8 @@
       "reviewTrigger": [
         "event:workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/backend-ci.yml:f76ad8c781eb888d8f35388a516d17f83283ac47",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/backend-ci.yml:f76ad8c781eb888d8f35388a516d17f83283ac47",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/35"
@@ -118,7 +118,7 @@
       "documentationFamily": "RELEASE_CHANGE",
       "kindCandidate": "BACKEND_IMMUTABLE_RELEASE_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/backend-release-artifacts.yml:36d39baeffa62504a4cf4390a20aff77bb027cb4",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/backend-release-artifacts.yml:36d39baeffa62504a4cf4390a20aff77bb027cb4",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -142,8 +142,8 @@
       "reviewTrigger": [
         "event:release-workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/backend-release-artifacts.yml:36d39baeffa62504a4cf4390a20aff77bb027cb4",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/backend-release-artifacts.yml:36d39baeffa62504a4cf4390a20aff77bb027cb4",
       "verificationMethod": "release-audit",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/44"
@@ -168,7 +168,7 @@
       "documentationFamily": "RELEASE_CHANGE",
       "kindCandidate": "PLATFORM_CD_PREFLIGHT_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/cd.yml:cfe07f80dc59610e4cea0a530c6f0b41b5ea2ee1",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/cd.yml:cfe07f80dc59610e4cea0a530c6f0b41b5ea2ee1",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -192,8 +192,8 @@
       "reviewTrigger": [
         "event:deployment-workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/cd.yml:cfe07f80dc59610e4cea0a530c6f0b41b5ea2ee1",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/cd.yml:cfe07f80dc59610e4cea0a530c6f0b41b5ea2ee1",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/66"
@@ -218,7 +218,7 @@
       "documentationFamily": "QUALITY_TEST",
       "kindCandidate": "DATA_REQUIRED_CI_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/data-ci.yml:36e721323adf7a966cfef6df20f876aab4ad1a4e",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/data-ci.yml:36e721323adf7a966cfef6df20f876aab4ad1a4e",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -242,8 +242,8 @@
       "reviewTrigger": [
         "event:workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/data-ci.yml:36e721323adf7a966cfef6df20f876aab4ad1a4e",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/data-ci.yml:36e721323adf7a966cfef6df20f876aab4ad1a4e",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/25"
@@ -268,7 +268,7 @@
       "documentationFamily": "RELEASE_CHANGE",
       "kindCandidate": "DATAPACK_IMMUTABLE_RELEASE_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/datapack-release.yml:34a11b65f32c01bc578236bdb870a0948512575a",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/datapack-release.yml:34a11b65f32c01bc578236bdb870a0948512575a",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -293,8 +293,8 @@
       "reviewTrigger": [
         "event:release-workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/datapack-release.yml:34a11b65f32c01bc578236bdb870a0948512575a",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/datapack-release.yml:34a11b65f32c01bc578236bdb870a0948512575a",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/54"
@@ -319,7 +319,7 @@
       "documentationFamily": "QUALITY_TEST",
       "kindCandidate": "MOBILE_REQUIRED_CI_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/mobile-ci.yml:6bb0d294fdaaa4b5c43f1c2122179caccdb906b3",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/mobile-ci.yml:6bb0d294fdaaa4b5c43f1c2122179caccdb906b3",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -343,8 +343,8 @@
       "reviewTrigger": [
         "event:workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/mobile-ci.yml:6bb0d294fdaaa4b5c43f1c2122179caccdb906b3",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/mobile-ci.yml:6bb0d294fdaaa4b5c43f1c2122179caccdb906b3",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/72"
@@ -369,7 +369,7 @@
       "documentationFamily": "QUALITY_TEST",
       "kindCandidate": "PLATFORM_REQUIRED_CI_WORKFLOW",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/platform-ci.yml:7346c174414cfb909dbc8ddde711e1cc73852467",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/platform-ci.yml:7346c174414cfb909dbc8ddde711e1cc73852467",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -393,8 +393,8 @@
       "reviewTrigger": [
         "event:workflow-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:.github/workflows/platform-ci.yml:7346c174414cfb909dbc8ddde711e1cc73852467",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:.github/workflows/platform-ci.yml:7346c174414cfb909dbc8ddde711e1cc73852467",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/18"
@@ -419,7 +419,7 @@
       "documentationFamily": "PRODUCT",
       "kindCandidate": "BACKEND_PRODUCT_README",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:README.md:85fee1cfbd31785b6563723caf739bcacec2055a",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:README.md:85fee1cfbd31785b6563723caf739bcacec2055a",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -446,8 +446,8 @@
       "reviewTrigger": [
         "event:source-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:README.md:85fee1cfbd31785b6563723caf739bcacec2055a",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:README.md:85fee1cfbd31785b6563723caf739bcacec2055a",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/56",
@@ -477,7 +477,7 @@
       "documentationFamily": "ENGINEERING",
       "kindCandidate": "MOBILE_ANALYSIS_POLICY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/analysis_options.yaml:ec90b31a89bb1d240865d1a6af31038c1f3b2a63",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/analysis_options.yaml:ec90b31a89bb1d240865d1a6af31038c1f3b2a63",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -501,8 +501,8 @@
       "reviewTrigger": [
         "event:toolchain-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/analysis_options.yaml:ec90b31a89bb1d240865d1a6af31038c1f3b2a63",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/analysis_options.yaml:ec90b31a89bb1d240865d1a6af31038c1f3b2a63",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/24"
@@ -527,7 +527,7 @@
       "documentationFamily": "ARCHITECTURE",
       "kindCandidate": "JOURNEY_UX_STATE_IMPLEMENTATION",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/lib/features/journey/application/journey_search_controller.dart:e9fecc3abafc4ebbfdd1b211b9123f4494c166dd",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/lib/features/journey/application/journey_search_controller.dart:e9fecc3abafc4ebbfdd1b211b9123f4494c166dd",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -551,8 +551,8 @@
       "reviewTrigger": [
         "event:source-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/lib/features/journey/application/journey_search_controller.dart:e9fecc3abafc4ebbfdd1b211b9123f4494c166dd",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/lib/features/journey/application/journey_search_controller.dart:e9fecc3abafc4ebbfdd1b211b9123f4494c166dd",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/31"
@@ -577,7 +577,7 @@
       "documentationFamily": "GOVERNANCE_EVIDENCE",
       "kindCandidate": "JOURNEY_V3_GENERATION_RECEIPT",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/lib/generated/journey_v3/journey_v3_generation_receipt.json:120e2921b3d9a2f98f04ea6154dffe9538b7f8b8",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/lib/generated/journey_v3/journey_v3_generation_receipt.json:120e2921b3d9a2f98f04ea6154dffe9538b7f8b8",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -601,8 +601,8 @@
       "reviewTrigger": [
         "event:contract-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/lib/generated/journey_v3/journey_v3_generation_receipt.json:120e2921b3d9a2f98f04ea6154dffe9538b7f8b8",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/lib/generated/journey_v3/journey_v3_generation_receipt.json:120e2921b3d9a2f98f04ea6154dffe9538b7f8b8",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/68"
@@ -627,7 +627,7 @@
       "documentationFamily": "DATA_KNOWLEDGE",
       "kindCandidate": "MOBILE_DATAPACK_ACCEPTANCE_POLICY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/datapack-manifest-acceptance-policy.json:cda6b517afe57e8ad8e9a101d1f2cdb4c2020111",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/datapack-manifest-acceptance-policy.json:cda6b517afe57e8ad8e9a101d1f2cdb4c2020111",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -651,8 +651,8 @@
       "reviewTrigger": [
         "event:datapack-publication-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/datapack-manifest-acceptance-policy.json:cda6b517afe57e8ad8e9a101d1f2cdb4c2020111",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/datapack-manifest-acceptance-policy.json:cda6b517afe57e8ad8e9a101d1f2cdb4c2020111",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/45"
@@ -677,7 +677,7 @@
       "documentationFamily": "OPERATIONS_RELIABILITY",
       "kindCandidate": "GET_OFF_ALARM_LIFECYCLE_POLICY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/get-off-alarm-policy.json:4290f61e5d58477311122dc524a8938f1def4c6f",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/get-off-alarm-policy.json:4290f61e5d58477311122dc524a8938f1def4c6f",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -701,8 +701,8 @@
       "reviewTrigger": [
         "event:alarm-policy-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/get-off-alarm-policy.json:4290f61e5d58477311122dc524a8938f1def4c6f",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/get-off-alarm-policy.json:4290f61e5d58477311122dc524a8938f1def4c6f",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/31"
@@ -727,7 +727,7 @@
       "documentationFamily": "USER_SUPPORT_LEGAL_PUBLIC",
       "kindCandidate": "PLAY_STORE_SUBMISSION_CONTENT",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/play-store-submission-content.json:b0f65a29da4ce4d192e4cd1b944637677d9170d2",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/play-store-submission-content.json:b0f65a29da4ce4d192e4cd1b944637677d9170d2",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -751,8 +751,8 @@
       "reviewTrigger": [
         "event:store-content-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/play-store-submission-content.json:b0f65a29da4ce4d192e4cd1b944637677d9170d2",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/play-store-submission-content.json:b0f65a29da4ce4d192e4cd1b944637677d9170d2",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/8"
@@ -777,7 +777,7 @@
       "documentationFamily": "RELEASE_CHANGE",
       "kindCandidate": "MOBILE_SIGNED_ARTIFACT_GATE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/signed-release-artifact-gate.json:8d6400e9364f2f7cc659a1851d44eed760e96b56",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/signed-release-artifact-gate.json:8d6400e9364f2f7cc659a1851d44eed760e96b56",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -801,8 +801,8 @@
       "reviewTrigger": [
         "event:release-candidate-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/signed-release-artifact-gate.json:8d6400e9364f2f7cc659a1851d44eed760e96b56",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/signed-release-artifact-gate.json:8d6400e9364f2f7cc659a1851d44eed760e96b56",
       "verificationMethod": "release-audit",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/8"
@@ -827,7 +827,7 @@
       "documentationFamily": "SECURITY_PRIVACY",
       "kindCandidate": "MOBILE_STORE_PRIVACY_INVENTORY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/store-privacy-inventory.json:f1dd1808b8c5ac4d0a7d034ad5780ae23089a32d",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/store-privacy-inventory.json:f1dd1808b8c5ac4d0a7d034ad5780ae23089a32d",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -851,8 +851,8 @@
       "reviewTrigger": [
         "event:privacy-inventory-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:apps/mobile/release/store-privacy-inventory.json:f1dd1808b8c5ac4d0a7d034ad5780ae23089a32d",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:apps/mobile/release/store-privacy-inventory.json:f1dd1808b8c5ac4d0a7d034ad5780ae23089a32d",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/36"
@@ -877,7 +877,7 @@
       "documentationFamily": "GOVERNANCE_EVIDENCE",
       "kindCandidate": "BACKEND_CRITICAL_COVERAGE_BASELINE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/quality/jacoco-coverage-baseline.json:02c1865e827e119d457fdc738b3af536e26e27da",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/quality/jacoco-coverage-baseline.json:02c1865e827e119d457fdc738b3af536e26e27da",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -901,8 +901,8 @@
       "reviewTrigger": [
         "event:critical-source-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/quality/jacoco-coverage-baseline.json:02c1865e827e119d457fdc738b3af536e26e27da",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/quality/jacoco-coverage-baseline.json:02c1865e827e119d457fdc738b3af536e26e27da",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/32"
@@ -927,7 +927,7 @@
       "documentationFamily": "ENGINEERING",
       "kindCandidate": "BACKEND_STATIC_ANALYSIS_GATE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/quality/static-analysis-gate.json:a80b64fe4d598fc973ceb3941690836d52b72295",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/quality/static-analysis-gate.json:a80b64fe4d598fc973ceb3941690836d52b72295",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -951,8 +951,8 @@
       "reviewTrigger": [
         "event:static-policy-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/quality/static-analysis-gate.json:a80b64fe4d598fc973ceb3941690836d52b72295",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/quality/static-analysis-gate.json:a80b64fe4d598fc973ceb3941690836d52b72295",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/35"
@@ -977,7 +977,7 @@
       "documentationFamily": "SECURITY_PRIVACY",
       "kindCandidate": "BACKEND_SECURITY_CONFIGURATION",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/java/com/easysubway/common/security/SecurityConfig.java:7889ab0f8bc76385afa89c6b5cbe1c374485648a",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/java/com/easysubway/common/security/SecurityConfig.java:7889ab0f8bc76385afa89c6b5cbe1c374485648a",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1001,8 +1001,8 @@
       "reviewTrigger": [
         "event:security-config-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/java/com/easysubway/common/security/SecurityConfig.java:7889ab0f8bc76385afa89c6b5cbe1c374485648a",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/java/com/easysubway/common/security/SecurityConfig.java:7889ab0f8bc76385afa89c6b5cbe1c374485648a",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/27"
@@ -1027,7 +1027,7 @@
       "documentationFamily": "DATA_KNOWLEDGE",
       "kindCandidate": "ROUTE_BUNDLE_PUBLICATION_DESCRIPTOR",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/java/com/easysubway/journey/bundle/RouteBundlePublicationDescriptor.java:e45ac6f52e3a79b14c37fdc95055f4a0990d57a0",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/java/com/easysubway/journey/bundle/RouteBundlePublicationDescriptor.java:e45ac6f52e3a79b14c37fdc95055f4a0990d57a0",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1051,8 +1051,8 @@
       "reviewTrigger": [
         "event:data-publication-contract-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/java/com/easysubway/journey/bundle/RouteBundlePublicationDescriptor.java:e45ac6f52e3a79b14c37fdc95055f4a0990d57a0",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/java/com/easysubway/journey/bundle/RouteBundlePublicationDescriptor.java:e45ac6f52e3a79b14c37fdc95055f4a0990d57a0",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/57"
@@ -1077,7 +1077,7 @@
       "documentationFamily": "ARCHITECTURE",
       "kindCandidate": "JOURNEY_PRODUCTION_COMPOSITION",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/java/com/easysubway/journey/config/JourneyProductionConfiguration.java:23d64cda24bc9d5a157fa8d7b30d0e6fef5a38cc",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/java/com/easysubway/journey/config/JourneyProductionConfiguration.java:23d64cda24bc9d5a157fa8d7b30d0e6fef5a38cc",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1101,8 +1101,8 @@
       "reviewTrigger": [
         "event:release-graph-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/java/com/easysubway/journey/config/JourneyProductionConfiguration.java:23d64cda24bc9d5a157fa8d7b30d0e6fef5a38cc",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/java/com/easysubway/journey/config/JourneyProductionConfiguration.java:23d64cda24bc9d5a157fa8d7b30d0e6fef5a38cc",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/245"
@@ -1127,7 +1127,7 @@
       "documentationFamily": "OPERATIONS_RELIABILITY",
       "kindCandidate": "BACKEND_PRODUCTION_PROFILE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/resources/application-prod.yml:a056f314e1f52069d18d8c5fd2de9849d8f3ac00",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/resources/application-prod.yml:a056f314e1f52069d18d8c5fd2de9849d8f3ac00",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1151,8 +1151,8 @@
       "reviewTrigger": [
         "event:production-config-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/resources/application-prod.yml:a056f314e1f52069d18d8c5fd2de9849d8f3ac00",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/resources/application-prod.yml:a056f314e1f52069d18d8c5fd2de9849d8f3ac00",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/10"
@@ -1177,7 +1177,7 @@
       "documentationFamily": "USER_SUPPORT_LEGAL_PUBLIC",
       "kindCandidate": "BACKEND_PRIVACY_NOTICE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/resources/templates/legal/privacy.html:c89f5b3ec93aef3bee0f2ca8a0bb8775523ebda0",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/resources/templates/legal/privacy.html:c89f5b3ec93aef3bee0f2ca8a0bb8775523ebda0",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1204,8 +1204,8 @@
       "reviewTrigger": [
         "event:privacy-notice-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/main/resources/templates/legal/privacy.html:c89f5b3ec93aef3bee0f2ca8a0bb8775523ebda0",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/main/resources/templates/legal/privacy.html:c89f5b3ec93aef3bee0f2ca8a0bb8775523ebda0",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/27",
@@ -1231,7 +1231,7 @@
       "documentationFamily": "ARCHITECTURE",
       "kindCandidate": "JOURNEY_RAPTOR_ENGINE_DESIGN",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/test/java/com/easysubway/route/application/service/package-info.java:3ee2e50f767c36be4219c28203c3259133961a9f",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/test/java/com/easysubway/route/application/service/package-info.java:3ee2e50f767c36be4219c28203c3259133961a9f",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1255,8 +1255,8 @@
       "reviewTrigger": [
         "event:journey-engine-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:backend/src/test/java/com/easysubway/route/application/service/package-info.java:3ee2e50f767c36be4219c28203c3259133961a9f",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:backend/src/test/java/com/easysubway/route/application/service/package-info.java:3ee2e50f767c36be4219c28203c3259133961a9f",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/460"
@@ -1281,7 +1281,7 @@
       "documentationFamily": "API_CONTRACT",
       "kindCandidate": "JOURNEY_V3_OPENAPI",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/api/journey-v3.openapi.yaml:6e28b62524f1362987ed9e5b0a55141228948a19",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/api/journey-v3.openapi.yaml:6e28b62524f1362987ed9e5b0a55141228948a19",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1309,8 +1309,8 @@
       "reviewTrigger": [
         "event:contract-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/api/journey-v3.openapi.yaml:6e28b62524f1362987ed9e5b0a55141228948a19",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/api/journey-v3.openapi.yaml:6e28b62524f1362987ed9e5b0a55141228948a19",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-backend/issues/38"
@@ -1335,7 +1335,7 @@
       "documentationFamily": "ARCHITECTURE",
       "kindCandidate": "THREE_ARTIFACT_COMPONENT_BOUNDARY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/datapack/bundle-component-contract.json:854a53ccf773a00b3c69bbd0b336854061cb06f2",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/datapack/bundle-component-contract.json:854a53ccf773a00b3c69bbd0b336854061cb06f2",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1360,8 +1360,8 @@
       "reviewTrigger": [
         "event:artifact-boundary-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/datapack/bundle-component-contract.json:854a53ccf773a00b3c69bbd0b336854061cb06f2",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/datapack/bundle-component-contract.json:854a53ccf773a00b3c69bbd0b336854061cb06f2",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/41"
@@ -1386,7 +1386,7 @@
       "documentationFamily": "GOVERNANCE_EVIDENCE",
       "kindCandidate": "DATAPACK_MOBILE_COMPATIBILITY_MATRIX",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/datapack/compatibility-matrix.json:6fbf25901c16c019c4f9cf6ea3da2975caf5c480",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/datapack/compatibility-matrix.json:6fbf25901c16c019c4f9cf6ea3da2975caf5c480",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1410,8 +1410,8 @@
       "reviewTrigger": [
         "event:compatibility-contract-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/datapack/compatibility-matrix.json:6fbf25901c16c019c4f9cf6ea3da2975caf5c480",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/datapack/compatibility-matrix.json:6fbf25901c16c019c4f9cf6ea3da2975caf5c480",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/54"
@@ -1436,7 +1436,7 @@
       "documentationFamily": "API_CONTRACT",
       "kindCandidate": "SIGNED_DATAPACK_MANIFEST_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/datapack/datapack-manifest.schema.json:6fd7d44ddd72c70fce266663977deecbe6401d91",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/datapack/datapack-manifest.schema.json:6fd7d44ddd72c70fce266663977deecbe6401d91",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1461,8 +1461,8 @@
       "reviewTrigger": [
         "event:manifest-schema-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/datapack/datapack-manifest.schema.json:6fd7d44ddd72c70fce266663977deecbe6401d91",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/datapack/datapack-manifest.schema.json:6fd7d44ddd72c70fce266663977deecbe6401d91",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/38"
@@ -1487,7 +1487,7 @@
       "documentationFamily": "ARCHITECTURE",
       "kindCandidate": "FEDERATED_DOCUMENTATION_GOVERNANCE_ADR",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/ADR-HUB-0001.json:ba0ad77cec096e01b88b6bfe585c13b07fe5a71b",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/ADR-HUB-0001.json:ba0ad77cec096e01b88b6bfe585c13b07fe5a71b",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -1511,8 +1511,8 @@
       "reviewTrigger": [
         "event:governance-decision-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/ADR-HUB-0001.json:ba0ad77cec096e01b88b6bfe585c13b07fe5a71b",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/ADR-HUB-0001.json:ba0ad77cec096e01b88b6bfe585c13b07fe5a71b",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2748"
@@ -1537,7 +1537,7 @@
       "documentationFamily": "OPERATIONS_RELIABILITY",
       "kindCandidate": "CLEAN_CHECKOUT_REPRODUCIBILITY_OWNER_CONTRACT",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/clean-checkout-reproducibility-owner-contract.json:0dc9ff97a069b1475e31ca3dd58899c25707835e",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/clean-checkout-reproducibility-owner-contract.json:0dc9ff97a069b1475e31ca3dd58899c25707835e",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2825",
@@ -1562,8 +1562,8 @@
       "reviewTrigger": [
         "event:clean-checkout-reproducibility-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/clean-checkout-reproducibility-owner-contract.json:0dc9ff97a069b1475e31ca3dd58899c25707835e",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/clean-checkout-reproducibility-owner-contract.json:0dc9ff97a069b1475e31ca3dd58899c25707835e",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2825",
@@ -1589,7 +1589,7 @@
       "documentationFamily": "API_CONTRACT",
       "kindCandidate": "DOCUMENTATION_FRAGMENT_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/documentation-fragment.schema.json:0f36319a220b4e0c85e8ac8dee0667ff9fc3bac5",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/documentation-fragment.schema.json:0f36319a220b4e0c85e8ac8dee0667ff9fc3bac5",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2758",
@@ -1614,8 +1614,8 @@
       "reviewTrigger": [
         "event:documentation-fragment-schema-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/documentation-fragment.schema.json:0f36319a220b4e0c85e8ac8dee0667ff9fc3bac5",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/documentation-fragment.schema.json:0f36319a220b4e0c85e8ac8dee0667ff9fc3bac5",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2758",
@@ -1641,7 +1641,7 @@
       "documentationFamily": "QUALITY_TEST",
       "kindCandidate": "DOCUMENTATION_INVENTORY_AUDIT_REPORT_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/documentation-inventory-audit-report.schema.json:07962de2189967ff302d43994e4a6be9a0d8c102",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/documentation-inventory-audit-report.schema.json:07962de2189967ff302d43994e4a6be9a0d8c102",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2833",
@@ -1666,8 +1666,8 @@
       "reviewTrigger": [
         "event:documentation-inventory-audit-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/documentation-inventory-audit-report.schema.json:07962de2189967ff302d43994e4a6be9a0d8c102",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/documentation-inventory-audit-report.schema.json:07962de2189967ff302d43994e4a6be9a0d8c102",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2833",
@@ -1693,7 +1693,7 @@
       "documentationFamily": "DATA_KNOWLEDGE",
       "kindCandidate": "DOCUMENTATION_RESOURCE_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/documentation-resource.schema.json:9799af3e8b3b10dc2d406702c55aa443f9ea2360",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/documentation-resource.schema.json:9799af3e8b3b10dc2d406702c55aa443f9ea2360",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2758",
@@ -1718,8 +1718,8 @@
       "reviewTrigger": [
         "event:resource-schema-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/documentation-resource.schema.json:9799af3e8b3b10dc2d406702c55aa443f9ea2360",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/documentation-resource.schema.json:9799af3e8b3b10dc2d406702c55aa443f9ea2360",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2758"
@@ -1744,7 +1744,7 @@
       "documentationFamily": "RELEASE_CHANGE",
       "kindCandidate": "EXTERNAL_TERMINAL_LOCATOR_AUDIT_SCOPE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/external-terminal-locator-audit-scope.json:f5816dbfd44bc964e66ecf05f4ccc889bb642bee",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/external-terminal-locator-audit-scope.json:f5816dbfd44bc964e66ecf05f4ccc889bb642bee",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2802",
@@ -1769,8 +1769,8 @@
       "reviewTrigger": [
         "event:external-terminal-locator-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/external-terminal-locator-audit-scope.json:f5816dbfd44bc964e66ecf05f4ccc889bb642bee",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/external-terminal-locator-audit-scope.json:f5816dbfd44bc964e66ecf05f4ccc889bb642bee",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2802",
@@ -1796,7 +1796,7 @@
       "documentationFamily": "ENGINEERING",
       "kindCandidate": "PLAN_DOC_EXECUTION_AUDIT_REPORT_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/plan-doc-execution-audit-report.schema.json:76f83712d0df68493234c6bb758fcd21e0b370c3",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/plan-doc-execution-audit-report.schema.json:76f83712d0df68493234c6bb758fcd21e0b370c3",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2797",
@@ -1821,8 +1821,8 @@
       "reviewTrigger": [
         "event:plan-doc-execution-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/plan-doc-execution-audit-report.schema.json:76f83712d0df68493234c6bb758fcd21e0b370c3",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/plan-doc-execution-audit-report.schema.json:76f83712d0df68493234c6bb758fcd21e0b370c3",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2797",
@@ -1848,7 +1848,7 @@
       "documentationFamily": "GOVERNANCE_EVIDENCE",
       "kindCandidate": "PLAN_DOC_EXECUTION_AUDIT_SCOPE_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/plan-doc-execution-audit-scope.schema.json:571311e1426e139b4ccdd10cb72decfa8d94a624",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/plan-doc-execution-audit-scope.schema.json:571311e1426e139b4ccdd10cb72decfa8d94a624",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2884",
@@ -1872,8 +1872,8 @@
       "reviewTrigger": [
         "event:plan-doc-execution-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/plan-doc-execution-audit-scope.schema.json:571311e1426e139b4ccdd10cb72decfa8d94a624",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/plan-doc-execution-audit-scope.schema.json:571311e1426e139b4ccdd10cb72decfa8d94a624",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2884",
@@ -1899,7 +1899,7 @@
       "documentationFamily": "USER_SUPPORT_LEGAL_PUBLIC",
       "kindCandidate": "POST_GO_BOUNDARY_AUDIT_SCOPE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/post-go-boundary-audit-scope.json:d4546340f85543d6c1954478f188ed8b2defc74a",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/post-go-boundary-audit-scope.json:d4546340f85543d6c1954478f188ed8b2defc74a",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2800",
@@ -1924,8 +1924,8 @@
       "reviewTrigger": [
         "event:post-go-boundary-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/post-go-boundary-audit-scope.json:d4546340f85543d6c1954478f188ed8b2defc74a",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/post-go-boundary-audit-scope.json:d4546340f85543d6c1954478f188ed8b2defc74a",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2800",
@@ -1951,7 +1951,7 @@
       "documentationFamily": "PRODUCT",
       "kindCandidate": "PRODUCT_CLAIM_CATALOG",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/product-claim-catalog.json:2b227dd82af209abf6f9b890dfb801dd651ef40d",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/product-claim-catalog.json:2b227dd82af209abf6f9b890dfb801dd651ef40d",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2762",
@@ -1976,8 +1976,8 @@
       "reviewTrigger": [
         "event:public-claim-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/product-claim-catalog.json:2b227dd82af209abf6f9b890dfb801dd651ef40d",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/product-claim-catalog.json:2b227dd82af209abf6f9b890dfb801dd651ef40d",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2762"
@@ -2002,7 +2002,7 @@
       "documentationFamily": "SECURITY_PRIVACY",
       "kindCandidate": "PUBLIC_SENSITIVITY_AUDIT_SCOPE",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/public-sensitivity-audit-scope.json:2e6f9a532525bc447f90a850d0baddf7a74acfc4",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/public-sensitivity-audit-scope.json:2e6f9a532525bc447f90a850d0baddf7a74acfc4",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2027,8 +2027,8 @@
       "reviewTrigger": [
         "event:public-sensitivity-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/documentation/public-sensitivity-audit-scope.json:2e6f9a532525bc447f90a850d0baddf7a74acfc4",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/documentation/public-sensitivity-audit-scope.json:2e6f9a532525bc447f90a850d0baddf7a74acfc4",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2054,7 +2054,7 @@
       "documentationFamily": "API_CONTRACT",
       "kindCandidate": "JOURNEY_V3_CLIENT_LOCK",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/mobile/journey-v3-client.lock.json:9dba676443bbe9671350758359300c65c8828e6a",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/mobile/journey-v3-client.lock.json:9dba676443bbe9671350758359300c65c8828e6a",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2078,8 +2078,8 @@
       "reviewTrigger": [
         "event:contract-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/mobile/journey-v3-client.lock.json:9dba676443bbe9671350758359300c65c8828e6a",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/mobile/journey-v3-client.lock.json:9dba676443bbe9671350758359300c65c8828e6a",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-mobile/issues/68"
@@ -2104,7 +2104,7 @@
       "documentationFamily": "API_CONTRACT",
       "kindCandidate": "JOURNEY_RELEASE_TUPLE_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/journey-release-tuple.schema.json:fb84864cf3a834f08ff7348405e7e5363bc67891",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/journey-release-tuple.schema.json:fb84864cf3a834f08ff7348405e7e5363bc67891",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2129,8 +2129,8 @@
       "reviewTrigger": [
         "event:release-tuple-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/journey-release-tuple.schema.json:fb84864cf3a834f08ff7348405e7e5363bc67891",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/journey-release-tuple.schema.json:fb84864cf3a834f08ff7348405e7e5363bc67891",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/17",
@@ -2156,7 +2156,7 @@
       "documentationFamily": "GOVERNANCE_EVIDENCE",
       "kindCandidate": "PLATFORM_ACTIVATION_RECEIPT_SCHEMA",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-activation-receipt.schema.json:590439a2e69cd01119b998837dc1d31e21f12bfd",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-activation-receipt.schema.json:590439a2e69cd01119b998837dc1d31e21f12bfd",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2180,8 +2180,8 @@
       "reviewTrigger": [
         "event:activation-receipt-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-activation-receipt.schema.json:590439a2e69cd01119b998837dc1d31e21f12bfd",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-activation-receipt.schema.json:590439a2e69cd01119b998837dc1d31e21f12bfd",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/97"
@@ -2206,7 +2206,7 @@
       "documentationFamily": "DATA_KNOWLEDGE",
       "kindCandidate": "PLATFORM_DEPLOYMENT_RUNTIME_INPUT_INVENTORY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-deployment-runtime-input-inventory.json:606d9994aa01b1067b4809e28c8ae64c6c52376e",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-deployment-runtime-input-inventory.json:606d9994aa01b1067b4809e28c8ae64c6c52376e",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2230,8 +2230,8 @@
       "reviewTrigger": [
         "event:deployment-input-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-deployment-runtime-input-inventory.json:606d9994aa01b1067b4809e28c8ae64c6c52376e",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-deployment-runtime-input-inventory.json:606d9994aa01b1067b4809e28c8ae64c6c52376e",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/102"
@@ -2256,7 +2256,7 @@
       "documentationFamily": "ARCHITECTURE",
       "kindCandidate": "PLATFORM_JOURNEY_RELEASE_LIFECYCLE_CONTRACT",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-journey-release-lifecycle-contract.json:906cc89af5efa36f113485dae8969e59ce7c3c24",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-journey-release-lifecycle-contract.json:906cc89af5efa36f113485dae8969e59ce7c3c24",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2281,8 +2281,8 @@
       "reviewTrigger": [
         "event:activation-lifecycle-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-journey-release-lifecycle-contract.json:906cc89af5efa36f113485dae8969e59ce7c3c24",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-journey-release-lifecycle-contract.json:906cc89af5efa36f113485dae8969e59ce7c3c24",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/97"
@@ -2307,7 +2307,7 @@
       "documentationFamily": "SECURITY_PRIVACY",
       "kindCandidate": "PLATFORM_PRODUCTION_CREDENTIAL_REFERENCE_INVENTORY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-production-credential-reference-inventory.json:093b7ec7e232a67f88f240ca1c53ed1c57d3d735",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-production-credential-reference-inventory.json:093b7ec7e232a67f88f240ca1c53ed1c57d3d735",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2331,8 +2331,8 @@
       "reviewTrigger": [
         "event:credential-reference-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:contracts/release/platform-production-credential-reference-inventory.json:093b7ec7e232a67f88f240ca1c53ed1c57d3d735",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:contracts/release/platform-production-credential-reference-inventory.json:093b7ec7e232a67f88f240ca1c53ed1c57d3d735",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/102"
@@ -2357,7 +2357,7 @@
       "documentationFamily": "OPERATIONS_RELIABILITY",
       "kindCandidate": "PLATFORM_PROMETHEUS_ALERT_RULES",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:infra/prometheus/alerts.yml:be2ce1b726e3647f7a50991fa985de3aa7a7cc09",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:infra/prometheus/alerts.yml:be2ce1b726e3647f7a50991fa985de3aa7a7cc09",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2381,8 +2381,8 @@
       "reviewTrigger": [
         "event:alert-policy-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:infra/prometheus/alerts.yml:be2ce1b726e3647f7a50991fa985de3aa7a7cc09",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:infra/prometheus/alerts.yml:be2ce1b726e3647f7a50991fa985de3aa7a7cc09",
       "verificationMethod": "owner-review",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/29"
@@ -2407,7 +2407,7 @@
       "documentationFamily": "ENGINEERING",
       "kindCandidate": "DETERMINISTIC_DATAPACK_BUILDER",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/datapack/build-datapack.mjs:1f323047855df3aca1092fbcb2e79b7664399e55",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/datapack/build-datapack.mjs:1f323047855df3aca1092fbcb2e79b7664399e55",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2431,8 +2431,8 @@
       "reviewTrigger": [
         "event:builder-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/datapack/build-datapack.mjs:1f323047855df3aca1092fbcb2e79b7664399e55",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/datapack/build-datapack.mjs:1f323047855df3aca1092fbcb2e79b7664399e55",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/51"
@@ -2457,7 +2457,7 @@
       "documentationFamily": "OPERATIONS_RELIABILITY",
       "kindCandidate": "SOURCE_ADMISSION_OPERATION_CONTRACT",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/datapack/source-admission-runbook.json:1ed832f70f9ce2c607d904b6b40a3c0c60e83b7e",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/datapack/source-admission-runbook.json:1ed832f70f9ce2c607d904b6b40a3c0c60e83b7e",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2481,8 +2481,8 @@
       "reviewTrigger": [
         "event:source-admission-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/datapack/source-admission-runbook.json:1ed832f70f9ce2c607d904b6b40a3c0c60e83b7e",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/datapack/source-admission-runbook.json:1ed832f70f9ce2c607d904b6b40a3c0c60e83b7e",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/28"
@@ -2507,7 +2507,7 @@
       "documentationFamily": "SECURITY_PRIVACY",
       "kindCandidate": "SOURCE_GOVERNANCE_LICENSE_RETENTION_POLICY",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/datapack/source-governance-policy.json:5429d8a6b411c41cd2d9d5adcf4d30be95eff6e9",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/datapack/source-governance-policy.json:5429d8a6b411c41cd2d9d5adcf4d30be95eff6e9",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2531,8 +2531,8 @@
       "reviewTrigger": [
         "event:source-governance-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/datapack/source-governance-policy.json:5429d8a6b411c41cd2d9d5adcf4d30be95eff6e9",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/datapack/source-governance-policy.json:5429d8a6b411c41cd2d9d5adcf4d30be95eff6e9",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/29"
@@ -2557,7 +2557,7 @@
       "documentationFamily": "USER_SUPPORT_LEGAL_PUBLIC",
       "kindCandidate": "PLATFORM_POST_DEPLOY_SMOKE_CONTRACT",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/ops/post-deploy-smoke-contract.json:015cdd654716410c1c983f723d4ade24be296a5c",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/ops/post-deploy-smoke-contract.json:015cdd654716410c1c983f723d4ade24be296a5c",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2581,8 +2581,8 @@
       "reviewTrigger": [
         "event:smoke-contract-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/ops/post-deploy-smoke-contract.json:015cdd654716410c1c983f723d4ade24be296a5c",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/ops/post-deploy-smoke-contract.json:015cdd654716410c1c983f723d4ade24be296a5c",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/17"
@@ -2607,7 +2607,7 @@
       "documentationFamily": "ENGINEERING",
       "kindCandidate": "FIXED_HOST_JOURNEY_ACTIVATION_RUNNER",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/platform/run-fixed-host-journey-activation.mjs:c25e8f0b85c13c73ab0764a0ded3d0991189df71",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/platform/run-fixed-host-journey-activation.mjs:c25e8f0b85c13c73ab0764a0ded3d0991189df71",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2631,8 +2631,8 @@
       "reviewTrigger": [
         "event:activation-runner-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/platform/run-fixed-host-journey-activation.mjs:c25e8f0b85c13c73ab0764a0ded3d0991189df71",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/platform/run-fixed-host-journey-activation.mjs:c25e8f0b85c13c73ab0764a0ded3d0991189df71",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-platform/issues/103"
@@ -2657,7 +2657,7 @@
       "documentationFamily": "USER_SUPPORT_LEGAL_PUBLIC",
       "kindCandidate": "ROUTE_MAP_LICENSE_DECISION",
       "sourceSurface": "TRACKED",
-      "canonicalIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/route-map/route-map-license-decision.json:4337f4f81c839050aa6cdb479c15b301412e1ed5",
+      "canonicalIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/route-map/route-map-license-decision.json:4337f4f81c839050aa6cdb479c15b301412e1ed5",
       "status": "ACTIVE",
       "ownerRepository": "AquilaXk/easysubway",
       "ownerIssue": "https://github.com/AquilaXk/easysubway/issues/2748",
@@ -2681,8 +2681,8 @@
       "reviewTrigger": [
         "event:license-decision-change"
       ],
-      "lastVerifiedAt": "2026-12-03T01:28:51.115Z",
-      "lastVerifiedIdentity": "git:cd1a34927a7beb00b3c9342f4816bf2cc58f8352:tools/route-map/route-map-license-decision.json:4337f4f81c839050aa6cdb479c15b301412e1ed5",
+      "lastVerifiedAt": "2026-12-03T02:22:04.131Z",
+      "lastVerifiedIdentity": "git:ac409e76123d81362c6bc9936ae1d00ae820b6fb:tools/route-map/route-map-license-decision.json:4337f4f81c839050aa6cdb479c15b301412e1ed5",
       "verificationMethod": "contract-test",
       "verificationEvidence": [
         "https://github.com/AquilaXk/easysubway-data/issues/21"
