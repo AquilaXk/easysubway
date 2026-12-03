@@ -8,7 +8,11 @@
 // Usage (owner-run):
 //   gh api repos/AquilaXk/easysubway/rulesets/17584352 > current.json
 //   node tools/ci/apply-main-ruleset-required-checks.mjs \
-//     --input current.json --output updated.json --backup ruleset-backup.json
+//     --input current.json --output updated.json --backup ruleset-backup.json \
+//     [--allow-admin-bypass]
+//   # Note: when using --allow-admin-bypass on required_status_checks, keep
+//   # deletion + non_fast_forward enforced in a separate bypass_actors=[] ruleset
+//   # (e.g. main-immutability) so admin cannot accidentally force-push or delete main.
 //   # review updated.json, then apply:
 //   gh api -X PUT repos/AquilaXk/easysubway/rulesets/17584352 --input updated.json
 import { isMainModule } from "../lib/is-main-module.mjs";
@@ -37,13 +41,25 @@ export const REQUIRED_STATUS_CHECK_CONTEXTS = [
   "Release Gate Consistency",
 ];
 
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 // Returns a new ruleset object whose required_status_checks rule contains every
 // context in `contexts`, plus the list of contexts that were added and whether
 // the rule itself had to be created. Existing contexts, other rules, and the
 // strict policy flag are preserved.
 export function ensureRequiredChecks(ruleset, contexts, { createIfMissing = true, strict = true } = {}) {
-  if (!ruleset || typeof ruleset !== "object" || !Array.isArray(ruleset.rules)) {
+  if (!isPlainObject(ruleset) || !Array.isArray(ruleset.rules)) {
     throw new Error("ruleset must include a rules array");
+  }
+  if (!Array.isArray(contexts)) {
+    throw new Error("contexts must be an array");
+  }
+  for (const context of contexts) {
+    if (typeof context !== "string" || context.length === 0 || context.trim() !== context) {
+      throw new Error("required status check context must be a non-empty string");
+    }
   }
   const next = structuredClone(ruleset);
   let rule = next.rules.find((entry) => entry?.type === "required_status_checks");
@@ -63,19 +79,32 @@ export function ensureRequiredChecks(ruleset, contexts, { createIfMissing = true
     next.rules.push(rule);
     created = true;
   }
-  if (!rule.parameters || typeof rule.parameters !== "object") {
+  if (rule.parameters === undefined || rule.parameters === null) {
     rule.parameters = {
       strict_required_status_checks_policy: strict,
       do_not_enforce_on_create: false,
       required_status_checks: [],
     };
+  } else if (!isPlainObject(rule.parameters)) {
+    throw new Error("required_status_checks rule parameters must be an object");
   }
-  const existing = rule.parameters.required_status_checks ?? [];
-  const present = new Set(existing.map((check) => check.context));
+  const rawExisting = rule.parameters.required_status_checks;
+  if (rawExisting !== undefined && rawExisting !== null && !Array.isArray(rawExisting)) {
+    throw new Error("required_status_checks must be an array");
+  }
+  const existing = rawExisting ?? [];
+  const present = new Set();
+  for (const check of existing) {
+    if (!isPlainObject(check) || typeof check.context !== "string" || check.context.length === 0) {
+      throw new Error("existing required_status_checks entry must include a non-empty string context");
+    }
+    present.add(check.context);
+  }
   const added = [];
   for (const context of contexts) {
     if (!present.has(context)) {
       existing.push({ context });
+      present.add(context);
       added.push(context);
     }
   }
@@ -85,30 +114,52 @@ export function ensureRequiredChecks(ruleset, contexts, { createIfMissing = true
 
 // Ensures Repository Admin bypass_actors entry exists when solo direct push to
 // main must stay open while external contributor PRs remain gated by required checks.
+// Upgrades any existing RepositoryRole(5) entry in-place rather than pushing a
+// duplicate (actor_type, actor_id), which the GitHub Rulesets PUT API rejects (HTTP 422).
 export function ensureRepositoryAdminBypass(ruleset) {
-  if (!ruleset || typeof ruleset !== "object") {
+  if (!isPlainObject(ruleset)) {
     throw new Error("ruleset must be an object");
   }
   const next = structuredClone(ruleset);
-  const actors = Array.isArray(next.bypass_actors) ? next.bypass_actors : [];
-  const hasAdminBypass = actors.some(
-    (actor) => actor?.actor_type === "RepositoryRole"
-      && actor?.actor_id === REPOSITORY_ADMIN_ROLE_ID
-      && actor?.bypass_mode === "always",
-  );
-  if (!hasAdminBypass) {
+  if (next.bypass_actors !== undefined && next.bypass_actors !== null && !Array.isArray(next.bypass_actors)) {
+    throw new Error("ruleset.bypass_actors must be an array");
+  }
+  const actors = next.bypass_actors ?? [];
+  const isAdminActor = (actor) => isPlainObject(actor)
+    && actor.actor_type === "RepositoryRole"
+    && actor.actor_id === REPOSITORY_ADMIN_ROLE_ID;
+  const adminIndices = [];
+  for (let i = 0; i < actors.length; i += 1) {
+    if (isAdminActor(actors[i])) adminIndices.push(i);
+  }
+  if (adminIndices.length === 1 && actors[adminIndices[0]].bypass_mode === "always") {
+    next.bypass_actors = actors;
+    return { ruleset: next, addedAdminBypass: false };
+  }
+  if (adminIndices.length === 0) {
     actors.push({
       actor_id: REPOSITORY_ADMIN_ROLE_ID,
       actor_type: "RepositoryRole",
       bypass_mode: "always",
     });
+    next.bypass_actors = actors;
+    return { ruleset: next, addedAdminBypass: true };
   }
-  next.bypass_actors = actors;
-  return { ruleset: next, addedAdminBypass: !hasAdminBypass };
+  const firstIndex = adminIndices[0];
+  actors[firstIndex] = {
+    actor_id: REPOSITORY_ADMIN_ROLE_ID,
+    actor_type: "RepositoryRole",
+    bypass_mode: "always",
+  };
+  next.bypass_actors = actors.filter((actor, index) => index === firstIndex || !isAdminActor(actor));
+  return { ruleset: next, addedAdminBypass: true };
 }
 
 // The GitHub PUT rejects the read-only envelope fields returned by GET.
 export function toWritableRuleset(ruleset) {
+  if (!isPlainObject(ruleset)) {
+    throw new Error("ruleset must be an object");
+  }
   const { name, target, enforcement, bypass_actors, conditions, rules } = ruleset;
   return { name, target, enforcement, bypass_actors, conditions, rules };
 }

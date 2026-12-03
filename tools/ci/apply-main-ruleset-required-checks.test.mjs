@@ -111,6 +111,67 @@ test("ensureRepositoryAdminBypass adds RepositoryRole(5) always bypass idempoten
   assert.equal(second.ruleset.bypass_actors.length, 1);
 });
 
+test("ensureRepositoryAdminBypass upgrades existing RepositoryRole(5) entry in-place without duplicating actor", () => {
+  const input = {
+    ...baselineRuleset(),
+    bypass_actors: [
+      { actor_id: 2, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+      { actor_id: REPOSITORY_ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+    ],
+  };
+  const { ruleset, addedAdminBypass } = ensureRepositoryAdminBypass(input);
+  assert.equal(addedAdminBypass, true);
+  assert.deepEqual(ruleset.bypass_actors, [
+    { actor_id: 2, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+    { actor_id: REPOSITORY_ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "always" },
+  ]);
+  assert.equal(input.bypass_actors[1].bypass_mode, "pull_request");
+  // Pre-existing duplicate RepositoryRole(5) entries collapse to a single always entry.
+  const dup = {
+    ...baselineRuleset(),
+    bypass_actors: [
+      { actor_id: REPOSITORY_ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+      { actor_id: REPOSITORY_ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "always" },
+    ],
+  };
+  const deduped = ensureRepositoryAdminBypass(dup);
+  assert.equal(deduped.addedAdminBypass, true);
+  assert.deepEqual(deduped.ruleset.bypass_actors, [
+    { actor_id: REPOSITORY_ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "always" },
+  ]);
+});
+
+test("ensureRequiredChecks deduplicates input contexts and fails closed on malformed inputs", () => {
+  const { ruleset, added } = ensureRequiredChecks({ rules: [] }, ["Changes", "Changes", "Repository CI"]);
+  const rule = ruleset.rules.find((entry) => entry.type === "required_status_checks");
+  assert.deepEqual(rule.parameters.required_status_checks, [{ context: "Changes" }, { context: "Repository CI" }]);
+  assert.deepEqual(added, ["Changes", "Repository CI"]);
+  assert.throws(() => ensureRequiredChecks([], REQUIRED_STATUS_CHECK_CONTEXTS), /rules array/);
+  assert.throws(() => ensureRequiredChecks({ rules: [] }, "Changes"), /contexts must be an array/);
+  assert.throws(() => ensureRequiredChecks({ rules: [] }, [""]), /non-empty string/);
+  assert.throws(() => ensureRequiredChecks({ rules: [] }, [" Changes "]), /non-empty string/);
+  assert.throws(
+    () => ensureRequiredChecks({ rules: [{ type: "required_status_checks", parameters: [] }] }, ["Changes"]),
+    /parameters must be an object/,
+  );
+  assert.throws(
+    () => ensureRequiredChecks({ rules: [{ type: "required_status_checks", parameters: { required_status_checks: "bad" } }] }, ["Changes"]),
+    /required_status_checks must be an array/,
+  );
+  assert.throws(
+    () => ensureRequiredChecks({ rules: [{ type: "required_status_checks", parameters: { required_status_checks: [null] } }] }, ["Changes"]),
+    /existing required_status_checks entry/,
+  );
+});
+
+test("ensureRepositoryAdminBypass and toWritableRuleset fail closed on malformed inputs", () => {
+  assert.throws(() => ensureRepositoryAdminBypass(null), /ruleset must be an object/);
+  assert.throws(() => ensureRepositoryAdminBypass([]), /ruleset must be an object/);
+  assert.throws(() => ensureRepositoryAdminBypass({ bypass_actors: "corrupt" }), /bypass_actors must be an array/);
+  assert.throws(() => toWritableRuleset(null), /ruleset must be an object/);
+  assert.throws(() => toWritableRuleset([]), /ruleset must be an object/);
+});
+
 test("toWritableRuleset keeps only the PUT-writable fields and drops read-only envelope", () => {
   const fromGet = {
     id: 17584352,
