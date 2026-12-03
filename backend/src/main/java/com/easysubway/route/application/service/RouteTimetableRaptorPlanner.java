@@ -29,17 +29,11 @@ import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.journey.application.ServiceDayResolver;
-import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.domain.ConstraintMode;
 import com.easysubway.route.domain.ProfileWalkTimeCalculator;
 import com.easysubway.route.domain.ProfileWalkTimeCalculator.MobilityPreset;
 import com.easysubway.route.domain.ProfileWalkTimeCalculator.WalkTimeSource;
 import com.easysubway.route.domain.TransferConnectionRisk;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -49,9 +43,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +68,7 @@ import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileSe
 public final class RouteTimetableRaptorPlanner {
 
 	static final ZoneId SERVICE_ZONE = ServiceDayResolver.ZONE;
-	private static final int PARETO_LIMIT = 4;
+	static final int PARETO_LIMIT = 4;
 	static final int TRANSFER_DURATION_SECONDS = 360;
 	static final String TARGET_FACILITY_TRANSFER = "TRANSFER";
 	static final int TRANSFER_DISTANCE_METERS = 260;
@@ -90,7 +82,7 @@ public final class RouteTimetableRaptorPlanner {
 	private static final int ACTIVE_SERVICE_DAY_CACHE_SIZE = 8;
 	private static final int LABEL_SLOT_COUNT = PARETO_LIMIT + 1;
 	static final int UNREACHED = Integer.MAX_VALUE;
-	private static final int[] NO_PATTERNS = new int[0];
+	static final int[] NO_PATTERNS = new int[0];
 	static final int[] NO_TRANSITIONS = new int[0];
 	static final byte WARNING_LOW_CONFIDENCE = 1;
 	static final byte WARNING_STAIRS = 1 << 1;
@@ -103,9 +95,9 @@ public final class RouteTimetableRaptorPlanner {
 	static final byte STAIR_ACCESS_STEP_FREE = 0;
 	static final byte STAIR_ACCESS_STAIRS = 1;
 	static final byte STAIR_ACCESS_UNCONFIRMED = 2;
-	private static final int WARNING_STATE_COUNT = 1 << 3;
-	private static final int[] PROPER_SUBMASK_MASK = new int[WARNING_STATE_COUNT];
-	private static final int[] PROPER_SUPERMASK_MASK = new int[WARNING_STATE_COUNT];
+	static final int WARNING_STATE_COUNT = 1 << 3;
+	static final int[] PROPER_SUBMASK_MASK = new int[WARNING_STATE_COUNT];
+	static final int[] PROPER_SUPERMASK_MASK = new int[WARNING_STATE_COUNT];
 
 	static {
 		for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
@@ -126,7 +118,6 @@ public final class RouteTimetableRaptorPlanner {
 			PROPER_SUPERMASK_MASK[w] = supMask;
 		}
 	}
-	private static final Label[] NO_WARNING_ALTERNATIVES = new Label[0];
 	static final int STRICT_PROFILE_MASK = profileMask(ConstraintMode.STRICT_STEP_FREE);
 	static final int PREFER_STEP_FREE_PROFILE_MASK = profileMask(ConstraintMode.PREFER_STEP_FREE);
 	static boolean prefersStepFree(int profileBit) {
@@ -194,99 +185,9 @@ public final class RouteTimetableRaptorPlanner {
 		String routeBundleSha256,
 		long generation
 	) {
-		Objects.requireNonNull(serviceDate, "serviceDate");
-		Objects.requireNonNull(sameTripId, "sameTripId");
-		Objects.requireNonNull(sameLineId, "sameLineId");
-		Objects.requireNonNull(leg1Arrival, "leg1Arrival");
-		int arrivalSecondsAtVia = (int) Duration.between(
-			serviceDate.atStartOfDay(SERVICE_ZONE).toInstant(),
-			leg1Arrival
-		).getSeconds();
-		ScanInput input = scanInput(query, new ServiceDay(serviceDate, arrivalSecondsAtVia));
-		ActiveServiceDay activeServiceDay = timetable.activeServiceDay(serviceDate);
-		ScanWorkspace workspace = workspacePool.acquire();
-		try {
-			workspace.prepare(timetable);
-			int origin = timetable.stationIndex(input.originStationId());
-			int destination = timetable.stationIndex(input.destinationStationId());
-			int sameLineIdx = timetable.lineIndex(sameLineId);
-			if (origin < 0 || destination < 0 || sameLineIdx < 0 || activeServiceDay.trips().isEmpty()) {
-				return new JourneyPlan(
-					List.of(),
-					scanMetrics(workspace),
-					requestMeasurement.observeDirectRaptor(requestId, routeBundleSha256, generation),
-					null
-				);
-			}
-			workspace.setTargetStation(destination, timetable.destinationLowerBounds(destination));
-			for (int pattern : timetable.patternsByStop(origin)) {
-				int[] stops = timetable.stopsByPattern(pattern);
-				for (ScheduledTrip trip : activeServiceDay.tripsByPattern(pattern)) {
-					if (!sameTripId.equals(trip.trip().id()) || realtimeOverlay.cancelled(trip)) {
-						continue;
-					}
-					for (int viaPos = 0; viaPos < stops.length - 1; viaPos += 1) {
-						if (stops[viaPos] != origin || timetable.patternLine(pattern, viaPos) != sameLineIdx) {
-							continue;
-						}
-						int depSeconds = realtimeOverlay.departureSeconds(trip, viaPos);
-						int arrSeconds = realtimeOverlay.arrivalSeconds(trip, viaPos);
-						if (arrSeconds == arrivalSecondsAtVia && depSeconds >= arrivalSecondsAtVia) {
-							for (int pos = viaPos + 1; pos < stops.length; pos += 1) {
-								if (!trip.allowsDropOff(pos)) {
-									continue;
-								}
-								int dropLine = timetable.patternLine(pattern, pos);
-								if (dropLine >= 0) {
-									workspace.relax(
-										stops[pos],
-										1,
-										dropLine,
-										realtimeOverlay.arrivalSeconds(trip, pos),
-										trip.index(),
-										viaPos,
-										pos,
-										-1,
-										0,
-										(byte) 0
-									);
-								}
-							}
-							workspace.expandedTrips += 1;
-						}
-					}
-				}
-			}
-			if (workspace.nextMarkedStopCount > 0) {
-				relaxFootpaths(timetable, workspace, 1);
-				workspace.finishRound();
-				if (input.maxTransfers() >= 1 && workspace.markedStopCount > 0) {
-					scanMarkedRounds(
-						input,
-						timetable,
-						activeServiceDay,
-						workspace,
-						input.boardingSlackSeconds(),
-						input.accessProfileBit(),
-						false,
-						realtimeOverlay,
-						1
-					);
-				}
-			}
-			ScanResult scanResult = destinationScanResult(input, timetable, workspace, destination, realtimeOverlay);
-			List<JourneyItinerary> itineraries = journeyItineraries(input, timetable, realtimeOverlay, scanResult);
-			var measurementObservation = requestMeasurement.observeDirectRaptor(
-				requestId, routeBundleSha256, generation);
-			JourneyAlternatives.StairFreeStatus stairFreeStatus = itineraries.isEmpty() ? null
-				: JourneyAlternatives.stairFreeStatus(
-					itineraries.stream().anyMatch(JourneyItinerary::stairFree),
-					scanResult.selection().stairFreeOmitted(),
-					itineraries.stream().anyMatch(JourneyItinerary::unconfirmedStairFreeTransfer));
-			return new JourneyPlan(itineraries, scanResult.scanMetrics(), measurementObservation, stairFreeStatus);
-		} finally {
-			workspacePool.release(workspace);
-		}
+		return RaptorForwardRoundScanner.sameTripPassThroughItineraries(
+			workspacePool, query, timetable, serviceDate, sameTripId, sameLineId, leg1Arrival,
+			realtimeOverlay, requestMeasurement, requestId, routeBundleSha256, generation);
 	}
 
 	private JourneyPlan journeyItineraries(
@@ -298,8 +199,9 @@ public final class RouteTimetableRaptorPlanner {
 		String routeBundleSha256,
 		long generation
 	) {
-		ScanResult scanResult = scanDestinationLabels(input, timetable, false, realtimeOverlay);
-		List<JourneyItinerary> itineraries = journeyItineraries(
+		ScanResult scanResult = RaptorForwardRoundScanner.scanDestinationLabels(
+			workspacePool, input, timetable, false, realtimeOverlay);
+		List<JourneyItinerary> itineraries = RaptorItineraryProjector.journeyItineraries(
 			input, timetable, realtimeOverlay, scanResult);
 		var measurementObservation = requestMeasurement.observeDirectRaptor(
 			requestId, routeBundleSha256, generation);
@@ -311,206 +213,27 @@ public final class RouteTimetableRaptorPlanner {
 		return new JourneyPlan(itineraries, scanResult.scanMetrics(), measurementObservation, stairFreeStatus);
 	}
 
-	private static List<JourneyItinerary> journeyItineraries(
-		ScanInput input,
-		CompiledTimetable timetable,
-		RealtimeOverlay realtimeOverlay,
-		ScanResult scanResult
-	) {
-		// #469: 도착역 라벨은 이미 결과 구성 규칙(composeAlternatives)으로 alternativeCount개 이하로 골라 정렬돼 있다.
-		JourneyAlternatives.Selection<Label> selection = scanResult.selection();
-		List<JourneyItinerary> raw = new ArrayList<>(selection.items().size());
-		for (int index = 0; index < selection.items().size(); index += 1) {
-			Label label = selection.items().get(index);
-			raw.add(toJourneyItinerary(input, timetable, label).withComposition(selection.categories().get(index),
-				hasUnconfirmedStairFreeTransfer(timetable, label, input.accessProfileBit(), realtimeOverlay)));
-		}
-		return assignPersonas(raw);
-	}
-
-
-	static JourneyItinerary toJourneyItinerary(
-		ScanInput input,
-		CompiledTimetable timetable,
-		Label label
-	) {
-		List<JourneyLegProjection> legs = new ArrayList<>();
-		List<RideLeg> path = label.path();
-		RideLeg firstRide = path.getFirst();
-		for (int index = 0; index < path.size(); index += 1) {
-			RideLeg ride = path.get(index);
-			if (index > 0) {
-				RideLeg previous = path.get(index - 1);
-				int transferTransition = label.accessTransitions()[index];
-				int verifiedTransferSeconds = journeyTransferSeconds(input,
-					timetable.transitionDurationSeconds(transferTransition),
-					timetable.transitionDistanceMeters(transferTransition));
-				boolean isOutOfStation = timetable.isOutOfStationTransition(transferTransition);
-				String transferType = isOutOfStation ? "OUT_OF_STATION" : null;
-				Boolean farePenaltyApplies = null;
-				Integer transferLimitMinutes = null;
-				if (isOutOfStation) {
-					int elapsed = ride.departureSeconds() - previous.arrivalSeconds();
-					int limit = getTransferLimitSeconds(previous.arrivalSeconds(), ride.departureSeconds());
-					boolean timeout = elapsed > limit;
-					farePenaltyApplies = timeout;
-					transferLimitMinutes = limit / 60;
-				}
-				long elapsedSeconds = Duration.between(
-					previous.realtimeArrivalTime(input.serviceDay()),
-					ride.realtimeDepartureTime(input.serviceDay())
-				).getSeconds();
-				Integer nextHeadwaySeconds = timetable.nextHeadwaySeconds(
-					ride.serviceDay(input.serviceDay()).date(),
-					ride.from().stationId(),
-					ride.to().stationId(),
-					ride.lineId(),
-					ride.departureSeconds(),
-					ride.realtimeOverlay()
-				);
-				TransferConnectionRisk connectionRisk = TransferConnectionRisk.evaluate(
-					elapsedSeconds - verifiedTransferSeconds,
-					verifiedTransferSeconds,
-					nextHeadwaySeconds
-				);
-				List<AlightingCarDoor> fastTransferCarDoors = fastTransferCarDoorsOnly(
-					((JourneyRideProjection) legs.getLast()).alightingCarDoors()
-				);
-				legs.add(new JourneyAccessProjection(
-					JourneyAccessKind.TRANSFER,
-					previous.to().stationId(),
-					ride.from().stationId(),
-					verifiedTransferSeconds,
-					timetable.transitionDistanceMeters(transferTransition),
-					timetable.transitionIncludesStairs(transferTransition),
-					timetable.transitionVerified(transferTransition),
-					timetable.transitionVerificationStatus(transferTransition),
-					transferType,
-					farePenaltyApplies,
-					transferLimitMinutes,
-					timetable.transitionStairAccess(transferTransition) == STAIR_ACCESS_UNCONFIRMED,
-					connectionRisk,
-					fastTransferCarDoors
-				));
-			}
-			RealtimeEvidence evidence = ride.realtimeOverlay().evidence(ride.scheduledTrip());
-			boolean nextIsTransfer = (index + 1 < path.size());
-			boolean stepFree = stepFreeAlightingCarDoors(input.mobilityPreset(), input.constraintMode());
-			List<AlightingCarDoor> alightingCarDoors = timetable.selectAlightingCarDoors(
-				ride.to().stationId(),
-				ride.lineId(),
-				ride.scheduledTrip().trip().directionId(),
-				nextIsTransfer,
-				stepFree
-			);
-			List<JourneyStopProjection> stops = new ArrayList<>();
-			for (int i = ride.fromIndex(); i <= ride.toIndex(); i++) {
-				if (i == ride.fromIndex() || i == ride.toIndex()
-						|| ride.scheduledTrip().allowsPickup(i) || ride.scheduledTrip().allowsDropOff(i)) {
-					String stationId = ride.scheduledTrip().stopTimes().get(i).stationId();
-					Instant plannedArr = i == ride.fromIndex() ? null
-						: serviceInstant(ride.serviceDay(input.serviceDay()), ride.scheduledTrip().arrivalSeconds(i));
-					Instant plannedDep = i == ride.toIndex() ? null
-						: serviceInstant(ride.serviceDay(input.serviceDay()), ride.scheduledTrip().departureSeconds(i));
-					Instant realtimeArr = evidence == null || i == ride.fromIndex() ? null
-						: serviceInstant(ride.serviceDay(input.serviceDay()), ride.realtimeOverlay().arrivalSeconds(ride.scheduledTrip(), i));
-					Instant realtimeDep = evidence == null || i == ride.toIndex() ? null
-						: serviceInstant(ride.serviceDay(input.serviceDay()), ride.realtimeOverlay().departureSeconds(ride.scheduledTrip(), i));
-					stops.add(new JourneyStopProjection(
-						stationId, plannedArr, plannedDep, realtimeArr, realtimeDep
-					));
-				}
-			}
-			legs.add(new JourneyRideProjection(
-				ride.lineId(),
-				ride.tripId(),
-				ride.scheduledTrip().stopTimes().getLast().stationId(),
-				ride.from().stationId(),
-				ride.to().stationId(),
-				ride.trip().servicePattern(),
-				ride.plannedDepartureTime(input.serviceDay()),
-				ride.plannedArrivalTime(input.serviceDay()),
-				evidence == null ? null : ride.realtimeDepartureTime(input.serviceDay()),
-				evidence == null ? null : ride.realtimeArrivalTime(input.serviceDay()),
-				List.copyOf(stops),
-				alightingCarDoors,
-				timetable.platformGaps(ride.from().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
-				timetable.platformGaps(ride.to().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId())
-			));
-		}
-		RideLeg lastRide = path.getLast();
-		return new JourneyItinerary(
-			input.serviceDay().date(),
-			serviceInstant(input.serviceDay(), label.startSeconds()),
-			lastRide.plannedArrivalTime(input.serviceDay()),
-			firstRide.realtimeOverlay().available()
-				? serviceInstant(input.serviceDay(), label.startSeconds()) : null,
-			lastRide.realtimeOverlay().available()
-				? lastRide.realtimeArrivalTime(input.serviceDay())
-				: null,
-			itineraryMetrics(legs, input.boardingSlackSeconds()),
-			List.copyOf(legs)
-		);
+	static JourneyItinerary toJourneyItinerary(ScanInput input, CompiledTimetable timetable, Label label) {
+		return RaptorItineraryProjector.toJourneyItinerary(input, timetable, label);
 	}
 
 	static JourneyProfileRaptorPort.ItineraryMetrics itineraryMetrics(
 		List<JourneyLegProjection> legs,
 		int boardingSlackSeconds
 	) {
-		Objects.requireNonNull(legs, "legs");
-		if (boardingSlackSeconds < 0) throw new IllegalArgumentException("boardingSlackSeconds must not be negative");
-		long accessMovementSeconds = 0;
-		long accessDistanceMeters = 0;
-		long accessibilityBurden = 0;
-		int rideCount = 0;
-		JourneyRideProjection previousRide = null;
-		JourneyAccessProjection pendingTransfer = null;
-		long minimumTransferSlack = Long.MAX_VALUE;
-		for (JourneyLegProjection leg : legs) {
-			if (leg instanceof JourneyAccessProjection access) {
-				if (access.verified()) {
-					accessMovementSeconds = Math.addExact(accessMovementSeconds, access.durationSeconds());
-					accessDistanceMeters = Math.addExact(accessDistanceMeters, access.distanceMeters());
-					if (access.includesStairs()) accessibilityBurden = Math.addExact(accessibilityBurden, 1);
-				}
-				pendingTransfer = access;
-				continue;
-			}
-			JourneyRideProjection ride = (JourneyRideProjection) leg;
-			if (previousRide != null) {
-				if (pendingTransfer == null) {
-					throw new IllegalArgumentException("consecutive rides require a verified transfer");
-				}
-				Instant previousArrival = effectiveArrival(previousRide);
-				Instant nextDeparture = effectiveDeparture(ride);
-				long slack = Duration.between(previousArrival, nextDeparture).getSeconds()
-					- pendingTransfer.durationSeconds() - boardingSlackSeconds;
-				if (slack < 0) throw new IllegalArgumentException("selected transfer must remain feasible");
-				minimumTransferSlack = Math.min(minimumTransferSlack, slack);
-				pendingTransfer = null;
-			}
-			previousRide = ride;
-			rideCount += 1;
-		}
-		if (rideCount == 0) throw new IllegalArgumentException("profile metrics require at least one ride");
-		int transfersUsed = rideCount - 1;
-		JourneyProfileRaptorPort.ConnectionSlack connectionSlack = transfersUsed == 0
-			? new JourneyProfileRaptorPort.NoTransfer()
-			: new JourneyProfileRaptorPort.MinimumTransferSeconds(minimumTransferSlack);
-		return new JourneyProfileRaptorPort.ItineraryMetrics(
-			transfersUsed, accessMovementSeconds, accessDistanceMeters, accessibilityBurden, connectionSlack);
+		return RaptorItineraryProjector.itineraryMetrics(legs, boardingSlackSeconds);
 	}
 
 	static Instant effectiveDeparture(JourneyRideProjection ride) {
-		return ride.realtimeDepartureTime() == null ? ride.plannedDepartureTime() : ride.realtimeDepartureTime();
+		return RaptorItineraryProjector.effectiveDeparture(ride);
 	}
 
 	static Instant effectiveArrival(JourneyRideProjection ride) {
-		return ride.realtimeArrivalTime() == null ? ride.plannedArrivalTime() : ride.realtimeArrivalTime();
+		return RaptorItineraryProjector.effectiveArrival(ride);
 	}
 
 	private static Instant serviceInstant(ServiceDay serviceDay, int seconds) {
-		return serviceDay.date().atStartOfDay(SERVICE_ZONE).plusSeconds(seconds).toInstant();
+		return RaptorItineraryProjector.serviceInstant(serviceDay, seconds);
 	}
 
 	/**
@@ -625,154 +348,11 @@ public final class RouteTimetableRaptorPlanner {
 		return "STEP_FREE".equals(state) ? STAIR_ACCESS_STEP_FREE : STAIR_ACCESS_UNCONFIRMED;
 	}
 
-	private ScanResult scanDestinationLabels(
-		ScanInput input,
-		CompiledTimetable timetable,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
-	) {
-		ActiveServiceDay activeServiceDay = timetable.activeServiceDay(input.serviceDay().date());
-		ScanWorkspace workspace = workspacePool.acquire();
-		try {
-			workspace.prepare(timetable);
-			if (activeServiceDay.trips().isEmpty()) {
-				return new ScanResult(input.serviceDay(), JourneyAlternatives.Selection.empty(), scanMetrics(workspace));
-			}
-			int origin = timetable.stationIndex(input.originStationId());
-			int destination = timetable.stationIndex(input.destinationStationId());
-			if (origin < 0 || destination < 0) {
-				return new ScanResult(input.serviceDay(), JourneyAlternatives.Selection.empty(), scanMetrics(workspace));
-			}
-			int[] lowerBounds = timetable.destinationLowerBounds(destination);
-			workspace.setTargetStation(destination, lowerBounds);
-			workspace.improveOrigin(origin, input.readyAtSeconds());
-
-			int slackSeconds = input.boardingSlackSeconds();
-			int accessProfileBit = input.accessProfileBit();
-			scanMarkedRounds(
-				input, timetable, activeServiceDay, workspace, slackSeconds, accessProfileBit, ignoreAccessBlocks, realtimeOverlay);
-			return destinationScanResult(input, timetable, workspace, destination, realtimeOverlay);
-		} finally {
-			workspacePool.release(workspace);
-		}
+	static void relaxFootpaths(CompiledTimetable timetable, ScanWorkspace workspace, int round) {
+		RaptorForwardRoundScanner.relaxFootpaths(timetable, workspace, round);
 	}
 
-	private static void scanMarkedRounds(
-		ScanInput input,
-		CompiledTimetable timetable,
-		ActiveServiceDay activeServiceDay,
-		ScanWorkspace workspace,
-		int slackSeconds,
-		int accessProfileBit,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
-	) {
-		scanMarkedRounds(
-			input,
-			timetable,
-			activeServiceDay,
-			workspace,
-			slackSeconds,
-			accessProfileBit,
-			ignoreAccessBlocks,
-			realtimeOverlay,
-			0
-		);
-	}
-
-	private static void scanMarkedRounds(
-		ScanInput input,
-		CompiledTimetable timetable,
-		ActiveServiceDay activeServiceDay,
-		ScanWorkspace workspace,
-		int slackSeconds,
-		int accessProfileBit,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay,
-		int startRound
-	) {
-		for (int round = startRound; round <= input.maxTransfers() && workspace.markedStopCount > 0; round += 1) {
-			throwIfCancelled(input);
-			collectMarkedPatterns(timetable, workspace);
-			Arrays.sort(workspace.markedPatterns, 0, workspace.markedPatternCount);
-			for (int index = 0; index < workspace.markedPatternCount; index += 1) {
-				int pattern = workspace.markedPatterns[index];
-				scanPattern(
-					timetable,
-					activeServiceDay,
-					workspace,
-					pattern,
-					workspace.firstMarkedPosition[pattern],
-					round,
-					slackSeconds,
-					accessProfileBit,
-					input,
-					ignoreAccessBlocks,
-					realtimeOverlay
-				);
-			}
-			relaxFootpaths(timetable, workspace, round + 1);
-			workspace.finishRound();
-		}
-	}
-
-	static void relaxFootpaths(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int round
-	) {
-		int count = workspace.nextMarkedStopCount;
-		for (int i = 0; i < count; i += 1) {
-			int fromStation = workspace.nextMarkedStops[i];
-			OutOfStationFootpath[] footpaths = timetable.footpathsFromStation(fromStation);
-			if (footpaths == null) {
-				continue;
-			}
-			for (OutOfStationFootpath footpath : footpaths) {
-				int baseSlot = workspace.slot(round, fromStation, footpath.fromLine(), 0);
-				if (workspace.hasReachedAtBase(baseSlot)) {
-					workspace.markNext(footpath.toStation());
-				}
-			}
-		}
-	}
-
-	private static ScanResult destinationScanResult(
-		ScanInput input,
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int destination,
-		RealtimeOverlay realtimeOverlay
-	) {
-		JourneyAlternatives.Selection<Label> destinationLabels = composeAlternatives(
-			destinationLabels(
-				input.destinationStationId(), timetable, workspace, destination, input.readyAtSeconds(),
-				input, realtimeOverlay),
-			input);
-		return new ScanResult(input.serviceDay(), destinationLabels, scanMetrics(workspace));
-	}
-
-	private static ScanMetrics scanMetrics(ScanWorkspace workspace) {
-		return new ScanMetrics(workspace.expandedRoutes, workspace.expandedTrips, workspace.expandedTransfers);
-	}
-
-	private static void collectMarkedPatterns(CompiledTimetable timetable, ScanWorkspace workspace) {
-		for (int index = 0; index < workspace.markedStopCount; index += 1) {
-			int station = workspace.markedStops[index];
-			for (int packed : timetable.packedFirstPatternPosByStop(station)) {
-				int pattern = packed >>> 16;
-				int position = packed & 0xFFFF;
-				if (workspace.firstMarkedPosition[pattern] < 0) {
-					workspace.markedPatterns[workspace.markedPatternCount++] = pattern;
-					workspace.firstMarkedPosition[pattern] = position;
-				} else if (position < workspace.firstMarkedPosition[pattern]) {
-					workspace.firstMarkedPosition[pattern] = position;
-				}
-			}
-		}
-	}
-
-	private static int indexOf(int[] values, int target) {
+	static int indexOf(int[] values, int target) {
 		for (int index = 0; index < values.length; index += 1) {
 			if (values[index] == target) {
 				return index;
@@ -781,1146 +361,145 @@ public final class RouteTimetableRaptorPlanner {
 		return -1;
 	}
 
-	@SuppressWarnings({"java:S107", "java:S3776"})
-	private static void scanPattern(
-		CompiledTimetable timetable,
-		ActiveServiceDay activeServiceDay,
-		ScanWorkspace workspace,
-		int pattern,
-		int firstMarkedPosition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
-	) {
-		workspace.expandedRoutes += 1;
-		List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
-		if (trips.isEmpty()) {
-			return;
-		}
-		if (realtimeOverlay.affectsPattern(pattern)) {
-			scanPatternWithRealtime(
-				timetable, workspace, pattern, firstMarkedPosition, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay, trips);
-			return;
-		}
-		int[] stops = timetable.stopsByPattern(pattern);
-		workspace.clearBag();
-		for (int position = firstMarkedPosition; position < stops.length; position += 1) {
-			throwIfCancelled(input);
-			int station = stops[position];
-			int boardingLine = timetable.patternLine(pattern, position);
-			if (boardingLine < 0) {
-				continue;
-			}
-			if (workspace.bagActiveMask != 0) {
-				int stationSlot = timetable.slotOfStopInPattern(pattern, position);
-				for (int rem = workspace.bagActiveMask; rem != 0; rem &= rem - 1) {
-					int w = Integer.numberOfTrailingZeros(rem);
-					ScheduledTrip boardedTrip = workspace.bagTrips[w];
-					if (position > workspace.bagBoardPositions[w] && boardedTrip.allowsDropOff(position)) {
-						workspace.relaxAtStationSlot(
-							station,
-							stationSlot,
-							round + 1,
-							boardedTrip.arrivalSeconds(position),
-							boardedTrip.index(),
-							workspace.bagBoardPositions[w],
-							position,
-							workspace.bagAccessTransitions[w],
-							workspace.bagReadySlots[w],
-							workspace.bagWarningBits[w]
-						);
-					}
-				}
-			}
-			collectReadyBoardings(
-				timetable, workspace, station, boardingLine, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, UNREACHED, realtimeOverlay);
-
-			for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
-				int w = Integer.numberOfTrailingZeros(rem);
-				int earliestDepartureSeconds = workspace.readyEarliestDepartureSeconds[w];
-				ScheduledTrip candidate = earliestBoardableTrip(trips, position, earliestDepartureSeconds);
-				if (candidate == null) {
-					continue;
-				}
-				int readySlot = workspace.readySlots[w];
-				int accessTransition = workspace.readyAccessTransitions[w];
-				byte warningBits = workspace.readyWarningBits[w];
-
-				ScheduledTrip incumbent = workspace.bagTrips[w];
-				if (incumbent != null && incumbent.allowsPickup(position)
-					&& incumbent.departureSeconds(position) >= earliestDepartureSeconds
-					&& compareReadyBoardingKeys(
-						earliestDepartureSeconds, warningBits, readySlot,
-						workspace.bagEarliestDepartureSeconds[w],
-						workspace.bagWarningBits[w],
-						workspace.bagReadySlots[w], true) < 0) {
-					workspace.bagBoardPositions[w] = position;
-					workspace.bagEarliestDepartureSeconds[w] = earliestDepartureSeconds;
-					workspace.bagAccessTransitions[w] = accessTransition;
-					workspace.bagReadySlots[w] = readySlot;
-					workspace.bagWarningBits[w] = warningBits;
-				}
-
-				updateBagWithCandidateMasked(workspace, w, candidate, position, earliestDepartureSeconds,
-					accessTransition, readySlot, warningBits);
-			}
-			enforceBagCapacityMasked(workspace, position, PARETO_LIMIT);
-		}
-	}
-
-	@SuppressWarnings({"java:S107", "java:S3776"})
-	private static void scanPatternWithRealtime(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int pattern,
-		int firstMarkedPosition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay,
-		List<ScheduledTrip> trips
-	) {
-		int[] stops = timetable.stopsByPattern(pattern);
-		for (ScheduledTrip trip : trips) {
-			throwIfCancelled(input);
-			if (realtimeOverlay.cancelled(trip)) {
-				continue;
-			}
-			workspace.clearRealtimeBag();
-			for (int position = firstMarkedPosition; position < stops.length; position += 1) {
-				throwIfCancelled(input);
-				int station = stops[position];
-				int boardingLine = timetable.patternLine(pattern, position);
-				if (boardingLine < 0) {
-					continue;
-				}
-				if (workspace.rtActiveMask != 0 && trip.allowsDropOff(position)) {
-					int stationSlot = timetable.slotOfStopInPattern(pattern, position);
-					for (int rem = workspace.rtActiveMask; rem != 0; rem &= rem - 1) {
-						int w = Integer.numberOfTrailingZeros(rem);
-						if (position > workspace.rtBoardingPositions[w]) {
-							workspace.relaxAtStationSlot(
-								station, stationSlot, round + 1,
-								realtimeOverlay.arrivalSeconds(trip, position), trip.index(),
-								workspace.rtBoardingPositions[w], position, workspace.rtAccessTransitions[w],
-								workspace.rtReadySlots[w], workspace.rtWarningBits[w]);
-						}
-					}
-				}
-				if (!trip.allowsPickup(position)) {
-					continue;
-				}
-				int departureSeconds = realtimeOverlay.departureSeconds(trip, position);
-				collectReadyBoardings(
-					timetable, workspace, station, boardingLine, round, slackSeconds,
-					accessProfileBit, input, ignoreAccessBlocks, departureSeconds, realtimeOverlay);
-
-				for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
-					int w = Integer.numberOfTrailingZeros(rem);
-					int earliestDepartureSeconds = workspace.readyEarliestDepartureSeconds[w];
-					if (departureSeconds < earliestDepartureSeconds) {
-						continue;
-					}
-					updateRealtimeBagWithCandidateMasked(
-						workspace,
-						w,
-						position,
-						earliestDepartureSeconds,
-						workspace.readyAccessTransitions[w],
-						workspace.readySlots[w],
-						workspace.readyWarningBits[w]
-					);
-				}
-				enforceRealtimeBagCapacityMasked(workspace, PARETO_LIMIT);
-			}
-		}
-	}
-
 	static void updateRealtimeBagWithCandidate(
-		ScanWorkspace workspace,
-		int warningState,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
+		ScanWorkspace workspace, int warningState, int position,
+		int earliestDepartureSeconds, int accessTransition, int readySlot, byte warningBits
 	) {
-		workspace.syncRtMask();
-		updateRealtimeBagWithCandidateMasked(
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(
 			workspace, warningState, position, earliestDepartureSeconds, accessTransition, readySlot, warningBits);
-	}
-
-	private static void updateRealtimeBagWithCandidateMasked(
-		ScanWorkspace workspace,
-		int warningState,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
-	) {
-		if ((workspace.rtActiveMask & PROPER_SUBMASK_MASK[warningState]) != 0) {
-			return;
-		}
-		int toEvict = workspace.rtActiveMask & PROPER_SUPERMASK_MASK[warningState];
-		if (toEvict != 0) {
-			workspace.rtActiveMask &= ~toEvict;
-			for (int rem = toEvict; rem != 0; rem &= rem - 1) {
-				workspace.rtActive[Integer.numberOfTrailingZeros(rem)] = false;
-			}
-		}
-		if (!workspace.rtActive[warningState] || compareReadyBoardingKeys(
-			earliestDepartureSeconds, warningBits, readySlot,
-			workspace.rtEarliestDepartureSeconds[warningState],
-			workspace.rtWarningBits[warningState],
-			workspace.rtReadySlots[warningState], true) < 0) {
-			workspace.rtActive[warningState] = true;
-			workspace.rtActiveMask |= (1 << warningState);
-			workspace.rtBoardingPositions[warningState] = position;
-			workspace.rtEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
-			workspace.rtAccessTransitions[warningState] = accessTransition;
-			workspace.rtReadySlots[warningState] = readySlot;
-			workspace.rtWarningBits[warningState] = warningBits;
-			workspace.expandedTrips += 1;
-		}
 	}
 
 	@SuppressWarnings("java:S107")
 	static void updateBagWithCandidate(
-		ScanWorkspace workspace,
-		int warningState,
-		ScheduledTrip candidate,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
+		ScanWorkspace workspace, int warningState, ScheduledTrip candidate, int position,
+		int earliestDepartureSeconds, int accessTransition, int readySlot, byte warningBits
 	) {
-		workspace.syncBagMask();
-		updateBagWithCandidateMasked(
+		RaptorForwardRoundScanner.updateBagWithCandidate(
 			workspace, warningState, candidate, position, earliestDepartureSeconds, accessTransition, readySlot, warningBits);
 	}
 
-	@SuppressWarnings("java:S107")
-	private static void updateBagWithCandidateMasked(
-		ScanWorkspace workspace,
-		int warningState,
-		ScheduledTrip candidate,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
-	) {
-		int candidateDep = candidate.departureSeconds(position);
-		int candidateArr = candidate.arrivalSeconds(position);
-
-		for (int rem = workspace.bagActiveMask & PROPER_SUBMASK_MASK[warningState]; rem != 0; rem &= rem - 1) {
-			int sub = Integer.numberOfTrailingZeros(rem);
-			ScheduledTrip subTrip = workspace.bagTrips[sub];
-			int subDep = subTrip.departureSeconds(position);
-			int subArr = subTrip.arrivalSeconds(position);
-			if (subArr < candidateArr || (subArr == candidateArr && subDep <= candidateDep)) {
-				return;
-			}
-		}
-
-		for (int rem = workspace.bagActiveMask & PROPER_SUPERMASK_MASK[warningState]; rem != 0; rem &= rem - 1) {
-			int sup = Integer.numberOfTrailingZeros(rem);
-			ScheduledTrip supTrip = workspace.bagTrips[sup];
-			int supDep = supTrip.departureSeconds(position);
-			int supArr = supTrip.arrivalSeconds(position);
-			if (candidateArr < supArr || (candidateArr == supArr && candidateDep <= supDep)) {
-				workspace.bagTrips[sup] = null;
-				workspace.bagActiveMask &= ~(1 << sup);
-			}
-		}
-
-		ScheduledTrip incumbent = workspace.bagTrips[warningState];
-		if (incumbent == null
-			|| candidateDep < incumbent.departureSeconds(position)
-			|| (candidate != incumbent
-				&& candidateDep == incumbent.departureSeconds(position)
-				&& candidateArr <= incumbent.arrivalSeconds(position))) {
-			workspace.bagTrips[warningState] = candidate;
-			workspace.bagActiveMask |= (1 << warningState);
-			workspace.bagBoardPositions[warningState] = position;
-			workspace.bagEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
-			workspace.bagAccessTransitions[warningState] = accessTransition;
-			workspace.bagReadySlots[warningState] = readySlot;
-			workspace.bagWarningBits[warningState] = warningBits;
-			workspace.expandedTrips += 1;
-		}
-	}
-
 	static void enforceBagCapacity(ScanWorkspace workspace, int position, int capacity) {
-		workspace.syncBagMask();
-		enforceBagCapacityMasked(workspace, position, capacity);
-	}
-
-	private static void enforceBagCapacityMasked(ScanWorkspace workspace, int position, int capacity) {
-		int count = Integer.bitCount(workspace.bagActiveMask);
-		while (count > capacity) {
-			int worstW = -1;
-			int worstDep = -1;
-			int worstWarningCount = -1;
-			for (int rem = workspace.bagActiveMask; rem != 0; rem &= rem - 1) {
-				int w = Integer.numberOfTrailingZeros(rem);
-				ScheduledTrip trip = workspace.bagTrips[w];
-				int dep = trip.departureSeconds(position);
-				int wc = warningCount(workspace.bagWarningBits[w]);
-				if (worstW < 0
-					|| dep > worstDep
-					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
-					worstW = w;
-					worstDep = dep;
-					worstWarningCount = wc;
-				}
-			}
-			workspace.bagTrips[worstW] = null;
-			workspace.bagActiveMask &= ~(1 << worstW);
-			count -= 1;
-		}
+		RaptorForwardRoundScanner.enforceBagCapacity(workspace, position, capacity);
 	}
 
 	static void enforceRealtimeBagCapacity(ScanWorkspace workspace, int capacity) {
-		workspace.syncRtMask();
-		enforceRealtimeBagCapacityMasked(workspace, capacity);
-	}
-
-	private static void enforceRealtimeBagCapacityMasked(ScanWorkspace workspace, int capacity) {
-		int count = Integer.bitCount(workspace.rtActiveMask);
-		while (count > capacity) {
-			int worstW = -1;
-			int worstDep = -1;
-			int worstWarningCount = -1;
-			for (int rem = workspace.rtActiveMask; rem != 0; rem &= rem - 1) {
-				int w = Integer.numberOfTrailingZeros(rem);
-				int dep = workspace.rtEarliestDepartureSeconds[w];
-				int wc = warningCount(workspace.rtWarningBits[w]);
-				if (worstW < 0
-					|| dep > worstDep
-					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
-					worstW = w;
-					worstDep = dep;
-					worstWarningCount = wc;
-				}
-			}
-			workspace.rtActive[worstW] = false;
-			workspace.rtActiveMask &= ~(1 << worstW);
-			count -= 1;
-		}
+		RaptorForwardRoundScanner.enforceRealtimeBagCapacity(workspace, capacity);
 	}
 
 	static void enforceReadyCapacity(ScanWorkspace workspace, int capacity) {
-		workspace.syncReadyMask();
-		enforceReadyCapacityMasked(workspace, capacity);
-	}
-
-	private static void enforceReadyCapacityMasked(ScanWorkspace workspace, int capacity) {
-		int count = Integer.bitCount(workspace.readyActiveMask);
-		while (count > capacity) {
-			int worstW = -1;
-			int worstDep = -1;
-			int worstWarningCount = -1;
-			for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
-				int w = Integer.numberOfTrailingZeros(rem);
-				int dep = workspace.readyEarliestDepartureSeconds[w];
-				int wc = warningCount(workspace.readyWarningBits[w]);
-				if (worstW < 0
-					|| dep > worstDep
-					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
-					worstW = w;
-					worstDep = dep;
-					worstWarningCount = wc;
-				}
-			}
-			workspace.readyActive[worstW] = false;
-			workspace.readyActiveMask &= ~(1 << worstW);
-			count -= 1;
-		}
+		RaptorForwardRoundScanner.enforceReadyCapacity(workspace, capacity);
 	}
 
 	@SuppressWarnings("java:S107")
 	static void collectReadyBoardings(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds
+		CompiledTimetable timetable, ScanWorkspace workspace, int station, int boardingLine, int round,
+		int slackSeconds, int accessProfileBit, ScanInput input, boolean ignoreAccessBlocks, int boardingDeadlineSeconds
 	) {
-		collectReadyBoardings(
+		RaptorForwardRoundScanner.collectReadyBoardings(
 			timetable, workspace, station, boardingLine, round, slackSeconds,
-			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, null);
+			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
 	}
 
-	@SuppressWarnings({"java:S107", "java:S3776"})
+	@SuppressWarnings("java:S107")
 	static void collectReadyBoardings(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
+		CompiledTimetable timetable, ScanWorkspace workspace, int station, int boardingLine, int round,
+		int slackSeconds, int accessProfileBit, ScanInput input, boolean ignoreAccessBlocks,
+		int boardingDeadlineSeconds, RealtimeOverlay realtimeOverlay
 	) {
-		workspace.clearReady();
-		int lineCount = round == 0 ? 1 : timetable.stationLineCount(station);
-		int lineOffset = round == 0 ? 0 : timetable.stationLineOffset(station);
-		for (int i = 0; i < lineCount; i += 1) {
-			int incomingLine = round == 0 ? workspace.noIncomingLine() : timetable.stationLine(lineOffset + i);
-			// #454: 0회차는 출발역 승강장에서 바로 탄다. 진입 간선을 찾지 않는다.
-			int canonicalTransition = round == 0
-				? PLATFORM_BOUNDARY
-				: timetable.transferTransition(station, incomingLine, boardingLine, accessProfileBit, ignoreAccessBlocks,
-					input.requiresVerifiedJourneyDistance(), realtimeOverlay);
-			if (canonicalTransition < 0) {
-				continue;
-			}
-			if (round > 0) {
-				workspace.expandedTransfers += 1;
-			}
-			int readyBaseSlot = workspace.slot(round, station, incomingLine, 0);
-			if (!workspace.hasReachedAtBase(readyBaseSlot)) {
-				continue;
-			}
-			evaluateTransitionIntoReadyAtBase(
-				timetable, workspace, station, readyBaseSlot, canonicalTransition, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
-
-			// #469: 엄격 무단차가 아니면 경고 상태(계단 없음 확정 여부)마다 환승 시간이 가장 짧은 동선도 본다. 표준·느린
-			// 걸음의 "느리지만 계단 없는" 경로와, 기본 동선과 같은 경고 상태지만 더 빠른 동선(예: 계단 상태 미확정 기본
-			// 동선 옆의 계단 확정 동선, #469 F1)을 함께 찾는다.
-			if (round > 0 && input.preservesStairAlternatives()) {
-				evaluateWarningStateAlternatives(timetable, workspace, station, incomingLine, boardingLine,
-					readyBaseSlot, canonicalTransition, round, slackSeconds, accessProfileBit, input, ignoreAccessBlocks,
-					boardingDeadlineSeconds, realtimeOverlay);
-			}
-		}
-		if (round > 0) {
-			evaluateFootpathsIntoReady(
-				timetable, workspace, station, boardingLine, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, realtimeOverlay);
-		}
-		enforceReadyCapacityMasked(workspace, PARETO_LIMIT);
-	}
-
-	@SuppressWarnings("java:S107")
-	private static void evaluateWarningStateAlternatives(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int incomingLine,
-		int boardingLine,
-		int readyBaseSlot,
-		int canonicalTransition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
-	) {
-		int[] candidates = timetable.transferTransitions(station, incomingLine, boardingLine);
-		if (candidates.length < 2) {
-			return;
-		}
-		// 질의마다 할당하지 않도록 작업 공간의 칸을 다시 쓴다.
-		int[] bestByWarningState = workspace.alternativeTransitions;
-		int[] bestSeconds = workspace.alternativeSeconds;
-		Arrays.fill(bestByWarningState, -1);
-		for (int candidate : candidates) {
-			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(candidate))
-				|| !timetable.isTransitionEligible(candidate, accessProfileBit, ignoreAccessBlocks,
-					input.requiresVerifiedJourneyDistance(), true)) {
-				continue;
-			}
-			int state = Byte.toUnsignedInt(timetable.transitionWarningCodes(candidate, accessProfileBit, ignoreAccessBlocks));
-			int seconds = journeyTransferSeconds(input, timetable.transitionDurationSeconds(candidate),
-				timetable.transitionDistanceMeters(candidate));
-			if (bestByWarningState[state] < 0 || seconds < bestSeconds[state]) {
-				bestByWarningState[state] = candidate;
-				bestSeconds[state] = seconds;
-			}
-		}
-		for (int state = 0; state < WARNING_STATE_COUNT; state += 1) {
-			int alternative = bestByWarningState[state];
-			if (alternative >= 0 && alternative != canonicalTransition) {
-				evaluateTransitionIntoReadyAtBase(
-					timetable, workspace, station, readyBaseSlot, alternative, round, slackSeconds,
-					accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
-			}
-		}
-	}
-
-	@SuppressWarnings("java:S107")
-	private static void evaluateTransitionIntoReadyAtBase(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int readyBaseSlot,
-		int accessTransition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds
-	) {
-		int accessSeconds = round == 0 ? 0
-			: journeyTransferSeconds(input, timetable.transitionDurationSeconds(accessTransition),
-				timetable.transitionDistanceMeters(accessTransition));
-		byte transitionWarnings = timetable.transitionWarningCodes(
-			accessTransition, accessProfileBit, ignoreAccessBlocks);
-		for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
-			int readySlot = readyBaseSlot + warningState;
-			int readySeconds = workspace.arrivalSeconds[readySlot];
-			if (readySeconds == UNREACHED) {
-				continue;
-			}
-			int earliestDepartureSeconds = readySeconds + accessSeconds + slackSeconds;
-			if (earliestDepartureSeconds > boardingDeadlineSeconds) {
-				continue;
-			}
-			byte warningBits = (byte) (workspace.warningBits[readySlot] | transitionWarnings);
-			int candidateWarningState = Byte.toUnsignedInt(warningBits);
-			if (workspace.isDominatedByTarget(station, earliestDepartureSeconds, candidateWarningState)) {
-				continue;
-			}
-			updateReadyBoardingMasked(
-				workspace, candidateWarningState, readySlot, accessTransition,
-				earliestDepartureSeconds, warningBits, boardingDeadlineSeconds != UNREACHED);
-		}
+		RaptorForwardRoundScanner.collectReadyBoardings(
+			timetable, workspace, station, boardingLine, round, slackSeconds,
+			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, realtimeOverlay);
 	}
 
 	static void updateReadyBoarding(
-		ScanWorkspace workspace,
-		int candidateWarningState,
-		int readySlot,
-		int accessTransition,
-		int earliestDepartureSeconds,
-		byte warningBits,
-		boolean hasDeadline
+		ScanWorkspace workspace, int candidateWarningState, int readySlot, int accessTransition,
+		int earliestDepartureSeconds, byte warningBits, boolean hasDeadline
 	) {
-		workspace.syncReadyMask();
-		updateReadyBoardingMasked(
-			workspace, candidateWarningState, readySlot, accessTransition,
-			earliestDepartureSeconds, warningBits, hasDeadline);
-	}
-
-	private static void updateReadyBoardingMasked(
-		ScanWorkspace workspace,
-		int candidateWarningState,
-		int readySlot,
-		int accessTransition,
-		int earliestDepartureSeconds,
-		byte warningBits,
-		boolean hasDeadline
-	) {
-		for (int rem = workspace.readyActiveMask & PROPER_SUBMASK_MASK[candidateWarningState]; rem != 0; rem &= rem - 1) {
-			int w = Integer.numberOfTrailingZeros(rem);
-			if (workspace.readyEarliestDepartureSeconds[w] <= earliestDepartureSeconds) {
-				return;
-			}
-		}
-		for (int rem = workspace.readyActiveMask & PROPER_SUPERMASK_MASK[candidateWarningState]; rem != 0; rem &= rem - 1) {
-			int w = Integer.numberOfTrailingZeros(rem);
-			if (earliestDepartureSeconds <= workspace.readyEarliestDepartureSeconds[w]) {
-				workspace.readyActive[w] = false;
-				workspace.readyActiveMask &= ~(1 << w);
-			}
-		}
-		if (workspace.readyActive[candidateWarningState]) {
-			if (compareReadyBoardingKeys(
-				earliestDepartureSeconds, warningBits, readySlot,
-				workspace.readyEarliestDepartureSeconds[candidateWarningState],
-				workspace.readyWarningBits[candidateWarningState],
-				workspace.readySlots[candidateWarningState],
-				hasDeadline) < 0) {
-				workspace.readyEarliestDepartureSeconds[candidateWarningState] = earliestDepartureSeconds;
-				workspace.readyAccessTransitions[candidateWarningState] = accessTransition;
-				workspace.readySlots[candidateWarningState] = readySlot;
-				workspace.readyWarningBits[candidateWarningState] = warningBits;
-			}
-		} else {
-			workspace.readyActive[candidateWarningState] = true;
-			workspace.readyActiveMask |= (1 << candidateWarningState);
-			workspace.readyEarliestDepartureSeconds[candidateWarningState] = earliestDepartureSeconds;
-			workspace.readyAccessTransitions[candidateWarningState] = accessTransition;
-			workspace.readySlots[candidateWarningState] = readySlot;
-			workspace.readyWarningBits[candidateWarningState] = warningBits;
-		}
-	}
-
-	@SuppressWarnings({"java:S107", "java:S3776"})
-	private static void evaluateFootpathsIntoReady(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
-	) {
-		OutOfStationFootpath[] footpaths = timetable.footpathsToStationLine(station, boardingLine);
-		if (footpaths == null) {
-			return;
-		}
-		for (int fpIndex = 0; fpIndex < footpaths.length; fpIndex += 1) {
-			OutOfStationFootpath footpath = footpaths[fpIndex];
-			boolean footpathDominated = evaluateFootpathTransitions(
-				timetable, workspace, footpath, station, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, realtimeOverlay
-			);
-			if (footpathDominated && canPruneRemainingFootpaths(
-				timetable, workspace, footpaths, fpIndex + 1, station, round,
-				slackSeconds, accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay
-			)) {
-				break;
-			}
-		}
-	}
-
-	@SuppressWarnings("java:S107")
-	private static boolean evaluateFootpathTransitions(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		OutOfStationFootpath footpath,
-		int station,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
-	) {
-		boolean footpathDominated = true;
-		int minDepartureForFootpath = Integer.MAX_VALUE;
-		int readyBaseSlot = workspace.slot(round, footpath.fromStation(), footpath.fromLine(), 0);
-		if (!workspace.hasReachedAtBase(readyBaseSlot)) {
-			return false;
-		}
-		for (int accessTransition : footpath.candidateTransitions()) {
-			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(accessTransition))
-				|| !timetable.isTransitionEligible(
-				accessTransition, accessProfileBit, ignoreAccessBlocks,
-				input.requiresVerifiedJourneyDistance(), true)) {
-				continue;
-			}
-			int walkSeconds = journeyTransferSeconds(input,
-				timetable.transitionDurationSeconds(accessTransition),
-				timetable.transitionDistanceMeters(accessTransition));
-			byte transitionWarnings = timetable.transitionWarningCodes(
-				accessTransition, accessProfileBit, ignoreAccessBlocks);
-			for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
-				int readySlot = readyBaseSlot + warningState;
-				int readySeconds = workspace.arrivalSeconds[readySlot];
-				if (readySeconds == UNREACHED) {
-					continue;
-				}
-				int earliestDepartureSeconds = readySeconds + walkSeconds + slackSeconds;
-				if (earliestDepartureSeconds < minDepartureForFootpath) {
-					minDepartureForFootpath = earliestDepartureSeconds;
-				}
-				if (earliestDepartureSeconds > boardingDeadlineSeconds) {
-					continue;
-				}
-				byte warningBits = (byte) (workspace.warningBits[readySlot] | transitionWarnings);
-				int candidateWarningState = Byte.toUnsignedInt(warningBits);
-				if (workspace.isDominatedByTarget(station, earliestDepartureSeconds, candidateWarningState)) {
-					continue;
-				}
-				footpathDominated = false;
-				updateReadyBoardingMasked(
-					workspace, candidateWarningState, readySlot, accessTransition,
-					earliestDepartureSeconds, warningBits, boardingDeadlineSeconds != UNREACHED);
-			}
-		}
-		return footpathDominated
-			&& minDepartureForFootpath != Integer.MAX_VALUE
-			&& workspace.isTargetDominatingDeparture(station, minDepartureForFootpath);
-	}
-
-	@SuppressWarnings("java:S107")
-	private static boolean canPruneRemainingFootpaths(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		OutOfStationFootpath[] footpaths,
-		int startIndex,
-		int station,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
-	) {
-		for (int nextIdx = startIndex; nextIdx < footpaths.length; nextIdx += 1) {
-			if (!isFootpathCandidateDominated(
-				timetable, workspace, footpaths[nextIdx], station, round,
-				slackSeconds, accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay
-			)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	@SuppressWarnings("java:S107")
-	private static boolean isFootpathCandidateDominated(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		OutOfStationFootpath nextFp,
-		int station,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
-	) {
-		int fromBaseSlot = workspace.slot(round, nextFp.fromStation(), nextFp.fromLine(), 0);
-		if (!workspace.hasReachedAtBase(fromBaseSlot)) {
-			return true;
-		}
-		for (int nextCandidate : nextFp.candidateTransitions()) {
-			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(nextCandidate))
-				|| !timetable.isTransitionEligible(
-				nextCandidate, accessProfileBit, ignoreAccessBlocks,
-				input.requiresVerifiedJourneyDistance(), true)) {
-				continue;
-			}
-			int walkSeconds = journeyTransferSeconds(input,
-				timetable.transitionDurationSeconds(nextCandidate),
-				timetable.transitionDistanceMeters(nextCandidate));
-			byte candidateWarnings = timetable.transitionWarningCodes(
-				nextCandidate, accessProfileBit, ignoreAccessBlocks);
-			for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
-				int slot = fromBaseSlot + warningState;
-				int ready = workspace.arrivalSeconds[slot];
-				if (ready == UNREACHED) {
-					continue;
-				}
-				int dep = ready + walkSeconds + slackSeconds;
-				byte warningBits = (byte) (workspace.warningBits[slot] | candidateWarnings);
-				int candidateWarningState = Byte.toUnsignedInt(warningBits);
-				if (!workspace.isDominatedByTarget(station, dep, candidateWarningState)) {
-					return false;
-				}
-			}
-		}
-		return true;
+		RaptorForwardRoundScanner.updateReadyBoarding(
+			workspace, candidateWarningState, readySlot, accessTransition, earliestDepartureSeconds, warningBits, hasDeadline);
 	}
 
 	static ReadyBoarding updateBestReadyBoarding(
-		ReadyBoarding currentBest,
-		int readySlot,
-		int accessTransition,
-		int earliestDepartureSeconds,
-		byte warningBits,
-		boolean hasDeadline
+		ReadyBoarding currentBest, int readySlot, int accessTransition,
+		int earliestDepartureSeconds, byte warningBits, boolean hasDeadline
 	) {
-		if (currentBest == null || compareReadyBoardingKeys(
-			earliestDepartureSeconds, warningBits, readySlot,
-			currentBest.earliestDepartureSeconds(), currentBest.warningBits(), currentBest.readySlot(),
-			hasDeadline
-		) < 0) {
-			return new ReadyBoarding(readySlot, accessTransition, earliestDepartureSeconds, warningBits);
-		}
-		return currentBest;
+		return RaptorForwardRoundScanner.updateBestReadyBoarding(
+			currentBest, readySlot, accessTransition, earliestDepartureSeconds, warningBits, hasDeadline);
 	}
 
+	@SuppressWarnings("java:S107")
 	static ReadyBoarding bestReadyBoarding(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds
+		CompiledTimetable timetable, ScanWorkspace workspace, int station, int boardingLine, int round,
+		int slackSeconds, int accessProfileBit, ScanInput input, boolean ignoreAccessBlocks, int boardingDeadlineSeconds
 	) {
-		collectReadyBoardings(
+		return RaptorForwardRoundScanner.bestReadyBoarding(
 			timetable, workspace, station, boardingLine, round, slackSeconds,
 			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
-		ReadyBoarding best = null;
-		for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
-			int w = Integer.numberOfTrailingZeros(rem);
-			best = updateBestReadyBoarding(
-				best,
-				workspace.readySlots[w],
-				workspace.readyAccessTransitions[w],
-				workspace.readyEarliestDepartureSeconds[w],
-				workspace.readyWarningBits[w],
-				boardingDeadlineSeconds != UNREACHED);
-		}
-		return best;
-	}
-	private static ScheduledTrip earliestBoardableTrip(
-		List<ScheduledTrip> trips,
-		int stopPosition,
-		int earliestDepartureSeconds
-	) {
-		int low = 0;
-		int high = trips.size();
-		while (low < high) {
-			int middle = (low + high) >>> 1;
-			if (trips.get(middle).departureSeconds(stopPosition) < earliestDepartureSeconds) {
-				low = middle + 1;
-			} else {
-				high = middle;
-			}
-		}
-		while (low < trips.size()) {
-			ScheduledTrip trip = trips.get(low++);
-			if (trip.allowsPickup(stopPosition)) {
-				return trip;
-			}
-		}
-		return null;
-	}
-
-	private static List<Label> destinationLabels(
-		String destinationStationId,
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int destination,
-		int startSeconds,
-		ScanInput input,
-		RealtimeOverlay realtimeOverlay
-	) {
-		// #2534·#469: 스캔은 경고를 Pareto 차원으로 유지하는데(ScanWorkspace.relax의 경고 부분집합 지배),
-		// 추출이 환승 수마다 라벨 1개만 남기면 그 차원이 버려져 "느리지만 무단차"인 대안이 소실된다.
-		// 엄격 무단차가 아니면(무단차 선호·표준·느린 걸음) 경고 상태별 최선 후보를 함께 담고
-		// 지배 판정은 paretoFront가 일괄 처리한다. 결과 수와 순서는 composeAlternatives가 정한다.
-		boolean preserveWarningAlternatives = input.preservesStairAlternatives();
-		List<Label> labels = new ArrayList<>(PARETO_LIMIT * timetable.lineCount());
-		Label[] bestByWarningState = preserveWarningAlternatives
-			? new Label[WARNING_STATE_COUNT]
-			: NO_WARNING_ALTERNATIVES;
-		for (int boardings = 1; boardings <= PARETO_LIMIT; boardings += 1) {
-			Label bestForBoardings = null;
-			Arrays.fill(bestByWarningState, null);
-			int lineOffset = timetable.stationLineOffset(destination);
-			int lineCountAtStation = timetable.stationLineCount(destination);
-			for (int lineIdx = 0; lineIdx < lineCountAtStation; lineIdx += 1) {
-				// #454: 도착역의 어느 승강장(역-노선)에 내려도 도착이다. 하차 간선을 찾지 않는다.
-				int incomingLine = timetable.stationLine(lineOffset + lineIdx);
-				int baseSlot = workspace.stationSlotBase(boardings, destination, incomingLine);
-				if (baseSlot < 0) {
-					continue;
-				}
-				for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
-					int slot = baseSlot + warningState;
-					if (workspace.arrivalSeconds[slot] == UNREACHED) {
-						continue;
-					}
-					List<RideLeg> path = new ArrayList<>(boardings);
-					int[] accessTransitions = new int[boardings];
-					int currentSlot = slot;
-					int currentBoardings = boardings;
-					while (currentBoardings > 0) {
-						ScheduledTrip trip = timetable.scheduledTrip(workspace.parentTrip(currentSlot));
-						int boardingPosition = workspace.parentBoardStop(currentSlot);
-						int alightingPosition = workspace.parentAlightStop(currentSlot);
-						path.add(new RideLeg(trip, boardingPosition, alightingPosition, realtimeOverlay));
-						accessTransitions[currentBoardings - 1] = workspace.parentAccessTransition(currentSlot);
-						currentSlot = workspace.parentLabelSlot(currentSlot);
-						currentBoardings -= 1;
-					}
-					java.util.Collections.reverse(path);
-					int penaltySeconds = 0;
-					for (int i = 1; i < path.size(); i += 1) {
-						int transition = accessTransitions[i];
-						if (timetable.isOutOfStationTransition(transition)) {
-							RideLeg prevLeg = path.get(i - 1);
-							RideLeg nextLeg = path.get(i);
-							int elapsed = nextLeg.departureSeconds() - prevLeg.arrivalSeconds();
-							int limit = getTransferLimitSeconds(prevLeg.arrivalSeconds(), nextLeg.departureSeconds());
-							penaltySeconds += calculateJourneyPenalty(elapsed, limit);
-						}
-					}
-					Label candidate = new Label(
-						destinationStationId,
-						workspace.arrivalSeconds[slot],
-						startSeconds,
-						boardings,
-						List.copyOf(path),
-						accessTransitions,
-						PLATFORM_BOUNDARY,
-						workspace.warningBits[slot],
-						penaltySeconds
-					);
-					if (bestForBoardings == null || compareDestinationLabels(candidate, bestForBoardings) < 0) {
-						bestForBoardings = candidate;
-					}
-					if (preserveWarningAlternatives) {
-						int candidateWarningState = Byte.toUnsignedInt(candidate.warningBits());
-						Label incumbent = bestByWarningState[candidateWarningState];
-						if (incumbent == null || compareDestinationLabels(candidate, incumbent) < 0) {
-							bestByWarningState[candidateWarningState] = candidate;
-						}
-					}
-				}
-			}
-			if (bestForBoardings == null) {
-				continue;
-			}
-			// 기존 승자를 먼저 담아 동률 정렬(안정 정렬)에서의 표시 순서를 그대로 유지한다.
-			labels.add(bestForBoardings);
-			for (Label candidate : bestByWarningState) {
-				// 버킷 안의 부분집합 지배도 paretoFront(labels, true)가 동일하게 걸러낸다.
-				if (candidate != null && candidate != bestForBoardings) {
-					labels.add(candidate);
-				}
-			}
-		}
-		return paretoFront(labels, preserveWarningAlternatives);
-	}
-
-	private static List<Label> paretoFront(List<Label> labels, boolean warningDimension) {
-		List<Label> front = new ArrayList<>(labels.size());
-		for (int index = 0; index < labels.size(); index += 1) {
-			Label candidate = labels.get(index);
-			boolean dominated = false;
-			for (int other = 0; other < labels.size() && !dominated; other += 1) {
-				dominated = other != index
-					&& dominates(labels.get(other), candidate, warningDimension, other < index);
-			}
-			if (!dominated) {
-				front.add(candidate);
-			}
-		}
-		return List.copyOf(front);
 	}
 
 	static boolean dominates(Label other, Label candidate, boolean warningDimension, boolean earlier) {
-		if (other.boardings() > candidate.boardings() || other.virtualCostSeconds() > candidate.virtualCostSeconds()) {
-			return false;
-		}
-		if (!warningDimension) {
-			return true;
-		}
-		if ((other.warningBits() & candidate.warningBits()) != other.warningBits()) {
-			return false;
-		}
-		// 모든 차원이 같은 쌍은 현재 생기지 않는다(버킷 안 라벨은 warningBits가 서로 다르고 버킷
-		// 사이에는 boardings가 다르다). earlier는 향후 중복 라벨이 생길 때의 상호 소거 방어다.
-		return other.boardings() < candidate.boardings()
-			|| other.virtualCostSeconds() < candidate.virtualCostSeconds()
-			|| other.warningBits() != candidate.warningBits()
-			|| earlier;
+		return RaptorDestinationComposition.dominates(other, candidate, warningDimension, earlier);
 	}
 
-	/**
-	 * #469: point 결과 구성. 도착역 파레토 집합에서 최대 {@code alternativeCount}개를 고른다.
-	 * <ol>
-	 *   <li>묶음 대표: 빠른 경로 = (도착, 승차 수) 최소, 환승 적은 경로 = (승차 수, 도착, 계단 경고) 최소,
-	 *   계단 없는 경로 = 계단 경고가 없는 라벨 중 (도착, 승차 수) 최소. 계단 없는 라벨이 없으면 그 묶음은 비운다.</li>
-	 *   <li>순서: 빠른 → 환승 적은 → 계단 없는. 무단차 선호는 빠른 → 계단 없는 → 환승 적은. 이미 고른 라벨은 건너뛴다.</li>
-	 *   <li>남는 자리는 나머지 라벨을 도착·승차 수 순으로 채운다. 파레토 집합 밖의 라벨로 채우지 않는다.</li>
-	 * </ol>
-	 * <p>결과는 도착·승차 수 순이라 첫 여정이 가장 빠르다. 도착은 역 밖 환승 운임 시간 초과를 더한 가상 비용이다.
-	 * 계단 경고는 검증 동선 사실(계단 포함 여부)에서만 나온다. 차분 검증 하네스가 같은 규칙을 따로 구현해 비교한다.</p>
-	 */
 	static JourneyAlternatives.Selection<Label> composeAlternatives(List<Label> front, ScanInput input) {
-		return JourneyAlternatives.compose(front, input.alternativeCount(), input.prefersStepFree(),
-			RouteTimetableRaptorPlanner::compareLabels, Label::boardings, label -> !hasStairWarning(label));
+		return RaptorDestinationComposition.composeAlternatives(front, input);
 	}
 
-	/**
-	 * #469: 이 여정의 계단 환승 중 같은 환승의 계단 없는 동선이 이 프로필·시설 차단으로 막히지 않았지만 근거(검증
-	 * 상태·실측)가 없어 쓰지 못한 곳이 있는지. 있으면 이 여정을 계단 없이 갈 수 있는지 확정할 수 없다.
-	 */
 	static boolean hasUnconfirmedStairFreeTransfer(
 		CompiledTimetable timetable, Label label, int profileBit, RealtimeOverlay realtimeOverlay
 	) {
-		List<RideLeg> path = label.path();
-		for (int index = 1; index < path.size(); index += 1) {
-			if (unconfirmedStairFreeTransfer(timetable, label.accessTransitions()[index], profileBit, realtimeOverlay)) {
-				return true;
-			}
-		}
-		return false;
+		return RaptorDestinationComposition.hasUnconfirmedStairFreeTransfer(timetable, label, profileBit, realtimeOverlay);
 	}
 
-	/**
-	 * #469 F1(#480): 이 환승에서 계단 없이 갈 수 있는지 확정할 수 없는지. 쓴 동선의 계단 상태가 미확정이거나, 계단 확정
-	 * 동선을 썼지만 같은 환승의 다른 동선 중 계단 없음이 확정되지 않았거나 근거가 없어 쓰지 못한 동선이 있으면 true다.
-	 */
 	static boolean unconfirmedStairFreeTransfer(
 		CompiledTimetable timetable, int transition, int profileBit, RealtimeOverlay realtimeOverlay
 	) {
-		byte access = timetable.transitionStairAccess(transition);
-		if (access == STAIR_ACCESS_UNCONFIRMED) {
-			return true;
-		}
-		return access == STAIR_ACCESS_STAIRS && hasUnconfirmedStairFreeAlternative(
-			timetable, timetable.transitionGroup(transition), transition, profileBit, realtimeOverlay);
+		return RaptorDestinationComposition.unconfirmedStairFreeTransfer(timetable, transition, profileBit, realtimeOverlay);
 	}
 
-	/** {@code group} 안에 {@code transition} 말고 근거가 없어 쓰지 못한 계단 없는 동선이 있는지. */
 	static boolean hasUnconfirmedStairFreeAlternative(
 		CompiledTimetable timetable, int[] group, int transition, int profileBit, RealtimeOverlay realtimeOverlay
 	) {
-		for (int candidate : group) {
-			if (candidate != transition
-				&& unconfirmedStairFreeCandidate(timetable, candidate, profileBit, realtimeOverlay)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * 계단이 확정되지 않았고 이 프로필·시설 차단으로 막히지 않았지만, 계단 없음이 확정되지 않았거나 검증 근거가 없어 계단
-	 * 없는 동선으로 쓸 수 없는 동선인지(#469 F1).
-	 */
-	private static boolean unconfirmedStairFreeCandidate(
-		CompiledTimetable timetable, int candidate, int profileBit, RealtimeOverlay realtimeOverlay
-	) {
-		byte access = timetable.transitionStairAccess(candidate);
-		return access != STAIR_ACCESS_STAIRS
-			&& !realtimeOverlay.isTransitionBlocked(candidate)
-			&& timetable.isTransitionEligible(candidate, profileBit, false, false, false)
-			&& !(access == STAIR_ACCESS_STEP_FREE
-				&& timetable.isTransitionEligible(candidate, profileBit, false, true, true));
+		return RaptorDestinationComposition.hasUnconfirmedStairFreeAlternative(
+			timetable, group, transition, profileBit, realtimeOverlay);
 	}
 
 	static boolean hasStairWarning(Label label) {
-		return (label.warningBits() & WARNING_STAIRS) != 0;
+		return RaptorDestinationComposition.hasStairWarning(label);
 	}
 
 	static Map<RoutePersona, JourneyItinerary> classifyPersonas(List<JourneyItinerary> itineraries) {
-		if (itineraries == null || itineraries.isEmpty()) {
-			return Map.of();
-		}
-		Map<RoutePersona, JourneyItinerary> map = new EnumMap<>(RoutePersona.class);
-
-		JourneyItinerary fastest = itineraries.stream()
-			.min(Comparator.comparing((JourneyItinerary it) -> Duration.between(it.plannedDepartureTime(), it.plannedArrivalTime()))
-				.thenComparing(JourneyItinerary::plannedArrivalTime))
-			.orElse(itineraries.getFirst());
-		map.put(RoutePersona.FASTEST, fastest);
-
-		JourneyItinerary stepFree = itineraries.stream()
-			.min(Comparator.comparing((JourneyItinerary it) -> it.metrics().accessibilityBurden())
-				.thenComparing(it -> Duration.between(it.plannedDepartureTime(), it.plannedArrivalTime())))
-			.orElse(fastest);
-		map.put(RoutePersona.STEP_FREE, stepFree);
-
-		JourneyItinerary minWalk = itineraries.stream()
-			.min(Comparator.comparing((JourneyItinerary it) -> it.metrics().accessDistanceMeters())
-				.thenComparing(it -> Duration.between(it.plannedDepartureTime(), it.plannedArrivalTime())))
-			.orElse(fastest);
-		map.put(RoutePersona.MIN_WALK, minWalk);
-
-		JourneyItinerary relaxedSlack = itineraries.stream()
-			.filter(it -> slackSeconds(it) >= 300)
-			.min(Comparator.comparing((JourneyItinerary it) -> Duration.between(it.plannedDepartureTime(), it.plannedArrivalTime())))
-			.orElseGet(() -> itineraries.stream()
-				.max(Comparator.comparing(RouteTimetableRaptorPlanner::slackSeconds))
-				.orElse(fastest));
-		map.put(RoutePersona.RELAXED_SLACK, relaxedSlack);
-
-		return map;
+		return RaptorDestinationComposition.classifyPersonas(itineraries);
 	}
 
 	static long slackSeconds(JourneyItinerary itinerary) {
-		if (itinerary.metrics().connectionSlack() instanceof JourneyProfileRaptorPort.MinimumTransferSeconds min) {
-			return min.seconds();
-		}
-		return itinerary.metrics().connectionSlack() instanceof JourneyProfileRaptorPort.NoTransfer ? Long.MAX_VALUE : 0;
+		return RaptorDestinationComposition.slackSeconds(itinerary);
 	}
 
 	static List<JourneyItinerary> assignPersonas(List<JourneyItinerary> itineraries) {
-		if (itineraries == null || itineraries.isEmpty()) {
-			return List.of();
-		}
-		Map<RoutePersona, JourneyItinerary> personas = classifyPersonas(itineraries);
-		List<JourneyItinerary> result = new ArrayList<>(itineraries.size());
-
-		for (JourneyItinerary it : itineraries) {
-			RoutePersona personaToAssign = RoutePersona.FASTEST;
-			for (RoutePersona persona : RoutePersona.values()) {
-				if (personas.get(persona) == it) {
-					personaToAssign = persona;
-					break;
-				}
-			}
-			result.add(it.withPersona(personaToAssign));
-		}
-		return List.copyOf(result);
+		return RaptorDestinationComposition.assignPersonas(itineraries);
 	}
 
-	private static int compareDestinationLabels(Label left, Label right) {
-		RideLeg leftLast = left.path().getLast();
-		RideLeg rightLast = right.path().getLast();
-		return compareDestinationLabelKeys(
-			left.virtualCostSeconds(), left.warningBits(), leftLast.scheduledTrip().index(), leftLast.fromIndex(),
-			right.virtualCostSeconds(), right.warningBits(), rightLast.scheduledTrip().index(), rightLast.fromIndex()
-		);
-	}
 	static int compareReadyBoardingKeys(
 		int leftTime, byte leftWarnings, int leftSlot,
 		int rightTime, byte rightWarnings, int rightSlot,
 		boolean preferWarnings
 	) {
-		int comparison = preferWarnings
-			? Integer.compare(warningCount(leftWarnings), warningCount(rightWarnings))
-			: Integer.compare(leftTime, rightTime);
-		if (comparison == 0) {
-			comparison = preferWarnings
-				? Integer.compare(leftTime, rightTime)
-				: Integer.compare(warningCount(leftWarnings), warningCount(rightWarnings));
-		}
-		return comparison != 0 ? comparison : Integer.compare(leftSlot, rightSlot);
+		return RaptorDestinationComposition.compareReadyBoardingKeys(
+			leftTime, leftWarnings, leftSlot, rightTime, rightWarnings, rightSlot, preferWarnings);
 	}
+
 	static int compareDestinationLabelKeys(
 		int leftTime, byte leftWarnings, int leftTrip, int leftStop,
 		int rightTime, byte rightWarnings, int rightTrip, int rightStop
 	) {
-		int comparison = compareReadyBoardingKeys(
-			leftTime, leftWarnings, leftTrip,
-			rightTime, rightWarnings, rightTrip, false);
-		return comparison != 0 ? comparison : Integer.compare(leftStop, rightStop);
+		return RaptorDestinationComposition.compareDestinationLabelKeys(
+			leftTime, leftWarnings, leftTrip, leftStop, rightTime, rightWarnings, rightTrip, rightStop);
 	}
+
 	private static int warningCount(byte warningBits) {
-		return Integer.bitCount(Byte.toUnsignedInt(warningBits));
+		return RaptorDestinationComposition.warningCount(warningBits);
 	}
-
-
-	private static int compareLabels(Label left, Label right) {
-		return Comparator.comparingInt(Label::virtualCostSeconds)
-			.thenComparingInt(Label::boardings)
-			.thenComparingInt(label -> label.path().size())
-			.compare(left, right);
-	}
-
 
 	static int journeyTransferSeconds(
 		ScanInput input,
@@ -1967,30 +546,22 @@ public final class RouteTimetableRaptorPlanner {
 	}
 
 	static boolean stepFreeAlightingCarDoors(com.easysubway.journey.application.JourneyRequest request) {
-		return request.constraintMode() == com.easysubway.journey.application.JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE
-			|| mobilityPreset(request.mobilityProfile()) == MobilityPreset.STEP_FREE;
+		return RaptorItineraryProjector.stepFreeAlightingCarDoors(request);
 	}
 
 	static boolean stepFreeAlightingCarDoors(MobilityPreset mobilityPreset, ConstraintMode constraintMode) {
-		return constraintMode == ConstraintMode.STRICT_STEP_FREE
-			|| mobilityPreset == MobilityPreset.STEP_FREE;
+		return RaptorItineraryProjector.stepFreeAlightingCarDoors(mobilityPreset, constraintMode);
 	}
 
 	static boolean stepFreeAlightingCarDoors(MobilityPreset mobilityPreset, int accessProfileBit) {
-		return (accessProfileBit & STRICT_PROFILE_MASK) != 0
-			|| mobilityPreset == MobilityPreset.STEP_FREE;
+		return RaptorItineraryProjector.stepFreeAlightingCarDoors(mobilityPreset, accessProfileBit);
 	}
 
 	static List<AlightingCarDoor> fastTransferCarDoorsOnly(List<AlightingCarDoor> alightingCarDoors) {
-		if (alightingCarDoors == null || alightingCarDoors.isEmpty()) {
-			return List.of();
-		}
-		return alightingCarDoors.stream()
-			.filter(door -> TARGET_FACILITY_TRANSFER.equals(door.targetFacilityType()))
-			.toList();
+		return RaptorItineraryProjector.fastTransferCarDoorsOnly(alightingCarDoors);
 	}
 
-	private static MobilityPreset mobilityPreset(
+	static MobilityPreset mobilityPreset(
 		com.easysubway.journey.application.JourneyRequest.MobilityProfile mobilityProfile
 	) {
 		return switch (mobilityProfile) {
@@ -2038,7 +609,7 @@ public final class RouteTimetableRaptorPlanner {
 			new ServiceDay(resolved.serviceDate(), resolved.secondsFromServiceDayStart()));
 	}
 
-	private static ScanInput scanInput(JourneyRaptorQuery requiredQuery, ServiceDay serviceDay) {
+	static ScanInput scanInput(JourneyRaptorQuery requiredQuery, ServiceDay serviceDay) {
 		MobilityPreset mobilityPreset = switch (requiredQuery.mobilityProfile()) {
 			case STANDARD -> MobilityPreset.STANDARD;
 			case SLOW -> MobilityPreset.SLOW;
@@ -2135,60 +706,14 @@ public final class RouteTimetableRaptorPlanner {
 	}
 
 	static String computeTimetableDigest(RouteTimetable timetable) {
-		Objects.requireNonNull(timetable, "timetable must not be null");
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			for (TransitRoute route : timetable.transitRoutes()) {
-				digest.update(Objects.toString(route.id(), "").getBytes(StandardCharsets.UTF_8));
-			}
-			for (TransitTrip trip : timetable.transitTrips()) {
-				digest.update(Objects.toString(trip.id(), "").getBytes(StandardCharsets.UTF_8));
-				digest.update(Objects.toString(trip.routeId(), "").getBytes(StandardCharsets.UTF_8));
-			}
-			ByteBuffer buffer = ByteBuffer.allocate(8);
-			for (TransitStopTime stopTime : timetable.transitStopTimes()) {
-				digest.update(Objects.toString(stopTime.tripId(), "").getBytes(StandardCharsets.UTF_8));
-				digest.update(Objects.toString(stopTime.stationId(), "").getBytes(StandardCharsets.UTF_8));
-				digest.update(Objects.toString(stopTime.lineId(), "").getBytes(StandardCharsets.UTF_8));
-				buffer.clear();
-				buffer.putInt(stopTime.departureSeconds()).putInt(stopTime.arrivalSeconds());
-				digest.update(buffer.array());
-			}
-			return HexFormat.of().formatHex(digest.digest());
-		} catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException("SHA-256 unavailable", e);
-		}
+		return RaptorTimetableCompiler.computeTimetableDigest(timetable);
 	}
 
 	boolean matchesActiveJourneyRealtimeDeparture(
 		CompiledTimetable timetable,
 		JourneyTimetableRealtimeResolver.Departure departure
 	) {
-		if (timetable == null || departure == null || departure.serviceDate() == null) {
-			return false;
-		}
-		int matches = 0;
-		for (ScheduledTrip trip : timetable.activeServiceDay(departure.serviceDate()).trips()) {
-			if (!trip.trip().id().equals(departure.tripId())
-				|| !Objects.equals(trip.trip().trainNo(), departure.trainNo())
-				|| !Objects.equals(trip.trip().servicePattern(), departure.servicePattern())) {
-				continue;
-			}
-			for (int stopIndex = 0; stopIndex < trip.stopTimes().size(); stopIndex += 1) {
-				TransitStopTime stop = trip.stopTimes().get(stopIndex);
-				if (stop.stopSequence() != departure.stopSequence()
-					|| !Objects.equals(stop.stationId(), departure.stationId())
-					|| !Objects.equals(stop.lineId(), departure.lineId())
-					|| !serviceInstant(new ServiceDay(departure.serviceDate(), 0), trip.arrivalSeconds(stopIndex))
-						.equals(departure.scheduledArrivalAt())
-					|| !serviceInstant(new ServiceDay(departure.serviceDate(), 0), trip.departureSeconds(stopIndex))
-						.equals(departure.scheduledDepartureAt())) {
-					continue;
-				}
-				matches += 1;
-			}
-		}
-		return matches == 1;
+		return RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(timetable, departure);
 	}
 
 	List<DepartureEvent> departureEvents(
@@ -2198,25 +723,8 @@ public final class RouteTimetableRaptorPlanner {
 		int latestDepartureSeconds,
 		RealtimeOverlay realtimeOverlay
 	) {
-		Objects.requireNonNull(activeServiceDay, "activeServiceDay must not be null");
-		Objects.requireNonNull(originStationId, "originStationId must not be null");
-		Objects.requireNonNull(realtimeOverlay, "realtimeOverlay must not be null");
-		if (earliestDepartureSeconds > latestDepartureSeconds) {
-			throw new IllegalArgumentException("earliestDepartureSeconds must not exceed latestDepartureSeconds");
-		}
-		return activeServiceDay.boardingsByStation().getOrDefault(originStationId, List.of()).stream()
-			.filter(boarding -> boarding.trip().allowsPickup(boarding.stopIndex()))
-			.filter(boarding -> !realtimeOverlay.cancelled(boarding.trip()))
-			.map(boarding -> new DepartureEvent(
-				boarding.trip(),
-				boarding.stopIndex(),
-				realtimeOverlay.departureSeconds(boarding.trip(), boarding.stopIndex())))
-			.filter(event -> event.effectiveDepartureSeconds() >= earliestDepartureSeconds
-				&& event.effectiveDepartureSeconds() <= latestDepartureSeconds)
-			.sorted(Comparator.comparingInt(DepartureEvent::effectiveDepartureSeconds).reversed()
-				.thenComparingInt(event -> event.scheduledTrip().index())
-				.thenComparingInt(DepartureEvent::stopIndex))
-			.toList();
+		return RaptorTimetableCompiler.departureEvents(
+			activeServiceDay, originStationId, earliestDepartureSeconds, latestDepartureSeconds, realtimeOverlay);
 	}
 
 	List<JourneyDepartureProfilePoint> departureProfile(
@@ -2412,261 +920,21 @@ public final class RouteTimetableRaptorPlanner {
 
 	List<LocalDate> realtimeQueryServiceDates(JourneyRaptorQuery query) {
 		ScanInput input = scanInput(query);
-		return realtimeQueryServiceDates(input.serviceDay().date(), input.readyAtSeconds());
-	}
-
-	private static List<LocalDate> realtimeQueryServiceDates(LocalDate primaryDate, int readyAtSeconds) {
-		Instant readyAt = serviceInstant(new ServiceDay(primaryDate, 0), readyAtSeconds);
-		LocalTime localTime = readyAt.atZone(SERVICE_ZONE).toLocalTime();
-		LocalTime cutoff = LocalTime.parse(ServiceDayResolver.CUTOFF_LOCAL_TIME);
-		int cutoffSeconds = cutoff.toSecondOfDay();
-		List<LocalDate> dates = new ArrayList<>(2);
-		dates.add(primaryDate);
-		if (localTime.isBefore(cutoff)) {
-			// 00:00..02:59 KST: 03:00 이후 당일 첫차·환승 연계까지 포함하도록 다음 운행일을 함께 질의한다.
-			dates.add(primaryDate.plusDays(1));
-		} else {
-			int elapsedAfterCutoff = readyAtSeconds - cutoffSeconds;
-			if (elapsedAfterCutoff >= 0 && elapsedAfterCutoff < 3600) {
-				// 03:00..03:59 KST: 직전 운행일의 27:00 이후 심야 연장 열차를 놓치지 않도록 직전 운행일을 함께 본다.
-				dates.add(primaryDate.minusDays(1));
-			}
-		}
-		return List.copyOf(dates);
+		return RaptorTimetableCompiler.realtimeQueryServiceDates(input.serviceDay().date(), input.readyAtSeconds());
 	}
 
 	List<JourneyTimetableRealtimeResolver.Query> realtimeQueries(
 		JourneyRaptorQuery query,
 		CompiledTimetable timetable
 	) {
-		ScanInput input = scanInput(query);
-		List<CompiledTimetable.StationDepartureOccurrence> occurrences =
-			timetable.stationDepartures(input.originStationId());
-		Map<String, List<JourneyTimetableRealtimeResolver.Departure>> departuresByLine = new LinkedHashMap<>();
-		Instant readyAt = serviceInstant(input.serviceDay(), input.readyAtSeconds());
-		if (!occurrences.isEmpty()) {
-			LocalDate primaryDate = input.serviceDay().date();
-			List<LocalDate> queryDates = realtimeQueryServiceDates(primaryDate, input.readyAtSeconds());
-			Instant previousDayFloor = readyAt.minusSeconds(3600);
-			for (LocalDate serviceDate : queryDates) {
-				ActiveServiceDay activeDay = timetable.activeServiceDay(serviceDate);
-				ServiceDay occurrenceDay = new ServiceDay(serviceDate, 0);
-				boolean previousBoundaryDay = serviceDate.isBefore(primaryDate);
-				for (CompiledTimetable.StationDepartureOccurrence occ : occurrences) {
-					if (!activeDay.hasTrip(occ.tripIndex())) {
-						continue;
-					}
-					ScheduledTrip trip = timetable.scheduledTrip(occ.tripIndex());
-					Instant arrivalAt = serviceInstant(occurrenceDay, trip.arrivalSeconds(occ.stopIndex()));
-					Instant departureAt = serviceInstant(occurrenceDay, trip.departureSeconds(occ.stopIndex()));
-					if (previousBoundaryDay && departureAt.isBefore(previousDayFloor)) {
-						continue;
-					}
-					departuresByLine.computeIfAbsent(occ.lineId(), ignored -> new ArrayList<>())
-						.add(new JourneyTimetableRealtimeResolver.Departure(
-							input.originStationId(), occ.lineId(), trip.trip().id(), occ.trainNo(), occ.servicePattern(),
-							serviceDate, occ.stopSequence(), arrivalAt, departureAt));
-				}
-			}
-		}
-		return departuresByLine.entrySet().stream()
-			.map(entry -> new JourneyTimetableRealtimeResolver.Query(
-				input.originStationId(), entry.getKey(), readyAt, entry.getValue()))
-			.toList();
+		return RaptorTimetableCompiler.realtimeQueries(scanInput(query), timetable);
 	}
-
 
 	RealtimeOverlay compileRealtimeOverlay(
 		CompiledTimetable timetable,
 		TimetableRealtimeUpdates realtimeUpdates
 	) {
-		if (realtimeUpdates == null || !realtimeUpdates.available()) {
-			return RealtimeOverlay.empty();
-		}
-		BitSet blockedTransitions = new BitSet();
-		if (realtimeUpdates.blockedPathwayEdgeIds() != null) {
-			for (String edgeId : realtimeUpdates.blockedPathwayEdgeIds()) {
-				if (edgeId != null && !edgeId.isBlank()) {
-					for (int transition : timetable.transitionIdsForEdge(edgeId)) {
-						blockedTransitions.set(transition);
-					}
-				}
-			}
-		}
-		List<IndexedRealtimeUpdate> indexed = new ArrayList<>();
-		BitSet seen = new BitSet();
-		BitSet affectedPatternBits = new BitSet();
-		List<TimetableRealtimeUpdate> updatesList = realtimeUpdates.updates();
-		if (updatesList != null) {
-			for (TimetableRealtimeUpdate update : updatesList) {
-				int scheduledTripIndex = timetable.uniqueScheduledTripIndex(update.tripId());
-				if (scheduledTripIndex < 0 || seen.get(scheduledTripIndex)
-					|| !validRealtimeUpdate(timetable.scheduledTrip(scheduledTripIndex), update)) {
-					return RealtimeOverlay.empty();
-				}
-				seen.set(scheduledTripIndex);
-				indexed.add(new IndexedRealtimeUpdate(scheduledTripIndex, update));
-				affectedPatternBits.set(timetable.patternOfScheduledTrip(scheduledTripIndex));
-			}
-		}
-		indexed.sort(Comparator.comparingInt(IndexedRealtimeUpdate::scheduledTripIndex));
-		int[] tripIndexes = new int[indexed.size()];
-		int[] arrivalDeltas = new int[indexed.size()];
-		int[] departureDeltas = new int[indexed.size()];
-		boolean[] cancelled = new boolean[indexed.size()];
-		RealtimeEvidence[] evidence = new RealtimeEvidence[indexed.size()];
-		for (int index = 0; index < indexed.size(); index += 1) {
-			IndexedRealtimeUpdate value = indexed.get(index);
-			TimetableRealtimeUpdate update = value.update();
-			tripIndexes[index] = value.scheduledTripIndex();
-			arrivalDeltas[index] = update.arrivalDeltaSeconds();
-			departureDeltas[index] = update.departureDeltaSeconds();
-			cancelled[index] = update.cancelled();
-			evidence[index] = new RealtimeEvidence(
-				update.providerSnapshotId(), update.providerObservedAt());
-		}
-		int[] affectedPatterns = new int[affectedPatternBits.cardinality()];
-		int cursor = 0;
-		for (int p = affectedPatternBits.nextSetBit(0); p >= 0; p = affectedPatternBits.nextSetBit(p + 1)) {
-			affectedPatterns[cursor++] = p;
-		}
-		return new RealtimeOverlay(
-			realtimeUpdates.version(), true, tripIndexes, arrivalDeltas, departureDeltas, cancelled, evidence,
-			affectedPatterns,
-			blockedTransitions);
-	}
-
-	private static boolean validRealtimeUpdate(ScheduledTrip trip, TimetableRealtimeUpdate update) {
-		if (update.cancelled()) {
-			return true;
-		}
-		int previousDeparture = -1;
-		try {
-			for (int stopIndex = 0; stopIndex < trip.stopTimes().size(); stopIndex += 1) {
-				int arrival = Math.addExact(trip.arrivalSeconds(stopIndex), update.arrivalDeltaSeconds());
-				int departure = Math.addExact(trip.departureSeconds(stopIndex), update.departureDeltaSeconds());
-				if (arrival < 0 || departure < arrival
-					|| departure >= LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE
-					|| previousDeparture > arrival) {
-					return false;
-				}
-				previousDeparture = departure;
-			}
-			return true;
-		} catch (ArithmeticException exception) {
-			return false;
-		}
-	}
-
-	private static Map<String, TransitRoute> routesById(RouteTimetable timetable) {
-		Map<String, TransitRoute> routes = new HashMap<>();
-		for (TransitRoute route : timetable.transitRoutes()) {
-			routes.put(route.id(), route);
-		}
-		return routes;
-	}
-
-	private static Map<String, List<TransitStopTime>> stopTimesByTrip(RouteTimetable timetable) {
-		Map<String, List<TransitStopTime>> stopTimes = new HashMap<>();
-		for (TransitStopTime stopTime : timetable.transitStopTimes()) {
-			stopTimes.computeIfAbsent(stopTime.tripId(), ignored -> new ArrayList<>()).add(stopTime);
-		}
-		for (Map.Entry<String, List<TransitStopTime>> entry : stopTimes.entrySet()) {
-			entry.setValue(entry.getValue().stream()
-				.sorted(Comparator.comparingInt(TransitStopTime::stopSequence))
-				.toList());
-		}
-		return stopTimes;
-	}
-
-	private static Map<String, List<TransitFrequency>> frequenciesByTrip(RouteTimetable timetable) {
-		Map<String, List<TransitFrequency>> frequencies = new HashMap<>();
-		for (TransitFrequency frequency : timetable.transitFrequencies()) {
-			frequencies.computeIfAbsent(frequency.tripId(), ignored -> new ArrayList<>()).add(frequency);
-		}
-		return frequencies;
-	}
-
-	private static List<ScheduledTrip> scheduledTrips(
-		TransitTrip trip,
-		TransitRoute route,
-		List<TransitStopTime> stopTimes,
-		List<TransitFrequency> frequencies
-	) {
-		if (frequencies.isEmpty()) {
-			return List.of(new ScheduledTrip(-1, trip, route, stopTimes, new PrimitiveTripTimes(stopTimes)));
-		}
-		int firstDepartureSeconds = stopTimes.getFirst().departureSeconds();
-		List<ScheduledTrip> scheduledTrips = new ArrayList<>();
-		for (TransitFrequency frequency : frequencies) {
-			if (frequency.headwaySeconds() <= 0) {
-				continue;
-			}
-			for (int departureSeconds = frequency.startTimeSeconds();
-				 departureSeconds < frequency.endTimeSeconds();
-				 departureSeconds += frequency.headwaySeconds()) {
-				shiftedStopTimes(stopTimes, departureSeconds - firstDepartureSeconds)
-					.ifPresent(shifted -> scheduledTrips.add(
-						new ScheduledTrip(-1, trip, route, shifted, new PrimitiveTripTimes(shifted))));
-			}
-		}
-		return List.copyOf(scheduledTrips);
-	}
-
-	private static java.util.Optional<List<TransitStopTime>> shiftedStopTimes(List<TransitStopTime> stopTimes, int offsetSeconds) {
-		List<TransitStopTime> shifted = new ArrayList<>();
-		for (TransitStopTime stopTime : stopTimes) {
-			int arrivalSeconds = stopTime.arrivalSeconds() + offsetSeconds;
-			int departureSeconds = stopTime.departureSeconds() + offsetSeconds;
-			if (arrivalSeconds < 0
-				|| departureSeconds < 0
-				|| arrivalSeconds >= LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE
-				|| departureSeconds >= LoadRouteTimetablePort.SERVICE_DAY_SECONDS_LIMIT_EXCLUSIVE) {
-				return java.util.Optional.empty();
-			}
-			shifted.add(new TransitStopTime(
-				stopTime.tripId(),
-				stopTime.stopSequence(),
-				stopTime.stationId(),
-				stopTime.lineId(),
-				arrivalSeconds,
-				departureSeconds,
-				stopTime.pickupType(),
-				stopTime.dropOffType()
-			));
-		}
-		return java.util.Optional.of(List.copyOf(shifted));
-	}
-
-	private static Map<String, List<BoardingStop>> boardingsByStation(List<ScheduledTrip> trips) {
-		Map<String, List<BoardingStop>> boardings = new HashMap<>();
-		for (ScheduledTrip trip : trips) {
-			List<TransitStopTime> stopTimes = trip.stopTimes();
-			for (int stopIndex = 0; stopIndex < stopTimes.size(); stopIndex += 1) {
-				TransitStopTime stopTime = stopTimes.get(stopIndex);
-				boardings.computeIfAbsent(stopTime.stationId(), ignored -> new ArrayList<>())
-					.add(new BoardingStop(trip, stopIndex, stopTime));
-			}
-		}
-		for (Map.Entry<String, List<BoardingStop>> entry : boardings.entrySet()) {
-			entry.setValue(entry.getValue().stream()
-				.sorted(Comparator.comparingInt(
-					boarding -> boarding.trip().departureSeconds(boarding.stopIndex())))
-				.toList());
-		}
-		return Map.copyOf(boardings);
-	}
-
-	private static boolean runsOn(ServiceCalendar calendar, DayOfWeek dayOfWeek) {
-		return switch (dayOfWeek) {
-			case MONDAY -> calendar.monday();
-			case TUESDAY -> calendar.tuesday();
-			case WEDNESDAY -> calendar.wednesday();
-			case THURSDAY -> calendar.thursday();
-			case FRIDAY -> calendar.friday();
-			case SATURDAY -> calendar.saturday();
-			case SUNDAY -> calendar.sunday();
-		};
+		return RaptorTimetableCompiler.compileRealtimeOverlay(timetable, realtimeUpdates);
 	}
 
 	public static record OutOfStationFootpath(
@@ -2772,25 +1040,25 @@ public final class RouteTimetableRaptorPlanner {
 				throw new IllegalArgumentException("generation must be positive");
 			}
 			this.generation = generation;
-			stationIndex = denseIndex(source.transitStopTimes().stream().map(TransitStopTime::stationId).toList());
+			stationIndex = RaptorTimetableCompiler.denseIndex(source.transitStopTimes().stream().map(TransitStopTime::stationId).toList());
 			stationIds = new String[stationIndex.size()];
 			for (Map.Entry<String, Integer> entry : stationIndex.entrySet()) {
 				stationIds[entry.getValue()] = entry.getKey();
 			}
-			routeIndex = denseIndex(source.transitRoutes().stream().map(TransitRoute::id).toList());
-			tripIndex = denseIndex(source.transitTrips().stream().map(TransitTrip::id).toList());
-			lineIndex = denseIndex(source.transitStopTimes().stream().map(TransitStopTime::lineId).toList());
+			routeIndex = RaptorTimetableCompiler.denseIndex(source.transitRoutes().stream().map(TransitRoute::id).toList());
+			tripIndex = RaptorTimetableCompiler.denseIndex(source.transitTrips().stream().map(TransitTrip::id).toList());
+			lineIndex = RaptorTimetableCompiler.denseIndex(source.transitStopTimes().stream().map(TransitStopTime::lineId).toList());
 
-			Map<String, TransitRoute> routesById = routesById(source);
-			Map<String, List<TransitStopTime>> stopTimesByTrip = stopTimesByTrip(source);
-			Map<String, List<TransitFrequency>> frequenciesByTrip = frequenciesByTrip(source);
+			Map<String, TransitRoute> routesById = RaptorTimetableCompiler.routesById(source);
+			Map<String, List<TransitStopTime>> stopTimesByTrip = RaptorTimetableCompiler.stopTimesByTrip(source);
+			Map<String, List<TransitFrequency>> frequenciesByTrip = RaptorTimetableCompiler.frequenciesByTrip(source);
 			List<ScheduledTrip> compiledTrips = new ArrayList<>();
 			for (TransitTrip trip : source.transitTrips()) {
 				List<TransitStopTime> stopTimes = stopTimesByTrip.getOrDefault(trip.id(), List.of());
 				if (stopTimes.size() < 2) {
 					continue;
 				}
-				compiledTrips.addAll(scheduledTrips(
+				compiledTrips.addAll(RaptorTimetableCompiler.scheduledTrips(
 					trip,
 					routesById.get(trip.routeId()),
 					stopTimes,
@@ -2803,9 +1071,9 @@ public final class RouteTimetableRaptorPlanner {
 				compiledTrips.set(index, compiledTrips.get(index).withIndex(index));
 			}
 			scheduledTrips = List.copyOf(compiledTrips);
-			CompiledRoutePatterns routePatterns = compileRoutePatterns(scheduledTrips, stationIndex);
+			CompiledRoutePatterns routePatterns = RaptorTimetableCompiler.compileRoutePatterns(scheduledTrips, stationIndex);
 			stopsByPattern = routePatterns.stopsByPattern().toArray(int[][]::new);
-			patternsByStop = invertPatterns(stopsByPattern, stationIndex.size());
+			patternsByStop = RaptorTimetableCompiler.invertPatterns(stopsByPattern, stationIndex.size());
 			tripsByPattern = routePatterns.tripsByPattern();
 			// 패턴 키에 노선 순서가 들어 있어 같은 패턴의 열차는 위치마다 노선이 같다. 탐색 내부 루프가 노선 ID 문자열로
 			// 색인을 찾지 않도록 (패턴, 위치)별 노선 색인을 미리 둔다(#462).
@@ -2893,7 +1161,7 @@ public final class RouteTimetableRaptorPlanner {
 				}
 				serviceIndicesByPattern[pattern] = pServices;
 			}
-			calendarsByDayIndex = compileCalendarsByDay(source.serviceCalendars(), serviceIndex);
+			calendarsByDayIndex = RaptorTimetableCompiler.compileCalendarsByDay(source.serviceCalendars(), serviceIndex);
 			Map<LocalDate, List<DateExceptionEntry>> excTemp = new HashMap<>();
 			for (ServiceCalendarDate exception : source.serviceCalendarDates()) {
 				Integer svcIdx = serviceIndex.get(exception.serviceId());
@@ -3024,7 +1292,7 @@ public final class RouteTimetableRaptorPlanner {
 				slotOfStopInPattern[pattern] = patternSlots;
 			}
 			destinationLowerBounds = new AtomicReferenceArray<>(numStations);
-			carDoorHintsByStationLine = indexCarDoorHintsByStationLine(source.routeAccessData().carDoorHints());
+			carDoorHintsByStationLine = RaptorTimetableCompiler.indexCarDoorHintsByStationLine(source.routeAccessData().carDoorHints());
 
 			Map<String, Integer> tripMap = new HashMap<>(scheduledTrips.size());
 			for (ScheduledTrip trip : scheduledTrips) {
@@ -3064,25 +1332,6 @@ public final class RouteTimetableRaptorPlanner {
 			String servicePattern,
 			int stopSequence
 		) {}
-
-		private static Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> indexCarDoorHintsByStationLine(
-			List<LoadRouteTimetablePort.CarDoorHint> hints
-		) {
-			if (hints.isEmpty()) {
-				return Map.of();
-			}
-			Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> grouped = new HashMap<>();
-			for (LoadRouteTimetablePort.CarDoorHint hint : hints) {
-				grouped.computeIfAbsent(new CarDoorStationLineKey(hint.stationId(), hint.lineId()), ignored -> new ArrayList<>())
-					.add(hint);
-			}
-			Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> immutable =
-				HashMap.newHashMap(grouped.size());
-			for (Map.Entry<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> entry : grouped.entrySet()) {
-				immutable.put(entry.getKey(), List.copyOf(entry.getValue()));
-			}
-			return Map.copyOf(immutable);
-		}
 
 		/**
 		 * #492: 도착역 {@code destination}의 하한 배열(각 역에서 도착역까지 노선 최소 주행 시간 합, 도달 불가는
@@ -3296,59 +1545,10 @@ public final class RouteTimetableRaptorPlanner {
 			return accessTransitions.unsupportedTransferCount();
 		}
 		List<AlightingCarDoor> selectAlightingCarDoors(
-			String stationId,
-			String lineId,
-			String directionId,
-			boolean nextIsTransfer,
-			boolean stepFree
+			String stationId, String lineId, String directionId, boolean nextIsTransfer, boolean stepFree
 		) {
-			if (stationId == null || lineId == null) {
-				return List.of();
-			}
-			// BOTH는 공식 원천이 방향 구분 없이 제공한 힌트라 모든 트립에 적용한다.
-			// UP/DOWN은 공식 up/down 트립에만 대응하며 INNER/OUTER와 그 외 방향은 추정하지 않는다.
-			String targetDirection = "up".equals(directionId) ? "UP" : "down".equals(directionId) ? "DOWN" : null;
-			List<LoadRouteTimetablePort.CarDoorHint> stationLineHints =
-				carDoorHintsByStationLine.getOrDefault(new CarDoorStationLineKey(stationId, lineId), List.of());
-			if (stationLineHints.isEmpty()) {
-				return List.of();
-			}
-			List<LoadRouteTimetablePort.CarDoorHint> candidates =
-				stationLineHints.stream()
-					.filter(h -> "BOTH".equals(h.direction()) || (targetDirection != null && targetDirection.equals(h.direction())))
-					.toList();
-			if (candidates.isEmpty()) {
-				return List.of();
-			}
-			String stepFreeFacilityType = null;
-			if (stepFree) {
-				if (candidates.stream().anyMatch(h -> "ELEVATOR".equals(h.targetFacilityType()))) {
-					stepFreeFacilityType = "ELEVATOR";
-				} else if (candidates.stream().anyMatch(h -> "WHEELCHAIR_LIFT".equals(h.targetFacilityType()))) {
-					stepFreeFacilityType = "WHEELCHAIR_LIFT";
-				}
-			}
-			final String selectedStepFreeFacilityType = stepFreeFacilityType;
-			return candidates.stream()
-				.filter(h -> {
-					if (selectedStepFreeFacilityType != null) {
-						return selectedStepFreeFacilityType.equals(h.targetFacilityType());
-					} else if (stepFree) {
-						return false;
-					} else if (nextIsTransfer) {
-						return TARGET_FACILITY_TRANSFER.equals(h.targetFacilityType());
-					} else {
-						return "ELEVATOR".equals(h.targetFacilityType())
-							|| "ESCALATOR".equals(h.targetFacilityType())
-							|| "STAIR".equals(h.targetFacilityType());
-					}
-				})
-				.map(h -> new AlightingCarDoor(h.carNumber(), h.doorNumber(), h.targetFacilityType()))
-				.distinct()
-				.sorted(Comparator.comparing(AlightingCarDoor::targetFacilityType)
-					.thenComparingInt(AlightingCarDoor::carNumber)
-					.thenComparingInt(AlightingCarDoor::doorNumber))
-				.toList();
+			return RaptorTimetableCompiler.selectAlightingCarDoors(
+				carDoorHintsByStationLine, stationId, lineId, directionId, nextIsTransfer, stepFree);
 		}
 
 		// 공식 상·하행(up/down) trip만 UP/DOWN 행에 대응한다. increasing/decreasing 등은 방향 근거가 없어 싣지 않는다.
@@ -3589,122 +1789,12 @@ public final class RouteTimetableRaptorPlanner {
 		private record CachedServiceDay(LocalDate date, ActiveServiceDay day) {
 		}
 
-		private record DayCalendarEntry(int serviceIndex, LocalDate startDate, LocalDate endDate) {
+		record DayCalendarEntry(int serviceIndex, LocalDate startDate, LocalDate endDate) {
 		}
 
 		private record DateExceptionEntry(int serviceIndex, int exceptionType) {
 		}
 
-		private static Map<String, Integer> denseIndex(List<String> ids) {
-			Map<String, Integer> index = new HashMap<>();
-			ids.stream().distinct().sorted().forEach(id -> index.put(id, index.size()));
-			return Map.copyOf(index);
-		}
-
-		private static CompiledRoutePatterns compileRoutePatterns(
-			List<ScheduledTrip> scheduledTrips,
-			Map<String, Integer> stationIndex
-		) {
-			Map<RoutePatternKey, List<ScheduledTrip>> groupedTrips = new LinkedHashMap<>();
-			List<int[]> stopsByPattern = new ArrayList<>();
-			List<List<ScheduledTrip>> tripsByPattern = new ArrayList<>();
-			for (ScheduledTrip trip : scheduledTrips) {
-				if (trip.stopTimes().isEmpty()) {
-					continue;
-				}
-				List<Integer> stationSequence = trip.stopTimes().stream()
-					.map(stopTime -> stationIndex.get(stopTime.stationId()))
-					.toList();
-				List<Integer> accessSignature = trip.stopTimes().stream()
-					.map(stopTime -> (stopTime.pickupType() << 16) | (stopTime.dropOffType() & 0xffff))
-					.toList();
-				List<String> lineSequence = trip.stopTimes().stream().map(TransitStopTime::lineId).toList();
-				RoutePatternKey key = new RoutePatternKey(
-					trip.trip().routeId(), stationSequence, lineSequence, accessSignature);
-				groupedTrips.computeIfAbsent(key, ignored -> new ArrayList<>()).add(trip);
-			}
-			for (Map.Entry<RoutePatternKey, List<ScheduledTrip>> entry : groupedTrips.entrySet()) {
-				List<List<ScheduledTrip>> nonOvertakingGroups = new ArrayList<>();
-				List<ScheduledTrip> orderedTrips = entry.getValue().stream()
-					.sorted(Comparator.comparingInt((ScheduledTrip trip) -> trip.departureSeconds(0))
-						.thenComparingInt(ScheduledTrip::index))
-					.toList();
-				for (ScheduledTrip trip : orderedTrips) {
-					List<ScheduledTrip> selectedGroup = null;
-					for (List<ScheduledTrip> group : nonOvertakingGroups) {
-						if (canShareScanPattern(group.getLast(), trip)) {
-							selectedGroup = group;
-							break;
-						}
-					}
-					if (selectedGroup == null) {
-						selectedGroup = new ArrayList<>();
-						nonOvertakingGroups.add(selectedGroup);
-					}
-					selectedGroup.add(trip);
-				}
-				for (List<ScheduledTrip> group : nonOvertakingGroups) {
-					stopsByPattern.add(entry.getKey().stationSequence().stream().mapToInt(Integer::intValue).toArray());
-					tripsByPattern.add(List.copyOf(group));
-				}
-			}
-			return new CompiledRoutePatterns(List.copyOf(stopsByPattern), List.copyOf(tripsByPattern));
-		}
-
-		private static boolean canShareScanPattern(ScheduledTrip earlier, ScheduledTrip later) {
-			for (int stop = 0; stop < earlier.stopTimes().size(); stop += 1) {
-				if (earlier.arrivalSeconds(stop) > later.arrivalSeconds(stop)
-					|| earlier.departureSeconds(stop) > later.departureSeconds(stop)
-					|| (stop > 0
-						&& earlier.arrivalSeconds(stop) == later.arrivalSeconds(stop)
-						&& later.index() < earlier.index())) {
-					return false;
-				}
-			}
-			return true;
-		}
-
-		private static int[][] invertPatterns(int[][] stopsByPattern, int stationCount) {
-			List<List<Integer>> patternLists = new ArrayList<>(stationCount);
-			for (int index = 0; index < stationCount; index += 1) {
-				patternLists.add(new ArrayList<>());
-			}
-			for (int pattern = 0; pattern < stopsByPattern.length; pattern += 1) {
-				for (int station : stopsByPattern[pattern]) {
-					List<Integer> patterns = patternLists.get(station);
-					if (!patterns.contains(pattern)) {
-						patterns.add(pattern);
-					}
-				}
-			}
-			int[][] patternsByStop = new int[stationCount][];
-			for (int index = 0; index < patternLists.size(); index += 1) {
-				patternsByStop[index] = patternLists.get(index).isEmpty() ? NO_PATTERNS
-					: patternLists.get(index).stream().mapToInt(Integer::intValue).sorted().toArray();
-			}
-			return patternsByStop;
-		}
-
-		private static DayCalendarEntry[][] compileCalendarsByDay(
-			List<ServiceCalendar> calendars,
-			Map<String, Integer> serviceIndex
-		) {
-			DayOfWeek[] days = DayOfWeek.values();
-			DayCalendarEntry[][] byDay = new DayCalendarEntry[days.length][];
-			for (DayOfWeek day : days) {
-				List<DayCalendarEntry> list = new ArrayList<>();
-				for (ServiceCalendar calendar : calendars) {
-					if (runsOn(calendar, day)) {
-						Integer svcIdx = serviceIndex.get(calendar.serviceId());
-						if (svcIdx != null) {
-							list.add(new DayCalendarEntry(svcIdx, calendar.startDate(), calendar.endDate()));
-						}
-					}
-				}
-				byDay[day.ordinal()] = list.toArray(DayCalendarEntry[]::new);
-			}
-			return byDay;
-		}
 	}
 
 	static final class ActiveServiceDay {
@@ -3734,7 +1824,7 @@ public final class RouteTimetableRaptorPlanner {
 			return wordIdx < activeTripWords.length && (activeTripWords[wordIdx] & (1L << (tripIndex & 63))) != 0L;
 		}
 
-		private List<ScheduledTrip> trips() {
+		List<ScheduledTrip> trips() {
 			return trips;
 		}
 
@@ -3758,7 +1848,7 @@ public final class RouteTimetableRaptorPlanner {
 			return boardingsByStation != null;
 		}
 
-		private Map<String, List<BoardingStop>> boardingsByStation() {
+		Map<String, List<BoardingStop>> boardingsByStation() {
 			Map<String, List<BoardingStop>> snapshot = boardingsByStation;
 			if (snapshot != null) {
 				return snapshot;
@@ -3766,7 +1856,7 @@ public final class RouteTimetableRaptorPlanner {
 			synchronized (this) {
 				snapshot = boardingsByStation;
 				if (snapshot == null) {
-					snapshot = RouteTimetableRaptorPlanner.boardingsByStation(trips);
+					snapshot = RaptorTimetableCompiler.boardingsByStation(trips);
 					boardingsByStation = snapshot;
 				}
 				return snapshot;
@@ -3774,14 +1864,14 @@ public final class RouteTimetableRaptorPlanner {
 		}
 	}
 
-	private static final class PrimitiveTripTimes {
+	static final class PrimitiveTripTimes {
 
 		private final int[] arrivalSeconds;
 		private final int[] departureSeconds;
 		private final byte[] pickupTypes;
 		private final byte[] dropOffTypes;
 
-		private PrimitiveTripTimes(List<TransitStopTime> stopTimes) {
+		PrimitiveTripTimes(List<TransitStopTime> stopTimes) {
 			arrivalSeconds = new int[stopTimes.size()];
 			departureSeconds = new int[stopTimes.size()];
 			pickupTypes = new byte[stopTimes.size()];
@@ -3824,18 +1914,18 @@ public final class RouteTimetableRaptorPlanner {
 		private long[] parentTripAndStops = new long[0];
 		private long[] parentLink = new long[0];
 		byte[] warningBits = new byte[0];
-		private int[] markedStops = new int[0];
+		int[] markedStops = new int[0];
 		int[] nextMarkedStops = new int[0];
 		private boolean[] marked = new boolean[0];
 		boolean[] nextMarked = new boolean[0];
-		private int markedStopCount;
+		int markedStopCount;
 		int nextMarkedStopCount;
-		private int[] markedPatterns = new int[0];
-		private int[] firstMarkedPosition = new int[0];
-		private int markedPatternCount;
-		private int expandedRoutes;
-		private int expandedTrips;
-		private int expandedTransfers;
+		int[] markedPatterns = new int[0];
+		int[] firstMarkedPosition = new int[0];
+		int markedPatternCount;
+		int expandedRoutes;
+		int expandedTrips;
+		int expandedTransfers;
 		final int[] bestTargetArrivalSeconds = new int[WARNING_STATE_COUNT];
 		private int targetStation = -1;
 		int[] lowerBounds = null;
@@ -4380,7 +2470,7 @@ public final class RouteTimetableRaptorPlanner {
 			}
 		}
 
-		private void finishRound() {
+		void finishRound() {
 			for (int index = 0; index < markedStopCount; index += 1) {
 				marked[markedStops[index]] = false;
 			}
@@ -4504,7 +2594,7 @@ public final class RouteTimetableRaptorPlanner {
 	}
 
 
-	private record ServiceDay(LocalDate date, int departureSeconds) {
+	record ServiceDay(LocalDate date, int departureSeconds) {
 	}
 
 	record ScanInput(
@@ -4532,7 +2622,7 @@ public final class RouteTimetableRaptorPlanner {
 			Objects.requireNonNull(cancellationSignal, "cancellationSignal");
 		}
 
-		private boolean prefersStepFree() {
+		boolean prefersStepFree() {
 			return constraintMode == ConstraintMode.PREFER_STEP_FREE;
 		}
 
@@ -4559,7 +2649,7 @@ public final class RouteTimetableRaptorPlanner {
 		}
 	}
 
-	private record ScanResult(
+	record ScanResult(
 		ServiceDay serviceDay,
 		JourneyAlternatives.Selection<Label> selection,
 		ScanMetrics scanMetrics
@@ -5194,7 +3284,7 @@ public final class RouteTimetableRaptorPlanner {
 		private final int[] affectedPatterns;
 		private final BitSet blockedTransitions;
 
-		private RealtimeOverlay(
+		RealtimeOverlay(
 			String version,
 			boolean available,
 			int[] tripIndexes,
@@ -5326,7 +3416,7 @@ public final class RouteTimetableRaptorPlanner {
 		}
 	}
 
-	private record RoutePatternKey(
+	record RoutePatternKey(
 		String routeId,
 		List<Integer> stationSequence,
 		List<String> lineSequence,
@@ -5334,7 +3424,7 @@ public final class RouteTimetableRaptorPlanner {
 	) {
 	}
 
-	private record CompiledRoutePatterns(
+	record CompiledRoutePatterns(
 		List<int[]> stopsByPattern,
 		List<List<ScheduledTrip>> tripsByPattern
 	) {
@@ -5462,7 +3552,7 @@ public final class RouteTimetableRaptorPlanner {
 		}
 	}
 
-	private record BoardingStop(ScheduledTrip trip, int stopIndex, TransitStopTime stopTime) {
+	record BoardingStop(ScheduledTrip trip, int stopIndex, TransitStopTime stopTime) {
 	}
 
 	static record DepartureEvent(ScheduledTrip scheduledTrip, int stopIndex, int effectiveDepartureSeconds) {
@@ -5482,7 +3572,7 @@ public final class RouteTimetableRaptorPlanner {
 		RealtimeOverlay realtimeOverlay,
 		LocalDate nativeServiceDate
 	) {
-		private RideLeg(
+		RideLeg(
 			ScheduledTrip scheduledTrip,
 			int fromIndex,
 			int toIndex,
@@ -5527,7 +3617,7 @@ public final class RouteTimetableRaptorPlanner {
 			return serviceInstant(serviceDay(readinessAnchor), arrivalSeconds());
 		}
 
-		private ServiceDay serviceDay(ServiceDay readinessAnchor) {
+		ServiceDay serviceDay(ServiceDay readinessAnchor) {
 			return nativeServiceDate == null ? readinessAnchor : new ServiceDay(nativeServiceDate, 0);
 		}
 
@@ -5540,12 +3630,12 @@ public final class RouteTimetableRaptorPlanner {
 		}
 	}
 
-	private record IndexedRealtimeUpdate(int scheduledTripIndex, TimetableRealtimeUpdate update) {
+	record IndexedRealtimeUpdate(int scheduledTripIndex, TimetableRealtimeUpdate update) {
 	}
 
-	private record CarDoorStationLineKey(String stationId, String lineId) {
+	record CarDoorStationLineKey(String stationId, String lineId) {
 	}
 
-	private record RealtimeEvidence(String providerSnapshotId, Instant providerObservedAt) {
+	record RealtimeEvidence(String providerSnapshotId, Instant providerObservedAt) {
 	}
 }
