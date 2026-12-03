@@ -48,19 +48,57 @@ jobs:
             echo "main moved to ${HEAD_SHA}; this run for ${GITHUB_SHA} is superseded and cannot produce a same-head receipt" >&2
             exit 1
           fi
-          EXISTING="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --status success --json headSha --jq "[.[] | select(.headSha == \"${GITHUB_SHA}\")] | length")"
+          EXISTING="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --limit 20 --status success --json headSha --jq "[.[] | select(.headSha == \"${GITHUB_SHA}\")] | length")"
           if [[ "${EXISTING}" != "0" ]]; then
             echo "same-head owner receipt already exists for ${GITHUB_SHA}"
             exit 0
           fi
-          STARTED_AT="$(date --utc +"%Y-%m-%dT%H:%M:%SZ")"
-          gh workflow run "${CALLER}" --ref "${DEFAULT_BRANCH}"
+          BEFORE_MAX_ID="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --limit 20 --json databaseId --jq '[.[].databaseId] | max // 0')"
+          if [[ ! "${BEFORE_MAX_ID}" =~ ^[0-9]+$ ]]; then
+            echo "invalid previous owner receipt max run id: ${BEFORE_MAX_ID}" >&2
+            exit 1
+          fi
+          DISPATCH_OUTPUT="$(gh workflow run "${CALLER}" --ref "${DEFAULT_BRANCH}")"
+          if [[ -n "${DISPATCH_OUTPUT}" ]]; then
+            printf '%s\n' "${DISPATCH_OUTPUT}"
+          fi
+          EXPECTED_RUN_PREFIX="https://github.com/${GITHUB_REPOSITORY}/actions/runs/"
           RUN_ID=""
-          for _ in $(seq 1 30); do
-            RUN_ID="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"${GITHUB_SHA}\" and .createdAt >= \"${STARTED_AT}\")] | sort_by(.createdAt) | last | .databaseId // empty")"
-            if [[ -n "${RUN_ID}" ]]; then break; fi
-            sleep 5
-          done
+          while IFS= read -r line; do
+            line="${line%$'\r'}"
+            if [[ "${line}" == "${EXPECTED_RUN_PREFIX}"* ]]; then
+              CANDIDATE="${line#"${EXPECTED_RUN_PREFIX}"}"
+              if [[ "${CANDIDATE}" =~ ^[0-9]+$ ]]; then
+                RUN_ID="${CANDIDATE}"
+              fi
+            fi
+          done <<< "${DISPATCH_OUTPUT}"
+          if [[ -n "${RUN_ID}" ]]; then
+            RUN_META=""
+            # 임의(휴리스틱) 값: workflow_dispatch 직후 Runs API 반영 지연을 수용하기 위한 12회 x 5초(최대 60초) 재시도.
+            for _ in $(seq 1 12); do
+              if RUN_META="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '[.head_sha, .head_branch, .event, .path] | @tsv' 2>/dev/null)"; then
+                if [[ -n "${RUN_META}" ]]; then break; fi
+              fi
+              sleep 5
+            done
+            if [[ -z "${RUN_META}" ]]; then
+              echo "dispatched owner receipt run ${RUN_ID} metadata could not be verified" >&2
+              exit 1
+            fi
+            IFS=$'\t' read -r RUN_HEAD_SHA RUN_HEAD_BRANCH RUN_EVENT RUN_PATH <<< "${RUN_META}"
+            if [[ "${RUN_HEAD_SHA}" != "${GITHUB_SHA}" || "${RUN_HEAD_BRANCH}" != "${DEFAULT_BRANCH}" || "${RUN_EVENT}" != "workflow_dispatch" || "${RUN_PATH}" != ".github/workflows/${CALLER}" ]]; then
+              echo "dispatched owner receipt run ${RUN_ID} mismatch (sha=${RUN_HEAD_SHA}, branch=${RUN_HEAD_BRANCH}, event=${RUN_EVENT}, path=${RUN_PATH}); expected same-head ${GITHUB_SHA}" >&2
+              exit 1
+            fi
+          else
+            # 임의(휴리스틱) 값: gh workflow run이 run URL을 미반환할 때만 사용하는 30회 x 5초(최대 150초) 단조 run ID 폴백 폴링.
+            for _ in $(seq 1 30); do
+              RUN_ID="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --limit 20 --json databaseId,headSha --jq "[.[] | select(.headSha == \"${GITHUB_SHA}\" and .databaseId > ${BEFORE_MAX_ID})] | sort_by(.databaseId) | last | .databaseId // empty")"
+              if [[ -n "${RUN_ID}" ]]; then break; fi
+              sleep 5
+            done
+          fi
           if [[ -z "${RUN_ID}" ]]; then
             echo "dispatched owner receipt run for ${GITHUB_SHA} was not found" >&2
             exit 1
