@@ -42,6 +42,38 @@ import {
 } from "./datapack-freshness-evaluator.mjs";
 import { normalizeUnverifiedNetworkEdgeStates } from "./datapack-topology-projection.mjs";
 import { buildSqlitePack } from "./datapack-sqlite-writer.mjs";
+import {
+  assertSourceSnapshotSet,
+  isWithinAllowedBuildInputRoot,
+  pinnedBuildInput,
+  readPinnedBuildJson,
+  requiredSourceSnapshots,
+  requiredStationCatalogPackIdentity,
+  requiredTopologyInputPackIdentity,
+  sameStationCatalogPackIdentity,
+  sameTopologyInputPackIdentity,
+  validateOfficialOdFareEvidence,
+} from "./datapack-pinned-inputs.mjs";
+import {
+  admittedItxNetworkEdgeEvidence,
+  applyItxNetworkEdgeEvidence,
+  projectedItxDirectionalPairs,
+  validateItxCurrentTopologyAdmission,
+  validateTrackedItxTopologyEvidence,
+} from "./datapack-itx-admission.mjs";
+import {
+  admittedKricEscalatorAccessibilityEvidence,
+  admittedRegisteredIncheonAccessibilityEvidence,
+  admittedTrackedIncheonAccessibilityEvidence,
+  validateRegisteredIncheonAccessibilityFixture,
+} from "./datapack-accessibility-admission.mjs";
+import {
+  applyCandidateNetworkEdgeProjection,
+  candidateNetworkEdgeEvidence,
+  validateCapitalTopologyReverification,
+} from "./datapack-network-edge-admission.mjs";
+import { realpath, symlink, writeFile } from "node:fs/promises";
+import { sha256 } from "../../lib/hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 
@@ -344,4 +376,118 @@ test("datapack-manifest-metrics·field-provenance·freshness·topology·sqlite-w
   assert.equal(buildDatapack.outOfStationTransferNetworkEdges, outOfStationTransferNetworkEdges);
   assert.equal(buildDatapack.candidateArtifactFreshness, candidateArtifactFreshness);
   assert.equal(buildDatapack.normalizeUnverifiedNetworkEdgeStates, normalizeUnverifiedNetworkEdgeStates);
+  assert.equal(buildDatapack.applyCandidateNetworkEdgeProjection, applyCandidateNetworkEdgeProjection);
+  assert.equal(buildDatapack.admittedTrackedIncheonAccessibilityEvidence, admittedTrackedIncheonAccessibilityEvidence);
+  assert.equal(buildDatapack.admittedRegisteredIncheonAccessibilityEvidence, admittedRegisteredIncheonAccessibilityEvidence);
+  assert.equal(buildDatapack.validateRegisteredIncheonAccessibilityFixture, validateRegisteredIncheonAccessibilityFixture);
+  assert.equal(buildDatapack.candidateNetworkEdgeEvidence, candidateNetworkEdgeEvidence);
+  assert.equal(buildDatapack.admittedKricEscalatorAccessibilityEvidence, admittedKricEscalatorAccessibilityEvidence);
+  assert.equal(buildDatapack.validateCapitalTopologyReverification, validateCapitalTopologyReverification);
+  assert.equal(buildDatapack.projectedItxDirectionalPairs, projectedItxDirectionalPairs);
+  assert.equal(buildDatapack.validateItxCurrentTopologyAdmission, validateItxCurrentTopologyAdmission);
+  assert.equal(buildDatapack.admittedItxNetworkEdgeEvidence, admittedItxNetworkEdgeEvidence);
+  assert.equal(buildDatapack.validateTrackedItxTopologyEvidence, validateTrackedItxTopologyEvidence);
+});
+
+test("datapack-pinned-inputs: 심볼릭 링크·해시 불일치·스냅샷 집합 드리프트·팩 정체성 오류를 Fail-Closed로 거부한다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "dp-pinned-inputs-"));
+  try {
+    const filePath = path.join(dir, "sample.json");
+    const content = Buffer.from('{"ok":true}\n');
+    await writeFile(filePath, content);
+    const linkPath = path.join(dir, "sample-link.json");
+    await symlink(filePath, linkPath);
+
+    const loaded = await readPinnedBuildJson(
+      { path: "sample.json", sha256: sha256(content) },
+      "sample",
+      undefined,
+      dir,
+    );
+    assert.deepEqual(loaded.value, { ok: true });
+
+    await assert.rejects(
+      () => readPinnedBuildJson({ path: "sample-link.json", sha256: sha256(content) }, "sample", undefined, dir),
+      /regular non-symlink file/,
+    );
+    await assert.rejects(
+      () => readPinnedBuildJson({ path: "sample.json", sha256: "0".repeat(64) }, "sample", undefined, dir),
+      /sha256 must match tracked input bytes/,
+    );
+    assert.equal(await isWithinAllowedBuildInputRoot("/nonexistent-outside-root/file.json", dir), false);
+    assert.equal(await isWithinAllowedBuildInputRoot(await realpath(filePath), dir), true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+
+  assert.throws(() => pinnedBuildInput({ path: "a.json", sha256: "a".repeat(64), extra: 1 }, "ref"), /not allowed/);
+  assert.throws(() => requiredSourceSnapshots([], "snaps"), /non-empty array/);
+  assert.throws(
+    () => assertSourceSnapshotSet(["snap-a"], [{ snapshotId: "snap-b" }]),
+    /must match buildSpec\.sourceSnapshots/,
+  );
+
+  const topoA = requiredTopologyInputPackIdentity(
+    { id: "capital", sha256: "a".repeat(64), sqliteSha256: "b".repeat(64), byteSize: 10 },
+    "topo",
+  );
+  assert.equal(sameTopologyInputPackIdentity(topoA, { ...topoA }), true);
+  assert.equal(sameTopologyInputPackIdentity(topoA, { ...topoA, byteSize: 11 }), false);
+
+  const catA = requiredStationCatalogPackIdentity(
+    {
+      artifactKind: "station-catalog-pack",
+      manifestVersion: 1,
+      catalogPackId: "station-catalog",
+      stationSetSha256: "a".repeat(64),
+      payloadSha256: "b".repeat(64),
+      manifestSha256: "c".repeat(64),
+    },
+    "cat",
+  );
+  assert.equal(sameStationCatalogPackIdentity(catA, { ...catA }), true);
+  assert.throws(
+    () => requiredStationCatalogPackIdentity({ ...catA, manifestVersion: 2 }, "cat"),
+    /manifest v1/,
+  );
+  assert.equal(validateOfficialOdFareEvidence(null, { packs: [] }, new Map(), Buffer.alloc(0)), null);
+});
+
+test("datapack-itx-admission·accessibility-admission·network-edge-admission: 경계 입력을 Fail-Closed로 거부한다", async () => {
+  const projected = projectedItxDirectionalPairs([
+    { stops: [{ stationId: "st-a" }, { stationId: "st-b" }] },
+    { stops: [{ stationId: "st-b" }, { stationId: "st-a" }] },
+  ]);
+  assert.deepEqual(projected.stationIds, ["st-a", "st-b"]);
+  assert.equal(projected.pairHashes.size, 2);
+  assert.throws(() => projectedItxDirectionalPairs([]), /no exact directional pairs/);
+
+  assert.throws(
+    () => applyItxNetworkEdgeEvidence({ networkEdges: [], sourceInventory: [] }, { pairHashes: projected.pairHashes }),
+    /fixture projection is partial/,
+  );
+  await assert.rejects(
+    () => validateTrackedItxTopologyEvidence({}, {
+      packs: [{ transitTrips: [{ serviceClass: "ITX_CHEONGCHUN" }] }],
+    }),
+    /production ITX timetable rows require explicit admission/,
+  );
+  assert.equal(await validateTrackedItxTopologyEvidence({}, { packs: [{ transitTrips: [], networkEdges: [] }] }), null);
+
+  assert.equal(await admittedKricEscalatorAccessibilityEvidence({ sources: [] }, [{ facilities: [] }]), null);
+  assert.throws(
+    () => validateRegisteredIncheonAccessibilityFixture([], { admission: null, projection: null }, new Date("invalid")),
+    /invalid or stale/,
+  );
+  assert.throws(
+    () => candidateNetworkEdgeEvidence({
+      sourceInventory: { path: "a", sha256: "a".repeat(64) },
+      capitalTopology: { path: "b", sha256: "b".repeat(64), snapshotId: "s1" },
+      capitalTopologyAdmission: {},
+      capitalTopologyCandidate: { path: "c", sha256: "c".repeat(64), snapshotId: "s2" },
+      capitalTopologyReverification: { path: "d", sha256: "d".repeat(64) },
+      itxCoverageContract: { path: "e", sha256: "e".repeat(64) },
+    }),
+    /pinned Incheon timetable evidence/,
+  );
 });
