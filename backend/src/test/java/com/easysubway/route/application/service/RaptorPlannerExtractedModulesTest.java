@@ -3,24 +3,38 @@ package com.easysubway.route.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.journey.application.ActiveJourneySnapshotPort;
+import com.easysubway.journey.application.JourneyAlternatives;
+import com.easysubway.journey.application.JourneyExecutionResult;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
+import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
 import com.easysubway.journey.application.JourneyRaptorPruningInventoryV1;
+import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayEdge;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteAccessData;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTimetable;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceCalendar;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitRoute;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
 import com.easysubway.route.application.service.RaptorProfileForwardScan.OptionalIntValue;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileLimitTracker;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
+import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyRideProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimit;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimitException;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ReadyBoarding;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
+import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanResult;
+import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspace;
+import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ServiceDay;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -211,5 +225,92 @@ class RaptorPlannerExtractedModulesTest {
 		ReadyBoarding worse = RaptorForwardRoundScanner.updateBestReadyBoarding(better, 12, 3, 400, (byte) 0, false);
 		assertThat(better.earliestDepartureSeconds()).isEqualTo(250);
 		assertThat(worse).isSameAs(better);
+
+		// 용량 축출(evictWorstActiveSlots)이 출발시각 -> 경고 수 -> 슬롯 번호 순으로 최악 슬롯을 제거하는지 검증한다.
+		ScanWorkspace ws = new ScanWorkspace();
+		ws.rtActive[0] = true;
+		ws.rtEarliestDepartureSeconds[0] = 300;
+		ws.rtWarningBits[0] = 0;
+		ws.rtActive[1] = true;
+		ws.rtEarliestDepartureSeconds[1] = 300;
+		ws.rtWarningBits[1] = RouteTimetableRaptorPlanner.WARNING_STAIRS;
+		ws.rtActive[3] = true;
+		ws.rtEarliestDepartureSeconds[3] = 300;
+		ws.rtWarningBits[3] = (byte) (RouteTimetableRaptorPlanner.WARNING_STAIRS | RouteTimetableRaptorPlanner.WARNING_STALE);
+		RaptorForwardRoundScanner.enforceRealtimeBagCapacity(ws, 2);
+		assertThat(ws.rtActive[3]).isFalse();
+		assertThat(ws.rtActive[0]).isTrue();
+		assertThat(ws.rtActive[1]).isTrue();
+
+		ws.readyActive[0] = true;
+		ws.readyEarliestDepartureSeconds[0] = 500;
+		ws.readyWarningBits[0] = 0;
+		ws.readyActive[2] = true;
+		ws.readyEarliestDepartureSeconds[2] = 600;
+		ws.readyWarningBits[2] = 0;
+		RaptorForwardRoundScanner.enforceReadyCapacity(ws, 1);
+		assertThat(ws.readyActive[2]).isFalse();
+		assertThat(ws.readyActive[0]).isTrue();
+
+		// buildJourneyPlan은 빈 결과일 때 stairFreeStatus=null과 바인딩된 측정 관측값을 일관되게 기록한다.
+		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
+		String sha = compiled.routeBundleSha256();
+		String reqId = "01K1Y000000000000000000007";
+		var serving = new JourneyExecutionResult.ActiveServingIdentity(
+			JourneyExecutionResult.ActiveServingIdentity.Status.OBSERVED,
+			"b".repeat(64), "c".repeat(64), "sha256:" + "d".repeat(64), "e".repeat(40), "03:00");
+		var readiness = new JourneyExecutionResult.ActiveReadinessIdentity(
+			1, "journey-v3-active-readiness", "backend-a", "d".repeat(64),
+			"sha256:" + "f".repeat(64), "1".repeat(64), "2".repeat(64), sha,
+			"bundle-1", 1, 7L, "Asia/Seoul", "03:00", 1, true, false,
+			Instant.parse("2026-08-11T00:10:00Z"), Instant.parse("2026-08-10T23:59:00Z"), "3".repeat(64));
+		var reqIdentity = new ActiveJourneySnapshotPort.RequestExecutionIdentity(reqId, sha, 7L, readiness, serving);
+		var measurement = new JourneyRequestMeasurement(reqId);
+		measurement.observeActiveRegistryRead(reqId, sha, 7L);
+		measurement.bindActiveIdentity(reqIdentity);
+		JourneyPlan emptyPlan = RaptorItineraryProjector.buildJourneyPlan(
+			null,
+			compiled,
+			RealtimeOverlay.empty(),
+			new ScanResult(new ServiceDay(LocalDate.of(2026, 7, 1), 0), JourneyAlternatives.Selection.empty(), new ScanMetrics(1, 2, 3)),
+			measurement,
+			reqId,
+			sha,
+			7L
+		);
+		assertThat(emptyPlan.itineraries()).isEmpty();
+		assertThat(emptyPlan.stairFreeStatus()).isNull();
+		assertThat(emptyPlan.scanMetrics()).isEqualTo(new ScanMetrics(1, 2, 3));
+		assertThat(emptyPlan.measurementObservation()).isNotNull();
+		assertThat(emptyPlan.measurementObservation().identity().generation()).isEqualTo(7L);
+
+		// compileRealtimeOverlay는 중복 trip 업데이트와 음수 시각 전이를 Fail-Closed(빈 오버레이)로 거부한다.
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		RouteTimetable oneTrip = new RouteTimetable(
+			List.of(new ServiceCalendar("svc", true, true, true, true, true, true, true, day, day, "Asia/Seoul")),
+			List.of(),
+			List.of(new TransitRoute("r1", "l1", "1", "1호선", "up", "Asia/Seoul")),
+			List.of(new TransitTrip("t1", "r1", "svc", "s2", "up", "LOCAL", 0)),
+			List.of(
+				new TransitStopTime("t1", 1, "s1", "l1", 100, 100, 0, 0),
+				new TransitStopTime("t1", 2, "s2", "l1", 200, 200, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty()
+		);
+		CompiledTimetable compiledOne = new RouteTimetableRaptorPlanner().compile(oneTrip);
+		Instant obsAt = Instant.parse("2026-07-01T00:00:00Z");
+		TimetableRealtimeUpdate validUpdate = new TimetableRealtimeUpdate("t1", 30, 30, false, "snap-1", obsAt);
+		assertThat(RaptorTimetableCompiler.compileRealtimeOverlay(
+			compiledOne, new TimetableRealtimeUpdates("v1", true, List.of(validUpdate), List.of(), null)).available())
+			.isTrue();
+		assertThat(RaptorTimetableCompiler.compileRealtimeOverlay(
+			compiledOne, new TimetableRealtimeUpdates("v1", true, List.of(validUpdate, validUpdate), List.of(), null)).available())
+			.isFalse();
+		TimetableRealtimeUpdate negativeArrival = new TimetableRealtimeUpdate("t1", -200, -200, false, "snap-1", obsAt);
+		assertThat(RaptorTimetableCompiler.compileRealtimeOverlay(
+			compiledOne, new TimetableRealtimeUpdates("v1", true, List.of(negativeArrival), List.of(), null)).available())
+			.isFalse();
 	}
 }

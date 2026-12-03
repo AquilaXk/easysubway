@@ -15,7 +15,6 @@ import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ActiveServiceDay;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
@@ -146,16 +145,8 @@ final class RaptorForwardRoundScanner {
 				}
 			}
 			ScanResult scanResult = destinationScanResult(input, timetable, workspace, destination, realtimeOverlay);
-			List<JourneyItinerary> itineraries = RaptorItineraryProjector.journeyItineraries(
-				input, timetable, realtimeOverlay, scanResult);
-			var measurementObservation = requestMeasurement.observeDirectRaptor(
-				requestId, routeBundleSha256, generation);
-			JourneyAlternatives.StairFreeStatus stairFreeStatus = itineraries.isEmpty() ? null
-				: JourneyAlternatives.stairFreeStatus(
-					itineraries.stream().anyMatch(JourneyItinerary::stairFree),
-					scanResult.selection().stairFreeOmitted(),
-					itineraries.stream().anyMatch(JourneyItinerary::unconfirmedStairFreeTransfer));
-			return new JourneyPlan(itineraries, scanResult.scanMetrics(), measurementObservation, stairFreeStatus);
+			return RaptorItineraryProjector.buildJourneyPlan(
+				input, timetable, realtimeOverlay, scanResult, requestMeasurement, requestId, routeBundleSha256, generation);
 		} finally {
 			workspacePool.release(workspace);
 		}
@@ -624,27 +615,9 @@ final class RaptorForwardRoundScanner {
 	}
 
 	private static void enforceRealtimeBagCapacityMasked(ScanWorkspace workspace, int capacity) {
-		int count = Integer.bitCount(workspace.rtActiveMask);
-		while (count > capacity) {
-			int worstW = -1;
-			int worstDep = -1;
-			int worstWarningCount = -1;
-			for (int rem = workspace.rtActiveMask; rem != 0; rem &= rem - 1) {
-				int w = Integer.numberOfTrailingZeros(rem);
-				int dep = workspace.rtEarliestDepartureSeconds[w];
-				int wc = warningCount(workspace.rtWarningBits[w]);
-				if (worstW < 0
-					|| dep > worstDep
-					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
-					worstW = w;
-					worstDep = dep;
-					worstWarningCount = wc;
-				}
-			}
-			workspace.rtActive[worstW] = false;
-			workspace.rtActiveMask &= ~(1 << worstW);
-			count -= 1;
-		}
+		workspace.rtActiveMask = evictWorstActiveSlots(
+			workspace.rtActiveMask, workspace.rtActive, workspace.rtEarliestDepartureSeconds,
+			workspace.rtWarningBits, capacity);
 	}
 
 	static void enforceReadyCapacity(ScanWorkspace workspace, int capacity) {
@@ -653,15 +626,28 @@ final class RaptorForwardRoundScanner {
 	}
 
 	private static void enforceReadyCapacityMasked(ScanWorkspace workspace, int capacity) {
-		int count = Integer.bitCount(workspace.readyActiveMask);
+		workspace.readyActiveMask = evictWorstActiveSlots(
+			workspace.readyActiveMask, workspace.readyActive, workspace.readyEarliestDepartureSeconds,
+			workspace.readyWarningBits, capacity);
+	}
+
+	private static int evictWorstActiveSlots(
+		int activeMask,
+		boolean[] active,
+		int[] earliestDepartureSeconds,
+		byte[] warningBits,
+		int capacity
+	) {
+		int mask = activeMask;
+		int count = Integer.bitCount(mask);
 		while (count > capacity) {
 			int worstW = -1;
 			int worstDep = -1;
 			int worstWarningCount = -1;
-			for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
+			for (int rem = mask; rem != 0; rem &= rem - 1) {
 				int w = Integer.numberOfTrailingZeros(rem);
-				int dep = workspace.readyEarliestDepartureSeconds[w];
-				int wc = warningCount(workspace.readyWarningBits[w]);
+				int dep = earliestDepartureSeconds[w];
+				int wc = warningCount(warningBits[w]);
 				if (worstW < 0
 					|| dep > worstDep
 					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
@@ -670,10 +656,11 @@ final class RaptorForwardRoundScanner {
 					worstWarningCount = wc;
 				}
 			}
-			workspace.readyActive[worstW] = false;
-			workspace.readyActiveMask &= ~(1 << worstW);
+			active[worstW] = false;
+			mask &= ~(1 << worstW);
 			count -= 1;
 		}
+		return mask;
 	}
 
 	@SuppressWarnings("java:S107")

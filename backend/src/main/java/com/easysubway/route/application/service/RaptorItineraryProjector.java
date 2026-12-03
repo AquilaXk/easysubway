@@ -2,12 +2,14 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyProfileRaptorPort;
+import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyLegProjection;
+import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyRideProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyStopProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
@@ -35,6 +37,27 @@ import java.util.Objects;
 final class RaptorItineraryProjector {
 
 	private RaptorItineraryProjector() {}
+
+	static JourneyPlan buildJourneyPlan(
+		ScanInput input,
+		CompiledTimetable timetable,
+		RealtimeOverlay realtimeOverlay,
+		ScanResult scanResult,
+		JourneyRequestMeasurement requestMeasurement,
+		String requestId,
+		String routeBundleSha256,
+		long generation
+	) {
+		List<JourneyItinerary> itineraries = journeyItineraries(input, timetable, realtimeOverlay, scanResult);
+		var measurementObservation = requestMeasurement.observeDirectRaptor(
+			requestId, routeBundleSha256, generation);
+		JourneyAlternatives.StairFreeStatus stairFreeStatus = itineraries.isEmpty() ? null
+			: JourneyAlternatives.stairFreeStatus(
+				itineraries.stream().anyMatch(JourneyItinerary::stairFree),
+				scanResult.selection().stairFreeOmitted(),
+				itineraries.stream().anyMatch(JourneyItinerary::unconfirmedStairFreeTransfer));
+		return new JourneyPlan(itineraries, scanResult.scanMetrics(), measurementObservation, stairFreeStatus);
+	}
 
 	static List<JourneyItinerary> journeyItineraries(
 		ScanInput input,

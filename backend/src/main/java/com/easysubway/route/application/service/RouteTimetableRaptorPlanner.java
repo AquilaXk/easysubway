@@ -201,16 +201,8 @@ public final class RouteTimetableRaptorPlanner {
 	) {
 		ScanResult scanResult = RaptorForwardRoundScanner.scanDestinationLabels(
 			workspacePool, input, timetable, false, realtimeOverlay);
-		List<JourneyItinerary> itineraries = RaptorItineraryProjector.journeyItineraries(
-			input, timetable, realtimeOverlay, scanResult);
-		var measurementObservation = requestMeasurement.observeDirectRaptor(
-			requestId, routeBundleSha256, generation);
-		JourneyAlternatives.StairFreeStatus stairFreeStatus = itineraries.isEmpty() ? null
-			: JourneyAlternatives.stairFreeStatus(
-				itineraries.stream().anyMatch(JourneyItinerary::stairFree),
-				scanResult.selection().stairFreeOmitted(),
-				itineraries.stream().anyMatch(JourneyItinerary::unconfirmedStairFreeTransfer));
-		return new JourneyPlan(itineraries, scanResult.scanMetrics(), measurementObservation, stairFreeStatus);
+		return RaptorItineraryProjector.buildJourneyPlan(
+			input, timetable, realtimeOverlay, scanResult, requestMeasurement, requestId, routeBundleSha256, generation);
 	}
 
 	static JourneyItinerary toJourneyItinerary(ScanInput input, CompiledTimetable timetable, Label label) {
@@ -400,17 +392,6 @@ public final class RouteTimetableRaptorPlanner {
 			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
 	}
 
-	@SuppressWarnings("java:S107")
-	static void collectReadyBoardings(
-		CompiledTimetable timetable, ScanWorkspace workspace, int station, int boardingLine, int round,
-		int slackSeconds, int accessProfileBit, ScanInput input, boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds, RealtimeOverlay realtimeOverlay
-	) {
-		RaptorForwardRoundScanner.collectReadyBoardings(
-			timetable, workspace, station, boardingLine, round, slackSeconds,
-			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, realtimeOverlay);
-	}
-
 	static void updateReadyBoarding(
 		ScanWorkspace workspace, int candidateWarningState, int readySlot, int accessTransition,
 		int earliestDepartureSeconds, byte warningBits, boolean hasDeadline
@@ -445,27 +426,10 @@ public final class RouteTimetableRaptorPlanner {
 		return RaptorDestinationComposition.composeAlternatives(front, input);
 	}
 
-	static boolean hasUnconfirmedStairFreeTransfer(
-		CompiledTimetable timetable, Label label, int profileBit, RealtimeOverlay realtimeOverlay
-	) {
-		return RaptorDestinationComposition.hasUnconfirmedStairFreeTransfer(timetable, label, profileBit, realtimeOverlay);
-	}
-
 	static boolean unconfirmedStairFreeTransfer(
 		CompiledTimetable timetable, int transition, int profileBit, RealtimeOverlay realtimeOverlay
 	) {
 		return RaptorDestinationComposition.unconfirmedStairFreeTransfer(timetable, transition, profileBit, realtimeOverlay);
-	}
-
-	static boolean hasUnconfirmedStairFreeAlternative(
-		CompiledTimetable timetable, int[] group, int transition, int profileBit, RealtimeOverlay realtimeOverlay
-	) {
-		return RaptorDestinationComposition.hasUnconfirmedStairFreeAlternative(
-			timetable, group, transition, profileBit, realtimeOverlay);
-	}
-
-	static boolean hasStairWarning(Label label) {
-		return RaptorDestinationComposition.hasStairWarning(label);
 	}
 
 	static Map<RoutePersona, JourneyItinerary> classifyPersonas(List<JourneyItinerary> itineraries) {
@@ -547,10 +511,6 @@ public final class RouteTimetableRaptorPlanner {
 
 	static boolean stepFreeAlightingCarDoors(com.easysubway.journey.application.JourneyRequest request) {
 		return RaptorItineraryProjector.stepFreeAlightingCarDoors(request);
-	}
-
-	static boolean stepFreeAlightingCarDoors(MobilityPreset mobilityPreset, ConstraintMode constraintMode) {
-		return RaptorItineraryProjector.stepFreeAlightingCarDoors(mobilityPreset, constraintMode);
 	}
 
 	static boolean stepFreeAlightingCarDoors(MobilityPreset mobilityPreset, int accessProfileBit) {
