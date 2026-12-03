@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -50,6 +50,7 @@ import {
   requiredSourceSnapshots,
   requiredStationCatalogPackIdentity,
   requiredTopologyInputPackIdentity,
+  resolveBuildInputPath,
   sameStationCatalogPackIdentity,
   sameTopologyInputPackIdentity,
   validateOfficialOdFareEvidence,
@@ -72,7 +73,6 @@ import {
   candidateNetworkEdgeEvidence,
   validateCapitalTopologyReverification,
 } from "./datapack-network-edge-admission.mjs";
-import { realpath, symlink, writeFile } from "node:fs/promises";
 import { sha256 } from "../../lib/hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -451,6 +451,18 @@ test("datapack-pinned-inputs: 심볼릭 링크·해시 불일치·스냅샷 집�
     /manifest v1/,
   );
   assert.equal(validateOfficialOdFareEvidence(null, { packs: [] }, new Map(), Buffer.alloc(0)), null);
+
+  // 기본 repositoryRoot(tools/datapack/lib 기준 ../../..)가 실제 저장소 루트를 가리키는지 검증한다.
+  const inventoryRelPath = "tools/datapack/source-inventory.json";
+  const expectedInventoryPath = await realpath(path.join(root, inventoryRelPath));
+  assert.equal(await resolveBuildInputPath(inventoryRelPath, "inventory"), expectedInventoryPath);
+  assert.equal(await isWithinAllowedBuildInputRoot(expectedInventoryPath), true);
+  const inventoryBytes = await readFile(expectedInventoryPath);
+  const defaultRootPinned = await readPinnedBuildJson(
+    { path: inventoryRelPath, sha256: sha256(inventoryBytes) },
+    "inventory",
+  );
+  assert.ok(Array.isArray(defaultRootPinned.value.sources));
 });
 
 test("datapack-itx-admission·accessibility-admission·network-edge-admission: 경계 입력을 Fail-Closed로 거부한다", async () => {
