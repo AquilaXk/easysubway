@@ -116,101 +116,157 @@ test("Audit receipt step tracks dispatched run ID directly, verifies metadata fa
   const script = extractReceiptStepScript(workflowText);
   const targetSha = "74566f88fc4e98309e7bd834e0cbb8b0413a9610";
   const otherSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const callerPath = ".github/workflows/clean-checkout-reproducibility-owner-receipt-caller.yml";
+  const validRunJson = {
+    head_sha: targetSha,
+    head_branch: "main",
+    event: "workflow_dispatch",
+    path: callerPath,
+  };
+  const priorRuns = [{ databaseId: 46898346221, headSha: otherSha }];
 
-  // 1) gh workflow run이 run URL을 직접 반환하면 gh run list 폴링 없이 메타데이터 검증 후 watch한다.
+  // 1) gh workflow run이 run URL을 직접 반환하면 실제 --jq 메타데이터 검증 후 폴백 폴링 없이 watch한다.
   {
     const result = await executeReceiptStepWithFakeGh(script, {
       targetSha,
-      beforeMaxId: 46898346221,
+      beforeRuns: priorRuns,
       dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
-      runApiMeta: `${targetSha}\tmain\tworkflow_dispatch\t.github/workflows/clean-checkout-reproducibility-owner-receipt-caller.yml`,
-      pollRunListResult: "",
+      runApiResponses: [{ status: 0, json: validRunJson }],
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.watchedRunId, "46933676587");
+    assert.equal(result.ghLog.some((line) => line.includes(".databaseId >")), false);
   }
 
-  // 2) 직접 반환된 run의 head_sha가 기대 SHA와 다르면 Fail-Closed로 실패하고 watch를 호출하지 않는다.
-  {
+  // 2) 직접 반환된 run의 head_sha·head_branch·event·path 중 하나라도 다르면 Fail-Closed로 거부한다.
+  for (const mutated of [
+    { ...validRunJson, head_sha: otherSha },
+    { ...validRunJson, head_branch: "other-branch" },
+    { ...validRunJson, event: "push" },
+    { ...validRunJson, path: ".github/workflows/other.yml" },
+  ]) {
     const result = await executeReceiptStepWithFakeGh(script, {
       targetSha,
-      beforeMaxId: 46898346221,
+      beforeRuns: priorRuns,
       dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
-      runApiMeta: `${otherSha}\tmain\tworkflow_dispatch\t.github/workflows/clean-checkout-reproducibility-owner-receipt-caller.yml`,
-      pollRunListResult: "",
+      runApiResponses: [{ status: 0, json: mutated }],
     });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /mismatch/i);
     assert.equal(result.watchedRunId, "");
   }
 
-  // 3) gh workflow run 출력에 URL이 없어도 monotonic databaseId > BEFORE_MAX_ID 폴백으로 찾는다.
+  // 3) Runs API가 일시적 404와 null 필드를 반환한 뒤 복구되면 재시도 끝에 정상 검증·watch한다.
   {
     const result = await executeReceiptStepWithFakeGh(script, {
       targetSha,
-      beforeMaxId: 46898346221,
-      dispatchStdout: "",
-      runApiMeta: "",
-      pollRunListResult: "46933676587",
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.watchedRunId, "46933676587");
-    assert.ok(result.ghLog.some((line) => line.includes(".databaseId > 46898346221")));
-  }
-
-  // 4) 다른 저장소 URL이 출력되면 무시하고 안전하게 폴백 경로를 탄다.
-  {
-    const result = await executeReceiptStepWithFakeGh(script, {
-      targetSha,
-      beforeMaxId: 46898346221,
-      dispatchStdout: "https://github.com/OtherOwner/other/actions/runs/99999999999\n",
-      runApiMeta: "",
-      pollRunListResult: "46933676587",
-    });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.watchedRunId, "46933676587");
-  }
-
-  // 5) URL도 없고 폴백 폴링에서도 새 run을 못 찾으면 Fail-Closed로 실패한다.
-  {
-    const result = await executeReceiptStepWithFakeGh(script, {
-      targetSha,
-      beforeMaxId: 46898346221,
-      dispatchStdout: "",
-      runApiMeta: "",
-      pollRunListResult: "",
-    });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /was not found/);
-    assert.equal(result.watchedRunId, "");
-  }
-
-  // 6) 직접 반환된 run의 메타데이터 API 조회가 끝내 실패하면 Fail-Closed로 실패한다.
-  {
-    const result = await executeReceiptStepWithFakeGh(script, {
-      targetSha,
-      beforeMaxId: 46898346221,
+      beforeRuns: priorRuns,
       dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
-      runApiMeta: "",
-      pollRunListResult: "",
+      runApiResponses: [
+        { status: 1, json: null },
+        { status: 0, json: { ...validRunJson, head_branch: null } },
+        { status: 0, json: validRunJson },
+      ],
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.watchedRunId, "46933676587");
+  }
+
+  // 4) 메타데이터 조회가 끝내 실패하거나 필수 필드가 끝까지 비어 있으면(필드 밀림 없이) Fail-Closed로 거부한다.
+  for (const responses of [
+    [{ status: 1, json: null }],
+    [{ status: 0, json: { ...validRunJson, head_branch: null } }],
+  ]) {
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRuns: priorRuns,
+      dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
+      runApiResponses: responses,
     });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /could not be verified/);
     assert.equal(result.watchedRunId, "");
   }
 
-  // 7) 직접 반환된 run의 workflow path가 다르면 Fail-Closed로 실패한다.
+  // 5) 동일 저장소 run URL이 서로 다른 ID로 복수 출력되면 모호한 입력으로 Fail-Closed 거부한다.
   {
     const result = await executeReceiptStepWithFakeGh(script, {
       targetSha,
-      beforeMaxId: 46898346221,
-      dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
-      runApiMeta: `${targetSha}\tmain\tworkflow_dispatch\t.github/workflows/other.yml`,
-      pollRunListResult: "",
+      beforeRuns: priorRuns,
+      dispatchStdout: [
+        "https://github.com/AquilaXk/easysubway/actions/runs/46933676587",
+        "https://github.com/AquilaXk/easysubway/actions/runs/46933676588",
+        "",
+      ].join("\n"),
+      runApiResponses: [{ status: 0, json: validRunJson }],
     });
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /mismatch/i);
+    assert.match(result.stderr, /ambiguous/);
     assert.equal(result.watchedRunId, "");
+  }
+
+  // 6) 이전 이력이 비어 있고([]) URL 미반환 + 폴백 조회 일시 실패 후 복구돼도 BEFORE_MAX_ID=0 기준 새 run을 추적한다.
+  {
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRuns: [],
+      dispatchStdout: "",
+      pollRunListResponses: [
+        { status: 1, json: null },
+        { status: 0, json: [{ databaseId: 46933676587, headSha: targetSha }] },
+      ],
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.watchedRunId, "46933676587");
+    assert.ok(result.ghLog.some((line) => line.includes(".databaseId > 0")));
+  }
+
+  // 7) 다른 저장소 URL은 무시하고 monotonic databaseId > BEFORE_MAX_ID 폴백으로 이전 동일 SHA run을 건너뛴다.
+  {
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRuns: [{ databaseId: 46898346221, headSha: targetSha }],
+      dispatchStdout: "https://github.com/OtherOwner/other/actions/runs/99999999999\n",
+      pollRunListResponses: [
+        { status: 0, json: [{ databaseId: 46898346221, headSha: targetSha }] },
+        {
+          status: 0,
+          json: [
+            { databaseId: 46898346221, headSha: targetSha },
+            { databaseId: 46933676587, headSha: targetSha },
+          ],
+        },
+      ],
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.watchedRunId, "46933676587");
+  }
+
+  // 8) URL도 없고 폴백 폴링에서도 새 run을 못 찾으면 Fail-Closed로 실패한다.
+  {
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRuns: priorRuns,
+      dispatchStdout: "",
+      pollRunListResponses: [
+        { status: 0, json: [{ databaseId: 46898346221, headSha: targetSha }] },
+      ],
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /was not found/);
+    assert.equal(result.watchedRunId, "");
+  }
+
+  // 9) BEFORE_MAX_ID가 숫자가 아니면 디스패치 전에 Fail-Closed로 실패한다.
+  {
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRunsRawOutput: "not-a-number",
+      dispatchStdout: "",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /invalid previous owner receipt max run id/);
+    assert.equal(result.ghLog.some((line) => line.startsWith("workflow run ")), false);
   }
 });
 
@@ -294,46 +350,93 @@ function extractReceiptStepScript(workflowText) {
 async function executeReceiptStepWithFakeGh(script, config) {
   const workDir = await mkdtemp(path.join(tmpdir(), "receipt-step-test-"));
   const ghPath = path.join(workDir, "gh");
+  const statePath = path.join(workDir, "state.json");
   const logPath = path.join(workDir, "gh.log");
   const watchedPath = path.join(workDir, "watched.txt");
-  const fakeGh = `#!/usr/bin/env bash
-set -euo pipefail
-printf '%s\\n' "$*" >> "${logPath}"
-if [[ "$1" == "api" && "$2" == repos/*/commits/* ]]; then
-  printf '%s\\n' "${config.targetSha}"
-  exit 0
-fi
-if [[ "$1" == "api" && "$2" == repos/*/actions/runs/* ]]; then
-  if [[ -z "${config.runApiMeta}" ]]; then
-    exit 1
-  fi
-  printf '%b\\n' "${config.runApiMeta.replaceAll("\t", "\\t")}"
-  exit 0
-fi
-if [[ "$1" == "run" && "$2" == "list" ]]; then
-  if [[ "$*" == *"--status success"* ]]; then
-    printf '0\\n'
-    exit 0
-  fi
-  if [[ "$*" == *"max // 0"* ]]; then
-    printf '%s\\n' "${config.beforeMaxId}"
-    exit 0
-  fi
-  printf '%s\\n' "${config.pollRunListResult}"
-  exit 0
-fi
-if [[ "$1" == "workflow" && "$2" == "run" ]]; then
-  printf '%b' "${config.dispatchStdout.replaceAll("\n", "\\n")}"
-  exit 0
-fi
-if [[ "$1" == "run" && "$2" == "watch" ]]; then
-  printf '%s' "$3" > "${watchedPath}"
-  exit 0
-fi
-echo "unexpected gh invocation: $*" >&2
-exit 99
+  const initialState = {
+    targetSha: config.targetSha,
+    beforeRuns: config.beforeRuns ?? [],
+    beforeRunsRawOutput: config.beforeRunsRawOutput ?? null,
+    dispatchStdout: config.dispatchStdout ?? "",
+    runApiResponses: config.runApiResponses ?? [],
+    runApiCalls: 0,
+    pollRunListResponses: config.pollRunListResponses ?? [],
+    pollRunListCalls: 0,
+  };
+  // Node 기반 스텁 gh는 워크플로가 넘긴 실제 --jq 표현식을 진짜 jq 바이너리로 평가한다.
+  const fakeGh = `#!${process.execPath}
+import { spawnSync } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(logPath)}, args.join(" ") + "\\n");
+const state = JSON.parse(readFileSync(${JSON.stringify(statePath)}, "utf8"));
+const jqIdx = args.indexOf("--jq");
+const jqExpr = jqIdx >= 0 ? args[jqIdx + 1] : null;
+
+function emitJson(value) {
+  if (!jqExpr) {
+    process.stdout.write(JSON.stringify(value) + "\\n");
+    return;
+  }
+  const jq = spawnSync("jq", ["-r", jqExpr], { input: JSON.stringify(value), encoding: "utf8" });
+  if (jq.error) throw jq.error;
+  if (jq.status !== 0) {
+    process.stderr.write(jq.stderr || "jq failed\\n");
+    process.exit(jq.status ?? 1);
+  }
+  process.stdout.write(jq.stdout);
+}
+
+function nextResponse(list, counterKey) {
+  const idx = state[counterKey];
+  state[counterKey] = idx + 1;
+  writeFileSync(${JSON.stringify(statePath)}, JSON.stringify(state));
+  if (list.length === 0) return { status: 1, json: null };
+  return list[Math.min(idx, list.length - 1)];
+}
+
+if (args[0] === "api" && /^repos\\/.+\\/commits\\//.test(args[1] ?? "")) {
+  emitJson({ sha: state.targetSha });
+  process.exit(0);
+}
+if (args[0] === "api" && /^repos\\/.+\\/actions\\/runs\\//.test(args[1] ?? "")) {
+  const res = nextResponse(state.runApiResponses, "runApiCalls");
+  if (res.status !== 0) process.exit(res.status);
+  emitJson(res.json);
+  process.exit(0);
+}
+if (args[0] === "run" && args[1] === "list") {
+  if (args.includes("--status") && args[args.indexOf("--status") + 1] === "success") {
+    emitJson([]);
+    process.exit(0);
+  }
+  if (jqExpr && jqExpr.includes("max // 0")) {
+    if (state.beforeRunsRawOutput !== null) {
+      process.stdout.write(state.beforeRunsRawOutput + "\\n");
+      process.exit(0);
+    }
+    emitJson(state.beforeRuns);
+    process.exit(0);
+  }
+  const res = nextResponse(state.pollRunListResponses, "pollRunListCalls");
+  if (res.status !== 0) process.exit(res.status);
+  emitJson(res.json);
+  process.exit(0);
+}
+if (args[0] === "workflow" && args[1] === "run") {
+  process.stdout.write(state.dispatchStdout);
+  process.exit(0);
+}
+if (args[0] === "run" && args[1] === "watch") {
+  writeFileSync(${JSON.stringify(watchedPath)}, String(args[2] ?? ""));
+  process.exit(0);
+}
+process.stderr.write("unexpected gh invocation: " + args.join(" ") + "\\n");
+process.exit(99);
 `;
   try {
+    await writeFile(statePath, JSON.stringify(initialState), "utf8");
     await writeFile(ghPath, fakeGh, "utf8");
     await chmod(ghPath, 0o755);
     const sleepPath = path.join(workDir, "sleep");

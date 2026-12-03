@@ -69,24 +69,38 @@ jobs:
             if [[ "${line}" == "${EXPECTED_RUN_PREFIX}"* ]]; then
               CANDIDATE="${line#"${EXPECTED_RUN_PREFIX}"}"
               if [[ "${CANDIDATE}" =~ ^[0-9]+$ ]]; then
+                if [[ -n "${RUN_ID}" && "${RUN_ID}" != "${CANDIDATE}" ]]; then
+                  echo "ambiguous dispatched owner receipt run URLs: ${RUN_ID} vs ${CANDIDATE}" >&2
+                  exit 1
+                fi
                 RUN_ID="${CANDIDATE}"
               fi
             fi
           done <<< "${DISPATCH_OUTPUT}"
           if [[ -n "${RUN_ID}" ]]; then
-            RUN_META=""
+            RUN_HEAD_SHA=""
+            RUN_HEAD_BRANCH=""
+            RUN_EVENT=""
+            RUN_PATH=""
+            META_READY=0
             # 임의(휴리스틱) 값: workflow_dispatch 직후 Runs API 반영 지연을 수용하기 위한 12회 x 5초(최대 60초) 재시도.
             for _ in $(seq 1 12); do
-              if RUN_META="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '[.head_sha, .head_branch, .event, .path] | @tsv' 2>/dev/null)"; then
-                if [[ -n "${RUN_META}" ]]; then break; fi
+              if RUN_META="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '[.head_sha // "", .head_branch // "", .event // "", .path // ""] | join("\u001f")' 2>/dev/null)"; then
+                if [[ "${RUN_META}" != *$'\n'* ]]; then
+                  RUN_EXTRA=""
+                  IFS=$'\x1f' read -r RUN_HEAD_SHA RUN_HEAD_BRANCH RUN_EVENT RUN_PATH RUN_EXTRA <<< "${RUN_META}"
+                  if [[ -n "${RUN_HEAD_SHA}" && -n "${RUN_HEAD_BRANCH}" && -n "${RUN_EVENT}" && -n "${RUN_PATH}" && -z "${RUN_EXTRA}" ]]; then
+                    META_READY=1
+                    break
+                  fi
+                fi
               fi
               sleep 5
             done
-            if [[ -z "${RUN_META}" ]]; then
+            if [[ "${META_READY}" != "1" ]]; then
               echo "dispatched owner receipt run ${RUN_ID} metadata could not be verified" >&2
               exit 1
             fi
-            IFS=$'\t' read -r RUN_HEAD_SHA RUN_HEAD_BRANCH RUN_EVENT RUN_PATH <<< "${RUN_META}"
             if [[ "${RUN_HEAD_SHA}" != "${GITHUB_SHA}" || "${RUN_HEAD_BRANCH}" != "${DEFAULT_BRANCH}" || "${RUN_EVENT}" != "workflow_dispatch" || "${RUN_PATH}" != ".github/workflows/${CALLER}" ]]; then
               echo "dispatched owner receipt run ${RUN_ID} mismatch (sha=${RUN_HEAD_SHA}, branch=${RUN_HEAD_BRANCH}, event=${RUN_EVENT}, path=${RUN_PATH}); expected same-head ${GITHUB_SHA}" >&2
               exit 1
@@ -94,8 +108,12 @@ jobs:
           else
             # 임의(휴리스틱) 값: gh workflow run이 run URL을 미반환할 때만 사용하는 30회 x 5초(최대 150초) 단조 run ID 폴백 폴링.
             for _ in $(seq 1 30); do
-              RUN_ID="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --limit 20 --json databaseId,headSha --jq "[.[] | select(.headSha == \"${GITHUB_SHA}\" and .databaseId > ${BEFORE_MAX_ID})] | sort_by(.databaseId) | last | .databaseId // empty")"
-              if [[ -n "${RUN_ID}" ]]; then break; fi
+              if POLL_RUN_ID="$(gh run list --workflow "${CALLER}" --event workflow_dispatch --branch "${DEFAULT_BRANCH}" --limit 20 --json databaseId,headSha --jq "[.[] | select(.headSha == \"${GITHUB_SHA}\" and .databaseId > ${BEFORE_MAX_ID})] | sort_by(.databaseId) | last | .databaseId // empty" 2>/dev/null)"; then
+                if [[ "${POLL_RUN_ID}" =~ ^[0-9]+$ ]]; then
+                  RUN_ID="${POLL_RUN_ID}"
+                  break
+                fi
+              fi
               sleep 5
             done
           fi
