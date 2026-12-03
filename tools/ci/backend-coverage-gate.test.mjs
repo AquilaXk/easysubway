@@ -89,6 +89,12 @@ test('Phase B policy, reviewed baseline and JaCoCo report are closed evidence', 
   const trackedBaseline = JSON.parse(trackedBaselineBytes);
   assert.equal(validateBaseline(trackedBaseline, fixturePolicy()), true);
   assert.equal(serializeBaseline(trackedBaseline), trackedBaselineBytes);
+  const monorepoBaseline = structuredClone(trackedBaseline);
+  monorepoBaseline.provenance.runUrl = 'https://github.com/AquilaXk/easysubway/actions/runs/46933660006';
+  assert.equal(validateBaseline(monorepoBaseline, fixturePolicy()), true);
+  const foreignBaseline = structuredClone(trackedBaseline);
+  foreignBaseline.provenance.runUrl = 'https://github.com/AquilaXk/other-repo/actions/runs/1';
+  assert.throws(() => validateBaseline(foreignBaseline, fixturePolicy()), /baseline provenance mismatch/);
   const reorderedBaseline = structuredClone(trackedBaseline); reorderedBaseline.sources.reverse();
   assert.throws(() => validateBaseline(reorderedBaseline, fixturePolicy()), /unique and sorted/);
   const phaseAPolicy = fixturePolicy(); phaseAPolicy.phase = 'DISCOVERY_REMOTE_RED';
