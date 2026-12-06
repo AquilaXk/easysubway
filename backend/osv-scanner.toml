@@ -11,3 +11,8 @@ reason = "spring-webmvc 6.2.19 SSE fragment 렌더링 취약점이나 SseEmitter
 id = "GHSA-pc63-qcmh-9cmg"
 ignoreUntil = 2027-02-05
 reason = "spring-webmvc 6.2.19 XsltView 경로 제한 취약점이나 XsltView 사용처가 없고 Spring 6.2 계열 OSS 수정이 없다. Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-549f-4rpc-3rw9"
+ignoreUntil = 2027-02-05
+reason = "spring-web 6.2.19 EscapedErrors XSS 취약점(CVE-2026-59281)이나 EscapedErrors·RequestContext.getErrors·BindStatus·th:utext 사용처가 없고(Thymeleaf th:text 자동 이스케이프 및 JSON API 응답만 사용) Spring 6.2 계열 OSS 수정이 없다(7.0.9 OSS / 6.2.20 Enterprise 전용). Spring Boot 4 이전 전 재검토(#551)."
