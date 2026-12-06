@@ -88,7 +88,7 @@ test("schema is closed and accepts only the exact contract", () => {
 test("producer identities and consumed pointers bind the immutable Data handoff", () => {
   const contract = readJson(contractUrl);
   assert.deepEqual(contract.producer, {
-    repository: "AquilaXk/easysubway-data",
+    repository: "AquilaXk/easysubway",
     gitSha: "2b1390c1c764fde10b9da8ca8015a9252e5342fb",
     schemas: producerSchemas,
   });

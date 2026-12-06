@@ -847,7 +847,7 @@ function validateContract(contract) {
     contract.artifactKind !== "server-route-bundle-object-acquisition-contract-v1" ||
     contract.issueRef !== "AquilaXk/easysubway-platform#60" ||
     !isExactObject(contract.producer, ["repository", "gitSha", "schemas"]) ||
-    contract.producer.repository !== "AquilaXk/easysubway-data" ||
+    contract.producer.repository !== "AquilaXk/easysubway" ||
     contract.producer.gitSha !== PRODUCER_GIT_SHA ||
     canonicalJson(contract.producer.schemas) !== canonicalJson(SCHEMA_IDENTITIES) ||
     !sameArray(contract.consumedJsonPointers, CONSUMED_POINTERS) ||

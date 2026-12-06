@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/release/upload-play-internal.mjs",
-      "sha256": "59e4f4cd67edf8ff9fa029c071648f2b999cea3873aac3f6a2820e23a6eeff60"
+      "sha256": "d7f674c01a76998f6d7fdeea470c318d848d067009a266adfac85801fa88f828"
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",

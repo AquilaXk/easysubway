@@ -1193,7 +1193,7 @@ function makeFixture({ largePayloadSize = 0 } = {}) {
     schemaVersion: 1,
     artifactKind: "server-route-bundle-publication-receipt",
     repository: {
-      name: "AquilaXk/easysubway-data",
+      name: "AquilaXk/easysubway",
       gitSha: "2b1390c1c764fde10b9da8ca8015a9252e5342fb",
     },
     candidate: {
