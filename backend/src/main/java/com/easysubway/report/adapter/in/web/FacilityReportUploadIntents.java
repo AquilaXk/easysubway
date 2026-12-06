@@ -34,7 +34,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-class FacilityReportUploadIntents {
+final class FacilityReportUploadIntents {
 
 	private static final Logger log = LoggerFactory.getLogger(FacilityReportUploadIntents.class);
 	private static final int UPLOAD_ID_BYTES = 24;

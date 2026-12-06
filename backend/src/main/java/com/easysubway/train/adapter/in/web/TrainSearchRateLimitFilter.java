@@ -26,7 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
 
 @Component
-class TrainSearchRateLimitFilter extends OncePerRequestFilter {
+final class TrainSearchRateLimitFilter extends OncePerRequestFilter {
 
 	private static final String STATIONS_PATH = "/api/v1/trains/stations";
 	private static final String SEARCH_PATH = "/api/v1/trains/search";

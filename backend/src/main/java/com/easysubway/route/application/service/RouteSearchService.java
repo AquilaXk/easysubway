@@ -78,7 +78,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 @Service
-public class RouteSearchService implements RouteSearchUseCase {
+public final class RouteSearchService implements RouteSearchUseCase {
 
 	private static final Logger log = LoggerFactory.getLogger(RouteSearchService.class);
 	private static final int ENTRY_ESTIMATED_MINUTES = 4;

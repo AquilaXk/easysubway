@@ -123,20 +123,22 @@ public class JdbcRouteSearchRepository
 
 	@Override
 	public RouteFeedbackDashboardSummary summarizeRouteFeedbacks() {
-		RouteFeedbackDashboardSummary countSummary = jdbcTemplate.queryForObject(
-			"""
-				SELECT COUNT(*) AS total_count,
-					SUM(CASE WHEN rating = 'HELPFUL' THEN 1 ELSE 0 END) AS helpful_count,
-					SUM(CASE WHEN rating = 'NOT_HELPFUL' THEN 1 ELSE 0 END) AS not_helpful_count,
-					SUM(CASE WHEN rating = 'BLOCKED_BY_REAL_WORLD' THEN 1 ELSE 0 END) AS blocked_by_real_world_count
-				FROM route_feedbacks
-				""",
-			(resultSet, rowNumber) -> new RouteFeedbackDashboardSummary(
-				resultSet.getLong("total_count"),
-				resultSet.getLong("helpful_count"),
-				resultSet.getLong("not_helpful_count"),
-				resultSet.getLong("blocked_by_real_world_count"),
-				List.of()
+		RouteFeedbackDashboardSummary countSummary = requireFeedbackCountSummary(
+			jdbcTemplate.queryForObject(
+				"""
+					SELECT COUNT(*) AS total_count,
+						SUM(CASE WHEN rating = 'HELPFUL' THEN 1 ELSE 0 END) AS helpful_count,
+						SUM(CASE WHEN rating = 'NOT_HELPFUL' THEN 1 ELSE 0 END) AS not_helpful_count,
+						SUM(CASE WHEN rating = 'BLOCKED_BY_REAL_WORLD' THEN 1 ELSE 0 END) AS blocked_by_real_world_count
+					FROM route_feedbacks
+					""",
+				(resultSet, rowNumber) -> new RouteFeedbackDashboardSummary(
+					resultSet.getLong("total_count"),
+					resultSet.getLong("helpful_count"),
+					resultSet.getLong("not_helpful_count"),
+					resultSet.getLong("blocked_by_real_world_count"),
+					List.of()
+				)
 			)
 		);
 		return new RouteFeedbackDashboardSummary(
@@ -147,6 +149,13 @@ public class JdbcRouteSearchRepository
 			loadRecentBlockedFeedbacks(),
 			loadEtaCalibrationBuckets()
 		);
+	}
+
+	static RouteFeedbackDashboardSummary requireFeedbackCountSummary(RouteFeedbackDashboardSummary value) {
+		if (value == null) {
+			throw new IllegalStateException("route feedback summary query returned null");
+		}
+		return value;
 	}
 
 	private List<EtaCalibrationBucket> loadEtaCalibrationBuckets() {

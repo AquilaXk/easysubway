@@ -1,6 +1,7 @@
 package com.easysubway.route.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.easysubway.profile.domain.MobilityType;
@@ -293,6 +294,14 @@ class JdbcRouteSearchRepositoryTest {
 				tuple("출발역", "도착역", MobilityType.WHEELCHAIR, LocalDateTime.of(2026, 6, 17, 11, 0)),
 				tuple("상록수", "사당", MobilityType.SENIOR, LocalDateTime.of(2026, 6, 17, 10, 0))
 			);
+	}
+
+	@Test
+	@DisplayName("경로 피드백 집계 쿼리가 null을 반환하면 Fail-Closed 예외를 던진다")
+	void requireFeedbackCountSummaryRejectsNull() {
+		assertThatThrownBy(() -> JdbcRouteSearchRepository.requireFeedbackCountSummary(null))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessage("route feedback summary query returned null");
 	}
 
 	@Test
