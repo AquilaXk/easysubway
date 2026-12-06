@@ -35,6 +35,7 @@ import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -358,7 +359,7 @@ class FacilityReportAdminPageController {
 
 	// 현재 필터·정렬을 인코딩된 질의 문자열로 만든다(page·size 제외). 저장된 뷰의 저장·적용에 쓴다.
 	private static String buildQueryString(FacilityReportListQuery query) {
-		return encodeQueryParams(queryParams(query));
+		return EgovPaginationView.encodeQueryParams(queryParams(query));
 	}
 
 	private static String savedViewApplyHref(String queryParams) {
@@ -367,8 +368,8 @@ class FacilityReportAdminPageController {
 	}
 
 	// 저장된 뷰 질의는 허용된 필터·정렬 키만 디코드·검증한 뒤 다시 인코딩한다.
-	// 제어문자(CRLF)·프래그먼트('#')·잘못된 퍼센트 인코딩·미허용 키·중복 키는 Fail-Closed로 거부하고,
-	// '{...}'·'+'·'&'·'='·'%'는 퍼센트 인코딩해 RedirectView 템플릿 확장 500과 쿼리 주입을 막는다.
+	// 제어문자(CRLF·ISO 제어)·프래그먼트('#')·잘못된 퍼센트 인코딩·미허용/중복 키·형식 위반 값·역전 기간은
+	// Fail-Closed로 거부하고, '{...}'·'+'·'&'·'='·'%'는 퍼센트 인코딩해 RedirectView 500과 400 잠금을 막는다.
 	static String sanitizeSavedViewQueryParams(String rawQueryParams) {
 		if (rawQueryParams == null || rawQueryParams.isBlank()
 			|| rawQueryParams.indexOf('#') >= 0
@@ -376,6 +377,8 @@ class FacilityReportAdminPageController {
 			return null;
 		}
 		Map<String, String> sanitized = new LinkedHashMap<>();
+		LocalDate fromDate = null;
+		LocalDate toDate = null;
 		for (String segment : rawQueryParams.split("&", -1)) {
 			int separator = segment.indexOf('=');
 			if (separator <= 0) {
@@ -391,17 +394,55 @@ class FacilityReportAdminPageController {
 			} catch (IllegalArgumentException exception) {
 				return null;
 			}
-			if (decodedValue.isBlank() || containsControlChar(decodedValue) || sanitized.put(key, decodedValue) != null) {
+			if (decodedValue.isBlank()
+				|| containsControlChar(decodedValue)
+				|| !isValidSavedViewParamValue(key, decodedValue)
+				|| sanitized.put(key, decodedValue) != null) {
 				return null;
 			}
+			if ("from".equals(key)) {
+				fromDate = LocalDate.parse(decodedValue);
+			} else if ("to".equals(key)) {
+				toDate = LocalDate.parse(decodedValue);
+			}
 		}
-		return encodeQueryParams(sanitized);
+		if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+			return null;
+		}
+		return EgovPaginationView.encodeQueryParams(sanitized);
+	}
+
+	private static boolean isValidSavedViewParamValue(String key, String value) {
+		return switch (key) {
+			case "status" -> parseEnumValue(FacilityReportStatus.class, value);
+			case "type" -> parseEnumValue(FacilityReportType.class, value);
+			case "hasPhoto" -> "true".equals(value) || "false".equals(value);
+			case "from", "to" -> isIsoLocalDate(value);
+			default -> true;
+		};
+	}
+
+	private static <E extends Enum<E>> boolean parseEnumValue(Class<E> enumType, String value) {
+		try {
+			Enum.valueOf(enumType, value);
+			return true;
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
+	private static boolean isIsoLocalDate(String value) {
+		try {
+			LocalDate.parse(value);
+			return true;
+		} catch (DateTimeParseException exception) {
+			return false;
+		}
 	}
 
 	private static boolean containsControlChar(String value) {
 		for (int i = 0; i < value.length(); i++) {
-			char ch = value.charAt(i);
-			if (ch < 0x20 || ch == 0x7f) {
+			if (Character.isISOControl(value.charAt(i))) {
 				return true;
 			}
 		}
@@ -459,7 +500,7 @@ class FacilityReportAdminPageController {
 		params.put("to", query.createdTo());
 		params.put("sort", queryParams(query).get("sort"));
 		params.putAll(overrides);
-		String encoded = encodeQueryParams(params);
+		String encoded = EgovPaginationView.encodeQueryParams(params);
 		return encoded.isEmpty() ? "/admin/reports/page" : "/admin/reports/page?" + encoded;
 	}
 
@@ -474,27 +515,6 @@ class FacilityReportAdminPageController {
 		overrides.put("from", from);
 		overrides.put("to", to);
 		return overrides;
-	}
-
-	// UriUtils.encodeQueryParam은 '&', '=', '%', '{', '}'와 공백·비ASCII를 인코딩하면서 콤마(',')는 보존한다.
-	// Servlet 쿼리 디코딩에서 '+'가 공백으로 변질되지 않도록 '%2B'로 추가 치환해 sort=status,asc 계약을 유지한다.
-	static String encodeQueryParams(Map<String, ?> params) {
-		StringBuilder query = new StringBuilder();
-		params.forEach((name, value) -> {
-			if (value != null && !value.toString().isBlank()) {
-				if (query.length() > 0) {
-					query.append('&');
-				}
-				query.append(encodeQueryToken(name))
-					.append('=')
-					.append(encodeQueryToken(value.toString()));
-			}
-		});
-		return query.toString();
-	}
-
-	private static String encodeQueryToken(String value) {
-		return UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8).replace("+", "%2B");
 	}
 
 	record StatusFilterLink(String label, String href, boolean current) {

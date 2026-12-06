@@ -99,12 +99,7 @@ public record EgovPaginationView(
 	}
 
 	private String href(String path, Map<String, ?> filters, int targetPage) {
-		Map<String, Object> query = new LinkedHashMap<>();
-		filters.forEach((key, value) -> {
-			if (value != null && !value.toString().isBlank()) {
-				query.put(key, value);
-			}
-		});
+		Map<String, Object> query = new LinkedHashMap<>(filters);
 		query.put("page", targetPage);
 		query.put("size", size);
 		return path + "?" + encodeQueryParams(query);
@@ -112,15 +107,18 @@ public record EgovPaginationView(
 
 	// UriUtils.encodeQueryParam은 '&', '=', '%', '{', '}'와 공백·비ASCII를 인코딩하며 콤마(',')를 보존한다.
 	// Servlet application/x-www-form-urlencoded 쿼리 디코딩에서 '+'가 공백으로 변질되지 않도록 '%2B'로 추가 치환한다.
-	private static String encodeQueryParams(Map<String, ?> params) {
+	// null·공백 값은 생략한다.
+	public static String encodeQueryParams(Map<String, ?> params) {
 		StringBuilder query = new StringBuilder();
 		params.forEach((key, value) -> {
-			if (query.length() > 0) {
-				query.append('&');
+			if (value != null && !value.toString().isBlank()) {
+				if (query.length() > 0) {
+					query.append('&');
+				}
+				query.append(encodeQueryToken(key))
+					.append('=')
+					.append(encodeQueryToken(value.toString()));
 			}
-			query.append(encodeQueryToken(key))
-				.append('=')
-				.append(encodeQueryToken(value.toString()));
 		});
 		return query.toString();
 	}

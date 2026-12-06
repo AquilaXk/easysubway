@@ -133,6 +133,14 @@ class EgovPaginationViewTest {
 
 		assertThat(links.nextHref())
 			.isEqualTo("/admin/reports/page?keyword=a%2Bb%26c%3Dd%2520%7Bx%7D%20%EC%84%9C%EC%9A%B8&sort=status,asc&page=1&size=20");
+
+		Map<String, Object> mixedParams = new java.util.LinkedHashMap<>();
+		mixedParams.put("status", null);
+		mixedParams.put("station", "   ");
+		mixedParams.put("keyword", "a+b&c=d {x}");
+		mixedParams.put("sort", "status,asc");
+		assertThat(EgovPaginationView.encodeQueryParams(mixedParams))
+			.isEqualTo("keyword=a%2Bb%26c%3Dd%20%7Bx%7D&sort=status,asc");
 	}
 
 	@Test

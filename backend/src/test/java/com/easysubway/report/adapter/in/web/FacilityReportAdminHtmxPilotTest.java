@@ -300,7 +300,9 @@ class FacilityReportAdminHtmxPilotTest {
 			"status=SUBMITTED\r\nX-Evil: 1",
 			"status=SUBMITTED&injected=1",
 			"keyword=%ZZ",
-			"status=SUBMITTED#frag"
+			"status=SUBMITTED#frag",
+			"status=BOGUS",
+			"from=2026-12-10&to=2026-12-01"
 		)) {
 			var maliciousView = savedViewUseCase.saveView(new SaveAdminSavedViewCommand(
 				"admin-test", "a-reports", "오염된 기본 뷰", maliciousQuery, true));
