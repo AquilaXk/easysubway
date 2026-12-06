@@ -362,6 +362,8 @@ final class ReverseTimetableRaptorPlanner {
 		private long sequence;
 		private long latestReadyAt = Long.MIN_VALUE;
 		private long windowStart;
+		// 임의(휴리스틱) 값: 도보 환승 출발역 중복 제거용 재사용 버퍼 초기 크기
+		private int[] upstreamStationScratch = new int[8];
 
 		private WindowedReverseSearch(
 			Query query,
@@ -514,69 +516,95 @@ final class ReverseTimetableRaptorPlanner {
 			String stationId = timetable.stationId(station);
 			RouteTimetableRaptorPlanner.OutOfStationFootpath[] footpaths =
 				timetable.footpathsToStationLine(station, label.line());
-			List<Integer> upstreamStations = new ArrayList<>();
-			upstreamStations.add(station);
-			if (footpaths != null) {
-				for (RouteTimetableRaptorPlanner.OutOfStationFootpath footpath : footpaths) {
-					if (!upstreamStations.contains(footpath.fromStation())) upstreamStations.add(footpath.fromStation());
+			if (footpaths == null || footpaths.length == 0) {
+				expandFromUpstreamStation(label, station, stationId, footpaths, station);
+				return;
+			}
+			int requiredCapacity = footpaths.length + 1;
+			if (upstreamStationScratch.length < requiredCapacity) {
+				upstreamStationScratch = new int[requiredCapacity];
+			}
+			int upstreamCount = 1;
+			upstreamStationScratch[0] = station;
+			for (RouteTimetableRaptorPlanner.OutOfStationFootpath footpath : footpaths) {
+				int fromStation = footpath.fromStation();
+				boolean seen = false;
+				for (int i = 0; i < upstreamCount; i += 1) {
+					if (upstreamStationScratch[i] == fromStation) {
+						seen = true;
+						break;
+					}
+				}
+				if (!seen) {
+					upstreamStationScratch[upstreamCount++] = fromStation;
 				}
 			}
-			for (int upstreamStation : upstreamStations) {
-				String upstreamStationId = timetable.stationId(upstreamStation);
-				for (int pattern : timetable.patternsByStop(upstreamStation)) {
+			for (int i = 0; i < upstreamCount; i += 1) {
+				expandFromUpstreamStation(label, station, stationId, footpaths, upstreamStationScratch[i]);
+			}
+		}
+
+		private void expandFromUpstreamStation(
+			ReverseLabel label,
+			int station,
+			String stationId,
+			RouteTimetableRaptorPlanner.OutOfStationFootpath[] footpaths,
+			int upstreamStation
+		) {
+			String upstreamStationId = timetable.stationId(upstreamStation);
+			for (int pattern : timetable.patternsByStop(upstreamStation)) {
+				limits.consumeWork();
+				ReversePatternTrips patternTrips = trips.pattern(pattern);
+				if (patternTrips.isEmpty()) continue;
+				int[] stops = timetable.stopsByPattern(pattern);
+				for (int alight = 1; alight < stops.length; alight += 1) {
+					if (stops[alight] != upstreamStation) continue;
 					limits.consumeWork();
-					ReversePatternTrips patternTrips = trips.pattern(pattern);
-					if (patternTrips.isEmpty()) continue;
-					int[] stops = timetable.stopsByPattern(pattern);
-					for (int alight = 1; alight < stops.length; alight += 1) {
-						if (stops[alight] != upstreamStation) continue;
-						limits.consumeWork();
-						if (!patternTrips.first().allowsDropOff(alight)) continue;
-						if ((long) label.transfersUsed() + 1 + ridesBeforeAlight(pattern, alight) > query.maxTransfers()) {
-							limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
+					if (!patternTrips.first().allowsDropOff(alight)) continue;
+					if ((long) label.transfersUsed() + 1 + ridesBeforeAlight(pattern, alight) > query.maxTransfers()) {
+						limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
+						continue;
+					}
+					int upstreamLine = timetable.patternLine(pattern, alight);
+					for (int block = 0; block < patternTrips.blockCount(); block += 1) {
+						int start = patternTrips.blockStart(block);
+						int end = patternTrips.blockEnd(block);
+						if (start == end) continue;
+						TransferEvaluation evaluation = evaluateTransfer(
+							timetable, query, station, stationId, label.line(),
+							upstreamStation, upstreamStationId, upstreamLine, footpaths,
+							RouteTimetableRaptorPlanner.RealtimeOverlay.combine(
+								patternTrips.overlay(block), label.ride().trip().realtimeOverlay()));
+						if (evaluation.match() == null) {
+							if (evaluation.hasOpportunity()) limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
 							continue;
 						}
-						int upstreamLine = timetable.patternLine(pattern, alight);
-						for (int block = 0; block < patternTrips.blockCount(); block += 1) {
-							int start = patternTrips.blockStart(block);
-							int end = patternTrips.blockEnd(block);
-							if (start == end) continue;
-							TransferEvaluation evaluation = evaluateTransfer(
-								timetable, query, station, stationId, label.line(),
-								upstreamStation, upstreamStationId, upstreamLine, footpaths,
-								RouteTimetableRaptorPlanner.RealtimeOverlay.combine(
-									patternTrips.overlay(block), label.ride().trip().realtimeOverlay()));
-							if (evaluation.match() == null) {
-								if (evaluation.hasOpportunity()) limits.count("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1");
-								continue;
+						TransferMatch match = evaluation.match();
+						int seconds = transferSeconds(query, timetable, match.transition());
+						long latestArrival = (long) label.departure() - seconds - query.boardingSlackSeconds();
+						TraceAccess access = new TraceAccess(match.transition(), match.fromStationId(), stationId);
+						if (patternTrips.ordered(block)) {
+							int last = patternTrips.lastArrivingAtOrBefore(start, end, alight, latestArrival);
+							for (int index = last; index >= start; index -= 1) {
+								limits.consumeWork();
+								int arrival = patternTrips.arrivalSeconds(index, alight);
+								if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
+									// 순서가 보장된 묶음에서는 더 이른 열차도 모두 창 밖이다.
+									limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+									break;
+								}
+								boardUpstream(label, patternTrips, index, stops, alight, arrival, seconds, match.transition(), access);
 							}
-							TransferMatch match = evaluation.match();
-							int seconds = transferSeconds(query, timetable, match.transition());
-							long latestArrival = (long) label.departure() - seconds - query.boardingSlackSeconds();
-							TraceAccess access = new TraceAccess(match.transition(), match.fromStationId(), stationId);
-							if (patternTrips.ordered(block)) {
-								int last = patternTrips.lastArrivingAtOrBefore(start, end, alight, latestArrival);
-								for (int index = last; index >= start; index -= 1) {
-									limits.consumeWork();
-									int arrival = patternTrips.arrivalSeconds(index, alight);
-									if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
-										// 순서가 보장된 묶음에서는 더 이른 열차도 모두 창 밖이다.
-										limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
-										break;
-									}
-									boardUpstream(label, patternTrips, index, stops, alight, arrival, seconds, match.transition(), access);
+						} else {
+							for (int index = start; index < end; index += 1) {
+								limits.consumeWork();
+								int arrival = patternTrips.arrivalSeconds(index, alight);
+								if (arrival > latestArrival) continue;
+								if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
+									limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+									continue;
 								}
-							} else {
-								for (int index = start; index < end; index += 1) {
-									limits.consumeWork();
-									int arrival = patternTrips.arrivalSeconds(index, alight);
-									if (arrival > latestArrival) continue;
-									if ((long) arrival - fromOrigin[upstreamStation] - query.boardingSlackSeconds() < windowStart) {
-										limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
-										continue;
-									}
-									boardUpstream(label, patternTrips, index, stops, alight, arrival, seconds, match.transition(), access);
-								}
+								boardUpstream(label, patternTrips, index, stops, alight, arrival, seconds, match.transition(), access);
 							}
 						}
 					}

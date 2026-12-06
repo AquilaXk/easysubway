@@ -818,24 +818,34 @@ public final class RouteTimetableRaptorPlanner {
 		int slackSeconds = profileInput.boardingSlackSeconds();
 		int accessProfileBit = profileInput.accessProfileBit();
 		// 시간대 이후 첫 열차를 기다릴 수 있으므로 마지막 준비시각에서도 탐색을 시작한다.
-		List<Integer> breakpoints = java.util.stream.Stream.concat(
-			java.util.stream.Stream.of(latestReadyAtSeconds), trips.departureEvents(
-			timetable, profileInput.originStationId()).stream().map(event -> readyAtBreakpoint(timetable, slackSeconds, event))
-			.filter(OptionalIntValue::present)
-			.mapToInt(OptionalIntValue::value)
-			.filter(readyAt -> readyAt >= earliestReadyAtSeconds
-				&& readyAt <= latestReadyAtSeconds)
-			.boxed())
-			.distinct()
-			.sorted(Comparator.reverseOrder())
-			.toList();
+		List<ProfileDepartureEvent> departureEvents = trips.departureEvents(timetable, profileInput.originStationId());
+		int[] rawBreakpoints = new int[departureEvents.size() + 1];
+		int rawCount = 0;
+		rawBreakpoints[rawCount++] = latestReadyAtSeconds;
+		for (int i = 0; i < departureEvents.size(); i += 1) {
+			OptionalIntValue breakpoint = readyAtBreakpoint(timetable, slackSeconds, departureEvents.get(i));
+			if (!breakpoint.present()) continue;
+			int readyAt = breakpoint.value();
+			if (readyAt >= earliestReadyAtSeconds && readyAt <= latestReadyAtSeconds) {
+				rawBreakpoints[rawCount++] = readyAt;
+			}
+		}
+		Arrays.sort(rawBreakpoints, 0, rawCount);
+		int uniqueCount = 0;
+		for (int i = 0; i < rawCount; i += 1) {
+			int value = rawBreakpoints[i];
+			if (uniqueCount == 0 || rawBreakpoints[uniqueCount - 1] != value) {
+				rawBreakpoints[uniqueCount++] = value;
+			}
+		}
 
-		limits.reserveBreakpoints(breakpoints.size());
+		limits.reserveBreakpoints(uniqueCount);
 		ProfileMultiLabelForwardScan scan = new ProfileMultiLabelForwardScan(
 			profileInput, timetable, trips, accessOverlay, limits, destination,
 			JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW_SECONDS);
-		List<JourneyDepartureProfilePoint> profile = new ArrayList<>(breakpoints.size());
-		for (int readyAtSeconds : breakpoints) {
+		List<JourneyDepartureProfilePoint> profile = new ArrayList<>(uniqueCount);
+		for (int i = uniqueCount - 1; i >= 0; i -= 1) {
+			int readyAtSeconds = rawBreakpoints[i];
 			ScanInput input = scanInput(query, new ServiceDay(serviceDay.date(), readyAtSeconds));
 			if (!scan.improveOrigin(origin, readyAtSeconds)) continue;
 			scan.propagate();
