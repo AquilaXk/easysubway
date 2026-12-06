@@ -29,5 +29,9 @@ export async function resolveImmutableMobileRepository({
   if (await lstat(ciCheckout).then(() => true).catch(() => false)) {
     return verifyImmutableMobileRepository(ciCheckout, runGit);
   }
-  return verifyImmutableMobileRepository(path.resolve(root, "../easysubway-mobile"), runGit);
+  try {
+    return await verifyImmutableMobileRepository(root, runGit);
+  } catch {
+    return verifyImmutableMobileRepository(path.resolve(root, "../easysubway-mobile"), runGit);
+  }
 }

@@ -18,6 +18,10 @@ import {
   resolveMobileRepoRelativePath,
   toLogicalMobileRelPath,
 } from "../datapack/lib/mobile-fixture-root.mjs";
+import {
+  PINNED_MOBILE_REVISION as IMMUTABLE_MOBILE_REVISION,
+  resolveImmutableMobileRepository,
+} from "../datapack/lib/immutable-mobile-test-fixture.mjs";
 import { resolvePackAssetRelativePath } from "../datapack/verify-production-pack-artifact-identity.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -268,6 +272,100 @@ test("stageLocalMobileFixture respects injected env.GIT_BIN, override-first cand
       env: { GIT_BIN: "/non-existent-git-binary" },
     });
     assert.deepEqual(idempotent, { staged: false, alreadyPresent: true });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("stageLocalMobileFixture falls back to monorepo root when .external/mobile and override are absent", () => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "stage-fixture-monorepo-root-"));
+  try {
+    const repoRoot = path.join(scratch, "hub");
+    const legacySibling = path.join(scratch, "easysubway-mobile");
+    mkdirSync(repoRoot, { recursive: true });
+    mkdirSync(legacySibling, { recursive: true });
+
+    const logFile = path.join(scratch, "git-calls.log");
+    const stubGit = path.join(scratch, "stub-git.sh");
+    writeFileSync(
+      stubGit,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> "${logFile}"`,
+        `if [ "$3" = "rev-parse" ] && [ "$2" = "${repoRoot}" ]; then printf '%s\\n' "${PINNED_MOBILE_REVISION}"; exit 0; fi`,
+        "echo 'stub-archive-stop' >&2",
+        "exit 1",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    chmodSync(stubGit, 0o755);
+
+    assert.throws(
+      () =>
+        stageLocalMobileFixture({
+          repositoryRoot: repoRoot,
+          env: { GIT_BIN: stubGit },
+        }),
+      /Command failed/,
+    );
+
+    const recordedCalls = readFileSync(logFile, "utf8").trim().split("\n");
+    assert.deepEqual(recordedCalls, [
+      `-C ${repoRoot} rev-parse --verify ${PINNED_MOBILE_REVISION}^{commit}`,
+      `-C ${repoRoot} archive ${PINNED_MOBILE_REVISION} apps/mobile`,
+    ]);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("resolveImmutableMobileRepository resolves monorepo root before legacy sibling and fails closed on broken .external/mobile", async () => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "immutable-mobile-repo-"));
+  try {
+    const repoRoot = path.join(scratch, "hub");
+    const legacySibling = path.join(scratch, "easysubway-mobile");
+    mkdirSync(repoRoot, { recursive: true });
+    mkdirSync(legacySibling, { recursive: true });
+
+    const calls = [];
+    const monorepoHit = await resolveImmutableMobileRepository({
+      repositoryRoot: repoRoot,
+      runGit: async (repository, args) => {
+        calls.push({ repository, args });
+        if (repository === repoRoot && args[1] === "--is-inside-work-tree") return "true\n";
+        if (repository === repoRoot && args[1] === "--verify") return `${IMMUTABLE_MOBILE_REVISION}\n`;
+        throw new Error(`unexpected git call for ${repository}`);
+      },
+    });
+    assert.equal(monorepoHit, repoRoot);
+    assert.equal(calls.every(({ repository }) => repository === repoRoot), true);
+
+    const legacyHit = await resolveImmutableMobileRepository({
+      repositoryRoot: repoRoot,
+      runGit: async (repository, args) => {
+        if (repository === repoRoot) throw new Error("commit missing in shallow root");
+        if (repository === legacySibling && args[1] === "--is-inside-work-tree") return "true\n";
+        if (repository === legacySibling && args[1] === "--verify") return `${IMMUTABLE_MOBILE_REVISION}\n`;
+        throw new Error(`unexpected git call for ${repository}`);
+      },
+    });
+    assert.equal(legacyHit, legacySibling);
+
+    // .external/mobile이 존재하지만 깨져 있으면 모노레포나 legacy로 침묵 폴백하지 않고 실패한다.
+    const brokenExternal = path.join(repoRoot, ".external/mobile");
+    mkdirSync(brokenExternal, { recursive: true });
+    await assert.rejects(
+      resolveImmutableMobileRepository({
+        repositoryRoot: repoRoot,
+        runGit: async (repository, args) => {
+          if (repository === brokenExternal) return "false\n";
+          if (repository === repoRoot && args[1] === "--is-inside-work-tree") return "true\n";
+          if (repository === repoRoot && args[1] === "--verify") return `${IMMUTABLE_MOBILE_REVISION}\n`;
+          throw new Error("unexpected");
+        },
+      }),
+      /immutable Mobile checkout does not contain the expected d857 commit/,
+    );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

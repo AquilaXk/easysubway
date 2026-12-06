@@ -566,6 +566,7 @@ function assertFixtureRefGuard(yml, { verifyName, checkoutName, where }) {
   assert.match(verify, /do not delete or move this tag/u);
   assert.match(verify, /set -euo pipefail/u);
   const checkout = namedWorkflowStep(yml, checkoutName);
+  assert.match(checkout, new RegExp(`repository:\\s*${mobileRepository}\\n`, "u"), `${where}: checkout은 ${mobileRepository} 저장소를 쓴다`);
   assert.match(checkout, new RegExp(`ref:\\s*${fixtureTag}\\n`, "u"), `${where}: checkout은 태그 ref를 쓴다`);
   assert.ok(yml.indexOf(`- name: ${verifyName}`) < yml.indexOf(`- name: ${checkoutName}`), `${where}: 존재 검사는 checkout보다 앞서야 함`);
 }
