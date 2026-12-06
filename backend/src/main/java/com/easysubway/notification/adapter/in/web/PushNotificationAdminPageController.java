@@ -236,7 +236,9 @@ class PushNotificationAdminPageController {
 			&& !returnTo.contains("://")
 			&& !returnTo.contains("\n")
 			&& !returnTo.contains("\r")
-			&& !returnTo.contains("\\")) {
+			&& !returnTo.contains("\\")
+			&& !returnTo.contains("{")
+			&& !returnTo.contains("}")) {
 			return returnTo;
 		}
 		return PUSH_PAGE_PATH;
@@ -354,12 +356,14 @@ class PushNotificationAdminPageController {
 		Map<String, Object> params = new LinkedHashMap<>(historyParams(query));
 		params.put("reason", reason);
 		UriComponentsBuilder builder = UriComponentsBuilder.fromPath(HISTORY_PATH);
+		Map<String, Object> variables = new LinkedHashMap<>();
 		params.forEach((name, value) -> {
 			if (value != null && !value.toString().isBlank()) {
-				builder.queryParam(name, value);
+				builder.queryParam(name, "{" + name + "}");
+				variables.put(name, value);
 			}
 		});
-		return builder.build().encode().toUriString();
+		return builder.encode().buildAndExpand(variables).toUriString();
 	}
 
 	record FailureBreakdownBar(String reason, long count, long percent, String href, boolean active) {

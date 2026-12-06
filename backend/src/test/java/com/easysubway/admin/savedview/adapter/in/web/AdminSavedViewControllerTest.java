@@ -141,7 +141,9 @@ class AdminSavedViewControllerTest {
 			for (String malicious : new String[] {
 				"/admin/reports/page\r\nSet-Cookie: injected=1",
 				"/admin/reports/page\nLocation: https://evil.example",
-				"/admin\\evil.example"
+				"/admin\\evil.example",
+				"/admin/reports/page?keyword={x}",
+				"/admin/reports/page?keyword=x}"
 			}) {
 				mockMvc.perform(post("/admin/saved-views")
 						.session(session)

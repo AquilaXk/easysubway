@@ -107,7 +107,7 @@ class AdminSavedViewController {
 		redirectAttributes.addFlashAttribute("flashTone", tone);
 	}
 
-	// open redirect·CRLF 주입 방지: 관리자 내부 단일 경로만 허용한다.
+	// open redirect·CRLF·URI 템플릿 주입 방지: 관리자 내부 단일 경로만 허용한다.
 	private static String safeReturnTo(String returnTo) {
 		if (returnTo != null
 			&& returnTo.startsWith("/admin/")
@@ -115,7 +115,9 @@ class AdminSavedViewController {
 			&& !returnTo.contains("://")
 			&& !returnTo.contains("\r")
 			&& !returnTo.contains("\n")
-			&& !returnTo.contains("\\")) {
+			&& !returnTo.contains("\\")
+			&& !returnTo.contains("{")
+			&& !returnTo.contains("}")) {
 			return returnTo;
 		}
 		return DEFAULT_RETURN_TO;

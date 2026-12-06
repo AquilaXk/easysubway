@@ -486,16 +486,23 @@ class FacilityReportAdminPageController {
 		return params;
 	}
 
+	// 리다이렉트 쿼리 값은 URI 템플릿 변수로 바인딩해 encode().buildAndExpand()로 인코딩한다.
+	// 리터럴 queryParam + encode().build()는 '+', '&', '=', '{...}'를 인코딩하지 않아
+	// 공백 오해석·쿼리 주입·RedirectView 템플릿 확장 예외가 발생한다.
 	private static String redirectToReportList(FacilityReportListQuery query, EgovPaginationView pageView) {
 		UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/admin/reports/page");
+		Map<String, Object> variables = new LinkedHashMap<>();
 		queryParams(query).forEach((key, value) -> {
 			if (value != null && !value.toString().isBlank()) {
-				builder.queryParam(key, value);
+				builder.queryParam(key, "{" + key + "}");
+				variables.put(key, value);
 			}
 		});
-		builder.queryParam("page", pageView.page());
-		builder.queryParam("size", pageView.size());
-		return "redirect:" + builder.encode().build().toUriString();
+		builder.queryParam("page", "{page}");
+		variables.put("page", pageView.page());
+		builder.queryParam("size", "{size}");
+		variables.put("size", pageView.size());
+		return "redirect:" + builder.encode().buildAndExpand(variables).toUriString();
 	}
 
 	@GetMapping("/admin/reports/{reportId}/page")
@@ -679,7 +686,9 @@ class FacilityReportAdminPageController {
 			&& !returnTo.contains("://")
 			&& !returnTo.contains("\n")
 			&& !returnTo.contains("\r")
-			&& !returnTo.contains("\\")) {
+			&& !returnTo.contains("\\")
+			&& !returnTo.contains("{")
+			&& !returnTo.contains("}")) {
 			return returnTo;
 		}
 		return "/admin/reports/page";

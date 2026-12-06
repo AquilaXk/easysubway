@@ -207,6 +207,21 @@ class FacilityReportAdminPageControllerTest {
 	}
 
 	@Test
+	@DisplayName("관리자 신고 목록 페이지 보정 리다이렉트는 쿼리 특수문자(+, &, =, %, {}, 한글)를 정확히 인코딩한다")
+	void adminReportListPageRedirectEncodesSpecialQueryCharactersWithoutTemplateExpansion() throws Exception {
+		mockMvc.perform(get("/admin/reports/page")
+				.param("keyword", "a+b&injected=1%20{x} 서울")
+				.param("page", "99")
+				.param("size", "1")
+				.with(httpBasic("admin-test", "admin-test-password")))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string(
+				"Location",
+				"/admin/reports/page?keyword=a%2Bb%26injected%3D1%2520%7Bx%7D%20%EC%84%9C%EC%9A%B8&page=0&size=1"
+			));
+	}
+
+	@Test
 	@DisplayName("관리자는 신고 목록 화면에서 최근 24시간 신고 급증 경고를 확인한다")
 	void adminReportListPageShowsRecentReportSurgeAlert() throws Exception {
 		for (int index = 1; index <= 10; index++) {
@@ -667,6 +682,30 @@ class FacilityReportAdminPageControllerTest {
 				.param("reportIds", backslashReportId)
 				.param("decision", "ACCEPT")
 				.param("returnTo", "/admin/reports/page\\@evil.example.com"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string("Location", "/admin/reports/page"));
+
+		String templateReportId = createReport("중괄호 returnTo 차단 신고");
+		mockMvc.perform(post("/admin/reports/bulk-review")
+				.with(httpBasic("admin-test", "admin-test-password"))
+				.with(csrf())
+				.with(commandToken("/admin/reports/%s/page".formatted(templateReportId)))
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("reportIds", templateReportId)
+				.param("decision", "ACCEPT")
+				.param("returnTo", "/admin/reports/page?keyword={x}"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string("Location", "/admin/reports/page"));
+
+		String closingBraceReportId = createReport("닫는 중괄호 returnTo 차단 신고");
+		mockMvc.perform(post("/admin/reports/bulk-review")
+				.with(httpBasic("admin-test", "admin-test-password"))
+				.with(csrf())
+				.with(commandToken("/admin/reports/%s/page".formatted(closingBraceReportId)))
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("reportIds", closingBraceReportId)
+				.param("decision", "ACCEPT")
+				.param("returnTo", "/admin/reports/page?keyword=x}"))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(header().string("Location", "/admin/reports/page"));
 	}

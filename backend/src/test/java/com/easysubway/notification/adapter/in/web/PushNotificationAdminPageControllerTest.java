@@ -314,6 +314,31 @@ class PushNotificationAdminPageControllerTest {
 			.andExpect(status().is3xxRedirection())
 			.andExpect(header().string("Location", "/admin/notifications/push/page"));
 
+		for (String maliciousReturnTo : new String[] {
+			"/admin/notifications/push/page?keyword={x}",
+			"/admin/notifications/push/page?keyword=x}"
+		}) {
+			String refreshedHtml = mockMvc.perform(get("/admin/notifications/push/page")
+					.session(session)
+					.param("status", "FAILED")
+					.with(httpBasic("admin-user", "admin-test-password")))
+				.andExpect(status().isOk())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			String nextToken = extract(refreshedHtml, "name=\"commandToken\" value=\"([^\"]+)\"");
+			mockMvc.perform(post("/admin/notifications/push/resend")
+					.session(session)
+					.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+					.param("notificationIds", notificationId)
+					.param("commandToken", nextToken)
+					.param("returnTo", maliciousReturnTo)
+					.with(httpBasic("admin-user", "admin-test-password"))
+					.with(csrf()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(header().string("Location", "/admin/notifications/push/page"));
+		}
+
 		assertThat(auditEventRepository.findRecent(AdminAuditEventType.ADMIN_ACTION, 10))
 			.anySatisfy(event -> {
 				assertThat(event.action()).isEqualTo("RESEND_PUSH");
