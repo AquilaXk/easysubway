@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class DatapackCandidateAdminPageController {
@@ -106,7 +107,10 @@ class DatapackCandidateAdminPageController {
 			AdminAuditOutcome.SUCCESS,
 			form.reason()
 		);
-		return "redirect:/admin/datapack/candidates/%s/page".formatted(candidateId);
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/datapack/candidates/{candidateId}/page")
+			.buildAndExpand(candidateId)
+			.encode()
+			.toUriString();
 	}
 
 	record CandidateView(

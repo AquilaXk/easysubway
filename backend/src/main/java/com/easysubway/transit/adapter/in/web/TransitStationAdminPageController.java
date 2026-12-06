@@ -42,6 +42,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import jakarta.servlet.http.HttpServletResponse;
@@ -61,6 +62,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class TransitStationAdminPageController {
@@ -427,7 +429,7 @@ class TransitStationAdminPageController {
 		}
 		try {
 			if (form.facilityId() == null || form.facilityId().isBlank()) {
-				String newFacilityId = "facility-" + form.stationId() + "-" + form.type().name().toLowerCase() + "-" + System.currentTimeMillis();
+				String newFacilityId = "facility-" + form.stationId() + "-" + form.type().name().toLowerCase(Locale.ROOT) + "-" + System.currentTimeMillis();
 				transitMasterAdminUseCase.createAccessibilityFacility(new CreateAccessibilityFacilityCommand(
 					newFacilityId,
 					form.stationId(),
@@ -444,7 +446,7 @@ class TransitStationAdminPageController {
 					form.dataSourceType(),
 					principal.getName()
 				));
-				return "redirect:/admin/facilities/editor/page?stationId=%s&facilityId=%s".formatted(form.stationId(), newFacilityId);
+				return facilityEditorRedirect(form.stationId(), newFacilityId);
 			}
 			transitMasterAdminUseCase.updateAccessibilityFacility(new UpdateAccessibilityFacilityCommand(
 				form.facilityId(),
@@ -465,7 +467,21 @@ class TransitStationAdminPageController {
 		} catch (MasterDataWriteNotAllowedException exception) {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
-		return "redirect:/admin/facilities/editor/page?stationId=%s&facilityId=%s".formatted(form.stationId(), form.facilityId());
+		return facilityEditorRedirect(form.stationId(), form.facilityId());
+	}
+
+	private static String facilityEditorRedirect(String stationId, String facilityId) {
+		UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/admin/facilities/editor/page");
+		if (stationId != null && !stationId.isBlank()) {
+			builder.queryParam("stationId", "{stationId}");
+		}
+		if (facilityId != null && !facilityId.isBlank()) {
+			builder.queryParam("facilityId", "{facilityId}");
+		}
+		return "redirect:" + builder.buildAndExpand(Map.of(
+			"stationId", stationId == null ? "" : stationId,
+			"facilityId", facilityId == null ? "" : facilityId
+		)).encode().toUriString();
 	}
 
 	private static String qualityLabel(DataQualityLevel level) {

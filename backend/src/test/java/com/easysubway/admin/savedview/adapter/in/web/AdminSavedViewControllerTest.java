@@ -132,6 +132,37 @@ class AdminSavedViewControllerTest {
 			.andExpect(status().isForbidden());
 	}
 
+	@Test
+	@DisplayName("저장된 뷰 returnTo에 CR/LF 또는 역슬래시가 포함되면 기본 경로로 안전하게 폴백한다")
+	void saveViewRejectsCrlfAndBackslashReturnTo() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		String programId = "a-reports-crlf";
+		try {
+			for (String malicious : new String[] {
+				"/admin/reports/page\r\nSet-Cookie: injected=1",
+				"/admin/reports/page\nLocation: https://evil.example",
+				"/admin\\evil.example"
+			}) {
+				mockMvc.perform(post("/admin/saved-views")
+						.session(session)
+						.with(httpBasic("admin-test", "admin-test-password"))
+						.with(csrf())
+						.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+						.param("commandToken", issueCommandToken(session))
+						.param("programId", programId)
+						.param("name", "헤더주입차단-" + Math.abs(malicious.hashCode()))
+						.param("queryParams", "status=SUBMITTED")
+						.param("returnTo", malicious))
+					.andExpect(status().is3xxRedirection())
+					.andExpect(header().string("Location", "/admin/dashboard/page"));
+			}
+		} finally {
+			for (AdminSavedView created : savedViewUseCase.listViews("admin-test", programId)) {
+				savedViewUseCase.deleteView("admin-test", created.viewId());
+			}
+		}
+	}
+
 	// command token은 세션 스코프라 관리자 페이지 한 번 렌더로 발급된다(상세 화면이 렌더한다).
 	private String issueCommandToken(MockHttpSession session) throws Exception {
 		String reportId = createReport("토큰 발급용 신고");

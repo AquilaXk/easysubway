@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -151,7 +152,7 @@ public class DataCollectionRunRecorder {
 			name,
 			DataCollectionStepStatus.MANUAL_REQUIRED,
 			inputSource,
-			"manual-required://%s".formatted(name.toLowerCase()),
+			"manual-required://%s".formatted(name.toLowerCase(Locale.ROOT)),
 			checksum,
 			0,
 			null

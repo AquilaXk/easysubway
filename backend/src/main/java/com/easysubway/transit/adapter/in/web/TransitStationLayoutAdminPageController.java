@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class TransitStationLayoutAdminPageController {
@@ -102,7 +103,7 @@ class TransitStationLayoutAdminPageController {
 		} catch (MasterDataWriteNotAllowedException exception) {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
-		return "redirect:/admin/stations/%s/layouts/page".formatted(stationId);
+		return stationLayoutsRedirect(stationId);
 	}
 
 	@PostMapping("/admin/stations/{stationId}/layout-sources/{sourceId}/page")
@@ -137,7 +138,7 @@ class TransitStationLayoutAdminPageController {
 		} catch (MasterDataWriteNotAllowedException exception) {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
-		return "redirect:/admin/stations/%s/layouts/page".formatted(stationId);
+		return stationLayoutsRedirect(stationId);
 	}
 
 	@PostMapping("/admin/stations/{stationId}/route-nodes/{nodeId}/page")
@@ -168,7 +169,7 @@ class TransitStationLayoutAdminPageController {
 		} catch (MasterDataWriteNotAllowedException exception) {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
-		return "redirect:/admin/stations/%s/layouts/page".formatted(stationId);
+		return stationLayoutsRedirect(stationId);
 	}
 
 	@PostMapping("/admin/stations/{stationId}/route-edges/{edgeId}/page")
@@ -204,7 +205,14 @@ class TransitStationLayoutAdminPageController {
 		} catch (MasterDataWriteNotAllowedException exception) {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
-		return "redirect:/admin/stations/%s/layouts/page".formatted(stationId);
+		return stationLayoutsRedirect(stationId);
+	}
+
+	private static String stationLayoutsRedirect(String stationId) {
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/stations/{stationId}/layouts/page")
+			.buildAndExpand(stationId)
+			.encode()
+			.toUriString();
 	}
 
 	private void requireLayoutInStation(String stationId, String layoutId) {

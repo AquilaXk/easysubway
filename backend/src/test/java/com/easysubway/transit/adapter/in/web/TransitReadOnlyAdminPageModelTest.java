@@ -155,6 +155,88 @@ class TransitReadOnlyAdminPageModelTest {
 	}
 
 	@Test
+	@DisplayName("읽기 전용 모드에서 신규 시설 생성 실패 시 facilityId=null 대신 stationId만 인코딩해 리다이렉트한다")
+	void facilityEditorCreateReadOnlyOmitsNullFacilityIdAndEncodesQueryParam() {
+		var controller = new TransitStationAdminPageController(
+			transitMasterService,
+			transitMasterService,
+			mock(DatapackReleaseBlockerSummaryUseCase.class),
+			mock(FacilityReportUseCase.class),
+			mock(FieldVerificationUseCase.class),
+			AdminMasterLabelResolver.empty(),
+			WebMessageResolver.defaultMessages()
+		);
+		var redirectAttributes = readOnlyFlash();
+		var form = new TransitStationAdminPageController.FacilityEditorForm(
+			null,
+			"station-sangnoksu",
+			null,
+			AccessibilityFacilityType.ELEVATOR,
+			"신규 엘리베이터",
+			"B1",
+			"1F",
+			null,
+			null,
+			"테스트",
+			AccessibilityFacilityStatus.BROKEN,
+			DataConfidenceLevel.HIGH,
+			DataSourceType.OFFICIAL_API
+		);
+
+		String viewName = controller.saveFacilityFromPage(
+			form,
+			new BeanPropertyBindingResult(form, "facilityForm"),
+			ADMIN,
+			redirectAttributes,
+			new ExtendedModelMap(),
+			new MockHttpServletResponse()
+		);
+
+		assertThat(viewName)
+			.isEqualTo("redirect:/admin/facilities/editor/page?stationId=station-sangnoksu");
+		assertReadOnlyFlash(redirectAttributes);
+
+		var readOnlyAdminUseCase = mock(com.easysubway.transit.application.port.in.TransitMasterAdminUseCase.class);
+		org.mockito.Mockito.doThrow(new com.easysubway.transit.domain.MasterDataWriteNotAllowedException())
+			.when(readOnlyAdminUseCase)
+			.createAccessibilityFacility(org.mockito.ArgumentMatchers.any());
+		var encodingController = new TransitStationAdminPageController(
+			transitMasterService,
+			readOnlyAdminUseCase,
+			mock(DatapackReleaseBlockerSummaryUseCase.class),
+			mock(FacilityReportUseCase.class),
+			mock(FieldVerificationUseCase.class),
+			AdminMasterLabelResolver.empty(),
+			WebMessageResolver.defaultMessages()
+		);
+		var encodedForm = new TransitStationAdminPageController.FacilityEditorForm(
+			null,
+			"station-sangnoksu&injected=1",
+			null,
+			AccessibilityFacilityType.ELEVATOR,
+			"신규 엘리베이터",
+			"B1",
+			"1F",
+			null,
+			null,
+			"테스트",
+			AccessibilityFacilityStatus.BROKEN,
+			DataConfidenceLevel.HIGH,
+			DataSourceType.OFFICIAL_API
+		);
+		String encodedView = encodingController.saveFacilityFromPage(
+			encodedForm,
+			new BeanPropertyBindingResult(encodedForm, "facilityForm"),
+			ADMIN,
+			readOnlyFlash(),
+			new ExtendedModelMap(),
+			new MockHttpServletResponse()
+		);
+		assertThat(encodedView)
+			.isEqualTo("redirect:/admin/facilities/editor/page?stationId=station-sangnoksu%26injected%3D1");
+	}
+
+	@Test
 	@DisplayName("역 구조도 화면은 저장 버튼 비활성화 기준을 전달한다")
 	void stationLayoutPageExposesReadOnlyMasterDataFlag() {
 		var controller = new TransitStationLayoutAdminPageController(transitMasterService, transitMasterService);

@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class FieldVerificationAdminPageController {
@@ -89,7 +90,10 @@ class FieldVerificationAdminPageController {
 		fieldVerificationUseCase.updateItemStatus(
 			new UpdateFieldVerificationItemStatusCommand(stationId, itemId, form.status(), form.note(), principal.getName())
 		);
-		return "redirect:/admin/field-verifications/%s/page".formatted(stationId);
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/field-verifications/{stationId}/page")
+			.buildAndExpand(stationId)
+			.encode()
+			.toUriString();
 	}
 
 	private static String statusLabel(FieldVerificationStatus status) {

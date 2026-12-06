@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 public final class RealtimeEtaOverlay {
 
@@ -242,7 +243,7 @@ public final class RealtimeEtaOverlay {
 		if (value == null || value.isBlank()) {
 			return "";
 		}
-		String normalized = value.trim().toUpperCase();
+		String normalized = value.trim().toUpperCase(Locale.ROOT);
 		if (normalized.contains("EXPRESS") || normalized.contains("RAPID") || normalized.contains("급행")) {
 			return "EXPRESS";
 		}

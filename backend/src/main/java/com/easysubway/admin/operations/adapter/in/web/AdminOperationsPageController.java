@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class AdminOperationsPageController {
@@ -103,7 +104,11 @@ class AdminOperationsPageController {
 			AdminAuditOutcome.SUCCESS,
 			"enabled=%s".formatted(saved.enabled())
 		);
-		return "redirect:/admin/codes/page?groupCode=" + saved.groupCode();
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/codes/page")
+			.queryParam("groupCode", "{groupCode}")
+			.buildAndExpand(saved.groupCode())
+			.encode()
+			.toUriString();
 	}
 
 	@PostMapping("/admin/codes/{groupCode}/{code}/disable")
@@ -123,7 +128,11 @@ class AdminOperationsPageController {
 			AdminAuditOutcome.SUCCESS,
 			"disabled for new selections"
 		);
-		return "redirect:/admin/codes/page?groupCode=" + disabled.groupCode();
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/codes/page")
+			.queryParam("groupCode", "{groupCode}")
+			.buildAndExpand(disabled.groupCode())
+			.encode()
+			.toUriString();
 	}
 
 	@GetMapping("/admin/incidents/page")

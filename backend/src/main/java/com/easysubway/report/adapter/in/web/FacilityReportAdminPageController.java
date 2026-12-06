@@ -638,7 +638,10 @@ class FacilityReportAdminPageController {
 		} catch (MasterDataWriteNotAllowedException exception) {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
-		return "redirect:/admin/reports/%s/page".formatted(reportId);
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/reports/{reportId}/page")
+			.buildAndExpand(reportId)
+			.encode()
+			.toUriString();
 	}
 
 	// 일괄 검수(#1737): 선택한 신고들을 한 번에 승인/반려한다. no-JS 폼으로 동작하며 개별 실패는

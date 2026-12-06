@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class DataSourceSnapshotAdminPageController {
@@ -96,7 +97,7 @@ class DataSourceSnapshotAdminPageController {
 	@PreAuthorize("hasAuthority('admin.datapack.source.run')")
 	String createSourceSnapshot(@ModelAttribute SourceSnapshotCommandForm form, Authentication authentication) {
 		String snapshotId = snapshotCommandService.createLockedSnapshot(form.toCommand(authentication.getName()));
-		return "redirect:/admin/datapack/source-snapshots/%s/page".formatted(snapshotId);
+		return sourceSnapshotDetailRedirect(snapshotId);
 	}
 
 	@PostMapping("/admin/datapack/source-snapshots/{snapshotId}/normalization-runs")
@@ -117,7 +118,14 @@ class DataSourceSnapshotAdminPageController {
 			AdminAuditOutcome.SUCCESS,
 			form.reason()
 		);
-		return "redirect:/admin/datapack/source-snapshots/%s/page".formatted(snapshotId);
+		return sourceSnapshotDetailRedirect(snapshotId);
+	}
+
+	private static String sourceSnapshotDetailRedirect(String snapshotId) {
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/datapack/source-snapshots/{snapshotId}/page")
+			.buildAndExpand(snapshotId)
+			.encode()
+			.toUriString();
 	}
 
 	record SourceSnapshotRow(
