@@ -7,6 +7,7 @@ import {
   MAIN_RULESET_ID,
   REPOSITORY_ADMIN_ROLE_ID,
   REQUIRED_STATUS_CHECK_CONTEXTS,
+  assertTargetRulesetId,
   ensureRepositoryAdminBypass,
   ensureRequiredChecks,
   toWritableRuleset,
@@ -241,4 +242,17 @@ test("every required status check maps to a workflow without top-level pull_requ
   const dataCi = readFileSync(path.join(REPO_ROOT, ".github/workflows/data-ci.yml"), "utf8");
   const dataOnSection = dataCi.slice(0, dataCi.indexOf("\njobs:"));
   assert.equal(/\bpull_request:\n(?: {4}[^\n]+\n)* {4}paths:/u.test(dataOnSection), true);
+});
+
+test("assertTargetRulesetId guards against mutating unintended rulesets unless overridden", () => {
+  assert.doesNotThrow(() => assertTargetRulesetId({ id: 17584352 }));
+  assert.doesNotThrow(() => assertTargetRulesetId({ id: "17584352" }));
+  assert.doesNotThrow(() => assertTargetRulesetId({ rules: [] }));
+  assert.throws(
+    () => assertTargetRulesetId({ id: 28628379 }),
+    /Refusing to modify ruleset id 28628379; expected 17584352/,
+  );
+  assert.doesNotThrow(() => assertTargetRulesetId({ id: 28628379 }, "28628379"));
+  assert.throws(() => assertTargetRulesetId(null), /ruleset must be an object/);
+  assert.throws(() => assertTargetRulesetId([]), /ruleset must be an object/);
 });

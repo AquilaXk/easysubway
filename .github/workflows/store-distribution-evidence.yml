@@ -88,6 +88,7 @@ jobs:
           certificate="${RUNNER_TEMP}/upload-cert.der"
           trap 'rm -f "${keystore}" "${signing_check}" "${key_info}" "${certificate}"' EXIT
           ephemeral_keystore_pass="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+          printf '::add-mask::%s\n' "${ephemeral_keystore_pass}"
           export EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD
           printf -v EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD '%s' "${ephemeral_keystore_pass}"
           printf '%s' "${EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64}" | base64 --decode > "${keystore}"

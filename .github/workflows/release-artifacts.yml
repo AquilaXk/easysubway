@@ -233,16 +233,24 @@ jobs:
         shell: bash
         env:
           EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/easysubway-ci-release.jks
-          EASYSUBWAY_ANDROID_STORE_PASSWORD: ci-release-password
           EASYSUBWAY_ANDROID_KEY_ALIAS: ci-release
-          EASYSUBWAY_ANDROID_KEY_PASSWORD: ci-release-password
         run: |
           set -euo pipefail
+          umask 077
+          ephemeral_pass="$(openssl rand -hex 24)"
+          echo "::add-mask::${ephemeral_pass}"
+          export EASYSUBWAY_ANDROID_STORE_PASSWORD EASYSUBWAY_ANDROID_KEY_PASSWORD
+          printf -v EASYSUBWAY_ANDROID_STORE_PASSWORD '%s' "${ephemeral_pass}"
+          printf -v EASYSUBWAY_ANDROID_KEY_PASSWORD '%s' "${ephemeral_pass}"
+          {
+            printf '%s=%s\n' "EASYSUBWAY_ANDROID_STORE_PASSWORD" "${ephemeral_pass}"
+            printf '%s=%s\n' "EASYSUBWAY_ANDROID_KEY_PASSWORD" "${ephemeral_pass}"
+          } >> "${GITHUB_ENV}"
           keytool -genkeypair \
             -storetype PKCS12 \
             -keystore "${EASYSUBWAY_ANDROID_KEYSTORE_PATH}" \
-            -storepass "${EASYSUBWAY_ANDROID_STORE_PASSWORD}" \
-            -keypass "${EASYSUBWAY_ANDROID_KEY_PASSWORD}" \
+            -storepass:env EASYSUBWAY_ANDROID_STORE_PASSWORD \
+            -keypass:env EASYSUBWAY_ANDROID_KEY_PASSWORD \
             -alias "${EASYSUBWAY_ANDROID_KEY_ALIAS}" \
             -keyalg RSA \
             -keysize 2048 \
@@ -325,9 +333,7 @@ jobs:
         shell: bash
         env:
           EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/easysubway-ci-release.jks
-          EASYSUBWAY_ANDROID_STORE_PASSWORD: ci-release-password
           EASYSUBWAY_ANDROID_KEY_ALIAS: ci-release
-          EASYSUBWAY_ANDROID_KEY_PASSWORD: ci-release-password
           DEPLOY_PUBLIC_API_BASE_URL: ${{ vars.DEPLOY_PUBLIC_API_BASE_URL }}
         run: |
           set -euo pipefail
@@ -497,7 +503,7 @@ jobs:
           upload_key_sha256="$(
             keytool -list -v \
               -keystore "${EASYSUBWAY_ANDROID_KEYSTORE_PATH}" \
-              -storepass "${EASYSUBWAY_ANDROID_STORE_PASSWORD}" \
+              -storepass:env EASYSUBWAY_ANDROID_STORE_PASSWORD \
               -alias "${EASYSUBWAY_ANDROID_KEY_ALIAS}" |
               awk -F': ' '/SHA256:/{print $2; exit}'
           )"

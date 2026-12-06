@@ -35,6 +35,7 @@ test("store preflight validates signing and no-upload Play edit lifecycle from t
   assert.match(workflow, /-srcstorepass:env EASYSUBWAY_ANDROID_STORE_PASSWORD/);
   assert.match(workflow, /-srckeypass:env EASYSUBWAY_ANDROID_KEY_PASSWORD/);
   assert.match(workflow, /randomBytes/);
+  assert.match(workflow, /::add-mask::[^\n]*ephemeral_keystore_pass/);
   assert.match(workflow, /-deststorepass:env EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD/);
   assert.doesNotMatch(workflow, /PASSWORD=/);
   assert.match(workflow, /rm -f .*signing_check/);
@@ -73,4 +74,19 @@ test("store preflight validates signing and no-upload Play edit lifecycle from t
   assert.match(auth, /maskSecrets/);
   assert.doesNotMatch(auth, /uploadMedia|google play upload/);
   assert.doesNotMatch(auth, /replaceAll\("%2E"/);
+});
+
+test("release-artifacts generates masked ephemeral CI keystore passwords and reads keytool passphrases via env", async () => {
+  const releaseWorkflow = await readFile(".github/workflows/release-artifacts.yml", "utf8");
+
+  assert.doesNotMatch(releaseWorkflow, /ci-release-password/);
+  assert.match(releaseWorkflow, /openssl rand -hex 24/);
+  assert.match(releaseWorkflow, /::add-mask::\$\{ephemeral_pass\}/);
+  assert.equal(
+    (releaseWorkflow.match(/-storepass:env EASYSUBWAY_ANDROID_STORE_PASSWORD/g) ?? []).length,
+    2,
+  );
+  assert.match(releaseWorkflow, /-keypass:env EASYSUBWAY_ANDROID_KEY_PASSWORD/);
+  assert.doesNotMatch(releaseWorkflow, /-storepass "\$\{EASYSUBWAY_ANDROID_STORE_PASSWORD\}"/);
+  assert.doesNotMatch(releaseWorkflow, /-keypass "\$\{EASYSUBWAY_ANDROID_KEY_PASSWORD\}"/);
 });

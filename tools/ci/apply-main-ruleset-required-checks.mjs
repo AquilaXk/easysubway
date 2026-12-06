@@ -9,7 +9,7 @@
 //   gh api repos/AquilaXk/easysubway/rulesets/17584352 > current.json
 //   node tools/ci/apply-main-ruleset-required-checks.mjs \
 //     --input current.json --output updated.json --backup ruleset-backup.json \
-//     [--allow-admin-bypass]
+//     [--allow-admin-bypass] [--ruleset-id <id>]
 //   # Note: when using --allow-admin-bypass on required_status_checks, keep
 //   # deletion + non_fast_forward enforced in a separate bypass_actors=[] ruleset
 //   # (e.g. main-immutability) so admin cannot accidentally force-push or delete main.
@@ -155,6 +155,15 @@ export function ensureRepositoryAdminBypass(ruleset) {
   return { ruleset: next, addedAdminBypass: true };
 }
 
+export function assertTargetRulesetId(ruleset, expectedId = MAIN_RULESET_ID) {
+  if (!isPlainObject(ruleset)) {
+    throw new Error("ruleset must be an object");
+  }
+  if (ruleset.id !== undefined && ruleset.id !== null && String(ruleset.id) !== String(expectedId)) {
+    throw new Error(`Refusing to modify ruleset id ${ruleset.id}; expected ${expectedId} (pass --ruleset-id ${ruleset.id} to override)`);
+  }
+}
+
 // The GitHub PUT rejects the read-only envelope fields returned by GET.
 export function toWritableRuleset(ruleset) {
   if (!isPlainObject(ruleset)) {
@@ -172,9 +181,11 @@ function main() {
   }
   const outputPath = argValue(args, "--output");
   const backupPath = argValue(args, "--backup");
+  const expectedRulesetId = argValue(args, "--ruleset-id") ?? MAIN_RULESET_ID;
   const allowAdminBypass = args.includes("--allow-admin-bypass");
 
   const current = JSON.parse(readFileSync(inputPath, "utf8"));
+  assertTargetRulesetId(current, expectedRulesetId);
   if (backupPath) {
     writeFileSync(backupPath, `${JSON.stringify(current, null, 2)}\n`);
     console.error(`backup written: ${backupPath}`);
