@@ -56,7 +56,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Function;
 
-import com.easysubway.route.application.service.RaptorProfileForwardScan.OptionalIntValue;
 import com.easysubway.route.application.service.RaptorProfileForwardScan.ProfileMultiLabelForwardScan;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDatedTrip;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDatedTripOccurrences;
@@ -823,9 +822,7 @@ public final class RouteTimetableRaptorPlanner {
 		int rawCount = 0;
 		rawBreakpoints[rawCount++] = latestReadyAtSeconds;
 		for (int i = 0; i < departureEvents.size(); i += 1) {
-			OptionalIntValue breakpoint = readyAtBreakpoint(timetable, slackSeconds, departureEvents.get(i));
-			if (!breakpoint.present()) continue;
-			int readyAt = breakpoint.value();
+			int readyAt = readyAtBreakpointOrAbsent(timetable, slackSeconds, departureEvents.get(i));
 			if (readyAt >= earliestReadyAtSeconds && readyAt <= latestReadyAtSeconds) {
 				rawBreakpoints[rawCount++] = readyAt;
 			}
@@ -875,17 +872,17 @@ public final class RouteTimetableRaptorPlanner {
 		).toSeconds());
 	}
 
-	private static OptionalIntValue readyAtBreakpoint(
+	private static int readyAtBreakpointOrAbsent(
 		CompiledTimetable timetable,
 		int slackSeconds,
 		ProfileDepartureEvent event
 	) {
 		int boardingLine = timetable.lineIndex(event.trip().scheduledTrip().lineId(event.stopIndex()));
 		if (boardingLine < 0) {
-			return OptionalIntValue.empty();
+			return Integer.MIN_VALUE;
 		}
 		// #454: 출발역 승강장에서 바로 타므로 준비 시각은 출발 - 승차 여유다(진입 시간 없음).
-		return OptionalIntValue.of(event.effectiveDepartureSeconds() - slackSeconds);
+		return event.effectiveDepartureSeconds() - slackSeconds;
 	}
 
 	List<LocalDate> realtimeQueryServiceDates(JourneyRaptorQuery query) {

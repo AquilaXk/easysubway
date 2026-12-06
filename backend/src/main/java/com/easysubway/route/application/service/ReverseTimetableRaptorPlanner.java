@@ -363,7 +363,7 @@ final class ReverseTimetableRaptorPlanner {
 		private long latestReadyAt = Long.MIN_VALUE;
 		private long windowStart;
 		// 임의(휴리스틱) 값: 도보 환승 출발역 중복 제거용 재사용 버퍼 초기 크기
-		private int[] upstreamStationScratch = new int[8];
+		private int[] upstreamStationScratch = new int[0];
 
 		private WindowedReverseSearch(
 			Query query,
@@ -516,8 +516,8 @@ final class ReverseTimetableRaptorPlanner {
 			String stationId = timetable.stationId(station);
 			RouteTimetableRaptorPlanner.OutOfStationFootpath[] footpaths =
 				timetable.footpathsToStationLine(station, label.line());
-			if (footpaths == null || footpaths.length == 0) {
-				expandFromUpstreamStation(label, station, stationId, footpaths, station);
+			if (footpaths == null) {
+				expandFromUpstreamStation(label, station, stationId, null, station);
 				return;
 			}
 			int requiredCapacity = footpaths.length + 1;

@@ -560,6 +560,41 @@ class ReverseTimetableRaptorPlannerTest {
 	}
 
 	@Test
+	@DisplayName("reuses upstream station scratch buffer across multiple out-of-station reverse expansions")
+	void reusesUpstreamStationScratchAcrossMultipleOutOfStationExpansions() {
+		var twoWaveTimetable = timetable(
+			List.of(trip("first-early", "route-a"), trip("first-late", "route-a"),
+				trip("second-early", "route-b"), trip("second-late", "route-b")),
+			List.of(
+				stop("first-early", 1, "station-a", "line-a", 31_800, 0, 0),
+				stop("first-early", 2, "station-transfer-1", "line-a", 32_400, 0, 0),
+				stop("first-late", 1, "station-a", "line-a", 32_400, 0, 0),
+				stop("first-late", 2, "station-transfer-1", "line-a", 33_000, 0, 0),
+				stop("second-early", 1, "station-transfer-2", "line-b", 33_600, 0, 0),
+				stop("second-early", 2, "station-b", "line-b", 34_200, 0, 0),
+				stop("second-late", 1, "station-transfer-2", "line-b", 34_200, 0, 0),
+				stop("second-late", 2, "station-b", "line-b", 34_800, 0, 0)),
+			outOfStationAccess(300, 180, 600));
+		var compiled = forward.compile(twoWaveTimetable);
+
+		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
+			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+
+		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(result.itineraries()).hasSizeGreaterThanOrEqualTo(1);
+		assertThat(result.itineraries()).allSatisfy(itinerary -> {
+			var transfer = itinerary.legs().stream()
+				.filter(leg -> leg instanceof RouteTimetableRaptorPlanner.JourneyAccessProjection acc
+					&& acc.kind() == RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER)
+				.map(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::cast)
+				.findFirst().orElseThrow();
+			assertThat(transfer.fromStationId()).isEqualTo("station-transfer-1");
+			assertThat(transfer.toStationId()).isEqualTo("station-transfer-2");
+			assertThat(transfer.transferType()).isEqualTo("OUT_OF_STATION");
+		});
+	}
+
+	@Test
 	@DisplayName("finds last connection through out-of-station transfer")
 	void findsLastConnectionThroughOutOfStationTransfer() {
 		var compiled = forward.compile(outOfStationTransferTimetable());

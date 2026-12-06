@@ -235,6 +235,31 @@ class TransitReadOnlyAdminPageModelTest {
 		assertThat(encodedView)
 			.isEqualTo("redirect:/admin/facilities/editor/page?stationId=station%2B1%26injected%3D1%2520%7Bx%7D%20%EC%84%9C%EC%9A%B8");
 
+		var blankStationForm = new TransitStationAdminPageController.FacilityEditorForm(
+			null,
+			"   ",
+			null,
+			AccessibilityFacilityType.ELEVATOR,
+			"신규 엘리베이터",
+			"B1",
+			"1F",
+			null,
+			null,
+			"테스트",
+			AccessibilityFacilityStatus.BROKEN,
+			DataConfidenceLevel.HIGH,
+			DataSourceType.OFFICIAL_API
+		);
+		String blankStationView = encodingController.saveFacilityFromPage(
+			blankStationForm,
+			new BeanPropertyBindingResult(blankStationForm, "facilityForm"),
+			ADMIN,
+			readOnlyFlash(),
+			new ExtendedModelMap(),
+			new MockHttpServletResponse()
+		);
+		assertThat(blankStationView).isEqualTo("redirect:/admin/facilities/editor/page");
+
 		var readOnlyLayoutAdmin = mock(com.easysubway.transit.application.port.in.TransitMasterAdminUseCase.class);
 		var layoutQuery = mock(com.easysubway.transit.application.port.in.TransitMasterQueryUseCase.class);
 		var mockedLayout = mock(com.easysubway.transit.domain.SimplifiedStationLayout.class);

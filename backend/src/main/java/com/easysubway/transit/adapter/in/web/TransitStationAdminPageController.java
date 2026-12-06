@@ -472,16 +472,18 @@ class TransitStationAdminPageController {
 
 	private static String facilityEditorRedirect(String stationId, String facilityId) {
 		UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/admin/facilities/editor/page");
-		if (stationId != null && !stationId.isBlank()) {
+		Map<String, String> vars = new java.util.LinkedHashMap<>(2);
+		String normalizedStationId = blankToNull(stationId);
+		if (normalizedStationId != null) {
 			builder.queryParam("stationId", "{stationId}");
+			vars.put("stationId", normalizedStationId);
 		}
-		if (facilityId != null && !facilityId.isBlank()) {
+		String normalizedFacilityId = blankToNull(facilityId);
+		if (normalizedFacilityId != null) {
 			builder.queryParam("facilityId", "{facilityId}");
+			vars.put("facilityId", normalizedFacilityId);
 		}
-		return "redirect:" + builder.encode().buildAndExpand(Map.of(
-			"stationId", stationId == null ? "" : stationId,
-			"facilityId", facilityId == null ? "" : facilityId
-		)).toUriString();
+		return "redirect:" + builder.encode().buildAndExpand(vars).toUriString();
 	}
 
 	private static String qualityLabel(DataQualityLevel level) {
