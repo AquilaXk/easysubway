@@ -505,7 +505,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   Future<void> _submit() async {
     if (_photoAttachment != null || _attachedLocation != null) {
       final confirmed = await _confirmReportUpload();
-      if (!confirmed) {
+      if (!mounted || !confirmed) {
         return;
       }
     }
