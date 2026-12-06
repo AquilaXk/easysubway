@@ -322,7 +322,7 @@ jobs:
           node --test tools/mobile/verify-journey-v3-client-drift.test.mjs
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Verify Drift generated code freshness
         working-directory: apps/mobile
         run: |
@@ -363,7 +363,7 @@ jobs:
           cache: true
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Discover host tests
         env:
           TEST_PARITY_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
@@ -486,7 +486,7 @@ jobs:
           cache: true
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Download mobile coverage
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -589,21 +589,27 @@ jobs:
           cache: true
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
       - name: Create ephemeral preflight key
+        shell: bash
         env:
           EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mobile-preflight.p12
-          EASYSUBWAY_ANDROID_STORE_PASSWORD: mobile-preflight
           EASYSUBWAY_ANDROID_KEY_ALIAS: mobile-preflight
-          EASYSUBWAY_ANDROID_KEY_PASSWORD: mobile-preflight
         run: |
+          set -euo pipefail
+          ephemeral_pass="$(openssl rand -hex 24)"
+          echo "::add-mask::${ephemeral_pass}"
+          {
+            printf '%s=%s\n' "EASYSUBWAY_ANDROID_STORE_PASSWORD" "${ephemeral_pass}"
+            printf '%s=%s\n' "EASYSUBWAY_ANDROID_KEY_PASSWORD" "${ephemeral_pass}"
+          } >> "${GITHUB_ENV}"
           keytool -genkeypair -storetype PKCS12 \
             -keystore "${EASYSUBWAY_ANDROID_KEYSTORE_PATH}" \
-            -storepass "${EASYSUBWAY_ANDROID_STORE_PASSWORD}" \
-            -keypass "${EASYSUBWAY_ANDROID_KEY_PASSWORD}" \
+            -storepass "${ephemeral_pass}" \
+            -keypass "${ephemeral_pass}" \
             -alias "${EASYSUBWAY_ANDROID_KEY_ALIAS}" \
             -keyalg RSA -keysize 2048 -validity 1 \
             -dname "CN=EasySubway Mobile CI"
@@ -611,9 +617,7 @@ jobs:
         working-directory: apps/mobile
         env:
           EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mobile-preflight.p12
-          EASYSUBWAY_ANDROID_STORE_PASSWORD: mobile-preflight
           EASYSUBWAY_ANDROID_KEY_ALIAS: mobile-preflight
-          EASYSUBWAY_ANDROID_KEY_PASSWORD: mobile-preflight
         run: |
           defines=(
             --dart-define=EASYSUBWAY_API_BASE_URL=https://easysubway-api.aquilaxk.site

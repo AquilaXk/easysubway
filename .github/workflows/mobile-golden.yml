@@ -56,7 +56,7 @@ jobs:
             > "$flutter_identity"
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Run actual golden comparison
         shell: bash
         working-directory: apps/mobile

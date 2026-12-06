@@ -29,16 +29,22 @@ jobs:
           flutter-version-file: .fvmrc
           cache: true
       - name: Create ephemeral preflight key
+        shell: bash
         env:
           EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mobile-preflight.p12
-          EASYSUBWAY_ANDROID_STORE_PASSWORD: mobile-preflight
           EASYSUBWAY_ANDROID_KEY_ALIAS: mobile-preflight
-          EASYSUBWAY_ANDROID_KEY_PASSWORD: mobile-preflight
         run: |
+          set -euo pipefail
+          ephemeral_pass="$(openssl rand -hex 24)"
+          echo "::add-mask::${ephemeral_pass}"
+          {
+            printf '%s=%s\n' "EASYSUBWAY_ANDROID_STORE_PASSWORD" "${ephemeral_pass}"
+            printf '%s=%s\n' "EASYSUBWAY_ANDROID_KEY_PASSWORD" "${ephemeral_pass}"
+          } >> "${GITHUB_ENV}"
           keytool -genkeypair -storetype PKCS12 \
             -keystore "${EASYSUBWAY_ANDROID_KEYSTORE_PATH}" \
-            -storepass "${EASYSUBWAY_ANDROID_STORE_PASSWORD}" \
-            -keypass "${EASYSUBWAY_ANDROID_KEY_PASSWORD}" \
+            -storepass "${ephemeral_pass}" \
+            -keypass "${ephemeral_pass}" \
             -alias "${EASYSUBWAY_ANDROID_KEY_ALIAS}" \
             -keyalg RSA -keysize 2048 -validity 1 \
             -dname "CN=EasySubway Mobile Preflight"
@@ -46,11 +52,9 @@ jobs:
         working-directory: apps/mobile
         env:
           EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mobile-preflight.p12
-          EASYSUBWAY_ANDROID_STORE_PASSWORD: mobile-preflight
           EASYSUBWAY_ANDROID_KEY_ALIAS: mobile-preflight
-          EASYSUBWAY_ANDROID_KEY_PASSWORD: mobile-preflight
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           defines=(
             --dart-define=EASYSUBWAY_API_BASE_URL=https://easysubway-api.aquilaxk.site
             --dart-define=EASYSUBWAY_KAKAO_MAP_NATIVE_APP_KEY=ci-preflight

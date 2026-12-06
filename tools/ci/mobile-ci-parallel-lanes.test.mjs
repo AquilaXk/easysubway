@@ -297,9 +297,7 @@ test("Android lane은 개선 전과 같은 debug APK·release AAB 검증 명령�
       "        working-directory: apps/mobile",
       "        env:",
       "          EASYSUBWAY_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/mobile-preflight.p12",
-      "          EASYSUBWAY_ANDROID_STORE_PASSWORD: mobile-preflight",
       "          EASYSUBWAY_ANDROID_KEY_ALIAS: mobile-preflight",
-      "          EASYSUBWAY_ANDROID_KEY_PASSWORD: mobile-preflight",
       "        run: |",
       "          defines=(",
       "            --dart-define=EASYSUBWAY_API_BASE_URL=https://easysubway-api.aquilaxk.site",
@@ -326,7 +324,13 @@ test("Android lane은 개선 전과 같은 debug APK·release AAB 검증 명령�
       "",
     ].join("\n"),
   );
-  assert.match(stepBlock(build, "Create ephemeral preflight key"), /keytool -genkeypair -storetype PKCS12/u);
+  const preflightKey = stepBlock(build, "Create ephemeral preflight key");
+  assert.match(preflightKey, /openssl rand -hex 24/u);
+  assert.match(preflightKey, /::add-mask::/u);
+  assert.match(preflightKey, /GITHUB_ENV/u);
+  assert.match(preflightKey, /keytool -genkeypair -storetype PKCS12/u);
+  assert.doesNotMatch(build, /PASSWORD:\s*mobile-preflight/u);
+  assert.match(stepBlock(build, "Install Flutter dependencies"), /flutter pub get --enforce-lockfile/u);
 });
 
 test("Mobile contracts lane은 Drift codegen 신선도를 format·analyze 전에 검증한다", () => {

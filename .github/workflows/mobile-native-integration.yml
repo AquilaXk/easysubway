@@ -110,7 +110,7 @@ jobs:
           cache: true
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Verify native workflow contract
         run: node --test tools/ci/mobile-native-integration-workflow.test.mjs
       - name: Prepare Android native evidence
@@ -211,7 +211,7 @@ jobs:
           restore-keys: xcode-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.id }}-
       - name: Install Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
       - name: Prepare iOS native evidence
         shell: bash
         run: |
