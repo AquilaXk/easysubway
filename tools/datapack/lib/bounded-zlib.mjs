@@ -3,6 +3,8 @@ export {
   DEFAULT_HTTP_TIMEOUT_MS,
   DEFAULT_MAX_HTTP_JSON_BYTES,
   DEFAULT_MAX_HTTP_RESPONSE_BYTES,
+  HttpResponseSizeLimitError,
+  isHttpResponseSizeLimitError,
   readResponseBytesWithLimit,
   readResponseJsonWithLimit,
   readResponseTextWithLimit,

@@ -290,3 +290,84 @@ test("ConfigMap 볼륨처럼 심볼릭 링크로 마운트돼도 진입점이 ma
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("GitHub 응답이 4 MiB 상한을 넘기면 스트림을 중단하고 Fail-Closed하며 UTF-8 BOM JSON은 정상 파싱한다", async () => {
+  // 1) Content-Length 상한 초과: 스트림을 읽지 않고 취소하며 실패한다.
+  let clPulls = 0;
+  let clCancelled = false;
+  const clStream = new ReadableStream(
+    {
+      pull(controller) {
+        clPulls += 1;
+        controller.enqueue(new Uint8Array(1024));
+      },
+      cancel() {
+        clCancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  await assert.rejects(
+    runScheduler({
+      config,
+      clientId: CLIENT_ID,
+      privateKeyPem,
+      now: () => at("2026-10-07T04:00:00Z"),
+      fetchImpl: async () => new Response(clStream, { status: 200, headers: { "content-length": String(5 * 1024 * 1024) } }),
+      sleep: async () => {},
+      log: () => {},
+    }),
+    /SCHEDULER_INSTALLATION_LOOKUP_FAILED/u,
+  );
+  assert.equal(clPulls, 0);
+  assert.equal(clCancelled, true);
+
+  // 2) Content-Length 없이 스트림이 4 MiB를 넘으면 전량 적재 전에 reader.cancel()로 중단한다.
+  let emittedChunks = 0;
+  let cancelled = false;
+  const oversizedStream = new ReadableStream(
+    {
+      pull(controller) {
+        emittedChunks += 1;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  await assert.rejects(
+    runScheduler({
+      config,
+      clientId: CLIENT_ID,
+      privateKeyPem,
+      now: () => at("2026-10-07T04:00:00Z"),
+      fetchImpl: async () => new Response(oversizedStream, { status: 200 }),
+      sleep: async () => {},
+      log: () => {},
+    }),
+    /SCHEDULER_INSTALLATION_LOOKUP_FAILED/u,
+  );
+  assert.equal(cancelled, true);
+  assert.equal(emittedChunks, 5);
+
+  // 3) UTF-8 BOM이 붙은 JSON 응답도 정상 파싱한다.
+  const bomGithub = fakeGitHub({ now: at("2026-10-07T04:30:00Z") });
+  const bomFetch = async (url, options) => {
+    const res = await bomGithub.fetchImpl(url, options);
+    if (res.status === 204) return res;
+    const raw = Buffer.from(await res.arrayBuffer());
+    return new Response(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), raw]), { status: res.status });
+  };
+  const ok = await runScheduler({
+    config,
+    clientId: CLIENT_ID,
+    privateKeyPem,
+    now: bomGithub.now,
+    fetchImpl: bomFetch,
+    sleep: bomGithub.sleep,
+    log: bomGithub.log,
+  });
+  assert.deepEqual(ok.dispatched, ["current-capital-topology-registration", "datapack-expiry-alert-datapack-expiry", "source-reverification"]);
+});

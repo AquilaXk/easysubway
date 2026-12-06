@@ -5,6 +5,8 @@ import {
   DEFAULT_HTTP_TIMEOUT_MS,
   DEFAULT_MAX_HTTP_JSON_BYTES,
   DEFAULT_MAX_HTTP_RESPONSE_BYTES,
+  HttpResponseSizeLimitError,
+  isHttpResponseSizeLimitError,
   readResponseBytesWithLimit,
   readResponseJsonWithLimit,
   readResponseTextWithLimit,
@@ -68,6 +70,40 @@ test("readResponseJsonWithLimit parses bounded Response and mock .json() respons
   };
   await assert.rejects(
     readResponseTextWithLimit(plainHeaderOversized, { maxBytes: 64, label: "plain header" }),
-    /plain header Content-Length exceeds maximum size \(64 bytes\)/,
+    (error) => isHttpResponseSizeLimitError(error) && error instanceof HttpResponseSizeLimitError,
+  );
+});
+
+test("readResponseTextWithLimit and readResponseJsonWithLimit strip UTF-8 BOM like native Fetch", async () => {
+  const bomPayload = Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('{"ok":true,"name":"서울역"}', "utf8")]);
+  assert.equal(
+    await readResponseTextWithLimit(new Response(bomPayload, { status: 200 }), { maxBytes: 256 }),
+    '{"ok":true,"name":"서울역"}',
+  );
+  assert.deepEqual(
+    await readResponseJsonWithLimit(new Response(bomPayload, { status: 200 }), { maxBytes: 256 }),
+    { ok: true, name: "서울역" },
+  );
+});
+
+test("readResponseBytesWithLimit handles ArrayBuffer/string stream chunks and rejects non-string .text()", async () => {
+  const ab = new Uint8Array([0x61, 0x62]).buffer;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(ab);
+      controller.enqueue("cd");
+      controller.close();
+    },
+  });
+  const bytes = await readResponseBytesWithLimit({ body: stream }, { maxBytes: 16 });
+  assert.equal(bytes.toString("utf8"), "abcd");
+
+  await assert.rejects(
+    readResponseBytesWithLimit({ text: async () => null }, { maxBytes: 16 }),
+    TypeError,
+  );
+  await assert.rejects(
+    readResponseTextWithLimit({ text: async () => 123 }, { maxBytes: 16 }),
+    TypeError,
   );
 });

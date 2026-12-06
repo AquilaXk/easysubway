@@ -431,3 +431,21 @@ test("필수 요금 필드 누락과 credential-bearing 오류를 fail closed하
     await assert.rejects(access(outputPath));
   });
 });
+
+test("응답 크기 상한 초과는 재시도 없이 즉시 실패한다", async () => {
+  await withOutput(async (outputPath) => {
+    let calls = 0;
+    const oversizedFetch = async () => {
+      calls += 1;
+      return new Response("{}", {
+        status: 200,
+        headers: { "content-length": String(64 * 1024 * 1024) },
+      });
+    };
+    await assert.rejects(
+      () => probe({ outputPath, fetchImpl: oversizedFetch }),
+      /exceeds maximum size/,
+    );
+    assert.equal(calls, 1);
+  });
+});

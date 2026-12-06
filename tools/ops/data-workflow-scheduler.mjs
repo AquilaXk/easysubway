@@ -18,6 +18,15 @@ const API = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 // 안전 예산(GitHub REST JSON 응답 상한, ConfigMap 단일 파일 제약으로 내장): 4 MiB
 const MAX_GITHUB_RESPONSE_BYTES = 4 * 1024 * 1024;
+const UTF8_DECODER = new TextDecoder("utf-8");
+
+function normalizeChunk(value) {
+  if (Buffer.isBuffer(value)) return value;
+  if (ArrayBuffer.isView(value)) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+  if (value instanceof ArrayBuffer) return Buffer.from(value);
+  if (typeof value === "string") return Buffer.from(value, "utf8");
+  throw new TypeError("GitHub response stream chunk must be binary or string");
+}
 
 async function readBoundedJson(response) {
   const contentLengthRaw = response?.headers?.get?.("content-length");
@@ -37,7 +46,7 @@ async function readBoundedJson(response) {
         const { done, value } = await reader.read();
         if (done) break;
         if (value == null) continue;
-        const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        const chunk = normalizeChunk(value);
         totalBytes += chunk.length;
         if (totalBytes > MAX_GITHUB_RESPONSE_BYTES) {
           await reader.cancel().catch(() => {});
@@ -48,11 +57,14 @@ async function readBoundedJson(response) {
     } finally {
       reader.releaseLock?.();
     }
-    const text = (chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, totalBytes)).toString("utf8");
-    return JSON.parse(text);
+    const bytes = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, totalBytes);
+    return JSON.parse(UTF8_DECODER.decode(bytes));
   }
   if (typeof response?.text === "function") {
     const text = await response.text();
+    if (typeof text !== "string") {
+      throw new TypeError("GitHub response text body must be a string");
+    }
     if (Buffer.byteLength(text, "utf8") > MAX_GITHUB_RESPONSE_BYTES) {
       throw new Error("GitHub response body exceeds limit");
     }
