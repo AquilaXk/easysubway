@@ -25,6 +25,8 @@
 //      writeSpotbugsMainEvidence 뒤 validate와 `node --test tools/ci/*.test.mjs`로 확인한다.
 // 게이트는 foundation digest를 `rebinding?.foundationIdentity ?? identity` 목록으로 계산하고,
 // first parent 원장과 순서·건수가 같으며 identity가 같거나 검토된 재바인딩일 때만 통과한다.
+// 이미 rebinding 이력이 있는 억제 항목이 코드 수정으로 해소돼 FIXED(suppression: null)로 전환될 때는
+// 기존 identity와 rebinding 계보를 그대로 보존한다. FIXED 항목의 신규 rebinding과 재개방은 금지한다.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -74,10 +76,11 @@ const findingIdentity = (finding) => digest(canonical(identityProjection(finding
 const foundationIdentity = (finding) => finding.rebinding?.foundationIdentity ?? finding.identity;
 const hasRebinding = (finding) => object(finding) && Object.hasOwn(finding, 'rebinding');
 const rebindable = (finding) => REBINDING_DISPOSITIONS.includes(finding.disposition) && finding.suppression !== null;
+const preservesRebinding = (finding) => rebindable(finding) || (finding.disposition === 'FIXED' && finding.suppression === null);
 function validateRebinding(finding) {
   keys(finding.rebinding, REBINDING_KEYS, 'finding rebinding'); const rebinding = finding.rebinding;
   sha(rebinding.foundationIdentity, 'rebinding foundationIdentity'); sha(rebinding.previousIdentity, 'rebinding previousIdentity');
-  if (!rebindable(finding)) fail('rebinding requires a suppression disposition');
+  if (!preservesRebinding(finding)) fail('rebinding requires a suppression or fixed disposition');
   if (rebinding.previousIdentity === finding.identity) fail('rebinding previousIdentity must differ from identity');
   if (rebinding.foundationIdentity === finding.identity) fail('rebinding foundationIdentity must differ from identity');
   if (typeof rebinding.reviewIssueUrl !== 'string' || !REVIEW_ISSUE_URL.test(rebinding.reviewIssueUrl)) fail('rebinding review issue URL is invalid');
@@ -223,6 +226,7 @@ export const validatePriorLedger = (current, prior) => { if (prior.transition?.p
   current.findings.forEach((finding, index) => {
     const previous = prior.findings[index];
     if (!object(finding) || !object(previous)) fail('prior policy identity ledger mismatch');
+    if (previous.disposition === 'FIXED' && finding.disposition !== 'FIXED') fail('prior fixed finding cannot reopen');
     if (finding.identity === previous.identity) { if (JSON.stringify(finding.rebinding) !== JSON.stringify(previous.rebinding)) fail('rebinding cannot change without a source rebinding'); return; }
     const rebinding = finding.rebinding; if (!object(rebinding)) fail('prior policy identity ledger mismatch');
     if (!rebindable(finding)) fail('rebinding requires a suppression disposition');

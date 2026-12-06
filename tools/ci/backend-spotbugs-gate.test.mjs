@@ -1332,12 +1332,60 @@ test('Backend #413 source binding change without a reviewed rebinding fails clos
   assert.throws(() => validatePriorLedger(unchangedIdentity, prior), /rebinding cannot change without a source rebinding/);
 });
 
-test('Backend #413 rebinding is limited to suppression dispositions', () => {
+test('Backend #413 rebinding is limited to suppression dispositions and FIXED preserves prior rebinding fail-closed', () => {
   const prior = trackedLedger();
   const fixedIndex = prior.findings.findIndex(({ disposition }) => disposition === 'FIXED');
   const fixed = reboundLedger(prior, fixedIndex, { sourceSha256: 'e'.repeat(64) });
-  assert.throws(() => validatePolicy(fixed, REBINDING_TODAY), /rebinding requires a suppression disposition/);
   assert.throws(() => validatePriorLedger(fixed, prior), /rebinding requires a suppression disposition/);
+
+  const fixRequired = structuredClone(prior);
+  fixRequired.transition.phase = 'REMEDIATION_IN_PROGRESS';
+  fixRequired.analysis.gradleIgnoreFailures = true;
+  const reboundIndex = fixRequired.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
+  fixRequired.findings[reboundIndex].disposition = 'FIX_REQUIRED';
+  fixRequired.findings[reboundIndex].ownerIssueUrl = 'https://github.com/AquilaXk/easysubway-backend/issues/4';
+  fixRequired.findings[reboundIndex].ownerIssueTitle = '[Build][Backend][P1] current SpotBugs findings 정리·enforcement 전환';
+  fixRequired.findings[reboundIndex].reason = 'Exact current SpotBugs finding requires source-level review and remediation in Backend #4.';
+  fixRequired.findings[reboundIndex].removalCondition = 'Remove this entry when the finding disappears or Backend #4 records a root-approved exact terminal disposition.';
+  fixRequired.findings[reboundIndex].reviewTrigger = 'Review on any finding identity, source byte, analyzer toolchain, classpath, report schema, or owner-state change.';
+  fixRequired.findings[reboundIndex].expiresAt = '2027-02-05';
+  fixRequired.findings[reboundIndex].suppression = null;
+  assert.throws(() => validatePolicy(fixRequired, REBINDING_TODAY), /rebinding requires a suppression or fixed disposition/);
+
+  const generated = structuredClone(prior);
+  generated.findings[reboundIndex].disposition = 'GENERATED_OR_NON_OWNED_EXCLUSION';
+  assert.throws(() => validatePolicy(generated, REBINDING_TODAY), /rebinding requires a suppression or fixed disposition/);
+
+  const remediated = structuredClone(prior);
+  remediated.findings[reboundIndex].disposition = 'FIXED';
+  remediated.findings[reboundIndex].reason = 'Backend #237 removed this exact finding while preserving its prior rebinding lineage.';
+  remediated.findings[reboundIndex].removalCondition = 'Reopen Backend #237 if this exact finding or a source-equivalent replacement reappears.';
+  remediated.findings[reboundIndex].reviewTrigger = 'Review this terminal decision when the exact source, contract, analyzer, or Backend #237 evidence changes.';
+  remediated.findings[reboundIndex].suppression = null;
+  assert.equal(validatePolicy(remediated, REBINDING_TODAY), true);
+  assert.equal(validatePriorLedger(remediated, prior), true);
+  assert.equal(validatePriorLedger(remediated, remediated), true);
+
+  const droppedLineage = structuredClone(remediated);
+  delete droppedLineage.findings[reboundIndex].rebinding;
+  assert.throws(() => validatePolicy(droppedLineage, REBINDING_TODAY), /foundation finding identity inventory mismatch/);
+  assert.throws(() => validatePriorLedger(droppedLineage, prior), /rebinding cannot change without a source rebinding/);
+
+  const mutatedLineage = structuredClone(remediated);
+  mutatedLineage.findings[reboundIndex].rebinding.reason = 'mutated while fixing';
+  assert.throws(() => validatePriorLedger(mutatedLineage, prior), /rebinding cannot change without a source rebinding/);
+
+  const simultaneousRebindAndFix = reboundLedger(prior, reboundIndex, { sourceSha256: 'e'.repeat(64) });
+  simultaneousRebindAndFix.findings[reboundIndex].disposition = 'FIXED';
+  simultaneousRebindAndFix.findings[reboundIndex].suppression = null;
+  assert.throws(() => validatePriorLedger(simultaneousRebindAndFix, prior), /rebinding requires a suppression disposition/);
+
+  const reopenedToSuppression = structuredClone(prior);
+  assert.throws(() => validatePriorLedger(reopenedToSuppression, remediated), /prior fixed finding cannot reopen/);
+
+  const fixedWithSuppression = structuredClone(remediated);
+  fixedWithSuppression.findings[reboundIndex].suppression = structuredClone(prior.findings[reboundIndex].suppression);
+  assert.throws(() => validatePolicy(fixedWithSuppression, REBINDING_TODAY), /rebinding requires a suppression or fixed disposition/);
 });
 
 test('Backend #413 rebinding cannot change the reviewed member, pattern, disposition, or suppression', () => {
