@@ -648,14 +648,4 @@ final class RaptorProfileForwardScan {
 				transitions, PLATFORM_BOUNDARY, warningBits);
 		}
 	}
-
-	record OptionalIntValue(boolean present, int value) {
-		static OptionalIntValue empty() {
-			return new OptionalIntValue(false, 0);
-		}
-
-		static OptionalIntValue of(int value) {
-			return new OptionalIntValue(true, value);
-		}
-	}
 }

@@ -259,6 +259,80 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 	}
 
 	@Test
+	@DisplayName("계단 전용 역 밖 환승 지름길은 STEP_FREE 출발 시간대 profile에서 접근성 가지치기로 제외하고 무단차 환승 경로만 남긴다")
+	void departureProfilePrunesInaccessibleOutOfStationFootpathForStepFree() {
+		var base = timetable();
+		var access = base.routeAccessData();
+		// MID_OUT에서 l3로 무단차 역내 환승해 DESTINATION으로 가는 대체 경로를 두고,
+		// MID_OUT:l1 -> MID_IN:l2 역 밖 환승은 계단 전용(STAIR_ONLY)으로 막아
+		// MID_OUT 도달 후 propagateOutOfStationFootpaths의 접근성 가지치기 경로를 검증한다.
+		var routes = new ArrayList<>(base.transitRoutes());
+		routes.add(new TransitRoute("r3", "l3", "3호선", "3호선", "0", "Asia/Seoul"));
+		var trips = new ArrayList<>(base.transitTrips());
+		trips.add(new TransitTrip("t3_day", "r3", "daily", "d행", "0", "LOCAL", 0));
+		var stopTimes = new ArrayList<>(base.transitStopTimes());
+		stopTimes.add(new TransitStopTime("t3_day", 1, MID_OUT, "l3", 52800, 52800, 0, 0));
+		stopTimes.add(new TransitStopTime("t3_day", 2, DESTINATION, "l3", 54600, 54600, 1, 0));
+		var fares = new ArrayList<>(base.officialFares());
+		fares.add(new OfficialFare("t3_day", MID_OUT, DESTINATION, 1400, "KRW", "source-1", "snap-1"));
+		var nodes = new ArrayList<>(access.pathwayNodes());
+		var edges = new ArrayList<>(access.pathwayEdges().stream()
+			.map(edge -> edge.id().equals("b-c-out-transfer-edge")
+				? new PathwayEdge(
+					edge.id(), edge.fromNodeId(), edge.toNodeId(),
+					edge.durationSeconds(), edge.distanceMeters(),
+					false, true, edge.reliabilityScore(),
+					"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STAIR_ONLY")
+				: edge)
+			.toList());
+		var evidence = new ArrayList<>(access.routeEdgeEvidence());
+		addAccess(nodes, edges, evidence, MID_OUT, "l3");
+		addAccess(nodes, edges, evidence, DESTINATION, "l3");
+		String inStationTransferEdgeId = "b-l1-l3-transfer-edge";
+		edges.add(new PathwayEdge(
+			inStationTransferEdgeId, MID_OUT + ":l1", MID_OUT + ":l3", 180, 120, false, false, 100,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED").withStairAccessState("STEP_FREE"));
+		evidence.add(new RouteEdgeEvidence(
+			"b-l1-l3-transfer-evidence", MID_OUT, "l3", inStationTransferEdgeId, "TRANSFER",
+			"OFFICIAL_SOURCE", "VERIFIED", true, null));
+		var transferRules = new ArrayList<>(access.transferRules());
+		transferRules.add(new TransferRule(
+			"b-l1-l3-transfer-rule", MID_OUT, "l1", MID_OUT, "l3", "IN_STATION",
+			180, inStationTransferEdgeId, inStationTransferEdgeId, "VERIFIED"));
+		var stairOnlyTimetable = new RouteTimetable(
+			base.serviceCalendars(), base.serviceCalendarDates(), routes, trips,
+			stopTimes, base.transitFrequencies(), fares, base.feedEndDate(),
+			new RouteAccessData(nodes, edges, transferRules, evidence));
+		var planner = new RouteTimetableRaptorPlanner();
+		var compiled = planner.compile(stairOnlyTimetable);
+		var observations = new JourneyProfilePruningObservationAccumulator(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+			com.easysubway.journey.application.JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR);
+		var stepFreeQuery = new JourneyRaptorQuery(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", ORIGIN, DESTINATION,
+			new JourneyRaptorQuery.DepartBetween(
+				Instant.parse("2026-07-06T04:00:00Z"), Instant.parse("2026-07-06T04:40:00Z")),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.SLOW,
+			JourneyRequest.MobilityProfile.STEP_FREE,
+			JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE,
+			1, 2, () -> false);
+
+		var profile = planner.departureProfile(
+			stepFreeQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			PROFILE_LIMITS, observations);
+
+		assertThat(profile).isNotEmpty();
+		assertThat(profile.stream().flatMap(entry -> entry.itineraries().stream()))
+			.isNotEmpty()
+			.allSatisfy(itinerary -> assertThat(itinerary.legs())
+				.noneMatch(leg -> leg instanceof JourneyAccessProjection acc
+					&& "OUT_OF_STATION".equals(acc.transferType())));
+		assertThat(observations.snapshot().countsByRuleId().get("HARD_TRANSFER_ACCESS_ELIGIBILITY_V1"))
+			.isGreaterThanOrEqualTo(1L);
+	}
+
+	@Test
 	@DisplayName("출발 시간대 profile은 도착 노선이 다른 역 밖 통로와 그날 운행하지 않는 패턴으로 환승하지 않는다")
 	void departureProfileSkipsFootpathsFromOtherArrivalLinesAndIdlePatterns() {
 		var base = timetable();

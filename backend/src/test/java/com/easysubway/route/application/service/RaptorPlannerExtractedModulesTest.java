@@ -19,7 +19,6 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.ServiceC
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitRoute;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
-import com.easysubway.route.application.service.RaptorProfileForwardScan.OptionalIntValue;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileLimitTracker;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
@@ -118,17 +117,6 @@ class RaptorPlannerExtractedModulesTest {
 		assertThatThrownBy(() -> accumulator.increment("UNKNOWN_RULE_V99"))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("inactive pruning rule");
-	}
-
-	@Test
-	@DisplayName("OptionalIntValue는 빈 값과 보유 값을 정확히 구분한다")
-	void optionalIntValueDistinguishesEmptyAndPresent() {
-		OptionalIntValue empty = OptionalIntValue.empty();
-		OptionalIntValue present = OptionalIntValue.of(42);
-		assertThat(empty.present()).isFalse();
-		assertThat(empty.value()).isZero();
-		assertThat(present.present()).isTrue();
-		assertThat(present.value()).isEqualTo(42);
 	}
 
 	@Test
