@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <FindBugsFilter>
+	<!-- policy-owned exact source SHA-256: d0e6c8a5ab74a8c10fead9443573e9acb5b4c240e71f85246744a18b1601aa53; Backend #4 removes or re-approves this bootstrap-only entrypoint exclusion. -->
 	<Match>
 		<Class name="com.easysubway.EasySubwayBackendApplication"/>
 	</Match>
