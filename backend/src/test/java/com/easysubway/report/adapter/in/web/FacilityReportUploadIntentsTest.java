@@ -676,6 +676,25 @@ class FacilityReportUploadIntentsTest {
 
 		assertThat(signedUrl.uploadUrl()).isEqualTo("/api/v1/report-uploads/upload-id-1");
 		assertThat(signedUrl.uploadMethod()).isEqualTo("PUT");
+		assertThat(signedUrl.uploadHeaders()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("SignedUploadUrl은 uploadHeaders를 불변 방어 복사하고 null을 빈 맵으로 정규화한다")
+	void signedUploadUrlDefensivelyCopiesUploadHeaders() {
+		var mutable = new java.util.LinkedHashMap<String, String>();
+		mutable.put("content-type", "image/jpeg");
+		var signedUrl = new FacilityReportUploadUrlSigner.SignedUploadUrl("https://uploads.example/obj", "PUT", mutable);
+		mutable.put("x-mutated", "yes");
+
+		assertThat(signedUrl.uploadHeaders()).containsExactlyEntriesOf(java.util.Map.of("content-type", "image/jpeg"));
+		assertThatThrownBy(() -> signedUrl.uploadHeaders().put("x-extra", "no"))
+			.isInstanceOf(UnsupportedOperationException.class);
+
+		var nullHeaders = new FacilityReportUploadUrlSigner.SignedUploadUrl("https://uploads.example/obj", "PUT", null);
+		assertThat(nullHeaders.uploadHeaders()).isEmpty();
+		assertThatThrownBy(() -> nullHeaders.uploadHeaders().put("x-extra", "no"))
+			.isInstanceOf(UnsupportedOperationException.class);
 	}
 
 	@Test

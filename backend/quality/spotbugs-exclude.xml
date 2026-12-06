@@ -225,21 +225,6 @@
 		<Method name="&lt;init&gt;" params="java.time.Clock,java.time.Duration,long,int,long,int,long,java.lang.String" returns="void"/>
 	</Match>
 	<Match>
-		<Bug pattern="EI_EXPOSE_REP"/>
-		<Class name="com.easysubway.report.adapter.in.web.FacilityReportUploadUrlSigner$SignedUploadUrl"/>
-		<Method name="uploadHeaders" params="" returns="java.util.Map"/>
-	</Match>
-	<Match>
-		<Bug pattern="EI_EXPOSE_REP2"/>
-		<Class name="com.easysubway.report.adapter.in.web.FacilityReportUploadUrlSigner$SignedUploadUrl"/>
-		<Method name="&lt;init&gt;" params="java.lang.String,java.lang.String,java.util.Map" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.report.adapter.in.web.ObjectStorageFacilityReportUploadUrlSigner"/>
-		<Method name="&lt;init&gt;" params="java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.lang.String" returns="void"/>
-	</Match>
-	<Match>
 		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
 		<Class name="com.easysubway.report.adapter.out.persistence.JdbcFacilityReportRepository"/>
 		<Method name="&lt;init&gt;" params="javax.sql.DataSource,com.easysubway.report.application.port.out.DeleteFacilityReportPhotoPort" returns="void"/>

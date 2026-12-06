@@ -25,6 +25,9 @@ interface FacilityReportUploadUrlSigner {
 	SignedUploadUrl sign(FacilityReportUploadIntents.CreatedUploadIntent intent);
 
 	record SignedUploadUrl(String uploadUrl, String uploadMethod, Map<String, String> uploadHeaders) {
+		public SignedUploadUrl {
+			uploadHeaders = uploadHeaders == null ? Map.of() : Map.copyOf(uploadHeaders);
+		}
 	}
 }
 
@@ -40,7 +43,7 @@ class LocalFacilityReportUploadUrlSigner implements FacilityReportUploadUrlSigne
 
 @Component
 @Profile("prod | staging | release | prod-like")
-class ObjectStorageFacilityReportUploadUrlSigner implements FacilityReportUploadUrlSigner {
+final class ObjectStorageFacilityReportUploadUrlSigner implements FacilityReportUploadUrlSigner {
 
 	private static final String HMAC_ALGORITHM = "HmacSHA256";
 	private static final String SIGNING_ALGORITHM = "AWS4-HMAC-SHA256";
