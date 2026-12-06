@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("prod | staging | release | prod-like")
-class ProductionReportReceiptTokenPepperValidator {
+final class ProductionReportReceiptTokenPepperValidator {
 
 	private static final String LOCAL_DEV_RECEIPT_TOKEN_PEPPER = "local-dev-report-receipt-pepper";
 

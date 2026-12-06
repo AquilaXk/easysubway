@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <FindBugsFilter>
-	<!-- policy-owned exact source SHA-256: d0e6c8a5ab74a8c10fead9443573e9acb5b4c240e71f85246744a18b1601aa53; Backend #4 removes or re-approves this bootstrap-only entrypoint exclusion. -->
 	<Match>
 		<Class name="com.easysubway.EasySubwayBackendApplication"/>
 	</Match>
@@ -116,16 +115,6 @@
 	</Match>
 	<Match>
 		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.datapack.application.service.DatapackSourceGovernancePolicy"/>
-		<Method name="&lt;init&gt;" params="com.fasterxml.jackson.databind.ObjectMapper" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.datapack.application.service.DatapackSourceGovernancePolicy"/>
-		<Method name="&lt;init&gt;" params="com.fasterxml.jackson.databind.ObjectMapper,org.springframework.core.io.Resource,org.springframework.core.io.Resource" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
 		<Class name="com.easysubway.datapack.application.service.DatapackSourceSnapshotCommandService"/>
 		<Method name="&lt;init&gt;" params="com.easysubway.datapack.adapter.out.persistence.JdbcDataSourceSnapshotRepository,org.springframework.transaction.PlatformTransactionManager,org.springframework.beans.factory.ObjectProvider,com.fasterxml.jackson.databind.ObjectMapper,com.easysubway.datapack.application.service.DatapackSourceGovernancePolicy" returns="void"/>
 	</Match>
@@ -196,16 +185,6 @@
 	</Match>
 	<Match>
 		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.report.adapter.in.scheduler.FacilityReportPersonalDataPurgeScheduler"/>
-		<Method name="&lt;init&gt;" params="com.easysubway.report.application.port.out.PurgeFacilityReportPersonalDataPort,int" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.report.adapter.in.scheduler.FacilityReportPersonalDataPurgeScheduler"/>
-		<Method name="&lt;init&gt;" params="com.easysubway.report.application.port.out.PurgeFacilityReportPersonalDataPort,java.time.Clock,int" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
 		<Class name="com.easysubway.report.adapter.in.web.FacilityReportUploadIntents"/>
 		<Method name="&lt;init&gt;" params="long,long,int,long,int,long,java.lang.String" returns="void"/>
 	</Match>
@@ -241,11 +220,6 @@
 	</Match>
 	<Match>
 		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.report.application.service.ProductionReportReceiptTokenPepperValidator"/>
-		<Method name="&lt;init&gt;" params="java.lang.String" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
 		<Class name="com.easysubway.route.adapter.out.persistence.JdbcRouteSearchRepository"/>
 		<Method name="&lt;init&gt;" params="javax.sql.DataSource,com.fasterxml.jackson.databind.ObjectMapper" returns="void"/>
 	</Match>
@@ -278,11 +252,6 @@
 		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
 		<Class name="com.easysubway.route.application.service.RouteSearchService"/>
 		<Method name="&lt;init&gt;" params="com.easysubway.route.application.port.out.LoadRouteSearchPort,com.easysubway.route.application.port.out.SaveRouteSearchPort,com.easysubway.transit.application.port.out.LoadTransitMasterPort,java.time.Clock,com.easysubway.route.application.port.out.RealtimeArrivalResolver" returns="void"/>
-	</Match>
-	<Match>
-		<Bug pattern="CT_CONSTRUCTOR_THROW"/>
-		<Class name="com.easysubway.train.adapter.in.web.TrainSearchContractController"/>
-		<Method name="&lt;init&gt;" params="com.easysubway.train.application.TrainSearchService,com.fasterxml.jackson.databind.ObjectMapper,org.springframework.beans.factory.ObjectProvider" returns="void"/>
 	</Match>
 	<Match>
 		<Bug pattern="CT_CONSTRUCTOR_THROW"/>

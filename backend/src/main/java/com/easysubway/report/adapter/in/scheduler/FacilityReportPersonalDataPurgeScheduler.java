@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Profile("prod | staging | release | prod-like")
-public class FacilityReportPersonalDataPurgeScheduler {
+public final class FacilityReportPersonalDataPurgeScheduler {
 
 	private static final Logger log = LoggerFactory.getLogger(FacilityReportPersonalDataPurgeScheduler.class);
 	private static final long DEFAULT_PURGE_INTERVAL_MILLIS = 86_400_000L;

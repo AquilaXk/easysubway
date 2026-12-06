@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
 @RestController
-class TrainSearchContractController {
+final class TrainSearchContractController {
 
 	private static final CachePolicy STATION_CACHE = new CachePolicy(300, 86_400);
 	private static final CachePolicy TODAY_CACHE = new CachePolicy(60, 300);

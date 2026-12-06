@@ -17,7 +17,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 @Component
-public class DatapackSourceGovernancePolicy {
+public final class DatapackSourceGovernancePolicy {
 
 	private static final String POLICY_RESOURCE = "datapack/source-governance-policy.json";
 	private static final String FRESHNESS_RESOURCE = "datapack/datapack-freshness-sla.json";
