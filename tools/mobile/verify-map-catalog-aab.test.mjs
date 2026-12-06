@@ -25,11 +25,12 @@ function fixture({ catalogPayload = Buffer.from("SQLite fixture") } = {}) {
   return { files, lock: { schemaVersion: 1, contractVersion: "mobile-map-catalog-content-lock-v1", dataRelease: { producerRepository: "AquilaXk/easysubway", producerGitSha: "a".repeat(40), releaseSequence: 1, signedFinalDescriptorSha256: "b".repeat(64), publicationReceiptSha256: "c".repeat(64) }, artifacts: [artifact("map-pack"), artifact("station-catalog-pack")] } };
 }
 
-async function makeAab({ forbidden = false, drift = false, catalogPayload } = {}) {
+async function makeAab({ forbidden = false, forbiddenOutsideAssetPrefix = null, drift = false, catalogPayload } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "map-catalog-aab-")); const value = fixture({ catalogPayload });
   for (const [entryPath, bytes] of Object.entries(value.files)) { const target = path.join(root, "base/assets/flutter_assets/assets/datapacks", entryPath); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, bytes); }
   if (drift) await writeFile(path.join(root, "base/assets/flutter_assets/assets/datapacks/map-pack/payload/metropolitan.svg"), "drift");
   if (forbidden) { const target = path.join(root, "base/assets/flutter_assets/assets/datapacks/server-route-bundle/payload/topology.sqlite.zst"); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, "forbidden"); }
+  if (forbiddenOutsideAssetPrefix) { const target = path.join(root, forbiddenOutsideAssetPrefix); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, "forbidden"); }
   const aabPath = path.join(root, "app.aab"); await run("zip", ["-qr", aabPath, "base"], { cwd: root });
   return { ...value, aabPath, receiptPath: path.join(root, "evidence.json") };
 }
@@ -46,6 +47,14 @@ test("AAB readback validates exact map/catalog content and creates a receipt onc
 
 test("AAB readback rejects content drift and route/server/legacy payload entries", async () => {
   for (const options of [{ drift: true }, { forbidden: true }]) { const { lock, aabPath, receiptPath } = await makeAab(options); await assert.rejects(verifyMapCatalogAab({ lock, aabPath, receiptPath, mobile })); }
+  for (const forbiddenOutsideAssetPrefix of [
+    "base/assets/server-route-bundle/payload/topology.sqlite.zst",
+    "base/assets/extra/assets/datapacks/core.sqlite.gz",
+    "base/assets/extra/assets/datapacks/index.json",
+  ]) {
+    const { lock, aabPath, receiptPath } = await makeAab({ forbiddenOutsideAssetPrefix });
+    await assert.rejects(verifyMapCatalogAab({ lock, aabPath, receiptPath, mobile }), /forbidden route, server, or legacy entry/);
+  }
   const { lock, aabPath, receiptPath } = await makeAab();
   lock.dataRelease.producerRepository = "AquilaXk/easysubway-data";
   await assert.rejects(verifyMapCatalogAab({ lock, aabPath, receiptPath, mobile }), /producer identity is invalid/);

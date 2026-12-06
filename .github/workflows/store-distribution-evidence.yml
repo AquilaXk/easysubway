@@ -65,9 +65,12 @@ jobs:
             value="${value#"${value%%[![:space:]]*}"}"
             printf '%s' "${value%"${value##*[![:space:]]}"}"
           }
-          EASYSUBWAY_ANDROID_STORE_PASSWORD="$(trim_signing_value "${EASYSUBWAY_ANDROID_STORE_PASSWORD}")"
-          EASYSUBWAY_ANDROID_KEY_ALIAS="$(trim_signing_value "${EASYSUBWAY_ANDROID_KEY_ALIAS}")"
-          EASYSUBWAY_ANDROID_KEY_PASSWORD="$(trim_signing_value "${EASYSUBWAY_ANDROID_KEY_PASSWORD}")"
+          for name in \
+            EASYSUBWAY_ANDROID_STORE_PASSWORD \
+            EASYSUBWAY_ANDROID_KEY_ALIAS \
+            EASYSUBWAY_ANDROID_KEY_PASSWORD; do
+            printf -v "${name}" '%s' "$(trim_signing_value "${!name}")"
+          done
           for name in \
             EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64 \
             EASYSUBWAY_ANDROID_STORE_PASSWORD \
@@ -84,8 +87,9 @@ jobs:
           key_info="${RUNNER_TEMP}/upload-key-info.txt"
           certificate="${RUNNER_TEMP}/upload-cert.der"
           trap 'rm -f "${keystore}" "${signing_check}" "${key_info}" "${certificate}"' EXIT
+          ephemeral_keystore_pass="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
           export EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD
-          EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+          printf -v EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD '%s' "${ephemeral_keystore_pass}"
           printf '%s' "${EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64}" | base64 --decode > "${keystore}"
           keytool -J-Duser.language=en -J-Duser.country=US -list -v \
             -keystore "${keystore}" \

@@ -274,4 +274,8 @@ function trustFor(artifact) {
   writeFileSync(trust, JSON.stringify({ schemaVersion: 1, artifactKind: "journey-contract-publication-trust", producer: receipt.producer, artifact: receipt.artifact, payload: receipt.payload, artifactInventory: names, artifactTrustAnchors: anchorsFor(artifact) }));
   return trust;
 }
-function temporaryDirectory(name) { return mkdtempSync(join(repositoryRoot, `backend/build/.journey-contract-lock-${name}-`)); }
+function temporaryDirectory(name) {
+  const buildRoot = join(repositoryRoot, "backend/build");
+  mkdirSync(buildRoot, { recursive: true });
+  return mkdtempSync(join(buildRoot, `.journey-contract-lock-${name}-`));
+}

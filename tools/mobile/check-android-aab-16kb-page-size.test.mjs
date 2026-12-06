@@ -126,5 +126,11 @@ test("pins AGP-loaded bundletool and orders config inspection before hashing", a
     assert.ok(hash > gateInvocation, `${workflow} accepts the AAB hash after the gate`);
     assert.ok(text.indexOf("--android-project android", gateInvocation) > gateInvocation, `${workflow} binds config generation to the Android project inside the gate`);
     assert.equal(text.indexOf("dumpAndroidBundleConfig", build), -1, `${workflow} does not split config generation from the gate`);
+    assert.doesNotMatch(text, /PASSWORD:\s*mobile-preflight/u, `${workflow} does not hardcode preflight keystore passwords`);
+    assert.match(text, /openssl rand -hex 24/u, `${workflow} generates ephemeral preflight keystore passwords`);
+    assert.match(text, /::add-mask::/u, `${workflow} masks ephemeral preflight keystore passwords`);
+    assert.match(text, /-storepass:env ephemeral_pass/u, `${workflow} passes preflight storepass via env`);
+    assert.match(text, /-keypass:env ephemeral_pass/u, `${workflow} passes preflight keypass via env`);
+    assert.doesNotMatch(text, /flutter pub get(?! --enforce-lockfile)/u, `${workflow} enforces pubspec.lock`);
   }
 });

@@ -36,6 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           ephemeral_pass="$(openssl rand -hex 24)"
+          export ephemeral_pass
           echo "::add-mask::${ephemeral_pass}"
           {
             printf '%s=%s\n' "EASYSUBWAY_ANDROID_STORE_PASSWORD" "${ephemeral_pass}"
@@ -43,8 +44,8 @@ jobs:
           } >> "${GITHUB_ENV}"
           keytool -genkeypair -storetype PKCS12 \
             -keystore "${EASYSUBWAY_ANDROID_KEYSTORE_PATH}" \
-            -storepass "${ephemeral_pass}" \
-            -keypass "${ephemeral_pass}" \
+            -storepass:env ephemeral_pass \
+            -keypass:env ephemeral_pass \
             -alias "${EASYSUBWAY_ANDROID_KEY_ALIAS}" \
             -keyalg RSA -keysize 2048 -validity 1 \
             -dname "CN=EasySubway Mobile Preflight"

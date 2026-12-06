@@ -329,8 +329,11 @@ test("Android lane은 개선 전과 같은 debug APK·release AAB 검증 명령�
   assert.match(preflightKey, /::add-mask::/u);
   assert.match(preflightKey, /GITHUB_ENV/u);
   assert.match(preflightKey, /keytool -genkeypair -storetype PKCS12/u);
+  assert.match(preflightKey, /-storepass:env ephemeral_pass/u);
+  assert.match(preflightKey, /-keypass:env ephemeral_pass/u);
   assert.doesNotMatch(build, /PASSWORD:\s*mobile-preflight/u);
   assert.match(stepBlock(build, "Install Flutter dependencies"), /flutter pub get --enforce-lockfile/u);
+  assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
 });
 
 test("Mobile contracts lane은 Drift codegen 신선도를 format·analyze 전에 검증한다", () => {

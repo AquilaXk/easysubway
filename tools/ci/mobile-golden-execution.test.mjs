@@ -310,5 +310,7 @@ test("workflow pins comparison, mutation, evidence, and no baseline writes", () 
   assert.equal(workflow.includes("$evidence_root/mutation-events.json"), false);
   assert.equal(workflow.includes("$evidence_root/flutter-version.json"), false);
   assert.match(workflow, /actions\/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808/u);
+  assert.match(workflow, /flutter pub get --enforce-lockfile/u);
+  assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
   assert.equal(workflow.includes("--update-goldens"), false);
 });

@@ -79,6 +79,8 @@ test("native workflow runs one bounded Android and iOS simulator Journey smoke",
 
   assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n    timeout-minutes: 35\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
   assert.equal((workflow.match(/flutter-version: "3\.44\.0"/gu) ?? []).length, 2);
+  assert.equal((workflow.match(/flutter pub get --enforce-lockfile/gu) ?? []).length, 2);
+  assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
   assert.match(workflow, /^        run: bash \.\.\/\.\.\/tools\/ci\/ios-native-drive\.sh$/m);
   assert.match(workflow, /\{"schemaVersion":1,"lane":"ios-native","status":"PENDING"\}/u);
   assert.match(workflow, /"lane":"ios-native","status":"FAIL","target":"simulator","step":"boot"/u);

@@ -36,6 +36,7 @@ test("store preflight validates signing and no-upload Play edit lifecycle from t
   assert.match(workflow, /-srckeypass:env EASYSUBWAY_ANDROID_KEY_PASSWORD/);
   assert.match(workflow, /randomBytes/);
   assert.match(workflow, /-deststorepass:env EASYSUBWAY_EPHEMERAL_KEYSTORE_PASSWORD/);
+  assert.doesNotMatch(workflow, /PASSWORD=/);
   assert.match(workflow, /rm -f .*signing_check/);
   assert.doesNotMatch(workflow, /changeit-for-ephemeral-check/);
   assert.match(workflow, /version_code.*=~.*\[1-9\]/);
