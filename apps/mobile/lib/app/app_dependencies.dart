@@ -105,6 +105,8 @@ class AppDependencies {
     Uri? Function() apiBaseUri = defaultOptionalStationApiBaseUri,
     @visibleForTesting
     AuthorizationHeaderProvider? userDataDeletionAuthProvider,
+    @visibleForTesting
+    AuthorizationHeaderProvider? notificationSettingsAuthProvider,
     required bool enablePushNotifications,
   }) {
     Uri? cachedBaseUri;
@@ -153,9 +155,9 @@ class AppDependencies {
                   ? DriftNotificationSettingsRepository(
                       userDatabase: userDatabase,
                     )
-                  : defaultNotificationSettingsRepositoryForTest(
+                  : _defaultNotificationSettingsRepository(
                       baseUri: requireBaseUri,
-                      authProvider: null,
+                      authProvider: notificationSettingsAuthProvider,
                       createApiClient: ownApiClient,
                     ))
         : null;
@@ -689,8 +691,7 @@ UserDataDeletionRepository? _defaultUserDataDeletionRepository({
   return remoteRepository ?? localRepository;
 }
 
-@visibleForTesting
-NotificationSettingsRepository? defaultNotificationSettingsRepositoryForTest({
+NotificationSettingsRepository? _defaultNotificationSettingsRepository({
   required Uri Function() baseUri,
   required AuthorizationHeaderProvider? authProvider,
   required ApiClient Function(Uri baseUri) createApiClient,

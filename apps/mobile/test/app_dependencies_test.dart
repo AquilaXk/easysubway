@@ -695,46 +695,56 @@ void main() {
   );
 
   test(
-    'defaultNotificationSettingsRepositoryForTest는 authProvider가 있을 때 관리 ApiClient를 주입한다',
-    () {
+    'AppDependencies.resolve는 notificationSettingsAuthProvider가 있을 때 소유 ApiClient로 알림 설정 저장소를 연결하고 close 시 닫는다',
+    () async {
+      var serverHits = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        serverHits += 1;
+        request.response.statusCode = HttpStatus.serviceUnavailable;
+        await request.response.close();
+      });
+
+      final catalogDatabase = CatalogDatabase.memory();
+      addTearDown(catalogDatabase.close);
+
       var baseUriCalls = 0;
-      var clientCalls = 0;
-      ApiClient? createdClient;
-
-      final nullRepo = defaultNotificationSettingsRepositoryForTest(
-        baseUri: () {
-          baseUriCalls++;
-          return Uri.parse('https://api.easysubway.example');
+      final withoutAuth = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        reportRepository: const UnavailableFacilityReportRepository(),
+        apiBaseUri: () {
+          baseUriCalls += 1;
+          return Uri.parse('http://${server.address.host}:${server.port}');
         },
-        authProvider: null,
-        createApiClient: (uri) {
-          clientCalls++;
-          return ApiClient(baseUri: uri);
-        },
+        enablePushNotifications: true,
       );
-      expect(nullRepo, isNull);
+      addTearDown(() => withoutAuth.close(force: true));
+      expect(withoutAuth.notificationRepository, isNull);
       expect(baseUriCalls, 0);
-      expect(clientCalls, 0);
 
-      final repo = defaultNotificationSettingsRepositoryForTest(
-        baseUri: () {
-          baseUriCalls++;
-          return Uri.parse('https://api.easysubway.example');
+      final withAuth = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        reportRepository: const UnavailableFacilityReportRepository(),
+        apiBaseUri: () {
+          baseUriCalls += 1;
+          return Uri.parse('http://${server.address.host}:${server.port}');
         },
-        authProvider: const NoAuthorizationHeaderProvider(),
-        createApiClient: (uri) {
-          clientCalls++;
-          final client = ApiClient(baseUri: uri);
-          createdClient = client;
-          return client;
-        },
+        notificationSettingsAuthProvider: const NoAuthorizationHeaderProvider(),
+        enablePushNotifications: true,
       );
-      addTearDown(() => createdClient?.close(force: true));
-
-      expect(repo, isA<NotificationSettingsApiRepository>());
+      expect(
+        withAuth.notificationRepository,
+        isA<NotificationSettingsApiRepository>(),
+      );
       expect(baseUriCalls, 1);
-      expect(clientCalls, 1);
-      expect(createdClient, isNotNull);
+
+      withAuth.close(force: true);
+      await expectLater(
+        withAuth.notificationRepository!.getNotificationSettings(),
+        throwsA(isA<NotificationSettingsException>()),
+      );
+      expect(serverHits, 0);
     },
   );
 }
