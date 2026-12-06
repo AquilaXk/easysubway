@@ -106,6 +106,9 @@ export async function readResponseTextWithLimit(response, options = {}) {
       throw new Error(`${label} Content-Length exceeds maximum size (${maxBytes} bytes)`);
     }
     const text = await response.text();
+    if (typeof text !== "string") {
+      throw new TypeError(`${label} text body must be a string`);
+    }
     if (Buffer.byteLength(text, "utf8") > maxBytes) {
       throw new Error(`${label} exceeds maximum size (${maxBytes} bytes)`);
     }

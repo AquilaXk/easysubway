@@ -188,7 +188,7 @@ async function readResponse(response, workflow) {
       label: "GitHub API response",
     });
   } catch (error) {
-    if (error instanceof Error && /exceeds maximum size/.test(error.message)) {
+    if (error instanceof TypeError || (error instanceof Error && /exceeds maximum size/.test(error.message))) {
       throw failure(COLLECTION_WINDOW_REASON.GITHUB_API_BODY_INVALID, { workflow });
     }
     throw failure(COLLECTION_WINDOW_REASON.GITHUB_API_REQUEST_FAILED, { workflow });

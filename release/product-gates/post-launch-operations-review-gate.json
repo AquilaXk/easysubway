@@ -91,7 +91,7 @@
             {"path": "tools/release/generate-rc-evidence-manifest.mjs", "sha256": "213441ea420cf187ec8dc0ddda8f6170a2ceb0c1422e99dc75404aa440bbde65"},
             {"path": "tools/release/count-gzip-uncompressed-bytes.mjs", "sha256": "a0297001d2ec3bbb7d1c42b041fc6c08df6ece2f78dcc040d4585a9508d1e64f"},
             {"path": "tools/release/select-rc-datapack-artifact.mjs", "sha256": "aec1a00bea93483e06bbb1c3c0f756a49fb91dc09623384e6dddab7c71cd5894"},
-            {"path": "tools/release/upload-play-internal.mjs", "sha256": "59e4f4cd67edf8ff9fa029c071648f2b999cea3873aac3f6a2820e23a6eeff60"}
+            {"path": "tools/release/upload-play-internal.mjs", "sha256": "d7f674c01a76998f6d7fdeea470c318d848d067009a266adfac85801fa88f828"}
           ]
         }
       ],
