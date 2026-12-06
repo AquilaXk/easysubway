@@ -10,11 +10,11 @@ import {
   prepareDocumentationFragmentWorkspace,
 } from "./prepare-documentation-fragment-workspace.mjs";
 
-const MOBILE = "AquilaXk/easysubway-mobile";
+const REPOSITORY = "AquilaXk/easysubway";
 const FRAGMENT_PATH = "contracts/documentation/documentation-fragment.json";
 const LAST_VERIFIED_AT = "2026-08-13T07:33:23.000Z";
 const EVIDENCE = [
-  "https://github.com/AquilaXk/easysubway-mobile/issues/225",
+  "https://github.com/AquilaXk/easysubway/issues/2748",
   "https://github.com/AquilaXk/easysubway/pull/2854",
 ];
 
@@ -58,16 +58,16 @@ function writeInputs(directory, outerSha, mutate = () => {}) {
     entry.status = "PROPOSED";
     entry.fragment = null;
   }
-  const mobile = catalog.repositories.find(({ repository }) => repository === MOBILE);
-  mobile.status = "ACTIVE";
-  mobile.fragment = {
+  const target = catalog.repositories.find(({ repository }) => repository === REPOSITORY);
+  target.status = "ACTIVE";
+  target.fragment = {
     gitSha: outerSha,
     path: FRAGMENT_PATH,
     blobSha: "a".repeat(40),
     lastVerifiedAt: LAST_VERIFIED_AT,
     verificationEvidence: EVIDENCE,
   };
-  mutate({ catalog, scope, mobile });
+  mutate({ catalog, scope, target });
   const catalogPath = join(directory, "catalog.json");
   const scopePath = join(directory, "scope.json");
   writeFileSync(catalogPath, `${JSON.stringify(catalog)}\n`);
@@ -94,7 +94,7 @@ test("documentation fragment workspace preparer creates one exact ACTIVE mapping
 
     assert.deepEqual(result, {
       schemaVersion: 1,
-      repositories: [{ repository: MOBILE, root: resolve(realpathSync(rootDirectory), "easysubway-mobile") }],
+      repositories: [{ repository: REPOSITORY, root: resolve(realpathSync(rootDirectory), "easysubway") }],
     });
     assert.deepEqual(JSON.parse(readFileSync(outputPath, "utf8")), result);
     assert.equal(git(result.repositories[0].root, ["rev-parse", "--verify", `${repository.outerSha}^{commit}`]), repository.outerSha);
@@ -105,9 +105,9 @@ test("documentation fragment workspace preparer creates one exact ACTIVE mapping
 
 test("documentation fragment workspace preparer rejects unowned input and non-ancestor locator", () => {
   const cases = [
-    ["repository", ({ mobile }) => { mobile.repository = "AquilaXk/unowned"; }],
-    ["path", ({ mobile }) => { mobile.fragment.path = "contracts/other.json"; }],
-    ["branch", ({ scope }) => { scope.repositories.find(({ repository }) => repository === MOBILE).defaultBranch = "release"; }],
+    ["repository", ({ target }) => { target.repository = "AquilaXk/unowned"; }],
+    ["path", ({ target }) => { target.fragment.path = "contracts/other.json"; }],
+    ["branch", ({ scope }) => { scope.repositories.find(({ repository }) => repository === REPOSITORY).defaultBranch = "release"; }],
   ];
   for (const [name, mutate] of cases) {
     const directory = mkdtempSync(join(tmpdir(), `documentation-fragment-${name}-`));
@@ -163,9 +163,9 @@ test("documentation fragment workspace preparer is create-only and rejects symli
 test("documentation repository clone uses fixed public no-checkout single-branch arguments", () => {
   const calls = [];
   cloneDocumentationRepository({
-    repository: MOBILE,
+    repository: REPOSITORY,
     defaultBranch: "main",
-    destination: "/tmp/documentation-fragments/easysubway-mobile",
+    destination: "/tmp/documentation-fragments/easysubway",
   }, {
     runGit: (executable, arguments_, options) => calls.push({ executable, arguments_, options }),
   });
@@ -173,8 +173,8 @@ test("documentation repository clone uses fixed public no-checkout single-branch
   assert.equal(calls[0].executable, "/usr/bin/git");
   assert.deepEqual(calls[0].arguments_, [
     "clone", "--no-checkout", "--single-branch", "--branch", "main", "--no-tags",
-    "https://github.com/AquilaXk/easysubway-mobile.git",
-    "/tmp/documentation-fragments/easysubway-mobile",
+    "https://github.com/AquilaXk/easysubway.git",
+    "/tmp/documentation-fragments/easysubway",
   ]);
   assert.equal(calls[0].options.shell, false);
   assert.deepEqual(calls[0].options.stdio, ["ignore", "ignore", "ignore"]);

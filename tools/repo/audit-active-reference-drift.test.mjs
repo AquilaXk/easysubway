@@ -55,19 +55,15 @@ test("scope inventory와 GitHub collector는 누락 blob을 AUDIT_INCOMPLETE로 
     schemaVersion: 2,
     repositories: [
       { repository: "AquilaXk/easysubway", trackedDiscoveryRoots: ["README.md"] },
-      { repository: "AquilaXk/easysubway-backend", trackedDiscoveryRoots: ["README.md"] },
-      { repository: "AquilaXk/easysubway-data", trackedDiscoveryRoots: ["README.md"] },
-      { repository: "AquilaXk/easysubway-mobile", trackedDiscoveryRoots: ["README.md"] },
-      { repository: "AquilaXk/easysubway-platform", trackedDiscoveryRoots: ["README.md"] },
     ], contentClassification: { knownBinaryExtensions: [".gz", ".png"], bareReferenceExtensions: [".json", ".md", ".yaml", ".yml"] }, referenceClasses: ["ARTIFACT_IMMUTABLE_REFERENCE", "EXTERNAL_INPUT_PENDING_REFERENCE", "ISSUE_CURRENT_OWNER", "ISSUE_NONCLOSING_DEPENDENCY", "ISSUE_PARENT_OR_COORDINATOR", "ISSUE_TERMINAL_IMPLEMENTATION", "PATH_CANONICAL_CURRENT", "PATH_HISTORICAL_OR_SUPERSEDED", "PR_EVIDENCE_ONLY", "PR_IMPLEMENTATION"],
   };
   assert.deepEqual(validateScope(scope), []);
   const collected = await collectCurrentInputs({ scope, execGh: async () => "{}" });
   assert.equal(collected.repositories.length, 0);
-  assert.equal(collected.incomplete.length, 5);
+  assert.equal(collected.incomplete.length, 1);
   const report = createReport({ observedAt: "2026-08-08T00:00:00.000Z", sourceSha: "a".repeat(40), scopeText: "{}", ledgerText: "{}", amendmentsText: "{}", incomplete: collected.incomplete });
   assert.equal(report.status, "AUDIT_INCOMPLETE");
-  assert.equal(report.incomplete.length, 5);
+  assert.equal(report.incomplete.length, 1);
 });
 
 test("Git tree는 configured directory의 descendant blob만 선택하고 root 누락을 거부한다", async () => {
@@ -176,17 +172,15 @@ test("F6: symlinked input is rejected while the valid output stays contained", (
   } finally { fixture.cleanup(); }
 });
 
-test("F8: production scope roots are the current component roots", () => {
+test("F8: production scope roots are the current monorepo roots", () => {
   const scope = JSON.parse(readFileSync(resolve(projectRoot(), "contracts/documentation/reference-audit-scope.json"), "utf8"));
   assert.deepEqual(scope.repositories.map(({ trackedDiscoveryRoots }) => trackedDiscoveryRoots), [
-    ["README.md", "contracts", "release/product-gates"],
-    ["README.md", "contracts", "backend/src/main/resources"], ["README.md", "contracts", "release"],
-    ["README.md", "contracts", "apps/mobile/release"], ["README.md", "contracts", "infra"],
+    ["README.md", "apps/mobile/release", "backend/src/main/resources", "contracts", "infra", "release"],
   ]);
 });
 
 test("markerless PATH와 open item body reference도 baseline owner 검증과 PLAN_OWNER 수집에 포함한다", async () => {
-  const repositories = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+  const repositories = ["AquilaXk/easysubway"];
   const blob = "b".repeat(40);
   const result = await auditReferences({ scope: {}, repositories: [{ repository: "AquilaXk/easysubway", selected: [{ path: "contracts/a.json", blobSha: blob }] }], ledger: { issues: [{ sourceIssue: 7, disposition: "TRANSFER", targetRepository: "AquilaXk/easysubway-mobile", targetUrl: "https://github.com/AquilaXk/easysubway-mobile/issues/81", transferredAt: "2026-08-08T00:00:00.000Z" }] }, amendments: { amendments: [] }, execGh: async ([, endpoint]) => {
     if (endpoint.endsWith("issues?state=open&per_page=100&page=1")) return JSON.stringify(endpoint.startsWith("repos/AquilaXk/easysubway/") ? [{ number: 9, title: "#7 [PLAN_OWNER:PLAN-DOC]", body: "#7 [PLAN_OWNER:PLAN-REPO]", state: "open", labels: [] }] : []);
@@ -452,7 +446,7 @@ test("CLI는 fake gh 입력에서 complete/finding/incomplete와 write-once 출�
 function createCliFixture() {
   const root = mkdtempSync(join(tmpdir(), "reference-audit-cli-"));
   const bin = join(root, "bin");
-  const repositories = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+  const repositories = ["AquilaXk/easysubway"];
   cpSync(resolve(projectRoot(), "release/migrations/repository-split-issues.json"), join(root, "ledger.json"));
   cpSync(resolve(projectRoot(), "release/migrations/repository-split-issues-amendments.json"), join(root, "amendments.json"));
   mkdirSync(bin);

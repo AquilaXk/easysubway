@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
 import { auditPublicSensitivity, collectActionsArtifacts, collectArtifactCatalog, collectPublicMetadata, createReport, responseByteLimit, runAuditCli, scanArtifactArchive, validateReceipt, validateReport, validateScope } from "./audit-public-sensitivity.mjs";
 
-const REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+const REPOSITORIES = ["AquilaXk/easysubway"];
 const SHA = "a".repeat(40); const OBSERVED_AT = "2026-08-09T03:00:00.000Z";
 const locator = (repository, id = 1) => `https://github.com/${repository}/actions/runs/1/artifacts/${id}`;
 const fingerprint = (repository, surface, identity, detector, ordinal, offset) => createHash("sha256").update(`${repository}\u0000${surface}\u0000${identity}\u0000${detector}\u0000${ordinal}\u0000${offset}`).digest("hex");
@@ -237,14 +237,14 @@ test("D20.1 archive finding reaches the aggregate report without raw bytes", asy
 
 test("D20.1 receipt locators and artifact expiry are bound to the exact repository", () => {
   const candidate = receipt(REPOSITORIES[0]);
-  candidate.evidenceLocator = locator(REPOSITORIES[1]);
+  candidate.evidenceLocator = locator("AquilaXk/easysubway-backend");
   assert.ok(validateReceipt(candidate, { repository: REPOSITORIES[0], gitSha: SHA, observedAt: OBSERVED_AT, detectorPolicyVersion: "public-sensitivity-v1" }).length > 0);
 });
 
 test("D20.1 F6 report validator is total and rejects parity, order, enum, and integer mutations", () => {
   const report = createReport({ observedAt: OBSERVED_AT, inputs: { repositories: REPOSITORIES.map((repository) => ({ repository, defaultBranch: "main", gitSha: SHA, beginWatermark: "b".repeat(64), endWatermark: "b".repeat(64), artifactBeginWatermark: "c".repeat(64), artifactEndWatermark: "c".repeat(64), receiptLocator: locator(repository) })) } });
   assert.deepEqual(validateReport(report), []);
-  for (const mutate of [(value) => { value.summary.detectors = 1; }, (value) => { value.status = "COMPLETE"; value.incomplete.push({ stage: "a", code: "b", affectedIdentity: "c" }); }, (value) => { value.inputs.repositories.reverse(); }, (value) => { value.summary.findings = 1.5; }]) { const invalid = structuredClone(report); mutate(invalid); assert.ok(validateReport(invalid).length > 0); }
+  for (const mutate of [(value) => { value.summary.detectors = 1; }, (value) => { value.status = "COMPLETE"; value.incomplete.push({ stage: "a", code: "b", affectedIdentity: "c" }); }, (value) => { value.inputs.repositories[0].repository = "AquilaXk/easysubway-backend"; }, (value) => { value.summary.findings = 1.5; }]) { const invalid = structuredClone(report); mutate(invalid); assert.ok(validateReport(invalid).length > 0); }
   assert.doesNotThrow(() => validateReport(null));
 });
 

@@ -806,9 +806,7 @@ export function validateRepositorySplitIssueAmendments(amendments, ledger) {
 }
 
 export function validateReferenceAuditScope(scope, errors = [], path = "reference-audit-scope") {
-  const expected = [
-    "AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform",
-  ];
+  const expected = ["AquilaXk/easysubway"];
   const repositories = scope?.repositories;
   const actual = Array.isArray(repositories) ? repositories.map((entry) => entry?.repository) : [];
   if (scope?.schemaVersion !== 2) errors.push(`${path}: schemaVersion은 2여야 한다`);
@@ -816,7 +814,7 @@ export function validateReferenceAuditScope(scope, errors = [], path = "referenc
     || JSON.stringify(scope?.contentClassification?.bareReferenceExtensions) !== JSON.stringify([".json", ".md", ".yaml", ".yml"])) {
     errors.push(`${path}: contentClassification extension inventory는 exact여야 한다`);
   }
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) errors.push(`${path}: repository inventory는 exact codepoint sorted 5개여야 한다`);
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) errors.push(`${path}: repository inventory는 exact 단일 모노레포여야 한다`);
   for (const entry of Array.isArray(repositories) ? repositories : []) {
     for (const root of entry?.trackedDiscoveryRoots ?? []) {
       if (typeof root !== "string" || root === "" || root.startsWith("/") || root.startsWith("./") || root.includes("\\") || root.split("/").includes("..")) {
@@ -857,11 +855,11 @@ export function validateReferenceAuditReportSchema(schema, errors = [], path = "
 }
 
 export function validatePublicSensitivityAuditScope(scope, errors = [], path = "public-sensitivity-audit-scope") {
-  const repositories = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+  const repositories = ["AquilaXk/easysubway"];
   const surfaces = ["REPOSITORY_SECURITY_RECEIPT", "ISSUE_TITLE", "ISSUE_BODY", "ISSUE_COMMENT", "PR_TITLE", "PR_BODY", "PR_COMMENT", "PR_REVIEW_BODY", "PR_REVIEW_COMMENT", "COMMIT_COMMENT", "RELEASE_METADATA", "PUBLIC_ARTIFACT"];
   const detectors = ["PRIVATE_KEY_BLOCK", "KNOWN_TOKEN_FORMAT", "AUTHORIZATION_VALUE", "SIGNED_URL_QUERY", "PRIVATE_ABSOLUTE_PATH", "RAW_PROVIDER_PAYLOAD", "RAW_USER_PAYLOAD"];
   if (scope?.schemaVersion !== 1) errors.push(`${path}: schemaVersion은 1이어야 한다`);
-  if (JSON.stringify(scope?.repositories?.map(({ repository }) => repository)) !== JSON.stringify(repositories)) errors.push(`${path}: repository inventory는 exact codepoint sorted 5개여야 한다`);
+  if (JSON.stringify(scope?.repositories?.map(({ repository }) => repository)) !== JSON.stringify(repositories)) errors.push(`${path}: repository inventory는 exact 단일 모노레포여야 한다`);
   if (JSON.stringify(scope?.surfaces) !== JSON.stringify(surfaces)) errors.push(`${path}: surface inventory는 exact여야 한다`);
   if (JSON.stringify(scope?.detectors) !== JSON.stringify(detectors)) errors.push(`${path}: detector inventory는 exact여야 한다`);
   const expectedDispositionKeys = JSON.stringify(["detectorId", "expiresAt", "locationFingerprint", "owner", "reason", "verifiedAt"]);
@@ -889,7 +887,7 @@ export function validatePublicSensitivityOwnerReceiptSchema(schema, errors = [],
 }
 
 export function validatePublicSensitivityAuditReportSchema(schema, errors = [], path = "public-sensitivity-audit-report.schema") {
-  const repositories = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+  const repositories = ["AquilaXk/easysubway"];
   const surfaces = ["REPOSITORY_SECURITY_RECEIPT", "ISSUE_TITLE", "ISSUE_BODY", "ISSUE_COMMENT", "PR_TITLE", "PR_BODY", "PR_COMMENT", "PR_REVIEW_BODY", "PR_REVIEW_COMMENT", "COMMIT_COMMENT", "RELEASE_METADATA", "PUBLIC_ARTIFACT"];
   const detectors = ["PRIVATE_KEY_BLOCK", "KNOWN_TOKEN_FORMAT", "AUTHORIZATION_VALUE", "SIGNED_URL_QUERY", "PRIVATE_ABSOLUTE_PATH", "RAW_PROVIDER_PAYLOAD", "RAW_USER_PAYLOAD"];
   const report = schema?.properties;
@@ -901,7 +899,7 @@ export function validatePublicSensitivityAuditReportSchema(schema, errors = [], 
   const incomplete = report?.incomplete?.items;
   if (incomplete?.additionalProperties !== false || JSON.stringify(incomplete?.required) !== JSON.stringify(["stage", "code", "affectedIdentity"])) errors.push(`${path}: incomplete shape가 필요하다`);
   const repositoryList = report?.inputs?.properties?.repositories;
-  if (repositoryList?.minItems !== 5 || repositoryList?.maxItems !== 5 || repositoryList?.uniqueItems !== true || JSON.stringify(repositoryList?.items?.properties?.repository?.enum) !== JSON.stringify(repositories)) errors.push(`${path}: exact five repository schema가 필요하다`);
+  if (repositoryList?.minItems !== 1 || repositoryList?.maxItems !== 1 || repositoryList?.uniqueItems !== true || JSON.stringify(repositoryList?.items?.properties?.repository?.enum) !== JSON.stringify(repositories)) errors.push(`${path}: exact single-repository schema가 필요하다`);
   if (report?.findings?.uniqueItems !== true || report?.incomplete?.uniqueItems !== true || JSON.stringify(finding?.properties?.detectorId?.enum) !== JSON.stringify(detectors) || JSON.stringify(finding?.properties?.repository?.enum) !== JSON.stringify(repositories) || JSON.stringify(finding?.properties?.surface?.enum) !== JSON.stringify(surfaces)) errors.push(`${path}: finding enum/uniqueness schema가 필요하다`);
   if (!["scannedSurfaces", "scannedArtifacts", "detectors", "findings", "incomplete"].every((key) => report?.summary?.properties?.[key]?.type === "integer")) errors.push(`${path}: integer summary schema가 필요하다`);
   const parity = schema?.oneOf;
@@ -938,7 +936,7 @@ export function validatePlanDocExecutionAuditReportSchema(schema, errors = [], p
 }
 
 export function validateDocumentationInventoryAuditReportSchema(schema, errors = [], path = "documentation-inventory-audit-report.schema") {
-  const repositories = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+  const repositories = ["AquilaXk/easysubway"];
   const dods = ["D01", "D02", "D03", "D04", "D05"];
   const p = schema?.properties;
   const strictObject = (value, required) => value?.type === "object" && value?.additionalProperties === false && JSON.stringify(value?.required) === JSON.stringify(required);
@@ -949,7 +947,7 @@ export function validateDocumentationInventoryAuditReportSchema(schema, errors =
   if (!strictObject(p?.inputs, inputRequired) || p?.inputs?.properties?.sourceSha?.pattern !== "^[0-9a-f]{40}$" || p?.inputs?.properties?.scopeSha256?.pattern !== "^[0-9a-f]{64}$" || !["stateBeginSha256", "stateEndSha256"].every((key) => JSON.stringify(p?.inputs?.properties?.[key]?.type) === JSON.stringify(["string", "null"]) && p.inputs.properties[key]?.pattern === "^[0-9a-f]{64}$")) errors.push(`${path}: immutable input watermark schema가 필요하다`);
   if (!strictObject(p?.summary, summaryRequired) || !summaryRequired.every((key) => p?.summary?.properties?.[key]?.type === "integer" && p.summary.properties[key]?.minimum === 0)) errors.push(`${path}: strict summary schema가 필요하다`);
   const repository = p?.repositories?.items;
-  if (p?.repositories?.type !== "array" || p?.repositories?.minItems !== 5 || p?.repositories?.maxItems !== 5 || p?.repositories?.uniqueItems !== true || !strictObject(repository, repositoryRequired) || JSON.stringify(repository?.properties?.repository?.enum) !== JSON.stringify(repositories) || JSON.stringify(repository?.properties?.state?.enum) !== JSON.stringify(["PENDING", "READY", "UNAVAILABLE"]) || !["resourceCount", "activeResourceCount"].every((key) => repository?.properties?.[key]?.type === "integer" && repository.properties[key]?.minimum === 0)) errors.push(`${path}: strict five-repository result schema가 필요하다`);
+  if (p?.repositories?.type !== "array" || p?.repositories?.minItems !== 1 || p?.repositories?.maxItems !== 1 || p?.repositories?.uniqueItems !== true || !strictObject(repository, repositoryRequired) || JSON.stringify(repository?.properties?.repository?.enum) !== JSON.stringify(repositories) || JSON.stringify(repository?.properties?.state?.enum) !== JSON.stringify(["PENDING", "READY", "UNAVAILABLE"]) || !["resourceCount", "activeResourceCount"].every((key) => repository?.properties?.[key]?.type === "integer" && repository.properties[key]?.minimum === 0)) errors.push(`${path}: strict single-repository result schema가 필요하다`);
   const dod = p?.dods?.items;
   if (p?.dods?.minItems !== 5 || p?.dods?.maxItems !== 5 || p?.dods?.uniqueItems !== true || !strictObject(dod, ["id", "status", "findings"]) || JSON.stringify(dod?.properties?.id?.enum) !== JSON.stringify(dods) || JSON.stringify(dod?.properties?.status?.enum) !== JSON.stringify(["PENDING", "PROVEN", "CONTRADICTED", "INCOMPLETE"])) errors.push(`${path}: strict D01-D05 result schema가 필요하다`);
   if (p?.findings?.uniqueItems !== true || !strictObject(p?.findings?.items, ["dod", "code", "identity"]) || p?.incomplete?.uniqueItems !== true || !strictObject(p?.incomplete?.items, ["stage", "code", "affectedIdentity"])) errors.push(`${path}: strict finding/incomplete schema가 필요하다`);
@@ -989,7 +987,7 @@ export function validateExternalTerminalLocatorAuditReportSchema(schema, errors 
   return errors;
 }
 
-const REPRODUCIBILITY_REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+const REPRODUCIBILITY_REPOSITORIES = ["AquilaXk/easysubway"];
 const REPRODUCIBILITY_PHASES = ["SETUP", "BUILD", "TEST", "DEBUG"];
 const REPRODUCIBILITY_TOP_REQUIRED = ["schemaVersion", "repository", "variants"];
 const REPRODUCIBILITY_VARIANT_REQUIRED = ["variantId", "runnerImage", "toolchainDigest", "phases"];
@@ -1033,7 +1031,7 @@ export function validateCleanCheckoutReproducibilityAuditScope(scope, errors = [
 
 export function validateCleanCheckoutReproducibilityAuditScopeSchema(schema, errors = [], path = "clean-checkout-reproducibility-audit-scope.schema") {
   const p = schema?.properties; const slot = p?.slots?.items;
-  if (!strictSchemaObject(schema, ["schemaVersion", "slots"]) || p?.schemaVersion?.const !== 2 || p?.slots?.type !== "array" || p?.slots?.minItems !== 5 || p?.slots?.maxItems !== 5 || !strictSchemaObject(slot, ["repository", "state", "ownerIssue", "evidenceSource"])) errors.push(`${path}: strict five-slot scope schema가 필요하다`);
+  if (!strictSchemaObject(schema, ["schemaVersion", "slots"]) || p?.schemaVersion?.const !== 2 || p?.slots?.type !== "array" || p?.slots?.minItems !== 1 || p?.slots?.maxItems !== 1 || !strictSchemaObject(slot, ["repository", "state", "ownerIssue", "evidenceSource"])) errors.push(`${path}: strict single-slot scope schema가 필요하다`);
   if (JSON.stringify(slot?.properties?.repository?.enum) !== JSON.stringify(REPRODUCIBILITY_REPOSITORIES) || JSON.stringify(slot?.properties?.state?.enum) !== JSON.stringify(["PENDING", "READY"]) || JSON.stringify(slot?.properties?.ownerIssue?.type) !== JSON.stringify(["integer", "null"]) || slot?.properties?.ownerIssue?.minimum !== 1 || !strictReproducibilityEvidenceSource(slot?.properties?.evidenceSource)) errors.push(`${path}: exact PENDING/READY evidence source schema가 필요하다`);
   const parity = slot?.oneOf;
   if (!Array.isArray(parity) || parity.length !== 2 || parity[0]?.properties?.state?.const !== "PENDING" || parity[0]?.properties?.ownerIssue?.type !== "null" || parity[0]?.properties?.evidenceSource?.type !== "null" || parity[1]?.properties?.state?.const !== "READY" || parity[1]?.properties?.ownerIssue?.type !== "integer" || parity[1]?.properties?.evidenceSource?.type !== "object") errors.push(`${path}: state/null parity가 필요하다`);
@@ -1062,7 +1060,7 @@ export function validateCleanCheckoutReproducibilityAuditReportSchema(schema, er
   if (!strictSchemaObject(schema, ["schemaVersion", "status", "observedAt", "inputs", "summary", "slots", "findings", "incomplete"]) || p?.schemaVersion?.const !== 2 || JSON.stringify(p?.status?.enum) !== JSON.stringify(["COMPLETE", "AUDIT_INCOMPLETE"])) errors.push(`${path}: strict report root가 필요하다`);
   if (!strictSchemaObject(inputs, ["sourceSha", "scopeSha256", "stateBeginSha256", "stateEndSha256"]) || inputs?.properties?.sourceSha?.pattern !== "^[0-9a-f]{40}$" || inputs?.properties?.scopeSha256?.pattern !== "^[0-9a-f]{64}$" || !["stateBeginSha256", "stateEndSha256"].every((key) => JSON.stringify(inputs?.properties?.[key]?.type) === JSON.stringify(["string", "null"]) && inputs?.properties?.[key]?.pattern === "^[0-9a-f]{64}$")) errors.push(`${path}: immutable input watermark schema가 필요하다`);
   if (!strictSchemaObject(summary, ["pending", "ready", "findings", "incomplete"]) || !["pending", "ready", "findings", "incomplete"].every((key) => summary?.properties?.[key]?.type === "integer" && summary?.properties?.[key]?.minimum === 0)) errors.push(`${path}: strict summary schema가 필요하다`);
-  if (p?.slots?.type !== "array" || p?.slots?.minItems !== 5 || p?.slots?.maxItems !== 5 || !strictSchemaObject(slot, ["repository", "state", "currentHead", "ownerIssue", "evidenceSource", "contractLocator", "receiptLocator", "evidenceState"]) || JSON.stringify(slot?.properties?.repository?.enum) !== JSON.stringify(REPRODUCIBILITY_REPOSITORIES) || JSON.stringify(slot?.properties?.state?.enum) !== JSON.stringify(["PENDING", "READY"]) || JSON.stringify(slot?.properties?.currentHead?.type) !== JSON.stringify(["string", "null"]) || slot?.properties?.currentHead?.pattern !== "^[0-9a-f]{40}$" || JSON.stringify(slot?.properties?.ownerIssue?.type) !== JSON.stringify(["integer", "null"]) || slot?.properties?.ownerIssue?.minimum !== 1 || !strictReproducibilityEvidenceSource(slot?.properties?.evidenceSource) || !strictReproducibilityGitLocator(slot?.properties?.contractLocator) || !strictReproducibilityArtifactLocator(slot?.properties?.receiptLocator) || JSON.stringify(slot?.properties?.evidenceState?.enum) !== JSON.stringify(["PENDING", "VERIFIED", "FINDING", "UNAVAILABLE"])) errors.push(`${path}: strict five-slot result schema가 필요하다`);
+  if (p?.slots?.type !== "array" || p?.slots?.minItems !== 1 || p?.slots?.maxItems !== 1 || !strictSchemaObject(slot, ["repository", "state", "currentHead", "ownerIssue", "evidenceSource", "contractLocator", "receiptLocator", "evidenceState"]) || JSON.stringify(slot?.properties?.repository?.enum) !== JSON.stringify(REPRODUCIBILITY_REPOSITORIES) || JSON.stringify(slot?.properties?.state?.enum) !== JSON.stringify(["PENDING", "READY"]) || JSON.stringify(slot?.properties?.currentHead?.type) !== JSON.stringify(["string", "null"]) || slot?.properties?.currentHead?.pattern !== "^[0-9a-f]{40}$" || JSON.stringify(slot?.properties?.ownerIssue?.type) !== JSON.stringify(["integer", "null"]) || slot?.properties?.ownerIssue?.minimum !== 1 || !strictReproducibilityEvidenceSource(slot?.properties?.evidenceSource) || !strictReproducibilityGitLocator(slot?.properties?.contractLocator) || !strictReproducibilityArtifactLocator(slot?.properties?.receiptLocator) || JSON.stringify(slot?.properties?.evidenceState?.enum) !== JSON.stringify(["PENDING", "VERIFIED", "FINDING", "UNAVAILABLE"])) errors.push(`${path}: strict single-slot result schema가 필요하다`);
   const slotParity = slot?.oneOf;
   if (!Array.isArray(slotParity) || slotParity.length !== 3 || slotParity[0]?.properties?.state?.const !== "PENDING" || slotParity[0]?.properties?.ownerIssue?.type !== "null" || slotParity[0]?.properties?.evidenceSource?.type !== "null" || slotParity[0]?.properties?.contractLocator?.type !== "null" || slotParity[0]?.properties?.receiptLocator?.type !== "null" || JSON.stringify(slotParity[0]?.properties?.evidenceState?.enum) !== JSON.stringify(["PENDING", "UNAVAILABLE"]) || slotParity[1]?.properties?.state?.const !== "READY" || slotParity[1]?.properties?.ownerIssue?.type !== "integer" || slotParity[1]?.properties?.evidenceSource?.type !== "object" || slotParity[1]?.properties?.contractLocator?.type !== "object" || slotParity[1]?.properties?.receiptLocator?.type !== "object" || slotParity[1]?.properties?.evidenceState?.const !== "VERIFIED" || slotParity[2]?.properties?.state?.const !== "READY" || slotParity[2]?.properties?.ownerIssue?.type !== "integer" || slotParity[2]?.properties?.evidenceSource?.type !== "object" || JSON.stringify(slotParity[2]?.properties?.evidenceState?.enum) !== JSON.stringify(["FINDING", "UNAVAILABLE"])) errors.push(`${path}: slot state/evidence parity가 필요하다`);
   if (p?.findings?.uniqueItems !== true || p?.findings?.items?.additionalProperties !== false || JSON.stringify(p?.findings?.items?.required) !== JSON.stringify(["code", "repository"]) || p?.incomplete?.uniqueItems !== true || p?.incomplete?.items?.additionalProperties !== false || JSON.stringify(p?.incomplete?.items?.required) !== JSON.stringify(["stage", "code", "affectedIdentity"])) errors.push(`${path}: strict sanitized finding/incomplete schema가 필요하다`);
@@ -1305,7 +1303,7 @@ function isSortedUnique(values) {
 function validateDocumentationSystemCatalogSemantics(catalog, errors, label, requireActiveResolution = true) {
   const expected = [...DOCUMENTATION_REPOSITORIES].sort(codepointCompare);
   const actual = catalog.repositories.map(({ repository }) => repository);
-  if (!isDeepStrictEqual(actual, expected)) errors.push(`${label}: repositories는 정렬된 5개 정본 저장소와 정확히 일치해야 한다`);
+  if (!isDeepStrictEqual(actual, expected)) errors.push(`${label}: repositories는 정렬된 정본 저장소와 정확히 일치해야 한다`);
   for (const entry of catalog.repositories) {
     if (entry.status === "PROPOSED" && entry.fragment !== null) {
       errors.push(`${label}: ${entry.repository} PROPOSED fragment는 null이어야 한다`);

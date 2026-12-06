@@ -218,7 +218,7 @@ test("dirty tracked, staged, and untracked owner checkouts fail before execution
 test("contract identity, schema, path, symlink, and executable failures are fail-closed", async (t) => {
   const cases = [
     ["malformed contract", { malformedContract: true }, {}, "OWNER_CONTRACT_INVALID"],
-    ["wrong repository", { mutateContract: (contract) => { contract.repository = "AquilaXk/easysubway-data"; } }, {}, "OWNER_CONTRACT_IDENTITY_MISMATCH"],
+    ["wrong repository", { mutateContract: (contract) => { contract.repository = "AquilaXk/easysubway-data"; } }, {}, "OWNER_CONTRACT_INVALID"],
     ["wrong source SHA", {}, { sourceSha: "f".repeat(40) }, "OWNER_SOURCE_IDENTITY_MISMATCH"],
     ["wrong runner", {}, { runnerImage: "ubuntu-22.04" }, "OWNER_RUNNER_IDENTITY_MISMATCH"],
     ["unsafe contract path", {}, { contractPath: "../private-contract.json" }, "CONTRACT_PATH_INVALID"],

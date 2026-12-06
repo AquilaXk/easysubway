@@ -13,7 +13,7 @@ import {
 } from "./documentation-inventory.mjs";
 
 const SCRIPT = new URL("./documentation-inventory.mjs", import.meta.url).pathname;
-const REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-data", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+const REPOSITORIES = ["AquilaXk/easysubway"];
 const FAMILIES = ["PRODUCT", "ARCHITECTURE", "API_CONTRACT", "DATA_KNOWLEDGE", "ENGINEERING", "QUALITY_TEST", "RELEASE_CHANGE", "OPERATIONS_RELIABILITY", "SECURITY_PRIVACY", "USER_SUPPORT_LEGAL_PUBLIC", "GOVERNANCE_EVIDENCE"];
 const SURFACES = ["TRACKED", "PUBLIC", "LOCAL_ONLY", "EXTERNAL"];
 
@@ -21,26 +21,28 @@ function run(command, args, cwd) {
   return execFileSync(command, args, { cwd, encoding: "utf8" }).trim();
 }
 
-function createRepository(root, index) {
+function createRepository(root) {
   mkdirSync(root, { recursive: true });
   run("/usr/bin/git", ["init", "-q"], root);
   run("/usr/bin/git", ["config", "user.email", "test@example.invalid"], root);
   run("/usr/bin/git", ["config", "user.name", "Test"], root);
   mkdirSync(join(root, "docs"));
-  writeFileSync(join(root, "docs", `doc-${index}.json`), "{}\n");
-  if (index === 0) writeFileSync(join(root, "docs", "duplicate.json"), "{}\n");
-  if (index === 0) writeFileSync(join(root, "docs", "\uE000.json"), "{}\n");
-  if (index === 0) writeFileSync(join(root, "docs", "😀.json"), "{}\n");
-  if (index === 4) writeFileSync(join(root, "[literal].json"), "{}\n");
+  for (let index = 0; index < 5; index += 1) {
+    writeFileSync(join(root, "docs", `doc-${index}.json`), "{}\n");
+  }
+  writeFileSync(join(root, "docs", "duplicate.json"), "{}\n");
+  writeFileSync(join(root, "docs", "\uE000.json"), "{}\n");
+  writeFileSync(join(root, "docs", "😀.json"), "{}\n");
+  writeFileSync(join(root, "[literal].json"), "{}\n");
   run("/usr/bin/git", ["add", "."], root);
   run("/usr/bin/git", ["commit", "-qm", "fixture"], root);
   const gitSha = run("/usr/bin/git", ["rev-parse", "HEAD"], root);
-  const blobOid = run("/usr/bin/git", ["rev-parse", `HEAD:docs/doc-${index}.json`], root);
-  const duplicateBlobOid = index === 0 ? run("/usr/bin/git", ["rev-parse", "HEAD:docs/duplicate.json"], root) : null;
-  const puaBlobOid = index === 0 ? run("/usr/bin/git", ["rev-parse", "HEAD:docs/\uE000.json"], root) : null;
-  const astralBlobOid = index === 0 ? run("/usr/bin/git", ["rev-parse", "HEAD:docs/😀.json"], root) : null;
-  const literalBlobOid = index === 4 ? run("/usr/bin/git", ["rev-parse", "HEAD:[literal].json"], root) : null;
-  return { gitSha, blobOid, duplicateBlobOid, puaBlobOid, astralBlobOid, literalBlobOid };
+  const docBlobOids = Array.from({ length: 5 }, (_, index) => run("/usr/bin/git", ["rev-parse", `HEAD:docs/doc-${index}.json`], root));
+  const duplicateBlobOid = run("/usr/bin/git", ["rev-parse", "HEAD:docs/duplicate.json"], root);
+  const puaBlobOid = run("/usr/bin/git", ["rev-parse", "HEAD:docs/\uE000.json"], root);
+  const astralBlobOid = run("/usr/bin/git", ["rev-parse", "HEAD:docs/😀.json"], root);
+  const literalBlobOid = run("/usr/bin/git", ["rev-parse", "HEAD:[literal].json"], root);
+  return { gitSha, docBlobOids, duplicateBlobOid, puaBlobOid, astralBlobOid, literalBlobOid };
 }
 
 function record({ repository, sha, path, family, surface = "TRACKED", blobOid = "a".repeat(64), overrides = {} }) {
@@ -69,23 +71,32 @@ function invoke(workspace, output) {
   return spawnSync(process.execPath, [SCRIPT, "--workspace", workspacePath, "--output", join(output, "inventory.json")], { encoding: "utf8" });
 }
 
-test("문서 인벤토리: 5개 저장소·11개 군·4개 surface를 결정적으로 검증하고 fail closed한다", () => {
+test("문서 인벤토리: 단일 모노레포·11개 군·4개 surface를 결정적으로 검증하고 fail closed한다", () => {
   const temp = mkdtempSync(join(tmpdir(), "documentation-inventory-"));
-  const repositories = REPOSITORIES.map((repository, index) => {
-    const root = join(temp, `repo-${index}`);
-    const { gitSha, blobOid, duplicateBlobOid, puaBlobOid, astralBlobOid, literalBlobOid } = createRepository(root, index);
-    const records = [record({ repository, sha: gitSha, blobOid, path: `docs/doc-${index}.json`, family: FAMILIES[index] })];
-    if (index === 0) {
-      records.push(record({
+  const repositories = REPOSITORIES.map((repository) => {
+    const root = join(temp, "repo-0");
+    const { gitSha, docBlobOids, duplicateBlobOid, puaBlobOid, astralBlobOid, literalBlobOid } = createRepository(root);
+    const records = [
+      record({ repository, sha: gitSha, blobOid: docBlobOids[0], path: "docs/doc-0.json", family: FAMILIES[0], overrides: { duplicateGroup: "duplicate:product" } }),
+      record({
         repository, sha: gitSha, blobOid: duplicateBlobOid, path: "docs/duplicate.json", family: FAMILIES[5],
         overrides: { duplicateGroup: "duplicate:product", disposition: "DELETE_AFTER_HANDOFF", deletePrerequisite: ["handoff:canonical"] },
-      }));
-      records.push(record({ repository, sha: gitSha, blobOid: puaBlobOid, path: "docs/\uE000.json", family: FAMILIES[0] }));
-      records.push(record({ repository, sha: gitSha, blobOid: astralBlobOid, path: "docs/😀.json", family: FAMILIES[0] }));
-      records[0].duplicateGroup = "duplicate:product";
-    }
-    if (index === 4) records.push(record({ repository, sha: gitSha, blobOid: literalBlobOid, path: "[literal].json", family: FAMILIES[4] }));
-    return { repository, root, gitSha, discoveryRoots: index === 0 ? ["docs/doc-0.json", "docs/duplicate.json", "docs/\uE000.json", "docs/😀.json"] : index === 4 ? ["[literal].json", "docs"] : ["docs"], records };
+      }),
+      record({ repository, sha: gitSha, blobOid: docBlobOids[1], path: "docs/doc-1.json", family: FAMILIES[1] }),
+      record({ repository, sha: gitSha, blobOid: docBlobOids[2], path: "docs/doc-2.json", family: FAMILIES[2] }),
+      record({ repository, sha: gitSha, blobOid: docBlobOids[3], path: "docs/doc-3.json", family: FAMILIES[3] }),
+      record({ repository, sha: gitSha, blobOid: docBlobOids[4], path: "docs/doc-4.json", family: FAMILIES[4] }),
+      record({ repository, sha: gitSha, blobOid: puaBlobOid, path: "docs/\uE000.json", family: FAMILIES[0] }),
+      record({ repository, sha: gitSha, blobOid: astralBlobOid, path: "docs/😀.json", family: FAMILIES[0] }),
+      record({ repository, sha: gitSha, blobOid: literalBlobOid, path: "[literal].json", family: FAMILIES[4] }),
+    ];
+    return {
+      repository,
+      root,
+      gitSha,
+      discoveryRoots: ["[literal].json", "docs/doc-0.json", "docs/doc-1.json", "docs/doc-2.json", "docs/doc-3.json", "docs/doc-4.json", "docs/duplicate.json", "docs/\uE000.json", "docs/😀.json"],
+      records,
+    };
   });
   const surfaceRecords = [
     record({ repository: REPOSITORIES[0], sha: repositories[0].gitSha, path: "public", family: FAMILIES[6], surface: "PUBLIC", overrides: { resource: "https://public.example.invalid/release", ownerIssue: "https://github.com/AquilaXk/easysubway/issues/2756", publicSurfaceReachability: ["https://public.example.invalid/release"], healthContract: "contract:health", availabilityContract: "contract:availability", securityContract: "contract:security", releaseContract: "contract:release" } }),
@@ -180,10 +191,10 @@ test("문서 인벤토리: 5개 저장소·11개 군·4개 surface를 결정적�
   assert.equal(gapRun.status, 0, gapRun.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(temp, "gaps", "inventory.json"), "utf8")).gaps.map(({ documentationFamily }) => documentationFamily), ["GOVERNANCE_EVIDENCE", "OPERATIONS_RELIABILITY", "RELEASE_CHANGE", "SECURITY_PRIVACY", "USER_SUPPORT_LEGAL_PUBLIC"]);
   const tagWorkspace = structuredClone(workspace);
-  const tagRepository = tagWorkspace.repositories[1];
+  const tagRepository = tagWorkspace.repositories[0];
   const tagOriginalSha = tagRepository.gitSha;
-  run("/usr/bin/git", ["tag", "-a", "inventory-annotated", "-m", "annotated fixture"], repositories[1].root);
-  tagRepository.gitSha = run("/usr/bin/git", ["rev-parse", "inventory-annotated"], repositories[1].root);
+  run("/usr/bin/git", ["tag", "-a", "inventory-annotated", "-m", "annotated fixture"], repositories[0].root);
+  tagRepository.gitSha = run("/usr/bin/git", ["rev-parse", "inventory-annotated"], repositories[0].root);
   for (const tracked of tagRepository.records) {
     tracked.canonicalIdentity = tracked.canonicalIdentity.replace(`git:${tagOriginalSha}:`, `git:${tagRepository.gitSha}:`);
     tracked.lastVerifiedIdentity = tracked.canonicalIdentity;

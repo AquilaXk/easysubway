@@ -11,7 +11,7 @@ import test, { after, before, mock } from "node:test";
 import { GH_EXECUTABLE_CANDIDATES } from "../lib/gh-executable.mjs";
 import { assembleOwnerReceipts, downloadOwnerHandoffs, runFanInCli, verifyOwnerEvidence } from "./run-public-sensitivity-audit.mjs";
 
-const REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+const REPOSITORIES = ["AquilaXk/easysubway"];
 const SHA = "a".repeat(40);
 const OBSERVED_AT = "2026-08-09T00:00:00.000Z";
 
@@ -43,14 +43,14 @@ function receipt(repository, overrides = {}) {
   return { schemaVersion: 1, repository, gitSha: SHA, observedAt: OBSERVED_AT, secretScanningEnabled: true, pushProtectionEnabled: true, reachableRefAuditComplete: true, alertEnumerationComplete: true, locationEnumerationComplete: true, openAlertCount: 0, unresolvedAlertCount: 0, detectorPolicyVersion: "public-sensitivity-v1", evidenceLocator: `https://github.com/${repository}/actions/runs/7/artifacts/9`, publicArtifactEnumerationComplete: true, publicArtifacts: [], ...overrides };
 }
 
-test("fan-in accepts exactly five immutable one-object handoffs with matching time, head, and policy", () => {
+test("fan-in accepts the exact immutable one-object handoff with matching time, head, and policy", () => {
   const result = assembleOwnerReceipts({ observedAt: OBSERVED_AT, heads: Object.fromEntries(REPOSITORIES.map((repository) => [repository, SHA])), handoffs: REPOSITORIES.map((repository) => ({ locator: `https://github.com/${repository}/actions/runs/8/artifacts/10`, files: [{ name: "receipt.json", text: JSON.stringify(receipt(repository)) }] })) });
-  assert.equal(result.length, 5);
+  assert.equal(result.length, 1);
 });
 
 test("fan-in rejects missing, mixed-time, and malformed handoff transport", () => {
   const valid = REPOSITORIES.map((repository) => ({ locator: `https://github.com/${repository}/actions/runs/8/artifacts/10`, files: [{ name: "receipt.json", text: JSON.stringify(receipt(repository)) }] }));
-  assert.throws(() => assembleOwnerReceipts({ observedAt: OBSERVED_AT, heads: Object.fromEntries(REPOSITORIES.map((repository) => [repository, SHA])), handoffs: valid.slice(0, 4) }), /RECEIPT_SET_INCOMPLETE/);
+  assert.throws(() => assembleOwnerReceipts({ observedAt: OBSERVED_AT, heads: Object.fromEntries(REPOSITORIES.map((repository) => [repository, SHA])), handoffs: [] }), /RECEIPT_SET_INCOMPLETE/);
   valid[0].files[0].text = JSON.stringify(receipt(REPOSITORIES[0], { observedAt: "2026-08-09T00:00:01.000Z" }));
   assert.throws(() => assembleOwnerReceipts({ observedAt: OBSERVED_AT, heads: Object.fromEntries(REPOSITORIES.map((repository) => [repository, SHA])), handoffs: valid }), /RECEIPT_IDENTITY_MISMATCH/);
   valid[0].files = [{ name: "one.json", text: "{}" }, { name: "two.json", text: "{}" }];

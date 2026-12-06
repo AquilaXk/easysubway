@@ -32,14 +32,14 @@
     },
     "slots": {
       "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
+      "minItems": 1,
+      "maxItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["repository", "state", "currentHead", "ownerIssue", "evidenceSource", "contractLocator", "receiptLocator", "evidenceState"],
         "properties": {
-          "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+          "repository": { "enum": ["AquilaXk/easysubway"] },
           "state": { "enum": ["PENDING", "READY"] },
           "currentHead": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
           "ownerIssue": { "type": ["integer", "null"], "minimum": 1 },
@@ -58,7 +58,7 @@
               { "type": "null" },
               { "type": "object", "additionalProperties": false, "required": ["kind", "repository", "commitSha", "path", "blobSha"], "properties": {
                 "kind": { "const": "GIT_BLOB" },
-                "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+                "repository": { "enum": ["AquilaXk/easysubway"] },
                 "commitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
                 "path": { "type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*[?#])[A-Za-z0-9][A-Za-z0-9._/-]*$" },
                 "blobSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
@@ -70,7 +70,7 @@
               { "type": "null" },
               { "type": "object", "additionalProperties": false, "required": ["kind", "repository", "runId", "artifactId", "artifactName", "archiveDigest", "workflowPath", "headSha", "createdAt", "expiresAt"], "properties": {
                 "kind": { "const": "ACTIONS_ARTIFACT" },
-                "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+                "repository": { "enum": ["AquilaXk/easysubway"] },
                 "runId": { "type": "integer", "minimum": 1 },
                 "artifactId": { "type": "integer", "minimum": 1 },
                 "artifactName": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
@@ -119,7 +119,7 @@
         "required": ["code", "repository"],
         "properties": {
           "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
-          "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] }
+          "repository": { "enum": ["AquilaXk/easysubway"] }
         }
       }
     },

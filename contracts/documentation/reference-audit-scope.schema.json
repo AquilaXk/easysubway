@@ -8,12 +8,12 @@
     "$schema": { "type": "string" },
     "schemaVersion": { "const": 2 },
     "repositories": {
-      "type": "array", "minItems": 5, "maxItems": 5, "uniqueItems": true,
+      "type": "array", "minItems": 1, "maxItems": 1, "uniqueItems": true,
       "items": {
         "type": "object", "additionalProperties": false,
         "required": ["repository", "trackedDiscoveryRoots"],
         "properties": {
-          "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+          "repository": { "enum": ["AquilaXk/easysubway"] },
           "trackedDiscoveryRoots": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
         }
       }

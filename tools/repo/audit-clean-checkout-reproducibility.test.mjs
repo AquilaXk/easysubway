@@ -27,10 +27,6 @@ import {
 
 const REPOSITORIES = [
   "AquilaXk/easysubway",
-  "AquilaXk/easysubway-backend",
-  "AquilaXk/easysubway-data",
-  "AquilaXk/easysubway-mobile",
-  "AquilaXk/easysubway-platform",
 ];
 const SOURCE_SHA = "a".repeat(40);
 const CONTRACT_DIGEST = "b".repeat(64);
@@ -238,7 +234,7 @@ test("clean checkout reproducibility audit verifies one READY evidence path and 
   }
 });
 
-test("clean checkout reproducibility audit emits a complete five-PENDING report without claiming READY", () => {
+test("clean checkout reproducibility audit emits a complete PENDING report without claiming READY", () => {
   const records = REPOSITORIES.map((repository) => ({ repository, currentHead: SOURCE_SHA, issueState: null, evidenceState: "PENDING" }));
   const report = auditCleanCheckoutReproducibility({
     scope: SCOPE,
@@ -249,12 +245,12 @@ test("clean checkout reproducibility audit emits a complete five-PENDING report 
     stateEndSha256: WATERMARK,
     scopeText: JSON.stringify(SCOPE),
   });
-  assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.findings, report.summary.incomplete], ["COMPLETE", 5, 0, 0, 0]);
-  assert.deepEqual(report.slots.map(({ state, evidenceState }) => [state, evidenceState]), Array.from({ length: 5 }, () => ["PENDING", "PENDING"]));
+  assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.findings, report.summary.incomplete], ["COMPLETE", 1, 0, 0, 0]);
+  assert.deepEqual(report.slots.map(({ state, evidenceState }) => [state, evidenceState]), [["PENDING", "PENDING"]]);
   assert.deepEqual(validateCleanCheckoutReproducibilityReport(report), []);
 });
 
-test("clean checkout reproducibility audit accepts an exact five-READY provider-shaped result", () => {
+test("clean checkout reproducibility audit accepts an exact READY provider-shaped result", () => {
   const scope = { schemaVersion: 2, slots: REPOSITORIES.map((repository) => readySlot(repository)) };
   const records = scope.slots.map((slot) => {
     const contract = ownerContract(slot.repository);
@@ -264,7 +260,7 @@ test("clean checkout reproducibility audit accepts an exact five-READY provider-
     return { repository: slot.repository, currentHead: SOURCE_SHA, issueState: "CLOSED", evidenceState: "VERIFIED", findings, contractLocator: evidence.contractLocator, receiptLocator: evidence.receiptLocator };
   });
   const report = auditCleanCheckoutReproducibility({ scope, sourceSha: SOURCE_SHA, observedAt: OBSERVED_AT, records, stateBeginSha256: WATERMARK, stateEndSha256: WATERMARK, scopeText: JSON.stringify(scope) });
-  assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.findings], ["COMPLETE", 0, 5, 0]);
+  assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.findings], ["COMPLETE", 0, 1, 0]);
   assert.deepEqual(validateCleanCheckoutReproducibilityReport(report), []);
   const missingEvidenceSource = structuredClone(report);
   missingEvidenceSource.slots[0].evidenceSource = null;

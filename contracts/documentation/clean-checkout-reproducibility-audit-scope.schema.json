@@ -8,14 +8,14 @@
     "schemaVersion": { "const": 2 },
     "slots": {
       "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
+      "minItems": 1,
+      "maxItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["repository", "state", "ownerIssue", "evidenceSource"],
         "properties": {
-          "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+          "repository": { "enum": ["AquilaXk/easysubway"] },
           "state": { "enum": ["PENDING", "READY"] },
           "ownerIssue": { "type": ["integer", "null"], "minimum": 1 },
           "evidenceSource": {

@@ -97,7 +97,7 @@ function parseArgs(args) {
   return { scope: args[1], ownerReceipts: args[3], observedAt: args[5], runnerSha: args[7], root: args[9], output: args[11] };
 }
 
-function parseLocator(value) { const match = /^https:\/\/github\.com\/(AquilaXk\/easysubway(?:-(?:backend|data|mobile|platform))?)\/actions\/runs\/(\d+)\/artifacts\/(\d+)$/.exec(value ?? ""); return match == null ? null : { repository: match[1], runId: Number(match[2]), artifactId: Number(match[3]) }; }
+function parseLocator(value) { const match = /^https:\/\/github\.com\/(AquilaXk\/easysubway)\/actions\/runs\/(\d+)\/artifacts\/(\d+)$/.exec(value ?? ""); return match == null ? null : { repository: match[1], runId: Number(match[2]), artifactId: Number(match[3]) }; }
 function locatorRepository(value) { return parseLocator(value)?.repository ?? null; }
 function normalizeArtifact(raw) {
   const createdAt = normalizeTimestamp(raw?.created_at); const expiresAt = normalizeTimestamp(raw?.expires_at);
@@ -141,7 +141,7 @@ function safeToken(value) { return typeof value === "string" && value.length > 0
 function publicAuditGet(request) { return boundedGet({ token: process.env.D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN, ...request }); }
 function boundedGet({ token, method, endpoint, binary = false }) {
   const ghExecutable = resolveGhExecutable();
-  if (ghExecutable == null || method !== "GET" || !safeToken(token) || !/^repos\/AquilaXk\/easysubway(?:-(?:backend|data|mobile|platform))?(?:\/|$)/.test(endpoint)) return Promise.reject(new Error("provider unavailable"));
+  if (ghExecutable == null || method !== "GET" || !safeToken(token) || !/^repos\/AquilaXk\/easysubway(?:\/|$)/.test(endpoint)) return Promise.reject(new Error("provider unavailable"));
   return new Promise((resolvePromise, reject) => {
     const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let size = 0; const limit = binary ? BINARY_OUTPUT_LIMIT : OUTPUT_LIMIT; const timer = setTimeout(() => child.kill("SIGTERM"), 30_000);
     child.stdout.on("data", (chunk) => { chunks.push(chunk); size += chunk.length; if (size > limit) child.kill("SIGTERM"); });

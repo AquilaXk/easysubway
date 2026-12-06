@@ -8,7 +8,7 @@ import { isMainModule } from "../lib/is-main-module.mjs";
 import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
 import { validateAmendments, validateLedger } from "./issue-migration-ledger.mjs";
 
-const REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+const REPOSITORIES = ["AquilaXk/easysubway"];
 const REFERENCE_CLASSES = ["ARTIFACT_IMMUTABLE_REFERENCE", "EXTERNAL_INPUT_PENDING_REFERENCE", "ISSUE_CURRENT_OWNER", "ISSUE_NONCLOSING_DEPENDENCY", "ISSUE_PARENT_OR_COORDINATOR", "ISSUE_TERMINAL_IMPLEMENTATION", "PATH_CANONICAL_CURRENT", "PATH_HISTORICAL_OR_SUPERSEDED", "PR_EVIDENCE_ONLY", "PR_IMPLEMENTATION"];
 const GH_TIMEOUT_MS = 30_000;
 const GH_MAX_BUFFER = 64 * 1024 * 1024;
@@ -45,7 +45,7 @@ export function canonicalUtc(value) {
 export function validateScope(scope) {
   const errors = [];
   const repositories = scope?.repositories;
-  if (!Array.isArray(repositories) || repositories.length !== REPOSITORIES.length) return ["repositories must contain exactly five entries"];
+  if (!Array.isArray(repositories) || repositories.length !== REPOSITORIES.length) return ["repositories must contain exact monorepo entry"];
   const names = repositories.map(({ repository }) => repository);
   if (JSON.stringify(names) !== JSON.stringify(REPOSITORIES)) errors.push("repositories must be codepoint sorted exact inventory");
   for (const entry of repositories) {

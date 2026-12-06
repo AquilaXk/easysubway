@@ -11,10 +11,6 @@ import { validateDocumentationRecord, validateDocumentationRelations } from "../
 
 const EXPECTED_REPOSITORIES = [
   "AquilaXk/easysubway",
-  "AquilaXk/easysubway-backend",
-  "AquilaXk/easysubway-data",
-  "AquilaXk/easysubway-mobile",
-  "AquilaXk/easysubway-platform",
 ];
 const EXPECTED_DODS = ["D01", "D02", "D03", "D04", "D05"];
 const FRAGMENT_PATH = "contracts/documentation/documentation-fragment.json";
@@ -515,7 +511,7 @@ function rateLimitRetry(response, attempt, now) {
 
 export async function gh(args, execute = execFileAsync, pause = wait, now = Date.now) {
   const endpoint = args?.[1];
-  const repositories = "AquilaXk/easysubway(?:-(?:backend|data|mobile|platform))?";
+  const repositories = "AquilaXk/easysubway";
   const allowed = new RegExp(`^repos/${repositories}(?:/git/ref/heads/main|/contents/\\.?[A-Za-z0-9][A-Za-z0-9._/-]*\\?ref=[0-9a-f]{40})$`);
   if (args?.length !== 2 || args[0] !== "api" || typeof endpoint !== "string" || !allowed.test(endpoint)) throw new Error("gh read-only allowlist violation");
   const contentIndex = endpoint.indexOf("/contents/");
@@ -568,7 +564,7 @@ function fallbackReport({ sourceSha, observedAt, scope, incomplete }) {
     status: "AUDIT_INCOMPLETE",
     observedAt,
     inputs: { sourceSha, scopeSha256: sha256(JSON.stringify(scope)), stateBeginSha256: null, stateEndSha256: null },
-    summary: { pending: 5, ready: 0, activeResources: 0, findings: 0, incomplete: 1 },
+    summary: { pending: EXPECTED_REPOSITORIES.length, ready: 0, activeResources: 0, findings: 0, incomplete: 1 },
     repositories: EXPECTED_REPOSITORIES.map((repository) => ({ repository, headSha: null, state: "UNAVAILABLE", fragmentStatus: "UNAVAILABLE", fragmentBlobSha: null, resourceCount: 0, activeResourceCount: 0 })),
     dods: EXPECTED_DODS.map((id) => ({ id, status: "INCOMPLETE", findings: 0 })),
     findings: [],

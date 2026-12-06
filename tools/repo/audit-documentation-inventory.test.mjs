@@ -20,10 +20,6 @@ const auditModule = await import("./audit-documentation-inventory.mjs");
 
 const REPOSITORIES = [
   "AquilaXk/easysubway",
-  "AquilaXk/easysubway-backend",
-  "AquilaXk/easysubway-data",
-  "AquilaXk/easysubway-mobile",
-  "AquilaXk/easysubway-platform",
 ];
 const PATH = "contracts/documentation/documentation-fragment.json";
 const SCOPE = {
@@ -109,7 +105,7 @@ test("documentation inventory audit validates exact scope and preserves missing 
   assert.deepEqual(validateDocumentationInventoryAuditScope(SCOPE), []);
   for (const mutate of [
     (scope) => scope.repositories.pop(),
-    (scope) => scope.repositories.reverse(),
+    (scope) => { scope.repositories[0].repository = "AquilaXk/easysubway-backend"; },
     (scope) => { scope.repositories[0].fragmentPath = "../fragment.json"; },
     (scope) => { scope.repositories[0].requiredStatus = "PROPOSED"; },
     (scope) => scope.dods.pop(),
@@ -124,22 +120,24 @@ test("documentation inventory audit validates exact scope and preserves missing 
   assert.notDeepEqual(validateDocumentationInventoryAuditScope(malformed), []);
   const repositories = REPOSITORIES.map((repository) => ({ repository, headSha: SHA, state: "PENDING", fragmentStatus: "MISSING", fragmentBlobSha: null, fragment: null, resourceCount: 0, activeResourceCount: 0 }));
   const report = auditDocumentationInventory({ scope: SCOPE, sourceSha: SHA, observedAt: "2026-08-11T00:00:00.000Z", repositories, stateBeginSha256: WATERMARK, stateEndSha256: WATERMARK });
-  assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.findings, report.summary.incomplete], ["COMPLETE", 5, 0, 0, 0]);
+  assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.findings, report.summary.incomplete], ["COMPLETE", 1, 0, 0, 0]);
   assert.deepEqual(report.dods.map(({ id, status }) => [id, status]), SCOPE.dods.map((id) => [id, "PENDING"]));
   assert.deepEqual(validateDocumentationInventoryAuditReport(report), []);
 });
 
-test("documentation inventory audit proves D01-D05 only for five exact ACTIVE fragments", () => {
+test("documentation inventory audit proves D01-D05 only for the exact ACTIVE monorepo fragment", () => {
   const repositories = REPOSITORIES.map((repository) => ready(repository, [record(repository)]));
   const report = auditDocumentationInventory({ scope: SCOPE, sourceSha: SHA, observedAt: "2026-08-11T00:00:00.000Z", repositories, stateBeginSha256: WATERMARK, stateEndSha256: WATERMARK });
-  assert.deepEqual([report.summary.pending, report.summary.ready, report.summary.activeResources, report.summary.findings], [0, 5, 5, 0]);
+  assert.deepEqual([report.summary.pending, report.summary.ready, report.summary.activeResources, report.summary.findings], [0, 1, 1, 0]);
   assert.deepEqual(report.dods.map(({ id, status, findings }) => [id, status, findings]), SCOPE.dods.map((id) => [id, "PROVEN", 0]));
 
-  const invalid = structuredClone(repositories);
-  invalid[0].fragment.resources[0].implementationPlan = "PLAN-JOURNEY";
-  invalid[1].fragment.resources[0].ownerIssue = null;
-  invalid[2].fragment.resources[0].duplicateGroup = "duplicate:shared";
-  invalid[3].fragment.resources[0].duplicateGroup = "duplicate:shared";
+  const invalidResources = [
+    record(REPOSITORIES[0], { resource: `${REPOSITORIES[0]}:contracts/a.json`, canonicalIdentity: `git:${SHA}:contracts/a.json:${"c".repeat(40)}`, lastVerifiedIdentity: `git:${SHA}:contracts/a.json:${"c".repeat(40)}`, implementationPlan: "PLAN-JOURNEY" }),
+    record(REPOSITORIES[0], { resource: `${REPOSITORIES[0]}:contracts/b.json`, canonicalIdentity: `git:${SHA}:contracts/b.json:${"c".repeat(40)}`, lastVerifiedIdentity: `git:${SHA}:contracts/b.json:${"c".repeat(40)}`, ownerIssue: null }),
+    record(REPOSITORIES[0], { resource: `${REPOSITORIES[0]}:contracts/c.json`, canonicalIdentity: `git:${SHA}:contracts/c.json:${"c".repeat(40)}`, lastVerifiedIdentity: `git:${SHA}:contracts/c.json:${"c".repeat(40)}`, duplicateGroup: "duplicate:shared" }),
+    record(REPOSITORIES[0], { resource: `${REPOSITORIES[0]}:contracts/d.json`, canonicalIdentity: `git:${SHA}:contracts/d.json:${"c".repeat(40)}`, lastVerifiedIdentity: `git:${SHA}:contracts/d.json:${"c".repeat(40)}`, duplicateGroup: "duplicate:shared" }),
+  ];
+  const invalid = [ready(REPOSITORIES[0], invalidResources)];
   const contradicted = auditDocumentationInventory({ scope: SCOPE, sourceSha: SHA, observedAt: "2026-08-11T00:00:00.000Z", repositories: invalid, stateBeginSha256: WATERMARK, stateEndSha256: WATERMARK });
   assert.deepEqual(contradicted.findings.map(({ dod, code }) => [dod, code]), [
     ["D02", "ACTIVE_OWNER_ISSUE_MISSING"],
@@ -264,7 +262,7 @@ test("documentation inventory audit rejects state drift and writes schema-valid 
     const report = JSON.parse(readFileSync(output, "utf8"));
     assert.equal(result.exitCode, 2);
     assert.equal(validateSchema(JSON.parse(reportSchema), report).ok, true);
-    assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.incomplete], ["AUDIT_INCOMPLETE", 5, 0, 1]);
+    assert.deepEqual([report.status, report.summary.pending, report.summary.ready, report.summary.incomplete], ["AUDIT_INCOMPLETE", 1, 0, 1]);
     const malformedScope = structuredClone(SCOPE);
     malformedScope.repositories[0] = null;
     const malformedOutput = join(directory, "malformed-scope.json");
@@ -401,9 +399,9 @@ test("documentation inventory audit memoizes immutable content", async () => {
 
   const result = await collectLive(SCOPE, { sourceSha: SHA, readHead, readContent });
   assert.equal(result.stateBeginSha256, result.stateEndSha256);
-  assert.deepEqual([...headReads.values()], [2, 2, 2, 2, 2]);
-  assert.equal(contentReads.size, 10);
-  assert.deepEqual([...contentReads.values()], Array(10).fill(1));
+  assert.deepEqual([...headReads.values()], [2]);
+  assert.equal(contentReads.size, 2);
+  assert.deepEqual([...contentReads.values()], [1, 1]);
 });
 
 test("documentation inventory audit uses canonical public Git provider", async () => {
@@ -488,8 +486,8 @@ test("documentation inventory audit uses canonical public Git provider", async (
     );
     const clones = calls.filter(({ arguments_ }) => arguments_[0] === "clone");
     const fetches = calls.filter(({ arguments_ }) => arguments_.includes("fetch"));
-    assert.equal(clones.length, 5);
-    assert.equal(fetches.length, 5);
+    assert.equal(clones.length, 1);
+    assert.equal(fetches.length, 1);
     assert.deepEqual(clones.map(({ arguments_ }) => arguments_.slice(0, -1)), REPOSITORIES.map((repository) => [
       "clone", "--no-checkout", "--single-branch", "--branch", "main", "--no-tags", `https://github.com/${repository}.git`,
     ]));
@@ -599,7 +597,7 @@ test("documentation inventory audit retries transient public Git provider operat
       pause: async (delay) => delays.push(delay),
     });
     await provider.refresh();
-    assert.deepEqual([cloneAttempts, fetchAttempts, delays], [6, 6, [250, 250]]);
+    assert.deepEqual([cloneAttempts, fetchAttempts, delays], [2, 2, [250, 250]]);
     assert.notEqual(cloneDestinations[0], cloneDestinations[1]);
     deterministicFailure = true;
     await assert.rejects(

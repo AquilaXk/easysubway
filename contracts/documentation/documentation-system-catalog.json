@@ -5,7 +5,7 @@
   "inventoryEvidence": {
     "normalizedSha256": "sha256:b877e8a0f5498c4b19662ca9ae84aed556c1e80f2e338f7d02ed0e597f87b133",
     "recordCount": 34,
-    "repositoryCount": 5,
+    "repositoryCount": 1,
     "documentationFamilyCount": 11,
     "sourceSurfaceCount": 4,
     "gaps": [
@@ -19,8 +19,8 @@
       "fragment": {
         "gitSha": "0000000000000000000000000000000000000000",
         "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "83f402e1e682ca29190d4297b448357b8c6a73bd",
-        "lastVerifiedAt": "2026-12-06T12:45:35.335Z",
+        "blobSha": "7c9e27cb4bbc75195095ed8e130099dffc4be815",
+        "lastVerifiedAt": "2026-12-06T14:11:06.655Z",
         "verificationEvidence": [
           "https://github.com/AquilaXk/easysubway-backend/issues/247",
           "https://github.com/AquilaXk/easysubway-backend/issues/261",
@@ -76,103 +76,6 @@
           "https://github.com/AquilaXk/easysubway/issues/2902",
           "https://github.com/AquilaXk/easysubway/pull/2854",
           "https://github.com/AquilaXk/easysubway/pull/2856"
-        ]
-      }
-    },
-    {
-      "repository": "AquilaXk/easysubway-backend",
-      "status": "ACTIVE",
-      "fragment": {
-        "gitSha": "0000000000000000000000000000000000000000",
-        "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "d6f2b0fd14b45f71f9637e6ddf2533f1f4605e2c",
-        "lastVerifiedAt": "2026-12-02T09:12:49.421Z",
-        "verificationEvidence": [
-          "https://github.com/AquilaXk/easysubway-backend/issues/247",
-          "https://github.com/AquilaXk/easysubway-backend/issues/261",
-          "https://github.com/AquilaXk/easysubway-backend/issues/265",
-          "https://github.com/AquilaXk/easysubway-backend/issues/272",
-          "https://github.com/AquilaXk/easysubway-backend/issues/285",
-          "https://github.com/AquilaXk/easysubway-backend/issues/295",
-          "https://github.com/AquilaXk/easysubway-backend/issues/460",
-          "https://github.com/AquilaXk/easysubway-backend/pull/250",
-          "https://github.com/AquilaXk/easysubway/pull/2854",
-          "https://github.com/AquilaXk/easysubway/pull/2856"
-        ]
-      }
-    },
-    {
-      "repository": "AquilaXk/easysubway-data",
-      "status": "ACTIVE",
-      "fragment": {
-        "gitSha": "0000000000000000000000000000000000000000",
-        "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "0e68eec7bf9e839f14e1c2e6cd44094883adbad3",
-        "lastVerifiedAt": "2026-12-02T06:55:56.528Z",
-        "verificationEvidence": [
-          "https://github.com/AquilaXk/easysubway-data/issues/1060",
-          "https://github.com/AquilaXk/easysubway-data/issues/237",
-          "https://github.com/AquilaXk/easysubway-data/issues/281",
-          "https://github.com/AquilaXk/easysubway-data/issues/286",
-          "https://github.com/AquilaXk/easysubway-data/issues/304",
-          "https://github.com/AquilaXk/easysubway-data/issues/310",
-          "https://github.com/AquilaXk/easysubway-data/issues/316",
-          "https://github.com/AquilaXk/easysubway-data/issues/38",
-          "https://github.com/AquilaXk/easysubway-data/issues/399",
-          "https://github.com/AquilaXk/easysubway-data/issues/406",
-          "https://github.com/AquilaXk/easysubway-data/issues/424",
-          "https://github.com/AquilaXk/easysubway-data/issues/430",
-          "https://github.com/AquilaXk/easysubway-data/issues/439",
-          "https://github.com/AquilaXk/easysubway-data/issues/485",
-          "https://github.com/AquilaXk/easysubway-data/issues/493",
-          "https://github.com/AquilaXk/easysubway-data/issues/495",
-          "https://github.com/AquilaXk/easysubway-data/issues/540",
-          "https://github.com/AquilaXk/easysubway-data/issues/558",
-          "https://github.com/AquilaXk/easysubway-data/issues/561",
-          "https://github.com/AquilaXk/easysubway-data/issues/565",
-          "https://github.com/AquilaXk/easysubway-data/issues/569",
-          "https://github.com/AquilaXk/easysubway-data/issues/582",
-          "https://github.com/AquilaXk/easysubway-data/issues/585",
-          "https://github.com/AquilaXk/easysubway-data/issues/587",
-          "https://github.com/AquilaXk/easysubway-data/issues/595"
-        ]
-      }
-    },
-    {
-      "repository": "AquilaXk/easysubway-mobile",
-      "status": "ACTIVE",
-      "fragment": {
-        "gitSha": "0000000000000000000000000000000000000000",
-        "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "e5adb61d976489e2988a7890dba070b96c430a02",
-        "lastVerifiedAt": "2026-11-28T13:11:01.021Z",
-        "verificationEvidence": [
-          "https://github.com/AquilaXk/easysubway-mobile/issues/225",
-          "https://github.com/AquilaXk/easysubway-mobile/issues/250",
-          "https://github.com/AquilaXk/easysubway-mobile/issues/255",
-          "https://github.com/AquilaXk/easysubway-mobile/issues/265",
-          "https://github.com/AquilaXk/easysubway-mobile/issues/293",
-          "https://github.com/AquilaXk/easysubway-mobile/issues/304",
-          "https://github.com/AquilaXk/easysubway-mobile/issues/310",
-          "https://github.com/AquilaXk/easysubway/pull/2854"
-        ]
-      }
-    },
-    {
-      "repository": "AquilaXk/easysubway-platform",
-      "status": "ACTIVE",
-      "fragment": {
-        "gitSha": "0000000000000000000000000000000000000000",
-        "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "97a9a4d8b9c98e152d86b6dbb33b27c33d8b991e",
-        "lastVerifiedAt": "2026-11-27T00:10:39.894Z",
-        "verificationEvidence": [
-          "https://github.com/AquilaXk/easysubway-platform/issues/1",
-          "https://github.com/AquilaXk/easysubway-platform/issues/109",
-          "https://github.com/AquilaXk/easysubway-platform/issues/120",
-          "https://github.com/AquilaXk/easysubway-platform/issues/126",
-          "https://github.com/AquilaXk/easysubway-platform/issues/136",
-          "https://github.com/AquilaXk/easysubway-platform/issues/143"
         ]
       }
     }

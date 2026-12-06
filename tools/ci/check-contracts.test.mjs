@@ -52,7 +52,7 @@ import { validateDocumentationInventoryAuditScope } from "../repo/audit-document
 const DOCUMENTATION_FRAGMENT_SCHEMA_URI =
   "https://raw.githubusercontent.com/AquilaXk/easysubway/32ce139789b97ce1f0c9bb059966cfc19f497480/contracts/documentation/documentation-fragment.schema.json";
 
-test("documentation inventory audit contracts bind the exact five repositories and D01-D05", () => {
+test("documentation inventory audit contracts bind the exact monorepo repository and D01-D05", () => {
   const scope = loadJson("contracts/documentation/documentation-inventory-audit-scope.json");
   const scopeSchema = loadJson("contracts/documentation/documentation-inventory-audit-scope.schema.json");
   const reportSchema = loadJson("contracts/documentation/documentation-inventory-audit-report.schema.json");
@@ -63,24 +63,24 @@ test("documentation inventory audit contracts bind the exact five repositories a
   assert.deepEqual(validateDocumentationInventoryAuditScope(scope), []);
   assert.deepEqual(validateDocumentationInventoryAuditReportSchema(reportSchema), []);
   for (const mutate of [
-    (value) => value.repositories.reverse(),
+    (value) => { value.repositories[0].repository = "AquilaXk/easysubway-backend"; },
     (value) => { value.repositories[0].fragmentPath = "../fragment.json"; },
     (value) => value.dods.pop(),
   ]) { const invalid = structuredClone(scope); mutate(invalid); assert.ok(validateDocumentationInventoryAuditScope(invalid).length > 0); }
   for (const mutate of [
     (value) => { value.properties.status.enum = ["COMPLETE"]; },
     (value) => { value.properties.summary.required.pop(); },
-    (value) => { value.properties.repositories.maxItems = 6; },
+    (value) => { value.properties.repositories.maxItems = 2; },
     (value) => { value.properties.repositories.items.required.pop(); },
     (value) => { value.properties.dods.items.properties.id.enum.pop(); },
     (value) => { value.oneOf[0].properties.incomplete.maxItems = 1; },
   ]) { const invalid = structuredClone(reportSchema); mutate(invalid); assert.ok(validateDocumentationInventoryAuditReportSchema(invalid).length > 0); }
 });
 
-test("reference audit scope requires the exact five-repository inventory", () => {
+test("reference audit scope requires the exact monorepo repository inventory", () => {
   const errors = [];
-  validateReferenceAuditScope({ repositories: [{ repository: "AquilaXk/easysubway", trackedDiscoveryRoots: ["../unsafe"] }] }, errors);
-  assert.ok(errors.some((error) => error.includes("exact codepoint sorted 5개")));
+  validateReferenceAuditScope({ repositories: [{ repository: "AquilaXk/easysubway-backend", trackedDiscoveryRoots: ["../unsafe"] }] }, errors);
+  assert.ok(errors.some((error) => error.includes("exact 단일 모노레포")));
   assert.ok(errors.some((error) => error.includes("안전한 repository-relative")));
 });
 
@@ -340,7 +340,7 @@ test("external terminal locator audit contracts fix the exact pending inventory 
   assert.ok(validateExternalTerminalLocatorAuditScope(unsafeLocator).length > 0);
 });
 
-test("clean checkout reproducibility audit contracts fix the exact Hub READY and four-owner pending inventory", () => {
+test("clean checkout reproducibility audit contracts fix the exact monorepo READY inventory", () => {
   const scope = loadJson("contracts/documentation/clean-checkout-reproducibility-audit-scope.json");
   const scopeSchema = loadJson("contracts/documentation/clean-checkout-reproducibility-audit-scope.schema.json");
   const contractSchema = loadJson("contracts/documentation/clean-checkout-reproducibility-owner-contract.schema.json");
@@ -365,12 +365,6 @@ test("clean checkout reproducibility audit contracts fix the exact Hub READY and
         artifactNamePrefix: "clean-checkout-reproducibility-owner-receipt-",
       },
     },
-    ...[
-      "AquilaXk/easysubway-backend",
-      "AquilaXk/easysubway-data",
-      "AquilaXk/easysubway-mobile",
-      "AquilaXk/easysubway-platform",
-    ].map((repository) => ({ repository, state: "PENDING", ownerIssue: null, evidenceSource: null })),
   ]);
 
   const invalidScope = structuredClone(scope); invalidScope.slots[0].evidenceSource = null;
@@ -378,7 +372,7 @@ test("clean checkout reproducibility audit contracts fix the exact Hub READY and
   assert.deepEqual(contractSchema.required, ["schemaVersion", "repository", "variants"]);
   assert.equal(Object.hasOwn(contractSchema.properties, "sourceSha"), false);
   for (const mutate of [
-    (value) => { value.properties.slots.minItems = 4; },
+    (value) => { value.properties.slots.minItems = 2; },
     (value) => { value.properties.slots.items.properties.repository.enum.pop(); },
     (value) => { value.properties.slots.items.properties.evidenceSource.oneOf[1].properties.contractPath.pattern = ".+"; },
     (value) => { value.properties.slots.items.properties.evidenceSource.oneOf[1].properties.workflowPath.pattern = ".+"; },
@@ -393,7 +387,7 @@ test("clean checkout reproducibility audit contracts fix the exact Hub READY and
   for (const mutate of [
     (value) => { value.additionalProperties = true; },
     (value) => { value.required.splice(2, 0, "sourceSha"); value.properties.sourceSha = { type: "string", pattern: "^[0-9a-f]{40}$" }; },
-    (value) => { value.properties.repository.enum = ["AquilaXk/easysubway"]; },
+    (value) => { value.properties.repository.enum = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend"]; },
     (value) => { value.properties.variants.maxItems = 17; },
     (value) => { value.properties.variants.items.properties.phases.minItems = 3; },
     (value) => { value.properties.variants.items.properties.phases.items.properties.entrypoint.pattern = ".+"; },
@@ -614,7 +608,7 @@ function documentationCatalogRecord(repository, innerSha, blobSha, path = "docs/
   };
 }
 
-function createDocumentationCatalogWorkspace({ activeIndexes = null } = {}) {
+function createDocumentationCatalogWorkspace({ activeIndexes = null, digestAlgorithm = "sha1" } = {}) {
   const { directory, workspacePath } = createExternalWorkspace();
   const catalogPath = join(directory, "inputs/documentation-system-catalog.json");
   const catalog = loadJson(catalogPath);
@@ -638,7 +632,8 @@ function createDocumentationCatalogWorkspace({ activeIndexes = null } = {}) {
       const innerSha = fixtureGit(["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
       const resourceBlob = fixtureGit(["rev-parse", "HEAD:docs/resource.txt"], { cwd: root, encoding: "utf8" }).trim();
       const resourceDigest = createHash("sha256").update(readFileSync(join(root, "docs/resource.txt"))).digest("hex");
-      const resourceIdentity = index === 0 ? resourceBlob : resourceDigest;
+      const useSha256 = digestAlgorithm === "sha256" || index > 0;
+      const resourceIdentity = useSha256 ? resourceDigest : resourceBlob;
       const fragment = {
         $schema: DOCUMENTATION_FRAGMENT_SCHEMA_URI, schemaVersion: 1,
         repository: entry.repository, sourceSha: innerSha, status: "ACTIVE",
@@ -652,8 +647,9 @@ function createDocumentationCatalogWorkspace({ activeIndexes = null } = {}) {
       const fragmentBlob = fixtureGit(["rev-parse", "HEAD:docs/fragment.json"], { cwd: root, encoding: "utf8" }).trim();
       entry.status = "ACTIVE";
       entry.fragment = {
-        gitSha: outerSha, path: "docs/fragment.json", blobSha: index === 0
-          ? fragmentBlob : createHash("sha256").update(readFileSync(join(root, "docs/fragment.json"))).digest("hex"),
+        gitSha: outerSha, path: "docs/fragment.json", blobSha: useSha256
+          ? createHash("sha256").update(readFileSync(join(root, "docs/fragment.json"))).digest("hex")
+          : fragmentBlob,
         lastVerifiedAt: fragment.lastVerifiedAt, verificationEvidence: fragment.verificationEvidence,
       };
       repositories.push({ repository: entry.repository, root: realpathSync(root) });
@@ -790,7 +786,7 @@ test("documentation catalog rejects current resource drift after source binding"
 });
 
 test("documentation catalog rejects SHA-256 current resource drift after source binding", () => {
-  const fixture = createDocumentationCatalogWorkspace({ activeIndexes: [1] });
+  const fixture = createDocumentationCatalogWorkspace({ activeIndexes: [0], digestAlgorithm: "sha256" });
   try {
     const [{ repository, root }] = fixture.repositories;
     const fragment = loadJson(join(root, "docs/fragment.json"));
@@ -853,27 +849,23 @@ test("documentation catalog rejects fragment resource arrays above 256 before it
 });
 
 test("documentation catalog limits the resource union across ACTIVE fragments", () => {
-  const fixture = createDocumentationCatalogWorkspace({ activeIndexes: [0, 1] });
+  const fixture = createSingleDocumentationCatalogWorkspace();
   try {
-    for (const [repositoryIndex, count] of [128, 129].entries()) {
-      const root = fixture.repositories[repositoryIndex].root;
-      const fragment = loadJson(join(root, "docs/fragment.json"));
-      const base = fragment.resources[0];
-      fragment.resources = Array.from({ length: count }, (_, index) => {
-        const record = documentationExternalRecord(base, `https://example.invalid/${repositoryIndex}/${String(index).padStart(3, "0")}`);
-        record.canonicalIdentity = `sha256:${repositoryIndex}${index.toString(16).padStart(63, "0")}`;
-        record.lastVerifiedIdentity = record.canonicalIdentity;
-        return record;
-      });
-      if (repositoryIndex === 0) {
-        fragment.resources[0] = documentationCatalogRecord(
-          fragment.repository, fragment.sourceSha, "0".repeat(40), "docs/missing.txt",
-        );
-      }
-      commitDocumentationCatalogFragment(fixture, repositoryIndex, JSON.stringify(fragment));
-    }
+    const root = fixture.repositories[0].root;
+    const fragment = loadJson(join(root, "docs/fragment.json"));
+    const base = fragment.resources[0];
+    fragment.resources = Array.from({ length: 257 }, (_, index) => {
+      const record = documentationExternalRecord(base, `https://example.invalid/0/${String(index).padStart(3, "0")}`);
+      record.canonicalIdentity = `sha256:0${index.toString(16).padStart(63, "0")}`;
+      record.lastVerifiedIdentity = record.canonicalIdentity;
+      return record;
+    });
+    fragment.resources[0] = documentationCatalogRecord(
+      fragment.repository, fragment.sourceSha, "0".repeat(40), "docs/missing.txt",
+    );
+    commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
     const errors = documentationCatalogErrors(fixture);
-    assert.ok(errors.some((error) => error.includes("resources는 전체 256개 이하여야 한다")), errors.join("\n"));
+    assert.ok(errors.some((error) => error.includes("256개 이하여야 한다")), errors.join("\n"));
     assert.ok(errors.every((error) => !error.includes("TRACKED resource source blob identity")), errors.join("\n"));
     assert.ok(errors.every((error) => !error.includes("TRACKED resource current blob identity")), errors.join("\n"));
     assert.ok(errors.every((error) => !error.includes("ACTIVE fragment relation")), errors.join("\n"));
@@ -891,11 +883,11 @@ test("documentation catalog rejects oversized nested arrays before schema valida
   } finally { rmSync(fixture.directory, { recursive: true, force: true }); }
 });
 
-test("documentation catalog rejects reversed local workspace mappings", () => {
+test("documentation catalog rejects mismatched local workspace mappings", () => {
   const fixture = createDocumentationCatalogWorkspace();
   try {
     const localWorkspace = loadJson(fixture.fragmentWorkspacePath);
-    localWorkspace.repositories.reverse();
+    localWorkspace.repositories.push({ repository: "AquilaXk/easysubway-backend", root: localWorkspace.repositories[0].root });
     writeFileSync(fixture.fragmentWorkspacePath, JSON.stringify(localWorkspace));
     assert.ok(collectContractErrors(fixture.workspacePath, {
       documentationFragmentWorkspacePath: fixture.fragmentWorkspacePath,
@@ -1088,57 +1080,57 @@ test("documentation catalog treats metacharacter paths literally and rejects mal
 
 test("documentation catalog rejects fragment header and TRACKED identity drift", () => {
   const cases = [
-    ["SHA-1 fragment identity", (fixture) => {
+    ["SHA-1 fragment identity", "sha1", (fixture) => {
       const catalog = loadJson(fixture.catalogPath);
       catalog.repositories[0].fragment.blobSha = "0".repeat(40);
       writeFileSync(fixture.catalogPath, JSON.stringify(catalog));
     }, "fragment blob identity"],
-    ["SHA-256 fragment identity", (fixture) => {
+    ["SHA-256 fragment identity", "sha256", (fixture) => {
       const catalog = loadJson(fixture.catalogPath);
-      catalog.repositories[1].fragment.blobSha = "0".repeat(64);
+      catalog.repositories[0].fragment.blobSha = "0".repeat(64);
       writeFileSync(fixture.catalogPath, JSON.stringify(catalog));
     }, "fragment blob identity"],
-    ["repository header", (fixture) => {
+    ["repository header", "sha1", (fixture) => {
       const root = fixture.repositories[0].root;
       const fragment = loadJson(join(root, "docs/fragment.json"));
-      fragment.repository = fixture.repositories[1].repository;
+      fragment.repository = "AquilaXk/easysubway-backend";
       commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
-    }, "invalid ownerRepository"],
-    ["status header", (fixture) => {
+    }, "documentation-fragment"],
+    ["status header", "sha1", (fixture) => {
       const root = fixture.repositories[0].root;
       const fragment = loadJson(join(root, "docs/fragment.json"));
       fragment.status = "PROPOSED";
       commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
     }, "catalog fragment header"],
-    ["lastVerifiedAt header", (fixture) => {
+    ["lastVerifiedAt header", "sha1", (fixture) => {
       const root = fixture.repositories[0].root;
       const fragment = loadJson(join(root, "docs/fragment.json"));
       fragment.lastVerifiedAt = "2026-08-06T00:00:00.000Z";
       commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
     }, "catalog fragment header"],
-    ["verificationEvidence header", (fixture) => {
+    ["verificationEvidence header", "sha1", (fixture) => {
       const root = fixture.repositories[0].root;
       const fragment = loadJson(join(root, "docs/fragment.json"));
       fragment.verificationEvidence = ["evidence:other"];
       commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
     }, "catalog fragment header"],
-    ["TRACKED resource SHA-1", (fixture) => {
+    ["TRACKED resource SHA-1", "sha1", (fixture) => {
       const root = fixture.repositories[0].root;
       const fragment = loadJson(join(root, "docs/fragment.json"));
       fragment.resources[0].canonicalIdentity = fragment.resources[0].canonicalIdentity.replace(/:[0-9a-f]{40}$/, `:${"0".repeat(40)}`);
       fragment.resources[0].lastVerifiedIdentity = fragment.resources[0].canonicalIdentity;
       commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
     }, "TRACKED resource source blob identity"],
-    ["TRACKED resource SHA-256", (fixture) => {
-      const root = fixture.repositories[1].root;
+    ["TRACKED resource SHA-256", "sha256", (fixture) => {
+      const root = fixture.repositories[0].root;
       const fragment = loadJson(join(root, "docs/fragment.json"));
       fragment.resources[0].canonicalIdentity = fragment.resources[0].canonicalIdentity.replace(/:[0-9a-f]{64}$/, `:${"0".repeat(64)}`);
       fragment.resources[0].lastVerifiedIdentity = fragment.resources[0].canonicalIdentity;
-      commitDocumentationCatalogFragment(fixture, 1, JSON.stringify(fragment));
+      commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
     }, "TRACKED resource source blob identity"],
   ];
-  for (const [, mutate, expected] of cases) {
-    const fixture = createDocumentationCatalogWorkspace();
+  for (const [, digestAlgorithm, mutate, expected] of cases) {
+    const fixture = createDocumentationCatalogWorkspace({ digestAlgorithm });
     try {
       mutate(fixture);
       assertDocumentationCatalogFailure(fixture, expected);
@@ -1225,53 +1217,75 @@ test("documentation catalog does not validate global relations after a fragment 
   const fixture = createDocumentationCatalogWorkspace();
   try {
     const fragment = loadJson(join(fixture.repositories[0].root, "docs/fragment.json"));
+    const solo = documentationExternalRecord(fragment.resources[0], "external:solo");
+    solo.duplicateGroup = "group:solo";
     fragment.status = "PROPOSED";
+    fragment.resources = [solo];
     commitDocumentationCatalogFragment(fixture, 0, JSON.stringify(fragment));
-    commitDocumentationCatalogResources(fixture, 1, (records) => { records[0] = documentationExternalRecord(records[0], "external:duplicate"); });
-    commitDocumentationCatalogResources(fixture, 2, (records) => { records[0] = documentationExternalRecord(records[0], "external:duplicate"); });
     const errors = documentationCatalogErrors(fixture);
     assert.ok(errors.some((error) => error.includes("catalog fragment header 불일치")), errors.join("\n"));
     assert.ok(errors.every((error) => !error.includes("ACTIVE fragment relation")), errors.join("\n"));
   } finally { rmSync(fixture.directory, { recursive: true, force: true }); }
 });
 
-test("documentation catalog validates global relations across two ACTIVE fragments", () => {
+test("documentation catalog validates global relations across ACTIVE fragment resources", () => {
   const cases = [
-    ["duplicate resource", (fixture) => {
-      commitDocumentationCatalogResources(fixture, 0, (records) => { records[0] = documentationExternalRecord(records[0], "external:duplicate"); });
-      commitDocumentationCatalogResources(fixture, 1, (records) => { records[0] = documentationExternalRecord(records[0], "external:duplicate"); });
+    ["duplicate resource", "resources는 resource ID 기준 sorted-unique여야 한다", (fixture) => {
+      commitDocumentationCatalogResources(fixture, 0, (records) => {
+        const base = records[0];
+        records.splice(0, records.length, documentationExternalRecord(base, "external:duplicate"), documentationExternalRecord(base, "external:duplicate"));
+      });
     }],
-    ["invalid duplicate group", (fixture) => {
+    ["invalid duplicate group", "ACTIVE fragment relation", (fixture) => {
       commitDocumentationCatalogResources(fixture, 0, (records) => { records[0] = documentationExternalRecord(records[0], "external:solo"); records[0].duplicateGroup = "group:solo"; });
     }],
-    ["missing supersession reciprocal", (fixture) => {
-      commitDocumentationCatalogResources(fixture, 0, (records) => { records[0] = documentationExternalRecord(records[0], "external:old"); records[0].status = "SUPERSEDED"; records[0].supersededBy = "external:new"; });
-      commitDocumentationCatalogResources(fixture, 1, (records) => { records[0] = documentationExternalRecord(records[0], "external:new"); });
-    }],
-    ["missing invalidation reciprocal", (fixture) => {
+    ["missing supersession reciprocal", "fragment relation contradiction", (fixture) => {
       commitDocumentationCatalogResources(fixture, 0, (records) => {
-        records[0] = documentationExternalRecord(records[0], "external:invalidated");
-        Object.assign(records[0], { resourceClass: "EVIDENCE", status: "INVALIDATED", invalidatedBy: "external:replacement", invalidationReason: "reason:test", invalidationEvidence: ["evidence:test"], mutationPolicy: "EVIDENCE_IMMUTABLE", releaseReachability: "EVIDENCE", currentConsumers: ["evidence:test"] });
+        const base = records[0];
+        const oldRecord = documentationExternalRecord(base, "external:old");
+        oldRecord.status = "SUPERSEDED"; oldRecord.supersededBy = "external:new";
+        const newRecord = documentationExternalRecord(base, "external:new");
+        records.splice(0, records.length, newRecord, oldRecord);
       });
-      commitDocumentationCatalogResources(fixture, 1, (records) => { records[0] = documentationExternalRecord(records[0], "external:replacement"); });
     }],
-    ["supersession cycle", (fixture) => {
-      commitDocumentationCatalogResources(fixture, 0, (records) => { records[0] = documentationExternalRecord(records[0], "external:a"); records[0].status = "SUPERSEDED"; records[0].supersededBy = "external:b"; records[0].supersedes = ["external:b"]; });
-      commitDocumentationCatalogResources(fixture, 1, (records) => { records[0] = documentationExternalRecord(records[0], "external:b"); records[0].status = "SUPERSEDED"; records[0].supersededBy = "external:a"; records[0].supersedes = ["external:a"]; });
+    ["missing invalidation reciprocal", "fragment relation contradiction", (fixture) => {
+      commitDocumentationCatalogResources(fixture, 0, (records) => {
+        const base = records[0];
+        const invalidated = documentationExternalRecord(base, "external:invalidated");
+        Object.assign(invalidated, { resourceClass: "EVIDENCE", status: "INVALIDATED", invalidatedBy: "external:replacement", invalidationReason: "reason:test", invalidationEvidence: ["evidence:test"], mutationPolicy: "EVIDENCE_IMMUTABLE", releaseReachability: "EVIDENCE", currentConsumers: ["evidence:test"] });
+        const replacement = documentationExternalRecord(base, "external:replacement");
+        records.splice(0, records.length, invalidated, replacement);
+      });
+    }],
+    ["supersession cycle", "fragment supersession cycle", (fixture) => {
+      commitDocumentationCatalogResources(fixture, 0, (records) => {
+        const base = records[0];
+        const first = documentationExternalRecord(base, "external:a");
+        first.status = "SUPERSEDED"; first.supersededBy = "external:b"; first.supersedes = ["external:b"];
+        const second = documentationExternalRecord(base, "external:b");
+        second.status = "SUPERSEDED"; second.supersededBy = "external:a"; second.supersedes = ["external:a"];
+        records.splice(0, records.length, first, second);
+      });
     }],
   ];
-  for (const [, mutate] of cases) {
-    const fixture = createDocumentationCatalogWorkspace({ activeIndexes: [0, 1] });
+  for (const [, expected, mutate] of cases) {
+    const fixture = createSingleDocumentationCatalogWorkspace();
     try {
       mutate(fixture);
-      assertDocumentationCatalogFailure(fixture, "ACTIVE fragment relation");
+      assertDocumentationCatalogFailure(fixture, expected);
     } finally { rmSync(fixture.directory, { recursive: true, force: true }); }
   }
 
-  const valid = createDocumentationCatalogWorkspace({ activeIndexes: [0, 1] });
+  const valid = createSingleDocumentationCatalogWorkspace();
   try {
-    commitDocumentationCatalogResources(valid, 0, (records) => { records[0] = documentationExternalRecord(records[0], "external:old"); records[0].status = "SUPERSEDED"; records[0].supersededBy = "external:new"; });
-    commitDocumentationCatalogResources(valid, 1, (records) => { records[0] = documentationExternalRecord(records[0], "external:new"); records[0].supersedes = ["external:old"]; });
+    commitDocumentationCatalogResources(valid, 0, (records) => {
+      const base = records[0];
+      const oldRecord = documentationExternalRecord(base, "external:old");
+      oldRecord.status = "SUPERSEDED"; oldRecord.supersededBy = "external:new";
+      const newRecord = documentationExternalRecord(base, "external:new");
+      newRecord.supersedes = ["external:old"];
+      records.splice(0, records.length, newRecord, oldRecord);
+    });
     assert.deepEqual(documentationCatalogErrors(valid), []);
   } finally { rmSync(valid.directory, { recursive: true, force: true }); }
 });
@@ -2267,7 +2281,7 @@ test("문서 거버넌스 계약은 ADR-HUB-0001 실물을 허용한다", () => 
   assert.ok(adr.confirmation.some(({ method }) => method.endsWith("--current-only --local-contracts-only")));
 });
 
-test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform locator를 ACTIVE로 소비하고 fragment lifecycle을 fail closed한다", () => {
+test("documentation catalog는 단일 모노레포 locator를 ACTIVE로 소비하고 fragment lifecycle을 fail closed한다", () => {
   const resourceSchema = loadJson("contracts/documentation/documentation-resource.schema.json");
   const fragmentSchema = loadJson("contracts/documentation/documentation-fragment.schema.json");
   const catalogSchema = loadJson("contracts/documentation/documentation-system-catalog.schema.json");
@@ -2278,10 +2292,6 @@ test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform l
   assert.deepEqual(errors, []);
   assert.deepEqual(catalog.repositories.map(({ repository }) => repository), [
     "AquilaXk/easysubway",
-    "AquilaXk/easysubway-backend",
-    "AquilaXk/easysubway-data",
-    "AquilaXk/easysubway-mobile",
-    "AquilaXk/easysubway-platform",
   ]);
   assert.equal(catalog.status, "PROPOSED");
   const hub = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway");
@@ -2298,115 +2308,14 @@ test("documentation catalog는 terminal Hub, Data, Backend, Mobile과 Platform l
       verificationEvidence: hubFragment.verificationEvidence,
     },
   });
-  const backend = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway-backend");
-  assert.deepEqual(backend, {
-    repository: "AquilaXk/easysubway-backend",
-    status: "ACTIVE",
-    fragment: {
-      gitSha: "0000000000000000000000000000000000000000",
-      path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "d6f2b0fd14b45f71f9637e6ddf2533f1f4605e2c",
-      lastVerifiedAt: "2026-12-02T09:12:49.421Z",
-      verificationEvidence: [
-        "https://github.com/AquilaXk/easysubway-backend/issues/247",
-        "https://github.com/AquilaXk/easysubway-backend/issues/261",
-        "https://github.com/AquilaXk/easysubway-backend/issues/265",
-        "https://github.com/AquilaXk/easysubway-backend/issues/272",
-        "https://github.com/AquilaXk/easysubway-backend/issues/285",
-        "https://github.com/AquilaXk/easysubway-backend/issues/295",
-        "https://github.com/AquilaXk/easysubway-backend/issues/460",
-        "https://github.com/AquilaXk/easysubway-backend/pull/250",
-        "https://github.com/AquilaXk/easysubway/pull/2854",
-        "https://github.com/AquilaXk/easysubway/pull/2856",
-      ],
-    },
-  });
-  const data = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway-data");
-  assert.deepEqual(data, {
-    repository: "AquilaXk/easysubway-data",
-    status: "ACTIVE",
-    fragment: {
-      gitSha: "0000000000000000000000000000000000000000",
-      path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "0e68eec7bf9e839f14e1c2e6cd44094883adbad3",
-      lastVerifiedAt: "2026-12-02T06:55:56.528Z",
-      verificationEvidence: [
-        "https://github.com/AquilaXk/easysubway-data/issues/1060",
-        "https://github.com/AquilaXk/easysubway-data/issues/237",
-        "https://github.com/AquilaXk/easysubway-data/issues/281",
-        "https://github.com/AquilaXk/easysubway-data/issues/286",
-        "https://github.com/AquilaXk/easysubway-data/issues/304",
-        "https://github.com/AquilaXk/easysubway-data/issues/310",
-        "https://github.com/AquilaXk/easysubway-data/issues/316",
-        "https://github.com/AquilaXk/easysubway-data/issues/38",
-        "https://github.com/AquilaXk/easysubway-data/issues/399",
-        "https://github.com/AquilaXk/easysubway-data/issues/406",
-        "https://github.com/AquilaXk/easysubway-data/issues/424",
-        "https://github.com/AquilaXk/easysubway-data/issues/430",
-        "https://github.com/AquilaXk/easysubway-data/issues/439",
-        "https://github.com/AquilaXk/easysubway-data/issues/485",
-        "https://github.com/AquilaXk/easysubway-data/issues/493",
-        "https://github.com/AquilaXk/easysubway-data/issues/495",
-        "https://github.com/AquilaXk/easysubway-data/issues/540",
-        "https://github.com/AquilaXk/easysubway-data/issues/558",
-        "https://github.com/AquilaXk/easysubway-data/issues/561",
-        "https://github.com/AquilaXk/easysubway-data/issues/565",
-        "https://github.com/AquilaXk/easysubway-data/issues/569",
-        "https://github.com/AquilaXk/easysubway-data/issues/582",
-        "https://github.com/AquilaXk/easysubway-data/issues/585",
-        "https://github.com/AquilaXk/easysubway-data/issues/587",
-        "https://github.com/AquilaXk/easysubway-data/issues/595",
-      ],
-    },
-  });
-  const mobile = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway-mobile");
-  assert.deepEqual(mobile, {
-    repository: "AquilaXk/easysubway-mobile",
-    status: "ACTIVE",
-    fragment: {
-      gitSha: "0000000000000000000000000000000000000000",
-      path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "e5adb61d976489e2988a7890dba070b96c430a02",
-      lastVerifiedAt: "2026-11-28T13:11:01.021Z",
-      verificationEvidence: [
-        "https://github.com/AquilaXk/easysubway-mobile/issues/225",
-        "https://github.com/AquilaXk/easysubway-mobile/issues/250",
-        "https://github.com/AquilaXk/easysubway-mobile/issues/255",
-        "https://github.com/AquilaXk/easysubway-mobile/issues/265",
-        "https://github.com/AquilaXk/easysubway-mobile/issues/293",
-        "https://github.com/AquilaXk/easysubway-mobile/issues/304",
-        "https://github.com/AquilaXk/easysubway-mobile/issues/310",
-        "https://github.com/AquilaXk/easysubway/pull/2854",
-      ],
-    },
-  });
-  const platform = catalog.repositories.find(({ repository }) => repository === "AquilaXk/easysubway-platform");
-  assert.deepEqual(platform, {
-    repository: "AquilaXk/easysubway-platform",
-    status: "ACTIVE",
-    fragment: {
-      gitSha: "0000000000000000000000000000000000000000",
-      path: "contracts/documentation/documentation-fragment.json",
-      blobSha: "97a9a4d8b9c98e152d86b6dbb33b27c33d8b991e",
-      lastVerifiedAt: "2026-11-27T00:10:39.894Z",
-      verificationEvidence: [
-        "https://github.com/AquilaXk/easysubway-platform/issues/1",
-        "https://github.com/AquilaXk/easysubway-platform/issues/109",
-        "https://github.com/AquilaXk/easysubway-platform/issues/120",
-        "https://github.com/AquilaXk/easysubway-platform/issues/126",
-        "https://github.com/AquilaXk/easysubway-platform/issues/136",
-        "https://github.com/AquilaXk/easysubway-platform/issues/143",
-      ],
-    },
-  });
   assert.equal(catalog.repositories.every(({ status, fragment }) => status === "ACTIVE" && fragment !== null), true);
   const unresolvedErrors = [];
   validateDocumentationSystemCatalog(catalog, catalogSchema, unresolvedErrors);
   assert.ok(unresolvedErrors.some((error) => error.includes("ACTIVE fragment resolution contract")));
 
   for (const [mutate, expected] of [
-    [(value) => value.repositories.pop(), /minItems 5/],
-    [(value) => value.repositories.push(structuredClone(value.repositories[0])), /maxItems 5/],
+    [(value) => value.repositories.pop(), /minItems 1/],
+    [(value) => value.repositories.push(structuredClone(value.repositories[0])), /maxItems 1/],
     [(value) => { value.repositories[0].repository = "AquilaXk/unknown"; }, /enum/],
     [(value) => { value.repositories[0].status = "ACTIVE"; value.repositories[0].fragment = null; }, /ACTIVE fragment가 필요하다/],
     [(value) => { value.repositories[0].resources = []; }, /resources/],
@@ -2631,7 +2540,7 @@ test("documentation catalog fragment schema requires an immutable canonical Hub 
   const fragment = {
     $schema: DOCUMENTATION_FRAGMENT_SCHEMA_URI,
     schemaVersion: 1,
-    repository: "AquilaXk/easysubway-mobile",
+    repository: "AquilaXk/easysubway",
     sourceSha: "b".repeat(40),
     status: "PROPOSED",
     lastVerifiedAt: null,

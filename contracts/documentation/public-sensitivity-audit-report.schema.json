@@ -17,22 +17,22 @@
         "runnerDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "repositories": {
           "type": "array",
-          "minItems": 5,
-          "maxItems": 5,
+          "minItems": 1,
+          "maxItems": 1,
           "uniqueItems": true,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["repository", "defaultBranch", "gitSha", "beginWatermark", "endWatermark", "artifactBeginWatermark", "artifactEndWatermark", "receiptLocator"],
             "properties": {
-              "repository": { "type": "string", "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+              "repository": { "type": "string", "enum": ["AquilaXk/easysubway"] },
               "defaultBranch": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$" },
               "gitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
               "beginWatermark": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "endWatermark": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "artifactBeginWatermark": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "artifactEndWatermark": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-              "receiptLocator": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway(?:-(?:backend|data|mobile|platform))?/actions/runs/[0-9]+/artifacts/[0-9]+$" }
+              "receiptLocator": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway/actions/runs/[0-9]+/artifacts/[0-9]+$" }
             }
           }
         }
@@ -60,7 +60,7 @@
         "properties": {
           "code": { "const": "SENSITIVE_RAW_EVIDENCE" },
           "detectorId": { "type": "string", "enum": ["PRIVATE_KEY_BLOCK", "KNOWN_TOKEN_FORMAT", "AUTHORIZATION_VALUE", "SIGNED_URL_QUERY", "PRIVATE_ABSOLUTE_PATH", "RAW_PROVIDER_PAYLOAD", "RAW_USER_PAYLOAD"] },
-          "repository": { "type": "string", "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+          "repository": { "type": "string", "enum": ["AquilaXk/easysubway"] },
           "surface": { "type": "string", "enum": ["REPOSITORY_SECURITY_RECEIPT", "ISSUE_TITLE", "ISSUE_BODY", "ISSUE_COMMENT", "PR_TITLE", "PR_BODY", "PR_COMMENT", "PR_REVIEW_BODY", "PR_REVIEW_COMMENT", "COMMIT_COMMENT", "RELEASE_METADATA", "PUBLIC_ARTIFACT"] },
           "immutableSourceIdentity": { "type": "string", "pattern": "^[A-Za-z0-9:._/-]{1,512}$" },
           "locationFingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" }

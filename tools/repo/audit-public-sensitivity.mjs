@@ -9,7 +9,7 @@ import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { resolveGhExecutable } from "../lib/gh-executable.mjs";
 
-export const REPOSITORIES = ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"];
+export const REPOSITORIES = ["AquilaXk/easysubway"];
 export const SURFACES = ["REPOSITORY_SECURITY_RECEIPT", "ISSUE_TITLE", "ISSUE_BODY", "ISSUE_COMMENT", "PR_TITLE", "PR_BODY", "PR_COMMENT", "PR_REVIEW_BODY", "PR_REVIEW_COMMENT", "COMMIT_COMMENT", "RELEASE_METADATA", "PUBLIC_ARTIFACT"];
 export const DETECTORS = ["PRIVATE_KEY_BLOCK", "KNOWN_TOKEN_FORMAT", "AUTHORIZATION_VALUE", "SIGNED_URL_QUERY", "PRIVATE_ABSOLUTE_PATH", "RAW_PROVIDER_PAYLOAD", "RAW_USER_PAYLOAD"];
 const PAGE_LIMIT = 1000;
@@ -310,7 +310,7 @@ function validReceiptArtifact({ receipt, artifact, observedAt, detectorPolicyVer
   return receipt != null && receipt.detectorPolicyVersion === detectorPolicyVersion && receipt.scanStatus === "COMPLETE" && receipt.createdAt === artifact.createdAt && receipt.expiresAt === artifact.expiresAt && instant(receipt.createdAt) <= instant(observedAt) && instant(observedAt) < instant(receipt.expiresAt);
 }
 function incompleteEntry(stage, code, affectedIdentity) { return { stage, code, affectedIdentity: safeIdentity(affectedIdentity) ? affectedIdentity : "redacted" }; }
-function safeLocator(value) { return /^https:\/\/github\.com\/AquilaXk\/easysubway(?:-(?:backend|data|mobile|platform))?\/actions\/runs\/\d+\/artifacts\/\d+$/.test(value ?? ""); }
+function safeLocator(value) { return /^https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/\d+\/artifacts\/\d+$/.test(value ?? ""); }
 function safeLocatorForRepository(value, repository) { return safeLocator(value) && value.startsWith(`https://github.com/${repository}/actions/runs/`); }
 function safeArtifactFields(artifact) { return /^\d+$/.test(artifact?.artifactId ?? "") && /^\d+$/.test(artifact?.runId ?? "") && typeof artifact?.artifactName === "string" && /^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/.test(artifact.artifactName) && typeof artifact?.workflowPath === "string" && /^\.github\/workflows\/[A-Za-z0-9._/-]+\.ya?ml$/.test(artifact.workflowPath) && !artifact.workflowPath.includes("..") && /^sha256:[0-9a-f]{64}$/.test(artifact?.archiveDigest ?? "") && artifact?.scanStatus === "COMPLETE"; }
 function safeArtifactLocator(repository, artifact) { return artifact?.scanReceiptLocator === `https://github.com/${repository}/actions/runs/${artifact.runId}/artifacts/${artifact.artifactId}`; }
@@ -339,7 +339,7 @@ function dedupe(items) { return [...new Map(items.map((item) => [JSON.stringify(
 function sortedUnique(items) { return Array.isArray(items) && items.every((item, index) => index === 0 || JSON.stringify(items[index - 1]) < JSON.stringify(item)); }
 
 async function boundedGh({ method, endpoint, binary = false }) {
-  if (method !== "GET" || !/^repos\/AquilaXk\/easysubway(?:-(?:backend|data|mobile|platform))?(?:\/|$)/.test(endpoint)) throw new Error("invalid provider request");
+  if (method !== "GET" || !/^repos\/AquilaXk\/easysubway(?:\/|$)/.test(endpoint)) throw new Error("invalid provider request");
   const ghExecutable = resolveGhExecutable();
   if (ghExecutable == null) throw new Error("provider unavailable");
   return new Promise((resolvePromise, reject) => { const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let length = 0; const limit = responseByteLimit(endpoint, binary); const timer = setTimeout(() => child.kill(), 30_000); child.stdout.on("data", (chunk) => { chunks.push(chunk); length += chunk.length; if (length > limit) child.kill(); }); child.on("error", reject); child.on("close", (code) => { clearTimeout(timer); if (code !== 0 || length > limit) reject(new Error("provider unavailable")); else { const output = Buffer.concat(chunks); try { resolvePromise(binary ? output : JSON.parse(output.toString("utf8"))); } catch { reject(new Error("malformed response")); } } }); });

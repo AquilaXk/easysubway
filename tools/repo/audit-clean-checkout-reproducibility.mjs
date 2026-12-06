@@ -11,10 +11,6 @@ import { isMainModule } from "../lib/is-main-module.mjs";
 
 export const REPOSITORIES = [
   "AquilaXk/easysubway",
-  "AquilaXk/easysubway-backend",
-  "AquilaXk/easysubway-data",
-  "AquilaXk/easysubway-mobile",
-  "AquilaXk/easysubway-platform",
 ];
 
 const HUB = REPOSITORIES[0];
@@ -539,7 +535,7 @@ function crc32(bytes) {
 }
 
 function allowedEndpoint(endpoint, binary) {
-  const repository = "AquilaXk/easysubway(?:-(?:backend|data|mobile|platform))?";
+  const repository = "AquilaXk/easysubway";
   const path = "[A-Za-z0-9][A-Za-z0-9._/-]*";
   const workflowRuns = "/actions/workflows/[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml/runs\\?branch=[A-Za-z0-9._-]{1,255}&event=workflow_dispatch&status=success&head_sha=[0-9a-f]{40}&per_page=100&page=[1-9]\\d*";
   const common = new RegExp(`^repos/${repository}(?:$|/git/ref/heads/[A-Za-z0-9._-]{1,255}$|/issues/[1-9]\\d*$|/contents/${path}\\?ref=[0-9a-f]{40}$|/git/trees/[0-9a-f]{40}\\?recursive=1$|${workflowRuns}$|/actions/runs/[1-9]\\d*/artifacts\\?per_page=100&page=[1-9]\\d*$|/actions/artifacts/[1-9]\\d*(?:/zip)?$)`);

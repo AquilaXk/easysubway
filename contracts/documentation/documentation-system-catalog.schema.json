@@ -16,7 +16,7 @@
       "properties": {
         "normalizedSha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
         "recordCount": { "type": "integer", "minimum": 1 },
-        "repositoryCount": { "type": "integer", "const": 5 },
+        "repositoryCount": { "type": "integer", "const": 1 },
         "documentationFamilyCount": { "type": "integer", "const": 11 },
         "sourceSurfaceCount": { "type": "integer", "const": 4 },
         "gaps": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
@@ -24,14 +24,14 @@
     },
     "repositories": {
       "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
+      "minItems": 1,
+      "maxItems": 1,
       "items": {
         "type": "object",
         "required": ["repository", "status", "fragment"],
         "additionalProperties": false,
         "properties": {
-          "repository": { "type": "string", "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-data", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+          "repository": { "type": "string", "enum": ["AquilaXk/easysubway"] },
           "status": { "type": "string", "enum": ["PROPOSED", "ACTIVE"] },
           "fragment": {
             "oneOf": [

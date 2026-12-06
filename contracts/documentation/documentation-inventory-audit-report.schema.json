@@ -33,15 +33,15 @@
     },
     "repositories": {
       "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
+      "minItems": 1,
+      "maxItems": 1,
       "uniqueItems": true,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["repository", "headSha", "state", "fragmentStatus", "fragmentBlobSha", "resourceCount", "activeResourceCount"],
         "properties": {
-          "repository": { "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+          "repository": { "enum": ["AquilaXk/easysubway"] },
           "headSha": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
           "state": { "enum": ["PENDING", "READY", "UNAVAILABLE"] },
           "fragmentStatus": { "enum": ["MISSING", "PROPOSED", "ACTIVE", "UNAVAILABLE"] },

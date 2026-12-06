@@ -24,7 +24,7 @@
     "sourceSurface": { "type": "string", "enum": ["TRACKED", "PUBLIC", "LOCAL_ONLY", "EXTERNAL"] },
     "canonicalIdentity": { "type": "string", "minLength": 1 },
     "status": { "type": "string", "enum": ["PROPOSED", "ACTIVE", "SUPERSEDED", "REVOKED", "HISTORICAL", "INVALIDATED"] },
-    "ownerRepository": { "type": "string", "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-data", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+    "ownerRepository": { "type": "string", "enum": ["AquilaXk/easysubway"] },
     "ownerIssue": { "type": ["string", "null"] },
     "currentConsumers": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "releaseReachability": { "type": "string", "enum": ["NONE", "BUILD", "RUNTIME", "DEPLOY", "PUBLIC", "EVIDENCE"] },

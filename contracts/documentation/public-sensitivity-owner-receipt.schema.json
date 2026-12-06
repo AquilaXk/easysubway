@@ -5,7 +5,7 @@
   "required": ["schemaVersion", "repository", "gitSha", "observedAt", "secretScanningEnabled", "pushProtectionEnabled", "reachableRefAuditComplete", "alertEnumerationComplete", "locationEnumerationComplete", "openAlertCount", "unresolvedAlertCount", "detectorPolicyVersion", "evidenceLocator", "publicArtifactEnumerationComplete", "publicArtifacts"],
   "properties": {
     "schemaVersion": { "const": 1 },
-    "repository": { "type": "string", "enum": ["AquilaXk/easysubway", "AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"] },
+    "repository": { "type": "string", "enum": ["AquilaXk/easysubway"] },
     "gitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "observedAt": { "type": "string", "format": "date-time" },
     "secretScanningEnabled": { "const": true },
@@ -16,7 +16,7 @@
     "openAlertCount": { "type": "integer", "minimum": 0 },
     "unresolvedAlertCount": { "type": "integer", "minimum": 0 },
     "detectorPolicyVersion": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
-    "evidenceLocator": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway(?:-(?:backend|data|mobile|platform))?/actions/runs/[0-9]+/artifacts/[0-9]+$" },
+    "evidenceLocator": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway/actions/runs/[0-9]+/artifacts/[0-9]+$" },
     "publicArtifactEnumerationComplete": { "const": true },
     "publicArtifacts": {
       "type": "array",
@@ -35,7 +35,7 @@
           "expiresAt": { "type": "string", "format": "date-time" },
           "detectorPolicyVersion": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
           "scanStatus": { "type": "string", "enum": ["COMPLETE", "AUDIT_INCOMPLETE"] },
-          "scanReceiptLocator": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway(?:-(?:backend|data|mobile|platform))?/actions/runs/[0-9]+/artifacts/[0-9]+$" }
+          "scanReceiptLocator": { "type": "string", "pattern": "^https://github\\.com/AquilaXk/easysubway/actions/runs/[0-9]+/artifacts/[0-9]+$" }
         }
       }
     }
