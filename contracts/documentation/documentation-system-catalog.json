@@ -19,8 +19,8 @@
       "fragment": {
         "gitSha": "0000000000000000000000000000000000000000",
         "path": "contracts/documentation/documentation-fragment.json",
-        "blobSha": "28c920f554927615be617f2167deafcbe8be9521",
-        "lastVerifiedAt": "2026-12-06T07:51:21.136Z",
+        "blobSha": "0eed839f69c1f10b303c119469be8f87c38df4c3",
+        "lastVerifiedAt": "2026-12-06T10:39:48.823Z",
         "verificationEvidence": [
           "https://github.com/AquilaXk/easysubway-backend/issues/247",
           "https://github.com/AquilaXk/easysubway-backend/issues/261",
