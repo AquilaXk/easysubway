@@ -25,6 +25,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const WORKSPACE_BASE = process.env.EASYSUBWAY_WORKSPACE_BASE || path.dirname(REPO_ROOT);
 const GIT_BIN = process.env.GIT_BIN || 'git';
 const SAFE_SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const SAFE_BRANCH_PATTERN = /^[a-z0-9][a-z0-9._/-]{0,127}$/i;
 
 export function parseArgs(argv = process.argv.slice(2)) {
   const [command, ...rest] = argv;
@@ -100,6 +101,10 @@ export function createWorktree(slug, customBranch, { repoDir = REPO_ROOT, worksp
 
   const targetDir = path.join(workspaceBase, `easysubway-wt-${slug}`);
   const branchName = customBranch || `feat/${slug}`;
+  if (!SAFE_BRANCH_PATTERN.test(branchName) || branchName.includes('..') || branchName.endsWith('/')) {
+    console.error(`Invalid branch name: "${branchName}".`);
+    process.exit(1);
+  }
 
   if (existsSync(targetDir)) {
     console.error(`Target worktree directory already exists: ${targetDir}`);
@@ -116,7 +121,7 @@ export function createWorktree(slug, customBranch, { repoDir = REPO_ROOT, worksp
   console.log(`Creating worktree at: ${targetDir}`);
   console.log(`Branch: ${branchName} (based on origin/main)`);
 
-  execFileSync(GIT_BIN, ['worktree', 'add', '-b', branchName, targetDir, 'origin/main'], {
+  execFileSync(GIT_BIN, ['worktree', 'add', '-b', branchName, '--', targetDir, 'origin/main'], {
     cwd: repoDir,
     stdio: 'inherit',
   });
@@ -125,14 +130,20 @@ export function createWorktree(slug, customBranch, { repoDir = REPO_ROOT, worksp
   console.log(`   To begin work: cd ${targetDir}\n`);
 }
 
+export function parseMergedBranchOutput(mergedOutput) {
+  return String(mergedOutput)
+    .split('\n')
+    .map((b) => b.trim().replace(/^[*+]\s*/, ''))
+    .filter(Boolean);
+}
+
 function isBranchMergedIntoMain(repoDir, branch) {
   try {
     const mergedOutput = execFileSync(GIT_BIN, ['branch', '--merged', 'origin/main'], {
       cwd: repoDir,
       encoding: 'utf8',
     });
-    const mergedBranches = mergedOutput.split('\n').map((b) => b.trim().replace(/^\*\s*/, ''));
-    return mergedBranches.includes(branch);
+    return parseMergedBranchOutput(mergedOutput).includes(branch);
   } catch {
     return false;
   }

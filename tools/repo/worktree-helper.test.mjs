@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { getWorktrees, parseArgs } from './worktree-helper.mjs';
+import { getWorktrees, parseArgs, parseMergedBranchOutput } from './worktree-helper.mjs';
 
 test('parseArgs parses list command by default', () => {
   const result = parseArgs([]);
@@ -39,4 +39,9 @@ test('worktree-helper.mjs contains no hardcoded host paths, /usr/bin/git, or pri
   assert.doesNotMatch(source, /\/Volumes\/|\/Users\/|\/usr\/bin\/git/);
   assert.doesNotMatch(source, /\bAGENTS\.md\b|\bCLAUDE\.md\b/);
   assert.doesNotMatch(source, /easysubway-backend|easysubway-data|easysubway-mobile|easysubway-platform|swieun-jihacheol/);
+});
+
+test('parseMergedBranchOutput strips both current (*) and linked-worktree (+) markers', () => {
+  const branches = parseMergedBranchOutput('* main\n+ feat/merged-wt\n  fix/normal\n');
+  assert.deepEqual(branches, ['main', 'feat/merged-wt', 'fix/normal']);
 });
