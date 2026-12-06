@@ -34,13 +34,14 @@ const expectedErrorTuples = [
   ['issueJourneySession', 400, 'INVALID_JOURNEY_SESSION_REQUEST'], ['issueJourneySession', 403, 'ROUTE_SESSION_ATTESTATION_REJECTED'], ['issueJourneySession', 503, 'ROUTE_SESSION_ATTESTATION_UNAVAILABLE']
 ];
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const codepointCompare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 const fail = (message) => { throw new Error(`generate-journey-v3-client: ${message}`); };
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const expectedSchemasProjectionSha256 = 'e8edd81f659bec1a7be6430d6aac34797af0389aad37b3e852009c90d002d1c2';
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (isObject(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  if (isObject(value)) return `{${Object.keys(value).sort(codepointCompare).map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
   return JSON.stringify(value);
 }
 
@@ -121,7 +122,7 @@ function parseYaml(text) {
   let index = 0;
   const current = () => lines[index];
   const indentOf = (line) => line.match(/^ */)[0].length;
-  const keyValue = (body, label) => { const match = /^("(?:[^"\\]|\\.)+"|\$ref|\/[A-Za-z0-9_./{}-]*|[A-Za-z][A-Za-z0-9_./$-]*):(?: ?(.*))?$/.exec(body); if (!match) fail(`${label} has unsupported YAML mapping`); const key = match[1].startsWith('"') ? parseScalar(match[1], label) : match[1]; return [key, match[2] ?? '']; };
+  const keyValue = (body, label) => { const match = /^("(?:[^"\\]|\\.)+"|\$ref|\/[A-Za-z0-9_./{}-]*|[A-Za-z][A-Za-z0-9_./$-]*):(?: ?(.+))?$/.exec(body); if (!match) fail(`${label} has unsupported YAML mapping`); const key = match[1].startsWith('"') ? parseScalar(match[1], label) : match[1]; return [key, match[2] ?? '']; };
   const foldedScalar = (parentIndent) => {
     const parts = [];
     while (current() && indentOf(current().line) > parentIndent) {
@@ -968,7 +969,7 @@ function generatedObjectSchemaNames(ir) {
     if (isObject(schema.properties)) Object.values(schema.properties).forEach(walk);
   };
   for (const root of roots) walk({ $ref: `${schemaRefPrefix}${root}` });
-  return [...names].sort();
+  return [...names].sort(codepointCompare);
 }
 
 function dartBalancedEnd(source, openIndex) {
@@ -1055,7 +1056,7 @@ function generatedDecoderKeys(source, className) {
   return keys;
 }
 
-function setDifference(left, right) { return [...left].filter((key) => !right.has(key)).sort(); }
+function setDifference(left, right) { return [...left].filter((key) => !right.has(key)).sort(codepointCompare); }
 
 function journeyV3KeyCoverageMismatches(ir, sources, undeployed = undeployedRequiredFields) {
   const source = sources.join('\n');
@@ -1079,7 +1080,7 @@ function journeyV3KeyCoverageMismatches(ir, sources, undeployed = undeployedRequ
     // Once the locked contract carries it, both entries must go in the same change.
     if (!ir.pendingAdditions.some((entry) => entry.schema === name && entry.property === key && entry.required === true)) mismatches.push(`${field}: undeployed-required entry has no matching pendingContractAdditions entry; remove both together once the locked contract carries the field`);
   }
-  return mismatches.sort();
+  return mismatches.sort(codepointCompare);
 }
 
 function assertJourneyV3KeyCoverage(ir, sources) {

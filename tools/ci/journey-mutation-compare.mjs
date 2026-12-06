@@ -2,6 +2,7 @@
 import { median } from './journey-benchmark-result.mjs';
 import { fail } from './journey-mutation-result.mjs';
 import { formatPercent, formatPoints } from './journey-mutation-format.mjs';
+import { codepointCompare } from '../lib/codepoint-compare.mjs';
 
 // 같은 코드·같은 테스트에서 PIT 점수는 거의 흔들리지 않는다. 다만 시간 초과(TIMED_OUT)와 테스트 실패(KILLED)는 둘 다 탐지로 세므로 그 사이 변동은 점수에 안 보인다.
 // 0.5%p는 반올림 잡음을 막는 하한이다. 하락폭이 허용값과 같으면 경고하지 않고(엄격한 초과만 경고), 그래서 점수만 보면
@@ -47,6 +48,6 @@ export function compareResults({ current, previous }) {
     return baselineCounts.length === 0 ? unmatched(className, 'added', counts) : compareClass(className, counts, baselineCounts);
   });
   const baselineNames = new Set(runs.flatMap((run) => Object.keys(run.classes)));
-  for (const className of [...baselineNames].sort()) if (current.classes[className] === undefined) classes.push(unmatched(className, 'removed'));
+  for (const className of [...baselineNames].sort(codepointCompare)) if (current.classes[className] === undefined) classes.push(unmatched(className, 'removed'));
   return { classes, regressions: classes.filter(({ regressed }) => regressed), notes, baselineContexts: runs.map((run) => run.context), baselineRuns: runs.length };
 }

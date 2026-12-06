@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, relative, resolve, sep } from "node:path";
 
+const codepointCompare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+
 const options = parseArguments(process.argv.slice(2));
 const manifest = readJson(options.manifest);
 const mirrorRoot = resolve(options.mirror);
@@ -37,14 +39,14 @@ function listRegularFiles(root) {
   const recurse = (directory) => {
     const info = lstatSync(directory);
     if (info.isSymbolicLink() || !info.isDirectory()) fail("mirror contains symlink or non-directory ancestor");
-    for (const name of readdirSync(directory).sort()) {
+    for (const name of readdirSync(directory).sort(codepointCompare)) {
       const path = resolve(directory, name); const item = lstatSync(path);
       if (item.isDirectory()) recurse(path); else if (item.isSymbolicLink() || !item.isFile()) fail("mirror contains symlink or non-regular entry");
       else { const rel = relative(root, path).split(sep).join("/"); if (!/^[a-z0-9][a-z0-9._/-]*\.(jar|pom)$/.test(rel) || rel.includes("..")) fail("mirror contains invalid artifact path"); result.push(rel); }
     }
   };
   recurse(root);
-  return result.sort();
+  return result.sort(codepointCompare);
 }
 
 function validateManifest(value) {

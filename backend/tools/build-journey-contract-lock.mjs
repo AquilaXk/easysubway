@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
+const codepointCompare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 const allowedProducerRepositories = new Set(["AquilaXk/easysubway", "AquilaXk/easysubway-backend"]);
 const defaultTrustAnchor = resolve(repositoryRoot, "backend/journey-contracts.trust.json");
 const legacyAnchors = {
@@ -89,9 +90,9 @@ function readTrustAnchor(path, override) {
   const value = parseJson(readRegularFile(path, "trust anchor"), "trust anchor");
   assertExactKeys(value, ["schemaVersion", "artifactKind", "producer", "artifact", "payload", "artifactInventory", "artifactTrustAnchors"], "trust anchor");
   assertExactKeys(value.producer, ["repository", "gitSha"], "trust producer"); assertExactKeys(value.artifact, ["repository", "manifestDigest", "artifactType"], "trust artifact"); assertExactKeys(value.payload, ["fileName", "mediaType", "sha256"], "trust payload");
-  const legacy = JSON.stringify([...value.artifactInventory].sort()) === JSON.stringify([...expectedFiles].sort()); const prepublication = JSON.stringify([...value.artifactInventory].sort()) === JSON.stringify([...prepublicationFiles].sort());
+  const legacy = JSON.stringify([...value.artifactInventory].sort(codepointCompare)) === JSON.stringify([...expectedFiles].sort(codepointCompare)); const prepublication = JSON.stringify([...value.artifactInventory].sort(codepointCompare)) === JSON.stringify([...prepublicationFiles].sort(codepointCompare));
   if (value.schemaVersion !== 1 || value.artifactKind !== "journey-contract-publication-trust" || !allowedProducerRepositories.has(value.producer.repository) || !/^[a-f0-9]{40}$/.test(value.producer.gitSha) || !/^sha256:[a-f0-9]{64}$/.test(value.artifact.manifestDigest) || value.artifact.artifactType !== artifactType || value.payload.fileName !== payloadName || value.payload.mediaType !== payloadMediaType || !/^[a-f0-9]{64}$/.test(value.payload.sha256) || !Array.isArray(value.artifactInventory) || (!legacy && !prepublication)) throw new Error("trust anchor is invalid");
-  const anchors = override ?? value.artifactTrustAnchors; const required = legacy ? Object.keys(legacyAnchors).sort() : [...prepublicationFiles].sort(); if (!anchors || typeof anchors !== "object" || Array.isArray(anchors) || JSON.stringify(Object.keys(anchors).sort()) !== JSON.stringify(required) || Object.entries(anchors).some(([name, digest]) => !/^[a-f0-9]{64}$/.test(digest))) throw new Error("trust anchor is invalid");
+  const anchors = override ?? value.artifactTrustAnchors; const required = legacy ? Object.keys(legacyAnchors).sort(codepointCompare) : [...prepublicationFiles].sort(codepointCompare); if (!anchors || typeof anchors !== "object" || Array.isArray(anchors) || JSON.stringify(Object.keys(anchors).sort(codepointCompare)) !== JSON.stringify(required) || Object.entries(anchors).some(([name, digest]) => !/^[a-f0-9]{64}$/.test(digest))) throw new Error("trust anchor is invalid");
   return { ...value, artifactTrustAnchors: anchors };
 }
 
@@ -100,8 +101,9 @@ function assertArtifactDirectory(path, inventory) {
   assertNoSymlinkAncestors(directory, "artifact directory");
   const metadata = lstatSync(directory, { throwIfNoEntry: false });
   if (!metadata || metadata.isSymbolicLink() || !metadata.isDirectory()) throw new Error("artifact directory must be a non-symlink directory");
-  const names = readdirSync(directory).sort();
-  if (names.length !== inventory.length || names.some((name, index) => name !== [...inventory].sort()[index])) throw new Error("artifact inventory is invalid");
+  const names = readdirSync(directory).sort(codepointCompare);
+  const expectedNames = [...inventory].sort(codepointCompare);
+  if (names.length !== expectedNames.length || names.some((name, index) => name !== expectedNames[index])) throw new Error("artifact inventory is invalid");
   return directory;
 }
 
@@ -221,8 +223,7 @@ function validateDescriptor(value, manifest, receipt, trust) {
 }
 
 function validateManifest(value, bundle, receipt, trust) {
-  if (receipt.schemaVersion === 1) assertExactKeys(value, ["schemaVersion", "mediaType", "artifactType", "config", "layers", "annotations"], "manifest");
-  else assertExactKeys(value, ["schemaVersion", "mediaType", "artifactType", "config", "layers", "annotations"], "manifest");
+  assertExactKeys(value, ["schemaVersion", "mediaType", "artifactType", "config", "layers", "annotations"], "manifest");
   assertExactKeys(value.config, ["mediaType", "digest", "size", "data"], "manifest config");
   if (value.schemaVersion !== 2 || value.mediaType !== manifestMediaType || value.artifactType !== artifactType || (receipt.schemaVersion === 2 && !canonicalCreatedAnnotation(value.annotations)) || !Array.isArray(value.layers) || value.layers.length !== 1) throw new Error("manifest is invalid");
   if (value.config.mediaType !== "application/vnd.oci.empty.v1+json" || value.config.digest !== "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" || value.config.size !== 2 || value.config.data !== "e30=") throw new Error("manifest config is invalid");

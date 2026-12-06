@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
+import { codepointCompare } from '../lib/codepoint-compare.mjs';
 import { isMainModule } from '../lib/is-main-module.mjs';
 
 export const SHARD_COUNT = 6;
@@ -45,7 +46,7 @@ export function expectedTestClasses(repositoryRoot) {
     const simpleName = binaryName.slice(binaryName.lastIndexOf('.') + 1);
     if (new RegExp(`^\\s*(?:public\\s+|protected\\s+)?abstract\\s+class\\s+${simpleName}\\b`, 'm').test(source)) return [];
     return [topLevelClass(binaryName)];
-  }).sort();
+  }).sort(codepointCompare);
 }
 
 export function planShards(classes, shardCount = SHARD_COUNT) {
@@ -65,7 +66,7 @@ const xmlNumber = (value, label) => {
 
 // JUnit XML 결과 디렉터리 하나를 읽어 실행된 최상위 클래스와 건수를 돌려준다.
 export function readShardResults(directory) {
-  const files = readdirSync(directory).filter((name) => /^TEST-.+\.xml$/.test(name)).sort();
+  const files = readdirSync(directory).filter((name) => /^TEST-.+\.xml$/.test(name)).sort(codepointCompare);
   if (files.length === 0) fail(`no JUnit XML results in ${directory}`);
   const classes = new Set(), cases = [];
   let tests = 0, skipped = 0, failures = 0, errors = 0;
@@ -86,7 +87,7 @@ export function readShardResults(directory) {
       cases.push(`${className}\u0000${caseName}`);
     }
   }
-  return { classes: [...classes].sort(), cases, tests, skipped, failures, errors };
+  return { classes: [...classes].sort(codepointCompare), cases, tests, skipped, failures, errors };
 }
 
 export function verifyShards({ expected, shards, shardCount = SHARD_COUNT }) {
@@ -105,7 +106,7 @@ export function verifyShards({ expected, shards, shardCount = SHARD_COUNT }) {
   });
   const expectedSet = new Set(expected);
   const missing = expected.filter((name) => !owner.has(name));
-  const unexpected = [...owner.keys()].filter((name) => !expectedSet.has(name)).sort();
+  const unexpected = [...owner.keys()].filter((name) => !expectedSet.has(name)).sort(codepointCompare);
   if (missing.length > 0) fail(`test classes did not run in any shard: ${missing.join(', ')}`);
   if (unexpected.length > 0) fail(`shards ran classes outside the expected test inventory: ${unexpected.join(', ')}`);
   totals.classes = owner.size;
@@ -116,7 +117,7 @@ export function verifyShards({ expected, shards, shardCount = SHARD_COUNT }) {
 // 같은 바이트코드여야 JaCoCo 실행 데이터가 보고서 클래스와 맞는다.
 export function digestClasses(directory) {
   const root = resolve(directory);
-  const files = walk(root).map((path) => relative(root, path).split(sep).join('/')).sort();
+  const files = walk(root).map((path) => relative(root, path).split(sep).join('/')).sort(codepointCompare);
   if (files.length === 0) fail(`no compiled classes in ${directory}`);
   const hash = createHash('sha256');
   for (const path of files) hash.update(`${path}\u0000${createHash('sha256').update(readFileSync(join(root, path))).digest('hex')}\n`);

@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const GIT_SHA = /^[a-f0-9]{40}$/;
@@ -15,7 +16,7 @@ const ARTIFACTS = [
 export const canonicalJson = (value) => Array.isArray(value)
   ? `[${value.map(canonicalJson).join(",")}]`
   : value && typeof value === "object"
-    ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`
+    ? `{${Object.keys(value).sort(codepointCompare).map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`
     : JSON.stringify(value);
 export const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const bytewise = (left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right));

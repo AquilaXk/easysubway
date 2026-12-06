@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { codepointCompare } from '../lib/codepoint-compare.mjs';
 
 const POLICY_SHA256 = '78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b';
 const BASELINE_SHA256 = '24ab93f31f7b293ed8dae866ecf3f497fad13475f27e7ab1de397b23e3405f79';
@@ -537,8 +538,8 @@ export function compareBaseline({ policy, baseline, projection, producer }) {
     if (!oldSource || currentByPath.has(rename.oldPath) || !current || oldSource.sha256 !== rename.sha256 || current.sha256 !== rename.sha256) flags.SOURCE_RENAME_UNREVIEWED = true;
     else { renamedSources.push(rename); acceptedOld.add(rename.oldPath); acceptedNew.add(rename.newPath); }
   }
-  const newSources = projection.sources.filter(({ path }) => !baselineByPath.has(path) && !acceptedNew.has(path)).map(({ path }) => path).sort();
-  const removedSources = baseline.sources.filter(({ path }) => !currentByPath.has(path) && !acceptedOld.has(path)).map(({ path }) => path).sort();
+  const newSources = projection.sources.filter(({ path }) => !baselineByPath.has(path) && !acceptedNew.has(path)).map(({ path }) => path).sort(codepointCompare);
+  const removedSources = baseline.sources.filter(({ path }) => !currentByPath.has(path) && !acceptedOld.has(path)).map(({ path }) => path).sort(codepointCompare);
   if (newSources.length) flags.NEW_CRITICAL_SOURCE = true;
   if (removedSources.length) flags.REMOVED_CRITICAL_SOURCE = true;
   const changedMissingSources = [];
@@ -674,14 +675,14 @@ export function writeArtifact({ artifactDirectory, rawXmlBytes, baselineBytes, r
     const resultBytes = Buffer.from(canonical(result)); writeFileSync(join(stage, 'backend-critical-coverage-result.json'), resultBytes);
     writeFileSync(join(stage, 'backend-critical-coverage-summary.md'), renderSummary(result));
     writeFileSync(join(stage, 'backend-critical-coverage.sha256'), `${digest(resultBytes)}  backend-critical-coverage-result.json\n`);
-    const files = readdirSync(stage).sort(); if (JSON.stringify(files) !== JSON.stringify([...ARTIFACT_FILES].sort())) fail('staged artifact file set mismatch');
+    const files = readdirSync(stage).sort(codepointCompare); if (JSON.stringify(files) !== JSON.stringify([...ARTIFACT_FILES].sort(codepointCompare))) fail('staged artifact file set mismatch');
     renameSync(stage, resolve(artifactDirectory));
   } catch (error) { rmSync(stage, { recursive: true, force: true }); throw error; }
   return true;
 }
 
 export function verifyArtifactDirectory({ artifactDirectory, inputs, expectedPolicySha256 = POLICY_SHA256, expectedBaselineSha256 = BASELINE_SHA256 }) {
-  const files = readdirSync(artifactDirectory).sort(); if (JSON.stringify(files) !== JSON.stringify([...ARTIFACT_FILES].sort())) fail('artifact file set mismatch');
+  const files = readdirSync(artifactDirectory).sort(codepointCompare); if (JSON.stringify(files) !== JSON.stringify([...ARTIFACT_FILES].sort(codepointCompare))) fail('artifact file set mismatch');
   const current = loadInputs(inputs, { expectedPolicySha256, expectedBaselineSha256 }), resultBytes = readFileSync(join(artifactDirectory, 'backend-critical-coverage-result.json'));
   const result = parseCanonicalJson(resultBytes, 'result'); exactKeys(result, RESULT_KEYS, 'result');
   if (canonical(current.result) !== resultBytes.toString('utf8')) fail('artifact result does not match current inputs');
@@ -743,7 +744,7 @@ const parseArgs = (values) => {
   return result;
 };
 const requireArgs = (args, expected) => {
-  if (JSON.stringify(Object.keys(args).sort()) !== JSON.stringify(expected.map((key) => `--${key}`).sort())) fail('CLI argument set mismatch');
+  if (JSON.stringify(Object.keys(args).sort(codepointCompare)) !== JSON.stringify(expected.map((key) => `--${key}`).sort(codepointCompare))) fail('CLI argument set mismatch');
   return Object.fromEntries(expected.map((key) => [key.replaceAll('-', '_'), args[`--${key}`]]));
 };
 const inputArgs = (args) => ({ repoRoot: args.repo_root, policyPath: args.policy, baselinePath: args.baseline, rawXmlPath: args.raw_xml, gradleEvidencePath: args.gradle_evidence, javaHome: args.java_home, event: args.event, sourceSha: args.source_sha, pullRequestHeadSha: args.pull_request_head_sha, runUrl: args.run_url });

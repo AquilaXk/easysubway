@@ -3,7 +3,7 @@
   "generator": {
     "id": "easysubway-mobile-journey-v3-client",
     "version": "2.0.0",
-    "sourceSha256": "a8542c80fd2e635c7d1766109c016603bb8c0a92a57ddf8384ccf9a516922047",
+    "sourceSha256": "a31144b7e15b14fd32ecd473b2dde379c7389d9de974a9ffb004ef74c2072b02",
     "formatter": {
       "command": "dart format",
       "sdkVersion": "3.12.0"
@@ -18,10 +18,10 @@
       },
       {
         "path": "tools/mobile/generate-journey-v3-client.mjs",
-        "sha256": "a8542c80fd2e635c7d1766109c016603bb8c0a92a57ddf8384ccf9a516922047"
+        "sha256": "a31144b7e15b14fd32ecd473b2dde379c7389d9de974a9ffb004ef74c2072b02"
       }
     ],
-    "generationSourceTreeSha256": "1d0b02a6785c96d9fe19a8dc11cb5417d909f32bfce7917422472da775b62608"
+    "generationSourceTreeSha256": "f46f066fef75eba408925a47e2723c6e09199ac48f6c3d1563d8ff5b85c3b794"
   },
   "runtime": {
     "node": {

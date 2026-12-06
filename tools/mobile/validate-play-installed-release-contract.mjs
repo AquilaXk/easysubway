@@ -1,3 +1,5 @@
+import { codepointCompare } from '../lib/codepoint-compare.mjs';
+
 function requireCondition(condition, message) {
   if (!condition) throw new Error(`release GO rejected: ${message}`);
 }
@@ -19,8 +21,8 @@ const FULL_SAME_RC_IDENTITY_FIELDS = [
 
 function requireExactObject(value, fields, label) {
   requireCondition(value && typeof value === 'object' && !Array.isArray(value), `${label} is required`);
-  const actualFields = Object.keys(value).sort();
-  const expectedFields = [...fields].sort();
+  const actualFields = Object.keys(value).sort(codepointCompare);
+  const expectedFields = [...fields].sort(codepointCompare);
   requireCondition(actualFields.length === expectedFields.length && actualFields.every((field, index) => field === expectedFields[index]), `${label} must contain the exact required fields`);
 }
 

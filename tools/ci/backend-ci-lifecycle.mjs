@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { lstatSync, readFileSync } from 'node:fs';
+import { codepointCompare } from '../lib/codepoint-compare.mjs';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (message) => { throw new Error(`invalid OSV results: ${message}`); };
 const policyFail = (message) => { throw new Error(`invalid CI execution control: ${message}`); };
 const exactKeys = (value, keys, label) => {
   if (!isObject(value)) policyFail(`${label} must be an object`);
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
+  const actual = Object.keys(value).sort(codepointCompare);
+  const expected = [...keys].sort(codepointCompare);
   if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
     policyFail(`${label} keys must be exactly ${expected.join(', ')}`);
   }
