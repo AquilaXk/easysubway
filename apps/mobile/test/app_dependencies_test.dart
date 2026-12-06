@@ -15,6 +15,7 @@ import 'package:easysubway_mobile/features/ads/ad_repository.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
 import 'package:easysubway_mobile/features/journey/journey_session_provider.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
+import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/service_notice/data/notice_repository.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
@@ -690,6 +691,50 @@ void main() {
       );
       (repo as CloseableStationTimetableRepository).close(force: true);
       expect(serverHits, 0);
+    },
+  );
+
+  test(
+    'defaultNotificationSettingsRepositoryForTest는 authProvider가 있을 때 관리 ApiClient를 주입한다',
+    () {
+      var baseUriCalls = 0;
+      var clientCalls = 0;
+      ApiClient? createdClient;
+
+      final nullRepo = defaultNotificationSettingsRepositoryForTest(
+        baseUri: () {
+          baseUriCalls++;
+          return Uri.parse('https://api.easysubway.example');
+        },
+        authProvider: null,
+        createApiClient: (uri) {
+          clientCalls++;
+          return ApiClient(baseUri: uri);
+        },
+      );
+      expect(nullRepo, isNull);
+      expect(baseUriCalls, 0);
+      expect(clientCalls, 0);
+
+      final repo = defaultNotificationSettingsRepositoryForTest(
+        baseUri: () {
+          baseUriCalls++;
+          return Uri.parse('https://api.easysubway.example');
+        },
+        authProvider: const NoAuthorizationHeaderProvider(),
+        createApiClient: (uri) {
+          clientCalls++;
+          final client = ApiClient(baseUri: uri);
+          createdClient = client;
+          return client;
+        },
+      );
+      addTearDown(() => createdClient?.close(force: true));
+
+      expect(repo, isA<NotificationSettingsApiRepository>());
+      expect(baseUriCalls, 1);
+      expect(clientCalls, 1);
+      expect(createdClient, isNotNull);
     },
   );
 }

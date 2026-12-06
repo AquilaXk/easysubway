@@ -153,7 +153,7 @@ class AppDependencies {
                   ? DriftNotificationSettingsRepository(
                       userDatabase: userDatabase,
                     )
-                  : _defaultNotificationSettingsRepository(
+                  : defaultNotificationSettingsRepositoryForTest(
                       baseUri: requireBaseUri,
                       authProvider: null,
                       createApiClient: ownApiClient,
@@ -689,7 +689,8 @@ UserDataDeletionRepository? _defaultUserDataDeletionRepository({
   return remoteRepository ?? localRepository;
 }
 
-NotificationSettingsRepository? _defaultNotificationSettingsRepository({
+@visibleForTesting
+NotificationSettingsRepository? defaultNotificationSettingsRepositoryForTest({
   required Uri Function() baseUri,
   required AuthorizationHeaderProvider? authProvider,
   required ApiClient Function(Uri baseUri) createApiClient,

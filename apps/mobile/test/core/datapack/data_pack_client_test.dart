@@ -309,6 +309,25 @@ void main() {
       throwsA(isA<TimeoutException>()),
     );
     expect(stalledController.hasListener, isFalse);
+
+    final errorController = StreamController<List<int>>();
+    addTearDown(errorController.close);
+    final errored304Client = DataPackClient(
+      manifestUri: Uri.parse('https://cdn.easysubway.example/manifest.json'),
+      stateRepository: stateRepository,
+      httpClient: _StalledDrainHttpClient(
+        statusCode: HttpStatus.notModified,
+        stream: errorController.stream,
+      ),
+      timeout: const Duration(seconds: 2),
+      now: () => now,
+    );
+    final pendingError = expectLater(
+      errored304Client.fetchManifestIfNeeded(),
+      throwsA(isA<SocketException>()),
+    );
+    errorController.addError(const SocketException('stream broken'));
+    await pendingError;
   });
 }
 
