@@ -1,37 +1,30 @@
 #!/usr/bin/env node
 
 /**
- * Git Worktree Lifecycle Helper CLI for EasySubway ecosystem.
+ * Git Worktree Lifecycle Helper CLI for EasySubway monorepo.
  *
- * Implements conventions specified in AGENTS.md Article 5:
- *   - Shared Root protection (root repos are read-only)
- *   - Worktree path format: /Volumes/MACSSD/Projects/GitProjects/easysubway-<component>-wt-<issue#>
+ * Conventions:
+ *   - Shared root checkout stays on main (read-only)
+ *   - Isolated worktrees live beside the repository root (or EASYSUBWAY_WORKSPACE_BASE)
  *   - Automated listing, branch tracking, creation, and pruning of merged worktrees.
  *
  * Usage:
  *   node tools/repo/worktree-helper.mjs list
- *   node tools/repo/worktree-helper.mjs create <hub|backend|data|mobile|platform> <issue-number> [branch-name]
+ *   node tools/repo/worktree-helper.mjs create <slug> [branch-name]
  *   node tools/repo/worktree-helper.mjs prune [--dry-run]
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const WORKSPACE_BASE = process.env.EASYSUBWAY_WORKSPACE_BASE || '/Volumes/MACSSD/Projects/GitProjects';
-const GIT_BIN = process.env.GIT_BIN || '/usr/bin/git';
-
-const COMPONENT_REPO_MAP = {
-  hub: 'swieun-jihacheol',
-  backend: 'easysubway-backend',
-  data: 'easysubway-data',
-  mobile: 'easysubway-mobile',
-  platform: 'easysubway-platform',
-};
+const WORKSPACE_BASE = process.env.EASYSUBWAY_WORKSPACE_BASE || path.dirname(REPO_ROOT);
+const GIT_BIN = process.env.GIT_BIN || 'git';
+const SAFE_SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 
 export function parseArgs(argv = process.argv.slice(2)) {
   const [command, ...rest] = argv;
@@ -41,7 +34,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
   };
 }
 
-export function getWorktrees(repoDir) {
+export function getWorktrees(repoDir = REPO_ROOT) {
   try {
     const raw = execFileSync(GIT_BIN, ['worktree', 'list', '--porcelain'], {
       cwd: repoDir,
@@ -73,59 +66,47 @@ export function getWorktrees(repoDir) {
 
     if (current.worktree) entries.push(current);
     return entries;
-  } catch (error) {
+  } catch {
     return [];
   }
 }
 
-export function listAllWorktrees() {
+export function listAllWorktrees(repoDir = REPO_ROOT) {
   console.log('\n=== EasySubway Git Worktrees ===\n');
+  if (!existsSync(repoDir)) return;
 
-  for (const [component, repoName] of Object.entries(COMPONENT_REPO_MAP)) {
-    const repoDir = path.join(WORKSPACE_BASE, repoName);
-    if (!existsSync(repoDir)) continue;
+  const worktrees = getWorktrees(repoDir);
+  console.log(`[MONOREPO] ${path.basename(repoDir)} (${worktrees.length} worktree(s))`);
 
-    const worktrees = getWorktrees(repoDir);
-    console.log(`📦 [${component.toUpperCase()}] ${repoName} (${worktrees.length} worktree(s))`);
-
-    for (const wt of worktrees) {
-      const isRoot = wt.worktree === repoDir;
-      const label = isRoot ? ' [ROOT (Read-only)]' : '';
-      console.log(`   - Path:   ${wt.worktree}${label}`);
-      console.log(`     Branch: ${wt.branch || '(detached)'} @ ${wt.head ? wt.head.slice(0, 8) : 'unknown'}`);
-    }
-    console.log('');
+  for (const wt of worktrees) {
+    const isRoot = wt.worktree === repoDir;
+    const label = isRoot ? ' [ROOT (Read-only)]' : '';
+    console.log(`   - Path:   ${wt.worktree}${label}`);
+    console.log(`     Branch: ${wt.branch || '(detached)'} @ ${wt.head ? wt.head.slice(0, 8) : 'unknown'}`);
   }
+  console.log('');
 }
 
-export function createWorktree(component, issueNumber, customBranch) {
-  if (!component || !COMPONENT_REPO_MAP[component]) {
-    console.error(`Invalid component: "${component}". Expected one of: ${Object.keys(COMPONENT_REPO_MAP).join(', ')}`);
+export function createWorktree(slug, customBranch, { repoDir = REPO_ROOT, workspaceBase = WORKSPACE_BASE } = {}) {
+  if (!slug || !SAFE_SLUG_PATTERN.test(slug)) {
+    console.error(`Invalid worktree slug: "${slug}". Expected pattern ${SAFE_SLUG_PATTERN}.`);
     process.exit(1);
   }
 
-  if (!issueNumber || !/^[0-9]+$/.test(issueNumber)) {
-    console.error(`Invalid issue number: "${issueNumber}". Must be numeric.`);
-    process.exit(1);
-  }
-
-  const repoName = COMPONENT_REPO_MAP[component];
-  const repoDir = path.join(WORKSPACE_BASE, repoName);
   if (!existsSync(repoDir)) {
     console.error(`Repository directory not found: ${repoDir}`);
     process.exit(1);
   }
 
-  const prefix = component === 'hub' ? 'easysubway-hub' : `easysubway-${component}`;
-  const targetDir = path.join(WORKSPACE_BASE, `${prefix}-wt-${issueNumber}`);
-  const branchName = customBranch || `feat/${component}-${issueNumber}`;
+  const targetDir = path.join(workspaceBase, `easysubway-wt-${slug}`);
+  const branchName = customBranch || `feat/${slug}`;
 
   if (existsSync(targetDir)) {
     console.error(`Target worktree directory already exists: ${targetDir}`);
     process.exit(1);
   }
 
-  console.log(`Fetching latest origin/main in ${repoName}...`);
+  console.log(`Fetching latest origin/main in ${path.basename(repoDir)}...`);
   try {
     execFileSync(GIT_BIN, ['fetch', 'origin', 'main'], { cwd: repoDir, stdio: 'inherit' });
   } catch (e) {
@@ -140,7 +121,7 @@ export function createWorktree(component, issueNumber, customBranch) {
     stdio: 'inherit',
   });
 
-  console.log(`\n✅ Worktree created successfully!`);
+  console.log('\nWorktree created successfully.');
   console.log(`   To begin work: cd ${targetDir}\n`);
 }
 
@@ -161,7 +142,7 @@ function removeMergedWorktree(repoDir, wt, dryRun) {
   if (wt.worktree === repoDir || !wt.branch) return;
   if (!isBranchMergedIntoMain(repoDir, wt.branch)) return;
 
-  console.log(`🗑️  Merged worktree found: ${wt.worktree} (Branch: ${wt.branch})`);
+  console.log(`Merged worktree found: ${wt.worktree} (Branch: ${wt.branch})`);
   if (dryRun) return;
 
   try {
@@ -177,12 +158,10 @@ function removeMergedWorktree(repoDir, wt, dryRun) {
 
 export function pruneWorktrees(options = {}) {
   const dryRun = options.dryRun || false;
+  const repoDir = options.repoDir || REPO_ROOT;
   console.log(`\n=== Pruning Merged Worktrees (dryRun=${dryRun}) ===\n`);
 
-  for (const repoName of Object.values(COMPONENT_REPO_MAP)) {
-    const repoDir = path.join(WORKSPACE_BASE, repoName);
-    if (!existsSync(repoDir)) continue;
-
+  if (existsSync(repoDir)) {
     const worktrees = getWorktrees(repoDir);
     for (const wt of worktrees) {
       removeMergedWorktree(repoDir, wt, dryRun);
@@ -206,7 +185,7 @@ export function main() {
       listAllWorktrees();
       break;
     case 'create':
-      createWorktree(args[0], args[1], args[2]);
+      createWorktree(args[0], args[1]);
       break;
     case 'prune':
     case 'clean':
@@ -216,9 +195,9 @@ export function main() {
       console.log(`EasySubway Worktree Helper CLI
 
 Commands:
-  list                                    List all active worktrees across 5 repositories
-  create <component> <issue#> [branch]   Create a new isolated worktree
-  prune [--dry-run]                       Prune worktrees whose branches are merged into main
+  list                       List all active worktrees for this monorepo
+  create <slug> [branch]     Create a new isolated worktree
+  prune [--dry-run]          Prune worktrees whose branches are merged into main
 `);
       break;
   }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { getWorktrees, parseArgs } from './worktree-helper.mjs';
 
 test('parseArgs parses list command by default', () => {
@@ -9,9 +11,9 @@ test('parseArgs parses list command by default', () => {
 });
 
 test('parseArgs parses create command and arguments correctly', () => {
-  const result = parseArgs(['create', 'backend', '400', 'feat/test']);
+  const result = parseArgs(['create', 'route-fix', 'fix/route-fix']);
   assert.equal(result.command, 'create');
-  assert.deepEqual(result.args, ['backend', '400', 'feat/test']);
+  assert.deepEqual(result.args, ['route-fix', 'fix/route-fix']);
 });
 
 test('parseArgs parses prune command with --dry-run', () => {
@@ -30,4 +32,11 @@ test('getWorktrees returns array of worktrees for repository', () => {
 test('getWorktrees returns empty array for non-existent directory', () => {
   const worktrees = getWorktrees('/tmp/non-existent-repo-path-12345');
   assert.deepEqual(worktrees, []);
+});
+
+test('worktree-helper.mjs contains no hardcoded host paths, /usr/bin/git, or private doc references', () => {
+  const source = readFileSync(fileURLToPath(new URL('./worktree-helper.mjs', import.meta.url)), 'utf8');
+  assert.doesNotMatch(source, /\/Volumes\/|\/Users\/|\/usr\/bin\/git/);
+  assert.doesNotMatch(source, /\bAGENTS\.md\b|\bCLAUDE\.md\b/);
+  assert.doesNotMatch(source, /easysubway-backend|easysubway-data|easysubway-mobile|easysubway-platform|swieun-jihacheol/);
 });
