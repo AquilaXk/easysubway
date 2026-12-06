@@ -166,6 +166,8 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.match(spotbugs.evidence.failMode, /spotbugsMain ignoreFailures=false/);
   assert.match(spotbugs.evidence.failMode, /spotbugsTest remains non-failing under NOT_REQUIRED_CURRENT/);
   const validationIndex = 0;
+  const activeValidationIndex = tracked.findings.findIndex(({ disposition }) => disposition !== 'FIXED');
+  assert.ok(activeValidationIndex >= 0, 'at least one active suppression is required for expiry check');
   for (const [label, mutate] of [
     ['Gradle version', (value) => { value.toolchain.gradleVersion = null; }],
     ['plugin class', (value) => { value.toolchain.spotbugsGradlePlugin.implementationClass = 'wrong.Plugin'; }],
@@ -176,9 +178,14 @@ test('tracked enforced policy preserves prior children and projects the current 
     ['source digest', (value) => { value.findings[validationIndex].sourceSha256 = '0'.repeat(64); }],
     ['owner URL', (value) => { value.findings[validationIndex].ownerIssueUrl = 'https://example.invalid/owner'; }],
     ['owner state', (value) => { value.findings[validationIndex].ownerIssueState = 'CLOSED'; }],
-    ['expiry', (value) => { value.findings[validationIndex].expiresAt = '2026-01-01'; }],
+    ['fixed malformed expiry date', (value) => { value.findings[validationIndex].expiresAt = '2026-02-30'; }],
+    ['active suppression expiry', (value) => { value.findings[activeValidationIndex].expiresAt = '2026-01-01'; }],
     ['source path', (value) => { value.findings[validationIndex].sourcePath = 'backend/src/main/java/**/*.java'; }],
   ]) { const invalid = structuredClone(tracked); mutate(invalid); assert.throws(() => validatePolicy(invalid, { today: '2026-08-10' }), label); }
+  const pastFixedLedger = structuredClone(tracked);
+  pastFixedLedger.findings[validationIndex].expiresAt = '2026-01-01';
+  assert.equal(validatePolicy(pastFixedLedger, { today: '2026-08-10' }), true);
+  assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
 });
 
 test('Backend #180 realtime residual projection is exact', () => {
