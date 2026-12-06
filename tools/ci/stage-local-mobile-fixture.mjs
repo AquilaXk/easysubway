@@ -53,8 +53,34 @@ export function expectedDerivedCapitalGzipSha256(root = ROOT) {
   return evidence.pack.outputSha256;
 }
 
+function readOptionalEnvString(env, key) {
+  const raw = env?.[key];
+  if (raw == null) {
+    return "";
+  }
+  if (typeof raw !== "string") {
+    throw new TypeError(`${key} must be a string`);
+  }
+  if (raw.includes("\0")) {
+    throw new Error(`${key} must not contain NUL bytes`);
+  }
+  return raw.trim();
+}
 
-export function stageLocalMobileFixture({ repositoryRoot = ROOT, candidatePaths = null } = {}) {
+/** 고정 모바일 픽스처 커밋을 찾을 기본 후보 경로 목록을 호스트 절대경로 없이 구성한다. */
+export function defaultMobileRepoCandidates(repositoryRoot = ROOT, env = process.env) {
+  const root = path.resolve(repositoryRoot);
+  const configured = readOptionalEnvString(env, "EASYSUBWAY_MOBILE_REPO_DIR");
+  const candidates = [
+    ...(configured ? [path.resolve(root, configured)] : []),
+    path.join(root, ".external/mobile"),
+    path.resolve(root, "../easysubway-mobile"),
+    path.resolve(root, "../../easysubway-mobile"),
+  ];
+  return [...new Set(candidates)];
+}
+
+export function stageLocalMobileFixture({ repositoryRoot = ROOT, candidatePaths = null, env = process.env } = {}) {
   const root = path.resolve(repositoryRoot);
   const appsDir = path.join(root, MOBILE_FIXTURE_PARENT_RELATIVE_DIR);
   const targetMobileDir = path.join(root, MOBILE_FIXTURE_RELATIVE_DIR);
@@ -85,15 +111,10 @@ export function stageLocalMobileFixture({ repositoryRoot = ROOT, candidatePaths 
     }
   }
 
-  const gitBin = process.env.GIT_BIN || "git";
+  const gitBin = readOptionalEnvString(env, "GIT_BIN") || "git";
   const candidates = Array.isArray(candidatePaths)
     ? candidatePaths
-    : [
-        path.join(root, ".external/mobile"),
-        "/Volumes/MACSSD/Projects/GitProjects/easysubway-mobile",
-        path.resolve(root, "../easysubway-mobile"),
-        path.resolve(root, "../../easysubway-mobile"),
-      ];
+    : defaultMobileRepoCandidates(root, env);
 
   let chosenCandidate = null;
   for (const candidate of candidates) {

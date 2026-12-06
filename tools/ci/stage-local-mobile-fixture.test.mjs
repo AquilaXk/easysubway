@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  defaultMobileRepoCandidates,
   stageLocalMobileFixture,
   expectedDerivedCapitalGzipSha256,
   PINNED_MOBILE_REVISION,
@@ -76,8 +77,7 @@ test("resolvePackAssetRelativePath maps isolated fixture and legacy apps/mobile 
   }
 });
 
-test("resolveMobileRepoRelativePath prefers isolated fixture over live apps/mobile when staged", async () => {
-  const { writeFileSync } = await import("node:fs");
+test("resolveMobileRepoRelativePath prefers isolated fixture over live apps/mobile when staged", () => {
   const scratch = mkdtempSync(path.join(tmpdir(), "mobile-repo-rel-"));
   try {
     const liveFile = path.join(scratch, "apps/mobile/assets/datapacks/index.json");
@@ -110,4 +110,159 @@ test("toLogicalMobileRelPath normalizes isolated fixture paths back to canonical
     "apps/mobile/assets/datapacks/capital.sqlite.gz",
   );
   assert.equal(toLogicalMobileRelPath("other/path.gz"), "other/path.gz");
+});
+
+test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes repository-relative env override", () => {
+  const source = readFileSync(path.join(root, "tools/ci/stage-local-mobile-fixture.mjs"), "utf8");
+  assert.doesNotMatch(source, /\/Volumes\/|\/Users\/|\/home\/|[A-Za-z]:\\/);
+
+  const syntheticRoot = path.resolve("/tmp/easysubway-workspace/hub");
+  assert.deepEqual(defaultMobileRepoCandidates(syntheticRoot, {}), [
+    path.join(syntheticRoot, ".external/mobile"),
+    path.resolve(syntheticRoot, "../easysubway-mobile"),
+    path.resolve(syntheticRoot, "../../easysubway-mobile"),
+  ]);
+
+  assert.deepEqual(
+    defaultMobileRepoCandidates(syntheticRoot, { EASYSUBWAY_MOBILE_REPO_DIR: "   " }),
+    [
+      path.join(syntheticRoot, ".external/mobile"),
+      path.resolve(syntheticRoot, "../easysubway-mobile"),
+      path.resolve(syntheticRoot, "../../easysubway-mobile"),
+    ],
+  );
+
+  const customDir = path.resolve("/tmp/custom-mobile-checkout");
+  assert.deepEqual(
+    defaultMobileRepoCandidates(syntheticRoot, { EASYSUBWAY_MOBILE_REPO_DIR: `  ${customDir}  ` }),
+    [
+      customDir,
+      path.join(syntheticRoot, ".external/mobile"),
+      path.resolve(syntheticRoot, "../easysubway-mobile"),
+      path.resolve(syntheticRoot, "../../easysubway-mobile"),
+    ],
+  );
+
+  // 상대 경로 override는 process.cwd()가 아니라 repositoryRoot 기준으로 해석한다.
+  assert.deepEqual(
+    defaultMobileRepoCandidates(syntheticRoot, { EASYSUBWAY_MOBILE_REPO_DIR: "../custom-mobile" }),
+    [
+      path.resolve(syntheticRoot, "../custom-mobile"),
+      path.join(syntheticRoot, ".external/mobile"),
+      path.resolve(syntheticRoot, "../easysubway-mobile"),
+      path.resolve(syntheticRoot, "../../easysubway-mobile"),
+    ],
+  );
+
+  // 중복 후보라도 명시적 override가 첫 순서를 유지한다.
+  assert.deepEqual(
+    defaultMobileRepoCandidates(syntheticRoot, {
+      EASYSUBWAY_MOBILE_REPO_DIR: path.resolve(syntheticRoot, "../easysubway-mobile"),
+    }),
+    [
+      path.resolve(syntheticRoot, "../easysubway-mobile"),
+      path.join(syntheticRoot, ".external/mobile"),
+      path.resolve(syntheticRoot, "../../easysubway-mobile"),
+    ],
+  );
+
+  assert.throws(
+    () => defaultMobileRepoCandidates(syntheticRoot, { EASYSUBWAY_MOBILE_REPO_DIR: "/tmp/bad\0path" }),
+    /EASYSUBWAY_MOBILE_REPO_DIR must not contain NUL/,
+  );
+
+  assert.throws(
+    () => defaultMobileRepoCandidates(syntheticRoot, { EASYSUBWAY_MOBILE_REPO_DIR: 123 }),
+    { name: "TypeError", message: /EASYSUBWAY_MOBILE_REPO_DIR must be a string/ },
+  );
+
+  assert.deepEqual(defaultMobileRepoCandidates(syntheticRoot, null), [
+    path.join(syntheticRoot, ".external/mobile"),
+    path.resolve(syntheticRoot, "../easysubway-mobile"),
+    path.resolve(syntheticRoot, "../../easysubway-mobile"),
+  ]);
+
+  assert.throws(
+    () => stageLocalMobileFixture({ repositoryRoot: syntheticRoot, env: { EASYSUBWAY_MOBILE_REPO_DIR: customDir } }),
+    (error) => {
+      assert.match(error.message, /Could not locate local mobile repository with pinned revision/);
+      assert.ok(error.message.includes(customDir));
+      assert.doesNotMatch(error.message, /\/Volumes\/MACSSD/);
+      return true;
+    },
+  );
+});
+
+test("stageLocalMobileFixture respects injected env.GIT_BIN, override-first candidate probing, and idempotent alreadyPresent fast path", () => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "stage-fixture-env-"));
+  try {
+    const repoRoot = path.join(scratch, "hub");
+    const overrideDir = path.join(scratch, "custom-mobile");
+    const externalDir = path.join(repoRoot, ".external/mobile");
+    mkdirSync(overrideDir, { recursive: true });
+    mkdirSync(externalDir, { recursive: true });
+
+    assert.throws(
+      () => stageLocalMobileFixture({ repositoryRoot: repoRoot, candidatePaths: [], env: { GIT_BIN: "/bin/git\0bad" } }),
+      /GIT_BIN must not contain NUL/,
+    );
+    assert.throws(
+      () => stageLocalMobileFixture({ repositoryRoot: repoRoot, candidatePaths: [], env: { GIT_BIN: 42 } }),
+      { name: "TypeError", message: /GIT_BIN must be a string/ },
+    );
+
+    const logFile = path.join(scratch, "git-calls.log");
+    const stubGit = path.join(scratch, "stub-git.sh");
+    writeFileSync(
+      stubGit,
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$*" >> "${logFile}"`,
+        `if [ "$3" = "rev-parse" ]; then printf '%s\\n' "${PINNED_MOBILE_REVISION}"; exit 0; fi`,
+        "echo 'stub-archive-stop' >&2",
+        "exit 1",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    chmodSync(stubGit, 0o755);
+
+    assert.throws(
+      () =>
+        stageLocalMobileFixture({
+          repositoryRoot: repoRoot,
+          env: {
+            EASYSUBWAY_MOBILE_REPO_DIR: "../custom-mobile",
+            GIT_BIN: ` ${stubGit} `,
+          },
+        }),
+      /Command failed/,
+    );
+
+    const recordedCalls = readFileSync(logFile, "utf8").trim().split("\n");
+    assert.equal(recordedCalls.length, 2, "override hit should stop probing before .external/mobile");
+    assert.equal(recordedCalls[0], `-C ${overrideDir} rev-parse --verify ${PINNED_MOBILE_REVISION}^{commit}`);
+    assert.equal(recordedCalls[1], `-C ${overrideDir} archive ${PINNED_MOBILE_REVISION} apps/mobile`);
+
+    // 이미 기대 sha256을 만족하는 픽스처가 있으면 git/파생 실행 없이 alreadyPresent로 즉시 반환한다.
+    const stagedDataDir = path.join(repoRoot, MOBILE_FIXTURE_RELATIVE_DIR, "assets/datapacks");
+    const evidenceDir = path.join(repoRoot, "tools/datapack");
+    mkdirSync(stagedDataDir, { recursive: true });
+    mkdirSync(evidenceDir, { recursive: true });
+    const fakePackBytes = Buffer.from("derived-pack-fixture-bytes", "utf8");
+    const fakePackSha = createHash("sha256").update(fakePackBytes).digest("hex");
+    writeFileSync(path.join(stagedDataDir, "capital.sqlite.gz"), fakePackBytes);
+    writeFileSync(path.join(stagedDataDir, "index.json"), "{}\n");
+    writeFileSync(
+      path.join(evidenceDir, "itx-cheongchun-topology-evidence.json"),
+      JSON.stringify({ pack: { outputSha256: fakePackSha } }),
+    );
+
+    const idempotent = stageLocalMobileFixture({
+      repositoryRoot: repoRoot,
+      env: { GIT_BIN: "/non-existent-git-binary" },
+    });
+    assert.deepEqual(idempotent, { staged: false, alreadyPresent: true });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
