@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:easysubway_mobile/auth_headers.dart';
+import 'package:easysubway_mobile/core/network/api_client.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -502,6 +504,83 @@ void main() {
     );
     expect(freshController.state.settings?.favoriteRouteFacilityAlerts, isTrue);
     expect(freshController.state.settings?.dataQualityAlerts, isTrue);
+  });
+
+  test('알림 설정·기기 등록 API 저장소는 maxResponseBytes 초과 응답을 거부하고 close()로 자체 클라이언트만 닫는다', () async {
+    final reportedErrors = <Object>[];
+    await runWithMobileErrorReporter((details) {
+      reportedErrors.add(details.exception);
+    }, () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        await request.drain<void>();
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'userId': 'anonymous-user-1',
+                'platform': 'ANDROID',
+                'deviceToken': 'token-${'x' * 256}',
+                'registeredAt': '2026-06-15T09:00:00',
+                'favoriteStationFacilityAlerts': true,
+                'favoriteRouteFacilityAlerts': true,
+                'reportStatusAlerts': true,
+                'dataQualityAlerts': true,
+                'updatedAt': '2026-06-15T09:00:00',
+              },
+            }),
+          );
+        await request.response.close();
+      });
+
+      final baseUri = Uri.parse('http://${server.address.host}:${server.port}');
+      final settingsRepo = NotificationSettingsApiRepository(
+        baseUri: baseUri,
+        authProvider: const NoAuthorizationHeaderProvider(),
+        maxResponseBytes: 32,
+      );
+      await expectLater(
+        settingsRepo.getNotificationSettings(),
+        throwsA(isA<NotificationSettingsException>()),
+      );
+      settingsRepo.close(force: true);
+      await expectLater(
+        settingsRepo.getNotificationSettings(),
+        throwsA(isA<NotificationSettingsException>()),
+      );
+
+      final deviceRepo = DeviceRegistrationApiRepository(
+        baseUri: baseUri,
+        authProvider: const NoAuthorizationHeaderProvider(),
+        maxResponseBytes: 32,
+      );
+      await expectLater(
+        deviceRepo.registerDevice(
+          const DeviceRegistrationRequest(
+            platform: DevicePlatform.android,
+            deviceToken: 'android-device-token-1',
+          ),
+        ),
+        throwsA(isA<NotificationSettingsException>()),
+      );
+      deviceRepo.close(force: true);
+
+      final sharedApiClient = ApiClient(baseUri: baseUri);
+      addTearDown(() => sharedApiClient.close(force: true));
+      final injectedSettingsRepo = NotificationSettingsApiRepository(
+        baseUri: baseUri,
+        authProvider: const NoAuthorizationHeaderProvider(),
+        apiClient: sharedApiClient,
+      );
+      injectedSettingsRepo.close(force: true);
+      final loaded = await injectedSettingsRepo.getNotificationSettings();
+      expect(loaded.userId, 'anonymous-user-1');
+    });
+    expect(reportedErrors, isNotEmpty);
   });
 }
 

@@ -210,12 +210,21 @@ class ApiClient {
     final completer = Completer<Uint8List>();
     var totalBytes = 0;
     late final StreamSubscription<List<int>> subscription;
+    void completeErrorOnce(Object error, [StackTrace? stackTrace]) {
+      if (!completer.isCompleted) {
+        completer.completeError(error, stackTrace);
+      }
+    }
+
     subscription = response.listen(
       (chunk) {
+        if (completer.isCompleted) {
+          return;
+        }
         totalBytes += chunk.length;
         if (totalBytes > maxResponseBytes) {
           unawaited(subscription.cancel());
-          completer.completeError(
+          completeErrorOnce(
             ApiException(
               '받은 정보가 너무 커서 처리하지 못했어요.',
               statusCode: response.statusCode,
@@ -226,8 +235,12 @@ class ApiClient {
         }
         builder.add(chunk);
       },
-      onError: completer.completeError,
-      onDone: () => completer.complete(builder.takeBytes()),
+      onError: completeErrorOnce,
+      onDone: () {
+        if (!completer.isCompleted) {
+          completer.complete(builder.takeBytes());
+        }
+      },
       cancelOnError: true,
     );
     final Uint8List bytes;

@@ -125,25 +125,6 @@ class AppDependencies {
       return baseUri;
     }
 
-    final pushNotificationsEnabled =
-        enablePushNotifications ||
-        notificationRepository != null ||
-        notificationPermissionProvider != null;
-    final resolvedNotificationRepository = pushNotificationsEnabled
-        ? notificationRepository ??
-              (userDatabase != null
-                  ? DriftNotificationSettingsRepository(
-                      userDatabase: userDatabase,
-                    )
-                  : _defaultNotificationSettingsRepository(
-                      baseUri: requireBaseUri,
-                      authProvider: null,
-                    ))
-        : null;
-    final resolvedNotificationPermissionProvider = pushNotificationsEnabled
-        ? notificationPermissionProvider
-        : null;
-
     var closed = false;
     var closedForce = false;
     final ownedClosers = <void Function({bool force})>[
@@ -161,6 +142,26 @@ class AppDependencies {
       }
       return client;
     }
+
+    final pushNotificationsEnabled =
+        enablePushNotifications ||
+        notificationRepository != null ||
+        notificationPermissionProvider != null;
+    final resolvedNotificationRepository = pushNotificationsEnabled
+        ? notificationRepository ??
+              (userDatabase != null
+                  ? DriftNotificationSettingsRepository(
+                      userDatabase: userDatabase,
+                    )
+                  : _defaultNotificationSettingsRepository(
+                      baseUri: requireBaseUri,
+                      authProvider: null,
+                      createApiClient: ownApiClient,
+                    ))
+        : null;
+    final resolvedNotificationPermissionProvider = pushNotificationsEnabled
+        ? notificationPermissionProvider
+        : null;
 
     final catalogRepository = catalogDatabase == null
         ? null
@@ -691,12 +692,15 @@ UserDataDeletionRepository? _defaultUserDataDeletionRepository({
 NotificationSettingsRepository? _defaultNotificationSettingsRepository({
   required Uri Function() baseUri,
   required AuthorizationHeaderProvider? authProvider,
+  required ApiClient Function(Uri baseUri) createApiClient,
 }) {
   if (authProvider == null) {
     return null;
   }
+  final resolvedBaseUri = baseUri();
   return NotificationSettingsApiRepository(
-    baseUri: baseUri(),
+    baseUri: resolvedBaseUri,
     authProvider: authProvider,
+    apiClient: createApiClient(resolvedBaseUri),
   );
 }

@@ -19,6 +19,7 @@ class DataPackClient {
     this.productionSigningPublicKeys,
     this.expectedManifestChannel = 'production',
     this.maxResponseBytes = _defaultMaxManifestBytes,
+    this.timeout = _manifestFetchTimeout,
     this.isReleaseMode = kReleaseMode,
     HttpClient? httpClient,
     DateTime Function()? now,
@@ -43,6 +44,7 @@ class DataPackClient {
   final List<DataPackSigningPublicKey>? productionSigningPublicKeys;
   final String expectedManifestChannel;
   final int maxResponseBytes;
+  final Duration timeout;
   final bool isReleaseMode;
   final HttpClient _httpClient;
   final bool _ownsHttpClient;
@@ -62,9 +64,7 @@ class DataPackClient {
       );
     }
 
-    final request = await _httpClient
-        .getUrl(manifestUri)
-        .timeout(_manifestFetchTimeout);
+    final request = await _httpClient.getUrl(manifestUri).timeout(timeout);
     request.followRedirects = false;
     final etag = cache?.etag;
     if (etag != null && etag.isNotEmpty) {
@@ -72,9 +72,9 @@ class DataPackClient {
     }
     request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
 
-    final response = await request.close().timeout(_manifestFetchTimeout);
+    final response = await request.close().timeout(timeout);
     if (response.statusCode == HttpStatus.notModified && cache != null) {
-      await response.drain<void>();
+      await response.drain<void>().timeout(timeout);
       final checkedAt = _now().toUtc();
       await stateRepository.saveManifestCache(
         etag: cache.etag,
@@ -87,13 +87,13 @@ class DataPackClient {
       );
     }
     if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>();
+      await response.drain<void>().timeout(timeout);
       throw const DataPackClientException('이동 정보를 확인하지 못했어요.');
     }
 
     final builder = BytesBuilder(copy: false);
     var totalBytes = 0;
-    await for (final chunk in response.timeout(_manifestFetchTimeout)) {
+    await for (final chunk in response.timeout(timeout)) {
       totalBytes += chunk.length;
       if (totalBytes > maxResponseBytes) {
         throw const DataPackClientException('이동 정보가 허용 크기를 초과했습니다.');

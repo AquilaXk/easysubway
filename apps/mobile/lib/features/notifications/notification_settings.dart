@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../accessible_design.dart';
 import '../../auth_headers.dart';
+import '../../core/network/api_client.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../get_off_alarm/get_off_alarm_port.dart'
     show NotificationPermissionProvider, NotificationPermissionStatus;
@@ -76,18 +76,35 @@ class NotificationSettingsApiRepository
   NotificationSettingsApiRepository({
     required this.baseUri,
     required this.authProvider,
+    ApiClient? apiClient,
     HttpClient? httpClient,
-  }) : _httpClient = httpClient ?? HttpClient();
+    int maxResponseBytes = defaultMaxApiResponseBytes,
+  }) : _apiClient =
+           apiClient ??
+           ApiClient(
+             baseUri: baseUri,
+             httpClient: httpClient,
+             timeout: _notificationSettingsTimeout,
+             maxResponseBytes: maxResponseBytes,
+           ),
+       _ownsApiClient = apiClient == null;
 
   final Uri baseUri;
   final AuthorizationHeaderProvider authProvider;
-  final HttpClient _httpClient;
+  final ApiClient _apiClient;
+  final bool _ownsApiClient;
+
+  void close({bool force = false}) {
+    if (_ownsApiClient) {
+      _apiClient.close(force: force);
+    }
+  }
 
   @override
   Future<NotificationSettings> getNotificationSettings() async {
     final data = await _requestData(
       'GET',
-      baseUri.resolve('/api/v1/me/notification-settings'),
+      '/api/v1/me/notification-settings',
       errorMessage: _notificationSettingsLoadErrorMessage,
     );
     if (data is! Map<String, Object?>) {
@@ -116,7 +133,7 @@ class NotificationSettingsApiRepository
   ) async {
     final data = await _requestData(
       'PUT',
-      baseUri.resolve('/api/v1/me/notification-settings'),
+      '/api/v1/me/notification-settings',
       errorMessage: _notificationSettingsSaveErrorMessage,
       body: settings.toRequestJson(),
     );
@@ -142,35 +159,21 @@ class NotificationSettingsApiRepository
 
   Future<Object?> _requestData(
     String method,
-    Uri uri, {
+    String path, {
     required String errorMessage,
     Map<String, Object?>? body,
   }) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        final request = await _httpClient
-            .openUrl(method, uri)
-            .timeout(_notificationSettingsTimeout);
         final authorizationHeader = await authProvider
             .authorizationHeader()
             .timeout(_notificationSettingsTimeout);
-        if (authorizationHeader != null) {
-          request.headers.set(
-            HttpHeaders.authorizationHeader,
-            authorizationHeader,
-          );
-        }
-        if (body != null) {
-          request.headers.contentType = ContentType.json;
-          request.write(jsonEncode(body));
-        }
-
-        final response = await request.close().timeout(
-          _notificationSettingsTimeout,
-        );
-        final responseBody = await utf8
-            .decodeStream(response)
-            .timeout(_notificationSettingsTimeout);
+        final headers = <String, String>{
+          HttpHeaders.authorizationHeader: ?authorizationHeader,
+        };
+        final response = method == 'PUT'
+            ? await _apiClient.putJson(path, body: body, headers: headers)
+            : await _apiClient.getJson(path, headers: headers);
 
         if (response.statusCode == HttpStatus.unauthorized &&
             authorizationHeader != null &&
@@ -182,12 +185,11 @@ class NotificationSettingsApiRepository
           continue;
         }
 
-        if (response.statusCode < HttpStatus.ok ||
-            response.statusCode >= HttpStatus.multipleChoices) {
+        if (!response.isSuccess) {
           throw NotificationSettingsException(errorMessage);
         }
 
-        final decoded = jsonDecode(responseBody);
+        final decoded = response.jsonBody;
         if (decoded is! Map<String, Object?> || decoded['success'] != true) {
           throw NotificationSettingsException(errorMessage);
         }
@@ -211,12 +213,29 @@ class DeviceRegistrationApiRepository implements DeviceRegistrationRepository {
   DeviceRegistrationApiRepository({
     required this.baseUri,
     required this.authProvider,
+    ApiClient? apiClient,
     HttpClient? httpClient,
-  }) : _httpClient = httpClient ?? HttpClient();
+    int maxResponseBytes = defaultMaxApiResponseBytes,
+  }) : _apiClient =
+           apiClient ??
+           ApiClient(
+             baseUri: baseUri,
+             httpClient: httpClient,
+             timeout: _notificationSettingsTimeout,
+             maxResponseBytes: maxResponseBytes,
+           ),
+       _ownsApiClient = apiClient == null;
 
   final Uri baseUri;
   final AuthorizationHeaderProvider authProvider;
-  final HttpClient _httpClient;
+  final ApiClient _apiClient;
+  final bool _ownsApiClient;
+
+  void close({bool force = false}) {
+    if (_ownsApiClient) {
+      _apiClient.close(force: force);
+    }
+  }
 
   @override
   Future<RegisteredDevice> registerDevice(
@@ -242,27 +261,17 @@ class DeviceRegistrationApiRepository implements DeviceRegistrationRepository {
     DeviceRegistrationRequest registrationRequest,
   ) async {
     for (var attempt = 0; attempt < 2; attempt++) {
-      final request = await _httpClient
-          .postUrl(baseUri.resolve('/api/v1/devices'))
-          .timeout(_notificationSettingsTimeout);
       final authorizationHeader = await authProvider
           .authorizationHeader()
           .timeout(_notificationSettingsTimeout);
-      if (authorizationHeader != null) {
-        request.headers.set(
-          HttpHeaders.authorizationHeader,
-          authorizationHeader,
-        );
-      }
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(registrationRequest.toJson()));
-
-      final response = await request.close().timeout(
-        _notificationSettingsTimeout,
+      final headers = <String, String>{
+        HttpHeaders.authorizationHeader: ?authorizationHeader,
+      };
+      final response = await _apiClient.postJson(
+        '/api/v1/devices',
+        body: registrationRequest.toJson(),
+        headers: headers,
       );
-      final body = await utf8
-          .decodeStream(response)
-          .timeout(_notificationSettingsTimeout);
 
       if (response.statusCode == HttpStatus.unauthorized &&
           authorizationHeader != null &&
@@ -274,21 +283,19 @@ class DeviceRegistrationApiRepository implements DeviceRegistrationRepository {
         continue;
       }
 
-      if (response.statusCode < HttpStatus.ok ||
-          response.statusCode >= HttpStatus.multipleChoices) {
+      if (!response.isSuccess) {
         throw const NotificationSettingsException(
           _deviceRegistrationErrorMessage,
         );
       }
 
-      return _registeredDeviceFromBody(body);
+      return _registeredDeviceFromJson(response.jsonBody);
     }
     throw const NotificationSettingsException(_deviceRegistrationErrorMessage);
   }
 
-  RegisteredDevice _registeredDeviceFromBody(String body) {
+  RegisteredDevice _registeredDeviceFromJson(Object? decoded) {
     try {
-      final decoded = jsonDecode(body);
       if (decoded is! Map<String, Object?> || decoded['success'] != true) {
         throw const NotificationSettingsException(
           _deviceRegistrationErrorMessage,

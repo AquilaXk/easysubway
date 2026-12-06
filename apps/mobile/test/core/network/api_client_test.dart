@@ -608,4 +608,28 @@ void main() {
     );
     expect(redirectedTargetHits, 0);
   });
+
+  test('ApiClient _readResponseBody는 상한 초과 후 추가 청크·onDone이 도착해도 이중 완료 예외를 내지 않는다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      request.response.statusCode = HttpStatus.ok;
+      request.response.headers.contentType = ContentType.json;
+      request.response.add(utf8.encode('{"a":"${'x' * 64}'));
+      await request.response.flush();
+      request.response.add(utf8.encode('${'y' * 64}"}'));
+      await request.response.close();
+    });
+
+    final client = ApiClient(
+      baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+      maxResponseBytes: 16,
+    );
+    addTearDown(() => client.close(force: true));
+
+    await expectLater(
+      client.getJson('/oversized-multi-chunk'),
+      throwsA(isA<ApiException>()),
+    );
+  });
 }

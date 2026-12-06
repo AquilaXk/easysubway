@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -242,4 +243,147 @@ void main() {
     );
     expect(targetHits, 0);
   });
+
+  test('DataPackClient는 304/비-200 응답 본문 drain이 멈추면 timeout으로 실패한다', () async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final now = DateTime.utc(2026, 7, 6, 10);
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => now,
+    );
+    await stateRepository.saveManifestCache(
+      etag: '"e1"',
+      checkedAt: now.subtract(const Duration(hours: 2)),
+      ttl: const Duration(minutes: 5),
+    );
+
+    final openResponses = <HttpResponse>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async {
+      for (final response in openResponses) {
+        try {
+          await response.close();
+        } catch (_) {}
+      }
+      await server.close(force: true);
+    });
+    server.listen((request) async {
+      request.response.statusCode = HttpStatus.internalServerError;
+      request.response.headers.chunkedTransferEncoding = true;
+      request.response.write('partial-stalled-body');
+      await request.response.flush();
+      openResponses.add(request.response);
+    });
+
+    final client = DataPackClient(
+      manifestUri: Uri.parse(
+        'http://${server.address.host}:${server.port}/manifest.json',
+      ),
+      stateRepository: stateRepository,
+      timeout: const Duration(milliseconds: 100),
+      now: () => now,
+    );
+    addTearDown(() => client.close(force: true));
+
+    await expectLater(
+      client.fetchManifestIfNeeded(),
+      throwsA(isA<TimeoutException>()),
+    );
+
+    final stalledController = StreamController<List<int>>();
+    addTearDown(stalledController.close);
+    final stalled304Client = DataPackClient(
+      manifestUri: Uri.parse('https://cdn.easysubway.example/manifest.json'),
+      stateRepository: stateRepository,
+      httpClient: _StalledDrainHttpClient(
+        statusCode: HttpStatus.notModified,
+        stream: stalledController.stream,
+      ),
+      timeout: const Duration(milliseconds: 100),
+      now: () => now,
+    );
+
+    await expectLater(
+      stalled304Client.fetchManifestIfNeeded(),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
+}
+
+class _StalledDrainHttpClient implements HttpClient {
+  _StalledDrainHttpClient({required this.statusCode, required this.stream});
+
+  final int statusCode;
+  final Stream<List<int>> stream;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async =>
+      _StalledDrainHttpClientRequest(statusCode: statusCode, stream: stream);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StalledDrainHttpClientRequest implements HttpClientRequest {
+  _StalledDrainHttpClientRequest({
+    required this.statusCode,
+    required this.stream,
+  });
+
+  final int statusCode;
+  final Stream<List<int>> stream;
+  final _FakeHttpHeaders _headers = _FakeHttpHeaders();
+
+  @override
+  bool followRedirects = true;
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _StalledDrainHttpClientResponse(statusCode: statusCode, stream: stream);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeHttpHeaders implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StalledDrainHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  _StalledDrainHttpClientResponse({
+    required this.statusCode,
+    required this.stream,
+  });
+
+  @override
+  final int statusCode;
+
+  final Stream<List<int>> stream;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    return stream.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
