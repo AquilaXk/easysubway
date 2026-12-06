@@ -308,6 +308,7 @@ void main() {
       stalled304Client.fetchManifestIfNeeded(),
       throwsA(isA<TimeoutException>()),
     );
+    expect(stalledController.hasListener, isFalse);
   });
 }
 

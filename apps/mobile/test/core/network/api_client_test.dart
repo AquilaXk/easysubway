@@ -631,5 +631,100 @@ void main() {
       client.getJson('/oversized-multi-chunk'),
       throwsA(isA<ApiException>()),
     );
+
+    final clientWithFake = ApiClient(
+      baseUri: Uri.parse('https://api.easysubway.example'),
+      httpClient: _PostCancelEventHttpClient(),
+      maxResponseBytes: 8,
+    );
+    await expectLater(
+      clientWithFake.getJson('/deterministic-double-complete'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          '받은 정보가 너무 커서 처리하지 못했어요.',
+        ),
+      ),
+    );
   });
+}
+
+class _PostCancelEventHttpClient implements HttpClient {
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async =>
+      _PostCancelEventHttpClientRequest();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PostCancelEventHttpClientRequest implements HttpClientRequest {
+  final _FakeApiHeaders _headers = _FakeApiHeaders();
+
+  @override
+  bool followRedirects = true;
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  Future<HttpClientResponse> close() async =>
+      _PostCancelEventHttpClientResponse();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeApiHeaders implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+
+  @override
+  String? value(String name) => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PostCancelEventHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  final _FakeApiHeaders _headers = _FakeApiHeaders();
+
+  @override
+  int get statusCode => HttpStatus.ok;
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    final subscription = _NoopStreamSubscription();
+    scheduleMicrotask(() {
+      onData?.call(utf8.encode('1234567890'));
+      // cancel() 호출 뒤에도 스트림이 추가 청크·오류·완료 이벤트를 보내는 경합을 결정적으로 재현한다.
+      onData?.call(utf8.encode('extra-after-limit'));
+      if (onError != null) {
+        onError(const SocketException('late error'), StackTrace.empty);
+      }
+      onDone?.call();
+    });
+    return subscription;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoopStreamSubscription implements StreamSubscription<List<int>> {
+  @override
+  Future<void> cancel() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

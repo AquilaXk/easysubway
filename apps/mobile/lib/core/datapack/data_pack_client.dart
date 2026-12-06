@@ -74,7 +74,7 @@ class DataPackClient {
 
     final response = await request.close().timeout(timeout);
     if (response.statusCode == HttpStatus.notModified && cache != null) {
-      await response.drain<void>().timeout(timeout);
+      await _drainResponseWithTimeout(response);
       final checkedAt = _now().toUtc();
       await stateRepository.saveManifestCache(
         etag: cache.etag,
@@ -87,7 +87,7 @@ class DataPackClient {
       );
     }
     if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>().timeout(timeout);
+      await _drainResponseWithTimeout(response);
       throw const DataPackClientException('이동 정보를 확인하지 못했어요.');
     }
 
@@ -135,6 +135,30 @@ class DataPackClient {
       etag: response.headers.value(HttpHeaders.etagHeader),
       checkedAt: _now().toUtc(),
     );
+  }
+
+  Future<void> _drainResponseWithTimeout(HttpClientResponse response) async {
+    final completer = Completer<void>();
+    final subscription = response.listen(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        if (!completer.isCompleted) {
+          completer.completeError(error, stackTrace);
+        }
+      },
+      onDone: () {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      },
+      cancelOnError: true,
+    );
+    try {
+      await completer.future.timeout(timeout);
+    } on TimeoutException {
+      await subscription.cancel();
+      rethrow;
+    }
   }
 
   Future<void> saveManifestCache(DataPackManifestFetchResult result) async {
