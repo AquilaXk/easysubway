@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { sortJson, compareStrings } from "./lib/ledger-admission-cli.mjs";
 import { validateQuotaEvidence } from "./lib/quota-evidence.mjs";
+import { DEFAULT_HTTP_TIMEOUT_MS, readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -132,7 +133,7 @@ async function readRaw(args) {
   const url = args["url-template"].replace("{serviceKey}", encodeURIComponent(key));
   let response;
   try {
-    response = await fetch(url);
+    response = await fetch(url, { signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS) });
   } catch {
     throw new Error("source live fetch failed before response");
   }
@@ -140,7 +141,7 @@ async function readRaw(args) {
     throw new Error(`source live fetch failed: ${response.status}`);
   }
   try {
-    return await response.text();
+    return await readResponseTextWithLimit(response, { label: "source live fetch response" });
   } catch {
     throw new Error("source live fetch response read failed");
   }

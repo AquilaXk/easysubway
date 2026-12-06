@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { DEFAULT_RESOLUTIONS_PATH } from "../datapack/build-nationwide-coverage-tally.mjs";
+import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "../datapack/source-reverification-recipes.mjs";
 import {
   AUTOMATION_STAGE_PREFIXES,
@@ -587,7 +588,7 @@ export async function main(env = process.env, { execGhImpl = execGh, fetchImpl =
     fetchManifest: async () => {
       const response = await fetchImpl(`${withoutTrailingSlashes(manifestBase)}/catalog/current.json`, { signal: AbortSignal.timeout(20_000) });
       if (!response.ok) throw statusError("MANIFEST_INVALID", `manifest request answered ${response.status}`);
-      return response.json();
+      return readResponseJsonWithLimit(response, { label: "automation manifest" });
     },
   });
   const snapshot = buildAutomationStatus({ ...collected, ...sourceFreshness });

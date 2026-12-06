@@ -3,6 +3,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalCallbackMessage } from "./build-release-callback.mjs";
+import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 export const CALLBACK_RETRY_DELAYS_SECONDS = [60, 480, 3600];
@@ -138,7 +139,7 @@ async function fetchCurrentRelease(url, fetchImpl) {
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error("current release unavailable");
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const bytes = await readResponseBytesWithLimit(response, { label: "current release manifest" });
   const manifest = JSON.parse(bytes.toString("utf8"));
   if (!Number.isSafeInteger(manifest.releaseSequence) || manifest.releaseSequence < 1
     || typeof manifest.channel !== "string") {

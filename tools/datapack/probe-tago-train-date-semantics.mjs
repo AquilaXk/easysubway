@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 
 const ENDPOINT = "https://apis.data.go.kr/1613000/TrainInfo/GetStrtpntAlocFndTrainInfo";
 const OPERATION = "GetStrtpntAlocFndTrainInfo";
@@ -156,7 +157,7 @@ async function fetchAndSummarize({ target, key, offset, queryDate, fetchImpl }) 
   if (contentType !== "application/json") throw failureError("schema", response.status, null);
   let document;
   try {
-    document = JSON.parse(await response.text());
+    document = JSON.parse(await readResponseTextWithLimit(response, { label: "TAGO train date semantics API" }));
   } catch {
     throw failureError("schema", response.status, null);
   }

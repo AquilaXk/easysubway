@@ -7,6 +7,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { fileURLToPath } from "node:url";
 import { classifyKricTransportFailure as classifyTransportFailure } from "./collect-kric-accessibility-snapshots.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 import {
   RETRY_AFTER_EXCEEDS_CAP,
   SOURCE_COLLECTION_RETRY_POLICY,
@@ -220,7 +221,7 @@ const attemptFailureKind = ({ error, result }) => (error === undefined ? `HTTP_$
 // 본문 수신 중 전송 오류(timeout·reset)는 시도를 다시 하게 던지고, 그 밖의 읽기 실패는 raw 없음으로 돌려줘 호출자가 응답 형식 오류로 거부한다.
 async function readBodyOrTransportError(response) {
   try {
-    return await response.text();
+    return await readResponseTextWithLimit(response, { label: "Seoul accessibility API" });
   } catch (error) {
     if (isTransientTransportError(error)) throw error;
     return undefined;

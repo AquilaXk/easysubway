@@ -4,6 +4,7 @@ import { open, readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
 
@@ -136,7 +137,7 @@ export async function verifyReadyLocator({ slot, ghGet, fetchImpl = fetch, downl
       let tokenResponse; try { tokenResponse = await fetchImpl(tokenUrl.toString(), { method: "GET", redirect: "error", signal: AbortSignal.timeout(30_000) }); } catch (error) { providerFailure(error, identity, "OCI_AUTH"); }
       if (!Number.isInteger(tokenResponse?.status) || typeof tokenResponse?.json !== "function") throw new AuditIncomplete("PROVIDER_MALFORMED", identity);
       if (tokenResponse.status !== 200) throw new AuditIncomplete(`OCI_AUTH_HTTP_${tokenResponse.status}`, identity);
-      let token; try { token = await tokenResponse.json(); } catch { throw new AuditIncomplete("OCI_AUTH_MALFORMED", identity); }
+      let token; try { token = await readResponseJsonWithLimit(tokenResponse, { maxBytes: 1024 * 1024, label: "OCI auth token response" }); } catch { throw new AuditIncomplete("OCI_AUTH_MALFORMED", identity); }
       if (typeof token?.token !== "string" || token.token.length === 0) throw new AuditIncomplete("OCI_AUTH_MALFORMED", identity);
       try { response = await request(`Bearer ${token.token}`); } catch (error) { providerFailure(error, identity, "OCI"); }
       if (!Number.isInteger(response?.status) || typeof response.headers?.get !== "function") throw new AuditIncomplete("PROVIDER_MALFORMED", identity);

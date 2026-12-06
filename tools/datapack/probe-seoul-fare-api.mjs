@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import { sanitizeErrorMessage } from "./lib/source-candidate-evidence-collector.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseJsonWithLimit } from "./lib/bounded-zlib.mjs";
 
 const FARE_ENDPOINT = "https://apis.data.go.kr/B553766/fare2/getRltmFare2";
 const MAX_ATTEMPTS = 2;
@@ -94,7 +95,7 @@ async function fetchJsonWithRetry({ fetchImpl, url, timeoutMs, retryDelayMs, lab
     }
     if (!response.ok) throw new Error(`${label} HTTP ${response.status}`);
     try {
-      return { attempts: attempt, payload: await response.json() };
+      return { attempts: attempt, payload: await readResponseJsonWithLimit(response, { label }) };
     } catch (error) {
       if (error instanceof SyntaxError) throw new Error(`${label} returned invalid JSON`);
       if (attempt < MAX_ATTEMPTS) {

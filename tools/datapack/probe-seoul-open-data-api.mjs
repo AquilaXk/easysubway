@@ -11,6 +11,7 @@ import {
   withSourceCollectionRetry,
 } from "./lib/source-collection-retry.mjs";
 import { unwrapTransientRetryFailure } from "./lib/transient-retry.mjs";
+import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 
 // 서울 열린데이터 공식 endpoint는 HTTPS를 지원하지 않는다. path service key가 평문 transport로
 // 전송되므로 이 tracked runner는 offline evidence 수집에만 사용하고 mobile/runtime에 포함하지 않는다.
@@ -96,7 +97,7 @@ async function fetchWithRetry(url, operation, fetchImpl, retry) {
         headers: { accept: "application/json" },
       });
       if (!response.ok) return { response, raw: "", resultCode: null };
-      const raw = await response.text();
+      const raw = await readResponseTextWithLimit(response, { label: "Seoul open data API" });
       return { response, raw, resultCode: extractProbeResultCode(raw, operation) };
     }, {
       label: "Seoul open data API",

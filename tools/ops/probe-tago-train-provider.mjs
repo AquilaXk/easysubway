@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
+import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
 
 const DEFAULT_BASE_URL = "https://apis.data.go.kr/1613000/TrainInfo/";
 const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
@@ -41,7 +42,7 @@ async function probeAttempt(url, timeoutMs) {
     }
     let payload;
     try {
-      payload = await response.json();
+      payload = await readResponseJsonWithLimit(response, { label: "TAGO train provider response" });
     } catch {
       throw new Error("provider response was not valid JSON");
     }

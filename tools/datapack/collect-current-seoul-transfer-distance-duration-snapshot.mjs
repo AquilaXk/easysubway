@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { CANDIDATES_PATH, sanitizeErrorMessage } from "./lib/source-candidate-evidence-collector.mjs";
 import { withSourceCollectionRetry } from "./lib/source-collection-retry.mjs";
@@ -221,7 +222,7 @@ async function collectAllPages({ endpoint, fetchImpl, rawServiceKey, requestTime
         try {
           const res = await fetchImpl(request, { signal: controller.signal, redirect: "error" });
           if (!res?.ok) return { response: res, bytes: Buffer.alloc(0) };
-          return { response: res, bytes: Buffer.from(await res.arrayBuffer()) };
+          return { response: res, bytes: await readResponseBytesWithLimit(res, { label: "Seoul transfer distance/duration ODCloud API" }) };
         } finally {
           clearTimeout(timer);
         }

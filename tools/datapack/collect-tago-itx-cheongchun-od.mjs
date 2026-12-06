@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 import { parseRetryAfterMs } from "./lib/transient-retry.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -632,7 +633,7 @@ async function fetchAll(
         throw new Error(`TAGO ${operation} schema mismatch: content-type`);
       }
       try {
-        raw = await response.text();
+        raw = await readResponseTextWithLimit(response, { label: `TAGO ${operation}` });
       } catch (error) {
         // 본문을 읽다가 timeout·연결 끊김이 나면 전송 오류와 같은 재시도 대상이다(data#1089). 한도를 다 쓰면 transport failure다.
         if (retryState.used >= TAGO_TRANSIENT_RETRY_LIMIT) throw new Error("TAGO transport failure", { cause: error });

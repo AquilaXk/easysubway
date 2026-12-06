@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseJsonWithLimit, readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 import { repoRoot } from "../route-map/pack-io.mjs";
@@ -1448,7 +1449,7 @@ async function verifyOwnerApproval({ approvalUrl, expectedBody, observedAt, fetc
       },
     });
     if (!response.ok) throw new Error("approval response is not OK");
-    record = await response.json();
+    record = await readResponseJsonWithLimit(response, { label: "snapshot bootstrap approval response" });
   } catch {
     throw new Error("SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID");
   } finally {
@@ -2799,7 +2800,7 @@ async function fetchAll({ endpoint, query, expectedFields, key, fetchImpl }) {
     }
     const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
     if (contentType !== "application/json") throw new Error(`Korail train operation API schema mismatch: content-type ${safeToken(contentType)}`);
-    const raw = await response.text();
+    const raw = await readResponseTextWithLimit(response, { label: "Korail train operation API" });
     hashes.push(sha256(raw));
     const page = parsePage(raw, expectedFields);
     totalCount ??= page.totalCount;

@@ -10,6 +10,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 import { readProductionPublishModeArgs } from "./plan-datapack-release-chain.mjs";
+import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
 
 export const RELEASE_CHAIN_APP = "easysubway-release-chain[bot]";
 export const REPOSITORIES = Object.freeze({
@@ -548,7 +549,7 @@ function requiredEnv(env, name, pattern) {
 async function fetchJsonOrThrow(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { accept: "application/json" } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  return readResponseJsonWithLimit(response, { label: "datapack release chain response" });
 }
 
 async function fetchStatusOnly(url) {

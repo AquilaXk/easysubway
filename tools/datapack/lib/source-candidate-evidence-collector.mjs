@@ -11,6 +11,7 @@ import {
   requiresControlOperation,
 } from "./provider-call-integrity.mjs";
 import { fetchBytesWithSourceRetry } from "./source-collection-retry.mjs";
+import { DEFAULT_MAX_HTTP_JSON_BYTES, readResponseTextWithLimit } from "./bounded-zlib.mjs";
 
 const libDir = path.dirname(fileURLToPath(import.meta.url));
 export const TOOL_DIRECTORY = path.resolve(libDir, "..");
@@ -436,7 +437,7 @@ export async function runProviderControlOperation({
     // 본문을 잘라내지 않는다. 상한을 넘긴 자리에 조건을 만족하는 row가 있으면 실제 성공이 failed로
     // 뒤집혀 분류가 반대로 간다. 크기는 provider가 정한다.
     return controlOperationSucceeded(
-      await response.text(),
+      await readResponseTextWithLimit(response, { label: "provider control operation response" }),
       controlOperation.format,
       controlOperation.expectedSuccess,
     ) ? "succeeded" : "failed";
@@ -492,7 +493,10 @@ async function classifiedProviderError(error, { failureEvidence, response, raw, 
 // 순간 메모리는 provider가 정한다. 상한을 넘긴 본문의 result code는 [missing]으로 닫힌다.
 async function readErrorResponseBody(response) {
   try {
-    const raw = await response.text();
+    const raw = await readResponseTextWithLimit(response, {
+      maxBytes: DEFAULT_MAX_HTTP_JSON_BYTES,
+      label: "provider error response",
+    });
     return raw.length > MAX_RETAINED_ERROR_BODY_LENGTH ? raw.slice(0, MAX_RETAINED_ERROR_BODY_LENGTH) : raw;
   } catch {
     return null;
@@ -529,13 +533,13 @@ export async function defaultHttpGetBuffer(urlOrOptions = {}, maybeOptions = {})
         url: response?.url,
         headers: response?.headers,
         body: response?.body,
-        text: typeof response?.text === "function" ? () => response.text() : undefined,
+        text: typeof response?.text === "function" ? () => readResponseTextWithLimit(response, { label }) : undefined,
         arrayBuffer: async () => {
           if (!response?.ok) {
             const raw = await readErrorResponseBody(response);
             return Buffer.from(raw ?? "", "utf8");
           }
-          const raw = await response.text();
+          const raw = await readResponseTextWithLimit(response, { label });
           return Buffer.from(raw, "utf8");
         },
       };

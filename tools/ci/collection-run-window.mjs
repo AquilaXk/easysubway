@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 
 import { GITHUB_API_REASON } from "./failure-reason.mjs";
 import { MAX_WINDOW_RUNS_PER_EVENT } from "./provider-call-budget.mjs";
+import { readResponseTextWithLimit } from "../lib/bounded-http.mjs";
 
 const execFileAsync = promisify(execFile);
 export const COLLECTION_REPOSITORY = "AquilaXk/easysubway";
@@ -182,8 +183,14 @@ async function readResponse(response, workflow) {
   }
   let text;
   try {
-    text = await response.text();
-  } catch {
+    text = await readResponseTextWithLimit(response, {
+      maxBytes: MAX_RESPONSE_BYTES,
+      label: "GitHub API response",
+    });
+  } catch (error) {
+    if (error instanceof Error && /exceeds maximum size/.test(error.message)) {
+      throw failure(COLLECTION_WINDOW_REASON.GITHUB_API_BODY_INVALID, { workflow });
+    }
     throw failure(COLLECTION_WINDOW_REASON.GITHUB_API_REQUEST_FAILED, { workflow });
   }
   if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) throw failure(COLLECTION_WINDOW_REASON.GITHUB_API_BODY_INVALID, { workflow });

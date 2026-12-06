@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { inspectServerRouteBundlePublicationDescriptor } from "./acquire-server-route-bundle.mjs";
+import { readResponseBytesWithLimit, readResponseTextWithLimit } from "../lib/bounded-http.mjs";
 import { runJourneyCandidateCanary } from "./run-journey-candidate-canary.mjs";
 import {
   absolutePath,
@@ -1286,11 +1287,16 @@ async function requestJson(url, {
   if (response.status !== 200 ||
     !response.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     let text = "";
-    try { text = await response.text(); } catch {}
+    try { text = await readResponseTextWithLimit(response, { maxBytes: 64 * 1024, label: "Journey error response" }); } catch {}
     throw new Error(`Journey response boundary failed (status: ${response.status}${text ? `, body: ${text.slice(0, 1000)}` : ""})`);
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length < 2 || bytes.length > 64 * 1024) {
+  let bytes;
+  try {
+    bytes = await readResponseBytesWithLimit(response, { maxBytes: 64 * 1024, label: "Journey response" });
+  } catch {
+    throw new Error("Journey response size is invalid");
+  }
+  if (bytes.length < 2) {
     throw new Error("Journey response size is invalid");
   }
   return parseJson(bytes);

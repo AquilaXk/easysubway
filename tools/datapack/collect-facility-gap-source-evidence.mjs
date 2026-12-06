@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { validateKricAccessibilityProviderGapEvidence } from "./collect-kric-accessibility-snapshots.mjs";
+import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 
 const KRIC_ELEVATOR_COLUMNS = ["철도운영기관명", "선명", "역명", "출입구번호", "상세위치", "정원_인원", "정원_중량"];
@@ -172,7 +173,7 @@ async function fetchOfficialBytes(url, fetchImpl, label) {
   }
   if (!response?.ok) throw new Error(`official data.go.kr ${label} HTTP status is invalid`);
   try {
-    return new Uint8Array(await response.arrayBuffer());
+    return new Uint8Array(await readResponseBytesWithLimit(response, { label: `official data.go.kr ${label}` }));
   } catch (error) {
     throw new Error(`official data.go.kr ${label} request failed; code=${transportCode(error)}`);
   }

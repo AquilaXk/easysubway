@@ -1,9 +1,12 @@
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import {
   MOLIT_URL, SEOUL_POSITIONS_URL, projectMolit, projectPositions,
 } from "./collect-current-static-network-successors.mjs";
 
 const fail = (code) => { throw new Error(`PUBLIC_STATIC_NETWORK_V2_${code}`); };
+// 안전 예산(공공 정적 철도망 단일 응답 상한): 16 MiB
+const MAX_PUBLIC_STATIC_NETWORK_BODY_BYTES = 16 * 1024 * 1024;
 
 function capturedAt(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value)
@@ -19,8 +22,16 @@ async function officialBytes(fetchImpl, url, { source, contentType }) {
     fail(`${source}_HTTP${status}`);
   }
   if (!contentType.test(response.headers?.get("content-type") ?? "")) fail(`${source}_CONTENT_TYPE`);
-  const value = Buffer.from(await response.arrayBuffer());
-  if (value.length === 0 || value.length > 16 * 1024 * 1024) fail(`${source}_BODY`);
+  let value;
+  try {
+    value = await readResponseBytesWithLimit(response, {
+      maxBytes: MAX_PUBLIC_STATIC_NETWORK_BODY_BYTES,
+      label: source,
+    });
+  } catch {
+    fail(`${source}_BODY`);
+  }
+  if (value.length === 0) fail(`${source}_BODY`);
   return value;
 }
 

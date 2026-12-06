@@ -16,6 +16,55 @@ import { pathToFileURL } from "node:url";
 
 const API = "https://api.github.com";
 const API_VERSION = "2022-11-28";
+// 안전 예산(GitHub REST JSON 응답 상한, ConfigMap 단일 파일 제약으로 내장): 4 MiB
+const MAX_GITHUB_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+async function readBoundedJson(response) {
+  const contentLengthRaw = response?.headers?.get?.("content-length");
+  if (contentLengthRaw !== null && contentLengthRaw !== undefined && String(contentLengthRaw).trim() !== "") {
+    const contentLength = Number(String(contentLengthRaw).trim());
+    if (!Number.isSafeInteger(contentLength) || contentLength < 0 || contentLength > MAX_GITHUB_RESPONSE_BYTES) {
+      await response?.body?.cancel?.().catch(() => {});
+      throw new Error("GitHub response Content-Length exceeds limit");
+    }
+  }
+  if (typeof response?.body?.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value == null) continue;
+        const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_GITHUB_RESPONSE_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error("GitHub response body exceeds limit");
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    const text = (chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, totalBytes)).toString("utf8");
+    return JSON.parse(text);
+  }
+  if (typeof response?.text === "function") {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > MAX_GITHUB_RESPONSE_BYTES) {
+      throw new Error("GitHub response body exceeds limit");
+    }
+    return JSON.parse(text);
+  }
+  const value = await response.json();
+  const serialized = JSON.stringify(value);
+  if (serialized !== undefined && Buffer.byteLength(serialized, "utf8") > MAX_GITHUB_RESPONSE_BYTES) {
+    throw new Error("GitHub response body exceeds limit");
+  }
+  return value;
+}
 const USER_AGENT = "easysubway-data-workflow-scheduler";
 const REQUEST_TIMEOUT_MS = 20_000;
 const TARGET_REPOSITORY = "AquilaXk/easysubway";
@@ -128,7 +177,7 @@ async function call(fetchImpl, redact, method, path, { bearer, body } = {}) {
   let json = null;
   if (response.status !== 204) {
     try {
-      json = await response.json();
+      json = await readBoundedJson(response);
     } catch {
       json = null;
     }

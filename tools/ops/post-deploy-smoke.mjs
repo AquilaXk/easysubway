@@ -13,6 +13,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { argValue } from "../release/summary-validation-utils.mjs";
+import { DEFAULT_MAX_HTTP_JSON_BYTES, readResponseTextWithLimit } from "../lib/bounded-http.mjs";
 
 const DEFAULT_CONTRACT = path.join(import.meta.dirname, "post-deploy-smoke-contract.json");
 
@@ -27,7 +28,10 @@ async function httpRequest(url, { method = "GET", body, headers = {}, timeoutMs 
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { method, body, headers, signal: controller.signal });
-    const text = await response.text();
+    const text = await readResponseTextWithLimit(response, {
+      maxBytes: DEFAULT_MAX_HTTP_JSON_BYTES,
+      label: "post-deploy smoke response",
+    });
     return { status: response.status, text };
   } catch (error) {
     if (error.name === "AbortError") throw new Error(`request timed out after ${timeoutMs}ms`);

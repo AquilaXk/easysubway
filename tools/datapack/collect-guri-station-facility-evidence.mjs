@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { validateKricAccessibilityProviderGapEvidence } from "./collect-kric-accessibility-snapshots.mjs";
+import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 
 const STATIONS = Object.freeze([
@@ -52,7 +53,7 @@ export async function collectGuriStationFacilityEvidence({
       throw new Error(`official Guri station request failed: ${tuple}`);
     }
     if (!response?.ok) throw new Error(`official Guri station HTTP status is invalid: ${tuple}`);
-    const rawBytes = new Uint8Array(await response.arrayBuffer());
+    const rawBytes = new Uint8Array(await readResponseBytesWithLimit(response, { label: `official Guri station ${tuple}` }));
     const html = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
     const { elevatorCount, escalatorCount } = parseStationPage(html, station);
     records.push({

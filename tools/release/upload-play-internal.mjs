@@ -23,8 +23,11 @@ import {
   requestJson,
   requireJsonString,
 } from "../ci/lib/google-play-auth.mjs";
+import { DEFAULT_MAX_HTTP_JSON_BYTES, readResponseTextWithLimit } from "../lib/bounded-http.mjs";
 
 const defaultUploadBaseUrl = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3";
+// 임의(휴리스틱) 값: 대용량 AAB/mapping 업로드 네트워크 타임아웃 120초
+const PLAY_MEDIA_UPLOAD_TIMEOUT_MS = 120_000;
 
 // Uploads a binary body (AAB / mapping) to an Android Publisher upload endpoint.
 // Kept local to the release uploader so tools/ci/lib/google-play-auth.mjs remains no-upload only.
@@ -33,8 +36,12 @@ async function uploadMedia(url, { token, contentType, data }, fetchImpl = fetch)
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": contentType },
     body: data,
+    signal: AbortSignal.timeout(PLAY_MEDIA_UPLOAD_TIMEOUT_MS),
   });
-  const text = await response.text();
+  const text = await readResponseTextWithLimit(response, {
+    maxBytes: DEFAULT_MAX_HTTP_JSON_BYTES,
+    label: "google play upload response",
+  });
   const parsed = readResponseBody(text, "google play upload", response);
   if (!response.ok) {
     throw new PlayApiError("google play upload failed", response.status, text, parsed);

@@ -4,6 +4,11 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
+import {
+  DEFAULT_MAX_HTTP_JSON_BYTES,
+  readResponseJsonWithLimit,
+  readResponseTextWithLimit,
+} from "../lib/bounded-http.mjs";
 
 const PROVIDER_BASE = "https://apis.data.go.kr/1613000/TrainInfo/";
 const PAGE_SIZE = 100;
@@ -462,7 +467,10 @@ async function providerPage(operation, parameters, key, fetchImpl, paginated, pa
   }
   const response = await fetchWithRetry(url, fetchImpl);
   if (!response.value.ok) throw new Error(`${operation} returned HTTP ${response.value.status}`);
-  const text = await response.value.text();
+  const text = await readResponseTextWithLimit(response.value, {
+    maxBytes: DEFAULT_MAX_HTTP_JSON_BYTES,
+    label: operation,
+  });
   let payload;
   try {
     payload = JSON.parse(text);
@@ -773,7 +781,7 @@ function itemRows(body, operation) {
 }
 
 async function responseJson(response, label) {
-  try { return await response.json(); } catch { throw new Error(`${label} returned invalid JSON`); }
+  try { return await readResponseJsonWithLimit(response, { label }); } catch { throw new Error(`${label} returned invalid JSON`); }
 }
 
 function decodedServiceKey(value) {

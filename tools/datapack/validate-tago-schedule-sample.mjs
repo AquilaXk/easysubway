@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { DEFAULT_HTTP_TIMEOUT_MS, readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const REQUIRED_FIELDS = [
@@ -284,7 +285,9 @@ async function collectTagoSchedules(input, options = {}) {
   for (const request of requests) {
     let response;
     try {
-      response = await fetchImpl(buildTagoScheduleRequestUrl(request, serviceKey));
+      response = await fetchImpl(buildTagoScheduleRequestUrl(request, serviceKey), {
+        signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS),
+      });
     } catch {
       throw new TagoScheduleCollectionError(
         `TAGO schedule fetch failed before response: ${request.requestKey}`,
@@ -303,7 +306,9 @@ async function collectTagoSchedules(input, options = {}) {
     }
     let rawText;
     try {
-      rawText = await response.text();
+      rawText = await readResponseTextWithLimit(response, {
+        label: `TAGO schedule ${request.requestKey}`,
+      });
     } catch {
       throw new TagoScheduleCollectionError(
         `TAGO schedule response read failed: ${request.requestKey}`,
@@ -344,11 +349,15 @@ async function collectTagoStationDiscovery(input, options = {}) {
 
   for (const stationNameKo of stationNames) {
     try {
-      const response = await fetchImpl(buildTagoStationDiscoveryRequestUrl(stationNameKo, serviceKey));
+      const response = await fetchImpl(buildTagoStationDiscoveryRequestUrl(stationNameKo, serviceKey), {
+        signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS),
+      });
       if (!response.ok) {
         throw new Error(`TAGO station discovery failed: ${stationNameKo} status ${response.status}`);
       }
-      const rawText = await response.text();
+      const rawText = await readResponseTextWithLimit(response, {
+        label: `TAGO station discovery ${stationNameKo}`,
+      });
       const payload = JSON.parse(rawText);
       rejectCredentialLeak(rawText, payload);
       if (payload.response?.header && payload.response.header.resultCode !== "00") {

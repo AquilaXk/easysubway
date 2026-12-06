@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { canonicalJson } from "./lib/manifest-validation.mjs";
+import { DEFAULT_HTTP_TIMEOUT_MS, readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -64,8 +65,14 @@ export function createServerRouteOciClient(env = process.env, fetchImpl = fetch)
     const scope = `${date}/${region}/s3/aws4_request`;
     const signing = hmac(hmac(hmac(hmac(`AWS4${secret}`, date), region), "s3"), "aws4_request");
     headers.authorization = `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${names.join(";")}, Signature=${hmac(signing, `AWS4-HMAC-SHA256\n${stamp}\n${scope}\n${sha256(Buffer.from(canonical))}`).toString("hex")}`;
-    const response = await fetchImpl(url, { method, headers, body: method === "GET" ? undefined : body, redirect: "error" });
-    return { status: response.status, body: Buffer.from(await response.arrayBuffer()) };
+    const response = await fetchImpl(url, {
+      method,
+      headers,
+      body: method === "GET" ? undefined : body,
+      redirect: "error",
+      signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS),
+    });
+    return { status: response.status, body: await readResponseBytesWithLimit(response, { label: "OCI descriptor response" }) };
   };
   return {
     identity,

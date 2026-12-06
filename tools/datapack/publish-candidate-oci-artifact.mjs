@@ -3,6 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { canonicalCandidateOciDescriptorBytes } from "./build-candidate-oci-artifact-descriptor.mjs";
+import { DEFAULT_HTTP_TIMEOUT_MS, readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const denied = new Set(["release-evidence-bundle.json", "release-decision.json", "final-release-decision.json", "launch-denominator-report.json", "publish-plan.json", "release-request-binding.json", "release-callback.json", "release-callback-delivery.json", "current-production.json"]);
@@ -182,8 +183,14 @@ export function createCandidateOciClient(env, fetchImpl = fetch) {
           scope = `${date}/${region}/s3/aws4_request`,
           signing = hmac(hmac(hmac(hmac(`AWS4${secret}`, date), region), "s3"), "aws4_request");
     headers.authorization = `AWS4-HMAC-SHA256 Credential=${access}/${scope}, SignedHeaders=${names.join(";")}, Signature=${hmac(signing, `AWS4-HMAC-SHA256\n${stamp}\n${scope}\n${sha(Buffer.from(canonical))}`).toString("hex")}`;
-    const r = await fetchImpl(url, { method, headers, body: method === "GET" ? undefined : body, redirect: "error" });
-    return { status: r.status, headers: r.headers, body: Buffer.from(await r.arrayBuffer()) };
+    const r = await fetchImpl(url, {
+      method,
+      headers,
+      body: method === "GET" ? undefined : body,
+      redirect: "error",
+      signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS),
+    });
+    return { status: r.status, headers: r.headers, body: await readResponseBytesWithLimit(r, { label: "OCI artifact response" }) };
   };
   return {
     identity: { namespace, bucket },

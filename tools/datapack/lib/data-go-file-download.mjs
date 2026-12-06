@@ -3,6 +3,7 @@
 // 어느 단계든 기대한 형태가 아니면 명시적으로 실패하며 이전·추정 URL이나 본문으로 대체하지 않는다.
 
 import { withSourceCollectionRetry } from "./source-collection-retry.mjs";
+import { readResponseTextWithLimit } from "./bounded-zlib.mjs";
 import { unwrapTransientRetryFailure } from "./transient-retry.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
@@ -158,7 +159,14 @@ async function requestGet(
 
 export async function resolveDataGoFileDownload(fetchImpl, datasetId, retry = {}) {
   const detailUrl = dataGoDetailUrl(datasetId);
-  const detailHtml = await requestGet(fetchImpl, detailUrl, {}, `${datasetId} detail`, (response) => response.text(), retry);
+  const detailHtml = await requestGet(
+    fetchImpl,
+    detailUrl,
+    {},
+    `${datasetId} detail`,
+    (response) => readResponseTextWithLimit(response, { label: `data.go.kr ${datasetId} detail` }),
+    retry,
+  );
   const action = parseDataGoDownloadAction(detailHtml, datasetId);
   const lookupUrl = new URL("/tcs/dss/selectFileDataDownload.do", ORIGIN);
   lookupUrl.searchParams.set("publicDataPk", action.publicDataPk);
@@ -166,7 +174,14 @@ export async function resolveDataGoFileDownload(fetchImpl, datasetId, retry = {}
   lookupUrl.searchParams.set("atchFileId", "");
   lookupUrl.searchParams.set("fileDetailSn", action.fileDetailSn);
   lookupUrl.searchParams.set("publicDataTyCode", PUBLIC_DATA_TYPE_CODE);
-  const lookupText = await requestGet(fetchImpl, lookupUrl.toString(), { Referer: detailUrl }, `${datasetId} download lookup`, (response) => response.text(), retry);
+  const lookupText = await requestGet(
+    fetchImpl,
+    lookupUrl.toString(),
+    { Referer: detailUrl },
+    `${datasetId} download lookup`,
+    (response) => readResponseTextWithLimit(response, { label: `data.go.kr ${datasetId} download lookup` }),
+    retry,
+  );
   let body;
   try {
     body = JSON.parse(lookupText);

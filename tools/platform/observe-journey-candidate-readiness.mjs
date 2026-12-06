@@ -10,6 +10,7 @@ import {
   CandidateBindingError,
   validateJourneyReleaseTupleBytes,
 } from "./bind-journey-release-candidate.mjs";
+import { readResponseBytesWithLimit } from "../lib/bounded-http.mjs";
 
 const MAX_INPUT_BYTES = 1024 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
@@ -307,7 +308,10 @@ async function observeInstance({ instance, tuple, serviceToken, fetchImpl, obser
   }
   let bytes;
   try {
-    bytes = await readBoundedResponse(response);
+    bytes = await readResponseBytesWithLimit(response, {
+      maxBytes: MAX_RESPONSE_BYTES,
+      label: "candidate readiness response",
+    });
   } catch {
     throw failure("CANDIDATE_READINESS_RESPONSE");
   }
@@ -331,30 +335,6 @@ async function observeInstance({ instance, tuple, serviceToken, fetchImpl, obser
     ready: true,
     readinessEvidenceDigest: `sha256:${value.evidenceSha256}`,
   };
-}
-
-async function readBoundedResponse(response) {
-  if (typeof response.body?.getReader !== "function") {
-    return Buffer.from(await response.arrayBuffer());
-  }
-  const reader = response.body.getReader();
-  const chunks = [];
-  let length = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > MAX_RESPONSE_BYTES) {
-        await reader.cancel().catch(() => {});
-        throw failure("CANDIDATE_READINESS_RESPONSE");
-      }
-      chunks.push(Buffer.from(value));
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks, length);
 }
 
 function validateCandidateResponse(value, instance, tuple, observedAt) {

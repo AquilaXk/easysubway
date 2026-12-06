@@ -2,6 +2,7 @@
 import { pathToFileURL } from "node:url";
 
 import { allowedActorsFor } from "./production-deploy-actor-allowlist.mjs";
+import { readResponseJsonWithLimit } from "../lib/bounded-http.mjs";
 
 const REPOSITORY = "AquilaXk/easysubway";
 const ENVIRONMENT = "production-deploy";
@@ -102,7 +103,10 @@ async function getJson(request, url, timeoutMs) {
     response = await Promise.race([request(url, { method: "GET", signal: controller.signal, headers: { "X-GitHub-Api-Version": API_VERSION } }), requestTimeout]);
     if (!response || response.ok !== true || response.status !== 200) fail("E_PD_EAR_HTTP");
     stage = "json";
-    return await Promise.race([response.json(), requestTimeout]);
+    return await Promise.race([
+      readResponseJsonWithLimit(response, { label: "GitHub admission receipt response" }),
+      requestTimeout,
+    ]);
   } catch (error) {
     if (timedOut) fail("E_PD_EAR_TIMEOUT");
     if (error instanceof ReceiptError) throw error;

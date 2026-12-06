@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
+import { gunzipWithLimit, readResponseJsonWithLimit } from "./lib/bounded-zlib.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isRetryAfterExceedsCap, withSourceCollectionRetry } from "./lib/source-collection-retry.mjs";
 
@@ -675,7 +675,7 @@ async function requestRows({ operation, tuple, serviceKey, fetchImpl, requestTim
       const received = await fetchImpl(url, { signal: AbortSignal.timeout(requestTimeoutMs) });
       if (!received?.ok) return { response: received };
       try {
-        return { response: received, payload: await received.json() };
+        return { response: received, payload: await readResponseJsonWithLimit(received, { label: `KRIC accessibility ${requestIdentity}` }) };
       } catch (error) {
         if (classifyKricTransportFailure(error) != null) throw error;
         return { response: received, schemaInvalid: true };

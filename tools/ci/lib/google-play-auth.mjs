@@ -1,5 +1,11 @@
 // Google Play (Android Publisher API v3) service-account auth and request helpers.
 import { createSign } from "node:crypto";
+import {
+  DEFAULT_HTTP_TIMEOUT_MS,
+  DEFAULT_MAX_HTTP_JSON_BYTES,
+  readResponseJsonWithLimit,
+  readResponseTextWithLimit,
+} from "../../lib/bounded-http.mjs";
 
 export const androidPublisherScope = "https://www.googleapis.com/auth/androidpublisher";
 export const defaultTokenUri = "https://oauth2.googleapis.com/token";
@@ -42,8 +48,9 @@ export async function fetchAccessToken(serviceAccount, fetchImpl = fetch) {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion,
     }),
+    signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS),
   });
-  const body = await response.json().catch(() => ({}));
+  const body = await readResponseJsonWithLimit(response, { label: "google play oauth response" }).catch(() => ({}));
   if (!response.ok || typeof body.access_token !== "string") {
     throw new Error(`google play oauth failed: ${response.status}`);
   }
@@ -58,11 +65,15 @@ export async function requestJson(url, { method, token, body }, fetchImpl = fetc
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS),
   });
   if (response.status === 204) {
     return {};
   }
-  const text = await response.text();
+  const text = await readResponseTextWithLimit(response, {
+    maxBytes: DEFAULT_MAX_HTTP_JSON_BYTES,
+    label: `google play api ${method}`,
+  });
   const parsed = readResponseBody(text, `google play api ${method}`, response);
   if (!response.ok) {
     throw new PlayApiError(`google play api ${method} failed`, response.status, text, parsed);

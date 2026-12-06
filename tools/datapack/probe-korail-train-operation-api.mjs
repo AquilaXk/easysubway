@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
+import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
 
 const API_ORIGIN = "https://apis.data.go.kr";
 
@@ -61,7 +62,7 @@ export async function probeKorailTrainOperationApi({
   if (contentType !== "application/json") {
     throw new Error(`Korail train operation API schema mismatch: content-type ${safeToken(contentType)}`);
   }
-  const raw = await response.text();
+  const raw = await readResponseTextWithLimit(response, { label: "Korail train operation API" });
   const parsed = parseJsonEvidence(raw, operation.expectedFields);
   return {
     schemaVersion: 1,
