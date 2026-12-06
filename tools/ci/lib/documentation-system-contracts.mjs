@@ -11,7 +11,7 @@ import {
 import { validateSchema } from "./json-schema-lite.mjs";
 
 // 실측·보안 예산 상한: Git blob 읽기 및 문서 fragment 크기·배열 상한 (check-contracts.mjs 기존 계약 그대로 유지)
-const DOCUMENTATION_GIT_MAX_BUFFER = 64 * 1024 * 1024;
+export const DOCUMENTATION_GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const DOCUMENTATION_FRAGMENT_MAX_BYTES = 1024 * 1024;
 const DOCUMENTATION_MAX_ARRAY_ITEMS = 256;
 const DOCUMENTATION_MAX_RESOURCES = 256;

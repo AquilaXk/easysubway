@@ -8,7 +8,6 @@ import { isMainModule } from "../lib/is-main-module.mjs";
 import {
   validateManifest,
   stagedPackPath,
-  requiredString,
 } from "./lib/manifest-validation.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import {
@@ -30,7 +29,6 @@ import {
   parseServerRouteCoverageProvenance,
   representativeRouteRegressionSignature,
   requireArg,
-  requiredProductionSha256,
 } from "./lib/validate-datapack-signatures.mjs";
 import {
   normalizedEdgeType,

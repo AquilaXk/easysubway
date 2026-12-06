@@ -46,6 +46,7 @@ import {
   validateArchitectureDecisionWorkspaceTransition,
 } from "./lib/architecture-decision-contracts.mjs";
 import {
+  DOCUMENTATION_GIT_MAX_BUFFER,
   resolveActiveDocumentationFragments,
   validateDocumentationFragment,
   validateDocumentationSystemCatalog,
@@ -79,8 +80,6 @@ const DOCUMENTATION_GIT_ENV = Object.freeze({
   GIT_ATTR_NOSYSTEM: "1",
 });
 const DOCUMENTATION_GIT_UNSET = Object.freeze(["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_NAMESPACE", "GIT_SHALLOW_FILE", "GIT_QUARANTINE_PATH", "GIT_CEILING_DIRECTORIES", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"]);
-// 실측·보안 예산 상한: Git 명령 출력 버퍼 64 MiB
-const DOCUMENTATION_GIT_MAX_BUFFER = 64 * 1024 * 1024;
 
 function documentationGit(root, args, encoding = "buffer") {
   const env = { ...process.env, ...DOCUMENTATION_GIT_ENV };

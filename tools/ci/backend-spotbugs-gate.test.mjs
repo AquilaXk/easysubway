@@ -1471,6 +1471,14 @@ test('Backend #413 rebind command recomputes the binding with the gate identity 
     assert.notEqual(missing.status, 0);
     assert.match(missing.stderr, /rebind requires exactly one matching BugInstance/);
     assert.equal(readFileSync(policyPath, 'utf8'), writtenBytes);
+    const localFixed = structuredClone(base);
+    localFixed.findings[index].disposition = 'FIXED';
+    localFixed.findings[index].suppression = null;
+    writeFileSync(policyPath, canonicalLedgerBytes(localFixed));
+    writeFileSync(xmlPath, `<?xml version="1.0" encoding="UTF-8"?><BugCollection>${bug(entry.bugPattern, entry.methodSignature)}<Errors errors="0" missingClasses="0"/><FindBugsSummary total_bugs="1"/></BugCollection>`);
+    const rejectedLocalFixed = run(entry.identity);
+    assert.notEqual(rejectedLocalFixed.status, 0);
+    assert.match(rejectedLocalFixed.stderr, /rebinding requires a suppression disposition/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
