@@ -8,7 +8,10 @@ import {
   REQUIRED_FARE_FIELDS,
   validateOfficialOdFareEvidence,
 } from "./lib/official-od-fare-evidence.mjs";
-import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
+import {
+  isHttpResponseSizeLimitError,
+  readResponseTextWithLimit,
+} from "./lib/bounded-zlib.mjs";
 
 const FARE_TABLE_URL = "https://www2.humetro.busan.kr/homepage/chs/page/subLocation.do?menu_no=1001010501";
 const ROUTE_URL = "https://www2.humetro.busan.kr/homepage/cyberstation/map.do";
@@ -34,7 +37,9 @@ function shouldRetryResponse(status, attempt) {
 }
 
 function shouldRetryError(error, attempt) {
-  return attempt < MAX_ATTEMPTS && !/ HTTP \d+$/.test(error instanceof Error ? error.message : "");
+  return attempt < MAX_ATTEMPTS
+    && !isHttpResponseSizeLimitError(error)
+    && !/ HTTP \d+$/.test(error instanceof Error ? error.message : "");
 }
 
 async function fetchTextWithRetry({ fetchImpl, input, init, label, retryDelayMs, timeoutMs }) {

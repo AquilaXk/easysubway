@@ -28,12 +28,20 @@ function normalizeChunk(value) {
   throw new TypeError("GitHub response stream chunk must be binary or string");
 }
 
+async function safeCancel(target) {
+  try {
+    await Promise.resolve(target?.cancel?.());
+  } catch {
+    // ignore stream cancel failures when aborting an oversized response
+  }
+}
+
 async function readBoundedJson(response) {
   const contentLengthRaw = response?.headers?.get?.("content-length");
   if (contentLengthRaw !== null && contentLengthRaw !== undefined && String(contentLengthRaw).trim() !== "") {
     const contentLength = Number(String(contentLengthRaw).trim());
     if (!Number.isSafeInteger(contentLength) || contentLength < 0 || contentLength > MAX_GITHUB_RESPONSE_BYTES) {
-      await response?.body?.cancel?.().catch(() => {});
+      await safeCancel(response?.body);
       throw new Error("GitHub response Content-Length exceeds limit");
     }
   }
@@ -49,7 +57,7 @@ async function readBoundedJson(response) {
         const chunk = normalizeChunk(value);
         totalBytes += chunk.length;
         if (totalBytes > MAX_GITHUB_RESPONSE_BYTES) {
-          await reader.cancel().catch(() => {});
+          await safeCancel(reader);
           throw new Error("GitHub response body exceeds limit");
         }
         chunks.push(chunk);

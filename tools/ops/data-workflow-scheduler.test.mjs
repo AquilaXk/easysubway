@@ -370,4 +370,29 @@ test("GitHub 응답이 4 MiB 상한을 넘기면 스트림을 중단하고 Fail-
     log: bomGithub.log,
   });
   assert.deepEqual(ok.dispatched, ["current-capital-topology-registration", "datapack-expiry-alert-datapack-expiry", "source-reverification"]);
+
+  // 4) cancel()이 Promise가 아닌 undefined를 돌려주거나 동기 예외를 던져도 TypeError 없이 Fail-Closed한다.
+  let syncCancelCalled = false;
+  await assert.rejects(
+    runScheduler({
+      config,
+      clientId: CLIENT_ID,
+      privateKeyPem,
+      now: () => at("2026-10-07T04:00:00Z"),
+      fetchImpl: async () => ({
+        status: 200,
+        headers: { get: (name) => (name === "content-length" ? String(5 * 1024 * 1024) : null) },
+        body: {
+          cancel() {
+            syncCancelCalled = true;
+            return undefined;
+          },
+        },
+      }),
+      sleep: async () => {},
+      log: () => {},
+    }),
+    /SCHEDULER_INSTALLATION_LOOKUP_FAILED/u,
+  );
+  assert.equal(syncCancelCalled, true);
 });

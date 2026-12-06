@@ -71,13 +71,21 @@ function findOversizedContentLength(response, maxBytes) {
   return false;
 }
 
+async function safeCancel(target) {
+  try {
+    await Promise.resolve(target?.cancel?.());
+  } catch {
+    // ignore stream cancel failures when aborting an oversized response
+  }
+}
+
 export async function readResponseBytesWithLimit(response, {
   maxBytes = DEFAULT_MAX_HTTP_RESPONSE_BYTES,
   label = "HTTP response",
 } = {}) {
   requirePositiveLimit(maxBytes, "maxBytes");
   if (findOversizedContentLength(response, maxBytes)) {
-    await response?.body?.cancel?.().catch(() => {});
+    await safeCancel(response?.body);
     throw new HttpResponseSizeLimitError(`${label} Content-Length exceeds maximum size (${maxBytes} bytes)`, { maxBytes });
   }
 
@@ -93,7 +101,7 @@ export async function readResponseBytesWithLimit(response, {
         const chunk = normalizeStreamChunk(value, label);
         totalBytes += chunk.length;
         if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {});
+          await safeCancel(reader);
           throw new HttpResponseSizeLimitError(`${label} exceeds maximum size (${maxBytes} bytes)`, { maxBytes });
         }
         chunks.push(chunk);
@@ -137,6 +145,7 @@ export async function readResponseTextWithLimit(response, options = {}) {
   ) {
     requirePositiveLimit(maxBytes, "maxBytes");
     if (findOversizedContentLength(response, maxBytes)) {
+      await safeCancel(response?.body);
       throw new HttpResponseSizeLimitError(`${label} Content-Length exceeds maximum size (${maxBytes} bytes)`, { maxBytes });
     }
     const text = await response.text();
@@ -163,6 +172,7 @@ export async function readResponseJsonWithLimit(response, options = {}) {
   ) {
     requirePositiveLimit(maxBytes, "maxBytes");
     if (findOversizedContentLength(response, maxBytes)) {
+      await safeCancel(response?.body);
       throw new HttpResponseSizeLimitError(`${label} Content-Length exceeds maximum size (${maxBytes} bytes)`, { maxBytes });
     }
     const value = await response.json();

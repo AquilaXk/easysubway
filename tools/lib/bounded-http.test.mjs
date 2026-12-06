@@ -107,3 +107,42 @@ test("readResponseBytesWithLimit handles ArrayBuffer/string stream chunks and re
     TypeError,
   );
 });
+
+test("safeCancel tolerates synchronous undefined returns and synchronous throws from body/reader cancel()", async () => {
+  let bodyCancelCalled = false;
+  await assert.rejects(
+    readResponseBytesWithLimit({
+      headers: { "content-length": "999" },
+      body: {
+        cancel() {
+          bodyCancelCalled = true;
+          return undefined;
+        },
+      },
+    }, { maxBytes: 64, label: "sync undefined cancel" }),
+    (error) => isHttpResponseSizeLimitError(error),
+  );
+  assert.equal(bodyCancelCalled, true);
+
+  let readerCancelCalled = false;
+  await assert.rejects(
+    readResponseBytesWithLimit({
+      body: {
+        getReader() {
+          return {
+            async read() {
+              return { done: false, value: new Uint8Array(128) };
+            },
+            cancel() {
+              readerCancelCalled = true;
+              throw new Error("sync cancel failure");
+            },
+            releaseLock() {},
+          };
+        },
+      },
+    }, { maxBytes: 64, label: "sync throw cancel" }),
+    (error) => isHttpResponseSizeLimitError(error),
+  );
+  assert.equal(readerCancelCalled, true);
+});

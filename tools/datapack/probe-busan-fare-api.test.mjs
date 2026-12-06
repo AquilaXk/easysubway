@@ -98,3 +98,29 @@ test("부산 route와 공식 운임표가 불일치하면 snapshot을 만들지 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("응답 크기 상한 초과 오류는 재시도하지 않고 즉시 실패한다", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "busan-official-fare-oversized-"));
+  const outputPath = path.join(directory, "evidence.json");
+  let fetchCount = 0;
+  try {
+    await assert.rejects(
+      probeOfficialBusanOdFares({
+        outputPath,
+        retryDelayMs: 0,
+        fetchImpl: async () => {
+          fetchCount += 1;
+          return new Response("ok", {
+            status: 200,
+            headers: { "content-length": String(256 * 1024 * 1024) },
+          });
+        },
+      }),
+      /Content-Length exceeds maximum size/,
+    );
+    assert.equal(fetchCount, 1);
+    await assert.rejects(access(outputPath));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
