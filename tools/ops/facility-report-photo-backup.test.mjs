@@ -3,11 +3,13 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -18,7 +20,7 @@ import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const PHOTO_BACKUP_SCRIPT = fileURLToPath(new URL("./facility-report-photo-backup.sh", import.meta.url));
+const OPS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const RESTORE_CHECK_SCRIPT = fileURLToPath(new URL("./facility-report-photo-restore-check.mjs", import.meta.url));
 const sandboxes = [];
 
@@ -29,8 +31,10 @@ afterEach(() => {
 });
 
 function createSandbox() {
-  const root = mkdtempSync(path.join(tmpdir(), "photo-backup-test-"));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "photo-backup-test-")));
   sandboxes.push(root);
+  const repoRoot = path.join(root, "repo");
+  const repoOpsDir = path.join(repoRoot, "tools", "ops");
   const binDir = path.join(root, "bin");
   const backupDir = path.join(root, "photo-backups");
   const storageDir = path.join(root, "photo-storage");
@@ -40,10 +44,20 @@ function createSandbox() {
   const rowsFixture = path.join(root, "rows.tsv");
   const dockerLog = path.join(root, "docker.log");
 
+  mkdirSync(repoOpsDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(backupDir, { recursive: true });
   mkdirSync(storageDir, { recursive: true });
   mkdirSync(outsideDir, { recursive: true });
+  for (const name of ["facility-report-photo-backup.sh", "backup-path-guard.sh", "prune-sensitive-backups.mjs"]) {
+    copyFileSync(path.join(OPS_DIR, name), path.join(repoOpsDir, name));
+  }
+  const photoBackupScript = path.join(repoOpsDir, "facility-report-photo-backup.sh");
+  chmodSync(photoBackupScript, 0o755);
+  writeFileSync(
+    path.join(repoRoot, ".env.example"),
+    "POSTGRES_USER=example_user\nPOSTGRES_DB=example_db\nPOSTGRES_PASSWORD=example-password\n",
+  );
   writeFileSync(envFile, "POSTGRES_USER=u\nPOSTGRES_DB=d\nPOSTGRES_PASSWORD=photo-secret-value\n");
   chmodSync(envFile, 0o600);
   writeFileSync(composeFile, "services:\n  postgres:\n    image: postgres:17\n");
@@ -63,7 +77,7 @@ function createSandbox() {
   );
   chmodSync(dockerStub, 0o755);
 
-  return { root, binDir, backupDir, storageDir, outsideDir, envFile, composeFile, rowsFixture, dockerLog };
+  return { root, repoRoot, photoBackupScript, binDir, backupDir, storageDir, outsideDir, envFile, composeFile, rowsFixture, dockerLog };
 }
 
 function tsvRow({ reportId, fileName, contentType, objectKey, thumbnailKey, payload }) {
@@ -94,7 +108,7 @@ function runPhotoBackup(sandbox, extraEnv = {}, backupDirArg = sandbox.backupDir
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) delete env[key];
   }
-  return spawnSync("bash", [PHOTO_BACKUP_SCRIPT, backupDirArg], {
+  return spawnSync("bash", [sandbox.photoBackupScript, backupDirArg], {
     encoding: "utf8",
     env,
   });

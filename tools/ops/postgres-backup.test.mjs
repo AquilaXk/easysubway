@@ -3,10 +3,12 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -17,7 +19,7 @@ import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const BACKUP_SCRIPT = fileURLToPath(new URL("./postgres-backup.sh", import.meta.url));
+const OPS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const sandboxes = [];
 
 afterEach(() => {
@@ -27,15 +29,27 @@ afterEach(() => {
 });
 
 function createSandbox() {
-  const root = mkdtempSync(path.join(tmpdir(), "postgres-backup-test-"));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "postgres-backup-test-")));
   sandboxes.push(root);
+  const repoRoot = path.join(root, "repo");
+  const repoOpsDir = path.join(repoRoot, "tools", "ops");
   const binDir = path.join(root, "bin");
   const backupDir = path.join(root, "backups");
   const envFile = path.join(root, "runtime.env");
   const composeFile = path.join(root, "docker-compose.yml");
   const dockerLog = path.join(root, "docker.log");
+  mkdirSync(repoOpsDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(backupDir, { recursive: true });
+  for (const name of ["postgres-backup.sh", "backup-path-guard.sh", "prune-sensitive-backups.mjs"]) {
+    copyFileSync(path.join(OPS_DIR, name), path.join(repoOpsDir, name));
+  }
+  const backupScript = path.join(repoOpsDir, "postgres-backup.sh");
+  chmodSync(backupScript, 0o755);
+  writeFileSync(
+    path.join(repoRoot, ".env.example"),
+    "POSTGRES_USER=example_user\nPOSTGRES_DB=example_db\nPOSTGRES_PASSWORD=example-password\n",
+  );
   writeFileSync(
     envFile,
     "POSTGRES_USER=easysubway_user\nPOSTGRES_DB=easysubway\nPOSTGRES_PASSWORD=super-secret-pg-test-value\n",
@@ -60,7 +74,7 @@ function createSandbox() {
   );
   chmodSync(dockerStub, 0o755);
 
-  return { root, binDir, backupDir, envFile, composeFile, dockerLog };
+  return { root, repoRoot, backupScript, binDir, backupDir, envFile, composeFile, dockerLog };
 }
 
 function runBackup(sandbox, extraEnv = {}, backupDirArg = sandbox.backupDir) {
@@ -75,7 +89,7 @@ function runBackup(sandbox, extraEnv = {}, backupDirArg = sandbox.backupDir) {
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) delete env[key];
   }
-  const args = backupDirArg === null ? [BACKUP_SCRIPT] : [BACKUP_SCRIPT, backupDirArg];
+  const args = backupDirArg === null ? [sandbox.backupScript] : [sandbox.backupScript, backupDirArg];
   return spawnSync("bash", args, {
     encoding: "utf8",
     env,

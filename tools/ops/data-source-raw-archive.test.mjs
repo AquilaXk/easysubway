@@ -3,11 +3,13 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -19,7 +21,7 @@ import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ARCHIVE_SCRIPT = fileURLToPath(new URL("./data-source-raw-archive.sh", import.meta.url));
+const OPS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MATERIALIZE_SCRIPT = fileURLToPath(new URL("./data-source-raw-archive-materialize.mjs", import.meta.url));
 const RESTORE_CHECK_SCRIPT = fileURLToPath(new URL("./data-source-raw-archive-restore-check.mjs", import.meta.url));
 const sandboxes = [];
@@ -31,8 +33,10 @@ afterEach(() => {
 });
 
 function createSandbox() {
-  const root = mkdtempSync(path.join(tmpdir(), "raw-archive-test-"));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "raw-archive-test-")));
   sandboxes.push(root);
+  const repoRoot = path.join(root, "repo");
+  const repoOpsDir = path.join(repoRoot, "tools", "ops");
   const binDir = path.join(root, "bin");
   const backupDir = path.join(root, "raw-backups");
   const payloadsDir = path.join(root, "payloads");
@@ -41,9 +45,24 @@ function createSandbox() {
   const streamFixture = path.join(root, "stream.txt");
   const dockerLog = path.join(root, "docker.log");
 
+  mkdirSync(repoOpsDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(backupDir, { recursive: true });
   mkdirSync(payloadsDir, { recursive: true });
+  for (const name of [
+    "data-source-raw-archive.sh",
+    "backup-path-guard.sh",
+    "data-source-raw-archive-csv.mjs",
+    "data-source-raw-archive-materialize.mjs",
+  ]) {
+    copyFileSync(path.join(OPS_DIR, name), path.join(repoOpsDir, name));
+  }
+  const archiveScript = path.join(repoOpsDir, "data-source-raw-archive.sh");
+  chmodSync(archiveScript, 0o755);
+  writeFileSync(
+    path.join(repoRoot, ".env.example"),
+    "POSTGRES_USER=example_user\nPOSTGRES_DB=example_db\nPOSTGRES_PASSWORD=example-password\n",
+  );
   writeFileSync(envFile, "POSTGRES_USER=u\nPOSTGRES_DB=d\nPOSTGRES_PASSWORD=raw-archive-secret\n");
   chmodSync(envFile, 0o600);
   writeFileSync(composeFile, "services:\n  postgres:\n    image: postgres:17\n");
@@ -82,7 +101,7 @@ function createSandbox() {
   );
   chmodSync(dockerStub, 0o755);
 
-  return { root, binDir, backupDir, payloadsDir, envFile, composeFile, streamFixture, dockerLog, payload, payloadSha };
+  return { root, repoRoot, archiveScript, binDir, backupDir, payloadsDir, envFile, composeFile, streamFixture, dockerLog, payload, payloadSha };
 }
 
 function runArchive(sandbox, extraEnv = {}, backupDirArg = sandbox.backupDir) {
@@ -99,7 +118,7 @@ function runArchive(sandbox, extraEnv = {}, backupDirArg = sandbox.backupDir) {
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) delete env[key];
   }
-  return spawnSync("bash", [ARCHIVE_SCRIPT, backupDirArg], { encoding: "utf8", env });
+  return spawnSync("bash", [sandbox.archiveScript, backupDirArg], { encoding: "utf8", env });
 }
 
 test("data-source-raw-archive.sh fails closed without .env.example fallback or on symlink inputs", () => {
