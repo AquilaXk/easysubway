@@ -367,7 +367,7 @@ export function auditDocumentationInventory({ scope, sourceSha, observedAt, repo
       else if (group.some((record) => record.currentConsumers.length === 0 || record.disposition !== "RETAIN_CANONICAL" && record.deletePrerequisite.length === 0)) findings.push({ dod: "D03", code: "DUPLICATE_HANDOFF_INCOMPLETE", identity });
     }
     if (!findings.some(({ dod }) => dod === "D03")) {
-      try { validateDocumentationRelations(records); } catch { findings.push({ dod: "D03", code: "AGGREGATE_RELATION_INVALID", identity: "five-fragment-aggregate" }); }
+      try { validateDocumentationRelations(records); } catch { findings.push({ dod: "D03", code: "AGGREGATE_RELATION_INVALID", identity: "documentation-aggregate" }); }
     }
     for (const record of records.filter(({ ownerRepository, status, implementationPlan }) => ownerRepository === "AquilaXk/easysubway" && status === "ACTIVE" && implementationPlan !== "PLAN-DOC")) findings.push({ dod: "D05", code: "HUB_TARGET_PLAN_ACTIVE_COPY", identity: record.resource });
   }
@@ -444,7 +444,7 @@ export async function collectLive(scope, { sourceSha, collectSnapshot: snapshot 
   const end = await takeSnapshot();
   const beginHub = begin.repositories.find(({ repository }) => repository === "AquilaXk/easysubway")?.headSha;
   const endHub = end.repositories.find(({ repository }) => repository === "AquilaXk/easysubway")?.headSha;
-  if (beginHub !== sourceSha || endHub !== sourceSha || begin.watermark !== end.watermark) throw new AuditIncomplete("STATE_WATERMARK_DRIFT", "five-fragment-state", "watermark");
+  if (beginHub !== sourceSha || endHub !== sourceSha || begin.watermark !== end.watermark) throw new AuditIncomplete("STATE_WATERMARK_DRIFT", "documentation-state", "watermark");
   return { repositories: begin.repositories, stateBeginSha256: begin.watermark, stateEndSha256: end.watermark };
 }
 
