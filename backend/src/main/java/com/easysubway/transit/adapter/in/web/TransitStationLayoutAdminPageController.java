@@ -210,8 +210,8 @@ class TransitStationLayoutAdminPageController {
 
 	private static String stationLayoutsRedirect(String stationId) {
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/stations/{stationId}/layouts/page")
-			.buildAndExpand(stationId)
 			.encode()
+			.buildAndExpand(stationId)
 			.toUriString();
 	}
 

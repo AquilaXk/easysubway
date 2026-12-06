@@ -478,10 +478,10 @@ class TransitStationAdminPageController {
 		if (facilityId != null && !facilityId.isBlank()) {
 			builder.queryParam("facilityId", "{facilityId}");
 		}
-		return "redirect:" + builder.buildAndExpand(Map.of(
+		return "redirect:" + builder.encode().buildAndExpand(Map.of(
 			"stationId", stationId == null ? "" : stationId,
 			"facilityId", facilityId == null ? "" : facilityId
-		)).encode().toUriString();
+		)).toUriString();
 	}
 
 	private static String qualityLabel(DataQualityLevel level) {

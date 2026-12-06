@@ -211,7 +211,7 @@ class TransitReadOnlyAdminPageModelTest {
 		);
 		var encodedForm = new TransitStationAdminPageController.FacilityEditorForm(
 			null,
-			"station-sangnoksu&injected=1",
+			"station+1&injected=1%20{x} 서울",
 			null,
 			AccessibilityFacilityType.ELEVATOR,
 			"신규 엘리베이터",
@@ -233,7 +233,31 @@ class TransitReadOnlyAdminPageModelTest {
 			new MockHttpServletResponse()
 		);
 		assertThat(encodedView)
-			.isEqualTo("redirect:/admin/facilities/editor/page?stationId=station-sangnoksu%26injected%3D1");
+			.isEqualTo("redirect:/admin/facilities/editor/page?stationId=station%2B1%26injected%3D1%2520%7Bx%7D%20%EC%84%9C%EC%9A%B8");
+
+		var readOnlyLayoutAdmin = mock(com.easysubway.transit.application.port.in.TransitMasterAdminUseCase.class);
+		var layoutQuery = mock(com.easysubway.transit.application.port.in.TransitMasterQueryUseCase.class);
+		var mockedLayout = mock(com.easysubway.transit.domain.SimplifiedStationLayout.class);
+		org.mockito.Mockito.when(mockedLayout.id()).thenReturn("layout-1");
+		org.mockito.Mockito.when(layoutQuery.listSimplifiedStationLayouts("../evil?x=1#frag"))
+			.thenReturn(java.util.List.of(mockedLayout));
+		org.mockito.Mockito.doThrow(new com.easysubway.transit.domain.MasterDataWriteNotAllowedException())
+			.when(readOnlyLayoutAdmin)
+			.updateSimplifiedStationLayoutStatus(org.mockito.ArgumentMatchers.any());
+		var layoutController = new TransitStationLayoutAdminPageController(readOnlyLayoutAdmin, layoutQuery);
+		var statusForm = new TransitStationLayoutAdminPageController.LayoutStatusForm(SimplifiedStationLayoutStatus.READY_FOR_REVIEW);
+		String layoutRedirect = layoutController.updateLayoutStatusFromPage(
+			"../evil?x=1#frag",
+			"layout-1",
+			statusForm,
+			new BeanPropertyBindingResult(statusForm, "layoutStatusForm"),
+			ADMIN,
+			readOnlyFlash(),
+			new ExtendedModelMap(),
+			new MockHttpServletResponse()
+		);
+		assertThat(layoutRedirect)
+			.isEqualTo("redirect:/admin/stations/..%2Fevil%3Fx%3D1%23frag/layouts/page");
 	}
 
 	@Test

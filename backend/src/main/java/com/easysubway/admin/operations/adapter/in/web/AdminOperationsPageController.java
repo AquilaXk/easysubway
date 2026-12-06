@@ -106,8 +106,8 @@ class AdminOperationsPageController {
 		);
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/codes/page")
 			.queryParam("groupCode", "{groupCode}")
-			.buildAndExpand(saved.groupCode())
 			.encode()
+			.buildAndExpand(saved.groupCode())
 			.toUriString();
 	}
 
@@ -130,8 +130,8 @@ class AdminOperationsPageController {
 		);
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/codes/page")
 			.queryParam("groupCode", "{groupCode}")
-			.buildAndExpand(disabled.groupCode())
 			.encode()
+			.buildAndExpand(disabled.groupCode())
 			.toUriString();
 	}
 

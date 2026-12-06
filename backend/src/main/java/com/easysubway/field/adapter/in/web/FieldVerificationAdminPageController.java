@@ -91,8 +91,8 @@ class FieldVerificationAdminPageController {
 			new UpdateFieldVerificationItemStatusCommand(stationId, itemId, form.status(), form.note(), principal.getName())
 		);
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/field-verifications/{stationId}/page")
-			.buildAndExpand(stationId)
 			.encode()
+			.buildAndExpand(stationId)
 			.toUriString();
 	}
 

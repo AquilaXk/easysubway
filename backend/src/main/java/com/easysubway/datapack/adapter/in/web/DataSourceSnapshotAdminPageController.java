@@ -123,8 +123,8 @@ class DataSourceSnapshotAdminPageController {
 
 	private static String sourceSnapshotDetailRedirect(String snapshotId) {
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/datapack/source-snapshots/{snapshotId}/page")
-			.buildAndExpand(snapshotId)
 			.encode()
+			.buildAndExpand(snapshotId)
 			.toUriString();
 	}
 

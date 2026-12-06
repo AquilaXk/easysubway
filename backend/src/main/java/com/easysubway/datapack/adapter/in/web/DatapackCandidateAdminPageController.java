@@ -108,8 +108,8 @@ class DatapackCandidateAdminPageController {
 			form.reason()
 		);
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/datapack/candidates/{candidateId}/page")
-			.buildAndExpand(candidateId)
 			.encode()
+			.buildAndExpand(candidateId)
 			.toUriString();
 	}
 

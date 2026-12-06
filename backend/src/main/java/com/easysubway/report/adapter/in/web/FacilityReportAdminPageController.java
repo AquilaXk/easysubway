@@ -639,8 +639,8 @@ class FacilityReportAdminPageController {
 			redirectAttributes.addFlashAttribute("masterDataError", exception.getMessage());
 		}
 		return "redirect:" + UriComponentsBuilder.fromPath("/admin/reports/{reportId}/page")
-			.buildAndExpand(reportId)
 			.encode()
+			.buildAndExpand(reportId)
 			.toUriString();
 	}
 
