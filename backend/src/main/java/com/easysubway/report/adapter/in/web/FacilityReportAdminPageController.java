@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -38,6 +39,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
@@ -58,6 +60,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 @Controller
 class FacilityReportAdminPageController {
@@ -67,6 +70,9 @@ class FacilityReportAdminPageController {
 	private static final String REPORTS_PROGRAM_ID = "a-reports";
 	// 사진 endpoint의 @PreAuthorize('admin.report.photo.read')와 같은 권한. 목록 썸네일 노출 게이팅에 쓴다.
 	private static final String REPORT_PHOTO_READ_AUTHORITY = "admin.report.photo.read";
+	private static final Set<String> ALLOWED_SAVED_VIEW_QUERY_KEYS = Set.of(
+		"status", "keyword", "station", "type", "hasPhoto", "from", "to", "sort"
+	);
 
 	private final FacilityReportUseCase facilityReportUseCase;
 	private final LoadFacilityReportPhotoPort loadFacilityReportPhotoPort;
@@ -191,7 +197,7 @@ class FacilityReportAdminPageController {
 		}
 		return savedViewUseCase.findDefaultView(authentication.getName(), REPORTS_PROGRAM_ID)
 			.map(AdminSavedView::queryParams)
-			.filter(queryParams -> queryParams != null && !queryParams.isBlank())
+			.map(FacilityReportAdminPageController::sanitizeSavedViewQueryParams)
 			.map(queryParams -> "/admin/reports/page?" + queryParams)
 			.orElse(null);
 	}
@@ -352,17 +358,54 @@ class FacilityReportAdminPageController {
 
 	// 현재 필터·정렬을 인코딩된 질의 문자열로 만든다(page·size 제외). 저장된 뷰의 저장·적용에 쓴다.
 	private static String buildQueryString(FacilityReportListQuery query) {
-		UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/admin/reports/page");
-		queryParams(query).forEach((key, value) -> appendParam(builder, key, value));
-		String queryString = builder.build().encode().getQuery();
-		return queryString == null ? "" : queryString;
+		return encodeQueryParams(queryParams(query));
 	}
 
 	private static String savedViewApplyHref(String queryParams) {
-		if (queryParams == null || queryParams.isBlank()) {
-			return "/admin/reports/page";
+		String sanitized = sanitizeSavedViewQueryParams(queryParams);
+		return sanitized == null ? "/admin/reports/page" : "/admin/reports/page?" + sanitized;
+	}
+
+	// 저장된 뷰 질의는 허용된 필터·정렬 키만 디코드·검증한 뒤 다시 인코딩한다.
+	// 제어문자(CRLF)·프래그먼트('#')·잘못된 퍼센트 인코딩·미허용 키·중복 키는 Fail-Closed로 거부하고,
+	// '{...}'·'+'·'&'·'='·'%'는 퍼센트 인코딩해 RedirectView 템플릿 확장 500과 쿼리 주입을 막는다.
+	static String sanitizeSavedViewQueryParams(String rawQueryParams) {
+		if (rawQueryParams == null || rawQueryParams.isBlank()
+			|| rawQueryParams.indexOf('#') >= 0
+			|| containsControlChar(rawQueryParams)) {
+			return null;
 		}
-		return "/admin/reports/page?" + queryParams;
+		Map<String, String> sanitized = new LinkedHashMap<>();
+		for (String segment : rawQueryParams.split("&", -1)) {
+			int separator = segment.indexOf('=');
+			if (separator <= 0) {
+				return null;
+			}
+			String key = segment.substring(0, separator);
+			if (!ALLOWED_SAVED_VIEW_QUERY_KEYS.contains(key)) {
+				return null;
+			}
+			String decodedValue;
+			try {
+				decodedValue = UriUtils.decode(segment.substring(separator + 1), StandardCharsets.UTF_8);
+			} catch (IllegalArgumentException exception) {
+				return null;
+			}
+			if (decodedValue.isBlank() || containsControlChar(decodedValue) || sanitized.put(key, decodedValue) != null) {
+				return null;
+			}
+		}
+		return encodeQueryParams(sanitized);
+	}
+
+	private static boolean containsControlChar(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			char ch = value.charAt(i);
+			if (ch < 0x20 || ch == 0x7f) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private DatePresetLink datePreset(
@@ -416,9 +459,8 @@ class FacilityReportAdminPageController {
 		params.put("to", query.createdTo());
 		params.put("sort", queryParams(query).get("sort"));
 		params.putAll(overrides);
-		UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/admin/reports/page");
-		params.forEach((name, value) -> appendParam(builder, name, value));
-		return builder.build().encode().toUriString();
+		String encoded = encodeQueryParams(params);
+		return encoded.isEmpty() ? "/admin/reports/page" : "/admin/reports/page?" + encoded;
 	}
 
 	private static Map<String, Object> override(String key, Object value) {
@@ -434,10 +476,25 @@ class FacilityReportAdminPageController {
 		return overrides;
 	}
 
-	private static void appendParam(UriComponentsBuilder builder, String name, Object value) {
-		if (value != null && !value.toString().isBlank()) {
-			builder.queryParam(name, value);
-		}
+	// UriUtils.encodeQueryParam은 '&', '=', '%', '{', '}'와 공백·비ASCII를 인코딩하면서 콤마(',')는 보존한다.
+	// Servlet 쿼리 디코딩에서 '+'가 공백으로 변질되지 않도록 '%2B'로 추가 치환해 sort=status,asc 계약을 유지한다.
+	static String encodeQueryParams(Map<String, ?> params) {
+		StringBuilder query = new StringBuilder();
+		params.forEach((name, value) -> {
+			if (value != null && !value.toString().isBlank()) {
+				if (query.length() > 0) {
+					query.append('&');
+				}
+				query.append(encodeQueryToken(name))
+					.append('=')
+					.append(encodeQueryToken(value.toString()));
+			}
+		});
+		return query.toString();
+	}
+
+	private static String encodeQueryToken(String value) {
+		return UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8).replace("+", "%2B");
 	}
 
 	record StatusFilterLink(String label, String href, boolean current) {

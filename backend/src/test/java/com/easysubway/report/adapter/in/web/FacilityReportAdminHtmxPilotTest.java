@@ -280,6 +280,60 @@ class FacilityReportAdminHtmxPilotTest {
 	}
 
 	@Test
+	@DisplayName("기본 저장 뷰의 중괄호·+는 안전하게 재인코딩되고 CRLF·주입 키는 리다이렉트를 차단한다")
+	void defaultSavedViewSanitizesAndBlocksInjection() throws Exception {
+		var specialView = savedViewUseCase.saveView(new SaveAdminSavedViewCommand(
+			"admin-test", "a-reports", "특수문자 기본 뷰", "status=SUBMITTED&keyword=a+b{x}&sort=status,asc", true));
+		try {
+			mockMvc.perform(get("/admin/reports/page")
+					.with(httpBasic("admin-test", "admin-test-password")))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(header().string(
+					"Location",
+					"/admin/reports/page?status=SUBMITTED&keyword=a%2Bb%7Bx%7D&sort=status,asc"
+				));
+		} finally {
+			savedViewUseCase.deleteView("admin-test", specialView.viewId());
+		}
+
+		for (String maliciousQuery : java.util.List.of(
+			"status=SUBMITTED\r\nX-Evil: 1",
+			"status=SUBMITTED&injected=1",
+			"keyword=%ZZ",
+			"status=SUBMITTED#frag"
+		)) {
+			var maliciousView = savedViewUseCase.saveView(new SaveAdminSavedViewCommand(
+				"admin-test", "a-reports", "오염된 기본 뷰", maliciousQuery, true));
+			try {
+				String html = mockMvc.perform(get("/admin/reports/page")
+						.with(httpBasic("admin-test", "admin-test-password")))
+					.andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsString();
+				assertThat(html).contains("오염된 기본 뷰");
+				assertThat(html).doesNotContain("injected=1");
+			} finally {
+				savedViewUseCase.deleteView("admin-test", maliciousView.viewId());
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("특수문자 키워드와 정렬이 함께 있어도 HTML 링크는 특수문자를 인코딩하고 sort=status,asc를 유지한다")
+	void specialKeywordEncodesConsistentlyAcrossLinksAndSavedQueryString() throws Exception {
+		String html = mockMvc.perform(get("/admin/reports/page")
+				.param("keyword", "a+b&c=d%20{x}")
+				.param("sort", "status,asc")
+				.with(httpBasic("admin-test", "admin-test-password")))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString();
+
+		assertThat(html)
+			.contains("keyword=a%2Bb%26c%3Dd%2520%7Bx%7D")
+			.contains("sort=status,asc")
+			.doesNotContain("keyword=a+b&amp;c=d");
+	}
+
+	@Test
 	@DisplayName("저장된 뷰 저장 폼과 저장된 뷰 적용 링크가 렌더된다")
 	void savedViewsSectionRenders() throws Exception {
 		savedViewUseCase.saveView(new SaveAdminSavedViewCommand(

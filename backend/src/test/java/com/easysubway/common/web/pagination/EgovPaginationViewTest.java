@@ -122,6 +122,20 @@ class EgovPaginationViewTest {
 	}
 
 	@Test
+	@DisplayName("pagination link는 +, &, =, %, {}를 인코딩하면서 sort=status,asc 콤마를 보존한다")
+	void encodesSpecialCharactersWhilePreservingSortComma() {
+		EgovPaginationView view = EgovPaginationView.from(0, 20, 41);
+		Map<String, Object> filters = new java.util.LinkedHashMap<>();
+		filters.put("keyword", "a+b&c=d%20{x} 서울");
+		filters.put("sort", "status,asc");
+
+		EgovPaginationView.PaginationLinks links = view.links("/admin/reports/page", filters);
+
+		assertThat(links.nextHref())
+			.isEqualTo("/admin/reports/page?keyword=a%2Bb%26c%3Dd%2520%7Bx%7D%20%EC%84%9C%EC%9A%B8&sort=status,asc&page=1&size=20");
+	}
+
+	@Test
 	@DisplayName("slice 조회는 size보다 많이 가져온 경우 다음 링크를 만든다")
 	void buildsSliceWithNextPage() {
 		EgovPaginationView view = EgovPaginationView.fromSlice(0, 20, 21);

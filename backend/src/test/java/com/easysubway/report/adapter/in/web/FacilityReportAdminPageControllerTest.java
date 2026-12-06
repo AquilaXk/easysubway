@@ -766,6 +766,36 @@ class FacilityReportAdminPageControllerTest {
 		assertThat(auditRow.createdAt()).isEqualTo(java.time.LocalDateTime.of(2026, 6, 28, 1, 15));
 	}
 
+	@Test
+	@DisplayName("저장된 뷰 질의 검증기는 허용 키만 안전하게 재인코딩하고 주입·제어문자·오염 입력을 거부한다")
+	void sanitizeSavedViewQueryParamsValidatesAndReencodesFailClosed() {
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams(
+			"status=SUBMITTED&keyword=a+b%26c%3Dd%231%20{x}%20%EC%84%9C%EC%9A%B8&sort=status,asc"
+		)).isEqualTo("status=SUBMITTED&keyword=a%2Bb%26c%3Dd%231%20%7Bx%7D%20%EC%84%9C%EC%9A%B8&sort=status,asc");
+
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams(null)).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("   ")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("status=SUBMITTED#frag")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("status=SUBMITTED\r\nX: 1")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("status=SUBMITTED\u007f")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("status")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("=SUBMITTED")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("status=SUBMITTED&")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("unknown=1")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("keyword=%ZZ")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("keyword=%20")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("keyword=a%0D%0Ab")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("status=SUBMITTED&status=RESOLVED")).isNull();
+
+		java.util.Map<String, Object> mixedParams = new java.util.LinkedHashMap<>();
+		mixedParams.put("status", null);
+		mixedParams.put("station", "   ");
+		mixedParams.put("keyword", "a+b&c=d {x}");
+		mixedParams.put("sort", "status,asc");
+		assertThat(FacilityReportAdminPageController.encodeQueryParams(mixedParams))
+			.isEqualTo("keyword=a%2Bb%26c%3Dd%20%7Bx%7D&sort=status,asc");
+	}
+
 	private String createReport(String description) throws Exception {
 		return createReport(description, "BROKEN", "");
 	}

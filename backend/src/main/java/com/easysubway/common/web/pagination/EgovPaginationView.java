@@ -1,10 +1,11 @@
 package com.easysubway.common.web.pagination;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.egovframe.rte.ptl.mvc.tags.ui.pagination.PaginationInfo;
-import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 public record EgovPaginationView(
 	int page,
@@ -106,9 +107,26 @@ public record EgovPaginationView(
 		});
 		query.put("page", targetPage);
 		query.put("size", size);
-		UriComponentsBuilder builder = UriComponentsBuilder.fromPath(path);
-		query.forEach(builder::queryParam);
-		return builder.build().encode().toUriString();
+		return path + "?" + encodeQueryParams(query);
+	}
+
+	// UriUtils.encodeQueryParam은 '&', '=', '%', '{', '}'와 공백·비ASCII를 인코딩하며 콤마(',')를 보존한다.
+	// Servlet application/x-www-form-urlencoded 쿼리 디코딩에서 '+'가 공백으로 변질되지 않도록 '%2B'로 추가 치환한다.
+	private static String encodeQueryParams(Map<String, ?> params) {
+		StringBuilder query = new StringBuilder();
+		params.forEach((key, value) -> {
+			if (query.length() > 0) {
+				query.append('&');
+			}
+			query.append(encodeQueryToken(key))
+				.append('=')
+				.append(encodeQueryToken(value.toString()));
+		});
+		return query.toString();
+	}
+
+	private static String encodeQueryToken(String value) {
+		return UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8).replace("+", "%2B");
 	}
 
 	public record PaginationLinks(String previousHref, String nextHref, List<PageHref> pages) {
