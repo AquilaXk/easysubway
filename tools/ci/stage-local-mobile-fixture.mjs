@@ -74,6 +74,7 @@ export function defaultMobileRepoCandidates(repositoryRoot = ROOT, env = process
   const candidates = [
     ...(configured ? [path.resolve(root, configured)] : []),
     path.join(root, ".external/mobile"),
+    root,
     path.resolve(root, "../easysubway-mobile"),
     path.resolve(root, "../../easysubway-mobile"),
   ];

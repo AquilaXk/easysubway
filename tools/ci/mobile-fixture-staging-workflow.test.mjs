@@ -11,7 +11,7 @@ const workflow = ".github/workflows/data-ci.yml";
 const ownership = JSON.parse(
   readFileSync(path.join(root, "tools/ci/data-test-ownership.json"), "utf8"),
 );
-const mobileRepository = "AquilaXk/easysubway-mobile";
+const mobileRepository = "AquilaXk/easysubway";
 // #979: fixture 커밋은 ITX topology 적용 전 입력 팩을 담고, 출력 팩은 staging 뒤 커밋된 증거에서 파생한다.
 const ciMobileRevision = "d3694c0fe1d15e9ee7854cba14e9120fd8ade9da";
 const ciCapitalGzipSha256 = "609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a";

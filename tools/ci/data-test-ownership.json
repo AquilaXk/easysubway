@@ -979,7 +979,7 @@
   ],
   "fixtures": {
     "mobile": {
-      "repository": "AquilaXk/easysubway-mobile",
+      "repository": "AquilaXk/easysubway",
       "commit": "39d2c4723d0ff855041c6162825930c7d12ffad3",
       "profileCommit": {
         "mobile-v19": "d3694c0fe1d15e9ee7854cba14e9120fd8ade9da"

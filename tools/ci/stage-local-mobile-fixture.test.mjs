@@ -119,6 +119,7 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
   const syntheticRoot = path.resolve("/tmp/easysubway-workspace/hub");
   assert.deepEqual(defaultMobileRepoCandidates(syntheticRoot, {}), [
     path.join(syntheticRoot, ".external/mobile"),
+    syntheticRoot,
     path.resolve(syntheticRoot, "../easysubway-mobile"),
     path.resolve(syntheticRoot, "../../easysubway-mobile"),
   ]);
@@ -127,6 +128,7 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
     defaultMobileRepoCandidates(syntheticRoot, { EASYSUBWAY_MOBILE_REPO_DIR: "   " }),
     [
       path.join(syntheticRoot, ".external/mobile"),
+      syntheticRoot,
       path.resolve(syntheticRoot, "../easysubway-mobile"),
       path.resolve(syntheticRoot, "../../easysubway-mobile"),
     ],
@@ -138,6 +140,7 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
     [
       customDir,
       path.join(syntheticRoot, ".external/mobile"),
+      syntheticRoot,
       path.resolve(syntheticRoot, "../easysubway-mobile"),
       path.resolve(syntheticRoot, "../../easysubway-mobile"),
     ],
@@ -149,6 +152,7 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
     [
       path.resolve(syntheticRoot, "../custom-mobile"),
       path.join(syntheticRoot, ".external/mobile"),
+      syntheticRoot,
       path.resolve(syntheticRoot, "../easysubway-mobile"),
       path.resolve(syntheticRoot, "../../easysubway-mobile"),
     ],
@@ -162,6 +166,7 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
     [
       path.resolve(syntheticRoot, "../easysubway-mobile"),
       path.join(syntheticRoot, ".external/mobile"),
+      syntheticRoot,
       path.resolve(syntheticRoot, "../../easysubway-mobile"),
     ],
   );
@@ -178,6 +183,7 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
 
   assert.deepEqual(defaultMobileRepoCandidates(syntheticRoot, null), [
     path.join(syntheticRoot, ".external/mobile"),
+    syntheticRoot,
     path.resolve(syntheticRoot, "../easysubway-mobile"),
     path.resolve(syntheticRoot, "../../easysubway-mobile"),
   ]);
