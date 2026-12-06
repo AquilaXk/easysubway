@@ -235,7 +235,8 @@ class PushNotificationAdminPageController {
 			&& returnTo.startsWith(PUSH_PAGE_PATH)
 			&& !returnTo.contains("://")
 			&& !returnTo.contains("\n")
-			&& !returnTo.contains("\r")) {
+			&& !returnTo.contains("\r")
+			&& !returnTo.contains("\\")) {
 			return returnTo;
 		}
 		return PUSH_PAGE_PATH;

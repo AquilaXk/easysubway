@@ -495,7 +495,7 @@ class FacilityReportAdminPageController {
 		});
 		builder.queryParam("page", pageView.page());
 		builder.queryParam("size", pageView.size());
-		return "redirect:" + builder.build().encode().toUriString();
+		return "redirect:" + builder.encode().build().toUriString();
 	}
 
 	@GetMapping("/admin/reports/{reportId}/page")
@@ -678,7 +678,8 @@ class FacilityReportAdminPageController {
 			&& returnTo.startsWith("/admin/reports/page")
 			&& !returnTo.contains("://")
 			&& !returnTo.contains("\n")
-			&& !returnTo.contains("\r")) {
+			&& !returnTo.contains("\r")
+			&& !returnTo.contains("\\")) {
 			return returnTo;
 		}
 		return "/admin/reports/page";

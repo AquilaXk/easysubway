@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.easysubway.admin.audit.adapter.out.persistence.InMemoryAdminAuditEventRepository;
@@ -307,9 +308,11 @@ class PushNotificationAdminPageControllerTest {
 				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
 				.param("notificationIds", notificationId)
 				.param("commandToken", token)
+				.param("returnTo", "/admin/notifications/push/page\\@evil.example.com")
 				.with(httpBasic("admin-user", "admin-test-password"))
 				.with(csrf()))
-			.andExpect(status().is3xxRedirection());
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string("Location", "/admin/notifications/push/page"));
 
 		assertThat(auditEventRepository.findRecent(AdminAuditEventType.ADMIN_ACTION, 10))
 			.anySatisfy(event -> {

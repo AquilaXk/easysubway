@@ -657,6 +657,18 @@ class FacilityReportAdminPageControllerTest {
 				.param("returnTo", "https://evil.example.com/admin/reports/page"))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(header().string("Location", "/admin/reports/page"));
+
+		String backslashReportId = createReport("역슬래시 returnTo 차단 신고");
+		mockMvc.perform(post("/admin/reports/bulk-review")
+				.with(httpBasic("admin-test", "admin-test-password"))
+				.with(csrf())
+				.with(commandToken("/admin/reports/%s/page".formatted(backslashReportId)))
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("reportIds", backslashReportId)
+				.param("decision", "ACCEPT")
+				.param("returnTo", "/admin/reports/page\\@evil.example.com"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(header().string("Location", "/admin/reports/page"));
 	}
 
 	@Test
