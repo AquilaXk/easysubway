@@ -15,6 +15,7 @@ import { validateItxServiceDates } from "../collect-tago-itx-cheongchun-od.mjs";
 import {
   ITX_PROMOTION_MODE_GATE_PASSED,
   ITX_PROMOTION_MODE_OWNER_APPROVED,
+  ITX_SNAPSHOT_LEDGER_RELATIVE_PATH,
   appendItxPromotionLedgerRow,
   expectedItxRawObjectKey,
   expectedItxRawObjectUri,

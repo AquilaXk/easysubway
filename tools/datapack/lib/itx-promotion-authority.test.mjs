@@ -11,8 +11,15 @@ import {
 } from "../itx-promotion-gate.mjs";
 import { verifyOwnerApproval } from "../collect-korail-itx-cheongchun-timetable.mjs";
 import {
+  createProviderResponseRecorder,
+  providerResponseCaptureBytes,
+} from "../provider-response-capture.mjs";
+import { createGatedPromotionRoot } from "../test-fixtures/itx-gated-promotion-root.mjs";
+import { resolvePromotionBasisAndReceipt } from "./korail-itx-promotion.mjs";
+import {
   ITX_PROMOTION_MODE_GATE_PASSED,
   ITX_PROMOTION_MODE_OWNER_APPROVED,
+  ITX_SNAPSHOT_LEDGER_RELATIVE_PATH,
   hasCurrentItxPromotionIdentity,
   isCurrentItxPromotionMode,
   itxPromotionReceiptPath,
@@ -603,5 +610,55 @@ test("저장소의 현재 승격 근거는 구조가 맞고, 게이트 승격이
   if (reference.promotion.mode === ITX_PROMOTION_MODE_GATE_PASSED) {
     const receipt = await verifyItxGatePromotion({ reference, repositoryRoot });
     assert.equal(receipt.status, "PASS");
+  }
+});
+
+test("resolvePromotionBasisAndReceipt는 게이트 통과 시 스냅샷 원장 경로와 영수증 바이트를 함께 생성한다", async () => {
+  const fixture = await createGatedPromotionRoot();
+  try {
+    await rm(path.join(fixture.root, ITX_SNAPSHOT_LEDGER_RELATIVE_PATH), { force: true });
+    const sourceBytes = await readFile(path.join(fixture.root, fixture.reference.artifactPath));
+    const completenessBytes = await readFile(path.join(fixture.root, fixture.reference.completenessEvidencePath));
+    const source = JSON.parse(sourceBytes);
+    const completeness = JSON.parse(completenessBytes);
+
+    const recorder = createProviderResponseRecorder({
+      observedAt: source.observedAt,
+      selectedServiceDates: source.selectedServiceDates,
+      fetchImpl: async () => new Response("ok", { status: 200 }),
+    });
+    await recorder.fetchImpl("https://apis.data.go.kr/1613000/TrainInfoService/getStrtpntAlocFndTrainInfo");
+    const capturePath = path.join(fixture.root, "capture.json");
+    const replayPath = path.join(fixture.root, "replay.json");
+    await writeFile(capturePath, providerResponseCaptureBytes(recorder.captureArtifact()));
+    await writeFile(replayPath, JSON.stringify({ ...completeness, validationMode: "REPLAY", evidenceHash: sha256("replay") }));
+
+    const result = await resolvePromotionBasisAndReceipt({
+      gate: { capturePath, replayEvidencePath: replayPath },
+      approvedSha256: undefined,
+      approvalUrl: undefined,
+      contract: fixture.contract,
+      candidate: source,
+      candidateSha256: fixture.reference.sha256,
+      completeness,
+      completenessBytes,
+      previousSource: source,
+      previous: fixture.reference,
+      now: new Date(source.observedAt),
+      fetchImpl: fetch,
+      githubToken: undefined,
+      repositoryRoot: fixture.root,
+    });
+
+    assert.equal(result.ledgerPath, path.join(fixture.root, ...ITX_SNAPSHOT_LEDGER_RELATIVE_PATH.split("/")));
+    assert.ok(Buffer.isBuffer(result.gateReceiptBytes) && result.gateReceiptBytes.length > 0);
+    assert.ok(Buffer.isBuffer(result.ledgerBytes) && result.ledgerBytes.length > 0);
+    const ledger = JSON.parse(result.ledgerBytes.toString("utf8"));
+    assert.ok(Array.isArray(ledger) && ledger.length >= 1);
+    assert.equal(result.promotionBasis.gatedArtifactSha256, fixture.reference.sha256);
+    assert.equal(result.promotionBasis.gate.receiptPath, itxPromotionReceiptPath(source.artifactId));
+    assert.equal(result.promotionBasis.gate.receiptSha256, sha256(result.gateReceiptBytes));
+  } finally {
+    await fixture.cleanup();
   }
 });
