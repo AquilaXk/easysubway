@@ -2646,6 +2646,11 @@ test("ITX promotion은 freshness·payload sets·current ADMITTED authority를 �
         }), /SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID/);
       }
       for (const record of [
+        null,
+        [],
+        "not-an-object",
+        42,
+        true,
         { ...await approval.fetchImpl().then((response) => response.json()), user: { login: "not-owner" } },
         { ...await approval.fetchImpl().then((response) => response.json()), html_url: "https://github.com/AquilaXk/easysubway-data/issues/636#issuecomment-124" },
         { ...await approval.fetchImpl().then((response) => response.json()), body: "/approve-itx-current forged" },

@@ -562,6 +562,11 @@ test("verifyOwnerApproval은 모노레포 저장소와 과거 easysubway-data #9
     created_at: "2026-12-06T01:05:00.000Z",
   };
   for (const badRecord of [
+    null,
+    [],
+    "not-an-object",
+    42,
+    true,
     { ...baseRecord, author_association: "CONTRIBUTOR" },
     { ...baseRecord, user: { login: "someone-else" } },
     { ...baseRecord, html_url: "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-99999" },

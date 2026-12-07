@@ -1456,6 +1456,9 @@ export async function verifyOwnerApproval({ approvalUrl, expectedBody, observedA
   } finally {
     clearTimeout(timeout);
   }
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    throw new Error("SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID");
+  }
   const approvalAt = offsetIsoEpoch(record.created_at);
   const candidateObservedAt = offsetIsoEpoch(observedAt);
   if (record.author_association !== "OWNER" || record.user?.login !== "AquilaXk"
