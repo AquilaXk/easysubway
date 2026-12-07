@@ -1,5 +1,5 @@
 // ITX-청춘 원천 승격 권한(#977). coverage contract의 sourceTimetableArtifact.promotion이 어떤 근거로 승격됐는지를 한 곳에서 판정한다.
-// - CURRENT_CANDIDATE_OWNER_APPROVED: 이슈 #96·#636의 QA 승인 코멘트(approvalUrl)와 승인한 후보 sha256.
+// - CURRENT_CANDIDATE_OWNER_APPROVED: AquilaXk/easysubway 이슈 코멘트(또는 과거 이력 AquilaXk/easysubway-data #96·#636 코멘트) QA 승인(approvalUrl)과 승인한 후보 sha256.
 // - CURRENT_CANDIDATE_GATE_PASSED: 자동 이상 판정 게이트(itx-promotion-gate-v1)가 통과시킨 후보. 승인 코멘트가 없다.
 //   근거는 원천 파일 옆에 커밋된 게이트 영수증이다. 영수증의 지표 check는 두 원천 파일에서 다시 계산해 대조할 수 있다.
 import { createHash } from "node:crypto";
@@ -14,7 +14,22 @@ export const ITX_SOURCE_ID = "itx-cheongchun-source-timetable";
 export const ITX_SNAPSHOT_LEDGER_RELATIVE_PATH = "tools/datapack/release/source-snapshots.json";
 export const ITX_PROMOTION_MODE_OWNER_APPROVED = "CURRENT_CANDIDATE_OWNER_APPROVED";
 export const ITX_PROMOTION_MODE_GATE_PASSED = "CURRENT_CANDIDATE_GATE_PASSED";
-const APPROVAL_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway-data\/issues\/(?:96|636)#issuecomment-[1-9][0-9]*$/u;
+// 프로토콜·이력 제약:
+// - 신규 모노레포(AquilaXk/easysubway) 수동 부트스트랩 승인은 해당 저장소 이슈 코멘트를 허용한다(pull/ URL·0/선행 0 번호 차단).
+// - 과거 분리 저장소(AquilaXk/easysubway-data) 이력 검증 하위 호환을 위해 이슈 #96·#636 코멘트만 유지한다.
+const MONOREPO_APPROVAL_URL = /^https:\/\/github\.com\/(AquilaXk\/easysubway)\/issues\/([1-9][0-9]*)#issuecomment-([1-9][0-9]*)$/u;
+const LEGACY_DATA_APPROVAL_URL = /^https:\/\/github\.com\/(AquilaXk\/easysubway-data)\/issues\/(96|636)#issuecomment-([1-9][0-9]*)$/u;
+
+export function parseItxOwnerApprovalUrl(approvalUrl) {
+  if (typeof approvalUrl !== "string") return null;
+  const match = MONOREPO_APPROVAL_URL.exec(approvalUrl) ?? LEGACY_DATA_APPROVAL_URL.exec(approvalUrl);
+  if (!match) return null;
+  return {
+    repository: match[1],
+    issueNumber: match[2],
+    commentId: match[3],
+  };
+}
 const SHA256 = /^[0-9a-f]{64}$/u;
 const SOURCE_PATH = /^tools\/datapack\/sources\/itx-cheongchun-source-timetable-\d{17}\.json$/u;
 const ITX_RAW_STORAGE_BUCKET_URI = "oci://easysubway-source-raw";
@@ -69,7 +84,7 @@ export function isCurrentItxPromotionMode(mode) {
 export function hasCurrentItxPromotionIdentity(reference) {
   const promotion = reference?.promotion;
   if (promotion?.mode === ITX_PROMOTION_MODE_OWNER_APPROVED) {
-    return APPROVAL_URL.test(promotion.approvalUrl ?? "") && promotion.approvedArtifactSha256 === reference.sha256
+    return parseItxOwnerApprovalUrl(promotion.approvalUrl) !== null && promotion.approvedArtifactSha256 === reference.sha256
       && !Object.hasOwn(promotion, "gate");
   }
   if (promotion?.mode === ITX_PROMOTION_MODE_GATE_PASSED) {

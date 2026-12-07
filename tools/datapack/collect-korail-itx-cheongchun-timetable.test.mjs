@@ -2563,7 +2563,7 @@ test("ITX promotion은 freshness·payload sets·current ADMITTED authority를 �
     }
   });
 
-  await context.test("OWNER approval은 Data issue URL·저자·observedAt 이후 시각만 허용", async () => {
+  await context.test("OWNER approval은 모노레포 이슈·과거 Data #96/#636 URL·저자·observedAt 이후 시각만 허용", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "itx-promotion-current-approval-"));
     try {
       const candidate = sourceCandidate();
@@ -2572,9 +2572,66 @@ test("ITX promotion은 freshness·payload sets·current ADMITTED authority를 �
       await writeFile(candidatePath, sourceBytes(candidate));
       await writeCandidateCompleteness(candidatePath, candidate);
       const contractPath = await writeCoverageContract(dir, '{"schemaVersion":2}\n');
+      const monorepoDir = await mkdtemp(path.join(tmpdir(), "itx-promotion-monorepo-approval-"));
+      const monorepoBaseRecord = await approval.fetchImpl().then((response) => response.json());
+      try {
+        const monorepoCandidatePath = path.join(monorepoDir, "candidate.json");
+        await writeFile(monorepoCandidatePath, sourceBytes(candidate));
+        await writeCandidateCompleteness(monorepoCandidatePath, candidate);
+        const monorepoContractPath = await writeCoverageContract(monorepoDir, '{"schemaVersion":2}\n');
+        const monorepoApprovalUrl = "https://github.com/AquilaXk/easysubway/issues/2135#issuecomment-98765";
+        const fetchedUrls = [];
+        const promoted = await promoteItxSourceCandidate({
+          candidatePath: monorepoCandidatePath,
+          approvedSha256: approval.approvedSha256,
+          approvalUrl: monorepoApprovalUrl,
+          sourceOutputDir: path.join(monorepoDir, "tools/datapack/sources"),
+          coverageContractPath: monorepoContractPath,
+          repositoryRoot: monorepoDir,
+          now: new Date("2026-07-15T02:00:00.000Z"),
+          fetchImpl: async (url) => {
+            fetchedUrls.push(String(url));
+            return new Response(JSON.stringify({ ...monorepoBaseRecord, html_url: monorepoApprovalUrl }));
+          },
+        });
+        assert.equal(fetchedUrls[0], "https://api.github.com/repos/AquilaXk/easysubway/issues/comments/98765");
+        assert.equal(promoted.sourceTimetableArtifact.promotion.approvalUrl, monorepoApprovalUrl);
+      } finally {
+        await rm(monorepoDir, { recursive: true, force: true });
+      }
+
+      const legacyDir = await mkdtemp(path.join(tmpdir(), "itx-promotion-legacy96-approval-"));
+      try {
+        const legacyCandidatePath = path.join(legacyDir, "candidate.json");
+        await writeFile(legacyCandidatePath, sourceBytes(candidate));
+        await writeCandidateCompleteness(legacyCandidatePath, candidate);
+        const legacyContractPath = await writeCoverageContract(legacyDir, '{"schemaVersion":2}\n');
+        const legacyApprovalUrl = "https://github.com/AquilaXk/easysubway-data/issues/96#issuecomment-54321";
+        const legacyFetchedUrls = [];
+        const promotedLegacy = await promoteItxSourceCandidate({
+          candidatePath: legacyCandidatePath,
+          approvedSha256: approval.approvedSha256,
+          approvalUrl: legacyApprovalUrl,
+          sourceOutputDir: path.join(legacyDir, "tools/datapack/sources"),
+          coverageContractPath: legacyContractPath,
+          repositoryRoot: legacyDir,
+          now: new Date("2026-07-15T02:00:00.000Z"),
+          fetchImpl: async (url) => {
+            legacyFetchedUrls.push(String(url));
+            return new Response(JSON.stringify({ ...monorepoBaseRecord, html_url: legacyApprovalUrl }));
+          },
+        });
+        assert.equal(legacyFetchedUrls[0], "https://api.github.com/repos/AquilaXk/easysubway-data/issues/comments/54321");
+        assert.equal(promotedLegacy.sourceTimetableArtifact.promotion.approvalUrl, legacyApprovalUrl);
+      } finally {
+        await rm(legacyDir, { recursive: true, force: true });
+      }
+
       for (const approvalUrl of [
-        "https://github.com/AquilaXk/easysubway/issues/2135#issuecomment-123",
         "https://github.com/AquilaXk/easysubway/pull/2139#issuecomment-123",
+        "https://github.com/AquilaXk/easysubway/issues/0#issuecomment-123",
+        "https://github.com/AquilaXk/easysubway/issues/2135#issuecomment-0",
+        "https://github.com/other/easysubway/issues/2135#issuecomment-123",
         "https://github.com/AquilaXk/easysubway-data/issues/95#issuecomment-123",
         "https://github.com/other/easysubway-data/issues/636#issuecomment-123",
       ]) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { lstat, link, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
+import { lstat, link, mkdir, mkdtemp, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -24,6 +24,7 @@ import {
   expectedItxRawObjectKey,
   expectedItxRawObjectUri,
   itxPromotionReceiptPath,
+  parseItxOwnerApprovalUrl,
   readTrackedItxSource,
 } from "./lib/itx-promotion-authority.mjs";
 import { publishSourceRawObject } from "./lib/source-raw-object-publication.mjs";
@@ -1433,14 +1434,14 @@ async function loadAdmittedSourceReference(contract, repositoryRoot, catalog) {
   return source;
 }
 
-async function verifyOwnerApproval({ approvalUrl, expectedBody, observedAt, fetchImpl, githubToken }) {
-  const match = /^https:\/\/github\.com\/AquilaXk\/easysubway-data\/issues\/(?:96|636)#issuecomment-(\d+)$/.exec(approvalUrl ?? "");
-  if (!match) throw new Error("SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID");
+export async function verifyOwnerApproval({ approvalUrl, expectedBody, observedAt, fetchImpl, githubToken }) {
+  const parsed = parseItxOwnerApprovalUrl(approvalUrl);
+  if (!parsed) throw new Error("SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   let record;
   try {
-    const response = await fetchImpl(`https://api.github.com/repos/AquilaXk/easysubway-data/issues/comments/${match[1]}`, {
+    const response = await fetchImpl(`https://api.github.com/repos/${parsed.repository}/issues/comments/${parsed.commentId}`, {
       redirect: "error",
       signal: controller.signal,
       headers: {

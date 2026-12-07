@@ -9,12 +9,14 @@ import {
   itxPromotionGateReceiptBytes,
   parseItxPromotionGatePolicy,
 } from "../itx-promotion-gate.mjs";
+import { verifyOwnerApproval } from "../collect-korail-itx-cheongchun-timetable.mjs";
 import {
   ITX_PROMOTION_MODE_GATE_PASSED,
   ITX_PROMOTION_MODE_OWNER_APPROVED,
   hasCurrentItxPromotionIdentity,
   isCurrentItxPromotionMode,
   itxPromotionReceiptPath,
+  parseItxOwnerApprovalUrl,
   verifyItxGatePromotion,
 } from "./itx-promotion-authority.mjs";
 import { sha256 } from "../../lib/hash.mjs";
@@ -64,11 +66,31 @@ test("승격 모드는 승인·게이트 두 가지만 현재 승격으로 인�
   for (const mode of ["UNCHANGED_AUTO", "CURRENT_CANDIDATE_AUTO", undefined, null, ""]) assert.equal(isCurrentItxPromotionMode(mode), false);
 });
 
-test("승인 모드 승격은 #96·#636 코멘트 URL과 승인 sha가 있어야 하고 게이트 키를 섞지 못한다", () => {
+test("승인 모드 승격은 모노레포 이슈 코멘트와 과거 #96·#636 코멘트 URL 및 승인 sha가 있어야 하고 게이트 키를 섞지 못한다", () => {
   assert.equal(hasCurrentItxPromotionIdentity(ownerReference()), true);
+  assert.deepEqual(
+    parseItxOwnerApprovalUrl("https://github.com/AquilaXk/easysubway-data/issues/96#issuecomment-42"),
+    { repository: "AquilaXk/easysubway-data", issueNumber: "96", commentId: "42" },
+  );
+  assert.deepEqual(
+    parseItxOwnerApprovalUrl("https://github.com/AquilaXk/easysubway-data/issues/636#issuecomment-5981684543"),
+    { repository: "AquilaXk/easysubway-data", issueNumber: "636", commentId: "5981684543" },
+  );
+  assert.deepEqual(
+    parseItxOwnerApprovalUrl("https://github.com/AquilaXk/easysubway/issues/42#issuecomment-999"),
+    { repository: "AquilaXk/easysubway", issueNumber: "42", commentId: "999" },
+  );
+  const monorepoRef = ownerReference();
+  monorepoRef.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-999";
+  assert.equal(hasCurrentItxPromotionIdentity(monorepoRef), true);
   const cases = {
-    "foreign issue": (reference) => { reference.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway-data/issues/1#issuecomment-1"; },
+    "foreign issue on legacy data repo": (reference) => { reference.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway-data/issues/1#issuecomment-1"; },
+    "pull request on monorepo": (reference) => { reference.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway/pull/42#issuecomment-1"; },
+    "zero issue number on monorepo": (reference) => { reference.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway/issues/0#issuecomment-1"; },
+    "zero comment id on monorepo": (reference) => { reference.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-0"; },
     "foreign repository": (reference) => { reference.promotion.approvalUrl = "https://github.com/other/easysubway-data/issues/636#issuecomment-1"; },
+    "foreign monorepo owner": (reference) => { reference.promotion.approvalUrl = "https://github.com/other/easysubway/issues/42#issuecomment-1"; },
+    "other component repo": (reference) => { reference.promotion.approvalUrl = "https://github.com/AquilaXk/easysubway-backend/issues/42#issuecomment-1"; },
     "approved sha": (reference) => { reference.promotion.approvedArtifactSha256 = "d".repeat(64); },
     "gate key mixed in": (reference) => { reference.promotion.gate = gateReference().promotion.gate; },
   };
@@ -471,6 +493,84 @@ test("게이트 승격 영수증의 raw capture는 원장(source-snapshots.json)
 
 test("승인 모드 승격에는 게이트 재검증을 적용하지 않는다", async () => {
   assert.throws(() => verifyItxGatePromotion({ reference: ownerReference(), repositoryRoot }), /ITX_PROMOTION_GATE_IDENTITY_INVALID/u);
+});
+
+test("verifyOwnerApproval은 모노레포 저장소와 과거 easysubway-data #96/#636 코멘트를 각 저장소 API로 검증하고 위조·불일치를 거부한다", async () => {
+  const expectedBody = "/approve-itx-current artifactId=itx-test sha256=aaaa policy=itx-snapshot-anomaly-v1";
+  const observedAt = "2026-12-06T01:00:00.000Z";
+  for (const [approvalUrl, expectedApiUrl] of [
+    ["https://github.com/AquilaXk/easysubway/issues/42#issuecomment-98765", "https://api.github.com/repos/AquilaXk/easysubway/issues/comments/98765"],
+    ["https://github.com/AquilaXk/easysubway-data/issues/96#issuecomment-12345", "https://api.github.com/repos/AquilaXk/easysubway-data/issues/comments/12345"],
+    ["https://github.com/AquilaXk/easysubway-data/issues/636#issuecomment-54321", "https://api.github.com/repos/AquilaXk/easysubway-data/issues/comments/54321"],
+  ]) {
+    const requested = [];
+    await verifyOwnerApproval({
+      approvalUrl,
+      expectedBody,
+      observedAt,
+      githubToken: "synthetic-token",
+      fetchImpl: async (url, options) => {
+        requested.push({ url: String(url), options });
+        return new Response(JSON.stringify({
+          author_association: "OWNER",
+          user: { login: "AquilaXk" },
+          html_url: approvalUrl,
+          body: expectedBody,
+          created_at: "2026-12-06T01:05:00.000Z",
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    });
+    assert.equal(requested.length, 1);
+    assert.equal(requested[0].url, expectedApiUrl);
+    assert.equal(requested[0].options.redirect, "error");
+    assert.equal(requested[0].options.headers.authorization, "Bearer synthetic-token");
+  }
+
+  for (const badUrl of [
+    "https://github.com/AquilaXk/easysubway/pull/42#issuecomment-1",
+    "https://github.com/AquilaXk/easysubway/issues/0#issuecomment-1",
+    "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-0",
+    "https://github.com/AquilaXk/easysubway-data/issues/95#issuecomment-1",
+    "https://github.com/other/easysubway/issues/42#issuecomment-1",
+    "https://github.com/other/easysubway-data/issues/636#issuecomment-1",
+    "",
+    null,
+  ]) {
+    let called = false;
+    await assert.rejects(verifyOwnerApproval({
+      approvalUrl: badUrl,
+      expectedBody,
+      observedAt,
+      fetchImpl: async () => {
+        called = true;
+        throw new Error("should not be called");
+      },
+    }), /SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID/u);
+    assert.equal(called, false, String(badUrl));
+  }
+
+  const validUrl = "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-98765";
+  const baseRecord = {
+    author_association: "OWNER",
+    user: { login: "AquilaXk" },
+    html_url: validUrl,
+    body: expectedBody,
+    created_at: "2026-12-06T01:05:00.000Z",
+  };
+  for (const badRecord of [
+    { ...baseRecord, author_association: "CONTRIBUTOR" },
+    { ...baseRecord, user: { login: "someone-else" } },
+    { ...baseRecord, html_url: "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-99999" },
+    { ...baseRecord, body: "forged" },
+    { ...baseRecord, created_at: observedAt },
+  ]) {
+    await assert.rejects(verifyOwnerApproval({
+      approvalUrl: validUrl,
+      expectedBody,
+      observedAt,
+      fetchImpl: async () => new Response(JSON.stringify(badRecord), { status: 200 }),
+    }), /SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID/u);
+  }
 });
 
 test("저장소의 현재 승격 근거는 구조가 맞고, 게이트 승격이면 커밋된 영수증이 재검증된다", async () => {
