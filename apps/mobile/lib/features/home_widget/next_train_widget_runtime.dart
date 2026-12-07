@@ -376,10 +376,16 @@ Stream<Uri?> homeWidgetClicks({
 
 void nextTrainWidgetCallbackDispatcher({
   required Future<bool> Function() runWidgetRefresh,
+  Future<bool> Function()? runGetOffAlarmReconcile,
+  void Function(Object error, StackTrace stackTrace)? reportError,
 }) {
   WidgetsFlutterBinding.ensureInitialized();
   WorkmanagerFlutterApi.setUp(
-    NextTrainWidgetWorkmanagerApi(runWidgetRefresh: runWidgetRefresh),
+    NextTrainWidgetWorkmanagerApi(
+      runWidgetRefresh: runWidgetRefresh,
+      runGetOffAlarmReconcile: runGetOffAlarmReconcile,
+      reportError: reportError,
+    ),
   );
   unawaited(WorkmanagerHostApi().notifyBackgroundChannelInitialized());
 }

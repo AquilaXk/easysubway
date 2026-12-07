@@ -724,6 +724,106 @@ void main() {
   );
 
   test(
+    'getOffAlarmReconcile handler 예외는 reportError로 기록하고 fail-closed(false)를 돌려준다',
+    () async {
+      final errors = <Object>[];
+      final failure = StateError('reconcile exploded');
+      final worker = NextTrainWidgetWorkmanagerApi(
+        runWidgetRefresh: () async => true,
+        runGetOffAlarmReconcile: () async => throw failure,
+        reportError: (error, _) => errors.add(error),
+      );
+
+      final result = await worker.executeTask(getOffAlarmReconcileTask, null);
+
+      expect(result, isFalse);
+      expect(errors.single, same(failure));
+    },
+  );
+
+  test(
+    '기본 reportError는 getOffAlarmReconcile handler 예외 시 reportMobileError를 호출하고 false를 돌려준다',
+    () async {
+      final reported = <FlutterErrorDetails>[];
+      final failure = StateError('reconcile exploded');
+      final worker = NextTrainWidgetWorkmanagerApi(
+        runWidgetRefresh: () async => true,
+        runGetOffAlarmReconcile: () async => throw failure,
+      );
+
+      final result = await runWithMobileErrorReporter(
+        reported.add,
+        () => worker.executeTask(getOffAlarmReconcileTask, null),
+      );
+
+      expect(result, isFalse);
+      expect(reported.single.exception, same(failure));
+      expect(
+        reported.single.context?.toString(),
+        contains('WorkManager task 실행 중 예외가 발생했습니다.'),
+      );
+    },
+  );
+
+  test(
+    'callback dispatcher는 주입된 runGetOffAlarmReconcile 및 reportError도 등록한다',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      var reconcileCalls = 0;
+      final errors = <Object>[];
+      final failure = StateError('custom reconcile failure');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const notifyChannelName =
+          'dev.flutter.pigeon.workmanager_platform_interface.WorkmanagerHostApi.notifyBackgroundChannelInitialized';
+      const channelName =
+          'dev.flutter.pigeon.workmanager_platform_interface.WorkmanagerFlutterApi.executeTask';
+      final notifyChannel = BasicMessageChannel<Object?>(
+        notifyChannelName,
+        WorkmanagerHostApi.pigeonChannelCodec,
+        binaryMessenger: messenger,
+      );
+      messenger.setMockDecodedMessageHandler<Object?>(
+        notifyChannel,
+        (Object? message) async => <Object?>[null],
+      );
+      addTearDown(
+        () => messenger.setMockDecodedMessageHandler<Object?>(
+          notifyChannel,
+          null,
+        ),
+      );
+
+      nextTrainWidgetCallbackDispatcher(
+        runWidgetRefresh: () async => true,
+        runGetOffAlarmReconcile: () async {
+          reconcileCalls += 1;
+          throw failure;
+        },
+        reportError: (error, _) => errors.add(error),
+      );
+      try {
+        final reply = await messenger.handlePlatformMessage(
+          channelName,
+          WorkmanagerFlutterApi.pigeonChannelCodec.encodeMessage(<Object?>[
+            getOffAlarmReconcileTask,
+            null,
+          ]),
+          null,
+        );
+        expect(
+          WorkmanagerFlutterApi.pigeonChannelCodec.decodeMessage(reply),
+          <Object?>[false],
+        );
+        expect(reconcileCalls, 1);
+        expect(errors.single, same(failure));
+      } finally {
+        WorkmanagerFlutterApi.setUp(null, binaryMessenger: messenger);
+      }
+    },
+  );
+
+  test(
     '주입된 reportError 자체가 예외를 던져도 executeTask는 fail-closed(false)를 돌려준다',
     () async {
       final failure = StateError('handler exploded');
