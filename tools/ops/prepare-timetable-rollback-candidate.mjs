@@ -33,10 +33,6 @@ function resolveBackendRoot(explicitBackendRoot) {
   if (existsSync(path.join(repositoryRoot, seedRelativePath))) {
     return repositoryRoot;
   }
-  const sibling = path.resolve(repositoryRoot, "..", "easysubway-backend");
-  if (existsSync(path.join(sibling, seedRelativePath))) {
-    return sibling;
-  }
   throw new Error(
     `backend root not found (missing ${seedRelativePath}); pass --backend-root or set EASYSUBWAY_BACKEND_ROOT`,
   );

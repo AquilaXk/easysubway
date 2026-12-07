@@ -78,3 +78,22 @@ test("prepareRollbackCandidate supports explicit backendRoot and fails closed wh
     else process.env.RUNNER_TEMP = prevTemp;
   }
 });
+
+test("prepareRollbackCandidate fails closed without falling back to legacy sibling backend checkout", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "hub-rollback-no-sibling-"));
+  sandboxes.push(dir);
+  const prevBackendRoot = process.env.EASYSUBWAY_BACKEND_ROOT;
+  delete process.env.EASYSUBWAY_BACKEND_ROOT;
+  try {
+    await assert.rejects(
+      () => prepareRollbackCandidate(
+        path.join(dir, "line4-timetable-seed.sql.gz"),
+        path.join(dir, "server-timetable-snapshot-evidence.json"),
+        path.join(dir, "out"),
+      ),
+      /backend root not found/,
+    );
+  } finally {
+    if (prevBackendRoot !== undefined) process.env.EASYSUBWAY_BACKEND_ROOT = prevBackendRoot;
+  }
+});

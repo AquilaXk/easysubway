@@ -1,8 +1,8 @@
 name: External terminal locator audit
 
+# 구 4개 저장소 이슈를 조회하는 이력 감사 워크플로로, 원격 저장소 삭제 시 main push 자동 404 실패를 막기 위해 수동 실행 전용으로 전환한다.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   audit:
