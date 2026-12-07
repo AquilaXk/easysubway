@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -1207,10 +1207,26 @@ test("광주·대전 보관본 projection이 없거나 현재 보관본 head·�
   await assert.rejects(resolveNationwideCandidateInputSnapshots(forged), /RETAINED_GWANGJU_PROJECTION_LEDGER/);
 });
 
+async function readNationwideCandidatePrepareSources() {
+  const libDir = path.join(root, "tools/datapack/lib");
+  const libFiles = (await readdir(libDir))
+    .filter((name) => name.startsWith("nationwide-candidate-") && name.endsWith(".mjs"))
+    .sort()
+    .map((name) => path.join("tools/datapack/lib", name));
+  assert.ok(libFiles.length > 0, "expected extracted nationwide-candidate-*.mjs modules");
+  const paths = ["tools/datapack/prepare-nationwide-candidate-run.mjs", ...libFiles];
+  return Promise.all(paths.map(async (relativePath) => ({
+    relativePath,
+    source: await readFile(path.join(root, relativePath), "utf8"),
+  })));
+}
+
 test("prepare-nationwide-candidate-run은 원장 head로 고르는 입력 경로를 하드코딩하지 않는다", async () => {
-  const source = await readFile(path.join(root, "tools/datapack/prepare-nationwide-candidate-run.mjs"), "utf8");
-  for (const snapshotId of Object.values(COMMITTED_INPUT_SNAPSHOT_IDS)) {
-    assert.equal(source.includes(snapshotId), false, `${snapshotId} must come from the ledger head`);
+  const sources = await readNationwideCandidatePrepareSources();
+  for (const { relativePath, source } of sources) {
+    for (const snapshotId of Object.values(COMMITTED_INPUT_SNAPSHOT_IDS)) {
+      assert.equal(source.includes(snapshotId), false, `${relativePath}: ${snapshotId} must come from the ledger head`);
+    }
   }
 });
 
@@ -1247,11 +1263,13 @@ const HARDCODED_CANDIDATE_CONSTANTS = Object.freeze([
 ]);
 
 test("#862 prepare는 신선도·식별자 상수와 날짜 fallback을 하드코딩하지 않는다", async () => {
-  const source = await readFile(path.join(root, "tools/datapack/prepare-nationwide-candidate-run.mjs"), "utf8");
-  for (const literal of HARDCODED_CANDIDATE_CONSTANTS) {
-    assert.equal(source.includes(literal), false, `${literal} must be derived from the ledger, inventory or policy head`);
+  const sources = await readNationwideCandidatePrepareSources();
+  for (const { relativePath, source } of sources) {
+    for (const literal of HARDCODED_CANDIDATE_CONSTANTS) {
+      assert.equal(source.includes(literal), false, `${relativePath}: ${literal} must be derived from the ledger, inventory or policy head`);
+    }
+    assert.doesNotMatch(source, /\?\?\s*"20[0-9]{2}-[0-9]{2}-[0-9]{2}/u, `${relativePath}: date fallbacks must not hide a missing source date`);
   }
-  assert.doesNotMatch(source, /\?\?\s*"20[0-9]{2}-[0-9]{2}-[0-9]{2}/u, "date fallbacks must not hide a missing source date");
 });
 
 test("#862 prepare 증거 행·네트워크 증거·운임 증거는 fan-in head·inventory head·정책에서 유도된다", async () => {

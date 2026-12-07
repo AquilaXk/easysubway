@@ -364,9 +364,16 @@ test("#862 전국 후보 갱신은 spec·scope·request·hash를 build-nationwid
     runStep: async ({ name }) => { steps.push(name); },
   }));
   assert.deepEqual(steps, [...STEPS, ...INPUT_STEPS]);
-  const prepare = await readFile(path.join(root, "tools/datapack/prepare-nationwide-candidate-run.mjs"), "utf8");
-  for (const output of ["candidate-build-spec.json", "release-request.json", "hash-evidence.json"]) {
-    assert.equal(prepare.includes(output), false, `prepare must not patch ${output}`);
+  const prepareLibFiles = readdirSync(path.join(root, "tools/datapack/lib"))
+    .filter((name) => name.startsWith("nationwide-candidate-") && name.endsWith(".mjs"))
+    .sort()
+    .map((name) => path.join("tools/datapack/lib", name));
+  assert.ok(prepareLibFiles.length > 0, "expected extracted nationwide-candidate-*.mjs modules");
+  for (const relativePath of ["tools/datapack/prepare-nationwide-candidate-run.mjs", ...prepareLibFiles]) {
+    const prepare = await readFile(path.join(root, relativePath), "utf8");
+    for (const output of ["candidate-build-spec.json", "release-request.json", "hash-evidence.json"]) {
+      assert.equal(prepare.includes(output), false, `${relativePath}: prepare must not patch ${output}`);
+    }
   }
 });
 
