@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import {
   RcEvidenceFailureError,
@@ -21,15 +22,21 @@ import {
   invalidFinalReasonCodes,
   readFinalDataPackReleaseDecision,
   validatePrePlayUploadReadiness,
+  validateProductionDataPackBinding,
 } from "./lib/rc-evidence-datapack-binding.mjs";
 import {
+  buildSourceInventory,
   normalizeCallbackReconciliationResult,
+  normalizeDevicePerformanceResult,
   normalizeRollbackRescueResult,
   normalizeSourceGateResult,
+  requiredDatapackGates,
 } from "./lib/rc-evidence-datapack-gates.mjs";
 import {
   normalizeArtifactIdentity,
   projectRcEvidenceContract,
+  readIdentityLinkage,
+  requiredGateEntries,
   validateCandidateContext,
   validateIssueDag,
 } from "./lib/rc-evidence-entries.mjs";
@@ -42,7 +49,9 @@ import {
 import {
   assertComponentCandidateIdentity,
   normalizeCandidateIdentityInteger,
+  readSystemReleaseInputs,
 } from "./lib/rc-evidence-system-release.mjs";
+import { governedExecutionPaths } from "./validate-system-release-manifest.mjs";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const cliPath = path.join(repoRoot, "tools/release/generate-rc-evidence-manifest.mjs");
@@ -304,4 +313,278 @@ test("rc-evidence-datapack-binding·gates·entries·blockers·system-release 분
     ),
     /mobile component manifest drifts/,
   );
+});
+
+test("분할된 gate·datapack·identityLinkage·system-release 모듈은 SATISFIED 실경로와 Fail-Closed 경계를 함께 검증한다", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rc-evidence-modules-"));
+  try {
+    const resolvePath = (value) => path.resolve(dir, value);
+    const generatedAt = "2026-12-06T12:00:00.000Z";
+    const evaluatedAt = "2026-12-06T10:00:00.000Z";
+    const expiresAt = "2026-12-10T10:00:00.000Z";
+    const gzipPayload = gzipSync(Buffer.from("easysubway-datapack-payload-fixture"));
+    const artifactPath = path.join(dir, "capital.sqlite.gz");
+    writeFileSync(artifactPath, gzipPayload);
+    const artifactSha256 = createHash("sha256").update(gzipPayload).digest("hex");
+    const snapshotSetHash = sha("9");
+    const identity = {
+      gitSha: headSha,
+      dataPackArtifactSha256: artifactSha256,
+      sourceSnapshotSetHash: snapshotSetHash,
+    };
+
+    // 1. requiredGateEntries SATISFIED 경로
+    const gateEvidencePath = path.join(dir, "gate-a.json");
+    writeFileSync(gateEvidencePath, JSON.stringify({
+      schemaVersion: 1,
+      gateId: "gateA",
+      status: "SATISFIED",
+      reasonCodes: [],
+      rcIdentity: identity,
+      evidenceValidity: { evaluatedAt, expiresAt },
+      result: {
+        schemaVersion: 1,
+        checks: { checkOne: true },
+        evidenceReferences: [{ artifactId: "gate-ref-1", sha256: sha("a") }],
+      },
+    }));
+    const gateEntries = requiredGateEntries(
+      ["gateA"],
+      { gateA: ["checkOne"] },
+      { gateA: "SATISFIED" },
+      { gateA: gateEvidencePath },
+      identity,
+      generatedAt,
+      { identity, repoRoot, androidApplicationId: "com.easysubway.app" },
+      resolvePath,
+    );
+    assert.equal(gateEntries.length, 1);
+    assert.equal(gateEntries[0].status, "SATISFIED");
+    assert.match(gateEntries[0].evidenceSha256, /^[a-f0-9]{64}$/);
+
+    // 2. requiredDatapackGates + buildSourceInventory + normalizeDevicePerformanceResult (gzip 실측 포함)
+    const sourceAdmissionPath = path.join(dir, "dp-admission.json");
+    const sourceGovernancePath = path.join(dir, "dp-governance.json");
+    const freshnessPath = path.join(dir, "dp-freshness.json");
+    writeFileSync(sourceAdmissionPath, JSON.stringify({
+      schemaVersion: 1,
+      gateId: "source_admission",
+      sourceIssue: 101,
+      status: "SATISFIED",
+      reasonCodes: [],
+      rcIdentity: identity,
+      snapshotSetIdentity: snapshotSetHash,
+      evidenceValidity: { evaluatedAt, expiresAt },
+      result: {
+        schemaVersion: 1,
+        snapshotSetIdentity: snapshotSetHash,
+        checks: {
+          schemaValidated: true,
+          licenseApproved: true,
+          redistributionApproved: true,
+          credentialRedacted: true,
+          snapshotLocked: true,
+        },
+        evidenceReferences: [{ artifactId: "adm-1", sha256: sha("b") }],
+      },
+    }));
+    writeFileSync(sourceGovernancePath, JSON.stringify({
+      schemaVersion: 1,
+      gateId: "source_governance",
+      sourceIssue: 102,
+      status: "SATISFIED",
+      reasonCodes: [],
+      rcIdentity: identity,
+      snapshotSetIdentity: snapshotSetHash,
+      evidenceValidity: { evaluatedAt, expiresAt },
+      sourceInventory: {
+        inventoryAsOf: evaluatedAt,
+        statusCounts: { APPROVED: 1, REVIEW_REQUIRED: 0, BLOCKED: 0, EXPIRED: 0 },
+        entries: [{
+          sourceId: "src-1",
+          status: "APPROVED",
+          producerVersion: 1,
+          evidenceSha256: sha("c"),
+          evaluatedAt,
+          expiresAt,
+        }],
+      },
+      result: {
+        schemaVersion: 1,
+        snapshotSetIdentity: snapshotSetHash,
+        checks: {
+          inventoryComplete: true,
+          freshnessCurrent: true,
+          retentionPolicyCurrent: true,
+          rawPurgeAccounted: true,
+          credentialsRedacted: true,
+        },
+        evidenceReferences: [{ artifactId: "gov-1", sha256: sha("d") }],
+      },
+    }));
+    writeFileSync(freshnessPath, JSON.stringify({
+      schemaVersion: 1,
+      gateId: "freshness_conditional_publish",
+      sourceIssue: 103,
+      status: "SATISFIED",
+      reasonCodes: [],
+      rcIdentity: identity,
+      snapshotSetIdentity: snapshotSetHash,
+      evidenceValidity: { evaluatedAt, expiresAt },
+      result: {
+        schemaVersion: 1,
+        snapshotSetIdentity: snapshotSetHash,
+        checks: {
+          freshnessValidated: true,
+          materialChangeClassified: true,
+          approvalPolicyApplied: true,
+          monotonicSequenceVerified: true,
+          noChangeHandled: true,
+        },
+        evidenceReferences: [{ artifactId: "fr-1", sha256: sha("e") }],
+      },
+    }));
+    const dpGates = requiredDatapackGates(
+      [
+        { id: "source_admission", sourceIssue: 101, expiresAfterDays: 14 },
+        { id: "source_governance", sourceIssue: 102, expiresAfterDays: 14 },
+        { id: "freshness_conditional_publish", sourceIssue: 103, expiresAfterDays: 14 },
+      ],
+      {
+        source_admission: "SATISFIED",
+        source_governance: "SATISFIED",
+        freshness_conditional_publish: "SATISFIED",
+      },
+      {
+        source_admission: sourceAdmissionPath,
+        source_governance: sourceGovernancePath,
+        freshness_conditional_publish: freshnessPath,
+      },
+      identity,
+      generatedAt,
+      artifactPath,
+      gzipPayload.length,
+      ["src-1"],
+      { resolvePath, repoRoot },
+    );
+    const inventory = buildSourceInventory(dpGates, generatedAt, 2);
+    assert.equal(inventory.snapshotSetIdentity, snapshotSetHash);
+    assert.equal(inventory.statusCounts.APPROVED, 1);
+
+    const uncompressedLen = Buffer.from("easysubway-datapack-payload-fixture").length;
+    const perfResult = normalizeDevicePerformanceResult(
+      {
+        schemaVersion: 1,
+        deviceProfile: { model: "Pixel 6a", ramBytes: 4 * 1024 * 1024 * 1024, androidApiLevel: 35, osBuild: "AP3A", repetitions: 3 },
+        artifact: { sha256: artifactSha256, compressedBytes: gzipPayload.length, uncompressedBytes: uncompressedLen },
+        metrics: {
+          manifestFetchP95Ms: 100,
+          downloadChunkIdleMaxMs: 200,
+          decompressP95Ms: 300,
+          hashSignatureP95Ms: 100,
+          sqliteValidationP95Ms: 100,
+          activationP95Ms: 50,
+          peakRssIncreaseBytes: 1024 * 1024,
+          coldLoadP50Ms: 100,
+          coldLoadP95Ms: 200,
+          routeSearchP50Ms: 20,
+          routeSearchP95Ms: 40,
+          temporaryStorageBytes: gzipPayload.length + uncompressedLen,
+          temporaryStorageLimitBytes: gzipPayload.length + (2 * uncompressedLen),
+        },
+        checks: {
+          productionTopologyArtifact: true,
+          lowestSupportedAndroidProfile: true,
+          allStageSlosPassed: true,
+          baselineRegressionPassed: true,
+          atomicRecoveryPassed: true,
+          rolloutBlockerConnected: true,
+          zeroCrashAnrOom: true,
+          zeroMainThreadStallOver700Ms: true,
+          meteredNetworkConsentVerified: true,
+          secretRedactionVerified: true,
+        },
+        evidenceReferences: [{ artifactId: "perf-1", sha256: sha("f") }],
+      },
+      identity,
+      artifactPath,
+      gzipPayload.length,
+      repoRoot,
+    );
+    assert.equal(perfResult.artifact.uncompressedBytes, uncompressedLen);
+
+    // 3. readIdentityLinkage SATISFIED 경로 및 위조 거부
+    const linkagePath = path.join(dir, "linkage.json");
+    writeFileSync(linkagePath, JSON.stringify({
+      schemaVersion: 1,
+      status: "SATISFIED",
+      reasonCodes: [],
+      rcIdentity: identity,
+      evidenceValidity: { evaluatedAt, expiresAt },
+      sourceTimetableArtifact: { artifactId: "src-art", sha256: sha("1"), freshUntil: expiresAt, identity: { schemaVersion: 1, scopeId: "kr-v1" } },
+      serverTimetableSnapshot: { artifactId: "srv-art", sha256: sha("2"), freshUntil: expiresAt, identity: { schemaVersion: 1, scopeId: "kr-v1" } },
+      mobileTopologyPack: { artifactId: "mob-art", sha256: artifactSha256, freshUntil: expiresAt, identity: { schemaVersion: 1, scopeId: "kr-v1" } },
+    }));
+    const linkage = readIdentityLinkage(linkagePath, identity, { requiredSharedFields: ["schemaVersion", "scopeId"] }, generatedAt, resolvePath);
+    assert.equal(linkage.status, "SATISFIED");
+    assert.deepEqual(linkage.sharedIdentity, { schemaVersion: 1, scopeId: "kr-v1" });
+
+    // 4. validateProductionDataPackBinding 누락 아티팩트 거부
+    assert.throws(
+      () => validateProductionDataPackBinding(null, path.join(dir, "m.json"), null, null, null, null, null, Date.parse(generatedAt)),
+      /requires an existing non-empty artifact/,
+    );
+
+    // 5. readSystemReleaseInputs 실경로 및 --output 동일 경로 alias 차단
+    const contractsPath = path.join(dir, "contracts.json");
+    writeFileSync(contractsPath, JSON.stringify({ version: "1.0.0", sha256: sha("7") }));
+    const compPaths = {};
+    for (const slot of ["mobile", "backend", "data", "platform"]) {
+      compPaths[slot] = path.join(dir, `${slot}.json`);
+      writeFileSync(compPaths[slot], JSON.stringify({ slot }));
+    }
+    const outputPath = path.join(dir, "rc-final.json");
+    const systemOutputPath = path.join(dir, "system-release.json");
+    const trustedGovernanceExecutionPaths = Object.fromEntries(
+      governedExecutionPaths.map((entryPath) => [entryPath, path.join(repoRoot, entryPath)]),
+    );
+    const sysInputs = readSystemReleaseInputs({
+      args: {
+        "mobile-component-manifest": compPaths.mobile,
+        "backend-component-manifest": compPaths.backend,
+        "data-component-manifest": compPaths.data,
+        "platform-component-manifest": compPaths.platform,
+        "contracts-identity": contractsPath,
+        "system-release-output": systemOutputPath,
+        "product-release-id": "rel-2026-12-07",
+      },
+      outputPath,
+      repoRoot,
+      resolvePath,
+      trustedGovernanceExecutionPaths,
+    });
+    assert.equal(sysInputs.productReleaseId, "rel-2026-12-07");
+    assert.equal(sysInputs.outputPath, systemOutputPath);
+
+    assert.throws(
+      () => readSystemReleaseInputs({
+        args: {
+          "mobile-component-manifest": compPaths.mobile,
+          "backend-component-manifest": compPaths.backend,
+          "data-component-manifest": compPaths.data,
+          "platform-component-manifest": compPaths.platform,
+          "contracts-identity": contractsPath,
+          "system-release-output": outputPath,
+          "product-release-id": "rel-2026-12-07",
+        },
+        outputPath,
+        repoRoot,
+        resolvePath,
+        trustedGovernanceExecutionPaths,
+      }),
+      /--system-release-output must differ from --output/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

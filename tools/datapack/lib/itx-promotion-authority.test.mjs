@@ -529,8 +529,12 @@ test("verifyOwnerApproval은 모노레포 저장소와 과거 easysubway-data #9
   for (const badUrl of [
     "https://github.com/AquilaXk/easysubway/pull/42#issuecomment-1",
     "https://github.com/AquilaXk/easysubway/issues/0#issuecomment-1",
+    "https://github.com/AquilaXk/easysubway/issues/042#issuecomment-1",
     "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-0",
+    "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-01",
     "https://github.com/AquilaXk/easysubway-data/issues/95#issuecomment-1",
+    "https://github.com/AquilaXk/easysubway-data/issues/096#issuecomment-1",
+    "https://github.com/AquilaXk/easysubway-data/issues/96#issuecomment-01",
     "https://github.com/other/easysubway/issues/42#issuecomment-1",
     "https://github.com/other/easysubway-data/issues/636#issuecomment-1",
     "",
@@ -563,12 +567,26 @@ test("verifyOwnerApproval은 모노레포 저장소와 과거 easysubway-data #9
     { ...baseRecord, html_url: "https://github.com/AquilaXk/easysubway/issues/42#issuecomment-99999" },
     { ...baseRecord, body: "forged" },
     { ...baseRecord, created_at: observedAt },
+    { ...baseRecord, created_at: null },
   ]) {
     await assert.rejects(verifyOwnerApproval({
       approvalUrl: validUrl,
       expectedBody,
       observedAt,
       fetchImpl: async () => new Response(JSON.stringify(badRecord), { status: 200 }),
+    }), /SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID/u);
+  }
+
+  for (const badResponse of [
+    () => new Response("not found", { status: 404 }),
+    () => new Response("server error", { status: 500 }),
+    () => new Response("{not-json", { status: 200 }),
+  ]) {
+    await assert.rejects(verifyOwnerApproval({
+      approvalUrl: validUrl,
+      expectedBody,
+      observedAt,
+      fetchImpl: async () => badResponse(),
     }), /SNAPSHOT_BOOTSTRAP_APPROVAL_INVALID/u);
   }
 });
