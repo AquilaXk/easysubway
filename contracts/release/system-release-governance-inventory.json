@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "58f5f9d4786a4b8de0583853351988c515edd8079b2a676898773c44ee692e89"
+      "sha256": "d355ba6a05eb5b238b7e7a9186604e41ea2e2c93dcddcb7a50bec07bc29bf172"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
@@ -148,11 +148,35 @@
     },
     {
       "path": "tools/release/generate-rc-evidence-manifest.mjs",
-      "sha256": "213441ea420cf187ec8dc0ddda8f6170a2ceb0c1422e99dc75404aa440bbde65"
+      "sha256": "d62162cfd2a7f86b467e54891c15798bcef050feb374a9342f703011cf38ece8"
     },
     {
       "path": "tools/release/hash-android-bundle-payload.mjs",
       "sha256": "273799b055726bd1c9b1f8266536d7940be054994b0678e00a83c037358bd54b"
+    },
+    {
+      "path": "tools/release/lib/rc-evidence-blockers.mjs",
+      "sha256": "632a44138cca438e6c7e9808e374199be1a0df318eccfa026aa645f71cabf2e7"
+    },
+    {
+      "path": "tools/release/lib/rc-evidence-common.mjs",
+      "sha256": "123919e2721331149960636a5edb21bf7931561ba489d4f1b5cf87860fe903e7"
+    },
+    {
+      "path": "tools/release/lib/rc-evidence-datapack-binding.mjs",
+      "sha256": "b15d143f6c8b81d8f57008743c6d6a4c070a5bc80a973cfff31062606f5cdd36"
+    },
+    {
+      "path": "tools/release/lib/rc-evidence-datapack-gates.mjs",
+      "sha256": "d2fc5f6f17833026b5123586f5ecaf57cfb6069b9df5614838c01458c5818ed2"
+    },
+    {
+      "path": "tools/release/lib/rc-evidence-entries.mjs",
+      "sha256": "4cd5fefdcb106bdc89e99224f43ff9bee31ad841191b6098737efb0fc3034dfd"
+    },
+    {
+      "path": "tools/release/lib/rc-evidence-system-release.mjs",
+      "sha256": "e92f786140113da3fc5f59cc21e68484638a58abbba2553ec2577c8f84f29b4c"
     },
     {
       "path": "tools/release/lib/semver.mjs",
@@ -172,7 +196,7 @@
     },
     {
       "path": "tools/release/validate-system-release-manifest.mjs",
-      "sha256": "54308092991c1ebf7c2ed8adf66a6fc4e9fbc8928fd37671741fedde71a0ea6e"
+      "sha256": "70e681d50fce08e9ae9fe87c1d2fcddead360a181fdd5bd7698668c013555c4c"
     },
     {
       "path": "tools/security/abuse-penetration-summary-schema.mjs",
