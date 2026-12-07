@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +75,8 @@ class FacilityReportAdminPageController {
 	private static final Set<String> ALLOWED_SAVED_VIEW_QUERY_KEYS = Set.of(
 		"status", "keyword", "station", "type", "hasPhoto", "from", "to", "sort"
 	);
+	// 프로토콜 규격: HTML date 입력·관리자 필터 계약은 4자리 연도 YYYY-MM-DD만 허용한다(ISO_LOCAL_DATE의 부호·5자리 이상 연도 차단).
+	private static final Pattern FOUR_DIGIT_ISO_LOCAL_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
 	private final FacilityReportUseCase facilityReportUseCase;
 	private final LoadFacilityReportPhotoPort loadFacilityReportPhotoPort;
@@ -432,6 +435,9 @@ class FacilityReportAdminPageController {
 	}
 
 	private static boolean isIsoLocalDate(String value) {
+		if (!FOUR_DIGIT_ISO_LOCAL_DATE.matcher(value).matches()) {
+			return false;
+		}
 		try {
 			LocalDate.parse(value);
 			return true;

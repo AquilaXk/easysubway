@@ -796,6 +796,10 @@ class FacilityReportAdminPageControllerTest {
 		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("type=BOGUS")).isNull();
 		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("hasPhoto=yes")).isNull();
 		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("from=2026-99-99")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("from=2026-02-30")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("from=+10000-01-01")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("from=-0001-01-01")).isNull();
+		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("to=2026-6-1")).isNull();
 		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("to=not-a-date")).isNull();
 		assertThat(FacilityReportAdminPageController.sanitizeSavedViewQueryParams("from=2026-06-10&to=2026-06-01")).isNull();
 	}
