@@ -5,7 +5,6 @@ import {
   declaredStyleOrAttr,
   firstAttr,
   inheritedStyleOrAttr,
-  parseSvgLength,
   readReferenceFontBytes,
   REFERENCE_TEXT_FACES,
   REFERENCE_TEXT_FONT_WEIGHTS,

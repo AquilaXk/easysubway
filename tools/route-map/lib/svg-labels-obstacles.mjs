@@ -20,7 +20,6 @@ import {
   collectShapeBoundsRecursive,
   composeMatrix,
   composeTransformValues,
-  extractGroup,
   firstCoordinateToken,
   isServiceMarkOpenTag,
   matchingGroupEnd,
