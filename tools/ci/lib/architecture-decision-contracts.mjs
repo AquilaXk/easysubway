@@ -1,14 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { validateSchema } from "./json-schema-lite.mjs";
+import { loadJsonFile as loadJson } from "./load-json.mjs";
 
 export const architectureDecisionSchemaSnapshots = new WeakMap();
-
-function loadJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
 
 export function validateArchitectureDecisionSchema(adr, valuePath, errors) {
   const reference = adr?.decisionSchema;

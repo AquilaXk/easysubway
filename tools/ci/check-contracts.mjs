@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { validateSourceGovernancePolicy } from "../datapack/source-governance-policy.mjs";
 import { validateDocumentationInventoryAuditScope as validateDocumentationInventoryAuditInventory } from "../repo/audit-documentation-inventory.mjs";
 import { validateSchema } from "./lib/json-schema-lite.mjs";
+import { loadJsonFile as loadJson } from "./lib/load-json.mjs";
 import {
   validateCleanCheckoutReproducibilityAuditReportSchema,
   validateCleanCheckoutReproducibilityAuditScope,
@@ -92,9 +93,7 @@ function documentationGit(root, args, encoding = "buffer") {
   });
 }
 
-export function loadJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
+export { loadJson };
 
 export function loadWorkspace(workspacePath = DEFAULT_WORKSPACE_PATH) {
   const absoluteWorkspacePath = resolve(workspacePath);

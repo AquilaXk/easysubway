@@ -1,11 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
+import { loadJsonFile } from "./load-json.mjs";
 import { EXTRACTION_REPOSITORIES } from "./repository-split-contracts.mjs";
-
-function loadJsonFile(filePath) {
-  return JSON.parse(readFileSync(filePath, "utf8"));
-}
 
 function compareText(left, right) {
   return codepointCompare(left, right);
