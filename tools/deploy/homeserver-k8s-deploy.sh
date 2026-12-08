@@ -164,7 +164,10 @@ python3 "${HELPER_PY}" render-k8s-secrets "${COMPOSE_ENV}" "${BACKEND_ENV}" "${W
 chmod 600 "${WORKDIR}/secrets.json"
 BACKEND_ENV_SHA256="$(sed -nE 's/^backend-env-sha256=([a-f0-9]{64})$/\1/p' "${WORKDIR}/secrets.meta")"
 [[ "${BACKEND_ENV_SHA256}" =~ ^[a-f0-9]{64}$ ]] || { printf 'backend env checksum missing\n' >&2; exit 1; }
-kc apply -f "${WORKDIR}/secrets.json" >/dev/null
+# apply는 stringData에서 사라진 키를 data에서 지우지 못한다(폐기 키가 남아 백엔드가 기동을 거부한 사례).
+# 삭제 후 생성으로 키 집합을 정확히 맞춘다. 실행 중인 파드는 이미 읽은 env를 그대로 쓴다.
+kc delete -f "${WORKDIR}/secrets.json" --ignore-not-found >/dev/null
+kc create -f "${WORKDIR}/secrets.json" >/dev/null
 rm -f "${WORKDIR}/secrets.json"
 
 kc create configmap journey-profile-resource-policy --from-file=journey-profile-resource-policy.json="${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" --dry-run=client -o yaml | kc apply -f - >/dev/null

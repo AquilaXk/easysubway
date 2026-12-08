@@ -79,6 +79,9 @@ test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·�
   assert.match(script, /activate-journey/);
   assert.match(script, /ensure-minio-bucket/);
   assert.match(script, /render-k8s-secrets/);
+  assert.match(script, /kc delete -f "\$\{WORKDIR\}\/secrets\.json" --ignore-not-found/);
+  assert.match(script, /kc create -f "\$\{WORKDIR\}\/secrets\.json"/);
+  assert.doesNotMatch(script, /kc apply -f "\$\{WORKDIR\}\/secrets\.json"/);
   assert.match(script, /--address 127\.0\.0\.1/);
   assert.match(script, /port-forward .* 9>&- &/);
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
