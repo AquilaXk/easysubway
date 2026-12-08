@@ -82,13 +82,19 @@ stop_port_forward() {
 
 start_port_forward() {
 	# $1 target (pod/<name> | svc/<name>) $2 local port $3 remote port
+	# 컨테이너가 아직 뜨지 않은 파드로는 port-forward가 바로 종료되므로 열릴 때까지 다시 시도한다.
 	stop_port_forward
-	# 배포 락(fd 9)을 자식이 물고 남지 않도록 닫는다. 스크립트가 비정상 종료돼도 락이 풀린다.
-	kc port-forward --address 127.0.0.1 "$1" "$2:$3" >/dev/null 2>&1 9>&- &
-	PF_PID=$!
-	for _ in $(seq 1 30); do
-		if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then return 0; fi
-		sleep 1
+	for _ in $(seq 1 60); do
+		# 배포 락(fd 9)을 자식이 물고 남지 않도록 닫는다. 스크립트가 비정상 종료돼도 락이 풀린다.
+		kc port-forward --address 127.0.0.1 "$1" "$2:$3" >/dev/null 2>&1 9>&- &
+		PF_PID=$!
+		for _ in 1 2 3 4 5; do
+			if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then return 0; fi
+			kill -0 "${PF_PID}" 2>/dev/null || break
+			sleep 1
+		done
+		stop_port_forward
+		sleep 2
 	done
 	printf 'port-forward to %s did not open\n' "$1" >&2
 	return 1

@@ -84,6 +84,8 @@ test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·�
   assert.doesNotMatch(script, /kc apply -f "\$\{WORKDIR\}\/secrets\.json"/);
   assert.match(script, /--address 127\.0\.0\.1/);
   assert.match(script, /port-forward .* 9>&- &/);
+  assert.match(script, /seq 1 60/);
+  assert.match(script, /port-forward to %s did not open/);
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
   assert.doesNotMatch(script, /docker compose/);
 });
