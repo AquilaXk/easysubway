@@ -114,3 +114,28 @@ test("render-k8s-secrets는 k8s 서비스 DNS·신뢰 프록시를 주입하고 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("inject-defaults는 백엔드가 기동을 거부하는 폐기 관리자 키를 배포 env에서 제거한다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "k8s-legacy-env-"));
+  try {
+    const envPath = join(dir, "deployment.env");
+    writeFileSync(envPath, [
+      "EASYSUBWAY_ROUTE_V2_PLAY_INTEGRITY_CERTIFICATE_SHA256=" + "c".repeat(43),
+      "EASYSUBWAY_ADMIN_PLATFORM_FLAGS_RBAC_ENFORCEMENT=false",
+      "EASYSUBWAY_ADMIN_BREAK_GLASS_PASSWORD=unit-only",
+      "KEEP_ME=1",
+      "",
+    ].join("\n"), { mode: 0o600 });
+    const run = spawnSync("python3", [helperPath, "inject-defaults", envPath], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    const text = readFileSync(envPath, "utf8");
+    assert.doesNotMatch(text, /EASYSUBWAY_ADMIN_PLATFORM_FLAGS_RBAC_ENFORCEMENT|EASYSUBWAY_ADMIN_BREAK_GLASS_PASSWORD/);
+    assert.match(text, /^KEEP_ME=1$/m);
+    const guard = readFileSync(new URL("backend/src/main/java/com/easysubway/admin/transition/AdminPlatformTransitionLegacyConfigurationGuard.java", root), "utf8");
+    for (const key of guard.match(/"EASYSUBWAY_ADMIN_[A-Z_]+"/g)) {
+      assert.ok(readFileSync(helperPath, "utf8").includes(key), `${key} must be stripped by the helper`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

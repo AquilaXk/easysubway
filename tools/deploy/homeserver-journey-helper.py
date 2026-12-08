@@ -103,6 +103,29 @@ def parse_iso_instant(raw: str, label: str) -> dt.datetime:
     return parsed.astimezone(dt.timezone.utc)
 
 
+# 백엔드 AdminPlatformTransitionLegacyConfigurationGuard가 존재만으로 기동을 거부하는 폐기 키.
+# 출처: backend/src/main/java/com/easysubway/admin/transition/AdminPlatformTransitionLegacyConfigurationGuard.java
+DEPRECATED_ADMIN_KEYS = frozenset({
+    "EASYSUBWAY_ADMIN_PLATFORM_TRANSITION_STAGE",
+    "EASYSUBWAY_ADMIN_IDENTITY_STORE_ENABLED",
+    "EASYSUBWAY_ADMIN_RBAC_SHADOW_ENABLED",
+    "EASYSUBWAY_ADMIN_RBAC_ENFORCEMENT_ENABLED",
+    "EASYSUBWAY_ADMIN_AUDIT_SHADOW_ENABLED",
+    "EASYSUBWAY_ADMIN_AUDIT_ENFORCEMENT_ENABLED",
+    "EASYSUBWAY_ADMIN_LEGACY_ENV_FALLBACK_ENABLED",
+    "EASYSUBWAY_ADMIN_BREAK_GLASS_BOOTSTRAP_ENABLED",
+    "EASYSUBWAY_ADMIN_ROLE_SEED_REQUIRED",
+    "EASYSUBWAY_ADMIN_PLATFORM_FLAGS_RBAC_ENFORCEMENT",
+    "EASYSUBWAY_ADMIN_PLATFORM_FLAGS_AUDIT_ENFORCEMENT",
+    "EASYSUBWAY_ADMIN_PLATFORM_FLAGS_LEGACY_ENV_ADMIN_FALLBACK",
+    "EASYSUBWAY_ADMIN_PLATFORM_FLAGS_BREAK_GLASS_BOOTSTRAP",
+    "EASYSUBWAY_ADMIN_PLATFORM_RELEASE_BLOCKER_MODE",
+    "EASYSUBWAY_ADMIN_BREAK_GLASS_USERNAME",
+    "EASYSUBWAY_ADMIN_BREAK_GLASS_PASSWORD",
+    "EASYSUBWAY_ADMIN_BREAK_GLASS_REASON",
+})
+
+
 def cmd_inject_defaults(args: list[str]) -> None:
     if len(args) != 1:
         fail("usage: inject-defaults <deployment.env>", 2)
@@ -112,6 +135,14 @@ def cmd_inject_defaults(args: list[str]) -> None:
 
     values = parse_env_file(env_path)
     additions: list[str] = []
+
+    kept_lines = [
+        line for line in env_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        if line.split("=", 1)[0].strip() not in DEPRECATED_ADMIN_KEYS
+    ]
+    if len(kept_lines) != len(env_path.read_text(encoding="utf-8").splitlines(keepends=True)):
+        env_path.write_text("".join(kept_lines), encoding="utf-8")
+        values = parse_env_file(env_path)
 
     if not values.get("EASYSUBWAY_JOURNEY_SEARCH_TIMEOUT"):
         additions.append(f"EASYSUBWAY_JOURNEY_SEARCH_TIMEOUT={DEFAULT_JOURNEY_SEARCH_TIMEOUT}")
