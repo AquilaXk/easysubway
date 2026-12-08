@@ -134,7 +134,7 @@ jobs:
           RELEASE_SEQUENCE: ${{ steps.plan.outputs.release_sequence }}
           REQUESTED_BY: ${{ steps.plan.outputs.requested_by }}
           APPROVED_BY: ${{ steps.plan.outputs.approved_by }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin main

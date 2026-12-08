@@ -14,7 +14,7 @@ test("Seoul refresh workflow is due-only, main-only, collector-retry, OCI regist
   assert.match(yml, /mkdir -p "\$\{RUNNER_TEMP\}\/seoul-current-accessibility-refresh\/\$\{GITHUB_RUN_ID\}"/);
   assert.match(yml, /decide-current-seoul-accessibility-refresh\.mjs/);
   assert.match(yml, /run-current-seoul-accessibility-registration\.mjs[^\n]+--phase collect/);
-  assert.match(yml, /Commit and push Seoul accessibility refresh[\s\S]*GH_TOKEN: \$\{\{ github\.token \}\}[\s\S]*git add -- "\$\{untracked\[0\]\}"[\s\S]*git diff --cached --name-only --diff-filter=ACMR[\s\S]*git push origin HEAD:main/);
+  assert.match(yml, /Commit and push Seoul accessibility refresh[\s\S]*GH_TOKEN: \$\{\{ secrets\.AUTOMATION_PUSH_TOKEN \}\}[\s\S]*git add -- "\$\{untracked\[0\]\}"[\s\S]*git diff --cached --name-only --diff-filter=ACMR[\s\S]*git push origin HEAD:main/);
   assert.match(yml, /Refresh Seoul accessibility snapshot/);
   assert.match(yml, /source-inventory\.json/);
   assert.match(yml, /source-snapshots\.json/);

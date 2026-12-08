@@ -209,7 +209,7 @@ test("승격은 승인 코멘트 없이 게이트 경로로만 돌고, 수동 �
 test("커밋은 허용 경로만 명시적으로 스테이징하고 main CAS 검사 후 HEAD:main push 및 Step Summary 기록 순서다", () => {
   const pushStep = step("Commit and push ITX promotion and rebinding outputs");
   assert.equal(pushStep.id, "push");
-  assert.equal(pushStep.env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(pushStep.env.GH_TOKEN, "${{ secrets.AUTOMATION_PUSH_TOKEN }}");
   const run = pushStep.run;
   assert.doesNotMatch(run, /git add (-A|--all|\.)(\s|$)/u);
   assert.match(run, /itxPromotionAllowedPaths\(process\.argv\[1\]\)/u);

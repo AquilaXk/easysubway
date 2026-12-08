@@ -65,7 +65,7 @@ test("push는 바뀐 것이 있을 때만 돌고 GITHUB_TOKEN으로 main에 직�
   const push = step("Verify the rebinding is based on the current main and push to main");
   assert.equal(ifCondition(push), CHANGED);
   assert.equal(push.id, "push");
-  assert.equal(push.env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(push.env.GH_TOKEN, "${{ secrets.AUTOMATION_PUSH_TOKEN }}");
   assert.ok(push.run.includes("node tools/ci/automation-pr-evidence.mjs derivative-rebinding-body --gate "));
   assert.ok(push.run.includes('cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"'));
   assert.ok(push.run.includes('git push origin HEAD:main'));

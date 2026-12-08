@@ -24,7 +24,7 @@ test("Source Snapshots Ledger Compaction 워크플로는 주간 스케줄·최�
   assert.doesNotMatch(yml, /\bissues:\s*write\b|\bpull-requests:\s*write\b/u);
   assert.doesNotMatch(yml, /\bactions:\s*read\b/u, "원장 컴팩션 워크플로는 사용하지 않는 actions: read 권한을 요청하지 않는다");
   assert.match(yml, /\n    permissions:\n      contents: write\n    timeout-minutes:/u);
-  assert.doesNotMatch(yml, /\bsecrets\./u, "원장 컴팩션 워크플로는 외부 시크릿을 읽지 않는다");
+  assert.deepEqual([...yml.matchAll(/\bsecrets\.([A-Z_]+)/gu)].map((m) => m[1]), ["AUTOMATION_PUSH_TOKEN"], "원장 컴팩션 워크플로는 main push 토큰 외 외부 시크릿을 읽지 않는다");
   for (const block of yml.matchAll(/run:\s*\|\n([\s\S]*?)(?=\n      - |\n  [a-z]|$)/gu)) {
     assert.doesNotMatch(block[1], /\$\{\{\s*inputs\./u, "run 셸 블록에 workflow_dispatch inputs를 직접 삽입하지 않는다");
   }

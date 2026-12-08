@@ -116,7 +116,7 @@ jobs:
       - name: Commit and push compacted ledger
         if: ${{ steps.check.outputs.compacted_entries != '0' && inputs.dry_run != true }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "${COMPACTION_MAIN_SHA}" ]] || { echo "Ledger compaction commit must stay on its source main" >&2; exit 1; }

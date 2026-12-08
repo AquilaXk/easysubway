@@ -75,7 +75,7 @@ jobs:
       - name: Commit and push Incheon accessibility refresh
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "${INCHEON_REFRESH_MAIN_SHA}" ]] || { echo "Incheon refresh commit must stay on its source main" >&2; exit 1; }

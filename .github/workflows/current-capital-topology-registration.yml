@@ -127,7 +127,7 @@ jobs:
       - name: Commit and push registration outputs directly to main
         if: ${{ steps.decision.outputs.state == 'REGISTER' || steps.decision.outputs.state == 'RECOVER_CLAIM' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "${REGISTRATION_MAIN_SHA}" ]] || { echo "registration commit must stay on its source main" >&2; exit 1; }

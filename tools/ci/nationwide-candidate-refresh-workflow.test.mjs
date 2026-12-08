@@ -115,6 +115,7 @@ test("job은 datapack-release-check environment에 묶이고 후보 갱신 step�
   const referenced = collectReferencedSecrets(steps());
   assert.deepEqual(referenced, {
     "Refresh nationwide candidate": ["EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL"],
+    "Commit and push nationwide candidate directly to main": ["AUTOMATION_PUSH_TOKEN"],
   });
   assert.equal(/secrets\./u.test(yml.slice(0, yml.indexOf("\njobs:"))), false);
 });

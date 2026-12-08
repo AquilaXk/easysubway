@@ -146,7 +146,7 @@ test("push는 읽은 main 그대로일 때만 HEAD:main으로 하고, main이 �
   const push = step("Verify the reverification is based on the current main and push to main");
   assert.equal(ifCondition(push), REGISTERED);
   assert.equal(push.id, "push");
-  assert.equal(push.env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(push.env.GH_TOKEN, "${{ secrets.AUTOMATION_PUSH_TOKEN }}");
   assert.match(push.run, /git fetch --no-tags origin main/u);
   assert.match(push.run, /::notice title=Source reverification::main moved/u);
   assert.match(push.run, /echo "pushed=false" >> "\$\{GITHUB_OUTPUT\}"\n\s*exit 0/u);

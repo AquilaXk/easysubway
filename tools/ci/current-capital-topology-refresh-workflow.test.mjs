@@ -90,7 +90,7 @@ test("topology refresh workflow is a pinned, main-only, direct-to-main solo auto
   assert.ok(activate.indexOf("--topology-source-admission --check") < activate.indexOf('[[ -z "$(git diff --name-only)"'));
   assert.ok(activate.indexOf('[[ -z "$(git diff --name-only)"') < activate.indexOf('refresh-automation-pr.mjs body --stage capital-topology-refresh'));
   assert.ok(activate.indexOf('refresh-automation-pr.mjs body --stage capital-topology-refresh') < activate.indexOf('git push origin HEAD:main'));
-  assert.match(activate, /env:\n\s+GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(activate, /env:\n\s+GH_TOKEN: \$\{\{ secrets\.AUTOMATION_PUSH_TOKEN \}\}/);
   assert.doesNotMatch(yml, /Upload sanitized ITX review evidence|itx-review/);
   assert.doesNotMatch(yml, /oci:|aws|retry|fallback|automerge|pull-requests:\s*write|issues:\s*write|create-github-app-token|gh pr create|automation\/|git push origin main|gh workflow run|git add -A|git add \./i);
 });

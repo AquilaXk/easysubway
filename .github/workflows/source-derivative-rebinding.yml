@@ -81,7 +81,7 @@ jobs:
         id: push
         if: ${{ steps.decision.outputs.state == 'RUN' && steps.rebind.outputs.changed == 'true' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           summary="${RUNNER_TEMP}/derivative-rebinding/${GITHUB_RUN_ID}/commit-summary.md"

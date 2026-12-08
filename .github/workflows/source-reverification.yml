@@ -144,7 +144,7 @@ jobs:
         id: push
         if: ${{ steps.decision.outputs.state == 'RUN' && steps.reverify.outputs.registered != '0' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           # main이 움직였으면 올리지 않고 끝내며 다음 실행이 새 main에서 다시 결정한다.

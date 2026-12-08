@@ -80,7 +80,7 @@ test("복구 증거 artifact는 게시를 시도한 실행에서만 올리고, �
 test("이 workflow는 workflow dispatch를 호출하지 않고 GITHUB_TOKEN으로 main에 직접 push한다", () => {
   assert.doesNotMatch(yml, /gh workflow run|\/dispatches|repository_dispatch|actions: write/u);
   const pushStep = step("Commit and push registration outputs directly to main");
-  assert.equal(pushStep.env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(pushStep.env.GH_TOKEN, "${{ secrets.AUTOMATION_PUSH_TOKEN }}");
   assert.ok(pushStep.run.includes("git push origin HEAD:main"));
 });
 

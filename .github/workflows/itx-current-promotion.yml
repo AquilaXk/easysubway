@@ -213,7 +213,7 @@ jobs:
         id: push
         if: ${{ steps.decision.outputs.state == 'COLLECT' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           contract="tools/datapack/itx-cheongchun-coverage-contract.json"

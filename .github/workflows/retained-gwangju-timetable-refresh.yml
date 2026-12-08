@@ -78,7 +78,7 @@ jobs:
       - name: Commit and push retained Gwangju timetable
         if: ${{ steps.decision.outputs.state == 'DUE' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
           set -euo pipefail
           [[ -z "$(git ls-files --others --exclude-standard)" ]] || { echo "retained timetable controller left untracked checkout files" >&2; exit 1; }
