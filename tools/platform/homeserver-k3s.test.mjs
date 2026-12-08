@@ -80,6 +80,7 @@ test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·�
   assert.match(script, /ensure-minio-bucket/);
   assert.match(script, /render-k8s-secrets/);
   assert.match(script, /--address 127\.0\.0\.1/);
+  assert.match(script, /port-forward .* 9>&- &/);
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
   assert.doesNotMatch(script, /docker compose/);
 });

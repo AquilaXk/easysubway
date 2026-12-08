@@ -83,7 +83,8 @@ stop_port_forward() {
 start_port_forward() {
 	# $1 target (pod/<name> | svc/<name>) $2 local port $3 remote port
 	stop_port_forward
-	kc port-forward --address 127.0.0.1 "$1" "$2:$3" >/dev/null 2>&1 &
+	# 배포 락(fd 9)을 자식이 물고 남지 않도록 닫는다. 스크립트가 비정상 종료돼도 락이 풀린다.
+	kc port-forward --address 127.0.0.1 "$1" "$2:$3" >/dev/null 2>&1 9>&- &
 	PF_PID=$!
 	for _ in $(seq 1 30); do
 		if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then return 0; fi
