@@ -142,7 +142,7 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
     writeFileSync(backendEnvPath, "EASYSUBWAY_DATASOURCE_USERNAME=easysubway\n", "utf8");
     const sharedDir = join(dir, "shared");
     const outDir = join(dir, "out");
-    const lockPath = join(rootDir, "backend/journey-contracts.lock.json");
+    const contractsDir = join(rootDir, "contracts/api");
     const image = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"b".repeat(64)}`;
     const deploySha = "d".repeat(40);
 
@@ -161,7 +161,7 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
         "prepare-journey-env",
         "--deployment-env", deploymentEnvPath,
         "--backend-env", backendEnvPath,
-        "--journey-lock", lockPath,
+        "--contracts-dir", contractsDir,
         "--backend-image", image,
         "--deploy-sha", deploySha,
         "--shared-dir", sharedDir,
@@ -191,7 +191,7 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
         "prepare-journey-env",
         "--deployment-env", deploymentEnvPath,
         "--backend-env", backendEnvPath,
-        "--journey-lock", lockPath,
+        "--contracts-dir", contractsDir,
         "--backend-image", image,
         "--deploy-sha", deploySha,
         "--shared-dir", sharedDir,

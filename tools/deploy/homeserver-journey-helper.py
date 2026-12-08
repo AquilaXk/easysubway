@@ -195,7 +195,7 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     required_opts = [
         "deployment-env",
         "backend-env",
-        "journey-lock",
+        "contracts-dir",
         "backend-image",
         "deploy-sha",
         "shared-dir",
@@ -217,10 +217,20 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     backend_env_bytes = Path(opts["backend-env"]).read_bytes()
     backend_config_sha256 = hashlib.sha256(backend_env_bytes).hexdigest()
 
-    lock_data = json.loads(Path(opts["journey-lock"]).read_text(encoding="utf-8"))
-    journey_contract_sha256 = lock_data.get("payload", {}).get("sha256", "")
-    if not SHA256_HEX_RE.match(journey_contract_sha256):
-        fail("journey-contracts.lock.json missing valid payload.sha256")
+    contracts_dir = Path(opts["contracts-dir"])
+    contract_files = [
+        "journey-v3-error-catalog.json",
+        "journey-v3-error-disposition.json",
+        "journey-v3-session-integrity.json",
+        "journey-v3.openapi.yaml",
+    ]
+    contract_digests: dict[str, str] = {}
+    for name in contract_files:
+        contract_path = contracts_dir / name
+        if not contract_path.is_file() or contract_path.is_symlink():
+            fail(f"missing required Journey V3 contract file: {contract_path}")
+        contract_digests[name] = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+    journey_contract_sha256 = hashlib.sha256(canonical_json_bytes(contract_digests)).hexdigest()
 
     service_token = require_token(
         deployment_env.get("EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN")

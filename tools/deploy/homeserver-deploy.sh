@@ -50,15 +50,19 @@ for req_bin in docker curl flock python3; do
 done
 
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
-JOURNEY_LOCK="${REPO_DIR}/backend/journey-contracts.lock.json"
+CONTRACTS_API_DIR="${REPO_DIR}/contracts/api"
 BASE_COMPOSE="${REPO_DIR}/infra/docker-compose.yml"
 HS_COMPOSE="${REPO_DIR}/infra/homeserver/docker-compose.homeserver.yml"
-for req_file in "${HELPER_PY}" "${JOURNEY_LOCK}" "${BASE_COMPOSE}" "${HS_COMPOSE}"; do
+for req_file in "${HELPER_PY}" "${BASE_COMPOSE}" "${HS_COMPOSE}"; do
 	if [[ ! -f "${req_file}" ]]; then
 		printf 'required deploy file not found: %s\n' "${req_file}" >&2
 		exit 2
 	fi
 done
+if [[ ! -d "${CONTRACTS_API_DIR}" ]]; then
+	printf 'required contracts directory not found: %s\n' "${CONTRACTS_API_DIR}" >&2
+	exit 2
+fi
 
 SHARED_DIR="${HOME_APP_DIR}/shared"
 ENV_DIR="${SHARED_DIR}/env"
@@ -201,7 +205,7 @@ fi
 JOURNEY_HELPER_ARGS=(
 	--deployment-env "${WORKDIR}/deployment.env"
 	--backend-env "${CANDIDATE_BACKEND_ENV}"
-	--journey-lock "${JOURNEY_LOCK}"
+	--contracts-dir "${CONTRACTS_API_DIR}"
 	--backend-image "${BACKEND_IMAGE}"
 	--deploy-sha "${DEPLOY_SHA}"
 	--shared-dir "${SHARED_DIR}"
