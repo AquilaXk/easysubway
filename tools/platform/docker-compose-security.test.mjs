@@ -232,3 +232,12 @@ test("compose and CI container image references pin immutable sha256 digests", (
   const smokeScript = readFileSync(new URL("tools/platform/nginx-rate-limit-smoke.sh", root), "utf8");
   assert.match(smokeScript, /nginx:1\.27\.5-alpine@sha256:[a-f0-9]{64}/);
 });
+
+test("PostgreSQL 18 compose services mount postgres-data at /var/lib/postgresql", () => {
+  for (const relativePath of ["infra/docker-compose.yml", "infra/docker-compose.local-deps.yml"]) {
+    const content = readFileSync(new URL(relativePath, root), "utf8");
+    assert.match(content, /imresamu\/postgis:18-3\.6@sha256:[a-f0-9]{64}/);
+    assert.match(content, /postgres-data:\/var\/lib\/postgresql(?:\s|$)/);
+    assert.doesNotMatch(content, /postgres-data:\/var\/lib\/postgresql\/data\b/);
+  }
+});
