@@ -29,7 +29,7 @@ test("k3s 매니페스트와 설정에는 시크릿 값이 없고 호스트 포�
     assert.doesNotMatch(text, /hostPort|hostNetwork:\s*true|privileged:\s*true/u, name);
     assert.doesNotMatch(text, /(password|secret|token)\s*[:=]\s*["']?[A-Za-z0-9+/=_-]{16,}/iu, name);
   }
-  assert.match(read(`${K8S}/config.yaml`), /bind-address: 127\.0\.0\.1/);
+  assert.doesNotMatch(read(`${K8S}/config.yaml`), /^bind-address:/m);
   assert.match(read(`${K8S}/config.yaml`), /- traefik/);
   assert.match(read(`${K8S}/config.yaml`), /- servicelb/);
 });
@@ -65,6 +65,8 @@ test("부트스트랩 스크립트는 고정 버전·SHA-256·x86_64·루트 전
   assert.match(script, /E_K3S_ROOT/);
   assert.match(script, /E_K3S_DOWNLOAD_DIGEST/);
   assert.match(script, /E_K3S_RBAC_CLUSTER_SCOPE/);
+  assert.match(script, /ufw allow from 10\.42\.0\.0\/16/);
+  assert.match(script, /ufw allow from 10\.43\.0\.0\/16/);
   assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/platform/bootstrap-homeserver-k3s.sh", root))]).status, 0);
 });
 

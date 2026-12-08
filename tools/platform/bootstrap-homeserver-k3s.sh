@@ -94,6 +94,14 @@ EOF
 	rm -f "${temporary}"
 }
 
+configure_firewall() {
+	# ufw가 켜져 있으면 파드(10.42.0.0/16)·서비스(10.43.0.0/16) 대역만 호스트로 들어오게 허용한다. 6443 등은 외부에 열지 않는다.
+	if command -v ufw >/dev/null 2>&1 && systemctl is-active --quiet ufw; then
+		ufw allow from 10.42.0.0/16 to any comment 'k3s pods' >/dev/null
+		ufw allow from 10.43.0.0/16 to any comment 'k3s services' >/dev/null
+	fi
+}
+
 verify_runtime() {
 	verify_binary
 	verify_file "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
@@ -125,6 +133,7 @@ if [[ "${mode}" == "INSTALL" ]]; then
 	install -D -m 0755 "${temporary}" "${K3S_BINARY}"
 	install -D -m 0600 "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
 	install -D -m 0644 "${K3S_SERVICE_SOURCE}" "${K3S_SERVICE}"
+	configure_firewall
 	systemctl daemon-reload
 	systemctl enable easysubway-k3s.service
 	systemctl restart easysubway-k3s.service

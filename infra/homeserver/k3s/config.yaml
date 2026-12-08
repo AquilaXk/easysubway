@@ -1,8 +1,8 @@
-# 홈서버(x86_64) 단일 노드 k3s 설정. API 서버는 루프백에만 연다(배포는 서버 안에서 kubectl로 한다).
+# 홈서버(x86_64) 단일 노드 k3s 설정. 배포는 서버 안에서 kubectl로 하고 6443은 호스트 방화벽(ufw)이 외부 접근을 막는다.
+# bind-address를 루프백으로 좁히면 kubernetes Service(노드 IP:6443)가 끊겨 파드가 API에 닿지 못하므로 지정하지 않는다.
 # local-storage(local-path 프로비저너)는 켠다: PostgreSQL·MinIO PVC를 노드 디스크에 둔다.
 write-kubeconfig-mode: "0600"
 secrets-encryption: true
-bind-address: 127.0.0.1
 disable:
   - traefik
   - servicelb
