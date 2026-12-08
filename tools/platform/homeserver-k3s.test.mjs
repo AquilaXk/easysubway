@@ -87,6 +87,7 @@ test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·�
   assert.match(script, /--address 127\.0\.0\.1/);
   assert.match(script, /"\$\{K3S_BINARY\}" kubectl -n "\$\{NS\}" port-forward .* 9>&- &/);
   assert.match(script, /already in use by a stale listener/);
+  assert.match(script, /kc wait --for=jsonpath=.\{\.status\.containerStatuses\[0\]\.started\}.=true/);
   assert.match(script, /seq 1 60/);
   assert.match(script, /port-forward to %s did not open/);
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);

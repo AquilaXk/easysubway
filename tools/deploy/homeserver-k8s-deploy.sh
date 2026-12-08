@@ -217,6 +217,12 @@ if [[ -z "${new_pod}" ]]; then
 		exit 1
 	fi
 else
+	# 시작 프로브(liveness 경로)가 통과해 컨테이너가 started가 된 뒤에 포워딩한다. 앱이 뜨기 전에 열어 둔 포워딩은 끊긴 채 남을 수 있다.
+	if ! kc wait --for=jsonpath='{.status.containerStatuses[0].started}'=true "pod/${new_pod}" --timeout=300s >/dev/null; then
+		kc logs "${new_pod}" --tail=80 >&2 || true
+		printf 'new backend pod %s did not pass its startup probe\n' "${new_pod}" >&2
+		exit 1
+	fi
 	start_port_forward "pod/${new_pod}" "${ACTIVATION_LOCAL_PORT}" 8080
 	wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/liveness" 180 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
 	wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/readiness" 90 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
