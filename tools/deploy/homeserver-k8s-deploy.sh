@@ -195,9 +195,10 @@ BACKEND_APPLIED=1
 
 new_pod=""
 for _ in $(seq 1 120); do
+	# 이번 배포의 env 해시 주석을 가진 파드만 고른다. 직전 실패 배포가 남긴 같은 이미지의 파드는 요청 신원이 달라 활성화가 CONFLICT로 거부된다.
 	new_pod="$(kc get pods -l app.kubernetes.io/name=backend \
-		-o 'jsonpath={range .items[*]}{.metadata.name} {.spec.containers[0].image} {.status.containerStatuses[0].ready}{"\n"}{end}' \
-		| awk -v image="${BACKEND_IMAGE}" '$2 == image && $3 != "true" { print $1; exit }' || true)"
+		-o 'jsonpath={range .items[*]}{.metadata.name} {.spec.containers[0].image} {.status.containerStatuses[0].ready} {.metadata.annotations.easysubway\.io/backend-env-sha256}{"\n"}{end}' \
+		| awk -v image="${BACKEND_IMAGE}" -v sha="${BACKEND_ENV_SHA256}" '$2 == image && $3 != "true" && $4 == sha { print $1; exit }' || true)"
 	[[ -n "${new_pod}" ]] && break
 	sleep 3
 done

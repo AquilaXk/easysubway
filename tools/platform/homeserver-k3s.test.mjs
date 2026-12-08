@@ -76,6 +76,8 @@ test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·�
   const script = read("tools/deploy/homeserver-k8s-deploy.sh");
   assert.ok(script.includes("^ghcr\\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$"));
   assert.match(script, /rollout undo deployment\/backend/);
+  assert.match(script, /easysubway\\\.io\/backend-env-sha256/);
+  assert.match(script, /\$4 == sha/);
   assert.match(script, /activate-journey/);
   assert.match(script, /ensure-minio-bucket/);
   assert.match(script, /render-k8s-secrets/);
