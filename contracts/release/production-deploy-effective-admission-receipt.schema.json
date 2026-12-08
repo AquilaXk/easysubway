@@ -53,7 +53,6 @@
                 "workflow": {
                   "type": "string",
                   "enum": [
-                    ".github/workflows/data-workflow-scheduler-deploy.yml",
                     ".github/workflows/observability-config-deploy.yml",
                     ".github/workflows/origin-certificate-renew.yml",
                     ".github/workflows/production-deploy-effective-admission-receipt.yml",

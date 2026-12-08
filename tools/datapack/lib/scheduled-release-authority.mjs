@@ -7,8 +7,8 @@
 // 이 라벨은 schedule 이벤트에서만 쓸 수 있고(후보 갱신 workflow에는 다른 자동 트리거가 없다), release request에는 그 후보를 만든 run(gateRun)을
 // 반드시 결속한다. RC chain은 GitHub run 기록과 gateRun을 대조한 뒤에만 RC를 dispatch한다.
 //
-// #1032: GitHub schedule은 몇 시간씩 밀려(2시간 cron이 6~7시간 간격) 후보 갱신이 늦는다. 외부 스케줄러(OCI k3s CronJob)가 App으로
-// workflow_dispatch해도 같은 정기 역할을 쓴다. 이 라벨은 사람 승인을 대신하므로 사람이 입력으로 넣을 수 없어야 한다. 그래서
+// #1032: GitHub schedule 외에 App(SCHEDULER_APP_LOGIN)이 시작한 workflow_dispatch 호환 경로도
+// 같은 정기 역할을 쓴다. 이 라벨은 사람 승인을 대신하므로 사람이 입력으로 넣을 수 없어야 한다. 그래서
 // - 정기 역할은 schedule 이벤트이거나, 스케줄러 App(SCHEDULER_APP_LOGIN)이 시작한 workflow_dispatch에서만 인정한다.
 // - dispatch run의 gateRun에는 시작한 행위자(actor)를 결속하고, GitHub run 기록의 actor·triggering_actor가 둘 다 그 App이어야 한다
 //   (사람이 같은 run을 재실행하면 triggering_actor가 사람이 되어 거부된다).
@@ -19,7 +19,7 @@ export const SCHEDULED_RELEASE_ROLES = Object.freeze({
 });
 export const SCHEDULED_ROLE_EVENTS = Object.freeze(["schedule"]);
 export const PERSON_ROLE_EVENT = "workflow_dispatch";
-// 외부 스케줄러 App. release/product-gates/external-scheduler-heartbeat.json의 dispatcher.login과 같아야 한다(계약 테스트가 대조한다).
+// 정기 역할을 허용하는 릴리스 체인 App login.
 export const SCHEDULER_APP_LOGIN = "easysubway-release-chain[bot]";
 // 모노레포 통합 기준 저장소(이관 프로토콜 제약 값). 이관 전 커밋 provenance 대조만 PRE_MONOREPO_GATE_RUN_REPOSITORY를 허용한다.
 export const GATE_RUN_REPOSITORY = "AquilaXk/easysubway";

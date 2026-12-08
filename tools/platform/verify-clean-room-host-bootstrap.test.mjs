@@ -421,10 +421,6 @@ test("Stage 4 fails closed when RBAC manifest is missing or bootstrap-single-nod
     ),
   );
   writeFileSync(path.join(fakeRepoRoot, "infra/k3s/deployer-rbac.json"), "{}");
-  writeFileSync(
-    path.join(fakeRepoRoot, "infra/k3s/data-workflow-scheduler-rbac.json"),
-    "{}",
-  );
 
   assert.throws(
     () =>

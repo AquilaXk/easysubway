@@ -99,7 +99,7 @@ test("ACTOR_GATE rejects an actor outside the calling workflow's allow-list, a r
   const gate = (run) => stubFetch({ environment: unattendedEnvironment, run });
   const denied = (run, label) => assert.rejects(verifyEffectiveAdmissionReceipt(context, gate(run)), { code: "E_PD_EAR_ACTOR_GATE" }, label);
   // 같은 App이라도 k3s 배포 workflow만 허용된다. 나머지 workflow는 소유자만이다(F2).
-  for (const path of [OWNER_ONLY_WORKFLOW, ".github/workflows/data-workflow-scheduler-deploy.yml", ".github/workflows/source-free-journey-deploy.yml", ".github/workflows/production-deploy-effective-admission-receipt.yml"]) {
+  for (const path of [OWNER_ONLY_WORKFLOW, ".github/workflows/source-free-journey-deploy.yml", ".github/workflows/production-deploy-effective-admission-receipt.yml"]) {
     await denied(runRecord({ path, triggering_actor: { login: "easysubway-release-chain[bot]" } }), path);
   }
   for (const login of ["write-collaborator", "AquilaXk-evil", "aquilaxk", "AQUILAXK", "AquilaXk[bot]", "github-actions[bot]", "easysubway-release-chain", "", null, 7]) {

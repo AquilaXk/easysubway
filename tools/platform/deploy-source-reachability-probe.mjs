@@ -6,7 +6,7 @@
 //   DEPLOY   deployer 신원으로 고정 이름 객체(ConfigMap·ServiceAccount·CronJob)를 apply하고, NetworkPolicy 둘까지 읽어 렌더와 대조한다.
 //   COLLECT  끝난 Job 파드의 로그(JSON Lines)를 파드별로 읽어 기록 형식을 하나씩 검증하고, 다시 직렬화한 줄만 --output 파일에 이어 쓴다.
 //   REMOVE   측정 종료: CronJob과 ConfigMap을 지운다(Job·파드는 소유 관계로 함께 지워진다). 멱등이라 부분 실패 뒤 다시 돌릴 수 있다.
-// namespace·deployer RBAC·NetworkPolicy·고정 이름 객체는 관리자가 infra/k3s/source-reachability-probe-rbac.json으로 한 번 만든다(data-workflow-scheduler와 같은 패턴).
+// namespace·deployer RBAC·NetworkPolicy·고정 이름 객체는 관리자가 infra/k3s/source-reachability-probe-rbac.json으로 한 번 만든다.
 // 격리 경계인 NetworkPolicy는 deployer가 바꿀 수 없다(get만): namespace 전체 default-deny가 깔려 있어 파드 라벨이 빠져도 파드는 고립된다.
 // deployer에는 만들기 권한이 없고, 이름이 정해진 객체의 get·update·patch(CronJob·ConfigMap은 delete)와 파드 로그 읽기만 있다.
 // REMOVE 뒤에는 CronJob 자리표시자가 없으므로 다시 DEPLOY하려면 관리자 bootstrap을 다시 적용해야 한다.

@@ -178,8 +178,8 @@ test("정기 갱신 4종: 뒤처진 PR은 닫히고 브랜치가 지워지고 �
   assert.deepEqual(stopped.writes, []);
 });
 
-// 플랫폼 서버 스케줄러(platform #238)는 이 workflow들을 매시간 App으로 dispatch한다. 변수 게이트가 있는 workflow(DATAPACK_SCHEDULED_*)는 App·다른 봇의 dispatch를
-// 변수가 true일 때만 받는다(#1001). recreate의 dispatch는 github-actions[bot]이므로 같은 게이트를 따른다. 갱신 4종은 변수 게이트가 없다(정기 실행이 기본 동작이다).
+// 변수 게이트가 있는 workflow(DATAPACK_SCHEDULED_*)는 App·다른 봇의 dispatch를 변수가 true일 때만 받는다(#1001).
+// recreate의 dispatch는 github-actions[bot]이므로 같은 게이트를 따른다. 갱신 4종은 변수 게이트가 없다(정기 실행은 schedule 전환 변수를 거친다).
 const jobIfOf = (workflow) => {
   const matches = [...readFileSync(path.resolve(import.meta.dirname, "../../.github/workflows", workflow), "utf8").matchAll(/\n    if: (\$\{\{[^\n]*\}\})\n/gu)];
   assert.equal(matches.length, 1, `${workflow}: job-level if가 하나`);
@@ -210,11 +210,6 @@ test("recreate의 dispatch(github-actions[bot])와 변수 게이트: 갱신 4종
     assert.equal(runsOn(workflow, { actor: "github-actions[bot]", vars: { [variable]: "true" } }), true, `${workflow}: 변수 true`);
     assert.equal(runsOn(workflow, { actor: "github-actions[bot]", vars: {} }), false, `${workflow}: 변수가 없으면 dispatch도 돌지 않는다(자동화가 꺼진 상태)`);
   }
-  // 외부 스케줄러 heartbeat는 App의 dispatch만 센다. recreate의 dispatch(github-actions[bot])가 스케줄러 중단을 가리지 않는다.
-  const heartbeat = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../release/product-gates/external-scheduler-heartbeat.json"), "utf8"));
-  assert.equal(heartbeat.dispatcher.login, APP);
-  assert.notEqual(heartbeat.dispatcher.login, "github-actions[bot]");
-  for (const stage of REFRESH_STAGE_IDS) assert.ok(heartbeat.workflows.some(({ workflow }) => workflow === AUTOMATION_STAGE_WORKFLOWS[stage]), `${stage}: 스케줄러 heartbeat 대상`);
   // 재dispatch하는 단계의 workflow는 모두 위 두 부류 중 하나다.
   const redispatched = Object.entries(AUTOMATION_STAGE_WORKFLOWS).filter(([stage]) => STAGE_REDISPATCH[stage]).map(([, workflow]) => workflow);
   for (const workflow of redispatched) assert.ok(Object.hasOwn(SCHEDULED_VARIABLES, workflow) || REFRESH_STAGE_IDS.some((stage) => AUTOMATION_STAGE_WORKFLOWS[stage] === workflow), `${workflow}: 게이트 분류가 없다`);

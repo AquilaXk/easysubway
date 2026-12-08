@@ -157,7 +157,6 @@ test("배포 workflow는 main·소유자 dispatch·승인 환경에서만 돌고
   assert.match(workflow, /\n    environment: production-deploy\n/u);
   assert.match(workflow, /\n    runs-on: \$\{\{ fromJSON\(inputs\.mode != 'PREVIEW' && '\["self-hosted","Linux","ARM64","easysubway-production"\]' \|\| '\["ubuntu-latest"\]'\) \}\}\n/u);
   assert.equal(/secrets\./u.test(workflow), false, "이 workflow는 secret을 참조하지 않는다");
-  assert.equal(/EASYSUBWAY_DISPATCH_APP_/u.test(workflow), false);
   assert.match(workflow, /- name: Upload the collected measurements\n        if: inputs\.mode == 'COLLECT'\n/u);
 });
 

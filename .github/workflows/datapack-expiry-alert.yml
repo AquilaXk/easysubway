@@ -1,6 +1,6 @@
 name: Data Pack Expiry Alert
 
-# #1001: run 이름에 dispatch target이 들어가 heartbeat 점검(check-scheduler-heartbeat)이 4시간 점검과 하루 한 번 알림을 구분한다.
+# #1001: run 이름에 dispatch target이 들어가 4시간 점검과 하루 한 번 알림을 구분한다.
 run-name: ${{ github.workflow }} (${{ inputs.target || github.event_name }})
 
 on:
@@ -11,8 +11,8 @@ on:
     inputs:
       target:
         description: >-
-          Which check to run. all runs both jobs (manual default). The external scheduler (#1001) dispatches datapack-expiry
-          every 4 hours and provider-approval once a day so the daily Slack notice is not repeated.
+          Which check to run. all runs both jobs (manual default). Select datapack-expiry for the 4-hour check or
+          provider-approval for the daily check so the daily Slack notice is not repeated.
         required: false
         default: all
         type: choice

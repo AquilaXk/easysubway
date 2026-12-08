@@ -3,7 +3,7 @@
 // - candidate-refresh: 전국 후보 갱신 workflow의 dispatch 입력을 검증하고 후보 시계(실행 시각)를 정한다.
 //   사람 dispatch(workflow_dispatch)는 2인 역할을 입력으로만 받는다. 이전 후보나 환경 변수에서 채우지 않는다.
 //   정기 이벤트(schedule, #929 D3)는 사람 입력 없이 정기 전용 고정 역할과 커밋된 후보 다음 sequence를 쓴다.
-//   외부 스케줄러 App이 시작한 workflow_dispatch(#1032)도 같다. 행위자는 GitHub 컨텍스트에서만 받고 입력으로 받지 않는다.
+//   릴리스 체인 App(SCHEDULER_APP_LOGIN)이 시작한 workflow_dispatch 호환 경로(#1032)도 같다. 행위자는 GitHub 컨텍스트에서만 받고 입력으로 받지 않는다.
 // - gate-run: 후보를 만드는 이 run의 기록(release request gateRun)을 Actions 기본 환경 변수로 만든다.
 // - release-candidate-mode-args: main에 들어온 후보로 RC를 dispatch할 modeArgs를 만든다.
 //   release request가 build spec에 결속되지 않았거나 RC 증거 파일이 없으면 dispatch 전에 실패한다.

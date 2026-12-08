@@ -6,7 +6,6 @@ const RELEASE_CHAIN_APP = "easysubway-release-chain[bot]";
 
 // 영수증 검증기를 호출하는 workflow의 run 기록 path가 키다. K3s 배포만 릴리스 체인 App이 dispatch한다.
 export const DEPLOY_ACTORS_BY_WORKFLOW = Object.freeze({
-  ".github/workflows/data-workflow-scheduler-deploy.yml": Object.freeze([OWNER]),
   ".github/workflows/observability-config-deploy.yml": Object.freeze([OWNER]),
   ".github/workflows/origin-certificate-renew.yml": Object.freeze([OWNER]),
   ".github/workflows/production-deploy-effective-admission-receipt.yml": Object.freeze([OWNER]),

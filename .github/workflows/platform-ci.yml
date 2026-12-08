@@ -117,9 +117,6 @@ jobs:
           node --test tools/ops/post-deploy-smoke.test.mjs
           node --test tools/ops/trigger-journey-deploy.test.mjs
           node --test tools/platform/nginx-host-rate-limit.test.mjs
-          node --test tools/ops/data-workflow-scheduler.test.mjs
-          node --test tools/platform/data-workflow-scheduler-contract.test.mjs
-          node --test tools/platform/deploy-data-workflow-scheduler.test.mjs
           node --test tools/platform/deploy-lib.test.mjs
           node --test tools/ops/source-reachability-probe.test.mjs
           node --test tools/lib/read-regular-file.test.mjs

@@ -7,17 +7,17 @@ import test from "node:test";
 import { interruptibleRunner, runCommand } from "./lib/process.mjs";
 import { isSubset } from "./lib/subset.mjs";
 
-// deploy 도구들이 같이 쓰는 호스트 명령 실행기와 읽기 대조 비교. data-workflow-scheduler와 source-reachability-probe 도구가 같은 사본을 쓴다.
+// deploy 도구들이 같이 쓰는 호스트 명령 실행기와 읽기 대조 비교. source-reachability-probe 도구가 이 실행기를 쓴다.
 test("자식 프로세스는 최소 환경(PATH)만 받아 환경 변수의 비밀이 상속되지 않는다", async () => {
-  process.env.EASYSUBWAY_DISPATCH_APP_PRIVATE_KEY = "inherited-key-must-not-leak";
-  process.env.EASYSUBWAY_DISPATCH_APP_CLIENT_ID = "Iv23liInheritedClientId";
+  process.env.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY = "inherited-key-must-not-leak";
+  process.env.EASYSUBWAY_RELEASE_APP_CLIENT_ID = "Iv23liInheritedClientId";
   try {
     const { stdout } = await runCommand("env", []);
     assert.deepEqual(stdout.trim().split("\n").map((line) => line.split("=")[0]).filter((name) => name !== "PWD" && name !== "_" && name !== "SHLVL").sort(), ["PATH"]);
     assert.equal(stdout.includes("inherited-key-must-not-leak"), false);
   } finally {
-    delete process.env.EASYSUBWAY_DISPATCH_APP_PRIVATE_KEY;
-    delete process.env.EASYSUBWAY_DISPATCH_APP_CLIENT_ID;
+    delete process.env.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY;
+    delete process.env.EASYSUBWAY_RELEASE_APP_CLIENT_ID;
   }
 });
 

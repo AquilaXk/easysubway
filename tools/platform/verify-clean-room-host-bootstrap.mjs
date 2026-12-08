@@ -43,7 +43,6 @@ export const REQUIRED_NGINX_CONFIG_RELATIVE_PATHS = Object.freeze([
 
 export const REQUIRED_K3S_RBAC_RELATIVE_PATHS = Object.freeze([
   "infra/k3s/deployer-rbac.json",
-  "infra/k3s/data-workflow-scheduler-rbac.json",
   "infra/k3s/source-reachability-probe-rbac.json",
 ]);
 

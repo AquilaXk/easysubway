@@ -25,7 +25,7 @@ const scheduledRun = () => ({
   event: "schedule",
   headSha,
 });
-// #1032: 외부 스케줄러 App이 workflow_dispatch로 깨운 run. 정기 역할은 이 run에서도 쓸 수 있다.
+// #1032: App이 workflow_dispatch로 깨운 run 호환 경로. 정기 역할은 이 run에서도 쓸 수 있다.
 const dispatchedRun = (actor = SCHEDULER_APP_LOGIN) => ({ ...scheduledRun(), event: "workflow_dispatch", actor });
 const request = (overrides = {}) => ({
   requestedBy: SCHEDULED_RELEASE_ROLES.requestedBy,
@@ -43,9 +43,7 @@ test("the scheduled roles are two distinct fixed labels that no person label can
   assert.ok(Object.isFrozen(SCHEDULED_RELEASE_ROLES));
 });
 
-test("the scheduler App login is the dispatcher of the external scheduler heartbeat policy (#1032)", () => {
-  const heartbeat = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../release/product-gates/external-scheduler-heartbeat.json"), "utf8"));
-  assert.equal(SCHEDULER_APP_LOGIN, heartbeat.dispatcher.login);
+test("the scheduler App login stays bound to easysubway-release-chain[bot] and release-request schema (#1032)", () => {
   assert.equal(SCHEDULER_APP_LOGIN, "easysubway-release-chain[bot]");
   const releaseRequestSchema = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../schema/release-request.schema.json"), "utf8"));
   assert.deepEqual(releaseRequestSchema.properties.gateRun.properties.repository, {
