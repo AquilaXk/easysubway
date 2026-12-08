@@ -84,7 +84,10 @@ jobs:
           node --test tools/platform/prepare-deployment-env.test.mjs
           node --test tools/platform/docker-compose-security.test.mjs
           node --test tools/platform/homeserver-deploy.test.mjs
+          node --test tools/platform/homeserver-k3s.test.mjs
           bash -n tools/deploy/homeserver-deploy.sh
+          bash -n tools/deploy/homeserver-k8s-deploy.sh
+          bash -n tools/platform/bootstrap-homeserver-k3s.sh
           node --test tools/platform/validate-deployment-input.test.mjs
           node --test tools/platform/verify-production-deploy-effective-admission-receipt.test.mjs
           node --test tools/platform/data-volume-backup-contract.test.mjs

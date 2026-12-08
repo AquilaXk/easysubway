@@ -205,11 +205,6 @@ jobs:
           HOME_GHCR_USERNAME="$5"
           ROUTE_BUNDLE_DESCRIPTOR_URL="$6"
 
-          if [[ -n "${HOME_GHCR_USERNAME}" && -f "${REMOTE_TMP_DIR}/ghcr.token" ]]; then
-            docker login ghcr.io -u "${HOME_GHCR_USERNAME}" --password-stdin < "${REMOTE_TMP_DIR}/ghcr.token"
-            rm -f "${REMOTE_TMP_DIR}/ghcr.token"
-          fi
-
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
             git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
@@ -223,5 +218,5 @@ jobs:
           BACKEND_IMAGE="${BACKEND_IMAGE}" \
           STAGED_ENV_FILE="${REMOTE_TMP_DIR}/home-server.env" \
           EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
-          bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-deploy.sh"
+          bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE

@@ -1,0 +1,12 @@
+# 홈서버(x86_64) 단일 노드 k3s 설정. API 서버는 루프백에만 연다(배포는 서버 안에서 kubectl로 한다).
+# local-storage(local-path 프로비저너)는 켠다: PostgreSQL·MinIO PVC를 노드 디스크에 둔다.
+write-kubeconfig-mode: "0600"
+secrets-encryption: true
+bind-address: 127.0.0.1
+disable:
+  - traefik
+  - servicelb
+  - metrics-server
+kube-proxy-arg:
+  - proxy-mode=iptables
+  - nodeport-addresses=127.0.0.0/8

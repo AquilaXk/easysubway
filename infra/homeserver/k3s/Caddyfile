@@ -1,0 +1,94 @@
+{
+	auto_https off
+	admin off
+}
+
+(edge_security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+(edge_client_ip_capture) {
+	# 클러스터 파드망(cloudflared, 10.42.0.0/16)에서 전달된 단일 IP 형식 CF-Connecting-IP만 신뢰한다.
+	@trustedCfPeer {
+		remote_ip 10.42.0.0/16
+		header_regexp cfip CF-Connecting-IP ^\s*([0-9a-fA-F:.]+)\s*$
+	}
+	vars trusted_client_ip {remote_host}
+	vars @trustedCfPeer trusted_client_ip {re.cfip.1}
+
+	request_header -X-Forwarded-For
+	request_header -X-Forwarded-Proto
+	request_header -X-Forwarded-Port
+	request_header -X-Real-IP
+	request_header -Forwarded
+	request_header -CF-Connecting-IP
+	request_header -True-Client-IP
+}
+
+(backend_proxy) {
+	reverse_proxy {$EASYSUBWAY_ACTIVE_BACKEND:backend:8080} {
+		header_up Host {host}
+		header_up X-Forwarded-For {http.vars.trusted_client_ip}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Port 443
+		header_down -Strict-Transport-Security
+		header_down -X-Content-Type-Options
+		header_down -X-Frame-Options
+		header_down -Referrer-Policy
+		header_down -Permissions-Policy
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 20s
+		}
+	}
+}
+
+:80 {
+	import edge_security_headers
+	import edge_client_ip_capture
+
+	@publicHealth path /actuator/health/readiness /actuator/health/liveness
+	handle @publicHealth {
+		import backend_proxy
+	}
+
+	@denyActuator path /actuator /actuator/*
+	handle @denyActuator {
+		respond 404
+	}
+
+	@publicJourneyReadiness {
+		path /internal/v1/journey/readiness/active
+		method GET
+	}
+	handle @publicJourneyReadiness {
+		import backend_proxy
+	}
+
+	@denyInternal path /internal /internal/*
+	handle @denyInternal {
+		respond 404
+	}
+
+	@reportUploads path /api/v1/report-uploads /api/v1/report-uploads/* /api/v1/reports /api/v1/reports/*
+	handle @reportUploads {
+		request_body {
+			max_size 10MB
+		}
+		import backend_proxy
+	}
+
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		import backend_proxy
+	}
+}

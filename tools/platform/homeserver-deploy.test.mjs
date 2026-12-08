@@ -97,7 +97,7 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /\^ghcr\\\.io\/aquilaxk\/easysubway-backend@sha256:\[a-f0-9\]\{64\}\$/);
   assert.match(workflow, /\/\/ empty/);
   assert.match(workflow, /HOME_APP_DIR.*== \*\.\.\*/);
-  assert.match(workflow, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/homeserver-deploy\.sh"/);
+  assert.match(workflow, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/homeserver-k8s-deploy\.sh"/);
 });
 
 test("tools/deploy/homeserver-deploy.sh passes bash syntax check and references readiness + Journey activation", () => {

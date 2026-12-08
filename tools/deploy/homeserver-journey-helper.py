@@ -380,6 +380,11 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         json.dump(runtime_meta, handle, indent=2)
         handle.write("\n")
 
+    env_json_out = out_dir / "journey-runtime-env.json"
+    fd = os.open(env_json_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(runtime_env, handle)
+
     sh_out = out_dir / "journey-runtime.sh"
     fd = os.open(sh_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -549,9 +554,58 @@ def cmd_activate_journey(args: list[str]) -> None:
     )
 
 
+K8S_TRUSTED_PROXY_CIDRS = "10.42.0.0/16"
+
+
+def secret_object(name: str, data: dict[str, str]) -> dict:
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {"name": name, "namespace": "easysubway", "labels": {"app.kubernetes.io/part-of": "easysubway"}},
+        "type": "Opaque",
+        "stringData": data,
+    }
+
+
+def cmd_render_k8s_secrets(args: list[str]) -> None:
+    """Emit a kubectl-appliable JSON List of Secrets on stdout. Values never touch argv or logs."""
+    if len(args) != 3:
+        fail("usage: render-k8s-secrets <compose.env> <backend.env> <journey-runtime-env.json>", 2)
+    compose_env = parse_env_file(Path(args[0]))
+    backend_env = parse_env_file(Path(args[1]))
+    journey_env = json.loads(Path(args[2]).read_text(encoding="utf-8"))
+
+    db = compose_env.get("EASYSUBWAY_POSTGRES_DB") or "easysubway"
+    db_user = compose_env.get("EASYSUBWAY_POSTGRES_USER") or "easysubway"
+    db_password = compose_env.get("EASYSUBWAY_POSTGRES_PASSWORD", "")
+    access_key = compose_env.get("EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", "")
+    secret_key = compose_env.get("EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY", "")
+    if not db_password or not access_key or not secret_key:
+        fail("postgres password and object storage credentials are required")
+
+    merged = dict(backend_env)
+    merged.update(journey_env)
+    merged["EASYSUBWAY_DATASOURCE_URL"] = f"jdbc:postgresql://postgres:5432/{db}"
+    merged["EASYSUBWAY_REPORT_OBJECT_STORAGE_INTERNAL_ENDPOINT"] = "http://object-storage:9000"
+    merged["EASYSUBWAY_TRUSTED_PROXY_CIDRS"] = K8S_TRUSTED_PROXY_CIDRS
+    merged["EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID"] = "backend"
+
+    items = [
+        secret_object("data-credentials", {"POSTGRES_DB": db, "POSTGRES_USER": db_user, "POSTGRES_PASSWORD": db_password}),
+        secret_object("object-storage-credentials", {"MINIO_ROOT_USER": access_key, "MINIO_ROOT_PASSWORD": secret_key}),
+        secret_object("backend-env", merged),
+    ]
+    tunnel_token = compose_env.get("EASYSUBWAY_CF_TUNNEL_TOKEN", "")
+    if tunnel_token:
+        items.append(secret_object("edge-secrets", {"tunnel-token": tunnel_token}))
+    sys.stdout.write(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))
+    checksum = hashlib.sha256(canonical_json_bytes(merged)).hexdigest()
+    sys.stderr.write(f"backend-env-sha256={checksum}\n")
+
+
 def main() -> None:
     if len(sys.argv) < 2:
-        fail("subcommand required: inject-defaults | prepare-journey-env | ensure-minio-bucket | activate-journey", 2)
+        fail("subcommand required: inject-defaults | prepare-journey-env | ensure-minio-bucket | activate-journey | render-k8s-secrets", 2)
     cmd = sys.argv[1]
     rest = sys.argv[2:]
     if cmd == "inject-defaults":
@@ -562,6 +616,8 @@ def main() -> None:
         cmd_ensure_minio_bucket(rest)
     elif cmd == "activate-journey":
         cmd_activate_journey(rest)
+    elif cmd == "render-k8s-secrets":
+        cmd_render_k8s_secrets(rest)
     else:
         fail(f"unknown subcommand: {cmd}", 2)
 

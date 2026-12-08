@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = new URL("../../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const helperPath = fileURLToPath(new URL("tools/deploy/homeserver-journey-helper.py", root));
+const K8S = "infra/homeserver/k3s";
+const MANIFESTS = ["00-namespace-rbac.yaml", "10-data.yaml", "20-backend.yaml", "30-caddy.yaml", "40-cloudflared.yaml"];
+
+test("k3s 매니페스트의 외부 이미지는 모두 sha256 다이제스트로 고정한다(백엔드는 배포 시 치환)", () => {
+  for (const name of MANIFESTS) {
+    for (const line of read(`${K8S}/${name}`).split("\n").filter((l) => /^\s+image:/.test(l))) {
+      const value = line.replace(/^\s+image:\s*/, "").trim();
+      if (value === "__BACKEND_IMAGE__") continue;
+      assert.match(value, /@sha256:[a-f0-9]{64}$/, `${name}: ${value}`);
+    }
+  }
+  assert.match(read(`${K8S}/20-backend.yaml`), /image: __BACKEND_IMAGE__/);
+});
+
+test("k3s 매니페스트와 설정에는 시크릿 값이 없고 호스트 포트·hostNetwork를 쓰지 않는다", () => {
+  for (const name of [...MANIFESTS, "config.yaml", "Caddyfile"]) {
+    const text = read(`${K8S}/${name}`);
+    assert.doesNotMatch(text, /hostPort|hostNetwork:\s*true|privileged:\s*true/u, name);
+    assert.doesNotMatch(text, /(password|secret|token)\s*[:=]\s*["']?[A-Za-z0-9+/=_-]{16,}/iu, name);
+  }
+  assert.match(read(`${K8S}/config.yaml`), /bind-address: 127\.0\.0\.1/);
+  assert.match(read(`${K8S}/config.yaml`), /- traefik/);
+  assert.match(read(`${K8S}/config.yaml`), /- servicelb/);
+});
+
+test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting-IP를 신뢰하고 내부 경로를 404로 막는다", () => {
+  const caddy = read(`${K8S}/Caddyfile`);
+  assert.match(caddy, /10\.42\.0\.0\/16/);
+  assert.match(caddy, /\/actuator\/\*/);
+  assert.match(caddy, /\/internal\/\*/);
+});
+
+test("백엔드 Deployment는 Journey active readiness를 요구하고 무중단 롤링이다", () => {
+  const backend = read(`${K8S}/20-backend.yaml`);
+  assert.match(backend, /maxUnavailable: 0/);
+  assert.match(backend, /maxSurge: 1/);
+  assert.match(backend, /\/actuator\/health\/readiness/);
+  assert.match(backend, /\/internal\/v1\/journey\/readiness\/active/);
+  assert.match(backend, /"__BACKEND_ENV_SHA256__"/);
+});
+
+test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 권한을 주지 않는다", () => {
+  const rbac = read(`${K8S}/00-namespace-rbac.yaml`);
+  assert.doesNotMatch(rbac, /kind:\s*ClusterRole/u);
+  assert.match(rbac, /kind: Role\b/);
+  assert.match(rbac, /pods\/portforward/);
+});
+
+test("부트스트랩 스크립트는 고정 버전·SHA-256·x86_64·루트 전제를 Fail-Closed로 검사한다", () => {
+  const script = read("tools/platform/bootstrap-homeserver-k3s.sh");
+  assert.match(script, /K3S_VERSION="v1\.36\.3\+k3s1"/);
+  assert.match(script, /K3S_BINARY_SHA256="[a-f0-9]{64}"/);
+  assert.match(script, /E_K3S_ARCH expected x86_64/);
+  assert.match(script, /E_K3S_ROOT/);
+  assert.match(script, /E_K3S_DOWNLOAD_DIGEST/);
+  assert.match(script, /E_K3S_RBAC_CLUSTER_SCOPE/);
+  assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/platform/bootstrap-homeserver-k3s.sh", root))]).status, 0);
+});
+
+test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·에지 보안 검사를 포함한다", () => {
+  const path = fileURLToPath(new URL("tools/deploy/homeserver-k8s-deploy.sh", root));
+  assert.equal(spawnSync("bash", ["-n", path]).status, 0);
+  const script = read("tools/deploy/homeserver-k8s-deploy.sh");
+  assert.ok(script.includes("^ghcr\\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$"));
+  assert.match(script, /rollout undo deployment\/backend/);
+  assert.match(script, /activate-journey/);
+  assert.match(script, /ensure-minio-bucket/);
+  assert.match(script, /render-k8s-secrets/);
+  assert.match(script, /--address 127\.0\.0\.1/);
+  for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
+  assert.doesNotMatch(script, /docker compose/);
+});
+
+test("render-k8s-secrets는 k8s 서비스 DNS·신뢰 프록시를 주입하고 값을 stdout JSON에만 쓴다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "k8s-secrets-"));
+  try {
+    writeFileSync(join(dir, "compose.env"), [
+      "EASYSUBWAY_POSTGRES_PASSWORD=pgpass-unit",
+      "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY=minio-user-unit",
+      "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY=minio-secret-unit",
+      "EASYSUBWAY_CF_TUNNEL_TOKEN=tunnel-unit",
+      "",
+    ].join("\n"), { mode: 0o600 });
+    writeFileSync(join(dir, "backend.env"), "EASYSUBWAY_DATASOURCE_URL=jdbc:postgresql://old:5432/x\nFOO=bar\n", { mode: 0o600 });
+    writeFileSync(join(dir, "journey.json"), JSON.stringify({ EASYSUBWAY_JOURNEY_V3_ACTIVE: "true" }), { mode: 0o600 });
+    const run = spawnSync("python3", [helperPath, "render-k8s-secrets", join(dir, "compose.env"), join(dir, "backend.env"), join(dir, "journey.json")], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stderr, /^backend-env-sha256=[a-f0-9]{64}\n$/);
+    assert.doesNotMatch(run.stderr, /pgpass-unit|minio-secret-unit|tunnel-unit/);
+    const list = JSON.parse(run.stdout);
+    const byName = Object.fromEntries(list.items.map((item) => [item.metadata.name, item.stringData]));
+    assert.deepEqual(Object.keys(byName).sort(), ["backend-env", "data-credentials", "edge-secrets", "object-storage-credentials"]);
+    assert.equal(byName["backend-env"].EASYSUBWAY_DATASOURCE_URL, "jdbc:postgresql://postgres:5432/easysubway");
+    assert.equal(byName["backend-env"].EASYSUBWAY_TRUSTED_PROXY_CIDRS, "10.42.0.0/16");
+    assert.equal(byName["backend-env"].EASYSUBWAY_JOURNEY_V3_ACTIVE, "true");
+    assert.equal(byName["backend-env"].FOO, "bar");
+    assert.equal(byName["edge-secrets"]["tunnel-token"], "tunnel-unit");
+    const missing = spawnSync("python3", [helperPath, "render-k8s-secrets", join(dir, "backend.env"), join(dir, "backend.env"), join(dir, "journey.json")], { encoding: "utf8" });
+    assert.notEqual(missing.status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
