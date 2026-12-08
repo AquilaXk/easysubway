@@ -1,0 +1,598 @@
+part of 'journey_search_screen.dart';
+
+extension _JourneySearchControls on _JourneySearchScreenState {
+  JourneySearchCommand? _searchCommand() {
+    final origin = _draft.origin;
+    final destination = _draft.destination;
+    final waypoint = _draft.waypoint;
+    if (origin == null ||
+        destination == null ||
+        origin.id == destination.id ||
+        (waypoint != null &&
+            (waypoint.id == origin.id || waypoint.id == destination.id))) {
+      return null;
+    }
+    final preset =
+        mobilityPresetFromRepresentativeMobilityType(widget.mobilityType) ??
+        MobilityPreset.standard;
+    final (profile, constraint) = switch (preset) {
+      MobilityPreset.standard => (
+        MobilityProfile.standard,
+        ConstraintMode.none,
+      ),
+      MobilityPreset.slow => (MobilityProfile.slow, ConstraintMode.none),
+      MobilityPreset.noStairs => (
+        MobilityProfile.noStairs,
+        ConstraintMode.requireStepFree,
+      ),
+      MobilityPreset.stepFree => (
+        MobilityProfile.stepFree,
+        ConstraintMode.requireStepFree,
+      ),
+    };
+    // 막차는 운행일 하나만 보내는 LAST_CONNECTION 프로필 질의다.
+    final (
+      JourneyDeparture departure,
+      JourneyTemporalQuery? temporalQuery,
+    ) = switch (_departure) {
+      JourneyDepartNow() => (const JourneyDepartureNow(), null),
+      JourneyDepartAt(:final requestedAt) => (
+        JourneyDepartureScheduled(requestedAt),
+        null,
+      ),
+      final JourneyLastTrain lastTrain => (
+        JourneyDepartureScheduled(lastTrain.serviceDay),
+        JourneyLastConnectionQuery(serviceDate: lastTrain.serviceDate),
+      ),
+    };
+    return JourneySearchCommand(
+      originStationId: origin.id,
+      destinationStationId: destination.id,
+      viaStationId: waypoint?.id,
+      departure: departure,
+      timePolicy: TimePolicy.timetableRequired,
+      walkingPace: _walkingPace,
+      mobilityProfile: profile,
+      constraintMode: constraint,
+      maxTransfers: 3,
+      alternativeCount: 3,
+      profileTemporalQuery: temporalQuery,
+    );
+  }
+
+  Future<void> _selectJourney(Journey journey) async {
+    if (_isAlarmTransitioning || !_controller.revalidateFreshness()) return;
+    final alarmController = widget.getOffAlarmController;
+    final response = _controller.state.response;
+    if (alarmController != null && response != null) {
+      final target = JourneySelectedSnapshot.fromResponse(response, journey);
+      final active = alarmController.state.activeJourneyIdentity;
+      if (alarmController.state.enabled &&
+          active != journeyAlarmIdentityForSnapshot(target)) {
+        if (!await _disableAlarmBeforeTransition(alarmController)) return;
+      }
+    }
+    _controller.selectJourney(journey.journeyId);
+    if (mounted && _alarmTransitionError != null) {
+      _updateState(() => _alarmTransitionError = null);
+    }
+  }
+
+  Future<void> _search() => _runSearch(_searchCommand());
+
+  /// 계단 없는 경로만 요청했다가 그런 경로가 없을 때(422
+  /// ACCESSIBILITY_CONSTRAINT_UNSATISFIED) 사용자가 고르는 다음 행동이다.
+  /// 같은 조건으로 계단 제약만 풀어(NONE) 계단 여부를 표시한 일반 경로를 받는다.
+  /// 계약상 NO_STAIRS는 NONE과 함께 보낼 수 없으므로, 두 프로필 모두 계단 없는
+  /// 경로를 우선 고르는 STEP_FREE로 보낸다(backend #471 결과 구성 규칙).
+  Future<void> _showStandardRoutes() {
+    final command = _searchCommand();
+    return _runSearch(
+      command == null
+          ? null
+          : JourneySearchCommand(
+              originStationId: command.originStationId,
+              destinationStationId: command.destinationStationId,
+              viaStationId: command.viaStationId,
+              departure: command.departure,
+              timePolicy: command.timePolicy,
+              walkingPace: command.walkingPace,
+              mobilityProfile: MobilityProfile.stepFree,
+              constraintMode: ConstraintMode.none,
+              maxTransfers: command.maxTransfers,
+              alternativeCount: command.alternativeCount,
+              profileTemporalQuery: command.profileTemporalQuery,
+            ),
+    );
+  }
+
+  Future<void> _runSearch(JourneySearchCommand? command) async {
+    if (command == null || _isAlarmTransitioning) return;
+    final alarmController = widget.getOffAlarmController;
+    if (alarmController != null &&
+        alarmController.state.enabled &&
+        !await _disableAlarmBeforeTransition(alarmController)) {
+      return;
+    }
+    await _controller.search(command);
+  }
+
+  Widget _walkingPaceControl(bool enabled, {bool compact = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '걷는 속도',
+          style: TextStyle(
+            fontSize: compact ? 12 : 14,
+            fontWeight: EasySubwayFontWeight.emphasis,
+            color: EasySubwayAccessibleColors.text,
+          ),
+        ),
+        SizedBox(height: compact ? 4 : 8),
+        SubwaySegmentedTabs<WalkingPace>(
+          minHeight: compact ? EasySubwayTouchTarget.iconOnly : 60,
+          options: [
+            for (final pace in WalkingPace.values)
+              SubwaySegmentOption<WalkingPace>(
+                value: pace,
+                label: walkingPaceDisplayName(pace),
+                iconName: walkingPaceSvgIcon(pace),
+                itemKey: Key('walking-pace-${pace.name}'),
+              ),
+          ],
+          selectedValue: _walkingPace,
+          onChanged: !enabled
+              ? null
+              : (pace) {
+                  if (pace == _walkingPace) return;
+                  unawaited(_selectWalkingPace(pace));
+                },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _selectWalkingPace(WalkingPace pace) async {
+    if (pace == _walkingPace || _isAlarmTransitioning) return;
+    final alarmController = widget.getOffAlarmController;
+    if (alarmController != null &&
+        alarmController.state.enabled &&
+        !await _disableAlarmBeforeTransition(alarmController)) {
+      return;
+    }
+    if (!mounted) return;
+    _updateState(() => _walkingPace = pace);
+    await _search();
+  }
+
+  Future<bool> _prepareForTemporalChange() async {
+    final alarmController = widget.getOffAlarmController;
+    return alarmController == null ||
+        !alarmController.state.enabled ||
+        await _disableAlarmBeforeTransition(alarmController);
+  }
+
+  DateTime _now() => (widget.journeyNow ?? DateTime.now)();
+
+  /// 출발 기준을 바꾼다. 결과가 떠 있으면 상용 지하철 서비스처럼 바로 다시
+  /// 찾고, 아니면 이전 결과를 지운다.
+  Future<void> _applyDeparture(
+    JourneyDepartureChoice choice, {
+    bool search = false,
+  }) async {
+    if (_isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final wasSuccess = _controller.state.status == JourneySearchStatus.success;
+    _updateState(() => _departure = choice);
+    if (search || wasSuccess) {
+      await _search();
+    } else {
+      _controller.reset();
+    }
+  }
+
+  Future<void> _openDepartureSheet() async {
+    final choice = await showJourneyDepartureSheet(
+      context,
+      initial: _departure,
+      now: _now(),
+    );
+    if (choice == null || !mounted) return;
+    await _applyDeparture(choice);
+  }
+
+  /// `다음열차`: 고른 경로 첫 열차 출발 1분 뒤로 다시 찾는다.
+  Future<void> _nextTrain(JourneySelectedSnapshot snapshot) {
+    final firstBoarding = JourneyResultViewModel.fromJourney(
+      snapshot.journey,
+      stationName: _stationName,
+    ).firstBoardingTime;
+    return _applyDeparture(
+      JourneyDepartAt(firstBoarding.add(const Duration(minutes: 1))),
+      search: true,
+    );
+  }
+
+  /// 탭 줄의 `막차`: 지금 운행일의 막차를 찾는다.
+  Future<void> _lastTrainNow() => _applyDeparture(
+    JourneyLastTrain(journeyCurrentServiceDay(_now())),
+    search: true,
+  );
+
+  /// `오늘 00:36 출발 ▾ | 다음열차` 줄. 이전열차는 서버 요청 모드가 없어 두지 않는다.
+  Widget _departureBar({
+    required bool enabled,
+    required JourneySelectedSnapshot? snapshot,
+    bool compact = false,
+  }) {
+    final canNext = enabled && _departure is! JourneyLastTrain;
+    final label = journeyDepartureBarLabel(_departure, _now());
+    final buttonStyle = compact ? _compactBarButtonStyle : _barButtonStyle;
+    final labelFontSize = compact ? 15.0 : 17.0;
+    final isScaledUp =
+        MediaQuery.textScalerOf(context).scale(labelFontSize) > 22;
+    final timeButton = Semantics(
+      button: true,
+      label: '출발 시각 설정, $label',
+      excludeSemantics: true,
+      onTap: enabled ? _openDepartureSheet : null,
+      child: TextButton(
+        key: const Key('journey-departure-bar-time'),
+        onPressed: enabled ? _openDepartureSheet : null,
+        style: buttonStyle,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: labelFontSize,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  color: EasySubwayAccessibleColors.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            const AppSvgIcon.tabler(
+              'chevron-down',
+              size: 16,
+              color: EasySubwayAccessibleColors.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+    final nextButton = TextButton(
+      key: const Key('journey-departure-bar-next'),
+      onPressed: switch (snapshot) {
+        final selected? when canNext => () => unawaited(_nextTrain(selected)),
+        _ => null,
+      },
+      style: buttonStyle,
+      child: Text(
+        '다음열차',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: labelFontSize),
+      ),
+    );
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: EasySubwayAccessibleColors.surface,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+        ),
+      ),
+      child: isScaledUp
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                timeButton,
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: EasySubwayAccessibleColors.line,
+                ),
+                nextButton,
+              ],
+            )
+          : IntrinsicHeight(
+              child: Row(
+                children: [
+                  Expanded(flex: 3, child: timeButton),
+                  const VerticalDivider(
+                    width: 1,
+                    color: EasySubwayAccessibleColors.line,
+                  ),
+                  Expanded(flex: 2, child: nextButton),
+                ],
+              ),
+            ),
+    );
+  }
+
+  static final _barButtonStyle = TextButton.styleFrom(
+    minimumSize: const Size.fromHeight(EasySubwayTouchTarget.general),
+    foregroundColor: EasySubwayAccessibleColors.text,
+    disabledForegroundColor: EasySubwayAccessibleColors.mutedText,
+    shape: const RoundedRectangleBorder(),
+  );
+
+  static final _compactBarButtonStyle = TextButton.styleFrom(
+    minimumSize: const Size.fromHeight(EasySubwayTouchTarget.iconOnly),
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    foregroundColor: EasySubwayAccessibleColors.text,
+    disabledForegroundColor: EasySubwayAccessibleColors.mutedText,
+    shape: const RoundedRectangleBorder(),
+  );
+
+  Future<void> _retry() async {
+    if (_isAlarmTransitioning) return;
+    final alarmController = widget.getOffAlarmController;
+    if (alarmController != null &&
+        alarmController.state.enabled &&
+        !await _disableAlarmBeforeTransition(alarmController)) {
+      return;
+    }
+    await _controller.retry();
+  }
+
+  Future<bool> _disableAlarmBeforeTransition(GetOffAlarmPort controller) async {
+    _updateState(() {
+      _isAlarmTransitioning = true;
+      _alarmTransitionError = null;
+    });
+    try {
+      await controller.disable();
+      if (!mounted) return false;
+      _updateState(() => _isAlarmTransitioning = false);
+      return true;
+    } on Object {
+      if (!mounted) return false;
+      _updateState(() {
+        _isAlarmTransitioning = false;
+        _alarmTransitionError = '기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.';
+      });
+      return false;
+    }
+  }
+
+  Future<void> _swapOriginAndDestination() async {
+    final origin = _draft.origin;
+    final destination = _draft.destination;
+    if (origin == null || destination == null || _isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final wasSuccess = _controller.state.status == JourneySearchStatus.success;
+    _updateState(() {
+      _draft = RouteDraft(
+        origin: destination,
+        waypoint: _draft.waypoint,
+        destination: origin,
+        lastModifiedAt: (widget.journeyNow ?? DateTime.now)(),
+      );
+    });
+    widget.onSwapOriginDestination?.call();
+    if (wasSuccess) {
+      await _search();
+    } else {
+      _controller.reset();
+    }
+  }
+
+  Future<void> _clearWaypoint() async {
+    if (_draft.waypoint == null || _isAlarmTransitioning) return;
+    if (!await _prepareForTemporalChange() || !mounted) return;
+    final wasSuccess = _controller.state.status == JourneySearchStatus.success;
+    _updateState(() {
+      _draft = RouteDraft(
+        origin: _draft.origin,
+        destination: _draft.destination,
+        lastModifiedAt: (widget.journeyNow ?? DateTime.now)(),
+      );
+    });
+    widget.onClearWaypoint?.call();
+    if (wasSuccess) {
+      await _search();
+    } else {
+      _controller.reset();
+    }
+  }
+
+  Widget _routeInputCard(
+    BuildContext context,
+    bool valid,
+    RouteDraftStation? waypoint, {
+    required bool controlsEnabled,
+    bool compact = false,
+  }) {
+    final originName = _draft.origin?.displayName ?? '출발역 선택';
+    final destinationName = _draft.destination?.displayName ?? '도착역 선택';
+    final waypointName = waypoint?.displayName ?? '경유역 선택';
+    final canSwap =
+        controlsEnabled && _draft.origin != null && _draft.destination != null;
+    final stationFontSize = compact ? 16.0 : 18.0;
+    final dividerPad = compact ? 2.0 : 6.0;
+
+    return Container(
+      key: const Key('journey-route-input-card'),
+      decoration: ShapeDecoration(
+        color: EasySubwayAccessibleColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EasySubwayRadius.card),
+          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+        ),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 12 : 14,
+        vertical: compact ? 3 : 6,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              IconButton(
+                key: const Key('journeyRouteSwapButton'),
+                tooltip: '출발·도착역 바꾸기',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.zero,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: canSwap
+                    ? () => unawaited(_swapOriginAndDestination())
+                    : null,
+                icon: DecoratedBox(
+                  decoration: const ShapeDecoration(
+                    color: EasySubwayAccessibleColors.surfaceSubtle,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(EasySubwayRadius.control),
+                      ),
+                      side: BorderSide(
+                        color: EasySubwayAccessibleColors.borderSubtle,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: AppSvgIcon.tabler(
+                      'arrows-up-down',
+                      size: 18,
+                      color: canSwap
+                          ? EasySubwayAccessibleColors.interactionPrimary
+                          : EasySubwayAccessibleColors.contentMuted,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const RouteRoleDot(
+                          key: Key('journey-route-dot-origin'),
+                          color: EasySubwayRouteDotColors.origin,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            originName,
+                            semanticsLabel: _draft.originLabel,
+                            style: TextStyle(
+                              fontSize: stationFontSize,
+                              fontWeight: EasySubwayFontWeight.regular,
+                              color: EasySubwayAccessibleColors.text,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (waypoint != null) ...[
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: dividerPad),
+                        child: const Divider(height: 1, thickness: 0.5),
+                      ),
+                      Row(
+                        children: [
+                          const RouteRoleDot(
+                            key: Key('journey-route-dot-waypoint'),
+                            color: EasySubwayRouteDotColors.waypoint,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              waypointName,
+                              semanticsLabel: _draft.waypointLabel,
+                              style: TextStyle(
+                                fontSize: stationFontSize,
+                                fontWeight: EasySubwayFontWeight.regular,
+                                color: EasySubwayAccessibleColors.text,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('journeyWaypointClearButton'),
+                            tooltip: '경유역 지우기',
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: EdgeInsets.zero,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: controlsEnabled
+                                ? () => unawaited(_clearWaypoint())
+                                : null,
+                            icon: const AppSvgIcon.tabler(
+                              'x',
+                              size: 18,
+                              color: EasySubwayAccessibleColors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: dividerPad),
+                      child: const Divider(height: 1, thickness: 0.5),
+                    ),
+                    Row(
+                      children: [
+                        const RouteRoleDot(
+                          key: Key('journey-route-dot-destination'),
+                          color: EasySubwayRouteDotColors.destination,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            destinationName,
+                            semanticsLabel: _draft.destinationLabel,
+                            style: TextStyle(
+                              fontSize: stationFontSize,
+                              fontWeight: EasySubwayFontWeight.regular,
+                              color: EasySubwayAccessibleColors.text,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (!valid) ...[
+            const SizedBox(height: 8),
+            Text(
+              '출발역과 도착역을 다시 확인해 주세요.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: EasySubwayFontWeight.regular,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,350 @@
+part of 'station_timetable_screen.dart';
+
+extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
+  int _departureToHour(StationTimetableDeparture dep) {
+    final h = dep.seconds ~/ Duration.secondsPerHour;
+    if (h >= 24 || h < 4) return 24;
+    return h;
+  }
+
+  int _subwayHourOrder(int hour) {
+    return hour < 4 ? hour + 24 : hour;
+  }
+
+  List<int> _sortSubwayHours(Iterable<int> hours) {
+    final list = hours.toSet().toList();
+    list.sort((a, b) {
+      return _subwayHourOrder(a).compareTo(_subwayHourOrder(b));
+    });
+    return list;
+  }
+
+  List<int> _buildAvailableHours(StationTimetable? timetable) {
+    const defaultHours = [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+    ];
+    final hours = <int>{...defaultHours};
+    if (timetable != null) {
+      for (final dir in timetable.directions) {
+        for (final dep in dir.departures) {
+          hours.add(_departureToHour(dep));
+        }
+      }
+    }
+    return _sortSubwayHours(hours);
+  }
+
+  void _scrollToHour(int targetHour, List<int> sortedHours) {
+    _updateState(() => _selectedHour = targetHour);
+    if (sortedHours.isEmpty) return;
+
+    final bestHour = targetHour;
+
+    final key = _hourKeys[bestHour];
+    if (key?.currentContext != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          key!.currentContext!,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+          alignment: 0.0,
+        ),
+      );
+    }
+  }
+
+  String _getDefaultTerminus(StationTimetableDirection direction) {
+    final selected = _destinationFilters[direction.name];
+    if (selected != null && selected.isNotEmpty) {
+      if (selected == '전체') return '전체';
+      return selected.endsWith('행') ? selected : '$selected행';
+    }
+
+    final clean = direction.name.replaceAll('방면', '').trim();
+    const genericDirections = {
+      '상행',
+      '하행',
+      '상선',
+      '하선',
+      '내선',
+      '외선',
+      '순환',
+      '내선순환',
+      '외선순환',
+    };
+    if (clean.isNotEmpty && !genericDirections.contains(clean)) {
+      return clean;
+    }
+
+    final destinations = direction.departures
+        .map((d) => d.destination.trim())
+        .where((d) => d.isNotEmpty && !genericDirections.contains(d))
+        .toSet();
+    if (destinations.isNotEmpty) {
+      return destinations.last;
+    }
+    return '전체';
+  }
+
+  List<StationTimetableDeparture> _filterDepartures(
+    StationTimetableDirection direction,
+  ) {
+    var list = direction.departures;
+
+    final destFilter = _destinationFilters[direction.name];
+    if (destFilter != null && destFilter.isNotEmpty && destFilter != '전체') {
+      final cleanFilter = destFilter.replaceAll('행', '').trim();
+      list = list.where((dep) {
+        final d = dep.destination.trim();
+        final rawLabel = dep.destinationLabel.trim();
+        return d == destFilter ||
+            rawLabel == destFilter ||
+            d.replaceAll('행', '').trim() == cleanFilter ||
+            rawLabel.replaceAll('행', '').trim() == cleanFilter;
+      }).toList();
+    }
+
+    if (_filterExpress) {
+      list = list.where((dep) => dep.isExpress).toList();
+    }
+
+    if (_filterFirstLast && list.isNotEmpty) {
+      list = {list.first, list.last}.toList();
+    }
+
+    return list;
+  }
+
+  StationTimetableDeparture? _findNextDeparture({
+    required StationTimetableDirection direction,
+    required bool isToday,
+    required DateTime effectiveNow,
+  }) {
+    if (!isToday || direction.departures.isEmpty) return null;
+    final wall = journeySeoulWallTime(effectiveNow);
+    final currentSeconds =
+        wall.hour * Duration.secondsPerHour +
+        wall.minute * Duration.secondsPerMinute +
+        wall.second;
+    final isLateNight = wall.hour < 4;
+    final lateNightServiceSeconds = Duration.secondsPerDay + currentSeconds;
+
+    final nextIndex = isLateNight
+        ? direction.departures.indexWhere(
+            (dep) => _isLateNightCandidate(
+              dep.seconds,
+              currentSeconds,
+              lateNightServiceSeconds,
+            ),
+          )
+        : direction.departures.indexWhere(
+            (dep) => dep.seconds >= currentSeconds,
+          );
+
+    if (nextIndex == -1) return null;
+    return direction.departures[nextIndex];
+  }
+
+  Set<StationTimetableDeparture> _findPastDepartures({
+    required StationTimetableDirection direction,
+    required bool isToday,
+    required DateTime effectiveNow,
+    required StationTimetableDeparture? nextDeparture,
+  }) {
+    if (!isToday || nextDeparture == null) return const {};
+    final nextIndex = direction.departures.indexOf(nextDeparture);
+    if (nextIndex <= 0) return const {};
+    return direction.departures.sublist(0, nextIndex).toSet();
+  }
+
+  String _formatDestinationLabel(
+    StationTimetableDeparture departure,
+    StationTimetableDirection direction,
+  ) {
+    if (departure.destinationLabel.isNotEmpty) {
+      return departure.destinationLabel;
+    }
+    final fallback = direction.name.replaceAll('방면', '').trim();
+    if (fallback.isNotEmpty) {
+      if (fallback.contains('순환')) {
+        return fallback;
+      }
+      return fallback.endsWith('행') ? fallback : '$fallback행';
+    }
+    return '열차';
+  }
+}
+
+StationTimetableDayType _todayTimetableDayType(DateTime now) {
+  final serviceDay = journeyCurrentServiceDay(now);
+  return switch (serviceDay.weekday) {
+    DateTime.saturday => StationTimetableDayType.saturday,
+    DateTime.sunday => StationTimetableDayType.sundayHoliday,
+    _ => StationTimetableDayType.weekday,
+  };
+}
+
+class _StationTimetableEmptyMessage extends StatelessWidget {
+  const _StationTimetableEmptyMessage({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      message,
+      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        color: EasySubwayAccessibleColors.secondaryText,
+        height: 1.35,
+      ),
+    );
+  }
+}
+
+bool _isLateNightCandidate(
+  int seconds,
+  int currentSeconds,
+  int lateNightServiceSeconds,
+) {
+  if (seconds >= Duration.secondsPerDay) {
+    return seconds >= lateNightServiceSeconds;
+  }
+  return seconds >= currentSeconds &&
+      (seconds - currentSeconds <= 2 * Duration.secondsPerHour ||
+          seconds < 4 * Duration.secondsPerHour);
+}
+
+String _formatStationDepartureCountdown(int seconds, DateTime now) {
+  final wall = journeySeoulWallTime(now);
+  final currentSeconds =
+      wall.hour * Duration.secondsPerHour +
+      wall.minute * Duration.secondsPerMinute +
+      wall.second;
+  final isLateNight = wall.hour < 4;
+  final lateNightServiceSeconds = Duration.secondsPerDay + currentSeconds;
+
+  final int diffSeconds;
+  if (isLateNight && seconds >= Duration.secondsPerDay) {
+    diffSeconds = seconds - lateNightServiceSeconds;
+  } else {
+    diffSeconds = seconds - currentSeconds;
+  }
+
+  if (diffSeconds < 60) {
+    return '곧 도착';
+  }
+  final minutes = (diffSeconds / 60).round();
+  if (minutes <= 0) {
+    return '곧 도착';
+  }
+  if (minutes < 60) {
+    return '$minutes분 뒤 도착';
+  }
+  final hours = minutes ~/ 60;
+  final remMin = minutes % 60;
+  return remMin == 0 ? '$hours시간 뒤 도착' : '$hours시간 $remMin분 뒤 도착';
+}
+
+String formatStationDirectionName(
+  String rawName, {
+  String? previousStation,
+  String? nextStation,
+  int? directionIndex,
+}) {
+  final clean = rawName.trim();
+  final prev = previousStation?.trim();
+  final next = nextStation?.trim();
+
+  // 1. Direct match with adjacent station names
+  if (prev != null && prev.isNotEmpty && clean.contains(prev)) {
+    return '$prev 방면';
+  }
+  if (next != null && next.isNotEmpty && clean.contains(next)) {
+    return '$next 방면';
+  }
+
+  // 2. Generic transit tokens (상행/상선/내선 vs 하행/하선/외선)
+  final isUpboundToken =
+      clean.contains('상행') ||
+      clean.contains('상선') ||
+      clean.contains('내선') ||
+      clean.contains('내선순환');
+
+  final isDownboundToken =
+      clean.contains('하행') ||
+      clean.contains('하선') ||
+      clean.contains('외선') ||
+      clean.contains('외선순환');
+
+  if (isUpboundToken && prev != null && prev.isNotEmpty) {
+    return '$prev 방면';
+  }
+  if (isDownboundToken && next != null && next.isNotEmpty) {
+    return '$next 방면';
+  }
+
+  // 3. Fallback based on 2-column index (0 = Upbound / Previous, 1 = Downbound / Next)
+  if (directionIndex == 0 &&
+      prev != null &&
+      prev.isNotEmpty &&
+      !isDownboundToken) {
+    return '$prev 방면';
+  }
+  if (directionIndex == 1 &&
+      next != null &&
+      next.isNotEmpty &&
+      !isUpboundToken) {
+    return '$next 방면';
+  }
+
+  // 4. Terminal stations where only one neighbor station exists
+  if (prev != null &&
+      prev.isNotEmpty &&
+      (next == null || next.isEmpty) &&
+      !isDownboundToken) {
+    return '$prev 방면';
+  }
+  if (next != null &&
+      next.isNotEmpty &&
+      (prev == null || prev.isEmpty) &&
+      !isUpboundToken) {
+    return '$next 방면';
+  }
+
+  return clean.contains('방면') ? clean : '$clean 방면';
+}
+
+Color _parseLineColor(String? colorStr) {
+  if (colorStr == null || colorStr.isEmpty) {
+    return EasySubwayAccessibleColors.text;
+  }
+  try {
+    final hex = colorStr.replaceAll('#', '');
+    return Color(int.parse(hex.length == 6 ? '0xFF$hex' : '0x$hex'));
+  } on FormatException {
+    return EasySubwayAccessibleColors.text;
+  }
+}
+
+String _formatLineName(String raw) {
+  return raw.replaceFirst(RegExp(r'^(수도권\s*|서울\s*)'), '');
+}

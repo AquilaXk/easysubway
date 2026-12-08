@@ -1,0 +1,232 @@
+part of 'station_detail_body.dart';
+
+StationSearchLine? _primaryStationLine(StationDetail detail) {
+  if (detail.lines.isEmpty) {
+    return null;
+  }
+  return detail.lines.first;
+}
+
+class _StationDetailContextChrome extends StatelessWidget {
+  const _StationDetailContextChrome({
+    required this.detail,
+    required this.line,
+    required this.onClose,
+    required this.previousStation,
+    required this.nextStation,
+    required this.onSelectNeighbor,
+  });
+
+  final StationDetail detail;
+  final StationSearchLine? line;
+  final VoidCallback? onClose;
+  final StationDetailNeighbor? previousStation;
+  final StationDetailNeighbor? nextStation;
+  final ValueChanged<StationDetailNeighbor>? onSelectNeighbor;
+
+  Widget _nameWithMark(BuildContext context) {
+    final name = Text(
+      detail.displayName,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        color: EasySubwayAccessibleColors.text,
+        fontWeight: EasySubwayFontWeight.emphasis,
+        height: 1.2,
+      ),
+    );
+    final mark = line;
+    if (mark == null) {
+      return name;
+    }
+    return NameWithMarks(
+      name: name,
+      marksFirst: true,
+      marks: StationLineBadge(
+        line: mark,
+        size: 24,
+        maxTextScale: lineMarkFixedChromeMaxTextScale,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasNeighbors = previousStation != null || nextStation != null;
+    return Column(
+      key: const Key('stationDetailContextChrome'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _nameWithMark(context)),
+            if (onClose != null)
+              IconButton(
+                key: const Key('stationDetailChromeCloseButton'),
+                tooltip: '닫기',
+                onPressed: onClose,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(EasySubwayTouchTarget.general),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.zero,
+                ),
+                icon: const AppSvgIcon.tabler(
+                  'x',
+                  size: 24,
+                  color: EasySubwayAccessibleColors.contentPrimary,
+                ),
+              ),
+          ],
+        ),
+        if (hasNeighbors) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _NeighborStationButton(
+                  key: const Key('stationDetailPreviousStation'),
+                  neighbor: previousStation,
+                  alignment: Alignment.centerLeft,
+                  onSelectNeighbor: onSelectNeighbor,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  detail.displayName,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    color: EasySubwayAccessibleColors.text,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _NeighborStationButton(
+                  key: const Key('stationDetailNextStation'),
+                  neighbor: nextStation,
+                  alignment: Alignment.centerRight,
+                  onSelectNeighbor: onSelectNeighbor,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _NeighborStationButton extends StatelessWidget {
+  const _NeighborStationButton({
+    required this.neighbor,
+    required this.alignment,
+    required this.onSelectNeighbor,
+    super.key,
+  });
+
+  final StationDetailNeighbor? neighbor;
+  final Alignment alignment;
+  final ValueChanged<StationDetailNeighbor>? onSelectNeighbor;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = neighbor;
+    if (value == null) {
+      return const SizedBox.shrink();
+    }
+    final enabled = onSelectNeighbor != null;
+    return Align(
+      alignment: alignment,
+      child: TextButton(
+        onPressed: enabled ? () => onSelectNeighbor!(value) : null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, EasySubwayTouchTarget.general),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          foregroundColor: EasySubwayAccessibleColors.secondaryText,
+        ),
+        child: Text(
+          alignment == Alignment.centerRight
+              ? '${value.displayName} >'
+              : '< ${value.displayName}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: alignment == Alignment.centerRight
+              ? TextAlign.right
+              : TextAlign.left,
+        ),
+      ),
+    );
+  }
+}
+
+class _StationDetailAdaptiveContent extends StatelessWidget {
+  const _StationDetailAdaptiveContent({
+    required this.primaryChildren,
+    required this.detailChildren,
+  });
+
+  final List<Widget> primaryChildren;
+  final List<Widget> detailChildren;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: EasySubwayAdaptiveLayout.largeScreenMaxContentWidth,
+        ),
+        child: Row(
+          key: const Key('stationDetailLargeScreenLayout'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 4,
+              child: Column(
+                key: const Key('stationDetailPrimaryColumn'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: primaryChildren,
+              ),
+            ),
+            const SizedBox(
+              width: EasySubwayAdaptiveLayout.largeScreenColumnGap,
+            ),
+            Expanded(
+              flex: 5,
+              child: Column(
+                key: const Key('stationDetailDetailColumn'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: detailChildren,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StationDetailSectionTitle extends StatelessWidget {
+  const _StationDetailSectionTitle({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: EasySubwayFontWeight.emphasis,
+            color: EasySubwayAccessibleColors.text,
+            fontSize: 15,
+            letterSpacing: -0.2,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,403 @@
+part of 'station_timetable_screen.dart';
+
+extension _StationTimetableDepartureList on _StationTimetableScreenState {
+  Widget _buildDepartureList({
+    required List<StationTimetableDirection> visibleDirections,
+    required List<int> availableHours,
+    required DateTime effectiveNow,
+    required bool isToday,
+  }) {
+    if (visibleDirections.length == 2) {
+      final leftDirection = visibleDirections[0];
+      final rightDirection = visibleDirections[1];
+
+      final leftFiltered = _filterDepartures(leftDirection);
+      final rightFiltered = _filterDepartures(rightDirection);
+
+      final leftFirst = leftFiltered.firstOrNull;
+      final leftLast = leftFiltered.lastOrNull;
+      final rightFirst = rightFiltered.firstOrNull;
+      final rightLast = rightFiltered.lastOrNull;
+
+      final leftByHour = <int, List<StationTimetableDeparture>>{};
+      for (final dep in leftFiltered) {
+        leftByHour.putIfAbsent(_departureToHour(dep), () => []).add(dep);
+      }
+
+      final rightByHour = <int, List<StationTimetableDeparture>>{};
+      for (final dep in rightFiltered) {
+        rightByHour.putIfAbsent(_departureToHour(dep), () => []).add(dep);
+      }
+
+      final leftNextDeparture = _findNextDeparture(
+        direction: leftDirection,
+        isToday: isToday,
+        effectiveNow: effectiveNow,
+      );
+      final leftPastDepartures = _findPastDepartures(
+        direction: leftDirection,
+        isToday: isToday,
+        effectiveNow: effectiveNow,
+        nextDeparture: leftNextDeparture,
+      );
+
+      final rightNextDeparture = _findNextDeparture(
+        direction: rightDirection,
+        isToday: isToday,
+        effectiveNow: effectiveNow,
+      );
+      final rightPastDepartures = _findPastDepartures(
+        direction: rightDirection,
+        isToday: isToday,
+        effectiveNow: effectiveNow,
+        nextDeparture: rightNextDeparture,
+      );
+
+      final hoursWithDeps = <int>{...leftByHour.keys, ...rightByHour.keys};
+      final sortedHours = _sortSubwayHours(hoursWithDeps);
+
+      if (sortedHours.isEmpty) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 48),
+          child: Center(
+            child: Text(
+              '해당하는 열차가 없습니다',
+              style: TextStyle(
+                color: EasySubwayAccessibleColors.secondaryText,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Column(
+        children: [
+          for (int idx = 0; idx < sortedHours.length; idx++) ...[
+            if (idx > 0)
+              const Divider(
+                height: 1,
+                thickness: 1,
+                color: EasySubwayAccessibleColors.line,
+              ),
+            () {
+              final hour = sortedHours[idx];
+              final leftList = leftByHour[hour] ?? const [];
+              final rightList = rightByHour[hour] ?? const [];
+
+              return Container(
+                key: _hourKeys.putIfAbsent(hour, () => GlobalKey()),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (int i = 0; i < leftList.length; i++) ...[
+                              if (i > 0)
+                                const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color:
+                                      EasySubwayAccessibleColors.surfaceSubtle,
+                                ),
+                              _buildDepartureItem(
+                                departure: leftList[i],
+                                direction: leftDirection,
+                                isFirst:
+                                    leftList[i] == leftFirst ||
+                                    leftList[i] == leftDirection.firstDeparture,
+                                isLast:
+                                    leftList[i] == leftLast ||
+                                    leftList[i] == leftDirection.lastDeparture,
+                                isNext:
+                                    isToday && leftList[i] == leftNextDeparture,
+                                isPast:
+                                    isToday &&
+                                    leftPastDepartures.contains(leftList[i]),
+                                effectiveNow: effectiveNow,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: EasySubwayAccessibleColors.line,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (int i = 0; i < rightList.length; i++) ...[
+                              if (i > 0)
+                                const Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color:
+                                      EasySubwayAccessibleColors.surfaceSubtle,
+                                ),
+                              _buildDepartureItem(
+                                departure: rightList[i],
+                                direction: rightDirection,
+                                isFirst:
+                                    rightList[i] == rightFirst ||
+                                    rightList[i] ==
+                                        rightDirection.firstDeparture,
+                                isLast:
+                                    rightList[i] == rightLast ||
+                                    rightList[i] ==
+                                        rightDirection.lastDeparture,
+                                isNext:
+                                    isToday &&
+                                    rightList[i] == rightNextDeparture,
+                                isPast:
+                                    isToday &&
+                                    rightPastDepartures.contains(rightList[i]),
+                                effectiveNow: effectiveNow,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }(),
+          ],
+          const SizedBox(height: 32),
+        ],
+      );
+    }
+
+    // Single direction full width
+    final direction = visibleDirections.first;
+    final filtered = _filterDepartures(direction);
+    final singleFirst = filtered.firstOrNull;
+    final singleLast = filtered.lastOrNull;
+    final byHour = <int, List<StationTimetableDeparture>>{};
+    for (final dep in filtered) {
+      byHour.putIfAbsent(_departureToHour(dep), () => []).add(dep);
+    }
+
+    final nextDeparture = _findNextDeparture(
+      direction: direction,
+      isToday: isToday,
+      effectiveNow: effectiveNow,
+    );
+    final pastDepartures = _findPastDepartures(
+      direction: direction,
+      isToday: isToday,
+      effectiveNow: effectiveNow,
+      nextDeparture: nextDeparture,
+    );
+
+    final hoursWithDeps = byHour.keys.toSet();
+    final sortedHours = _sortSubwayHours(hoursWithDeps);
+
+    if (sortedHours.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(
+          child: Text(
+            '해당하는 열차가 없습니다',
+            style: TextStyle(
+              color: EasySubwayAccessibleColors.secondaryText,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        for (int idx = 0; idx < sortedHours.length; idx++) ...[
+          if (idx > 0)
+            const Divider(
+              height: 1,
+              thickness: 1,
+              color: EasySubwayAccessibleColors.line,
+            ),
+          () {
+            final hour = sortedHours[idx];
+            final list = byHour[hour] ?? const [];
+
+            return Container(
+              key: _hourKeys.putIfAbsent(hour, () => GlobalKey()),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (int i = 0; i < list.length; i++) ...[
+                    if (i > 0)
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: EasySubwayAccessibleColors.surfaceSubtle,
+                      ),
+                    _buildDepartureItem(
+                      departure: list[i],
+                      direction: direction,
+                      isFirst:
+                          list[i] == singleFirst ||
+                          list[i] == direction.firstDeparture,
+                      isLast:
+                          list[i] == singleLast ||
+                          list[i] == direction.lastDeparture,
+                      isNext: isToday && list[i] == nextDeparture,
+                      isPast: isToday && pastDepartures.contains(list[i]),
+                      effectiveNow: effectiveNow,
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }(),
+        ],
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Widget _buildDepartureItem({
+    required StationTimetableDeparture departure,
+    required StationTimetableDirection direction,
+    required bool isFirst,
+    required bool isLast,
+    required bool isNext,
+    required bool isPast,
+    required DateTime effectiveNow,
+  }) {
+    final dest = _formatDestinationLabel(departure, direction);
+
+    return Semantics(
+      label: departure.semanticLabel,
+      child: ExcludeSemantics(
+        child: ColoredBox(
+          color: isNext
+              ? EasySubwayAccessibleColors.surfaceBrandChrome
+              : EasySubwayAccessibleColors.surface,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.textScalerOf(context).scale(13) > 18
+                  ? 10
+                  : 16,
+              vertical: 11,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      departure.timeLabel,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: isNext
+                            ? EasySubwayFontWeight.emphasis
+                            : EasySubwayFontWeight.regular,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: isNext
+                            ? EasySubwayAccessibleColors.primary
+                            : isPast
+                            ? EasySubwayAccessibleColors.mutedText
+                            : EasySubwayAccessibleColors.text,
+                      ),
+                    ),
+                    if (isFirst)
+                      const SubwayBadge.primary(
+                        label: '첫차',
+                        fontSize: 10,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                      ),
+                    if (isLast)
+                      const SubwayBadge.danger(
+                        label: '막차',
+                        fontSize: 10,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                      ),
+                    if (departure.isExpress)
+                      ServicePatternBadge(departure: departure),
+                  ],
+                ),
+                if (isNext)
+                  Builder(
+                    builder: (context) {
+                      final countdown = _formatStationDepartureCountdown(
+                        departure.seconds,
+                        effectiveNow,
+                      );
+                      final isImminent =
+                          countdown == '곧 도착' || countdown == '진입';
+                      final isWarning =
+                          !isImminent &&
+                          (countdown == '1분 뒤 도착' ||
+                              countdown == '2분 뒤 도착' ||
+                              countdown == '3분 뒤 도착' ||
+                              countdown.startsWith('1분') ||
+                              countdown.startsWith('2분') ||
+                              countdown.startsWith('3분'));
+                      final Color countdownColor = isImminent
+                          ? EasySubwayColorPrimitives.statusDanger
+                          : (isWarning
+                                ? EasySubwayAccessibleColors.amber
+                                : EasySubwayAccessibleColors.primary);
+                      final FontWeight countdownWeight =
+                          (isImminent || isWarning)
+                          ? EasySubwayFontWeight.emphasis
+                          : EasySubwayFontWeight.emphasis;
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              countdown,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: countdownColor,
+                                fontSize: 13,
+                                fontWeight: countdownWeight,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                const SizedBox(height: 3),
+                Text(
+                  dest,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isPast
+                        ? EasySubwayAccessibleColors.mutedText
+                        : EasySubwayAccessibleColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
