@@ -83,7 +83,7 @@
           "files": [
             {"path": "apps/mobile/release/signed-release-artifact-gate.json", "sha256": "0eb494b39bd205225e35e02d63d3eab53f7e0a9d3f6565c63b0294a8b681c595"},
             {"path": "apps/mobile/pubspec.yaml", "sha256": "702ee0d4abbc5ec3434a5f7dd4f34be43b725c98c5efedef72f40849d12a8499"},
-            {"path": ".github/workflows/release-artifacts.yml", "sha256": "68af1145fd618a372767d5c5d0e0600f110133a87ffea0927484d5ea23f8f73d"},
+            {"path": ".github/workflows/release-artifacts.yml", "sha256": "a373334aa006894e7b9bc3eb9297c8ab37fb621b4e0a4671e0029af75ad5c940"},
             {"path": ".github/workflows/datapack-release.yml", "sha256": "dfcfa36af2bc50f2151904061b6275669df6c4fe58d57a2a76600bb5a14168ad"},
             {"path": "tools/ci/validate-store-privacy-env.mjs", "sha256": "2e1781f02071639107bec9730fe1ae58b5ab6ca008351f72c79dff293af801cd"},
             {"path": "release/product-gates/rc-evidence-manifest-contract.json", "sha256": "0ca819602a478b4657004cebdcf6cfae46170fc84a1e027baac6c52d1e8a35ce"},
