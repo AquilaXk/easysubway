@@ -476,6 +476,10 @@ jobs:
           )
           if [[ "${{ steps.release-mode.outputs.mode }}" == "production-publish" ]]; then
             publish_env_args+=(--require-oci-s3-compat)
+            # OCI S3 호환 발행은 사전 인증 URL을 쓰지 않는다. 환경 dotenv에 남은 값은 발행 전에 비운다.
+            env_without_preauth="${RUNNER_TEMP}/easysubway-deploy.no-preauth.env"
+            grep -v '^EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL=' "${EASYSUBWAY_ENV_FILE}" > "${env_without_preauth}" || true
+            mv "${env_without_preauth}" "${EASYSUBWAY_ENV_FILE}"
           fi
           node tools/datapack/export-publish-env.mjs "${publish_env_args[@]}"
 
