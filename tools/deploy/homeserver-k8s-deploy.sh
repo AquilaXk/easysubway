@@ -84,9 +84,14 @@ start_port_forward() {
 	# $1 target (pod/<name> | svc/<name>) $2 local port $3 remote port
 	# 컨테이너가 아직 뜨지 않은 파드로는 port-forward가 바로 종료되므로 열릴 때까지 다시 시도한다.
 	stop_port_forward
+	if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then
+		printf 'local port %s is already in use by a stale listener\n' "$2" >&2
+		return 1
+	fi
 	for _ in $(seq 1 60); do
 		# 배포 락(fd 9)을 자식이 물고 남지 않도록 닫는다. 스크립트가 비정상 종료돼도 락이 풀린다.
-		kc port-forward --address 127.0.0.1 "$1" "$2:$3" >/dev/null 2>&1 9>&- &
+		# 함수가 아니라 바이너리를 직접 실행해 $!가 kubectl PID가 되게 한다(함수를 백그라운드로 돌리면 서브셸만 죽고 kubectl이 남는다).
+		"${K3S_BINARY}" kubectl -n "${NS}" port-forward --address 127.0.0.1 "$1" "$2:$3" >/dev/null 2>&1 9>&- &
 		PF_PID=$!
 		for _ in 1 2 3 4 5; do
 			if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then return 0; fi
