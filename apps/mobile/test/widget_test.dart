@@ -866,7 +866,7 @@ void main() {
         bundledDataPackFreshness: BundledDataPackFreshness(
           status: 'FRESH',
           freshnessExpiresAt: DateTime.now().toUtc().add(
-            const Duration(milliseconds: 100),
+            const Duration(seconds: 5),
           ),
           reasonCode: 'NONE',
           labelKo: '',
@@ -876,7 +876,7 @@ void main() {
     );
 
     expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsNothing);
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(seconds: 6));
     expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsOneWidget);
   });
 
