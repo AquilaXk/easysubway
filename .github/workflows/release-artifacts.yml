@@ -890,8 +890,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-artifacts/backend
-          EASYSUBWAY_BACKEND_ENV_FILE=/dev/null EASYSUBWAY_BACKEND_IMAGE_TAG="${GITHUB_SHA}" docker compose --env-file .env.example -f infra/docker-compose.yml config --quiet
-          EASYSUBWAY_BACKEND_ENV_FILE=/dev/null EASYSUBWAY_BACKEND_IMAGE_TAG="${GITHUB_SHA}" docker compose --env-file .env.example -f infra/docker-compose.yml config > release-artifacts/backend/rendered-compose.yml
+          EASYSUBWAY_BACKEND_ENV_FILE=/dev/null EASYSUBWAY_BACKEND_IMAGE="easysubway-backend:${GITHUB_SHA}" docker compose --env-file .env.example -f infra/docker-compose.yml config --quiet
+          EASYSUBWAY_BACKEND_ENV_FILE=/dev/null EASYSUBWAY_BACKEND_IMAGE="easysubway-backend:${GITHUB_SHA}" docker compose --env-file .env.example -f infra/docker-compose.yml config > release-artifacts/backend/rendered-compose.yml
           test -f release-artifacts/backend/rendered-compose.yml
           test ! -L release-artifacts/backend/rendered-compose.yml
           grep -Fq "image: easysubway-backend:${GITHUB_SHA}" release-artifacts/backend/rendered-compose.yml
