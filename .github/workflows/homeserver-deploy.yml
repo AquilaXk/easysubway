@@ -1,0 +1,212 @@
+name: Home Server Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_image:
+        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves latest successful main producer."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  homeserver-deploy:
+    name: Deploy backend to Home Server over Tailscale SSH
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'
+    concurrency:
+      group: homeserver-deploy-main
+      cancel-in-progress: false
+    environment: production-deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Require an authorized dispatcher
+        shell: bash
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          DEPLOY_REF: ${{ github.ref }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          case "${TRIGGERING_ACTOR}" in
+            "AquilaXk") ;;
+            *) echo "deploy dispatcher is not authorized: ${TRIGGERING_ACTOR}" >&2; exit 1 ;;
+          esac
+          [[ "${DEPLOY_REF}" == "refs/heads/main" && "${RUN_ATTEMPT}" == "1" ]] || { echo "deploy must start from main on the first attempt" >&2; exit 1; }
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate Tailscale and SSH deployment inputs
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+          HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
+        run: |
+          set -euo pipefail
+          for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR HOME_SERVER_ENV; do
+            if [[ -z "${!var_name}" ]]; then
+              echo "missing required home server deploy input: ${var_name}" >&2
+              exit 1
+            fi
+          done
+          if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
+            echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+            echo "HOME_APP_DIR must be an absolute path without spaces or shell metacharacters" >&2
+            exit 1
+          fi
+
+      - name: Resolve immutable backend image digest
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN || github.token }}
+          INPUT_BACKEND_IMAGE: ${{ inputs.backend_image }}
+        run: |
+          set -euo pipefail
+          image="${INPUT_BACKEND_IMAGE}"
+          if [[ -z "${image}" ]]; then
+            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'") | .id' | head -n 1)"
+            if [[ -z "${run_id}" ]]; then
+              run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')"
+            fi
+            if [[ -z "${run_id}" ]]; then
+              echo "no successful Backend Immutable Image Producer run found on main" >&2
+              exit 1
+            fi
+            artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" --jq '.artifacts[] | select(.expired == false and (.name | startswith("easysubway-backend-release-"))) | .id' | head -n 1)"
+            if [[ -z "${artifact_id}" ]]; then
+              echo "release evidence artifact missing on producer run ${run_id}" >&2
+              exit 1
+            fi
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${RUNNER_TEMP}/backend-release.zip"
+            unzip -p "${RUNNER_TEMP}/backend-release.zip" release-metadata.txt > "${RUNNER_TEMP}/release-metadata.txt"
+            image="$(sed -nE 's/^image=(ghcr\.io\/aquilaxk\/easysubway-backend@sha256:[a-f0-9]{64})$/\1/p' "${RUNNER_TEMP}/release-metadata.txt" | head -n 1)"
+          fi
+          if [[ ! "${image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
+            echo "backend_image must be an immutable ghcr.io/aquilaxk/easysubway-backend@sha256 digest" >&2
+            exit 1
+          fi
+          echo "backend_image=${image}" >> "${GITHUB_OUTPUT}"
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+
+      - name: Diagnose Tailscale route to Home SSH
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          tailscale status
+          if ! tailscale ping -c 3 "${HOME_TAILSCALE_HOST}"; then
+            echo "tailscale direct ping unavailable; falling back to TCP check"
+          fi
+          timeout 10 bash -c 'cat < /dev/null > "/dev/tcp/$1/$2"' bash "${HOME_TAILSCALE_HOST}" "${HOME_SSH_PORT}"
+
+      - name: Configure SSH credentials
+        shell: bash
+        env:
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          rm -rf "${SSH_DIR}"
+          mkdir -p "${SSH_DIR}"
+          chmod 700 "${SSH_DIR}"
+          printf '%s\n' "${HOME_SSH_KEY}" > "${SSH_DIR}/home_key"
+          chmod 600 "${SSH_DIR}/home_key"
+          printf '%s\n' "${HOME_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
+          chmod 600 "${SSH_DIR}/known_hosts"
+          echo "SSH_DIR=${SSH_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Deploy over Tailscale SSH
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+          HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
+          HOME_GHCR_USERNAME: ${{ secrets.HOME_GHCR_USERNAME }}
+          HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}
+          BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
+        run: |
+          set -euo pipefail
+          PORT="${HOME_SSH_PORT:-22}"
+          SSH_OPTS=(
+            -i "${SSH_DIR}/home_key"
+            -o "UserKnownHostsFile=${SSH_DIR}/known_hosts"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o ConnectTimeout=15
+          )
+          LOCAL_ENV="${RUNNER_TEMP}/home-server.env"
+          umask 077
+          printf '%s\n' "${HOME_SERVER_ENV}" > "${LOCAL_ENV}"
+
+          REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-deploy.XXXXXX")"
+          cleanup_remote() {
+            rm -f "${LOCAL_ENV}"
+            if [[ -n "${REMOTE_TMP_DIR:-}" ]]; then
+              ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "rm -rf -- '${REMOTE_TMP_DIR}'" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup_remote EXIT
+
+          scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_ENV}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/home-server.env"
+          if [[ -n "${HOME_GHCR_USERNAME}" && -n "${HOME_GHCR_TOKEN}" ]]; then
+            printf '%s\n' "${HOME_GHCR_TOKEN}" > "${RUNNER_TEMP}/ghcr.token"
+            scp "${SSH_OPTS[@]}" -P "${PORT}" "${RUNNER_TEMP}/ghcr.token" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/ghcr.token"
+            rm -f "${RUNNER_TEMP}/ghcr.token"
+          fi
+
+          ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
+            "${HOME_APP_DIR}" "${GITHUB_SHA}" "${BACKEND_IMAGE}" "${REMOTE_TMP_DIR}" "${HOME_GHCR_USERNAME}" <<'REMOTE'
+          set -euo pipefail
+          HOME_APP_DIR="$1"
+          DEPLOY_SHA="$2"
+          BACKEND_IMAGE="$3"
+          REMOTE_TMP_DIR="$4"
+          HOME_GHCR_USERNAME="$5"
+
+          if [[ -n "${HOME_GHCR_USERNAME}" && -f "${REMOTE_TMP_DIR}/ghcr.token" ]]; then
+            docker login ghcr.io -u "${HOME_GHCR_USERNAME}" --password-stdin < "${REMOTE_TMP_DIR}/ghcr.token"
+            rm -f "${REMOTE_TMP_DIR}/ghcr.token"
+          fi
+
+          mkdir -p "${HOME_APP_DIR}"
+          if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
+            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
+          fi
+          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
+          git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
+
+          HOME_APP_DIR="${HOME_APP_DIR}" \
+          REPO_DIR="${HOME_APP_DIR}/repo" \
+          DEPLOY_SHA="${DEPLOY_SHA}" \
+          BACKEND_IMAGE="${BACKEND_IMAGE}" \
+          STAGED_ENV_FILE="${REMOTE_TMP_DIR}/home-server.env" \
+          bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-deploy.sh"
+          REMOTE

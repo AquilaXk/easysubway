@@ -1,0 +1,87 @@
+services:
+  backend:
+    volumes:
+      - ../homeserver/journey-profile-resource-policy.json:/etc/easysubway/journey-profile-resource-policy.json:ro
+    environment:
+      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH: /etc/easysubway/journey-profile-resource-policy.json
+      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2
+      EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES: "65536"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"\\\"UP\\\"\" <&3'",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  backend-standby:
+    volumes:
+      - ../homeserver/journey-profile-resource-policy.json:/etc/easysubway/journey-profile-resource-policy.json:ro
+    environment:
+      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH: /etc/easysubway/journey-profile-resource-policy.json
+      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2
+      EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES: "65536"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"\\\"UP\\\"\" <&3'",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  caddy:
+    image: caddy@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
+    container_name: easysubway-caddy
+    mem_limit: 256m
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    ports:
+      # 공개 트래픽은 Cloudflare Tunnel을 경유한다. 호스트 바인딩은 루프백으로만 제한한다.
+      - "127.0.0.1:${EASYSUBWAY_CADDY_HTTP_PORT:-80}:80"
+    volumes:
+      - ../homeserver/caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    depends_on:
+      - backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  cloudflared:
+    image: cloudflare/cloudflared@sha256:9b49eed8f62806d5d45ddf59ecefb5710429598ea6d3fcccd2af938f621b2b07
+    container_name: easysubway-cloudflared
+    profiles:
+      - tunnel
+    mem_limit: 256m
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "${EASYSUBWAY_CF_TUNNEL_TOKEN:?set EASYSUBWAY_CF_TUNNEL_TOKEN}"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      - caddy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy-data:
+  caddy-config:

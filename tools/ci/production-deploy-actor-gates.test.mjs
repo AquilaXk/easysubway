@@ -14,6 +14,7 @@ const STEP_NAME = "      - name: Require an authorized dispatcher\n";
 
 const targets = [
   { file: "cd.yml", job: "preflight", concurrency: null, condition: GATE_IF },
+  { file: "homeserver-deploy.yml", job: "homeserver-deploy", concurrency: "homeserver-deploy-main", condition: GATE_IF },
   { file: "observability-config-deploy.yml", job: "observability", concurrency: "observability-config-production", condition: GATE_IF },
   { file: "origin-certificate-renew.yml", job: "check", concurrency: null, condition: `${GATE_IF} && inputs.mode == 'CHECK'` },
   { file: "origin-certificate-renew.yml", job: "renew", concurrency: "origin-certificate-production", condition: `${GATE_IF} && inputs.mode == 'RENEW'` },
