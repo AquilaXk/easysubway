@@ -539,7 +539,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 				hints.add(new CarDoorHint(
 					requireText(rows.getString(1), "station_car_door_hints station_id"),
 					requireText(rows.getString(2), "station_car_door_hints line_id"),
-					requireText(rows.getString(3), "station_car_door_hints direction"),
+					carDoorHintDirection(rows.getString(3)),
 					requireText(rows.getString(4), "station_car_door_hints target_facility_type"),
 					rows.getInt(5),
 					rows.getInt(6)
@@ -548,6 +548,15 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		}
 		log.info("Loaded {} car door hints from accessibility bundle", hints.size());
 		return List.copyOf(hints);
+	}
+
+	// 데이터 계약은 공식 원천이 방향을 주지 않은 힌트를 빈 문자열로 싣는다(UP/DOWN/INNER/OUTER와 함께 허용되는 값).
+	// 런타임에서는 방향 구분 없이 모든 트립에 적용하는 BOTH로 읽는다(RaptorTimetableCompiler.selectAlightingCarDoors).
+	private static String carDoorHintDirection(String value) {
+		if (value == null) {
+			throw new IllegalArgumentException("station_car_door_hints direction must not be null");
+		}
+		return value.isBlank() ? "BOTH" : value;
 	}
 
 	private static Map<PlatformGapKey, List<PlatformGap>> loadPlatformGaps(Connection connection)

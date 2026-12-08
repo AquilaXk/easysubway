@@ -143,12 +143,16 @@ class RouteBundleSqliteRuntimeCompilerTest {
 				)
 				""");
 			insert(connection, "INSERT INTO station_car_door_hints (id, station_id, line_id, direction, target_facility_type, car_number, door_number) VALUES ('h1','station-b','line-1','UP','TRANSFER',3,2)");
+			insert(connection, "INSERT INTO station_car_door_hints (id, station_id, line_id, direction, target_facility_type, car_number, door_number) VALUES ('h2','station-b','line-1','','ELEVATOR',4,4)");
 		});
 		payloads.put(RouteBundleSqliteRuntimeCompiler.ACCESSIBILITY_PATH, Zstd.compress(accessibility, 10));
 
 		var timetable = new RouteBundleSqliteRuntimeCompiler().readTimetable(input(payloads));
-		assertThat(timetable.routeAccessData().carDoorHints()).hasSize(1);
-		var hint = timetable.routeAccessData().carDoorHints().getFirst();
+		assertThat(timetable.routeAccessData().carDoorHints()).hasSize(2);
+		var directionless = timetable.routeAccessData().carDoorHints().getFirst();
+		assertThat(directionless.direction()).isEqualTo("BOTH");
+		assertThat(directionless.targetFacilityType()).isEqualTo("ELEVATOR");
+		var hint = timetable.routeAccessData().carDoorHints().getLast();
 		assertThat(hint.stationId()).isEqualTo("station-b");
 		assertThat(hint.lineId()).isEqualTo("line-1");
 		assertThat(hint.direction()).isEqualTo("UP");
