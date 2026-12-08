@@ -277,6 +277,8 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     computed_descriptor_sha = hashlib.sha256(canonical_json_bytes(payload_copy)).hexdigest()
     if computed_descriptor_sha != descriptor_sha256:
         fail(f"descriptorSha256 mismatch: expected {descriptor_sha256}, got {computed_descriptor_sha}")
+    # RouteBundleConsumerHandoffParser requires exact canonical JSON bytes without trailing newline.
+    descriptor_bytes = canonical_json_bytes(descriptor)
 
     manifest = descriptor.get("manifest") or {}
     receipt = descriptor.get("publicationReceipt") or {}
@@ -391,8 +393,8 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
         fail(f"invalid EASYSUBWAY_REPORT_UPLOAD_BUCKET: {bucket}")
     access_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", "")
     secret_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY", "")
-    region = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_REGION", "ap-seoul-1")
-    port = compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT", "9000")
+    region = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_REGION") or "us-east-1"
+    port = compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT") or "9000"
     if not access_key or not secret_key:
         fail("object storage credentials missing in backend.env")
     if not port.isdigit():

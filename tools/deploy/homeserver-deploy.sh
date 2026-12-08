@@ -80,13 +80,30 @@ fi
 
 WORKDIR="$(mktemp -d "${ENV_DIR}/run.XXXXXX")"
 chmod 700 "${WORKDIR}"
-PROMOTING=0
+ENV_SWAPPED=0
+CADDY_SWITCHED=0
+BACKEND_REPLACED=0
 DEPLOY_SUCCEEDED=0
 ACTIVE_BACKEND_TARGET="backend:8080"
 CANDIDATE_COMPOSE_ENV=""
 CANDIDATE_BACKEND_ENV=""
 CURRENT_COMPOSE_ENV=""
 CURRENT_BACKEND_ENV=""
+
+wait_http_up() {
+	local url="$1"
+	local max_wait="$2"
+	local elapsed=0
+	while (( elapsed < max_wait )); do
+		if curl -fsS -m 3 "${url}" 2>/dev/null | grep -q '"UP"'; then
+			return 0
+		fi
+		sleep 2
+		elapsed=$((elapsed + 2))
+	done
+	printf 'health probe failed for %s within %ss\n' "${url}" "${max_wait}" >&2
+	return 1
+}
 
 compose_cmd() {
 	local image_ref="$1"
@@ -112,17 +129,27 @@ cleanup_and_rollback() {
 	if [[ "${DEPLOY_SUCCEEDED}" -ne 1 ]]; then
 		local cleanup_compose_env="${CURRENT_COMPOSE_ENV:-${CANDIDATE_COMPOSE_ENV}}"
 		local cleanup_backend_env="${CURRENT_BACKEND_ENV:-${CANDIDATE_BACKEND_ENV}}"
-		if [[ "${PROMOTING}" -eq 1 && -n "${PREVIOUS_IMAGE}" && -f "${ENV_DIR}/compose.env.prev" && -f "${ENV_DIR}/backend.env.prev" && -f "${ENV_DIR}/journey-runtime.sh.prev" ]]; then
-			printf 'promotion failed; restoring previous env and rolling back backend to %s\n' "${PREVIOUS_IMAGE}" >&2
+		if [[ "${ENV_SWAPPED}" -eq 1 && -f "${ENV_DIR}/compose.env.prev" && -f "${ENV_DIR}/backend.env.prev" && -f "${ENV_DIR}/journey-runtime.sh.prev" ]]; then
 			mv -f "${ENV_DIR}/compose.env.prev" "${ENV_DIR}/compose.env"
 			mv -f "${ENV_DIR}/backend.env.prev" "${ENV_DIR}/backend.env"
 			mv -f "${ENV_DIR}/journey-runtime.sh.prev" "${ENV_DIR}/journey-runtime.sh"
-			# shellcheck disable=SC1091
-			source "${ENV_DIR}/journey-runtime.sh"
-			compose_cmd "${PREVIOUS_IMAGE}" "${ENV_DIR}/compose.env" "${ENV_DIR}/backend.env" "backend:8080" up -d --force-recreate --no-deps backend caddy >/dev/null 2>&1 || true
 			if [[ -f "${ENV_DIR}/journey-runtime.json.prev" ]]; then
 				mv -f "${ENV_DIR}/journey-runtime.json.prev" "${ENV_DIR}/journey-runtime.json"
-				python3 "${HELPER_PY}" activate-journey "http://127.0.0.1:8080" "${ENV_DIR}/journey-runtime.json" >/dev/null 2>&1 || true
+			fi
+			# shellcheck disable=SC1091
+			source "${ENV_DIR}/journey-runtime.sh"
+			if [[ "${BACKEND_REPLACED}" -eq 1 && -n "${PREVIOUS_IMAGE}" ]]; then
+				printf 'promotion failed after backend replacement; rolling back backend to %s\n' "${PREVIOUS_IMAGE}" >&2
+				compose_cmd "${PREVIOUS_IMAGE}" "${ENV_DIR}/compose.env" "${ENV_DIR}/backend.env" "backend-standby:8080" up -d --force-recreate --no-deps backend || true
+				if wait_http_up "http://127.0.0.1:8080/actuator/health/readiness" 120; then
+					if [[ -f "${ENV_DIR}/journey-runtime.json" ]]; then
+						python3 "${HELPER_PY}" activate-journey "http://127.0.0.1:8080" "${ENV_DIR}/journey-runtime.json" >&2 || true
+					fi
+				fi
+				compose_cmd "${PREVIOUS_IMAGE}" "${ENV_DIR}/compose.env" "${ENV_DIR}/backend.env" "backend:8080" up -d --force-recreate --no-deps caddy || true
+			elif [[ "${CADDY_SWITCHED}" -eq 1 && -n "${PREVIOUS_IMAGE}" ]]; then
+				printf 'promotion failed before backend replacement; restoring caddy to previous backend\n' >&2
+				compose_cmd "${PREVIOUS_IMAGE}" "${ENV_DIR}/compose.env" "${ENV_DIR}/backend.env" "backend:8080" up -d --force-recreate --no-deps caddy || true
 			fi
 		fi
 		if [[ -n "${cleanup_compose_env}" && -f "${cleanup_compose_env}" && -n "${cleanup_backend_env}" && -f "${cleanup_backend_env}" ]]; then
@@ -232,21 +259,6 @@ python3 "${HELPER_PY}" ensure-minio-bucket "${CANDIDATE_COMPOSE_ENV}" "${CANDIDA
 # 5. 블루/그린 standby 사전 검증 (127.0.0.1:8082: liveness + readiness + Journey V3 활성화)
 compose_cmd "${BACKEND_IMAGE}" "${CANDIDATE_COMPOSE_ENV}" "${CANDIDATE_BACKEND_ENV}" "${ACTIVE_BACKEND_TARGET}" up -d --force-recreate --no-deps backend-standby
 
-wait_http_up() {
-	local url="$1"
-	local max_wait="$2"
-	local elapsed=0
-	while (( elapsed < max_wait )); do
-		if curl -fsS -m 3 "${url}" 2>/dev/null | grep -q '"UP"'; then
-			return 0
-		fi
-		sleep 2
-		elapsed=$((elapsed + 2))
-	done
-	printf 'health probe failed for %s within %ss\n' "${url}" "${max_wait}" >&2
-	return 1
-}
-
 if ! wait_http_up "http://127.0.0.1:8082/actuator/health/liveness" 120; then
 	docker logs --tail 80 easysubway-backend-standby >&2 || true
 	exit 1
@@ -265,7 +277,7 @@ if [[ -f "${ENV_DIR}/backend.env" ]]; then cp -p "${ENV_DIR}/backend.env" "${ENV
 if [[ -f "${ENV_DIR}/journey-runtime.sh" ]]; then cp -p "${ENV_DIR}/journey-runtime.sh" "${ENV_DIR}/journey-runtime.sh.prev"; fi
 if [[ -f "${ENV_DIR}/journey-runtime.json" ]]; then cp -p "${ENV_DIR}/journey-runtime.json" "${ENV_DIR}/journey-runtime.json.prev"; fi
 
-PROMOTING=1
+ENV_SWAPPED=1
 install -m 600 "${CANDIDATE_COMPOSE_ENV}" "${ENV_DIR}/compose.env.next"
 install -m 600 "${CANDIDATE_BACKEND_ENV}" "${ENV_DIR}/backend.env.next"
 install -m 600 "${WORKDIR}/journey/journey-runtime.sh" "${ENV_DIR}/journey-runtime.sh.next"
@@ -278,6 +290,7 @@ CURRENT_COMPOSE_ENV="${ENV_DIR}/compose.env"
 CURRENT_BACKEND_ENV="${ENV_DIR}/backend.env"
 
 # Caddy를 standby로 전환해 본편 backend 재생성 중 502 다운타임을 차단한다.
+CADDY_SWITCHED=1
 compose_cmd "${BACKEND_IMAGE}" "${CURRENT_COMPOSE_ENV}" "${CURRENT_BACKEND_ENV}" "backend-standby:8080" up -d --force-recreate --no-deps caddy
 if ! wait_http_up "http://127.0.0.1:${CADDY_HTTP_PORT}/actuator/health/readiness" 30; then
 	docker logs --tail 40 easysubway-caddy >&2 || true
@@ -285,6 +298,7 @@ if ! wait_http_up "http://127.0.0.1:${CADDY_HTTP_PORT}/actuator/health/readiness
 fi
 
 # 본편 backend 교체 및 readiness + Journey V3 활성화
+BACKEND_REPLACED=1
 compose_cmd "${BACKEND_IMAGE}" "${CURRENT_COMPOSE_ENV}" "${CURRENT_BACKEND_ENV}" "backend-standby:8080" up -d --force-recreate --no-deps backend
 if ! wait_http_up "http://127.0.0.1:8080/actuator/health/liveness" 120; then
 	docker logs --tail 80 easysubway-backend >&2 || true
