@@ -5,7 +5,7 @@
     "geometry": "tools/route-map/route-map-defs/easy-subway-sma-v4-geometry.json",
     "geometrySha256": "f95b0898ea43e81498f3278bdcc16ec3e98f0e66ea4c66544d6b2c00c87d1c49",
     "pack": "apps/mobile/assets/datapacks/capital.sqlite.gz",
-    "packSha256": "0d8185e1f419500c08230bd8c327c5ee851fd8c1560de9a29cc63c0fb3d567f5"
+    "packSha256": "328c9c0f15619bb98bfab95d0cdc5e8f3312881980e7c18bae5afeb4cfd1e1d4"
   },
   "stationCount": 799,
   "unmatchedCount": 1,

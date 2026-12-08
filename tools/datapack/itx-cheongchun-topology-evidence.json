@@ -12,10 +12,10 @@
     "manifestSha256": "5328c25ffaf78085707a3e296993228f3cc3453706420a163ef4b539cb0973b9"
   },
   "sourceArtifact": {
-    "id": "itx-cheongchun-source-timetable-20261203192805282",
-    "sha256": "d8d45c489abee4229e0d5cac18460e8a591d2a961d4934056b1a8190d5dd9ead",
-    "completenessEvidenceSha256": "ca68ebae99b311b0a429669d57186f58fb28b33c2c0e7330f0accf1dd2af3deb",
-    "freshUntil": "2026-12-07T00:00:00+09:00",
+    "id": "itx-cheongchun-source-timetable-20261208054347214",
+    "sha256": "a620ec5cc2d3c37f9907720e9d0d9a971f1aafbcde8dc19465826fd121617bc6",
+    "completenessEvidenceSha256": "7507a67689e3415b8dc42984368912e3b6b6045b5ea13186f8c8d8a683f230b5",
+    "freshUntil": "2026-12-14T00:00:00+09:00",
     "stationCatalogPackIdentity": {
       "artifactKind": "station-catalog-pack",
       "manifestVersion": 1,
@@ -44,9 +44,9 @@
     "inputSha256": "609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a",
     "inputSqliteSha256": "bba39f717671c82278a44d0be731801c41d90b7a92dd11a9f184e6ec0f55da98",
     "inputByteSize": 388623,
-    "outputSha256": "0d8185e1f419500c08230bd8c327c5ee851fd8c1560de9a29cc63c0fb3d567f5",
-    "outputSqliteSha256": "8b98d3805a3ddc86eaa95a56258f31987c95cd6bda13e174b10456b7734e6d35",
-    "byteSize": 390495,
-    "byteSizeDelta": 1872
+    "outputSha256": "328c9c0f15619bb98bfab95d0cdc5e8f3312881980e7c18bae5afeb4cfd1e1d4",
+    "outputSqliteSha256": "2935cba42f6dc484f32f47af18c492cbe74732fef03099dade89cb1d5da7f7e6",
+    "byteSize": 390493,
+    "byteSizeDelta": 1870
   }
 }
