@@ -311,7 +311,10 @@ jobs:
             exit 1
           fi
 
-      - name: Build and publish immutable arm64 image
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+
+      - name: Build and publish immutable multi-arch image
         shell: bash
         run: |
           set -euo pipefail
@@ -319,7 +322,7 @@ jobs:
           metadata_file="${RUNNER_TEMP}/backend-build-metadata.json"
           mkdir -p release-artifacts/backend
           docker buildx create --driver docker-container --use
-          docker buildx build --platform linux/arm64 --sbom=true --provenance=mode=max \
+          docker buildx build --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
             --metadata-file "${metadata_file}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
@@ -333,15 +336,15 @@ jobs:
           subject="${repository}@${digest}"
           docker buildx imagetools inspect --raw "${subject}" > release-artifacts/backend/image-index.json
           docker buildx imagetools inspect "${subject}" --format '{{json .}}' > release-artifacts/backend/image-inspect.json
-          docker buildx imagetools inspect "${subject}" --format '{{json .SBOM.SPDX}}' > release-artifacts/backend/sbom.json
-          docker buildx imagetools inspect "${subject}" --format '{{json .Provenance.SLSA}}' > release-artifacts/backend/provenance.json
+          docker buildx imagetools inspect "${subject}" --format '{{json .SBOM}}' > release-artifacts/backend/sbom.json
+          docker buildx imagetools inspect "${subject}" --format '{{json .Provenance}}' > release-artifacts/backend/provenance.json
           if [[ ! -s release-artifacts/backend/sbom.json || "$(<release-artifacts/backend/sbom.json)" == "null" ]] \
-            || ! grep -Fq '"spdxVersion"' release-artifacts/backend/sbom.json; then
+            || ! jq -e '."linux/amd64".SPDX.spdxVersion and ."linux/arm64".SPDX.spdxVersion' release-artifacts/backend/sbom.json >/dev/null; then
             echo "SPDX SBOM payload is absent or invalid for ${subject}" >&2
             exit 1
           fi
           if [[ ! -s release-artifacts/backend/provenance.json || "$(<release-artifacts/backend/provenance.json)" == "null" ]] \
-            || ! grep -Fq '"buildType"' release-artifacts/backend/provenance.json; then
+            || ! jq -e '."linux/amd64".SLSA.buildType and ."linux/arm64".SLSA.buildType' release-artifacts/backend/provenance.json >/dev/null; then
             echo "SLSA provenance payload is absent or invalid for ${subject}" >&2
             exit 1
           fi
@@ -349,9 +352,9 @@ jobs:
             echo "image inspection evidence does not bind ${subject}" >&2
             exit 1
           fi
-          platform="$(docker buildx imagetools inspect "${subject}" --format '{{range .Manifest.Manifests}}{{if eq .Platform.OS "linux"}}{{.Platform.OS}}/{{.Platform.Architecture}}{{end}}{{end}}')"
-          if [[ "${platform}" != "linux/arm64" ]]; then
-            echo "published image runtime platform ${platform}, expected linux/arm64" >&2
+          platform="$(docker buildx imagetools inspect "${subject}" --format '{{range .Manifest.Manifests}}{{if eq .Platform.OS "linux"}}{{.Platform.OS}}/{{.Platform.Architecture}}{{println}}{{end}}{{end}}' | LC_ALL=C sort -u | paste -sd, -)"
+          if [[ "${platform}" != "linux/amd64,linux/arm64" ]]; then
+            echo "published image runtime platform ${platform}, expected linux/amd64,linux/arm64" >&2
             exit 1
           fi
           {

@@ -131,48 +131,62 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-def sqliteNativeDirectory = layout.buildDirectory.dir('sqlite-native/linux-aarch64')
+def sqliteNativeDirectory = layout.buildDirectory.dir('sqlite-native')
 def stageSqliteNative = tasks.register('stageSqliteNative', Sync) {
 	def sqliteArchiveName = 'sqlite-jdbc-3.53.2.1.jar'
-	def sqliteResource = 'org/sqlite/native/Linux/aarch64/libsqlitejdbc.so'
-	from({
-		def archives = configurations.runtimeClasspath.files.findAll { it.name == sqliteArchiveName }
-		if (archives.size() != 1) throw new GradleException("expected one ${sqliteArchiveName}, found ${archives.size()}")
-		zipTree(archives.iterator().next())
-	}) {
-		include sqliteResource
-		eachFile { details -> details.path = 'libsqlitejdbc.so' }
-		includeEmptyDirs = false
+	def sqliteResourcesByArch = [
+		'arm64': 'org/sqlite/native/Linux/aarch64/libsqlitejdbc.so',
+		'amd64': 'org/sqlite/native/Linux/x86_64/libsqlitejdbc.so',
+	]
+	sqliteResourcesByArch.each { arch, sqliteResource ->
+		from({
+			def archives = configurations.runtimeClasspath.files.findAll { it.name == sqliteArchiveName }
+			if (archives.size() != 1) throw new GradleException("expected one ${sqliteArchiveName}, found ${archives.size()}")
+			zipTree(archives.iterator().next())
+		}) {
+			include sqliteResource
+			eachFile { details -> details.path = "${arch}/libsqlitejdbc.so" }
+			includeEmptyDirs = false
+		}
 	}
 	into sqliteNativeDirectory
 	doLast {
-		def nativeLibrary = sqliteNativeDirectory.get().file('libsqlitejdbc.so').asFile.toPath()
-		if (!java.nio.file.Files.isRegularFile(nativeLibrary, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-			|| java.nio.file.Files.size(nativeLibrary) == 0) {
-			throw new GradleException('SQLite Linux/aarch64 native library was not staged')
+		sqliteResourcesByArch.keySet().each { arch ->
+			def nativeLibrary = sqliteNativeDirectory.get().file("${arch}/libsqlitejdbc.so").asFile.toPath()
+			if (!java.nio.file.Files.isRegularFile(nativeLibrary, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+				|| java.nio.file.Files.size(nativeLibrary) == 0) {
+				throw new GradleException("SQLite Linux/${arch} native library was not staged")
+			}
 		}
 	}
 }
 
-def zstdNativeDirectory = layout.buildDirectory.dir('zstd-native/linux-aarch64')
+def zstdNativeDirectory = layout.buildDirectory.dir('zstd-native')
 def stageZstdNative = tasks.register('stageZstdNative', Sync) {
 	def zstdArchiveName = 'zstd-jni-1.5.7-13.jar'
-	def zstdResource = 'linux/aarch64/libzstd-jni-1.5.7-13.so'
-	from({
-		def archives = configurations.runtimeClasspath.files.findAll { it.name == zstdArchiveName }
-		if (archives.size() != 1) throw new GradleException("expected one ${zstdArchiveName}, found ${archives.size()}")
-		zipTree(archives.iterator().next())
-	}) {
-		include zstdResource
-		eachFile { details -> details.path = 'libzstd-jni-1.5.7-13.so' }
-		includeEmptyDirs = false
+	def zstdResourcesByArch = [
+		'arm64': 'linux/aarch64/libzstd-jni-1.5.7-13.so',
+		'amd64': 'linux/amd64/libzstd-jni-1.5.7-13.so',
+	]
+	zstdResourcesByArch.each { arch, zstdResource ->
+		from({
+			def archives = configurations.runtimeClasspath.files.findAll { it.name == zstdArchiveName }
+			if (archives.size() != 1) throw new GradleException("expected one ${zstdArchiveName}, found ${archives.size()}")
+			zipTree(archives.iterator().next())
+		}) {
+			include zstdResource
+			eachFile { details -> details.path = "${arch}/libzstd-jni-1.5.7-13.so" }
+			includeEmptyDirs = false
+		}
 	}
 	into zstdNativeDirectory
 	doLast {
-		def nativeLibrary = zstdNativeDirectory.get().file('libzstd-jni-1.5.7-13.so').asFile.toPath()
-		if (!java.nio.file.Files.isRegularFile(nativeLibrary, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-			|| java.nio.file.Files.size(nativeLibrary) == 0) {
-			throw new GradleException('zstd Linux/aarch64 native library was not staged')
+		zstdResourcesByArch.keySet().each { arch ->
+			def nativeLibrary = zstdNativeDirectory.get().file("${arch}/libzstd-jni-1.5.7-13.so").asFile.toPath()
+			if (!java.nio.file.Files.isRegularFile(nativeLibrary, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+				|| java.nio.file.Files.size(nativeLibrary) == 0) {
+				throw new GradleException("zstd Linux/${arch} native library was not staged")
+			}
 		}
 	}
 }

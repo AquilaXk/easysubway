@@ -14,12 +14,13 @@ test('image preflight는 source-free non-root read-only runtime isolation을 실
     readFile(dockerignoreUrl, 'utf8'),
     readFile(gradleLockUrl, 'utf8'),
   ]);
-  assert.equal(dockerignore, '*\n!Dockerfile\n!build\n!build/libs\n!build/libs/*.jar\n!build/sqlite-native\n!build/sqlite-native/linux-aarch64\n!build/sqlite-native/linux-aarch64/libsqlitejdbc.so\n!build/zstd-native\n!build/zstd-native/linux-aarch64\n!build/zstd-native/linux-aarch64/libzstd-jni-1.5.7-13.so\n');
+  assert.equal(dockerignore, '*\n!Dockerfile\n!build\n!build/libs\n!build/libs/*.jar\n!build/sqlite-native\n!build/sqlite-native/amd64\n!build/sqlite-native/amd64/libsqlitejdbc.so\n!build/sqlite-native/arm64\n!build/sqlite-native/arm64/libsqlitejdbc.so\n!build/zstd-native\n!build/zstd-native/amd64\n!build/zstd-native/amd64/libzstd-jni-1.5.7-13.so\n!build/zstd-native/arm64\n!build/zstd-native/arm64/libzstd-jni-1.5.7-13.so\n');
   assert.match(gradleLock, /^com\.h2database:h2:2\.3\.232=/m);
+  assert.match(dockerfile, /^ARG TARGETARCH$/m);
   assert.deepEqual(dockerfile.match(/^[\t ]*COPY[\t ]+.+$/gim), [
     'COPY --chown=10001:10001 build/libs/ /tmp/jars/',
-    'COPY --chown=0:0 build/sqlite-native/linux-aarch64/libsqlitejdbc.so /opt/easysubway/native/libsqlitejdbc.so',
-    'COPY --chown=0:0 build/zstd-native/linux-aarch64/libzstd-jni-1.5.7-13.so /opt/easysubway/native/libzstd-jni-1.5.7-13.so',
+    'COPY --chown=0:0 build/sqlite-native/${TARGETARCH}/libsqlitejdbc.so /opt/easysubway/native/libsqlitejdbc.so',
+    'COPY --chown=0:0 build/zstd-native/${TARGETARCH}/libzstd-jni-1.5.7-13.so /opt/easysubway/native/libzstd-jni-1.5.7-13.so',
   ]);
   assert.doesNotMatch(dockerfile, /^[\t ]*ADD\b/im);
   assert.doesNotMatch(dockerfile, /JAVA_TOOL_OPTIONS/);

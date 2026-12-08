@@ -4,8 +4,12 @@
 !build/libs
 !build/libs/*.jar
 !build/sqlite-native
-!build/sqlite-native/linux-aarch64
-!build/sqlite-native/linux-aarch64/libsqlitejdbc.so
+!build/sqlite-native/amd64
+!build/sqlite-native/amd64/libsqlitejdbc.so
+!build/sqlite-native/arm64
+!build/sqlite-native/arm64/libsqlitejdbc.so
 !build/zstd-native
-!build/zstd-native/linux-aarch64
-!build/zstd-native/linux-aarch64/libzstd-jni-1.5.7-13.so
+!build/zstd-native/amd64
+!build/zstd-native/amd64/libzstd-jni-1.5.7-13.so
+!build/zstd-native/arm64
+!build/zstd-native/arm64/libzstd-jni-1.5.7-13.so

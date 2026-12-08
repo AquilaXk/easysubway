@@ -50,7 +50,7 @@ const FINDING_REASON = 'Exact current SpotBugs finding requires source-level rev
 const FINDING_REMOVAL = 'Remove this entry when the finding disappears or Backend #4 records a root-approved exact terminal disposition.';
 const FINDING_TRIGGER = 'Review on any finding identity, source byte, analyzer toolchain, classpath, report schema, or owner-state change.';
 const ISSUE4_TITLE = '[Build][Backend][P1] current SpotBugs findings 정리·enforcement 전환';
-const BUILD_SCRIPT_DIGEST = '6f1a4e25acf3fb8471aae04b210278c59902e942781977c38e6e0f4fe7c9cf09';
+const BUILD_SCRIPT_DIGEST = 'b0b3920c807c4144439877528ecff4a782802e9d582bef8c3247a94dcfdcd149';
 // SpotBugs job의 Java·계약 staging 단계가 들어 있는 composite. 내용이 바뀌면 이 digest를 함께 갱신해야 gate가 통과한다.
 const SETUP_COMPOSITE_PATH = '.github/actions/backend-setup/action.yml';
 const SETUP_COMPOSITE_DIGEST = '3a26a423b58734b95da542f3bc26cf22d6d3d5dc67b20ece98902094a598b8d4';

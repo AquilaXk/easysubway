@@ -8,7 +8,7 @@
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
-      "sha256": "f10f5029e4c4e21b6640ce9efff5318fe070f3cb93ee08c53c77dfa62c3d098c"
+      "sha256": "6edb91dba3e16b8257412aeff207cebce2d59c17fb6ea1bebf3e28419d576f99"
     },
     {
       "path": "apps/mobile/pubspec.yaml",
