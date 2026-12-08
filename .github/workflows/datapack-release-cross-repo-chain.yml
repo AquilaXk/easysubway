@@ -190,9 +190,11 @@ jobs:
           publish_run_id="$(jq -r '.publish.runId' "${RUNNER_TEMP}/chain-state.json")"
           artifact_name="$(jq -r '.publish.finalArtifact.name' "${RUNNER_TEMP}/chain-state.json")"
           [[ "${publish_run_id}" =~ ^[1-9][0-9]*$ && "${artifact_name}" =~ ^easysubway-datapacks-[0-9a-f]{40}$ ]] || { echo "chain state has no valid publish artifact" >&2; exit 1; }
-          gh run download "${publish_run_id}" --repo "${GITHUB_REPOSITORY}" --name "${artifact_name}" --dir "${RUNNER_TEMP}/published" --pattern '*' >/dev/null
-          test -f "${RUNNER_TEMP}/published/server-route-bundle-publication-descriptor.json"
-          echo "PUBLISHED_DESCRIPTOR_FILE=${RUNNER_TEMP}/published/server-route-bundle-publication-descriptor.json" >> "${GITHUB_ENV}"
+          gh run download "${publish_run_id}" --repo "${GITHUB_REPOSITORY}" --name "${artifact_name}" --dir "${RUNNER_TEMP}/published" >/dev/null
+          # gh의 추출 위치는 버전에 따라 dir 바로 아래이거나 artifact 이름 하위 디렉터리다. 디스크립터는 정확히 하나여야 한다.
+          found="$(find "${RUNNER_TEMP}/published" -type f -name server-route-bundle-publication-descriptor.json)"
+          [[ -n "${found}" && "${found}" != *$'\n'* ]] || { echo "expected exactly one published route bundle descriptor" >&2; exit 1; }
+          echo "PUBLISHED_DESCRIPTOR_FILE=${found}" >> "${GITHUB_ENV}"
       # 홈서버(k3s) 배포는 새 파드의 Journey V3 활성화가 끝나야 Ready가 되는 롤링이고, 실패하면 직전 리비전으로 되돌린다.
       - name: Deploy the release to the home server
         env:

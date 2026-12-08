@@ -323,14 +323,16 @@ test("every chain run is named by the release-candidate run it was started for, 
 test("the descriptor download step accepts only a chain state with a valid publish artifact and exports the descriptor path", async () => {
   const fakeGh = `dir=""
 while [ "$#" -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; shift; done
-mkdir -p "$dir"
-echo '{"descriptorSha256":"${"c".repeat(64)}"}' > "$dir/server-route-bundle-publication-descriptor.json"`;
+mkdir -p "$dir/nested"
+echo '{"descriptorSha256":"${"c".repeat(64)}"}' > "$dir/nested/server-route-bundle-publication-descriptor.json"`;
   const state = (publish) => JSON.stringify({ publish });
   const good = state({ runId: 7100, finalArtifact: { name: `easysubway-datapacks-${"a".repeat(40)}` } });
   const env = { GITHUB_REPOSITORY: "AquilaXk/easysubway", GH_TOKEN: "t" };
   const ok = await runStep("Download the published route bundle descriptor", env, fakeGh, { "chain-state.json": good });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(ok.githubEnv, `PUBLISHED_DESCRIPTOR_FILE=${ok.directory}/published/server-route-bundle-publication-descriptor.json\n`);
+  assert.equal(ok.githubEnv, `PUBLISHED_DESCRIPTOR_FILE=${ok.directory}/published/nested/server-route-bundle-publication-descriptor.json\n`);
+  const direct = await runStep("Download the published route bundle descriptor", env, fakeGh.replace('"$dir/nested"', '"$dir"').replace('$dir/nested/', '$dir/'), { "chain-state.json": good });
+  assert.equal(direct.githubEnv, `PUBLISHED_DESCRIPTOR_FILE=${direct.directory}/published/server-route-bundle-publication-descriptor.json\n`);
   for (const [label, content] of [
     ["bad run id", state({ runId: "1;rm", finalArtifact: { name: `easysubway-datapacks-${"a".repeat(40)}` } })],
     ["bad artifact name", state({ runId: 7100, finalArtifact: { name: "other" } })],
@@ -343,4 +345,7 @@ echo '{"descriptorSha256":"${"c".repeat(64)}"}' > "$dir/server-route-bundle-publ
   const noDescriptor = await runStep("Download the published route bundle descriptor", env, "mkdir -p \"$RUNNER_TEMP/published\"", { "chain-state.json": good });
   assert.notEqual(noDescriptor.status, 0);
   assert.equal(noDescriptor.githubEnv, "");
+  const twoDescriptors = await runStep("Download the published route bundle descriptor", env, `${fakeGh}\nmkdir -p "$dir/other" && cp "$dir/nested/server-route-bundle-publication-descriptor.json" "$dir/other/"`, { "chain-state.json": good });
+  assert.notEqual(twoDescriptors.status, 0);
+  assert.equal(twoDescriptors.githubEnv, "");
 });
