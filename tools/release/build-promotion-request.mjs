@@ -14,7 +14,7 @@ import {
   readCandidateExecutionEvidence,
   approvalFromEvidence,
   PROMOTION_CONTRACT_V3,
-  RELEASE_CHAIN_APP_LOGIN,
+  PROMOTION_AUTOMATION_REQUESTERS,
   validateCandidateExecutionEvidence,
   validateCompatibilityEvidence,
   validatePromotionCandidate,
@@ -51,8 +51,8 @@ async function main() {
     throw new Error("request arguments are invalid");
   }
   // 승인 기록이 비어 있는 요청(v3)은 릴리스 체인 App만 만들 수 있다. 사람이 승인 없이 승격을 돌리면 여기서 멈춘다.
-  if (approval.contractVersion === PROMOTION_CONTRACT_V3 && requestedBy !== RELEASE_CHAIN_APP_LOGIN) {
-    throw new Error("an empty approval record is accepted only for the release chain App");
+  if (approval.contractVersion === PROMOTION_CONTRACT_V3 && !PROMOTION_AUTOMATION_REQUESTERS.includes(requestedBy)) {
+    throw new Error("an empty approval record is accepted only for the automation requesters");
   }
 
   const request = {

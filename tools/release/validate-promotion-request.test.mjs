@@ -127,7 +127,7 @@ test("validator는 승인 기록이 비어 있는 v3 request를 릴리스 체인
 
 test("validator는 v3/v2 혼합·사람 요청자·승인 기록 불일치를 거부한다", () => {
   for (const [name, options] of [
-    ["empty approvals with a person requester", { requestedBy: "AquilaXk" }],
+    ["empty approvals with an unlisted requester", { requestedBy: "someone-else" }],
     ["empty approvals with a person reviewer", { reviewer: "AquilaXk" }],
     ["empty approvals but the v2 contract", { contractVersion: "datapack-promotion-v2" }],
     ["one human approval but the v3 contract", { approvalJson: JSON.stringify([approvedReview()]) }],

@@ -71,8 +71,8 @@ test("승인 기록이 비어 있고 릴리스 체인 App이 요청하면 v3 req
   }
 });
 
-test("승인 기록이 비어 있는데 요청자가 릴리스 체인 App이 아니면 거부하고 출력을 만들지 않는다", () => {
-  for (const requestedBy of ["AquilaXk", "datapack-release-gates", "easysubway-release-chain", "other[bot]"]) {
+test("승인 기록이 비어 있는데 요청자가 자동화 요청자 목록에 없으면 거부하고 출력을 만들지 않는다", () => {
+  for (const requestedBy of ["datapack-release-gates", "easysubway-release-chain", "other[bot]"]) {
     const fixture = createFixture();
     try {
       writeFileSync(fixture.approvalPath, "[]");

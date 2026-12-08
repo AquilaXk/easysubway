@@ -110,6 +110,9 @@ export function validateCompatibilityEvidence(value, component) {
 // 자동 승격(v3): 환경에서 사람 reviewer를 제거한 뒤에도 승격이 열려 있지 않도록, 승인 기록이 비어 있는 요청은
 // 릴리스 체인 App이 요청한 v3 계약일 때만 수용한다. 사람 승인 1건이 있으면 기존 v2 계약이다(#3030).
 export const RELEASE_CHAIN_APP_LOGIN = "easysubway-release-chain[bot]";
+// 릴리스 체인 App은 퇴역했다. 1인 저장소에서 승인 기록이 빈 v3 요청은 저장소 소유자(AquilaXk)나 워크플로 토큰
+// (github-actions[bot])이 만든 것만 수용한다. 워크플로 job의 triggering_actor 게이트가 같은 집합을 한 번 더 막는다(QA 2026-12-08).
+export const PROMOTION_AUTOMATION_REQUESTERS = Object.freeze([RELEASE_CHAIN_APP_LOGIN, "AquilaXk", "github-actions[bot]"]);
 export const PROMOTION_CONTRACT_V2 = "datapack-promotion-v2";
 export const PROMOTION_CONTRACT_V3 = "datapack-promotion-v3";
 
@@ -287,7 +290,7 @@ export function validateRequest({
     || request.approval.environment !== "datapack-promotion"
     || request.contractVersion !== approval.contractVersion
     || request.approval.reviewer !== approval.reviewer
-    || (approval.contractVersion === PROMOTION_CONTRACT_V3 && request.requestedBy !== RELEASE_CHAIN_APP_LOGIN)
+    || (approval.contractVersion === PROMOTION_CONTRACT_V3 && !PROMOTION_AUTOMATION_REQUESTERS.includes(request.requestedBy))
     || request.approval.approvalEvidenceSha256 !== hash(approvalBytes)
     || component.artifactInventorySha256 !== hash(inventoryBytes)) {
     throw new Error("request identity is invalid");
