@@ -344,7 +344,7 @@ jobs:
             exit 1
           fi
           if [[ ! -s release-artifacts/backend/provenance.json || "$(<release-artifacts/backend/provenance.json)" == "null" ]] \
-            || ! jq -e '(."linux/amd64".SLSA.buildDefinition.buildType // ."linux/amd64".SLSA.buildType) and (."linux/arm64".SLSA.buildDefinition.buildType // ."linux/arm64".SLSA.buildType)' release-artifacts/backend/provenance.json >/dev/null; then
+            || ! jq -e '((."linux/amd64".SLSA.buildDefinition.buildType // ."linux/amd64".SLSA.buildType) | type == "string" and length > 0) and ((."linux/arm64".SLSA.buildDefinition.buildType // ."linux/arm64".SLSA.buildType) | type == "string" and length > 0)' release-artifacts/backend/provenance.json >/dev/null; then
             echo "SLSA provenance payload is absent or invalid for ${subject}" >&2
             exit 1
           fi

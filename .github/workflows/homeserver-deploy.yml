@@ -4,7 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       backend_image:
-        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves latest successful main producer."
+        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves producer run for GITHUB_SHA."
+        required: false
+        default: ""
+        type: string
+      route_bundle_descriptor_url:
+        description: "Optional OCI HTTPS URL for a fresh server-route-bundle publication descriptor v2 JSON."
         required: false
         default: ""
         type: string
@@ -50,10 +55,12 @@ jobs:
           TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
           HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
           HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
           HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
           HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
           HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
+          INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
         run: |
           set -euo pipefail
           for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR HOME_SERVER_ENV; do
@@ -66,8 +73,16 @@ jobs:
             echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
             exit 1
           fi
-          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
-            echo "HOME_APP_DIR must be an absolute path without spaces or shell metacharacters" >&2
+          if [[ ! "${HOME_SSH_PORT}" =~ ^[0-9]+$ ]] || (( HOME_SSH_PORT < 1 || HOME_SSH_PORT > 65535 )); then
+            echo "HOME_SSH_PORT must be a valid TCP port (1..65535)" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ || "${HOME_APP_DIR}" == *..* ]]; then
+            echo "HOME_APP_DIR must be a clean absolute path without traversal or shell metacharacters" >&2
+            exit 1
+          fi
+          if [[ -n "${INPUT_DESCRIPTOR_URL}" && ! "${INPUT_DESCRIPTOR_URL}" =~ ^https://objectstorage\.[a-z0-9-]+\.oraclecloud\.com/n/[A-Za-z0-9._~-]+/b/[A-Za-z0-9._~-]+/o/server-route-bundle-publication-descriptors/v2/[a-f0-9]{64}\.json$ ]]; then
+            echo "route_bundle_descriptor_url must be a valid OCI v2 descriptor HTTPS URL" >&2
             exit 1
           fi
 
@@ -81,15 +96,12 @@ jobs:
           set -euo pipefail
           image="${INPUT_BACKEND_IMAGE}"
           if [[ -z "${image}" ]]; then
-            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'") | .id' | head -n 1)"
+            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=20" --jq '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'")][0].id // empty')"
             if [[ -z "${run_id}" ]]; then
-              run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')"
-            fi
-            if [[ -z "${run_id}" ]]; then
-              echo "no successful Backend Immutable Image Producer run found on main" >&2
+              echo "no successful Backend Immutable Image Producer run found for ${GITHUB_SHA}; pass explicit backend_image digest if deploying a prior immutable build" >&2
               exit 1
             fi
-            artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" --jq '.artifacts[] | select(.expired == false and (.name | startswith("easysubway-backend-release-"))) | .id' | head -n 1)"
+            artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("easysubway-backend-release-")))][0].id // empty')"
             if [[ -z "${artifact_id}" ]]; then
               echo "release evidence artifact missing on producer run ${run_id}" >&2
               exit 1
@@ -122,7 +134,7 @@ jobs:
           if ! tailscale ping -c 3 "${HOME_TAILSCALE_HOST}"; then
             echo "tailscale direct ping unavailable; falling back to TCP check"
           fi
-          timeout 10 bash -c 'cat < /dev/null > "/dev/tcp/$1/$2"' bash "${HOME_TAILSCALE_HOST}" "${HOME_SSH_PORT}"
+          python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=10).close()' "${HOME_TAILSCALE_HOST}" "${HOME_SSH_PORT}"
 
       - name: Configure SSH credentials
         shell: bash
@@ -152,6 +164,7 @@ jobs:
           HOME_GHCR_USERNAME: ${{ secrets.HOME_GHCR_USERNAME }}
           HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}
           BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
+          INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
         run: |
           set -euo pipefail
           PORT="${HOME_SSH_PORT:-22}"
@@ -183,13 +196,14 @@ jobs:
           fi
 
           ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
-            "${HOME_APP_DIR}" "${GITHUB_SHA}" "${BACKEND_IMAGE}" "${REMOTE_TMP_DIR}" "${HOME_GHCR_USERNAME}" <<'REMOTE'
+            "${HOME_APP_DIR}" "${GITHUB_SHA}" "${BACKEND_IMAGE}" "${REMOTE_TMP_DIR}" "${HOME_GHCR_USERNAME}" "${INPUT_DESCRIPTOR_URL}" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
           BACKEND_IMAGE="$3"
           REMOTE_TMP_DIR="$4"
           HOME_GHCR_USERNAME="$5"
+          ROUTE_BUNDLE_DESCRIPTOR_URL="$6"
 
           if [[ -n "${HOME_GHCR_USERNAME}" && -f "${REMOTE_TMP_DIR}/ghcr.token" ]]; then
             docker login ghcr.io -u "${HOME_GHCR_USERNAME}" --password-stdin < "${REMOTE_TMP_DIR}/ghcr.token"
@@ -208,5 +222,6 @@ jobs:
           DEPLOY_SHA="${DEPLOY_SHA}" \
           BACKEND_IMAGE="${BACKEND_IMAGE}" \
           STAGED_ENV_FILE="${REMOTE_TMP_DIR}/home-server.env" \
+          EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-deploy.sh"
           REMOTE

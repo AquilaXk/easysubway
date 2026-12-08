@@ -1,16 +1,33 @@
+x-homeserver-backend-environment: &homeserver-backend-environment
+  EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH: /etc/easysubway/journey-profile-resource-policy.json
+  EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2
+  EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES: "65536"
+  EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64: ${EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64:?set descriptor bytes}
+  EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY: ${EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ACTIVATION_REQUEST_IDENTITY:?set activation identity}
+  EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL: ${EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_TRUSTED_RAW_DESCRIPTOR_BASE_URL:?set descriptor base URL}
+  EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID: ${EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_KEY_ID:?set current key ID}
+  EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM: ${EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_CURRENT_PUBLIC_KEY_PEM:?set current public key}
+  EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN: ${EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN:?set readiness service token}
+  EASYSUBWAY_JOURNEY_V3_READINESS_CONTROL_TOKEN: ${EASYSUBWAY_JOURNEY_V3_READINESS_CONTROL_TOKEN:?set readiness control token}
+  EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256: ${EASYSUBWAY_JOURNEY_V3_READINESS_RELEASE_TUPLE_SHA256:?set release tuple digest}
+  EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST: ${EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_IMAGE_DIGEST:?set backend image digest}
+  EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256: ${EASYSUBWAY_JOURNEY_V3_READINESS_BACKEND_CONFIG_SHA256:?set backend config digest}
+  EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256: ${EASYSUBWAY_JOURNEY_V3_READINESS_JOURNEY_CONTRACT_SHA256:?set Journey contract digest}
+  EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION: ${EASYSUBWAY_JOURNEY_V3_READINESS_DEPLOYMENT_REVISION:?set deployment revision}
+  EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION: ${EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION:?set traffic generation}
+
 services:
   backend:
     volumes:
       - ../homeserver/journey-profile-resource-policy.json:/etc/easysubway/journey-profile-resource-policy.json:ro
     environment:
-      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH: /etc/easysubway/journey-profile-resource-policy.json
-      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2
-      EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES: "65536"
+      <<: *homeserver-backend-environment
+      EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID: backend
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"\\\"UP\\\"\" <&3'",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"\\\"UP\\\"\" <&3'",
         ]
       interval: 15s
       timeout: 5s
@@ -21,14 +38,13 @@ services:
     volumes:
       - ../homeserver/journey-profile-resource-policy.json:/etc/easysubway/journey-profile-resource-policy.json:ro
     environment:
-      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_PATH: /etc/easysubway/journey-profile-resource-policy.json
-      EASYSUBWAY_JOURNEY_PROFILE_RESOURCE_POLICY_SHA256: 6fdecdfb0f7f00ff1987969b63045186e08bf43917757643ceda670394e6a4a2
-      EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES: "65536"
+      <<: *homeserver-backend-environment
+      EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID: backend-standby
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"\\\"UP\\\"\" <&3'",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; grep -q \"\\\"UP\\\"\" <&3'",
         ]
       interval: 10s
       timeout: 5s
@@ -41,6 +57,8 @@ services:
     mem_limit: 256m
     restart: unless-stopped
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      EASYSUBWAY_ACTIVE_BACKEND: ${EASYSUBWAY_ACTIVE_BACKEND:-backend:8080}
     ports:
       # 공개 트래픽은 Cloudflare Tunnel을 경유한다. 호스트 바인딩은 루프백으로만 제한한다.
       - "127.0.0.1:${EASYSUBWAY_CADDY_HTTP_PORT:-80}:80"
@@ -69,7 +87,11 @@ services:
       - tunnel
     mem_limit: 256m
     restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "run", "--token", "${EASYSUBWAY_CF_TUNNEL_TOKEN:?set EASYSUBWAY_CF_TUNNEL_TOKEN}"]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # CLI 인자 노출을 막기 위해 환경 변수로 전달하고, 비활성 프로필 보간 실패를 막기 위해 기본값은 빈 문자열로 둔다.
+      # homeserver-deploy.sh가 --profile tunnel 기동 직전에 토큰 비어 있음 여부를 fail-closed로 검사한다.
+      TUNNEL_TOKEN: ${EASYSUBWAY_CF_TUNNEL_TOKEN:-}
     security_opt:
       - no-new-privileges:true
     cap_drop:

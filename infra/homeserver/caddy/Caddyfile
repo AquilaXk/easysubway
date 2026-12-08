@@ -15,9 +15,13 @@
 }
 
 (edge_client_ip_capture) {
-	@noCfHeader not header_regexp CF-Connecting-IP \S
-	vars trusted_client_ip {http.request.header.CF-Connecting-IP}
-	vars @noCfHeader trusted_client_ip {remote_host}
+	# 동일 Docker 브리지(cloudflared)에서 전달된 단일 IP 형식 CF-Connecting-IP만 신뢰한다.
+	@trustedCfPeer {
+		remote_ip 172.18.0.0/16
+		header_regexp cfip CF-Connecting-IP ^\s*([0-9a-fA-F:.]+)\s*$
+	}
+	vars trusted_client_ip {remote_host}
+	vars @trustedCfPeer trusted_client_ip {re.cfip.1}
 
 	request_header -X-Forwarded-For
 	request_header -X-Forwarded-Proto
