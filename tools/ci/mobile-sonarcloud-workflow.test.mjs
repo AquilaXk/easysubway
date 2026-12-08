@@ -178,7 +178,7 @@ test("coverage 경로 검증: SF 줄이 0개이면 실패한다", () => {
 test("sonar-project.properties는 coverage ratchet 제외 목록과 같은 생성 코드만 소스에서 제외한다", () => {
   const excluded = properties["sonar.exclusions"].split(",").sort();
   assert.deepEqual(excluded, coveragePolicy.exclusions.map((entry) => entry.path).sort());
-  assert.equal(properties["sonar.projectKey"], "AquilaXk_easysubway-mobile");
+  assert.equal(properties["sonar.projectKey"], "AquilaXk_easysubway_mobile");
   assert.equal(properties["sonar.organization"], "aquilaxk");
   assert.equal(properties["sonar.sources"], "apps/mobile/lib");
   assert.equal(properties["sonar.tests"], "apps/mobile/test");

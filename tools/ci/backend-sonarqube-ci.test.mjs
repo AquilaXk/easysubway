@@ -46,7 +46,7 @@ test('binds SonarQube Cloud to production Java, tests, binaries, and JaCoCo', ()
   );
 
   for (const line of [
-    'sonar.projectKey=AquilaXk_easysubway-backend',
+    'sonar.projectKey=AquilaXk_easysubway_backend',
     'sonar.organization=aquilaxk',
     'sonar.sources=src/main/java,src/main/resources',
     'sonar.tests=src/test/java',
