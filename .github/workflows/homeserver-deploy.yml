@@ -21,7 +21,7 @@ permissions:
 jobs:
   homeserver-deploy:
     name: Deploy backend to Home Server over Tailscale SSH
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.triggering_actor == 'AquilaXk' || github.triggering_actor == 'github-actions[bot]')
     concurrency:
       group: homeserver-deploy-main
       cancel-in-progress: false
@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           case "${TRIGGERING_ACTOR}" in
-            "AquilaXk") ;;
+            "AquilaXk"|"github-actions[bot]") ;;
             *) echo "deploy dispatcher is not authorized: ${TRIGGERING_ACTOR}" >&2; exit 1 ;;
           esac
           [[ "${DEPLOY_REF}" == "refs/heads/main" && "${RUN_ATTEMPT}" == "1" ]] || { echo "deploy must start from main on the first attempt" >&2; exit 1; }

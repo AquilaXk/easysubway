@@ -5,13 +5,11 @@ name: Data Pack Release Cross-Repository Chain
 run-name: ${{ format('chain rc={0}', github.event.workflow_run.id || inputs.rc_run_id) }}
 
 # release-candidate(RC)가 성공하면 사람 없이 끝까지 잇는다(data#1084, #870, QA 결정 2026-10-09):
-#   hub 호환성(release-artifacts.yml) → hub 승격(datapack-promotion.yml) → data production-publish → platform 배포(PREVIEW → DEPLOY) → 공개 검증
-#   검증이 실패하면 직전 활성 release로 PREVIEW → DEPLOY를 다시 실행(전진 재활성화)하고 이상으로 드러낸다.
+#   호환성(release-artifacts.yml) → 승격(datapack-promotion.yml) → production-publish → 홈서버 k3s 배포(homeserver-deploy.yml) → 공개 검증
+#   배포 실패는 홈서버 배포 스크립트가 직전 리비전으로 되돌리고(rollout undo) 체인은 이상으로 드러낸다.
 # 각 단계의 판정·dispatch·대기는 tools/ci/datapack-release-chain.mjs가 한다(순수 판정은 단위 테스트로 고정). 한 단계라도 어긋나면 이후는 건너뛰고
 # job이 실패해 #926 실패 이슈(report-refresh-failure)로 드러난다. 추정치·옛 값으로 성공 처리하지 않는다.
-# GITHUB_TOKEN은 다른 저장소 workflow를 dispatch할 수 없으므로 레포 간 실행 권한 GitHub App(QA 승인 2026-10-04)의 토큰을 단계마다
-# 저장소·권한을 줄여 발급한다: hub는 actions write·contents read, platform은 actions write, backend는 actions read·contents read.
-# data 안의 발행 dispatch는 GITHUB_TOKEN(actions: write)으로 한다.
+# 모노레포라 모든 단계의 dispatch는 GITHUB_TOKEN(actions: write, 행위자 github-actions[bot])으로 한다. 퇴역한 릴리스 체인 App 토큰은 쓰지 않는다.
 # 기본은 꺼짐이다. 저장소 변수 DATAPACK_CROSS_REPO_CHAIN_ENABLED가 true일 때만 job이 실행된다(설정 변경 뒤 메인 세션이 마지막에 켠다).
 # 체인 진행 중에는 automerge-queue가 병합을 미룬다(이 workflow와 RC chain의 queued·in_progress run이 잠금이다, 변수·라벨 없음).
 # 시작 경로는 둘이다(data#1158).
@@ -150,7 +148,7 @@ jobs:
     needs: identify
     if: ${{ needs.identify.outputs.rc == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 150
     # 체인은 한 번에 하나다. 잠금 구간(automerge-queue의 병합 보류)은 이 job이 queued·in_progress인 동안이다.
     concurrency:
       group: datapack-release-chain
@@ -163,6 +161,7 @@ jobs:
       RC_RUN_SHA: ${{ needs.identify.outputs.head_sha }}
       CHAIN_API_BASE_URL: ${{ vars.DEPLOY_PUBLIC_API_BASE_URL }}
       CHAIN_DATAPACK_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
+      CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -170,91 +169,38 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.19.0"
-      - name: Require cross-repository dispatch app credentials
-        env:
-          APP_CLIENT_ID: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          missing=()
-          [[ -n "${APP_CLIENT_ID:-}" ]] || missing+=(EASYSUBWAY_RELEASE_APP_CLIENT_ID)
-          [[ -n "${APP_PRIVATE_KEY:-}" ]] || missing+=(EASYSUBWAY_RELEASE_APP_PRIVATE_KEY)
-          if [[ "${#missing[@]}" -gt 0 ]]; then
-            echo "cross-repository dispatch app credentials are missing: ${missing[*]}" >&2
-            exit 1
-          fi
       - name: Plan the chain from the release candidate commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/datapack-release-chain.mjs plan --state "${RUNNER_TEMP}/chain-state.json"
-      - name: Create the hub token
-        id: hub-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
-        with:
-          client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
-          owner: AquilaXk
-          repositories: easysubway
-          permission-actions: write
-          permission-contents: read
       - name: Run the hub compatibility and promotion gates
         env:
           GH_TOKEN: ${{ github.token }}
-          HUB_TOKEN: ${{ steps.hub-token.outputs.token }}
         run: node tools/ci/datapack-release-chain.mjs hub-gates --state "${RUNNER_TEMP}/chain-state.json"
       - name: Publish the data pack to production
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/datapack-release-chain.mjs publish --state "${RUNNER_TEMP}/chain-state.json"
-      - name: Create the platform token
-        id: platform-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
-        with:
-          client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
-          owner: AquilaXk
-          repositories: easysubway
-          permission-actions: write
-      - name: Create the backend read token
-        id: backend-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
-        with:
-          client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
-          owner: AquilaXk
-          repositories: easysubway
-          permission-actions: read
-          permission-contents: read
-      - name: Select the deploy inputs
+      # 발행 run의 FINAL artifact에서 방금 발행한 라우트 번들 디스크립터만 내려받아 배포 단계가 sha256을 고정해 쓰게 한다.
+      - name: Download the published route bundle descriptor
         env:
           GH_TOKEN: ${{ github.token }}
-          PLATFORM_TOKEN: ${{ steps.platform-token.outputs.token }}
-          BACKEND_TOKEN: ${{ steps.backend-token.outputs.token }}
-        run: node tools/ci/datapack-release-chain.mjs select-deploy --state "${RUNNER_TEMP}/chain-state.json"
-      - name: Deploy the release (PREVIEW then DEPLOY)
-        id: deploy
+        run: |
+          set -euo pipefail
+          publish_run_id="$(jq -r '.publish.runId' "${RUNNER_TEMP}/chain-state.json")"
+          artifact_name="$(jq -r '.publish.finalArtifact.name' "${RUNNER_TEMP}/chain-state.json")"
+          [[ "${publish_run_id}" =~ ^[1-9][0-9]*$ && "${artifact_name}" =~ ^easysubway-datapacks-[0-9a-f]{40}$ ]] || { echo "chain state has no valid publish artifact" >&2; exit 1; }
+          gh run download "${publish_run_id}" --repo "${GITHUB_REPOSITORY}" --name "${artifact_name}" --dir "${RUNNER_TEMP}/published" --pattern '*' >/dev/null
+          test -f "${RUNNER_TEMP}/published/server-route-bundle-publication-descriptor.json"
+          echo "PUBLISHED_DESCRIPTOR_FILE=${RUNNER_TEMP}/published/server-route-bundle-publication-descriptor.json" >> "${GITHUB_ENV}"
+      # 홈서버(k3s) 배포는 새 파드의 Journey V3 활성화가 끝나야 Ready가 되는 롤링이고, 실패하면 직전 리비전으로 되돌린다.
+      - name: Deploy the release to the home server
         env:
-          PLATFORM_TOKEN: ${{ steps.platform-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: node tools/ci/datapack-release-chain.mjs deploy --state "${RUNNER_TEMP}/chain-state.json"
       - name: Verify the public release
         id: verify
         run: node tools/ci/datapack-release-chain.mjs verify --state "${RUNNER_TEMP}/chain-state.json"
-      # 검증 실패(배포는 성공)일 때만 직전 활성 release로 되돌린다. DEPLOY 자체가 실패하면 활성 상태를 알 수 없어 되돌리지 않고 이상으로 드러낸다.
-      - name: Create the platform token for the rollback
-        id: platform-token-rollback
-        if: ${{ failure() && steps.deploy.outcome == 'success' && steps.verify.outcome == 'failure' }}
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
-        with:
-          client-id: ${{ secrets.EASYSUBWAY_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY }}
-          owner: AquilaXk
-          repositories: easysubway
-          permission-actions: write
-      - name: Roll back to the previous active release
-        if: ${{ failure() && steps.deploy.outcome == 'success' && steps.verify.outcome == 'failure' }}
-        env:
-          PLATFORM_TOKEN: ${{ steps.platform-token-rollback.outputs.token }}
-        run: node tools/ci/datapack-release-chain.mjs rollback --state "${RUNNER_TEMP}/chain-state.json"
       - name: Upload the chain state
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

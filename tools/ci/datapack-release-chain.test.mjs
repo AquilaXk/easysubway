@@ -5,38 +5,26 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  CHAIN_DISPATCH_ACTOR,
   ChainError,
-  DATA_DISPATCH_ACTOR,
   DEFAULT_PROMOTION_ISSUE_REF,
   PROMOTION_ISSUE_REF,
-  RELEASE_CHAIN_APP,
-  assertBackendNotOlder,
   buildContext,
   deployStage,
-  formatDeployRunName,
   hubGatesStage,
   parseChainCliArgs,
-  parseDeployRunName,
   publishStage,
   requireReleaseArtifact,
   resolvePromotionIssueRef,
-  rollbackStage,
   runChainStage,
-  selectActiveRelease,
-  selectBackendProducerRun,
-  selectDeployInputsStage,
   verifyStage,
 } from "./datapack-release-chain.mjs";
 
 const HUB = "AquilaXk/easysubway";
 const DATA = "AquilaXk/easysubway";
-const PLATFORM = "AquilaXk/easysubway";
-const BACKEND = "AquilaXk/easysubway";
 const RC_SHA = "a".repeat(40);
-const OLD_BACKEND_SHA = "1".repeat(40);
-const NEW_BACKEND_SHA = "2".repeat(40);
 const digest = (char) => `sha256:${char.repeat(64)}`;
-const tokens = { hub: "hub-token", platform: "platform-token", backend: "backend-token", data: "data-token" };
+const tokens = { hub: "hub-token", data: "data-token" };
 
 async function rejectsWith(promise, code) {
   await assert.rejects(promise, (error) => {
@@ -47,56 +35,6 @@ async function rejectsWith(promise, code) {
 }
 
 // ---------- pure decisions ----------
-
-test("deploy run-name은 platform 고정 형식으로만 해석되고 형식이 어긋나면 해석 불가다", () => {
-  const ids = { backendRunId: "37912373228", backendArtifactId: "11607367446", dataRunId: "37930592937", dataArtifactId: "11610000000" };
-  const title = formatDeployRunName("DEPLOY", ids);
-  assert.equal(title, "DEPLOY backend=37912373228/11607367446 data=37930592937/11610000000");
-  assert.deepEqual(parseDeployRunName(title), { mode: "DEPLOY", ...ids });
-  assert.equal(parseDeployRunName(formatDeployRunName("PREVIEW", ids)).mode, "PREVIEW");
-  for (const bad of [
-    "Source-free Journey K3s Deploy", "", undefined, null, 42,
-    "DEPLOY backend=1/2 data=3/4 extra", " DEPLOY backend=1/2 data=3/4", "DEPLOY backend=0/2 data=3/4",
-    "DEPLOY backend=01/2 data=3/4", "ROLLBACK backend=1/2 data=3/4", "DEPLOY backend=1/2\ndata=3/4",
-    "DEPLOY backend=1/2 data=3/4\n", "DEPLOY backend=a/2 data=3/4",
-  ]) assert.equal(parseDeployRunName(bad), null, JSON.stringify(bad));
-  assert.throws(() => formatDeployRunName("DEPLOY", { ...ids, backendRunId: "1; rm" }), /invalid/u);
-});
-
-const deployRun = (id, title, conclusion = "success", extra = {}) => ({
-  id, display_title: title, status: "completed", conclusion, event: "workflow_dispatch", head_branch: "main",
-  triggering_actor: { login: RELEASE_CHAIN_APP },
-  created_at: `2026-10-09T${String(10 + (id % 10)).padStart(2, "0")}:00:00Z`, ...extra,
-});
-const ACTIVE = { backendRunId: "100", backendArtifactId: "101", dataRunId: "200", dataArtifactId: "201" };
-
-test("직전 활성 release는 가장 최근 DEPLOY run의 run-name에서만 읽고 추정하지 않는다", () => {
-  const newer = { backendRunId: "300", backendArtifactId: "301", dataRunId: "400", dataArtifactId: "401" };
-  const runs = [
-    deployRun(1, formatDeployRunName("DEPLOY", ACTIVE), "success", { created_at: "2026-10-08T00:00:00Z" }),
-    deployRun(2, formatDeployRunName("PREVIEW", newer), "success", { created_at: "2026-10-09T00:00:00Z" }),
-    deployRun(3, formatDeployRunName("DEPLOY", newer), "success", { created_at: "2026-10-09T00:01:00Z" }),
-  ];
-  assert.deepEqual(selectActiveRelease(runs), { runId: 3, ...newer });
-  assert.deepEqual(selectActiveRelease(runs.slice(0, 2)), { runId: 1, ...ACTIVE });
-});
-
-test("활성 release를 알 수 없거나 불확실하면 배포 입력을 만들지 않는다", async () => {
-  const done = (id, mode, conclusion, at, ids = ACTIVE) => deployRun(id, formatDeployRunName(mode, ids), conclusion, { created_at: at });
-  const cases = [
-    ["no runs", [], "ACTIVE_RELEASE_UNKNOWN"],
-    ["only previews", [done(1, "PREVIEW", "success", "2026-10-09T00:00:00Z")], "ACTIVE_RELEASE_UNKNOWN"],
-    ["legacy title first", [deployRun(1, "Source-free Journey K3s Deploy")], "ACTIVE_RELEASE_UNCERTAIN"],
-    ["latest deploy failed", [done(1, "DEPLOY", "success", "2026-10-08T00:00:00Z"), done(2, "DEPLOY", "failure", "2026-10-09T00:00:00Z")], "ACTIVE_RELEASE_UNCERTAIN"],
-    ["latest deploy cancelled", [done(1, "DEPLOY", "success", "2026-10-08T00:00:00Z"), done(2, "DEPLOY", "cancelled", "2026-10-09T00:00:00Z")], "ACTIVE_RELEASE_UNCERTAIN"],
-    ["deploy in flight", [done(1, "DEPLOY", "success", "2026-10-08T00:00:00Z"), deployRun(2, formatDeployRunName("DEPLOY", ACTIVE), null, { status: "in_progress" })], "DEPLOY_IN_FLIGHT"],
-    ["deploy queued", [deployRun(2, formatDeployRunName("PREVIEW", ACTIVE), null, { status: "queued" })], "DEPLOY_IN_FLIGHT"],
-    ["not main", [deployRun(1, formatDeployRunName("DEPLOY", ACTIVE), "success", { head_branch: "feature" })], "ACTIVE_RELEASE_UNCERTAIN"],
-  ];
-  for (const [label, runs, code] of cases) {
-    assert.throws(() => selectActiveRelease(runs), (error) => error instanceof ChainError && error.code === code, label);
-  }
-});
 
 const listing = (artifact, extra = {}) => ({ total_count: 1, artifacts: [artifact], ...extra });
 const artifact = (overrides = {}) => ({
@@ -127,33 +65,6 @@ test("릴리스 artifact는 이름·run·만료·digest가 모두 맞는 정확�
   }
 });
 
-test("backend는 활성 backend보다 오래되거나 갈라진 커밋이면 거부한다", () => {
-  assert.doesNotThrow(() => assertBackendNotOlder({ activeSha: OLD_BACKEND_SHA, candidateSha: NEW_BACKEND_SHA, compareStatus: "ahead" }));
-  assert.doesNotThrow(() => assertBackendNotOlder({ activeSha: OLD_BACKEND_SHA, candidateSha: OLD_BACKEND_SHA, compareStatus: "identical" }));
-  for (const status of ["behind", "diverged", "", undefined, "ahead_by_2"]) {
-    assert.throws(() => assertBackendNotOlder({ activeSha: OLD_BACKEND_SHA, candidateSha: NEW_BACKEND_SHA, compareStatus: status }),
-      (error) => error instanceof ChainError && error.code === "BACKEND_OLDER_THAN_ACTIVE", String(status));
-  }
-});
-
-test("backend producer는 main의 push·dispatch 성공 run 중 가장 최근 것만 고른다", () => {
-  const run = (id, at, extra = {}) => ({
-    id, created_at: at, status: "completed", conclusion: "success", event: "push", head_branch: "main",
-    head_sha: String(id % 10).repeat(40), path: ".github/workflows/backend-release-artifacts.yml", run_attempt: 1, ...extra,
-  });
-  const picked = selectBackendProducerRun([
-    run(1, "2026-10-09T01:00:00Z"),
-    run(2, "2026-10-09T03:00:00Z", { event: "workflow_dispatch" }),
-    run(3, "2026-10-09T04:00:00Z", { event: "pull_request" }),
-    run(4, "2026-10-09T05:00:00Z", { head_branch: "feature" }),
-    run(5, "2026-10-09T06:00:00Z", { conclusion: "failure" }),
-    run(6, "2026-10-09T07:00:00Z", { path: ".github/workflows/other.yml" }),
-    run(7, "2026-10-09T02:00:00Z"),
-  ]);
-  assert.equal(picked.id, 2);
-  assert.throws(() => selectBackendProducerRun([]), (error) => error instanceof ChainError && error.code === "BACKEND_PRODUCER_NOT_FOUND");
-});
-
 // ---------- fake GitHub ----------
 
 class World {
@@ -164,7 +75,6 @@ class World {
     this.runById = new Map(); // `${repo}|${id}` -> run
     this.artifactsByRun = new Map(); // `${repo}|${runId}` -> artifact[]
     this.artifactsById = new Map(); // `${repo}|${id}` -> artifact
-    this.compare = new Map();
     this.behaviors = new Map();
     this.dispatches = [];
     this.nextId = 9000;
@@ -210,16 +120,6 @@ class World {
       }
       return { ...run };
     }
-    if ((match = /^repos\/([^/]+\/[^/]+)\/actions\/artifacts\/(\d+)$/u.exec(pathPart))) {
-      const art = this.artifactsById.get(`${match[1]}|${match[2]}`);
-      if (!art) throw new Error(`gh: not found ${endpoint}`);
-      return art;
-    }
-    if ((match = /^repos\/([^/]+\/[^/]+)\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/u.exec(pathPart))) {
-      const status = this.compare.get(`${match[2]}...${match[3]}`);
-      if (status === undefined) throw new Error(`gh: not found ${endpoint}`);
-      return { status };
-    }
     throw new Error(`unexpected api call: ${endpoint}`);
   }
 
@@ -233,7 +133,7 @@ class World {
     const run = {
       id, status: "completed", conclusion: "success", event: "workflow_dispatch", head_branch: "main",
       head_sha: this.refs[repo] ?? RC_SHA, path: `.github/workflows/${workflow}`, run_attempt: 1,
-      created_at: new Date(this.clock).toISOString(), triggering_actor: { login: RELEASE_CHAIN_APP },
+      created_at: new Date(this.clock).toISOString(), triggering_actor: { login: CHAIN_DISPATCH_ACTOR },
       display_title: workflow, pendingReads: 0, ...outcome,
     };
     this.runs.set(key, [run, ...(this.runs.get(key) ?? [])]);
@@ -254,7 +154,7 @@ class World {
   context(extra = {}) {
     return {
       gh: this.gh(), tokens, now: () => this.now(), sleep: (ms) => this.sleep(ms), pollMs: 5000,
-      timeouts: { compat: 600_000, promotion: 600_000, publish: 1_200_000, preview: 600_000, deploy: 900_000, discover: 60_000 },
+      timeouts: { compat: 600_000, promotion: 600_000, publish: 1_200_000, deploy: 900_000, discover: 60_000 },
       ...extra,
     };
   }
@@ -495,38 +395,10 @@ test("발행: 발행 run 실패·FINAL artifact 없음·공개 manifest 불일�
   assert.equal(missingPromotion.world.dispatches.length, 0);
 });
 
-// ---------- deploy input selection + deploy ----------
+// ---------- 홈서버 배포 ----------
 
-const PREV = { backendRunId: "100", backendArtifactId: "101", dataRunId: "200", dataArtifactId: "201" };
-
-function deployWorld({ compare = "ahead", previousExpired = false, previousPurged = false, backendDigest = digest("b"), inFlight = false, legacy = false } = {}) {
-  const world = new World();
-  const previous = deployRun(50, legacy ? "Source-free Journey K3s Deploy" : formatDeployRunName("DEPLOY", PREV), "success", { created_at: "2026-10-08T00:00:00Z" });
-  const runs = [previous];
-  if (inFlight) runs.push(deployRun(51, formatDeployRunName("PREVIEW", PREV), null, { status: "in_progress", created_at: "2026-10-09T11:59:00Z" }));
-  world.seedRuns(PLATFORM, "source-free-journey-k3s-deploy.yml", runs);
-  // previous release artifacts (rollback inputs)
-  world.runById.set(`${BACKEND}|100`, { id: 100, head_sha: OLD_BACKEND_SHA, conclusion: "success", head_branch: "main", path: ".github/workflows/backend-release-artifacts.yml" });
-  if (!previousPurged) {
-    world.artifactsById.set(`${BACKEND}|101`, { id: 101, name: `easysubway-backend-release-${OLD_BACKEND_SHA}-1`, expired: previousExpired, digest: digest("1"), workflow_run: { id: 100 } });
-  }
-  world.artifactsById.set(`${DATA}|201`, { id: 201, name: `easysubway-datapacks-${"d".repeat(40)}`, expired: false, digest: digest("2"), workflow_run: { id: 200 } });
-  // new backend producer
-  const newRun = {
-    id: 300, created_at: "2026-10-09T09:00:00Z", status: "completed", conclusion: "success", event: "push", head_branch: "main",
-    head_sha: NEW_BACKEND_SHA, path: ".github/workflows/backend-release-artifacts.yml", run_attempt: 1,
-  };
-  world.seedRuns(BACKEND, "backend-release-artifacts.yml", [newRun]);
-  world.addArtifact(BACKEND, 300, { id: 301, name: `easysubway-backend-release-${NEW_BACKEND_SHA}-1`, expired: false, digest: backendDigest, workflow_run: { id: 300 } });
-  world.compare.set(`${OLD_BACKEND_SHA}...${NEW_BACKEND_SHA}`, compare);
-  world.script(`${PLATFORM}|source-free-journey-k3s-deploy.yml`, (inputs) => ({
-    display_title: formatDeployRunName(inputs.mode, {
-      backendRunId: inputs.backend_run_id, backendArtifactId: inputs.backend_artifact_id,
-      dataRunId: inputs.data_run_id, dataArtifactId: inputs.data_artifact_id,
-    }),
-  }));
-  return world;
-}
+const DESCRIPTOR_SHA = "c".repeat(64);
+const SERVER_ROUTE_BASE = "https://objects.example.invalid/n/ns/b/bucket/o";
 
 const afterPublish = () => ({
   ...afterHub(),
@@ -536,94 +408,80 @@ const afterPublish = () => ({
   },
 });
 
-test("배포 입력: 활성 release를 읽고 최신 backend producer artifact를 digest·단조성 검증 뒤 고른다", async () => {
+function deployWorld(behavior = () => ({})) {
+  const world = new World();
+  world.script(`${DATA}|homeserver-deploy.yml`, (inputs, w) => behavior(inputs, w) ?? {});
+  return world;
+}
+
+const deployContext = (world, extra = {}) => world.context({
+  serverRoutePublicBaseUrl: SERVER_ROUTE_BASE, readPublishedDescriptorSha: async () => DESCRIPTOR_SHA, ...extra,
+});
+
+test("배포: 방금 발행한 디스크립터 URL만 입력으로 홈서버 배포를 dispatch하고 성공을 확인한다", async () => {
   const world = deployWorld();
-  const state = await selectDeployInputsStage(world.context(), afterPublish());
-  assert.deepEqual(state.deploy.next, {
-    backend_run_id: "300", backend_artifact_id: "301", backend_artifact_name: `easysubway-backend-release-${NEW_BACKEND_SHA}-1`,
-    backend_archive_sha256: "b".repeat(64),
-    data_run_id: "7100", data_artifact_id: "71001", data_artifact_name: `easysubway-datapacks-${RC_SHA}`,
-    data_archive_sha256: "f".repeat(64),
-  });
-  assert.deepEqual(state.deploy.previous, {
-    backend_run_id: "100", backend_artifact_id: "101", backend_artifact_name: `easysubway-backend-release-${OLD_BACKEND_SHA}-1`,
-    backend_archive_sha256: "1".repeat(64),
-    data_run_id: "200", data_artifact_id: "201", data_artifact_name: `easysubway-datapacks-${"d".repeat(40)}`,
-    data_archive_sha256: "2".repeat(64),
-  });
-  assert.equal(state.deploy.activeBackendSha, OLD_BACKEND_SHA);
-  assert.equal(state.deploy.nextBackendSha, NEW_BACKEND_SHA);
-  assert.equal(world.dispatches.length, 0);
-  // 백엔드 읽기에는 backend 토큰, 플랫폼 읽기에는 platform 토큰, 데이터 artifact 조회에는 data 토큰을 쓴다.
-  const platformCalls = world.calls.filter((c) => c.endpoint.includes("source-free-journey-k3s-deploy.yml"));
-  const backendCalls = world.calls.filter((c) =>
-    c.endpoint.includes("backend-release-artifacts.yml")
-    || c.endpoint.includes("/actions/runs/100")
-    || c.endpoint.includes("/actions/runs/300/")
-    || c.endpoint.includes("/actions/artifacts/101")
-    || c.endpoint.includes("/compare/"),
-  );
-  const dataCalls = world.calls.filter((c) => c.endpoint.includes("/actions/artifacts/201"));
-  assert.ok(platformCalls.length > 0 && platformCalls.every((c) => c.token === "platform-token"));
-  assert.ok(backendCalls.length > 0 && backendCalls.every((c) => c.token === "backend-token"));
-  assert.ok(dataCalls.length > 0 && dataCalls.every((c) => c.token === "data-token"));
-});
-
-test("배포 입력: 활성보다 오래된 backend·digest 불량·이전 artifact 만료·진행 중 배포·기록 없음은 모두 배포 전에 실패한다", async () => {
-  for (const [label, options, code] of [
-    ["behind", { compare: "behind" }, "BACKEND_OLDER_THAN_ACTIVE"],
-    ["diverged", { compare: "diverged" }, "BACKEND_OLDER_THAN_ACTIVE"],
-    ["bad digest", { backendDigest: "sha256:zz" }, "ARTIFACT_INVALID"],
-    ["previous expired", { previousExpired: true }, "ROLLBACK_PATH_UNAVAILABLE"],
-    ["previous purged 404", { previousPurged: true }, "ROLLBACK_PATH_UNAVAILABLE"],
-    ["in flight", { inFlight: true }, "DEPLOY_IN_FLIGHT"],
-    ["legacy title", { legacy: true }, "ACTIVE_RELEASE_UNCERTAIN"],
-  ]) {
-    const world = deployWorld(options);
-    await rejectsWith(selectDeployInputsStage(world.context(), afterPublish()), code);
-    assert.equal(world.dispatches.length, 0, label);
-  }
-});
-
-test("배포: PREVIEW가 성공한 뒤에만 같은 입력으로 DEPLOY를 dispatch하고 run-name으로 정확한 run을 식별한다", async () => {
-  const world = deployWorld();
-  let state = await selectDeployInputsStage(world.context(), afterPublish());
-  state = await deployStage(world.context(), state);
-  assert.deepEqual(world.dispatches.map((d) => [d.workflow, d.inputs.mode, d.token]), [
-    ["source-free-journey-k3s-deploy.yml", "PREVIEW", "platform-token"],
-    ["source-free-journey-k3s-deploy.yml", "DEPLOY", "platform-token"],
-  ]);
-  for (const dispatched of world.dispatches) {
-    const { mode, ...rest } = dispatched.inputs;
-    assert.deepEqual(rest, state.deploy.next);
-    assert.ok(["PREVIEW", "DEPLOY"].includes(mode));
-  }
-  assert.equal(state.deploy.deployed, true);
-  assert.ok(Number.isSafeInteger(state.deploy.previewRunId) && Number.isSafeInteger(state.deploy.deployRunId));
-});
-
-test("배포: PREVIEW 실패는 DEPLOY를 막고, DEPLOY 실패는 활성 상태를 모르므로 자동 롤백 대상으로 표시하지 않는다", async () => {
-  let world = deployWorld();
-  world.script(`${PLATFORM}|source-free-journey-k3s-deploy.yml|PREVIEW`, (inputs) => ({
-    conclusion: "failure",
-    display_title: formatDeployRunName("PREVIEW", { backendRunId: inputs.backend_run_id, backendArtifactId: inputs.backend_artifact_id, dataRunId: inputs.data_run_id, dataArtifactId: inputs.data_artifact_id }),
-  }));
-  let state = await selectDeployInputsStage(world.context(), afterPublish());
-  await rejectsWith(deployStage(world.context(), state), "PREVIEW_FAILED");
+  const state = await deployStage(deployContext(world), afterPublish());
   assert.equal(world.dispatches.length, 1);
-
-  world = deployWorld();
-  world.script(`${PLATFORM}|source-free-journey-k3s-deploy.yml|DEPLOY`, (inputs) => ({
-    conclusion: "failure",
-    display_title: formatDeployRunName("DEPLOY", { backendRunId: inputs.backend_run_id, backendArtifactId: inputs.backend_artifact_id, dataRunId: inputs.data_run_id, dataArtifactId: inputs.data_artifact_id }),
-  }));
-  state = await selectDeployInputsStage(world.context(), afterPublish());
-  const stateRef = state;
-  await rejectsWith(deployStage(world.context(), state), "DEPLOY_FAILED");
-  assert.equal(stateRef.deploy.deployed, undefined);
+  const [dispatched] = world.dispatches;
+  assert.equal(dispatched.repo, DATA);
+  assert.equal(dispatched.workflow, "homeserver-deploy.yml");
+  assert.equal(dispatched.ref, "main");
+  assert.equal(dispatched.token, "data-token");
+  assert.deepEqual(dispatched.inputs, {
+    route_bundle_descriptor_url: `${SERVER_ROUTE_BASE}/server-route-bundle-publication-descriptors/v2/${DESCRIPTOR_SHA}.json`,
+  });
+  assert.equal(state.deploy.deployed, true);
+  assert.equal(state.deploy.descriptorSha256, DESCRIPTOR_SHA);
+  assert.ok(Number.isSafeInteger(state.deploy.runId));
 });
 
-// ---------- verify + rollback ----------
+test("배포: 배포 run 실패·허용 밖 행위자의 run·불량 디스크립터 sha·발행 상태 없음은 모두 명시적으로 실패한다", async () => {
+  const failed = deployWorld(() => ({ conclusion: "failure" }));
+  await rejectsWith(deployStage(deployContext(failed), afterPublish()), "DEPLOY_FAILED");
+
+  const foreign = deployWorld(() => ({ triggering_actor: { login: "write-collaborator" } }));
+  await rejectsWith(deployStage(deployContext(foreign), afterPublish()), "RUN_NOT_FOUND");
+
+  for (const bad of ["", "abc", "C".repeat(64), undefined, `${"c".repeat(63)}g`]) {
+    const world = deployWorld();
+    await rejectsWith(deployStage(deployContext(world, { readPublishedDescriptorSha: async () => bad }), afterPublish()), "CHAIN_STATE_INVALID");
+    assert.equal(world.dispatches.length, 0, JSON.stringify(bad));
+  }
+
+  const unpublished = deployWorld();
+  await rejectsWith(deployStage(deployContext(unpublished), afterHub()), "CHAIN_STATE_INVALID");
+  assert.equal(unpublished.dispatches.length, 0);
+});
+
+test("배포: PUBLISHED_DESCRIPTOR_FILE의 디스크립터에서만 sha를 읽고 파일이 없으면 CHAIN_ENV_INVALID다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "chain-descriptor-"));
+  try {
+    const file = path.join(dir, "descriptor.json");
+    await writeFile(file, JSON.stringify({ descriptorSha256: DESCRIPTOR_SHA }));
+    const ctx = await buildContext({ PUBLISHED_DESCRIPTOR_FILE: file, CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: `${SERVER_ROUTE_BASE}/` }, { repositoryRoot: process.cwd() });
+    assert.equal(await ctx.readPublishedDescriptorSha(), DESCRIPTOR_SHA);
+    assert.equal(ctx.serverRoutePublicBaseUrl, SERVER_ROUTE_BASE);
+    const bare = await buildContext({}, { repositoryRoot: process.cwd() });
+    await rejectsWith(bare.readPublishedDescriptorSha(), "CHAIN_ENV_INVALID");
+    assert.equal(bare.serverRoutePublicBaseUrl, undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("배포 단계는 라우트 번들 공개 URL이 없으면 dispatch 전에 CHAIN_ENV_INVALID로 멈춘다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "chain-deploy-env-"));
+  try {
+    const statePath = path.join(dir, "state.json");
+    await writeFile(statePath, JSON.stringify(afterPublish()));
+    const gh = { api: async () => { throw new Error("no api call expected"); }, dispatch: async () => { throw new Error("no dispatch expected"); }, cancel: async () => {} };
+    await rejectsWith(runChainStage({ stage: "deploy", statePath, env: { GH_TOKEN: "t" }, repositoryRoot: process.cwd(), gh }), "CHAIN_ENV_INVALID");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- verify ----------
 
 function verifyContext(overrides = {}) {
   const world = new World();
@@ -659,77 +517,10 @@ test("검증: readiness 비200·sequence 불일치·만료 임박은 각각 다�
   await rejectsWith(verifyStage(verifyContext({ fetchJson: async () => ({ releaseSequence: 130 }) }).context, afterPublish()), "VERIFY_MANIFEST_MISMATCH");
 });
 
-test("롤백: 배포가 성공한 상태에서만 직전 활성 release 입력으로 PREVIEW → DEPLOY를 다시 실행하고 readiness를 확인한다", async () => {
-  const world = deployWorld();
-  let state = await selectDeployInputsStage(world.context(), afterPublish());
-  state = await deployStage(world.context(), state);
-  world.dispatches.length = 0;
-  const requests = [];
-  const context = world.context({
-    apiBaseUrl: "https://api.example.invalid", readinessChecks: 3, readinessIntervalMs: 30_000,
-    fetchStatus: async (url) => { requests.push(url); return { status: 200 }; },
-  });
-  const rolledBack = await rollbackStage(context, state);
-  assert.deepEqual(world.dispatches.map((d) => d.inputs.mode), ["PREVIEW", "DEPLOY"]);
-  for (const dispatched of world.dispatches) {
-    const { mode, ...rest } = dispatched.inputs;
-    assert.ok(mode);
-    assert.deepEqual(rest, state.deploy.previous);
-  }
-  assert.equal(requests.length, 3);
-  assert.equal(rolledBack.rollback.ok, true);
-
-  const never = deployWorld();
-  const undeployed = await selectDeployInputsStage(never.context(), afterPublish());
-  await rejectsWith(rollbackStage(never.context({ fetchStatus: async () => ({ status: 200 }) }), undeployed), "ROLLBACK_NOT_APPLICABLE");
-  assert.equal(never.dispatches.length, 0);
-});
-
-test("롤백: 롤백 DEPLOY가 실패하거나 readiness가 돌아오지 않으면 ROLLBACK_FAILED로 드러낸다", async () => {
-  const world = deployWorld();
-  let state = await selectDeployInputsStage(world.context(), afterPublish());
-  state = await deployStage(world.context(), state);
-  world.script(`${PLATFORM}|source-free-journey-k3s-deploy.yml|DEPLOY`, (inputs) => ({
-    conclusion: "failure",
-    display_title: formatDeployRunName("DEPLOY", { backendRunId: inputs.backend_run_id, backendArtifactId: inputs.backend_artifact_id, dataRunId: inputs.data_run_id, dataArtifactId: inputs.data_artifact_id }),
-  }));
-  await rejectsWith(rollbackStage(world.context({ fetchStatus: async () => ({ status: 200 }) }), state), "ROLLBACK_FAILED");
-
-  const world2 = deployWorld();
-  let state2 = await selectDeployInputsStage(world2.context(), afterPublish());
-  state2 = await deployStage(world2.context(), state2);
-  await rejectsWith(rollbackStage(world2.context({
-    apiBaseUrl: "https://api.example.invalid", readinessChecks: 3, readinessIntervalMs: 1000,
-    fetchStatus: async () => ({ status: 503 }),
-  }), state2), "ROLLBACK_FAILED");
-});
-
 // ---------- 리뷰 반영 (data#1084 F2·F4·F5·F7, platform#242 F3) ----------
 
-test("활성 release: 허용 목록 밖 행위자·행위자 불명 run의 제목은 근거로 쓰지 않고, 허용 행위자의 run만 고른다", () => {
-  const forged = { backendRunId: "900", backendArtifactId: "901", dataRunId: "902", dataArtifactId: "903" };
-  const runs = [
-    deployRun(1, formatDeployRunName("DEPLOY", ACTIVE), "success", { created_at: "2026-10-08T00:00:00Z" }),
-    deployRun(2, formatDeployRunName("DEPLOY", forged), "success", { created_at: "2026-10-09T00:00:00Z", triggering_actor: { login: "write-collaborator" } }),
-    deployRun(3, formatDeployRunName("DEPLOY", forged), "success", { created_at: "2026-10-09T00:01:00Z", triggering_actor: { login: "AquilaXk-evil" } }),
-    deployRun(4, formatDeployRunName("DEPLOY", forged), "success", { created_at: "2026-10-09T00:02:00Z", triggering_actor: undefined }),
-  ];
-  assert.deepEqual(selectActiveRelease(runs), { runId: 1, ...ACTIVE });
-  // 수동 bootstrap 배포(저장소 소유자)는 인정한다.
-  const manual = deployRun(5, formatDeployRunName("DEPLOY", ACTIVE), "success", { triggering_actor: { login: "AquilaXk" } });
-  assert.equal(selectActiveRelease([manual]).runId, 5);
-  // 허용 행위자의 run이 하나도 없으면 활성 release를 알 수 없다.
-  assert.throws(() => selectActiveRelease(runs.slice(1)), (error) => error instanceof ChainError && error.code === "ACTIVE_RELEASE_UNKNOWN");
-  // 허용 행위자의 최신 DEPLOY가 실패했다면, 위조 제목이 성공이어도 불확실로 멈춘다.
-  const failedLatest = [deployRun(6, formatDeployRunName("DEPLOY", ACTIVE), "failure", { created_at: "2026-10-09T05:00:00Z" }), runs[1]];
-  assert.throws(() => selectActiveRelease(failedLatest), (error) => error instanceof ChainError && error.code === "ACTIVE_RELEASE_UNCERTAIN");
-  // 진행 중 run은 행위자와 상관없이 배포 중으로 본다.
-  const inFlight = deployRun(7, "PREVIEW backend=1/2 data=3/4", null, { status: "in_progress", triggering_actor: { login: "write-collaborator" } });
-  assert.throws(() => selectActiveRelease([runs[0], inFlight]), (error) => error instanceof ChainError && error.code === "DEPLOY_IN_FLIGHT");
-});
-
 test("발행: github-actions[bot]이 dispatch한 production-publish run만 인정하고 다른 행위자의 같은 제목 run은 찾지 못한다", async () => {
-  assert.equal(DATA_DISPATCH_ACTOR, "github-actions[bot]");
+  assert.equal(CHAIN_DISPATCH_ACTOR, "github-actions[bot]");
   const { world, publishContext } = publishWorld({ behavior: () => ({ triggering_actor: { login: "write-collaborator" } }) });
   await rejectsWith(publishStage(publishContext(), afterHub()), "RUN_NOT_FOUND");
   assert.equal(world.dispatches.length, 1);
@@ -749,35 +540,22 @@ async function planOnce(env, { mainSha = RC_SHA } = {}) {
   const statePath = path.join(dir, "state.json");
   const requested = [];
   const gh = { api: async (endpoint) => { requested.push(endpoint); return { object: { sha: mainSha } }; }, dispatch: async () => { throw new Error("plan must not dispatch"); }, cancel: async () => {} };
-  const base = { RC_RUN_ID: "7001", RC_RUN_SHA: RC_SHA, GITHUB_SHA: RC_SHA, GH_TOKEN: "t", CHAIN_API_BASE_URL: "https://api.example.invalid", CHAIN_DATAPACK_BASE_URL: "https://packs.example.invalid" };
+  const base = { RC_RUN_ID: "7001", RC_RUN_SHA: RC_SHA, GITHUB_SHA: RC_SHA, GH_TOKEN: "t", CHAIN_API_BASE_URL: "https://api.example.invalid", CHAIN_DATAPACK_BASE_URL: "https://packs.example.invalid", CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: "https://objects.example.invalid/n/ns/b/bucket/o" };
   return { statePath, requested, run: () => runChainStage({ stage: "plan", statePath, env: { ...base, ...env }, repositoryRoot: process.cwd(), gh }) };
 }
 
-test("계획: 검증·롤백에 필요한 공개 URL이 없거나 형식이 틀리면 발행 전에 CHAIN_ENV_INVALID로 멈추고 state를 쓰지 않는다", async () => {
+test("계획: 배포·검증에 필요한 공개 URL이 없거나 형식이 틀리면 발행 전에 CHAIN_ENV_INVALID로 멈추고 state를 쓰지 않는다", async () => {
   const ok = await planOnce({});
   assert.equal((await ok.run()).rc.runId, "7001");
   for (const [label, env] of [
     ["api url unset", { CHAIN_API_BASE_URL: undefined }], ["api url empty", { CHAIN_API_BASE_URL: "" }], ["api url malformed", { CHAIN_API_BASE_URL: "http://insecure.example.invalid" }],
     ["datapack url unset", { CHAIN_DATAPACK_BASE_URL: undefined }], ["datapack url empty", { CHAIN_DATAPACK_BASE_URL: "" }], ["datapack url malformed", { CHAIN_DATAPACK_BASE_URL: "not a url" }],
+    ["server route url unset", { CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: undefined }], ["server route url malformed", { CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: "http://insecure.example.invalid" }],
   ]) {
     const planned = await planOnce(env);
     await rejectsWith(planned.run(), "CHAIN_ENV_INVALID");
     await assert.rejects(readFile(planned.statePath, "utf8"), { code: "ENOENT" }, label);
   }
-});
-
-test("롤백: 성공해도 공개 manifest 번호와 서버 활성 FINAL이 어긋난 사실을 결과에 남기고 ok만으로 복구 완료처럼 읽히지 않게 한다", async () => {
-  const world = deployWorld();
-  let state = await selectDeployInputsStage(world.context(), afterPublish());
-  state = await deployStage(world.context(), state);
-  const rolledBack = await rollbackStage(world.context({ apiBaseUrl: "https://api.example.invalid", readinessChecks: 1, readinessIntervalMs: 1, fetchStatus: async () => ({ status: 200 }) }), state);
-  assert.equal(rolledBack.rollback.ok, true);
-  assert.deepEqual(rolledBack.rollback.manifestMismatch, {
-    publicManifestReleaseSequence: 130,
-    restoredDataRunId: state.deploy.previous.data_run_id,
-    restoredDataArtifactId: state.deploy.previous.data_artifact_id,
-    detail: "공개 manifest는 롤백한 새 release 번호를 가리키고, 서버의 활성 FINAL은 직전 release다. 롤백만으로 복구가 끝나지 않았다.",
-  });
 });
 
 test("승격 이슈 참조: 기본값(AquilaXk/easysubway#2705)을 유지하고 --issue-ref 또는 PROMOTION_ISSUE_REF로 재정의하며 잘못된 형식은 거부한다", async () => {

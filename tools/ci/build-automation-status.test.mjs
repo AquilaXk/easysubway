@@ -91,12 +91,11 @@ test("단계마다 가장 최근 run과 마지막 성공 시각을 고르고, mo
         run(12, { display_title: "Data Pack Release (production-publish)", created_at: hoursAgo(5), updated_at: hoursAgo(4.9) }),
         run(11, { display_title: "Data Pack Release (release-candidate)", created_at: hoursAgo(6) }),
       ],
-      // hub 호환성은 dispatch run만, 배포는 DEPLOY run-name만 센다.
+      // hub 호환성은 dispatch run만 센다. 배포 단계는 홈서버 배포 워크플로의 가장 최근 run이다.
       compat: [run(20, { event: "push", created_at: hoursAgo(0.5) }), run(21, { created_at: hoursAgo(4) })],
       deploy: [
-        run(30, { display_title: "PREVIEW backend=1/2 data=3/4", created_at: hoursAgo(0.5) }),
-        run(31, { display_title: "DEPLOY backend=1/2 data=3/4", created_at: hoursAgo(4), updated_at: hoursAgo(3.9) }),
-        run(32, { display_title: "Source-free Journey K3s Deploy", created_at: hoursAgo(0.2) }),
+        run(30, { created_at: hoursAgo(4), updated_at: hoursAgo(3.9) }),
+        run(31, { created_at: hoursAgo(8), updated_at: hoursAgo(7.9) }),
       ],
     },
   });
@@ -107,9 +106,9 @@ test("단계마다 가장 최근 run과 마지막 성공 시각을 고르고, mo
   assert.equal(stage("rc").latest.runId, 11);
   assert.equal(stage("publish").latest.runId, 12);
   assert.equal(stage("compat").latest.runId, 21);
-  assert.equal(stage("deploy").latest.runId, 31);
+  assert.equal(stage("deploy").latest.runId, 30);
   assert.deepEqual(stage("deploy").latest, {
-    runId: 31, url: "https://github.com/AquilaXk/example/actions/runs/31", status: "completed", conclusion: "success",
+    runId: 30, url: "https://github.com/AquilaXk/example/actions/runs/30", status: "completed", conclusion: "success",
     createdAt: hoursAgo(4), updatedAt: hoursAgo(3.9),
   });
 });
@@ -119,7 +118,7 @@ test("진행 중인 run은 inFlight이고 후보~배포가 진행 중이면 cand
   for (const stageId of ["candidate", "rc", "compat", "promotion", "publish", "deploy"]) {
     const runs = stageId === "rc" ? [{ ...running(1), display_title: "Data Pack Release (release-candidate)" }]
       : stageId === "publish" ? [{ ...running(1), display_title: "Data Pack Release (production-publish)" }]
-        : stageId === "deploy" ? [{ ...running(1), display_title: "DEPLOY backend=1/2 data=3/4" }] : [running(1)];
+        : [running(1)];
     const snapshot = buildAutomationStatus({ ...emptyInputs(), stageRuns: { [stageId]: runs } });
     assert.equal(snapshot.stages.find((stage) => stage.id === stageId).inFlight, true, stageId);
     assert.equal(snapshot.candidateInFlight, true, stageId);
@@ -222,7 +221,7 @@ test("수집: 단계별 workflow run 목록과 열린 이슈·PR·claim을 읽�
   assert.deepEqual(collected.claimRefs, [{ branch: "automation/636-current-topology-refresh-90", committedAt: hoursAgo(5) }]);
   // hub·platform 단계는 각자의 저장소 api로만 읽는다.
   assert.ok(calls.some((call) => call.startsWith("hub ") && call.includes("release-artifacts.yml")));
-  assert.ok(calls.some((call) => call.startsWith("platform ") && call.includes("source-free-journey-k3s-deploy.yml")));
+  assert.ok(calls.some((call) => call.startsWith("platform ") && call.includes("homeserver-deploy.yml")));
   assert.ok(calls.filter((call) => call.startsWith("data ")).every((call) => !call.includes("release-artifacts.yml") && !call.includes("k3s-deploy")));
   // 수집 결과를 그대로 스냅샷으로 만들 수 있다.
   const snapshot = buildAutomationStatus({ now, ...collected, issues: [] });

@@ -26,7 +26,6 @@ import {
   trustedCommitIdentity,
 } from "./automation-pr-policy.mjs";
 import { planBehindRecreation } from "./automation-pr-recreate.mjs";
-import { parseDeployRunName } from "./datapack-release-chain.mjs";
 import { kstQuotaWindow } from "./collection-run-window.mjs";
 import { dueReverificationRecipes, overdueReverificationRecipes } from "./decide-source-reverification.mjs";
 import { isValidReasonLine } from "./failure-reason.mjs";
@@ -73,7 +72,7 @@ export const STATUS_STAGES = Object.freeze([
   { id: "compat", label: "앱 호환성 검증", repository: "hub", workflow: "release-artifacts.yml", event: "workflow_dispatch", dispatchOnly: true },
   { id: "promotion", label: "승격", repository: "hub", workflow: "datapack-promotion.yml", dispatchOnly: true },
   { id: "publish", label: "발행", repository: "data", workflow: "datapack-release.yml", title: "Data Pack Release (production-publish)", dispatchOnly: true },
-  { id: "deploy", label: "배포", repository: "platform", workflow: "source-free-journey-k3s-deploy.yml", deployMode: "DEPLOY", dispatchOnly: true },
+  { id: "deploy", label: "배포", repository: "platform", workflow: "homeserver-deploy.yml", dispatchOnly: true },
 ]);
 
 function statusError(code, detail = "") {
@@ -129,8 +128,7 @@ function runSummary(run) {
 function summarizeStage(stage, runs) {
   if (!Array.isArray(runs)) throw statusError("RUNS_INVALID", stage.id);
   const matching = runs.filter((run) => (stage.title === undefined || run.display_title === stage.title)
-    && (stage.event === undefined || run.event === stage.event)
-    && (stage.deployMode === undefined || parseDeployRunName(run.display_title)?.mode === stage.deployMode));
+    && (stage.event === undefined || run.event === stage.event));
   matching.sort(newest);
   const success = matching.find((run) => run.status === "completed" && run.conclusion === "success");
   return {

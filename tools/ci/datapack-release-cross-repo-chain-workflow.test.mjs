@@ -51,13 +51,16 @@ function runLines(text) {
   return end === -1 ? lines : lines.slice(0, end);
 }
 
-async function runStep(name, env, ghScript = null) {
+async function runStep(name, env, ghScript = null, files = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "cross-repo-chain-"));
   try {
     const output = path.join(directory, "github-output");
     const summary = path.join(directory, "step-summary");
+    const githubEnv = path.join(directory, "github-env");
     await writeFile(output, "");
     await writeFile(summary, "");
+    await writeFile(githubEnv, "");
+    for (const [fileName, content] of Object.entries(files)) await writeFile(path.join(directory, fileName), content);
     let PATH = process.env.PATH;
     if (ghScript !== null) {
       await writeFile(path.join(directory, "gh"), `#!/bin/sh\n${ghScript}\n`);
@@ -67,9 +70,9 @@ async function runStep(name, env, ghScript = null) {
     const result = spawnSync("/bin/bash", ["-e", "-c", stepScript(name)], {
       encoding: "utf8",
       cwd: ROOT,
-      env: { PATH, HOME: process.env.HOME, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, RUNNER_TEMP: directory, ...env },
+      env: { PATH, HOME: process.env.HOME, GITHUB_OUTPUT: output, GITHUB_ENV: githubEnv, GITHUB_STEP_SUMMARY: summary, RUNNER_TEMP: directory, ...env },
     });
-    return { ...result, output: await readFile(output, "utf8"), summary: await readFile(summary, "utf8") };
+    return { ...result, directory, output: await readFile(output, "utf8"), summary: await readFile(summary, "utf8"), githubEnv: await readFile(githubEnv, "utf8") };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -100,60 +103,41 @@ test("the chain reacts only to a main workflow_dispatch Data Pack Release run of
   assert.doesNotMatch(yml, /\$\{\{[^}]*github\.(triggering_)?actor/u);
 });
 
-test("each app token is scoped to one repository with least privilege and never reaches a run script as an expression", () => {
-  const tokens = [
-    ["Create the hub token", "easysubway", ["permission-actions: write", "permission-contents: read"]],
-    ["Create the platform token", "easysubway", ["permission-actions: write"]],
-    ["Create the backend read token", "easysubway", ["permission-actions: read", "permission-contents: read"]],
-    ["Create the platform token for the rollback", "easysubway", ["permission-actions: write"]],
-  ];
-  for (const [name, repository, permissions] of tokens) {
-    const token = stepBody(name);
-    assert.match(token, /uses: actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510/u, name);
-    assert.match(token, /client-id: \$\{\{ secrets\.EASYSUBWAY_RELEASE_APP_CLIENT_ID \}\}/u, name);
-    assert.match(token, /private-key: \$\{\{ secrets\.EASYSUBWAY_RELEASE_APP_PRIVATE_KEY \}\}/u, name);
-    assert.match(token, /owner: AquilaXk\n/u, name);
-    assert.match(token, new RegExp(`repositories: ${repository}\\n`, "u"), name);
-    const granted = token.split("\n").filter((line) => /^ {10}permission-/u.test(line)).map((line) => line.trim());
-    assert.deepEqual(granted, permissions, name);
+test("every dispatch uses the workflow GITHUB_TOKEN; no app token, app secret or other secret reaches the chain job", () => {
+  assert.doesNotMatch(yml, /create-github-app-token|EASYSUBWAY_RELEASE_APP/u);
+  assert.doesNotMatch(jobBlock("chain"), /\$\{\{ secrets\./u);
+  for (const name of [
+    "Plan the chain from the release candidate commit", "Run the hub compatibility and promotion gates", "Publish the data pack to production",
+    "Download the published route bundle descriptor", "Deploy the release to the home server",
+  ]) {
+    assert.match(stepBody(name), /\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n/u, name);
   }
-  // 토큰은 필요한 단계의 env로만 들어가고, run 스크립트에는 expression이 직접 쓰이지 않는다.
+  // 토큰은 env로만 들어가고, run 스크립트에는 expression이 직접 쓰이지 않는다.
   for (const block of yml.split("\n      - name: ").slice(1)) {
     const afterRun = block.split("\n        run: ")[1];
     if (afterRun === undefined) continue;
     const script = afterRun.startsWith("|\n") ? runLines(afterRun.slice(2)).join("\n") : afterRun.split("\n")[0];
     assert.doesNotMatch(script, /\$\{\{/u);
   }
-  assert.match(stepBody("Run the hub compatibility and promotion gates"), /HUB_TOKEN: \$\{\{ steps\.hub-token\.outputs\.token \}\}/u);
-  assert.match(stepBody("Select the deploy inputs"), /PLATFORM_TOKEN: \$\{\{ steps\.platform-token\.outputs\.token \}\}\n          BACKEND_TOKEN: \$\{\{ steps\.backend-token\.outputs\.token \}\}/u);
-  assert.match(stepBody("Deploy the release (PREVIEW then DEPLOY)"), /PLATFORM_TOKEN: \$\{\{ steps\.platform-token\.outputs\.token \}\}/u);
-  assert.match(stepBody("Roll back to the previous active release"), /PLATFORM_TOKEN: \$\{\{ steps\.platform-token-rollback\.outputs\.token \}\}/u);
-  assert.ok(yml.indexOf("Require cross-repository dispatch app credentials") < yml.indexOf("Create the hub token"));
 });
 
-test("the chain job runs the stages in order, serializes itself and rolls back only after a successful deploy whose verification failed", () => {
+test("the chain job runs the stages in order, serializes itself and leaves a failed deploy to the deploy script's own rollback", () => {
   const chain = jobBlock("chain");
   const order = [
-    "Require cross-repository dispatch app credentials", "Plan the chain from the release candidate commit", "Create the hub token",
-    "Run the hub compatibility and promotion gates", "Publish the data pack to production", "Create the platform token",
-    "Create the backend read token", "Select the deploy inputs", "Deploy the release (PREVIEW then DEPLOY)", "Verify the public release",
-    "Create the platform token for the rollback", "Roll back to the previous active release", "Upload the chain state",
-    "Report the chain failure summary",
+    "Plan the chain from the release candidate commit", "Run the hub compatibility and promotion gates", "Publish the data pack to production",
+    "Download the published route bundle descriptor", "Deploy the release to the home server", "Verify the public release",
+    "Upload the chain state", "Report the chain failure summary",
   ].map((name) => chain.indexOf(`      - name: ${name}\n`));
   assert.ok(order.every((index) => index !== -1), "all stages exist");
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.match(chain, /\n    concurrency:\n      group: datapack-release-chain\n      cancel-in-progress: false\n/u);
-  assert.match(chain, /\n    timeout-minutes: 55\n/u);
+  assert.match(chain, /\n    timeout-minutes: 150\n/u);
   assert.match(chain, /\n    permissions:\n      actions: write\n      contents: read\n/u);
   assert.doesNotMatch(yml, /\bissues:\s*write\b/u);
-  for (const stage of ["plan", "hub-gates", "publish", "select-deploy", "deploy", "verify", "rollback"]) {
+  for (const stage of ["plan", "hub-gates", "publish", "deploy", "verify"]) {
     assert.equal(chain.split(`node tools/ci/datapack-release-chain.mjs ${stage} --state "\${RUNNER_TEMP}/chain-state.json"`).length - 1, 1, stage);
   }
-  const rollbackCondition = "if: ${{ failure() && steps.deploy.outcome == 'success' && steps.verify.outcome == 'failure' }}";
-  assert.match(stepBody("Create the platform token for the rollback"), new RegExp(rollbackCondition.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
-  assert.match(stepBody("Roll back to the previous active release"), new RegExp(rollbackCondition.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
-  assert.match(stepBody("Deploy the release (PREVIEW then DEPLOY)"), /\n        id: deploy\n/u);
-  assert.match(stepBody("Verify the public release"), /\n        id: verify\n/u);
+  for (const removed of ["select-deploy", "rollback", "PREVIEW"]) assert.equal(chain.includes(removed), false, removed);
   assert.match(stepBody("Upload the chain state"), /if: \$\{\{ always\(\) \}\}/u);
   // 실패 보고는 마지막 step이고 failure()에서만 돈다.
   const report = stepBody("Report the chain failure summary");
@@ -162,6 +146,7 @@ test("the chain job runs the stages in order, serializes itself and rolls back o
   // 발행·배포 단계가 쓰는 공개 URL은 저장소 변수에서만 온다.
   assert.match(chain, /CHAIN_API_BASE_URL: \$\{\{ vars\.DEPLOY_PUBLIC_API_BASE_URL \}\}/u);
   assert.match(chain, /CHAIN_DATAPACK_BASE_URL: \$\{\{ vars\.OCI_SERVER_ROUTE_PUBLIC_BASE_URL \}\}/u);
+  assert.match(chain, /CHAIN_SERVER_ROUTE_PUBLIC_BASE_URL: \$\{\{ vars\.OCI_SERVER_ROUTE_PUBLIC_BASE_URL \}\}/u);
 });
 
 test("a failed release-candidate or production-publish run is reported in the workflow summary", () => {
@@ -335,16 +320,27 @@ test("every chain run is named by the release-candidate run it was started for, 
   assert.ok(yml.indexOf("\nrun-name:") < yml.indexOf("\non:\n"));
 });
 
-test("missing app credentials fail before any token or dispatch step, naming the secrets", async () => {
-  const none = await runStep("Require cross-repository dispatch app credentials", { APP_CLIENT_ID: "", APP_PRIVATE_KEY: "" });
-  assert.notEqual(none.status, 0);
-  assert.match(none.stderr, /EASYSUBWAY_RELEASE_APP_CLIENT_ID/u);
-  assert.match(none.stderr, /EASYSUBWAY_RELEASE_APP_PRIVATE_KEY/u);
-  const keyOnly = await runStep("Require cross-repository dispatch app credentials", { APP_CLIENT_ID: "", APP_PRIVATE_KEY: "key" });
-  assert.notEqual(keyOnly.status, 0);
-  assert.match(keyOnly.stderr, /EASYSUBWAY_RELEASE_APP_CLIENT_ID/u);
-  assert.doesNotMatch(keyOnly.stderr, /EASYSUBWAY_RELEASE_APP_PRIVATE_KEY/u);
-  const both = await runStep("Require cross-repository dispatch app credentials", { APP_CLIENT_ID: "Iv1.test", APP_PRIVATE_KEY: "key" });
-  assert.equal(both.status, 0, both.stderr);
-  assert.doesNotMatch(`${both.stdout}${both.stderr}`, /Iv1\.test|key/u);
+test("the descriptor download step accepts only a chain state with a valid publish artifact and exports the descriptor path", async () => {
+  const fakeGh = `dir=""
+while [ "$#" -gt 0 ]; do [ "$1" = "--dir" ] && dir="$2"; shift; done
+mkdir -p "$dir"
+echo '{"descriptorSha256":"${"c".repeat(64)}"}' > "$dir/server-route-bundle-publication-descriptor.json"`;
+  const state = (publish) => JSON.stringify({ publish });
+  const good = state({ runId: 7100, finalArtifact: { name: `easysubway-datapacks-${"a".repeat(40)}` } });
+  const env = { GITHUB_REPOSITORY: "AquilaXk/easysubway", GH_TOKEN: "t" };
+  const ok = await runStep("Download the published route bundle descriptor", env, fakeGh, { "chain-state.json": good });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.githubEnv, `PUBLISHED_DESCRIPTOR_FILE=${ok.directory}/published/server-route-bundle-publication-descriptor.json\n`);
+  for (const [label, content] of [
+    ["bad run id", state({ runId: "1;rm", finalArtifact: { name: `easysubway-datapacks-${"a".repeat(40)}` } })],
+    ["bad artifact name", state({ runId: 7100, finalArtifact: { name: "other" } })],
+    ["no publish state", "{}"],
+  ]) {
+    const denied = await runStep("Download the published route bundle descriptor", env, fakeGh, { "chain-state.json": content });
+    assert.notEqual(denied.status, 0, label);
+    assert.equal(denied.githubEnv, "", label);
+  }
+  const noDescriptor = await runStep("Download the published route bundle descriptor", env, "mkdir -p \"$RUNNER_TEMP/published\"", { "chain-state.json": good });
+  assert.notEqual(noDescriptor.status, 0);
+  assert.equal(noDescriptor.githubEnv, "");
 });

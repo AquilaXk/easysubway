@@ -24,7 +24,7 @@ jobs:
   promote-candidate:
     name: Data Pack / Promote candidate
     # 허용되지 않은 행위자의 dispatch는 환경·runner를 잡기 전에 job 단계에서 건너뛴다. 아래 step은 같은 판정을 한 번 더 한다(재실행·ref 확인 포함).
-    if: github.triggering_actor == 'easysubway-release-chain[bot]' || github.triggering_actor == 'AquilaXk'
+    if: github.triggering_actor == 'github-actions[bot]' || github.triggering_actor == 'AquilaXk'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           case "${TRIGGERING_ACTOR}" in
-            "easysubway-release-chain[bot]"|"AquilaXk") ;;
+            "github-actions[bot]"|"AquilaXk") ;;
             *) echo "promotion dispatcher is not authorized: ${TRIGGERING_ACTOR}" >&2; exit 1 ;;
           esac
           [[ "${RUN_ATTEMPT}" == "1" && "${REF}" == "refs/heads/main" ]] || { echo "promotion must be a first attempt on main" >&2; exit 1; }

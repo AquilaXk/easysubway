@@ -8,13 +8,16 @@ import { DEPLOY_ACTORS_BY_WORKFLOW } from "../platform/production-deploy-actor-a
 // production-deploy 환경의 사람 승인을 없애도 쓰기 권한이 있는 다른 계정·App이 운영 배포 경로를 열지 못하게 하는 행위자 게이트 계약(platform#244).
 // 여섯 workflow는 모두 workflow_dispatch만으로 시작하고(schedule·push·App dispatch 없음), 최근 run의 triggering_actor는 저장소 소유자뿐이다.
 // 릴리스 체인 App은 source-free-journey-k3s-deploy만 dispatch하므로 여기서는 허용하지 않는다(최소 권한).
-const ALLOWED = ["AquilaXk"];
+const OWNER_ONLY = ["AquilaXk"];
+// 홈서버 배포는 릴리스 체인(GITHUB_TOKEN, github-actions[bot])도 dispatch한다. 같은 저장소 안의 워크플로만 이 행위자로 실행된다.
+const OWNER_AND_CHAIN = ["AquilaXk", "github-actions[bot]"];
 const GATE_IF = "github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'";
+const CHAIN_GATE_IF = "github.ref == 'refs/heads/main' && github.run_attempt == 1 && (github.triggering_actor == 'AquilaXk' || github.triggering_actor == 'github-actions[bot]')";
 const STEP_NAME = "      - name: Require an authorized dispatcher\n";
 
 const targets = [
   { file: "cd.yml", job: "preflight", concurrency: null, condition: GATE_IF },
-  { file: "homeserver-deploy.yml", job: "homeserver-deploy", concurrency: "homeserver-deploy-main", condition: GATE_IF },
+  { file: "homeserver-deploy.yml", job: "homeserver-deploy", concurrency: "homeserver-deploy-main", condition: CHAIN_GATE_IF, allowed: OWNER_AND_CHAIN },
   { file: "observability-config-deploy.yml", job: "observability", concurrency: "observability-config-production", condition: GATE_IF },
   { file: "origin-certificate-renew.yml", job: "check", concurrency: null, condition: `${GATE_IF} && inputs.mode == 'CHECK'` },
   { file: "origin-certificate-renew.yml", job: "renew", concurrency: "origin-certificate-production", condition: `${GATE_IF} && inputs.mode == 'RENEW'` },
@@ -49,7 +52,7 @@ function gateScript(workflow, job) {
 const runGate = (script, env) => spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
 const goodEnv = { DEPLOY_REF: "refs/heads/main", RUN_ATTEMPT: "1" };
 
-for (const { file, job, concurrency, condition } of targets) {
+for (const { file, job, concurrency, condition, allowed: ALLOWED = OWNER_ONLY } of targets) {
   test(`${file}: job if가 허용 행위자만 통과시키고 concurrency는 job 단위다 (#244)`, () => {
     const workflow = read(file);
     const block = jobBlock(workflow, job);
@@ -69,7 +72,7 @@ for (const { file, job, concurrency, condition } of targets) {
   test(`${file}: 첫 step은 실제 bash에서 허용·유사 이름·대소문자·빈 값·와일드카드를 가른다 (#244)`, () => {
     const script = gateScript(read(file), job);
     for (const actor of ALLOWED) assert.equal(runGate(script, { ...goodEnv, TRIGGERING_ACTOR: actor }).status, 0, actor);
-    for (const actor of ["AquilaXk-evil", "aquilaxk", "AQUILAXK", "AquilaXk[bot]", "easysubway-release-chain[bot]", "other-collaborator", "", "*", "AquilaXk\nother"]) {
+    for (const actor of ["AquilaXk-evil", "aquilaxk", "AQUILAXK", "AquilaXk[bot]", "easysubway-release-chain[bot]", "github-actions[bot]", "other-collaborator", "", "*", "AquilaXk\nother"].filter((actor) => !ALLOWED.includes(actor))) {
       const result = runGate(script, { ...goodEnv, TRIGGERING_ACTOR: actor });
       assert.notEqual(result.status, 0, JSON.stringify(actor));
       assert.match(result.stderr, /deploy dispatcher is not authorized/u, JSON.stringify(actor));
