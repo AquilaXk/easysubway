@@ -1,6 +1,7 @@
 name: Nationwide Candidate Refresh
 
-# 전국 후보 갱신(단독 운영): CI에서 refresh-nationwide-candidate를 실행해 main에 직접 반영하고 release-candidate 체인을 dispatch한다.
+# 전국 후보 갱신(단독 운영): CI에서 refresh-nationwide-candidate를 실행해 main에 직접 반영한다. 관리자 PAT로 push하므로 push 트리거가
+# release-candidate 체인을 한 번 시작한다(여기서 따로 dispatch하면 RC와 발행 체인이 두 번 돈다).
 # - 원천 수집·등록은 하지 않는다(저장소 파일만 읽는다).
 # - 사람 dispatch는 2인 역할을 입력으로만 받는다. 정기 실행은 정기 전용 고정 역할과 다음 sequence를 쓰고,
 #   저장소 변수 DATAPACK_SCHEDULED_CANDIDATE_REFRESH가 true일 때만 돈다.
@@ -166,14 +167,6 @@ jobs:
             "" \
             "${evidence_block}" >> "${GITHUB_STEP_SUMMARY}"
           echo "pushed=true" >> "${GITHUB_OUTPUT}"
-      - name: Dispatch release candidate chain for pushed candidate
-        if: ${{ (steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED') && steps.push.outputs.pushed == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # GITHUB_TOKEN으로 main에 직접 push하면 push 트리거가 돌지 않으므로 release-candidate 체인을 dispatch한다.
-          gh workflow run datapack-release-candidate-chain.yml --repo "${GITHUB_REPOSITORY}" --ref main
       - name: Report refresh failure summary
         if: ${{ failure() || cancelled() }}
         run: node tools/ci/report-refresh-failure.mjs --workflow nationwide-candidate-refresh.yml --repository "${GITHUB_REPOSITORY}" --run-id "${GITHUB_RUN_ID}"

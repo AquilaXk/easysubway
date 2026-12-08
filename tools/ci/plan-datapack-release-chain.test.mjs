@@ -276,7 +276,7 @@ test("nationwide candidate refresh workflow runs in CI on main, pushes directly 
   }
   assert.match(yml, /^on:\n  schedule:\n    - cron: "[^"]+"\n  workflow_dispatch:\n/mu);
   assert.doesNotMatch(yml, /\n  (push|pull_request|workflow_run):/u);
-  // 단독 운영: PR·이슈 없이 main에 직접 push한 뒤 datapack-release-candidate-chain.yml만 dispatch한다.
+  // 단독 운영: PR·이슈 없이 main에 직접 push한다. release-candidate 체인은 그 push 트리거가 시작한다.
   assert.match(yml, /\n    permissions:\n      actions: write\n      contents: write\n/u);
   assert.doesNotMatch(yml, /pull-requests:\s*write|issues:\s*write|create-github-app-token|gh pr create|automation\//u);
   assert.match(yml, /if: \$\{\{ github\.ref == 'refs\/heads\/main' && \(\(github\.event_name == 'workflow_dispatch' && github\.event\.sender\.type == 'User'\) \|\| vars\.DATAPACK_SCHEDULED_CANDIDATE_REFRESH == 'true'\) \}\}/u);
@@ -307,12 +307,10 @@ test("nationwide candidate refresh workflow runs in CI on main, pushes directly 
   assert.match(push, /git push origin HEAD:main/u);
   for (const body of [scope, push]) assert.doesNotMatch(body, /git add (-A|--all|\.)(\s|$)/u);
   assert.doesNotMatch(push, /git add/u);
-  const dispatch = stepBody(yml, "Dispatch release candidate chain for pushed candidate");
-  assert.match(dispatch, /gh workflow run datapack-release-candidate-chain\.yml --repo "\$\{GITHUB_REPOSITORY\}" --ref main/u);
+  assert.doesNotMatch(yml, /Dispatch release candidate chain|datapack-release-candidate-chain\.yml/u);
   assert.ok(yml.indexOf("Validate candidate refresh inputs") < yml.indexOf("Refresh nationwide candidate"));
   assert.ok(yml.indexOf("Refresh nationwide candidate") < yml.indexOf("Verify candidate refresh output scope"));
   assert.ok(yml.indexOf("Verify candidate refresh output scope") < yml.indexOf("Commit and push nationwide candidate directly to main"));
-  assert.ok(yml.indexOf("Commit and push nationwide candidate directly to main") < yml.indexOf("Dispatch release candidate chain for pushed candidate"));
   assert.doesNotMatch(yml, /gh pr merge|automerge|production-publish|datapack-release\.yml/u);
 });
 

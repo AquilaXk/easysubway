@@ -9,7 +9,6 @@ import { evaluateGithubExpression } from "./github-expression.mjs";
 const FILE = "nationwide-candidate-refresh.yml";
 const { yml, workflow, job, steps, step } = loadWorkflow(path.resolve(import.meta.dirname, "../.."), FILE);
 const PROCEED = "${{ steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED' }}";
-const DISPATCH = "${{ (steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED') && steps.push.outputs.pushed == 'true' }}";
 
 function extractStepSecrets(block) {
   const names = new Set();
@@ -96,7 +95,7 @@ test("판정 step이 입력 검증·후보 생성보다 먼저 돌고 빈 PR·�
   assert.match(decision.run, /node tools\/ci\/decide-nationwide-candidate-refresh\.mjs --event "\$\{EVENT_NAME\}" --actor "\$\{ACTOR\}" --triggering-actor "\$\{TRIGGERING_ACTOR\}" --repository "\$\{GITHUB_REPOSITORY\}" --prs "[^"]+" --branches "[^"]+" --automation-branches "[^"]+" --github-output "\$\{GITHUB_OUTPUT\}"/u);
 });
 
-test("후보 생성·범위 검증·main 직접 push는 STALE 또는 FORCED일 때만, RC 체인 dispatch는 push 성공 뒤에만 돈다", () => {
+test("후보 생성·범위 검증·main 직접 push는 STALE 또는 FORCED일 때만 돈다", () => {
   for (const name of [
     "Validate candidate refresh inputs",
     "Record the candidate gate run",
@@ -106,7 +105,6 @@ test("후보 생성·범위 검증·main 직접 push는 STALE 또는 FORCED일 �
   ]) {
     assert.equal(ifCondition(step(name)), PROCEED, name);
   }
-  assert.equal(ifCondition(step("Dispatch release candidate chain for pushed candidate")), DISPATCH);
 });
 
 test("job은 datapack-release-check environment에 묶이고 후보 갱신 step만 OCI secret을 읽는다", () => {
@@ -142,10 +140,9 @@ test("main push step은 CAS 검사 후 HEAD:main으로 push하고 head/base에 �
   assert.match(run, /node tools\/ci\/automation-pr-evidence\.mjs candidate-refresh-block --build-spec tools\/datapack\/release\/candidate-build-spec\.json --changed-paths "\$\{changed_paths\}" --base-sha "\$\{CANDIDATE_BASE_SHA\}" --head-sha "\$\{CANDIDATE_HEAD_SHA\}" --run-url "\$\{GITHUB_SERVER_URL\}\/\$\{GITHUB_REPOSITORY\}\/actions\/runs\/\$\{GITHUB_RUN_ID\}"/u);
   assert.match(run, />> "\$\{GITHUB_STEP_SUMMARY\}"/u);
   assert.match(run, /echo "pushed=true" >> "\$\{GITHUB_OUTPUT\}"/u);
-  const dispatch = step("Dispatch release candidate chain for pushed candidate");
-  assert.match(dispatch.run, /gh workflow run datapack-release-candidate-chain\.yml --repo "\$\{GITHUB_REPOSITORY\}" --ref main/u);
-  const allNames = steps().map(({ name }) => name);
-  assert.ok(allNames.indexOf(pushStep.name) < allNames.indexOf(dispatch.name));
+  // 관리자 PAT push가 release-candidate 체인의 push 트리거를 시작하므로 따로 dispatch하지 않는다(RC·체인 중복 시작 방지).
+  assert.equal(steps().some(({ name }) => /Dispatch release candidate chain/u.test(name)), false);
+  assert.doesNotMatch(JSON.stringify(steps()), /datapack-release-candidate-chain/u);
 });
 
 test("등록 대기로 후보를 만들지 않는 실행은 이유를 notice로 남기고 아무것도 쓰지 않는다", () => {
