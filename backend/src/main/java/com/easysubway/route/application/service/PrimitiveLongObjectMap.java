@@ -110,6 +110,16 @@ final class PrimitiveLongObjectMap<V> {
 		return (V) values[slot];
 	}
 
+	void clear() {
+		for (int i = 0; i < touchedCount; i += 1) {
+			int slot = touchedSlots[i];
+			keys[slot] = EMPTY_KEY;
+			values[slot] = null;
+		}
+		touchedCount = 0;
+		size = 0;
+	}
+
 	private void rehash() {
 		int oldCap = keys.length;
 		if (oldCap >= MAX_CAPACITY) {
@@ -122,15 +132,16 @@ final class PrimitiveLongObjectMap<V> {
 		int[] newTouched = new int[newCap];
 		int newTouchedCount = 0;
 		int newMask = newCap - 1;
-		for (int i = 0; i < oldCap; i += 1) {
-			long k = keys[i];
+		for (int t = 0; t < touchedCount; t += 1) {
+			int oldSlot = touchedSlots[t];
+			long k = keys[oldSlot];
 			if (k != EMPTY_KEY) {
 				int slot = mix(k) & newMask;
 				while (newKeys[slot] != EMPTY_KEY) {
 					slot = (slot + 1) & newMask;
 				}
 				newKeys[slot] = k;
-				newValues[slot] = values[i];
+				newValues[slot] = values[oldSlot];
 				newTouched[newTouchedCount++] = slot;
 			}
 		}

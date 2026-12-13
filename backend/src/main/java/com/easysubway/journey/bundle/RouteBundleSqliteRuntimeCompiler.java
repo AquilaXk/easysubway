@@ -246,11 +246,9 @@ public final class RouteBundleSqliteRuntimeCompiler {
 
 	private static References references(Connection connection) throws SQLException {
 		return new References(
-			queryStrings(connection, "SELECT id FROM stations ORDER BY id COLLATE BINARY", 1),
-			queryStrings(connection, "SELECT id FROM lines ORDER BY id COLLATE BINARY", 1),
-			queryStrings(connection,
-				"SELECT station_id, line_id, line_sequence FROM station_lines ORDER BY station_id COLLATE BINARY, line_id COLLATE BINARY",
-				3));
+			queryStrings(connection, "SELECT id FROM stations ORDER BY id COLLATE BINARY"),
+			queryStrings(connection, "SELECT id FROM lines ORDER BY id COLLATE BINARY"),
+			queryStationLineRefs(connection));
 	}
 
 	private static void requireEqualReferences(List<Component> components) {
@@ -268,10 +266,10 @@ public final class RouteBundleSqliteRuntimeCompiler {
 
 	// #476: 네 구성요소가 같다고 확인한 station_lines가 역 시간표의 정본 역·노선이다.
 	private static Set<StationLine> canonicalStationLines(References references) {
-		var stationLines = new HashSet<StationLine>();
-		for (String row : references.stationLines()) {
-			String[] columns = row.split("\u0000", -1);
-			stationLines.add(new StationLine(columns[0], columns[1]));
+		List<StationLineRef> refs = references.stationLines();
+		var stationLines = HashSet.<StationLine>newHashSet(refs.size());
+		for (StationLineRef ref : refs) {
+			stationLines.add(new StationLine(ref.stationId(), ref.lineId()));
 		}
 		return Set.copyOf(stationLines);
 	}
@@ -815,16 +813,23 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		return columns;
 	}
 
-	private static List<String> queryStrings(Connection connection, String sql, int columns) throws SQLException {
+	private static List<String> queryStrings(Connection connection, String sql) throws SQLException {
 		var values = new ArrayList<String>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery(sql)) {
 			while (rows.next()) {
-				var row = new StringBuilder();
-				for (int column = 1; column <= columns; column++) {
-					if (column > 1) row.append('\u0000');
-					row.append(rows.getString(column));
-				}
-				values.add(row.toString());
+				values.add(rows.getString(1));
+			}
+		}
+		return List.copyOf(values);
+	}
+
+	private static List<StationLineRef> queryStationLineRefs(Connection connection) throws SQLException {
+		var values = new ArrayList<StationLineRef>();
+		try (var statement = connection.createStatement();
+			var rows = statement.executeQuery(
+				"SELECT station_id, line_id, line_sequence FROM station_lines ORDER BY station_id COLLATE BINARY, line_id COLLATE BINARY")) {
+			while (rows.next()) {
+				values.add(new StationLineRef(rows.getString(1), rows.getString(2), rows.getString(3)));
 			}
 		}
 		return List.copyOf(values);
@@ -1007,7 +1012,10 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		}
 	}
 
-	private record References(List<String> stations, List<String> lines, List<String> stationLines) {
+	private record StationLineRef(String stationId, String lineId, String lineSequence) {
+	}
+
+	private record References(List<String> stations, List<String> lines, List<StationLineRef> stationLines) {
 	}
 
 	private record Endpoint(String stationId, String lineId) {

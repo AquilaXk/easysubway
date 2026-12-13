@@ -157,7 +157,7 @@ final class RaptorProfileTripIndex {
 
 	static final class ProfileDatedTripView {
 		private final List<ProfileServiceDateBlock> blocks;
-		private final LocalDate anchorDate;
+		private final int[] blockOffsets;
 		private final ProfileLimitTracker limits;
 		/** 패턴 번호로 바로 찾는 질의 단위 캐시(#462). 처음 보는 패턴만 펼친다. */
 		private final ProfilePatternTrips[] byPattern;
@@ -166,7 +166,12 @@ final class RaptorProfileTripIndex {
 			List<ProfileServiceDateBlock> blocks, LocalDate anchorDate, ProfileLimitTracker limits, int patternCount
 		) {
 			this.blocks = blocks;
-			this.anchorDate = anchorDate;
+			this.blockOffsets = new int[blocks.size()];
+			var anchorStart = anchorDate.atStartOfDay(SERVICE_ZONE);
+			for (int i = 0; i < blocks.size(); i += 1) {
+				this.blockOffsets[i] = Math.toIntExact(Duration.between(
+					anchorStart, blocks.get(i).nativeServiceDate().atStartOfDay(SERVICE_ZONE)).toSeconds());
+			}
 			this.limits = limits;
 			this.byPattern = new ProfilePatternTrips[patternCount];
 		}
@@ -190,8 +195,7 @@ final class RaptorProfileTripIndex {
 				ProfileServiceDateBlock block = blocks.get(index);
 				starts[index] = trips.size();
 				ordered[index] = !block.realtimeOverlay().affectsPattern(pattern);
-				int offset = Math.toIntExact(Duration.between(anchorDate.atStartOfDay(SERVICE_ZONE),
-					block.nativeServiceDate().atStartOfDay(SERVICE_ZONE)).toSeconds());
+				int offset = blockOffsets[index];
 				for (ScheduledTrip trip : block.activeServiceDay().tripsByPattern(pattern)) {
 					limits.consumeWork();
 					trips.add(new ProfileDatedTrip(block.nativeServiceDate(), trip, block.realtimeOverlay(), offset));
@@ -206,14 +210,12 @@ final class RaptorProfileTripIndex {
 			List<ProfileDepartureEvent> events = new ArrayList<>();
 			int origin = timetable.stationIndex(originStationId);
 			if (origin < 0) return List.of();
-			for (int pattern : timetable.patternsByStop(origin)) {
+			for (int packed : timetable.stopOccurrences(origin)) {
+				int pattern = packed >>> 16;
+				int stopIndex = packed & 0xFFFF;
 				for (ProfileDatedTrip trip : tripsByPattern(pattern).trips()) {
-					if (trip.cancelled()) continue;
-					for (int stopIndex = 0; stopIndex < trip.stopTimes().size(); stopIndex += 1) {
-						if (!originStationId.equals(trip.stopTimes().get(stopIndex).stationId())
-							|| !trip.allowsPickup(stopIndex)) continue;
-						events.add(new ProfileDepartureEvent(trip, stopIndex, trip.departureSeconds(stopIndex)));
-					}
+					if (trip.cancelled() || !trip.allowsPickup(stopIndex)) continue;
+					events.add(new ProfileDepartureEvent(trip, stopIndex, trip.departureSeconds(stopIndex)));
 				}
 			}
 			events.sort(Comparator.comparingInt(ProfileDepartureEvent::effectiveDepartureSeconds).reversed()

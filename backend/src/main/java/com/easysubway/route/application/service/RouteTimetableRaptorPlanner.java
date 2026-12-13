@@ -1650,9 +1650,15 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		int uniqueScheduledTripIndex(String tripId) {
+			int idx = scheduledTripIndexLookup(tripId);
+			return idx >= 0 ? idx : -1;
+		}
+
+		/** {@code >=0}은 유일 열차 인덱스, {@code -1}은 없음, {@code -2}는 중복 tripId. */
+		int scheduledTripIndexLookup(String tripId) {
 			if (tripId == null) return -1;
 			Integer idx = tripIndexById.get(tripId);
-			return (idx != null && idx >= 0) ? idx : -1;
+			return idx != null ? idx : -1;
 		}
 
 		List<StationDepartureOccurrence> stationDepartures(String stationId) {

@@ -44,6 +44,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -156,6 +157,77 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 		this.databaseDialect = detectDatabaseDialect();
 	}
 
+	private volatile BundleCatalogIndex cachedBundleIndex;
+
+	private record BundleCatalogIndex(
+		ActiveRouteBundleSnapshot snapshot,
+		List<Station> mergedStations,
+		List<StationExit> mergedExits,
+		List<AccessibilityFacility> mergedBaseFacilities,
+		Map<String, AccessibilityFacility> bundleFacilitiesById
+	) {
+	}
+
+	private BundleCatalogIndex bundleCatalogIndex(ActiveRouteBundleSnapshot snapshot, RouteBundleFacilityCatalog catalog) {
+		BundleCatalogIndex cached = cachedBundleIndex;
+		if (cached != null && cached.snapshot() == snapshot) {
+			return cached;
+		}
+		LocalDate verifiedAt = LocalDate.ofInstant(snapshot.activatedAt(), SEOUL_ZONE);
+
+		List<Station> seedStations = super.loadStations();
+		Map<String, Station> stationById = LinkedHashMap.newLinkedHashMap(
+			seedStations.size() + catalog.canonicalStationIds().size());
+		seedStations.forEach(station -> stationById.put(station.id(), station));
+		for (String stationId : catalog.canonicalStationIds()) {
+			stationById.computeIfAbsent(stationId, id -> new Station(
+				id, id, "", "전국", null, null,
+				DataQualityLevel.LEVEL_2, DataSourceType.OFFICIAL_FILE, verifiedAt, true
+			));
+		}
+		List<Station> mergedStations = List.copyOf(stationById.values());
+
+		List<StationExit> seedExits = super.loadStationExits();
+		List<RouteBundleFacilityCatalog.BundleStationExit> bundleExits = catalog.bundleStationExits();
+		List<StationExit> mergedExits;
+		if (bundleExits.isEmpty()) {
+			mergedExits = seedExits;
+		} else {
+			Map<String, StationExit> exitById = LinkedHashMap.newLinkedHashMap(seedExits.size() + bundleExits.size());
+			seedExits.forEach(exit -> exitById.put(exit.id(), exit));
+			for (RouteBundleFacilityCatalog.BundleStationExit bundleExit : bundleExits) {
+				exitById.put(bundleExit.id(), toStationExit(bundleExit));
+			}
+			mergedExits = List.copyOf(exitById.values());
+		}
+
+		List<AccessibilityFacility> seedFacilities = super.loadAccessibilityFacilities();
+		List<RouteBundleFacilityCatalog.BundleFacility> bundleFacilities = catalog.bundleFacilities();
+		List<AccessibilityFacility> mergedBaseFacilities;
+		Map<String, AccessibilityFacility> bundleFacilitiesById;
+		if (bundleFacilities.isEmpty()) {
+			mergedBaseFacilities = seedFacilities;
+			bundleFacilitiesById = Map.of();
+		} else {
+			Map<String, AccessibilityFacility> byId = LinkedHashMap.newLinkedHashMap(
+				seedFacilities.size() + bundleFacilities.size());
+			Map<String, AccessibilityFacility> bundleById = HashMap.newHashMap(bundleFacilities.size());
+			seedFacilities.forEach(facility -> byId.put(facility.id(), facility));
+			for (RouteBundleFacilityCatalog.BundleFacility bundleFacility : bundleFacilities) {
+				AccessibilityFacility mapped = toAccessibilityFacility(bundleFacility, verifiedAt);
+				byId.put(mapped.id(), mapped);
+				bundleById.putIfAbsent(mapped.id(), mapped);
+			}
+			mergedBaseFacilities = List.copyOf(byId.values());
+			bundleFacilitiesById = Map.copyOf(bundleById);
+		}
+
+		BundleCatalogIndex built = new BundleCatalogIndex(
+			snapshot, mergedStations, mergedExits, mergedBaseFacilities, bundleFacilitiesById);
+		cachedBundleIndex = built;
+		return built;
+	}
+
 	@Override
 	public MasterDataCapability masterDataCapability() {
 		Optional<ActiveRouteBundleSnapshot> activeBundle = activeBundleSnapshot();
@@ -163,9 +235,9 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 			.map(snapshot -> snapshot.identity().bundleId())
 			.orElse("static-seed+overrides");
 		try {
-			jdbcTemplate.queryForObject("SELECT COUNT(*) FROM transit_master_overrides", Integer.class);
-			jdbcTemplate.queryForObject("SELECT COUNT(*) FROM transit_master_override_audits", Integer.class);
-			jdbcTemplate.queryForObject("SELECT COUNT(*) FROM transit_master_override_locks", Integer.class);
+			jdbcTemplate.query("SELECT 1 FROM transit_master_overrides LIMIT 1", rs -> Boolean.TRUE);
+			jdbcTemplate.query("SELECT 1 FROM transit_master_override_audits LIMIT 1", rs -> Boolean.TRUE);
+			jdbcTemplate.query("SELECT 1 FROM transit_master_override_locks LIMIT 1", rs -> Boolean.TRUE);
 			return new MasterDataCapability(
 				MasterDataCapabilityStatus.UP,
 				true,
@@ -220,48 +292,20 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 
 	@Override
 	public List<Station> loadStations() {
-		List<Station> seedStations = super.loadStations();
 		Optional<ActiveRouteBundleSnapshot> activeBundle = activeBundleSnapshot();
 		if (activeBundle.isEmpty() || !(activeBundle.get().runtimeView() instanceof RouteBundleFacilityCatalog catalog)) {
-			return seedStations;
+			return super.loadStations();
 		}
-		Map<String, Station> byId = new LinkedHashMap<>();
-		seedStations.forEach(station -> byId.put(station.id(), station));
-		LocalDate verifiedAt = LocalDate.ofInstant(activeBundle.get().activatedAt(), SEOUL_ZONE);
-		for (String stationId : catalog.canonicalStationIds()) {
-			byId.computeIfAbsent(stationId, id -> new Station(
-				id,
-				id,
-				"",
-				"전국",
-				null,
-				null,
-				DataQualityLevel.LEVEL_2,
-				DataSourceType.OFFICIAL_FILE,
-				verifiedAt,
-				true
-			));
-		}
-		return List.copyOf(byId.values());
+		return bundleCatalogIndex(activeBundle.get(), catalog).mergedStations();
 	}
 
 	@Override
 	public List<StationExit> loadStationExits() {
-		List<StationExit> seedExits = super.loadStationExits();
 		Optional<ActiveRouteBundleSnapshot> activeBundle = activeBundleSnapshot();
 		if (activeBundle.isEmpty() || !(activeBundle.get().runtimeView() instanceof RouteBundleFacilityCatalog catalog)) {
-			return seedExits;
+			return super.loadStationExits();
 		}
-		List<RouteBundleFacilityCatalog.BundleStationExit> bundleExits = catalog.bundleStationExits();
-		if (bundleExits.isEmpty()) {
-			return seedExits;
-		}
-		Map<String, StationExit> byId = new LinkedHashMap<>();
-		seedExits.forEach(exit -> byId.put(exit.id(), exit));
-		for (RouteBundleFacilityCatalog.BundleStationExit bundleExit : bundleExits) {
-			byId.put(bundleExit.id(), toStationExit(bundleExit));
-		}
-		return List.copyOf(byId.values());
+		return bundleCatalogIndex(activeBundle.get(), catalog).mergedExits();
 	}
 
 	@Override
@@ -281,11 +325,10 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 		}
 		Optional<ActiveRouteBundleSnapshot> activeBundle = activeBundleSnapshot();
 		if (activeBundle.isPresent() && activeBundle.get().runtimeView() instanceof RouteBundleFacilityCatalog catalog) {
-			LocalDate fallbackDate = LocalDate.ofInstant(activeBundle.get().activatedAt(), SEOUL_ZONE);
-			for (RouteBundleFacilityCatalog.BundleFacility bundleFacility : catalog.bundleFacilities()) {
-				if (facilityId.equals(bundleFacility.id())) {
-					return Optional.of(toAccessibilityFacility(bundleFacility, fallbackDate));
-				}
+			AccessibilityFacility bundleFacility = bundleCatalogIndex(activeBundle.get(), catalog)
+				.bundleFacilitiesById().get(facilityId);
+			if (bundleFacility != null) {
+				return Optional.of(bundleFacility);
 			}
 		}
 		return super.loadAccessibilityFacility(facilityId);
@@ -293,22 +336,16 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 
 	@Override
 	public List<AccessibilityFacility> loadAccessibilityFacilities() {
-		List<AccessibilityFacility> seedFacilities = super.loadAccessibilityFacilities();
 		Optional<ActiveRouteBundleSnapshot> activeBundle = activeBundleSnapshot();
 		if (activeBundle.isEmpty() || !(activeBundle.get().runtimeView() instanceof RouteBundleFacilityCatalog catalog)) {
-			return merge(seedFacilities, AccessibilityFacility::id, FACILITY, AccessibilityFacility.class);
+			return merge(super.loadAccessibilityFacilities(), AccessibilityFacility::id, FACILITY, AccessibilityFacility.class);
 		}
-		List<RouteBundleFacilityCatalog.BundleFacility> bundleFacilities = catalog.bundleFacilities();
-		if (bundleFacilities.isEmpty()) {
-			return merge(seedFacilities, AccessibilityFacility::id, FACILITY, AccessibilityFacility.class);
-		}
-		Map<String, AccessibilityFacility> byId = new LinkedHashMap<>();
-		seedFacilities.forEach(facility -> byId.put(facility.id(), facility));
-		LocalDate fallbackDate = LocalDate.ofInstant(activeBundle.get().activatedAt(), SEOUL_ZONE);
-		for (RouteBundleFacilityCatalog.BundleFacility bundleFacility : bundleFacilities) {
-			byId.put(bundleFacility.id(), toAccessibilityFacility(bundleFacility, fallbackDate));
-		}
-		return merge(List.copyOf(byId.values()), AccessibilityFacility::id, FACILITY, AccessibilityFacility.class);
+		return merge(
+			bundleCatalogIndex(activeBundle.get(), catalog).mergedBaseFacilities(),
+			AccessibilityFacility::id,
+			FACILITY,
+			AccessibilityFacility.class
+		);
 	}
 
 	@Override

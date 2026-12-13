@@ -260,7 +260,7 @@ class StationTimetableSearchServiceTest {
 			assertThat(service.search(request(new Selector.ServiceDateSelector(date))).directionGroups()).hasSize(1);
 		}
 
-		org.mockito.Mockito.verify(counted, org.mockito.Mockito.times(2)).transitStopTimes();
+		org.mockito.Mockito.verify(counted, org.mockito.Mockito.times(1)).transitStopTimes();
 		org.mockito.Mockito.verify(counted, org.mockito.Mockito.times(1)).transitTrips();
 		assertThat(snapshot.index()).isSameAs(index);
 	}

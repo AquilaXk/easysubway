@@ -193,55 +193,141 @@ final class RaptorLowerBoundCalculator {
 	) {
 		int lines = timetable.lineCount();
 		int stations = timetable.stationCount();
-		int[] remaining = new int[stations * lines];
+		int totalStates = stations * lines;
+		int[] remaining = new int[totalStates];
 		Arrays.fill(remaining, UNREACHABLE_BOARDINGS);
-		if (destination < 0) return remaining;
+		if (destination < 0 || lines == 0) return remaining;
 		for (int line = 0; line < lines; line += 1) remaining[destination * lines + line] = 0;
-		for (int boardings = 1; boardings <= maxBoardings; boardings += 1) {
-			boolean[] boardable = new boolean[stations * lines];
-			for (int pattern = 0; pattern < timetable.routePatternCount(); pattern += 1) {
-				int[] stops = timetable.stopsByPattern(pattern);
-				ScheduledTrip representative = timetable.patternRepresentative(pattern);
-				for (int board = 0; board < stops.length; board += 1) {
-					if (!representative.allowsPickup(board)) continue;
-					int line = timetable.patternLine(pattern, board);
-					if (line < 0) continue;
-					for (int alight = board + 1; alight < stops.length; alight += 1) {
-						if (representative.allowsDropOff(alight)
-							&& remaining[stops[alight] * lines + line] <= boardings - 1) {
-							boardable[stops[board] * lines + line] = true;
-							break;
-						}
-					}
+		int wordCount = (totalStates + 63) >>> 6;
+		long[] boardableBits = new long[wordCount];
+		long[] updatedBits = new long[wordCount];
+		int[] updatedList = new int[Math.min(Math.max(16, stations), Math.max(1, totalStates))];
+		int patternCount = timetable.routePatternCount();
+		// 단일 노선 패턴 fast-path용 선계산: >=0이면 단일 노선 id, -2이면 다중/혼합 노선 패턴.
+		int[] singleLineByPattern = new int[patternCount];
+		for (int pattern = 0; pattern < patternCount; pattern += 1) {
+			int[] stops = timetable.stopsByPattern(pattern);
+			int single = -1;
+			for (int pos = 0; pos < stops.length; pos += 1) {
+				int line = timetable.patternLine(pattern, pos);
+				if (line < 0) {
+					single = -2;
+					break;
+				}
+				if (single < 0) {
+					single = line;
+				} else if (single != line) {
+					single = -2;
+					break;
 				}
 			}
-			int[] next = remaining.clone();
-			for (int station = 0; station < stations; station += 1) {
-				OutOfStationFootpath[] footpaths = timetable.footpathsFromStation(station);
-				for (int incoming = 0; incoming < lines; incoming += 1) {
-					int index = station * lines + incoming;
-					if (remaining[index] <= boardings) continue;
-					boolean reachable = false;
-					for (int local = 0; local < timetable.stationLineCount(station) && !reachable; local += 1) {
-						int boardingLine = timetable.stationLine(station, local);
-						reachable = boardable[station * lines + boardingLine]
-							&& timetable.transferTransition(station, incoming, boardingLine, input.accessProfileBit(), false,
-								input.requiresVerifiedJourneyDistance(), accessOverlay) >= 0;
+			singleLineByPattern[pattern] = single;
+		}
+		int accessProfileBit = input.accessProfileBit();
+		boolean requireVerified = input.requiresVerifiedJourneyDistance();
+		for (int boardings = 1; boardings <= maxBoardings; boardings += 1) {
+			Arrays.fill(boardableBits, 0L);
+			boolean anyBoardable = false;
+			int prevLimit = boardings - 1;
+			for (int pattern = 0; pattern < patternCount; pattern += 1) {
+				int[] stops = timetable.stopsByPattern(pattern);
+				ScheduledTrip representative = timetable.patternRepresentative(pattern);
+				int singleLine = singleLineByPattern[pattern];
+				if (singleLine >= 0) {
+					boolean reachedAfter = false;
+					for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
+						int stateIdx = stops[pos] * lines + singleLine;
+						if (reachedAfter && representative.allowsPickup(pos)) {
+							boardableBits[stateIdx >>> 6] |= (1L << stateIdx);
+							anyBoardable = true;
+						}
+						if (!reachedAfter && representative.allowsDropOff(pos) && remaining[stateIdx] <= prevLimit) {
+							reachedAfter = true;
+						}
 					}
-					if (!reachable && footpaths != null) {
-						for (OutOfStationFootpath footpath : footpaths) {
-							if (footpath.fromLine() == incoming && boardable[footpath.toStation() * lines + footpath.toLine()]
-								&& timetable.selectTransition(footpath.candidateTransitions(), input.accessProfileBit(), false,
-									input.requiresVerifiedJourneyDistance(), accessOverlay) >= 0) {
-								reachable = true;
+				} else {
+					for (int board = 0; board < stops.length; board += 1) {
+						if (!representative.allowsPickup(board)) continue;
+						int line = timetable.patternLine(pattern, board);
+						if (line < 0) continue;
+						for (int alight = board + 1; alight < stops.length; alight += 1) {
+							if (representative.allowsDropOff(alight)
+								&& remaining[stops[alight] * lines + line] <= prevLimit) {
+								int stateIdx = stops[board] * lines + line;
+								boardableBits[stateIdx >>> 6] |= (1L << stateIdx);
+								anyBoardable = true;
 								break;
 							}
 						}
 					}
-					if (reachable) next[index] = boardings;
 				}
 			}
-			remaining = next;
+			if (!anyBoardable) {
+				break;
+			}
+			int updatedCount = 0;
+			for (int station = 0; station < stations; station += 1) {
+				int localLineCount = timetable.stationLineCount(station);
+				int stationBase = station * lines;
+				boolean stationHasBoardable = false;
+				for (int local = 0; local < localLineCount; local += 1) {
+					int bIdx = stationBase + timetable.stationLine(station, local);
+					if ((boardableBits[bIdx >>> 6] & (1L << bIdx)) != 0L) {
+						stationHasBoardable = true;
+						break;
+					}
+				}
+				OutOfStationFootpath[] footpaths = timetable.footpathsFromStation(station);
+				if (!stationHasBoardable && footpaths == null) {
+					continue;
+				}
+				if (stationHasBoardable) {
+					for (int localIn = 0; localIn < localLineCount; localIn += 1) {
+						int incoming = timetable.stationLine(station, localIn);
+						int index = stationBase + incoming;
+						if (remaining[index] <= boardings || (updatedBits[index >>> 6] & (1L << index)) != 0L) continue;
+						for (int local = 0; local < localLineCount; local += 1) {
+							int boardingLine = timetable.stationLine(station, local);
+							int bIdx = stationBase + boardingLine;
+							if ((boardableBits[bIdx >>> 6] & (1L << bIdx)) != 0L
+								&& timetable.transferTransition(station, incoming, boardingLine, accessProfileBit, false,
+									requireVerified, accessOverlay) >= 0) {
+								updatedBits[index >>> 6] |= (1L << index);
+								if (updatedCount == updatedList.length) {
+									updatedList = Arrays.copyOf(updatedList, updatedList.length << 1);
+								}
+								updatedList[updatedCount++] = index;
+								break;
+							}
+						}
+					}
+				}
+				if (footpaths != null) {
+					for (OutOfStationFootpath footpath : footpaths) {
+						int incoming = footpath.fromLine();
+						int index = stationBase + incoming;
+						if (remaining[index] <= boardings || (updatedBits[index >>> 6] & (1L << index)) != 0L) continue;
+						int targetIdx = footpath.toStation() * lines + footpath.toLine();
+						if ((boardableBits[targetIdx >>> 6] & (1L << targetIdx)) != 0L
+							&& timetable.selectTransition(footpath.candidateTransitions(), accessProfileBit, false,
+								requireVerified, accessOverlay) >= 0) {
+							updatedBits[index >>> 6] |= (1L << index);
+							if (updatedCount == updatedList.length) {
+								updatedList = Arrays.copyOf(updatedList, updatedList.length << 1);
+							}
+							updatedList[updatedCount++] = index;
+						}
+					}
+				}
+			}
+			if (updatedCount == 0) {
+				break;
+			}
+			for (int i = 0; i < updatedCount; i += 1) {
+				int idx = updatedList[i];
+				remaining[idx] = boardings;
+				updatedBits[idx >>> 6] &= ~(1L << idx);
+			}
 		}
 		return remaining;
 	}

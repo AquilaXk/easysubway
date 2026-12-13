@@ -65,6 +65,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -237,15 +238,42 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 	public List<NearbyStation> searchNearbyStations(NearbyStationSearchCommand command) {
 		Map<String, SubwayLine> linesById = activeLinesById();
 		Map<String, List<StationLine>> stationLinesByStationId = activeStationLinesByStationId(linesById);
+		// 위·경도 AABB 사전 필터: 구면 거리 계산 전에 반경 밖 역을 O(1) 비교로 기각(극지방·날짜변경선 안전 여백 포함).
+		double cmdLat = command.latitude().doubleValue();
+		double cmdLon = command.longitude().doubleValue();
+		double radiusMeters = command.radiusMeters();
+		double latMarginDeg = (radiusMeters / 111_000.0) + 0.002;
+		double minLat = cmdLat - latMarginDeg;
+		double maxLat = cmdLat + latMarginDeg;
+		double cosLat = Math.cos(Math.toRadians(Math.min(89.0, Math.abs(cmdLat) + latMarginDeg)));
+		double lonMarginDeg = cosLat > 0.01 ? (radiusMeters / (111_000.0 * cosLat)) + 0.002 : 180.0;
+		double minLon = cmdLon - lonMarginDeg;
+		double maxLon = cmdLon + lonMarginDeg;
+		boolean checkLon = minLon >= -180.0 && maxLon <= 180.0;
 		return loadTransitMasterPort.loadStations()
 			.stream()
 			.filter(Station::active)
-			.filter(station -> station.latitude() != null && station.longitude() != null)
-			.map(station -> new NearbyStation(
-				withLines(station, linesById, stationLinesByStationId),
-				distanceMeters(command, station)
-			))
-			.filter(nearbyStation -> nearbyStation.distanceMeters() <= command.radiusMeters())
+			.filter(station -> {
+				if (station.latitude() == null || station.longitude() == null) {
+					return false;
+				}
+				double lat = station.latitude().doubleValue();
+				if (lat < minLat || lat > maxLat) {
+					return false;
+				}
+				if (!checkLon) {
+					return true;
+				}
+				double lon = station.longitude().doubleValue();
+				return lon >= minLon && lon <= maxLon;
+			})
+			.map(station -> {
+				int dist = distanceMeters(command, station);
+				return dist <= command.radiusMeters()
+					? new NearbyStation(withLines(station, linesById, stationLinesByStationId), dist)
+					: null;
+			})
+			.filter(Objects::nonNull)
 			.sorted(Comparator.comparingInt(NearbyStation::distanceMeters))
 			.limit(command.limit())
 			.toList();

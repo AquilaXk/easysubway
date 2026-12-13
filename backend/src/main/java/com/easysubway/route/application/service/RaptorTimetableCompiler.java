@@ -84,6 +84,9 @@ final class RaptorTimetableCompiler {
 		}
 	}
 
+	private static final LocalTime SERVICE_DAY_CUTOFF_TIME = LocalTime.parse(ServiceDayResolver.CUTOFF_LOCAL_TIME);
+	private static final int SERVICE_DAY_CUTOFF_SECONDS = SERVICE_DAY_CUTOFF_TIME.toSecondOfDay();
+
 	static boolean matchesActiveJourneyRealtimeDeparture(
 		CompiledTimetable timetable,
 		JourneyTimetableRealtimeResolver.Departure departure
@@ -91,28 +94,52 @@ final class RaptorTimetableCompiler {
 		if (timetable == null || departure == null || departure.serviceDate() == null) {
 			return false;
 		}
-		int matches = 0;
-		for (ScheduledTrip trip : timetable.activeServiceDay(departure.serviceDate()).trips()) {
-			if (!trip.trip().id().equals(departure.tripId())
-				|| !Objects.equals(trip.trip().trainNo(), departure.trainNo())
-				|| !Objects.equals(trip.trip().servicePattern(), departure.servicePattern())) {
-				continue;
+		int lookup = timetable.scheduledTripIndexLookup(departure.tripId());
+		if (lookup == -1) {
+			return false;
+		}
+		ActiveServiceDay activeServiceDay = timetable.activeServiceDay(departure.serviceDate());
+		ServiceDay serviceDay = new ServiceDay(departure.serviceDate(), 0);
+		if (lookup >= 0) {
+			if (!activeServiceDay.hasTrip(lookup)) {
+				return false;
 			}
-			for (int stopIndex = 0; stopIndex < trip.stopTimes().size(); stopIndex += 1) {
-				TransitStopTime stop = trip.stopTimes().get(stopIndex);
-				if (stop.stopSequence() != departure.stopSequence()
-					|| !Objects.equals(stop.stationId(), departure.stationId())
-					|| !Objects.equals(stop.lineId(), departure.lineId())
-					|| !serviceInstant(new ServiceDay(departure.serviceDate(), 0), trip.arrivalSeconds(stopIndex))
-						.equals(departure.scheduledArrivalAt())
-					|| !serviceInstant(new ServiceDay(departure.serviceDate(), 0), trip.departureSeconds(stopIndex))
-						.equals(departure.scheduledDepartureAt())) {
-					continue;
-				}
-				matches += 1;
+			return countMatchingDepartureStops(timetable.scheduledTrip(lookup), departure, serviceDay) == 1;
+		}
+		int matches = 0;
+		for (ScheduledTrip trip : activeServiceDay.trips()) {
+			matches += countMatchingDepartureStops(trip, departure, serviceDay);
+			if (matches > 1) {
+				return false;
 			}
 		}
 		return matches == 1;
+	}
+
+	private static int countMatchingDepartureStops(
+		ScheduledTrip trip,
+		JourneyTimetableRealtimeResolver.Departure departure,
+		ServiceDay serviceDay
+	) {
+		if (!trip.trip().id().equals(departure.tripId())
+			|| !Objects.equals(trip.trip().trainNo(), departure.trainNo())
+			|| !Objects.equals(trip.trip().servicePattern(), departure.servicePattern())) {
+			return 0;
+		}
+		int matches = 0;
+		List<TransitStopTime> stopTimes = trip.stopTimes();
+		for (int stopIndex = 0; stopIndex < stopTimes.size(); stopIndex += 1) {
+			TransitStopTime stop = stopTimes.get(stopIndex);
+			if (stop.stopSequence() != departure.stopSequence()
+				|| !Objects.equals(stop.stationId(), departure.stationId())
+				|| !Objects.equals(stop.lineId(), departure.lineId())
+				|| !serviceInstant(serviceDay, trip.arrivalSeconds(stopIndex)).equals(departure.scheduledArrivalAt())
+				|| !serviceInstant(serviceDay, trip.departureSeconds(stopIndex)).equals(departure.scheduledDepartureAt())) {
+				continue;
+			}
+			matches += 1;
+		}
+		return matches;
 	}
 
 	static List<DepartureEvent> departureEvents(
@@ -146,15 +173,13 @@ final class RaptorTimetableCompiler {
 	static List<LocalDate> realtimeQueryServiceDates(LocalDate primaryDate, int readyAtSeconds) {
 		Instant readyAt = serviceInstant(new ServiceDay(primaryDate, 0), readyAtSeconds);
 		LocalTime localTime = readyAt.atZone(SERVICE_ZONE).toLocalTime();
-		LocalTime cutoff = LocalTime.parse(ServiceDayResolver.CUTOFF_LOCAL_TIME);
-		int cutoffSeconds = cutoff.toSecondOfDay();
 		List<LocalDate> dates = new ArrayList<>(2);
 		dates.add(primaryDate);
-		if (localTime.isBefore(cutoff)) {
+		if (localTime.isBefore(SERVICE_DAY_CUTOFF_TIME)) {
 			// 00:00..02:59 KST: 03:00 이후 당일 첫차·환승 연계까지 포함하도록 다음 운행일을 함께 질의한다.
 			dates.add(primaryDate.plusDays(1));
 		} else {
-			int elapsedAfterCutoff = readyAtSeconds - cutoffSeconds;
+			int elapsedAfterCutoff = readyAtSeconds - SERVICE_DAY_CUTOFF_SECONDS;
 			if (elapsedAfterCutoff >= 0 && elapsedAfterCutoff < 3600) {
 				// 03:00..03:59 KST: 직전 운행일의 27:00 이후 심야 연장 열차를 놓치지 않도록 직전 운행일을 함께 본다.
 				dates.add(primaryDate.minusDays(1));

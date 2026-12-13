@@ -29,18 +29,19 @@ public final class StationTimetableIndex {
 	private final FailureException structuralFailure;
 	private final Map<String, TransitTrip> trips;
 	private final Map<String, TransitRoute> routes;
-	private final Map<String, List<TransitStopTime>> stopsByTrip = new HashMap<>();
-	private final Map<String, List<TransitFrequency>> frequenciesByTrip = new HashMap<>();
-	private final Map<StationLine, List<TransitStopTime>> stopsByStationLine = new HashMap<>();
+	private final Map<String, List<TransitStopTime>> stopsByTrip;
+	private final Map<String, List<TransitFrequency>> frequenciesByTrip;
+	private final Map<StationLine, List<TransitStopTime>> stopsByStationLine;
 	private final ConcurrentHashMap<StationLine, Object> departures = new ConcurrentHashMap<>();
 
 	private StationTimetableIndex(RouteTimetable timetable) {
 		this.timetable = Objects.requireNonNull(timetable, "timetable");
+		List<TransitTrip> rawTrips = timetable.transitTrips();
 		Map<String, TransitTrip> indexedTrips = Map.of();
 		Map<String, TransitRoute> indexedRoutes = Map.of();
 		FailureException failure = null;
 		try {
-			indexedTrips = uniqueById(timetable.transitTrips(), TransitTrip::id);
+			indexedTrips = uniqueById(rawTrips, TransitTrip::id);
 			indexedRoutes = uniqueById(timetable.transitRoutes(), TransitRoute::id);
 		} catch (FailureException exception) {
 			failure = exception;
@@ -48,14 +49,17 @@ public final class StationTimetableIndex {
 		this.trips = indexedTrips;
 		this.routes = indexedRoutes;
 		this.structuralFailure = failure;
-		for (TransitStopTime stop : timetable.transitStopTimes()) {
+		List<TransitStopTime> stopTimes = timetable.transitStopTimes();
+		List<TransitFrequency> frequencies = timetable.transitFrequencies();
+		this.stopsByTrip = HashMap.newHashMap(rawTrips.size());
+		this.frequenciesByTrip = HashMap.newHashMap(frequencies.size());
+		this.stopsByStationLine = HashMap.newHashMap(Math.min(4096, Math.max(16, stopTimes.size() / 16)));
+		for (TransitStopTime stop : stopTimes) {
 			stopsByTrip.computeIfAbsent(stop.tripId(), ignored -> new ArrayList<>()).add(stop);
-		}
-		for (TransitStopTime stop : timetable.transitStopTimes()) {
 			stopsByStationLine.computeIfAbsent(new StationLine(stop.stationId(), stop.lineId()), ignored -> new ArrayList<>())
 				.add(stop);
 		}
-		for (TransitFrequency frequency : timetable.transitFrequencies()) {
+		for (TransitFrequency frequency : frequencies) {
 			frequenciesByTrip.computeIfAbsent(frequency.tripId(), ignored -> new ArrayList<>()).add(frequency);
 		}
 	}
