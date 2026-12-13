@@ -20,6 +20,7 @@ const targets = [
   { file: "observability-config-deploy.yml", job: "observability", concurrency: "observability-config-production", condition: GATE_IF },
   { file: "origin-certificate-renew.yml", job: "check", concurrency: null, condition: `${GATE_IF} && inputs.mode == 'CHECK'` },
   { file: "origin-certificate-renew.yml", job: "renew", concurrency: "origin-certificate-production", condition: `${GATE_IF} && inputs.mode == 'RENEW'` },
+  { file: "postgres-restore-rehearsal.yml", job: "rehearse-homeserver-k3s", concurrency: "postgres-restore-rehearsal-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
   { file: "production-deploy-effective-admission-receipt.yml", job: "receipt", concurrency: null, condition: GATE_IF },
   { file: "source-free-journey-deploy.yml", job: "preview", concurrency: null, condition: "github.ref == 'refs/heads/main' && inputs.mode == 'PREVIEW' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'" },
 ];

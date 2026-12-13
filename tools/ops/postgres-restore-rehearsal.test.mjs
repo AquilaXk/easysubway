@@ -393,3 +393,87 @@ test("postgres-restore-rehearsal workflow dispatches k3s CronJob when runtime=k3
   assert.notEqual(failed.status, 0);
   assert.match(failed.stderr, /did not succeed \(status=failed\)/u);
 });
+
+test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale SSH with optional one-shot backup and Fail-Closed cleanup", () => {
+  const workflow = readFileSync(WORKFLOW_PATH, "utf8");
+  assert.match(workflow, /- homeserver-k3s/u);
+  assert.match(workflow, /run_backup_first:/u);
+  assert.match(workflow, /uses: tailscale\/github-action@[a-f0-9]{40}/u);
+  assert.match(workflow, /StrictHostKeyChecking=yes/u);
+  assert.doesNotMatch(workflow, /ssh-keyscan/u);
+
+  const remoteMatch = workflow.match(/<<'REMOTE'\n([\s\S]*?)\n          REMOTE/u);
+  assert.ok(remoteMatch, "homeserver-k3s REMOTE heredoc script missing");
+  const remoteScript = remoteMatch[1].replace(/^          /gmu, "");
+
+  const sandbox = createSandbox();
+  const { k3sLog, kubeconfig, k3sStub } = installK3sTestStub({
+    root: sandbox.root,
+    binDir: sandbox.binDir,
+    logName: "homeserver-k3s.log",
+    kubeconfigName: "deployer.yaml",
+    includeCanExecCheck: false,
+    bodyLines: [
+      'if [[ "$*" == *"create job --from=cronjob/postgres-backup"* ]]; then exit 0; fi',
+      'if [[ "$*" == *"create job --from=cronjob/postgres-restore-rehearsal"* ]]; then exit 0; fi',
+      'if [[ "$*" == *"jsonpath={.status.succeeded}"* ]]; then if [[ "$*" == *"${K3S_FAIL_TARGET:-__none__}"* ]]; then exit 0; fi; printf "1"; exit 0; fi',
+      'if [[ "$*" == *"jsonpath={.status.failed}"* ]]; then if [[ "$*" == *"${K3S_FAIL_TARGET:-__none__}"* ]]; then printf "1"; fi; exit 0; fi',
+      'if [[ "$*" == *"logs job/"* ]]; then echo "job-log:$*"; exit 0; fi',
+      'if [[ "$*" == *"delete job "* ]]; then exit 0; fi',
+      'echo "unexpected k3s call: $*" >&2; exit 99',
+    ],
+  });
+
+  // 1. run_backup_first=true: backup Job 먼저 실행 후 restore-rehearsal Job 실행 및 양쪽 정리
+  const withBackup = spawnSync("bash", ["-c", remoteScript, "--", "true", "555-1"], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      K3S_BINARY: k3sStub,
+      KUBECONFIG: kubeconfig,
+      K3S_LOG_FILE: k3sLog,
+    },
+  });
+  assert.equal(withBackup.status, 0, withBackup.stderr);
+  assert.match(withBackup.stdout, /=== postgres-backup logs \(postgres-backup-dispatch-555-1\) ===/u);
+  assert.match(withBackup.stdout, /=== postgres-restore-rehearsal logs \(postgres-restore-rehearsal-dispatch-555-1\) ===/u);
+  const logWithBackup = readFileSync(k3sLog, "utf8");
+  assert.match(logWithBackup, /create job --from=cronjob\/postgres-backup postgres-backup-dispatch-555-1/u);
+  assert.match(logWithBackup, /create job --from=cronjob\/postgres-restore-rehearsal postgres-restore-rehearsal-dispatch-555-1/u);
+  assert.match(logWithBackup, /delete job postgres-backup-dispatch-555-1 --ignore-not-found/u);
+  assert.match(logWithBackup, /delete job postgres-restore-rehearsal-dispatch-555-1 --ignore-not-found/u);
+
+  // 2. run_backup_first=false: backup Job 없이 restore-rehearsal Job만 실행
+  writeFileSync(k3sLog, "");
+  const rehearsalOnly = spawnSync("bash", ["-c", remoteScript, "--", "false", "556-1"], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      K3S_BINARY: k3sStub,
+      KUBECONFIG: kubeconfig,
+      K3S_LOG_FILE: k3sLog,
+    },
+  });
+  assert.equal(rehearsalOnly.status, 0, rehearsalOnly.stderr);
+  const logRehearsalOnly = readFileSync(k3sLog, "utf8");
+  assert.doesNotMatch(logRehearsalOnly, /cronjob\/postgres-backup/u);
+  assert.match(logRehearsalOnly, /create job --from=cronjob\/postgres-restore-rehearsal postgres-restore-rehearsal-dispatch-556-1/u);
+
+  // 3. backup Job 실패 시 restore-rehearsal로 진행하지 않고 Fail-Closed 실패 및 생성 Job 정리
+  writeFileSync(k3sLog, "");
+  const backupFailed = spawnSync("bash", ["-c", remoteScript, "--", "true", "557-1"], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH,
+      K3S_BINARY: k3sStub,
+      KUBECONFIG: kubeconfig,
+      K3S_LOG_FILE: k3sLog,
+      K3S_FAIL_TARGET: "postgres-backup-dispatch-557-1",
+    },
+  });
+  assert.notEqual(backupFailed.status, 0);
+  assert.match(backupFailed.stderr, /postgres-backup-dispatch-557-1 \(from cronjob\/postgres-backup\) did not succeed/u);
+  const logBackupFailed = readFileSync(k3sLog, "utf8");
+  assert.doesNotMatch(logBackupFailed, /cronjob\/postgres-restore-rehearsal/u);
+  assert.match(logBackupFailed, /delete job postgres-backup-dispatch-557-1 --ignore-not-found/u);
+});
