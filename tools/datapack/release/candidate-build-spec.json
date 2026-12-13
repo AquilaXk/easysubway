@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261213-seq199",
-  "publishedAt": "2026-12-13T10:09:16.967Z",
-  "releaseSequence": 199,
-  "builderGitSha": "8de102f564c15bdc90c84597987febd1340e71fe",
+  "candidateId": "nationwide-candidate-20261213-seq200",
+  "publishedAt": "2026-12-13T11:34:24.618Z",
+  "releaseSequence": 200,
+  "builderGitSha": "900d83573f0d0292cde1cbf0fbdf5223c600f9dc",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "d8407eda3163297b220017ac5b3c90712463bf3d56bd9e39ba82437836e8464b",
+  "fixtureSha256": "0caa8d266039e08e031164acbf53e72c217bdaf51899ded26ff63e8432191148",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -46,7 +46,6 @@
     "kric-subway-timetable-line4-pilot-20261204",
     "kric-station-convenience-standard-20261205T132258319Z",
     "seoul-metro-accessibility-20261205T215835120Z",
-    "capital-route-topology-20261208",
     "kric-nationwide-timetable-file-4de09cde0eea41c9d851abc03b5737c414cc00801a53d048d6186d58feb0e069",
     "kric-subway-timetable-station-lines-20261213",
     "korail-metropolitan-timetable-file-b45adc1b6ad9943f7153475591c3f07fca8f8f644240ea18b5ee8de3d80b9928",
@@ -68,7 +67,8 @@
     "daegu-transportation-accessibility-f1c63934913636a2cb46b136cde2f3c53f0b927f9bd130cff0df2882f839379e-20261213",
     "seoulmetro-station-line-info-revalidated-20261213",
     "seoul-metro-route-map-positions-current-20261213T094905686Z",
-    "molit-urban-rail-full-route-current-20261213T094905686Z"
+    "molit-urban-rail-full-route-current-20261213T094905686Z",
+    "capital-route-topology-20261213"
   ],
   "sourceSnapshots": [
     {
@@ -175,28 +175,6 @@
       "governancePolicyVersion": "2026-08-29",
       "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
       "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303"
-    },
-    {
-      "snapshotId": "capital-route-topology-20261208",
-      "sourceId": "capital-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261208/ffe616aacae6c5cc5a6deded48fa1e424fdfac19f8a949fa5757f28af40438e4.json",
-      "rawSha256": "ffe616aacae6c5cc5a6deded48fa1e424fdfac19f8a949fa5757f28af40438e4",
-      "redactedRequestFingerprint": "48e28ec7e925e886e550e4683f8b9f8179ca65e26ae41d1034f453752a362ed0",
-      "schemaFingerprint": "98056484711402083b1c473887f48a6b01ac4edaa95884b9bde3b420fff684f9",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-15T06:55:07.808Z",
-      "rawRetentionExpiresAt": "2027-03-08T06:55:07.808Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "capitalTopologyAdmissionEvidence",
-          "sha256": "71283029603c9317da50825c0ace8a8fd0af33d97e36ce6b317b4526927fc415"
-        }
-      ]
     },
     {
       "snapshotId": "kric-nationwide-timetable-file-4de09cde0eea41c9d851abc03b5737c414cc00801a53d048d6186d58feb0e069",
@@ -661,10 +639,32 @@
       "governancePolicyVersion": "2026-08-29",
       "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
       "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395"
+    },
+    {
+      "snapshotId": "capital-route-topology-20261213",
+      "sourceId": "capital-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/capital-route-topology/20261213/4896868a47a80e5366aa3d34dbea67c9a22f32d0216a73540568e6b843a715c5.json",
+      "rawSha256": "4896868a47a80e5366aa3d34dbea67c9a22f32d0216a73540568e6b843a715c5",
+      "redactedRequestFingerprint": "48e28ec7e925e886e550e4683f8b9f8179ca65e26ae41d1034f453752a362ed0",
+      "schemaFingerprint": "98056484711402083b1c473887f48a6b01ac4edaa95884b9bde3b420fff684f9",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-20T11:27:14.270Z",
+      "rawRetentionExpiresAt": "2027-03-13T11:27:14.270Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "capitalTopologyAdmissionEvidence",
+          "sha256": "51b077e2e0ebb83d8817b695643fb8a0dcb31b7f3491dac1f0a8fb8d2b6e7442"
+        }
+      ]
     }
   ],
-  "sourceSnapshotSetHash": "66486a4bfe25a273a95c1a1ff3484fdf09bd2628a34d7c77158e88806717f992",
-  "sourceInventorySha256": "d89b15372276313d8a9568f45b6c3882601e5ff5e663812f5a06d59391c44481",
+  "sourceSnapshotSetHash": "9915cb6ba2f8631e51fcc07147643c735e3134585a4f41f3c085754b877355e7",
+  "sourceInventorySha256": "60fea19fcc069c06a732f028af88d2a9db1ef480282c9ac708136b4e6193980b",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -681,44 +681,44 @@
       "snapshotId": "capital-route-topology-20260724"
     },
     "capitalTopologyCandidate": {
-      "path": "tools/datapack/sources/capital-route-topology-20261208.json",
-      "sha256": "ffe616aacae6c5cc5a6deded48fa1e424fdfac19f8a949fa5757f28af40438e4",
-      "snapshotId": "capital-route-topology-20261208"
+      "path": "tools/datapack/sources/capital-route-topology-20261213.json",
+      "sha256": "4896868a47a80e5366aa3d34dbea67c9a22f32d0216a73540568e6b843a715c5",
+      "snapshotId": "capital-route-topology-20261213"
     },
     "capitalTopologyReverification": {
-      "path": "tools/datapack/release/capital-topology-reverification-20261208.json",
-      "sha256": "06cc8d9e4dceabed1967893a35451e0460a13df968a8cf1fc7221e167b1e25c8"
+      "path": "tools/datapack/release/capital-topology-reverification-20261213.json",
+      "sha256": "d4a06cbd9a830c92b13754def0350fa2137cbf8d2fa5cc349f5e1d01f8e04b25"
     },
     "capitalTopologyAdmission": {
       "schemaVersion": 1,
       "artifactKind": "capital-network-edge-admission",
       "issue": 2649,
       "status": "ADMITTED",
-      "snapshotId": "capital-route-topology-20261208",
+      "snapshotId": "capital-route-topology-20261213",
       "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-      "reviewedAt": "2026-12-08T06:55:07.808Z",
-      "reverifiedAt": "2026-12-08T06:55:07.808Z",
-      "freshUntil": "2026-12-15T06:55:07.808Z"
+      "reviewedAt": "2026-12-13T11:27:14.270Z",
+      "reverifiedAt": "2026-12-13T11:27:14.270Z",
+      "freshUntil": "2026-12-20T11:27:14.270Z"
     },
     "itxCoverageContract": {
       "path": "tools/datapack/itx-cheongchun-coverage-contract.json",
-      "sha256": "2888fff3e9b266245939b8a46544e3d5e6d2ea57455ddc80c5b10c9480bf4b51"
+      "sha256": "b0cc45b6a5fbbf95ccb4d02f49eea5ff4535ff6da9a92cd25f84e3dfb01921da"
     },
     "incheonTimetables": {
       "line1": {
-        "path": "tools/datapack/sources/incheon-line1-train-timetable-20261208.json",
-        "sha256": "76e7a887eb75743da7b5aae53b2ff4a7d0e078eede8cbaef813836bb48f608f1",
-        "snapshotId": "incheon-line1-train-timetable-20261208"
+        "path": "tools/datapack/sources/incheon-line1-train-timetable-20261213.json",
+        "sha256": "5a32cec2dfa4f0349a658ee7b5c0db28f0dc30100d4b7ca48f1ab910773ce44e",
+        "snapshotId": "incheon-line1-train-timetable-20261213"
       },
       "line2": {
-        "path": "tools/datapack/sources/incheon-line2-train-timetable-20261208.json",
-        "sha256": "403625f6b42f21cef580fad85232c56885ed6bc12a0292087805294ae07b489e",
-        "snapshotId": "incheon-line2-train-timetable-20261208"
+        "path": "tools/datapack/sources/incheon-line2-train-timetable-20261213.json",
+        "sha256": "ef93ecc6c0a7137f9e5f811eb38c8cf312dbc0222bec83f3355b1286aa7541f6",
+        "snapshotId": "incheon-line2-train-timetable-20261213"
       }
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "aa8ddfd2ea787169036b151bc5ceaf3d6e6971f840ee20844c093221fbbf4f13"
+      "sha256": "467f390d91920ba70e40cc3171c34b41fb85c1a7b07947f98246c2cb8e352818"
     }
   },
   "officialOdFareEvidence": {
@@ -757,8 +757,8 @@
       }
     ]
   },
-  "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261208054347214.json",
-  "itxTopologyEvidenceSha256": "1dc1b80ba943c7ba15b1ecbf91434205d009f7b4ef2bbaaa54e4ebfd89f90f2c",
+  "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261213110952305.json",
+  "itxTopologyEvidenceSha256": "0bc87d7e26afb1730e0e134617c39f65c1732a656dac1b4b4753162cdb642247",
   "approvedAliasLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
   "facilityEvidenceLedgerHash": "f2472ce9a84ce1546960a665a0272958f980e84a5e4bae93e6a3dc37e188e66e",
   "routeEvidenceLedgerHash": "cfe6e6513493770f7095f5e47ccbe6dc3d9f80ac3254d0aedd28ad2ec746e0ec",

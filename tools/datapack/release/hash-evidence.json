@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "8de102f564c15bdc90c84597987febd1340e71fe",
+  "builderGitSha": "900d83573f0d0292cde1cbf0fbdf5223c600f9dc",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "66486a4bfe25a273a95c1a1ff3484fdf09bd2628a34d7c77158e88806717f992"
+    "value": "9915cb6ba2f8631e51fcc07147643c735e3134585a4f41f3c085754b877355e7"
   },
   "sourceInventorySha256": {
-    "value": "d89b15372276313d8a9568f45b6c3882601e5ff5e663812f5a06d59391c44481"
+    "value": "60fea19fcc069c06a732f028af88d2a9db1ef480282c9ac708136b4e6193980b"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "d8407eda3163297b220017ac5b3c90712463bf3d56bd9e39ba82437836e8464b"
+    "sha256": "0caa8d266039e08e031164acbf53e72c217bdaf51899ded26ff63e8432191148"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261213-seq199"
+      "value": "nationwide-candidate-20261213-seq200"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261213-seq199"
+      "value": "release-request-nationwide-candidate-20261213-seq200"
     }
   },
   "perSourceEvidence": [
@@ -70,7 +70,7 @@
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "7cf5d907dd55ca0d7f11253432b1811d221fcede3749f915294c52aa0b062bed"
+      "perSourceSnapshotSetHash": "ee5bec7867231d50adaf311dee7e350addc88c267c864ec850107d6bd6f1ec73"
     },
     {
       "sourceId": "incheon-transit-accessibility",
@@ -99,18 +99,6 @@
       "rawSha256": "beacebc5e196d07821d8feef28c40af7ef04bfe86c75c7b07efd1dc70aaf504a",
       "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
       "perSourceSnapshotSetHash": "ab4caaaf0df8c7123f4e406ff7d81c0428c8b7585b12f09c15cd602bf9e0e333"
-    },
-    {
-      "sourceId": "capital-route-topology",
-      "snapshotId": "capital-route-topology-20261208",
-      "rawSha256": "ffe616aacae6c5cc5a6deded48fa1e424fdfac19f8a949fa5757f28af40438e4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "capitalTopologyAdmissionEvidence",
-          "sha256": "71283029603c9317da50825c0ace8a8fd0af33d97e36ce6b317b4526927fc415"
-        }
-      ],
-      "perSourceSnapshotSetHash": "348838513886d221792bd9441b7550253b9b564260e4e917fb30efdc6abb270d"
     },
     {
       "sourceId": "kric-nationwide-timetable-file",
@@ -355,6 +343,18 @@
       "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
       "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395",
       "perSourceSnapshotSetHash": "52dc30093eacb2e12506cca6184adbebcdcc91c82d4049a77aac9b7f7c3f25aa"
+    },
+    {
+      "sourceId": "capital-route-topology",
+      "snapshotId": "capital-route-topology-20261213",
+      "rawSha256": "4896868a47a80e5366aa3d34dbea67c9a22f32d0216a73540568e6b843a715c5",
+      "admissionRecordSha256s": [
+        {
+          "kind": "capitalTopologyAdmissionEvidence",
+          "sha256": "51b077e2e0ebb83d8817b695643fb8a0dcb31b7f3491dac1f0a8fb8d2b6e7442"
+        }
+      ],
+      "perSourceSnapshotSetHash": "16ce6e6b7ca6f7898edfb8c117eb9ffddf45e8fa9d3b229947f7165287d878a4"
     }
   ],
   "officialOdFareEvidence": {
