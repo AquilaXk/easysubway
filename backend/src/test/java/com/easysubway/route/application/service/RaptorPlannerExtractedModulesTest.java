@@ -9,6 +9,8 @@ import com.easysubway.journey.application.JourneyExecutionResult;
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
 import com.easysubway.journey.application.JourneyRaptorPruningInventoryV1;
+import com.easysubway.journey.application.JourneyRaptorQuery;
+import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates;
@@ -322,7 +324,7 @@ class RaptorPlannerExtractedModulesTest {
 		}
 		assertThat(heap.isEmpty()).isTrue();
 
-		int[] samples = {0, 1, 2, 9, 10, 11, 19, 20, 99, 100, 999, 1000, Integer.MAX_VALUE};
+		int[] samples = {-100, -10, -2, -1, 0, 1, 2, 9, 10, 11, 19, 20, 99, 100, 999, 1000, Integer.MAX_VALUE};
 		char[] suffixes = {'\0', '/', ':'};
 		byte[] digitsA = new byte[12];
 		byte[] digitsB = new byte[12];
@@ -386,6 +388,8 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(table.earliestBoardableTripSlot(1, trip20Dep)).isEqualTo(21);
 		assertThat(day.patternTripTable(-1, 3).isEmpty()).isTrue();
 		assertThat(day.patternTripTable(999, 3).isEmpty()).isTrue();
+		assertThat(RouteTimetableRaptorPlanner.PatternTripTable.from(List.of(), 3).isEmpty()).isTrue();
+		assertThat(RouteTimetableRaptorPlanner.PatternTripTable.from(day.trips(), 0).isEmpty()).isTrue();
 	}
 
 	@Test
@@ -420,5 +424,181 @@ class RaptorPlannerExtractedModulesTest {
 					.isEqualTo(Integer.signum(expected));
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("상태 키 패킹 범위 가드, PrimitiveProfileLabelPool 자기 비교·캐시 경로 및 JourneyPlan 불변식을 검증한다")
+	void stateKeyPackingGuardsProfileLabelPoolAndJourneyPlanInvariants() {
+		assertThat(ReverseTimetableRaptorPlanner.packReverseStateKey(0, 0, 0, 0)).isZero();
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(-1, 0, 0, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(64, 0, 0, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(0, -1, 0, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(0, 1 << 23, 0, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(0, 0, -1, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(0, 0, 1 << 22, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(0, 0, 0, -1))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ReverseTimetableRaptorPlanner.packReverseStateKey(0, 0, 0, 1 << 12))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		assertThat(RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(0, 0, -1)).isZero();
+		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(-1, 0, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(128, 0, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(0, -1, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(0, 1 << 28, 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(0, 0, -2))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(0, 0, 1 << 27))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(4);
+		int root = pool.allocate(100, 100, 0, 0, -1, (byte) 0, 0, 0, 0,
+			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
+		int child = pool.allocate(100, 200, 1, 1, 0, (byte) 0, 0, 0, 0,
+			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, root, 7, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.sameVector(pool, root, root)).isTrue();
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, child, child)).isZero();
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, -1)).isEmpty();
+		String firstKey = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, child);
+		assertThat(firstKey).isEqualTo("/2026-07-01:7:0:1:-1");
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, child)).isEqualTo(firstKey);
+		int grandChild = pool.allocate(100, 300, 2, 2, 1, (byte) 0, 0, 0, 0,
+			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, child, 8, 1, 2, 5, LocalDate.of(2026, 7, 1), null, null);
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, grandChild))
+			.isEqualTo("/2026-07-01:7:0:1:-1/2026-07-01:8:1:2:5");
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, child, grandChild)).isLessThan(0);
+
+		assertThatThrownBy(() -> new JourneyPlan(
+			List.of(), new ScanMetrics(0, 0, 0), null, JourneyAlternatives.StairFreeStatus.INCLUDED))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("RaptorForwardRoundScanner.sameTripPassThroughItineraries는 미존재 역·노선·비일치·취소·하차불가 경계를 안전하게 처리한다")
+	void scanFromSameTripHandlesMissingEntitiesCancellationAndDropOffRestrictions() {
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		RouteTimetable timetable = new RouteTimetable(
+			List.of(new ServiceCalendar("svc", true, true, true, true, true, true, true, day, day, "Asia/Seoul")),
+			List.of(),
+			List.of(
+				new TransitRoute("r1", "l1", "1", "1호선", "up", "Asia/Seoul"),
+				new TransitRoute("r2", "l2", "2", "2호선", "up", "Asia/Seoul")),
+			List.of(
+				new TransitTrip("t-other", "r1", "svc", "s3", "up", "LOCAL", 0),
+				new TransitTrip("t-same", "r1", "svc", "s3", "up", "LOCAL", 0)),
+			List.of(
+				new TransitStopTime("t-other", 1, "s0", "l1", 28_800, 28_800, 0, 0),
+				new TransitStopTime("t-other", 2, "s1", "l1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-other", 3, "s2", "l1", 29_400, 29_400, 0, 0),
+				new TransitStopTime("t-other", 4, "s3", "l1", 29_700, 29_700, 0, 0),
+				new TransitStopTime("t-same", 1, "s0", "l1", 28_800, 28_800, 0, 0),
+				new TransitStopTime("t-same", 2, "s1", "l1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-same", 3, "s2", "l1", 29_400, 29_400, 0, 1),
+				new TransitStopTime("t-same", 4, "s3", "l1", 29_700, 29_700, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty()
+		);
+		var planner = new RouteTimetableRaptorPlanner();
+		CompiledTimetable compiled = planner.compile(timetable);
+		Instant viaArrival = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(29_100);
+		String reqId = "01K1Y000000000000000000009";
+		var baseQuery = new JourneyRaptorQuery(
+			reqId, "s1", "s3",
+			new JourneyRaptorQuery.DepartAt(viaArrival),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 2, () -> false
+		);
+		var pool = new RouteTimetableRaptorPlanner.ScanWorkspacePool();
+
+		var missingLinePlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
+			pool, baseQuery, compiled, day, "t-same", "missing-line", viaArrival,
+			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+		assertThat(missingLinePlan.itineraries()).isEmpty();
+
+		var missingDestQuery = new JourneyRaptorQuery(
+			reqId, "s1", "missing-dst",
+			new JourneyRaptorQuery.DepartAt(viaArrival),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 2, () -> false
+		);
+		var missingDestPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
+			pool, missingDestQuery, compiled, day, "t-same", "l1", viaArrival,
+			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+		assertThat(missingDestPlan.itineraries()).isEmpty();
+
+		var emptyDayPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
+			pool, baseQuery, compiled, day.plusDays(1), "t-same", "l1", viaArrival,
+			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+		assertThat(emptyDayPlan.itineraries()).isEmpty();
+
+		var cancelledOverlay = planner.compileRealtimeOverlay(compiled, new TimetableRealtimeUpdates(
+			"v1", true,
+			List.of(new TimetableRealtimeUpdate("t-same", 0, 0, true, "snap-cancel", viaArrival)),
+			List.of(), null));
+		var cancelledPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
+			pool, baseQuery, compiled, day, "t-same", "l1", viaArrival,
+			cancelledOverlay, new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+		assertThat(cancelledPlan.itineraries()).isEmpty();
+
+		var okPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
+			pool, baseQuery, compiled, day, "t-same", "l1", viaArrival,
+			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+		assertThat(okPlan.itineraries()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("RaptorProfileForwardScan은 직결(혼합 노선) 패턴의 remainingAfterBoarding 폴백과 하차 제한을 정확히 계산한다")
+	void profileForwardScanHandlesMixedLineThroughRunningPattern() {
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		RouteTimetable mixedLineTimetable = new RouteTimetable(
+			List.of(new ServiceCalendar("svc", true, true, true, true, true, true, true, day, day, "Asia/Seoul")),
+			List.of(),
+			List.of(
+				new TransitRoute("r1", "l1", "1", "1호선", "up", "Asia/Seoul"),
+				new TransitRoute("r2", "l2", "2", "2호선", "up", "Asia/Seoul")),
+			List.of(new TransitTrip("t-through", "r1", "svc", "s3", "up", "LOCAL", 0)),
+			List.of(
+				new TransitStopTime("t-through", 1, "s0", "l1", 28_800, 28_800, 0, 0),
+				new TransitStopTime("t-through", 2, "s1", "l2", 29_100, 29_100, 0, 1),
+				new TransitStopTime("t-through", 3, "s2", "l2", 29_400, 29_400, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty()
+		);
+		var planner = new RouteTimetableRaptorPlanner();
+		CompiledTimetable compiled = planner.compile(mixedLineTimetable);
+		Instant windowStart = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(28_600);
+		var query = new JourneyRaptorQuery(
+			"01K1Y000000000000000000010", "s0", "s2",
+			new JourneyRaptorQuery.DepartBetween(windowStart, windowStart.plusSeconds(600)),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			0, 2, () -> false
+		);
+		var limits = new JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 64);
+		var points = planner.departureProfile(query, compiled, RealtimeOverlay.empty(), limits, null);
+		assertThat(points).isNotEmpty();
+		assertThat(points.stream().flatMap(p -> p.itineraries().stream()).toList()).isNotEmpty();
 	}
 }

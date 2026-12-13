@@ -960,21 +960,6 @@ final class ReverseTimetableRaptorPlanner {
 			return 0;
 		}
 
-		private static long packReverseStateKey(int transfersUsed, int station, int line, int blockedGroup) {
-			if ((transfersUsed & ~0x3F) != 0
-				|| blockedGroup < 0 || blockedGroup >= (1 << 12)
-				|| station < 0 || station >= (1 << 23)
-				|| line < 0 || line >= (1 << 22)) {
-				throw new IllegalArgumentException(
-					"Reverse state key out of packed range: transfersUsed=" + transfersUsed
-						+ ", station=" + station + ", line=" + line + ", blockedGroup=" + blockedGroup);
-			}
-			return ((long) transfersUsed << 57)
-				| ((long) blockedGroup << 45)
-				| ((long) station << 22)
-				| line;
-		}
-
 		private boolean poolEntryDominatesCandidate(int existing, ReverseOffer cand) {
 			int eDep = labelPool.departure[existing];
 			int eArr = labelPool.arrivalAtDestination[existing];
@@ -1025,6 +1010,21 @@ final class ReverseTimetableRaptorPlanner {
 				&& labelPool.stairs[existing] == cand.stairs
 				&& labelPool.slack[existing] == cand.slack;
 		}
+	}
+
+	static long packReverseStateKey(int transfersUsed, int station, int line, int blockedGroup) {
+		if ((transfersUsed & ~0x3F) != 0
+			|| blockedGroup < 0 || blockedGroup >= (1 << 12)
+			|| station < 0 || station >= (1 << 23)
+			|| line < 0 || line >= (1 << 22)) {
+			throw new IllegalArgumentException(
+				"Reverse state key out of packed range: transfersUsed=" + transfersUsed
+					+ ", station=" + station + ", line=" + line + ", blockedGroup=" + blockedGroup);
+		}
+		return ((long) transfersUsed << 57)
+			| ((long) blockedGroup << 45)
+			| ((long) station << 22)
+			| line;
 	}
 
 	static int compareIntWithNextChar(
@@ -2138,26 +2138,6 @@ final class ReverseTimetableRaptorPlanner {
 			}
 			connectionSlack = Objects.requireNonNull(connectionSlack, "connectionSlack");
 			legs = List.copyOf(legs);
-		}
-
-		private Candidate appendTransferAndRide(
-			TraceAccess access,
-			int seconds,
-			int distanceMeters,
-			boolean includesStairs,
-			long transferSlack,
-			TraceRide ride
-		) {
-			List<TraceLeg> appended = new ArrayList<>(legs);
-			appended.add(access);
-			appended.add(ride);
-			JourneyProfileRaptorPort.ConnectionSlack slack = connectionSlack instanceof JourneyProfileRaptorPort.NoTransfer
-				? new JourneyProfileRaptorPort.MinimumTransferSeconds(transferSlack)
-				: new JourneyProfileRaptorPort.MinimumTransferSeconds(Math.min(
-					((JourneyProfileRaptorPort.MinimumTransferSeconds) connectionSlack).seconds(), transferSlack));
-			return new Candidate(readyAtSeconds, arrivalAtDestinationSeconds, transfersUsed,
-				Math.addExact(verifiedAccessSeconds, seconds), Math.addExact(verifiedAccessDistanceMeters, distanceMeters),
-				Math.addExact(stairBurden, includesStairs ? 1L : 0L), slack, appended);
 		}
 	}
 

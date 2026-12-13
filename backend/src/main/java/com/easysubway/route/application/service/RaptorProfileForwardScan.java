@@ -423,7 +423,7 @@ final class RaptorProfileForwardScan {
 			return low;
 		}
 
-		private static long packProfileStateKey(int boardings, int station, int incomingLine) {
+		static long packProfileStateKey(int boardings, int station, int incomingLine) {
 			if ((boardings & ~0x7F) != 0
 				|| station < 0 || station >= (1 << 28)
 				|| incomingLine < -1 || incomingLine >= (1 << 27)) {

@@ -2018,6 +2018,87 @@ class ReverseTimetableRaptorPlannerTest {
 				transfer -> assertThat(transfer.includesStairs()).isTrue());
 	}
 
+	@Test
+	@DisplayName("실시간 추월로 패턴 도착 순서가 역전된 비정렬 블록에서도 역방향 환승 탐색·마감/창 가지치기가 정확히 동작한다")
+	void unorderedRealtimePatternBlockHandlesOvertakingLateAndWindowPruning() {
+		var nodes = List.of(
+			new LoadRouteTimetablePort.PathwayNode("transfer-1", "station-transfer", "line-a", "PLATFORM"),
+			new LoadRouteTimetablePort.PathwayNode("transfer-2", "station-transfer", "line-b", "PLATFORM"));
+		var transferEdge = edge("transfer-e", "transfer-1", "transfer-2", 120, false, "VERIFIED");
+		var evidence = List.of(evidence("transfer-ev", "station-transfer", "line-b", "transfer-e", "TRANSFER"));
+		var rules = List.of(
+			new LoadRouteTimetablePort.TransferRule(
+				"transfer-r", "station-transfer", "line-a", "station-transfer", "line-b", "IN_STATION", 120,
+				"transfer-e", null, "VERIFIED"));
+		var tt = timetable(
+			List.of(trip("up-early", "route-a"), trip("up-delayed", "route-a"), trip("up-fast", "route-a"), trip("down", "route-b")),
+			List.of(
+				stop("up-early", 1, "station-a", "line-a", 20_000, 0, 0),
+				stop("up-early", 2, "station-transfer", "line-a", 20_600, 0, 0),
+				stop("up-delayed", 1, "station-a", "line-a", 32_000, 0, 0),
+				stop("up-delayed", 2, "station-transfer", "line-a", 32_600, 0, 0),
+				stop("up-fast", 1, "station-a", "line-a", 32_300, 0, 0),
+				stop("up-fast", 2, "station-transfer", "line-a", 32_900, 0, 0),
+				stop("down", 1, "station-transfer", "line-b", 33_600, 0, 0),
+				stop("down", 2, "station-b", "line-b", 34_200, 0, 0)),
+			new LoadRouteTimetablePort.RouteAccessData(nodes, List.of(transferEdge), rules, evidence));
+		var compiled = forward.compile(tt);
+		var overlay = forward.compileRealtimeOverlay(compiled, updates(
+			new TimetableRealtimeUpdate("up-delayed", 1_500, 1_500, false, "snap-overtake", Instant.parse("2026-07-01T00:00:00Z"))));
+		var q = new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 30_000, 34_200, 1, PROFILE_BIT,
+			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
+
+		var result = planner.arriveBy(q, compiled, compiled.activeServiceDay(SERVICE_DATE), overlay, limits());
+
+		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
+		assertThat(result.itinerary().legs().stream()
+			.filter(RouteTimetableRaptorPlanner.JourneyRideProjection.class::isInstance)
+			.map(RouteTimetableRaptorPlanner.JourneyRideProjection.class::cast)
+			.map(RouteTimetableRaptorPlanner.JourneyRideProjection::tripId)
+			.toList()).containsExactly("up-fast", "down");
+	}
+
+	@Test
+	@DisplayName("ReverseTimetableRaptorPlanner 레코드 불변식(Query/LastConnection/Result)이 잘못된 인자를 Fail-Closed로 거부한다")
+	void reverseRecordConstructorsFailClosedOnInvalidArguments() {
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			" ", "station-b", SERVICE_DATE, 0, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-a", SERVICE_DATE, 0, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 200, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 0, 100, -1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", "station-a", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", "station-b", SERVICE_DATE, 1, 0, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionResult(
+			ReverseTimetableRaptorPlanner.Result.of(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION), -1))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionResult(
+			ReverseTimetableRaptorPlanner.Result.cancelled(), 100))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(ReverseTimetableRaptorPlanner.LastConnectionResult.cancelled().result().outcome())
+			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionPreparation(
+			ReverseTimetableRaptorPlanner.Outcome.FOUND, null))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionPreparation(
+			ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION, 100))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Result(
+			ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION, 100, null, null, null, List.of()))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
 	private static RouteTimetable transferTimetableWithAlternativeTransfer() {
 		var nodes = List.of(
 			new LoadRouteTimetablePort.PathwayNode("entry-outside", "station-a", null, "ENTRANCE"),
