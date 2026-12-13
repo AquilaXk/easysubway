@@ -69,7 +69,7 @@ class CatalogDatabaseOpener {
     final targetFile = File(
       p.join(datapackDirectory.path, 'nationwide.sqlite'),
     );
-    if (!await targetFile.exists()) {
+    if (!targetFile.existsSync()) {
       throw StateError('Bundled nationwide catalog database is missing.');
     }
     final database = CatalogDatabase.file(targetFile);
@@ -130,7 +130,7 @@ class CatalogDatabaseOpener {
     final pointer = File(
       p.join(databaseDirectory.path, 'catalog', 'current.json'),
     );
-    if (!await pointer.exists()) {
+    if (!pointer.existsSync()) {
       return null;
     }
     try {
@@ -151,7 +151,7 @@ class CatalogDatabaseOpener {
       final companionPath = decoded['companionPath'];
       if (companionPath is String && companionPath.isNotEmpty) {
         final companionFile = File(companionPath);
-        if (!await companionFile.exists()) {
+        if (!companionFile.existsSync()) {
           return null;
         }
       }
@@ -165,7 +165,7 @@ class CatalogDatabaseOpener {
           maximumVersion: preferredVersionLimit,
         );
       }
-      if (!await file.exists()) {
+      if (!file.existsSync()) {
         if (preferredPackId == null) {
           return null;
         }
@@ -194,7 +194,7 @@ class CatalogDatabaseOpener {
     final catalogDirectory = Directory(
       p.join(databaseDirectory.path, 'catalog'),
     );
-    if (!await catalogDirectory.exists()) {
+    if (!catalogDirectory.existsSync()) {
       return null;
     }
     final candidates = await catalogDirectory
@@ -238,7 +238,7 @@ class CatalogDatabaseOpener {
     final journal = File(
       p.join(catalogDirectory.path, 'current.json.installing'),
     );
-    if (!await journal.exists()) {
+    if (!journal.existsSync()) {
       return;
     }
     try {
@@ -248,7 +248,7 @@ class CatalogDatabaseOpener {
         return;
       }
       final file = _currentDataPackFile(decoded);
-      if (file == null || !await file.exists()) {
+      if (file == null || !file.existsSync()) {
         await _deleteIfExists(journal);
         return;
       }
@@ -262,7 +262,7 @@ class CatalogDatabaseOpener {
       final companionPath = decoded['companionPath'];
       if (companionPath is String && companionPath.isNotEmpty) {
         final companionFile = File(companionPath);
-        if (!await companionFile.exists()) {
+        if (!companionFile.existsSync()) {
           await _deleteIfExists(journal);
           return;
         }
@@ -339,7 +339,7 @@ class CatalogDatabaseOpener {
           '${override.id}-v${override.version}.sqlite',
         ),
       );
-      if (!await file.exists()) {
+      if (!file.existsSync()) {
         return null;
       }
       return await _openUsableCatalogDatabase(file);
@@ -430,7 +430,7 @@ class CatalogDatabaseOpener {
     final expectedSqliteSha256 = pack.sqliteSha256;
 
     final target = File(p.join(datapackDirectory.path, '$id.sqlite'));
-    if (await target.exists()) {
+    if (target.existsSync()) {
       // 번들 팩도 전량 적재 대신 스트리밍으로 판정한다 — 설치 팩이 없는 모든 콜드 스타트가
       // 지나는 경로라 팩 크기만큼 메모리를 한 번에 쓰면 안 된다(#2532).
       if (await sha256OfFile(target) == expectedSqliteSha256) {
@@ -520,7 +520,7 @@ class CatalogDatabaseOpener {
 }
 
 Future<void> _deleteIfExists(File file) async {
-  if (await file.exists()) {
+  if (file.existsSync()) {
     await file.delete();
   }
 }

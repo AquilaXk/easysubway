@@ -622,7 +622,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
                 ),
                 selectedRegion: _selectedRegion ?? '수도권',
                 adjacentStations: const NearbyAdjacentStations(),
-                child: NetworkMapLoadFailure(onRetry: () => _reload()),
+                child: NetworkMapLoadFailure(onRetry: _reload),
               );
             }
             final loadResult = snapshot.data!;

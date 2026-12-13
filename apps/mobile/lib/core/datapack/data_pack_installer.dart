@@ -87,7 +87,7 @@ class DataPackInstaller {
   }
 
   Future<void> _cleanStalePartialsLocked() async {
-    if (!await catalogDirectory.exists()) {
+    if (!catalogDirectory.existsSync()) {
       return;
     }
     await restoreInterruptedReplacements(catalogDirectory);
@@ -263,7 +263,7 @@ class DataPackInstaller {
   Future<InstalledDataPackPointer?> readCurrentPointer() async {
     await recoverInstallJournal();
     final file = File(p.join(catalogDirectory.path, 'current.json'));
-    if (!await file.exists()) {
+    if (!file.existsSync()) {
       return null;
     }
     try {
@@ -300,7 +300,7 @@ class DataPackInstaller {
     final target = File(p.join(catalogDirectory.path, '$id-v$version.sqlite'));
     // 교체가 중단돼 직전 팩만 남았으면 되살린다(#2532).
     await restoreReplacedTarget(target);
-    if (!await target.exists()) {
+    if (!target.existsSync()) {
       return _readInstalledPointerByNumericVersion(
         id: id,
         version: version,
@@ -321,7 +321,7 @@ class DataPackInstaller {
     String? expectedSha256,
   }) async {
     final requestedVersion = int.tryParse(version);
-    if (requestedVersion == null || !await catalogDirectory.exists()) {
+    if (requestedVersion == null || !catalogDirectory.existsSync()) {
       return const InstalledDataPackLookup.rejected(
         InstalledDataPackRejection.notInstalled,
       );
@@ -421,7 +421,7 @@ class DataPackInstaller {
 
   Future<InstalledDataPackPointer?> _readStoredPointer() async {
     final file = File(p.join(catalogDirectory.path, 'current.json'));
-    if (!await file.exists()) {
+    if (!file.existsSync()) {
       return null;
     }
     try {
@@ -452,7 +452,7 @@ class DataPackInstaller {
       final journal = File(
         p.join(catalogDirectory.path, 'current.json.installing'),
       );
-      if (!await journal.exists()) {
+      if (!journal.existsSync()) {
         return;
       }
       try {
@@ -463,7 +463,7 @@ class DataPackInstaller {
         }
         final pointer = InstalledDataPackPointer.fromJson(decoded);
         final file = File(pointer.path);
-        if (!await file.exists()) {
+        if (!file.existsSync()) {
           await _deleteIfExists(journal);
           return;
         }
@@ -475,7 +475,7 @@ class DataPackInstaller {
         }
         if (pointer.isPair) {
           final companionFile = File(pointer.companionPath!);
-          if (!await companionFile.exists()) {
+          if (!companionFile.existsSync()) {
             await _deleteIfExists(journal);
             return;
           }
@@ -924,14 +924,14 @@ bool _hasSqliteHeader(List<int> header) {
 String _quotedSqlIdentifier(String value) => '"${value.replaceAll('"', '""')}"';
 
 Future<void> _deleteIfExists(File file) async {
-  if (await file.exists()) {
+  if (file.existsSync()) {
     await file.delete();
   }
 }
 
 Future<void> _safeDelete(File file) async {
   try {
-    if (await file.exists()) {
+    if (file.existsSync()) {
       await file.delete();
     }
   } catch (_) {

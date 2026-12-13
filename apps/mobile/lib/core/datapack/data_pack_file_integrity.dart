@@ -69,7 +69,7 @@ Future<void> writeInstalledPackBaseline(
     await temporary.writeAsString('$sha256Value\n', flush: true);
     await replaceFileAtomically(temporary: temporary, target: baseline);
   } finally {
-    if (await temporary.exists()) {
+    if (temporary.existsSync()) {
       await temporary.delete();
     }
   }
@@ -81,7 +81,7 @@ Future<String?> readInstalledPackBaseline(File packFile) async {
   // 교체가 중단돼 직전 기준선만 남았으면 되살린다. 기준선이 유실되면 그 버전은 대조할
   // 기준이 없어 재활성화가 영구히 거부된다.
   await restoreReplacedTarget(baseline);
-  if (!await baseline.exists()) {
+  if (!baseline.existsSync()) {
     return null;
   }
   return normalizedSha256Text(await baseline.readAsString());
@@ -113,7 +113,7 @@ bool isSha256Text(String value) {
 }
 
 Future<void> _deleteIfExists(File file) async {
-  if (await file.exists()) {
+  if (file.existsSync()) {
     await file.delete();
   }
 }

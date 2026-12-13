@@ -422,4 +422,46 @@ void main() {
     expect(find.text('수도권'), findsWidgets);
     expect(reportedErrors, isNotEmpty);
   });
+
+  testWidgets('노선도 초기 로드 실패 시 오류 화면을 표시하고 다시 시도하면 정상 로드한다', (tester) async {
+    final repository = _FailOnceNetworkMapRepository();
+    final routeDraftController = RouteDraftController();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapScreen(
+            repository: repository,
+            routeDraftController: routeDraftController,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('networkMapRetryButton')), findsOneWidget);
+    expect(find.text('노선도를 불러오지 못했어요'), findsOneWidget);
+    expect(repository.calls, 1);
+
+    await tester.tap(find.byKey(const Key('networkMapRetryButton')));
+    await tester.pumpAndSettle();
+
+    expect(repository.calls, 2);
+    expect(find.byKey(const Key('networkMapRetryButton')), findsNothing);
+    expect(find.text('수도권'), findsWidgets);
+  });
+}
+
+class _FailOnceNetworkMapRepository extends _CapitalOnlyNetworkMapRepository {
+  int calls = 0;
+
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    calls += 1;
+    if (calls == 1) {
+      throw StateError('transient map load failure');
+    }
+    return super.getNetworkMap(region: region, lineId: lineId);
+  }
 }

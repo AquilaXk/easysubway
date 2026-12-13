@@ -14,8 +14,8 @@ void main() {
     await replaceFileAtomically(temporary: temporary, target: target);
 
     expect(await target.readAsString(), 'next');
-    expect(await temporary.exists(), isFalse);
-    expect(await replacedTargetBackupFile(target).exists(), isFalse);
+    expect(temporary.existsSync(), isFalse);
+    expect(replacedTargetBackupFile(target).existsSync(), isFalse);
   });
 
   test('rename이 실패해도 대상 파일과 내용이 그대로 남는다', () async {
@@ -39,9 +39,25 @@ void main() {
       ),
     );
 
-    expect(await target.exists(), isTrue);
+    expect(target.existsSync(), isTrue);
     expect(await target.readAsString(), 'previous');
-    expect(await replacedTargetBackupFile(target).exists(), isFalse);
+    expect(replacedTargetBackupFile(target).existsSync(), isFalse);
+  });
+
+  test('원본은 있으나 대상 상위 디렉터리가 없어 폴백 교체도 실패하면 예외를 올리고 원본을 보존한다', () async {
+    final directory = await _temporaryDirectory('replace-missing-parent-');
+    final temporary = File('${directory.path}/current.json.installing');
+    await temporary.writeAsString('next');
+    final target = File('${directory.path}/missing-dir/current.json');
+
+    await expectLater(
+      replaceFileAtomically(temporary: temporary, target: target),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    expect(temporary.existsSync(), isTrue);
+    expect(await temporary.readAsString(), 'next');
+    expect(target.existsSync(), isFalse);
   });
 
   test('교체 중단으로 대상이 없고 직전 파일만 남으면 되돌린다', () async {
@@ -52,7 +68,7 @@ void main() {
     await restoreReplacedTarget(target);
 
     expect(await target.readAsString(), 'previous');
-    expect(await replacedTargetBackupFile(target).exists(), isFalse);
+    expect(replacedTargetBackupFile(target).existsSync(), isFalse);
   });
 
   test('대상과 직전 파일이 함께 남아 있으면 직전 파일만 지운다', () async {
@@ -64,7 +80,7 @@ void main() {
     await restoreReplacedTarget(target);
 
     expect(await target.readAsString(), 'next');
-    expect(await replacedTargetBackupFile(target).exists(), isFalse);
+    expect(replacedTargetBackupFile(target).existsSync(), isFalse);
   });
 
   test('uniqueTempToken은 연속 호출 시 충돌 없는 안전한 임시 토큰을 생성한다', () {

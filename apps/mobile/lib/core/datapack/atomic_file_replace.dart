@@ -45,7 +45,7 @@ Future<void> replaceFileAtomically({
     // 폴백으로 내려간다. 대상은 이 시점에도 그대로 남아 있다.
   }
 
-  if (!await temporary.exists()) {
+  if (!temporary.existsSync()) {
     // 원본이 사라져 실패한 교체는 대상을 옆으로 옮겨도 결과가 같다. 옮겼다 되돌리는
     // 동안 대상이 잠깐 사라지는 창만 생기고, 그 창에서 pointer를 읽는 다른 isolate는
     // 설치 팩 없음으로 판정해 강등된다. 대상을 건드리지 않고 바로 올린다.
@@ -54,7 +54,7 @@ Future<void> replaceFileAtomically({
 
   final backup = replacedTargetBackupFile(target);
   await _deleteIfExists(backup);
-  final movedAside = await target.exists();
+  final movedAside = target.existsSync();
   if (movedAside) {
     await target.rename(backup.path);
   }
@@ -77,10 +77,10 @@ Future<void> replaceFileAtomically({
 /// 대상을 여는 경로에서 읽기 직전에 호출한다.
 Future<void> restoreReplacedTarget(File target) async {
   final backup = replacedTargetBackupFile(target);
-  if (!await backup.exists()) {
+  if (!backup.existsSync()) {
     return;
   }
-  if (await target.exists()) {
+  if (target.existsSync()) {
     await _deleteIfExists(backup);
     return;
   }
@@ -95,7 +95,7 @@ Future<void> restoreReplacedTarget(File target) async {
 /// 본다) 기준선이 유실된 채 재활성화가 영구 거부된다. 디렉토리 단위로 한 번에 훑어
 /// 대상이 없으면 되살리고, 있으면 잔재를 지운다.
 Future<void> restoreInterruptedReplacements(Directory directory) async {
-  if (!await directory.exists()) {
+  if (!directory.existsSync()) {
     return;
   }
   final backups = await directory
@@ -114,7 +114,7 @@ Future<void> restoreInterruptedReplacements(Directory directory) async {
 }
 
 Future<void> _deleteIfExists(File file) async {
-  if (await file.exists()) {
+  if (file.existsSync()) {
     await file.delete();
   }
 }

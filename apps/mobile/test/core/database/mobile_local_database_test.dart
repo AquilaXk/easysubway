@@ -1534,12 +1534,9 @@ void main() {
           ''').getSingle();
 
     expect(metadata.read<String>('value'), 'capital-v19');
+    expect(File('${catalogDirectory.path}/current.json').existsSync(), isTrue);
     expect(
-      await File('${catalogDirectory.path}/current.json').exists(),
-      isTrue,
-    );
-    expect(
-      await File('${catalogDirectory.path}/current.json.installing').exists(),
+      File('${catalogDirectory.path}/current.json.installing').existsSync(),
       isFalse,
     );
   });

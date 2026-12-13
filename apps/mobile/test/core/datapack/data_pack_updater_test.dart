@@ -147,7 +147,7 @@ void main() {
       DataPackInstallRejectionReason.invalidArchive,
     );
     expect(pointer?.version, '17');
-    expect(await oldPack.exists(), isTrue);
+    expect(oldPack.existsSync(), isTrue);
     expect(manifestCache, isNull);
   });
 
@@ -1067,11 +1067,8 @@ void main() {
     final results = await updater.checkForUpdates();
 
     expect(results, isEmpty);
-    expect(await journal.exists(), isFalse);
-    expect(
-      await File('${catalogDirectory.path}/current.json').exists(),
-      isTrue,
-    );
+    expect(journal.existsSync(), isFalse);
+    expect(File('${catalogDirectory.path}/current.json').existsSync(), isTrue);
     expect((await installer.readCurrentPointer())?.version, '18');
   });
 
@@ -1191,7 +1188,7 @@ void main() {
       '/datapacks/catalog/common-v1.sqlite.gz',
     ]);
     expect(
-      await File('${catalogDirectory.path}/common-v1.sqlite').exists(),
+      File('${catalogDirectory.path}/common-v1.sqlite').existsSync(),
       isTrue,
     );
   });
@@ -1482,7 +1479,7 @@ void main() {
     final results = await updater.checkForUpdates();
 
     expect(results.single.status, DataPackInstallStatus.installed);
-    expect(await currentPack.exists(), isTrue);
+    expect(currentPack.existsSync(), isTrue);
   });
 
   test('updater는 multi-pack 실패 시 기존 current pointer를 유지한다', () async {
@@ -1590,9 +1587,9 @@ void main() {
       DataPackInstallStatus.rejected,
     ]);
     expect(pointer?.version, '17');
-    expect(await oldPack.exists(), isTrue);
+    expect(oldPack.existsSync(), isTrue);
     expect(
-      await File('${catalogDirectory.path}/nationwide-v18.sqlite').exists(),
+      File('${catalogDirectory.path}/nationwide-v18.sqlite').existsSync(),
       isTrue,
     );
     expect(await stateRepository.readManifestCache(), isNull);
@@ -1783,11 +1780,11 @@ void main() {
     expect(rollbackResults, isEmpty);
     expect(rollbackPointer?.version, '18');
     expect(
-      await File('${catalogDirectory.path}/nationwide-v18.sqlite').exists(),
+      File('${catalogDirectory.path}/nationwide-v18.sqlite').existsSync(),
       isTrue,
     );
     expect(
-      await File('${catalogDirectory.path}/nationwide-v19.sqlite').exists(),
+      File('${catalogDirectory.path}/nationwide-v19.sqlite').existsSync(),
       isTrue,
     );
     expect(requestedPaths.skip(requestCountAfterInstall), [
@@ -2160,15 +2157,15 @@ void main() {
     );
     expect(pointer?.version, '017');
     expect(
-      await File('${catalogDirectory.path}/nationwide-v017.sqlite').exists(),
+      File('${catalogDirectory.path}/nationwide-v017.sqlite').existsSync(),
       isTrue,
     );
     expect(
-      await File('${catalogDirectory.path}/nationwide-v18.sqlite').exists(),
+      File('${catalogDirectory.path}/nationwide-v18.sqlite').existsSync(),
       isTrue,
     );
     expect(
-      await File('${catalogDirectory.path}/nationwide-v19.sqlite').exists(),
+      File('${catalogDirectory.path}/nationwide-v19.sqlite').existsSync(),
       isTrue,
     );
   });

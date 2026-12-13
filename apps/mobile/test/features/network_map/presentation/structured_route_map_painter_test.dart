@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:ui' as ui;
 
 import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
@@ -260,4 +261,75 @@ void main() {
         (secondPaint.painter! as StructuredRouteMapPainter).picture;
     expect(identical(firstPicture, secondPicture), isFalse);
   });
+
+  testWidgets(
+    'StructuredRouteMapView는 첫 picture 구축 실패 시 다음 프레임에 1회 재시도해 복구한다',
+    (tester) async {
+      final map = _map();
+      const camera = MapCameraState(
+        sourceBounds: Rect.fromLTWH(0, 0, 48, 48),
+        viewportSize: Size(400, 800),
+        center: Offset(24, 24),
+        scale: 8,
+        minScale: 8,
+        maxScale: 20,
+        revision: 1,
+        initialScale: 8,
+      );
+      final flakyLineColors = _FailOnceLookupMap<String, Color>(const {
+        'L1': Color(0xFF00A0E0),
+      });
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: StructuredRouteMapView(
+            map: map,
+            camera: camera,
+            lineColors: flakyLineColors,
+            labelTextByStationId: const {'s0': '가', 's1': '나', 's2': '다'},
+            lineBadgeLabelByLineId: const {'L1': '1'},
+          ),
+        ),
+      );
+
+      // 1차 post-frame: 구축 실패 -> 오류 보고 + 재시도 예약
+      expect(tester.takeException(), isA<StateError>());
+      expect(find.byType(CustomPaint), findsNothing);
+
+      // 2차 프레임: 재시도 post-frame 실행 + setState -> 다음 프레임에 picture 렌더
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CustomPaint), findsOneWidget);
+    },
+  );
+}
+
+class _FailOnceLookupMap<K, V> extends MapBase<K, V> {
+  _FailOnceLookupMap(this._delegate);
+
+  final Map<K, V> _delegate;
+  bool _failedOnce = false;
+
+  @override
+  V? operator [](Object? key) {
+    if (!_failedOnce) {
+      _failedOnce = true;
+      throw StateError('transient picture build failure');
+    }
+    return _delegate[key];
+  }
+
+  @override
+  void operator []=(K key, V value) => throw UnsupportedError('readonly');
+
+  @override
+  void clear() => throw UnsupportedError('readonly');
+
+  @override
+  Iterable<K> get keys => _delegate.keys;
+
+  @override
+  V? remove(Object? key) => throw UnsupportedError('readonly');
 }

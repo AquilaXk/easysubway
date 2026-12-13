@@ -267,7 +267,7 @@ void main() {
     addTearDown(database.close);
 
     expect(opener.openedBundledDataPack, isTrue);
-    expect(await File('${pack.path}.sha256').exists(), isFalse);
+    expect(File('${pack.path}.sha256').existsSync(), isFalse);
   });
 
   test('같은 팩의 스키마 거부와 무결성 거부는 각각 신호를 남긴다', () async {

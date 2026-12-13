@@ -746,7 +746,7 @@ void main() {
 
     await expectLater(opener.open(), throwsA(isA<Object>()));
     expect(opener.lastRecovery, isNull);
-    expect(await blocking.exists(), isTrue);
+    expect(blocking.existsSync(), isTrue);
     expect(await _preservedFiles(directory), isEmpty);
   });
 
@@ -830,12 +830,12 @@ void main() {
     addTearDown(database.close);
 
     final preservedPath = opener.lastRecovery!.preservedFilePath!;
-    expect(await File('$preservedPath-shm').exists(), isTrue);
+    expect(File('$preservedPath-shm').existsSync(), isTrue);
     expect(await File('$preservedPath-shm').readAsBytes(), const [0, 1, 2, 3]);
     await database.close();
     // macOS Apple libsqlite3는 WAL close 뒤에도 새 32KB WAL-index(-shm)를 남길 수 있다.
     // 핵심 불변식은 기존 사이드카가 보관본으로 이동해 원본 경로에 남지 않는 것이다.
-    if (await sidecar.exists()) {
+    if (sidecar.existsSync()) {
       expect(await sidecar.readAsBytes(), isNot(const [0, 1, 2, 3]));
     }
   });

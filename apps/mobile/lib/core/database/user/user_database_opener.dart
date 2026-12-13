@@ -140,7 +140,7 @@ class UserDatabaseOpener {
   /// 보관본에는 즐겨찾기·검색 이력·신고 초안·접수증이 원본 그대로 들어 있어
   /// 사용자 데이터 삭제 계약의 대상이다(#2546). 지운 파일 수를 돌려준다.
   static Future<int> deletePreservedDatabases(Directory directory) async {
-    if (!await directory.exists()) {
+    if (!directory.existsSync()) {
       return 0;
     }
     var deleted = 0;
@@ -224,7 +224,7 @@ class UserDatabaseOpener {
 
   /// 원본 DB를 삭제하지 않고 이름만 바꿔 보관한다. 사후 복구 여지를 남긴다.
   Future<File?> _preserveFailedDatabase(File file) async {
-    if (!await file.exists()) {
+    if (!file.existsSync()) {
       return null;
     }
     final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(
@@ -239,7 +239,7 @@ class UserDatabaseOpener {
     // 저널 사이드카를 함께 옮겨야 보관본이 커밋된 내용을 그대로 갖는다.
     for (final suffix in _sidecarSuffixes) {
       final sidecar = File('${file.path}$suffix');
-      if (await sidecar.exists()) {
+      if (sidecar.existsSync()) {
         await sidecar.rename('$target$suffix');
       }
     }
@@ -254,7 +254,7 @@ class UserDatabaseOpener {
   Future<void> _warnOnLeftoverSidecars(File file) async {
     for (final suffix in _sidecarSuffixes) {
       final sidecar = File('${file.path}$suffix');
-      if (await sidecar.exists()) {
+      if (sidecar.existsSync()) {
         appLog.w('보관하지 못한 사용자 DB 저널이 남았다: ${sidecar.path}');
       }
     }

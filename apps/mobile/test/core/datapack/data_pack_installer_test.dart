@@ -52,7 +52,7 @@ void main() {
     expect(result.status, DataPackInstallStatus.rejected);
     expect(result.reason, DataPackInstallRejectionReason.invalidArchive);
     expect(pointer?.version, '17');
-    expect(await oldPack.exists(), isTrue);
+    expect(oldPack.existsSync(), isTrue);
   });
 
   test('installer는 빈 sqlite payload를 rejected로 처리하고 임시 파일을 지운다', () async {
@@ -83,13 +83,10 @@ void main() {
     expect(result.status, DataPackInstallStatus.rejected);
     expect(result.reason, DataPackInstallRejectionReason.invalidSqliteHeader);
     expect(
-      await File('${catalogDirectory.path}/capital-v18.sqlite.tmp').exists(),
+      File('${catalogDirectory.path}/capital-v18.sqlite.tmp').existsSync(),
       isFalse,
     );
-    expect(
-      await File('${catalogDirectory.path}/current.json').exists(),
-      isFalse,
-    );
+    expect(File('${catalogDirectory.path}/current.json').existsSync(), isFalse);
   });
 
   test('installer는 검증된 sqlite pack을 버전별 파일로 설치하고 current를 전환한다', () async {
@@ -244,7 +241,7 @@ void main() {
       DataPackInstallRejectionReason.unsupportedCatalogUserVersion,
     );
     expect(
-      await File('${directory.path}/catalog/capital-v21.sqlite').exists(),
+      File('${directory.path}/catalog/capital-v21.sqlite').existsSync(),
       isFalse,
     );
   });
@@ -305,7 +302,7 @@ void main() {
 
     expect(result.status, DataPackInstallStatus.installed);
     expect(result.pointer?.version, '18');
-    expect(await compressedFile.exists(), isFalse);
+    expect(compressedFile.existsSync(), isFalse);
   });
 
   test('installer는 설치 journal의 완성 candidate를 current로 복구한다', () async {
@@ -341,7 +338,7 @@ void main() {
 
     expect(pointer?.version, '18');
     expect(
-      await File('${catalogDirectory.path}/current.json.installing').exists(),
+      File('${catalogDirectory.path}/current.json.installing').existsSync(),
       isFalse,
     );
   });
@@ -376,10 +373,10 @@ void main() {
       compressedBytes: compressedBytes,
     );
 
-    expect(await oldest.exists(), isFalse);
-    expect(await previous.exists(), isTrue);
+    expect(oldest.existsSync(), isFalse);
+    expect(previous.existsSync(), isTrue);
     expect(
-      await File('${catalogDirectory.path}/capital-v18.sqlite').exists(),
+      File('${catalogDirectory.path}/capital-v18.sqlite').existsSync(),
       isTrue,
     );
   });
@@ -415,9 +412,9 @@ void main() {
       protectedVersions: const {'17'},
     );
 
-    expect(await overridePack.exists(), isTrue);
+    expect(overridePack.existsSync(), isTrue);
     expect(
-      await File('${catalogDirectory.path}/capital-v19.sqlite').exists(),
+      File('${catalogDirectory.path}/capital-v19.sqlite').existsSync(),
       isTrue,
     );
   });
@@ -462,10 +459,10 @@ void main() {
     );
 
     expect(result.status, DataPackInstallStatus.installed);
-    expect(await currentPack.exists(), isTrue);
-    expect(await previousPack.exists(), isTrue);
+    expect(currentPack.existsSync(), isTrue);
+    expect(previousPack.existsSync(), isTrue);
     expect(
-      await File('${catalogDirectory.path}/capital-v18.sqlite').exists(),
+      File('${catalogDirectory.path}/capital-v18.sqlite').existsSync(),
       isTrue,
     );
   });
@@ -586,9 +583,9 @@ void main() {
       protectedVersions: const {},
     );
 
-    expect(await obsolete.exists(), isFalse);
-    expect(await obsoleteBaseline.exists(), isFalse);
-    expect(await File('${fixture.pack.path}.sha256').exists(), isTrue);
+    expect(obsolete.existsSync(), isFalse);
+    expect(obsoleteBaseline.existsSync(), isFalse);
+    expect(File('${fixture.pack.path}.sha256').existsSync(), isTrue);
   });
 
   test('installer는 중단된 기준선 교체를 되살려 재활성화를 막지 않는다', () async {
@@ -602,8 +599,8 @@ void main() {
     );
 
     expect(lookup.pointer?.sha256, fixture.sqliteSha256);
-    expect(await baseline.exists(), isTrue);
-    expect(await File('${baseline.path}.previous').exists(), isFalse);
+    expect(baseline.existsSync(), isTrue);
+    expect(File('${baseline.path}.previous').existsSync(), isFalse);
   });
 
   test('installer는 정리에서 pack 교체 잔재도 함께 지운다', () async {
@@ -623,9 +620,9 @@ void main() {
       protectedVersions: const {},
     );
 
-    expect(await obsolete.exists(), isFalse);
-    expect(await obsoleteResidue.exists(), isFalse);
-    expect(await obsoleteBaselineResidue.exists(), isFalse);
+    expect(obsolete.existsSync(), isFalse);
+    expect(obsoleteResidue.existsSync(), isFalse);
+    expect(obsoleteBaselineResidue.existsSync(), isFalse);
   });
 
   test('installer는 중단된 pack 교체로 사라진 설치본을 되살린다', () async {
@@ -638,8 +635,8 @@ void main() {
     );
 
     expect(lookup.pointer?.sha256, fixture.sqliteSha256);
-    expect(await fixture.pack.exists(), isTrue);
-    expect(await File('${fixture.pack.path}.previous').exists(), isFalse);
+    expect(fixture.pack.existsSync(), isTrue);
+    expect(File('${fixture.pack.path}.previous').existsSync(), isFalse);
   });
 
   test('installer는 대문자 hex 설치 기록도 기대 해시로 받아들인다', () async {
@@ -754,10 +751,7 @@ void main() {
     final pointer = await installer.readCurrentPointer();
 
     expect(pointer?.version, '18');
-    expect(
-      await File('${catalogDirectory.path}/current.json').exists(),
-      isTrue,
-    );
+    expect(File('${catalogDirectory.path}/current.json').existsSync(), isTrue);
   });
 
   test('installer는 교체 중단으로 남은 직전 pointer를 되살린다', () async {
@@ -789,7 +783,7 @@ void main() {
 
     expect(pointer?.version, '17');
     expect(
-      await File('${catalogDirectory.path}/current.json.previous').exists(),
+      File('${catalogDirectory.path}/current.json.previous').existsSync(),
       isFalse,
     );
   });
@@ -826,7 +820,7 @@ void main() {
       expect(result.status, DataPackInstallStatus.rejected);
       expect(result.reason, DataPackInstallRejectionReason.invalidArchive);
       expect(
-        await File('${catalogDirectory.path}/capital-v18.sqlite.tmp').exists(),
+        File('${catalogDirectory.path}/capital-v18.sqlite.tmp').existsSync(),
         isFalse,
       );
     },
@@ -869,7 +863,7 @@ void main() {
       final installResult = results.first! as DataPackInstallResult;
       expect(installResult.status, DataPackInstallStatus.installed);
       expect(
-        await File('${catalogDirectory.path}/capital-v18.sqlite').exists(),
+        File('${catalogDirectory.path}/capital-v18.sqlite').existsSync(),
         isTrue,
       );
 
@@ -895,10 +889,10 @@ void main() {
         protectedVersions: const {'005', '2026.10.1'},
       );
 
-      expect(await unrelatedPack.exists(), isTrue);
-      expect(await protectedZeroPadded.exists(), isTrue);
-      expect(await protectedDotted.exists(), isTrue);
-      expect(await obsoletePack.exists(), isFalse);
+      expect(unrelatedPack.existsSync(), isTrue);
+      expect(protectedZeroPadded.existsSync(), isTrue);
+      expect(protectedDotted.existsSync(), isTrue);
+      expect(obsoletePack.existsSync(), isFalse);
     },
   );
 
@@ -925,9 +919,9 @@ void main() {
       );
       await installer.recoverInstallJournal();
 
-      expect(await brokenJournal.exists(), isFalse);
+      expect(brokenJournal.existsSync(), isFalse);
       expect(
-        await File('${catalogDirectory.path}/current.json').exists(),
+        File('${catalogDirectory.path}/current.json').existsSync(),
         isFalse,
       );
 
@@ -941,8 +935,8 @@ void main() {
         keepVersionCount: 1,
         protectedVersions: const {},
       );
-      expect(await alphaB.exists(), isTrue);
-      expect(await alphaA.exists(), isFalse);
+      expect(alphaB.existsSync(), isTrue);
+      expect(alphaA.existsSync(), isFalse);
       await alphaB.delete();
 
       // 수치 동치 버전('1.0' vs '1.0.0') 타이브레이크 정렬 검증
@@ -955,8 +949,8 @@ void main() {
         keepVersionCount: 1,
         protectedVersions: const {},
       );
-      expect(await paddedVer.exists(), isTrue);
-      expect(await shortVer.exists(), isFalse);
+      expect(paddedVer.existsSync(), isTrue);
+      expect(shortVer.existsSync(), isFalse);
     },
   );
 }

@@ -635,9 +635,7 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
             try {
               easySubwayPerfTimeSync(
                 'structured_route_map.picture_build_retry',
-                () {
-                  _ensurePicture();
-                },
+                _ensurePicture,
               );
               if (mounted && generation == _pictureBuildGeneration) {
                 setState(() {});
@@ -653,6 +651,7 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
               );
             }
           });
+          SchedulerBinding.instance.scheduleFrame();
         }
         return;
       }

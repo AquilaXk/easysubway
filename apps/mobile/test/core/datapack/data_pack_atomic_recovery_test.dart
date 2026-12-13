@@ -290,14 +290,14 @@ void main() {
           protectedVersions: const {},
         );
 
-        expect(await f18.exists(), isTrue);
+        expect(f18.existsSync(), isTrue);
         expect(
-          await f16.exists(),
+          f16.existsSync(),
           isTrue,
           reason: 'Pinned generation 16 must not be pruned',
         );
         expect(
-          await f17.exists(),
+          f17.existsSync(),
           isFalse,
           reason: 'Unpinned and obsolete v17 is pruned',
         );
@@ -309,7 +309,7 @@ void main() {
           keepVersionCount: 1,
           protectedVersions: const {},
         );
-        expect(await f16.exists(), isFalse);
+        expect(f16.existsSync(), isFalse);
       },
     );
 
@@ -386,7 +386,7 @@ void main() {
         // recoverInstallJournal 실행 시 companion 부재로 journal은 파기되고 기존 v17이 유지되어야 함
         await installer.recoverInstallJournal();
 
-        expect(await journal.exists(), isFalse);
+        expect(journal.existsSync(), isFalse);
         final recoveredPointer = await installer.readCurrentPointer();
         expect(recoveredPointer?.version, '17');
         expect(recoveredPointer?.generation, 1);
@@ -442,15 +442,15 @@ void main() {
         await relaunchInstaller.recoverInstallJournal();
 
         // 검증: 방치된 모든 stale partial이 깨끗이 정리됨
-        expect(await staleDownloading.exists(), isFalse);
-        expect(await staleGzTmp.exists(), isFalse);
-        expect(await staleSqliteTmp.exists(), isFalse);
+        expect(staleDownloading.existsSync(), isFalse);
+        expect(staleGzTmp.existsSync(), isFalse);
+        expect(staleSqliteTmp.existsSync(), isFalse);
 
         // 검증: 기존 active pointer와 데이터는 온전히 보존됨
         final activePointer = await relaunchInstaller.readCurrentPointer();
         expect(activePointer?.version, '17');
         expect(activePointer?.generation, 1);
-        expect(await oldPack.exists(), isTrue);
+        expect(oldPack.existsSync(), isTrue);
       },
     );
 
@@ -507,7 +507,7 @@ void main() {
         await relaunchInstaller.recoverInstallJournal();
 
         // 검증: journal 파일은 current.json으로 원자적 승격 완료
-        expect(await journal.exists(), isFalse);
+        expect(journal.existsSync(), isFalse);
         final activePointer = await relaunchInstaller.readCurrentPointer();
         expect(activePointer?.version, '18');
         expect(activePointer?.generation, 2);
@@ -570,7 +570,7 @@ void main() {
         await relaunchInstaller.recoverInstallJournal();
 
         // 검증: 손상된 candidate의 journal은 삭제되고 active pointer는 이전 v17 유지
-        expect(await journal.exists(), isFalse);
+        expect(journal.existsSync(), isFalse);
         final activePointer = await relaunchInstaller.readCurrentPointer();
         expect(activePointer?.version, '17');
         expect(activePointer?.generation, 1);
@@ -623,13 +623,13 @@ void main() {
         await relaunchInstaller.recoverInstallJournal();
 
         // 검증: .previous 잔재는 제거되고, current.json은 v18(gen 2)을 안정적으로 유지
-        expect(await stalePreviousBackup.exists(), isFalse);
+        expect(stalePreviousBackup.existsSync(), isFalse);
         final activePointer = await relaunchInstaller.readCurrentPointer();
         expect(activePointer?.version, '18');
         expect(activePointer?.generation, 2);
 
         // 롤백 가능한 이전 버전(v17) 파일도 디스크에 보존되어 있음
-        expect(await rollbackPack.exists(), isTrue);
+        expect(rollbackPack.existsSync(), isTrue);
       },
     );
 
@@ -740,7 +740,7 @@ void main() {
         userDatabase: userDatabase,
       );
       await installer.recoverInstallJournal();
-      expect(await journal.exists(), isFalse);
+      expect(journal.existsSync(), isFalse);
     });
 
     test(
@@ -789,7 +789,7 @@ void main() {
         assetBundle: rootBundle,
       );
       await opener.open();
-      expect(await journal.exists(), isFalse);
+      expect(journal.existsSync(), isFalse);
 
       // 2. journal에 존재하는 companion 해시 불일치 시 삭제
       final mapFile = File('${catalogDir.path}/map-v18.svg');
@@ -805,7 +805,7 @@ void main() {
         }),
       );
       await opener.open();
-      expect(await journal.exists(), isFalse);
+      expect(journal.existsSync(), isFalse);
 
       // 3. current.json에 companion 파일 부재 시 null fallback
       final current = File('${catalogDir.path}/current.json');
