@@ -183,6 +183,8 @@ test("sonar-project.properties는 coverage ratchet 제외 목록과 같은 생�
   assert.equal(properties["sonar.sources"], "apps/mobile/lib");
   assert.equal(properties["sonar.tests"], "apps/mobile/test");
   assert.equal(properties["sonar.dart.lcov.reportPaths"], "apps/mobile/coverage/lcov.info");
+  assert.equal(properties["sonar.qualitygate.wait"], "true");
+  assert.equal(properties["sonar.qualitygate.timeout"], "300");
 });
 
 test("sonar-project.properties는 테스트 폴더의 바이너리(골든·증거 이미지, 폰트)를 분석에서 뺀다", () => {

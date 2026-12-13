@@ -151,7 +151,7 @@ test("무거운 lane만 scope 판정에 묶이고 계약 lane은 항상 실행�
 
 test("집계 job은 취소된 run에서도 실행돼 모든 lane 결과를 모은다", () => {
   const mobile = jobBlock("mobile");
-  assert.match(mobile, /^ {4}needs: \[scope, mobile-contracts, mobile-host-tests\]$/mu);
+  assert.match(mobile, /^ {4}needs: \[scope, mobile-contracts, mobile-host-tests, sonarcloud\]$/mu);
   assert.match(mobile, /^ {4}if: \$\{\{ always\(\) \}\}$/mu);
   const android = jobBlock("android");
   assert.match(android, /^ {4}needs: \[scope, android-build\]$/mu);
@@ -183,8 +183,8 @@ const AGGREGATES = [
     job: "mobile",
     step: "Require every Mobile CI lane",
     always: ["CONTRACTS_RESULT"],
-    heavy: ["HOST_TESTS_RESULT"],
-    skippedLabels: ["Mobile host tests"],
+    heavy: ["HOST_TESTS_RESULT", "SONARCLOUD_RESULT"],
+    skippedLabels: ["Mobile host tests", "SonarCloud"],
   },
   {
     job: "android",
@@ -197,7 +197,14 @@ const AGGREGATES = [
 
 for (const aggregate of AGGREGATES) {
   const allResults = (value) => Object.fromEntries([...aggregate.always, ...aggregate.heavy].map((key) => [key, value]));
-  const base = { EVENT_NAME: "pull_request", SCOPE_RESULT: "success", RUN_HEAVY_LANES: "true", SCOPE_REASON: "RUN_REQUIRED_PATH" };
+  const base = {
+    EVENT_NAME: "pull_request",
+    ACTOR: "AquilaXk",
+    IS_FORK_PR: "false",
+    SCOPE_RESULT: "success",
+    RUN_HEAVY_LANES: "true",
+    SCOPE_REASON: "RUN_REQUIRED_PATH",
+  };
 
   test(`${aggregate.job} 집계: 실행 판정이면 모든 lane success만 통과한다`, () => {
     const passed = runAggregate(aggregate.job, aggregate.step, { ...base, ...allResults("success") });
@@ -249,6 +256,27 @@ for (const aggregate of AGGREGATES) {
     }
   });
 }
+
+test("mobile 집계: fork PR과 Dependabot은 SonarCloud가 skipped일 때만 통과한다", () => {
+  const heavyBase = {
+    EVENT_NAME: "pull_request",
+    ACTOR: "AquilaXk",
+    IS_FORK_PR: "false",
+    SCOPE_RESULT: "success",
+    RUN_HEAVY_LANES: "true",
+    SCOPE_REASON: "RUN_REQUIRED_PATH",
+    CONTRACTS_RESULT: "success",
+    HOST_TESTS_RESULT: "success",
+  };
+  for (const override of [{ IS_FORK_PR: "true" }, { ACTOR: "dependabot[bot]" }]) {
+    const passed = runAggregate("mobile", "Require every Mobile CI lane", { ...heavyBase, ...override, SONARCLOUD_RESULT: "skipped" });
+    assert.equal(passed.status, 0, passed.stderr);
+    for (const bad of ["failure", "cancelled", "success", ""]) {
+      const failed = runAggregate("mobile", "Require every Mobile CI lane", { ...heavyBase, ...override, SONARCLOUD_RESULT: bad });
+      assert.notEqual(failed.status, 0, `${JSON.stringify(override)} SONARCLOUD_RESULT=${bad}`);
+    }
+  }
+});
 
 test("host test lane은 러너 코어 수만큼 병렬로 전체 host test와 coverage를 실행한다", () => {
   const job = jobBlock("mobile-host-tests");

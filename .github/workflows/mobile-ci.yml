@@ -520,7 +520,7 @@ jobs:
   # skipped이거나 skip 판정인데 실행된 lane도 실패다. always()라 취소된 run에서도 실패로 남는다.
   mobile:
     name: Mobile CI
-    needs: [scope, mobile-contracts, mobile-host-tests]
+    needs: [scope, mobile-contracts, mobile-host-tests, sonarcloud]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -529,11 +529,14 @@ jobs:
       - name: Require every Mobile CI lane
         env:
           EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           RUN_HEAVY_LANES: ${{ needs.scope.outputs.run-heavy-lanes }}
           SCOPE_REASON: ${{ needs.scope.outputs.reason }}
           CONTRACTS_RESULT: ${{ needs.mobile-contracts.result }}
           HOST_TESTS_RESULT: ${{ needs.mobile-host-tests.result }}
+          SONARCLOUD_RESULT: ${{ needs.sonarcloud.result }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1" >&2; exit 1; }
@@ -546,6 +549,11 @@ jobs:
               ;;
             *) fail "CI scope 판정이 없다: ${RUN_HEAVY_LANES:-missing}" ;;
           esac
+          if [[ "$heavy_expected" == "success" && "$ACTOR" != "dependabot[bot]" && "$IS_FORK_PR" != "true" ]]; then
+            sonar_expected=success
+          else
+            sonar_expected=skipped
+          fi
           require_lane() {
             local label="$1" actual="$2" expected="$3"
             [[ "$actual" == "$expected" ]] || fail "${label} 결과가 ${expected}가 아니다: ${actual:-missing}"
@@ -558,6 +566,7 @@ jobs:
           echo "### Mobile CI lanes (run-heavy-lanes=${RUN_HEAVY_LANES}, ${SCOPE_REASON})" >> "$GITHUB_STEP_SUMMARY"
           require_lane "Mobile contracts" "$CONTRACTS_RESULT" success
           require_lane "Mobile host tests" "$HOST_TESTS_RESULT" "$heavy_expected"
+          require_lane "SonarCloud" "$SONARCLOUD_RESULT" "$sonar_expected"
 
   # debug APK와 release AAB는 variant·서명·R8·16KB page 게이트가 달라 둘 다 유지한다. 두 빌드를
   # 한 job에서 APK -> AAB 순서로 돌린다. AAB를 별도 job으로 떼면 warm Gradle 이점을 잃어
