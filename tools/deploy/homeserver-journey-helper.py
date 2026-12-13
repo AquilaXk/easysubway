@@ -50,18 +50,43 @@ def fail(message: str, code: int = 1) -> None:
     raise SystemExit(code)
 
 
-def resolve_regular_file(raw_path: str | Path, label: str) -> str:
+def resolve_regular_file(raw_path: str | Path, label: str) -> Path:
     raw = str(raw_path)
     if not raw or "\x00" in raw or ".." in Path(raw).parts:
         fail(f"{label} path must not contain traversal or NUL bytes", 2)
     candidate = Path(raw)
     if candidate.is_symlink() or not candidate.is_file():
         fail(f"{label} must be a regular file", 2)
-    parent_dir = os.path.realpath(os.path.dirname(os.path.abspath(raw)))
-    resolved = os.path.realpath(raw)
-    prefix = parent_dir if parent_dir.endswith(os.sep) else parent_dir + os.sep
-    if os.path.commonpath([parent_dir, resolved]) != parent_dir or not resolved.startswith(prefix):
+    parent_dir = candidate.parent.resolve(strict=True)
+    resolved = candidate.resolve(strict=True)
+    if not resolved.is_relative_to(parent_dir) or resolved.parent != parent_dir:
         fail(f"{label} escapes its parent directory", 2)
+    return resolved
+
+
+def resolve_directory(raw_path: str | Path, label: str, *, create: bool = False) -> Path:
+    raw = str(raw_path)
+    if not raw or "\x00" in raw or ".." in Path(raw).parts:
+        fail(f"{label} path must not contain traversal or NUL bytes", 2)
+    candidate = Path(raw)
+    if candidate.is_symlink():
+        fail(f"{label} must not be a symlink", 2)
+    if create:
+        candidate.mkdir(parents=True, exist_ok=True)
+    if candidate.is_symlink() or not candidate.is_dir():
+        fail(f"{label} must be a regular directory", 2)
+    return candidate.resolve(strict=True)
+
+
+def resolve_scoped_child(base_dir: Path, filename: str, label: str) -> Path:
+    if not filename or "/" in filename or "\\" in filename or "\x00" in filename or filename in (".", ".."):
+        fail(f"{label} filename is invalid", 2)
+    target = base_dir / filename
+    if target.is_symlink():
+        fail(f"{label} must not be a symlink", 2)
+    resolved = (base_dir / filename).resolve(strict=False)
+    if not resolved.is_relative_to(base_dir) or resolved.parent != base_dir:
+        fail(f"{label} escapes its base directory", 2)
     return resolved
 
 
@@ -95,6 +120,21 @@ def write_regular_text(raw_path: str | Path, label: str, content: str) -> None:
         fail(f"cannot write {label}: {exc}")
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(content)
+
+
+def write_scoped_bytes(base_dir: Path, filename: str, label: str, data: bytes) -> None:
+    target = resolve_scoped_child(base_dir, filename, label)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(target, flags, 0o600)
+    except OSError as exc:
+        fail(f"cannot write {label}: {exc}")
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+
+
+def write_scoped_text(base_dir: Path, filename: str, label: str, content: str) -> None:
+    write_scoped_bytes(base_dir, filename, label, content.encode("utf-8"))
 
 
 def parse_env_text(raw: str) -> dict[str, str]:
@@ -301,7 +341,7 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     backend_env_bytes = read_regular_bytes(opts["backend-env"], "backend.env", MAX_ENV_FILE_BYTES)
     backend_config_sha256 = hashlib.sha256(backend_env_bytes).hexdigest()
 
-    contracts_dir = Path(opts["contracts-dir"])
+    contracts_dir = resolve_directory(opts["contracts-dir"], "contracts-dir")
     contract_files = [
         "journey-v3-error-catalog.json",
         "journey-v3-error-disposition.json",
@@ -310,8 +350,8 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     ]
     contract_digests: dict[str, str] = {}
     for name in contract_files:
-        contract_path = contracts_dir / name
-        if not contract_path.is_file() or contract_path.is_symlink():
+        contract_path = resolve_scoped_child(contracts_dir, name, f"contract {name}")
+        if not contract_path.is_file():
             fail(f"missing required Journey V3 contract file: {contract_path}")
         contract_digests[name] = hashlib.sha256(
             read_regular_bytes(contract_path, f"contract {name}", MAX_DESCRIPTOR_BYTES)
@@ -324,17 +364,15 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         "EASYSUBWAY_JOURNEY_READINESS_SERVICE_TOKEN",
     )
 
-    shared_dir = Path(opts["shared-dir"])
-    control_token_path = shared_dir / "readiness-control.token"
+    shared_dir = resolve_directory(opts["shared-dir"], "shared-dir")
+    control_token_path = resolve_scoped_child(shared_dir, "readiness-control.token", "readiness-control.token")
     control_token = deployment_env.get("EASYSUBWAY_JOURNEY_V3_READINESS_CONTROL_TOKEN", "")
     if not control_token:
-        if control_token_path.is_file() and not control_token_path.is_symlink():
+        if control_token_path.is_file():
             control_token = read_regular_text(control_token_path, "readiness-control.token", MAX_ENV_FILE_BYTES).strip()
         else:
             control_token = secrets.token_hex(32)
-            fd = os.open(control_token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(control_token + "\n")
+            write_scoped_text(shared_dir, "readiness-control.token", "readiness-control.token", control_token + "\n")
     control_token = require_token(control_token, "EASYSUBWAY_JOURNEY_V3_READINESS_CONTROL_TOKEN")
     if hmac.compare_digest(service_token, control_token):
         fail("readiness controlToken must differ from serviceToken")
@@ -441,13 +479,9 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         "EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION": str(traffic_generation),
     }
 
-    out_dir = Path(opts["out-dir"])
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = resolve_directory(opts["out-dir"], "out-dir", create=True)
 
-    descriptor_out = out_dir / "route-bundle-descriptor.json"
-    fd = os.open(descriptor_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(descriptor_bytes)
+    write_scoped_bytes(out_dir, "route-bundle-descriptor.json", "route-bundle-descriptor.json", descriptor_bytes)
 
     runtime_meta = {
         "activationRequestIdentity": activation_request_identity,
@@ -460,23 +494,12 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         "serviceToken": service_token,
         "trafficGeneration": traffic_generation,
     }
-    meta_out = out_dir / "journey-runtime.json"
-    fd = os.open(meta_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(runtime_meta, handle, indent=2)
-        handle.write("\n")
+    write_scoped_text(out_dir, "journey-runtime.json", "journey-runtime.json", json.dumps(runtime_meta, indent=2) + "\n")
+    write_scoped_text(out_dir, "journey-runtime-env.json", "journey-runtime-env.json", json.dumps(runtime_env))
 
-    env_json_out = out_dir / "journey-runtime-env.json"
-    fd = os.open(env_json_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(runtime_env, handle)
-
-    sh_out = out_dir / "journey-runtime.sh"
-    fd = os.open(sh_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        for key, value in runtime_env.items():
-            handle.write(f"export {key}={shlex.quote(value)}\n")
-        handle.write(f"export EASYSUBWAY_TRAFFIC_GENERATION={shlex.quote(str(traffic_generation))}\n")
+    sh_lines = [f"export {key}={shlex.quote(value)}\n" for key, value in runtime_env.items()]
+    sh_lines.append(f"export EASYSUBWAY_TRAFFIC_GENERATION={shlex.quote(str(traffic_generation))}\n")
+    write_scoped_text(out_dir, "journey-runtime.sh", "journey-runtime.sh", "".join(sh_lines))
 
 
 def sigv4_sign(key: bytes, message: str) -> bytes:

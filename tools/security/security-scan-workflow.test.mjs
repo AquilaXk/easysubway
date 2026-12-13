@@ -33,6 +33,10 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   assert.match(workflow, /--metrics=off/);
   assert.match(workflow, /--error/);
   assert.match(workflow, /--baseline-commit "\$\{PR_BASE_SHA\}"/);
+  assert.match(workflow, /src_mount_mode="ro"/);
+  assert.match(workflow, /src_mount_mode="rw"/);
+  assert.match(workflow, /-v "\$\{GITHUB_WORKSPACE\}:\/src:\$\{src_mount_mode\}"/);
+  assert.match(workflow, /steps\.semgrep_scan\.outputs\.sarif_exists == 'true'/);
   assert.match(workflow, /category: semgrep-oss/);
 
   // SARIF 업로드는 실패 시에도 실행되도록 always()를 가진다
@@ -67,6 +71,13 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
     assert.match(entry, /statement: "[^"]{20,}"/);
   }
   assert.match(osv, /ignoreUntil = 2027-02-05/);
+  assert.match(ignore, /CVE-2026-47884[\s\S]*?GHSA-pc63-qcmh-9cmg/);
+  assert.match(ignore, /CVE-2026-47890[\s\S]*?GHSA-j9f9-w8pj-32f8/);
+  assert.doesNotMatch(ignore, /KSV-0118/);
+
+  const dockerfile = read("backend/Dockerfile");
+  assert.match(dockerfile, /--only-upgrade libc6 libc-bin libc-gconv-modules-extra locales/);
+  assert.match(dockerfile, /rm -rf \/var\/lib\/apt\/lists\/\*/);
 });
 
 test("root SonarCloud Automatic Analysis excludes mobile and backend and notifies Slack on check_run failure", () => {
@@ -76,7 +87,9 @@ test("root SonarCloud Automatic Analysis excludes mobile and backend and notifie
 
   const workflow = read(".github/workflows/sonarcloud.yml");
   assert.match(workflow, /check_run:\n    types:\n      - completed/);
+  assert.match(workflow, /github\.event\.check_run\.app\.slug == 'sonarqubecloud'/);
   assert.match(workflow, /github\.event\.check_run\.name == 'SonarCloud Code Analysis'/);
   assert.match(workflow, /github\.event\.check_run\.check_suite\.head_branch == 'main'/);
+  assert.match(workflow, /toJSON\(github\.event\.check_run\.pull_requests\) == '\[\]'/);
   assert.match(workflow, /github\.event_name != 'check_run'/);
 });

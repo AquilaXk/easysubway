@@ -111,8 +111,10 @@ jobs:
           ) ||
           (
             github.event_name == 'check_run' &&
+            github.event.check_run.app.slug == 'sonarqubecloud' &&
             github.event.check_run.name == 'SonarCloud Code Analysis' &&
             github.event.check_run.check_suite.head_branch == 'main' &&
+            toJSON(github.event.check_run.pull_requests) == '[]' &&
             (
               github.event.check_run.conclusion == 'failure' ||
               github.event.check_run.conclusion == 'timed_out' ||

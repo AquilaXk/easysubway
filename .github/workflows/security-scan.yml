@@ -86,17 +86,21 @@ jobs:
           set -euo pipefail
           report_dir="${RUNNER_TEMP}/semgrep"
           mkdir -p "${report_dir}"
+          src_mount_mode="ro"
           extra_args=()
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
             if [[ ! "${PR_BASE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
               echo "invalid pull_request base SHA for Semgrep baseline" >&2
               exit 1
             fi
+            # Semgrep --baseline-commit은 git reset --hard / git worktree로 기준선 커밋을 비교하므로 /src 쓰기 권한이 필요하다.
+            src_mount_mode="rw"
             extra_args+=(--baseline-commit "${PR_BASE_SHA}")
           fi
+          rc=0
           docker run --rm \
             -e SEMGREP_SEND_METRICS=off \
-            -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -v "${GITHUB_WORKSPACE}:/src:${src_mount_mode}" \
             -v "${report_dir}:/reports:rw" \
             -w /src \
             semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
@@ -115,10 +119,16 @@ jobs:
               --sarif \
               --sarif-output /reports/semgrep.sarif \
               "${extra_args[@]}" \
-              .
+              . || rc=$?
+          if [[ -s "${report_dir}/semgrep.sarif" ]]; then
+            echo "sarif_exists=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "sarif_exists=false" >> "${GITHUB_OUTPUT}"
+          fi
+          exit "${rc}"
 
       - name: Upload Semgrep SARIF
-        if: always() && !cancelled() && (steps.semgrep_scan.outcome == 'success' || steps.semgrep_scan.outcome == 'failure')
+        if: always() && !cancelled() && (steps.semgrep_scan.outcome == 'success' || steps.semgrep_scan.outcome == 'failure') && steps.semgrep_scan.outputs.sarif_exists == 'true'
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
         with:
           sarif_file: ${{ runner.temp }}/semgrep/semgrep.sarif

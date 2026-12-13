@@ -2,7 +2,11 @@ FROM eclipse-temurin:21.0.13.1_2-jre@sha256:efbdac94c75eb3fb454923e1e312e3b4756a
 
 ARG TARGETARCH
 
-RUN groupadd --system --gid 10001 app && \
+RUN export DEBIAN_FRONTEND=noninteractive && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin libc-gconv-modules-extra locales && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd --system --gid 10001 app && \
     useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin app && \
     mkdir -p /opt/easysubway/logs /opt/easysubway/native && \
     chown 10001:10001 /opt/easysubway/logs

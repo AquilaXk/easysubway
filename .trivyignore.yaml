@@ -5,12 +5,12 @@ vulnerabilities:
     purls:
       - pkg:maven/org.springframework/spring-webmvc@6.2.19
     expired_at: 2027-02-05
-    statement: "spring-webmvc 6.2.19 SSE fragment 렌더링 취약점(GHSA-j9f9-w8pj-32f8) — SseEmitter/FragmentsRendering 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+    statement: "spring-webmvc 6.2.19 XsltView 경로 제한 취약점(GHSA-pc63-qcmh-9cmg) — XsltView 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-47890
     purls:
       - pkg:maven/org.springframework/spring-webmvc@6.2.19
     expired_at: 2027-02-05
-    statement: "spring-webmvc 6.2.19 XsltView 경로 제한 취약점(GHSA-pc63-qcmh-9cmg) — XsltView 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+    statement: "spring-webmvc 6.2.19 SSE fragment 렌더링 취약점(GHSA-j9f9-w8pj-32f8) — SseEmitter/FragmentsRendering 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-59281
     purls:
       - pkg:maven/org.springframework/spring-web@6.2.19
@@ -26,7 +26,3 @@ misconfigurations:
     paths:
       - infra/homeserver/k3s/10-data.yaml
     statement: "공식 PostGIS 18 및 MinIO 이미지는 기동 시 루트 파일시스템(/run/postgresql 등) 쓰기가 필요해 readOnlyRootFilesystem을 적용하지 않고 seccompProfile과 ephemeral-storage 상한으로 격리한다."
-  - id: KSV-0118
-    paths:
-      - infra/homeserver/k3s/10-data.yaml
-    statement: "공식 PostGIS 18 엔트리포인트는 초기화 시 root로 데이터 디렉터리 권한을 맞춘 뒤 postgres UID로 강등한다. seccompProfile RuntimeDefault와 automountServiceAccountToken=false로 격리한다."

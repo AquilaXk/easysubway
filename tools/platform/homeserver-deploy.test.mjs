@@ -310,6 +310,49 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
     );
     const existing = await execFileAsync("python3", [helperPath, "ensure-minio-bucket", composeEnv, backendEnv], { encoding: "utf8" });
     assert.equal(existing.stderr, "");
+
+    // Symlink at readiness-control.token must fail closed without overwriting target
+    const sharedDir = join(dir, "shared-sym");
+    const outDir = join(dir, "out-sym");
+    const contractsDir = join(dir, "contracts-sym");
+    const victimFile = join(dir, "victim.txt");
+    writeFileSync(victimFile, "untouched\n", "utf8");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(sharedDir, { recursive: true });
+    mkdirSync(contractsDir, { recursive: true });
+    for (const name of [
+      "journey-v3-error-catalog.json",
+      "journey-v3-error-disposition.json",
+      "journey-v3-session-integrity.json",
+      "journey-v3.openapi.yaml",
+    ]) {
+      writeFileSync(join(contractsDir, name), "{}\n", "utf8");
+    }
+    symlinkSync(victimFile, join(sharedDir, "readiness-control.token"));
+    const depEnv = join(dir, "deploy-sym.env");
+    writeFileSync(
+      depEnv,
+      `EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN=${"s".repeat(40)}\n`,
+      "utf8",
+    );
+    const symTokenRun = spawnSync(
+      "python3",
+      [
+        helperPath,
+        "prepare-journey-env",
+        "--deployment-env", depEnv,
+        "--backend-env", backendEnv,
+        "--contracts-dir", contractsDir,
+        "--backend-image", `ghcr.io/aquilaxk/easysubway-backend@sha256:${"a".repeat(64)}`,
+        "--deploy-sha", "b".repeat(40),
+        "--shared-dir", sharedDir,
+        "--out-dir", outDir,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(symTokenRun.status, 0);
+    assert.match(symTokenRun.stderr, /symlink/i);
+    assert.equal(readFileSync(victimFile, "utf8"), "untouched\n");
   } finally {
     await new Promise((resolve) => server.close(resolve));
     rmSync(dir, { recursive: true, force: true });
