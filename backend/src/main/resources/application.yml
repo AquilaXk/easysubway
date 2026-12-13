@@ -66,6 +66,11 @@ easysubway:
   # CI는 이 값을 켜지 않으므로 기존 seed 전제·QA 하네스 계약에 영향이 없다.
   dev-seed:
     enabled: ${EASYSUBWAY_DEV_SEED:false}
+  auth:
+    client-ip:
+      trusted-proxies: ${EASYSUBWAY_TRUSTED_PROXY_CIDRS:}
+  edge-rate-limit:
+    enabled: ${EASYSUBWAY_EDGE_RATE_LIMIT_ENABLED:false}
   notifications:
     push:
       delivery:

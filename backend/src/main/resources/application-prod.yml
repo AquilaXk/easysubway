@@ -103,6 +103,8 @@ easysubway:
   auth:
     client-ip:
       trusted-proxies: ${EASYSUBWAY_TRUSTED_PROXY_CIDRS}
+  edge-rate-limit:
+    enabled: ${EASYSUBWAY_EDGE_RATE_LIMIT_ENABLED:true}
   notifications:
     push:
       external-enabled: ${EASYSUBWAY_PUSH_EXTERNAL_ENABLED:false}

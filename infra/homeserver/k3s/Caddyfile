@@ -25,6 +25,8 @@
 
 (edge_client_ip_capture) {
 	# 클러스터 파드망(cloudflared, 10.42.0.0/16)에서 전달된 단일 IP 형식 CF-Connecting-IP만 신뢰한다.
+	# 경로별 레이트·커넥션 제한 및 429 ROUTE_RATE_LIMITED JSON 계약은 백엔드 EdgeRateLimitFilter가
+	# 이 블록이 정제한 X-Forwarded-For(TrustedClientIpResolver) 기준으로 강제한다.
 	@trustedCfPeer {
 		remote_ip 10.42.0.0/16
 		header_regexp cfip CF-Connecting-IP ^\s*([0-9a-fA-F:.]+)\s*$
