@@ -1,3 +1,6 @@
+# 홈서버 단일 노드 k3s 관측성 Prometheus 수집 설정.
+# 00-namespace-rbac.yaml의 네임스페이스 단일 Role 경계(ClusterRole·nodes/proxy·hostPath 금지)를 유지하므로
+# kubelet cAdvisor(/metrics/cadvisor)는 수집하지 않고, 앱·에지·관측 컴포넌트 메트릭과 blackbox 프로브로 감시한다.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s

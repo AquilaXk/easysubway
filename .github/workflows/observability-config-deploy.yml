@@ -1,10 +1,10 @@
 name: Observability Config Deploy
 
-# AquilaXk/easysubway-platform#227: platform 레포 커밋의 infra/ 관측 설정을 운영 호스트의 Prometheus에 배포하는 영구 경로.
-# PREVIEW는 GitHub-hosted runner에서 promtool 검증과 격리 reference Prometheus의 기대 상태만 만든다(호스트 접근·secret 없음).
-# DEPLOY는 승인 환경(production-deploy)의 self-hosted runner에서만 돌고, 검증을 통과한 설정만 current로 전환해 prometheus
-# compose 서비스(prometheus와 원 서버 인증서 probe)를 맞춘 뒤 라이브 /api/v1/status/config·rules·flags를 커밋 기준과 대조하고 receipt를 남긴다. PR 병합만으로 배포되지 않는다.
-# 롤백은 직전 배포 커밋을 commit 입력으로 다시 DEPLOY하는 것이다(같은 검증·대조·receipt 경로).
+# AquilaXk/easysubway-platform#227: 관측 설정을 main 커밋에서 검증·배포하는 영구 경로.
+# - runtime=homeserver-k3s (기본): GitHub-hosted runner에서 promtool/alloy 컨테이너 검증을 수행하고,
+#   DEPLOY일 때만 Tailscale SSH로 홈서버 k3s의 6종 ConfigMap·70-observability.yaml을 해시 기반 롤링 적용 뒤 라이브 Prometheus를 검증한다.
+# - runtime=compose (레거시): 기존 Compose 호스트 Prometheus PREVIEW/DEPLOY 경로를 유지한다.
+# 롤백은 직전 배포 커밋을 commit 입력으로 다시 DEPLOY하는 것이다.
 on:
   workflow_dispatch:
     inputs:
@@ -20,16 +20,260 @@ on:
         required: false
         default: ""
         type: string
+      runtime:
+        description: "Target runtime (homeserver-k3s over Tailscale SSH or legacy compose self-hosted)"
+        required: false
+        default: homeserver-k3s
+        type: choice
+        options:
+          - homeserver-k3s
+          - compose
 
 permissions:
   contents: read
   actions: read
 
 jobs:
+  observability-homeserver-k3s:
+    name: ${{ inputs.mode == 'DEPLOY' && 'Deploy k3s observability config to Home Server' || 'Preview k3s observability config deploy' }}
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk' && inputs.runtime == 'homeserver-k3s'
+    concurrency:
+      group: observability-config-homeserver-k3s
+      cancel-in-progress: false
+    environment: production-deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Require an authorized dispatcher
+        shell: bash
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          DEPLOY_REF: ${{ github.ref }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          case "${TRIGGERING_ACTOR}" in
+            "AquilaXk") ;;
+            *) echo "deploy dispatcher is not authorized: ${TRIGGERING_ACTOR}" >&2; exit 1 ;;
+          esac
+          [[ "${DEPLOY_REF}" == "refs/heads/main" && "${RUN_ATTEMPT}" == "1" ]] || { echo "deploy must start from main on the first attempt" >&2; exit 1; }
+
+      - name: Checkout Platform tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+
+      - name: Verify production-deploy admission
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node tools/platform/verify-production-deploy-effective-admission-receipt.mjs \
+            --repository "${GITHUB_REPOSITORY}" \
+            --ref "${GITHUB_REF}" \
+            --workflow-sha "${GITHUB_SHA}" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            > "${RUNNER_TEMP}/admission-receipt.json"
+
+      - name: Validate commit input
+        shell: bash
+        env:
+          COMMIT_INPUT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ -z "${COMMIT_INPUT}" || "${COMMIT_INPUT}" =~ ^[0-9a-f]{40}$ ]]
+
+      - name: Checkout configuration commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit != '' && inputs.commit || github.sha }}
+          path: config-source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the configuration commit to be on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C config-source merge-base --is-ancestor HEAD origin/main
+
+      - name: Validate k3s observability config (promtool and alloy)
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          OBSERVABILITY_COMMIT="$(git -C config-source rev-parse HEAD)"
+          K8S_SRC="${GITHUB_WORKSPACE}/config-source/infra/homeserver/k3s"
+          docker run --rm --entrypoint promtool \
+            -v "${K8S_SRC}/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "${K8S_SRC}/alerts.yml:/etc/prometheus/alerts.yml:ro" \
+            prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm --read-only --user 473:473 \
+            -v "${K8S_SRC}/alloy.river:/etc/alloy/config.alloy:ro" \
+            grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4 \
+            validate /etc/alloy/config.alloy
+          PROMETHEUS_SHA="$(sha256sum "${K8S_SRC}/prometheus.yml" "${K8S_SRC}/alerts.yml" | sha256sum | awk '{print $1}')"
+          ALERTMANAGER_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/alertmanager.local.yml" "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/templates/email.tmpl" | sha256sum | awk '{print $1}')"
+          LOKI_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/loki/loki.yml" | awk '{print $1}')"
+          GRAFANA_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/prometheus.yml" "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/loki.yml" | sha256sum | awk '{print $1}')"
+          ALLOY_SHA="$(sha256sum "${K8S_SRC}/alloy.river" | awk '{print $1}')"
+          echo "OBSERVABILITY_COMMIT=${OBSERVABILITY_COMMIT}" >> "${GITHUB_ENV}"
+          if [[ "${MODE}" == "PREVIEW" ]]; then
+            python3 - "${OBSERVABILITY_COMMIT}" "${PROMETHEUS_SHA}" "${ALERTMANAGER_SHA}" "${LOKI_SHA}" "${GRAFANA_SHA}" "${ALLOY_SHA}" > "${RUNNER_TEMP}/observability-result.json" <<'PY'
+          import json, sys
+          commit, prom, am, loki, grafana, alloy = sys.argv[1:7]
+          print(json.dumps({
+              "schemaVersion": "HOMESERVER_K3S_OBSERVABILITY_PREVIEW_RECEIPT_V1",
+              "runtime": "homeserver-k3s",
+              "mode": "PREVIEW",
+              "commit": commit,
+              "validation": "passed",
+              "digests": {
+                  "prometheusConfigSha256": prom,
+                  "alertmanagerConfigSha256": am,
+                  "lokiConfigSha256": loki,
+                  "grafanaDatasourcesSha256": grafana,
+                  "alloyConfigSha256": alloy,
+              },
+          }, indent=2))
+          PY
+          fi
+
+      - name: Validate Tailscale and SSH deploy inputs
+        if: inputs.mode == 'DEPLOY'
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+        run: |
+          set -euo pipefail
+          for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR; do
+            if [[ -z "${!var_name}" ]]; then
+              echo "missing required home server observability deploy input: ${var_name}" >&2
+              exit 1
+            fi
+          done
+          if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
+            echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_SSH_PORT}" =~ ^[0-9]+$ ]] || (( HOME_SSH_PORT < 1 || HOME_SSH_PORT > 65535 )); then
+            echo "HOME_SSH_PORT must be a valid TCP port (1..65535)" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ || "${HOME_APP_DIR}" == *..* ]]; then
+            echo "HOME_APP_DIR must be a clean absolute path without traversal or shell metacharacters" >&2
+            exit 1
+          fi
+
+      - name: Connect to Tailscale
+        if: inputs.mode == 'DEPLOY'
+        uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+
+      - name: Configure SSH credentials
+        if: inputs.mode == 'DEPLOY'
+        shell: bash
+        env:
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          rm -rf "${SSH_DIR}"
+          mkdir -p "${SSH_DIR}"
+          chmod 700 "${SSH_DIR}"
+          printf '%s\n' "${HOME_SSH_KEY}" > "${SSH_DIR}/home_key"
+          chmod 600 "${SSH_DIR}/home_key"
+          printf '%s\n' "${HOME_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
+          chmod 600 "${SSH_DIR}/known_hosts"
+          echo "SSH_DIR=${SSH_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Deploy k3s observability config over Tailscale SSH
+        if: inputs.mode == 'DEPLOY'
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+        run: |
+          set -euo pipefail
+          PORT="${HOME_SSH_PORT:-22}"
+          SSH_OPTS=(
+            -i "${SSH_DIR}/home_key"
+            -o "UserKnownHostsFile=${SSH_DIR}/known_hosts"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o ConnectTimeout=15
+          )
+          sh_quote() {
+            local val="$1" out="'"
+            while [[ "${val}" == *"'"* ]]; do
+              out+="${val%%\'*}'\\''"
+              val="${val#*\'}"
+            done
+            printf "%s%s'" "${out}" "${val}"
+          }
+          ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
+            "$(sh_quote "${HOME_APP_DIR}")" \
+            "$(sh_quote "${OBSERVABILITY_COMMIT}")" \
+            > "${RUNNER_TEMP}/observability-result.json" <<'REMOTE'
+          set -euo pipefail
+          HOME_APP_DIR="$1"
+          DEPLOY_SHA="$2"
+          mkdir -p "${HOME_APP_DIR}"
+          if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
+            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
+          fi
+          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
+          git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
+          HOME_APP_DIR="${HOME_APP_DIR}" \
+          REPO_DIR="${HOME_APP_DIR}/repo" \
+          DEPLOY_SHA="${DEPLOY_SHA}" \
+          bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-observability-deploy.sh"
+          REMOTE
+
+      - name: Summarize observability result
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '```json'
+            cat "${RUNNER_TEMP}/observability-result.json"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload observability result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: observability-config-homeserver-k3s-${{ inputs.mode }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/observability-result.json
+          if-no-files-found: ignore
+          retention-days: 90
+
   observability:
     name: ${{ inputs.mode == 'DEPLOY' && 'Deploy Prometheus config to production' || 'Preview Prometheus config deploy' }}
     # 허용되지 않은 행위자의 dispatch는 환경·러너를 잡기 전에 job 단계에서 건너뛴다(concurrency도 job 단위라 건너뛴 job은 슬롯을 차지하지 않는다).
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk' && inputs.runtime == 'compose'
     concurrency:
       group: observability-config-production
       cancel-in-progress: false
