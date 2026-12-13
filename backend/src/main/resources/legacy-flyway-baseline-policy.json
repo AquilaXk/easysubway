@@ -17,7 +17,7 @@
   "schemaFingerprintSha256": "077beae456593c54ea6c8b99a2f41f7c263623812aab17ff4ae018ce8c68290c",
   "migrationInventorySha256": "968a7c41d3abf3197f26e41bb0f9880d07c9617e6acea8e147c023c8917ac732",
   "migrationDdlPolicySha256": "f5546fa15c4290acf544b21bf664cae97a45c83ed2b0b0b91789cc1bce223ca8",
-  "productionConfigSha256": "0aeaffbf8048f1665499197c9c9e39d3fdb379e47f5b8e78138929d29dc97cdd",
+  "productionConfigSha256": "4aba73c6c1abc55257d23571adcc9a927f4d8e0481e6ad1a32cdf7b51712ca17",
   "advisoryLockKey": 4960703508659600721,
   "resultReasons": [
     "BASELINED",
