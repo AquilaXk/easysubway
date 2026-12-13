@@ -53,8 +53,19 @@ export const DEFAULT_PARTIAL_REAUDIT_LINE_IDS = Object.freeze([
   "line-e2938a4cc492",
 ]);
 
-export function buildNationwidePublicApiSearchPlan(options = {}) {
-  return buildSearchPlanWithCredential({ ...options, credentialEnv: DATA_GO_CREDENTIAL_ENV });
+export function buildNationwidePublicApiSearchPlan({
+  targets,
+  fixture,
+  sourceCandidates,
+  inventory,
+} = {}) {
+  return buildSearchPlanWithCredential({
+    targets,
+    fixture,
+    sourceCandidates,
+    inventory,
+    credentialEnv: DATA_GO_CREDENTIAL_ENV,
+  });
 }
 
 function validatePlan(plan) {
