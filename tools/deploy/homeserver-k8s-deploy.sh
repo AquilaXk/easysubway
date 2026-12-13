@@ -120,6 +120,27 @@ wait_http_up() {
 	return 1
 }
 
+dump_workload_diagnostics() {
+	local app_name="$1"
+	printf 'rollout failed for app=%s; dumping workload conditions, pod status, events, and container logs\n' "${app_name}" >&2
+	kc get deployments,statefulsets,replicasets -l "app.kubernetes.io/name=${app_name}" -o wide >&2 || true
+	kc get replicasets -l "app.kubernetes.io/name=${app_name}" \
+		-o 'jsonpath={range .items[*]}{.metadata.name}{"\treplicas="}{.spec.replicas}{"/"}{.status.readyReplicas}{"\tconditions="}{range .status.conditions[*]}{.type}:{.status}:{.reason}({.message}){" "}{end}{"\n"}{end}' >&2 || true
+	kc get pods -l "app.kubernetes.io/name=${app_name}" -o wide >&2 || true
+	kc get pods -l "app.kubernetes.io/name=${app_name}" \
+		-o 'jsonpath={range .items[*]}{.metadata.name}{"\tphase="}{.status.phase}{"\tinit="}{range .status.initContainerStatuses[*]}{.name}:{.ready}:{.restartCount}:curr={.state.waiting.reason}/{.state.terminated.reason}({.state.terminated.exitCode}):last={.lastState.terminated.reason}({.lastState.terminated.exitCode}){" "}{end}{"\tcontainers="}{range .status.containerStatuses[*]}{.name}:{.ready}:{.restartCount}:curr={.state.waiting.reason}/{.state.terminated.reason}({.state.terminated.exitCode}):last={.lastState.terminated.reason}({.lastState.terminated.exitCode}){" "}{end}{"\n"}{end}' >&2 || true
+	kc get events --field-selector "involvedObject.name=${app_name}" --sort-by=.lastTimestamp >&2 || true
+	local pod_name
+	while IFS= read -r pod_name; do
+		[[ -n "${pod_name}" ]] || continue
+		kc get events --field-selector "involvedObject.kind=Pod,involvedObject.name=${pod_name}" --sort-by=.lastTimestamp >&2 || true
+		printf -- '=== previous logs (%s) ===\n' "${pod_name}" >&2
+		kc logs "${pod_name}" --all-containers --prefix=true --tail=80 --previous >&2 2>/dev/null || true
+		printf -- '=== current logs (%s) ===\n' "${pod_name}" >&2
+		kc logs "${pod_name}" --all-containers --prefix=true --tail=80 >&2 || true
+	done < <(kc get pods -l "app.kubernetes.io/name=${app_name}" -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+}
+
 cleanup_and_rollback() {
 	local exit_code=$?
 	stop_port_forward
@@ -253,8 +274,8 @@ p.write_text(text.replace(target, repl, 1), encoding="utf-8")
 	fi
 fi
 kc apply -f "${WORKDIR}/10-data.yaml" >/dev/null
-kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}"
-kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}"
+kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics postgres; exit 1; }
+kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics object-storage; exit 1; }
 kc apply -f "${K8S_DIR}/60-backup-cronjobs.yaml" >/dev/null
 
 if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
@@ -279,7 +300,7 @@ if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc apply -f "${K8S_DIR}/70-observability.yaml" >/dev/null
-	kc rollout status deployment/alloy --timeout="${ROLLOUT_TIMEOUT}"
+	kc rollout status deployment/alloy --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics alloy; exit 1; }
 fi
 
 # 4. 초기 MinIO 버킷 보장(loopback port-forward, 포트 일치)
@@ -316,29 +337,29 @@ for _ in $(seq 1 120); do
 done
 if [[ -z "${new_pod}" ]]; then
 	printf 'new backend pod did not start\n' >&2
-	kc get pods -l app.kubernetes.io/name=backend >&2 || true
+	dump_workload_diagnostics backend
 	exit 1
 fi
 
 # 시작 프로브(liveness 경로, 최대 360s)가 통과해 컨테이너가 started가 된 뒤에 포워딩한다.
 if ! kc wait --for=jsonpath='{.status.containerStatuses[0].started}'=true "pod/${new_pod}" --timeout="${STARTUP_WAIT_TIMEOUT}" >/dev/null; then
-	kc logs "${new_pod}" --tail=80 >&2 || true
+	dump_workload_diagnostics backend
 	printf 'new backend pod %s did not pass its startup probe\n' "${new_pod}" >&2
 	exit 1
 fi
 start_port_forward "pod/${new_pod}" "${ACTIVATION_LOCAL_PORT}" 8080
-wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/liveness" 180 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
-wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/readiness" 90 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
+wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/liveness" 180 || { dump_workload_diagnostics backend; exit 1; }
+wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/readiness" 90 || { dump_workload_diagnostics backend; exit 1; }
 journey_summary="$(python3 "${HELPER_PY}" activate-journey "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}" "${WORKDIR}/journey/journey-runtime.json")"
 printf 'backend Journey V3 active: %s\n' "${journey_summary}"
 stop_port_forward
-kc rollout status deployment/backend --timeout="${ROLLOUT_TIMEOUT}"
+kc rollout status deployment/backend --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics backend; exit 1; }
 
 # 6. 에지(Caddy + 선택 cloudflared): 설정/시크릿 해시가 바뀔 때만 롤링(무조건 rollout restart 제거)
 CADDYFILE_SHA256="$(sha256sum "${K8S_DIR}/Caddyfile" | awk '{print $1}')"
 sed -e "s#__CADDYFILE_SHA256__#${CADDYFILE_SHA256}#g" "${K8S_DIR}/30-caddy.yaml" > "${WORKDIR}/30-caddy.yaml"
 kc apply -f "${WORKDIR}/30-caddy.yaml" >/dev/null
-kc rollout status deployment/caddy --timeout="${ROLLOUT_TIMEOUT}"
+kc rollout status deployment/caddy --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics caddy; exit 1; }
 
 start_port_forward svc/caddy "${SMOKE_LOCAL_PORT}" 80
 wait_http_up "http://127.0.0.1:${SMOKE_LOCAL_PORT}/actuator/health/readiness" 60
@@ -354,7 +375,7 @@ stop_port_forward
 if [[ -n "${CF_TUNNEL_TOKEN}" ]]; then
 	sed -e "s#__EDGE_SECRETS_SHA256__#${EDGE_SECRETS_SHA256}#g" "${K8S_DIR}/40-cloudflared.yaml" > "${WORKDIR}/40-cloudflared.yaml"
 	kc apply -f "${WORKDIR}/40-cloudflared.yaml" >/dev/null
-	kc rollout status deployment/cloudflared --timeout="${ROLLOUT_TIMEOUT}"
+	kc rollout status deployment/cloudflared --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics cloudflared; exit 1; }
 else
 	# 터널 토큰이 제거된 경우 잔존 cloudflared·edge-secrets를 정리한다.
 	kc delete deployment/cloudflared secret/edge-secrets --ignore-not-found >/dev/null

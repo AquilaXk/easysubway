@@ -32,6 +32,7 @@ K3S_SERVICE="/etc/systemd/system/easysubway-k3s.service"
 K3S_RBAC="${ROOT_DIR}/infra/homeserver/k3s/00-namespace-rbac.yaml"
 K3S_STORAGE_CLASS="${ROOT_DIR}/infra/homeserver/k3s/01-storage-class-retain.yaml"
 K3S_CA="/var/lib/rancher/k3s/server/tls/server-ca.crt"
+K3S_LOCAL_STORAGE_ROOT="${K3S_LOCAL_STORAGE_ROOT:-/var/lib/rancher/k3s/storage}"
 NAMESPACE="easysubway"
 user_home="$(getent passwd "${target_user}" | cut -d: -f6)"
 KUBECONFIG_TARGET="${user_home}/.kube/easysubway.yaml"
@@ -122,6 +123,64 @@ configure_firewall() {
 	fi
 }
 
+resolve_object_storage_pv_path() {
+	local pv_name pv_paths pv_path stripped_path pv_parent pv_base storage_root resolved_parent resolved_path
+	if ! pv_name="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get pvc object-storage-data --ignore-not-found -o 'jsonpath={.spec.volumeName}')"; then
+		printf 'E_K3S_OBJECT_STORAGE_PV_LOOKUP pvc/object-storage-data\n' >&2
+		return 1
+	fi
+	[[ -n "${pv_name}" ]] || return 0
+	if [[ ! "${pv_name}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+		printf 'E_K3S_OBJECT_STORAGE_PV_PATH %s\n' "${pv_name}" >&2
+		return 1
+	fi
+	if ! pv_paths="$("${K3S_BINARY}" kubectl get pv "${pv_name}" -o 'jsonpath={.spec.hostPath.path}{"\t"}{.spec.local.path}')"; then
+		printf 'E_K3S_OBJECT_STORAGE_PV_LOOKUP pv/%s\n' "${pv_name}" >&2
+		return 1
+	fi
+	pv_path="$(printf '%s\n' "${pv_paths}" | awk -F '\t' '{ print ($1 != "" ? $1 : $2) }')"
+	[[ -n "${pv_path}" ]] || return 0
+	stripped_path="${pv_path}"
+	while [[ "${stripped_path}" == */ && "${stripped_path}" != "/" ]]; do
+		stripped_path="${stripped_path%/}"
+	done
+	pv_parent="$(dirname "${stripped_path}")"
+	pv_base="$(basename "${stripped_path}")"
+	storage_root="$(readlink -f "${K3S_LOCAL_STORAGE_ROOT}" 2>/dev/null || true)"
+	resolved_parent="$(readlink -f "${pv_parent}" 2>/dev/null || true)"
+	resolved_path="$(readlink -f "${stripped_path}" 2>/dev/null || true)"
+	if [[ -z "${storage_root}" || -z "${resolved_parent}" || -z "${resolved_path}" || -z "${pv_base}" || "${pv_base}" == "." || "${pv_base}" == ".." || "${resolved_parent}" != "${storage_root}" || -L "${stripped_path}" || -L "${storage_root}/${pv_base}" || ! -d "${resolved_path}" || "${resolved_path}" != "${storage_root}/${pv_base}" ]]; then
+		printf 'E_K3S_OBJECT_STORAGE_PV_PATH %s\n' "${pv_path}" >&2
+		return 1
+	fi
+	printf '%s\n' "${resolved_path}"
+}
+
+# k3s local-path(hostPath) PV는 kubelet이 fsGroup을 적용하지 않는다.
+# 구 루트(0:0) MinIO가 만든 object-storage-data PV가 있으면 비루트(1000:1000) 전환이
+# permission denied로 막히지 않도록 k3s storage 하위 실제 디렉터리 소유권을 1000:1000으로 맞춘다.
+migrate_object_storage_pv_ownership() {
+	local resolved_path
+	resolved_path="$(resolve_object_storage_pv_path)"
+	[[ -n "${resolved_path}" ]] || return 0
+	chown -RhP -- 1000:1000 "${resolved_path}"
+}
+
+verify_object_storage_pv_ownership() {
+	local resolved_path owner mismatched_entry
+	resolved_path="$(resolve_object_storage_pv_path)"
+	[[ -n "${resolved_path}" ]] || return 0
+	owner="$(stat -c '%u:%g' "${resolved_path}")"
+	[[ "${owner}" == "1000:1000" ]] || { printf 'E_K3S_OBJECT_STORAGE_PV_OWNER %s=%s\n' "${resolved_path}" "${owner}" >&2; return 1; }
+	# -P로 심볼릭 링크를 따라가지 않고 PV 트리 전체에서 1000:1000이 아닌 항목이 하나라도 있으면 Fail-Closed로 거부한다.
+	mismatched_entry="$(find -P "${resolved_path}" \( ! -uid 1000 -o ! -gid 1000 \) -print -quit)"
+	if [[ -n "${mismatched_entry}" ]]; then
+		owner="$(stat -c '%u:%g' "${mismatched_entry}")"
+		printf 'E_K3S_OBJECT_STORAGE_PV_OWNER %s=%s\n' "${mismatched_entry}" "${owner}" >&2
+		return 1
+	fi
+}
+
 verify_runtime() {
 	verify_binary
 	verify_file "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
@@ -136,6 +195,7 @@ verify_runtime() {
 		printf 'E_K3S_STORAGE_CLASS_DRIFT\n' >&2
 		exit 1
 	}
+	verify_object_storage_pv_ownership
 	local namespaced_answer cluster_answer
 	namespaced_answer="$(KUBECONFIG="${KUBECONFIG_TARGET}" "${K3S_BINARY}" kubectl auth can-i get deployments -n "${NAMESPACE}" 2>/dev/null || true)"
 	[[ "${namespaced_answer}" == "yes" ]] || { printf 'E_K3S_RBAC_NAMESPACE_SCOPE\n' >&2; exit 1; }
@@ -169,6 +229,7 @@ if [[ "${mode}" == "INSTALL" ]]; then
 		[[ -n "${pv_name}" ]] || continue
 		"${K3S_BINARY}" kubectl patch pv "${pv_name}" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}' >/dev/null
 	done < <("${K3S_BINARY}" kubectl get pv -o 'jsonpath={range .items[?(@.spec.claimRef.namespace=="easysubway")]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+	migrate_object_storage_pv_ownership
 	write_deployer_kubeconfig
 elif [[ "${mode}" == "ROTATE" ]]; then
 	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 완전히 폐기·재발급하고 이전 토큰과 다른 새 토큰으로 kubeconfig를 원자적 교체한다.

@@ -142,6 +142,9 @@ spec:
             - {name: s3, containerPort: 9000}
           envFrom:
             - secretRef: {name: object-storage-credentials}
+          env:
+            # 비루트(1000) 기동 시 /etc/passwd 미등록 UID의 기본 HOME=/ 쓰기 실패를 막는다.
+            - {name: HOME, value: /tmp}
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 1Gi, ephemeral-storage: 1Gi}

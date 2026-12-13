@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -176,6 +176,7 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(dataManifest, /medium: Memory, sizeLimit: 256Mi/);
   assert.match(dataManifest, /runAsUser: 999/);
   assert.match(dataManifest, /runAsUser: 1000/);
+  assert.match(dataManifest, /name: HOME, value: \/tmp/);
   assert.equal(
     (dataManifest.match(/storageClassName: easysubway-local-retain/g) ?? []).length,
     2,
@@ -439,8 +440,23 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /"\$\{K3S_BINARY\}" kubectl -n "\$\{NS\}" port-forward .* 9>&- &/);
   assert.match(script, /already in use by a stale listener/);
   assert.match(script, /kc wait --for=jsonpath=.\{\.status\.containerStatuses\[0\]\.started\}.=true.*--timeout="\$\{STARTUP_WAIT_TIMEOUT\}"/);
-  assert.match(script, /seq 1 60/);
+  assert.match(script, /for _ in \$\(seq 1 60\)/);
   assert.match(script, /port-forward to %s did not open/);
+  assert.match(script, /dump_workload_diagnostics\(\)/);
+  for (const [resource, app] of [
+    ["statefulset\\/postgres", "postgres"],
+    ["deployment\\/object-storage", "object-storage"],
+    ["deployment\\/alloy", "alloy"],
+    ["deployment\\/backend", "backend"],
+    ["deployment\\/caddy", "caddy"],
+    ["deployment\\/cloudflared", "cloudflared"],
+  ]) {
+    assert.match(
+      script,
+      new RegExp(`kc rollout status ${resource} --timeout="\\$\\{ROLLOUT_TIMEOUT\\}" \\|\\| \\{ dump_workload_diagnostics ${app}; exit 1; \\}`),
+      `missing diagnostics fallback for ${resource}`,
+    );
+  }
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
   assert.doesNotMatch(script, /docker compose/);
 });
@@ -654,6 +670,211 @@ test("inject-defaults는 백엔드가 기동을 거부하는 폐기 관리자 �
     for (const key of guard.match(/"EASYSUBWAY_ADMIN_[A-Z_]+"/g)) {
       assert.ok(readFileSync(helperPath, "utf8").includes(key), `${key} must be stripped by the helper`);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("부트스트랩 스크립트는 기존 local-path object-storage-data PV 소유권을 1000:1000으로 전환·검증하고 경로 탈출·API 오류를 Fail-Closed로 거부한다", () => {
+  const script = read("tools/platform/bootstrap-homeserver-k3s.sh");
+  const resolveFn = script.match(/resolve_object_storage_pv_path\(\) \{[\s\S]*?\n\}/);
+  const migrateFn = script.match(/migrate_object_storage_pv_ownership\(\) \{[\s\S]*?\n\}/);
+  const verifyFn = script.match(/verify_object_storage_pv_ownership\(\) \{[\s\S]*?\n\}/);
+  assert.ok(resolveFn && migrateFn && verifyFn, "object-storage PV ownership helpers missing");
+  assert.match(script, /migrate_object_storage_pv_ownership/);
+  assert.match(script, /verify_object_storage_pv_ownership/);
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-pv-owner-"));
+  try {
+    const storageRoot = join(dir, "storage");
+    const releasedPvDir = join(storageRoot, "pvc-0001_released");
+    const pvDir = join(storageRoot, "pvc-9999_easysubway_object-storage-data");
+    const nestedDir = join(storageRoot, "subdir", "nested");
+    const siblingDir = join(dir, "storage-evil", "pvc-evil");
+    const outsideDir = join(dir, "outside");
+    const linkInStorage = join(storageRoot, "pvc-symlink");
+    mkdirSync(join(releasedPvDir, ".minio.sys"), { recursive: true });
+    mkdirSync(join(pvDir, ".minio.sys"), { recursive: true });
+    writeFileSync(join(pvDir, ".minio.sys", "format.json"), "{}");
+    mkdirSync(nestedDir, { recursive: true });
+    mkdirSync(siblingDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+    symlinkSync(pvDir, linkInStorage);
+
+    const k3sStub = join(dir, "k3s");
+    writeFileSync(
+      k3sStub,
+      [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        'if [[ "$*" == *"get pvc object-storage-data"* ]]; then',
+        '  if [[ "${STUB_FAIL_PVC:-0}" == "1" ]]; then echo "pvc api error" >&2; exit 1; fi',
+        '  printf "%s" "${STUB_PVC_VOL:-}"',
+        "  exit 0",
+        "fi",
+        'if [[ "$*" == *"get pv "* ]]; then',
+        '  if [[ "${STUB_FAIL_PV:-0}" == "1" ]]; then echo "pv api error" >&2; exit 1; fi',
+        '  if [[ "$*" == *"pvc-9999"* ]]; then printf "%b" "${STUB_PV_PATHS:-}"; exit 0; fi',
+        '  if [[ "$*" == *"pvc-0001"* ]]; then printf "%s\\t" "${STUB_RELEASED_PATH:-}"; exit 0; fi',
+        '  printf "%b" "${STUB_PV_PATHS:-}"',
+        "  exit 0",
+        "fi",
+        "exit 1",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(k3sStub, 0o755);
+
+    const runHelper = (fnCall, env = {}) => {
+      const harness = [
+        "set -Eeuo pipefail",
+        'NAMESPACE="easysubway"',
+        `K3S_BINARY=${JSON.stringify(k3sStub)}`,
+        `K3S_LOCAL_STORAGE_ROOT=${JSON.stringify(storageRoot)}`,
+        'chown() { printf "CHOWN:%s\\n" "$*"; }',
+        'stat() { if [[ "${1:-}" == "-c" && "${2:-}" == "%u:%g" ]]; then if [[ "${3:-}" == "${STUB_BAD_ENTRY:-}" && -n "${STUB_BAD_ENTRY:-}" ]]; then printf "0:0\\n"; else printf "%s\\n" "${STUB_STAT_OWNER:-1000:1000}"; fi; else command stat "$@"; fi; }',
+        'find() { if [[ -n "${STUB_BAD_ENTRY:-}" ]]; then printf "%s\\n" "${STUB_BAD_ENTRY}"; fi; }',
+        resolveFn[0],
+        migrateFn[0],
+        verifyFn[0],
+        fnCall,
+      ].join("\n");
+      return spawnSync("bash", ["-c", harness], {
+        encoding: "utf8",
+        env: { ...process.env, ...env },
+      });
+    };
+
+    // 1. PVC 미존재 또는 미바인딩 시 no-op 통과
+    const noPvc = runHelper("migrate_object_storage_pv_ownership && verify_object_storage_pv_ownership", {
+      STUB_PVC_VOL: "",
+    });
+    assert.equal(noPvc.status, 0, noPvc.stderr);
+    assert.equal(noPvc.stdout.trim(), "");
+
+    // 2. Released PV가 공존해도 PVC에 바인딩된 PV만 소유권 전환(chown -RhP) + 전체 트리 검증 통과
+    const valid = runHelper("migrate_object_storage_pv_ownership && verify_object_storage_pv_ownership", {
+      STUB_PVC_VOL: "pvc-9999",
+      STUB_PV_PATHS: `${pvDir}\\t`,
+      STUB_RELEASED_PATH: releasedPvDir,
+      STUB_STAT_OWNER: "1000:1000",
+    });
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.match(valid.stdout, /CHOWN:-RhP -- 1000:1000 .*pvc-9999_easysubway_object-storage-data/);
+    assert.doesNotMatch(valid.stdout, /pvc-0001_released/);
+
+    // 3. kubectl API 오류 시 침묵 통과하지 않고 Fail-Closed 실패
+    const pvcApiFail = runHelper("migrate_object_storage_pv_ownership", { STUB_FAIL_PVC: "1" });
+    assert.notEqual(pvcApiFail.status, 0);
+    assert.match(pvcApiFail.stderr, /E_K3S_OBJECT_STORAGE_PV_LOOKUP/);
+
+    const pvApiFail = runHelper("verify_object_storage_pv_ownership", { STUB_PVC_VOL: "pvc-9999", STUB_FAIL_PV: "1" });
+    assert.notEqual(pvApiFail.status, 0);
+    assert.match(pvApiFail.stderr, /E_K3S_OBJECT_STORAGE_PV_LOOKUP/);
+
+    // 4. 최상위 디렉터리 또는 하위 파일(.minio.sys/format.json)이 0:0이면 VERIFY가 Fail-Closed 실패
+    const wrongRootOwner = runHelper("verify_object_storage_pv_ownership", {
+      STUB_PVC_VOL: "pvc-9999",
+      STUB_PV_PATHS: `${pvDir}\\t`,
+      STUB_STAT_OWNER: "0:0",
+    });
+    assert.notEqual(wrongRootOwner.status, 0);
+    assert.match(wrongRootOwner.stderr, /E_K3S_OBJECT_STORAGE_PV_OWNER/);
+
+    const wrongDeepOwner = runHelper("verify_object_storage_pv_ownership", {
+      STUB_PVC_VOL: "pvc-9999",
+      STUB_PV_PATHS: `${pvDir}\\t`,
+      STUB_STAT_OWNER: "1000:1000",
+      STUB_BAD_ENTRY: join(pvDir, ".minio.sys", "format.json"),
+    });
+    assert.notEqual(wrongDeepOwner.status, 0);
+    assert.match(wrongDeepOwner.stderr, /E_K3S_OBJECT_STORAGE_PV_OWNER.*format\.json=0:0/);
+
+    // 5. 비정상 PV 이름·심볼릭 링크(후행 슬래시 포함)·중첩 경로·루트 자체·상위 탈출·접두사 유사 경로 모두 Fail-Closed 거부
+    const badPvName = runHelper("migrate_object_storage_pv_ownership", {
+      STUB_PVC_VOL: "--all",
+    });
+    assert.notEqual(badPvName.status, 0);
+    assert.match(badPvName.stderr, /E_K3S_OBJECT_STORAGE_PV_PATH/);
+
+    for (const badPath of [
+      linkInStorage,
+      `${linkInStorage}/`,
+      nestedDir,
+      storageRoot,
+      `${storageRoot}/../outside`,
+      siblingDir,
+      outsideDir,
+    ]) {
+      const bad = runHelper("migrate_object_storage_pv_ownership", {
+        STUB_PVC_VOL: "pvc-9999",
+        STUB_PV_PATHS: `${badPath}\\t`,
+      });
+      assert.notEqual(bad.status, 0, `expected failure for ${badPath}`);
+      assert.match(bad.stderr, /E_K3S_OBJECT_STORAGE_PV_PATH/, badPath);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("dump_workload_diagnostics는 ReplicaSet 조건·CrashLoopBackOff lastState·이전/현재 로그를 모두 출력한다", () => {
+  const script = read("tools/deploy/homeserver-k8s-deploy.sh");
+  const dumpFn = script.match(/dump_workload_diagnostics\(\) \{[\s\S]*?\n\}/);
+  assert.ok(dumpFn, "dump_workload_diagnostics missing");
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-dump-diag-"));
+  try {
+    const traceWithPod = join(dir, "trace-with-pod.log");
+    const traceZeroPod = join(dir, "trace-zero-pod.log");
+    const harness = [
+      "set -Eeuo pipefail",
+      'kc() {',
+      '  printf "KC:%s\\n" "$*" >> "${KC_TRACE_FILE}"',
+      '  if [[ "$1" == "get" && "$2" == "pods" && "$*" == *"metadata.name"* && "$*" != *"phase="* ]]; then',
+      '    printf "%b" "${STUB_PODS:-}"',
+      '    return 0',
+      '  fi',
+      '  if [[ "$1" == "logs" && "$*" == *"--previous"* ]]; then',
+      '    printf "previous-crash-log\\n"',
+      '    return 0',
+      '  fi',
+      '  if [[ "$1" == "logs" ]]; then',
+      '    printf "current-container-log\\n"',
+      '    return 0',
+      '  fi',
+      '  return 0',
+      '}',
+      dumpFn[0],
+      'dump_workload_diagnostics object-storage',
+    ].join("\n");
+
+    const withPod = spawnSync("bash", ["-c", harness], {
+      encoding: "utf8",
+      env: { ...process.env, STUB_PODS: "object-storage-pod-1\\n", KC_TRACE_FILE: traceWithPod },
+    });
+    assert.equal(withPod.status, 0, withPod.stderr);
+    const trace1 = readFileSync(traceWithPod, "utf8");
+    assert.match(trace1, /KC:get deployments,statefulsets,replicasets -l app\.kubernetes\.io\/name=object-storage -o wide/);
+    assert.match(trace1, /KC:get replicasets -l app\.kubernetes\.io\/name=object-storage -o jsonpath=.*status\.conditions/);
+    assert.match(trace1, /lastState\.terminated\.reason.*lastState\.terminated\.exitCode/);
+    assert.match(trace1, /KC:get events --field-selector involvedObject\.name=object-storage/);
+    assert.match(trace1, /KC:get events --field-selector involvedObject\.kind=Pod,involvedObject\.name=object-storage-pod-1/);
+    assert.match(trace1, /KC:logs object-storage-pod-1 --all-containers --prefix=true --tail=80 --previous/);
+    assert.match(trace1, /KC:logs object-storage-pod-1 --all-containers --prefix=true --tail=80$/m);
+    assert.match(withPod.stderr, /previous-crash-log/);
+    assert.match(withPod.stderr, /current-container-log/);
+
+    // 파드가 0개여도 ReplicaSet 조건과 워크로드 이벤트를 덤프한다(PSS 거부 등).
+    const zeroPod = spawnSync("bash", ["-c", harness], {
+      encoding: "utf8",
+      env: { ...process.env, STUB_PODS: "", KC_TRACE_FILE: traceZeroPod },
+    });
+    assert.equal(zeroPod.status, 0, zeroPod.stderr);
+    const trace2 = readFileSync(traceZeroPod, "utf8");
+    assert.match(trace2, /KC:get replicasets -l app\.kubernetes\.io\/name=object-storage -o jsonpath=.*status\.conditions/);
+    assert.match(trace2, /KC:get events --field-selector involvedObject\.name=object-storage/);
+    assert.doesNotMatch(trace2, /KC:logs /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
