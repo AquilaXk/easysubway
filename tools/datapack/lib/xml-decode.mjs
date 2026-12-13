@@ -141,3 +141,34 @@ export function decodeXmlBytes(bytes, {
   }
   return { raw, responseEncoding };
 }
+
+const MAX_XML_SCALAR_REGEX_CACHE = 256;
+const XML_SCALAR_REGEX_CACHE = new Map();
+const XML_TAG_NAME_RE = /^[A-Za-z_][A-Za-z0-9:._-]*$/u;
+
+/**
+ * Extracts the text content of the first matching `<field>...</field>` scalar element
+ * using a bounded per-(field, maxLength) RegExp cache.
+ */
+export function extractXmlScalar(raw, field, {
+  maxLength = 200,
+  decode = true,
+  stripControlChars = false,
+} = {}) {
+  if (typeof field !== "string" || !XML_TAG_NAME_RE.test(field)) {
+    throw new RangeError(`XML field name must be a valid XML tag identifier: ${String(field)}`);
+  }
+  requirePositiveLimit(maxLength, "maxLength");
+  const cacheKey = `${maxLength}:${field}`;
+  let re = XML_SCALAR_REGEX_CACHE.get(cacheKey);
+  if (re === undefined) {
+    re = new RegExp(String.raw`<${field}\b[^>]*>([^<]{0,${maxLength}})<\/${field}>`, "i");
+    if (XML_SCALAR_REGEX_CACHE.size < MAX_XML_SCALAR_REGEX_CACHE) {
+      XML_SCALAR_REGEX_CACHE.set(cacheKey, re);
+    }
+  }
+  const value = re.exec(raw)?.[1];
+  if (value == null) return null;
+  const trimmed = value.trim();
+  return decode ? decodeXmlEntities(trimmed, { stripControlChars }) : trimmed;
+}

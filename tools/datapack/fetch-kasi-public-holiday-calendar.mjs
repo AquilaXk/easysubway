@@ -364,14 +364,39 @@ function itemsElement(xml) {
   return paired.length === 1 ? paired[0][1] : "";
 }
 
+const MAX_KASI_TAG_RE_CACHE = 64;
+const KASI_SINGLE_ELEMENT_RE_CACHE = new Map();
+const KASI_SCALAR_RE_CACHE = new Map();
+
+function cachedKasiRe(cache, tag, factory) {
+  let re = cache.get(tag);
+  if (re === undefined) {
+    re = factory(tag);
+    if (cache.size < MAX_KASI_TAG_RE_CACHE) {
+      cache.set(tag, re);
+    }
+  }
+  return re;
+}
+
 function singleElement(xml, tag) {
-  const matches = [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "gi"))];
+  const re = cachedKasiRe(
+    KASI_SINGLE_ELEMENT_RE_CACHE,
+    tag,
+    (k) => new RegExp(`<${k}\\b[^>]*>([\\s\\S]*?)<\\/${k}>`, "gi"),
+  );
+  const matches = [...xml.matchAll(re)];
   if (matches.length !== 1) throw new Error("KASI public holiday response schema is invalid");
   return matches[0][1];
 }
 
 function scalar(xml, tag) {
-  const matches = [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>\\s*([^<]*?)\\s*<\\/${tag}>`, "gi"))];
+  const re = cachedKasiRe(
+    KASI_SCALAR_RE_CACHE,
+    tag,
+    (k) => new RegExp(`<${k}\\b[^>]*>\\s*([^<]*?)\\s*<\\/${k}>`, "gi"),
+  );
+  const matches = [...xml.matchAll(re)];
   if (matches.length !== 1 || matches[0][1] === "") throw new Error("KASI public holiday response schema is invalid");
   return decodeXml(matches[0][1]);
 }

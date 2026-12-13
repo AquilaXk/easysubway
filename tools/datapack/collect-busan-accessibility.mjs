@@ -8,7 +8,7 @@ import {
 } from "./lib/source-collection-retry.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
-import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
+import { decodeXmlBytes, extractXmlScalar } from "./lib/xml-decode.mjs";
 
 const ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_convenience.tnn"; // NOSONAR -- provider contract is HTTP-only
 const SOURCE_ID = "busan-transportation-accessibility";
@@ -268,8 +268,7 @@ function providerResultCode(bytes) {
 }
 
 function scalar(raw, field) {
-  const value = new RegExp(String.raw`<${field}\b[^>]*>([^<]{0,200})<\/${field}>`, "i").exec(raw)?.[1];
-  return value == null ? null : decodeXmlEntities(value.trim());
+  return extractXmlScalar(raw, field, { maxLength: 200 });
 }
 
 function validDate(value, label) {

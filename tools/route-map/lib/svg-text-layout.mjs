@@ -299,7 +299,7 @@ export function resolveGlyphCoordinateLists(svgText) {
           );
         }
         openTag = openTag.replace(
-          new RegExp(`\\s${name}="[^"]*"`),
+          cachedAttrReplaceRe(name),
           ` ${name}="${tokens[0]}"`,
         );
       }
@@ -419,10 +419,32 @@ const TEXT_SCALED_COORDINATES = ["x", "y", "dx", "dy"];
  * stroke-width로 흡수**하고, 남는 평행이동·회전만 요소 transform으로 남긴다.
  * 스케일이 1인 텍스트는 마크업을 그대로 둔다(산출 바이트 불변).
  */
+const MAX_TEXT_LAYOUT_REGEX_CACHE = 64;
+const ATTR_REPLACE_RE_CACHE = new Map();
+const ATTR_PRESENCE_RE_CACHE = new Map();
+const STYLE_DECL_PRESENCE_RE_CACHE = new Map();
+
+function cachedRegex(cache, key, factory) {
+  let re = cache.get(key);
+  if (re === undefined) {
+    re = factory(key);
+    if (cache.size < MAX_TEXT_LAYOUT_REGEX_CACHE) {
+      cache.set(key, re);
+    }
+  }
+  return re;
+}
+
+function cachedAttrReplaceRe(name) {
+  return cachedRegex(ATTR_REPLACE_RE_CACHE, name, (k) => new RegExp(`\\s${k}="[^"]*"`));
+}
+
 /** 여는 태그가 그 property를 직접 선언하는가(속성형·인라인 style형). */
 function declaresLength(openTag, property) {
-  if (new RegExp(`\\s${property}="`).test(openTag)) return true;
-  return new RegExp(`(?:^|;)\\s*${property}\\s*:`).test(firstAttr(openTag, "style") ?? "");
+  const attrRe = cachedRegex(ATTR_PRESENCE_RE_CACHE, property, (k) => new RegExp(`\\s${k}="`));
+  if (attrRe.test(openTag)) return true;
+  const styleRe = cachedRegex(STYLE_DECL_PRESENCE_RE_CACHE, property, (k) => new RegExp(`(?:^|;)\\s*${k}\\s*:`));
+  return styleRe.test(firstAttr(openTag, "style") ?? "");
 }
 
 /** 조상에서 해석한 길이 값을 scale배한다. 길이 문법(parseSvgLength)에 맞지 않으면 던진다. */

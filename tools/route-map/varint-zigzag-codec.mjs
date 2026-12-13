@@ -134,91 +134,97 @@ export function encodeGeometry(commands, {
     throw new Error("commands must be an array");
   }
 
-  // 정점 수 검증 (moveTo, lineTo)
+  // 패스 1: 정점/좌표 검증 + RLE 그룹 크기·바이트 길이 사전 계산(중간 JS 객체/배열 무할당)
+  const n = commands.length;
   let vertexCount = 0;
-  for (const cmd of commands) {
-    const c = typeof cmd.command === "string" ? COMMAND[cmd.command] : cmd.command;
-    if (c === COMMAND.moveTo || c === COMMAND.lineTo) {
-      vertexCount += 1;
-      if (vertexCount > maxVertices) {
-        throw new Error(`Total vertices ${vertexCount} exceeds limit of ${maxVertices}`);
-      }
-    }
-  }
+  let estimatedBytes = 0;
+  let cursorX = 0;
+  let cursorY = 0;
+  let runCmd = -1;
+  let runCount = 0;
 
-  // RLE 그룹화: 연속된 같은 명령(moveTo / lineTo) 및 closePath
-  const groups = [];
-  let currentGroup = null;
-
-  for (const item of commands) {
+  for (let i = 0; i < n; i += 1) {
+    const item = commands[i];
     const cmdId = typeof item.command === "string" ? COMMAND[item.command] : item.command;
     if (cmdId !== COMMAND.moveTo && cmdId !== COMMAND.lineTo && cmdId !== COMMAND.closePath) {
       throw new Error(`Unsupported geometry command: ${item.command}`);
     }
-
     if (cmdId === COMMAND.closePath) {
-      groups.push({ command: COMMAND.closePath, count: 1, points: [] });
-      currentGroup = null;
+      if (runCount > 0) {
+        estimatedBytes += varintByteLength(encodeCommandInteger(runCmd, runCount));
+        runCmd = -1;
+        runCount = 0;
+      }
+      estimatedBytes += varintByteLength(encodeCommandInteger(COMMAND.closePath, 1));
     } else {
+      vertexCount += 1;
+      if (vertexCount > maxVertices) {
+        throw new Error(`Total vertices ${vertexCount} exceeds limit of ${maxVertices}`);
+      }
       if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) {
         throw new Error(`Invalid coordinates for command ${item.command}: (${item.x}, ${item.y})`);
       }
-      if (currentGroup && currentGroup.command === cmdId) {
-        currentGroup.count += 1;
-        currentGroup.points.push(item.x, item.y);
+      if (runCmd === cmdId) {
+        runCount += 1;
       } else {
-        currentGroup = { command: cmdId, count: 1, points: [item.x, item.y] };
-        groups.push(currentGroup);
+        if (runCount > 0) {
+          estimatedBytes += varintByteLength(encodeCommandInteger(runCmd, runCount));
+        }
+        runCmd = cmdId;
+        runCount = 1;
       }
+      const intX = Math.round(item.x * SCALE);
+      const intY = Math.round(item.y * SCALE);
+      const dx = intX - cursorX;
+      const dy = intY - cursorY;
+      cursorX = intX;
+      cursorY = intY;
+      estimatedBytes += varintByteLength(encodeZigZag(dx));
+      estimatedBytes += varintByteLength(encodeZigZag(dy));
     }
   }
-
-  // 바이트 크기 사전 계산
-  let estimatedBytes = 0;
-  let cursorX = 0;
-  let cursorY = 0;
-
-  for (const group of groups) {
-    estimatedBytes += varintByteLength(encodeCommandInteger(group.command, group.count));
-    if (group.command === COMMAND.moveTo || group.command === COMMAND.lineTo) {
-      for (let i = 0; i < group.points.length; i += 2) {
-        const intX = Math.round(group.points[i] * SCALE);
-        const intY = Math.round(group.points[i + 1] * SCALE);
-        const dx = intX - cursorX;
-        const dy = intY - cursorY;
-        cursorX = intX;
-        cursorY = intY;
-        estimatedBytes += varintByteLength(encodeZigZag(dx));
-        estimatedBytes += varintByteLength(encodeZigZag(dy));
-      }
-    }
+  if (runCount > 0) {
+    estimatedBytes += varintByteLength(encodeCommandInteger(runCmd, runCount));
   }
 
   if (estimatedBytes > maxBytes) {
     throw new Error(`Encoded geometry size ${estimatedBytes} bytes exceeds limit of ${maxBytes} bytes`);
   }
 
+  // 패스 2: Uint8Array에 직접 RLE 헤더 + zigzag 델타 varint 직렬화
   const out = new Uint8Array(estimatedBytes);
   let pos = 0;
   cursorX = 0;
   cursorY = 0;
-
-  for (const group of groups) {
-    const cmdInt = encodeCommandInteger(group.command, group.count);
-    pos = writeVarint(out, pos, cmdInt);
-
-    if (group.command === COMMAND.moveTo || group.command === COMMAND.lineTo) {
-      for (let i = 0; i < group.points.length; i += 2) {
-        const intX = Math.round(group.points[i] * SCALE);
-        const intY = Math.round(group.points[i + 1] * SCALE);
-        const dx = intX - cursorX;
-        const dy = intY - cursorY;
-        cursorX = intX;
-        cursorY = intY;
-        pos = writeVarint(out, pos, encodeZigZag(dx));
-        pos = writeVarint(out, pos, encodeZigZag(dy));
-      }
+  let i = 0;
+  while (i < n) {
+    const first = commands[i];
+    const cmdId = typeof first.command === "string" ? COMMAND[first.command] : first.command;
+    if (cmdId === COMMAND.closePath) {
+      pos = writeVarint(out, pos, encodeCommandInteger(COMMAND.closePath, 1));
+      i += 1;
+      continue;
     }
+    let runEnd = i + 1;
+    while (runEnd < n) {
+      const next = commands[runEnd];
+      const nextId = typeof next.command === "string" ? COMMAND[next.command] : next.command;
+      if (nextId !== cmdId) break;
+      runEnd += 1;
+    }
+    pos = writeVarint(out, pos, encodeCommandInteger(cmdId, runEnd - i));
+    for (let j = i; j < runEnd; j += 1) {
+      const pt = commands[j];
+      const intX = Math.round(pt.x * SCALE);
+      const intY = Math.round(pt.y * SCALE);
+      const dx = intX - cursorX;
+      const dy = intY - cursorY;
+      cursorX = intX;
+      cursorY = intY;
+      pos = writeVarint(out, pos, encodeZigZag(dx));
+      pos = writeVarint(out, pos, encodeZigZag(dy));
+    }
+    i = runEnd;
   }
 
   return out.subarray(0, pos);

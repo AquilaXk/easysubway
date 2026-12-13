@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   decodeXmlBytes,
   decodeXmlEntities,
+  extractXmlScalar,
 } from "./xml-decode.mjs";
 
 test("decodeXmlEntities decodes named and numeric entities in a single pass without double decoding", () => {
@@ -75,4 +76,18 @@ test("decodeXmlBytes enforces maxBytes, strict declared encodings, EUC-KR fallba
     () => decodeXmlBytes(Buffer.from([0xff, 0xfe, 0x80, 0x81])),
     /XML .*decoding/,
   );
+});
+
+test("extractXmlScalar extracts trimmed decoded scalar values and enforces maxLength", () => {
+  const xml = "<row><resultCode> 00 </resultCode><name attr=\"1\">서울&amp;\u0007강남</name></row>";
+  assert.equal(extractXmlScalar(xml, "resultCode"), "00");
+  assert.equal(extractXmlScalar(xml, "RESULTCODE"), "00");
+  assert.equal(extractXmlScalar(xml, "name", { stripControlChars: true }), "서울& 강남");
+  assert.equal(extractXmlScalar(xml, "name", { decode: false }), "서울&amp;\u0007강남");
+  assert.equal(extractXmlScalar(xml, "missing"), null);
+  assert.equal(extractXmlScalar("<row><v>12345</v></row>", "v", { maxLength: 4 }), null);
+  assert.equal(extractXmlScalar("<row><v>1234</v></row>", "v", { maxLength: 4 }), "1234");
+  assert.throws(() => extractXmlScalar(xml, "resultCode", { maxLength: 0 }), RangeError);
+  assert.throws(() => extractXmlScalar(xml, "a|b"), RangeError);
+  assert.throws(() => extractXmlScalar(xml, ""), RangeError);
 });

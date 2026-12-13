@@ -133,11 +133,45 @@ export function pointAtArcLength(vertices, s) {
  */
 export function equidistantInterior(vertices, count) {
   if (count <= 0) return [];
-  const total = polylineLength(vertices);
+  if (vertices.length === 0) return Array.from({ length: count }, () => null);
+  if (vertices.length === 1) {
+    const p = vertices[0];
+    return Array.from({ length: count }, () => ({ x: p.x, y: p.y }));
+  }
+  const segCount = vertices.length - 1;
+  const segLens = new Float64Array(segCount);
+  let total = 0;
+  for (let i = 0; i < segCount; i += 1) {
+    const seg = Math.hypot(
+      vertices[i + 1].x - vertices[i].x,
+      vertices[i + 1].y - vertices[i].y,
+    );
+    segLens[i] = seg;
+    total += seg;
+  }
   const step = total / (count + 1);
-  const out = [];
+  const out = new Array(count);
+  let acc = 0;
+  let segIdx = 0;
   for (let k = 1; k <= count; k += 1) {
-    out.push(pointAtArcLength(vertices, step * k));
+    const target = Math.max(0, Math.min(total, step * k));
+    while (segIdx < segCount && (segLens[segIdx] === 0 || acc + segLens[segIdx] < target)) {
+      acc += segLens[segIdx];
+      segIdx += 1;
+    }
+    if (segIdx < segCount) {
+      const seg = segLens[segIdx];
+      const t = (target - acc) / seg;
+      const a = vertices[segIdx];
+      const b = vertices[segIdx + 1];
+      out[k - 1] = {
+        x: a.x + t * (b.x - a.x),
+        y: a.y + t * (b.y - a.y),
+      };
+    } else {
+      const last = vertices[vertices.length - 1];
+      out[k - 1] = { x: last.x, y: last.y };
+    }
   }
   return out;
 }

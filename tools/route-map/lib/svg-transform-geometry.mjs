@@ -58,10 +58,28 @@ export function isServiceMarkOpenTag(openTag) {
   return className.split(/\s+/).some((name) => MARK_CLASS_NAMES.includes(name));
 }
 
+const MAX_GEOM_RE_CACHE = 128;
+const NODE_ATTR_RE_CACHE = new Map();
+const SCALE_LENGTH_ATTR_RE_CACHE = new Map();
+const SCALE_LENGTH_STYLE_RE_CACHE = new Map();
+const SCALE_COORD_ATTR_RE_CACHE = new Map();
+
+function cachedGeomRe(cache, key, factory) {
+  let re = cache.get(key);
+  if (re === undefined) {
+    re = factory(key);
+    if (cache.size < MAX_GEOM_RE_CACHE) {
+      cache.set(key, re);
+    }
+  }
+  return re;
+}
+
 // 속성명 앞을 공백/태그시작으로 앵커한다. `\b`는 `-`와 문자 사이에서도 성립해
 // `data-curve-style="round"`(daegu v3 실재)가 `style` 조회에 잡힌다(#2593 리뷰).
 export function nodeAttr(node, name) {
-  return (node.openTag.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`)) || [])[1];
+  const re = cachedGeomRe(NODE_ATTR_RE_CACHE, name, (k) => new RegExp(`(?:^|\\s)${k}="([^"]*)"`));
+  return (node.openTag.match(re) || [])[1];
 }
 
 /** 조상(자기 자신 제외) transform 체인을 합성한 행렬. */
@@ -168,6 +186,7 @@ export function parseTranslate(transformValue) {
 // 그 결과 "12.34.56"도 12.34·0.56 두 숫자로 올바르게 분리된다(수동 검증:
 // 이 파일의 compile-basemap-vec.test.mjs 참고). 지수 표기(e/E)도 지원.
 export const SVG_NUMBER_TOKEN_RE = /-?\d*\.?\d+(?:[eE][+-]?\d+)?/g;
+const PATH_COMMAND_OR_NUMBER_RE = new RegExp(`[a-zA-Z]|${SVG_NUMBER_TOKEN_RE.source}`, "g");
 
 /** path `d`(또는 임의 좌표 나열 문자열)에서 숫자 토큰만 뽑는다(위 렉서). */
 export function parseSvgNumbers(d) {
@@ -202,8 +221,7 @@ const PATH_COMMAND_ARITY = {
  * 커맨드·상대/절대 처리 원리 — 그쪽은 끝점만, 이쪽은 제어점도 포함).
  */
 function visitPathCoordinates(d, visit) {
-  const tokens =
-    d.match(new RegExp(`[a-zA-Z]|${SVG_NUMBER_TOKEN_RE.source}`, "g")) || [];
+  const tokens = d.match(PATH_COMMAND_OR_NUMBER_RE) || [];
   let i = 0;
   let cx = 0;
   let cy = 0;
@@ -540,13 +558,23 @@ export function scaleLengthDeclaration(openTag, property, factor, describe) {
     const unit = length.unit && written.trim().slice(-length.unit.length);
     return written.replace(/\S(?:.*\S)?/s, `${roundCoord(length.number * factor)}${unit}`);
   };
+  const attrRe = cachedGeomRe(
+    SCALE_LENGTH_ATTR_RE_CACHE,
+    property,
+    (k) => new RegExp(String.raw`(\s${k}=")([^"]*)(")`),
+  );
+  const styleRe = cachedGeomRe(
+    SCALE_LENGTH_STYLE_RE_CACHE,
+    property,
+    (k) => new RegExp(String.raw`(^|;)(\s*${k}\s*:)([^;]*)`),
+  );
   const result = openTag.replace(
-    new RegExp(String.raw`(\s${property}=")([^"]*)(")`),
+    attrRe,
     (_m, head, written, tail) => `${head}${scaleWritten(written)}${tail}`,
   );
   return result.replace(/\sstyle="([^"]*)"/, (_m, styleValue) => {
     const scaled = styleValue.replace(
-      new RegExp(String.raw`(^|;)(\s*${property}\s*:)([^;]*)`),
+      styleRe,
       (_sm, head, label, written) => `${head}${label}${scaleWritten(written)}`,
     );
     return ` style="${scaled}"`;
@@ -555,8 +583,13 @@ export function scaleLengthDeclaration(openTag, property, factor, describe) {
 
 /** 여는 태그의 좌표 property를 factor배 한다(단일 토큰 전제 — 리스트는 앞 단계가 해소). */
 export function scaleCoordinateDeclaration(openTag, name, factor) {
+  const coordRe = cachedGeomRe(
+    SCALE_COORD_ATTR_RE_CACHE,
+    name,
+    (k) => new RegExp(`\\s${k}="(-?[\\d.]+)"`),
+  );
   return openTag.replace(
-    new RegExp(`\\s${name}="(-?[\\d.]+)"`),
+    coordRe,
     (_m, value) => ` ${name}="${roundCoord(Number(value) * factor)}"`,
   );
 }

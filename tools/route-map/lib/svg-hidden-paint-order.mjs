@@ -240,17 +240,42 @@ export function resolvePaintOrderSequence(rawValue) {
   ];
 }
 
+const MAX_PAINT_ORDER_RE_CACHE = 64;
+const DECLARED_STYLE_RE_CACHE = new Map();
+const DECLARED_ATTR_RE_CACHE = new Map();
+const STRIP_ATTR_RE_CACHE = new Map();
+const STRIP_STYLE_RE_CACHE = new Map();
+
+function cachedPaintRe(cache, key, factory) {
+  let re = cache.get(key);
+  if (re === undefined) {
+    re = factory(key);
+    if (cache.size < MAX_PAINT_ORDER_RE_CACHE) {
+      cache.set(key, re);
+    }
+  }
+  return re;
+}
+
 // 여는 태그에 **직접 선언된** property 값(style 선언이 동명 presentation attribute를
 // 이긴다 — SVG/CSS 명세). 선언이 없으면 undefined.
 function declaredProperty(openTag, property) {
   const style = openTag.match(/\sstyle="([^"]*)"/)?.[1];
   if (style) {
-    const declared = style.match(
-      new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`),
-    )?.[1];
+    const styleRe = cachedPaintRe(
+      DECLARED_STYLE_RE_CACHE,
+      property,
+      (k) => new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`),
+    );
+    const declared = style.match(styleRe)?.[1];
     if (declared != null) return declared.trim();
   }
-  return openTag.match(new RegExp(`\\s${property}="([^"]*)"`))?.[1]?.trim();
+  const attrRe = cachedPaintRe(
+    DECLARED_ATTR_RE_CACHE,
+    property,
+    (k) => new RegExp(`\\s${k}="([^"]*)"`),
+  );
+  return openTag.match(attrRe)?.[1]?.trim();
 }
 
 // 상속을 반영한 유효 paint 값. 조상까지 선언이 없으면 SVG 초기값
@@ -272,18 +297,17 @@ export function isVisiblePaint(value) {
 // `fill`/`stroke`만 지우고 `fill-opacity`·`stroke-width` 등 하이픈 파생 속성은
 // 건드리지 않는다(정규식이 `="`를 요구하고 style 선언은 `^property\s*:`로 앵커).
 function stripPropertyDeclarations(markup, property) {
+  const attrRe = cachedPaintRe(STRIP_ATTR_RE_CACHE, property, (k) => new RegExp(`\\s${k}="[^"]*"`, "g"));
+  const styleDeclRe = cachedPaintRe(STRIP_STYLE_RE_CACHE, property, (k) => new RegExp(`^${k}\\s*:`));
   return markup.replace(/<[A-Za-z][\w:.-]*\b[^>]*>/g, (tag) =>
     tag
-      .replace(new RegExp(`\\s${property}="[^"]*"`, "g"), "")
+      .replace(attrRe, "")
       .replace(/\sstyle="([^"]*)"/, (_m, styleValue) => {
         const kept = styleValue
           .split(";")
           .map((declaration) => declaration.trim())
           .filter(Boolean)
-          .filter(
-            (declaration) =>
-              !new RegExp(`^${property}\\s*:`).test(declaration),
-          );
+          .filter((declaration) => !styleDeclRe.test(declaration));
         return ` style="${kept.join(";")}"`;
       }),
   );

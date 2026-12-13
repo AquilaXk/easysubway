@@ -58,10 +58,11 @@ const DIRS = [
 /** dx,dy를 최근접 8방향 인덱스(0..7)로. 길이 0이면 null. */
 export function snapDirIndex(dx, dy) {
   if (dx === 0 && dy === 0) return null;
+  // 모든 DIRS[i]가 단위벡터이므로 양의 상수인 Math.hypot(dx, dy) 나눗셈 없이 내적 argmax와 동치.
   let best = 0;
-  let bestDot = -Infinity;
-  for (let i = 0; i < DIRS.length; i += 1) {
-    const dot = (dx * DIRS[i].x + dy * DIRS[i].y) / Math.hypot(dx, dy);
+  let bestDot = dx * DIRS[0].x + dy * DIRS[0].y;
+  for (let i = 1; i < DIRS.length; i += 1) {
+    const dot = dx * DIRS[i].x + dy * DIRS[i].y;
     if (dot > bestDot) {
       bestDot = dot;
       best = i;
@@ -107,34 +108,37 @@ export const DEFAULT_RUN_TOLERANCE_PX = 18;
 // 이 정도는 나란해야 "직선 run"으로 인정한다.
 const MIN_ALONG_RATIO = 0.85;
 
-/** points[i..k]가 축(dirIndex, start=points[i] 기준)에서 전부 tolerance 이내이고,
- *  각 점이 시작점 기준 along(진행) 방향으로 단조 전진(뒤로 가지 않음)하며,
- *  인접 점 사이 along 증가분이 실제 거리 대비 MIN_ALONG_RATIO 이상인지(=이
- *  축이 실제 진행 방향을 잘 대표하는지). 단조성만 보면 가까운 두 점(짧은
- *  edge)은 8방향 전부가 우연히 tolerance를 통과해 버려 엉뚱한 축을 "가장
- *  멀리 뻗는다"는 이유로 고르는 사고가 난다(#2068 2차 실측 — 성신여대입구
- *  y=-66 이탈, 경마공원 등 along 붕괴 두 사고 모두 이 함수 보강으로 수정). */
-function fitsAxis(points, i, k, start, dirIndex, tolerancePx) {
+/** points[i..]를 축(dirIndex, start=points[i])으로 O(1) 증분 확장해 최대 인덱스 k를 반환한다.
+ *  points[i..firstDiff]가 축 조건을 만족하지 못하면 -1을 반환한다. */
+function maxAxisExtend(points, i, firstDiff, start, dirIndex, tolerancePx) {
   const u = dirVec(dirIndex);
   const v = perpVec(dirIndex);
   let prevAlong = -Infinity;
   let prevPoint = points[i];
-  for (let m = i; m <= k; m += 1) {
-    const dx = points[m].x - start.x;
-    const dy = points[m].y - start.y;
-    const dev = Math.abs(dx * v.x + dy * v.y);
-    if (dev > tolerancePx) return false;
+  const checkPoint = (m) => {
+    const pt = points[m];
+    const dx = pt.x - start.x;
+    const dy = pt.y - start.y;
+    if (Math.abs(dx * v.x + dy * v.y) > tolerancePx) return false;
     const along = dx * u.x + dy * u.y;
     if (along < prevAlong - 1e-6) return false; // 역행 금지(단조 전진)
     if (m > i) {
-      const realDist = Math.hypot(points[m].x - prevPoint.x, points[m].y - prevPoint.y);
+      const realDist = Math.hypot(pt.x - prevPoint.x, pt.y - prevPoint.y);
       const alongDelta = along - prevAlong;
       if (realDist > 1e-6 && alongDelta < realDist * MIN_ALONG_RATIO) return false;
     }
     prevAlong = along;
-    prevPoint = points[m];
+    prevPoint = pt;
+    return true;
+  };
+  for (let m = i; m <= firstDiff; m += 1) {
+    if (!checkPoint(m)) return -1;
   }
-  return true;
+  let k = firstDiff;
+  while (k + 1 < points.length && checkPoint(k + 1)) {
+    k += 1;
+  }
+  return k;
 }
 
 // 후보 축 탐색을 raw 인접쌍 방향(snapDirIndex) 기준 ±1 스텝(45°)으로 제한한다
@@ -167,9 +171,8 @@ export function detectRuns(points, tolerancePx = DEFAULT_RUN_TOLERANCE_PX) {
     let bestDirIndex = null;
     let bestExtend = firstDiff;
     for (const d of neighborDirIndices(rawDir)) {
-      if (!fitsAxis(points, i, firstDiff, start, d, tolerancePx)) continue;
-      let k = firstDiff;
-      while (k + 1 < points.length && fitsAxis(points, i, k + 1, start, d, tolerancePx)) k += 1;
+      const k = maxAxisExtend(points, i, firstDiff, start, d, tolerancePx);
+      if (k < 0) continue;
       if (k > bestExtend || bestDirIndex === null) {
         bestExtend = k;
         bestDirIndex = d;

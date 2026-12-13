@@ -368,8 +368,18 @@ function hasRequiredControlFields(value, requiredFields) {
   });
 }
 
+const MAX_XML_FIELD_RE_CACHE = 128;
+const XML_FIELD_RE_CACHE = new Map();
+
 function hasXmlFieldValue(fragment, field) {
-  const match = new RegExp(String.raw`<${field}(?:\s[^>]*)?>([\s\S]*?)</${field}>`).exec(fragment);
+  let re = XML_FIELD_RE_CACHE.get(field);
+  if (re === undefined) {
+    re = new RegExp(String.raw`<${field}(?:\s[^>]*)?>([\s\S]*?)</${field}>`);
+    if (XML_FIELD_RE_CACHE.size < MAX_XML_FIELD_RE_CACHE) {
+      XML_FIELD_RE_CACHE.set(field, re);
+    }
+  }
+  const match = re.exec(fragment);
   if (match == null) return false;
   return match[1].replace(/<!\[CDATA\[([\s\S]*?)]]>/g, "$1").trim() !== "";
 }

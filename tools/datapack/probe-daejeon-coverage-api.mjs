@@ -8,6 +8,7 @@ import { scanXmlStructure } from "./lib/source-candidate-evidence-collector.mjs"
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { fetchBytesWithSourceRetry, isTransientDataGoKrResultCode, transportFailureWithCode } from "./lib/source-collection-retry.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { extractXmlScalar } from "./lib/xml-decode.mjs";
 
 export const DAEJEON_COVERAGE_OPERATIONS = Object.freeze({
   "daejeon-train-timetable": Object.freeze({
@@ -199,8 +200,7 @@ function validateTimetableItem({ dayType, drctType, stNum, tmList, tmZone }) {
 }
 
 function xmlScalar(raw, field) {
-  const match = new RegExp(`<${field}\\b[^>]*>([^<]{0,64})<\\/${field}>`, "i").exec(raw);
-  return match?.[1].trim() ?? null;
+  return extractXmlScalar(raw, field, { maxLength: 64, decode: false });
 }
 
 function requiredString(value, label) {

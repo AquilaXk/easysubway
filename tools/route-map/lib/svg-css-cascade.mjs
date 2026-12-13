@@ -575,9 +575,18 @@ function compareCascadeOrder(a, b) {
   return a.order - b.order;
 }
 
+const PRESENTATION_ATTR_RE_CACHE = new Map();
+const MAX_PRESENTATION_ATTR_RE_CACHE = 256;
+
 // presentation attribute는 CSS에 지므로 같은 이름의 속성을 덮어쓰고, 없으면 여는 태그 끝에 붙인다.
 function setPresentationAttribute(openTag, property, value) {
-  const pattern = new RegExp(`\\s${property}="[^"]*"`);
+  let pattern = PRESENTATION_ATTR_RE_CACHE.get(property);
+  if (pattern === undefined) {
+    pattern = new RegExp(`\\s${property}="[^"]*"`);
+    if (PRESENTATION_ATTR_RE_CACHE.size < MAX_PRESENTATION_ATTR_RE_CACHE) {
+      PRESENTATION_ATTR_RE_CACHE.set(property, pattern);
+    }
+  }
   const attribute = ` ${property}="${encodeXmlAttributeValue(value)}"`;
   if (pattern.test(openTag)) return openTag.replace(pattern, attribute);
   const { head, selfClosing } = splitOpenTagEnd(openTag);

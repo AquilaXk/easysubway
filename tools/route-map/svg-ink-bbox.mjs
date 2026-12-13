@@ -367,12 +367,30 @@ function numAttr(tag, name, fallback = Number.NaN) {
  * 보존해야 하므로). 속성만 보면 `style="stroke-width:…"`를 쓰는 요소의 선 굵기를
  * 놓쳐 stroke 바깥 잉크가 줄어든다.
  */
+const MAX_INK_RE_CACHE = 64;
+const STYLE_PROP_RE_CACHE = new Map();
+const MATCHING_TAG_RE_CACHE = new Map();
+
+function cachedInkRe(cache, key, factory) {
+  let re = cache.get(key);
+  if (re === undefined) {
+    re = factory(key);
+    if (cache.size < MAX_INK_RE_CACHE) {
+      cache.set(key, re);
+    }
+  }
+  return re;
+}
+
 function styleProp(tag, name) {
   const style = firstAttr(tag, "style");
   if (!style) return null;
-  const match = style.match(
-    new RegExp(String.raw`(?:^|;)\s*${name}\s*:\s*([^;]+)`, "i"),
+  const re = cachedInkRe(
+    STYLE_PROP_RE_CACHE,
+    name,
+    (k) => new RegExp(String.raw`(?:^|;)\s*${k}\s*:\s*([^;]+)`, "i"),
   );
+  const match = style.match(re);
   return match ? match[1].trim() : null;
 }
 
@@ -491,7 +509,11 @@ function visitTagInk(tag, name, matrix, inherited, visit) {
  * `<g/>`를 가진 문서에서 짝을 영영 못 찾는다).
  */
 function matchingEnd(text, openIndex, name) {
-  const tagRe = new RegExp(String.raw`<(/?)${name}\b([^>]*)>`, "g");
+  const tagRe = cachedInkRe(
+    MATCHING_TAG_RE_CACHE,
+    name,
+    (k) => new RegExp(String.raw`<(/?)${k}\b([^>]*)>`, "g"),
+  );
   tagRe.lastIndex = openIndex;
   let depth = 0;
   let match;

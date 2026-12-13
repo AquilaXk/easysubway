@@ -22,7 +22,7 @@ import { pathToFileURL } from "node:url";
 import { scanXmlStructure } from "./lib/source-candidate-evidence-collector.mjs";
 import { buildAttemptRecord, emitAttemptRecord } from "./lib/source-fetch-telemetry.mjs";
 import { readResponseTextWithLimit } from "./lib/bounded-zlib.mjs";
-import { decodeXmlEntities } from "./lib/xml-decode.mjs";
+import { extractXmlScalar } from "./lib/xml-decode.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -865,8 +865,8 @@ function transportReason(error) {
 function captureXmlRows(raw, fields) {
   const items = [...raw.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 100);
   return items.map(([, item]) => Object.fromEntries(fields.flatMap((field) => {
-    const match = new RegExp(`<${field}\\b[^>]*>([^<]{0,512})<\\/${field}>`, "i").exec(item);
-    return match ? [[field, decodeXmlEntities(match[1].trim(), { stripControlChars: true })]] : [];
+    const value = extractXmlScalar(item, field, { maxLength: 512, stripControlChars: true });
+    return value == null ? [] : [[field, value]];
   })));
 }
 

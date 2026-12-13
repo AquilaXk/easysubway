@@ -124,6 +124,20 @@ function requireKeywordType(schema, path, errors, keywords, allowedTypes) {
   }
 }
 
+const MANIFEST_PATTERN_CACHE = new Map();
+const MAX_MANIFEST_PATTERN_CACHE = 256;
+
+function cachedPattern(pattern) {
+  let compiled = MANIFEST_PATTERN_CACHE.get(pattern);
+  if (compiled === undefined) {
+    compiled = new RegExp(pattern);
+    if (MANIFEST_PATTERN_CACHE.size < MAX_MANIFEST_PATTERN_CACHE) {
+      MANIFEST_PATTERN_CACHE.set(pattern, compiled);
+    }
+  }
+  return compiled;
+}
+
 function validateValue(schema, value, path, errors) {
   if (schema.type !== undefined && !matchesType(schema.type, value)) {
     errors.push(`${path} must be ${schema.type}`);
@@ -137,7 +151,7 @@ function validateValue(schema, value, path, errors) {
   if (schema.minimum !== undefined && typeof value === "number" && value < schema.minimum) {
     errors.push(`${path} must be at least ${schema.minimum}`);
   }
-  if (schema.pattern !== undefined && typeof value === "string" && !new RegExp(schema.pattern).test(value)) {
+  if (schema.pattern !== undefined && typeof value === "string" && !cachedPattern(schema.pattern).test(value)) {
     errors.push(`${path} must match pattern`);
   }
   if (Array.isArray(value)) {

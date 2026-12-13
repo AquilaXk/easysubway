@@ -129,8 +129,19 @@ export const TEXT_PROPERTY_INITIAL_VALUES = new Map(
   }).map(([name, values]) => [name, new Set(values)]),
 );
 
+const FIRST_ATTR_REGEX_CACHE = new Map();
+const STYLE_PROP_REGEX_CACHE = new Map();
+const MAX_SVG_REGEX_CACHE = 256;
+
 export function firstAttr(tag, name) {
-  const match = tag.match(new RegExp(String.raw`\s${name}="([^"]*)"`));
+  let re = FIRST_ATTR_REGEX_CACHE.get(name);
+  if (re === undefined) {
+    re = new RegExp(String.raw`\s${name}="([^"]*)"`);
+    if (FIRST_ATTR_REGEX_CACHE.size < MAX_SVG_REGEX_CACHE) {
+      FIRST_ATTR_REGEX_CACHE.set(name, re);
+    }
+  }
+  const match = tag.match(re);
   return match ? match[1] : null;
 }
 
@@ -138,9 +149,14 @@ export function firstAttr(tag, name) {
 export function declaredStyleOrAttr(openTag, property) {
   const style = firstAttr(openTag, "style");
   if (style) {
-    const declared = style.match(
-      new RegExp(String.raw`(?:^|;)\s*${property}\s*:\s*([^;]+)`),
-    )?.[1];
+    let re = STYLE_PROP_REGEX_CACHE.get(property);
+    if (re === undefined) {
+      re = new RegExp(String.raw`(?:^|;)\s*${property}\s*:\s*([^;]+)`);
+      if (STYLE_PROP_REGEX_CACHE.size < MAX_SVG_REGEX_CACHE) {
+        STYLE_PROP_REGEX_CACHE.set(property, re);
+      }
+    }
+    const declared = style.match(re)?.[1];
     if (declared != null) return declared.trim();
   }
   return firstAttr(openTag, property);

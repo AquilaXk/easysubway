@@ -10,7 +10,7 @@ import {
 } from "./lib/source-collection-retry.mjs";
 import { unwrapTransientRetryFailure } from "./lib/transient-retry.mjs";
 import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
-import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
+import { decodeXmlBytes, extractXmlScalar } from "./lib/xml-decode.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const SOURCE_ID = "gwangju-transportation-timetable";
@@ -264,8 +264,7 @@ async function fetchPageWithRetry(url, fetchImpl, retry) {
 }
 
 function scalar(raw, field) {
-  const value = new RegExp(String.raw`<${field}\b[^>]*>([^<]{0,200})<\/${field}>`, "i").exec(raw)?.[1];
-  return value == null ? null : decodeXmlEntities(value.trim());
+  return extractXmlScalar(raw, field, { maxLength: 200 });
 }
 
 function validDate(value, label) {

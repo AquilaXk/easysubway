@@ -11,7 +11,16 @@ try {
   const gitSha = manifest.gitSha;
   const digest = manifest?.artifactIdentity?.imageDigest;
   const evidenceSha256 = createHash("sha256").update(readFileSync(options.evidence)).digest("hex");
-  const matches = (pattern, value) => typeof value === "string" && new RegExp(pattern).test(value);
+  const patternCache = new Map();
+  const matches = (pattern, value) => {
+    if (typeof value !== "string") return false;
+    let re = patternCache.get(pattern);
+    if (re === undefined) {
+      re = new RegExp(pattern);
+      patternCache.set(pattern, re);
+    }
+    return re.test(value);
+  };
 
   if (contract.schemaVersion !== 1 || contract.artifactKind !== "platform-deployment-contract" || contract.contractVersion !== "platform-v1") throw new Error("invalid deployment contract");
   if (!contract.allowedProducerRepositories.includes(options.producerRepository) || manifest.repository !== options.producerRepository) throw new Error("producer repository mismatch");
