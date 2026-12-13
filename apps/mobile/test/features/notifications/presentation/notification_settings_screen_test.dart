@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,9 +17,15 @@ class _InMemoryNotificationSettingsRepository
     updatedAt: '2026-09-24T00:00:00',
   );
   final List<NotificationSettings> savedHistory = [];
+  Object? nextLoadError;
 
   @override
   Future<NotificationSettings> getNotificationSettings() async {
+    final error = nextLoadError;
+    if (error != null) {
+      nextLoadError = null;
+      throw error;
+    }
     return settings;
   }
 
@@ -181,4 +190,183 @@ void main() {
     );
     expect(restoredStationTile.onChanged, isNotNull);
   });
+
+  testWidgets('초기 조회 실패(도메인 예외·일반 예외) 시 오류 화면과 다시 시도가 동작한다', (tester) async {
+    final reported = <FlutterErrorDetails>[];
+    await runWithMobileErrorReporter(reported.add, () async {
+      final repository = _InMemoryNotificationSettingsRepository()
+        ..nextLoadError = const NotificationSettingsException(
+          '일시적으로 불러오지 못했어요.',
+        );
+
+      await tester.pumpWidget(
+        _wrap(NotificationSettingsScreen(repository: repository)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('일시적으로 불러오지 못했어요.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('notificationSettingsRetryButton')),
+        findsOneWidget,
+      );
+
+      // 두 번째 시도는 일반 예외로 실패해 기본 오류 문구로 폴백한다.
+      repository.nextLoadError = StateError('unexpected load error');
+      await tester.tap(
+        find.byKey(const Key('notificationSettingsRetryButton')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('알림 설정을 불러오지 못했어요.'), findsOneWidget);
+      expect(reported, hasLength(1));
+
+      // 세 번째 시도는 정상 복구된다.
+      await tester.tap(
+        find.byKey(const Key('notificationSettingsRetryButton')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('notificationSwitch-masterPushAlerts')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('개별 스위치 변경 시 300ms 디바운스 후 자동 저장된다', (tester) async {
+    final repository = _InMemoryNotificationSettingsRepository();
+
+    await tester.pumpWidget(
+      _wrap(NotificationSettingsScreen(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('notificationSwitch-favoriteStationFacilityAlerts')),
+    );
+    await tester.pump();
+    expect(repository.savedHistory, isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(repository.savedHistory, hasLength(1));
+    expect(
+      repository.savedHistory.single.favoriteStationFacilityAlerts,
+      isFalse,
+    );
+  });
+
+  testWidgets('알림 권한 대화상자 취소·예외·언마운트 중 예외를 안전하게 처리한다', (tester) async {
+    final reported = <FlutterErrorDetails>[];
+    await runWithMobileErrorReporter(reported.add, () async {
+      final repository = _InMemoryNotificationSettingsRepository();
+      var requestCalls = 0;
+      Completer<NotificationPermissionStatus>? pendingRequest;
+      final provider = _ScriptedNotificationPermissionProvider(
+        onRequest: () {
+          requestCalls++;
+          if (requestCalls == 1) {
+            return Future<NotificationPermissionStatus>.value(
+              NotificationPermissionStatus.granted,
+            );
+          }
+          if (requestCalls == 2) {
+            return Future<NotificationPermissionStatus>.value(
+              NotificationPermissionStatus.denied,
+            );
+          }
+          if (requestCalls == 3) {
+            return Future<NotificationPermissionStatus>.error(
+              const NotificationSettingsException('권한을 확인하지 못했어요.'),
+            );
+          }
+          if (requestCalls == 4) {
+            return Future<NotificationPermissionStatus>.error(
+              StateError('permission channel crashed'),
+            );
+          }
+          pendingRequest = Completer<NotificationPermissionStatus>();
+          return pendingRequest!.future;
+        },
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          NotificationSettingsScreen(
+            repository: repository,
+            notificationPermissionProvider: provider,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // '나중에'를 누르면 권한 요청을 호출하지 않는다.
+      await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('나중에'));
+      await tester.pumpAndSettle();
+      expect(requestCalls, 0);
+
+      // 허용·거부·도메인 예외·일반 예외 응답에 따라 상태 메시지를 갱신한다.
+      await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('켜기'));
+      await tester.pumpAndSettle();
+      expect(find.text('알림이 켜졌어요.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('켜기'));
+      await tester.pumpAndSettle();
+      expect(find.text('휴대전화 설정에서 알림을 허용해 주세요.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('켜기'));
+      await tester.pumpAndSettle();
+      expect(find.text('권한을 확인하지 못했어요.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('켜기'));
+      await tester.pumpAndSettle();
+      expect(requestCalls, 4);
+      expect(find.text('알림을 켤 수 있는지 확인하지 못했어요.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('notificationRegistrationFailureNextAction')),
+        findsOneWidget,
+      );
+
+      // 요청 진행 중 화면이 언마운트된 뒤 예외가 도착해도 안전하게 종료한다.
+      await tester.tap(find.byKey(const Key('notificationPermissionButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('켜기'));
+      await tester.pump();
+      expect(requestCalls, 5);
+
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      pendingRequest!.completeError(StateError('unmounted failure'));
+      await tester.pump();
+      expect(reported, hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+class _ScriptedNotificationPermissionProvider
+    implements NotificationPermissionProvider {
+  _ScriptedNotificationPermissionProvider({required this.onRequest});
+
+  final Future<NotificationPermissionStatus> Function() onRequest;
+
+  @override
+  Future<NotificationPermissionStatus> notificationPermissionStatus() async {
+    return NotificationPermissionStatus.denied;
+  }
+
+  @override
+  Future<NotificationPermissionStatus> requestNotificationPermission() {
+    return onRequest();
+  }
 }
