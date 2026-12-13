@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
@@ -42,11 +42,6 @@ const VERIFIED_CONGESTION_CACHE_MAX_ENTRIES = 8;
 const congestionAdmissionCache = new Map();
 const verifiedCongestionInputsCache = new Map();
 
-function fileStatFingerprint(filePath) {
-  const stats = statSync(filePath, { bigint: true });
-  return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`;
-}
-
 function setBoundedCacheEntry(cache, key, value, maxEntries) {
   if (cache.size >= maxEntries && !cache.has(key)) {
     const oldestKey = cache.keys().next().value;
@@ -86,15 +81,16 @@ function jsonSerializedValuesIdentical(left, right) {
 }
 
 function readCongestionProductionUseAdmission(candidatesPath) {
-  const fingerprint = fileStatFingerprint(candidatesPath);
-  const cached = congestionAdmissionCache.get(candidatesPath);
-  if (cached && cached.fingerprint === fingerprint) {
-    return cached.entry;
+  const rawBytes = readFileSync(candidatesPath);
+  const contentSha = sha256(rawBytes);
+  const cached = congestionAdmissionCache.get(contentSha);
+  if (cached !== undefined) {
+    return cached;
   }
-  const matches = (JSON.parse(readFileSync(candidatesPath, "utf8")).candidates ?? [])
+  const matches = (JSON.parse(rawBytes.toString("utf8")).candidates ?? [])
     .filter(({ id }) => id === CONGESTION_CANDIDATE_ID);
   const admission = matches[0]?.evidence?.productionUseAdmission;
-  const entry = {
+  const entry = Object.freeze({
     approved: matches.length === 1
       && matches[0].capabilities?.congestion?.productionUseAllowed === true
       && admission?.decision === "APPROVED"
@@ -102,11 +98,11 @@ function readCongestionProductionUseAdmission(candidatesPath) {
       && admission.scope === CONGESTION_PRODUCTION_USE_SCOPE,
     rawSha256: admission?.rawSha256 ?? null,
     contentSha256: admission?.contentSha256 ?? null,
-  };
+  });
   setBoundedCacheEntry(
     congestionAdmissionCache,
-    candidatesPath,
-    { fingerprint, entry },
+    contentSha,
+    entry,
     CANDIDATE_ADMISSION_CACHE_MAX_ENTRIES,
   );
   return entry;
@@ -157,12 +153,19 @@ function loadSeoulMetroCongestionForBuild(repositoryRoot, pack) {
   const rawPath = path.join(sourcesDir, rawFile);
   const membershipPath = latestMembershipFile === null ? null : path.join(sourcesDir, latestMembershipFile);
 
-  const cacheKey = `${snapshotPath}|${rawPath}|${membershipPath ?? ""}`;
-  let verifiedFingerprint = null;
-  if (membershipPath !== null && existsSync(rawPath)) {
-    verifiedFingerprint = `${fileStatFingerprint(snapshotPath)}|${fileStatFingerprint(rawPath)}|${fileStatFingerprint(membershipPath)}`;
-    const cached = verifiedCongestionInputsCache.get(cacheKey);
-    if (cached && cached.fingerprint === verifiedFingerprint) {
+  const snapshotBytes = readFileSync(snapshotPath);
+  const rawExists = existsSync(rawPath);
+  let rawBytes = null;
+  let rawSha = null;
+  let membershipBytes = null;
+  let verifiedContentKey = null;
+  if (membershipPath !== null && rawExists) {
+    rawBytes = readFileSync(rawPath);
+    rawSha = sha256(rawBytes);
+    membershipBytes = readFileSync(membershipPath);
+    verifiedContentKey = `${sha256(snapshotBytes)}|${rawSha}|${sha256(membershipBytes)}`;
+    const cached = verifiedCongestionInputsCache.get(verifiedContentKey);
+    if (cached !== undefined) {
       assertCongestionProductionUseAdmission(repositoryRoot, cached.snapshot, latestFile);
       return normalizeSeoulMetroCongestion({
         snapshot: cached.snapshot,
@@ -171,7 +174,7 @@ function loadSeoulMetroCongestionForBuild(repositoryRoot, pack) {
     }
   }
 
-  const snapshot = JSON.parse(readFileSync(snapshotPath, "utf8"));
+  const snapshot = JSON.parse(snapshotBytes.toString("utf8"));
   assertCongestionProductionUseAdmission(repositoryRoot, snapshot, latestFile);
   if (!Array.isArray(snapshot.rows)) {
     throw new Error(`${latestFile}: rows must be an array`);
@@ -182,27 +185,30 @@ function loadSeoulMetroCongestionForBuild(repositoryRoot, pack) {
   if (sha256(JSON.stringify(snapshot.rows)) !== snapshot.contentSha256) {
     throw new Error(`${latestFile}: contentSha256 does not match the stored rows`);
   }
-  if (!existsSync(rawPath)) {
+  if (!rawExists) {
     throw new Error(`${latestFile}: raw response archive ${rawFile} is missing`);
   }
-  const rawBytes = readFileSync(rawPath);
-  if (sha256(rawBytes) !== snapshot.rawSha256) {
+  if (rawBytes === null) {
+    rawBytes = readFileSync(rawPath);
+    rawSha = sha256(rawBytes);
+  }
+  if (rawSha !== snapshot.rawSha256) {
     throw new Error(`${latestFile}: rawSha256 does not match raw response archive ${rawFile}`);
   }
-  const rawData = JSON.parse(rawBytes.toString("utf8")).data;
+  const rawData = JSON.parse(rawBytes.toString("utf8"))?.data;
   if (!jsonSerializedValuesIdentical(rawData, snapshot.rows)) {
     throw new Error(`${latestFile}: raw response archive data does not match contentSha256`);
   }
   if (membershipPath === null) {
     throw new Error("missing Seoul station code membership artifact for congestion normalization");
   }
-  const membership = JSON.parse(readFileSync(membershipPath, "utf8"));
+  const membership = JSON.parse((membershipBytes ?? readFileSync(membershipPath)).toString("utf8"));
 
-  if (verifiedFingerprint !== null) {
+  if (verifiedContentKey !== null) {
     setBoundedCacheEntry(
       verifiedCongestionInputsCache,
-      cacheKey,
-      { fingerprint: verifiedFingerprint, snapshot, membership },
+      verifiedContentKey,
+      { snapshot, membership },
       VERIFIED_CONGESTION_CACHE_MAX_ENTRIES,
     );
   }

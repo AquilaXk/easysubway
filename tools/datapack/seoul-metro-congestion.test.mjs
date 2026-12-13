@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -657,19 +657,51 @@ test("F5 원본 응답 보관본의 data가 snapshot.rows와 다르면 rawSha256
   await assert.rejects(async () => buildWith(root), /raw response archive data does not match contentSha256/);
 });
 
-test("F5 source-candidates.json이 같은 경로에서 변경되면 캐시를 무효화하고 Fail-Closed로 거부한다", async () => {
+test("F5 동일 길이·동일 mtime 덮어쓰기(source-candidates·raw.json)에서도 콘텐츠 해시 캐시가 변조를 Fail-Closed로 거부한다", async () => {
   const root = await buildFixtureRoot();
   const schema = await readFile(SCHEMA_PATH, "utf8");
   const pack = await canonicalPackSubset();
   const tempDir = await mkdtemp(path.join(tmpdir(), "congestion-cache-inv-"));
+  const candidatesPath = path.join(root, "tools/datapack/source-candidates.json");
+  const snapshotName = path.basename(CONGESTION_SNAPSHOT_PATH);
+  const rawPath = path.join(root, "tools/datapack/sources", snapshotName.replace(/\.json$/u, ".raw.json"));
   try {
     buildSqlitePack(path.join(tempDir, "ok.sqlite"), schema, pack, new Map(), { repositoryRoot: root });
-    await writeCandidates(root, (candidate) => {
-      candidate.evidence.productionUseAdmission.decision = "REVOKED";
-    });
+
+    // 1) source-candidates.json: "APPROVED"(8B) -> "REJECTED"(8B) 동일 크기 + 원래 mtime 복원
+    const origCandStat = await stat(candidatesPath);
+    const origCandText = await readFile(candidatesPath, "utf8");
+    const candDoc = JSON.parse(origCandText);
+    const targetCandidate = candDoc.candidates.find(({ id }) => id === CONGESTION_CANDIDATE_ID);
+    assert.equal(targetCandidate.evidence.productionUseAdmission.decision, "APPROVED");
+    targetCandidate.evidence.productionUseAdmission.decision = "REJECTED";
+    const tamperedCandText = `${JSON.stringify(candDoc)}\n`;
+    assert.equal(Buffer.byteLength(tamperedCandText), Buffer.byteLength(origCandText));
+    await writeFile(candidatesPath, tamperedCandText);
+    await utimes(candidatesPath, origCandStat.atime, origCandStat.mtime);
     assert.throws(
-      () => buildSqlitePack(path.join(tempDir, "revoked.sqlite"), schema, pack, new Map(), { repositoryRoot: root }),
+      () => buildSqlitePack(path.join(tempDir, "rejected.sqlite"), schema, pack, new Map(), { repositoryRoot: root }),
       /not admitted for station congestion/,
+    );
+
+    // 2) source-candidates 원복 후 raw.json 동일 길이 변조 + 원래 mtime 복원
+    await writeFile(candidatesPath, origCandText);
+    await utimes(candidatesPath, origCandStat.atime, origCandStat.mtime);
+    const origRawStat = await stat(rawPath);
+    const origRawBuf = await readFile(rawPath);
+    const tamperedRawBuf = Buffer.from(origRawBuf);
+    const digitIdx = tamperedRawBuf.indexOf(Buffer.from("5시30분"));
+    assert.ok(digitIdx >= 0);
+    // 숫자 한 자리만 동일 길이로 변조
+    const targetIdx = tamperedRawBuf.indexOf(0x30 /* '0' */, digitIdx);
+    assert.ok(targetIdx > digitIdx);
+    tamperedRawBuf[targetIdx] = 0x39; // '9'
+    assert.equal(tamperedRawBuf.length, origRawBuf.length);
+    await writeFile(rawPath, tamperedRawBuf);
+    await utimes(rawPath, origRawStat.atime, origRawStat.mtime);
+    assert.throws(
+      () => buildSqlitePack(path.join(tempDir, "tampered-raw.sqlite"), schema, pack, new Map(), { repositoryRoot: root }),
+      /rawSha256 does not match raw response archive/,
     );
   } finally {
     await rm(tempDir, { recursive: true, force: true });
