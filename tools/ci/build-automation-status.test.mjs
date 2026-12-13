@@ -277,7 +277,6 @@ test("main: EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN으로만 게시하고 EA
   const baseEnv = {
     GITHUB_REPOSITORY: REPOSITORY,
     GH_TOKEN: "gh-read-token",
-    APP_READ_TOKEN: "app-read-token",
     CHAIN_DATAPACK_BASE_URL: "https://datapack.example.invalid",
     DEPLOY_PUBLIC_API_BASE_URL: "https://api.example.invalid",
     EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN: "legacy-workflow-token",

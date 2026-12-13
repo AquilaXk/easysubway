@@ -29,15 +29,12 @@ test("게시는 매시 정기 실행과 발행·RC 체인 완료, 사람 dispatc
   assert.match(yml, /\nconcurrency:\n  group: automation-status-publish\n  cancel-in-progress: true\n/u);
 });
 
-test("job은 읽기 권한만 갖고, 서비스 토큰이 든 production-datapack 환경에서만 돈다", () => {
+test("job은 읽기 권한만 갖고, App 토큰 없이 GITHUB_TOKEN과 production-datapack 환경으로만 돈다", () => {
   assert.match(yml, /\n    environment: production-datapack\n/u);
   assert.match(yml, /\n    permissions:\n      actions: read\n      contents: read\n      issues: read\n      pull-requests: read\n/u);
   assert.doesNotMatch(yml, /: write\b/u);
   assert.doesNotMatch(yml, /continue-on-error/u);
-  const token = stepBody("Create the hub and platform read token");
-  assert.match(token, /uses: actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510/u);
-  assert.match(token, /repositories: easysubway\n/u);
-  assert.deepEqual(token.split("\n").filter((line) => /^ {10}permission-/u.test(line)).map((line) => line.trim()), ["permission-actions: read"]);
+  assert.doesNotMatch(yml, /create-github-app-token|EASYSUBWAY_RELEASE_APP_|APP_READ_TOKEN/u);
 });
 
 test("서비스 토큰은 게시 step의 env로만 들어가고 run 스크립트에는 expression이 없다", () => {
@@ -45,9 +42,9 @@ test("서비스 토큰은 게시 step의 env로만 들어가고 run 스크립트
   assert.match(publish, /EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN: \$\{\{ secrets\.EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN \}\}/u);
   assert.equal(yml.split("secrets.EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN").length - 1, 1);
   assert.doesNotMatch(yml, /EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN/u);
+  assert.match(publish, /GH_TOKEN: \$\{\{ github\.token \}\}/u);
   assert.match(publish, /DEPLOY_PUBLIC_API_BASE_URL: \$\{\{ vars\.DEPLOY_PUBLIC_API_BASE_URL \}\}/u);
   assert.match(publish, /CHAIN_DATAPACK_BASE_URL: \$\{\{ vars\.OCI_SERVER_ROUTE_PUBLIC_BASE_URL \}\}/u);
-  assert.match(publish, /APP_READ_TOKEN: \$\{\{ steps\.read-token\.outputs\.token \}\}/u);
   const run = publish.split("\n        run: ")[1];
   assert.equal(run.trim(), "node tools/ci/build-automation-status.mjs");
   assert.ok(yml.trimEnd().endsWith(publish.trimEnd()), "publishing is the last step");

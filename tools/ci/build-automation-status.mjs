@@ -568,9 +568,8 @@ export async function main(env = process.env, { execGhImpl = execGh, fetchImpl =
   const repository = env.GITHUB_REPOSITORY;
   const owner = repository?.split("/")[0];
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository ?? "") || owner !== "AquilaXk") throw statusError("ENV_INVALID", "GITHUB_REPOSITORY");
-  const repositories = { data: repository, hub: "AquilaXk/easysubway", platform: "AquilaXk/easysubway" };
-  const dataApi = ghApi(env.GH_TOKEN, execGhImpl);
-  const appApi = ghApi(env.APP_READ_TOKEN, execGhImpl);
+  const repositories = { data: repository, hub: repository, platform: repository };
+  const api = ghApi(env.GH_TOKEN, execGhImpl);
   const manifestBase = env.CHAIN_DATAPACK_BASE_URL;
   if (typeof manifestBase !== "string" || !manifestBase.startsWith("https://")) throw statusError("ENV_INVALID", "CHAIN_DATAPACK_BASE_URL");
   const sourceFreshness = await loadSourceFreshnessInputs({ env });
@@ -578,7 +577,7 @@ export async function main(env = process.env, { execGhImpl = execGh, fetchImpl =
     now: new Date(),
     refreshWorkflows: sourceFreshness === undefined ? undefined : refreshWorkflowsOf(),
     repositories,
-    apis: { data: dataApi, hub: appApi, platform: appApi },
+    apis: { data: api, hub: api, platform: api },
     listFailureIssues: async () => JSON.parse(await execGhImpl([
       "issue", "list", "--repo", repository, "--state", "open", "--limit", "100", "--search", `"${FAILURE_TITLE}" in:title`,
       "--json", "number,title,url,createdAt,author,body",
