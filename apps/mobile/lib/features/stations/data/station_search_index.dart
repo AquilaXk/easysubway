@@ -2,6 +2,7 @@
 // 모든 prefix 조합을 Map으로 펼치지 않고, 정렬된 term 테이블에서
 // lower-bound + startsWith 순회로 후보 station id만 모은다.
 import 'dart:collection';
+import 'dart:typed_data';
 
 enum StationSearchTermKind { korean, english, subname, chosung }
 
@@ -9,6 +10,10 @@ enum StationSearchTermKind { korean, english, subname, chosung }
 ///
 /// 부분일치(`contains`) 스캔 시 `(target.bloom64 & queryBloom) == queryBloom` 비트
 /// 연산으로 불일치 대상을 문자열 비교 전에 O(1)로 즉시 기각한다.
+///
+/// 주의: `1 << h1`(`h1 ∈ 0..63`) 시프트는 네이티브 64-bit Dart VM(Android·iOS·
+/// macOS·Linux) 전용이다. 웹 JS 타깃은 32-bit 비트 연산으로 잘리므로 웹 지원 시
+/// 32-bit×2 워드로 분할해야 한다.
 int computeSearchBloom64(String text) {
   if (text.isEmpty) return 0;
   var mask = 0;
@@ -34,11 +39,13 @@ class StationSearchTermEntry implements Comparable<StationSearchTermEntry> {
     required this.normalizedKey,
     required this.stationId,
     required this.termKind,
+    this.stationIndex = -1,
   });
 
   final String normalizedKey;
   final String stationId;
   final StationSearchTermKind termKind;
+  final int stationIndex;
 
   @override
   int compareTo(StationSearchTermEntry other) {
@@ -86,7 +93,8 @@ class StationSearchIndex {
     final subname = <StationSearchTermEntry>[];
     final chosung = <StationSearchTermEntry>[];
 
-    for (final row in rows) {
+    for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      final row = rows[rowIndex];
       for (final term in row.koreanTerms) {
         if (term.isEmpty) {
           continue;
@@ -96,6 +104,7 @@ class StationSearchIndex {
             normalizedKey: term,
             stationId: row.stationId,
             termKind: StationSearchTermKind.korean,
+            stationIndex: rowIndex,
           ),
         );
       }
@@ -108,6 +117,7 @@ class StationSearchIndex {
             normalizedKey: term,
             stationId: row.stationId,
             termKind: StationSearchTermKind.english,
+            stationIndex: rowIndex,
           ),
         );
       }
@@ -120,6 +130,7 @@ class StationSearchIndex {
             normalizedKey: term,
             stationId: row.stationId,
             termKind: StationSearchTermKind.subname,
+            stationIndex: rowIndex,
           ),
         );
       }
@@ -132,6 +143,7 @@ class StationSearchIndex {
             normalizedKey: term,
             stationId: row.stationId,
             termKind: StationSearchTermKind.chosung,
+            stationIndex: rowIndex,
           ),
         );
       }
@@ -183,6 +195,60 @@ class StationSearchIndex {
     collectPrefixMatches(sortedKoreanTerms, query, sink);
     collectPrefixMatches(sortedEnglishTerms, query, sink);
     collectPrefixMatches(sortedSubnameTerms, query, sink);
+  }
+
+  /// [query]로 시작하는 term의 정수 station 인덱스를 [visitedBitset]으로
+  /// 중복 제거하며 단일 패스로 [onMatch]에 전달한다(문자열 해시·Set 할당 없음).
+  void collectPrefixIndices(
+    List<StationSearchTermEntry> sortedTerms,
+    String query,
+    Uint64List visitedBitset,
+    void Function(int stationIndex) onMatch,
+  ) {
+    if (query.isEmpty || sortedTerms.isEmpty) {
+      return;
+    }
+    final start = _lowerBound(sortedTerms, query);
+    if (start >= sortedTerms.length) {
+      return;
+    }
+    for (var i = start; i < sortedTerms.length; i++) {
+      final entry = sortedTerms[i];
+      if (!entry.normalizedKey.startsWith(query)) {
+        break;
+      }
+      final idx = entry.stationIndex;
+      if (idx < 0) {
+        continue;
+      }
+      final wordIndex = idx >> 6;
+      final bit = 1 << (idx & 63);
+      if ((visitedBitset[wordIndex] & bit) == 0) {
+        visitedBitset[wordIndex] |= bit;
+        onMatch(idx);
+      }
+    }
+  }
+
+  void collectChosungPrefixIndices(
+    String query,
+    Uint64List visitedBitset,
+    void Function(int stationIndex) onMatch,
+  ) {
+    collectPrefixIndices(sortedChosungTerms, query, visitedBitset, onMatch);
+  }
+
+  void collectNamePrefixIndices(
+    String query,
+    Uint64List visitedBitset,
+    void Function(int stationIndex) onMatch,
+  ) {
+    if (query.isEmpty) {
+      return;
+    }
+    collectPrefixIndices(sortedKoreanTerms, query, visitedBitset, onMatch);
+    collectPrefixIndices(sortedEnglishTerms, query, visitedBitset, onMatch);
+    collectPrefixIndices(sortedSubnameTerms, query, visitedBitset, onMatch);
   }
 
   Set<String> lookupPrefix(

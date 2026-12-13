@@ -191,33 +191,49 @@ final Paint _transferDotPaint = Paint()
 // 환승 국소 corridor 우세 방향(design px) → 도트 가로/세로 결정. 멤버 노선들의
 // centroid 최근접 선분 방향을 반원으로 접어(반대 방향 상쇄 방지) 평균한다.
 bool _transferDotsHorizontal(
-  StructuredRouteMap map,
+  Map<String, RouteMapLineGeometry> lineById,
   RouteMapTransferGroup group,
   RouteMapDesignSpace design,
 ) {
   final c = design.toDesign(group.centroid);
   var sx = 0.0, sy = 0.0;
-  for (final line in map.lines) {
-    if (!group.lineIds.contains(line.lineId)) continue;
+  for (final lineId in group.lineIds) {
+    final line = lineById[lineId];
+    if (line == null) continue;
     var best = double.infinity;
-    var bestDir = Offset.zero;
+    var bestSegDx = 0.0;
+    var bestSegDy = 0.0;
+    var bestSegLenSq = 0.0;
     for (final poly in line.polylines) {
       for (var i = 1; i < poly.length; i += 1) {
         final a = design.toDesign(poly[i - 1]);
         final b = design.toDesign(poly[i]);
-        final d = ((a + b) / 2 - c).distanceSquared;
-        final seg = b - a;
-        if (d < best && seg.distance > 0) {
+        final midX = (a.dx + b.dx) * 0.5 - c.dx;
+        final midY = (a.dy + b.dy) * 0.5 - c.dy;
+        final d = midX * midX + midY * midY;
+        if (d >= best) continue;
+        final segDx = b.dx - a.dx;
+        final segDy = b.dy - a.dy;
+        final segLenSq = segDx * segDx + segDy * segDy;
+        if (segLenSq > 0) {
           best = d;
-          bestDir = seg / seg.distance;
+          bestSegDx = segDx;
+          bestSegDy = segDy;
+          bestSegLenSq = segLenSq;
         }
       }
     }
-    if (bestDir.dx < 0 || (bestDir.dx == 0 && bestDir.dy < 0)) {
-      bestDir = -bestDir; // 반원 접기
+    if (bestSegLenSq > 0) {
+      final invLen = 1.0 / math.sqrt(bestSegLenSq);
+      var dirX = bestSegDx * invLen;
+      var dirY = bestSegDy * invLen;
+      if (dirX < 0 || (dirX == 0 && dirY < 0)) {
+        dirX = -dirX; // 반원 접기
+        dirY = -dirY;
+      }
+      sx += dirX;
+      sy += dirY;
     }
-    sx += bestDir.dx;
-    sy += bestDir.dy;
   }
   return sx.abs() > sy.abs();
 }
@@ -325,6 +341,11 @@ ui.Picture recordRouteMapPicture({
     }
 
     // 3) 환승 캡슐 — 기존 routeMapTransferMarkers를 design 좌표로 호출.
+    final lineById = map.transferGroups.isEmpty
+        ? const <String, RouteMapLineGeometry>{}
+        : <String, RouteMapLineGeometry>{
+            for (final line in map.lines) line.lineId: line,
+          };
     for (final group in map.transferGroups) {
       final markers = routeMapTransferMarkers(
         memberCenters: [
@@ -339,7 +360,7 @@ ui.Picture recordRouteMapPicture({
         dotRadius: kRouteMapTransferDotRadiusPx,
         dotGap: kRouteMapTransferDotGapPx,
         padding: kRouteMapTransferDotPaddingPx,
-        horizontalDots: _transferDotsHorizontal(map, group, design),
+        horizontalDots: _transferDotsHorizontal(lineById, group, design),
       );
       for (final marker in markers) {
         canvas.drawRRect(marker.capsule, _transferFillPaint);

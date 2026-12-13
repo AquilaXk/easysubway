@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 
 import '../domain/map_camera.dart';
 import '../domain/network_map_models.dart';
-import '../domain/network_map_station_tap_score.dart';
 import '../infrastructure/cached_route_map_path.dart';
 import 'network_map_geometry.dart';
 
 const _maximumStationHitDistance = 24.0;
+const _maximumStationHitDistanceSquared =
+    _maximumStationHitDistance * _maximumStationHitDistance;
 
 @visibleForTesting
 const double networkMapStationHitTargetLogicalSize =
@@ -108,19 +109,42 @@ class NetworkMapStationHitGeometry {
     final visibleSourceRect = camera.visibleSourceRect.inflate(
       96 / camera.scale,
     );
+    final visLeft = visibleSourceRect.left;
+    final visTop = visibleSourceRect.top;
+    final visRight = visibleSourceRect.right;
+    final visBottom = visibleSourceRect.bottom;
+    final stationIndex = geometry.stationIndex;
     final canonicalStations = <NetworkMapStation>[];
-    final entriesById = <String, List<({int index, Rect inflatedBounds})>>{};
-    for (final station in geometry.stationIndex.query(visibleSourceRect)) {
-      final bounds = sourceBoundsFor(station);
-      if (!bounds.overlaps(visibleSourceRect)) {
-        continue;
+    final entriesById =
+        <
+          String,
+          List<
+            ({int index, double left, double top, double right, double bottom})
+          >
+        >{};
+    stationIndex.forEachInRect(visibleSourceRect, (index, station) {
+      final left = stationIndex.boundsLeftAt(index);
+      final top = stationIndex.boundsTopAt(index);
+      final right = stationIndex.boundsRightAt(index);
+      final bottom = stationIndex.boundsBottomAt(index);
+      if (right <= visLeft ||
+          visRight <= left ||
+          bottom <= visTop ||
+          visBottom <= top) {
+        return;
       }
-      final inflatedBounds = bounds.inflate(8);
+      final infLeft = left - 8.0;
+      final infTop = top - 8.0;
+      final infRight = right + 8.0;
+      final infBottom = bottom + 8.0;
       final group = entriesById[station.id];
       var existingIndex = -1;
       if (group != null) {
         for (final entry in group) {
-          if (entry.inflatedBounds.overlaps(inflatedBounds)) {
+          if (entry.right > infLeft &&
+              infRight > entry.left &&
+              entry.bottom > infTop &&
+              infBottom > entry.top) {
             existingIndex = entry.index;
             break;
           }
@@ -131,13 +155,16 @@ class NetworkMapStationHitGeometry {
         canonicalStations.add(station);
         (entriesById[station.id] ??= []).add((
           index: newIndex,
-          inflatedBounds: inflatedBounds,
+          left: infLeft,
+          top: infTop,
+          right: infRight,
+          bottom: infBottom,
         ));
       } else if (_stationGeometryPriority(station) >
           _stationGeometryPriority(canonicalStations[existingIndex])) {
         canonicalStations[existingIndex] = station;
       }
-    }
+    });
     return canonicalStations;
   }
 
@@ -146,92 +173,122 @@ class NetworkMapStationHitGeometry {
     required MapCameraState camera,
   }) {
     final safeScale = camera.scale > 0 ? camera.scale : 1.0;
+    final safeScaleSq = safeScale * safeScale;
     final sourcePosition = camera.viewportToSourcePoint(viewportPosition);
+    final rawTap = sourcePosition + geometry.origin;
     final sourceQuery = Rect.fromCircle(
       center: sourcePosition,
       radius: _maximumStationHitDistance / safeScale,
     );
     NetworkMapStation? bestStation;
-    NetworkMapStationTapScore? bestScore;
-    for (final station in geometry.stationIndex.query(sourceQuery)) {
-      final score = _stationTapScore(viewportPosition, station, camera);
-      if (score == null) {
-        continue;
-      }
-      if (bestScore == null || score.compareTo(bestScore) < 0) {
-        bestScore = score;
-        bestStation = station;
-      }
-    }
-    return bestStation;
-  }
+    var bestContainsNode = false;
+    var bestContainsShape = false;
+    var bestSelectionDistanceSq = double.infinity;
+    String? bestStableKey;
 
-  NetworkMapStationTapScore? _stationTapScore(
-    Offset viewportPosition,
-    NetworkMapStation station,
-    MapCameraState camera,
-  ) {
-    final safeScale = camera.scale > 0 ? camera.scale : 1.0;
-    final nodeCenter = camera.sourceToViewportPoint(
-      Offset(geometry.x(station), geometry.y(station)),
-    );
-    final nodeHitRect = Rect.fromCenter(
-      center: nodeCenter,
-      width: networkMapStationHitTargetLogicalSize,
-      height: networkMapStationHitTargetLogicalSize,
-    );
-    final containsNode = nodeHitRect.contains(viewportPosition);
-    final nodeDistance = (viewportPosition - nodeCenter).distance;
-    var bestHitDistance = containsNode ? 0.0 : double.infinity;
-    var bestSelectionDistance = containsNode ? nodeDistance : double.infinity;
-    var containsShape = containsNode;
-    final labelPolygon = station.position.parsedLabelPolygon;
-    if (labelPolygon != null) {
-      final rawTap =
-          camera.viewportToSourcePoint(viewportPosition) + geometry.origin;
-      final polygonDistance =
-          math.sqrt(
+    geometry.stationIndex.forEachInRect(sourceQuery, (_, station) {
+      final nodeCenter = camera.sourceToViewportPoint(
+        Offset(geometry.x(station), geometry.y(station)),
+      );
+      final dxNode = viewportPosition.dx - nodeCenter.dx;
+      final dyNode = viewportPosition.dy - nodeCenter.dy;
+      final containsNode =
+          dxNode >= -_maximumStationHitDistance &&
+          dxNode < _maximumStationHitDistance &&
+          dyNode >= -_maximumStationHitDistance &&
+          dyNode < _maximumStationHitDistance;
+      final nodeDistanceSq = dxNode * dxNode + dyNode * dyNode;
+      var bestHitDistanceSq = containsNode ? 0.0 : double.infinity;
+      var selectionDistanceSq = containsNode ? nodeDistanceSq : double.infinity;
+      var containsShape = containsNode;
+      final labelPolygon = station.position.parsedLabelPolygon;
+      if (labelPolygon != null) {
+        final polygonDistanceSq =
             _distanceSquaredToPolygonCoordinates(
               rawTap.dx,
               rawTap.dy,
               labelPolygon.coordinates,
-            ),
-          ) *
-          safeScale;
-      bestHitDistance = math.min(bestHitDistance, polygonDistance);
-      if (polygonDistance <= _maximumStationHitDistance) {
-        bestSelectionDistance = math.min(
-          bestSelectionDistance,
-          polygonDistance,
+            ) *
+            safeScaleSq;
+        if (polygonDistanceSq < bestHitDistanceSq) {
+          bestHitDistanceSq = polygonDistanceSq;
+        }
+        if (polygonDistanceSq <= _maximumStationHitDistanceSquared &&
+            polygonDistanceSq < selectionDistanceSq) {
+          selectionDistanceSq = polygonDistanceSq;
+        }
+        containsShape = containsShape || polygonDistanceSq == 0.0;
+      } else {
+        final labelRect = _sourceRectToViewport(
+          _stationLabelRect(station, geometry, labelHeight: 40 / safeScale),
+          camera,
         );
-      }
-      containsShape = containsShape || polygonDistance == 0;
-    } else {
-      final labelRect = _sourceRectToViewport(
-        _stationLabelRect(station, geometry, labelHeight: 40 / safeScale),
-        camera,
-      );
-      final labelDistance = _distanceToRect(viewportPosition, labelRect);
-      bestHitDistance = math.min(bestHitDistance, labelDistance);
-      if (labelDistance <= _maximumStationHitDistance) {
-        bestSelectionDistance = math.min(
-          bestSelectionDistance,
-          (viewportPosition - labelRect.center).distance,
+        final labelDistanceSq = _distanceSquaredToRect(
+          viewportPosition,
+          labelRect,
         );
+        if (labelDistanceSq < bestHitDistanceSq) {
+          bestHitDistanceSq = labelDistanceSq;
+        }
+        if (labelDistanceSq <= _maximumStationHitDistanceSquared) {
+          final centerDistSq =
+              (viewportPosition - labelRect.center).distanceSquared;
+          if (centerDistSq < selectionDistanceSq) {
+            selectionDistanceSq = centerDistSq;
+          }
+        }
+        containsShape = containsShape || labelDistanceSq == 0.0;
       }
-      containsShape = containsShape || labelDistance == 0;
-    }
-    if (bestHitDistance > _maximumStationHitDistance) {
-      return null;
-    }
-    return NetworkMapStationTapScore(
-      containsNode: containsNode,
-      containsShape: containsShape,
-      screenDistance: bestSelectionDistance.isFinite
-          ? bestSelectionDistance
-          : bestHitDistance,
-      stableKey: stationKeyFor(station),
-    );
+      if (bestHitDistanceSq > _maximumStationHitDistanceSquared) {
+        return;
+      }
+      final finalDistanceSq = selectionDistanceSq.isFinite
+          ? selectionDistanceSq
+          : bestHitDistanceSq;
+      if (bestStation == null) {
+        bestStation = station;
+        bestContainsNode = containsNode;
+        bestContainsShape = containsShape;
+        bestSelectionDistanceSq = finalDistanceSq;
+        bestStableKey = null;
+        return;
+      }
+      if (containsNode != bestContainsNode) {
+        if (containsNode) {
+          bestStation = station;
+          bestContainsNode = true;
+          bestContainsShape = containsShape;
+          bestSelectionDistanceSq = finalDistanceSq;
+          bestStableKey = null;
+        }
+        return;
+      }
+      if (containsShape != bestContainsShape) {
+        if (containsShape) {
+          bestStation = station;
+          bestContainsShape = true;
+          bestSelectionDistanceSq = finalDistanceSq;
+          bestStableKey = null;
+        }
+        return;
+      }
+      final distCmp = finalDistanceSq.compareTo(bestSelectionDistanceSq);
+      if (distCmp < 0) {
+        bestStation = station;
+        bestSelectionDistanceSq = finalDistanceSq;
+        bestStableKey = null;
+        return;
+      }
+      if (distCmp == 0) {
+        final incumbentKey = bestStableKey ??= stationKeyFor(bestStation!);
+        final candidateKey = stationKeyFor(station);
+        if (candidateKey.compareTo(incumbentKey) < 0) {
+          bestStation = station;
+          bestStableKey = candidateKey;
+        }
+      }
+    });
+    return bestStation;
   }
 }
 
@@ -293,7 +350,7 @@ Rect _stationLabelRect(
   );
 }
 
-double _distanceToRect(Offset point, Rect rect) {
+double _distanceSquaredToRect(Offset point, Rect rect) {
   if (rect.contains(point)) {
     return 0;
   }
@@ -307,7 +364,7 @@ double _distanceToRect(Offset point, Rect rect) {
       : point.dy > rect.bottom
       ? point.dy - rect.bottom
       : 0.0;
-  return math.sqrt(dx * dx + dy * dy);
+  return dx * dx + dy * dy;
 }
 
 double _distanceSquaredToPolygonCoordinates(

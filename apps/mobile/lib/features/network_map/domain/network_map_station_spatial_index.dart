@@ -12,17 +12,20 @@ class NetworkMapStationSpatialIndex {
   NetworkMapStationSpatialIndex._({
     required this.stations,
     required this.flatbush,
+    required this._sourceBounds,
     required this._scratchBitset,
   });
 
   static final empty = NetworkMapStationSpatialIndex._(
     stations: const [],
     flatbush: FlatbushSpatialIndex.empty,
+    sourceBounds: Float32List(0),
     scratchBitset: Uint64List(0),
   );
 
   final List<NetworkMapStation> stations;
   final FlatbushSpatialIndex flatbush;
+  final Float32List _sourceBounds;
   final Uint64List _scratchBitset;
 
   factory NetworkMapStationSpatialIndex.fromStations(
@@ -48,9 +51,16 @@ class NetworkMapStationSpatialIndex {
       }
     }
 
-    final flatbush = FlatbushSpatialIndex(uniqueStations.length);
-    for (var index = 0; index < uniqueStations.length; index += 1) {
+    final count = uniqueStations.length;
+    final flatbush = FlatbushSpatialIndex(count);
+    final sourceBounds = Float32List(count * 4);
+    for (var index = 0; index < count; index += 1) {
       final bounds = sourceBoundsForStation(uniqueStations[index]);
+      final offset = index << 2;
+      sourceBounds[offset] = bounds.left;
+      sourceBounds[offset + 1] = bounds.top;
+      sourceBounds[offset + 2] = bounds.right;
+      sourceBounds[offset + 3] = bounds.bottom;
       flatbush.add(bounds.left, bounds.top, bounds.right, bounds.bottom);
     }
     flatbush.finish();
@@ -58,13 +68,23 @@ class NetworkMapStationSpatialIndex {
     return NetworkMapStationSpatialIndex._(
       stations: List.unmodifiable(uniqueStations),
       flatbush: flatbush,
-      scratchBitset: Uint64List((uniqueStations.length + 63) >> 6),
+      sourceBounds: sourceBounds,
+      scratchBitset: Uint64List((count + 63) >> 6),
     );
   }
 
-  List<NetworkMapStation> query(Rect sourceBounds) {
+  double boundsLeftAt(int index) => _sourceBounds[index << 2];
+  double boundsTopAt(int index) => _sourceBounds[(index << 2) + 1];
+  double boundsRightAt(int index) => _sourceBounds[(index << 2) + 2];
+  double boundsBottomAt(int index) => _sourceBounds[(index << 2) + 3];
+
+  /// [sourceBounds]와 교차하는 역을 원래 입력 순서로 무할당 콜백 순회한다.
+  void forEachInRect(
+    Rect sourceBounds,
+    void Function(int index, NetworkMapStation station) onHit,
+  ) {
     if (stations.isEmpty || sourceBounds.isEmpty) {
-      return const [];
+      return;
     }
 
     final bitset = _scratchBitset;
@@ -77,9 +97,19 @@ class NetworkMapStationSpatialIndex {
       bitset,
     );
 
-    final result = <NetworkMapStation>[];
     FlatbushSpatialIndex.scanBits(bitset, (index) {
-      result.add(stations[index]);
+      onHit(index, stations[index]);
+    });
+  }
+
+  List<NetworkMapStation> query(Rect sourceBounds) {
+    if (stations.isEmpty || sourceBounds.isEmpty) {
+      return const [];
+    }
+
+    final result = <NetworkMapStation>[];
+    forEachInRect(sourceBounds, (_, station) {
+      result.add(station);
     });
     return result;
   }

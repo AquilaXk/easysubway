@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 
@@ -24,7 +25,7 @@ class DriftStationRepository
 
   final CatalogDatabase database;
   Future<List<_LocalStationSummary>>? _stationSummaryCache;
-  Future<StationSearchIndex>? _searchIndexFuture;
+  Future<_PreparedStationSearchIndex>? _searchIndexFuture;
   Map<String, _LocalStationSummary>? _stationByIdCache;
   final Map<String, bool> _tableExistsCache = <String, bool>{};
 
@@ -72,62 +73,82 @@ class DriftStationRepository
       final lineFilter = lineId?.trim() ?? '';
 
       final stations = await _listStationSummaries();
-      final index = await _ensureSearchIndex(stations);
-      final byId = _stationByIdCache ??= {
-        for (final station in stations) station.id: station,
-      };
+      if (stations.isEmpty) {
+        return const [];
+      }
+      final prepared = await _ensureSearchIndex(stations);
+      final regionBitset = regionFilter.isEmpty
+          ? null
+          : prepared.regionBitsets[normalizeStationRegion(regionFilter)];
+      if (regionFilter.isNotEmpty && regionBitset == null) {
+        return const [];
+      }
+      final lineBitset = lineFilter.isEmpty
+          ? null
+          : prepared.lineBitsets[lineFilter];
+      if (lineFilter.isNotEmpty && lineBitset == null) {
+        return const [];
+      }
 
-      final candidateIds = <String>{};
-      if (_isHangulJamoOnly(normalizedQuery)) {
-        index.collectChosungPrefixInto(
-          _chosungKey(normalizedQuery),
-          candidateIds,
-        );
-      } else {
-        index.collectNamePrefixInto(normalizedQuery, candidateIds);
-        final queryBloom = computeSearchBloom64(normalizedQuery);
-        // substring(rank 2) 보존: prefix에 없는 역만 2-gram Bloom 서명 대조 후 포함 여부를 검사한다.
-        for (final station in stations) {
-          if (candidateIds.contains(station.id)) {
-            continue;
-          }
-          if (regionFilter.isNotEmpty &&
-              !stationBelongsToRegion(station.region, regionFilter)) {
-            continue;
-          }
-          if (lineFilter.isNotEmpty &&
-              !station.lines.any((line) => line.id == lineFilter)) {
-            continue;
-          }
-          // 64-bit 2-gram Bloom 필터로 불일치 역을 즉시 기각
-          if ((station.bloom64 & queryBloom) != queryBloom) {
-            continue;
-          }
-          if (station.hasNormalizedContains(normalizedQuery)) {
-            candidateIds.add(station.id);
-          }
+      final visited = prepared.visitedBitset;
+      visited.fillRange(0, visited.length, 0);
+      final ranked = <({_LocalStationSummary station, int rank})>[];
+
+      void acceptStationIndex(int idx) {
+        final wordIndex = idx >> 6;
+        final bit = 1 << (idx & 63);
+        if (regionBitset != null && (regionBitset[wordIndex] & bit) == 0) {
+          return;
+        }
+        if (lineBitset != null && (lineBitset[wordIndex] & bit) == 0) {
+          return;
+        }
+        final station = stations[idx];
+        final rank = station.matchRank(normalizedQuery);
+        if (rank != null) {
+          ranked.add((station: station, rank: rank));
         }
       }
 
-      final ranked = <({_LocalStationSummary station, int rank})>[];
-      for (final stationId in candidateIds) {
-        final station = byId[stationId];
-        if (station == null) {
-          continue;
+      if (_isHangulJamoOnly(normalizedQuery)) {
+        prepared.index.collectChosungPrefixIndices(
+          _chosungKey(normalizedQuery),
+          visited,
+          acceptStationIndex,
+        );
+      } else {
+        prepared.index.collectNamePrefixIndices(
+          normalizedQuery,
+          visited,
+          acceptStationIndex,
+        );
+        final queryBloom = computeSearchBloom64(normalizedQuery);
+        final bloom64 = prepared.bloom64;
+        // substring(rank 2) 보존: prefix에 없는 역만 비트마스크·평탄 64-bit Bloom 필터 대조 후
+        // 단일 패스로 포함 여부를 검사해 랭킹에 바로 추가한다.
+        for (var idx = 0; idx < stations.length; idx++) {
+          final wordIndex = idx >> 6;
+          final bit = 1 << (idx & 63);
+          if ((visited[wordIndex] & bit) != 0) {
+            continue;
+          }
+          if (regionBitset != null && (regionBitset[wordIndex] & bit) == 0) {
+            continue;
+          }
+          if (lineBitset != null && (lineBitset[wordIndex] & bit) == 0) {
+            continue;
+          }
+          if ((bloom64[idx] & queryBloom) != queryBloom) {
+            continue;
+          }
+          final station = stations[idx];
+          if (station.hasNormalizedContains(normalizedQuery)) {
+            final rank = station.matchRank(normalizedQuery);
+            if (rank != null) {
+              ranked.add((station: station, rank: rank));
+            }
+          }
         }
-        if (regionFilter.isNotEmpty &&
-            !stationBelongsToRegion(station.region, regionFilter)) {
-          continue;
-        }
-        if (lineFilter.isNotEmpty &&
-            !station.lines.any((line) => line.id == lineFilter)) {
-          continue;
-        }
-        final rank = station.matchRank(normalizedQuery);
-        if (rank == null) {
-          continue;
-        }
-        ranked.add((station: station, rank: rank));
       }
       ranked.sort((a, b) {
         final byRank = a.rank.compareTo(b.rank);
@@ -150,7 +171,7 @@ class DriftStationRepository
     });
   }
 
-  Future<StationSearchIndex> _ensureSearchIndex([
+  Future<_PreparedStationSearchIndex> _ensureSearchIndex([
     List<_LocalStationSummary>? preloaded,
   ]) async {
     final existing = _searchIndexFuture;
@@ -180,17 +201,39 @@ class DriftStationRepository
     }
   }
 
-  Future<StationSearchIndex> _buildSearchIndex(
+  Future<_PreparedStationSearchIndex> _buildSearchIndex(
     List<_LocalStationSummary>? preloaded,
   ) async {
     final stations = preloaded ?? await _listStationSummaries();
-    for (final station in stations) {
+    final count = stations.length;
+    final wordCount = (count + 63) >> 6;
+    final bloom64 = Uint64List(count);
+    final regionBitsets = <String, Uint64List>{};
+    final lineBitsets = <String, Uint64List>{};
+    for (var i = 0; i < count; i++) {
+      final station = stations[i];
       station.primeSearchTerms();
+      bloom64[i] = station.bloom64;
+      final wordIndex = i >> 6;
+      final bit = 1 << (i & 63);
+      final normalizedRegion = normalizeStationRegion(station.region);
+      (regionBitsets[normalizedRegion] ??= Uint64List(wordCount))[wordIndex] |=
+          bit;
+      for (final line in station.lines) {
+        (lineBitsets[line.id] ??= Uint64List(wordCount))[wordIndex] |= bit;
+      }
     }
     return easySubwayPerfTimeSync('station_search_index.build', () {
-      return StationSearchIndex.build([
+      final index = StationSearchIndex.build([
         for (final station in stations) station.toIndexRow(),
       ]);
+      return _PreparedStationSearchIndex(
+        index: index,
+        bloom64: bloom64,
+        regionBitsets: regionBitsets,
+        lineBitsets: lineBitsets,
+        visitedBitset: Uint64List(wordCount),
+      );
     });
   }
 
@@ -1368,4 +1411,20 @@ String _storedNetworkMapRegion(String region) {
     '대전' => '대전권',
     _ => region,
   };
+}
+
+final class _PreparedStationSearchIndex {
+  const _PreparedStationSearchIndex({
+    required this.index,
+    required this.bloom64,
+    required this.regionBitsets,
+    required this.lineBitsets,
+    required this.visitedBitset,
+  });
+
+  final StationSearchIndex index;
+  final Uint64List bloom64;
+  final Map<String, Uint64List> regionBitsets;
+  final Map<String, Uint64List> lineBitsets;
+  final Uint64List visitedBitset;
 }
