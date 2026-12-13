@@ -347582,5 +347582,58 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "snapshotId": "kric-subway-timetable-line4-pilot-20261213",
+    "sourceId": "kric-subway-timetable",
+    "provider": "국가철도공단",
+    "retrievedAt": "2026-12-13T18:52:14.258Z",
+    "sourceUpdatedAt": "2026-12-13T18:52:14.258Z",
+    "serviceEffectiveAt": "2026-12-13T18:52:14.258Z",
+    "rowCount": 458,
+    "coverageCount": 1,
+    "rawSha256": "b8b544441b28922e33737b2c436e82bf2ea51dad2b168a1e999ad016ff9d3553",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable/20261213/b8b544441b28922e33737b2c436e82bf2ea51dad2b168a1e999ad016ff9d3553.json",
+    "redactedRequestFingerprint": "13075a19fee94a30295e6a4c258cb1b53e28a20485c3fb08d19090eab6a373aa",
+    "schemaFingerprint": "60cb682c2ea9773d183ccbb7a1a333cdeb8681cc11e3d2c6cd4869f5b3ecdf9a",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "previousSnapshotId": "kric-subway-timetable-line4-pilot-20261204",
+    "diffSummary": {
+      "status": "CHANGED",
+      "rawHashChanged": true,
+      "schemaHashChanged": false,
+      "requestHashChanged": true,
+      "sourceUpdatedAtChanged": true,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    },
+    "freshnessExpiresAt": "2027-01-12T18:52:14.258Z",
+    "rawRetentionExpiresAt": "2027-03-13T18:52:14.258Z",
+    "rawReceipt": {
+      "schemaVersion": 1,
+      "artifactKind": "kric-timetable-raw-object-receipt",
+      "sourceId": "kric-subway-timetable",
+      "snapshotId": "kric-subway-timetable-line4-pilot-20261213",
+      "capturedAt": "2026-12-13",
+      "collectedAt": "2026-12-13T18:52:14.258Z",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable/20261213/b8b544441b28922e33737b2c436e82bf2ea51dad2b168a1e999ad016ff9d3553.json",
+      "rawObjectSha256": "b8b544441b28922e33737b2c436e82bf2ea51dad2b168a1e999ad016ff9d3553",
+      "ociNamespace": "axvym6vk8g7i",
+      "bucket": "easysubway-datapacks",
+      "objectKey": "source-raw/kric-subway-timetable/20261213/b8b544441b28922e33737b2c436e82bf2ea51dad2b168a1e999ad016ff9d3553.json",
+      "capturedDate": "20261213",
+      "byteSize": 12472173,
+      "storedAt": "2026-12-13T18:54:59.100Z",
+      "rawRetentionExpiresAt": "2027-03-13T18:52:14.258Z"
+    },
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4"
   }
 ]
