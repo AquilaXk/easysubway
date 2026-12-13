@@ -360,19 +360,6 @@ public final class RouteTimetableRaptorPlanner {
 			workspace, warningState, position, earliestDepartureSeconds, accessTransition, readySlot, warningBits);
 	}
 
-	@SuppressWarnings("java:S107")
-	static void updateBagWithCandidate(
-		ScanWorkspace workspace, int warningState, ScheduledTrip candidate, int position,
-		int earliestDepartureSeconds, int accessTransition, int readySlot, byte warningBits
-	) {
-		RaptorForwardRoundScanner.updateBagWithCandidate(
-			workspace, warningState, candidate, position, earliestDepartureSeconds, accessTransition, readySlot, warningBits);
-	}
-
-	static void enforceBagCapacity(ScanWorkspace workspace, int position, int capacity) {
-		RaptorForwardRoundScanner.enforceBagCapacity(workspace, position, capacity);
-	}
-
 	static void enforceRealtimeBagCapacity(ScanWorkspace workspace, int capacity) {
 		RaptorForwardRoundScanner.enforceRealtimeBagCapacity(workspace, capacity);
 	}
@@ -2036,7 +2023,6 @@ public final class RouteTimetableRaptorPlanner {
 		private int targetStation = -1;
 		int[] lowerBounds = null;
 
-		final ScheduledTrip[] bagTrips = new ScheduledTrip[WARNING_STATE_COUNT];
 		final int[] bagTripSlots = new int[WARNING_STATE_COUNT];
 		int bagActiveMask;
 		/** #469: 경고 상태별 가장 빠른 대안 동선을 고를 때 쓰는 칸. */
@@ -2139,16 +2125,6 @@ public final class RouteTimetableRaptorPlanner {
 
 		int parentLabelSlot(int slot) {
 			return (int) parentLink[slot];
-		}
-
-		void syncBagMask() {
-			int mask = 0;
-			for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
-				if (bagTrips[w] != null) {
-					mask |= (1 << w);
-				}
-			}
-			bagActiveMask = mask;
 		}
 
 		boolean isReadyActive(int warningState) {
@@ -2265,7 +2241,6 @@ public final class RouteTimetableRaptorPlanner {
 
 		void clearBag() {
 			bagActiveMask = 0;
-			Arrays.fill(bagTrips, null);
 			Arrays.fill(bagTripSlots, -1);
 			Arrays.fill(bagBoardPositions, -1);
 			Arrays.fill(bagEarliestDepartureSeconds, UNREACHED);

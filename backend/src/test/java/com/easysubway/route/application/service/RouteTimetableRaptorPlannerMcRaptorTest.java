@@ -118,25 +118,27 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	}
 
 	@Test
-	@DisplayName("enforceBagCapacity 용량 초과 시 최악 열차 축출 검증")
+	@DisplayName("enforceBagTableCapacityMasked 용량 초과 시 최악 열차 축출 검증")
 	void testEnforceBagCapacityEviction() {
 		var planner = new RouteTimetableRaptorPlanner();
 		var timetable = samePatternStepFreeTimetable();
 		var compiled = planner.compile(timetable);
-		var trip = compiled.activeServiceDay(SERVICE_DATE).tripsByPattern(0).getFirst();
+		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
 
 		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		for (int w = 0; w < 6; w += 1) {
-			workspace.bagTrips[w] = trip;
+			workspace.bagTripSlots[w] = 0;
+			workspace.bagActiveMask |= (1 << w);
 			workspace.bagWarningBits[w] = (byte) w;
 		}
-		RouteTimetableRaptorPlanner.enforceBagCapacity(workspace, 0, 4);
+		RaptorForwardRoundScanner.enforceBagTableCapacityMasked(workspace, table, 0, 4);
 
+		assertThat(Integer.bitCount(workspace.bagActiveMask)).isEqualTo(4);
 		int count = 0;
 		for (int w = 0; w < 8; w += 1) {
-			if (workspace.bagTrips[w] != null) count += 1;
+			if (workspace.bagTripSlots[w] >= 0) count += 1;
 		}
 		assertThat(count).isEqualTo(4);
 	}
@@ -171,33 +173,32 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	}
 
 	@Test
-	@DisplayName("updateBagWithCandidate 부분집합 지배 및 상위집합 축출 검증")
+	@DisplayName("updateBagWithTableCandidateMasked 부분집합 지배 및 상위집합 축출 검증")
 	void testUpdateBagWithCandidateDominance() {
 		var planner = new RouteTimetableRaptorPlanner();
 		var timetable = samePatternStepFreeTimetable();
 		var compiled = planner.compile(timetable);
-		var trips = compiled.activeServiceDay(SERVICE_DATE).tripsByPattern(0);
-		var t1 = trips.get(0);
-		var t2 = trips.get(1);
+		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
 
 		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 0, t1, 0, 29000, 0, 0, (byte) 0);
-		assertThat(workspace.bagTrips[0]).isEqualTo(t1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 0, 0, 0, 29000, 0, 0, (byte) 0);
+		assertThat(workspace.bagTripSlots[0]).isZero();
 
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t2, 0, 29000, 0, 0, (byte) 1);
-		assertThat(workspace.bagTrips[1]).isNull();
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0, 29000, 0, 0, (byte) 1);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(-1);
 
 		workspace.clearBag();
-		workspace.bagTrips[3] = t2;
+		workspace.bagTripSlots[3] = 1;
+		workspace.bagActiveMask |= (1 << 3);
 		workspace.bagWarningBits[3] = (byte) 3;
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t1, 0, 29000, 0, 0, (byte) 1);
-		assertThat(workspace.bagTrips[1]).isEqualTo(t1);
-		assertThat(workspace.bagTrips[3]).isNull();
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		assertThat(workspace.bagTripSlots[1]).isZero();
+		assertThat(workspace.bagTripSlots[3]).isEqualTo(-1);
 
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t1, 0, 29000, 0, 0, (byte) 1);
-		assertThat(workspace.bagTrips[1]).isEqualTo(t1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		assertThat(workspace.bagTripSlots[1]).isZero();
 	}
 
 	@Test
@@ -308,37 +309,37 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	}
 
 	@Test
-	@DisplayName("updateBagWithCandidate sup 동일 도착/출발 및 incumbent 동일 출발/도착 분기 검증")
+	@DisplayName("updateBagWithTableCandidateMasked sup 동일 도착/출발 및 incumbent 동일 출발/도착 분기 검증")
 	void testUpdateBagWithCandidateAdditionalBranches() {
 		var planner = new RouteTimetableRaptorPlanner();
 		var timetable = samePatternStepFreeTimetable();
 		var compiled = planner.compile(timetable);
-		var trips = compiled.activeServiceDay(SERVICE_DATE).tripsByPattern(0);
-		var t1 = trips.get(0);
-		var t2 = trips.get(1);
+		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
 
 		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		// 1. candidateArr == supArr && candidateDep <= supDep -> evicts sup
-		workspace.bagTrips[3] = t1;
+		workspace.bagTripSlots[3] = 0;
+		workspace.bagActiveMask |= (1 << 3);
 		workspace.bagWarningBits[3] = (byte) 3;
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t1, 0, 29000, 0, 0, (byte) 1);
-		assertThat(workspace.bagTrips[3]).isNull();
-		assertThat(workspace.bagTrips[1]).isEqualTo(t1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		assertThat(workspace.bagTripSlots[3]).isEqualTo(-1);
+		assertThat(workspace.bagTripSlots[1]).isZero();
 
 		// 2. candidate == incumbent (same trip)
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t1, 0, 29000, 0, 0, (byte) 1);
-		assertThat(workspace.bagTrips[1]).isEqualTo(t1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		assertThat(workspace.bagTripSlots[1]).isZero();
 
 		// 3. candidateDep > incumbent.departureSeconds -> no update
 		workspace.clearBag();
-		workspace.bagTrips[1] = t2; // t2 departs 29800
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t1, 0, 29000, 0, 0, (byte) 1); // t1 departs 29400 < 29800 -> replaces!
-		assertThat(workspace.bagTrips[1]).isEqualTo(t1);
+		workspace.bagTripSlots[1] = 1; // slot 1 departs 29800
+		workspace.bagActiveMask |= (1 << 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1); // slot 0 departs 29400 < 29800 -> replaces!
+		assertThat(workspace.bagTripSlots[1]).isZero();
 
-		RouteTimetableRaptorPlanner.updateBagWithCandidate(workspace, 1, t2, 0, 29000, 0, 0, (byte) 1); // t2 departs 29800 > 29400 -> rejected!
-		assertThat(workspace.bagTrips[1]).isEqualTo(t1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0, 29000, 0, 0, (byte) 1); // slot 1 departs 29800 > 29400 -> rejected!
+		assertThat(workspace.bagTripSlots[1]).isZero();
 	}
 
 	@Test
@@ -347,9 +348,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var planner = new RouteTimetableRaptorPlanner();
 		var timetable = samePatternStepFreeTimetable();
 		var compiled = planner.compile(timetable);
-		var trips = compiled.activeServiceDay(SERVICE_DATE).tripsByPattern(0);
-		var t1 = trips.get(0); // dep 29400
-		var t2 = trips.get(1); // dep 29800
+		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2); // slot 0 dep 29400, slot 1 dep 29800
 
 		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
 		workspace.prepare(3, 1, 1);
@@ -365,13 +364,15 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.enforceStationFrontierCapacity(1, 1, 0, 2);
 
 		// Bag
-		ScheduledTrip[] bagTrips = {t1, t2, t2, t2, t1, t2, t2};
+		int[] bagSlots = {0, 1, 1, 1, 0, 1, 1};
 		byte[] bagWarn = {0, 1, 3, 3, 0, 1, 3};
 		for (int w = 0; w < 7; w += 1) {
-			workspace.bagTrips[w] = bagTrips[w];
+			workspace.bagTripSlots[w] = bagSlots[w];
+			workspace.bagActiveMask |= (1 << w);
 			workspace.bagWarningBits[w] = bagWarn[w];
 		}
-		RouteTimetableRaptorPlanner.enforceBagCapacity(workspace, 0, 2);
+		RaptorForwardRoundScanner.enforceBagTableCapacityMasked(workspace, table, 0, 2);
+		assertThat(Integer.bitCount(workspace.bagActiveMask)).isEqualTo(2);
 
 		// Realtime
 		for (int w = 0; w < 7; w += 1) {

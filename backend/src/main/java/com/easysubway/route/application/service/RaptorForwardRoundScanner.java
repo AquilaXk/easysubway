@@ -522,7 +522,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	@SuppressWarnings("java:S107")
-	private static void updateBagWithTableCandidateMasked(
+	static void updateBagWithTableCandidateMasked(
 		ScanWorkspace workspace,
 		PatternTripTable table,
 		int warningState,
@@ -576,7 +576,7 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	private static void enforceBagTableCapacityMasked(
+	static void enforceBagTableCapacityMasked(
 		ScanWorkspace workspace,
 		PatternTripTable table,
 		int position,
@@ -600,104 +600,6 @@ final class RaptorForwardRoundScanner {
 				}
 			}
 			workspace.bagTripSlots[worstW] = -1;
-			workspace.bagActiveMask &= ~(1 << worstW);
-			count -= 1;
-		}
-	}
-
-	@SuppressWarnings("java:S107")
-	static void updateBagWithCandidate(
-		ScanWorkspace workspace,
-		int warningState,
-		ScheduledTrip candidate,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
-	) {
-		workspace.syncBagMask();
-		updateBagWithCandidateMasked(
-			workspace, warningState, candidate, position, earliestDepartureSeconds, accessTransition, readySlot, warningBits);
-	}
-
-	@SuppressWarnings("java:S107")
-	private static void updateBagWithCandidateMasked(
-		ScanWorkspace workspace,
-		int warningState,
-		ScheduledTrip candidate,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
-	) {
-		int candidateDep = candidate.departureSeconds(position);
-		int candidateArr = candidate.arrivalSeconds(position);
-
-		for (int rem = workspace.bagActiveMask & PROPER_SUBMASK_MASK[warningState]; rem != 0; rem &= rem - 1) {
-			int sub = Integer.numberOfTrailingZeros(rem);
-			ScheduledTrip subTrip = workspace.bagTrips[sub];
-			int subDep = subTrip.departureSeconds(position);
-			int subArr = subTrip.arrivalSeconds(position);
-			if (subArr < candidateArr || (subArr == candidateArr && subDep <= candidateDep)) {
-				return;
-			}
-		}
-
-		for (int rem = workspace.bagActiveMask & PROPER_SUPERMASK_MASK[warningState]; rem != 0; rem &= rem - 1) {
-			int sup = Integer.numberOfTrailingZeros(rem);
-			ScheduledTrip supTrip = workspace.bagTrips[sup];
-			int supDep = supTrip.departureSeconds(position);
-			int supArr = supTrip.arrivalSeconds(position);
-			if (candidateArr < supArr || (candidateArr == supArr && candidateDep <= supDep)) {
-				workspace.bagTrips[sup] = null;
-				workspace.bagActiveMask &= ~(1 << sup);
-			}
-		}
-
-		ScheduledTrip incumbent = workspace.bagTrips[warningState];
-		if (incumbent == null
-			|| candidateDep < incumbent.departureSeconds(position)
-			|| (candidate != incumbent
-				&& candidateDep == incumbent.departureSeconds(position)
-				&& candidateArr <= incumbent.arrivalSeconds(position))) {
-			workspace.bagTrips[warningState] = candidate;
-			workspace.bagActiveMask |= (1 << warningState);
-			workspace.bagBoardPositions[warningState] = position;
-			workspace.bagEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
-			workspace.bagAccessTransitions[warningState] = accessTransition;
-			workspace.bagReadySlots[warningState] = readySlot;
-			workspace.bagWarningBits[warningState] = warningBits;
-			workspace.expandedTrips += 1;
-		}
-	}
-
-	static void enforceBagCapacity(ScanWorkspace workspace, int position, int capacity) {
-		workspace.syncBagMask();
-		enforceBagCapacityMasked(workspace, position, capacity);
-	}
-
-	private static void enforceBagCapacityMasked(ScanWorkspace workspace, int position, int capacity) {
-		int count = Integer.bitCount(workspace.bagActiveMask);
-		while (count > capacity) {
-			int worstW = -1;
-			int worstDep = -1;
-			int worstWarningCount = -1;
-			for (int rem = workspace.bagActiveMask; rem != 0; rem &= rem - 1) {
-				int w = Integer.numberOfTrailingZeros(rem);
-				ScheduledTrip trip = workspace.bagTrips[w];
-				int dep = trip.departureSeconds(position);
-				int wc = warningCount(workspace.bagWarningBits[w]);
-				if (worstW < 0
-					|| dep > worstDep
-					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
-					worstW = w;
-					worstDep = dep;
-					worstWarningCount = wc;
-				}
-			}
-			workspace.bagTrips[worstW] = null;
 			workspace.bagActiveMask &= ~(1 << worstW);
 			count -= 1;
 		}
