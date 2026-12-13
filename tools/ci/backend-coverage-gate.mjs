@@ -71,8 +71,8 @@ const exactArray = (value, expected, label) => {
   if (!Array.isArray(value) || JSON.stringify(value) !== JSON.stringify(expected)) fail(`${label} mismatch`);
 };
 const text = (value, label) => { if (typeof value !== 'string' || value.length === 0) fail(`${label} must be text`); return value; };
-const sha = (value, label) => { if (!/^[a-f0-9]{64}$/.test(value ?? '')) fail(`${label} must be sha256`); return value; };
-const commitSha = (value, label) => { if (!/^[a-f0-9]{40}$/.test(value ?? '')) fail(`${label} must be a commit SHA`); return value; };
+const sha = (value, label) => { if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) fail(`${label} must be sha256`); return value; };
+const commitSha = (value, label) => { if (typeof value !== 'string' || !/^[a-f0-9]{40}$/.test(value)) fail(`${label} must be a commit SHA`); return value; };
 const safeInteger = (value, label) => { if (!Number.isSafeInteger(value) || value < 0) fail(`${label} must be a nonnegative safe integer`); return value; };
 const safePath = (value, label) => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9$._/-]+$/.test(value) || value.startsWith('/') || value.includes('..') || value.includes('//') || value.includes('\\')) fail(`${label} must be a canonical repository path`);
@@ -271,7 +271,7 @@ export function validateBaseline(baseline, policy) {
   exactKeys(baseline.provenance, ['runUrl', 'artifactId', 'testedMergeSha', 'pullRequestHeadSha', 'resultSha256', 'rawXmlSha256', 'reviewedAt'], 'baseline provenance');
   const testedMergeSha = commitSha(baseline.provenance.testedMergeSha, 'baseline tested merge');
   const prHeadSha = baseline.provenance.pullRequestHeadSha === null ? null : commitSha(baseline.provenance.pullRequestHeadSha, 'baseline PR head');
-  if (!/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(baseline.provenance.runUrl) || !/^[1-9]\d*$/.test(String(baseline.provenance.artifactId)) || prHeadSha === testedMergeSha || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(baseline.provenance.reviewedAt)) fail('baseline provenance mismatch');
+  if (typeof baseline.provenance.runUrl !== 'string' || !/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(baseline.provenance.runUrl) || !Number.isSafeInteger(baseline.provenance.artifactId) || baseline.provenance.artifactId <= 0 || prHeadSha === testedMergeSha || typeof baseline.provenance.reviewedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(baseline.provenance.reviewedAt)) fail('baseline provenance mismatch');
   sha(baseline.provenance.resultSha256, 'baseline result digest'); sha(baseline.provenance.rawXmlSha256, 'baseline raw XML digest');
   exactKeys(baseline.producer, ['gradleVersion', 'javaVendor', 'javaLanguageVersion', 'javaLauncherSha256', 'jacocoVersion', 'testTask', 'reportTask', 'policySha256', 'sourceInventorySha256'], 'baseline producer');
   if (baseline.producer.gradleVersion !== '8.14.5' || baseline.producer.javaVendor !== 'ADOPTIUM' || baseline.producer.javaLanguageVersion !== 21 || baseline.producer.jacocoVersion !== '0.8.13' || baseline.producer.testTask !== 'test' || baseline.producer.reportTask !== 'jacocoTestReport') fail('baseline producer mismatch');
@@ -589,7 +589,7 @@ const parseIdentity = ({ event, sourceSha, pullRequestHeadSha, runUrl, repositor
   let prHead = null;
   if (event === 'pull_request') { prHead = commitSha(pullRequestHeadSha, 'pull request head SHA'); if (prHead === sourceSha) fail('pull request head equals tested merge'); }
   else if (pullRequestHeadSha !== 'none') fail('non-PR head must be none');
-  if (!/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(runUrl)) fail('run URL mismatch');
+  if (typeof runUrl !== 'string' || !/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(runUrl)) fail('run URL mismatch');
   return { event, sourceSha, pullRequestHeadSha: prHead, runUrl };
 };
 

@@ -101,6 +101,28 @@ test('Phase B policy, reviewed baseline and JaCoCo report are closed evidence', 
   const invalidPrBaseline = structuredClone(trackedBaseline);
   invalidPrBaseline.provenance.pullRequestHeadSha = 'none';
   assert.throws(() => validateBaseline(invalidPrBaseline, fixturePolicy()), /baseline PR head must be a commit SHA/);
+  for (const invalidPrHead of [[trackedBaseline.provenance.testedMergeSha], 123, {}]) {
+    const nonStringPrBaseline = structuredClone(trackedBaseline);
+    nonStringPrBaseline.provenance.pullRequestHeadSha = invalidPrHead;
+    assert.throws(() => validateBaseline(nonStringPrBaseline, fixturePolicy()), /baseline PR head must be a commit SHA/);
+  }
+  const arrayMergeBaseline = structuredClone(trackedBaseline);
+  arrayMergeBaseline.provenance.testedMergeSha = [trackedBaseline.provenance.testedMergeSha];
+  assert.throws(() => validateBaseline(arrayMergeBaseline, fixturePolicy()), /baseline tested merge must be a commit SHA/);
+  const arrayResultShaBaseline = structuredClone(trackedBaseline);
+  arrayResultShaBaseline.provenance.resultSha256 = [trackedBaseline.provenance.resultSha256];
+  assert.throws(() => validateBaseline(arrayResultShaBaseline, fixturePolicy()), /baseline result digest must be sha256/);
+  for (const [field, value] of [
+    ['runUrl', [trackedBaseline.provenance.runUrl]],
+    ['reviewedAt', [trackedBaseline.provenance.reviewedAt]],
+    ['artifactId', String(trackedBaseline.provenance.artifactId)],
+    ['artifactId', [trackedBaseline.provenance.artifactId]],
+    ['artifactId', 0],
+  ]) {
+    const coercedProvenanceBaseline = structuredClone(trackedBaseline);
+    coercedProvenanceBaseline.provenance[field] = value;
+    assert.throws(() => validateBaseline(coercedProvenanceBaseline, fixturePolicy()), /baseline provenance mismatch/);
+  }
   const foreignBaseline = structuredClone(trackedBaseline);
   foreignBaseline.provenance.runUrl = 'https://github.com/AquilaXk/other-repo/actions/runs/1';
   assert.throws(() => validateBaseline(foreignBaseline, fixturePolicy()), /baseline provenance mismatch/);
