@@ -1,0 +1,336 @@
+part of 'network_map_canvas.dart';
+
+extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
+  Widget _buildBasemapFailureNotice(String message) {
+    return IgnorePointer(
+      child: Center(
+        child: Semantics(
+          key: const Key('routeMapBasemapErrorNotice'),
+          liveRegion: true,
+          label: message,
+          child: ExcludeSemantics(
+            child: Material(
+              color: EasySubwayAccessibleColors.surfaceDefault,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+                side: const BorderSide(
+                  color: EasySubwayAccessibleColors.statusDangerContent,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: EasySubwayAccessibleColors.statusDangerContent,
+                    fontSize: 13,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGestureSurface(
+    MapCameraState camera,
+    NetworkMapStationHitGeometry hitGeometry,
+  ) {
+    return Semantics(
+      label: '노선도',
+      hint: '역을 누르면 출발, 도착, 역 정보를 볼 수 있어요',
+      child: Listener(
+        onPointerCancel: (_) => _endScaleGesture(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onScaleStart: (details) {
+            _cameraMovedSinceDesignation = true;
+            if (!_gestureActive) {
+              _updateCanvasState(() {
+                _gestureActive = true;
+                _clearSelectionAndNotify();
+              });
+            }
+            _gestureStartCamera = camera;
+            _gestureStartFocalPoint = details.localFocalPoint;
+          },
+          onScaleUpdate: _updateCameraForGesture,
+          onScaleEnd: (_) => _endScaleGesture(),
+          onTapUp: (details) {
+            _openNearestStation(details.localPosition, hitGeometry, camera);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStationPopoverOverlay(
+    NetworkMapStation selectedStation,
+    MapCameraState camera,
+    NetworkMapGeometry geometry,
+    BoxConstraints constraints,
+  ) {
+    return Builder(
+      builder: (context) {
+        final stationPoint = camera.sourceToViewportPoint(
+          _stationPopoverTailAnchorSource(selectedStation, geometry),
+        );
+        final realtime = widget.realtimeActionFor?.call(selectedStation);
+        final timetable = widget.timetableActionFor?.call(selectedStation);
+        final hasStationName = selectedStation.displayName.trim().isNotEmpty;
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final baseTextStyle = DefaultTextStyle.of(context).style;
+        // #2109: 배치 규칙은 stationPopoverPlacement 단일 함수가 소유한다
+        // (카메라 최소 패닝 _panCameraToRevealStationPopover와 동일 규칙 소비).
+        final placement = stationPopoverPlacement(
+          stationPoint: stationPoint,
+          viewport: Size(constraints.maxWidth, constraints.maxHeight),
+          clampPosition: true,
+          topInset: _obscuredTop,
+          bottomInset: _stationPopoverBottomInset(
+            selectedStation,
+            camera,
+            viewportHeight: constraints.maxHeight,
+          ),
+          textScale: textScale,
+          hasStationName: hasStationName,
+          hasRealtime: realtime != null,
+          hasTimetable: timetable != null,
+          baseTextStyle: baseTextStyle,
+        );
+        final left = placement.left;
+        final menuWidth = placement.menuWidth;
+        final top = placement.top;
+        final clampedToTop =
+            top <= _obscuredTop + kStationPopoverViewportMargin + 0.01 &&
+            stationPoint.dy - placement.menuHeight < top;
+        final selectedSlots = stationPopoverSelectedSlots(
+          stationId: selectedStation.id,
+          originStationId: widget.originStationId,
+          waypointStationId: widget.waypointStationId,
+          destinationStationId: widget.destinationStationId,
+        );
+        return Positioned(
+          key: const Key('networkMapStationSheet'),
+          left: left,
+          top: clampedToTop ? top : null,
+          bottom: clampedToTop
+              ? null
+              : constraints.maxHeight - (top + placement.menuHeight),
+          width: menuWidth,
+          child: StationPopoverMenu(
+            key: ValueKey('stationPopoverMenu-${selectedStation.id}'),
+            width: menuWidth,
+            maxHeight: placement.availableHeight,
+            arrowCenterX: placement.arrowCenterX,
+            stationName: selectedStation.displayName,
+            selectedSlots: selectedSlots,
+            disabledSlots: stationPopoverDisabledSlots(
+              stationId: selectedStation.id,
+              originStationId: widget.originStationId,
+              waypointStationId: widget.waypointStationId,
+              destinationStationId: widget.destinationStationId,
+            ),
+            onAction: (slot) {
+              if (stationPopoverShouldClear(slot, selectedSlots)) {
+                // 재탭 → 해당 슬롯 해제.
+                switch (slot) {
+                  case RouteDraftSlot.origin:
+                    widget.onClearOrigin();
+                  case RouteDraftSlot.waypoint:
+                    widget.onClearWaypoint();
+                  case RouteDraftSlot.destination:
+                    widget.onClearDestination();
+                }
+              } else {
+                switch (slot) {
+                  case RouteDraftSlot.origin:
+                    widget.onSetOrigin(selectedStation);
+                  case RouteDraftSlot.waypoint:
+                    widget.onSetWaypoint(selectedStation);
+                  case RouteDraftSlot.destination:
+                    widget.onSetDestination(selectedStation);
+                }
+              }
+              _dismissSelection();
+            },
+            onClose: _dismissSelection,
+            onRealtime: _dismissingAfter(realtime),
+            onTimetable: _dismissingAfter(timetable),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 말풍선 칸을 누르면 동작을 부른 뒤 말풍선을 닫는다(출발·경유·도착과 같다).
+  VoidCallback? _dismissingAfter(VoidCallback? action) {
+    if (action == null) {
+      return null;
+    }
+    return () {
+      action();
+      _dismissSelection();
+    };
+  }
+
+  /// 역 말풍선이 열려 있는 역. 지도에서 직접 고른 역이 부모가 지정한 역보다 우선한다.
+  NetworkMapStation? _selectedStationIn(NetworkMapData data) {
+    final lookup = _stationLookup(data.stations);
+    return lookup.byIdentity(_selectedStation) ??
+        lookup.byId(widget.selectedStationId);
+  }
+
+  // 하이브리드 바탕층(#2068)을 visual camera로 마운트한다. 바탕은 region에 매핑된
+  // 컴파일 .vec를 런타임 디코드해 그리며(RouteMapBasemapView), 인터랙션 좌표계와
+  // 1:1 정렬된다.
+  Widget _buildStructuredRouteMapCanvas(
+    MapCameraState camera,
+    Offset sourceOrigin,
+    NetworkMapData data,
+  ) {
+    final attribution = _attributionTextByRegion?[data.selectedRegion];
+    _ensureStructuredRouteMap(data);
+    final map = _structuredRouteMapCache!;
+    final lineColors = _structuredLineColorsCache!;
+    final labelTextByStationId = _structuredLabelTextCache!;
+    final lineBadgeLabelByLineId = _structuredLineBadgeLabelCache!;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RouteMapBasemapView(
+          region: data.selectedRegion,
+          camera: camera,
+          sourceOrigin: sourceOrigin,
+          attributionText: attribution,
+          highlightedLineId: widget.focusedLine?.lineId,
+          assets: widget.basemapAssets,
+          onFailureMessageChanged: _handleBasemapFailureMessageChanged,
+        ),
+        StructuredRouteMapView(
+          map: map,
+          camera: camera,
+          lineColors: lineColors,
+          labelTextByStationId: labelTextByStationId,
+          lineBadgeLabelByLineId: lineBadgeLabelByLineId,
+          drawLines: false,
+          drawStationSymbols: false,
+          sourceOrigin: sourceOrigin,
+        ),
+      ],
+    );
+  }
+
+  void _ensureStructuredRouteMap([NetworkMapData? dataOverride]) {
+    final data = dataOverride ?? _alignedData(widget.data);
+    // geometry 캐시와 동일하게 identityHashCode를 포함해, 같은 region·같은 개수라도
+    // data 인스턴스가 바뀌면(좌표 수정/노선 교체) 재계산되게 한다(overlay와 정합).
+    final key =
+        '${data.selectedRegion}:${identityHashCode(data.stations)}:${data.stations.length}:${data.lines.length}';
+    if (_structuredCacheKey == key && _structuredRouteMapCache != null) {
+      return;
+    }
+    _structuredCacheKey = key;
+    final structured = data.toStructuredRouteMap();
+    _structuredRouteMapCache = structured;
+    _structuredDesignScaleCache = routeMapDesignSpaceFor(
+      structured,
+    ).designScale;
+    _structuredTransferGroupCache = {
+      for (final group in structured.transferGroups) group.stationId: group,
+    };
+    _structuredLineColorsCache = routeMapLineColors({
+      for (final line in data.lines) line.id: line.color,
+    });
+    _structuredLabelTextCache = {
+      for (final station in data.stations)
+        station.id: routeMapStationLabel(station.nameKo),
+    };
+    _structuredLineBadgeLabelCache = {
+      for (final line in data.lines) line.id: routeMapLineBadgeLabel(line.name),
+    };
+  }
+
+  /// 역 말풍선 꼬리 팁이 닿을 앵커의 source 좌표(#2068 QA). 노드 바닥에서
+  /// 노드 높이의 2/3만큼 위, 즉 ([_stationPopoverAnchorSource])에서 높이의 1/6만큼
+  /// 위로 올라간 지점이다.
+  /// build(렌더)와 [_panCameraToRevealStationPopover](카메라)가 같은 앵커를 소비하도록
+  /// 단일 헬퍼로 둔다. **역 말풍선 전용** — 드래프트 핀은 이동 없이
+  /// [_stationPopoverAnchorSource](정중앙)를 그대로 쓴다.
+  double _stationPopoverNodeHeight(NetworkMapStation station) {
+    _ensureStructuredRouteMap();
+    final group = _structuredTransferGroupCache?[station.id];
+    return stationPopoverAnchorNodeHeight(
+      memberPositions: group?.memberPositions ?? const <Offset>[],
+      designScale: _structuredDesignScaleCache ?? 1.0,
+    );
+  }
+
+  double _stationPopoverBottomInset(
+    NetworkMapStation station,
+    MapCameraState camera, {
+    required double viewportHeight,
+  }) {
+    if (_obscuredBottom <= 0) {
+      return 0.0;
+    }
+    final clearance = stationPopoverNodeBottomClearance(
+      nodeHeight: _stationPopoverNodeHeight(station),
+      cameraScale: camera.scale,
+      bottomInset: _obscuredBottom,
+      viewportHeight: viewportHeight,
+      topInset: _obscuredTop,
+    );
+    return _obscuredBottom + clearance;
+  }
+
+  Offset _stationPopoverTailAnchorSource(
+    NetworkMapStation station,
+    NetworkMapGeometry geometry,
+  ) {
+    final center = _stationPopoverAnchorSource(station, geometry);
+    return stationPopoverTailAnchorPoint(
+      nodeCenter: center,
+      nodeHeight: _stationPopoverNodeHeight(station),
+    );
+  }
+
+  /// 노드 **정중앙**의 source 좌표(#2192). 환승역은 렌더 캡슐의 시각 중심으로,
+  /// 일반역은 노드 좌표 그대로 유도한 뒤 [NetworkMapGeometry] 원점을 빼
+  /// [MapCameraState.sourceToViewportPoint] 입력 좌표계로 맞춘다.
+  /// 드래프트 핀(출발·경유·도착)이 이 좌표를 그대로 앵커로 쓴다. 역 말풍선은
+  /// 여기서 한 번 더 올린 [_stationPopoverTailAnchorSource]를 쓴다(#2068 QA).
+  Offset _stationPopoverAnchorSource(
+    NetworkMapStation station,
+    NetworkMapGeometry geometry,
+  ) {
+    _ensureStructuredRouteMap();
+    final data = _alignedData(widget.data);
+    final alignedStation =
+        _stationLookup(data.stations).byId(station.id) ?? station;
+    final tapped = Offset(
+      alignedStation.position.x.toDouble(),
+      alignedStation.position.y.toDouble(),
+    );
+    final group = _structuredTransferGroupCache?[alignedStation.id];
+    final center = group == null
+        ? tapped
+        : stationPopoverTransferAnchor(
+            memberPositions: group.memberPositions,
+            tappedPosition: tapped,
+            designScale: _structuredDesignScaleCache ?? 1.0,
+          );
+    return Offset(
+      center.dx - geometry.origin.dx,
+      center.dy - geometry.origin.dy,
+    );
+  }
+}
