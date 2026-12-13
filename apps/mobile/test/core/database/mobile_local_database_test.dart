@@ -1908,6 +1908,75 @@ void main() {
     // v3 onUpgrade가 이를 마이그레이션 시점에 정리한다.
     expect(remainingSearchHistory.read<int>('count'), 0);
   });
+
+  test(
+    '번들 픽스처 형태(2운영사·4노선·6역·9역노선·15간선)도 baseline 요금 backfill 대상으로 인식한다',
+    () async {
+      final db = CatalogDatabase.memory();
+      addTearDown(db.close);
+      await db.seedBaselineIfEmpty();
+
+      // 기존 로컬 시드(2운영사·2노선·2역·3역노선·6간선)에 번들 픽스처 규모로 행 추가
+      await db.batch((batch) {
+        batch.insertAll(db.lines, [
+          LinesCompanion.insert(
+            id: 'seoul-1',
+            operatorId: 'seoul-metro',
+            nameKo: '수도권 1호선',
+            color: const Value('#0052A4'),
+          ),
+          LinesCompanion.insert(
+            id: 'seoul-3',
+            operatorId: 'seoul-metro',
+            nameKo: '수도권 3호선',
+            color: const Value('#EF7C1C'),
+          ),
+        ]);
+        for (var i = 1; i <= 4; i += 1) {
+          batch.insert(
+            db.stations,
+            StationsCompanion.insert(
+              id: 'station-fixture-$i',
+              nameKo: '픽스처역$i',
+              normalizedName: '픽스처역$i',
+              region: const Value('수도권'),
+              latitude: Value(37.5 + i * 0.01),
+              longitude: Value(127.0 + i * 0.01),
+            ),
+          );
+        }
+        for (var i = 1; i <= 6; i += 1) {
+          batch.insert(
+            db.stationLines,
+            StationLinesCompanion.insert(
+              stationId: 'station-fixture-${((i - 1) % 4) + 1}',
+              lineId: i <= 3 ? 'seoul-1' : 'seoul-3',
+              lineSequence: i,
+            ),
+          );
+        }
+        for (var i = 1; i <= 9; i += 1) {
+          batch.insert(
+            db.networkEdges,
+            NetworkEdgesCompanion.insert(
+              id: 'edge-fixture-$i',
+              fromNodeId: 'station-fixture-1:seoul-1',
+              toNodeId: 'station-fixture-2:seoul-1',
+              edgeType: const Value('RIDE'),
+            ),
+          );
+        }
+      });
+      await db.customStatement('DELETE FROM fare_rules');
+
+      await db.seedBaselineIfEmpty();
+
+      final fareCount = await db
+          .customSelect('SELECT COUNT(*) AS count FROM fare_rules')
+          .getSingle();
+      expect(fareCount.read<int>('count'), greaterThan(0));
+    },
+  );
 }
 
 final class _CloseTrackingCatalogDatabase extends CatalogDatabase {
