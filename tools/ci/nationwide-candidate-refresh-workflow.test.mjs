@@ -33,11 +33,11 @@ test("트리거: 2시간마다 정기 폴링과 사람 dispatch(2인 역할 입�
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ["releaseSequence", "requestedBy", "approvedBy"]);
 });
 
-test("권한은 job에만 주고(actions: write, contents: write), PR·이슈 쓰기 권한은 없다", () => {
+test("권한은 job에만 주고(actions: read, contents: write), PR·이슈·워크플로 쓰기 권한은 없다", () => {
   assert.deepEqual(workflow.permissions, {});
   assert.equal(Object.keys(workflow.jobs).length, 1);
   assert.deepEqual(job.permissions, {
-    actions: "write",
+    actions: "read",
     contents: "write",
   });
   assert.doesNotMatch(yml, /pull-requests:\s*write|issues:\s*write|gh pr create|create-github-app-token|automation\//u);

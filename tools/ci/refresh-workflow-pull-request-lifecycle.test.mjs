@@ -10,7 +10,6 @@ import { REFRESH_CLAIM_PREFIXES } from "./refresh-open-pr-age.mjs";
 // 단독 운영 수명 계약: 자동 갱신·등록·승격·재결속·후보 workflow는 PR·App 토큰·이슈 없이 main에 직접 push한다.
 const root = path.resolve(import.meta.dirname, "../..");
 const REFRESH_WORKFLOWS = Object.keys(REFRESH_CLAIM_PREFIXES);
-const CANDIDATE_WORKFLOW = "nationwide-candidate-refresh.yml";
 const REPORT_FAILURE_SUFFIX = "Report refresh failure summary";
 
 function workflowText(file) {
@@ -31,13 +30,8 @@ test("단독 운영 갱신 workflow들은 PR 생성·App 토큰·이슈 쓰기 �
     assert.doesNotMatch(yml, /pull-requests:\s*write|issues:\s*write/u, file);
     assert.doesNotMatch(yml, /create-github-app-token|EASYSUBWAY_RELEASE_APP_/u, file);
     assert.doesNotMatch(yml, /gh pr create|gh issue (create|comment|close)/u, file);
-    if (file !== CANDIDATE_WORKFLOW) {
-      assert.doesNotMatch(yml, /gh workflow run|\/dispatches|repository_dispatch/u, file);
-      assert.doesNotMatch(yml, /actions: write/u, file);
-    } else {
-      assert.match(yml, /actions: write/u, file);
-      assert.match(yml, /gh workflow run datapack-release-candidate-chain\.yml/u, file);
-    }
+    assert.doesNotMatch(yml, /gh workflow run|\/dispatches|repository_dispatch/u, file);
+    assert.doesNotMatch(yml, /actions: write/u, file);
   }
 });
 
