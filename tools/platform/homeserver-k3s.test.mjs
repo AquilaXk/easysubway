@@ -1,16 +1,27 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
+const execFileAsync = promisify(execFile);
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 const helperPath = fileURLToPath(new URL("tools/deploy/homeserver-journey-helper.py", root));
 const K8S = "infra/homeserver/k3s";
-const MANIFESTS = ["00-namespace-rbac.yaml", "10-data.yaml", "20-backend.yaml", "30-caddy.yaml", "40-cloudflared.yaml"];
+const MANIFESTS = [
+  "00-namespace-rbac.yaml",
+  "01-storage-class-retain.yaml",
+  "10-data.yaml",
+  "20-backend.yaml",
+  "30-caddy.yaml",
+  "40-cloudflared.yaml",
+  "50-network-policy.yaml",
+];
 
 test("k3s 매니페스트의 외부 이미지는 모두 sha256 다이제스트로 고정한다(백엔드는 배포 시 치환)", () => {
   for (const name of MANIFESTS) {
@@ -34,15 +45,21 @@ test("k3s 매니페스트와 설정에는 시크릿 값이 없고 호스트 포�
   assert.match(read(`${K8S}/config.yaml`), /- servicelb/);
 });
 
-test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting-IP를 신뢰하고 내부 경로를 404로 막는다", () => {
+test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting-IP를 신뢰하고 타임아웃·JSON 로그·내부 404를 적용한다", () => {
   const caddy = read(`${K8S}/Caddyfile`);
   assert.match(caddy, /^:8080 \{/m);
   assert.match(caddy, /10\.42\.0\.0\/16/);
   assert.match(caddy, /\/actuator\/\*/);
   assert.match(caddy, /\/internal\/\*/);
+  assert.match(caddy, /read_header 5s/);
+  assert.match(caddy, /read_body 10s/);
+  assert.match(caddy, /write 30s/);
+  assert.match(caddy, /idle 60s/);
+  assert.match(caddy, /max_header_size 16KB/);
+  assert.match(caddy, /format json/);
 });
 
-test("k3s 모든 컨테이너는 ephemeral-storage 상한을 선언하고 Caddy는 비특권 포트·최소 권한으로 실행된다", () => {
+test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로브를 선언한다", () => {
   for (const name of ["10-data.yaml", "20-backend.yaml", "30-caddy.yaml", "40-cloudflared.yaml"]) {
     const manifest = read(`${K8S}/${name}`);
     const limitBlocks = [...manifest.matchAll(/limits:\s*\{[^}]+\}/g)];
@@ -50,7 +67,22 @@ test("k3s 모든 컨테이너는 ephemeral-storage 상한을 선언하고 Caddy�
     for (const [block] of limitBlocks) {
       assert.match(block, /ephemeral-storage:/, `${name}: missing ephemeral-storage limit in ${block}`);
     }
+    assert.match(manifest, /runAsNonRoot: true/, `${name}: runAsNonRoot missing`);
+    assert.match(manifest, /allowPrivilegeEscalation: false/, `${name}: allowPrivilegeEscalation missing`);
+    assert.match(manifest, /capabilities: \{drop: \["ALL"\]\}/, `${name}: drop ALL missing`);
+    assert.match(manifest, /livenessProbe:/, `${name}: livenessProbe missing`);
+    assert.match(manifest, /readinessProbe:/, `${name}: readinessProbe missing`);
   }
+
+  const dataManifest = read(`${K8S}/10-data.yaml`);
+  assert.match(dataManifest, /name: postgres-headless/);
+  assert.match(dataManifest, /clusterIP: None/);
+  assert.match(dataManifest, /serviceName: postgres-headless/);
+  assert.match(dataManifest, /mountPath: \/dev\/shm/);
+  assert.match(dataManifest, /medium: Memory, sizeLimit: 256Mi/);
+  assert.match(dataManifest, /runAsUser: 999/);
+  assert.match(dataManifest, /runAsUser: 1000/);
+
   const caddyManifest = read(`${K8S}/30-caddy.yaml`);
   assert.match(caddyManifest, /containerPort: 8080/);
   assert.match(caddyManifest, /runAsNonRoot: true/);
@@ -67,15 +99,53 @@ test("k3s 모든 컨테이너는 ephemeral-storage 상한을 선언하고 Caddy�
   assert.equal(new Set(caddyImages).size, 1, "strip-caddy-filecap initContainer와 caddy 본 컨테이너는 동일 다이제스트를 공유해야 한다");
   assert.doesNotMatch(caddyManifest, /NET_BIND_SERVICE/);
   assert.doesNotMatch(caddyManifest, /emptyDir:\s*\{\s*\}/);
+  assert.match(caddyManifest, /easysubway\.io\/caddyfile-sha256: "__CADDYFILE_SHA256__"/);
+  assert.match(caddyManifest, /preStop:/);
+
+  const cloudflaredManifest = read(`${K8S}/40-cloudflared.yaml`);
+  assert.match(cloudflaredManifest, /runAsUser: 65532/);
+  assert.match(cloudflaredManifest, /runAsGroup: 65532/);
+  assert.match(cloudflaredManifest, /"--metrics", "0\.0\.0\.0:2000"/);
+  assert.match(cloudflaredManifest, /path: \/ready, port: metrics/);
+  assert.match(cloudflaredManifest, /easysubway\.io\/edge-secrets-sha256: "__EDGE_SECRETS_SHA256__"/);
+
+  const storageClass = read(`${K8S}/01-storage-class-retain.yaml`);
+  assert.match(storageClass, /kind: StorageClass/);
+  assert.match(storageClass, /reclaimPolicy: Retain/);
 });
 
-test("백엔드 Deployment는 Journey active readiness를 요구하고 무중단 롤링이다", () => {
+test("백엔드 Deployment는 자가복구 기동·무중단 롤링·불변 Secret·우아한 종료를 선언한다", () => {
   const backend = read(`${K8S}/20-backend.yaml`);
   assert.match(backend, /maxUnavailable: 0/);
   assert.match(backend, /maxSurge: 1/);
-  assert.match(backend, /\/actuator\/health\/readiness/);
-  assert.match(backend, /\/internal\/v1\/journey\/readiness\/active/);
+  assert.match(backend, /terminationGracePeriodSeconds: 45/);
+  assert.match(backend, /preStop:/);
+  assert.match(backend, /initContainers:/);
+  assert.match(backend, /name: wait-for-dependencies/);
+  assert.match(backend, /imagePullSecrets:/);
+  assert.match(backend, /name: ghcr-pull-secret/);
+  assert.match(backend, /secretRef: \{name: __BACKEND_ENV_SECRET_NAME__\}/);
   assert.match(backend, /"__BACKEND_ENV_SHA256__"/);
+  assert.match(backend, /EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_AUTO_ACTIVATE_ON_STARTUP, value: "true"/);
+  assert.match(backend, /EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_ALLOW_DEGRADED_STARTUP, value: "true"/);
+  assert.match(backend, /httpGet: \{path: \/actuator\/health\/readiness, port: http\}/);
+  // 번들 만료 시 단일 레플리카가 Service Endpoints에서 빠져 /admin/**까지 중단되지 않도록 readinessProbe에서 active 경로를 분리한다.
+  assert.doesNotMatch(backend, /readinessProbe:[\s\S]*\/internal\/v1\/journey\/readiness\/active/);
+});
+
+test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용하고 타 파드의 caddy 접근을 막는다", () => {
+  const netpol = read(`${K8S}/50-network-policy.yaml`);
+  assert.match(netpol, /name: default-deny-all/);
+  assert.match(netpol, /name: allow-dns-egress/);
+  assert.match(netpol, /name: allow-cloudflared/);
+  assert.match(netpol, /name: allow-caddy/);
+  assert.match(netpol, /name: allow-backend/);
+  assert.match(netpol, /name: allow-postgres/);
+  assert.match(netpol, /name: allow-object-storage/);
+  // cloudflared는 uploads.* 라우팅을 위해 object-storage:9000 및 caddy:8080에만 접근한다.
+  assert.match(netpol, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
+  // caddy 인바운드는 cloudflared만 허용한다.
+  assert.match(netpol, /name: allow-caddy[\s\S]*matchLabels: \{app\.kubernetes\.io\/name: cloudflared\}/);
 });
 
 test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 권한을 주지 않는다", () => {
@@ -83,9 +153,11 @@ test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 �
   assert.doesNotMatch(rbac, /kind:\s*ClusterRole/u);
   assert.match(rbac, /kind: Role\b/);
   assert.match(rbac, /pods\/portforward/);
+  assert.match(rbac, /networkpolicies/);
+  assert.match(rbac, /cronjobs/);
 });
 
-test("부트스트랩 스크립트는 고정 버전·SHA-256·x86_64·루트 전제를 Fail-Closed로 검사한다", () => {
+test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 고정 버전·SHA-256·x86_64·루트를 Fail-Closed로 검사한다", () => {
   const script = read("tools/platform/bootstrap-homeserver-k3s.sh");
   const service = read(`${K8S}/easysubway-k3s.service`);
   assert.match(service, /ExecStart=\/usr\/local\/bin\/k3s server --config \/etc\/rancher\/k3s\/config\.yaml/);
@@ -96,12 +168,17 @@ test("부트스트랩 스크립트는 고정 버전·SHA-256·x86_64·루트 전
   assert.match(script, /E_K3S_ROOT/);
   assert.match(script, /E_K3S_DOWNLOAD_DIGEST/);
   assert.match(script, /E_K3S_RBAC_CLUSTER_SCOPE/);
+  assert.match(script, /kubectl apply --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
+  assert.match(script, /kubectl diff --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
+  assert.doesNotMatch(script, /kubectl diff --server-side=false/);
+  assert.match(script, /01-storage-class-retain\.yaml/);
+  assert.match(script, /persistentVolumeReclaimPolicy/);
   assert.match(script, /ufw allow from 10\.42\.0\.0\/16/);
   assert.match(script, /ufw allow from 10\.43\.0\.0\/16/);
   assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/platform/bootstrap-homeserver-k3s.sh", root))]).status, 0);
 });
 
-test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·에지 보안 검사를 포함한다", () => {
+test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·해시 기반 롤링·활성화·정리를 포함한다", () => {
   const path = fileURLToPath(new URL("tools/deploy/homeserver-k8s-deploy.sh", root));
   assert.equal(spawnSync("bash", ["-n", path]).status, 0);
   const script = read("tools/deploy/homeserver-k8s-deploy.sh");
@@ -110,22 +187,31 @@ test("k3s 배포 스크립트는 다이제스트만 받고 롤백·활성화·�
   assert.match(script, /easysubway\\\.io\/backend-env-sha256/);
   assert.match(script, /\$4 == sha/);
   assert.match(script, /activate-journey/);
-  assert.match(script, /ensure-minio-bucket/);
+  assert.match(script, /ensure-minio-bucket.*--port "\$\{BUCKET_LOCAL_PORT\}"/);
+  assert.match(script, /EASYSUBWAY_OBJECT_STORAGE_PORT/);
   assert.match(script, /render-k8s-secrets/);
-  assert.match(script, /kc delete -f "\$\{WORKDIR\}\/secrets\.json" --ignore-not-found/);
-  assert.match(script, /kc create -f "\$\{WORKDIR\}\/secrets\.json"/);
-  assert.doesNotMatch(script, /kc apply -f "\$\{WORKDIR\}\/secrets\.json"/);
+  assert.match(script, /kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "\$\{WORKDIR\}\/mutable-secrets\.json"/);
+  assert.match(script, /kc create -f "\$\{WORKDIR\}\/immutable-backend-secret\.json"/);
+  assert.doesNotMatch(script, /kc delete -f "\$\{WORKDIR\}\/secrets\.json"/);
+  assert.doesNotMatch(script, /kc rollout restart deployment\/caddy/);
+  assert.doesNotMatch(script, /kc rollout restart deployment\/cloudflared/);
+  assert.match(script, /__CADDYFILE_SHA256__/);
+  assert.match(script, /__EDGE_SECRETS_SHA256__/);
+  assert.match(script, /__BACKEND_ENV_SECRET_NAME__/);
+  assert.match(script, /50-network-policy\.yaml/);
+  assert.match(script, /STARTUP_WAIT_TIMEOUT="390s"/);
+  assert.match(script, /kc delete deployment\/cloudflared secret\/edge-secrets --ignore-not-found/);
   assert.match(script, /--address 127\.0\.0\.1/);
   assert.match(script, /"\$\{K3S_BINARY\}" kubectl -n "\$\{NS\}" port-forward .* 9>&- &/);
   assert.match(script, /already in use by a stale listener/);
-  assert.match(script, /kc wait --for=jsonpath=.\{\.status\.containerStatuses\[0\]\.started\}.=true/);
+  assert.match(script, /kc wait --for=jsonpath=.\{\.status\.containerStatuses\[0\]\.started\}.=true.*--timeout="\$\{STARTUP_WAIT_TIMEOUT\}"/);
   assert.match(script, /seq 1 60/);
   assert.match(script, /port-forward to %s did not open/);
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
   assert.doesNotMatch(script, /docker compose/);
 });
 
-test("render-k8s-secrets는 k8s 서비스 DNS·신뢰 프록시를 주입하고 값을 stdout JSON에만 쓴다", () => {
+test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secret·해시를 생성하고 값을 로그에 노출하지 않는다", () => {
   const dir = mkdtempSync(join(tmpdir(), "k8s-secrets-"));
   try {
     writeFileSync(join(dir, "compose.env"), [
@@ -137,21 +223,160 @@ test("render-k8s-secrets는 k8s 서비스 DNS·신뢰 프록시를 주입하고 
     ].join("\n"), { mode: 0o600 });
     writeFileSync(join(dir, "backend.env"), "EASYSUBWAY_DATASOURCE_URL=jdbc:postgresql://old:5432/x\nFOO=bar\n", { mode: 0o600 });
     writeFileSync(join(dir, "journey.json"), JSON.stringify({ EASYSUBWAY_JOURNEY_V3_ACTIVE: "true" }), { mode: 0o600 });
-    const run = spawnSync("python3", [helperPath, "render-k8s-secrets", join(dir, "compose.env"), join(dir, "backend.env"), join(dir, "journey.json")], { encoding: "utf8" });
+    writeFileSync(join(dir, "ghcr.token"), "ghp_unit_secret_token_value\n", { mode: 0o600 });
+
+    const run = spawnSync(
+      "python3",
+      [
+        helperPath,
+        "render-k8s-secrets",
+        join(dir, "compose.env"),
+        join(dir, "backend.env"),
+        join(dir, "journey.json"),
+        "--ghcr-username",
+        "aquilaxk",
+        "--ghcr-token-file",
+        join(dir, "ghcr.token"),
+      ],
+      { encoding: "utf8" },
+    );
     assert.equal(run.status, 0, run.stderr);
-    assert.match(run.stderr, /^backend-env-sha256=[a-f0-9]{64}\n$/);
-    assert.doesNotMatch(run.stderr, /pgpass-unit|minio-secret-unit|tunnel-unit/);
+    const shaMatch = run.stderr.match(/^backend-env-sha256=([a-f0-9]{64})$/m);
+    assert.ok(shaMatch, run.stderr);
+    const expectedSecretName = `backend-env-${shaMatch[1].slice(0, 12)}`;
+    assert.match(run.stderr, new RegExp(`^backend-env-secret-name=${expectedSecretName}$`, "m"));
+    assert.match(run.stderr, /^edge-secrets-sha256=[a-f0-9]{64}$/m);
+    assert.doesNotMatch(run.stderr, /pgpass-unit|minio-secret-unit|tunnel-unit|ghp_unit_secret_token_value/);
+
     const list = JSON.parse(run.stdout);
-    const byName = Object.fromEntries(list.items.map((item) => [item.metadata.name, item.stringData]));
-    assert.deepEqual(Object.keys(byName).sort(), ["backend-env", "data-credentials", "edge-secrets", "object-storage-credentials"]);
-    assert.equal(byName["backend-env"].EASYSUBWAY_DATASOURCE_URL, "jdbc:postgresql://postgres:5432/easysubway");
-    assert.equal(byName["backend-env"].EASYSUBWAY_TRUSTED_PROXY_CIDRS, "10.42.0.0/16");
-    assert.equal(byName["backend-env"].EASYSUBWAY_JOURNEY_V3_ACTIVE, "true");
-    assert.equal(byName["backend-env"].FOO, "bar");
-    assert.equal(byName["edge-secrets"]["tunnel-token"], "tunnel-unit");
+    const byName = Object.fromEntries(list.items.map((item) => [item.metadata.name, item]));
+    assert.deepEqual(
+      Object.keys(byName).sort(),
+      [expectedSecretName, "data-credentials", "edge-secrets", "ghcr-pull-secret", "object-storage-credentials"].sort(),
+    );
+    assert.equal(byName[expectedSecretName].immutable, true);
+    assert.equal(byName[expectedSecretName].metadata.labels["app.kubernetes.io/component"], "backend-env");
+    assert.equal(byName[expectedSecretName].stringData.EASYSUBWAY_DATASOURCE_URL, "jdbc:postgresql://postgres:5432/easysubway");
+    assert.equal(byName[expectedSecretName].stringData.EASYSUBWAY_TRUSTED_PROXY_CIDRS, "10.42.0.0/16");
+    assert.equal(byName[expectedSecretName].stringData.EASYSUBWAY_JOURNEY_V3_ACTIVE, "true");
+    assert.equal(byName[expectedSecretName].stringData.FOO, "bar");
+    assert.equal(byName["edge-secrets"].stringData["tunnel-token"], "tunnel-unit");
+    assert.equal(byName["ghcr-pull-secret"].type, "kubernetes.io/dockerconfigjson");
+    const dockerCfg = JSON.parse(byName["ghcr-pull-secret"].stringData[".dockerconfigjson"]);
+    assert.equal(dockerCfg.auths["ghcr.io"].username, "aquilaxk");
+
+    // --mutable-out / --immutable-out 분리 출력 검증
+    const mutableOut = join(dir, "mutable.json");
+    const immutableOut = join(dir, "immutable.json");
+    const splitRun = spawnSync(
+      "python3",
+      [
+        helperPath,
+        "render-k8s-secrets",
+        join(dir, "compose.env"),
+        join(dir, "backend.env"),
+        join(dir, "journey.json"),
+        "--mutable-out",
+        mutableOut,
+        "--immutable-out",
+        immutableOut,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(splitRun.status, 0, splitRun.stderr);
+    assert.equal(splitRun.stdout, "");
+    const mutableList = JSON.parse(readFileSync(mutableOut, "utf8"));
+    const immutableObj = JSON.parse(readFileSync(immutableOut, "utf8"));
+    assert.deepEqual(mutableList.items.map((i) => i.metadata.name).sort(), ["data-credentials", "edge-secrets", "object-storage-credentials"]);
+    assert.equal(immutableObj.metadata.name, expectedSecretName);
+    assert.equal(immutableObj.immutable, true);
+
     const missing = spawnSync("python3", [helperPath, "render-k8s-secrets", join(dir, "backend.env"), join(dir, "backend.env"), join(dir, "journey.json")], { encoding: "utf8" });
     assert.notEqual(missing.status, 0);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("activate-journey는 기동 자동 활성화된 파드를 멱등 검증하고 미활성 파드는 POST 활성화하며 신원 불일치는 Fail-Closed 거부한다", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "k8s-activate-"));
+  const manifestSha = "a".repeat(64);
+  const tupleSha = "b".repeat(64);
+  const metaPath = join(dir, "journey-runtime.json");
+  writeFileSync(
+    metaPath,
+    JSON.stringify({
+      activationRequestIdentity: `sha256:${tupleSha}`,
+      candidateManifestSha256: manifestSha,
+      controlToken: "c".repeat(48),
+      serviceToken: "s".repeat(48),
+      releaseTupleSha256: tupleSha,
+      trafficGeneration: 3,
+    }),
+    { mode: 0o600 },
+  );
+
+  let active = true;
+  let postCount = 0;
+  let servedManifest = manifestSha;
+  const server = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/internal/v1/journey/readiness/active") {
+      if (!active) {
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ready: false }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          instanceId: "backend",
+          bundleId: "bundle-1",
+          bundleReleaseSequence: 198,
+          generation: 1,
+          trafficGeneration: 3,
+          servingReady: true,
+          routeBundleManifestSha256: servedManifest,
+          releaseTupleSha256: tupleSha,
+          freshUntil: "2027-01-01T00:00:00Z",
+        }),
+      );
+      return;
+    }
+    if (req.method === "POST" && req.url === "/internal/v1/journey/activation") {
+      postCount += 1;
+      active = true;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ servingReady: true }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    // 1. 이미 자동 활성화된 파드: POST 호출 없이 active readiness 신원 검증 통과.
+    const autoRes = await execFileAsync("python3", [helperPath, "activate-journey", baseUrl, metaPath], { encoding: "utf8" });
+    assert.equal(postCount, 0);
+    assert.equal(JSON.parse(autoRes.stdout).servingReady, true);
+
+    // 2. 아직 미활성 파드(503): POST 활성화 후 active readiness 검증 통과.
+    active = false;
+    const manualRes = await execFileAsync("python3", [helperPath, "activate-journey", baseUrl, metaPath], { encoding: "utf8" });
+    assert.equal(postCount, 1);
+    assert.equal(JSON.parse(manualRes.stdout).servingReady, true);
+
+    // 3. 다른 번들 SHA가 활성화돼 있으면 Fail-Closed 실패.
+    servedManifest = "f".repeat(64);
+    await assert.rejects(
+      execFileAsync("python3", [helperPath, "activate-journey", baseUrl, metaPath], { encoding: "utf8" }),
+      /identity mismatch/,
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
     rmSync(dir, { recursive: true, force: true });
   }
 });

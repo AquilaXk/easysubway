@@ -5,9 +5,10 @@ exec </dev/null
 # 홈서버(x86_64) 단일 노드 k3s 불변 다이제스트 배포 스크립트(서버 안에서 sudo 없이 실행).
 # - ghcr.io/aquilaxk/easysubway-backend@sha256:<64hex>만 허용한다(태그·latest 거부).
 # - env 검증·Journey V3 prod 속성 생성은 homeserver-journey-helper.py를 그대로 쓴다.
-# - 백엔드는 새 파드가 Journey V3 active readiness(루프백 활성화 완료)를 통과해야 Ready가 되는 무중단 롤링이다.
-#   활성화는 새 파드로 port-forward(127.0.0.1)해서 한다. 실패하면 rollout undo로 직전 리비전으로 되돌린다.
-# - 값(Secret)은 argv·로그에 남기지 않는다(kubectl apply -f - 로만 주입).
+# - 백엔드 환경 Secret은 불변 content-addressed Secret(backend-env-<12hex>)으로 생성해
+#   rollout undo 시 이전 리비전이 자신의 Secret을 그대로 유지하고 기동 자동 활성화로 복구된다.
+# - 가변 Secret(data-credentials·object-storage-credentials·edge-secrets·ghcr-pull-secret)은
+#   삭제 공백 없이 server-side apply로 갱신한다(값은 argv·로그에 남기지 않는다).
 
 HOME_APP_DIR="${HOME_APP_DIR:?HOME_APP_DIR is required}"
 REPO_DIR="${REPO_DIR:-${HOME_APP_DIR}/repo}"
@@ -16,6 +17,8 @@ BACKEND_IMAGE="${BACKEND_IMAGE:?BACKEND_IMAGE is required}"
 STAGED_ENV_FILE="${STAGED_ENV_FILE:?STAGED_ENV_FILE is required}"
 ROUTE_BUNDLE_DESCRIPTOR_FILE="${EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_FILE:-}"
 ROUTE_BUNDLE_DESCRIPTOR_URL="${EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL:-}"
+GHCR_USERNAME="${GHCR_USERNAME:-}"
+GHCR_TOKEN_FILE="${GHCR_TOKEN_FILE:-}"
 K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
 KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"
 export KUBECONFIG
@@ -23,7 +26,8 @@ NS="easysubway"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-600s}"
 ACTIVATION_LOCAL_PORT=18080
 SMOKE_LOCAL_PORT=18081
-BUCKET_LOCAL_PORT=9000
+# 20-backend.yaml startupProbe 최대 예산(5s * 72 = 360s)보다 30s 여유를 둔다.
+STARTUP_WAIT_TIMEOUT="390s"
 
 if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
 	printf 'invalid DEPLOY_SHA\n' >&2
@@ -39,7 +43,7 @@ if [[ ! -f "${STAGED_ENV_FILE}" || -L "${STAGED_ENV_FILE}" ]]; then
 fi
 chmod 600 "${STAGED_ENV_FILE}"
 
-for req_bin in curl flock python3 "${K3S_BINARY}"; do
+for req_bin in curl flock python3 sha256sum "${K3S_BINARY}"; do
 	command -v "${req_bin}" >/dev/null 2>&1 || { printf 'required command missing on host: %s\n' "${req_bin}" >&2; exit 2; }
 done
 [[ -f "${KUBECONFIG}" ]] || { printf 'deployer kubeconfig missing: %s (run tools/platform/bootstrap-homeserver-k3s.sh once as root)\n' "${KUBECONFIG}" >&2; exit 2; }
@@ -47,7 +51,7 @@ done
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
 CONTRACTS_API_DIR="${REPO_DIR}/contracts/api"
 K8S_DIR="${REPO_DIR}/infra/homeserver/k3s"
-for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json"; do
+for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json"; do
 	[[ -f "${req}" ]] || { printf 'required deploy file not found: %s\n' "${req}" >&2; exit 2; }
 done
 [[ -d "${CONTRACTS_API_DIR}" ]] || { printf 'required contracts directory not found: %s\n' "${CONTRACTS_API_DIR}" >&2; exit 2; }
@@ -122,7 +126,7 @@ cleanup_and_rollback() {
 	if [[ "${DEPLOY_SUCCEEDED}" -ne 1 && "${BACKEND_APPLIED}" -eq 1 ]]; then
 		printf 'deploy failed; rolling back backend to the previous revision\n' >&2
 		kc rollout undo deployment/backend >/dev/null 2>&1 || true
-		kc rollout status deployment/backend --timeout=300s >&2 || true
+		kc rollout status deployment/backend --timeout="${ROLLOUT_TIMEOUT}" >&2 || true
 	fi
 	rm -rf "${WORKDIR}"
 	exit "${exit_code}"
@@ -149,6 +153,13 @@ if [[ -n "${CF_TUNNEL_TOKEN}" ]]; then
 	printf 'EASYSUBWAY_CF_TUNNEL_TOKEN=%s\n' "${CF_TUNNEL_TOKEN}" >> "${COMPOSE_ENV}"
 fi
 
+BUCKET_LOCAL_PORT="$(awk -F= '/^EASYSUBWAY_OBJECT_STORAGE_PORT=/{sub(/^EASYSUBWAY_OBJECT_STORAGE_PORT=/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${COMPOSE_ENV}" || true)"
+BUCKET_LOCAL_PORT="${BUCKET_LOCAL_PORT:-9000}"
+if [[ ! "${BUCKET_LOCAL_PORT}" =~ ^[0-9]+$ ]] || (( BUCKET_LOCAL_PORT < 1 || BUCKET_LOCAL_PORT > 65535 )); then
+	printf 'invalid EASYSUBWAY_OBJECT_STORAGE_PORT: %s\n' "${BUCKET_LOCAL_PORT}" >&2
+	exit 2
+fi
+
 JOURNEY_ARGS=(
 	--deployment-env "${WORKDIR}/deployment.env"
 	--backend-env "${BACKEND_ENV}"
@@ -169,32 +180,52 @@ if command -v docker >/dev/null 2>&1; then
 	done
 fi
 
-# 3. 공통 객체: Secret(stdin 주입)·ConfigMap·데이터 계층
-python3 "${HELPER_PY}" render-k8s-secrets "${COMPOSE_ENV}" "${BACKEND_ENV}" "${WORKDIR}/journey/journey-runtime-env.json" \
-	> "${WORKDIR}/secrets.json" 2> "${WORKDIR}/secrets.meta"
-chmod 600 "${WORKDIR}/secrets.json"
+# 3. 공통 객체: Secret(공백 없는 SSA + 불변 content-addressed backend-env)·ConfigMap·NetworkPolicy·데이터 계층
+SECRET_RENDER_ARGS=(
+	"${COMPOSE_ENV}"
+	"${BACKEND_ENV}"
+	"${WORKDIR}/journey/journey-runtime-env.json"
+	--mutable-out "${WORKDIR}/mutable-secrets.json"
+	--immutable-out "${WORKDIR}/immutable-backend-secret.json"
+)
+if [[ -n "${GHCR_USERNAME}" && -n "${GHCR_TOKEN_FILE}" && -f "${GHCR_TOKEN_FILE}" && ! -L "${GHCR_TOKEN_FILE}" ]]; then
+	SECRET_RENDER_ARGS+=(--ghcr-username "${GHCR_USERNAME}" --ghcr-token-file "${GHCR_TOKEN_FILE}")
+fi
+python3 "${HELPER_PY}" render-k8s-secrets "${SECRET_RENDER_ARGS[@]}" 2> "${WORKDIR}/secrets.meta"
+chmod 600 "${WORKDIR}/mutable-secrets.json" "${WORKDIR}/immutable-backend-secret.json"
 BACKEND_ENV_SHA256="$(sed -nE 's/^backend-env-sha256=([a-f0-9]{64})$/\1/p' "${WORKDIR}/secrets.meta")"
+BACKEND_ENV_SECRET_NAME="$(sed -nE 's/^backend-env-secret-name=(backend-env-[a-f0-9]{12})$/\1/p' "${WORKDIR}/secrets.meta")"
+EDGE_SECRETS_SHA256="$(sed -nE 's/^edge-secrets-sha256=([a-f0-9]{64})$/\1/p' "${WORKDIR}/secrets.meta")"
 [[ "${BACKEND_ENV_SHA256}" =~ ^[a-f0-9]{64}$ ]] || { printf 'backend env checksum missing\n' >&2; exit 1; }
-# apply는 stringData에서 사라진 키를 data에서 지우지 못한다(폐기 키가 남아 백엔드가 기동을 거부한 사례).
-# 삭제 후 생성으로 키 집합을 정확히 맞춘다. 실행 중인 파드는 이미 읽은 env를 그대로 쓴다.
-kc delete -f "${WORKDIR}/secrets.json" --ignore-not-found >/dev/null
-kc create -f "${WORKDIR}/secrets.json" >/dev/null
-rm -f "${WORKDIR}/secrets.json"
+[[ "${BACKEND_ENV_SECRET_NAME}" =~ ^backend-env-[a-f0-9]{12}$ ]] || { printf 'backend env secret name missing\n' >&2; exit 1; }
+
+# 가변 Secret은 삭제 공백 없이 server-side apply로 원자적 갱신한다.
+kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "${WORKDIR}/mutable-secrets.json" >/dev/null
+# 불변 content-addressed backend-env Secret은 없을 때만 생성해 이전 리비전 롤백 시 기존 Secret을 보존한다.
+if ! kc get secret "${BACKEND_ENV_SECRET_NAME}" >/dev/null 2>&1; then
+	kc create -f "${WORKDIR}/immutable-backend-secret.json" >/dev/null
+fi
+rm -f "${WORKDIR}/mutable-secrets.json" "${WORKDIR}/immutable-backend-secret.json"
 
 kc create configmap journey-profile-resource-policy --from-file=journey-profile-resource-policy.json="${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" --dry-run=client -o yaml | kc apply -f - >/dev/null
 kc create configmap caddy-config --from-file=Caddyfile="${K8S_DIR}/Caddyfile" --dry-run=client -o yaml | kc apply -f - >/dev/null
 
+kc apply -f "${K8S_DIR}/50-network-policy.yaml" >/dev/null
 kc apply -f "${K8S_DIR}/10-data.yaml" >/dev/null
 kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}"
 kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}"
 
-# 4. 초기 MinIO 버킷 보장(loopback port-forward)
+# 4. 초기 MinIO 버킷 보장(loopback port-forward, 포트 일치)
 start_port_forward svc/object-storage "${BUCKET_LOCAL_PORT}" 9000
-python3 "${HELPER_PY}" ensure-minio-bucket "${COMPOSE_ENV}" "${BACKEND_ENV}"
+python3 "${HELPER_PY}" ensure-minio-bucket "${COMPOSE_ENV}" "${BACKEND_ENV}" --port "${BUCKET_LOCAL_PORT}"
 stop_port_forward
 
-# 5. 백엔드 롤링 배포 + 새 파드 Journey V3 활성화
-sed -e "s#__BACKEND_IMAGE__#${BACKEND_IMAGE}#g" -e "s#__BACKEND_ENV_SHA256__#${BACKEND_ENV_SHA256}#g" "${K8S_DIR}/20-backend.yaml" > "${WORKDIR}/20-backend.yaml"
+# 5. 백엔드 롤링 배포 + 새 파드 Journey V3 활성화/검증
+sed \
+	-e "s#__BACKEND_IMAGE__#${BACKEND_IMAGE}#g" \
+	-e "s#__BACKEND_ENV_SHA256__#${BACKEND_ENV_SHA256}#g" \
+	-e "s#__BACKEND_ENV_SECRET_NAME__#${BACKEND_ENV_SECRET_NAME}#g" \
+	"${K8S_DIR}/20-backend.yaml" > "${WORKDIR}/20-backend.yaml"
 kc apply -f "${WORKDIR}/20-backend.yaml" >/dev/null
 BACKEND_APPLIED=1
 
@@ -203,38 +234,34 @@ for _ in $(seq 1 120); do
 	# 이번 배포의 env 해시 주석을 가진 파드만 고른다. 직전 실패 배포가 남긴 같은 이미지의 파드는 요청 신원이 달라 활성화가 CONFLICT로 거부된다.
 	new_pod="$(kc get pods -l app.kubernetes.io/name=backend \
 		-o 'jsonpath={range .items[*]}{.metadata.name} {.spec.containers[0].image} {.status.containerStatuses[0].ready} {.metadata.annotations.easysubway\.io/backend-env-sha256}{"\n"}{end}' \
-		| awk -v image="${BACKEND_IMAGE}" -v sha="${BACKEND_ENV_SHA256}" '$2 == image && $3 != "true" && $4 == sha { print $1; exit }' || true)"
+		| awk -v image="${BACKEND_IMAGE}" -v sha="${BACKEND_ENV_SHA256}" '$2 == image && $4 == sha { print $1; exit }' || true)"
 	[[ -n "${new_pod}" ]] && break
 	sleep 3
 done
 if [[ -z "${new_pod}" ]]; then
-	# 이미 Ready인 동일 파드(변경 없는 재배포)면 활성화를 건너뛴다.
-	if kc rollout status deployment/backend --timeout=30s >/dev/null 2>&1; then
-		printf 'backend already ready on %s; skipping activation\n' "${BACKEND_IMAGE}"
-	else
-		printf 'new backend pod did not start\n' >&2
-		kc get pods -l app.kubernetes.io/name=backend >&2 || true
-		exit 1
-	fi
-else
-	# 시작 프로브(liveness 경로)가 통과해 컨테이너가 started가 된 뒤에 포워딩한다. 앱이 뜨기 전에 열어 둔 포워딩은 끊긴 채 남을 수 있다.
-	if ! kc wait --for=jsonpath='{.status.containerStatuses[0].started}'=true "pod/${new_pod}" --timeout=300s >/dev/null; then
-		kc logs "${new_pod}" --tail=80 >&2 || true
-		printf 'new backend pod %s did not pass its startup probe\n' "${new_pod}" >&2
-		exit 1
-	fi
-	start_port_forward "pod/${new_pod}" "${ACTIVATION_LOCAL_PORT}" 8080
-	wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/liveness" 180 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
-	wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/readiness" 90 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
-	journey_summary="$(python3 "${HELPER_PY}" activate-journey "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}" "${WORKDIR}/journey/journey-runtime.json")"
-	printf 'backend Journey V3 active: %s\n' "${journey_summary}"
-	stop_port_forward
+	printf 'new backend pod did not start\n' >&2
+	kc get pods -l app.kubernetes.io/name=backend >&2 || true
+	exit 1
 fi
+
+# 시작 프로브(liveness 경로, 최대 360s)가 통과해 컨테이너가 started가 된 뒤에 포워딩한다.
+if ! kc wait --for=jsonpath='{.status.containerStatuses[0].started}'=true "pod/${new_pod}" --timeout="${STARTUP_WAIT_TIMEOUT}" >/dev/null; then
+	kc logs "${new_pod}" --tail=80 >&2 || true
+	printf 'new backend pod %s did not pass its startup probe\n' "${new_pod}" >&2
+	exit 1
+fi
+start_port_forward "pod/${new_pod}" "${ACTIVATION_LOCAL_PORT}" 8080
+wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/liveness" 180 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
+wait_http_up "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}/actuator/health/readiness" 90 || { kc logs "${new_pod}" --tail=80 >&2 || true; exit 1; }
+journey_summary="$(python3 "${HELPER_PY}" activate-journey "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}" "${WORKDIR}/journey/journey-runtime.json")"
+printf 'backend Journey V3 active: %s\n' "${journey_summary}"
+stop_port_forward
 kc rollout status deployment/backend --timeout="${ROLLOUT_TIMEOUT}"
 
-# 6. 에지(Caddy + 선택 cloudflared)
-kc apply -f "${K8S_DIR}/30-caddy.yaml" >/dev/null
-kc rollout restart deployment/caddy >/dev/null
+# 6. 에지(Caddy + 선택 cloudflared): 설정/시크릿 해시가 바뀔 때만 롤링(무조건 rollout restart 제거)
+CADDYFILE_SHA256="$(sha256sum "${K8S_DIR}/Caddyfile" | awk '{print $1}')"
+sed -e "s#__CADDYFILE_SHA256__#${CADDYFILE_SHA256}#g" "${K8S_DIR}/30-caddy.yaml" > "${WORKDIR}/30-caddy.yaml"
+kc apply -f "${WORKDIR}/30-caddy.yaml" >/dev/null
 kc rollout status deployment/caddy --timeout="${ROLLOUT_TIMEOUT}"
 
 start_port_forward svc/caddy "${SMOKE_LOCAL_PORT}" 80
@@ -249,12 +276,15 @@ done
 stop_port_forward
 
 if [[ -n "${CF_TUNNEL_TOKEN}" ]]; then
-	kc apply -f "${K8S_DIR}/40-cloudflared.yaml" >/dev/null
-	kc rollout restart deployment/cloudflared >/dev/null
+	sed -e "s#__EDGE_SECRETS_SHA256__#${EDGE_SECRETS_SHA256}#g" "${K8S_DIR}/40-cloudflared.yaml" > "${WORKDIR}/40-cloudflared.yaml"
+	kc apply -f "${WORKDIR}/40-cloudflared.yaml" >/dev/null
 	kc rollout status deployment/cloudflared --timeout="${ROLLOUT_TIMEOUT}"
+else
+	# 터널 토큰이 제거된 경우 잔존 cloudflared·edge-secrets를 정리한다.
+	kc delete deployment/cloudflared secret/edge-secrets --ignore-not-found >/dev/null
 fi
 
-# 7. 활성 릴리스 상태 기록
+# 7. 활성 릴리스 상태 기록 + 오래된 불변 backend-env Secret 정리(최근 4개 보존)
 install -m 600 "${WORKDIR}/journey/route-bundle-descriptor.json" "${SHARED_DIR}/route-bundle-descriptor.json.next"
 mv "${SHARED_DIR}/route-bundle-descriptor.json.next" "${SHARED_DIR}/route-bundle-descriptor.json"
 tmp_state="$(mktemp "${SHARED_DIR}/active-release.XXXXXX")"
@@ -269,4 +299,10 @@ chmod 600 "${tmp_state}"
 mv "${tmp_state}" "${STATE_FILE}"
 
 DEPLOY_SUCCEEDED=1
+old_secrets="$(kc get secrets -l app.kubernetes.io/component=backend-env --sort-by=.metadata.creationTimestamp -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null \
+	| awk -v active="${BACKEND_ENV_SECRET_NAME}" '$0 != "" && $0 != active { items[++n] = $0 } END { for (i = 1; i <= n - 3; i++) print items[i] }' || true)"
+while IFS= read -r stale_secret; do
+	[[ -n "${stale_secret}" ]] || continue
+	kc delete secret "${stale_secret}" --ignore-not-found >/dev/null 2>&1 || true
+done <<< "${old_secrets}"
 printf 'homeserver k3s deploy complete: sha=%s image=%s\n' "${DEPLOY_SHA}" "${BACKEND_IMAGE}"

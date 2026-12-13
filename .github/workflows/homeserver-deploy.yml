@@ -212,11 +212,18 @@ jobs:
           git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
           git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
 
+          GHCR_TOKEN_FILE=""
+          if [[ -n "${HOME_GHCR_USERNAME}" && -f "${REMOTE_TMP_DIR}/ghcr.token" ]]; then
+            GHCR_TOKEN_FILE="${REMOTE_TMP_DIR}/ghcr.token"
+          fi
+
           HOME_APP_DIR="${HOME_APP_DIR}" \
           REPO_DIR="${HOME_APP_DIR}/repo" \
           DEPLOY_SHA="${DEPLOY_SHA}" \
           BACKEND_IMAGE="${BACKEND_IMAGE}" \
           STAGED_ENV_FILE="${REMOTE_TMP_DIR}/home-server.env" \
+          GHCR_USERNAME="${HOME_GHCR_USERNAME}" \
+          GHCR_TOKEN_FILE="${GHCR_TOKEN_FILE}" \
           EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE

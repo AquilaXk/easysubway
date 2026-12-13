@@ -507,10 +507,20 @@ def sigv4_sign(key: bytes, message: str) -> bytes:
 
 
 def cmd_ensure_minio_bucket(args: list[str]) -> None:
-    if len(args) != 2:
-        fail("usage: ensure-minio-bucket <compose.env> <backend.env>", 2)
-    compose_env = parse_env_file(Path(args[0]))
-    backend_env = parse_env_file(Path(args[1]))
+    port_override: str | None = None
+    positional: list[str] = []
+    idx = 0
+    while idx < len(args):
+        if args[idx] == "--port" and idx + 1 < len(args):
+            port_override = args[idx + 1]
+            idx += 2
+        else:
+            positional.append(args[idx])
+            idx += 1
+    if len(positional) != 2:
+        fail("usage: ensure-minio-bucket <compose.env> <backend.env> [--port PORT]", 2)
+    compose_env = parse_env_file(Path(positional[0]))
+    backend_env = parse_env_file(Path(positional[1]))
 
     bucket = backend_env.get("EASYSUBWAY_REPORT_UPLOAD_BUCKET", "").strip()
     if not BUCKET_RE.match(bucket):
@@ -518,7 +528,7 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
     access_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", "")
     secret_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY", "")
     region = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_REGION") or "us-east-1"
-    port = compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT") or "9000"
+    port = port_override or compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT") or "9000"
     if not access_key or not secret_key:
         fail("object storage credentials missing in backend.env")
     if not port.isdigit() or not (1 <= int(port) <= 65535):
@@ -581,6 +591,29 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
         conn.close()
 
 
+def _fetch_active_readiness(base_url: str, service_token: str) -> dict | None:
+    active_req = urllib.request.Request(
+        f"{base_url}/internal/v1/journey/readiness/active",
+        method="GET",
+        headers={
+            "Authorization": f"Bearer {service_token}",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(active_req, timeout=10) as resp:
+            if resp.status != 200:
+                return None
+            return json.loads(resp.read(MAX_HTTP_RESPONSE_BYTES).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 503:
+            return None
+        err_body = exc.read(4096).decode("utf-8", errors="replace")
+        fail(f"active readiness returned HTTP {exc.code}: {err_body[:300]}")
+    except Exception as exc:
+        fail(f"active readiness verification failed: {exc}")
+
+
 def cmd_activate_journey(args: list[str]) -> None:
     if len(args) != 2:
         fail("usage: activate-journey <http://127.0.0.1:PORT> <journey-runtime.json>", 2)
@@ -590,58 +623,50 @@ def cmd_activate_journey(args: list[str]) -> None:
         fail("activate-journey only permits direct loopback http://127.0.0.1:<port>")
 
     meta = json.loads(read_regular_text(args[1], "journey-runtime.json", MAX_JSON_FILE_BYTES))
-    payload = json.dumps(
-        {
-            "schemaVersion": 1,
-            "artifactKind": "journey-v3-activation-command",
-            "activationRequestIdentity": meta["activationRequestIdentity"],
-            "candidateManifestSha256": meta["candidateManifestSha256"],
-            "candidateGeneration": 1,
-            "expectedActiveGeneration": 0,
-            "trafficGeneration": int(meta["trafficGeneration"]),
-        },
-        separators=(",", ":"),
-    ).encode("utf-8")
+    # k3s 파드가 기동 시 autoActivateOnStartup=true로 이미 활성화한 경우 중복 POST(409 CONFLICT) 대신
+    # 현재 active readiness 신원을 직접 대조하고, 비활성(503)이면 기존 POST 활성화 경로를 수행한다.
+    active = _fetch_active_readiness(base_url, meta["serviceToken"])
+    if active is None:
+        payload = json.dumps(
+            {
+                "schemaVersion": 1,
+                "artifactKind": "journey-v3-activation-command",
+                "activationRequestIdentity": meta["activationRequestIdentity"],
+                "candidateManifestSha256": meta["candidateManifestSha256"],
+                "candidateGeneration": 1,
+                "expectedActiveGeneration": 0,
+                "trafficGeneration": int(meta["trafficGeneration"]),
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
 
-    activate_req = urllib.request.Request(
-        f"{base_url}/internal/v1/journey/activation",
-        data=payload,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {meta['controlToken']}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(activate_req, timeout=15) as resp:
-            if resp.status != 200:
-                fail(f"activation returned HTTP {resp.status}")
-            body = json.loads(resp.read(MAX_HTTP_RESPONSE_BYTES).decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        err_body = exc.read(4096).decode("utf-8", errors="replace")
-        fail(f"activation failed (HTTP {exc.code}): {err_body[:300]}")
-    except Exception as exc:
-        fail(f"activation request error: {exc}")
+        activate_req = urllib.request.Request(
+            f"{base_url}/internal/v1/journey/activation",
+            data=payload,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {meta['controlToken']}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(activate_req, timeout=15) as resp:
+                if resp.status != 200:
+                    fail(f"activation returned HTTP {resp.status}")
+                body = json.loads(resp.read(MAX_HTTP_RESPONSE_BYTES).decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read(4096).decode("utf-8", errors="replace")
+            fail(f"activation failed (HTTP {exc.code}): {err_body[:300]}")
+        except Exception as exc:
+            fail(f"activation request error: {exc}")
 
-    if not body.get("servingReady"):
-        fail(f"activation response servingReady is not true: {body}")
+        if not body.get("servingReady"):
+            fail(f"activation response servingReady is not true: {body}")
 
-    active_req = urllib.request.Request(
-        f"{base_url}/internal/v1/journey/readiness/active",
-        method="GET",
-        headers={
-            "Authorization": f"Bearer {meta['serviceToken']}",
-            "Accept": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(active_req, timeout=10) as resp:
-            if resp.status != 200:
-                fail(f"active readiness returned HTTP {resp.status}")
-            active = json.loads(resp.read(MAX_HTTP_RESPONSE_BYTES).decode("utf-8"))
-    except Exception as exc:
-        fail(f"active readiness verification failed: {exc}")
+        active = _fetch_active_readiness(base_url, meta["serviceToken"])
+        if active is None:
+            fail("active readiness returned HTTP 503 after activation")
 
     if (
         active.get("servingReady") is not True
@@ -669,23 +694,50 @@ def cmd_activate_journey(args: list[str]) -> None:
 K8S_TRUSTED_PROXY_CIDRS = "10.42.0.0/16"
 
 
-def secret_object(name: str, data: dict[str, str]) -> dict:
-    return {
+def secret_object(
+    name: str,
+    data: dict[str, str],
+    *,
+    secret_type: str = "Opaque",
+    immutable: bool = False,
+    extra_labels: dict[str, str] | None = None,
+) -> dict:
+    labels = {"app.kubernetes.io/part-of": "easysubway"}
+    if extra_labels:
+        labels.update(extra_labels)
+    obj: dict = {
         "apiVersion": "v1",
         "kind": "Secret",
-        "metadata": {"name": name, "namespace": "easysubway", "labels": {"app.kubernetes.io/part-of": "easysubway"}},
-        "type": "Opaque",
+        "metadata": {"name": name, "namespace": "easysubway", "labels": labels},
+        "type": secret_type,
         "stringData": data,
     }
+    if immutable:
+        obj["immutable"] = True
+    return obj
 
 
 def cmd_render_k8s_secrets(args: list[str]) -> None:
-    """Emit a kubectl-appliable JSON List of Secrets on stdout. Values never touch argv or logs."""
-    if len(args) != 3:
-        fail("usage: render-k8s-secrets <compose.env> <backend.env> <journey-runtime-env.json>", 2)
-    compose_env = parse_env_file(Path(args[0]))
-    backend_env = parse_env_file(Path(args[1]))
-    journey_env = json.loads(read_regular_text(args[2], "journey-runtime-env.json", MAX_JSON_FILE_BYTES))
+    """Emit kubectl-appliable JSON Secret List(s). Values never touch argv or logs."""
+    opts: dict[str, str] = {}
+    positional: list[str] = []
+    idx = 0
+    while idx < len(args):
+        if args[idx].startswith("--") and idx + 1 < len(args):
+            opts[args[idx][2:]] = args[idx + 1]
+            idx += 2
+        else:
+            positional.append(args[idx])
+            idx += 1
+    if len(positional) != 3:
+        fail(
+            "usage: render-k8s-secrets <compose.env> <backend.env> <journey-runtime-env.json> "
+            "[--ghcr-username USER --ghcr-token-file PATH] [--mutable-out PATH] [--immutable-out PATH]",
+            2,
+        )
+    compose_env = parse_env_file(Path(positional[0]))
+    backend_env = parse_env_file(Path(positional[1]))
+    journey_env = json.loads(read_regular_text(positional[2], "journey-runtime-env.json", MAX_JSON_FILE_BYTES))
 
     db = compose_env.get("EASYSUBWAY_POSTGRES_DB") or "easysubway"
     db_user = compose_env.get("EASYSUBWAY_POSTGRES_USER") or "easysubway"
@@ -702,17 +754,59 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
     merged["EASYSUBWAY_TRUSTED_PROXY_CIDRS"] = K8S_TRUSTED_PROXY_CIDRS
     merged["EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID"] = "backend"
 
-    items = [
+    checksum = hashlib.sha256(canonical_json_bytes(merged)).hexdigest()
+    backend_secret_name = f"backend-env-{checksum[:12]}"
+
+    mutable_items = [
         secret_object("data-credentials", {"POSTGRES_DB": db, "POSTGRES_USER": db_user, "POSTGRES_PASSWORD": db_password}),
         secret_object("object-storage-credentials", {"MINIO_ROOT_USER": access_key, "MINIO_ROOT_PASSWORD": secret_key}),
-        secret_object("backend-env", merged),
     ]
+    immutable_backend = secret_object(
+        backend_secret_name,
+        merged,
+        immutable=True,
+        extra_labels={"app.kubernetes.io/component": "backend-env"},
+    )
     tunnel_token = compose_env.get("EASYSUBWAY_CF_TUNNEL_TOKEN", "")
+    edge_sha = ""
     if tunnel_token:
-        items.append(secret_object("edge-secrets", {"tunnel-token": tunnel_token}))
-    sys.stdout.write(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))
-    checksum = hashlib.sha256(canonical_json_bytes(merged)).hexdigest()
+        mutable_items.append(secret_object("edge-secrets", {"tunnel-token": tunnel_token}))
+        edge_sha = hashlib.sha256(tunnel_token.encode("utf-8")).hexdigest()
+
+    ghcr_user = opts.get("ghcr-username", "").strip()
+    ghcr_token_file = opts.get("ghcr-token-file", "").strip()
+    if ghcr_user and ghcr_token_file:
+        ghcr_token = read_regular_text(ghcr_token_file, "ghcr.token", MAX_ENV_FILE_BYTES).strip()
+        if ghcr_token:
+            auth_b64 = base64.b64encode(f"{ghcr_user}:{ghcr_token}".encode("utf-8")).decode("ascii")
+            dockerconfig = json.dumps(
+                {"auths": {"ghcr.io": {"username": ghcr_user, "password": ghcr_token, "auth": auth_b64}}},
+                separators=(",", ":"),
+            )
+            mutable_items.append(
+                secret_object(
+                    "ghcr-pull-secret",
+                    {".dockerconfigjson": dockerconfig},
+                    secret_type="kubernetes.io/dockerconfigjson",
+                )
+            )
+
+    all_items = [*mutable_items, immutable_backend]
+    if opts.get("mutable-out"):
+        mutable_target = Path(opts["mutable-out"])
+        mutable_dir = resolve_directory(mutable_target.parent, "mutable-out directory")
+        write_scoped_text(mutable_dir, mutable_target.name, "mutable-secrets.json", json.dumps({"apiVersion": "v1", "kind": "List", "items": mutable_items}))
+    if opts.get("immutable-out"):
+        immutable_target = Path(opts["immutable-out"])
+        immutable_dir = resolve_directory(immutable_target.parent, "immutable-out directory")
+        write_scoped_text(immutable_dir, immutable_target.name, "immutable-backend-secret.json", json.dumps(immutable_backend))
+    if not opts.get("mutable-out") and not opts.get("immutable-out"):
+        sys.stdout.write(json.dumps({"apiVersion": "v1", "kind": "List", "items": all_items}))
+
     sys.stderr.write(f"backend-env-sha256={checksum}\n")
+    sys.stderr.write(f"backend-env-secret-name={backend_secret_name}\n")
+    if edge_sha:
+        sys.stderr.write(f"edge-secrets-sha256={edge_sha}\n")
 
 
 def main() -> None:

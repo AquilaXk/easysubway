@@ -6,6 +6,7 @@ metadata:
   labels: {app.kubernetes.io/name: cloudflared, app.kubernetes.io/part-of: easysubway}
 spec:
   replicas: 1
+  minReadySeconds: 10
   strategy:
     type: RollingUpdate
     rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
@@ -14,15 +15,24 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cloudflared, app.kubernetes.io/part-of: easysubway}
+      annotations:
+        # 터널 토큰 Secret이 바뀔 때만 롤링하도록 해시를 남긴다(값은 남기지 않는다).
+        easysubway.io/edge-secrets-sha256: "__EDGE_SECRETS_SHA256__"
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: cloudflared
           image: cloudflare/cloudflared@sha256:9b49eed8f62806d5d45ddf59ecefb5710429598ea6d3fcccd2af938f621b2b07
-          args: ["tunnel", "--no-autoupdate", "run"]
+          # kubelet /ready 프로브가 Pod IP로 접근할 수 있도록 0.0.0.0:2000에 바인딩하고 NetworkPolicy로 타 파드 인바운드를 차단한다.
+          args: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
+          ports:
+            - {name: metrics, containerPort: 2000}
           env:
             - name: TUNNEL_TOKEN
               valueFrom:
@@ -30,6 +40,19 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi, ephemeral-storage: 128Mi}
+          # 터널 연결이 성립(/ready 200)한 뒤에만 Ready로 판정해 롤링 중 502/530 단절을 막는다.
+          readinessProbe:
+            httpGet: {path: /ready, port: metrics}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: {path: /ready, port: metrics}
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

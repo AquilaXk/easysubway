@@ -30,6 +30,7 @@ K3S_CONFIG="/etc/rancher/k3s/config.yaml"
 K3S_SERVICE_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s.service"
 K3S_SERVICE="/etc/systemd/system/easysubway-k3s.service"
 K3S_RBAC="${ROOT_DIR}/infra/homeserver/k3s/00-namespace-rbac.yaml"
+K3S_STORAGE_CLASS="${ROOT_DIR}/infra/homeserver/k3s/01-storage-class-retain.yaml"
 K3S_CA="/var/lib/rancher/k3s/server/tls/server-ca.crt"
 NAMESPACE="easysubway"
 user_home="$(getent passwd "${target_user}" | cut -d: -f6)"
@@ -108,8 +109,12 @@ verify_runtime() {
 	verify_file "${K3S_SERVICE_SOURCE}" "${K3S_SERVICE}"
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
 	wait_ready
-	"${K3S_BINARY}" kubectl diff --server-side=false -f "${K3S_RBAC}" >/dev/null || {
+	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null || {
 		printf 'E_K3S_RBAC_DRIFT\n' >&2
+		exit 1
+	}
+	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_STORAGE_CLASS}" >/dev/null || {
+		printf 'E_K3S_STORAGE_CLASS_DRIFT\n' >&2
 		exit 1
 	}
 	local namespaced_answer cluster_answer
@@ -139,6 +144,12 @@ if [[ "${mode}" == "INSTALL" ]]; then
 	systemctl restart easysubway-k3s.service
 	wait_ready
 	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}"
+	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_STORAGE_CLASS}"
+	# 기존 local-path 바인딩 PV가 있으면 Retain 정책으로 보호해 실수 PVC 삭제 시 데이터 유실을 막는다.
+	while IFS= read -r pv_name; do
+		[[ -n "${pv_name}" ]] || continue
+		"${K3S_BINARY}" kubectl patch pv "${pv_name}" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}' >/dev/null
+	done < <("${K3S_BINARY}" kubectl get pv -o 'jsonpath={range .items[?(@.spec.claimRef.namespace=="easysubway")]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
 	write_deployer_kubeconfig
 fi
 

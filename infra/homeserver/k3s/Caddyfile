@@ -1,6 +1,15 @@
 {
 	auto_https off
 	admin off
+	servers {
+		timeouts {
+			read_header 5s
+			read_body 10s
+			write 30s
+			idle 60s
+		}
+		max_header_size 16KB
+	}
 }
 
 (edge_security_headers) {
@@ -51,11 +60,17 @@
 }
 
 :8080 {
+	log {
+		output stdout
+		format json
+	}
+
 	import edge_security_headers
 	import edge_client_ip_capture
 
 	@publicHealth path /actuator/health/readiness /actuator/health/liveness
 	handle @publicHealth {
+		header Cache-Control "public, max-age=1"
 		import backend_proxy
 	}
 
