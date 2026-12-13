@@ -927,6 +927,63 @@ void main() {
       );
     },
   );
+
+  test('권역 부분일치 필터·현대 한글 자모 초성·비번호 호선 코드·밀리초/마이크로초 검증일을 처리한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+
+    await database.customStatement('''
+        INSERT INTO lines (id, operator_id, name_ko, color)
+        VALUES ('shinbundang', 'seoul-metro', '수도권 신분당선', '#D31145')
+      ''');
+    await database.customStatement('''
+        INSERT INTO stations (
+          id, name_ko, name_en, name_sub, normalized_name, region,
+          latitude, longitude, data_quality_level, data_source_type, last_verified_at
+        )
+        VALUES (
+          'station-busan-haeundae', '해운대', 'Haeundae', '', '해운대', '부산',
+          35.1631, 129.1586, 'LEVEL_1', 'PUBLIC_API', 1750000000000
+        )
+      ''');
+    await database.customStatement('''
+        INSERT INTO station_exits (
+          id, station_id, exit_number, description,
+          has_elevator_connection, data_source_type, last_verified_at
+        )
+        VALUES (
+          'exit-haeundae-1', 'station-busan-haeundae', '1', '해수욕장 방면',
+          0, 'PUBLIC_API', 1750000000000000
+        )
+      ''');
+
+    final repository = DriftStationRepository(database: database);
+
+    // 권역 필터가 부분일치(substring) 경로에서 타 권역 역을 제외한다.
+    final filteredSeoul = await repository.searchStations('운대', region: '수도권');
+    expect(filteredSeoul, isEmpty);
+    final filteredBusan = await repository.searchStations('운대', region: '부산');
+    expect(filteredBusan.map((station) => station.id), [
+      'station-busan-haeundae',
+    ]);
+
+    // 현대 초성 자모(U+1100–U+1112: ᄉᄃ)로 '사당'을 검색한다.
+    final modernJamo = await repository.searchStations('\u1109\u1103');
+    expect(modernJamo.map((station) => station.id), contains('station-sadang'));
+
+    // 번호 없는 노선('수도권 신분당선')의 lineCode가 '신분당'으로 정규화된다.
+    final lines = await repository.listLines();
+    final shinbundang = lines.firstWhere((line) => line.id == 'shinbundang');
+    expect(shinbundang.region, '수도권');
+    expect(shinbundang.lineCode, '신분당');
+
+    // 밀리초(13자리)·마이크로초(16자리) epoch 검증일이 UTC YYYY-MM-DD로 변환된다.
+    final detail = await repository.getStationDetail('station-busan-haeundae');
+    expect(detail.lastVerifiedAt, '2025-06-15');
+    final exits = await repository.listStationExits('station-busan-haeundae');
+    expect(exits.single.lastVerifiedAt, '2025-06-15');
+  });
 }
 
 class _StationSqlRecordingInterceptor extends QueryInterceptor {
