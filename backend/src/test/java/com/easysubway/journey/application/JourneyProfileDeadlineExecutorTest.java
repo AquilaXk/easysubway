@@ -34,12 +34,62 @@ class JourneyProfileDeadlineExecutorTest {
 
 	@Test
 	void completesWithinTheCallerDeadline() {
-		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		var observedCancelled = new java.util.concurrent.atomic.AtomicBoolean(true);
+		var service = service(raptor((query, snapshot, realtime, limits) -> {
+			observedCancelled.set(query.isCancelled());
+			return planned(query);
+		}));
 		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
 			var result = new JourneyProfileDeadlineExecutor(service, executor)
 				.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1)));
 
 			assertThat(result).isInstanceOf(JourneyProfileDeadlineExecutor.Completed.class);
+			assertThat(observedCancelled.get()).isFalse();
+		}
+	}
+
+	@Test
+	void returnsCancelledImmediatelyWhenCallerQueryIsAlreadyCancelled() {
+		var service = service(raptor((query, snapshot, realtime, limits) -> {
+			throw new AssertionError("already-cancelled query must not invoke raptor");
+		}));
+		var cancelledQuery = new JourneyRaptorQuery("01ARZ3NDEKTSV4RRFFQ69G5FAV", "station-a", "station-b",
+			new JourneyRaptorQuery.DepartBetween(Instant.parse("2026-09-01T00:00:00Z"),
+				Instant.parse("2026-09-01T00:01:00Z")), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE, 0, 1, () -> true);
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			var result = new JourneyProfileDeadlineExecutor(service, executor)
+				.execute(cancelledQuery, JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1)));
+
+			assertThat(result).isEqualTo(new JourneyProfileDeadlineExecutor.Completed(
+				new JourneyProfileExecutionResult.Failure(JourneyProfileExecutionResult.Reason.CANCELLED)));
+		}
+	}
+
+	@Test
+	void cancelsExecutionWhenCallerCancelsMidFlight() {
+		var callerCancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+		var observedBeforeCancel = new java.util.concurrent.atomic.AtomicBoolean(true);
+		var observedAfterCancel = new java.util.concurrent.atomic.AtomicBoolean(false);
+		var service = service(raptor((query, snapshot, realtime, limits) -> {
+			observedBeforeCancel.set(query.isCancelled());
+			callerCancelled.set(true);
+			observedAfterCancel.set(query.isCancelled());
+			return planned(query);
+		}));
+		var cancellableQuery = new JourneyRaptorQuery("01ARZ3NDEKTSV4RRFFQ69G5FAV", "station-a", "station-b",
+			new JourneyRaptorQuery.DepartBetween(Instant.parse("2026-09-01T00:00:00Z"),
+				Instant.parse("2026-09-01T00:01:00Z")), JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD, JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE, 0, 1, callerCancelled::get);
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			var result = new JourneyProfileDeadlineExecutor(service, executor)
+				.execute(cancellableQuery, JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1)));
+
+			assertThat(result).isInstanceOf(JourneyProfileDeadlineExecutor.TimedOut.class);
+			assertThat(observedBeforeCancel.get()).isFalse();
+			assertThat(observedAfterCancel.get()).isTrue();
 		}
 	}
 
