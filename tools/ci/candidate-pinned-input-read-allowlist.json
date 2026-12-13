@@ -54,15 +54,6 @@
       "reason": "단위·계약 테스트가 임시 변조 픽스처 템플릿 또는 현재 작업 트리 계약 검증 입력으로 읽는다."
     },
     {
-      "testFile": "tools/datapack/admit-reviewed-incheon-accessibility.test.mjs",
-      "paths": [
-        "release/product-gates/datapack-freshness-sla.json",
-        "tools/datapack/source-governance-policy.json",
-        "tools/datapack/source-inventory.json"
-      ],
-      "reason": "원천 수집·물질화·등록·재바인딩 단위 테스트가 임시 격리 픽스처 구성을 위한 기본 템플릿 또는 현재 원장 계약으로 읽는다."
-    },
-    {
       "testFile": "tools/datapack/apply-capital-route-topology-to-bundled-pack.test.mjs",
       "paths": [
         "tools/datapack/sources/capital-route-topology-20260724.json"

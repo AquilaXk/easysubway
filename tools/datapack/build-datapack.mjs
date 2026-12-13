@@ -747,11 +747,15 @@ export async function projectCandidateFixtureForAccessibilityAuthority({
     }
     return [sourceId, snapshot];
   })));
-  const materializedInput = materializeAccessibilitySourceInput({
-    input,
-    kricSnapshot: snapshotsBySourceId.get("kric-station-convenience-standard"),
-    seoulSnapshot: snapshotsBySourceId.get("seoul-metro-accessibility"),
-  });
+  const materializedInput = alignCandidateScheduleProvenance(
+    materializeAccessibilitySourceInput({
+      input,
+      kricSnapshot: snapshotsBySourceId.get("kric-station-convenience-standard"),
+      seoulSnapshot: snapshotsBySourceId.get("seoul-metro-accessibility"),
+    }),
+    inventory,
+    buildSpec,
+  );
   const reviewedFixture = buildOfficialSourceFixture(inventory, materializedInput);
   const reviewedPack = reviewedFixture.packs?.find(({ id }) => id === "capital");
   if (reviewedFixture.packs?.filter(({ id }) => id === "capital").length !== 1 || !reviewedPack) {
@@ -762,6 +766,43 @@ export async function projectCandidateFixtureForAccessibilityAuthority({
     retainPreAuthorityRideEdges(fixture, "candidate-selected canonical pack");
   }
   return fixture;
+}
+
+// capital-pilot-production-source-input.json은 후보 입력 매니페스트에 고정되지 않아 원천 재승인 커밋이
+// 후보 갱신보다 먼저 scheduleProvenance를 새 스냅샷으로 올릴 수 있다. 접근성 투영(syncCanonicalAccessibilityEvidence)은
+// 시간표를 소비하지 않으므로, 후보 spec과 후보 inventory가 동일한 승인 시간표 스냅샷을 가리킬 때만
+// scheduleProvenance를 후보 승인 스냅샷에 정렬한다(불일치·미승인은 그대로 두어 fail-closed 유지).
+export function alignCandidateScheduleProvenance(input, inventory, buildSpec) {
+  const provenance = input?.scheduleProvenance;
+  if (!provenance || typeof provenance !== "object" || Array.isArray(provenance) || typeof provenance.sourceId !== "string") {
+    return input;
+  }
+  const inventoryMatches = inventory?.sources?.filter(({ id }) => id === provenance.sourceId) ?? [];
+  const candidateMatches = buildSpec?.sourceSnapshots?.filter((row) => row?.sourceId === provenance.sourceId) ?? [];
+  if (inventoryMatches.length !== 1 || candidateMatches.length !== 1) return input;
+  const admission = inventoryMatches[0]?.admissionEvidence;
+  const candidateSnapshot = candidateMatches[0];
+  if (admission?.decision !== "APPROVED"
+    || typeof admission.snapshotId !== "string"
+    || admission.snapshotId !== candidateSnapshot?.snapshotId
+    || typeof admission.rawSha256 !== "string"
+    || typeof admission.adminReviewRecordHash !== "string") {
+    return input;
+  }
+  const reverified = Array.isArray(admission.reverifiedFromSnapshotIds) ? admission.reverifiedFromSnapshotIds : [];
+  if (provenance.sourceSnapshotId === admission.snapshotId || reverified.includes(provenance.sourceSnapshotId)) {
+    return input;
+  }
+  return {
+    ...input,
+    scheduleProvenance: {
+      ...provenance,
+      sourceSnapshotId: admission.snapshotId,
+      providerRecordHash: admission.rawSha256,
+      evidenceHash: admission.adminReviewRecordHash,
+      retrievedAt: candidateSnapshot.retrievedAt ?? admission.approvedAt ?? provenance.retrievedAt,
+    },
+  };
 }
 
 function candidateReplayNow(buildSpec) {

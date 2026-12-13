@@ -10,10 +10,13 @@ import test from "node:test";
 import { produceAdmission } from "./admit-reviewed-incheon-accessibility.mjs";
 import { sortJson } from "./lib/ledger-admission-cli.mjs";
 import { validateSourceGovernancePolicy } from "./source-governance-policy.mjs";
+import { candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
 
 const execFile = promisify(execFileCallback);
 const root = path.resolve(import.meta.dirname, "../..");
 const sha = (value) => createHash("sha256").update(value).digest("hex");
+let pinnedReaderPromise;
+const readPinned = (relative) => (pinnedReaderPromise ??= candidatePinnedReader({ root })).then((read) => read(relative));
 
 function sealedProductionSource(source, snapshot, topologySnapshot) {
   const productionSource = structuredClone(source);
@@ -49,16 +52,17 @@ function sealedProductionSource(source, snapshot, topologySnapshot) {
 }
 
 async function input() {
+  // 후보 spec·release-request·hash-evidence와 대조하는 inventory·governance·freshness는 후보 고정 바이트로 읽는다.
   let [snapshot, topology, freshnessPolicy, inventoryBytes, candidates, policy, candidateBuildSpecBytes, releaseRequestBytes, hashEvidenceBytes] = await Promise.all([
     readFile(path.join(root, "tools/datapack/sources/incheon-transit-accessibility-20260828T043356000Z.json"), "utf8").then(JSON.parse),
     readFile(path.join(root, "tools/datapack/sources/incheon-transit-station-info-20260828.json"), "utf8").then(JSON.parse),
-    readFile(path.join(root, "release/product-gates/datapack-freshness-sla.json"), "utf8").then(JSON.parse),
-    readFile(path.join(root, "tools/datapack/source-inventory.json")),
+    readPinned("release/product-gates/datapack-freshness-sla.json").then((bytes) => JSON.parse(bytes.toString("utf8"))),
+    readPinned("tools/datapack/source-inventory.json"),
     readFile(path.join(root, "tools/datapack/source-candidates.json"), "utf8").then(JSON.parse),
-    readFile(path.join(root, "tools/datapack/source-governance-policy.json"), "utf8").then(JSON.parse),
-    readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json")),
-    readFile(path.join(root, "tools/datapack/release/release-request.json")),
-    readFile(path.join(root, "tools/datapack/release/hash-evidence.json")),
+    readPinned("tools/datapack/source-governance-policy.json").then((bytes) => JSON.parse(bytes.toString("utf8"))),
+    readPinned("tools/datapack/release/candidate-build-spec.json"),
+    readPinned("tools/datapack/release/release-request.json"),
+    readPinned("tools/datapack/release/hash-evidence.json"),
   ]);
   const inventory = JSON.parse(inventoryBytes);
   const candidateBuildSpec = JSON.parse(candidateBuildSpecBytes);

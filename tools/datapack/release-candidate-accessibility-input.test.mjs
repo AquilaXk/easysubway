@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 import { main as buildCandidateAccessibilityInput } from "./build-current-release-candidate-accessibility-input.mjs";
+import { alignCandidateScheduleProvenance } from "./build-datapack.mjs";
 import {
   retainPreAuthorityRideEdges,
   syncCanonicalAccessibilityEvidence,
@@ -221,4 +222,62 @@ test("#3036 syncCanonicalAccessibilityEvidence는 networkEdges의 3-segment/hub 
     }),
     /reviewed networkEdge station-line node is invalid: edge-unscoped/,
   );
+});
+
+test("alignCandidateScheduleProvenance는 후보 spec과 inventory가 일치하는 승인 스냅샷에만 선행 시간표 provenance를 정렬하고 불일치·미승인은 fail-closed로 유지한다", () => {
+  const baseInput = {
+    scheduleProvenance: {
+      sourceId: "kric-subway-timetable",
+      sourceSnapshotId: "kric-subway-timetable-line4-pilot-20261213",
+      providerRecordHash: "b".repeat(64),
+      evidenceHash: "c".repeat(64),
+      retrievedAt: "2026-12-13T18:52:14.258Z",
+    },
+  };
+  const inventory = {
+    sources: [{
+      id: "kric-subway-timetable",
+      admissionEvidence: {
+        decision: "APPROVED",
+        snapshotId: "kric-subway-timetable-line4-pilot-20261204",
+        rawSha256: "1".repeat(64),
+        adminReviewRecordHash: "2".repeat(64),
+        approvedAt: "2026-10-01T04:01:42.000Z",
+        reverifiedFromSnapshotIds: ["kric-subway-timetable-line4-pilot-20261001"],
+      },
+    }],
+  };
+  const buildSpec = {
+    sourceSnapshots: [{
+      sourceId: "kric-subway-timetable",
+      snapshotId: "kric-subway-timetable-line4-pilot-20261204",
+      retrievedAt: "2026-12-04T00:00:00.000Z",
+    }],
+  };
+
+  const aligned = alignCandidateScheduleProvenance(baseInput, inventory, buildSpec);
+  assert.deepEqual(aligned.scheduleProvenance, {
+    sourceId: "kric-subway-timetable",
+    sourceSnapshotId: "kric-subway-timetable-line4-pilot-20261204",
+    providerRecordHash: "1".repeat(64),
+    evidenceHash: "2".repeat(64),
+    retrievedAt: "2026-12-04T00:00:00.000Z",
+  });
+
+  // 이미 reverifiedFromSnapshotIds에 포함된 provenance는 변경하지 않는다.
+  const reverifiedInput = {
+    scheduleProvenance: { ...baseInput.scheduleProvenance, sourceSnapshotId: "kric-subway-timetable-line4-pilot-20261001" },
+  };
+  assert.equal(alignCandidateScheduleProvenance(reverifiedInput, inventory, buildSpec), reverifiedInput);
+
+  // buildSpec과 inventory가 어긋나면 정렬하지 않고 원본을 유지한다(fail-closed).
+  const mismatchedSpec = {
+    sourceSnapshots: [{ sourceId: "kric-subway-timetable", snapshotId: "kric-subway-timetable-line4-pilot-20261201" }],
+  };
+  assert.equal(alignCandidateScheduleProvenance(baseInput, inventory, mismatchedSpec), baseInput);
+
+  // 미승인 admission도 정렬하지 않고 원본을 유지한다(fail-closed).
+  const unapprovedInventory = structuredClone(inventory);
+  unapprovedInventory.sources[0].admissionEvidence.decision = "PENDING";
+  assert.equal(alignCandidateScheduleProvenance(baseInput, unapprovedInventory, buildSpec), baseInput);
 });
