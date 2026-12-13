@@ -52,6 +52,15 @@ void main() {
         Offset(double.parse('0.000001'), double.parse('-98765.4321')),
       ]);
     });
+
+    test('유효 숫자 15자리 초과 좌표는 double.parse 폴백으로 정밀도를 유지한다', () {
+      const highPrecX = '1234567890123456.5';
+      const highPrecY = '-0.12345678901234567';
+      final parsed = parseRouteMapPolyline('M $highPrecX $highPrecY');
+      expect(parsed, <Offset>[
+        Offset(double.parse(highPrecX), double.parse(highPrecY)),
+      ]);
+    });
   });
 
   group('buildStructuredRouteMap', () {

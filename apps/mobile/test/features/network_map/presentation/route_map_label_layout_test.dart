@@ -220,4 +220,41 @@ void main() {
       }
     }
   });
+
+  test('길이 0 세그먼트와 3워드 이상 넓은 라벨 선 겹침 판정을 안전하게 처리한다', () {
+    // 1) 동일 좌표 연속 세그먼트(steps == 0)와 2) 64셀(256px)을 3워드 이상 가로지르는
+    // 긴 라벨이 선 격자를 덮을 때 중간 워드(startWord+1..endWord-1) popcount 경로를
+    // 정상 통과하고 라벨이 선을 피해 배치되는지 확인한다.
+    const map = StructuredRouteMap(
+      lines: [
+        RouteMapLineGeometry(
+          lineId: 'L1',
+          polylines: [
+            [Offset(0, 0), Offset(0, 0), Offset(1000, 0)],
+          ],
+        ),
+      ],
+      stations: [
+        RouteMapStructuredStation(
+          stationId: 'wide',
+          lineId: 'L1',
+          sequence: 0,
+          position: Offset(500, 0),
+          labelPolygon: [],
+          labelClass: RouteMapLabelClass.regular,
+        ),
+      ],
+      transferGroups: [],
+    );
+    final layout = solveRouteMapLabelLayout(
+      map: map,
+      design: const RouteMapDesignSpace(designScale: 1),
+      labelTextByStationId: {'wide': '가' * 80},
+      badgeLabelByLineId: const {},
+      measureLabel: _measureLabel,
+      measureBadge: _measureBadge,
+    );
+    expect(layout.labels, hasLength(1));
+    expect(layout.unresolvedOverlapCount, 0);
+  });
 }

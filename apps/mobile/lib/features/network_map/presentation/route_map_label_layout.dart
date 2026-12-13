@@ -284,7 +284,7 @@ RouteMapStaticLabelLayout solveRouteMapLabelLayout({
   // 않도록 시드한다(출력에는 포함되지 않음).
   final initialObstacles = routeMapTransferObstacleRects(map, design);
   final placedGrid = _PlacedRectSpatialGrid(
-    initialCapacity: initialObstacles.length + candidates.length,
+    capacity: initialObstacles.length + candidates.length,
   );
   for (final obstacle in initialObstacles) {
     placedGrid.add(obstacle);
@@ -375,16 +375,16 @@ const List<double> _kLabelGapSteps = <double>[
 
 /// 평탄 `Float64List` AABB 공간 버킷으로 배치된 라벨 겹침 면적을 무할당 계산한다.
 class _PlacedRectSpatialGrid {
-  _PlacedRectSpatialGrid({required int initialCapacity})
-    : _bounds = Float64List(math.max(16, initialCapacity) * 4),
-      _seenStamp = Uint32List(math.max(16, initialCapacity));
+  _PlacedRectSpatialGrid({required int capacity})
+    : _bounds = Float64List(capacity * 4),
+      _seenStamp = Uint32List(capacity);
 
   // 임의(휴리스틱) 값: 라벨 평균 폭(~50px)에 맞춘 2의 거듭제곱 버킷 셀 크기(역수 정확)
   static const double _cellSize = 64.0;
   static const double _invCellSize = 1.0 / _cellSize;
 
-  Float64List _bounds;
-  Uint32List _seenStamp;
+  final Float64List _bounds;
+  final Uint32List _seenStamp;
   final Map<int, List<int>> _buckets = <int, List<int>>{};
   int _count = 0;
   int _stamp = 0;
@@ -393,13 +393,7 @@ class _PlacedRectSpatialGrid {
 
   void add(Rect rect) {
     final index = _count;
-    if (index >= _seenStamp.length) {
-      final nextCap = _seenStamp.length << 1;
-      final nextBounds = Float64List(nextCap * 4)..setAll(0, _bounds);
-      final nextStamp = Uint32List(nextCap)..setAll(0, _seenStamp);
-      _bounds = nextBounds;
-      _seenStamp = nextStamp;
-    }
+    assert(index < _seenStamp.length);
     final o = index << 2;
     _bounds[o] = rect.left;
     _bounds[o + 1] = rect.top;

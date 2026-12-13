@@ -55,4 +55,15 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('route map SVG parser는 유효 숫자 15자리 초과 숫자를 double.parse 폴백으로 파싱한다', () {
+    final cached = cachedRouteMapPath(
+      'M 0.12345678901234567 1.25 L 1234567890123456.5 2.5',
+      Offset.zero,
+    );
+    expect(cached.bounds.left, closeTo(0.123456789, 1e-4));
+    expect(cached.bounds.right, closeTo(1234567890123456.5, 1e9));
+    expect(cached.bounds.top, closeTo(1.25, 1e-4));
+    expect(cached.bounds.bottom, closeTo(2.5, 1e-4));
+  });
 }
