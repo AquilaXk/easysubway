@@ -974,6 +974,68 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('top-bar route draft는 도착역 지우기와 드래그 순서 변경을 전달한다', (tester) async {
+    var clearedDestination = 0;
+    final reordered = <(RouteDraftSlot, RouteDraftSlot)>[];
+
+    await tester.pumpWidget(
+      _host(
+        SizedBox(
+          width: 360,
+          child: NetworkMapTopBarRouteDraft(
+            draft: const RouteDraft(
+              origin: RouteDraftStation(
+                id: 'origin',
+                nameKo: '강남',
+                lineId: 'seoul-2',
+                lineName: '2호선',
+                lineColor: '#00A84D',
+              ),
+              destination: RouteDraftStation(
+                id: 'destination',
+                nameKo: '사당',
+                lineId: 'seoul-2',
+                lineName: '2호선',
+                lineColor: '#00A84D',
+              ),
+              lastModifiedAt: null,
+            ),
+            showWaypointRow: false,
+            regionLabel: '수도권',
+            onClearDraft: _noop,
+            onOpenWaypointSlot: _noop,
+            onClearOrigin: _noop,
+            onClearDestination: () => clearedDestination += 1,
+            onClearWaypoint: _noop,
+            onReorderDraft: (from, to) => reordered.add((from, to)),
+            onPickOrigin: _noop,
+            onPickDestination: _noop,
+            roleColorForSlot: (_) => Colors.black,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('networkMapRouteDraftClearDestination')),
+    );
+    await tester.pump();
+    expect(clearedDestination, 1);
+
+    final originRow = find.byKey(const Key('networkMapRouteDraftOriginRow'));
+    final destinationRow = find.byKey(
+      const Key('networkMapRouteDraftDestinationRow'),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(originRow));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveTo(tester.getCenter(destinationRow));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(reordered, [(RouteDraftSlot.origin, RouteDraftSlot.destination)]);
+  });
 }
 
 void _noop() {}
