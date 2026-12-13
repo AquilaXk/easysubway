@@ -287,3 +287,60 @@ test("easysubway_export_compose_parse_env allows docker compose config to parse 
   );
   assert.equal(check.status, 0, check.stderr);
 });
+
+test("postgres-restore-rehearsal.sh supports EASYSUBWAY_RUNTIME=k3s with operator kubeconfig and fails closed without pods/exec permission", () => {
+  const sandbox = createSandbox();
+  const dumpPath = writeBackupFixture(sandbox.backupDir, DUMP_NAME);
+  const k3sLog = path.join(sandbox.root, "k3s.log");
+  const k3sStdin = path.join(sandbox.root, "k3s.stdin");
+  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
+  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
+  const k3sStub = path.join(sandbox.binDir, "k3s");
+  writeFileSync(
+    k3sStub,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
+      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
+      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
+      "  exit 0",
+      "fi",
+      'cat > "${K3S_STDIN_FILE}"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(k3sStub, 0o755);
+
+  const denied = runRehearsal(sandbox, dumpPath, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_STDIN_FILE: k3sStdin,
+    K3S_CAN_EXEC: "no",
+  });
+  assert.notEqual(denied.status, 0);
+  assert.match(denied.stderr, /lacks pods\/exec permission/u);
+  assert.equal(existsSync(k3sStdin), false);
+
+  const badRuntime = runRehearsal(sandbox, dumpPath, { EASYSUBWAY_RUNTIME: "unknown" });
+  assert.equal(badRuntime.status, 2);
+
+  const badDb = runRehearsal(sandbox, dumpPath, { EASYSUBWAY_RESTORE_DB: "bad;db" });
+  assert.equal(badDb.status, 2);
+
+  const ok = runRehearsal(sandbox, dumpPath, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_STDIN_FILE: k3sStdin,
+    K3S_CAN_EXEC: "yes",
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /restore rehearsal succeeded: easysubway_restore_rehearsal/u);
+  assert.equal(readFileSync(k3sStdin).equals(DUMP_BYTES), true);
+  assert.match(readFileSync(k3sLog, "utf8"), /exec -i statefulset\/postgres -- sh -lc/u);
+  assert.equal(existsSync(sandbox.dockerLog), false);
+});

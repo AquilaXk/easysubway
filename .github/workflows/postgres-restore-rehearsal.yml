@@ -7,6 +7,14 @@ on:
         description: "Explicit path to backup file to rehearse (optional, defaults to latest in backup directory)"
         type: string
         required: false
+      runtime:
+        description: "Target runtime (compose or k3s)"
+        type: choice
+        required: false
+        default: compose
+        options:
+          - compose
+          - k3s
 
 permissions:
   contents: read
@@ -36,6 +44,7 @@ jobs:
         shell: bash
         env:
           BACKUP_FILE_INPUT: ${{ github.event.inputs.backup_file }}
+          EASYSUBWAY_RUNTIME: ${{ github.event.inputs.runtime || 'compose' }}
         run: |
           set -euo pipefail
           bash tools/ops/postgres-restore-rehearsal.sh "${BACKUP_FILE_INPUT:-}"

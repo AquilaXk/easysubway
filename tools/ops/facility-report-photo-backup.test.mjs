@@ -463,3 +463,90 @@ test("facility-report-photo-backup.sh verifies photo_sha256, rejects oversized p
   assert.match(oversized.stderr, /exceeds max object size limit/i);
   assert.deepEqual(readdirSync(sandbox.backupDir), []);
 });
+
+test("facility-report-photo-backup.sh supports EASYSUBWAY_RUNTIME=k3s for postgres and object-storage bucket and fails closed without pods/exec permission", () => {
+  const sandbox = createSandbox();
+  const bucketDir = path.join(sandbox.root, "k3s-bucket");
+  const photoBytes = Buffer.from("k3s-bucket-photo-payload");
+  const thumbBytes = Buffer.from("k3s-bucket-thumb-payload");
+  const photoKey = "reports/701/photo.jpg";
+  const thumbKey = "reports/701/thumb.jpg";
+  mkdirSync(path.join(bucketDir, "reports/701"), { recursive: true });
+  writeFileSync(path.join(bucketDir, photoKey), photoBytes);
+  writeFileSync(path.join(bucketDir, thumbKey), thumbBytes);
+  writeFileSync(
+    sandbox.rowsFixture,
+    `${tsvRow({
+      reportId: "701",
+      fileName: "k3s-photo.jpg",
+      contentType: "image/jpeg",
+      objectKey: photoKey,
+      thumbnailKey: thumbKey,
+      payload: photoBytes,
+    })}\n`,
+  );
+
+  const k3sLog = path.join(sandbox.root, "k3s.log");
+  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
+  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
+  const k3sStub = path.join(sandbox.binDir, "k3s");
+  writeFileSync(
+    k3sStub,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
+      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
+      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
+      "  exit 0",
+      "fi",
+      'if [[ "$*" == *"statefulset/postgres"* ]]; then',
+      '  cat "${ROWS_FIXTURE}"',
+      "  exit 0",
+      "fi",
+      'if [[ "$*" == *"deployment/object-storage"* ]]; then',
+      '  object_key="${@: -1}"',
+      '  cat "${BUCKET_DIR}/${object_key}"',
+      "  exit 0",
+      "fi",
+      'echo "unexpected k3s invocation: $*" >&2; exit 99',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(k3sStub, 0o755);
+
+  const denied = runPhotoBackup(sandbox, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    EASYSUBWAY_REPORTS_PHOTOS_BUCKET: "easysubway-reports",
+    BUCKET_DIR: bucketDir,
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_CAN_EXEC: "no",
+  });
+  assert.notEqual(denied.status, 0);
+  assert.match(denied.stderr, /lacks pods\/exec permission/u);
+
+  const badRuntime = runPhotoBackup(sandbox, { EASYSUBWAY_RUNTIME: "invalid" });
+  assert.equal(badRuntime.status, 2);
+
+  const ok = runPhotoBackup(sandbox, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    EASYSUBWAY_REPORTS_PHOTOS_BUCKET: "easysubway-reports",
+    BUCKET_DIR: bucketDir,
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_CAN_EXEC: "yes",
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  const match = ok.stdout.match(/facility report photo backup written:\s*(.+)/);
+  assert.ok(match, `unexpected stdout: ${ok.stdout}`);
+  const runDir = match[1].trim();
+  const check = spawnSync(process.execPath, [RESTORE_CHECK_SCRIPT, runDir], { encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr);
+  const logText = readFileSync(k3sLog, "utf8");
+  assert.match(logText, /exec -i statefulset\/postgres/);
+  assert.match(logText, /exec deployment\/object-storage/);
+  assert.equal(existsSync(sandbox.dockerLog), false);
+});

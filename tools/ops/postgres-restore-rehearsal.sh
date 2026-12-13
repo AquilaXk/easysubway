@@ -6,9 +6,18 @@ source "${ROOT_DIR}/tools/ops/backup-path-guard.sh"
 
 ENV_FILE="${EASYSUBWAY_ENV_FILE:-${DEPLOY_ROOT:-/opt/easysubway}/shared/current-env/compose.env}"
 COMPOSE_FILE="${EASYSUBWAY_COMPOSE_FILE:-${ROOT_DIR}/infra/docker-compose.yml}"
+RUNTIME="${EASYSUBWAY_RUNTIME:-compose}"
+K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
 BACKUP_FILE="${1:-}"
 BACKUP_DIR="${EASYSUBWAY_BACKUP_DIR:-${DEPLOY_ROOT:-/opt/easysubway}/backups}"
 RESTORE_DB="${EASYSUBWAY_RESTORE_DB:-easysubway_restore_rehearsal}"
+
+if [[ ! "${RESTORE_DB}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]]; then
+	printf 'Invalid restore database identifier: %s\n' "${RESTORE_DB}" >&2
+	exit 2
+fi
 
 if [[ ! -d "${BACKUP_DIR}" || -L "${BACKUP_DIR}" ]]; then
 	printf 'Invalid backup directory: %s\n' "${BACKUP_DIR}" >&2
@@ -94,12 +103,11 @@ if [[ "${actual_sha256}" != "${expected_sha256}" ]]; then
 	exit 1
 fi
 
-ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
-COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
-easysubway_export_compose_parse_env
-
-cat "${BACKUP_FILE}" | docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T -e RESTORE_DB="${RESTORE_DB}" postgres sh -lc '
+restore_shell='
 set -eu
+if [ "$#" -ge 1 ] && [ -n "$1" ]; then
+	RESTORE_DB="$1"
+fi
 
 cleanup() {
 	dropdb --if-exists -U "$POSTGRES_USER" "$RESTORE_DB"
@@ -117,5 +125,18 @@ createdb -U "$POSTGRES_USER" "$RESTORE_DB"
 trap cleanup EXIT
 pg_restore --clean --if-exists --no-owner --no-privileges -U "$POSTGRES_USER" -d "$RESTORE_DB"
 '
+
+if [[ "${RUNTIME}" == "compose" ]]; then
+	ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
+	COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
+	easysubway_export_compose_parse_env
+	docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T -e RESTORE_DB="${RESTORE_DB}" postgres sh -lc "${restore_shell}" < "${BACKUP_FILE}"
+elif [[ "${RUNTIME}" == "k3s" ]]; then
+	easysubway_init_k3s_exec_runtime "run CronJob postgres-restore-rehearsal"
+	"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec -i statefulset/postgres -- sh -lc "${restore_shell}" sh "${RESTORE_DB}" < "${BACKUP_FILE}"
+else
+	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
+	exit 2
+fi
 
 printf 'restore rehearsal succeeded: %s\n' "${RESTORE_DB}"

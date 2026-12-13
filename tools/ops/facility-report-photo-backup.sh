@@ -7,14 +7,31 @@ source "${ROOT_DIR}/tools/ops/backup-path-guard.sh"
 ENV_FILE="${EASYSUBWAY_ENV_FILE:-${ROOT_DIR}/.env}"
 COMPOSE_FILE="${EASYSUBWAY_COMPOSE_FILE:-${ROOT_DIR}/infra/docker-compose.yml}"
 COMPOSE_PROJECT="${EASYSUBWAY_COMPOSE_PROJECT:-}"
+RUNTIME="${EASYSUBWAY_RUNTIME:-compose}"
+K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
 BACKUP_DIR="${1:-${EASYSUBWAY_PHOTO_BACKUP_DIR:-${ROOT_DIR}/.evidence/backups/facility-report-photos}}"
 PHOTO_BUCKET="${EASYSUBWAY_REPORTS_PHOTOS_BUCKET:-}"
 PHOTO_STORAGE_DIR="${EASYSUBWAY_REPORTS_PHOTOS_STORAGE_DIR:-${TMPDIR:-/tmp}/easysubway-report-photos}"
 BACKUP_RETENTION_DAYS="${EASYSUBWAY_BACKUP_RETENTION_DAYS:-30}"
 MAX_OBJECT_BYTES="${EASYSUBWAY_REPORTS_PHOTOS_MAX_OBJECT_BYTES:-52428800}"
 
-ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
-COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
+compose_args=()
+if [[ "${RUNTIME}" == "compose" ]]; then
+	ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
+	COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
+	if [[ -n "${COMPOSE_PROJECT}" ]]; then
+		compose_args+=(--project-name "${COMPOSE_PROJECT}")
+	fi
+	compose_args+=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
+	easysubway_export_compose_parse_env
+elif [[ "${RUNTIME}" == "k3s" ]]; then
+	easysubway_init_k3s_exec_runtime "run photo backup with operator kubeconfig"
+else
+	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
+	exit 2
+fi
 
 if [[ ! "${BACKUP_RETENTION_DAYS}" =~ ^[0-9]+$ || "${BACKUP_RETENTION_DAYS}" -lt 1 || "${BACKUP_RETENTION_DAYS}" -gt 365 ]]; then
 	printf 'invalid facility report photo backup retention days: %s\n' "${BACKUP_RETENTION_DAYS}" >&2
@@ -34,13 +51,6 @@ if [[ -n "${PHOTO_BUCKET}" ]]; then
 else
 	CANONICAL_STORAGE_DIR="$(easysubway_resolve_safe_dir "${PHOTO_STORAGE_DIR}" "photo storage directory")"
 fi
-
-compose_args=()
-if [[ -n "${COMPOSE_PROJECT}" ]]; then
-	compose_args+=(--project-name "${COMPOSE_PROJECT}")
-fi
-compose_args+=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
-easysubway_export_compose_parse_env
 
 umask 077
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -126,10 +136,15 @@ copy_object() {
 	if [[ -n "${PHOTO_BUCKET}" ]]; then
 		local temp_target="${target_path}.tmp.$$"
 		rm -f "${temp_target}"
+		local mc_shell='mc_cfg="$(mktemp -d)" && trap '\''rm -rf "${mc_cfg}"'\'' EXIT && mc --config-dir "${mc_cfg}" alias set local http://127.0.0.1:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null && mc --config-dir "${mc_cfg}" cat "local/$1/$2"'
 		set +e
-		docker compose "${compose_args[@]}" exec -T object-storage sh -lc \
-			'mc_cfg="$(mktemp -d)" && trap '\''rm -rf "${mc_cfg}"'\'' EXIT && mc --config-dir "${mc_cfg}" alias set local http://127.0.0.1:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null && mc --config-dir "${mc_cfg}" cat "local/$1/$2"' \
-			sh "${PHOTO_BUCKET}" "${object_key}" </dev/null | head -c "$((MAX_OBJECT_BYTES + 1))" > "${temp_target}"
+		if [[ "${RUNTIME}" == "k3s" ]]; then
+			"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec deployment/object-storage -- sh -lc \
+				"${mc_shell}" sh "${PHOTO_BUCKET}" "${object_key}" </dev/null | head -c "$((MAX_OBJECT_BYTES + 1))" > "${temp_target}"
+		else
+			docker compose "${compose_args[@]}" exec -T object-storage sh -lc \
+				"${mc_shell}" sh "${PHOTO_BUCKET}" "${object_key}" </dev/null | head -c "$((MAX_OBJECT_BYTES + 1))" > "${temp_target}"
+		fi
 		local -a pipe_statuses=("${PIPESTATUS[@]}")
 		local docker_status="${pipe_statuses[0]:-1}"
 		local head_status="${pipe_statuses[1]:-1}"
@@ -195,8 +210,17 @@ copy_object() {
 mkdir -p "${objects_dir}"
 chmod 700 "${staging_dir}" "${objects_dir}"
 
-docker compose "${compose_args[@]}" exec -T postgres sh -lc \
-	'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"' <<'SQL' > "${rows_file}"
+run_postgres_psql() {
+	if [[ "${RUNTIME}" == "k3s" ]]; then
+		"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec -i statefulset/postgres -- sh -lc \
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"'
+	else
+		docker compose "${compose_args[@]}" exec -T postgres sh -lc \
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"'
+	fi
+}
+
+run_postgres_psql <<'SQL' > "${rows_file}"
 COPY (
 SELECT report_id,
 	REPLACE(REPLACE(ENCODE(CONVERT_TO(COALESCE(photo_file_name, ''), 'UTF8'), 'base64'), E'\n', ''), E'\r', '') AS photo_file_name_base64,

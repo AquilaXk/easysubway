@@ -3,9 +3,88 @@ set -euo pipefail
 
 umask 077
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DEPLOY_ROOT="${DEPLOY_ROOT:-/opt/easysubway}"
+RUNTIME="${EASYSUBWAY_RUNTIME:-compose}"
+K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
 EXPECTED_DEPLOYED_SHA="${EXPECTED_DEPLOYED_SHA:?EXPECTED_DEPLOYED_SHA is required}"
 [[ "${EXPECTED_DEPLOYED_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo 'expected deployed SHA is invalid' >&2; exit 2; }
+
+if [[ "${RUNTIME}" == "k3s" ]]; then
+	source "${ROOT_DIR}/tools/ops/backup-path-guard.sh"
+	easysubway_init_k3s_exec_runtime "verify k3s timetable snapshot with operator kubeconfig"
+	state_file="${DEPLOY_ROOT}/shared/active-release.env"
+	state_file="$(easysubway_resolve_safe_file "${state_file}" "k3s active release state")"
+	current_sha="$(awk -F= '/^EASYSUBWAY_DEPLOY_SHA=/{print $2; exit}' "${state_file}")"
+	if [[ "${current_sha}" != "${EXPECTED_DEPLOYED_SHA}" ]]; then
+		echo 'current_sha != EXPECTED_DEPLOYED_SHA' >&2
+		exit 1
+	fi
+	expected_backend_image="$(awk -F= '/^EASYSUBWAY_BACKEND_IMAGE=/{print $2; exit}' "${state_file}")"
+	[[ "${expected_backend_image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[0-9a-f]{64}$ ]] \
+		|| { echo 'k3s active backend image digest is invalid' >&2; exit 1; }
+	runtime_backend_image="$("${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" get deployment backend -o 'jsonpath={.spec.template.spec.containers[0].image}')"
+	[[ "${runtime_backend_image}" == "${expected_backend_image}" ]] \
+		|| { echo 'k3s running backend deployment image digest mismatch' >&2; exit 1; }
+	ready_replicas="$("${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" get deployment backend -o 'jsonpath={.status.readyReplicas}')"
+	[[ "${ready_replicas}" =~ ^[1-9][0-9]*$ ]] \
+		|| { echo 'k3s backend deployment has no ready replicas' >&2; exit 1; }
+	k3s_identity_sql="
+SELECT active.snapshot_sha256, history.snapshot_id, history.schema_identity,
+  history.source_artifact_id, history.source_artifact_sha256, history.completeness_evidence_sha256,
+  history.canonical_pack_sha256, history.canonical_pack_sqlite_sha256,
+  history.canonical_station_version, history.canonical_station_set_sha256, history.canonical_station_member_count,
+  history.source_lineage_sha256, history.evidence_hash,
+  (SELECT COUNT(*) FROM service_calendars),
+  (SELECT COUNT(*) FROM transit_routes),
+  (SELECT COUNT(*) FROM transit_trips),
+  (SELECT COUNT(*) FROM transit_stop_times),
+  (SELECT COUNT(*) FROM transit_trips WHERE service_class = 'SUBWAY'),
+  (SELECT COUNT(*) FROM transit_stop_times stops JOIN transit_trips trips ON trips.id = stops.trip_id WHERE trips.service_class = 'SUBWAY'),
+  (SELECT COUNT(*) FROM transit_trips WHERE service_class = 'ITX_CHEONGCHUN'),
+  (SELECT COUNT(*) FROM transit_stop_times stops JOIN transit_trips trips ON trips.id = stops.trip_id WHERE trips.service_class = 'ITX_CHEONGCHUN'),
+  (SELECT COUNT(*) FROM route_service_artifact_evidence evidence
+    WHERE evidence.service_class = 'ITX_CHEONGCHUN'
+      AND evidence.timetable_artifact_id = history.source_artifact_id
+      AND evidence.timetable_artifact_sha256 = history.source_artifact_sha256
+      AND evidence.canonical_pack_sha256 = history.canonical_pack_sha256
+      AND evidence.canonical_pack_sqlite_sha256 = history.canonical_pack_sqlite_sha256
+      AND evidence.admission_status = 'ADMITTED' AND evidence.admission_eligible = TRUE
+      AND evidence.fresh_until = history.fresh_until AND evidence.source_issue = 2135),
+  TO_CHAR(history.fresh_until::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+FROM timetable_snapshot_active active
+JOIN timetable_snapshot_history history ON history.snapshot_sha256 = active.snapshot_sha256
+WHERE active.singleton_id = 1 AND history.fresh_until::timestamptz > CURRENT_TIMESTAMP;"
+	active_identity="$("${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec statefulset/postgres -- sh -lc \
+		'psql -X -v ON_ERROR_STOP=1 -A -t -F "|" -U "$POSTGRES_USER" "$POSTGRES_DB" -c "$1"' sh "${k3s_identity_sql}")"
+	evidence_file="${EASYSUBWAY_TIMETABLE_EVIDENCE_FILE:-${ROOT_DIR}/backend/src/main/resources/timetable/server-timetable-snapshot-evidence.json}"
+	expected_identity="$(node -e '
+const evidence = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+const rows = evidence.rowCounts;
+process.stdout.write([
+  evidence.snapshotSha256, evidence.snapshotId, evidence.schemaIdentity,
+  evidence.sourceArtifact.id, evidence.sourceArtifact.sha256, evidence.sourceArtifact.completenessEvidenceSha256,
+  evidence.canonicalPackIdentity.sha256, evidence.canonicalPackIdentity.sqliteSha256,
+  evidence.canonicalStationSet.version, evidence.canonicalStationSet.sha256, evidence.canonicalStationSet.memberCount,
+  evidence.sourceLineageSha256, evidence.evidenceHash,
+  rows.calendars, rows.routes, rows.trips, rows.stopTimes,
+  rows.subwayTrips, rows.subwayStopTimes, rows.itxTrips, rows.itxStopTimes,
+  rows.routeServiceEvidence,
+  new Date(evidence.freshUntil).toISOString().replace(/\.\d{3}Z$/, "Z"),
+].join("|"));
+' "${evidence_file}")"
+	if [[ "${active_identity}" != "${expected_identity}" ]]; then
+		echo 'k3s active timetable snapshot does not match checked-in evidence' >&2
+		exit 1
+	fi
+	printf 'k3s production timetable snapshot verified: sha=%s image=%s\n' "${current_sha}" "${runtime_backend_image}"
+	exit 0
+elif [[ "${RUNTIME}" != "compose" ]]; then
+	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
+	exit 2
+fi
 
 exec 9>"${DEPLOY_ROOT}/deploy.lock"
 flock -w 300 9 || { echo 'timed out waiting for deployment lock' >&2; exit 1; }

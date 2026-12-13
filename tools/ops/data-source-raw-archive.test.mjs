@@ -416,3 +416,78 @@ test("data-source-raw-archive rejects malformed CSV quotes, oversized restore me
   assert.notEqual(oversizedMetaRes.status, 0);
   assert.match(oversizedMetaRes.stderr, /exceeds max bytes/);
 });
+
+test("data-source-raw-archive.sh supports EASYSUBWAY_RUNTIME=k3s and fails closed without pods/exec permission", () => {
+  const sandbox = createSandbox();
+  const payload = Buffer.from('{"source":"k3s-archive-test"}');
+  const digest = createHash("sha256").update(payload).digest("hex");
+  const payloadPath = path.join(sandbox.payloadsDir, "k3s", "run-1.json");
+  mkdirSync(path.dirname(payloadPath), { recursive: true });
+  writeFileSync(payloadPath, payload);
+  writeFileSync(
+    sandbox.streamFixture,
+    [
+      "BEGIN",
+      "__EASYSUBWAY_COLLECTION_RUNS__",
+      "run_id,source,status,requested_by,started_at,completed_at,collected_count,failure_message,retryable,operator_action",
+      "run-k3s-1,KRIC,SUCCESS,scheduler,2026-12-13T00:00:00Z,2026-12-13T00:01:00Z,1,,false,",
+      "__EASYSUBWAY_RAW_ARCHIVES__",
+      "archive_id,run_id,source,source_url,storage_uri,payload_sha256,content_type,captured_at",
+      `arch-k3s-1,run-k3s-1,KRIC,https://example.invalid/k3s,${pathToFileURL(payloadPath).href},${digest},application/json,2026-12-13T00:00:30Z`,
+      "COMMIT",
+      "",
+    ].join("\n"),
+  );
+
+  const k3sLog = path.join(sandbox.root, "k3s.log");
+  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
+  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
+  const k3sStub = path.join(sandbox.binDir, "k3s");
+  writeFileSync(
+    k3sStub,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
+      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
+      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
+      "  exit 0",
+      "fi",
+      'cat "${STREAM_FIXTURE}"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(k3sStub, 0o755);
+
+  const denied = runArchive(sandbox, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_CAN_EXEC: "no",
+  });
+  assert.notEqual(denied.status, 0);
+  assert.match(denied.stderr, /lacks pods\/exec permission/u);
+
+  const badRuntime = runArchive(sandbox, { EASYSUBWAY_RUNTIME: "unknown" });
+  assert.equal(badRuntime.status, 2);
+
+  const ok = runArchive(sandbox, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_CAN_EXEC: "yes",
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  const match = ok.stdout.match(/data source archive written:\s*(.+)/);
+  assert.ok(match, `unexpected stdout: ${ok.stdout}`);
+  const runDir = match[1].trim();
+  const restoreRes = spawnSync(process.execPath, [RESTORE_CHECK_SCRIPT], {
+    encoding: "utf8",
+    env: { ...process.env, EASYSUBWAY_DATA_SOURCE_RESTORE_DIR: runDir },
+  });
+  assert.equal(restoreRes.status, 0, restoreRes.stderr);
+  assert.match(readFileSync(k3sLog, "utf8"), /exec -i statefulset\/postgres/);
+  assert.equal(existsSync(sandbox.dockerLog), false);
+});

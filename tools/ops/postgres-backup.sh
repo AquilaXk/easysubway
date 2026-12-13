@@ -21,13 +21,7 @@ if [[ "${RUNTIME}" == "compose" ]]; then
 	COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
 	easysubway_export_compose_parse_env
 elif [[ "${RUNTIME}" == "k3s" ]]; then
-	KUBECONFIG="$(easysubway_resolve_safe_file "${KUBECONFIG}" "k3s operator kubeconfig")"
-	export KUBECONFIG
-	can_exec="$("${K3S_BINARY}" kubectl auth can-i create pods/exec -n "${K8S_NAMESPACE}" 2>/dev/null || true)"
-	if [[ "${can_exec}" != "yes" ]]; then
-		printf 'k3s kubeconfig lacks pods/exec permission in namespace %s (use operator kubeconfig or run CronJob postgres-backup)\n' "${K8S_NAMESPACE}" >&2
-		exit 1
-	fi
+	easysubway_init_k3s_exec_runtime "run CronJob postgres-backup"
 else
 	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
 	exit 2

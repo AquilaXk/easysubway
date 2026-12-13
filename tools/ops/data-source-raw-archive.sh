@@ -6,11 +6,22 @@ source "${ROOT_DIR}/tools/ops/backup-path-guard.sh"
 
 ENV_FILE="${EASYSUBWAY_ENV_FILE:-${ROOT_DIR}/.env}"
 COMPOSE_FILE="${EASYSUBWAY_COMPOSE_FILE:-${ROOT_DIR}/infra/docker-compose.yml}"
+RUNTIME="${EASYSUBWAY_RUNTIME:-compose}"
+K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
 BACKUP_DIR="${1:-${EASYSUBWAY_DATA_SOURCE_ARCHIVE_DIR:-${ROOT_DIR}/.evidence/backups/data-sources}}"
 STORAGE_DIR="${EASYSUBWAY_DATA_SOURCE_STORAGE_DIR:-}"
 
-ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
-COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
+if [[ "${RUNTIME}" == "compose" ]]; then
+	ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
+	COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
+elif [[ "${RUNTIME}" == "k3s" ]]; then
+	easysubway_init_k3s_exec_runtime "run data source archive with operator kubeconfig"
+else
+	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
+	exit 2
+fi
 STORAGE_DIR="$(easysubway_resolve_safe_dir "${STORAGE_DIR}" "data source storage directory")"
 export EASYSUBWAY_DATA_SOURCE_STORAGE_DIR="${STORAGE_DIR}"
 
@@ -38,10 +49,19 @@ generate_suffix() {
 }
 
 chmod 700 "${staging_dir}"
-easysubway_export_compose_parse_env
 
-docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T postgres sh -lc \
-	'psql -v ON_ERROR_STOP=1 -A -t -U "$POSTGRES_USER" "$POSTGRES_DB"' <<'SQL' > "${stream_file}"
+run_postgres_psql() {
+	if [[ "${RUNTIME}" == "k3s" ]]; then
+		"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec -i statefulset/postgres -- sh -lc \
+			'psql -v ON_ERROR_STOP=1 -A -t -U "$POSTGRES_USER" "$POSTGRES_DB"'
+	else
+		easysubway_export_compose_parse_env
+		docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T postgres sh -lc \
+			'psql -v ON_ERROR_STOP=1 -A -t -U "$POSTGRES_USER" "$POSTGRES_DB"'
+	fi
+}
+
+run_postgres_psql <<'SQL' > "${stream_file}"
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT '__EASYSUBWAY_COLLECTION_RUNS__';
 COPY (

@@ -186,3 +186,24 @@ easysubway_export_compose_parse_env() {
 	export EASYSUBWAY_BACKEND_ENV_FILE="${EASYSUBWAY_BACKEND_ENV_FILE:-/dev/null}"
 	export EASYSUBWAY_BACKEND_IMAGE="${EASYSUBWAY_BACKEND_IMAGE:-ghcr.io/aquilaxk/easysubway-backend@sha256:0000000000000000000000000000000000000000000000000000000000000000}"
 }
+
+# Validate k3s operator kubeconfig and Fail-Closed pods/exec permission in the target namespace.
+# homeserver-deployer(~/.kube/easysubway.yaml) does not hold pods/exec by least-privilege design.
+easysubway_init_k3s_exec_runtime() {
+	local fallback_hint="${1:-run the in-cluster k3s CronJob}"
+	K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+	KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+	K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
+	if [[ ! "${K8S_NAMESPACE}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
+		printf 'invalid EASYSUBWAY_K8S_NAMESPACE: %s\n' "${K8S_NAMESPACE}" >&2
+		return 2
+	fi
+	KUBECONFIG="$(easysubway_resolve_safe_file "${KUBECONFIG}" "k3s operator kubeconfig")"
+	export KUBECONFIG
+	local can_exec
+	can_exec="$("${K3S_BINARY}" kubectl auth can-i create pods/exec -n "${K8S_NAMESPACE}" 2>/dev/null || true)"
+	if [[ "${can_exec}" != "yes" ]]; then
+		printf 'k3s kubeconfig lacks pods/exec permission in namespace %s (use operator kubeconfig or %s)\n' "${K8S_NAMESPACE}" "${fallback_hint}" >&2
+		return 1
+	fi
+}
