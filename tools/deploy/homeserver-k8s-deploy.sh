@@ -195,12 +195,18 @@ python3 "${HELPER_PY}" render-k8s-secrets "${SECRET_RENDER_ARGS[@]}" 2> "${WORKD
 chmod 600 "${WORKDIR}/mutable-secrets.json" "${WORKDIR}/immutable-backend-secret.json"
 BACKEND_ENV_SHA256="$(sed -nE 's/^backend-env-sha256=([a-f0-9]{64})$/\1/p' "${WORKDIR}/secrets.meta")"
 BACKEND_ENV_SECRET_NAME="$(sed -nE 's/^backend-env-secret-name=(backend-env-[a-f0-9]{12})$/\1/p' "${WORKDIR}/secrets.meta")"
+GHCR_PULL_SECRET_PRESENT="$(sed -nE 's/^ghcr-pull-secret-present=(true|false)$/\1/p' "${WORKDIR}/secrets.meta")"
 EDGE_SECRETS_SHA256="$(sed -nE 's/^edge-secrets-sha256=([a-f0-9]{64})$/\1/p' "${WORKDIR}/secrets.meta")"
 [[ "${BACKEND_ENV_SHA256}" =~ ^[a-f0-9]{64}$ ]] || { printf 'backend env checksum missing\n' >&2; exit 1; }
 [[ "${BACKEND_ENV_SECRET_NAME}" =~ ^backend-env-[a-f0-9]{12}$ ]] || { printf 'backend env secret name missing\n' >&2; exit 1; }
+[[ "${GHCR_PULL_SECRET_PRESENT}" == "true" || "${GHCR_PULL_SECRET_PRESENT}" == "false" ]] || { printf 'ghcr pull secret state missing\n' >&2; exit 1; }
 
 # 가변 Secret은 삭제 공백 없이 server-side apply로 원자적 갱신한다.
 kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "${WORKDIR}/mutable-secrets.json" >/dev/null
+if [[ "${GHCR_PULL_SECRET_PRESENT}" == "false" ]]; then
+	# HOME_GHCR_TOKEN 미설정·제거 시 잔존 만료 토큰으로 인한 401 ImagePullBackOff를 막기 위해 기존 시크릿을 정리한다.
+	kc delete secret ghcr-pull-secret --ignore-not-found >/dev/null
+fi
 # 불변 content-addressed backend-env Secret은 없을 때만 생성해 이전 리비전 롤백 시 기존 Secret을 보존한다.
 if ! kc get secret "${BACKEND_ENV_SECRET_NAME}" >/dev/null 2>&1; then
 	kc create -f "${WORKDIR}/immutable-backend-secret.json" >/dev/null
@@ -255,6 +261,14 @@ sed \
 	-e "s#__BACKEND_ENV_SHA256__#${BACKEND_ENV_SHA256}#g" \
 	-e "s#__BACKEND_ENV_SECRET_NAME__#${BACKEND_ENV_SECRET_NAME}#g" \
 	"${K8S_DIR}/20-backend.yaml" > "${WORKDIR}/20-backend.yaml"
+if [[ "${GHCR_PULL_SECRET_PRESENT}" == "false" ]]; then
+	awk '
+		/^[[:space:]]*imagePullSecrets:[[:space:]]*$/ { skip_next = 1; next }
+		skip_next && /^[[:space:]]*-[[:space:]]+name:[[:space:]]+ghcr-pull-secret[[:space:]]*$/ { skip_next = 0; next }
+		{ skip_next = 0; print }
+	' "${WORKDIR}/20-backend.yaml" > "${WORKDIR}/20-backend.yaml.tmp"
+	mv "${WORKDIR}/20-backend.yaml.tmp" "${WORKDIR}/20-backend.yaml"
+fi
 kc apply -f "${WORKDIR}/20-backend.yaml" >/dev/null
 BACKEND_APPLIED=1
 

@@ -253,6 +253,17 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /__BACKEND_ENV_SECRET_NAME__/);
   assert.match(script, /50-network-policy\.yaml/);
   assert.match(script, /STARTUP_WAIT_TIMEOUT="390s"/);
+  assert.match(script, /GHCR_PULL_SECRET_PRESENT=/);
+  assert.match(script, /kc delete secret ghcr-pull-secret --ignore-not-found/);
+  // HOME_GHCR_TOKEN 미설정 시 20-backend.yaml에서 imagePullSecrets 블록이 정확히 제거되는지 실제 awk 블록을 실행해 검증한다.
+  const awkMatch = script.match(/if \[\[ "\$\{GHCR_PULL_SECRET_PRESENT\}" == "false" \]\]; then\n\t(awk '[\s\S]*?') "\$\{WORKDIR\}\/20-backend\.yaml"/);
+  assert.ok(awkMatch, "imagePullSecrets removal awk block missing");
+  const backendPath = fileURLToPath(new URL(`${K8S}/20-backend.yaml`, root));
+  const awkRun = spawnSync("bash", ["-c", `${awkMatch[1]} "${backendPath}"`], { encoding: "utf8" });
+  assert.equal(awkRun.status, 0, awkRun.stderr);
+  assert.doesNotMatch(awkRun.stdout, /imagePullSecrets|ghcr-pull-secret/);
+  assert.match(awkRun.stdout, /terminationGracePeriodSeconds: 45/);
+  assert.match(awkRun.stdout, /securityContext:/);
   assert.match(script, /kc delete deployment\/cloudflared secret\/edge-secrets --ignore-not-found/);
   assert.match(script, /--address 127\.0\.0\.1/);
   assert.match(script, /"\$\{K3S_BINARY\}" kubectl -n "\$\{NS\}" port-forward .* 9>&- &/);
@@ -298,6 +309,7 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
     assert.ok(shaMatch, run.stderr);
     const expectedSecretName = `backend-env-${shaMatch[1].slice(0, 12)}`;
     assert.match(run.stderr, new RegExp(`^backend-env-secret-name=${expectedSecretName}$`, "m"));
+    assert.match(run.stderr, /^ghcr-pull-secret-present=true$/m);
     assert.match(run.stderr, /^edge-secrets-sha256=[a-f0-9]{64}$/m);
     assert.doesNotMatch(run.stderr, /pgpass-unit|minio-secret-unit|tunnel-unit|ghp_unit_secret_token_value/);
 
@@ -338,6 +350,7 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
     );
     assert.equal(splitRun.status, 0, splitRun.stderr);
     assert.equal(splitRun.stdout, "");
+    assert.match(splitRun.stderr, /^ghcr-pull-secret-present=false$/m);
     const mutableList = JSON.parse(readFileSync(mutableOut, "utf8"));
     const immutableObj = JSON.parse(readFileSync(immutableOut, "utf8"));
     assert.deepEqual(mutableList.items.map((i) => i.metadata.name).sort(), ["data-credentials", "edge-secrets", "object-storage-credentials"]);

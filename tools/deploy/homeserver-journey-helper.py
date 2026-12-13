@@ -775,6 +775,7 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
 
     ghcr_user = opts.get("ghcr-username", "").strip()
     ghcr_token_file = opts.get("ghcr-token-file", "").strip()
+    ghcr_pull_secret_present = False
     if ghcr_user and ghcr_token_file:
         ghcr_token = read_regular_text(ghcr_token_file, "ghcr.token", MAX_ENV_FILE_BYTES).strip()
         if ghcr_token:
@@ -790,6 +791,7 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
                     secret_type="kubernetes.io/dockerconfigjson",
                 )
             )
+            ghcr_pull_secret_present = True
 
     all_items = [*mutable_items, immutable_backend]
     if opts.get("mutable-out"):
@@ -805,6 +807,7 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
 
     sys.stderr.write(f"backend-env-sha256={checksum}\n")
     sys.stderr.write(f"backend-env-secret-name={backend_secret_name}\n")
+    sys.stderr.write(f"ghcr-pull-secret-present={'true' if ghcr_pull_secret_present else 'false'}\n")
     if edge_sha:
         sys.stderr.write(f"edge-secrets-sha256={edge_sha}\n")
 
