@@ -272,8 +272,9 @@ export async function resolveVerifiedIncheonTimetableLedgerFreshness(
     const [row] = matchingRows;
     const sourceLicenseHash = source.admissionEvidence?.licenseEvidenceHash;
     const rowLicenseHash = row.admissionEvidence?.licenseEvidenceHash;
-    const licenseHashPresent = sourceLicenseHash !== undefined || rowLicenseHash !== undefined;
     if (row.snapshotStatus !== "LOCKED"
+      || row.schemaStatus !== "PASS"
+      || row.fetchStatus !== "SUCCESS"
       || row.licenseStatus !== "PASS"
       || row.redistributionAllowed !== true
       || row.credentialRedacted !== true
@@ -283,7 +284,8 @@ export async function resolveVerifiedIncheonTimetableLedgerFreshness(
       || row.rawSha256 !== evidence.rawSha256
       || row.contentSha256 !== evidence.contentSha256
       || row.rawObjectSha256 !== pinnedSha256
-      || (licenseHashPresent && (!SHA256_HEX_PATTERN.test(sourceLicenseHash ?? "") || rowLicenseHash !== sourceLicenseHash))) {
+      || !SHA256_HEX_PATTERN.test(sourceLicenseHash ?? "")
+      || rowLicenseHash !== sourceLicenseHash) {
       throw new Error("ledger row binding mismatch");
     }
     return deriveVerifiedLedgerFreshness(freshnessPolicy, sourceId, row, evidence.freshUntil);

@@ -1137,6 +1137,8 @@ test("incheon timetable 원장 신선도 검증은 24h 초과·P30D 이내 LOCKE
     const trackedPolicy = Buffer.from(trackedPolicyText, "utf8");
     const mutations = [
       ["unlocked", (row) => { row.snapshotStatus = "DRAFT"; }],
+      ["schema-fail", (row) => { row.schemaStatus = "FAIL"; }],
+      ["fetch-fail", (row) => { row.fetchStatus = "FAILED"; }],
       ["license-fail", (row) => { row.licenseStatus = "FAIL"; }],
       ["tampered-content", (row) => { row.contentSha256 = "0".repeat(64); }],
       ["tampered-raw-object", (row) => { row.rawObjectSha256 = "0".repeat(64); }],
@@ -1168,6 +1170,27 @@ test("incheon timetable 원장 신선도 검증은 24h 초과·P30D 이내 LOCKE
         `expected Fail-Closed rejection for ${label}`,
       );
     }
+
+    // 인벤토리와 원장 양쪽에서 licenseEvidenceHash를 동시에 누락시켜도 Fail-Closed로 거부한다.
+    const strippedRepo = path.join(workspace, "repo-stripped-license-hash");
+    await mkdir(path.join(strippedRepo, "tools/datapack/release"), { recursive: true });
+    await mkdir(path.join(strippedRepo, "release/product-gates"), { recursive: true });
+    const strippedLedger = structuredClone(trackedLedger);
+    const strippedRow = strippedLedger.find((row) =>
+      row.sourceId === line1Source.id && row.snapshotId === line1Evidence.snapshotId);
+    delete strippedRow.admissionEvidence;
+    const strippedSource = structuredClone(line1Source);
+    delete strippedSource.admissionEvidence;
+    await writeFile(
+      path.join(strippedRepo, "tools/datapack/release/source-snapshots.json"),
+      `${JSON.stringify(strippedLedger)}\n`,
+    );
+    await writeFile(path.join(strippedRepo, "release/product-gates/datapack-freshness-sla.json"), trackedPolicy);
+    await assert.rejects(
+      resolveVerifiedIncheonTimetableLedgerFreshness(strippedSource, line1Evidence, line1Pin.sha256, strippedRepo),
+      /incheon-line1-train-timetable evidence freshness is invalid/,
+      "expected Fail-Closed rejection when licenseEvidenceHash is absent from both inventory and ledger",
+    );
 
     const symlinkRepo = path.join(workspace, "repo-symlink");
     await mkdir(path.join(symlinkRepo, "tools/datapack/release"), { recursive: true });
