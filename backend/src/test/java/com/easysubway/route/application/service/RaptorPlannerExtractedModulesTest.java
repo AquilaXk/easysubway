@@ -301,4 +301,46 @@ class RaptorPlannerExtractedModulesTest {
 			compiledOne, new TimetableRealtimeUpdates("v1", true, List.of(negativeArrival), List.of(), null)).available())
 			.isFalse();
 	}
+
+	@Test
+	@DisplayName("4-ary LongMinHeap과 역방향 무할당 십진 문자열 비교기가 기준 순서와 정확히 일치한다")
+	void fourAryHeapAndZeroAllocDecimalCompareMatchReferenceOrder() {
+		var heap = new RaptorProfileForwardScan.LongMinHeap(4);
+		assertThat(heap.isEmpty()).isTrue();
+		assertThatThrownBy(heap::poll).isInstanceOf(IllegalStateException.class);
+
+		var random = new java.util.Random(42L);
+		long[] values = new long[500];
+		for (int i = 0; i < values.length; i += 1) {
+			values[i] = random.nextLong();
+			heap.add(values[i]);
+		}
+		long[] expected = values.clone();
+		java.util.Arrays.sort(expected);
+		for (long value : expected) {
+			assertThat(heap.poll()).isEqualTo(value);
+		}
+		assertThat(heap.isEmpty()).isTrue();
+
+		int[] samples = {0, 1, 2, 9, 10, 11, 19, 20, 99, 100, 999, 1000, Integer.MAX_VALUE};
+		char[] suffixes = {'\0', '/', ':'};
+		byte[] digitsA = new byte[12];
+		byte[] digitsB = new byte[12];
+		for (int a : samples) {
+			for (char nextA : suffixes) {
+				String strA = nextA == '\0' ? Integer.toString(a) : Integer.toString(a) + nextA;
+				for (int b : samples) {
+					for (char nextB : suffixes) {
+						String strB = nextB == '\0' ? Integer.toString(b) : Integer.toString(b) + nextB;
+						int actual = ReverseTimetableRaptorPlanner.compareIntWithNextChar(
+							a, nextA, b, nextB, digitsA, digitsB);
+						int expectedCmp = strA.compareTo(strB);
+						assertThat(Integer.signum(actual))
+							.as("compare(%s, %s)", strA, strB)
+							.isEqualTo(Integer.signum(expectedCmp));
+					}
+				}
+			}
+		}
+	}
 }
