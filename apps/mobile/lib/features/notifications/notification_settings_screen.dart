@@ -202,48 +202,13 @@ class _NotificationSettingsContent extends StatelessWidget {
     return ListView(
       padding: _notificationSettingsContentPadding,
       children: [
-        if (notificationPermissionProvider != null) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  label: isRequestingNotificationPermission
-                      ? '알림 확인 중'
-                      : '알림 켜기',
-                  child: OutlinedButton.icon(
-                    key: const Key('notificationPermissionButton'),
-                    onPressed: isRequestingNotificationPermission
-                        ? null
-                        : onRequestNotificationPermission,
-                    icon: isRequestingNotificationPermission
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
-                        : const AppSvgIcon.tabler('bell-ringing', size: 20),
-                    label: Text(
-                      isRequestingNotificationPermission ? '확인 중' : '알림 켜기',
-                    ),
-                  ),
-                ),
-                if (notificationPermissionMessage.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  _NotificationSettingsMessage(
-                    message: notificationPermissionMessage,
-                  ),
-                ],
-              ],
-            ),
+        if (notificationPermissionProvider != null)
+          _NotificationPermissionSection(
+            isRequestingNotificationPermission:
+                isRequestingNotificationPermission,
+            notificationPermissionMessage: notificationPermissionMessage,
+            onRequestNotificationPermission: onRequestNotificationPermission,
           ),
-          const Divider(
-            height: 1,
-            thickness: 1,
-            color: EasySubwayAccessibleColors.line,
-          ),
-        ],
         if (state.message.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -309,57 +274,124 @@ class _NotificationSettingsContent extends StatelessWidget {
           color: EasySubwayAccessibleColors.line,
         ),
         const SizedBox(height: 8),
-        Semantics(
-          label: isSaving ? '알림 설정 저장 중' : '알림 설정 저장',
-          button: true,
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: const Key('notificationSettingsSaveButton'),
-            behavior: HitTestBehavior.opaque,
-            onTap: isSaving ? null : onSave,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    if (isSaving) ...[
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '저장 중...',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: EasySubwayAccessibleColors.mutedText,
-                        ),
-                      ),
-                    ] else ...[
-                      const AppSvgIcon.tabler(
-                        'circle-check',
-                        size: 16,
-                        color: EasySubwayAccessibleColors.mutedText,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '변경 시 자동으로 저장됩니다',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: EasySubwayAccessibleColors.mutedText,
-                        ),
-                      ),
-                    ],
-                  ],
+        _NotificationSaveFooter(isSaving: isSaving, onSave: onSave),
+      ],
+    );
+  }
+}
+
+class _NotificationPermissionSection extends StatelessWidget {
+  const _NotificationPermissionSection({
+    required this.isRequestingNotificationPermission,
+    required this.notificationPermissionMessage,
+    required this.onRequestNotificationPermission,
+  });
+
+  final bool isRequestingNotificationPermission;
+  final String notificationPermissionMessage;
+  final VoidCallback onRequestNotificationPermission;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                label: isRequestingNotificationPermission ? '알림 확인 중' : '알림 켜기',
+                child: OutlinedButton.icon(
+                  key: const Key('notificationPermissionButton'),
+                  onPressed: isRequestingNotificationPermission
+                      ? null
+                      : onRequestNotificationPermission,
+                  icon: isRequestingNotificationPermission
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : const AppSvgIcon.tabler('bell-ringing', size: 20),
+                  label: Text(
+                    isRequestingNotificationPermission ? '확인 중' : '알림 켜기',
+                  ),
                 ),
               ),
+              if (notificationPermissionMessage.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _NotificationSettingsMessage(
+                  message: notificationPermissionMessage,
+                ),
+              ],
+            ],
+          ),
+        ),
+        const Divider(
+          height: 1,
+          thickness: 1,
+          color: EasySubwayAccessibleColors.line,
+        ),
+      ],
+    );
+  }
+}
+
+class _NotificationSaveFooter extends StatelessWidget {
+  const _NotificationSaveFooter({required this.isSaving, required this.onSave});
+
+  final bool isSaving;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: isSaving ? '알림 설정 저장 중' : '알림 설정 저장',
+      button: true,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('notificationSettingsSaveButton'),
+        behavior: HitTestBehavior.opaque,
+        onTap: isSaving ? null : onSave,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Row(
+              children: [
+                if (isSaving) ...[
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '저장 중...',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: EasySubwayAccessibleColors.mutedText,
+                    ),
+                  ),
+                ] else ...[
+                  const AppSvgIcon.tabler(
+                    'circle-check',
+                    size: 16,
+                    color: EasySubwayAccessibleColors.mutedText,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '변경 시 자동으로 저장됩니다',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: EasySubwayAccessibleColors.mutedText,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

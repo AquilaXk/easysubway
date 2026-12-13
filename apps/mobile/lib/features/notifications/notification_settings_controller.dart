@@ -70,10 +70,7 @@ class NotificationSettingsController extends ChangeNotifier {
         ),
       );
     }
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-      unawaited(save());
-    });
+    _scheduleDebouncedSave();
   }
 
   Future<void> load() async {
@@ -201,6 +198,10 @@ class NotificationSettingsController extends ChangeNotifier {
         settings: update(settings),
       ),
     );
+    _scheduleDebouncedSave();
+  }
+
+  void _scheduleDebouncedSave() {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 300), () {
       unawaited(save());

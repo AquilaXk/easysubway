@@ -156,32 +156,10 @@ extension _EasySubwayOnboardingState on _EasySubwayHomeState {
         if (nextResult == null) {
           break;
         }
-        try {
-          await _persistOnboardingResult(nextResult);
-          for (final completer in nextCompleters) {
-            if (!completer.isCompleted) {
-              completer.complete();
-            }
-          }
-        } catch (error, stackTrace) {
-          if (_pendingOnboardingResult != null) {
-            _pendingOnboardingSaveCompleters.insertAll(0, nextCompleters);
-          } else {
-            _restoreLastPersistedOnboardingResult();
-            for (final completer in nextCompleters.reversed) {
-              if (!completer.isCompleted) {
-                completer.completeError(error, stackTrace);
-              }
-            }
-          }
-        }
+        await _persistPendingOnboardingBatch(nextResult, nextCompleters);
       }
     } finally {
-      for (final completer in _pendingOnboardingSaveCompleters) {
-        if (!completer.isCompleted) {
-          completer.complete();
-        }
-      }
+      _completePendingSaveCompleters(_pendingOnboardingSaveCompleters);
       _pendingOnboardingResult = null;
       _pendingOnboardingSaveCompleters.clear();
       _savingOnboardingResult = false;
@@ -189,15 +167,51 @@ extension _EasySubwayOnboardingState on _EasySubwayHomeState {
     return saveCompleter.future;
   }
 
-  Future<void> _saveMobilityProfile(MobilityPreset preset) async {
+  Future<void> _persistPendingOnboardingBatch(
+    OnboardingResult nextResult,
+    List<Completer<void>> nextCompleters,
+  ) async {
+    try {
+      await _persistOnboardingResult(nextResult);
+      _completePendingSaveCompleters(nextCompleters);
+    } catch (error, stackTrace) {
+      if (_pendingOnboardingResult != null) {
+        _pendingOnboardingSaveCompleters.insertAll(0, nextCompleters);
+        return;
+      }
+      _restoreLastPersistedOnboardingResult();
+      _failPendingSaveCompleters(nextCompleters, error, stackTrace);
+    }
+  }
+
+  void _completePendingSaveCompleters(List<Completer<void>> completers) {
+    for (final completer in completers) {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+  }
+
+  void _failPendingSaveCompleters(
+    List<Completer<void>> completers,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    for (final completer in completers.reversed) {
+      if (!completer.isCompleted) {
+        completer.completeError(error, stackTrace);
+      }
+    }
+  }
+
+  Future<void> _saveUpdatedOnboardingResult(
+    OnboardingResult Function(OnboardingResult current) buildNext,
+  ) async {
     final currentResult = _onboardingState.result;
     if (currentResult == null) {
       return;
     }
-    final nextResult = OnboardingResult(
-      preset: preset,
-      preferences: currentResult.preferences,
-    );
+    final nextResult = buildNext(currentResult);
     try {
       await _saveOnboardingResult(nextResult);
     } catch (error, stackTrace) {
@@ -208,25 +222,18 @@ extension _EasySubwayOnboardingState on _EasySubwayHomeState {
     }
   }
 
-  Future<void> _saveViewPreferences(
-    OnboardingViewPreferences preferences,
-  ) async {
-    final currentResult = _onboardingState.result;
-    if (currentResult == null) {
-      return;
-    }
-    final nextResult = OnboardingResult(
-      preset: currentResult.preset,
-      preferences: preferences,
+  Future<void> _saveMobilityProfile(MobilityPreset preset) {
+    return _saveUpdatedOnboardingResult(
+      (current) =>
+          OnboardingResult(preset: preset, preferences: current.preferences),
     );
-    try {
-      await _saveOnboardingResult(nextResult);
-    } catch (error, stackTrace) {
-      if (_isSameOnboardingResult(_onboardingState.result, nextResult)) {
-        _applyOnboardingResult(currentResult);
-      }
-      Error.throwWithStackTrace(error, stackTrace);
-    }
+  }
+
+  Future<void> _saveViewPreferences(OnboardingViewPreferences preferences) {
+    return _saveUpdatedOnboardingResult(
+      (current) =>
+          OnboardingResult(preset: current.preset, preferences: preferences),
+    );
   }
 
   void _applyOnboardingResult(OnboardingResult result) {

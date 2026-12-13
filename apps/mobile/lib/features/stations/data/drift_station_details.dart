@@ -316,16 +316,13 @@ String _fieldValidationStatus(String? qualityLevel, int? checkedAt) {
   return switch (normalizedLevel) {
     'FIELD_VERIFIED' when checkedAt != null => 'VERIFIED',
     'FIELD_STALE' => 'STALE',
-    'FIELD_UNKNOWN' => 'UNKNOWN',
     _ => 'UNKNOWN',
   };
 }
 
 String _fieldValidationConfidence(String? qualityLevel, int? checkedAt) {
   final normalizedLevel = qualityLevel?.trim().toUpperCase();
-  return switch (normalizedLevel) {
-    'FIELD_VERIFIED' when checkedAt != null => 'HIGH',
-    'FIELD_STALE' || 'FIELD_UNKNOWN' => 'LOW',
-    _ => 'LOW',
-  };
+  return normalizedLevel == 'FIELD_VERIFIED' && checkedAt != null
+      ? 'HIGH'
+      : 'LOW';
 }

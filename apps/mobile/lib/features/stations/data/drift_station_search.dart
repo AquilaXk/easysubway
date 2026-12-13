@@ -12,54 +12,36 @@ extension _DriftStationSearch on DriftStationRepository {
     String? lineId,
   }) {
     return easySubwayPerfTimeAsync('station_search.rank', () async {
-      final trimmedQuery = query.trim();
-      if (trimmedQuery.isEmpty) {
-        return const [];
-      }
-
-      final normalizedQuery = _normalize(trimmedQuery);
+      final normalizedQuery = _normalize(query.trim());
       if (normalizedQuery.isEmpty) {
         return const [];
       }
-      final regionFilter = region?.trim() ?? '';
-      final lineFilter = lineId?.trim() ?? '';
-
       final stations = await _listStationSummaries();
       if (stations.isEmpty) {
         return const [];
       }
       final prepared = await _ensureSearchIndex(stations);
-      final regionBitset = regionFilter.isEmpty
-          ? null
-          : prepared.regionBitsets[normalizeStationRegion(regionFilter)];
-      if (regionFilter.isNotEmpty && regionBitset == null) {
-        return const [];
-      }
-      final lineBitset = lineFilter.isEmpty
-          ? null
-          : prepared.lineBitsets[lineFilter];
-      if (lineFilter.isNotEmpty && lineBitset == null) {
+      final filters = _resolveSearchFilterBitsets(
+        prepared,
+        region: region,
+        lineId: lineId,
+      );
+      if (filters == null) {
         return const [];
       }
 
       final visited = prepared.visitedBitset;
       visited.fillRange(0, visited.length, 0);
       final ranked = <({_LocalStationSummary station, int rank})>[];
-
       void acceptStationIndex(int idx) {
-        final wordIndex = idx >> 6;
-        final bit = 1 << (idx & 63);
-        if (regionBitset != null && (regionBitset[wordIndex] & bit) == 0) {
-          return;
-        }
-        if (lineBitset != null && (lineBitset[wordIndex] & bit) == 0) {
-          return;
-        }
-        final station = stations[idx];
-        final rank = station.matchRank(normalizedQuery);
-        if (rank != null) {
-          ranked.add((station: station, rank: rank));
-        }
+        _acceptIndexedStationCandidate(
+          idx,
+          stations: stations,
+          regionBitset: filters.regionBitset,
+          lineBitset: filters.lineBitset,
+          normalizedQuery: normalizedQuery,
+          ranked: ranked,
+        );
       }
 
       if (_isHangulJamoOnly(normalizedQuery)) {
@@ -74,55 +56,149 @@ extension _DriftStationSearch on DriftStationRepository {
           visited,
           acceptStationIndex,
         );
-        final queryBloom = normalizedQuery.length >= 2
-            ? computeSearchBloom64(normalizedQuery)
-            : 0;
-        final bloom64 = prepared.bloom64;
-        // substring(rank 2) 보존: prefix에 없는 역만 비트마스크·(2글자 이상 시) 64-bit Bloom 필터
-        // 대조 후 단일 패스로 포함 여부를 검사해 랭킹에 바로 추가한다.
-        for (var idx = 0; idx < stations.length; idx++) {
-          final wordIndex = idx >> 6;
-          final bit = 1 << (idx & 63);
-          if ((visited[wordIndex] & bit) != 0) {
-            continue;
-          }
-          if (regionBitset != null && (regionBitset[wordIndex] & bit) == 0) {
-            continue;
-          }
-          if (lineBitset != null && (lineBitset[wordIndex] & bit) == 0) {
-            continue;
-          }
-          if (queryBloom != 0 && (bloom64[idx] & queryBloom) != queryBloom) {
-            continue;
-          }
-          final station = stations[idx];
-          if (station.hasNormalizedContains(normalizedQuery)) {
-            final rank = station.matchRank(normalizedQuery);
-            if (rank != null) {
-              ranked.add((station: station, rank: rank));
-            }
-          }
-        }
+        _appendSubstringSearchCandidates(
+          stations: stations,
+          prepared: prepared,
+          regionBitset: filters.regionBitset,
+          lineBitset: filters.lineBitset,
+          normalizedQuery: normalizedQuery,
+          ranked: ranked,
+        );
       }
-      ranked.sort((a, b) {
-        final byRank = a.rank.compareTo(b.rank);
-        if (byRank != 0) {
-          return byRank;
-        }
-        return a.station.nameKo.compareTo(b.station.nameKo);
-      });
-      var exactCount = 0;
-      while (exactCount < ranked.length && ranked[exactCount].rank == 0) {
-        exactCount++;
-      }
-      final limit = math.min(
-        ranked.length,
-        math.max(DriftStationRepository._maxSearchResults, exactCount),
-      );
-      return [
-        for (var i = 0; i < limit; i++) ranked[i].station.toSearchResult(),
-      ];
+      return _sortAndLimitRankedStations(ranked);
     });
+  }
+
+  ({Uint64List? regionBitset, Uint64List? lineBitset})?
+  _resolveSearchFilterBitsets(
+    _PreparedStationSearchIndex prepared, {
+    required String? region,
+    required String? lineId,
+  }) {
+    final regionFilter = region?.trim() ?? '';
+    final regionBitset = regionFilter.isEmpty
+        ? null
+        : prepared.regionBitsets[normalizeStationRegion(regionFilter)];
+    if (regionFilter.isNotEmpty && regionBitset == null) {
+      return null;
+    }
+    final lineFilter = lineId?.trim() ?? '';
+    final lineBitset = lineFilter.isEmpty
+        ? null
+        : prepared.lineBitsets[lineFilter];
+    if (lineFilter.isNotEmpty && lineBitset == null) {
+      return null;
+    }
+    return (regionBitset: regionBitset, lineBitset: lineBitset);
+  }
+
+  void _acceptIndexedStationCandidate(
+    int idx, {
+    required List<_LocalStationSummary> stations,
+    required Uint64List? regionBitset,
+    required Uint64List? lineBitset,
+    required String normalizedQuery,
+    required List<({_LocalStationSummary station, int rank})> ranked,
+  }) {
+    if (!_matchesFilterBitsets(idx, regionBitset, lineBitset)) {
+      return;
+    }
+    final station = stations[idx];
+    final rank = station.matchRank(normalizedQuery);
+    if (rank != null) {
+      ranked.add((station: station, rank: rank));
+    }
+  }
+
+  void _appendSubstringSearchCandidates({
+    required List<_LocalStationSummary> stations,
+    required _PreparedStationSearchIndex prepared,
+    required Uint64List? regionBitset,
+    required Uint64List? lineBitset,
+    required String normalizedQuery,
+    required List<({_LocalStationSummary station, int rank})> ranked,
+  }) {
+    final queryBloom = normalizedQuery.length >= 2
+        ? computeSearchBloom64(normalizedQuery)
+        : 0;
+    final bloom64 = prepared.bloom64;
+    final visited = prepared.visitedBitset;
+    // substring(rank 2) 보존: prefix에 없는 역만 비트마스크·(2글자 이상 시) 64-bit Bloom 필터
+    // 대조 후 단일 패스로 포함 여부를 검사해 랭킹에 바로 추가한다.
+    for (var idx = 0; idx < stations.length; idx++) {
+      final wordIndex = idx >> 6;
+      final bit = 1 << (idx & 63);
+      if ((visited[wordIndex] & bit) != 0) {
+        continue;
+      }
+      if (!_matchesFilterBitsetsWord(
+        wordIndex,
+        bit,
+        regionBitset,
+        lineBitset,
+      )) {
+        continue;
+      }
+      if (queryBloom != 0 && (bloom64[idx] & queryBloom) != queryBloom) {
+        continue;
+      }
+      final station = stations[idx];
+      if (!station.hasNormalizedContains(normalizedQuery)) {
+        continue;
+      }
+      final rank = station.matchRank(normalizedQuery);
+      if (rank != null) {
+        ranked.add((station: station, rank: rank));
+      }
+    }
+  }
+
+  bool _matchesFilterBitsets(
+    int idx,
+    Uint64List? regionBitset,
+    Uint64List? lineBitset,
+  ) {
+    return _matchesFilterBitsetsWord(
+      idx >> 6,
+      1 << (idx & 63),
+      regionBitset,
+      lineBitset,
+    );
+  }
+
+  bool _matchesFilterBitsetsWord(
+    int wordIndex,
+    int bit,
+    Uint64List? regionBitset,
+    Uint64List? lineBitset,
+  ) {
+    if (regionBitset != null && (regionBitset[wordIndex] & bit) == 0) {
+      return false;
+    }
+    if (lineBitset != null && (lineBitset[wordIndex] & bit) == 0) {
+      return false;
+    }
+    return true;
+  }
+
+  List<StationSearchResult> _sortAndLimitRankedStations(
+    List<({_LocalStationSummary station, int rank})> ranked,
+  ) {
+    ranked.sort((a, b) {
+      final byRank = a.rank.compareTo(b.rank);
+      return byRank != 0
+          ? byRank
+          : a.station.nameKo.compareTo(b.station.nameKo);
+    });
+    var exactCount = 0;
+    while (exactCount < ranked.length && ranked[exactCount].rank == 0) {
+      exactCount++;
+    }
+    final limit = math.min(
+      ranked.length,
+      math.max(DriftStationRepository._maxSearchResults, exactCount),
+    );
+    return [for (var i = 0; i < limit; i++) ranked[i].station.toSearchResult()];
   }
 
   Future<_PreparedStationSearchIndex> _buildSearchIndex(
@@ -340,43 +416,40 @@ class _LocalStationSummary {
   /// 낮을수록 우선. 0=완전일치, 1=접두, 2=포함. 미매칭은 null.
   /// 초성 질의(`ㅅ`, `ㅅㅂ`)는 역명 초성 접두/완전일치로 매칭한다.
   int? matchRank(String normalizedQuery) {
+    return _matchNormalizedTermRank(normalizedQuery) ??
+        _matchChosungRank(normalizedQuery);
+  }
+
+  int? _matchNormalizedTermRank(String normalizedQuery) {
     var best = 3;
-    var matched = false;
     for (final term in _normalizedTerms) {
       if (term == normalizedQuery) {
         return 0;
       }
       if (term.startsWith(normalizedQuery)) {
-        matched = true;
-        if (best > 1) {
-          best = 1;
-        }
-      } else if (term.contains(normalizedQuery)) {
-        matched = true;
-        if (best > 2) {
-          best = 2;
-        }
+        best = 1;
+      } else if (best > 2 && term.contains(normalizedQuery)) {
+        best = 2;
       }
     }
-    if (matched) {
-      return best;
-    }
+    return best < 3 ? best : null;
+  }
+
+  int? _matchChosungRank(String normalizedQuery) {
     final queryChosung = _chosungKey(normalizedQuery);
     if (queryChosung.isEmpty || !_isHangulJamoOnly(normalizedQuery)) {
       return null;
     }
+    var hasPrefixMatch = false;
     for (final termChosung in _chosungTerms) {
       if (termChosung == queryChosung) {
         return 0;
       }
       if (termChosung.startsWith(queryChosung)) {
-        matched = true;
-        if (best > 1) {
-          best = 1;
-        }
+        hasPrefixMatch = true;
       }
     }
-    return matched ? best : null;
+    return hasPrefixMatch ? 1 : null;
   }
 
   StationSearchResult toSearchResult({int? distanceMeters}) {

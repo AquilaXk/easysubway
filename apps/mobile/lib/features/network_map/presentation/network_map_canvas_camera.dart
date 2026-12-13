@@ -139,61 +139,80 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
     final focusedStation = widget.focusedStationId == null
         ? null
         : _stationLookup(data.stations).byId(widget.focusedStationId);
-    final focusedStationKey = focusedStation == null
-        ? null
-        : (focusedStation.id, widget.preserveFocusedStationScale);
-    final avoidBottom = _shouldAvoidBottomForLargeText();
-    if (!_gestureActive &&
-        focusedStation != null &&
-        (_cameraFocusedStationKey != focusedStationKey ||
-            (avoidBottom && !_cameraFocusedAvoidedBottom))) {
-      final stationCenter = Offset(
-        geometry.x(focusedStation),
-        geometry.y(focusedStation),
-      );
-      final focusedCamera = widget.preserveFocusedStationScale
-          ? camera
-                .copyWith(
-                  center: networkMapCameraCenterForVisibleCenter(
-                    stationCenter,
-                    scale: camera.scale,
-                    obscuredTop: obscuredTop,
-                    obscuredBottom: avoidBottom ? _obscuredBottom : 0,
-                  ),
-                  revision: camera.revision + 1,
-                )
-                .clamped(
-                  viewportMargin: avoidBottom
-                      ? networkMapCameraClampMargin(
-                          obscuredTop,
-                          obscuredBottom: _obscuredBottom,
-                        )
-                      : clampMargin,
-                )
-          : networkMapStationFocusCameraForRegion(
-              initialBounds: initialCameraBounds,
-              stationCenter: stationCenter,
-              fullBounds: fullBounds,
-              viewport: viewport,
-              minScale: minScale,
-              currentScale: camera.scale,
-              revision: camera.revision + 1,
-              initialScaleOverride: camera.initialScale,
-              obscuredTop: obscuredTop,
-              obscuredBottom: _obscuredBottom,
-            );
-      _cameraFocusedStationKey = focusedStationKey;
-      _cameraFocusedAvoidedBottom = avoidBottom;
-      _pendingCamera = null;
-      _camera = focusedCamera;
-      widget.onViewportChanged(focusedCamera.visibleSourceRect);
-      return focusedCamera;
-    }
     if (focusedStation == null) {
       _cameraFocusedStationKey = null;
       _cameraFocusedAvoidedBottom = false;
+      return camera;
     }
-    return camera;
+    final focusedStationKey = (
+      focusedStation.id,
+      widget.preserveFocusedStationScale,
+    );
+    final avoidBottom = _shouldAvoidBottomForLargeText();
+    final shouldRefocus =
+        _cameraFocusedStationKey != focusedStationKey ||
+        (avoidBottom && !_cameraFocusedAvoidedBottom);
+    if (_gestureActive || !shouldRefocus) {
+      return camera;
+    }
+    final focusedCamera = _buildFocusedStationCamera(
+      camera,
+      stationCenter: Offset(
+        geometry.x(focusedStation),
+        geometry.y(focusedStation),
+      ),
+      viewport: viewport,
+      fullBounds: fullBounds,
+      initialCameraBounds: initialCameraBounds,
+      minScale: minScale,
+      obscuredTop: obscuredTop,
+      clampMargin: clampMargin,
+      avoidBottom: avoidBottom,
+    );
+    _cameraFocusedStationKey = focusedStationKey;
+    _cameraFocusedAvoidedBottom = avoidBottom;
+    _pendingCamera = null;
+    _camera = focusedCamera;
+    widget.onViewportChanged(focusedCamera.visibleSourceRect);
+    return focusedCamera;
+  }
+
+  MapCameraState _buildFocusedStationCamera(
+    MapCameraState camera, {
+    required Offset stationCenter,
+    required Size viewport,
+    required Rect fullBounds,
+    required Rect initialCameraBounds,
+    required double minScale,
+    required double obscuredTop,
+    required double clampMargin,
+    required bool avoidBottom,
+  }) {
+    if (widget.preserveFocusedStationScale) {
+      return camera
+          .copyWith(
+            center: networkMapCameraCenterForVisibleCenter(
+              stationCenter,
+              scale: camera.scale,
+              obscuredTop: obscuredTop,
+              obscuredBottom: avoidBottom ? _obscuredBottom : 0,
+            ),
+            revision: camera.revision + 1,
+          )
+          .clamped(viewportMargin: clampMargin);
+    }
+    return networkMapStationFocusCameraForRegion(
+      initialBounds: initialCameraBounds,
+      stationCenter: stationCenter,
+      fullBounds: fullBounds,
+      viewport: viewport,
+      minScale: minScale,
+      currentScale: camera.scale,
+      revision: camera.revision + 1,
+      initialScaleOverride: camera.initialScale,
+      obscuredTop: obscuredTop,
+      obscuredBottom: _obscuredBottom,
+    );
   }
 
   void _updateCameraForGesture(ScaleUpdateDetails details) {
