@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/app/easy_subway_app.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
@@ -218,6 +220,88 @@ void main() {
     expect(find.text('어떻게 걸으세요?'), findsOneWidget);
     expect(find.byKey(const Key('stationSearchButton')), findsNothing);
   });
+
+  testWidgets('이동 조건·화면 설정 저장 중 언마운트되어도 실패 전파와 대기 완료자가 안전하게 정리된다', (
+    tester,
+  ) async {
+    final reportedErrors = <FlutterErrorDetails>[];
+    await runWithMobileErrorReporter(reportedErrors.add, () async {
+      // 1) 이동 조건 저장 실패 중 언마운트
+      final mobilityStore = _PendingSaveOnboardingResultStore(
+        savedResult: const OnboardingResult(
+          preset: MobilityPreset.standard,
+          preferences: OnboardingViewPreferences.defaults(),
+        ),
+      );
+      await tester.pumpWidget(_testApp(onboardingStore: mobilityStore));
+      await tester.pumpAndSettle();
+
+      final home1 = tester.widget<HomeScreen>(find.byType(HomeScreen));
+      final mobilitySave = home1.onMobilityProfileChanged!(MobilityPreset.slow);
+      final mobilityExpectation = expectLater(mobilitySave, throwsStateError);
+      await tester.pump();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      mobilityStore.completeNextSaveError(StateError('mobility save failed'));
+      await mobilityExpectation;
+
+      // 2) 화면 설정 저장 실패 중 언마운트
+      final viewStore = _PendingSaveOnboardingResultStore(
+        savedResult: const OnboardingResult(
+          preset: MobilityPreset.standard,
+          preferences: OnboardingViewPreferences.defaults(),
+        ),
+      );
+      await tester.pumpWidget(_testApp(onboardingStore: viewStore));
+      await tester.pumpAndSettle();
+
+      final home2 = tester.widget<HomeScreen>(find.byType(HomeScreen));
+      final viewSave = home2.onViewPreferencesChanged(
+        const OnboardingViewPreferences(
+          largeTextEnabled: false,
+          highContrastEnabled: true,
+          simpleViewEnabled: true,
+        ),
+      );
+      final viewExpectation = expectLater(viewSave, throwsStateError);
+      await tester.pump();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      viewStore.completeNextSaveError(StateError('view save failed'));
+      await viewExpectation;
+
+      // 3) 대기 중인 후속 저장이 쌓인 상태에서 언마운트되면 finally가 대기 완료자를 해제한다.
+      final queuedStore = _PendingSaveOnboardingResultStore(
+        savedResult: const OnboardingResult(
+          preset: MobilityPreset.standard,
+          preferences: OnboardingViewPreferences.defaults(),
+        ),
+      );
+      await tester.pumpWidget(_testApp(onboardingStore: queuedStore));
+      await tester.pumpAndSettle();
+
+      final home3 = tester.widget<HomeScreen>(find.byType(HomeScreen));
+      final firstSave = home3.onViewPreferencesChanged(
+        const OnboardingViewPreferences(
+          largeTextEnabled: false,
+          highContrastEnabled: true,
+          simpleViewEnabled: true,
+        ),
+      );
+      final queuedSave = home3.onViewPreferencesChanged(
+        const OnboardingViewPreferences(
+          largeTextEnabled: false,
+          highContrastEnabled: false,
+          simpleViewEnabled: false,
+        ),
+      );
+      await tester.pump();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      queuedStore.completeNextSave();
+      await Future.wait([firstSave, queuedSave]);
+    });
+
+    expect(reportedErrors, hasLength(2));
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _openOnboarding(WidgetTester tester) async {
@@ -421,6 +505,38 @@ class MemoryOnboardingResultStore implements OnboardingResultStore {
   Future<void> saveResult(OnboardingResult result) async {
     saveCount++;
     savedResult = result;
+  }
+
+  @override
+  Future<void> clearResult() async {
+    savedResult = null;
+  }
+}
+
+class _PendingSaveOnboardingResultStore implements OnboardingResultStore {
+  _PendingSaveOnboardingResultStore({required this.savedResult});
+
+  OnboardingResult? savedResult;
+  final List<Completer<void>> _pendingSaves = <Completer<void>>[];
+
+  @override
+  Future<OnboardingResult?> readResult() async => savedResult;
+
+  @override
+  Future<void> saveResult(OnboardingResult result) {
+    final completer = Completer<void>();
+    _pendingSaves.add(completer);
+    return completer.future.then((_) {
+      savedResult = result;
+    });
+  }
+
+  void completeNextSave() {
+    _pendingSaves.removeAt(0).complete();
+  }
+
+  void completeNextSaveError(Object error) {
+    _pendingSaves.removeAt(0).completeError(error);
   }
 
   @override
