@@ -3,48 +3,48 @@
   "component": "backend",
   "bundleVersion": "2.0.0",
   "producer": {
-    "repository": "AquilaXk/easysubway-backend",
-    "gitSha": "5f183ec268ea24c96d8234afab588a37472212d5"
+    "repository": "AquilaXk/easysubway",
+    "gitSha": "153d003b37769a09e53af892b1bb2ef8792371d3"
   },
   "artifact": {
     "repository": "ghcr.io/aquilaxk/easysubway-backend-contracts",
-    "manifestDigest": "sha256:2d010a7a627b9367246be806236ad314a03094e59f230be0c09895cdc9592866",
+    "manifestDigest": "sha256:379f4d834c75079d80ba1ab90bf7b055f86981a15046dac8239b5a26d87aa5a2",
     "artifactType": "application/vnd.easysubway.journey.contract-bundle.v2"
   },
   "payload": {
     "fileName": "journey-v3-contract-bundle-v2.json",
     "mediaType": "application/vnd.easysubway.journey.contract-bundle.v2+json",
-    "sha256": "64e6d2035fb153d350ede4706471213973519d60518b841f733581862cefc7f3"
+    "sha256": "8fd33554120d439f7d8125c06fd62d7a60eabd43c5d42e17e58ed4ee27845b60"
   },
-  "publicationReceiptSha256": "744ce104885ac10e41fab9c340f617c2ae6512b26294ab4dd2a19715fc22a15c",
+  "publicationReceiptSha256": "4a1fd4b33880e54be23c7e0bc89eb603d8481b25068c91d2373c56bf14e25264",
   "resources": [
     {
       "id": "journey-v3-error-catalog",
       "path": "contracts/api/journey-v3-error-catalog.json",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/json",
-      "sha256": "894de4c24ac1e65abd8ef719667af3339d70a688b7f590fb205f6636e3b60ae5"
+      "sha256": "c09044cf62edebca1a2e826d0b7331b659effd86e3f0e7e5b4818d59d311f739"
     },
     {
       "id": "journey-v3-error-disposition",
       "path": "contracts/api/journey-v3-error-disposition.json",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/json",
-      "sha256": "c9dfb53fa85dcf45cefa4b690615175059b5c08fcdb37d31f92dd3353f9b6692"
+      "sha256": "034c66b1d4791a3a0048a877731e36c620b0d734a47e031fefbe2306d1d0847f"
     },
     {
       "id": "journey-v3-session-integrity",
       "path": "contracts/api/journey-v3-session-integrity.json",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/json",
       "sha256": "06e4fce1260ef807c5a1cc226789ea9e952d2c49f0a50bd0bd7d954b4f1910ad"
     },
     {
       "id": "journey-v3-openapi",
       "path": "contracts/api/journey-v3.openapi.yaml",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/yaml",
-      "sha256": "2006fcc2d1f47f3f6aa9ea871384e28eb5cb7bf429f0b0f0aa8e391c3eeb526a"
+      "sha256": "d05b5ea1639a785cee145cb4df70885ecdb76c7415b8209ff06c1c14018e5d67"
     }
   ]
 }

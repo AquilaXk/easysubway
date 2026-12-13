@@ -2,33 +2,38 @@
   "schemaVersion": 1,
   "artifactKind": "journey-contract-publication-trust",
   "producer": {
-    "repository": "AquilaXk/easysubway-backend",
-    "gitSha": "5f183ec268ea24c96d8234afab588a37472212d5"
+    "repository": "AquilaXk/easysubway",
+    "gitSha": "153d003b37769a09e53af892b1bb2ef8792371d3"
   },
   "artifact": {
     "repository": "ghcr.io/aquilaxk/easysubway-backend-contracts",
-    "manifestDigest": "sha256:2d010a7a627b9367246be806236ad314a03094e59f230be0c09895cdc9592866",
+    "manifestDigest": "sha256:379f4d834c75079d80ba1ab90bf7b055f86981a15046dac8239b5a26d87aa5a2",
     "artifactType": "application/vnd.easysubway.journey.contract-bundle.v2"
   },
   "payload": {
     "fileName": "journey-v3-contract-bundle-v2.json",
     "mediaType": "application/vnd.easysubway.journey.contract-bundle.v2+json",
-    "sha256": "64e6d2035fb153d350ede4706471213973519d60518b841f733581862cefc7f3"
+    "sha256": "8fd33554120d439f7d8125c06fd62d7a60eabd43c5d42e17e58ed4ee27845b60"
   },
   "artifactInventory": [
+    "backend-component-manifest.json",
     "evidence-ledger.sha256",
-    "journey-contract-prepublication-run-metadata.json",
+    "image-index.json",
+    "image-inspect.json",
     "journey-v3-contract-bundle-v2-descriptor.json",
     "journey-v3-contract-bundle-v2-manifest.json",
     "journey-v3-contract-bundle-v2-receipt.json",
-    "journey-v3-contract-bundle-v2.json"
+    "journey-v3-contract-bundle-v2.json",
+    "provenance.json",
+    "release-metadata.txt",
+    "sbom.json"
   ],
   "artifactTrustAnchors": {
-    "evidence-ledger.sha256": "5ba2abee7f7c29f33236913ffbec82d09ee22da7b6f508dcae3e1288fac0547d",
-    "journey-contract-prepublication-run-metadata.json": "62ee6ae32fdd1849cedb71ff737e60e9a04a5774e2852f4b5454e4dc00b7195a",
-    "journey-v3-contract-bundle-v2-descriptor.json": "93af7b45ff39f4421d86011f63516ec10ed4ba42de247cc1bd9ab77a65051e24",
-    "journey-v3-contract-bundle-v2-manifest.json": "2d010a7a627b9367246be806236ad314a03094e59f230be0c09895cdc9592866",
-    "journey-v3-contract-bundle-v2-receipt.json": "744ce104885ac10e41fab9c340f617c2ae6512b26294ab4dd2a19715fc22a15c",
-    "journey-v3-contract-bundle-v2.json": "64e6d2035fb153d350ede4706471213973519d60518b841f733581862cefc7f3"
+    "backend-component-manifest.json": "58dedee3180621e5ede3a52a20d8abc911289e6de133c4f5cb454af6f343a2a2",
+    "evidence-ledger.sha256": "6500cbd6976eed4fccd3dc72451b84ef6abf3f4d8b6d200646bad48a472099ab",
+    "journey-v3-contract-bundle-v2-descriptor.json": "46fd5ac3c62dab7b9e8ea1069e5927d3b458c16f3585fc19f3168d933800a4a3",
+    "journey-v3-contract-bundle-v2-manifest.json": "379f4d834c75079d80ba1ab90bf7b055f86981a15046dac8239b5a26d87aa5a2",
+    "journey-v3-contract-bundle-v2-receipt.json": "4a1fd4b33880e54be23c7e0bc89eb603d8481b25068c91d2373c56bf14e25264",
+    "journey-v3-contract-bundle-v2.json": "8fd33554120d439f7d8125c06fd62d7a60eabd43c5d42e17e58ed4ee27845b60"
   }
 }
