@@ -44,7 +44,12 @@ spec:
   podSelector:
     matchLabels: {app.kubernetes.io/name: cloudflared}
   policyTypes: ["Ingress", "Egress"]
-  ingress: []
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: monitoring}
+      ports:
+        - {protocol: TCP, port: 2000}
   egress:
     - to:
         - podSelector:
@@ -222,6 +227,11 @@ spec:
       ports:
         - {protocol: TCP, port: 8080}
     - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: cloudflared}
+      ports:
+        - {protocol: TCP, port: 2000}
+    - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
@@ -232,3 +242,19 @@ spec:
               - 192.168.0.0/16
       ports:
         - {protocol: TCP, port: 443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-alloy-k8s-api
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: alloy, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: alloy}
+  policyTypes: ["Egress"]
+  egress:
+    # alloy 파드만 k3s API 서버(Service 443 / apiserver 6443)로 네임스페이스 pods/log 스트리밍 요청을 보낸다.
+    - ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}

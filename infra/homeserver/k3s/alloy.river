@@ -1,0 +1,67 @@
+// 홈서버 k3s -> Loki 파드 로그 수집(hostPath 없이 네임스페이스 pods/log API 스트리밍).
+// 저카디널리티 라벨(app, container, level, env)만 유지해 Loki 인덱스 폭증을 막는다.
+discovery.kubernetes "easysubway_pods" {
+  role = "pod"
+  namespaces {
+    names = ["easysubway"]
+  }
+}
+
+discovery.relabel "easysubway_pods" {
+  targets = discovery.kubernetes.easysubway_pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    target_label  = "app"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+
+  rule {
+    target_label = "env"
+    replacement  = "prod"
+  }
+
+  rule {
+    action = "labelkeep"
+    regex  = "app|container|env|__.*"
+  }
+}
+
+loki.source.kubernetes "easysubway_pods" {
+  targets    = discovery.relabel.easysubway_pods.output
+  forward_to = [loki.process.logs.receiver]
+}
+
+loki.process "logs" {
+  // 수집 로그 본문에 remote_addr 값이 포함되면 저장 전 마스킹한다.
+  stage.replace {
+    expression = "\"remote_addr\"\\s*:\\s*\"([^\"]*)\""
+    replace    = "redacted"
+  }
+
+  // JSON 로그에서 level만 스트림 라벨로 올린다(correlationId는 라벨 금지).
+  stage.json {
+    expressions = {
+      level         = "level",
+      correlationId = "correlationId",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

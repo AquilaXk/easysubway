@@ -351,3 +351,85 @@ spec:
           persistentVolumeClaim: {claimName: grafana-data}
         - name: tmp
           emptyDir: {sizeLimit: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: alloy, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: alloy}
+  ports:
+    - {name: http, port: 12345, targetPort: 12345}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: alloy, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: alloy}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: alloy, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+    spec:
+      serviceAccountName: alloy-log-collector
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 473
+        runAsGroup: 473
+        fsGroup: 473
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4
+          args:
+            - "run"
+            - "/etc/alloy/config.alloy"
+            - "--storage.path=/var/lib/alloy/data"
+            - "--server.http.listen-addr=0.0.0.0:12345"
+          ports:
+            - {name: http, containerPort: 12345}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 256Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alloy, readOnly: true}
+            - {name: data, mountPath: /var/lib/alloy/data}
+            - {name: k8s-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: alloy-config}
+        - name: data
+          emptyDir: {sizeLimit: 128Mi}
+        - name: k8s-sa-token
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef: {fieldPath: metadata.namespace}

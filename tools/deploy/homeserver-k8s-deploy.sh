@@ -51,7 +51,7 @@ done
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
 CONTRACTS_API_DIR="${REPO_DIR}/contracts/api"
 K8S_DIR="${REPO_DIR}/infra/homeserver/k3s"
-for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" "${REPO_DIR}/infra/loki/loki.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml"; do
+for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" "${K8S_DIR}/alloy.river" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" "${REPO_DIR}/infra/loki/loki.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml"; do
 	[[ -f "${req}" ]] || { printf 'required deploy file not found: %s\n' "${req}" >&2; exit 2; }
 done
 [[ -d "${CONTRACTS_API_DIR}" ]] || { printf 'required contracts directory not found: %s\n' "${CONTRACTS_API_DIR}" >&2; exit 2; }
@@ -220,7 +220,34 @@ if [[ -n "${current_pg_svc}" && "${current_pg_svc}" != "postgres-headless" ]]; t
 	printf 'migrating StatefulSet/postgres serviceName %s -> postgres-headless (cascade=orphan, pod/PVC preserved)\n' "${current_pg_svc}" >&2
 	kc delete statefulset/postgres --cascade=orphan >/dev/null
 fi
-kc apply -f "${K8S_DIR}/10-data.yaml" >/dev/null
+cp "${K8S_DIR}/10-data.yaml" "${WORKDIR}/10-data.yaml"
+# 기존 클러스터에 이미 바인딩된 PVC(예: local-path)는 storageClassName이 불변이므로 기존 값을 보존해 무중단 전환한다.
+# (기존 PV의 reclaimPolicy는 bootstrap-homeserver-k3s.sh가 Retain으로 패치한다.)
+existing_pg_sc="$(kc get pvc postgres-data-postgres-0 -o 'jsonpath={.spec.storageClassName}' 2>/dev/null || true)"
+existing_minio_sc="$(kc get pvc object-storage-data -o 'jsonpath={.spec.storageClassName}' 2>/dev/null || true)"
+if [[ -n "${existing_pg_sc}" && "${existing_pg_sc}" != "easysubway-local-retain" ]]; then
+	python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+target = "      spec:\n        storageClassName: easysubway-local-retain\n"
+repl = f"      spec:\n        storageClassName: {sys.argv[2]}\n"
+assert target in text, "postgres-data storageClassName block missing"
+p.write_text(text.replace(target, repl, 1), encoding="utf-8")
+' "${WORKDIR}/10-data.yaml" "${existing_pg_sc}"
+fi
+if [[ -n "${existing_minio_sc}" && "${existing_minio_sc}" != "easysubway-local-retain" ]]; then
+	python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+target = "  name: object-storage-data\n  namespace: easysubway\nspec:\n  storageClassName: easysubway-local-retain\n"
+repl = f"  name: object-storage-data\n  namespace: easysubway\nspec:\n  storageClassName: {sys.argv[2]}\n"
+assert target in text, "object-storage-data storageClassName block missing"
+p.write_text(text.replace(target, repl, 1), encoding="utf-8")
+' "${WORKDIR}/10-data.yaml" "${existing_minio_sc}"
+fi
+kc apply -f "${WORKDIR}/10-data.yaml" >/dev/null
 kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}"
 kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}"
 kc apply -f "${K8S_DIR}/60-backup-cronjobs.yaml" >/dev/null
@@ -238,6 +265,9 @@ if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc create configmap loki-config \
 		--from-file=loki-config.yml="${REPO_DIR}/infra/loki/loki.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap alloy-config \
+		--from-file=config.alloy="${K8S_DIR}/alloy.river" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc create configmap grafana-datasources \
 		--from-file=prometheus.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" \

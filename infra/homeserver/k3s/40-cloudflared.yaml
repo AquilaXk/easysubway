@@ -1,3 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudflared-metrics
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: cloudflared, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: cloudflared}
+  ports:
+    - {name: metrics, port: 2000, targetPort: metrics}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

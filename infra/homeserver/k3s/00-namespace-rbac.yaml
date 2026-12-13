@@ -68,3 +68,34 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: homeserver-deployer
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alloy-log-collector
+  namespace: easysubway
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alloy-log-collector
+  namespace: easysubway
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alloy-log-collector
+  namespace: easysubway
+subjects:
+  - kind: ServiceAccount
+    name: alloy-log-collector
+    namespace: easysubway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: alloy-log-collector
