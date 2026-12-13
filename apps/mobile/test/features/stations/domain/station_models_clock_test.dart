@@ -146,6 +146,19 @@ void main() {
       expect(direction.firstDeparture, localDep);
       expect(direction.lastDeparture, expressDep);
 
+      // 런타임 생성자 경로(비-const 인스턴스)도 동일하게 동작한다.
+      final runtimeDeparture = StationTimetableDeparture(
+        directionName: '상행',
+        seconds: 5 * 3600 + 30 * 60,
+        departureAt: DateTime(2026, 12, 13, 5, 30),
+        destination: '사당',
+      );
+      final runtimeDirection = StationTimetableDirection(
+        name: '상행',
+        departures: [runtimeDeparture],
+      );
+      expect(runtimeDirection.firstDeparture.departureAt?.hour, 5);
+
       const timetable = StationTimetable(
         stationId: 's1',
         lineId: 'L1',
