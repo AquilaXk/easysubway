@@ -42,23 +42,21 @@ public final class RouteBundleStartupCandidateLoader {
 	}
 
 	public RouteBundleActivationRegistry.CandidateSnapshot loadAndStage() {
-		byte[] descriptorBytes = properties.descriptorBytes();
-		String activationRequestIdentity = properties.activationRequestIdentity();
-		var fetched = fetcher.fetch(descriptorBytes.clone(), activationRequestIdentity);
-		var admitted = admission.admit(
-			descriptorBytes.clone(),
-			activationRequestIdentity,
-			fetched,
-			properties.trustedKeys());
-		Instant verifiedAt = clock.instant();
-		var candidate = assembler.assemble(admitted, COLD_CANDIDATE_GENERATION, verifiedAt);
-		return registry.stage(candidate, EMPTY_REGISTRY_GENERATION);
+		return registry.stage(assembleStartupCandidate(), EMPTY_REGISTRY_GENERATION);
 	}
 
 	/** Stages the verified startup candidate and immediately activates generation 1 for self-healing restarts. */
 	public ActiveRouteBundleSnapshot loadStageAndActivate() {
-		var staged = loadAndStage();
-		return registry.activate(staged.admissionEvidence().manifestSha256(), EMPTY_REGISTRY_GENERATION);
+		var candidate = assembleStartupCandidate();
+		try {
+			var staged = registry.stage(candidate, EMPTY_REGISTRY_GENERATION);
+			return registry.activate(staged.admissionEvidence().manifestSha256(), EMPTY_REGISTRY_GENERATION);
+		} catch (RouteBundleActivationException exception) {
+			if (exception.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_STAGED) {
+				return registry.activate(candidate.admissionEvidence().manifestSha256(), EMPTY_REGISTRY_GENERATION);
+			}
+			throw exception;
+		}
 	}
 
 	/**
@@ -70,6 +68,11 @@ public final class RouteBundleStartupCandidateLoader {
 	public void bootstrapOnStartup() {
 		synchronized (bootstrapMonitor) {
 			if (bootstrapCompleted.get()) {
+				return;
+			}
+			if (registry.activeIdentityForFreshnessObservation().isPresent()) {
+				bootstrapCompleted.set(true);
+				lastDegradedReason.set(null);
 				return;
 			}
 			try {
@@ -101,9 +104,9 @@ public final class RouteBundleStartupCandidateLoader {
 				if (!properties.allowDegradedStartup()) {
 					throw exception;
 				}
-				if (exception instanceof RouteBundleActivationException activation
-					&& (activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_ACTIVE
-						|| activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_STAGED)) {
+				if (!properties.autoActivateOnStartup()
+					&& exception instanceof RouteBundleActivationException activation
+					&& activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_STAGED) {
 					bootstrapCompleted.set(true);
 					lastDegradedReason.set(null);
 					return;
@@ -123,11 +126,20 @@ public final class RouteBundleStartupCandidateLoader {
 		if (!properties.allowDegradedStartup() || bootstrapCompleted.get()) {
 			return;
 		}
-		if (registry.activeIdentityForFreshnessObservation().isPresent()) {
-			bootstrapCompleted.set(true);
-			return;
-		}
 		bootstrapOnStartup();
+	}
+
+	private VerifiedRouteBundleCandidate assembleStartupCandidate() {
+		byte[] descriptorBytes = properties.descriptorBytes();
+		String activationRequestIdentity = properties.activationRequestIdentity();
+		var fetched = fetcher.fetch(descriptorBytes.clone(), activationRequestIdentity);
+		var admitted = admission.admit(
+			descriptorBytes.clone(),
+			activationRequestIdentity,
+			fetched,
+			properties.trustedKeys());
+		Instant verifiedAt = clock.instant();
+		return assembler.assemble(admitted, COLD_CANDIDATE_GENERATION, verifiedAt);
 	}
 
 	@FunctionalInterface

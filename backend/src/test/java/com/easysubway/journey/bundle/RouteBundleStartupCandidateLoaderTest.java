@@ -372,7 +372,9 @@ class RouteBundleStartupCandidateLoaderTest {
 		assertSame(failure, assertThrows(
 			RouteBundlePublicationObjectFetcher.AcquisitionException.class, loader::bootstrapOnStartup));
 		loader.retryBootstrapIfPending();
-		verifyNoInteractions(admission, assembler, registry);
+		verifyNoInteractions(admission, assembler);
+		verify(registry, never()).stage(any(), anyLong());
+		verify(registry, never()).activate(anyString(), anyLong());
 	}
 
 	@Test
@@ -414,22 +416,83 @@ class RouteBundleStartupCandidateLoaderTest {
 			Clock.fixed(NOW, ZoneOffset.UTC));
 		secondLoader.bootstrapOnStartup();
 
-		// 이미 active가 있는 레지스트리에서는 retryBootstrapIfPending이 즉시 반환한다.
+		// 이미 active가 있는 레지스트리에서는 fetcher 호출 없이 즉시 완료 처리한다.
 		registry.activate("c".repeat(64), 0);
+		var unusedFetcher = mock(RouteBundlePublicationObjectFetcher.class);
 		var thirdLoader = new RouteBundleStartupCandidateLoader(
-			props, mock(RouteBundlePublicationObjectFetcher.class),
+			props, unusedFetcher,
 			mock(RouteBundleStartupCandidateLoader.PublicationAdmission.class),
 			mock(RouteBundleCandidateAssembler.class), registry, Clock.fixed(NOW, ZoneOffset.UTC));
 		thirdLoader.retryBootstrapIfPending();
+		verifyNoInteractions(unusedFetcher);
 
-		// 이미 같은 번들이 active인 레지스트리에서 bootstrapOnStartup이 호출되면 CANDIDATE_ALREADY_ACTIVE를 완료로 처리한다.
-		var activeRegistry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
-		activeRegistry.stage(candidate, 0);
-		activeRegistry.activate("c".repeat(64), 0);
-		var fourthLoader = new RouteBundleStartupCandidateLoader(
-			props, successfulFetcher(fetched), successfulAdmission(verified), assembler, activeRegistry,
+		// autoActivateOnStartup=false, allowDegradedStartup=true에서 BUNDLE_STALE이면 비활성 degraded를 유지한다.
+		var staleIdentity = mock(RouteBundleIdentity.class);
+		when(staleIdentity.activeFromInstant()).thenReturn(NOW.minusSeconds(600));
+		when(staleIdentity.freshUntilInstant()).thenReturn(NOW.minusSeconds(1));
+		var staleCandidate = new VerifiedRouteBundleCandidate(
+			staleIdentity, evidence, RouteBundleServingEvidence.unobservable(), runtime, NOW);
+		var staleAssembler = mock(RouteBundleCandidateAssembler.class);
+		when(staleAssembler.assemble(verified, 1, NOW)).thenReturn(staleCandidate);
+		var staleRegistry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		var staleStageOnlyLoader = new RouteBundleStartupCandidateLoader(
+			props, successfulFetcher(fetched), successfulAdmission(verified), staleAssembler, staleRegistry,
 			Clock.fixed(NOW, ZoneOffset.UTC));
-		fourthLoader.bootstrapOnStartup();
+		staleStageOnlyLoader.bootstrapOnStartup();
+		assertThrows(RouteBundleActivationException.class, staleRegistry::candidateSnapshot);
+
+		// autoActivateOnStartup=false, allowDegradedStartup=true에서 AcquisitionException도 degraded로 삼킨다.
+		var failingFetcher = mock(RouteBundlePublicationObjectFetcher.class);
+		var acquisitionFailure = assertThrows(
+			RouteBundlePublicationObjectFetcher.AcquisitionException.class,
+			() -> new RouteBundlePublicationObjectFetcher("http://objects.example.com"));
+		when(failingFetcher.fetch(DESCRIPTOR, ACTIVATION_ID)).thenThrow(acquisitionFailure);
+		var fetchFailLoader = new RouteBundleStartupCandidateLoader(
+			props, failingFetcher, successfulAdmission(verified), assembler,
+			new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC));
+		fetchFailLoader.bootstrapOnStartup();
+	}
+
+	@Test
+	@DisplayName("autoActivateOnStartup=true일 때 이미 stage된 동일 후보가 있으면 건너뛰지 않고 즉시 활성화한다")
+	void autoActivateOnStartupActivatesAlreadyStagedMatchingCandidate() {
+		var fetched = mock(RouteBundlePublicationObjectFetcher.FetchedPublicationObjects.class);
+		var verified = mock(RouteBundleObjectAdmission.VerifiedPublicationObjectAdmission.class);
+		var identity = mock(RouteBundleIdentity.class);
+		when(identity.bundleId()).thenReturn("bundle-20261213");
+		when(identity.releaseSequence()).thenReturn(198L);
+		when(identity.freshUntil()).thenReturn("2026-08-13T00:10:00Z");
+		when(identity.activeFromInstant()).thenReturn(NOW.minusSeconds(60));
+		when(identity.freshUntilInstant()).thenReturn(NOW.plusSeconds(600));
+		var evidence = mock(RouteBundleAdmissionEvidence.class);
+		when(evidence.manifestSha256()).thenReturn("d".repeat(64));
+		var runtime = mock(RouteBundleRuntimeView.class);
+		var candidate = new VerifiedRouteBundleCandidate(
+			identity, evidence, RouteBundleServingEvidence.unobservable(), runtime, NOW);
+		var assembler = mock(RouteBundleCandidateAssembler.class);
+		when(assembler.assemble(verified, 1, NOW)).thenReturn(candidate);
+
+		var registry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		registry.stage(candidate, 0);
+
+		var props = new RouteBundleStartupProperties(
+			Base64.getEncoder().encodeToString(DESCRIPTOR),
+			ACTIVATION_ID,
+			"https://objects.example.com",
+			"launch-2026",
+			PUBLIC_KEY_PEM,
+			null,
+			null,
+			true,
+			true);
+		var loader = new RouteBundleStartupCandidateLoader(
+			props, successfulFetcher(fetched), successfulAdmission(verified), assembler, registry,
+			Clock.fixed(NOW, ZoneOffset.UTC));
+
+		loader.bootstrapOnStartup();
+
+		assertSame(identity, registry.activeSnapshot().identity());
+		org.junit.jupiter.api.Assertions.assertEquals(1, registry.activeSnapshot().generation());
 	}
 
 	private static RouteBundleStartupCandidateLoader loader(
