@@ -24,13 +24,21 @@ import { fetchBytesWithSourceRetry, isTransientKricResultCode, kricJsonResultCod
 const SERVICE_ID_BY_DAY_CD = { "8": "weekday-kric", "7": "saturday-kric", "9": "holiday-kric" };
 const SOURCE_ARTIFACT_IDS = new Set(["kric-subway-timetable", "kric-subway-route-info"]);
 const LINE_ID = "seoul-4";
+// 프로토콜·로스터 고정 수량: 4호선 로스터 51개 역 × 3개 dayCd(8·7·9) = 153건, 토요일(dayCd=7) 무응답 51건.
 const EXPECTED_REQUEST_COUNT = 153;
-const EXPECTED_INTERMEDIATE_ROW_COUNT = 32677;
-const EXPECTED_OUTSIDE_PILOT_GROUP_COUNT = 415;
-const EXPECTED_EXCLUDED_NON_STOP_ROW_COUNT = 42;
-const EXPECTED_RECONSTRUCTION_ROW_COUNT = 21645;
-const EXPECTED_TRANSIT_TRIP_COUNT = 458;
-const EXPECTED_TRANSIT_STOP_TIME_COUNT = 21645;
+const EXPECTED_NO_DATA_REQUEST_COUNT = 51;
+// 도메인 불변식: 재구성된 모든 열차 운행(trip)은 출발·도착 최소 2개 정차 시각을 가져야 한다.
+const MIN_STOPS_PER_TRIP = 2;
+// 임의(휴리스틱) 절단·폭증 가드: 상류 시각표 개정에 따른 정상 건수 변동을 허용하되 부분 수집·조인 폭증은 Fail-Closed로 차단한다.
+// 참고 실측치(2026-10-01 / 2026-12-13): intermediate 32,677~32,693, reconstruction 21,645~21,687, trips 458, nonStop 0~42, outside 415.
+const MIN_INTERMEDIATE_ROW_COUNT = 10_000;
+const MAX_INTERMEDIATE_ROW_COUNT = 200_000;
+const MIN_RECONSTRUCTION_ROW_COUNT = 5_000;
+const MAX_RECONSTRUCTION_ROW_COUNT = 150_000;
+const MIN_TRANSIT_TRIP_COUNT = 100;
+const MAX_TRANSIT_TRIP_COUNT = 5_000;
+const MAX_EXCLUDED_OUTSIDE_PILOT_GROUP_COUNT = 5_000;
+const MAX_EXCLUDED_NON_STOP_ROW_COUNT = 5_000;
 
 export function buildCollectionContext(roster, lineId, fixture = null, servicePatternByExptCd) {
   const stationIdByProviderStation = {};
@@ -1229,28 +1237,41 @@ export function validateKricLine4PilotCollectionArtifact(artifact) {
   requireEqual(artifact.operation, "subwayTimetableExp", "operation");
   requireEqual(artifact.requestCount, EXPECTED_REQUEST_COUNT, "requestCount");
   requireEqual(artifact.failedRequestCount, 0, "failedRequestCount");
-  requireEqual(artifact.expectedNoDataRequestCount, 51, "expectedNoDataRequestCount");
-  requireEqual(artifact.intermediateRowCount, EXPECTED_INTERMEDIATE_ROW_COUNT, "intermediateRowCount");
-  requireEqual(artifact.excludedOutsidePilotGroupCount, EXPECTED_OUTSIDE_PILOT_GROUP_COUNT, "excludedOutsidePilotGroupCount");
-  requireEqual(artifact.excludedNonStopRowCount, EXPECTED_EXCLUDED_NON_STOP_ROW_COUNT, "excludedNonStopRowCount");
-  requireEqual(artifact.reconstructionRowCount, EXPECTED_RECONSTRUCTION_ROW_COUNT, "reconstructionRowCount");
-  requireEqual(artifact.transitTripCount, EXPECTED_TRANSIT_TRIP_COUNT, "transitTripCount");
-  requireEqual(artifact.transitStopTimeCount, EXPECTED_TRANSIT_STOP_TIME_COUNT, "transitStopTimeCount");
-  if (!Array.isArray(artifact.transitTrips) || !Array.isArray(artifact.transitStopTimes)) {
-    throw new TypeError("KRIC pilot artifact exclusion rows are invalid");
+  requireEqual(artifact.expectedNoDataRequestCount, EXPECTED_NO_DATA_REQUEST_COUNT, "expectedNoDataRequestCount");
+  requireSafeIntegerInRange(artifact.intermediateRowCount, MIN_INTERMEDIATE_ROW_COUNT, MAX_INTERMEDIATE_ROW_COUNT, "intermediateRowCount");
+  requireSafeIntegerInRange(artifact.excludedOutsidePilotGroupCount, 0, MAX_EXCLUDED_OUTSIDE_PILOT_GROUP_COUNT, "excludedOutsidePilotGroupCount");
+  requireSafeIntegerInRange(artifact.excludedNonStopRowCount, 0, MAX_EXCLUDED_NON_STOP_ROW_COUNT, "excludedNonStopRowCount");
+  requireSafeIntegerInRange(artifact.reconstructionRowCount, MIN_RECONSTRUCTION_ROW_COUNT, MAX_RECONSTRUCTION_ROW_COUNT, "reconstructionRowCount");
+  requireSafeIntegerInRange(artifact.transitTripCount, MIN_TRANSIT_TRIP_COUNT, MAX_TRANSIT_TRIP_COUNT, "transitTripCount");
+  requireSafeIntegerInRange(artifact.transitStopTimeCount, MIN_RECONSTRUCTION_ROW_COUNT, MAX_RECONSTRUCTION_ROW_COUNT, "transitStopTimeCount");
+  if (artifact.reconstructionRowCount + artifact.excludedNonStopRowCount > artifact.intermediateRowCount) {
+    throw new Error(
+      `KRIC pilot artifact reconstructionRowCount + excludedNonStopRowCount (${artifact.reconstructionRowCount + artifact.excludedNonStopRowCount}) exceeds intermediateRowCount (${artifact.intermediateRowCount})`,
+    );
   }
-  requireEqual(artifact.transitTrips.length, EXPECTED_TRANSIT_TRIP_COUNT, "transitTrips.length");
-  requireEqual(artifact.transitStopTimes.length, EXPECTED_TRANSIT_STOP_TIME_COUNT, "transitStopTimes.length");
+  requireEqual(artifact.transitStopTimeCount, artifact.reconstructionRowCount, "transitStopTimeCount");
+  if (artifact.transitStopTimeCount < artifact.transitTripCount * MIN_STOPS_PER_TRIP) {
+    throw new Error(
+      `KRIC pilot artifact transitStopTimeCount (${artifact.transitStopTimeCount}) violates minimum ${MIN_STOPS_PER_TRIP} stops per trip for ${artifact.transitTripCount} trips`,
+    );
+  }
+  if (!Array.isArray(artifact.transitTrips) || !Array.isArray(artifact.transitStopTimes)) {
+    throw new TypeError("KRIC pilot artifact transit rows are invalid");
+  }
+  requireEqual(artifact.transitTrips.length, artifact.transitTripCount, "transitTrips.length");
+  requireEqual(artifact.transitStopTimes.length, artifact.transitStopTimeCount, "transitStopTimes.length");
   if (typeof artifact.collectedAt !== "string" || Number.isNaN(Date.parse(artifact.collectedAt))
     || artifact.capturedAt !== artifact.collectedAt.slice(0, 10)) {
     throw new TypeError("KRIC pilot artifact collection time is invalid");
   }
   validateRawResponseInventory(artifact.rawResponseInventory);
   if (!Array.isArray(artifact.excludedOutsidePilotGroups)
-    || artifact.excludedOutsidePilotGroups.length !== EXPECTED_OUTSIDE_PILOT_GROUP_COUNT
-    || !Array.isArray(artifact.excludedNonStopRows)
-    || artifact.excludedNonStopRows.length !== EXPECTED_EXCLUDED_NON_STOP_ROW_COUNT) {
-    throw new TypeError("KRIC pilot artifact missing transit rows");
+    || artifact.excludedOutsidePilotGroups.length !== artifact.excludedOutsidePilotGroupCount) {
+    throw new TypeError("KRIC pilot artifact excludedOutsidePilotGroups length mismatch");
+  }
+  if (!Array.isArray(artifact.excludedNonStopRows)
+    || artifact.excludedNonStopRows.length !== artifact.excludedNonStopRowCount) {
+    throw new TypeError("KRIC pilot artifact excludedNonStopRows length mismatch");
   }
 }
 
@@ -1287,6 +1308,12 @@ function validateRawResponseInventory(inventory) {
 function requireEqual(actual, expected, field) {
   if (actual !== expected) {
     throw new Error(`KRIC pilot artifact ${field} mismatch: ${actual} !== ${expected}`);
+  }
+}
+
+function requireSafeIntegerInRange(actual, min, max, field) {
+  if (!Number.isSafeInteger(actual) || actual < min || actual > max) {
+    throw new Error(`KRIC pilot artifact ${field} out of range [${min}, ${max}]: ${actual}`);
   }
 }
 

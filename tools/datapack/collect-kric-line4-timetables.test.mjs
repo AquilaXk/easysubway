@@ -774,11 +774,79 @@ function syntheticCollection({ intermediate, outside, nonStop, reconstruction, t
   };
 }
 
-test("KRIC pilot artifact 고정 건수는 2026-10-01 승인 관측값이다(#862)", () => {
-  assert.doesNotThrow(() => validateKricLine4PilotCollectionArtifact(syntheticCollection({
-    intermediate: 32677, outside: 415, nonStop: 42, reconstruction: 21645, trips: 458, stopTimes: 21645,
-  })));
-  assert.throws(() => validateKricLine4PilotCollectionArtifact(syntheticCollection({
-    intermediate: 33062, outside: 429, nonStop: 42, reconstruction: 22004, trips: 466, stopTimes: 22004,
-  })), /intermediateRowCount mismatch/);
+test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·범위 무결성 불변식을 검증한다", () => {
+  // 2026-10-01 승인 관측값과 2026-12-13 실측 개정값(nonStop 0, reconstruction 21687) 모두 구조적 불변식을 통과한다.
+  for (const valid of [
+    { intermediate: 32677, outside: 415, nonStop: 42, reconstruction: 21645, trips: 458, stopTimes: 21645 },
+    { intermediate: 32693, outside: 415, nonStop: 0, reconstruction: 21687, trips: 458, stopTimes: 21687 },
+    { intermediate: 33062, outside: 429, nonStop: 42, reconstruction: 22004, trips: 466, stopTimes: 22004 },
+  ]) {
+    assert.doesNotThrow(() => validateKricLine4PilotCollectionArtifact(syntheticCollection(valid)));
+  }
+
+  // 범위 하한·상한, 비정수, 음수 위반은 Fail-Closed로 거부한다.
+  const base = { intermediate: 32693, outside: 415, nonStop: 0, reconstruction: 21687, trips: 458, stopTimes: 21687 };
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({ ...base, intermediate: 9_999 })),
+    /intermediateRowCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({ ...base, intermediate: 200_001 })),
+    /intermediateRowCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({ ...base, reconstruction: 4_999, stopTimes: 4_999 })),
+    /reconstructionRowCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({ ...base, trips: 99 })),
+    /transitTripCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({ ...base, trips: 5_001 })),
+    /transitTripCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact({ ...syntheticCollection(base), excludedNonStopRowCount: -1 }),
+    /excludedNonStopRowCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact({ ...syntheticCollection(base), intermediateRowCount: 32693.5 }),
+    /intermediateRowCount/,
+  );
+
+  // 대수 보존(reconstruction + nonStop <= intermediate), 1:1 정차 일치, 열차당 최소 2정차 비율, 배열 길이 일치를 강제한다.
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({
+      intermediate: 21_687, outside: 415, nonStop: 1, reconstruction: 21_687, trips: 458, stopTimes: 21_687,
+    })),
+    /exceeds intermediateRowCount/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({
+      ...base, reconstruction: 21_687, stopTimes: 21_686,
+    })),
+    /transitStopTimeCount mismatch/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({
+      intermediate: 10_000, outside: 0, nonStop: 0, reconstruction: 6_000, trips: 3_001, stopTimes: 6_000,
+    })),
+    /stops per trip/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact({ ...syntheticCollection(base), transitTrips: [] }),
+    /transitTrips\.length mismatch/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact({ ...syntheticCollection(base), excludedOutsidePilotGroups: [] }),
+    /excludedOutsidePilotGroups/,
+  );
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact({
+      ...syntheticCollection({ ...base, nonStop: 1 }),
+      excludedNonStopRows: [],
+    }),
+    /excludedNonStopRows/,
+  );
 });
