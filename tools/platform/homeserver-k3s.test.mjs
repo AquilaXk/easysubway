@@ -59,6 +59,12 @@ test("k3s 모든 컨테이너는 ephemeral-storage 상한을 선언하고 Caddy�
   assert.match(caddyManifest, /rm -f \/caddy-bin\/caddy \/caddy-bin\/caddy\.tmp && cp \/usr\/bin\/caddy \/caddy-bin\/caddy\.tmp && chmod 0555 \/caddy-bin\/caddy\.tmp && mv -f \/caddy-bin\/caddy\.tmp \/caddy-bin\/caddy/);
   assert.match(caddyManifest, /command: \["\/caddy-bin\/caddy"\]/);
   assert.match(caddyManifest, /mountPath: \/caddy-bin, readOnly: true/);
+  const caddyImages = caddyManifest
+    .split("\n")
+    .filter((line) => /^\s+image:/.test(line))
+    .map((line) => line.replace(/^\s+image:\s*/, "").trim());
+  assert.equal(caddyImages.length, 2, "strip-caddy-filecap initContainer와 caddy 본 컨테이너가 모두 이미지를 선언해야 한다");
+  assert.equal(new Set(caddyImages).size, 1, "strip-caddy-filecap initContainer와 caddy 본 컨테이너는 동일 다이제스트를 공유해야 한다");
   assert.doesNotMatch(caddyManifest, /NET_BIND_SERVICE/);
   assert.doesNotMatch(caddyManifest, /emptyDir:\s*\{\s*\}/);
 });

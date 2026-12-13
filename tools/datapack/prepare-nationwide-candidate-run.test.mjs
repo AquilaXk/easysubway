@@ -483,8 +483,12 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
       korailSnapshot.calendarWindow,
       `${calendar.serviceId} 이동 창이 코레일 스냅샷 calendarWindow와 어긋난다`,
     );
-    assert.ok(calendar.startDate >= yearWindow.startDate && calendar.startDate <= calendar.endDate,
-      `${calendar.serviceId} 이동 창 시작·종료일이 잘못됐다`);
+    assert.ok(
+      calendar.startDate >= yearWindow.startDate
+        && calendar.startDate <= yearWindow.endDate
+        && calendar.startDate <= calendar.endDate,
+      `${calendar.serviceId} 이동 창 시작·종료일이 잘못됐다`,
+    );
     const windowDays = Math.round(
       (Date.UTC(+calendar.endDate.slice(0, 4), +calendar.endDate.slice(4, 6) - 1, +calendar.endDate.slice(6, 8))
         - Date.UTC(+calendar.startDate.slice(0, 4), +calendar.startDate.slice(4, 6) - 1, +calendar.startDate.slice(6, 8)))

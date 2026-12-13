@@ -90,6 +90,8 @@ class JourneyProductionConfigurationTest {
 	private static final String CONTROL_TOKEN = "control-token-with-at-least-32-characters";
 	private static final String SESSION_PATH = "/api/v3/journeys/session";
 	private static final String SEARCH_PATH = "/api/v3/journeys/search";
+	private static final String PROFILE_PATH = "/api/v3/journeys/profile";
+	private static final String STATION_TIMETABLE_PATH = "/api/v3/station-timetables/search";
 	private static final String CANDIDATE_READINESS_PATH = "/internal/v1/journey/readiness/candidate";
 	private static final String ACTIVE_READINESS_PATH = "/internal/v1/journey/readiness/active";
 	private static final String ACTIVATION_PATH = "/internal/v1/journey/activation";
@@ -492,17 +494,20 @@ class JourneyProductionConfigurationTest {
 	}
 
 	@Test
-	@DisplayName("운영 Journey POST ingress만 controller에 전달한다")
+	@DisplayName("운영 Journey POST ingress 4개 경로는 CSRF 없이 비세션으로 통과하고 GET은 거부한다")
 	void journeyIngressPermitsOnlyPost() {
 		validProductionContext().run(context -> {
 			var mockMvc = MockMvcBuilders.webAppContextSetup(context)
 				.apply(springSecurity())
 				.build();
 
-			mockMvc.perform(post(SESSION_PATH)).andExpect(status().isNoContent());
-			mockMvc.perform(post(SEARCH_PATH)).andExpect(status().isNoContent());
-			mockMvc.perform(get(SESSION_PATH)).andExpect(status().isForbidden());
-			mockMvc.perform(get(SEARCH_PATH)).andExpect(status().isForbidden());
+			for (String path : java.util.List.of(SESSION_PATH, SEARCH_PATH, PROFILE_PATH, STATION_TIMETABLE_PATH)) {
+				var postResult = mockMvc.perform(post(path))
+					.andExpect(status().isNoContent())
+					.andReturn();
+				assertThat(postResult.getRequest().getSession(false)).as(path).isNull();
+				mockMvc.perform(get(path)).andExpect(status().isForbidden());
+			}
 		});
 	}
 
@@ -1312,7 +1317,7 @@ class JourneyProductionConfigurationTest {
 	@RestController
 	static class JourneyEndpointProbeController {
 
-		@PostMapping({SESSION_PATH, SEARCH_PATH})
+		@PostMapping({SESSION_PATH, SEARCH_PATH, PROFILE_PATH, STATION_TIMETABLE_PATH})
 		ResponseEntity<Void> accept() {
 			return ResponseEntity.noContent().build();
 		}

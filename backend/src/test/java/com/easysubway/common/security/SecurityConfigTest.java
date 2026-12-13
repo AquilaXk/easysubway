@@ -1274,11 +1274,15 @@ class SecurityConfigTest {
 	}
 
 	@Test
-	@DisplayName("신고 API와 광고 이벤트 수집은 CSRF 토큰 없이 비세션으로 통과하고 그 외 공개 경로 POST는 CSRF로 차단된다")
+	@DisplayName("비세션 API(신고·광고·데이터팩 워크플로)는 CSRF 없이 세션을 만들지 않고 통과하며 비면제 공개 POST는 CSRF로 차단된다")
 	void statelessApiChainsBypassCsrfWithoutCreatingSessionWhilePublicNonExemptPostRequiresCsrf() {
 		contextRunner
 			.withUserConfiguration(StatelessAndPublicCsrfProbeController.class)
-			.withPropertyValues("spring.profiles.active=dev")
+			.withPropertyValues(
+				"spring.profiles.active=dev",
+				"easysubway.datapack.workflow-token=workflow-secret",
+				"easysubway.datapack.automation-status-token=status-secret"
+			)
 			.run(context -> {
 				MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context)
 					.apply(springSecurity())
@@ -1294,8 +1298,22 @@ class SecurityConfigTest {
 					.andReturn();
 				assertThat(adsResult.getRequest().getSession(false)).isNull();
 
+				var callbackResult = mockMvc.perform(post("/admin/api/datapack/release-callbacks")
+						.header("Authorization", "Bearer workflow-secret"))
+					.andExpect(status().isOk())
+					.andReturn();
+				assertThat(callbackResult.getRequest().getSession(false)).isNull();
+
+				var statusResult = mockMvc.perform(post("/admin/api/datapack/automation-status")
+						.header("Authorization", "Bearer status-secret"))
+					.andExpect(status().isOk())
+					.andReturn();
+				assertThat(statusResult.getRequest().getSession(false)).isNull();
+
 				mockMvc.perform(post("/api/health"))
 					.andExpect(status().isForbidden());
+				mockMvc.perform(post("/api/health").with(csrf()))
+					.andExpect(status().isOk());
 			});
 	}
 
@@ -1309,6 +1327,16 @@ class SecurityConfigTest {
 
 		@PostMapping("/api/ads/events")
 		String recordAdEvent() {
+			return "ok";
+		}
+
+		@PostMapping("/admin/api/datapack/release-callbacks")
+		String releaseCallback() {
+			return "ok";
+		}
+
+		@PostMapping("/admin/api/datapack/automation-status")
+		String automationStatus() {
 			return "ok";
 		}
 
