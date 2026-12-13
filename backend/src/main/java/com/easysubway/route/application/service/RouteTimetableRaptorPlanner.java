@@ -2009,6 +2009,7 @@ public final class RouteTimetableRaptorPlanner {
 		private int totalStationSlots;
 		private int epoch = 0;
 		int[] arrivalSeconds = new int[0];
+		private byte[] reachedMaskByBase = new byte[0];
 		private long[] parentTripAndStops = new long[0];
 		private long[] parentLink = new long[0];
 		byte[] warningBits = new byte[0];
@@ -2190,9 +2191,11 @@ public final class RouteTimetableRaptorPlanner {
 				Math.multiplyExact(Math.multiplyExact(totalSlots, LABEL_SLOT_COUNT), WARNING_STATE_COUNT),
 				WARNING_STATE_COUNT
 			);
+			int baseCount = labelSlots >>> 3;
 			boolean bufferReallocated = false;
 			if (arrivalSeconds.length < labelSlots) {
 				arrivalSeconds = new int[labelSlots];
+				reachedMaskByBase = new byte[baseCount];
 				parentTripAndStops = new long[labelSlots];
 				parentLink = new long[labelSlots];
 				warningBits = new byte[labelSlots];
@@ -2223,6 +2226,7 @@ public final class RouteTimetableRaptorPlanner {
 
 			if (bufferReallocated || touchedSlotCount == 0) {
 				Arrays.fill(arrivalSeconds, 0, labelSlots, UNREACHED);
+				Arrays.fill(reachedMaskByBase, 0, baseCount, (byte) 0);
 				Arrays.fill(parentTripAndStops, 0, labelSlots, -1L);
 				Arrays.fill(parentLink, 0, labelSlots, -1L);
 				Arrays.fill(warningBits, 0, labelSlots, (byte) 0);
@@ -2231,6 +2235,7 @@ public final class RouteTimetableRaptorPlanner {
 				for (int i = 0; i < touchedSlotCount; i += 1) {
 					int s = touchedSlots[i];
 					arrivalSeconds[s] = UNREACHED;
+					reachedMaskByBase[s >>> 3] = 0;
 					parentTripAndStops[s] = -1L;
 					parentLink[s] = -1L;
 					warningBits[s] = (byte) 0;
@@ -2282,9 +2287,23 @@ public final class RouteTimetableRaptorPlanner {
 
 		private void pruneSlot(int slot) {
 			arrivalSeconds[slot] = UNREACHED;
+			reachedMaskByBase[slot >>> 3] &= (byte) ~(1 << (slot & 7));
 			parentTripAndStops[slot] = -1L;
 			parentLink[slot] = -1L;
 			warningBits[slot] = 0;
+		}
+
+		void setArrivalSeconds(int slot, int arrival) {
+			if (arrival == UNREACHED) {
+				arrivalSeconds[slot] = UNREACHED;
+				reachedMaskByBase[slot >>> 3] &= (byte) ~(1 << (slot & 7));
+			} else {
+				if (arrivalSeconds[slot] == UNREACHED) {
+					recordTouchedSlot(slot);
+				}
+				arrivalSeconds[slot] = arrival;
+				reachedMaskByBase[slot >>> 3] |= (byte) (1 << (slot & 7));
+			}
 		}
 
 		void enforceStationFrontierCapacity(int boardings, int station, int incomingLine, int capacity) {
@@ -2295,22 +2314,16 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		private void enforceStationFrontierCapacityAtBase(int baseSlot, int capacity) {
-			int activeCount = 0;
-			for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
-				if (arrivalSeconds[baseSlot + w] != UNREACHED) {
-					activeCount += 1;
-				}
-			}
+			int mask = reachedMaskAtBase(baseSlot);
+			int activeCount = Integer.bitCount(mask);
 			while (activeCount > capacity) {
 				int worstWarning = -1;
 				int worstArrival = -1;
 				int worstWarningCount = -1;
-				for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
+				for (int rem = mask; rem != 0; rem &= rem - 1) {
+					int w = Integer.numberOfTrailingZeros(rem);
 					int s = baseSlot + w;
 					int arrival = arrivalSeconds[s];
-					if (arrival == UNREACHED) {
-						continue;
-					}
 					int wc = warningCount(warningBits[s]);
 					if (worstWarning < 0
 						|| arrival > worstArrival
@@ -2321,6 +2334,7 @@ public final class RouteTimetableRaptorPlanner {
 					}
 				}
 				pruneSlot(baseSlot + worstWarning);
+				mask &= ~(1 << worstWarning);
 				activeCount -= 1;
 			}
 		}
@@ -2413,14 +2427,12 @@ public final class RouteTimetableRaptorPlanner {
 			return stationSlot < 0 ? -1 : (stationSlot * LABEL_SLOT_COUNT + boardings) * WARNING_STATE_COUNT;
 		}
 
+		int reachedMaskAtBase(int baseSlot) {
+			return reachedMaskByBase[baseSlot >>> 3] & 0xFF;
+		}
+
 		boolean hasReachedAtBase(int baseSlot) {
-			int[] arr = arrivalSeconds;
-			for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
-				if (arr[baseSlot + w] != UNREACHED) {
-					return true;
-				}
-			}
-			return false;
+			return reachedMaskByBase[baseSlot >>> 3] != 0;
 		}
 
 		int slot(int boardings, int station, int incomingLine, int warningState) {
@@ -2452,6 +2464,7 @@ public final class RouteTimetableRaptorPlanner {
 				recordTouchedSlot(slot);
 			}
 			arrivalSeconds[slot] = readyAtSeconds;
+			reachedMaskByBase[slot >>> 3] |= (byte) (1 << (slot & 7));
 			mark(origin);
 			return true;
 		}
@@ -2559,6 +2572,7 @@ public final class RouteTimetableRaptorPlanner {
 				recordTouchedSlot(candidateSlot);
 			}
 			arrivalSeconds[candidateSlot] = candidateArrivalSeconds;
+			reachedMaskByBase[candidateSlot >>> 3] |= (byte) (1 << (candidateSlot & 7));
 			parentTripAndStops[candidateSlot] = packTripAndStops(trip, boardStop, alightStop);
 			parentLink[candidateSlot] = packParentLink(accessTransition, previousLabelSlot);
 			warningBits[candidateSlot] = accumulatedWarnings;
@@ -3362,8 +3376,9 @@ public final class RouteTimetableRaptorPlanner {
 
 	static final class RealtimeOverlay {
 
+		private static final long[] EMPTY_BITS = new long[0];
 		private static final RealtimeOverlay EMPTY = new RealtimeOverlay(
-			null, false, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], new BitSet(0));
+			null, false, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], EMPTY_BITS);
 		private final String version;
 		private final boolean available;
 		final int[] tripIndexes;
@@ -3372,7 +3387,8 @@ public final class RouteTimetableRaptorPlanner {
 		final boolean[] cancelled;
 		private final RealtimeEvidence[] evidence;
 		private final int[] affectedPatterns;
-		private final BitSet blockedTransitions;
+		private final long[] affectedPatternBits;
+		private final long[] blockedTransitionBits;
 
 		RealtimeOverlay(
 			String version,
@@ -3385,6 +3401,30 @@ public final class RouteTimetableRaptorPlanner {
 			int[] affectedPatterns,
 			BitSet blockedTransitions
 		) {
+			this(
+				version,
+				available,
+				tripIndexes,
+				arrivalDeltas,
+				departureDeltas,
+				cancelled,
+				evidence,
+				affectedPatterns,
+				toBits(Objects.requireNonNull(blockedTransitions, "blockedTransitions"))
+			);
+		}
+
+		private RealtimeOverlay(
+			String version,
+			boolean available,
+			int[] tripIndexes,
+			int[] arrivalDeltas,
+			int[] departureDeltas,
+			boolean[] cancelled,
+			RealtimeEvidence[] evidence,
+			int[] affectedPatterns,
+			long[] blockedTransitionBits
+		) {
 			this.version = version;
 			this.available = available;
 			this.tripIndexes = tripIndexes;
@@ -3393,7 +3433,50 @@ public final class RouteTimetableRaptorPlanner {
 			this.cancelled = cancelled;
 			this.evidence = evidence;
 			this.affectedPatterns = affectedPatterns;
-			this.blockedTransitions = (BitSet) Objects.requireNonNull(blockedTransitions, "blockedTransitions").clone();
+			this.affectedPatternBits = buildPatternBits(affectedPatterns);
+			this.blockedTransitionBits = blockedTransitionBits;
+		}
+
+		private static long[] toBits(BitSet bitSet) {
+			return bitSet.isEmpty() ? EMPTY_BITS : bitSet.toLongArray();
+		}
+
+		private static long[] buildPatternBits(int[] patterns) {
+			if (patterns == null || patterns.length == 0) {
+				return EMPTY_BITS;
+			}
+			int maxPattern = -1;
+			for (int pattern : patterns) {
+				if (pattern > maxPattern) {
+					maxPattern = pattern;
+				}
+			}
+			if (maxPattern < 0) {
+				return EMPTY_BITS;
+			}
+			long[] bits = new long[(maxPattern >>> 6) + 1];
+			for (int pattern : patterns) {
+				if (pattern >= 0) {
+					bits[pattern >>> 6] |= (1L << pattern);
+				}
+			}
+			return bits;
+		}
+
+		private static long[] orBits(long[] a, long[] b) {
+			if (a.length == 0) {
+				return b;
+			}
+			if (b.length == 0) {
+				return a;
+			}
+			int maxLen = Math.max(a.length, b.length);
+			long[] merged = new long[maxLen];
+			System.arraycopy(a, 0, merged, 0, a.length);
+			for (int i = 0; i < b.length; i += 1) {
+				merged[i] |= b[i];
+			}
+			return merged;
 		}
 
 		static RealtimeOverlay empty() {
@@ -3405,7 +3488,7 @@ public final class RouteTimetableRaptorPlanner {
 				throw new IllegalArgumentException("realtime overlay version must not be blank");
 			}
 			return new RealtimeOverlay(
-				version, true, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], new BitSet(0));
+				version, true, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], EMPTY_BITS);
 		}
 
 		static RealtimeOverlay blockedOnly(BitSet blockedTransitions) {
@@ -3413,7 +3496,7 @@ public final class RouteTimetableRaptorPlanner {
 				return EMPTY;
 			}
 			return new RealtimeOverlay(
-				null, false, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], blockedTransitions);
+				null, false, new int[0], new int[0], new int[0], new boolean[0], new RealtimeEvidence[0], new int[0], toBits(blockedTransitions));
 		}
 
 		static RealtimeOverlay combine(RealtimeOverlay a, RealtimeOverlay b) {
@@ -3430,8 +3513,7 @@ public final class RouteTimetableRaptorPlanner {
 				throw new IllegalArgumentException(
 					"Cannot combine two RealtimeOverlays that both carry trip updates");
 			}
-			BitSet mergedBlocked = (BitSet) a.blockedTransitions.clone();
-			mergedBlocked.or(b.blockedTransitions);
+			long[] mergedBlocked = orBits(a.blockedTransitionBits, b.blockedTransitionBits);
 
 			int[] mergedPatterns = a.affectedPatterns.length > 0 ? a.affectedPatterns : b.affectedPatterns;
 
@@ -3463,20 +3545,28 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		boolean isEmpty() {
-			return tripIndexes.length == 0 && blockedTransitions.isEmpty();
+			return tripIndexes.length == 0 && blockedTransitionBits.length == 0;
 		}
 
 		/** 이 overlay가 막는 전환 집합의 복사본. 역방향 탐색이 같은 차단 집합의 라벨끼리만 비교할 때 쓴다. */
 		BitSet blockedTransitionsCopy() {
-			return (BitSet) blockedTransitions.clone();
+			return blockedTransitionBits.length == 0 ? new BitSet(0) : BitSet.valueOf(blockedTransitionBits);
 		}
 
 		boolean isTransitionBlocked(int transition) {
-			return transition >= 0 && blockedTransitions.get(transition);
+			if (blockedTransitionBits.length == 0 || transition < 0) {
+				return false;
+			}
+			int word = transition >>> 6;
+			return word < blockedTransitionBits.length && (blockedTransitionBits[word] & (1L << transition)) != 0L;
 		}
 
 		boolean affectsPattern(int pattern) {
-			return Arrays.binarySearch(affectedPatterns, pattern) >= 0;
+			if (affectedPatternBits.length == 0 || pattern < 0) {
+				return false;
+			}
+			int word = pattern >>> 6;
+			return word < affectedPatternBits.length && (affectedPatternBits[word] & (1L << pattern)) != 0L;
 		}
 
 		int arrivalSeconds(ScheduledTrip trip, int stopIndex) {

@@ -892,12 +892,10 @@ final class RaptorForwardRoundScanner {
 				timetable.transitionDistanceMeters(accessTransition));
 		byte transitionWarnings = timetable.transitionWarningCodes(
 			accessTransition, accessProfileBit, ignoreAccessBlocks);
-		for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
+		for (int rem = workspace.reachedMaskAtBase(readyBaseSlot); rem != 0; rem &= rem - 1) {
+			int warningState = Integer.numberOfTrailingZeros(rem);
 			int readySlot = readyBaseSlot + warningState;
 			int readySeconds = workspace.arrivalSeconds[readySlot];
-			if (readySeconds == UNREACHED) {
-				continue;
-			}
 			int earliestDepartureSeconds = readySeconds + accessSeconds + slackSeconds;
 			if (earliestDepartureSeconds > boardingDeadlineSeconds) {
 				continue;
@@ -1035,12 +1033,10 @@ final class RaptorForwardRoundScanner {
 				timetable.transitionDistanceMeters(accessTransition));
 			byte transitionWarnings = timetable.transitionWarningCodes(
 				accessTransition, accessProfileBit, ignoreAccessBlocks);
-			for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
+			for (int rem = workspace.reachedMaskAtBase(readyBaseSlot); rem != 0; rem &= rem - 1) {
+				int warningState = Integer.numberOfTrailingZeros(rem);
 				int readySlot = readyBaseSlot + warningState;
 				int readySeconds = workspace.arrivalSeconds[readySlot];
-				if (readySeconds == UNREACHED) {
-					continue;
-				}
 				int earliestDepartureSeconds = readySeconds + walkSeconds + slackSeconds;
 				if (earliestDepartureSeconds < minDepartureForFootpath) {
 					minDepartureForFootpath = earliestDepartureSeconds;
@@ -1118,12 +1114,10 @@ final class RaptorForwardRoundScanner {
 				timetable.transitionDistanceMeters(nextCandidate));
 			byte candidateWarnings = timetable.transitionWarningCodes(
 				nextCandidate, accessProfileBit, ignoreAccessBlocks);
-			for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
+			for (int rem = workspace.reachedMaskAtBase(fromBaseSlot); rem != 0; rem &= rem - 1) {
+				int warningState = Integer.numberOfTrailingZeros(rem);
 				int slot = fromBaseSlot + warningState;
 				int ready = workspace.arrivalSeconds[slot];
-				if (ready == UNREACHED) {
-					continue;
-				}
 				int dep = ready + walkSeconds + slackSeconds;
 				byte warningBits = (byte) (workspace.warningBits[slot] | candidateWarnings);
 				int candidateWarningState = Byte.toUnsignedInt(warningBits);

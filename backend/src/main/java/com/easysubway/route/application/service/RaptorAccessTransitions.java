@@ -45,19 +45,25 @@ final class RaptorAccessTransitions {
 	 * {@code [transferRangeStart[p], transferRangeStart[p + 1])}이고 그 안에서 도착 노선만 찾는다.
 	 */
 	private final int[] transferRangeStart;
+	private static final int FLAG_WARNING_MASK = 0x7;
+	private static final int STAIR_ACCESS_SHIFT = 3;
+	private static final int STAIR_ACCESS_MASK = 0x3;
+	private static final int FLAG_INCLUDES_STAIRS = 1 << 5;
+	private static final int FLAG_OUT_OF_STATION = 1 << 6;
+	private static final int FLAG_VERIFIED = 1 << 7;
+	private static final int FLAG_HAS_MEASUREMENT = 1 << 8;
+	private static final int FLAG_VERIFIED_WITH_MEASUREMENT = FLAG_VERIFIED | FLAG_HAS_MEASUREMENT;
+
 	private final int[][] transferTransitions;
 	private final int[] durationSeconds;
 	private final int[] distanceMeters;
 	private final int[] blockedProfiles;
 	private final int[] warningProfiles;
-	private final byte[] warningCodes;
-	/** 계단 없음이 확정되지 않았으면 true다(계단 확정·미확정). */
-	private final boolean[] includesStairs;
-	private final byte[] stairAccess;
+	/** 컴파일 시점 비트 플래그: [0..2]=warningCodes, [3..4]=stairAccess, 5=includesStairs, 6=outOfStation, 7=verified, 8=hasMeasurement. */
+	private final int[] transitionFlags;
 	private final String[] edgeIds;
 	private final Map<String, int[]> edgeTransitions;
 	private final String[] verificationStatuses;
-	private final boolean[] outOfStation;
 	private final List<OutOfStationFootpath> outOfStationFootpaths;
 	/** #469: 전환마다 같은 환승(또는 같은 역 밖 보행)의 동선 후보 묶음. 컴파일 때 한 번 만든다. */
 	private final int[][] transitionGroups;
@@ -85,30 +91,43 @@ final class RaptorAccessTransitions {
 			transferRangeStart[prefix + 1] += transferRangeStart[prefix];
 		}
 		this.transferTransitions = transferTransitions;
-		this.outOfStation = outOfStation;
 		this.outOfStationFootpaths = outOfStationFootpaths;
 		this.unsupportedTransferCount = unsupportedTransferCount;
 		durationSeconds = new int[candidates.size()];
 		distanceMeters = new int[candidates.size()];
 		blockedProfiles = new int[candidates.size()];
 		warningProfiles = new int[candidates.size()];
-		warningCodes = new byte[candidates.size()];
-		includesStairs = new boolean[candidates.size()];
-		stairAccess = new byte[candidates.size()];
+		transitionFlags = new int[candidates.size()];
 		edgeIds = new String[candidates.size()];
 		verificationStatuses = new String[candidates.size()];
 		Map<String, List<Integer>> edgeMap = new HashMap<>();
 		for (int index = 0; index < candidates.size(); index += 1) {
 			Candidate candidate = candidates.get(index);
-			durationSeconds[index] = candidate.durationSeconds();
-			distanceMeters[index] = candidate.distanceMeters();
+			int dur = candidate.durationSeconds();
+			int dist = candidate.distanceMeters();
+			byte warn = candidate.warningCodes();
+			String status = candidate.verificationStatus();
+			durationSeconds[index] = dur;
+			distanceMeters[index] = dist;
 			blockedProfiles[index] = candidate.blockedProfiles();
 			warningProfiles[index] = candidate.warningProfiles();
-			warningCodes[index] = candidate.warningCodes();
-			includesStairs[index] = candidate.includesStairs();
-			stairAccess[index] = candidate.stairAccess();
+			int flags = (Byte.toUnsignedInt(warn) & FLAG_WARNING_MASK)
+				| ((Byte.toUnsignedInt(candidate.stairAccess()) & STAIR_ACCESS_MASK) << STAIR_ACCESS_SHIFT);
+			if (candidate.includesStairs()) {
+				flags |= FLAG_INCLUDES_STAIRS;
+			}
+			if (outOfStation[index]) {
+				flags |= FLAG_OUT_OF_STATION;
+			}
+			if ("VERIFIED".equals(status) && (warn & (WARNING_LOW_CONFIDENCE | WARNING_STALE)) == 0) {
+				flags |= FLAG_VERIFIED;
+			}
+			if (dist > 0 || dur > 0) {
+				flags |= FLAG_HAS_MEASUREMENT;
+			}
+			transitionFlags[index] = flags;
 			edgeIds[index] = candidate.edgeId();
-			verificationStatuses[index] = candidate.verificationStatus();
+			verificationStatuses[index] = status;
 			String edgeId = candidate.edgeId();
 			if (edgeId != null) {
 				edgeMap.computeIfAbsent(edgeId, ignored -> new ArrayList<>()).add(index);
@@ -449,15 +468,14 @@ final class RaptorAccessTransitions {
 	) {
 		RealtimeOverlay overlay = realtimeOverlay != null ? realtimeOverlay : RealtimeOverlay.empty();
 		if (requireVerified) {
+			int requiredFlags = requireMeasurement ? FLAG_VERIFIED_WITH_MEASUREMENT : FLAG_VERIFIED;
 			int selected = -1;
 			for (int transition : candidates) {
 				if (overlay.isTransitionBlocked(transition)) {
 					continue;
 				}
 				if ((ignoreBlocked || (blockedProfiles[transition] & profileBit) == 0)
-					&& (!requireMeasurement || hasMeasurement(transition))
-					&& "VERIFIED".equals(verificationStatuses[transition])
-					&& (warningCodes[transition] & (WARNING_LOW_CONFIDENCE | WARNING_STALE)) == 0
+					&& (transitionFlags[transition] & requiredFlags) == requiredFlags
 					&& (selected < 0 || isPreferredVerifiedTransition(transition, selected, profileBit))) {
 					selected = transition;
 				}
@@ -474,17 +492,10 @@ final class RaptorAccessTransitions {
 		}
 		return -1;
 	}
-	/**
-	 * 검증 환승의 근거 측정값이 있는지. 공식 거리가 있거나, 거리 없이 공식 실측 소요시간만 있는 경우다
-	 * (#454·data#876, 서울교통공사 15098252). 둘 다 없으면 시간을 계산할 근거가 없어 쓰지 않는다.
-	 */
-	private boolean hasMeasurement(int transition) {
-		return distanceMeters[transition] > 0 || durationSeconds[transition] > 0;
-	}
 	private boolean isPreferredVerifiedTransition(int candidate, int selected, int profileBit) {
 		boolean preferStepFree = prefersStepFree(profileBit);
-		boolean candidateHasStairs = (warningCodes[candidate] & WARNING_STAIRS) != 0;
-		boolean selectedHasStairs = (warningCodes[selected] & WARNING_STAIRS) != 0;
+		boolean candidateHasStairs = (transitionFlags[candidate] & WARNING_STAIRS) != 0;
+		boolean selectedHasStairs = (transitionFlags[selected] & WARNING_STAIRS) != 0;
 		if (preferStepFree && candidateHasStairs != selectedHasStairs) {
 			return !candidateHasStairs;
 		}
@@ -500,20 +511,20 @@ final class RaptorAccessTransitions {
 		return verificationStatuses[transition];
 	}
 	byte warningCodes(int transition, int profileBit, boolean ignoreBlocked) {
-		return ignoreBlocked || (warningProfiles[transition] & profileBit) != 0 ? warningCodes[transition] : 0;
+		return ignoreBlocked || (warningProfiles[transition] & profileBit) != 0
+			? (byte) (transitionFlags[transition] & FLAG_WARNING_MASK) : 0;
 	}
 	boolean includesStairs(int transition) {
-		return includesStairs[transition];
+		return (transitionFlags[transition] & FLAG_INCLUDES_STAIRS) != 0;
 	}
 	byte stairAccess(int transition) {
-		return stairAccess[transition];
+		return (byte) ((transitionFlags[transition] >>> STAIR_ACCESS_SHIFT) & STAIR_ACCESS_MASK);
 	}
 	boolean verified(int transition) {
-		return "VERIFIED".equals(verificationStatuses[transition])
-			&& (warningCodes[transition] & (WARNING_LOW_CONFIDENCE | WARNING_STALE)) == 0;
+		return (transitionFlags[transition] & FLAG_VERIFIED) != 0;
 	}
 	boolean isOutOfStation(int transition) {
-		return outOfStation[transition];
+		return (transitionFlags[transition] & FLAG_OUT_OF_STATION) != 0;
 	}
 	List<OutOfStationFootpath> outOfStationFootpaths() {
 		return outOfStationFootpaths;
@@ -547,13 +558,8 @@ final class RaptorAccessTransitions {
 			return false;
 		}
 		if (requireVerifiedDistance) {
-			if (requireMeasurement && !hasMeasurement(transition)) {
-				return false;
-			}
-			if (!"VERIFIED".equals(verificationStatuses[transition])) {
-				return false;
-			}
-			if ((warningCodes[transition] & (WARNING_LOW_CONFIDENCE | WARNING_STALE)) != 0) {
+			int requiredFlags = requireMeasurement ? FLAG_VERIFIED_WITH_MEASUREMENT : FLAG_VERIFIED;
+			if ((transitionFlags[transition] & requiredFlags) != requiredFlags) {
 				return false;
 			}
 		}

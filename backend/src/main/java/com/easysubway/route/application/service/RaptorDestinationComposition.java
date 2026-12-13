@@ -65,11 +65,9 @@ final class RaptorDestinationComposition {
 				if (baseSlot < 0) {
 					continue;
 				}
-				for (int warningState = 0; warningState < WARNING_STATE_COUNT; warningState += 1) {
+				for (int rem = workspace.reachedMaskAtBase(baseSlot); rem != 0; rem &= rem - 1) {
+					int warningState = Integer.numberOfTrailingZeros(rem);
 					int slot = baseSlot + warningState;
-					if (workspace.arrivalSeconds[slot] == UNREACHED) {
-						continue;
-					}
 					List<RideLeg> path = new ArrayList<>(boardings);
 					int[] accessTransitions = new int[boardings];
 					int currentSlot = slot;

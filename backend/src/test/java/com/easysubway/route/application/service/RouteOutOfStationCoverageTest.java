@@ -359,7 +359,7 @@ class RouteOutOfStationCoverageTest {
 		ws1.setTargetStation(targetStation);
 		ws1.bestTargetArrivalSeconds[0] = 50000;
 		int slotB = ws1.slot(1, stationB, lineL1, 0);
-		ws1.arrivalSeconds[slotB] = 60000;
+		ws1.setArrivalSeconds(slotB, 60000);
 
 		var ready1 = RouteTimetableRaptorPlanner.bestReadyBoarding(
 			compiled, ws1, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
@@ -372,7 +372,7 @@ class RouteOutOfStationCoverageTest {
 		ws2.setTargetStation(targetStation);
 		ws2.bestTargetArrivalSeconds[0] = 80000;
 		int slotB2 = ws2.slot(1, stationB, lineL1, 0);
-		ws2.arrivalSeconds[slotB2] = 50000;
+		ws2.setArrivalSeconds(slotB2, 50000);
 
 		var ready2 = RouteTimetableRaptorPlanner.bestReadyBoarding(
 			compiled, ws2, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
@@ -395,7 +395,7 @@ class RouteOutOfStationCoverageTest {
 		ws4.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws4.setTargetStation(targetStation);
 		int slotB4 = ws4.slot(1, stationB, lineL1, 0);
-		ws4.arrivalSeconds[slotB4] = 60000;
+		ws4.setArrivalSeconds(slotB4, 60000);
 
 		var ready4 = RouteTimetableRaptorPlanner.bestReadyBoarding(
 			compiled, ws4, stationC, lineL2, 1, 0, 0, input, false, 50000
@@ -409,8 +409,8 @@ class RouteOutOfStationCoverageTest {
 		ws5.bestTargetArrivalSeconds[0] = 999999;
 		int slotB50 = ws5.slot(1, stationB, lineL1, 0);
 		int slotB51 = ws5.slot(1, stationB, lineL1, 1);
-		ws5.arrivalSeconds[slotB50] = 50000;
-		ws5.arrivalSeconds[slotB51] = 50001;
+		ws5.setArrivalSeconds(slotB50, 50000);
+		ws5.setArrivalSeconds(slotB51, 50001);
 
 		var ready5 = RouteTimetableRaptorPlanner.bestReadyBoarding(
 			compiled, ws5, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
@@ -486,13 +486,13 @@ class RouteOutOfStationCoverageTest {
 
 		// 첫 번째 도보 간선(fromStation=B)의 출발 시각: 60,000 + 600 = 60,600초 >= 50,000초 (타깃 지배 성립)
 		int slotB = ws.slot(1, stationB, lineL1, 0);
-		ws.arrivalSeconds[slotB] = 60000;
+		ws.setArrivalSeconds(slotB, 60000);
 
 		// 두 번째 도보 간선(fromStation=A)의 출발 시각: 40,000 + 900 = 40,900초 (< 50,000초)
 		// 첫 번째 간선이 지배되었더라도, 출발역이 다른 두 번째 간선은 타깃보다 빠른 출발 시각을 가지므로
 		// 조기 차단으로 인해 누락(path-loss)되지 않고 정상적으로 보존되어야 함.
 		int slotA = ws.slot(1, stationA, lineL1, 0);
-		ws.arrivalSeconds[slotA] = 40000;
+		ws.setArrivalSeconds(slotA, 40000);
 
 		var ready = RouteTimetableRaptorPlanner.bestReadyBoarding(
 			compiled, ws, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
@@ -558,11 +558,11 @@ class RouteOutOfStationCoverageTest {
 
 		// 첫 번째 간선(B): 60,000 + 600 = 60,600초 >= 50,000초 (타깃 지배)
 		int slotB = ws.slot(1, stationB, lineL1, 0);
-		ws.arrivalSeconds[slotB] = 60000;
+		ws.setArrivalSeconds(slotB, 60000);
 
 		// 두 번째 간선(A): 55,000 + 900 = 55,900초 >= 50,000초 (타깃 지배)
 		int slotA = ws.slot(1, stationA, lineL1, 0);
-		ws.arrivalSeconds[slotA] = 55000;
+		ws.setArrivalSeconds(slotA, 55000);
 
 		// 모든 잔여 도보 간선이 지배되므로 조기 차단되어 ready가 null이어야 함
 		var ready = RouteTimetableRaptorPlanner.bestReadyBoarding(

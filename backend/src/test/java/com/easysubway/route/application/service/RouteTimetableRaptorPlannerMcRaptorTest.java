@@ -103,7 +103,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.prepare(3, 1, 1);
 		for (int w = 0; w < 6; w += 1) {
 			int slot = workspace.slot(1, 1, 0, w);
-			workspace.arrivalSeconds[slot] = 1000 + w * 10;
+			workspace.setArrivalSeconds(slot, 1000 + w * 10);
 			workspace.warningBits[slot] = (byte) w;
 		}
 		workspace.enforceStationFrontierCapacity(1, 1, 0, 4);
@@ -268,7 +268,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.relax(1, 2, 0, 600, 0, 0, 1, 0, 0, (byte) 0);
 		assertThat(workspace.arrivalSeconds[workspace.slot(2, 1, 0, 0)]).isEqualTo(RouteTimetableRaptorPlanner.UNREACHED);
 
-		workspace.arrivalSeconds[workspace.slot(1, 1, 0, 3)] = 800;
+		workspace.setArrivalSeconds(workspace.slot(1, 1, 0, 3), 800);
 		workspace.relax(1, 1, 0, 400, 0, 0, 1, 0, 0, (byte) 1);
 		assertThat(workspace.arrivalSeconds[workspace.slot(1, 1, 0, 3)]).isEqualTo(RouteTimetableRaptorPlanner.UNREACHED);
 
@@ -359,7 +359,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		byte[] frontierWarn = {0, 1, 3, 3, 0, 1, 3};
 		for (int w = 0; w < 7; w += 1) {
 			int s = workspace.slot(1, 1, 0, w);
-			workspace.arrivalSeconds[s] = frontierArr[w];
+			workspace.setArrivalSeconds(s, frontierArr[w]);
 			workspace.warningBits[s] = frontierWarn[w];
 		}
 		workspace.enforceStationFrontierCapacity(1, 1, 0, 2);
@@ -421,7 +421,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		int line0 = compiled.lineIndex("l0");
 		int line1 = compiled.lineIndex("l1");
 		int slot = workspace.slot(1, stationTransfer, line0, 0);
-		workspace.arrivalSeconds[slot] = 28800;
+		workspace.setArrivalSeconds(slot, 28800);
 
 		RouteTimetableRaptorPlanner.collectReadyBoardings(
 			compiled, workspace, stationTransfer, line1, 1, 90, input.accessProfileBit(), input, false,
