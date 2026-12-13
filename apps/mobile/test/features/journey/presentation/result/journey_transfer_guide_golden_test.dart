@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'dart:io' show Platform;
 
 import 'package:easysubway_mobile/accessible_design.dart';
@@ -6,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../support/korean_test_font.dart';
+import '../../../../support/rasterizer_tolerance_golden_comparator.dart';
 
 // #451: 환승 노드 아래 이동 안내 단계의 화면 고정. 고속터미널 9호선 사평 방면 →
 // 3호선 잠원 방면 문장은 국토교통부 원문 그대로다.
@@ -110,7 +114,18 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
 }
 
 void main() {
-  setUpAll(loadKoreanTestFont);
+  late final VoidCallback restoreComparator;
+
+  setUpAll(() async {
+    await loadKoreanTestFont();
+    restoreComparator = installRasterizerToleranceGoldenComparator(
+      'journey_transfer_guide_golden_test.dart',
+    );
+  });
+
+  tearDownAll(() {
+    restoreComparator();
+  });
 
   // golden 비교는 macOS 호스트 래스터라이저에서만 수행한다(CI 크로스플랫폼 오탐 방지).
   // 정본 기준 호스트는 GitHub Actions `macos-15` (macOS 15 Sequoia, Flutter `3.44.0`,

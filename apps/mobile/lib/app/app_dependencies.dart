@@ -52,6 +52,11 @@ import '../features/stations/data/station_api_base_uri.dart'
     show defaultOptionalStationApiBaseUri;
 import '../features/account/user_data_deletion.dart';
 
+// 실측·프로토콜 제약 값: 서버 journey-profile-resource-policy.json의
+// lastConnectionDeadlineSeconds(8초)와 모바일 왕복 RTT를 수용하고
+// 에지 Caddyfile response_header_timeout(20초) 안쪽에 머물도록 15초로 둔다.
+const journeyApiTimeout = Duration(seconds: 15);
+
 class AppDependencies {
   const AppDependencies({
     required this.repository,
@@ -135,8 +140,8 @@ class AppDependencies {
         closedForce = closedForce || force;
       },
     ];
-    ApiClient ownApiClient(Uri baseUri) {
-      final client = ApiClient(baseUri: baseUri);
+    ApiClient ownApiClient(Uri baseUri, {Duration timeout = defaultApiTimeout}) {
+      final client = ApiClient(baseUri: baseUri, timeout: timeout);
       if (closed) {
         client.close(force: closedForce);
       } else {
@@ -196,7 +201,9 @@ class AppDependencies {
       final journeyBaseUri = optionalBaseUri();
       return cachedJourneyRepository = journeyBaseUri == null
           ? const _UnavailableJourneyRepository()
-          : JourneyApiRepository(ownApiClient(journeyBaseUri));
+          : JourneyApiRepository(
+              ownApiClient(journeyBaseUri, timeout: journeyApiTimeout),
+            );
     }
 
     final lazyJourneyRepository = _LazyJourneyRepository(

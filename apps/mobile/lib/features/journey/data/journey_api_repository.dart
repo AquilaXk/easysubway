@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../../core/network/api_client.dart';
 import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../domain/journey_profile_models.dart';
@@ -16,6 +18,9 @@ class JourneyApiRepository implements JourneyRepository {
 
   final ApiClient _apiClient;
   final DateTime Function() _now;
+
+  @visibleForTesting
+  Duration get requestTimeout => _apiClient.timeout;
 
   @override
   Future<JourneySessionResponse> issueSession(

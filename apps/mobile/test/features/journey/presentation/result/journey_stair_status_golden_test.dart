@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'dart:io' show Platform;
 
 import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_view_model.dart';
@@ -7,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../support/korean_test_font.dart';
+import '../../../../support/rasterizer_tolerance_golden_comparator.dart';
 
 // #441: 계단 상태 안내, 계단 없는 경로 요청 422 안내, 경로 탭 라벨의 화면 고정.
 const _boundaryKey = ValueKey('journey-stair-status-golden-boundary');
@@ -51,7 +55,18 @@ List<JourneyStairStatusNotice> _notices(
 );
 
 void main() {
-  setUpAll(loadKoreanTestFont);
+  late final VoidCallback restoreComparator;
+
+  setUpAll(() async {
+    await loadKoreanTestFont();
+    restoreComparator = installRasterizerToleranceGoldenComparator(
+      'journey_stair_status_golden_test.dart',
+    );
+  });
+
+  tearDownAll(() {
+    restoreComparator();
+  });
 
   // golden 비교는 macOS 호스트 래스터라이저에서만 수행한다(CI 크로스플랫폼 오탐 방지).
   // 정본 기준 호스트는 GitHub Actions `macos-15` (macOS 15 Sequoia, Flutter `3.44.0`,
