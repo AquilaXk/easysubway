@@ -88,6 +88,49 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(backupManifest, /runAsNonRoot: true/);
   assert.match(backupManifest, /capabilities: \{drop: \["ALL"\]\}/);
   assert.match(backupManifest, /ephemeral-storage:/);
+  assert.match(backupManifest, /pg_isready -h "\$\{PGHOST\}" -p "\$\{PGPORT\}" -U "\$\{POSTGRES_USER\}" -d "\$\{POSTGRES_DB\}"[\s\S]*pg_dump/);
+
+  // postgres-backup의 pg_isready 대기 루프가 초기 NetworkPolicy 동기화 지연(일시 거부)을 흡수하고 30초 초과 시 Fail-Closed 종료한다.
+  const waitLoopMatch = backupManifest.match(/pg_ready=0[\s\S]*?postgres not reachable at \$\{PGHOST\}:\$\{PGPORT\} within 30s" >&2\n\s+exit 1\n\s+fi/);
+  assert.ok(waitLoopMatch, "postgres-backup pg_isready wait loop missing");
+  const waitLoopScript = waitLoopMatch[0].replace(/^\s{18}/gm, "");
+  const waitDir = mkdtempSync(join(tmpdir(), "k3s-pg-wait-"));
+  try {
+    const runWaitLoop = (succeedOnAttempt) => {
+      const counterFile = join(waitDir, `count-${succeedOnAttempt}`);
+      writeFileSync(counterFile, "0");
+      const harness = [
+        "set -eu",
+        'PGHOST="postgres"',
+        'PGPORT="5432"',
+        'POSTGRES_USER="easysubway"',
+        'POSTGRES_DB="easysubway"',
+        `COUNTER_FILE=${JSON.stringify(counterFile)}`,
+        `SUCCEED_ON=${succeedOnAttempt}`,
+        'sleep() { :; }',
+        'pg_isready() {',
+        '  c="$(cat "${COUNTER_FILE}")"',
+        '  c=$((c + 1))',
+        '  printf "%s" "${c}" > "${COUNTER_FILE}"',
+        '  if [ "${SUCCEED_ON}" -gt 0 ] && [ "${c}" -ge "${SUCCEED_ON}" ]; then return 0; fi',
+        '  echo "postgres:5432 - no response"',
+        '  return 2',
+        '}',
+        waitLoopScript,
+        'printf "READY_AT=%s\\n" "$(cat "${COUNTER_FILE}")"',
+      ].join("\n");
+      return spawnSync("sh", ["-c", harness], { encoding: "utf8" });
+    };
+    const transientOk = runWaitLoop(3);
+    assert.equal(transientOk.status, 0, transientOk.stderr);
+    assert.match(transientOk.stdout, /READY_AT=3/);
+    const timeoutFail = runWaitLoop(0);
+    assert.equal(timeoutFail.status, 1);
+    assert.match(timeoutFail.stderr, /postgres:5432 - no response/);
+    assert.match(timeoutFail.stderr, /postgres not reachable at postgres:5432 within 30s/);
+  } finally {
+    rmSync(waitDir, { recursive: true, force: true });
+  }
 
   const promConfig = read(`${K8S}/prometheus.yml`);
   assert.match(promConfig, /backend:8080/);

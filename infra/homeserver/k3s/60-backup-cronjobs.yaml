@@ -56,6 +56,23 @@ spec:
                 - |
                   umask 077
                   export PGPASSWORD="${POSTGRES_PASSWORD}"
+                  # k3s kube-router NetworkPolicy ipset 동기화 지연(신규 Job Pod IP 반영 수 초)으로 인한 초기 Connection refused 방지.
+                  # 30초(임의 휴리스틱: kube-router informer 반영 여유) 내 미도달 시 pg_isready 진단 후 Fail-Closed 종료한다.
+                  pg_ready=0
+                  attempt=0
+                  while [ "${attempt}" -lt 30 ]; do
+                    if pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" >/dev/null 2>&1; then
+                      pg_ready=1
+                      break
+                    fi
+                    attempt=$((attempt + 1))
+                    sleep 1
+                  done
+                  if [ "${pg_ready}" -ne 1 ]; then
+                    pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" >&2 || true
+                    echo "postgres not reachable at ${PGHOST}:${PGPORT} within 30s" >&2
+                    exit 1
+                  fi
                   ts="$(date -u +%Y%m%dT%H%M%SZ)"
                   tmp="/backups/easysubway-postgres-${ts}.dump.tmp"
                   out="/backups/easysubway-postgres-${ts}.dump"
