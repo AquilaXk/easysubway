@@ -96,8 +96,42 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.doesNotMatch(k3sAlerts, /origin_certificate_probe/);
 
   const obsManifest = read(`${K8S}/70-observability.yaml`);
+  assert.match(obsManifest, /--config\.file=\/etc\/alertmanager\/config\/alertmanager\.yml/);
+  assert.match(obsManifest, /name: config, mountPath: \/etc\/alertmanager\/config, readOnly: true/);
+  assert.match(obsManifest, /name: templates, mountPath: \/etc\/alertmanager\/templates, readOnly: true/);
   assert.match(obsManifest, /alertmanager-templates/);
   assert.match(obsManifest, /grafana-datasources/);
+
+  // 어떤 k3s 컨테이너도 readOnly volumeMount 하위에 다른 volumeMount를 중첩하면 runc가 EROFS로 CreateContainerError를 낸다.
+  for (const name of MANIFESTS) {
+    const manifest = read(`${K8S}/${name}`);
+    const sections = manifest.split(/^\s*volumeMounts:\s*$/m).slice(1);
+    for (const section of sections) {
+      const lines = [];
+      for (const line of section.split("\n")) {
+        if (/^\s*-\s*\{[^}]*mountPath:/.test(line)) {
+          lines.push(line);
+        } else if (/^\s*#/.test(line) || line.trim() === "") {
+          continue;
+        } else {
+          break;
+        }
+      }
+      const mounts = lines.map((line) => ({
+        path: line.match(/mountPath:\s*([^,}\s]+)/)?.[1]?.replace(/\/+$/, "") ?? "",
+        readOnly: /readOnly:\s*true/.test(line),
+      }));
+      for (const parent of mounts.filter((m) => m.readOnly && m.path)) {
+        for (const child of mounts) {
+          assert.equal(
+            child.path.startsWith(`${parent.path}/`),
+            false,
+            `${name}: nested volumeMount ${child.path} under readOnly ${parent.path} fails with EROFS`,
+          );
+        }
+      }
+    }
+  }
 
   const backupScript = read("tools/ops/postgres-backup.sh");
   assert.match(backupScript, /EASYSUBWAY_RUNTIME/);
@@ -255,6 +289,10 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /STARTUP_WAIT_TIMEOUT="390s"/);
   assert.match(script, /GHCR_PULL_SECRET_PRESENT=/);
   assert.match(script, /kc delete secret ghcr-pull-secret --ignore-not-found/);
+  assert.ok(
+    script.indexOf("DEPLOY_SUCCEEDED=1") < script.indexOf("kc delete secret ghcr-pull-secret --ignore-not-found"),
+    "ghcr-pull-secret cleanup must happen after DEPLOY_SUCCEEDED=1 so rollback keeps the previous revision's pull secret",
+  );
   // HOME_GHCR_TOKEN 미설정 시 20-backend.yaml에서 imagePullSecrets 블록이 정확히 제거되는지 실제 awk 블록을 실행해 검증한다.
   const awkMatch = script.match(/if \[\[ "\$\{GHCR_PULL_SECRET_PRESENT\}" == "false" \]\]; then\n\t(awk '[\s\S]*?') "\$\{WORKDIR\}\/20-backend\.yaml"/);
   assert.ok(awkMatch, "imagePullSecrets removal awk block missing");

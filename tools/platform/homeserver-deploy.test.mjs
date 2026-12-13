@@ -77,6 +77,54 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /\/\/ empty/);
   assert.match(workflow, /HOME_APP_DIR.*== \*\.\.\*/);
   assert.match(workflow, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/homeserver-k8s-deploy\.sh"/);
+  assert.match(workflow, /"\$\(sh_quote "\$\{HOME_GHCR_USERNAME\}"\)"/);
+  assert.match(workflow, /"\$\(sh_quote "\$\{INPUT_DESCRIPTOR_URL\}"\)"/);
+  assert.match(workflow, /HOME_GHCR_USERNAME="\$\{5:-\}"/);
+  assert.match(workflow, /ROUTE_BUNDLE_DESCRIPTOR_URL="\$\{6:-\}"/);
+
+  // OpenSSH는 원격 명령 argv를 공백으로 이어 원격 sh -c로 넘긴다. 워크플로의 실제 sh_quote를 실행해
+  // 빈 HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL 조합에서 위치 인자 밀림·unbound variable이 없는지 실측 검증한다.
+  const quoteFnMatch = workflow.match(/sh_quote\(\) \{[\s\S]*?\n          \}/);
+  assert.ok(quoteFnMatch, "sh_quote helper must exist in homeserver-deploy.yml");
+  const quoteFn = quoteFnMatch[0].replace(/^          /gm, "");
+  const cases = [
+    ["", ""],
+    ["", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json"],
+    ["aquilaxk", ""],
+    ["aquilaxk", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json"],
+    ["user'name", ""],
+  ];
+  for (const [ghcrUser, descUrl] of cases) {
+    const sim = spawnSync(
+      "bash",
+      [
+        "-euo",
+        "pipefail",
+        "-c",
+        [
+          quoteFn,
+          'cmd="bash -s -- $(sh_quote "$1") $(sh_quote "$2") $(sh_quote "$3") $(sh_quote "$4") $(sh_quote "$5") $(sh_quote "$6")"',
+          'sh -c "${cmd}" <<\'REMOTE\'',
+          "set -euo pipefail",
+          'printf "%s|%s|%s|%s|%s|%s\\n" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}"',
+          "REMOTE",
+        ].join("\n"),
+        "--",
+        "/opt/easysubway",
+        "d".repeat(40),
+        `ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}`,
+        "/tmp/easysubway-deploy.123456",
+        ghcrUser,
+        descUrl,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(sim.status, 0, `ssh arg simulation failed for (${ghcrUser}, ${descUrl}): ${sim.stderr}`);
+    assert.equal(
+      sim.stdout.trim(),
+      `/opt/easysubway|${"d".repeat(40)}|ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}`,
+    );
+  }
 });
 
 test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and prepares validated prod env (and fails closed on expired descriptors)", () => {

@@ -86,7 +86,7 @@ spec:
       containers:
         - name: alertmanager
           image: prom/alertmanager:v0.34.2@sha256:39d8bb3966c694a124428a3a88fbcffd40bd069129ecd47c059f8a3f17c55f3b
-          args: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+          args: ["--config.file=/etc/alertmanager/config/alertmanager.yml", "--storage.path=/alertmanager"]
           ports:
             - {name: http, containerPort: 9093}
           resources:
@@ -103,7 +103,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
-            - {name: config, mountPath: /etc/alertmanager, readOnly: true}
+            # config와 templates를 형제 경로로 마운트해 readOnly ConfigMap 내부에 하위 마운트포인트 생성(EROFS)이 실패하지 않게 한다.
+            - {name: config, mountPath: /etc/alertmanager/config, readOnly: true}
             - {name: templates, mountPath: /etc/alertmanager/templates, readOnly: true}
             - {name: data, mountPath: /alertmanager}
       volumes:

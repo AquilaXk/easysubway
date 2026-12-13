@@ -195,15 +195,31 @@ jobs:
             rm -f "${RUNNER_TEMP}/ghcr.token"
           fi
 
+          sh_quote() {
+            local val="$1" out="'"
+            while [[ "${val}" == *"'"* ]]; do
+              out+="${val%%\'*}'\\''"
+              val="${val#*\'}"
+            done
+            printf "%s%s'" "${out}" "${val}"
+          }
+
+          # OpenSSH는 원격 명령 인자를 공백으로 이어 원격 셸에 넘기므로, 빈 선택 인자(HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL)가
+          # 탈락해 위치 인자가 밀리거나 set -u unbound variable로 실패하지 않도록 각 인자를 POSIX 단일 따옴표로 감싼다.
           ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
-            "${HOME_APP_DIR}" "${GITHUB_SHA}" "${BACKEND_IMAGE}" "${REMOTE_TMP_DIR}" "${HOME_GHCR_USERNAME}" "${INPUT_DESCRIPTOR_URL}" <<'REMOTE'
+            "$(sh_quote "${HOME_APP_DIR}")" \
+            "$(sh_quote "${GITHUB_SHA}")" \
+            "$(sh_quote "${BACKEND_IMAGE}")" \
+            "$(sh_quote "${REMOTE_TMP_DIR}")" \
+            "$(sh_quote "${HOME_GHCR_USERNAME}")" \
+            "$(sh_quote "${INPUT_DESCRIPTOR_URL}")" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
           BACKEND_IMAGE="$3"
           REMOTE_TMP_DIR="$4"
-          HOME_GHCR_USERNAME="$5"
-          ROUTE_BUNDLE_DESCRIPTOR_URL="$6"
+          HOME_GHCR_USERNAME="${5:-}"
+          ROUTE_BUNDLE_DESCRIPTOR_URL="${6:-}"
 
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then

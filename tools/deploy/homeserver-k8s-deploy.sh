@@ -203,10 +203,6 @@ EDGE_SECRETS_SHA256="$(sed -nE 's/^edge-secrets-sha256=([a-f0-9]{64})$/\1/p' "${
 
 # 가변 Secret은 삭제 공백 없이 server-side apply로 원자적 갱신한다.
 kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "${WORKDIR}/mutable-secrets.json" >/dev/null
-if [[ "${GHCR_PULL_SECRET_PRESENT}" == "false" ]]; then
-	# HOME_GHCR_TOKEN 미설정·제거 시 잔존 만료 토큰으로 인한 401 ImagePullBackOff를 막기 위해 기존 시크릿을 정리한다.
-	kc delete secret ghcr-pull-secret --ignore-not-found >/dev/null
-fi
 # 불변 content-addressed backend-env Secret은 없을 때만 생성해 이전 리비전 롤백 시 기존 Secret을 보존한다.
 if ! kc get secret "${BACKEND_ENV_SECRET_NAME}" >/dev/null 2>&1; then
 	kc create -f "${WORKDIR}/immutable-backend-secret.json" >/dev/null
@@ -343,6 +339,10 @@ chmod 600 "${tmp_state}"
 mv "${tmp_state}" "${STATE_FILE}"
 
 DEPLOY_SUCCEEDED=1
+if [[ "${GHCR_PULL_SECRET_PRESENT}" == "false" ]]; then
+	# 새 리비전(imagePullSecrets 제거본) 롤아웃이 확정된 뒤 잔존 ghcr-pull-secret을 정리해 롤백 시 기존 리비전 시크릿 유실을 막는다.
+	kc delete secret ghcr-pull-secret --ignore-not-found >/dev/null 2>&1 || true
+fi
 old_secrets="$(kc get secrets -l app.kubernetes.io/component=backend-env --sort-by=.metadata.creationTimestamp -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null \
 	| awk -v active="${BACKEND_ENV_SECRET_NAME}" '$0 != "" && $0 != active { items[++n] = $0 } END { for (i = 1; i <= n - 3; i++) print items[i] }' || true)"
 while IFS= read -r stale_secret; do
