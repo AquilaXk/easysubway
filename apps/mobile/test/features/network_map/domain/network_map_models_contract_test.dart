@@ -191,8 +191,10 @@ void main() {
     expect(emptyMembership.lineId, '');
     expect(emptyTrack.lineId, '');
     expect(emptyTrack.paths, isEmpty);
+    final runtimeRegionName = '수도권';
     expect(
-      const NetworkMapRegion(name: '수도권') == const NetworkMapRegion(name: '수도권'),
+      NetworkMapRegion(name: runtimeRegionName) ==
+          NetworkMapRegion(name: runtimeRegionName),
       isFalse,
     );
   });
