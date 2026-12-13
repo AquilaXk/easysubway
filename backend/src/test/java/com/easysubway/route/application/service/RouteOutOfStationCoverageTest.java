@@ -362,7 +362,9 @@ class RouteOutOfStationCoverageTest {
 		ws1.setArrivalSeconds(slotB, 60000);
 
 		var ready1 = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws1, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws1, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, Integer.MAX_VALUE
 		);
 		assertThat(ready1).isNull();
 
@@ -375,7 +377,9 @@ class RouteOutOfStationCoverageTest {
 		ws2.setArrivalSeconds(slotB2, 50000);
 
 		var ready2 = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws2, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws2, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, Integer.MAX_VALUE
 		);
 		assertThat(ready2).isNotNull();
 
@@ -386,7 +390,9 @@ class RouteOutOfStationCoverageTest {
 		ws3.bestTargetArrivalSeconds[0] = 50000;
 
 		var ready3 = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws3, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws3, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, Integer.MAX_VALUE
 		);
 		assertThat(ready3).isNull();
 
@@ -398,7 +404,9 @@ class RouteOutOfStationCoverageTest {
 		ws4.setArrivalSeconds(slotB4, 60000);
 
 		var ready4 = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws4, stationC, lineL2, 1, 0, 0, input, false, 50000
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws4, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, 50000
 		);
 		assertThat(ready4).isNull();
 
@@ -413,7 +421,9 @@ class RouteOutOfStationCoverageTest {
 		ws5.setArrivalSeconds(slotB51, 50001);
 
 		var ready5 = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws5, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws5, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, Integer.MAX_VALUE
 		);
 		assertThat(ready5).isNotNull();
 		assertThat(ready5).isEqualTo(ready2);
@@ -495,7 +505,9 @@ class RouteOutOfStationCoverageTest {
 		ws.setArrivalSeconds(slotA, 40000);
 
 		var ready = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, Integer.MAX_VALUE
 		);
 		assertThat(ready).isNotNull();
 		assertThat(ready.earliestDepartureSeconds()).isEqualTo(40618);
@@ -566,7 +578,9 @@ class RouteOutOfStationCoverageTest {
 
 		// 모든 잔여 도보 간선이 지배되므로 조기 차단되어 ready가 null이어야 함
 		var ready = RouteTimetableRaptorPlanner.bestReadyBoarding(
-			compiled, ws, stationC, lineL2, 1, 0, 0, input, false, Integer.MAX_VALUE
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, ws, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
+			stationC, lineL2, Integer.MAX_VALUE
 		);
 		assertThat(ready).isNull();
 	}

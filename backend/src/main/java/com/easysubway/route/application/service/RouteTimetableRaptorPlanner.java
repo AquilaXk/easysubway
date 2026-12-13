@@ -368,14 +368,10 @@ public final class RouteTimetableRaptorPlanner {
 		RaptorForwardRoundScanner.enforceReadyCapacity(workspace, capacity);
 	}
 
-	@SuppressWarnings("java:S107")
 	static void collectReadyBoardings(
-		CompiledTimetable timetable, ScanWorkspace workspace, int station, int boardingLine, int round,
-		int slackSeconds, int accessProfileBit, ScanInput input, boolean ignoreAccessBlocks, int boardingDeadlineSeconds
+		RaptorForwardRoundScanner.RoundScanContext context, int station, int boardingLine, int boardingDeadlineSeconds
 	) {
-		RaptorForwardRoundScanner.collectReadyBoardings(
-			timetable, workspace, station, boardingLine, round, slackSeconds,
-			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
+		RaptorForwardRoundScanner.collectReadyBoardings(context, station, boardingLine, boardingDeadlineSeconds);
 	}
 
 	static void updateReadyBoarding(
@@ -394,14 +390,10 @@ public final class RouteTimetableRaptorPlanner {
 			currentBest, readySlot, accessTransition, earliestDepartureSeconds, warningBits, hasDeadline);
 	}
 
-	@SuppressWarnings("java:S107")
 	static ReadyBoarding bestReadyBoarding(
-		CompiledTimetable timetable, ScanWorkspace workspace, int station, int boardingLine, int round,
-		int slackSeconds, int accessProfileBit, ScanInput input, boolean ignoreAccessBlocks, int boardingDeadlineSeconds
+		RaptorForwardRoundScanner.RoundScanContext context, int station, int boardingLine, int boardingDeadlineSeconds
 	) {
-		return RaptorForwardRoundScanner.bestReadyBoarding(
-			timetable, workspace, station, boardingLine, round, slackSeconds,
-			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
+		return RaptorForwardRoundScanner.bestReadyBoarding(context, station, boardingLine, boardingDeadlineSeconds);
 	}
 
 	static boolean dominates(Label other, Label candidate, boolean warningDimension, boolean earlier) {

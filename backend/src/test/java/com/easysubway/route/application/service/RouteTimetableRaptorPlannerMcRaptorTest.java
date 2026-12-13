@@ -183,22 +183,39 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 0, 0, 0, 29000, 0, 0, (byte) 0);
+		seedReady(workspace, 0, 29000, 0, 0, (byte) 0);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 0, 0, 0);
 		assertThat(workspace.bagTripSlots[0]).isZero();
 
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0, 29000, 0, 0, (byte) 1);
+		seedReady(workspace, 1, 29000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0);
 		assertThat(workspace.bagTripSlots[1]).isEqualTo(-1);
 
 		workspace.clearBag();
 		workspace.bagTripSlots[3] = 1;
 		workspace.bagActiveMask |= (1 << 3);
 		workspace.bagWarningBits[3] = (byte) 3;
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		seedReady(workspace, 1, 29000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
 		assertThat(workspace.bagTripSlots[1]).isZero();
 		assertThat(workspace.bagTripSlots[3]).isEqualTo(-1);
 
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
 		assertThat(workspace.bagTripSlots[1]).isZero();
+	}
+
+	private static void seedReady(
+		RouteTimetableRaptorPlanner.ScanWorkspace workspace,
+		int warningState,
+		int earliestDepartureSeconds,
+		int accessTransition,
+		int readySlot,
+		byte warningBits
+	) {
+		workspace.readyEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
+		workspace.readyAccessTransitions[warningState] = accessTransition;
+		workspace.readySlots[warningState] = readySlot;
+		workspace.readyWarningBits[warningState] = warningBits;
 	}
 
 	@Test
@@ -323,22 +340,23 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.bagTripSlots[3] = 0;
 		workspace.bagActiveMask |= (1 << 3);
 		workspace.bagWarningBits[3] = (byte) 3;
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		seedReady(workspace, 1, 29000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
 		assertThat(workspace.bagTripSlots[3]).isEqualTo(-1);
 		assertThat(workspace.bagTripSlots[1]).isZero();
 
 		// 2. candidate == incumbent (same trip)
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
 		assertThat(workspace.bagTripSlots[1]).isZero();
 
 		// 3. candidateDep > incumbent.departureSeconds -> no update
 		workspace.clearBag();
 		workspace.bagTripSlots[1] = 1; // slot 1 departs 29800
 		workspace.bagActiveMask |= (1 << 1);
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0, 29000, 0, 0, (byte) 1); // slot 0 departs 29400 < 29800 -> replaces!
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0); // slot 0 departs 29400 < 29800 -> replaces!
 		assertThat(workspace.bagTripSlots[1]).isZero();
 
-		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0, 29000, 0, 0, (byte) 1); // slot 1 departs 29800 > 29400 -> rejected!
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0); // slot 1 departs 29800 > 29400 -> rejected!
 		assertThat(workspace.bagTripSlots[1]).isZero();
 	}
 
@@ -425,8 +443,10 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.setArrivalSeconds(slot, 28800);
 
 		RouteTimetableRaptorPlanner.collectReadyBoardings(
-			compiled, workspace, stationTransfer, line1, 1, 90, input.accessProfileBit(), input, false,
-			RouteTimetableRaptorPlanner.UNREACHED);
+			new RaptorForwardRoundScanner.RoundScanContext(
+				compiled, workspace, 1, input, false, null,
+				new RaptorForwardRoundScanner.RoundOverrides(90, input.accessProfileBit())),
+			stationTransfer, line1, RouteTimetableRaptorPlanner.UNREACHED);
 
 		// 무단차 정규 환승(경고 없음)과 계단 대체 환승(계단 경고)이 서로 다른 경고 상태로 준비된다.
 		assertThat(workspace.isReadyActive(0)).isTrue();

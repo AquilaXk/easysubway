@@ -375,6 +375,65 @@ final class ReverseTimetableRaptorPlanner {
 	 * 꺼낸다. 대안 창 시작은 {@code max(가장 이른 준비 시각, 지금까지 찾은 가장 늦은 준비 시각 - 창 길이)}이고 늘기만
 	 * 한다. 꺼낸 상한이 창 시작보다 작으면 남은 라벨도 모두 창 밖이므로 탐색을 끝낸다.</p>
 	 */
+	private record ReversePatternView(int pattern, ReversePatternTrips patternTrips, int[] stops) {}
+
+	private record UpstreamTransfer(int transition, int seconds, String fromStationId, String toStationId) {}
+
+	private static final class ReverseOffer {
+		long stateKey;
+		DatedScheduledTrip datedTrip;
+		int board;
+		int alight;
+		int departure;
+		int arrivalAtDestination;
+		long accessSeconds;
+		long accessMeters;
+		long stairs;
+		long slack;
+		long potential;
+		int accessTransition;
+		String accessFromStationId;
+		String accessToStationId;
+		int parentLabel;
+
+		void setOriginAndAccess(
+			int arrivalAtDestination,
+			long accessSeconds,
+			long accessMeters,
+			long stairs,
+			long slack
+		) {
+			this.arrivalAtDestination = arrivalAtDestination;
+			this.accessSeconds = accessSeconds;
+			this.accessMeters = accessMeters;
+			this.stairs = stairs;
+			this.slack = slack;
+		}
+
+		void setTransferLink(int accessTransition, String accessFromStationId, String accessToStationId, int parentLabel) {
+			this.accessTransition = accessTransition;
+			this.accessFromStationId = accessFromStationId;
+			this.accessToStationId = accessToStationId;
+			this.parentLabel = parentLabel;
+		}
+
+		void setCandidateState(
+			long stateKey,
+			DatedScheduledTrip datedTrip,
+			int board,
+			int alight,
+			int departure,
+			long potential
+		) {
+			this.stateKey = stateKey;
+			this.datedTrip = datedTrip;
+			this.board = board;
+			this.alight = alight;
+			this.departure = departure;
+			this.potential = potential;
+		}
+	}
+
 	private static final class WindowedReverseSearch {
 		private static final long NO_TRANSFER_SLACK = Long.MAX_VALUE;
 
@@ -396,6 +455,7 @@ final class ReverseTimetableRaptorPlanner {
 		private final List<Candidate> candidates = new ArrayList<>();
 		private byte[] traceDigitsA;
 		private byte[] traceDigitsB;
+		private final ReverseOffer offerScratch = new ReverseOffer();
 		private int sequence;
 		private long latestReadyAt = Long.MIN_VALUE;
 		private long windowStart;
@@ -546,12 +606,13 @@ final class ReverseTimetableRaptorPlanner {
 			if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
 			// #454: 도착역 승강장에 내리는 시각이 도착이다. 하차 간선·시간을 쓰지 않는다.
 			int arrival = patternTrips.arrivalSeconds(index, alight);
-			int[] stops = timetable.stopsByPattern(pattern);
+			ReversePatternView view = new ReversePatternView(pattern, patternTrips, timetable.stopsByPattern(pattern));
+			offerScratch.setOriginAndAccess(arrival, 0L, 0L, 0L, NO_TRANSFER_SLACK);
+			offerScratch.setTransferLink(-1, null, null, -1);
 			for (int board = 0; board < alight; board += 1) {
 				limits.consumeWork();
 				if (!trip.allowsPickup(board)) continue;
-				offer(0, pattern, patternTrips, index, stops, board, alight, arrival,
-					0L, 0L, 0L, NO_TRANSFER_SLACK, -1, null, null, -1);
+				offer(0, view, index, board, alight);
 			}
 		}
 
@@ -632,6 +693,8 @@ final class ReverseTimetableRaptorPlanner {
 						long latestArrival = (long) labelDeparture - seconds - query.boardingSlackSeconds();
 						int transition = match.transition();
 						String fromStationId = match.fromStationId();
+						ReversePatternView view = new ReversePatternView(pattern, patternTrips, stops);
+						UpstreamTransfer transfer = new UpstreamTransfer(transition, seconds, fromStationId, stationId);
 						if (patternTrips.ordered(block)) {
 							int last = patternTrips.lastArrivingAtOrBefore(start, end, alight, latestArrival);
 							for (int index = last; index >= start; index -= 1) {
@@ -642,8 +705,7 @@ final class ReverseTimetableRaptorPlanner {
 									limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 									break;
 								}
-								boardUpstream(label, pattern, patternTrips, index, stops, alight, arrival, seconds,
-									transition, fromStationId, stationId);
+								boardUpstream(label, view, index, alight, arrival, transfer);
 							}
 						} else {
 							for (int index = start; index < end; index += 1) {
@@ -654,8 +716,7 @@ final class ReverseTimetableRaptorPlanner {
 									limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 									continue;
 								}
-								boardUpstream(label, pattern, patternTrips, index, stops, alight, arrival, seconds,
-									transition, fromStationId, stationId);
+								boardUpstream(label, view, index, alight, arrival, transfer);
 							}
 						}
 					}
@@ -663,70 +724,58 @@ final class ReverseTimetableRaptorPlanner {
 			}
 		}
 
-		@SuppressWarnings("java:S107")
 		private void boardUpstream(
 			int label,
-			int pattern,
-			ReversePatternTrips patternTrips,
+			ReversePatternView view,
 			int index,
-			int[] stops,
 			int alight,
 			int arrival,
-			int transferSeconds,
-			int transition,
-			String accessFromStationId,
-			String accessToStationId
+			UpstreamTransfer transfer
 		) {
-			DatedScheduledTrip trip = patternTrips.trip(index);
+			DatedScheduledTrip trip = view.patternTrips().trip(index);
 			if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
-			long transferSlack = (long) labelPool.departure[label] - arrival - transferSeconds - query.boardingSlackSeconds();
+			long transferSlack = (long) labelPool.departure[label] - arrival - transfer.seconds() - query.boardingSlackSeconds();
 			long labelSlack = labelPool.slack[label];
 			long slack = labelSlack == NO_TRANSFER_SLACK ? transferSlack : Math.min(labelSlack, transferSlack);
-			long accessSeconds = Math.addExact(labelPool.accessSeconds[label], transferSeconds);
-			long accessMeters = Math.addExact(labelPool.accessMeters[label], timetable.transitionDistanceMeters(transition));
-			long stairs = Math.addExact(labelPool.stairs[label], timetable.transitionIncludesStairs(transition) ? 1L : 0L);
+			long accessSeconds = Math.addExact(labelPool.accessSeconds[label], transfer.seconds());
+			long accessMeters = Math.addExact(
+				labelPool.accessMeters[label], timetable.transitionDistanceMeters(transfer.transition()));
+			long stairs = Math.addExact(
+				labelPool.stairs[label], timetable.transitionIncludesStairs(transfer.transition()) ? 1L : 0L);
 			int nextTransfersUsed = labelPool.transfersUsed(label) + 1;
-			int arrivalAtDestination = labelPool.arrivalAtDestination[label];
+			offerScratch.setOriginAndAccess(
+				labelPool.arrivalAtDestination[label], accessSeconds, accessMeters, stairs, slack);
+			offerScratch.setTransferLink(
+				transfer.transition(), transfer.fromStationId(), transfer.toStationId(), label);
 			for (int board = 0; board < alight; board += 1) {
 				limits.consumeWork();
 				if (!trip.allowsPickup(board)) continue;
-				offer(nextTransfersUsed, pattern, patternTrips, index, stops, board, alight, arrivalAtDestination,
-					accessSeconds, accessMeters, stairs, slack, transition, accessFromStationId, accessToStationId, label);
+				offer(nextTransfersUsed, view, index, board, alight);
 			}
 		}
 
-		@SuppressWarnings("java:S107")
 		private void offer(
 			int transfersUsed,
-			int pattern,
-			ReversePatternTrips patternTrips,
+			ReversePatternView view,
 			int index,
-			int[] stops,
 			int board,
-			int alight,
-			int arrivalAtDestination,
-			long accessSeconds,
-			long accessMeters,
-			long stairs,
-			long slack,
-			int accessTransition,
-			String accessFromStationId,
-			String accessToStationId,
-			int parentLabel
+			int alight
 		) {
-			int departure = patternTrips.departureSeconds(index, board);
-			int station = stops[board];
-			DatedScheduledTrip datedTrip = patternTrips.trip(index);
+			int departure = view.patternTrips().departureSeconds(index, board);
+			int station = view.stops()[board];
+			DatedScheduledTrip datedTrip = view.patternTrips().trip(index);
+			ReverseOffer candidate = offerScratch;
 			if (station == origin) {
 				// #454: 출발역 승강장에서 바로 탄다. 준비 시각 = 출발 - 승차 여유(진입 간선·시간 없음).
 				int readyAt = departure - query.boardingSlackSeconds();
 				if (readyAt < query.earliestReadyAtSeconds()) return;
 				List<TraceLeg> legs = new ArrayList<>();
 				legs.add(new TraceRide(datedTrip, board, alight));
-				if (accessTransition >= 0) {
-					legs.add(new TraceAccess(accessTransition, accessFromStationId, accessToStationId));
+				if (candidate.accessTransition >= 0) {
+					legs.add(new TraceAccess(
+						candidate.accessTransition, candidate.accessFromStationId, candidate.accessToStationId));
 				}
-				for (int downstream = parentLabel; downstream >= 0; downstream = labelPool.parentLabel[downstream]) {
+				for (int downstream = candidate.parentLabel; downstream >= 0; downstream = labelPool.parentLabel[downstream]) {
 					legs.add(new TraceRide(
 						labelPool.trip[downstream],
 						labelPool.boardIndex(downstream),
@@ -739,9 +788,13 @@ final class ReverseTimetableRaptorPlanner {
 							labelPool.accessToStationId[downstream]));
 					}
 				}
-				candidates.add(new Candidate(readyAt, arrivalAtDestination, transfersUsed, accessSeconds, accessMeters,
-					stairs, slack == NO_TRANSFER_SLACK ? new JourneyProfileRaptorPort.NoTransfer()
-						: new JourneyProfileRaptorPort.MinimumTransferSeconds(slack), legs));
+				candidates.add(new Candidate(
+					readyAt, candidate.arrivalAtDestination, transfersUsed,
+					candidate.accessSeconds, candidate.accessMeters, candidate.stairs,
+					candidate.slack == NO_TRANSFER_SLACK
+						? new JourneyProfileRaptorPort.NoTransfer()
+						: new JourneyProfileRaptorPort.MinimumTransferSeconds(candidate.slack),
+					legs));
 				if (readyAt > latestReadyAt) {
 					latestReadyAt = readyAt;
 					windowStart = Math.max(windowStart,
@@ -755,7 +808,7 @@ final class ReverseTimetableRaptorPlanner {
 				return;
 			}
 			if (transfersUsed >= query.maxTransfers()) return;
-			int line = timetable.patternLine(pattern, board);
+			int line = timetable.patternLine(view.pattern(), board);
 			if (line < 0) return;
 			if ((long) transfersUsed + ridesBefore(station, line) > query.maxTransfers()) {
 				limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
@@ -763,45 +816,25 @@ final class ReverseTimetableRaptorPlanner {
 			}
 			long stateKey = packReverseStateKey(
 				transfersUsed, station, line, trips.blockedGroup(datedTrip.realtimeOverlay()));
-			admitAndEnqueue(stateKey, datedTrip, board, alight, departure, arrivalAtDestination,
-				accessSeconds, accessMeters, stairs, slack, potential,
-				accessTransition, accessFromStationId, accessToStationId, parentLabel);
+			candidate.setCandidateState(stateKey, datedTrip, board, alight, departure, potential);
+			admitAndEnqueue(candidate);
 		}
 
-		@SuppressWarnings("java:S107")
-		private void admitAndEnqueue(
-			long stateKey,
-			DatedScheduledTrip datedTrip,
-			int board,
-			int alight,
-			int departure,
-			int arrivalAtDestination,
-			long accessSeconds,
-			long accessMeters,
-			long stairs,
-			long slack,
-			long potential,
-			int accessTransition,
-			String accessFromStationId,
-			String accessToStationId,
-			int parentLabel
-		) {
+		private void admitAndEnqueue(ReverseOffer candidate) {
 			limits.consumeWork();
-			ReverseIntList labels = labelsByState.get(stateKey);
+			ReverseIntList labels = labelsByState.get(candidate.stateKey);
 			if (labels == null) {
-				int label = labelPool.allocate(stateKey, departure, arrivalAtDestination,
-					accessSeconds, accessMeters, stairs, slack, potential, datedTrip, board, alight,
-					accessTransition, accessFromStationId, accessToStationId, parentLabel);
+				int label = labelPool.allocate(candidate);
 				labels = new ReverseIntList(4);
 				labels.add(label);
-				labelsByState.put(stateKey, labels);
+				labelsByState.put(candidate.stateKey, labels);
 				limits.observeStateLabels(1);
 				if (1 > limits.maxLabelsPerState()) {
 					limits.count("FAIL_CLOSED_FRONTIER_CAPACITY_V1");
 					throw new ReversePlanningLimitException(PlanningLimit.MAX_LABELS_PER_STATE,
 						1, limits.maxLabelsPerState());
 				}
-				queue.add(potential, sequence++, label);
+				queue.add(candidate.potential, sequence++, label);
 				return;
 			}
 			// 지배 판정을 먼저 수행해 지배되는 후보의 풀 슬롯 할당을 생략한다.
@@ -815,30 +848,17 @@ final class ReverseTimetableRaptorPlanner {
 					continue;
 				}
 				if (!rejected) {
-					int existingDep = labelPool.departure[existing];
-					int existingArr = labelPool.arrivalAtDestination[existing];
-					long existingAccSec = labelPool.accessSeconds[existing];
-					long existingAccMeters = labelPool.accessMeters[existing];
-					long existingStairs = labelPool.stairs[existing];
-					long existingSlack = labelPool.slack[existing];
-					if (dominatesValues(
-						existingDep, existingArr, existingAccSec, existingAccMeters, existingStairs, existingSlack,
-						departure, arrivalAtDestination, accessSeconds, accessMeters, stairs, slack)) {
+					if (poolEntryDominatesCandidate(existing, candidate)) {
 						limits.count("REVERSE_STATE_DOMINANCE_V1");
 						rejected = true;
-					} else if (sameVectorValues(
-						existingDep, existingArr, existingAccSec, existingAccMeters, existingStairs, existingSlack,
-						departure, arrivalAtDestination, accessSeconds, accessMeters, stairs, slack)) {
+					} else if (poolEntryEqualsCandidateVector(existing, candidate)) {
 						limits.count("REVERSE_STATE_EQUAL_VECTOR_CANONICAL_TRACE_V1");
-						if (compareExistingToCandidateTrace(
-							existing, datedTrip, board, alight, accessTransition, parentLabel) <= 0) {
+						if (compareExistingToCandidateTrace(existing, candidate) <= 0) {
 							rejected = true;
 						} else {
 							continue;
 						}
-					} else if (dominatesValues(
-						departure, arrivalAtDestination, accessSeconds, accessMeters, stairs, slack,
-						existingDep, existingArr, existingAccSec, existingAccMeters, existingStairs, existingSlack)) {
+					} else if (candidateDominatesPoolEntry(candidate, existing)) {
 						limits.count("REVERSE_STATE_DOMINANCE_V1");
 						continue;
 					}
@@ -849,9 +869,7 @@ final class ReverseTimetableRaptorPlanner {
 				labels.truncate(kept);
 			}
 			if (rejected) return;
-			int label = labelPool.allocate(stateKey, departure, arrivalAtDestination,
-				accessSeconds, accessMeters, stairs, slack, potential, datedTrip, board, alight,
-				accessTransition, accessFromStationId, accessToStationId, parentLabel);
+			int label = labelPool.allocate(candidate);
 			labels.add(label);
 			limits.observeStateLabels(labels.size());
 			if (labels.size() > limits.maxLabelsPerState()) {
@@ -859,7 +877,7 @@ final class ReverseTimetableRaptorPlanner {
 				throw new ReversePlanningLimitException(PlanningLimit.MAX_LABELS_PER_STATE,
 					labels.size(), limits.maxLabelsPerState());
 			}
-			queue.add(potential, sequence++, label);
+			queue.add(candidate.potential, sequence++, label);
 		}
 
 		private boolean isCurrent(int label) {
@@ -867,36 +885,19 @@ final class ReverseTimetableRaptorPlanner {
 			return labels != null && labels.contains(label);
 		}
 
-		private int compareExistingToCandidateTrace(
-			int existingLabel,
-			DatedScheduledTrip candTrip,
-			int candBoard,
-			int candAlight,
-			int candAccessTransition,
-			int candParent
-		) {
+		private int compareExistingToCandidateTrace(int existingLabel, ReverseOffer candidate) {
 			if (traceDigitsA == null) {
 				traceDigitsA = new byte[12];
 				traceDigitsB = new byte[12];
 			}
-			int cmp = compareTraceLeg(
-				labelPool.trip[existingLabel], labelPool.boardIndex(existingLabel),
-				labelPool.alightIndex(existingLabel), labelPool.accessTransition[existingLabel],
-				labelPool.parentLabel[existingLabel] >= 0,
-				candTrip, candBoard, candAlight, candAccessTransition, candParent >= 0);
+			int cmp = compareTraceLegWithCandidate(existingLabel, candidate);
 			if (cmp != 0) return cmp;
 			int curA = labelPool.parentLabel[existingLabel];
-			int curB = candParent;
+			int curB = candidate.parentLabel;
 			while (curA != curB) {
 				if (curA < 0) return -1;
 				if (curB < 0) return 1;
-				cmp = compareTraceLeg(
-					labelPool.trip[curA], labelPool.boardIndex(curA),
-					labelPool.alightIndex(curA), labelPool.accessTransition[curA],
-					labelPool.parentLabel[curA] >= 0,
-					labelPool.trip[curB], labelPool.boardIndex(curB),
-					labelPool.alightIndex(curB), labelPool.accessTransition[curB],
-					labelPool.parentLabel[curB] >= 0);
+				cmp = comparePoolTraceLegs(curA, curB);
 				if (cmp != 0) return cmp;
 				curA = labelPool.parentLabel[curA];
 				curB = labelPool.parentLabel[curB];
@@ -904,20 +905,45 @@ final class ReverseTimetableRaptorPlanner {
 			return 0;
 		}
 
-		@SuppressWarnings("java:S107")
-		private int compareTraceLeg(
-			DatedScheduledTrip tripA, int boardA, int alightA, int accessA, boolean hasParentA,
-			DatedScheduledTrip tripB, int boardB, int alightB, int accessB, boolean hasParentB
+		private int compareTraceLegWithCandidate(int labelA, ReverseOffer candB) {
+			int cmp = labelPool.trip[labelA].serviceDate().compareTo(candB.datedTrip.serviceDate());
+			if (cmp != 0) return cmp;
+			cmp = compareIntWithNextChar(
+				labelPool.trip[labelA].index(), ':', candB.datedTrip.index(), ':', traceDigitsA, traceDigitsB);
+			if (cmp != 0) return cmp;
+			cmp = compareIntWithNextChar(
+				labelPool.boardIndex(labelA), ':', candB.board, ':', traceDigitsA, traceDigitsB);
+			if (cmp != 0) return cmp;
+			int accessA = labelPool.accessTransition[labelA];
+			boolean hasParentA = labelPool.parentLabel[labelA] >= 0;
+			int accessB = candB.accessTransition;
+			boolean hasParentB = candB.parentLabel >= 0;
+			return compareAlightAndAccess(
+				labelPool.alightIndex(labelA), accessA, hasParentA,
+				candB.alight, accessB, hasParentB);
+		}
+
+		private int comparePoolTraceLegs(int labelA, int labelB) {
+			int cmp = labelPool.trip[labelA].serviceDate().compareTo(labelPool.trip[labelB].serviceDate());
+			if (cmp != 0) return cmp;
+			cmp = compareIntWithNextChar(
+				labelPool.trip[labelA].index(), ':', labelPool.trip[labelB].index(), ':', traceDigitsA, traceDigitsB);
+			if (cmp != 0) return cmp;
+			cmp = compareIntWithNextChar(
+				labelPool.boardIndex(labelA), ':', labelPool.boardIndex(labelB), ':', traceDigitsA, traceDigitsB);
+			if (cmp != 0) return cmp;
+			return compareAlightAndAccess(
+				labelPool.alightIndex(labelA), labelPool.accessTransition[labelA], labelPool.parentLabel[labelA] >= 0,
+				labelPool.alightIndex(labelB), labelPool.accessTransition[labelB], labelPool.parentLabel[labelB] >= 0);
+		}
+
+		private int compareAlightAndAccess(
+			int alightA, int accessA, boolean hasParentA,
+			int alightB, int accessB, boolean hasParentB
 		) {
-			int cmp = tripA.serviceDate().compareTo(tripB.serviceDate());
-			if (cmp != 0) return cmp;
-			cmp = compareIntWithNextChar(tripA.index(), ':', tripB.index(), ':', traceDigitsA, traceDigitsB);
-			if (cmp != 0) return cmp;
-			cmp = compareIntWithNextChar(boardA, ':', boardB, ':', traceDigitsA, traceDigitsB);
-			if (cmp != 0) return cmp;
 			char afterAlightA = (accessA >= 0 || hasParentA) ? '/' : '\0';
 			char afterAlightB = (accessB >= 0 || hasParentB) ? '/' : '\0';
-			cmp = compareIntWithNextChar(alightA, afterAlightA, alightB, afterAlightB, traceDigitsA, traceDigitsB);
+			int cmp = compareIntWithNextChar(alightA, afterAlightA, alightB, afterAlightB, traceDigitsA, traceDigitsB);
 			if (cmp != 0) return cmp;
 			if (accessA >= 0 && accessB >= 0) {
 				char afterAccA = hasParentA ? '/' : '\0';
@@ -949,36 +975,55 @@ final class ReverseTimetableRaptorPlanner {
 				| line;
 		}
 
-		@SuppressWarnings("java:S107")
-		private static boolean dominatesValues(
-			int leftDep, int leftArr, long leftAccessSec, long leftAccessMeters, long leftStairs, long leftSlack,
-			int rightDep, int rightArr, long rightAccessSec, long rightAccessMeters, long rightStairs, long rightSlack
-		) {
-			return leftDep >= rightDep
-				&& leftArr <= rightArr
-				&& leftAccessSec <= rightAccessSec
-				&& leftAccessMeters <= rightAccessMeters
-				&& leftStairs <= rightStairs
-				&& leftSlack >= rightSlack
-				&& (leftDep > rightDep
-					|| leftArr < rightArr
-					|| leftAccessSec < rightAccessSec
-					|| leftAccessMeters < rightAccessMeters
-					|| leftStairs < rightStairs
-					|| leftSlack > rightSlack);
+		private boolean poolEntryDominatesCandidate(int existing, ReverseOffer cand) {
+			int eDep = labelPool.departure[existing];
+			int eArr = labelPool.arrivalAtDestination[existing];
+			long eSec = labelPool.accessSeconds[existing];
+			long eMeters = labelPool.accessMeters[existing];
+			long eStairs = labelPool.stairs[existing];
+			long eSlack = labelPool.slack[existing];
+			return eDep >= cand.departure
+				&& eArr <= cand.arrivalAtDestination
+				&& eSec <= cand.accessSeconds
+				&& eMeters <= cand.accessMeters
+				&& eStairs <= cand.stairs
+				&& eSlack >= cand.slack
+				&& (eDep > cand.departure
+					|| eArr < cand.arrivalAtDestination
+					|| eSec < cand.accessSeconds
+					|| eMeters < cand.accessMeters
+					|| eStairs < cand.stairs
+					|| eSlack > cand.slack);
 		}
 
-		@SuppressWarnings("java:S107")
-		private static boolean sameVectorValues(
-			int leftDep, int leftArr, long leftAccessSec, long leftAccessMeters, long leftStairs, long leftSlack,
-			int rightDep, int rightArr, long rightAccessSec, long rightAccessMeters, long rightStairs, long rightSlack
-		) {
-			return leftDep == rightDep
-				&& leftArr == rightArr
-				&& leftAccessSec == rightAccessSec
-				&& leftAccessMeters == rightAccessMeters
-				&& leftStairs == rightStairs
-				&& leftSlack == rightSlack;
+		private boolean candidateDominatesPoolEntry(ReverseOffer cand, int existing) {
+			int eDep = labelPool.departure[existing];
+			int eArr = labelPool.arrivalAtDestination[existing];
+			long eSec = labelPool.accessSeconds[existing];
+			long eMeters = labelPool.accessMeters[existing];
+			long eStairs = labelPool.stairs[existing];
+			long eSlack = labelPool.slack[existing];
+			return cand.departure >= eDep
+				&& cand.arrivalAtDestination <= eArr
+				&& cand.accessSeconds <= eSec
+				&& cand.accessMeters <= eMeters
+				&& cand.stairs <= eStairs
+				&& cand.slack >= eSlack
+				&& (cand.departure > eDep
+					|| cand.arrivalAtDestination < eArr
+					|| cand.accessSeconds < eSec
+					|| cand.accessMeters < eMeters
+					|| cand.stairs < eStairs
+					|| cand.slack > eSlack);
+		}
+
+		private boolean poolEntryEqualsCandidateVector(int existing, ReverseOffer cand) {
+			return labelPool.departure[existing] == cand.departure
+				&& labelPool.arrivalAtDestination[existing] == cand.arrivalAtDestination
+				&& labelPool.accessSeconds[existing] == cand.accessSeconds
+				&& labelPool.accessMeters[existing] == cand.accessMeters
+				&& labelPool.stairs[existing] == cand.stairs
+				&& labelPool.slack[existing] == cand.slack;
 		}
 	}
 
@@ -1191,15 +1236,10 @@ final class ReverseTimetableRaptorPlanner {
 		int[] parentLabel = EMPTY_INT;
 		private int size;
 
-		@SuppressWarnings("java:S107")
-		int allocate(
-			long key, int dep, int arrAtDest, long accSec, long accMeters, long st, long sl, long pot,
-			DatedScheduledTrip datedTrip, int board, int alight,
-			int accTrans, String accFromId, String accToId, int parent
-		) {
-			if (((board | alight) & ~0xFFFF) != 0) {
+		int allocate(ReverseOffer offer) {
+			if (((offer.board | offer.alight) & ~0xFFFF) != 0) {
 				throw new IllegalArgumentException(
-					"Reverse label stop index out of packed range: board=" + board + ", alight=" + alight);
+					"Reverse label stop index out of packed range: board=" + offer.board + ", alight=" + offer.alight);
 			}
 			if (size == stateKey.length) {
 				int nextCap = size == 0 ? 16 : size << 1;
@@ -1219,20 +1259,20 @@ final class ReverseTimetableRaptorPlanner {
 				parentLabel = Arrays.copyOf(parentLabel, nextCap);
 			}
 			int id = size++;
-			stateKey[id] = key;
-			departure[id] = dep;
-			arrivalAtDestination[id] = arrAtDest;
-			accessSeconds[id] = accSec;
-			accessMeters[id] = accMeters;
-			stairs[id] = st;
-			slack[id] = sl;
-			potential[id] = pot;
-			trip[id] = datedTrip;
-			boardAndAlight[id] = (board << 16) | (alight & 0xFFFF);
-			accessTransition[id] = accTrans;
-			accessFromStationId[id] = accFromId;
-			accessToStationId[id] = accToId;
-			parentLabel[id] = parent;
+			stateKey[id] = offer.stateKey;
+			departure[id] = offer.departure;
+			arrivalAtDestination[id] = offer.arrivalAtDestination;
+			accessSeconds[id] = offer.accessSeconds;
+			accessMeters[id] = offer.accessMeters;
+			stairs[id] = offer.stairs;
+			slack[id] = offer.slack;
+			potential[id] = offer.potential;
+			trip[id] = offer.datedTrip;
+			boardAndAlight[id] = (offer.board << 16) | (offer.alight & 0xFFFF);
+			accessTransition[id] = offer.accessTransition;
+			accessFromStationId[id] = offer.accessFromStationId;
+			accessToStationId[id] = offer.accessToStationId;
+			parentLabel[id] = offer.parentLabel;
 			return id;
 		}
 

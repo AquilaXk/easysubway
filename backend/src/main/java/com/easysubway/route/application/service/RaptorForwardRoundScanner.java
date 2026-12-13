@@ -49,6 +49,57 @@ import java.util.Objects;
 
 final class RaptorForwardRoundScanner {
 
+	record RoundOverrides(int slackSeconds, int accessProfileBit) {}
+
+	static final class RoundScanContext {
+		final CompiledTimetable timetable;
+		final ScanWorkspace workspace;
+		final int round;
+		final int slackSeconds;
+		final int accessProfileBit;
+		final ScanInput input;
+		final boolean ignoreAccessBlocks;
+		final RealtimeOverlay realtimeOverlay;
+
+		RoundScanContext(
+			CompiledTimetable timetable,
+			ScanWorkspace workspace,
+			int round,
+			ScanInput input,
+			boolean ignoreAccessBlocks,
+			RealtimeOverlay realtimeOverlay
+		) {
+			this(
+				timetable,
+				workspace,
+				round,
+				input,
+				ignoreAccessBlocks,
+				realtimeOverlay,
+				new RoundOverrides(input.boardingSlackSeconds(), input.accessProfileBit())
+			);
+		}
+
+		RoundScanContext(
+			CompiledTimetable timetable,
+			ScanWorkspace workspace,
+			int round,
+			ScanInput input,
+			boolean ignoreAccessBlocks,
+			RealtimeOverlay realtimeOverlay,
+			RoundOverrides overrides
+		) {
+			this.timetable = timetable;
+			this.workspace = workspace;
+			this.round = round;
+			this.slackSeconds = overrides.slackSeconds();
+			this.accessProfileBit = overrides.accessProfileBit();
+			this.input = input;
+			this.ignoreAccessBlocks = ignoreAccessBlocks;
+			this.realtimeOverlay = realtimeOverlay;
+		}
+	}
+
 	private RaptorForwardRoundScanner() {}
 
 	static JourneyPlan sameTripPassThroughItineraries(
@@ -132,17 +183,7 @@ final class RaptorForwardRoundScanner {
 				relaxFootpaths(timetable, workspace, 1);
 				workspace.finishRound();
 				if (input.maxTransfers() >= 1 && workspace.markedStopCount > 0) {
-					scanMarkedRounds(
-						input,
-						timetable,
-						activeServiceDay,
-						workspace,
-						input.boardingSlackSeconds(),
-						input.accessProfileBit(),
-						false,
-						realtimeOverlay,
-						1
-					);
+					scanMarkedRounds(input, timetable, activeServiceDay, workspace, false, realtimeOverlay, 1);
 				}
 			}
 			ScanResult scanResult = destinationScanResult(input, timetable, workspace, destination, realtimeOverlay);
@@ -176,10 +217,7 @@ final class RaptorForwardRoundScanner {
 			workspace.setTargetStation(destination, lowerBounds);
 			workspace.improveOrigin(origin, input.readyAtSeconds());
 
-			int slackSeconds = input.boardingSlackSeconds();
-			int accessProfileBit = input.accessProfileBit();
-			scanMarkedRounds(
-				input, timetable, activeServiceDay, workspace, slackSeconds, accessProfileBit, ignoreAccessBlocks, realtimeOverlay);
+			scanMarkedRounds(input, timetable, activeServiceDay, workspace, ignoreAccessBlocks, realtimeOverlay, 0);
 			return destinationScanResult(input, timetable, workspace, destination, realtimeOverlay);
 		} finally {
 			workspacePool.release(workspace);
@@ -191,37 +229,14 @@ final class RaptorForwardRoundScanner {
 		CompiledTimetable timetable,
 		ActiveServiceDay activeServiceDay,
 		ScanWorkspace workspace,
-		int slackSeconds,
-		int accessProfileBit,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
-	) {
-		scanMarkedRounds(
-			input,
-			timetable,
-			activeServiceDay,
-			workspace,
-			slackSeconds,
-			accessProfileBit,
-			ignoreAccessBlocks,
-			realtimeOverlay,
-			0
-		);
-	}
-
-	private static void scanMarkedRounds(
-		ScanInput input,
-		CompiledTimetable timetable,
-		ActiveServiceDay activeServiceDay,
-		ScanWorkspace workspace,
-		int slackSeconds,
-		int accessProfileBit,
 		boolean ignoreAccessBlocks,
 		RealtimeOverlay realtimeOverlay,
 		int startRound
 	) {
 		for (int round = startRound; round <= input.maxTransfers() && workspace.markedStopCount > 0; round += 1) {
 			throwIfCancelled(input);
+			RoundScanContext context = new RoundScanContext(
+				timetable, workspace, round, input, ignoreAccessBlocks, realtimeOverlay);
 			collectMarkedPatterns(timetable, workspace);
 			for (int wordIndex = 0; wordIndex < workspace.patternWordCount; wordIndex += 1) {
 				long word = workspace.markedPatternWords[wordIndex];
@@ -235,19 +250,7 @@ final class RaptorForwardRoundScanner {
 					word &= word - 1L;
 					int firstMarkedPos = workspace.firstMarkedPosition[pattern];
 					workspace.firstMarkedPosition[pattern] = -1;
-					scanPattern(
-						timetable,
-						activeServiceDay,
-						workspace,
-						pattern,
-						firstMarkedPos,
-						round,
-						slackSeconds,
-						accessProfileBit,
-						input,
-						ignoreAccessBlocks,
-						realtimeOverlay
-					);
+					scanPattern(context, activeServiceDay, pattern, firstMarkedPos);
 				}
 			}
 			relaxFootpaths(timetable, workspace, round + 1);
@@ -311,29 +314,25 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	@SuppressWarnings({"java:S107", "java:S3776"})
+	@SuppressWarnings("java:S3776")
 	private static void scanPattern(
-		CompiledTimetable timetable,
+		RoundScanContext context,
 		ActiveServiceDay activeServiceDay,
-		ScanWorkspace workspace,
 		int pattern,
-		int firstMarkedPosition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
+		int firstMarkedPosition
 	) {
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		int round = context.round;
+		ScanInput input = context.input;
+		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		workspace.expandedRoutes += 1;
 		if (realtimeOverlay.affectsPattern(pattern)) {
 			List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
 			if (trips.isEmpty()) {
 				return;
 			}
-			scanPatternWithRealtime(
-				timetable, workspace, pattern, firstMarkedPosition, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay, trips);
+			scanPatternWithRealtime(context, pattern, firstMarkedPosition, trips);
 			return;
 		}
 		int[] stops = timetable.stopsByPattern(pattern);
@@ -370,9 +369,7 @@ final class RaptorForwardRoundScanner {
 					}
 				}
 			}
-			collectReadyBoardings(
-				timetable, workspace, station, boardingLine, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, UNREACHED, realtimeOverlay);
+			collectReadyBoardings(context, station, boardingLine, UNREACHED);
 
 			for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
 				int w = Integer.numberOfTrailingZeros(rem);
@@ -402,27 +399,24 @@ final class RaptorForwardRoundScanner {
 					}
 				}
 
-				updateBagWithTableCandidateMasked(workspace, table, w, candidateSlot, position, earliestDepartureSeconds,
-					accessTransition, readySlot, warningBits);
+				updateBagWithTableCandidateMasked(workspace, table, w, candidateSlot, position);
 			}
 			enforceBagTableCapacityMasked(workspace, table, position, PARETO_LIMIT);
 		}
 	}
 
-	@SuppressWarnings({"java:S107", "java:S3776"})
+	@SuppressWarnings("java:S3776")
 	private static void scanPatternWithRealtime(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		int pattern,
 		int firstMarkedPosition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay,
 		List<ScheduledTrip> trips
 	) {
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		int round = context.round;
+		ScanInput input = context.input;
+		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int[] stops = timetable.stopsByPattern(pattern);
 		for (ScheduledTrip trip : trips) {
 			throwIfCancelled(input);
@@ -454,9 +448,7 @@ final class RaptorForwardRoundScanner {
 					continue;
 				}
 				int departureSeconds = realtimeOverlay.departureSeconds(trip, position);
-				collectReadyBoardings(
-					timetable, workspace, station, boardingLine, round, slackSeconds,
-					accessProfileBit, input, ignoreAccessBlocks, departureSeconds, realtimeOverlay);
+				collectReadyBoardings(context, station, boardingLine, departureSeconds);
 
 				for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
 					int w = Integer.numberOfTrailingZeros(rem);
@@ -521,17 +513,12 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	@SuppressWarnings("java:S107")
 	static void updateBagWithTableCandidateMasked(
 		ScanWorkspace workspace,
 		PatternTripTable table,
 		int warningState,
 		int candidateSlot,
-		int position,
-		int earliestDepartureSeconds,
-		int accessTransition,
-		int readySlot,
-		byte warningBits
+		int position
 	) {
 		int candidateDep = table.departureSeconds(position, candidateSlot);
 		int candidateArr = table.arrivalSeconds(position, candidateSlot);
@@ -568,10 +555,10 @@ final class RaptorForwardRoundScanner {
 			workspace.bagTripSlots[warningState] = candidateSlot;
 			workspace.bagActiveMask |= bit;
 			workspace.bagBoardPositions[warningState] = position;
-			workspace.bagEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
-			workspace.bagAccessTransitions[warningState] = accessTransition;
-			workspace.bagReadySlots[warningState] = readySlot;
-			workspace.bagWarningBits[warningState] = warningBits;
+			workspace.bagEarliestDepartureSeconds[warningState] = workspace.readyEarliestDepartureSeconds[warningState];
+			workspace.bagAccessTransitions[warningState] = workspace.readyAccessTransitions[warningState];
+			workspace.bagReadySlots[warningState] = workspace.readySlots[warningState];
+			workspace.bagWarningBits[warningState] = workspace.readyWarningBits[warningState];
 			workspace.expandedTrips += 1;
 		}
 	}
@@ -655,38 +642,18 @@ final class RaptorForwardRoundScanner {
 		return mask;
 	}
 
-	@SuppressWarnings("java:S107")
+	@SuppressWarnings("java:S3776")
 	static void collectReadyBoardings(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		int station,
 		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
 		int boardingDeadlineSeconds
 	) {
-		collectReadyBoardings(
-			timetable, workspace, station, boardingLine, round, slackSeconds,
-			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, null);
-	}
-
-	@SuppressWarnings({"java:S107", "java:S3776"})
-	static void collectReadyBoardings(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
-		int station,
-		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
-	) {
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		int round = context.round;
+		ScanInput input = context.input;
+		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		workspace.clearReady();
 		int lineCount = round == 0 ? 1 : timetable.stationLineCount(station);
 		int lineOffset = round == 0 ? 0 : timetable.stationLineOffset(station);
@@ -695,8 +662,8 @@ final class RaptorForwardRoundScanner {
 			// #454: 0회차는 출발역 승강장에서 바로 탄다. 진입 간선을 찾지 않는다.
 			int canonicalTransition = round == 0
 				? PLATFORM_BOUNDARY
-				: timetable.transferTransition(station, incomingLine, boardingLine, accessProfileBit, ignoreAccessBlocks,
-					input.requiresVerifiedJourneyDistance(), realtimeOverlay);
+				: timetable.transferTransition(station, incomingLine, boardingLine, context.accessProfileBit,
+					context.ignoreAccessBlocks, input.requiresVerifiedJourneyDistance(), realtimeOverlay);
 			if (canonicalTransition < 0) {
 				continue;
 			}
@@ -708,41 +675,33 @@ final class RaptorForwardRoundScanner {
 				continue;
 			}
 			evaluateTransitionIntoReadyAtBase(
-				timetable, workspace, station, readyBaseSlot, canonicalTransition, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
+				context, station, readyBaseSlot, canonicalTransition, boardingDeadlineSeconds);
 
 			// #469: 엄격 무단차가 아니면 경고 상태(계단 없음 확정 여부)마다 환승 시간이 가장 짧은 동선도 본다.
 			if (round > 0 && input.preservesStairAlternatives()) {
-				evaluateWarningStateAlternatives(timetable, workspace, station, incomingLine, boardingLine,
-					readyBaseSlot, canonicalTransition, round, slackSeconds, accessProfileBit, input, ignoreAccessBlocks,
-					boardingDeadlineSeconds, realtimeOverlay);
+				evaluateWarningStateAlternatives(
+					context, station, incomingLine, boardingLine, readyBaseSlot, canonicalTransition, boardingDeadlineSeconds);
 			}
 		}
 		if (round > 0) {
-			evaluateFootpathsIntoReady(
-				timetable, workspace, station, boardingLine, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, realtimeOverlay);
+			evaluateFootpathsIntoReady(context, station, boardingLine, boardingDeadlineSeconds);
 		}
 		enforceReadyCapacityMasked(workspace, PARETO_LIMIT);
 	}
 
-	@SuppressWarnings("java:S107")
 	private static void evaluateWarningStateAlternatives(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		int station,
 		int incomingLine,
 		int boardingLine,
 		int readyBaseSlot,
 		int canonicalTransition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
+		int boardingDeadlineSeconds
 	) {
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		ScanInput input = context.input;
+		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int[] candidates = timetable.transferTransitions(station, incomingLine, boardingLine);
 		if (candidates.length < 2) {
 			return;
@@ -753,11 +712,12 @@ final class RaptorForwardRoundScanner {
 		Arrays.fill(bestByWarningState, -1);
 		for (int candidate : candidates) {
 			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(candidate))
-				|| !timetable.isTransitionEligible(candidate, accessProfileBit, ignoreAccessBlocks,
+				|| !timetable.isTransitionEligible(candidate, context.accessProfileBit, context.ignoreAccessBlocks,
 					input.requiresVerifiedJourneyDistance(), true)) {
 				continue;
 			}
-			int state = Byte.toUnsignedInt(timetable.transitionWarningCodes(candidate, accessProfileBit, ignoreAccessBlocks));
+			int state = Byte.toUnsignedInt(
+				timetable.transitionWarningCodes(candidate, context.accessProfileBit, context.ignoreAccessBlocks));
 			int seconds = journeyTransferSeconds(input, timetable.transitionDurationSeconds(candidate),
 				timetable.transitionDistanceMeters(candidate));
 			if (bestByWarningState[state] < 0 || seconds < bestSeconds[state]) {
@@ -769,36 +729,30 @@ final class RaptorForwardRoundScanner {
 			int alternative = bestByWarningState[state];
 			if (alternative >= 0 && alternative != canonicalTransition) {
 				evaluateTransitionIntoReadyAtBase(
-					timetable, workspace, station, readyBaseSlot, alternative, round, slackSeconds,
-					accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
+					context, station, readyBaseSlot, alternative, boardingDeadlineSeconds);
 			}
 		}
 	}
 
-	@SuppressWarnings("java:S107")
 	private static void evaluateTransitionIntoReadyAtBase(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		int station,
 		int readyBaseSlot,
 		int accessTransition,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
 		int boardingDeadlineSeconds
 	) {
-		int accessSeconds = round == 0 ? 0
-			: journeyTransferSeconds(input, timetable.transitionDurationSeconds(accessTransition),
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		int accessSeconds = context.round == 0 ? 0
+			: journeyTransferSeconds(context.input, timetable.transitionDurationSeconds(accessTransition),
 				timetable.transitionDistanceMeters(accessTransition));
 		byte transitionWarnings = timetable.transitionWarningCodes(
-			accessTransition, accessProfileBit, ignoreAccessBlocks);
+			accessTransition, context.accessProfileBit, context.ignoreAccessBlocks);
 		for (int rem = workspace.reachedMaskAtBase(readyBaseSlot); rem != 0; rem &= rem - 1) {
 			int warningState = Integer.numberOfTrailingZeros(rem);
 			int readySlot = readyBaseSlot + warningState;
 			int readySeconds = workspace.arrivalSeconds[readySlot];
-			int earliestDepartureSeconds = readySeconds + accessSeconds + slackSeconds;
+			int earliestDepartureSeconds = readySeconds + accessSeconds + context.slackSeconds;
 			if (earliestDepartureSeconds > boardingDeadlineSeconds) {
 				continue;
 			}
@@ -870,63 +824,46 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	@SuppressWarnings({"java:S107", "java:S3776"})
+	@SuppressWarnings("java:S3776")
 	private static void evaluateFootpathsIntoReady(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		int station,
 		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
+		int boardingDeadlineSeconds
 	) {
-		OutOfStationFootpath[] footpaths = timetable.footpathsToStationLine(station, boardingLine);
+		OutOfStationFootpath[] footpaths = context.timetable.footpathsToStationLine(station, boardingLine);
 		if (footpaths == null) {
 			return;
 		}
 		for (int fpIndex = 0; fpIndex < footpaths.length; fpIndex += 1) {
 			OutOfStationFootpath footpath = footpaths[fpIndex];
-			boolean footpathDominated = evaluateFootpathTransitions(
-				timetable, workspace, footpath, station, round, slackSeconds,
-				accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds, realtimeOverlay
-			);
-			if (footpathDominated && canPruneRemainingFootpaths(
-				timetable, workspace, footpaths, fpIndex + 1, station, round,
-				slackSeconds, accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay
-			)) {
+			boolean footpathDominated = evaluateFootpathTransitions(context, footpath, station, boardingDeadlineSeconds);
+			if (footpathDominated && canPruneRemainingFootpaths(context, footpaths, fpIndex + 1, station)) {
 				break;
 			}
 		}
 	}
 
-	@SuppressWarnings("java:S107")
 	private static boolean evaluateFootpathTransitions(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		OutOfStationFootpath footpath,
 		int station,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		int boardingDeadlineSeconds,
-		RealtimeOverlay realtimeOverlay
+		int boardingDeadlineSeconds
 	) {
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		ScanInput input = context.input;
+		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		boolean footpathDominated = true;
 		int minDepartureForFootpath = Integer.MAX_VALUE;
-		int readyBaseSlot = workspace.slot(round, footpath.fromStation(), footpath.fromLine(), 0);
+		int readyBaseSlot = workspace.slot(context.round, footpath.fromStation(), footpath.fromLine(), 0);
 		if (!workspace.hasReachedAtBase(readyBaseSlot)) {
 			return false;
 		}
 		for (int accessTransition : footpath.candidateTransitions()) {
 			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(accessTransition))
 				|| !timetable.isTransitionEligible(
-				accessTransition, accessProfileBit, ignoreAccessBlocks,
+				accessTransition, context.accessProfileBit, context.ignoreAccessBlocks,
 				input.requiresVerifiedJourneyDistance(), true)) {
 				continue;
 			}
@@ -934,12 +871,12 @@ final class RaptorForwardRoundScanner {
 				timetable.transitionDurationSeconds(accessTransition),
 				timetable.transitionDistanceMeters(accessTransition));
 			byte transitionWarnings = timetable.transitionWarningCodes(
-				accessTransition, accessProfileBit, ignoreAccessBlocks);
+				accessTransition, context.accessProfileBit, context.ignoreAccessBlocks);
 			for (int rem = workspace.reachedMaskAtBase(readyBaseSlot); rem != 0; rem &= rem - 1) {
 				int warningState = Integer.numberOfTrailingZeros(rem);
 				int readySlot = readyBaseSlot + warningState;
 				int readySeconds = workspace.arrivalSeconds[readySlot];
-				int earliestDepartureSeconds = readySeconds + walkSeconds + slackSeconds;
+				int earliestDepartureSeconds = readySeconds + walkSeconds + context.slackSeconds;
 				if (earliestDepartureSeconds < minDepartureForFootpath) {
 					minDepartureForFootpath = earliestDepartureSeconds;
 				}
@@ -962,52 +899,37 @@ final class RaptorForwardRoundScanner {
 			&& workspace.isTargetDominatingDeparture(station, minDepartureForFootpath);
 	}
 
-	@SuppressWarnings("java:S107")
 	private static boolean canPruneRemainingFootpaths(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		OutOfStationFootpath[] footpaths,
 		int startIndex,
-		int station,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
+		int station
 	) {
 		for (int nextIdx = startIndex; nextIdx < footpaths.length; nextIdx += 1) {
-			if (!isFootpathCandidateDominated(
-				timetable, workspace, footpaths[nextIdx], station, round,
-				slackSeconds, accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay
-			)) {
+			if (!isFootpathCandidateDominated(context, footpaths[nextIdx], station)) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	@SuppressWarnings("java:S107")
 	private static boolean isFootpathCandidateDominated(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		OutOfStationFootpath nextFp,
-		int station,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
+		int station
 	) {
-		int fromBaseSlot = workspace.slot(round, nextFp.fromStation(), nextFp.fromLine(), 0);
+		CompiledTimetable timetable = context.timetable;
+		ScanWorkspace workspace = context.workspace;
+		ScanInput input = context.input;
+		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		int fromBaseSlot = workspace.slot(context.round, nextFp.fromStation(), nextFp.fromLine(), 0);
 		if (!workspace.hasReachedAtBase(fromBaseSlot)) {
 			return true;
 		}
 		for (int nextCandidate : nextFp.candidateTransitions()) {
 			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(nextCandidate))
 				|| !timetable.isTransitionEligible(
-				nextCandidate, accessProfileBit, ignoreAccessBlocks,
+				nextCandidate, context.accessProfileBit, context.ignoreAccessBlocks,
 				input.requiresVerifiedJourneyDistance(), true)) {
 				continue;
 			}
@@ -1015,12 +937,12 @@ final class RaptorForwardRoundScanner {
 				timetable.transitionDurationSeconds(nextCandidate),
 				timetable.transitionDistanceMeters(nextCandidate));
 			byte candidateWarnings = timetable.transitionWarningCodes(
-				nextCandidate, accessProfileBit, ignoreAccessBlocks);
+				nextCandidate, context.accessProfileBit, context.ignoreAccessBlocks);
 			for (int rem = workspace.reachedMaskAtBase(fromBaseSlot); rem != 0; rem &= rem - 1) {
 				int warningState = Integer.numberOfTrailingZeros(rem);
 				int slot = fromBaseSlot + warningState;
 				int ready = workspace.arrivalSeconds[slot];
-				int dep = ready + walkSeconds + slackSeconds;
+				int dep = ready + walkSeconds + context.slackSeconds;
 				byte warningBits = (byte) (workspace.warningBits[slot] | candidateWarnings);
 				int candidateWarningState = Byte.toUnsignedInt(warningBits);
 				if (!workspace.isDominatedByTarget(station, dep, candidateWarningState)) {
@@ -1050,20 +972,13 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static ReadyBoarding bestReadyBoarding(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RoundScanContext context,
 		int station,
 		int boardingLine,
-		int round,
-		int slackSeconds,
-		int accessProfileBit,
-		ScanInput input,
-		boolean ignoreAccessBlocks,
 		int boardingDeadlineSeconds
 	) {
-		collectReadyBoardings(
-			timetable, workspace, station, boardingLine, round, slackSeconds,
-			accessProfileBit, input, ignoreAccessBlocks, boardingDeadlineSeconds);
+		ScanWorkspace workspace = context.workspace;
+		collectReadyBoardings(context, station, boardingLine, boardingDeadlineSeconds);
 		ReadyBoarding best = null;
 		for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
 			int w = Integer.numberOfTrailingZeros(rem);
