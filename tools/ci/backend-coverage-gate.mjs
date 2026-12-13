@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { codepointCompare } from '../lib/codepoint-compare.mjs';
 
 const POLICY_SHA256 = '78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b';
-const BASELINE_SHA256 = '24ab93f31f7b293ed8dae866ecf3f497fad13475f27e7ab1de397b23e3405f79';
+const BASELINE_SHA256 = 'a82a8dec3dc2e76803eab7c0288bbd9d32eda2b7182054d985cc592485f60e6d';
 const POLICY_PHASE_A = 'DISCOVERY_REMOTE_RED';
 const POLICY_PHASE_B = 'ENFORCED_DECREASE_ONLY';
 const BASELINE_PHASE_A = 'UNREVIEWED_DISCOVERY';
@@ -269,7 +269,9 @@ export function validateBaseline(baseline, policy) {
   }
   if (policy.phase !== POLICY_PHASE_B || baseline.phase !== BASELINE_PHASE_B) fail('policy/baseline phase mismatch');
   exactKeys(baseline.provenance, ['runUrl', 'artifactId', 'testedMergeSha', 'pullRequestHeadSha', 'resultSha256', 'rawXmlSha256', 'reviewedAt'], 'baseline provenance');
-  if (!/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(baseline.provenance.runUrl) || !/^[1-9]\d*$/.test(String(baseline.provenance.artifactId)) || commitSha(baseline.provenance.testedMergeSha, 'baseline tested merge') === commitSha(baseline.provenance.pullRequestHeadSha, 'baseline PR head') || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(baseline.provenance.reviewedAt)) fail('baseline provenance mismatch');
+  const testedMergeSha = commitSha(baseline.provenance.testedMergeSha, 'baseline tested merge');
+  const prHeadSha = baseline.provenance.pullRequestHeadSha === null ? null : commitSha(baseline.provenance.pullRequestHeadSha, 'baseline PR head');
+  if (!/^https:\/\/github\.com\/AquilaXk\/easysubway(?:-backend)?\/actions\/runs\/[1-9]\d*$/.test(baseline.provenance.runUrl) || !/^[1-9]\d*$/.test(String(baseline.provenance.artifactId)) || prHeadSha === testedMergeSha || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(baseline.provenance.reviewedAt)) fail('baseline provenance mismatch');
   sha(baseline.provenance.resultSha256, 'baseline result digest'); sha(baseline.provenance.rawXmlSha256, 'baseline raw XML digest');
   exactKeys(baseline.producer, ['gradleVersion', 'javaVendor', 'javaLanguageVersion', 'javaLauncherSha256', 'jacocoVersion', 'testTask', 'reportTask', 'policySha256', 'sourceInventorySha256'], 'baseline producer');
   if (baseline.producer.gradleVersion !== '8.14.5' || baseline.producer.javaVendor !== 'ADOPTIUM' || baseline.producer.javaLanguageVersion !== 21 || baseline.producer.jacocoVersion !== '0.8.13' || baseline.producer.testTask !== 'test' || baseline.producer.reportTask !== 'jacocoTestReport') fail('baseline producer mismatch');

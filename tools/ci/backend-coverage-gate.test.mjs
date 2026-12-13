@@ -83,7 +83,7 @@ const phaseTwoFixture = () => {
 
 test('Phase B policy, reviewed baseline and JaCoCo report are closed evidence', () => {
   assert.equal(digest(trackedPolicyBytes), '78b16cc6a62f9625c051c2d0fe4f9ac61341180e53983bdbc3fbd35257bc968b');
-  assert.equal(digest(trackedBaselineBytes), '24ab93f31f7b293ed8dae866ecf3f497fad13475f27e7ab1de397b23e3405f79');
+  assert.equal(digest(trackedBaselineBytes), 'a82a8dec3dc2e76803eab7c0288bbd9d32eda2b7182054d985cc592485f60e6d');
   assert.deepEqual(parseCanonicalJson(trackedPolicyBytes, 'policy'), fixturePolicy());
   assert.equal(validatePolicy(fixturePolicy()), true);
   const trackedBaseline = JSON.parse(trackedBaselineBytes);
@@ -92,6 +92,15 @@ test('Phase B policy, reviewed baseline and JaCoCo report are closed evidence', 
   const monorepoBaseline = structuredClone(trackedBaseline);
   monorepoBaseline.provenance.runUrl = 'https://github.com/AquilaXk/easysubway/actions/runs/46933660006';
   assert.equal(validateBaseline(monorepoBaseline, fixturePolicy()), true);
+  const prBaseline = structuredClone(trackedBaseline);
+  prBaseline.provenance.pullRequestHeadSha = '2'.repeat(40);
+  assert.equal(validateBaseline(prBaseline, fixturePolicy()), true);
+  const collidingPrBaseline = structuredClone(trackedBaseline);
+  collidingPrBaseline.provenance.pullRequestHeadSha = collidingPrBaseline.provenance.testedMergeSha;
+  assert.throws(() => validateBaseline(collidingPrBaseline, fixturePolicy()), /baseline provenance mismatch/);
+  const invalidPrBaseline = structuredClone(trackedBaseline);
+  invalidPrBaseline.provenance.pullRequestHeadSha = 'none';
+  assert.throws(() => validateBaseline(invalidPrBaseline, fixturePolicy()), /baseline PR head must be a commit SHA/);
   const foreignBaseline = structuredClone(trackedBaseline);
   foreignBaseline.provenance.runUrl = 'https://github.com/AquilaXk/other-repo/actions/runs/1';
   assert.throws(() => validateBaseline(foreignBaseline, fixturePolicy()), /baseline provenance mismatch/);
