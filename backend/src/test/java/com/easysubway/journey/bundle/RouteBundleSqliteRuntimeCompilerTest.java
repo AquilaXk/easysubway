@@ -162,6 +162,43 @@ class RouteBundleSqliteRuntimeCompilerTest {
 	}
 
 	@Test
+	void rejectsNullDirectionInStationCarDoorHints() throws Exception {
+		var payloads = payloads();
+		var accessibility = sqlite("accessibility-null-hint-direction", connection -> {
+			common(connection, identitySql());
+			facilities(connection);
+			execute(connection, "CREATE TABLE route_accessibility_edge_evidence (evaluation_digest TEXT NOT NULL PRIMARY KEY, materialization_digest TEXT NOT NULL, canonical_json TEXT NOT NULL)");
+			var evaluation = evaluation(topologyEdges(), Map.of());
+			insert(connection, "INSERT INTO route_accessibility_edge_evidence VALUES(?,?,?)",
+				evaluation.path("evaluationDigest").textValue(), "c".repeat(64), canonical(evaluation));
+			execute(connection, """
+				CREATE TABLE station_car_door_hints (
+					id TEXT NOT NULL PRIMARY KEY,
+					station_id TEXT NOT NULL,
+					line_id TEXT NOT NULL,
+					direction TEXT,
+					target_facility_type TEXT NOT NULL,
+					car_number INTEGER NOT NULL,
+					door_number INTEGER NOT NULL,
+					source_id TEXT NOT NULL DEFAULT '',
+					source_snapshot_id TEXT NOT NULL DEFAULT '',
+					provider_record_hash TEXT NOT NULL DEFAULT '',
+					provenance_kind TEXT NOT NULL DEFAULT 'UNKNOWN',
+					verification_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+					last_verified_at INTEGER NOT NULL DEFAULT 0,
+					evidence_hash TEXT NOT NULL DEFAULT ''
+				)
+				""");
+			insert(connection, "INSERT INTO station_car_door_hints (id, station_id, line_id, direction, target_facility_type, car_number, door_number) VALUES ('h-null','station-b','line-1',NULL,'ELEVATOR',4,4)");
+		});
+		payloads.put(RouteBundleSqliteRuntimeCompiler.ACCESSIBILITY_PATH, Zstd.compress(accessibility, 10));
+
+		assertThatThrownBy(() -> new RouteBundleSqliteRuntimeCompiler().readTimetable(input(payloads)))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("station_car_door_hints direction must not be null");
+	}
+
+	@Test
 	void exposesOnlySmrtElevatorFacilitiesFromTheAccessibilityComponentAsAReadOnlyCatalog() throws Exception {
 		RouteBundleRuntimeView runtime = new RouteBundleSqliteRuntimeCompiler().compile(input(payloads()));
 
