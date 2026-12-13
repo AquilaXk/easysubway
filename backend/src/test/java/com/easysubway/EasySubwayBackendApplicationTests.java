@@ -2,6 +2,7 @@ package com.easysubway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -135,6 +136,24 @@ class EasySubwayBackendApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"))
 				.andExpect(jsonPath("$.components.productionReadiness.status").value("UP"));
+
+			assertThat(environment.getProperty("easysubway.edge-rate-limit.enabled")).isEqualTo("true");
+			for (int i = 0; i < 6; i++) {
+				mockMvc.perform(get("/admin/login").with(req -> {
+					req.setRemoteAddr("198.51.100.200");
+					return req;
+				})).andExpect(status().isOk());
+			}
+			mockMvc.perform(get("/admin/login").with(req -> {
+				req.setRemoteAddr("198.51.100.200");
+				return req;
+			}))
+				.andExpect(status().isTooManyRequests())
+				.andExpect(header().exists("Retry-After"))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.contractVersion").value("JOURNEY_ERROR_V1"))
+				.andExpect(jsonPath("$.code").value("ROUTE_RATE_LIMITED"))
+				.andExpect(jsonPath("$.retryable").value(true));
 		}
 
 	}
@@ -243,6 +262,24 @@ class EasySubwayBackendApplicationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"))
 				.andExpect(jsonPath("$.components.productionReadiness.status").value("UP"));
+
+			assertThat(environment.getProperty("easysubway.edge-rate-limit.enabled")).isEqualTo("true");
+			for (int i = 0; i < 6; i++) {
+				mockMvc.perform(get("/admin/login").with(req -> {
+					req.setRemoteAddr("198.51.100.200");
+					return req;
+				})).andExpect(status().isOk());
+			}
+			mockMvc.perform(get("/admin/login").with(req -> {
+				req.setRemoteAddr("198.51.100.200");
+				return req;
+			}))
+				.andExpect(status().isTooManyRequests())
+				.andExpect(header().exists("Retry-After"))
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andExpect(jsonPath("$.contractVersion").value("JOURNEY_ERROR_V1"))
+				.andExpect(jsonPath("$.code").value("ROUTE_RATE_LIMITED"))
+				.andExpect(jsonPath("$.retryable").value(true));
 		}
 
 	}

@@ -176,7 +176,9 @@ final class EdgeRateLimitFilter extends OncePerRequestFilter {
 			+ "\"code\":\"ROUTE_RATE_LIMITED\","
 			+ "\"retryable\":true,"
 			+ "\"occurredAt\":\"" + occurredAt + "\"}";
-		response.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+		byte[] bodyBytes = body.getBytes(StandardCharsets.UTF_8);
+		response.setContentLength(bodyBytes.length);
+		response.getOutputStream().write(bodyBytes);
 	}
 
 	/**
@@ -223,7 +225,7 @@ final class EdgeRateLimitFilter extends OncePerRequestFilter {
 		}
 
 		synchronized long tryAcquire(String clientKey, long nowNanos) {
-			evictExpiredHead(nowNanos, EXPIRY_SWEEP_BUDGET);
+			evictExpiredSample(nowNanos, EXPIRY_SWEEP_BUDGET);
 			Long existingTat = tatByClient.get(clientKey);
 			long tat = existingTat == null ? nowNanos : existingTat;
 			long allowAt = tat - burstAllowanceNanos;
@@ -232,13 +234,9 @@ final class EdgeRateLimitFilter extends OncePerRequestFilter {
 				return Math.max(1L, (retryNanos + 999_999_999L) / 1_000_000_000L);
 			}
 			if (existingTat == null && tatByClient.size() >= maxKeys) {
-				evictExpiredHead(nowNanos, maxKeys);
+				tatByClient.values().removeIf(storedTat -> storedTat <= nowNanos);
 				if (tatByClient.size() >= maxKeys) {
-					Iterator<Map.Entry<String, Long>> iterator = tatByClient.entrySet().iterator();
-					if (iterator.hasNext()) {
-						iterator.next();
-						iterator.remove();
-					}
+					return 1L;
 				}
 			}
 			long nextTat = Math.max(tat, nowNanos) + intervalNanos;
@@ -246,15 +244,14 @@ final class EdgeRateLimitFilter extends OncePerRequestFilter {
 			return 0L;
 		}
 
-		private void evictExpiredHead(long nowNanos, int budget) {
-			int removed = 0;
+		private void evictExpiredSample(long nowNanos, int budget) {
+			int inspected = 0;
 			Iterator<Map.Entry<String, Long>> iterator = tatByClient.entrySet().iterator();
-			while (iterator.hasNext() && removed < budget) {
-				if (iterator.next().getValue() > nowNanos) {
-					break;
+			while (iterator.hasNext() && inspected < budget) {
+				if (iterator.next().getValue() <= nowNanos) {
+					iterator.remove();
 				}
-				iterator.remove();
-				removed++;
+				inspected++;
 			}
 		}
 	}

@@ -256,6 +256,36 @@ class EdgeRateLimitFilterTest {
 	}
 
 	@Test
+	void sweepsExpiredEntriesBehindActiveHeadAndFailsClosedWhenZoneTableIsSaturated() throws Exception {
+		MutableClock clock = new MutableClock(FIXED_INSTANT);
+		EdgeRateLimitFilter filter = new EdgeRateLimitFilter(true, 2, TrustedClientIpResolver.directOnly(), clock);
+
+		// LOGIN zone: interval=6s, burst=5 -> 6 requests by client A sets tat=+36s (active head)
+		for (int i = 0; i < 6; i++) {
+			assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.1")).getStatus()).isEqualTo(200);
+		}
+		assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.1")).getStatus()).isEqualTo(429);
+
+		// Client B sends 1 request at t=+1s -> tat=+7s (expires at t=+7s while client A remains active until +36s)
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.2")).getStatus()).isEqualTo(200);
+
+		// Table is saturated with 2 active clients: new client C must Fail-Closed (429) without evicting active client A
+		MockHttpServletResponse saturatedReject = execute(filter, request("POST", "/admin/login", "198.51.100.3"));
+		assertThat(saturatedReject.getStatus()).isEqualTo(429);
+		assertThat(saturatedReject.getHeader("Retry-After")).isEqualTo("1");
+		assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.1")).getStatus()).isEqualTo(429);
+
+		// Advance to t=+10s: client B (tat=+7s) is expired behind active head client A (tat=+36s)
+		clock.advance(Duration.ofSeconds(9));
+		assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.3")).getStatus()).isEqualTo(200);
+
+		// Client A must still retain its active bucket (only 1 refilled slot allowed at t=+10s, 2nd rejected)
+		assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.1")).getStatus()).isEqualTo(200);
+		assertThat(execute(filter, request("POST", "/admin/login", "198.51.100.1")).getStatus()).isEqualTo(429);
+	}
+
+	@Test
 	void rejectsNonPositiveMaxKeys() {
 		assertThatThrownBy(() -> new EdgeRateLimitFilter(true, 0, TrustedClientIpResolver.directOnly(), Clock.systemUTC()))
 			.isInstanceOf(IllegalArgumentException.class);
