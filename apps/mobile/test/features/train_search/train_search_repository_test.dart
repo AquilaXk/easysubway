@@ -228,7 +228,7 @@ void main() {
   test('network 예외는 stale 결과 없이 network failure로 종료한다', () async {
     final api = _FakeApiClient(
       const [],
-      error: ApiException('연결 실패', path: '/api/v1/trains/search'),
+      error: const ApiException('연결 실패', path: '/api/v1/trains/search'),
     );
 
     await expectLater(

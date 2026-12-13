@@ -653,7 +653,7 @@ class Journey {
       }, minimum: 1),
       fare: JourneyFare.fromJson(fare),
       alternativeCategories: json.containsKey('alternativeCategories')
-          ? JourneyV3Validation.list(json['alternativeCategories'], 'alternativeCategories', (v) => JourneyAlternativeCategoryWire.fromWire(v), maximum: 3, unique: true)
+          ? JourneyV3Validation.list(json['alternativeCategories'], 'alternativeCategories', JourneyAlternativeCategoryWire.fromWire, maximum: 3, unique: true)
           : null,
     );
   }

@@ -453,7 +453,7 @@ void main() {
         final semantics = tester.ensureSemantics();
         tester.view.devicePixelRatio = 2.625;
         tester.view.physicalSize = const Size(1080, 2400);
-        tester.view.padding = FakeViewPadding(top: 63, bottom: 126);
+        tester.view.padding = const FakeViewPadding(top: 63, bottom: 126);
         addTearDown(tester.view.reset);
 
         // step ~= viewportDimension * 0.5 일 때 48dp 버튼이 첫/두 번째 점프 상단에 걸쳐 40dp만 남도록 배치한다.

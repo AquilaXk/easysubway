@@ -81,7 +81,7 @@ void main() {
     expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
 
     await runWithMobileErrorReporter(
-      (details) => reportedErrors.add(details),
+      reportedErrors.add,
       () async {
         await tester.tap(retryButton);
         await tester.pumpAndSettle();
@@ -228,7 +228,7 @@ void main() {
     );
 
     await runWithMobileErrorReporter(
-      (details) => reportedErrors.add(details),
+      reportedErrors.add,
       () async {
         reportError!(_FakeMapError());
         await tester.pump();
@@ -637,7 +637,7 @@ void main() {
     controller.labels.pois['exit-1']!.nextChangeGate = oldStyleGate;
 
     await runWithMobileErrorReporter(
-      (details) => reportedErrors.add(details),
+      reportedErrors.add,
       () async {
         updateHost(() => selectedExitId = 'exit-2');
         await tester.pump();

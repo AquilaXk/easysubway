@@ -75,40 +75,40 @@ void main() {
   final origin = base - const Offset(54, 54);
 
   final cameras = <String, MapCameraState>{
-    '기본(초기)': MapCameraState(
-      sourceBounds: const Rect.fromLTWH(0, 0, 200, 200),
-      viewportSize: const Size(400, 800),
-      center: const Offset(100, 100),
+    '기본(초기)': const MapCameraState(
+      sourceBounds: Rect.fromLTWH(0, 0, 200, 200),
+      viewportSize: Size(400, 800),
+      center: Offset(100, 100),
       scale: 3,
       minScale: 1,
       maxScale: 20,
       revision: 0,
       initialScale: 3,
     ),
-    '팬 후 center 이동': MapCameraState(
-      sourceBounds: const Rect.fromLTWH(0, 0, 200, 200),
-      viewportSize: const Size(400, 800),
-      center: const Offset(137, 62),
+    '팬 후 center 이동': const MapCameraState(
+      sourceBounds: Rect.fromLTWH(0, 0, 200, 200),
+      viewportSize: Size(400, 800),
+      center: Offset(137, 62),
       scale: 3,
       minScale: 1,
       maxScale: 20,
       revision: 1,
       initialScale: 3,
     ),
-    '줌 후 scale 변경': MapCameraState(
-      sourceBounds: const Rect.fromLTWH(0, 0, 200, 200),
-      viewportSize: const Size(400, 800),
-      center: const Offset(100, 100),
+    '줌 후 scale 변경': const MapCameraState(
+      sourceBounds: Rect.fromLTWH(0, 0, 200, 200),
+      viewportSize: Size(400, 800),
+      center: Offset(100, 100),
       scale: 7.5,
       minScale: 1,
       maxScale: 20,
       revision: 2,
       initialScale: 3,
     ),
-    'initialViewport 복원(비영점 origin center)': MapCameraState(
-      sourceBounds: const Rect.fromLTWH(0, 0, 200, 200),
-      viewportSize: const Size(400, 800),
-      center: const Offset(54, 54),
+    'initialViewport 복원(비영점 origin center)': const MapCameraState(
+      sourceBounds: Rect.fromLTWH(0, 0, 200, 200),
+      viewportSize: Size(400, 800),
+      center: Offset(54, 54),
       scale: 4.25,
       minScale: 1,
       maxScale: 20,

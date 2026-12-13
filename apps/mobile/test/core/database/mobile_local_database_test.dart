@@ -78,7 +78,7 @@ void main() {
 
     await tester.pumpWidget(
       AppBootstrapLifecycle(
-        close: () => Future<void>.value(),
+        close: Future<void>.value,
         resumeDataPackUpdate: () {
           resumeCalled.complete();
           return Future<void>.value();
@@ -97,7 +97,7 @@ void main() {
 
     await tester.pumpWidget(
       AppBootstrapLifecycle(
-        close: () => Future<void>.value(),
+        close: Future<void>.value,
         resumeGetOffAlarmState: () {
           reconcileCalled.complete();
           return Future<void>.value();

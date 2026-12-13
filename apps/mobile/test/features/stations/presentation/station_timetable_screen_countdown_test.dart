@@ -103,11 +103,11 @@ void main() {
         stationCode: '222',
       );
 
-      final timetable = StationTimetable(
+      final timetable = const StationTimetable(
         stationId: 'station-gangnam',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -190,11 +190,11 @@ void main() {
         stationCode: '449',
       );
 
-      final timetable = StationTimetable(
+      final timetable = const StationTimetable(
         stationId: 'station-sangnoksu',
         lineId: 'seoul-4',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '진접 방면',
             departures: [
@@ -251,11 +251,11 @@ void main() {
           stationCode: '449',
         );
 
-        final timetable = StationTimetable(
+        final timetable = const StationTimetable(
           stationId: 'station-sangnoksu',
           lineId: 'seoul-4',
           dayType: StationTimetableDayType.weekday,
-          directions: const [
+          directions: [
             StationTimetableDirection(
               name: '오이도 방면',
               departures: [
@@ -312,11 +312,11 @@ void main() {
           stationCode: '449',
         );
 
-        final timetable = StationTimetable(
+        final timetable = const StationTimetable(
           stationId: 'station-sangnoksu',
           lineId: 'seoul-4',
           dayType: StationTimetableDayType.weekday,
-          directions: const [
+          directions: [
             StationTimetableDirection(
               name: '진접 방면',
               departures: [
@@ -408,11 +408,11 @@ void main() {
         stationCode: '119',
       );
 
-      final busanTimetable = StationTimetable(
+      final busanTimetable = const StationTimetable(
         stationId: 'station-seomyeon',
         lineId: 'busan-1',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '노포 방면',
             departures: [
@@ -468,11 +468,11 @@ void main() {
         stationCode: '130',
       );
 
-      final daeguTimetable = StationTimetable(
+      final daeguTimetable = const StationTimetable(
         stationId: 'station-banwoldang',
         lineId: 'daegu-1',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '안심 방면',
             departures: [
@@ -542,11 +542,11 @@ void main() {
         stationCode: '100',
       );
 
-      final timetable = StationTimetable(
+      final timetable = const StationTimetable(
         stationId: 'station-cheongnyangni',
         lineId: 'seoul-1',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '소요산 방면',
             departures: [
@@ -704,11 +704,11 @@ void main() {
         stationCode: '222',
       );
 
-      final timetable1 = StationTimetable(
+      final timetable1 = const StationTimetable(
         stationId: 'station-test',
         lineId: 'seoul-1',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '상행',
             departures: [
@@ -802,12 +802,12 @@ void main() {
         stationCode: '222',
       );
 
-      final offlineTimetable = StationTimetable(
+      final offlineTimetable = const StationTimetable(
         stationId: 'station-gangnam',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
         isOfflineFallback: true,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -817,12 +817,12 @@ void main() {
         ],
       );
 
-      final onlineTimetable = StationTimetable(
+      final onlineTimetable = const StationTimetable(
         stationId: 'station-gangnam',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
         isOfflineFallback: false,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -891,11 +891,11 @@ void main() {
           stationCode: '222',
         );
 
-        final timetable = StationTimetable(
+        final timetable = const StationTimetable(
           stationId: 'station-gangnam',
           lineId: 'seoul-2',
           dayType: StationTimetableDayType.weekday,
-          directions: const [
+          directions: [
             StationTimetableDirection(
               name: '외선순환',
               departures: [
@@ -951,11 +951,11 @@ void main() {
         stationCode: '222',
       );
 
-      final timetable = StationTimetable(
+      final timetable = const StationTimetable(
         stationId: 'station-gangnam',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -1014,11 +1014,11 @@ void main() {
         stationCode: '222',
       );
 
-      final timetable = StationTimetable(
+      final timetable = const StationTimetable(
         stationId: 'station-gangnam',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -1133,11 +1133,11 @@ void main() {
         stationCode: '222',
       );
 
-      final timetable = StationTimetable(
+      final timetable = const StationTimetable(
         stationId: 'station-gangnam',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -1223,11 +1223,11 @@ void main() {
         stationCode: '222',
       );
 
-      final timetable2 = StationTimetable(
+      final timetable2 = const StationTimetable(
         stationId: 'station-sindorim',
         lineId: 'seoul-2',
         dayType: StationTimetableDayType.weekday,
-        directions: const [
+        directions: [
           StationTimetableDirection(
             name: '외선순환',
             departures: [
@@ -1283,11 +1283,11 @@ void main() {
       stationCode: '222',
     );
 
-    final timetable1 = StationTimetable(
+    final timetable1 = const StationTimetable(
       stationId: 'station-sindorim',
       lineId: 'seoul-1',
       dayType: StationTimetableDayType.weekday,
-      directions: const [
+      directions: [
         StationTimetableDirection(
           name: '소요산 방면',
           departures: [
@@ -1297,11 +1297,11 @@ void main() {
       ],
     );
 
-    final timetable2 = StationTimetable(
+    final timetable2 = const StationTimetable(
       stationId: 'station-sindorim',
       lineId: 'seoul-2',
       dayType: StationTimetableDayType.weekday,
-      directions: const [
+      directions: [
         StationTimetableDirection(
           name: '외선순환',
           departures: [

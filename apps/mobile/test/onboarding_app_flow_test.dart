@@ -178,9 +178,9 @@ void main() {
 
   testWidgets('앱은 저장된 온보딩 설정으로 홈을 바로 보여준다', (tester) async {
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.stepFree,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: true,
           simpleViewEnabled: true,

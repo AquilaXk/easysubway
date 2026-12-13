@@ -168,32 +168,32 @@ void main() {
   test('라벨은 환승 캡슐 rect를 덮지 않는다 (캡슐 장애물)', () {
     // 환승 1(스팬 캡슐) + 바로 옆 일반역 1 — 일반역 라벨의 기본 방향 후보가
     // 캡슐과 부딪히도록 배치한다.
-    final map = StructuredRouteMap(
-      lines: const [],
+    final map = const StructuredRouteMap(
+      lines: [],
       stations: [
         RouteMapStructuredStation(
           stationId: 't',
           lineId: 'L1',
           sequence: 0,
-          position: const Offset(0, 0),
-          labelPolygon: const [],
+          position: Offset(0, 0),
+          labelPolygon: [],
           labelClass: RouteMapLabelClass.transfer,
         ),
         RouteMapStructuredStation(
           stationId: 'r',
           lineId: 'L1',
           sequence: 1,
-          position: const Offset(30, 0),
-          labelPolygon: const [],
+          position: Offset(30, 0),
+          labelPolygon: [],
           labelClass: RouteMapLabelClass.regular,
         ),
       ],
       transferGroups: [
         RouteMapTransferGroup(
           stationId: 't',
-          lineIds: const ['L1', 'L2'],
-          centroid: const Offset(0, 0),
-          memberPositions: const [Offset(-6, 0), Offset(6, 0)], // 스팬 이격 12
+          lineIds: ['L1', 'L2'],
+          centroid: Offset(0, 0),
+          memberPositions: [Offset(-6, 0), Offset(6, 0)], // 스팬 이격 12
         ),
       ],
     );

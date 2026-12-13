@@ -271,25 +271,25 @@ void main() {
           stationId: 's1',
           lineId: 'loop',
           sequence: 1,
-          position: Offset(100, 100),
+          position: const Offset(100, 100),
         ),
         input(
           stationId: 's2',
           lineId: 'loop',
           sequence: 2,
-          position: Offset(300, 100),
+          position: const Offset(300, 100),
         ),
         input(
           stationId: 's3',
           lineId: 'loop',
           sequence: 3,
-          position: Offset(300, 300),
+          position: const Offset(300, 300),
         ),
         input(
           stationId: 's4',
           lineId: 'loop',
           sequence: 4,
-          position: Offset(106, 106),
+          position: const Offset(106, 106),
         ),
       ], lineTracks: const []);
       for (final station in map.stations) {
@@ -307,25 +307,25 @@ void main() {
           stationId: 'trunk',
           lineId: 'L',
           sequence: 1,
-          position: Offset(0, 0),
+          position: const Offset(0, 0),
         ),
         input(
           stationId: 'mid',
           lineId: 'L',
           sequence: 2,
-          position: Offset(200, 0),
+          position: const Offset(200, 0),
         ),
         input(
           stationId: 'branchA',
           lineId: 'L',
           sequence: 3,
-          position: Offset(400, 0),
+          position: const Offset(400, 0),
         ),
         input(
           stationId: 'branchB',
           lineId: 'L',
           sequence: 3,
-          position: Offset(400, 200),
+          position: const Offset(400, 200),
         ),
       ], lineTracks: const []);
       RouteMapLabelClass cls(String id) =>

@@ -175,7 +175,7 @@ void main() {
       await _openRegionMenuAtTextScale(
         tester,
         screenSize: _portraitPhone,
-        textScaler: TextScaler.linear(1.0),
+        textScaler: const TextScaler.linear(1.0),
         regions: _fiveMetroRegions,
       );
 
@@ -311,7 +311,7 @@ void main() {
       await _openRegionMenuAtTextScale(
         tester,
         screenSize: screenSize,
-        textScaler: TextScaler.linear(1.0),
+        textScaler: const TextScaler.linear(1.0),
         regions: _fiveMetroRegions,
       );
 
@@ -331,7 +331,7 @@ void main() {
           tester,
           screenSize: screenSize,
           bottomInset: bottomInset,
-          textScaler: TextScaler.linear(2.0),
+          textScaler: const TextScaler.linear(2.0),
           regions: _fiveMetroRegions,
           onRegionSelected: (id) => selected = id,
         );

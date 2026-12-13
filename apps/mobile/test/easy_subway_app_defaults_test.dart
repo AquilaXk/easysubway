@@ -53,10 +53,10 @@ void main() {
 }
 
 OnboardingState _completedOnboardingState() {
-  return OnboardingState.completed(
+  return const OnboardingState.completed(
     result: OnboardingResult(
       preset: MobilityPreset.slow,
-      preferences: const OnboardingViewPreferences.defaults(),
+      preferences: OnboardingViewPreferences.defaults(),
     ),
   );
 }

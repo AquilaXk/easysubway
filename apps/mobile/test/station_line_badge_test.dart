@@ -218,8 +218,8 @@ void main() {
           child: Scaffold(
             body: Row(
               children: [
-                StationLineBadge(line: singleLine, size: 28),
-                StationLineBadge(line: multiLine, size: 28),
+                const StationLineBadge(line: singleLine, size: 28),
+                const StationLineBadge(line: multiLine, size: 28),
                 StationLineBadgeTab(
                   line: singleLine,
                   selected: true,

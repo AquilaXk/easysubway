@@ -58,10 +58,10 @@ NetworkMapStation _station(String id, String name, int x, int sequence) {
 }
 
 final _mapData = NetworkMapData(
-  regions: [NetworkMapRegion(name: '수도권')],
+  regions: [const NetworkMapRegion(name: '수도권')],
   selectedRegion: '수도권',
   lines: [
-    NetworkMapLine(
+    const NetworkMapLine(
       id: 'line-1',
       name: '수도권 1호선',
       color: '#0052A4',
@@ -74,7 +74,7 @@ final _mapData = NetworkMapData(
     _station('station-right', '다음', 300, 3),
   ],
   edges: [
-    NetworkMapEdge(
+    const NetworkMapEdge(
       id: 'left-center',
       lineId: 'line-1',
       fromStationId: 'station-left:line-1',
@@ -82,7 +82,7 @@ final _mapData = NetworkMapData(
       accessibilityStatus: 'AVAILABLE',
       reliabilityScore: 100,
     ),
-    NetworkMapEdge(
+    const NetworkMapEdge(
       id: 'center-right',
       lineId: 'line-1',
       fromStationId: 'station-center:line-1',
@@ -92,7 +92,7 @@ final _mapData = NetworkMapData(
     ),
   ],
   positionSources: [
-    NetworkMapPositionSource(
+    const NetworkMapPositionSource(
       id: 'fixture',
       name: '주변역 content test fixture',
       licenseStatus: 'fixture-only',
@@ -113,9 +113,7 @@ void main() {
   setUp(() {
     primeNetworkMapOwnerLabelsCacheForTest(const {});
   });
-  tearDown(() {
-    resetNetworkMapOwnerLabelsCacheForTest();
-  });
+  tearDown(resetNetworkMapOwnerLabelsCacheForTest);
 
   testWidgets('idle·loading은 success builder 없이 132px indicator를 보존한다', (
     tester,

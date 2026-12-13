@@ -4463,13 +4463,13 @@ void main() {
       regions: const [NetworkMapRegion(name: '수도권')],
       selectedRegion: '수도권',
       lines: [
-        NetworkMapLine(
+        const NetworkMapLine(
           id: 'seoul-4',
           name: '수도권 4호선',
           color: '#00A5DE',
           region: '수도권',
         ),
-        NetworkMapLine(
+        const NetworkMapLine(
           id: 'seoul-2',
           name: '수도권 2호선',
           color: '#00A84D',
@@ -4477,7 +4477,7 @@ void main() {
         ),
       ],
       stations: [
-        NetworkMapStation(
+        const NetworkMapStation(
           id: 'station-visible-a',
           nameKo: '보이는역A',
           nameEn: 'Visible A',
@@ -4495,7 +4495,7 @@ void main() {
             sourceId: 'fixture-route-map-source-capital-review',
           ),
         ),
-        NetworkMapStation(
+        const NetworkMapStation(
           id: 'station-visible-a',
           nameKo: '보이는역A',
           nameEn: 'Visible A',
@@ -4515,7 +4515,7 @@ void main() {
             sourceId: 'fixture-route-map-source-capital-review',
           ),
         ),
-        NetworkMapStation(
+        const NetworkMapStation(
           id: 'station-geometry-left',
           nameKo: '왼쪽기준',
           nameEn: 'Geometry Left',
@@ -4533,7 +4533,7 @@ void main() {
             sourceId: 'fixture-route-map-source-capital-review',
           ),
         ),
-        NetworkMapStation(
+        const NetworkMapStation(
           id: 'station-geometry-left-b',
           nameKo: '왼쪽기준B',
           nameEn: 'Geometry Left B',
@@ -4551,7 +4551,7 @@ void main() {
             sourceId: 'fixture-route-map-source-capital-review',
           ),
         ),
-        NetworkMapStation(
+        const NetworkMapStation(
           id: 'station-far-a',
           nameKo: '먼역A',
           nameEn: 'Far A',
@@ -4592,22 +4592,22 @@ void main() {
       ],
       edges: const [],
       positionSources: [
-        NetworkMapPositionSource(
+        const NetworkMapPositionSource(
           id: 'fixture-route-map-source-capital-review',
           name: '수도권 노선도 fixture 좌표 확인',
           licenseStatus: 'fixture-only',
         ),
       ],
       stationLineMemberships: [
-        NetworkMapStationLineMembership(
+        const NetworkMapStationLineMembership(
           stationId: 'station-visible-a',
           lineId: 'seoul-4',
         ),
-        NetworkMapStationLineMembership(
+        const NetworkMapStationLineMembership(
           stationId: 'station-visible-a',
           lineId: 'seoul-2',
         ),
-        NetworkMapStationLineMembership(
+        const NetworkMapStationLineMembership(
           stationId: 'station-far-a',
           lineId: 'seoul-4',
         ),
@@ -6706,11 +6706,11 @@ void main() {
       }
       if (!timetableCompleter.isCompleted) {
         timetableCompleter.complete(
-          StationTimetable(
+          const StationTimetable(
             stationId: 'station-sangnoksu',
             lineId: 'seoul-4',
             dayType: StationTimetableDayType.weekday,
-            directions: const [],
+            directions: [],
           ),
         );
       }
@@ -9594,9 +9594,9 @@ void main() {
 
   testWidgets('설정 화면 보기 옵션은 변경값을 저장하고 다시 실행해도 유지한다', (tester) async {
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,
@@ -9677,9 +9677,9 @@ void main() {
     };
     addTearDown(() => FlutterError.onError = previousOnError);
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,
@@ -9724,9 +9724,9 @@ void main() {
     };
     addTearDown(() => FlutterError.onError = previousOnError);
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences.defaults(),
+        preferences: OnboardingViewPreferences.defaults(),
       ),
       saveError: StateError('save failed'),
     );
@@ -9756,9 +9756,9 @@ void main() {
     tester,
   ) async {
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.standard,
-        preferences: const OnboardingViewPreferences.defaults(),
+        preferences: OnboardingViewPreferences.defaults(),
       ),
     );
 
@@ -9821,9 +9821,9 @@ void main() {
     };
     addTearDown(() => FlutterError.onError = previousOnError);
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.standard,
-        preferences: const OnboardingViewPreferences.defaults(),
+        preferences: OnboardingViewPreferences.defaults(),
       ),
       saveError: StateError('save failed'),
     );
@@ -9850,9 +9850,9 @@ void main() {
     final firstSave = Completer<void>();
     final latestSave = Completer<void>();
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,
@@ -9913,9 +9913,9 @@ void main() {
     final firstSave = Completer<void>();
     final latestSave = Completer<void>();
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,
@@ -9976,9 +9976,9 @@ void main() {
     final firstSave = Completer<void>();
     final latestSave = Completer<void>();
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,
@@ -10041,9 +10041,9 @@ void main() {
     final firstSave = Completer<void>();
     final latestSave = Completer<void>();
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,
@@ -10093,9 +10093,9 @@ void main() {
     final firstSave = Completer<void>();
     final latestSave = Completer<void>();
     final onboardingStore = MemoryOnboardingResultStore(
-      initialResult: OnboardingResult(
+      initialResult: const OnboardingResult(
         preset: MobilityPreset.slow,
-        preferences: const OnboardingViewPreferences(
+        preferences: OnboardingViewPreferences(
           largeTextEnabled: false,
           highContrastEnabled: false,
           simpleViewEnabled: true,

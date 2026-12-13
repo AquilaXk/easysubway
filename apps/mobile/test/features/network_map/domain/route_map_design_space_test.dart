@@ -26,17 +26,17 @@ void main() {
   });
 
   test('간격이 제각각이면 중앙값을 쓴다', () {
-    final map = StructuredRouteMap(
+    final map = const StructuredRouteMap(
       lines: [
         RouteMapLineGeometry(
           lineId: 'L1',
           polylines: [
-            const [Offset(0, 0), Offset(10, 0), Offset(30, 0), Offset(130, 0)],
+            [Offset(0, 0), Offset(10, 0), Offset(30, 0), Offset(130, 0)],
           ],
         ),
       ],
-      stations: const [],
-      transferGroups: const [],
+      stations: [],
+      transferGroups: [],
     );
     // 간격 10, 20, 100 → 중앙값 20.
     final design = routeMapDesignSpaceFor(map);

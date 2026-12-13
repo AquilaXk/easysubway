@@ -12,18 +12,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ThemeData _testAppBarBaseTheme() => ThemeData(
-  appBarTheme: AppBarTheme(
+  appBarTheme: const AppBarTheme(
     backgroundColor: EasySubwayAccessibleColors.primary,
     foregroundColor: EasySubwayAccessibleColors.onPrimary,
-    iconTheme: const IconThemeData(
+    iconTheme: IconThemeData(
       color: EasySubwayAccessibleColors.onPrimary,
       size: 26,
     ),
-    actionsIconTheme: const IconThemeData(
+    actionsIconTheme: IconThemeData(
       color: EasySubwayAccessibleColors.onPrimary,
       size: 26,
     ),
-    titleTextStyle: const TextStyle(
+    titleTextStyle: TextStyle(
       color: EasySubwayAccessibleColors.onPrimary,
       fontSize: 21,
       fontWeight: EasySubwayFontWeight.emphasis,
@@ -419,7 +419,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await runWithMobileErrorReporter(
-      (details) => reported.add(details),
+      reported.add,
       () async {
         await tester.tap(
           find.byKey(const Key('favoriteFacilityRemoveButton-fac-err')),

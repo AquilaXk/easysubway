@@ -17,10 +17,10 @@ void main() {
       now: () => DateTime.utc(2026, 8, 12),
       requestIdGenerator: () => '01J9VV0K000000000000000000',
     );
-    final command = JourneySearchCommand(
+    final command = const JourneySearchCommand(
       originStationId: 'origin',
       destinationStationId: 'destination',
-      departure: const JourneyDepartureNow(),
+      departure: JourneyDepartureNow(),
       timePolicy: TimePolicy.timetableRequired,
       walkingPace: WalkingPace.standard,
       mobilityProfile: MobilityProfile.standard,
@@ -57,10 +57,10 @@ void main() {
         return ids.current;
       },
     );
-    final command = JourneySearchCommand(
+    final command = const JourneySearchCommand(
       originStationId: 'origin',
       destinationStationId: 'destination',
-      departure: const JourneyDepartureNow(),
+      departure: JourneyDepartureNow(),
       timePolicy: TimePolicy.timetableRequired,
       walkingPace: WalkingPace.slow,
       mobilityProfile: MobilityProfile.standard,
@@ -91,10 +91,10 @@ void main() {
     expect(
       equal,
       isNot(
-        JourneySearchCommand(
+        const JourneySearchCommand(
           originStationId: 'origin',
           destinationStationId: 'destination',
-          departure: const JourneyDepartureNow(),
+          departure: JourneyDepartureNow(),
           timePolicy: TimePolicy.timetableRequired,
           walkingPace: WalkingPace.fast,
           mobilityProfile: MobilityProfile.standard,
@@ -107,10 +107,10 @@ void main() {
     expect(
       equal,
       isNot(
-        JourneySearchCommand(
+        const JourneySearchCommand(
           originStationId: 'other',
           destinationStationId: 'destination',
-          departure: const JourneyDepartureNow(),
+          departure: JourneyDepartureNow(),
           timePolicy: TimePolicy.timetableRequired,
           walkingPace: WalkingPace.standard,
           mobilityProfile: MobilityProfile.standard,
@@ -154,10 +154,10 @@ void main() {
         attestor: _Attestor(),
         now: () => DateTime.utc(2026, 8, 12),
       );
-      final replacement = JourneySearchCommand(
+      final replacement = const JourneySearchCommand(
         originStationId: 'replacement',
         destinationStationId: 'destination',
-        departure: const JourneyDepartureNow(),
+        departure: JourneyDepartureNow(),
         timePolicy: TimePolicy.timetableRequired,
         walkingPace: WalkingPace.standard,
         mobilityProfile: MobilityProfile.standard,
@@ -226,10 +226,10 @@ void main() {
       attestor: _Attestor(),
       now: () => DateTime.utc(2026, 8, 12),
     );
-    final newer = JourneySearchCommand(
+    final newer = const JourneySearchCommand(
       originStationId: 'newer',
       destinationStationId: 'destination',
-      departure: const JourneyDepartureNow(),
+      departure: JourneyDepartureNow(),
       timePolicy: TimePolicy.timetableRequired,
       walkingPace: WalkingPace.standard,
       mobilityProfile: MobilityProfile.standard,
@@ -432,10 +432,10 @@ void main() {
       now: () => DateTime.utc(2026, 8, 12),
       requestIdGenerator: () => '01J9VV0K000000000000000000',
     );
-    final command = JourneySearchCommand(
+    final command = const JourneySearchCommand(
       originStationId: 'origin',
       destinationStationId: 'destination',
-      departure: const JourneyDepartureNow(),
+      departure: JourneyDepartureNow(),
       timePolicy: TimePolicy.timetableRequired,
       walkingPace: WalkingPace.standard,
       mobilityProfile: MobilityProfile.standard,
@@ -491,10 +491,10 @@ void main() {
       now: () => DateTime.utc(2026, 8, 12),
       requestIdGenerator: () => '01J9VV0K000000000000000000',
     );
-    final other = JourneySearchCommand(
+    final other = const JourneySearchCommand(
       originStationId: 'other-origin',
       destinationStationId: 'destination',
-      departure: const JourneyDepartureNow(),
+      departure: JourneyDepartureNow(),
       timePolicy: TimePolicy.timetableRequired,
       walkingPace: WalkingPace.standard,
       mobilityProfile: MobilityProfile.standard,
@@ -655,10 +655,10 @@ void main() {
       validUntil: DateTime.utc(2026, 8, 12, 0, 10),
     );
     await controller.search(
-      JourneySearchCommand(
+      const JourneySearchCommand(
         originStationId: 'replacement-origin',
         destinationStationId: 'destination',
-        departure: const JourneyDepartureNow(),
+        departure: JourneyDepartureNow(),
         timePolicy: TimePolicy.timetableRequired,
         walkingPace: WalkingPace.standard,
         mobilityProfile: MobilityProfile.standard,
@@ -768,10 +768,10 @@ void main() {
   });
 }
 
-JourneySearchCommand _command() => JourneySearchCommand(
+JourneySearchCommand _command() => const JourneySearchCommand(
   originStationId: 'origin',
   destinationStationId: 'destination',
-  departure: const JourneyDepartureNow(),
+  departure: JourneyDepartureNow(),
   timePolicy: TimePolicy.timetableRequired,
   walkingPace: WalkingPace.standard,
   mobilityProfile: MobilityProfile.standard,

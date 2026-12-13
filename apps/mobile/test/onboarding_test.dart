@@ -869,9 +869,9 @@ void main() {
   });
 
   test('온보딩 완료 결과는 선택한 프리셋과 보기 설정을 함께 담는다', () {
-    final result = OnboardingResult(
+    final result = const OnboardingResult(
       preset: MobilityPreset.slow,
-      preferences: const OnboardingViewPreferences(
+      preferences: OnboardingViewPreferences(
         largeTextEnabled: false,
         highContrastEnabled: true,
         simpleViewEnabled: false,
@@ -886,9 +886,9 @@ void main() {
   });
 
   test('온보딩 완료 결과는 로컬 저장용 문자열로 변환하고 다시 읽는다', () {
-    final result = OnboardingResult(
+    final result = const OnboardingResult(
       preset: MobilityPreset.stepFree,
-      preferences: const OnboardingViewPreferences(
+      preferences: OnboardingViewPreferences(
         largeTextEnabled: false,
         highContrastEnabled: true,
         simpleViewEnabled: false,

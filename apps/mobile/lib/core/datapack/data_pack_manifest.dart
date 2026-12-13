@@ -253,9 +253,7 @@ class DataPackManifestEntry {
           ),
       schemaVersion: _requiredString(json, 'schemaVersion'),
       requiredTables: requiredTables
-          .map((table) {
-            return _readTableName(table);
-          })
+          .map(_readTableName)
           .toList(growable: false),
       minimumTableRows: _parseMinimumTableRows(minimumTableRows),
       dependencies: _parsePackDependencies(json['dependencies']),
@@ -799,7 +797,7 @@ class DataPackRepresentativeRouteRegression {
       fromNodeId: _requiredString(json, 'fromNodeId'),
       toNodeId: _requiredString(json, 'toNodeId'),
       requiredEdgeIds: rawRequiredEdgeIds
-          .map((edgeId) => _readRequiredString(edgeId))
+          .map(_readRequiredString)
           .toList(growable: false),
     );
   }

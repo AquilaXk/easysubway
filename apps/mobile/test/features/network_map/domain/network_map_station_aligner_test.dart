@@ -940,12 +940,12 @@ void main() {
           ],
         };
 
-        final data = NetworkMapData(
-          regions: const [NetworkMapRegion(name: '수도권')],
+        final data = const NetworkMapData(
+          regions: [NetworkMapRegion(name: '수도권')],
           selectedRegion: '수도권',
-          lines: const [],
+          lines: [],
           stations: [
-            const NetworkMapStation(
+            NetworkMapStation(
               id: 'station-gangnam',
               nameKo: '강남',
               nameEn: 'Gangnam',
@@ -964,10 +964,10 @@ void main() {
               ),
             ),
           ],
-          edges: const [],
-          positionSources: const [],
-          stationLineMemberships: const [],
-          lineTracks: const [],
+          edges: [],
+          positionSources: [],
+          stationLineMemberships: [],
+          lineTracks: [],
         );
 
         // ownerNodes가 있으면 exact node center (2105, 1855) 우선 정렬

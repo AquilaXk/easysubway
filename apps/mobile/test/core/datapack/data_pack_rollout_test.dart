@@ -51,13 +51,13 @@ void main() {
       final at10 = salts
           .where(
             (s) =>
-                rolloutApplies(s, RolloutManifest(percentage: 10, seed: seed)),
+                rolloutApplies(s, const RolloutManifest(percentage: 10, seed: seed)),
           )
           .toSet();
       final at50 = salts
           .where(
             (s) =>
-                rolloutApplies(s, RolloutManifest(percentage: 50, seed: seed)),
+                rolloutApplies(s, const RolloutManifest(percentage: 50, seed: seed)),
           )
           .toSet();
       // 10% 대상 ⊆ 50% 대상
@@ -69,7 +69,7 @@ void main() {
       for (var i = 0; i < 500; i++) {
         final salt = _randomHex32();
         expect(
-          rolloutApplies(salt, RolloutManifest(percentage: 0, seed: seed)),
+          rolloutApplies(salt, const RolloutManifest(percentage: 0, seed: seed)),
           isFalse,
           reason: 'salt=$salt should be heldOut at percentage=0',
         );
@@ -90,7 +90,7 @@ void main() {
       for (var i = 0; i < 500; i++) {
         final salt = _randomHex32();
         expect(
-          rolloutApplies(salt, RolloutManifest(percentage: 100, seed: seed)),
+          rolloutApplies(salt, const RolloutManifest(percentage: 100, seed: seed)),
           isTrue,
           reason: 'salt=$salt should be applied at percentage=100',
         );

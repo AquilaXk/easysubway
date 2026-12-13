@@ -6,9 +6,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('network_map_owner_nodes_cache', () {
-    tearDown(() {
-      resetNetworkMapOwnerNodesCacheForTest();
-    });
+    tearDown(resetNetworkMapOwnerNodesCacheForTest);
 
     test('cache state management works correctly', () {
       expect(cachedNetworkMapOwnerNodesByRegion, isNull);

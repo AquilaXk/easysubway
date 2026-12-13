@@ -157,7 +157,7 @@ class _NationwideNetworkMapRepository
     int limit = 10,
   }) async {
     return [
-      StationSearchResult(
+      const StationSearchResult(
         id: 'station-sangnoksu',
         nameKo: '상록수',
         nameEn: 'Sangnoksu',

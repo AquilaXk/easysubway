@@ -30,7 +30,7 @@ import 'easy_subway_app_fixture.dart';
 
 const sweepStationId = 'station-gangnam';
 
-final sweepSearchResult = StationSearchResult(
+final sweepSearchResult = const StationSearchResult(
   id: sweepStationId,
   nameKo: '강남',
   nameEn: 'Gangnam',
@@ -41,14 +41,14 @@ final sweepSearchResult = StationSearchResult(
 );
 
 /// 검색 결과 행이 반복되도록 두는 두 번째 역. 첫 역과 호선이 겹치지 않는다.
-final sweepSecondSearchResult = StationSearchResult(
+final sweepSecondSearchResult = const StationSearchResult(
   id: 'station-seolleung',
   nameKo: '선릉',
   nameEn: 'Seolleung',
   region: '수도권',
   dataQualityLevel: 'LEVEL_1',
   lastVerifiedAt: '2026-09-27',
-  lines: const [
+  lines: [
     StationSearchLine(
       id: 'seoul-9',
       name: '수도권 9호선',

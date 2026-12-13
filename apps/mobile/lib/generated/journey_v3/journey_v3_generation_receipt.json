@@ -3,7 +3,7 @@
   "generator": {
     "id": "easysubway-mobile-journey-v3-client",
     "version": "2.0.0",
-    "sourceSha256": "cdd5dbf78d7a44c8a4019332f3de8bc3753ae2c945bbc5fed871deb13ca140b6",
+    "sourceSha256": "18557bfd9c3dd42c3f628fbf1aa760ed6005c1293359255f716382bf6af041a4",
     "formatter": {
       "command": "dart format",
       "sdkVersion": "3.12.0"
@@ -18,10 +18,10 @@
       },
       {
         "path": "tools/mobile/generate-journey-v3-client.mjs",
-        "sha256": "cdd5dbf78d7a44c8a4019332f3de8bc3753ae2c945bbc5fed871deb13ca140b6"
+        "sha256": "18557bfd9c3dd42c3f628fbf1aa760ed6005c1293359255f716382bf6af041a4"
       }
     ],
-    "generationSourceTreeSha256": "3485e68876b0449d296a498070ccf1ac1093555c2d7863f2b54e5cbf14f14896"
+    "generationSourceTreeSha256": "0622ff132ef06a271f82563eda5fcb8aab61d69150978cbc90415c08237212a6"
   },
   "runtime": {
     "node": {
@@ -120,12 +120,12 @@
     },
     {
       "path": "journey_v3_models.dart",
-      "sha256": "9ecdc03ffb62ab0cb7faacc24dcf484603831b51566a0e7de2221a080f7ed7c1"
+      "sha256": "d6f1395847088ed1f5b98e2daf07fbf0f151cdd94ec2045aba074e8ead78326b"
     },
     {
       "path": "journey_v3_validation.dart",
       "sha256": "eab740c10e47d420303ea68513e7fcd130d2fd0094ee6b0fcb09ecbcffd23759"
     }
   ],
-  "treeSha256": "16204ba0c14f9d8d2c0f8826397aabacd0692e6e43825fbff2bbc91995033705"
+  "treeSha256": "8ff81d1403dbcdf844d3acf1eced4a21194b3fa8860ef894754850c517c28dec"
 }

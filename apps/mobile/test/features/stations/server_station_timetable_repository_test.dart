@@ -398,7 +398,7 @@ void main() {
 
   test('서버 프로토콜 오류 시 ServerConnectionException을 던진다', () async {
     final journey = _FakeJourneyRepository(
-      failure: JourneyProtocolFailure(
+      failure: const JourneyProtocolFailure(
         contract.JourneyOperation.searchStationTimetables,
         statusCode: 502,
         cause: 'Bad Gateway',
@@ -449,7 +449,7 @@ void main() {
 
   test('네트워크 전송 오류 시 ServerConnectionException을 던진다', () async {
     final journey = _FakeJourneyRepository(
-      failure: JourneyTransportFailure(
+      failure: const JourneyTransportFailure(
         contract.JourneyOperation.searchStationTimetables,
         'SocketException: Connection reset by peer',
       ),
@@ -472,7 +472,7 @@ void main() {
     '세션 발급 중 네트워크 전송 오류(JourneyTransportFailure) 시 ServerConnectionException을 던진다',
     () async {
       final sessionFailure = _FakeJourneyRepository(
-        issueFailure: JourneyTransportFailure(
+        issueFailure: const JourneyTransportFailure(
           contract.JourneyOperation.issueJourneySession,
           'SocketException: Failed host lookup',
         ),
@@ -526,10 +526,10 @@ void main() {
     '세션 발급 중 프로토콜 오류(JourneyProtocolFailure) 시 ServerConnectionException을 던진다',
     () async {
       final sessionFailure = _FakeJourneyRepository(
-        issueFailure: JourneyProtocolFailure(
+        issueFailure: const JourneyProtocolFailure(
           contract.JourneyOperation.issueJourneySession,
           statusCode: 502,
-          cause: const FormatException('Bad Gateway payload'),
+          cause: FormatException('Bad Gateway payload'),
         ),
         now: now,
       );

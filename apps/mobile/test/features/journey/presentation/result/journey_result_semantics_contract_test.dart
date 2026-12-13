@@ -56,7 +56,7 @@ final _contracts = <_SemanticsContract>[
           '엘리베이터 가까운 4호차 1번 문, 2개 역 이동, 12분',
     ],
   ),
-  _SemanticsContract(
+  const _SemanticsContract(
     '환승 안내: 환승역과 도보 시간, 펼친 이동 방법이 읽힌다',
     expandTransferGuide: true,
     labels: [

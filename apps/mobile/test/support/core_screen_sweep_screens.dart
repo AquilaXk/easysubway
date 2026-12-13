@@ -178,7 +178,7 @@ final sweepScreens = <SweepScreen>[
   SweepScreen(
     '역 검색 결과',
     _openStationSearchResults,
-    find.byKey(Key('stationSearchResult-$sweepStationId-seoul-2')),
+    find.byKey(const Key('stationSearchResult-$sweepStationId-seoul-2')),
     stationResults: [sweepSearchResult, sweepSecondSearchResult],
   ),
   SweepScreen(
@@ -541,9 +541,9 @@ Future<void> _openFacilityReport(SweepScreenContext context) async {
   unawaited(
     context.navigatorKey.currentState!.push(
       MaterialPageRoute<void>(
-        builder: (_) => FacilityReportScreen(
+        builder: (_) => const FacilityReportScreen(
           repository: SweepReportRepository(),
-          target: const FacilityReportTarget(
+          target: FacilityReportTarget(
             stationId: sweepStationId,
             stationName: '강남',
             facilityId: 'facility-elevator-1',
@@ -705,7 +705,7 @@ Future<void> _openStationDetail(SweepScreenContext context) async {
     showStationDetailSheet<void>(
       context: context.navigatorContext,
       repository: SweepRepository(),
-      reportRepository: SweepReportRepository(),
+      reportRepository: const SweepReportRepository(),
       realtimeRepository: SweepRealtimeRepository(),
       enableRealtimePolling: false,
       timetableRepository: SweepRepository(),

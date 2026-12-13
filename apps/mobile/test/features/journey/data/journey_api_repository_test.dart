@@ -1482,7 +1482,7 @@ void main() {
         // Non-429 errors must still strictly enforce exact requestId match.
         final mismatchedRepo = JourneyApiRepository(
           _StubApiClient([
-            ApiResponse(
+            const ApiResponse(
               statusCode: 503,
               jsonBody: {
                 'contractVersion': 'JOURNEY_ERROR_V1',

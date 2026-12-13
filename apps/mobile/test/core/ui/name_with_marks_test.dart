@@ -132,16 +132,16 @@ void main() {
 
   testWidgets('건조 레이아웃과 기준선은 마크 묶음이 실제로 받는 폭을 기준으로 잰다', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      const MaterialApp(
         home: Align(
           alignment: Alignment.topLeft,
           child: SizedBox(
             width: 200,
             child: NameWithMarks(
               marksFirst: true,
-              name: const SizedBox(height: 10),
+              name: SizedBox(height: 10),
               marks: Wrap(
-                children: const [
+                children: [
                   Text('수인분당', style: TextStyle(fontSize: 24)),
                   Text('경의중앙', style: TextStyle(fontSize: 12)),
                 ],

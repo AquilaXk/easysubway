@@ -10,10 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/easy_subway_app_fixture.dart';
 
 OnboardingState _completedOnboardingState() {
-  return OnboardingState.completed(
+  return const OnboardingState.completed(
     result: OnboardingResult(
       preset: MobilityPreset.slow,
-      preferences: const OnboardingViewPreferences.defaults(),
+      preferences: OnboardingViewPreferences.defaults(),
     ),
   );
 }

@@ -659,7 +659,7 @@ void main() {
         catalogDatabase,
         resolveBaseUri: () =>
             Uri.parse('http://${server.address.host}:${server.port}'),
-        createAttestor: () => _ThrowingWidgetAttestor(),
+        createAttestor: _ThrowingWidgetAttestor.new,
       );
       expect(repo, isA<CloseableStationTimetableRepository>());
 

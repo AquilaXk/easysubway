@@ -240,9 +240,9 @@ void main() {
       testWidgets('역 상세 상단바 제목', (tester) async {
         await _pump360(
           tester,
-          StationDetailScreen(
+          const StationDetailScreen(
             repository: _StationRepository(_hongdae),
-            reportRepository: const UnavailableFacilityReportRepository(),
+            reportRepository: UnavailableFacilityReportRepository(),
             stationId: 'station-hongdae',
             enableRealtimePolling: false,
           ),

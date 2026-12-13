@@ -86,7 +86,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
               final rightList = rightByHour[hour] ?? const [];
 
               return Container(
-                key: _hourKeys.putIfAbsent(hour, () => GlobalKey()),
+                key: _hourKeys.putIfAbsent(hour, GlobalKey.new),
                 child: IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,7 +228,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
             final list = byHour[hour] ?? const [];
 
             return Container(
-              key: _hourKeys.putIfAbsent(hour, () => GlobalKey()),
+              key: _hourKeys.putIfAbsent(hour, GlobalKey.new),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

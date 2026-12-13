@@ -1495,7 +1495,7 @@ void main() {
     const typedFailure = FacilityReportException('receipt 목록 실패');
     final typedRepository = FacilityReportApiRepository(
       baseUri: Uri.parse('https://example.invalid'),
-      receiptStore: _ThrowingListFacilityReportReceiptStore(typedFailure),
+      receiptStore: const _ThrowingListFacilityReportReceiptStore(typedFailure),
     );
 
     await expectLater(

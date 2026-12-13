@@ -62,7 +62,7 @@ void main() {
     expect(find.text('오는 열차'), findsOneWidget);
     if (_captureDelaySeconds > 0) {
       debugPrint('ISSUE2094_TRAIN_RESULT_READY');
-      await Future<void>.delayed(Duration(seconds: _captureDelaySeconds));
+      await Future<void>.delayed(const Duration(seconds: _captureDelaySeconds));
     }
   });
 

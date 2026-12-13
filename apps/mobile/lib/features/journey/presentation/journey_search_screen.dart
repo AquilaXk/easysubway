@@ -119,9 +119,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       attestor: widget.attestor,
       sessionProvider: widget.sessionProvider,
       now: widget.journeyNow,
-      reportNonFatalError: (error, stackTrace) {
-        return recordNonFatalError(error, stackTrace);
-      },
+      reportNonFatalError: recordNonFatalError,
     )..addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
   }

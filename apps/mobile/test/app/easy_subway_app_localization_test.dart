@@ -11,10 +11,10 @@ import '../support/easy_subway_app_fixture.dart';
 const _pushedScreenKey = Key('localizationProbeScreen');
 
 OnboardingState _completedOnboardingState() {
-  return OnboardingState.completed(
+  return const OnboardingState.completed(
     result: OnboardingResult(
       preset: MobilityPreset.slow,
-      preferences: const OnboardingViewPreferences.defaults(),
+      preferences: OnboardingViewPreferences.defaults(),
     ),
   );
 }

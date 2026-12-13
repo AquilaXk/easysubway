@@ -580,7 +580,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           fare: '${_formatNumber(journey.adultFareWon)}원',
           weekday: _weekdayKo(_departureDate),
           dateFormatted: _formatDate(_departureDate),
-          onOpenKorailTalk: (j) => _openKorailTalk(j),
+          onOpenKorailTalk: _openKorailTalk,
         ),
       ),
     );

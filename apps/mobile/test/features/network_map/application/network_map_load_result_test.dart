@@ -6,13 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('network map load result는 data와 viewport를 verbatim 보존한다', () {
-    final data = NetworkMapData(
-      regions: const [],
+    final data = const NetworkMapData(
+      regions: [],
       selectedRegion: '수도권',
-      lines: const [],
-      stations: const [],
-      edges: const [],
-      positionSources: const [],
+      lines: [],
+      stations: [],
+      edges: [],
+      positionSources: [],
     );
     const viewport = Rect.fromLTWH(10, 20, 300, 400);
 
@@ -23,13 +23,13 @@ void main() {
   });
 
   test('network map load result는 null viewport를 대체하지 않는다', () {
-    final data = NetworkMapData(
-      regions: const [],
+    final data = const NetworkMapData(
+      regions: [],
       selectedRegion: '',
-      lines: const [],
-      stations: const [],
-      edges: const [],
-      positionSources: const [],
+      lines: [],
+      stations: [],
+      edges: [],
+      positionSources: [],
     );
 
     final result = NetworkMapLoadResult(data: data, initialViewport: null);

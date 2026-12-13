@@ -201,7 +201,7 @@ void main() {
       'CompositeStationTimetableRepository returns server timetable when available',
       () async {
         final serverRepo = _FakeServerTimetableRepository(
-          timetableToReturn: StationTimetable(
+          timetableToReturn: const StationTimetable(
             stationId: 'station-itx',
             lineId: 'line-itx',
             dayType: StationTimetableDayType.weekday,
@@ -252,7 +252,7 @@ void main() {
 
         final reportedErrors = <FlutterErrorDetails>[];
         final timetable = await runWithMobileErrorReporter(
-          (details) => reportedErrors.add(details),
+          reportedErrors.add,
           () => composite.loadStationTimetableForDate(
             stationId: 'station-sangnoksu',
             lineId: 'seoul-4',
@@ -278,11 +278,11 @@ void main() {
       'CompositeStationTimetableRepository keeps an explicit empty server timetable instead of local data',
       () async {
         final serverRepo = _FakeServerTimetableRepository(
-          timetableToReturn: StationTimetable(
+          timetableToReturn: const StationTimetable(
             stationId: 'station-sangnoksu',
             lineId: 'seoul-4',
             dayType: StationTimetableDayType.weekday,
-            directions: const [],
+            directions: [],
           ),
         );
         final localRepo = DriftStationTimetableRepository(database: database);
@@ -366,7 +366,7 @@ void main() {
 
         final reportedErrors = <FlutterErrorDetails>[];
         final timetable = await runWithMobileErrorReporter(
-          (details) => reportedErrors.add(details),
+          reportedErrors.add,
           () => composite.loadStationTimetable(
             stationId: 'station-sangnoksu',
             lineId: 'seoul-4',
@@ -410,7 +410,7 @@ void main() {
 
         final reportedErrors = <FlutterErrorDetails>[];
         final timetable = await runWithMobileErrorReporter(
-          (details) => reportedErrors.add(details),
+          reportedErrors.add,
           () => composite.loadNextStationTimetable(
             stationId: 'station-sangnoksu',
             lineId: 'seoul-4',
@@ -472,7 +472,7 @@ void main() {
         final reportedErrors = <FlutterErrorDetails>[];
         await expectLater(
           runWithMobileErrorReporter(
-            (details) => reportedErrors.add(details),
+            reportedErrors.add,
             () => composite.loadStationTimetable(
               stationId: 'station-sangnoksu',
               lineId: 'seoul-4',
@@ -504,7 +504,7 @@ void main() {
         final reportedErrors = <FlutterErrorDetails>[];
         await expectLater(
           runWithMobileErrorReporter(
-            (details) => reportedErrors.add(details),
+            reportedErrors.add,
             () => composite.loadStationTimetable(
               stationId: 'station-unknown',
               lineId: 'seoul-4',
@@ -557,7 +557,7 @@ void main() {
         // 1. loadStationTimetable
         await expectLater(
           runWithMobileErrorReporter(
-            (details) => reportedErrors.add(details),
+            reportedErrors.add,
             () => composite.loadStationTimetable(
               stationId: 'station-unknown',
               lineId: 'seoul-4',
@@ -571,7 +571,7 @@ void main() {
         // 2. loadStationTimetableForDate
         await expectLater(
           runWithMobileErrorReporter(
-            (details) => reportedErrors.add(details),
+            reportedErrors.add,
             () => composite.loadStationTimetableForDate(
               stationId: 'station-unknown',
               lineId: 'seoul-4',
@@ -584,7 +584,7 @@ void main() {
         // 3. loadNextStationTimetable
         await expectLater(
           runWithMobileErrorReporter(
-            (details) => reportedErrors.add(details),
+            reportedErrors.add,
             () => composite.loadNextStationTimetable(
               stationId: 'station-unknown',
               lineId: 'seoul-4',

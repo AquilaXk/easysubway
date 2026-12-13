@@ -282,7 +282,7 @@ void main() {
   });
 
   test('ApiResponse는 success/data envelope만 추출한다', () {
-    final response = ApiResponse(
+    final response = const ApiResponse(
       statusCode: HttpStatus.ok,
       jsonBody: {
         'success': true,
@@ -299,9 +299,9 @@ void main() {
     );
     expect(
       () =>
-          ApiResponse(
+          const ApiResponse(
             statusCode: HttpStatus.created,
-            jsonBody: const {'success': true, 'data': null},
+            jsonBody: {'success': true, 'data': null},
           ).requireSuccessData(
             expectedStatusCode: HttpStatus.ok,
             errorFactory: () => const FormatException('invalid envelope'),
@@ -310,9 +310,9 @@ void main() {
     );
     expect(
       () =>
-          ApiResponse(
+          const ApiResponse(
             statusCode: HttpStatus.ok,
-            jsonBody: const {'success': false},
+            jsonBody: {'success': false},
           ).requireSuccessData(
             expectedStatusCode: HttpStatus.ok,
             errorFactory: () => const FormatException('invalid envelope'),

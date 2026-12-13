@@ -108,7 +108,7 @@ void main() {
         fetchedAt: now.subtract(const Duration(minutes: 1)),
       );
     final client = _FakeApiClient(
-      ApiResponse(statusCode: 304, jsonBody: null, etag: '"e1"'),
+      const ApiResponse(statusCode: 304, jsonBody: null, etag: '"e1"'),
     );
 
     final result = await repo(client, cache).activeNotices();
@@ -205,7 +205,7 @@ void main() {
     final repository = repo(client, _InMemoryCache());
 
     await repository.activeNotices();
-    client.response = ApiResponse(
+    client.response = const ApiResponse(
       statusCode: 304,
       jsonBody: null,
       etag: '"e1"',
@@ -244,7 +244,7 @@ void main() {
     );
     final cache = _InMemoryCache()..entry = cached;
     final result = await repo(
-      _FakeApiClient(ApiResponse(statusCode: 304, jsonBody: null, etag: 'old')),
+      _FakeApiClient(const ApiResponse(statusCode: 304, jsonBody: null, etag: 'old')),
       cache,
     ).activeNotices();
 
@@ -314,7 +314,7 @@ void main() {
         fetchedAt: originalFetchedAt,
       );
     final client = _FakeApiClient(
-      ApiResponse(statusCode: 304, jsonBody: null, etag: '"e1"'),
+      const ApiResponse(statusCode: 304, jsonBody: null, etag: '"e1"'),
     );
 
     final result = await runWithMobileErrorReporter(
@@ -365,7 +365,7 @@ void main() {
         fetchedAt: now.subtract(const Duration(hours: 1)),
       );
     final client = _FakeApiClient(
-      ApiResponse(statusCode: 304, jsonBody: null, etag: '"e1"'),
+      const ApiResponse(statusCode: 304, jsonBody: null, etag: '"e1"'),
     );
 
     final result = await repo(client, cache).activeNotices();
@@ -420,7 +420,7 @@ void main() {
       final unverified304Cache = _InMemoryCache()..entry = expiredCacheEntry;
       final unverified304Result = await repo(
         _FakeApiClient(
-          ApiResponse(statusCode: 304, jsonBody: null, etag: '"stale-etag"'),
+          const ApiResponse(statusCode: 304, jsonBody: null, etag: '"stale-etag"'),
         ),
         unverified304Cache,
       ).activeNotices();

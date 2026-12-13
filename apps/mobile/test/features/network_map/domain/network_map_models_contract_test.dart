@@ -192,7 +192,7 @@ void main() {
     expect(emptyTrack.lineId, '');
     expect(emptyTrack.paths, isEmpty);
     expect(
-      NetworkMapRegion(name: '수도권') == NetworkMapRegion(name: '수도권'),
+      const NetworkMapRegion(name: '수도권') == const NetworkMapRegion(name: '수도권'),
       isFalse,
     );
   });
@@ -212,11 +212,11 @@ void main() {
       isNull,
     );
 
-    final data = NetworkMapData(
-      regions: const <NetworkMapRegion>[NetworkMapRegion(name: '수도권')],
+    final data = const NetworkMapData(
+      regions: <NetworkMapRegion>[NetworkMapRegion(name: '수도권')],
       selectedRegion: '수도권',
-      lines: const <NetworkMapLine>[],
-      stations: const <NetworkMapStation>[
+      lines: <NetworkMapLine>[],
+      stations: <NetworkMapStation>[
         NetworkMapStation(
           id: 'station-a',
           nameKo: '시청',
@@ -237,9 +237,9 @@ void main() {
           ),
         ),
       ],
-      edges: const <NetworkMapEdge>[],
-      positionSources: const <NetworkMapPositionSource>[],
-      lineTracks: const <NetworkMapLineTrack>[
+      edges: <NetworkMapEdge>[],
+      positionSources: <NetworkMapPositionSource>[],
+      lineTracks: <NetworkMapLineTrack>[
         NetworkMapLineTrack(
           lineId: 'line-2',
           paths: <String>['M 10 20 L 30 40'],
@@ -271,7 +271,7 @@ void main() {
         edges: <NetworkMapEdge>[],
         positionSources: <NetworkMapPositionSource>[],
       );
-      final repository = _NetworkMapRepository(data);
+      final repository = const _NetworkMapRepository(data);
       final viewportRepository = _NetworkMapViewportRepository();
 
       expect(

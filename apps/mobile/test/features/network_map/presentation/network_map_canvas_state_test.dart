@@ -178,8 +178,8 @@ void main() {
     final mapGesture = mapListener.child! as GestureDetector;
     mapGesture.onScaleStart!(
       ScaleStartDetails(
-        focalPoint: Offset(160, 160),
-        localFocalPoint: Offset(160, 160),
+        focalPoint: const Offset(160, 160),
+        localFocalPoint: const Offset(160, 160),
       ),
     );
     await tester.pump();

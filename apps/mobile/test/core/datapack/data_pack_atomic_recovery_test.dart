@@ -97,7 +97,7 @@ void main() {
         );
 
         await expectLater(
-          () => updater.checkForUpdates(),
+          updater.checkForUpdates,
           throwsA(isA<DataPackClientException>()),
         );
       }, _RealHttpOverrides());

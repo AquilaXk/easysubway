@@ -260,7 +260,7 @@ final slopRules = <SlopRule>[
       ),
     ]),
   ),
-  SlopRule(
+  const SlopRule(
     id: 'side_border',
     label: '한쪽만 굵은 강조 테두리',
     counts:

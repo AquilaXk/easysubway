@@ -77,7 +77,7 @@ Future<Uint8List> _rgba(Future<ui.Image> Function() render) async {
 Future<Uint8List> _screen(WidgetTester tester) async {
   final boundary =
       _boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  return (await tester.runAsync(() => _rgba(() => boundary.toImage())))!;
+  return (await tester.runAsync(() => _rgba(boundary.toImage)))!;
 }
 
 /// [pictures]를 화면과 같은 카메라 변환으로 그린 기준 이미지. [background]가 null이면
