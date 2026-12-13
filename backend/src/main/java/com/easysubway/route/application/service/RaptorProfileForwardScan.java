@@ -36,8 +36,8 @@ final class RaptorProfileForwardScan {
 
 	private RaptorProfileForwardScan() {}
 
-	/** long 값 최소 힙. 프로필 탐색은 상위 32비트에 우선순위, 하위 32비트에 라벨 번호를 넣는다. */
-	private static final class LongMinHeap {
+	/** 4-ary long 값 최소 힙. 프로필 탐색은 상위 32비트에 우선순위, 하위 32비트에 라벨 번호를 넣는다. */
+	static final class LongMinHeap {
 		private long[] heap;
 		private int size;
 
@@ -53,7 +53,7 @@ final class RaptorProfileForwardScan {
 			if (size == heap.length) heap = Arrays.copyOf(heap, size << 1);
 			int index = size++;
 			while (index > 0) {
-				int parent = (index - 1) >>> 1;
+				int parent = (index - 1) >>> 2;
 				if (heap[parent] <= value) break;
 				heap[index] = heap[parent];
 				index = parent;
@@ -65,16 +65,27 @@ final class RaptorProfileForwardScan {
 			if (size == 0) throw new IllegalStateException("Empty heap");
 			long result = heap[0];
 			long last = heap[--size];
-			int index = 0;
-			int half = size >>> 1;
-			while (index < half) {
-				int child = 2 * index + 1;
-				if (child + 1 < size && heap[child + 1] < heap[child]) child += 1;
-				if (last <= heap[child]) break;
-				heap[index] = heap[child];
-				index = child;
+			if (size > 0) {
+				int index = 0;
+				while (true) {
+					int firstChild = (index << 2) + 1;
+					if (firstChild >= size) break;
+					int minChild = firstChild;
+					long minVal = heap[firstChild];
+					int lastChild = Math.min(firstChild + 4, size);
+					for (int child = firstChild + 1; child < lastChild; child += 1) {
+						long candidate = heap[child];
+						if (candidate < minVal) {
+							minVal = candidate;
+							minChild = child;
+						}
+					}
+					if (last <= minVal) break;
+					heap[index] = minVal;
+					index = minChild;
+				}
+				heap[index] = last;
 			}
-			if (size > 0) heap[index] = last;
 			return result;
 		}
 	}
@@ -189,14 +200,39 @@ final class RaptorProfileForwardScan {
 				int[] stops = timetable.stopsByPattern(pattern);
 				ScheduledTrip representative = timetable.patternRepresentative(pattern);
 				int[] result = new int[stops.length];
-				for (int board = 0; board < stops.length; board += 1) {
-					int line = timetable.patternLine(pattern, board);
-					int best = UNREACHABLE_BOARDINGS;
-					for (int alight = board + 1; alight < stops.length && line >= 0; alight += 1) {
-						if (!representative.allowsDropOff(alight)) continue;
-						best = Math.min(best, remainingBoardings[stops[alight] * timetable.lineCount() + line]);
+				int lineCount = timetable.lineCount();
+				int uniformLine = -1;
+				boolean uniform = true;
+				for (int i = 0; i < stops.length; i += 1) {
+					int line = timetable.patternLine(pattern, i);
+					if (line >= 0) {
+						if (uniformLine < 0) {
+							uniformLine = line;
+						} else if (uniformLine != line) {
+							uniform = false;
+							break;
+						}
 					}
-					result[board] = best;
+				}
+				if (uniform) {
+					int suffixBest = UNREACHABLE_BOARDINGS;
+					for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
+						int line = timetable.patternLine(pattern, pos);
+						result[pos] = line >= 0 ? suffixBest : UNREACHABLE_BOARDINGS;
+						if (uniformLine >= 0 && representative.allowsDropOff(pos)) {
+							suffixBest = Math.min(suffixBest, remainingBoardings[stops[pos] * lineCount + uniformLine]);
+						}
+					}
+				} else {
+					for (int board = 0; board < stops.length; board += 1) {
+						int line = timetable.patternLine(pattern, board);
+						int best = UNREACHABLE_BOARDINGS;
+						for (int alight = board + 1; alight < stops.length && line >= 0; alight += 1) {
+							if (!representative.allowsDropOff(alight)) continue;
+							best = Math.min(best, remainingBoardings[stops[alight] * lineCount + line]);
+						}
+						result[board] = best;
+					}
 				}
 				values = result;
 				remainingAfterBoarding[pattern] = values;

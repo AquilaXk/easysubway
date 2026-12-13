@@ -66,16 +66,16 @@ public class RealtimeGatewayService {
 	private final RealtimeProviderControl providerControl;
 	private final Executor archiveExecutor;
 	private final ProviderMetrics providerMetrics = new ProviderMetrics();
-	private final Map<String, CachedArrival> arrivalCache = CacheBuilder.newBuilder()
+	private final Map<ArrivalCacheKey, CachedArrival> arrivalCache = CacheBuilder.newBuilder()
 		.maximumSize(MAX_CACHE_ENTRIES)
-		.<String, CachedArrival>build()
+		.<ArrivalCacheKey, CachedArrival>build()
 		.asMap();
-	private final Map<String, CachedTrainPosition> trainPositionCache = CacheBuilder.newBuilder()
+	private final Map<TrainPositionCacheKey, CachedTrainPosition> trainPositionCache = CacheBuilder.newBuilder()
 		.maximumSize(MAX_CACHE_ENTRIES)
-		.<String, CachedTrainPosition>build()
+		.<TrainPositionCacheKey, CachedTrainPosition>build()
 		.asMap();
-	private final Map<String, CompletableFuture<RealtimeArrivalResult>> arrivalRequests = new ConcurrentHashMap<>();
-	private final Map<String, CompletableFuture<RealtimeTrainPositionResult>> trainPositionRequests = new ConcurrentHashMap<>();
+	private final Map<ArrivalCacheKey, CompletableFuture<RealtimeArrivalResult>> arrivalRequests = new ConcurrentHashMap<>();
+	private final Map<TrainPositionCacheKey, CompletableFuture<RealtimeTrainPositionResult>> trainPositionRequests = new ConcurrentHashMap<>();
 	private final Map<String, Instant> lastServedPositionAt = new ConcurrentHashMap<>();
 	private final Counter outOfOrderPositionDropCounter;
 	private volatile java.time.Instant quotaCircuitOpenUntil;
@@ -191,12 +191,12 @@ public class RealtimeGatewayService {
 				"실시간 provider가 운영자 설정으로 일시 중지되었습니다."
 			));
 		}
-		String cacheKey = "ARRIVALS:%s:%s:%s".formatted(
+		ArrivalCacheKey cacheKey = new ArrivalCacheKey(
 			normalizedQuery.query().providerLineId(),
 			normalizedQuery.query().stationId(),
-			normalizedQuery.query().stationQueryName()
+			normalizedQuery.query().stationQueryName(),
+			normalizedQuery.cacheVersion()
 		);
-		cacheKey = "%s:%d".formatted(cacheKey, normalizedQuery.cacheVersion());
 		Instant now = clock.instant();
 		CachedArrival cached = arrivalCache.get(cacheKey);
 		if (cached != null && canReuseCache(arrivalCache, cacheKey, cached, cached.cachedAt(), now)) {
@@ -222,7 +222,7 @@ public class RealtimeGatewayService {
 		}
 	}
 
-	private RealtimeArrivalResult fetchArrivals(NormalizedRealtimeQuery normalizedQuery, String cacheKey) {
+	private RealtimeArrivalResult fetchArrivals(NormalizedRealtimeQuery normalizedQuery, ArrivalCacheKey cacheKey) {
 		Instant providerCallStartedAt = clock.instant();
 		try {
 			List<RealtimeArrival> arrivals = provider.arrivals(normalizedQuery.query());
@@ -274,7 +274,7 @@ public class RealtimeGatewayService {
 				"실시간 provider가 운영자 설정으로 일시 중지되었습니다."
 			));
 		}
-		String cacheKey = "POSITIONS:%s:%s:%d".formatted(
+		TrainPositionCacheKey cacheKey = new TrainPositionCacheKey(
 			normalizedQuery.query().providerLineId(),
 			normalizedQuery.query().lineName(),
 			normalizedQuery.cacheVersion()
@@ -305,7 +305,7 @@ public class RealtimeGatewayService {
 
 	private RealtimeTrainPositionResult fetchTrainPositions(
 		RealtimeQuery normalizedQuery,
-		String cacheKey
+		TrainPositionCacheKey cacheKey
 	) {
 		Instant providerCallStartedAt = clock.instant();
 		try {
@@ -710,13 +710,28 @@ public class RealtimeGatewayService {
 		);
 	}
 
-	private <T> boolean canReuseCache(Map<String, T> cache, String cacheKey, T cached, java.time.Instant cachedAt, Instant now) {
+	private <K, T> boolean canReuseCache(Map<K, T> cache, K cacheKey, T cached, java.time.Instant cachedAt, Instant now) {
 		Duration age = Duration.between(cachedAt, now);
 		if (age.isNegative()) {
 			cache.remove(cacheKey, cached);
 			return false;
 		}
 		return age.compareTo(CACHE_TTL) <= 0;
+	}
+
+	private record ArrivalCacheKey(
+		String providerLineId,
+		String stationId,
+		String stationQueryName,
+		long cacheVersion
+	) {
+	}
+
+	private record TrainPositionCacheKey(
+		String providerLineId,
+		String lineName,
+		long cacheVersion
+	) {
 	}
 
 	private boolean isQuotaCircuitOpen() {
