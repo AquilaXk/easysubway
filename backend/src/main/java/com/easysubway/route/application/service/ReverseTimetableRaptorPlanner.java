@@ -265,9 +265,10 @@ final class ReverseTimetableRaptorPlanner {
 	) {
 		int lines = timetable.lineCount();
 		int stations = timetable.stationCount();
-		int[] before = new int[stations * lines];
+		int totalStates = stations * lines;
+		int[] before = new int[totalStates];
 		java.util.Arrays.fill(before, RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
-		if (origin < 0) return before;
+		if (origin < 0 || lines == 0) return before;
 		for (int pattern : timetable.patternsByStop(origin)) {
 			int[] stops = timetable.stopsByPattern(pattern);
 			RouteTimetableRaptorPlanner.ScheduledTrip representative = timetable.patternRepresentative(pattern);
@@ -279,51 +280,86 @@ final class ReverseTimetableRaptorPlanner {
 			}
 		}
 		RouteTimetableRaptorPlanner.RealtimeOverlay noBlocking = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+		int wordCount = (totalStates + 63) >>> 6;
+		long[] alightedBits = new long[wordCount];
+		long[] updatedBits = new long[wordCount];
+		int[] updatedList = new int[Math.min(Math.max(16, stations), Math.max(1, totalStates))];
+		int patternCount = timetable.routePatternCount();
 		for (int rides = 1; rides <= maxRides; rides += 1) {
-			boolean[] alighted = new boolean[stations * lines];
-			for (int pattern = 0; pattern < timetable.routePatternCount(); pattern += 1) {
+			java.util.Arrays.fill(alightedBits, 0L);
+			boolean anyAlighted = false;
+			int prevLimit = rides - 1;
+			for (int pattern = 0; pattern < patternCount; pattern += 1) {
 				int[] stops = timetable.stopsByPattern(pattern);
 				RouteTimetableRaptorPlanner.ScheduledTrip representative = timetable.patternRepresentative(pattern);
 				boolean boarded = false;
 				for (int position = 0; position < stops.length; position += 1) {
 					int line = timetable.patternLine(pattern, position);
 					if (line < 0) continue;
-					if (boarded && representative.allowsDropOff(position)) alighted[stops[position] * lines + line] = true;
-					if (representative.allowsPickup(position) && before[stops[position] * lines + line] <= rides - 1) {
+					int stateIdx = stops[position] * lines + line;
+					if (boarded && representative.allowsDropOff(position)) {
+						alightedBits[stateIdx >>> 6] |= (1L << stateIdx);
+						anyAlighted = true;
+					}
+					if (!boarded && representative.allowsPickup(position) && before[stateIdx] <= prevLimit) {
 						boarded = true;
 					}
 				}
 			}
-			int[] next = before.clone();
-			for (int upstreamStation = 0; upstreamStation < stations; upstreamStation += 1) {
-				String upstreamStationId = timetable.stationId(upstreamStation);
-				RouteTimetableRaptorPlanner.OutOfStationFootpath[] outgoing = timetable.footpathsFromStation(upstreamStation);
-				for (int upstreamLine = 0; upstreamLine < lines; upstreamLine += 1) {
-					if (!alighted[upstreamStation * lines + upstreamLine]) continue;
-					for (int local = 0; local < timetable.stationLineCount(upstreamStation); local += 1) {
+			if (!anyAlighted) {
+				break;
+			}
+			int updatedCount = 0;
+			for (int word = 0; word < wordCount; word += 1) {
+				long bits = alightedBits[word];
+				while (bits != 0L) {
+					int stateIdx = (word << 6) + Long.numberOfTrailingZeros(bits);
+					bits &= bits - 1;
+					int upstreamStation = stateIdx / lines;
+					int upstreamLine = stateIdx - upstreamStation * lines;
+					String upstreamStationId = timetable.stationId(upstreamStation);
+					int localCount = timetable.stationLineCount(upstreamStation);
+					int upstreamBase = upstreamStation * lines;
+					for (int local = 0; local < localCount; local += 1) {
 						int line = timetable.stationLine(upstreamStation, local);
-						int index = upstreamStation * lines + line;
-						if (next[index] <= rides) continue;
+						int index = upstreamBase + line;
+						if (before[index] <= rides || (updatedBits[index >>> 6] & (1L << index)) != 0L) continue;
 						if (evaluateTransfer(timetable, query, upstreamStation, upstreamStationId, line, upstreamStation,
 							upstreamStationId, upstreamLine, timetable.footpathsToStationLine(upstreamStation, line),
 							noBlocking).match() != null) {
-							next[index] = rides;
+							updatedBits[index >>> 6] |= (1L << index);
+							if (updatedCount == updatedList.length) {
+								updatedList = java.util.Arrays.copyOf(updatedList, updatedList.length << 1);
+							}
+							updatedList[updatedCount++] = index;
 						}
 					}
+					RouteTimetableRaptorPlanner.OutOfStationFootpath[] outgoing = timetable.footpathsFromStation(upstreamStation);
 					if (outgoing == null) continue;
 					for (RouteTimetableRaptorPlanner.OutOfStationFootpath footpath : outgoing) {
 						if (footpath.fromLine() != upstreamLine) continue;
 						int index = footpath.toStation() * lines + footpath.toLine();
-						if (next[index] <= rides) continue;
+						if (before[index] <= rides || (updatedBits[index >>> 6] & (1L << index)) != 0L) continue;
 						if (evaluateTransfer(timetable, query, footpath.toStation(), timetable.stationId(footpath.toStation()),
 							footpath.toLine(), upstreamStation, upstreamStationId, upstreamLine,
 							timetable.footpathsToStationLine(footpath.toStation(), footpath.toLine()), noBlocking).match() != null) {
-							next[index] = rides;
+							updatedBits[index >>> 6] |= (1L << index);
+							if (updatedCount == updatedList.length) {
+								updatedList = java.util.Arrays.copyOf(updatedList, updatedList.length << 1);
+							}
+							updatedList[updatedCount++] = index;
 						}
 					}
 				}
 			}
-			before = next;
+			if (updatedCount == 0) {
+				break;
+			}
+			for (int i = 0; i < updatedCount; i += 1) {
+				int idx = updatedList[i];
+				before[idx] = rides;
+				updatedBits[idx >>> 6] &= ~(1L << idx);
+			}
 		}
 		return before;
 	}

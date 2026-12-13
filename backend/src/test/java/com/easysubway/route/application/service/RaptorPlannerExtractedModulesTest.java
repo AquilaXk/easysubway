@@ -387,4 +387,38 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(day.patternTripTable(-1, 3).isEmpty()).isTrue();
 		assertThat(day.patternTripTable(999, 3).isEmpty()).isTrue();
 	}
+
+	@Test
+	@DisplayName("PrimitiveProfileLabelPool 무할당 ASCII·ISO 날짜 비교기가 String.compareTo와 부호 동치이다")
+	void profileLabelPoolZeroAllocComparatorsMatchStringCompareTo() {
+		int[] samples = {Integer.MIN_VALUE, -100, -10, -2, -1, 0, 1, 2, 9, 10, 11, 19, 20, 99, 100, Integer.MAX_VALUE};
+		int[] terminators = {-1, ':', '/'};
+		byte[] bufA = new byte[16];
+		byte[] bufB = new byte[16];
+		for (int a : samples) {
+			for (int termA : terminators) {
+				String sA = termA < 0 ? Integer.toString(a) : (a + String.valueOf((char) termA));
+				for (int b : samples) {
+					for (int termB : terminators) {
+						String sB = termB < 0 ? Integer.toString(b) : (b + String.valueOf((char) termB));
+						int actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareDecimalAscii(
+							a, b, termA, termB, bufA, bufB);
+						assertThat(Integer.signum(actual))
+							.as("compareDecimalAscii(%s, %s)", sA, sB)
+							.isEqualTo(Integer.signum(sA.compareTo(sB)));
+					}
+				}
+			}
+		}
+		LocalDate[] dates = {null, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 2), LocalDate.of(2027, 1, 1)};
+		for (LocalDate left : dates) {
+			for (LocalDate right : dates) {
+				int actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareIsoDate(left, right);
+				int expected = String.valueOf(left).compareTo(String.valueOf(right));
+				assertThat(Integer.signum(actual))
+					.as("compareIsoDate(%s, %s)", left, right)
+					.isEqualTo(Integer.signum(expected));
+			}
+		}
+	}
 }

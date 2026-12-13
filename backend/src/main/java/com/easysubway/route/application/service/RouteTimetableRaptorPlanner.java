@@ -3079,6 +3079,12 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		private static final int[] EMPTY_INTS = new int[0];
+		private static final byte[] EMPTY_BYTES = new byte[0];
+
+		private int[] scratchLeft = EMPTY_INTS;
+		private int[] scratchRight = EMPTY_INTS;
+		private byte[] scratchDigitsA = EMPTY_BYTES;
+		private byte[] scratchDigitsB = EMPTY_BYTES;
 
 		private static boolean hasSegment(PrimitiveProfileLabelPool pool, int node) {
 			return pool.trip[node] != null || pool.tripIndex[node] >= 0;
@@ -3092,32 +3098,116 @@ public final class RouteTimetableRaptorPlanner {
 				&& Objects.equals(pool.serviceDate[l], pool.serviceDate[r]);
 		}
 
-		private static int compareSegment(PrimitiveProfileLabelPool pool, int l, int r) {
-			String segL = "/" + pool.serviceDate[l] + ":" + pool.tripIndex[l] + ":"
-				+ pool.fromStopIndex[l] + ":" + pool.toStopIndex[l] + ":" + pool.transition[l];
-			String segR = "/" + pool.serviceDate[r] + ":" + pool.tripIndex[r] + ":"
-				+ pool.fromStopIndex[r] + ":" + pool.toStopIndex[r] + ":" + pool.transition[r];
-			return segL.compareTo(segR);
+		static int compareIsoDate(LocalDate left, LocalDate right) {
+			if (left == right) {
+				return 0;
+			}
+			if (left == null || right == null) {
+				return String.valueOf(left).compareTo(String.valueOf(right));
+			}
+			int ly = left.getYear();
+			int ry = right.getYear();
+			if (ly >= 0 && ly <= 9999 && ry >= 0 && ry <= 9999) {
+				return left.compareTo(right);
+			}
+			return left.toString().compareTo(right.toString());
 		}
 
-		private static int[] collectSegments(PrimitiveProfileLabelPool pool, int index) {
-			if (index < 0) return EMPTY_INTS;
+		private static int writeDecimalAscii(int value, int terminator, byte[] out) {
+			int pos = 0;
+			long v = value;
+			if (v < 0) {
+				out[pos++] = (byte) '-';
+				v = -v;
+			}
+			int start = pos;
+			do {
+				long q = v / 10;
+				out[pos++] = (byte) ('0' + (v - q * 10));
+				v = q;
+			} while (v != 0);
+			for (int i = start, j = pos - 1; i < j; i += 1, j -= 1) {
+				byte tmp = out[i];
+				out[i] = out[j];
+				out[j] = tmp;
+			}
+			if (terminator >= 0) {
+				out[pos++] = (byte) terminator;
+			}
+			return pos;
+		}
+
+		/** {@code (a + termA)}와 {@code (b + termB)}의 ASCII 사전순 비교와 동치인 무할당 비교기. */
+		static int compareDecimalAscii(int a, int b, int termA, int termB, byte[] bufA, byte[] bufB) {
+			if (a == b && termA == termB) {
+				return 0;
+			}
+			int lenA = writeDecimalAscii(a, termA, bufA);
+			int lenB = writeDecimalAscii(b, termB, bufB);
+			int minLen = Math.min(lenA, lenB);
+			for (int i = 0; i < minLen; i += 1) {
+				int diff = (bufA[i] & 0xFF) - (bufB[i] & 0xFF);
+				if (diff != 0) {
+					return diff;
+				}
+			}
+			return Integer.compare(lenA, lenB);
+		}
+
+		private static int compareSegment(PrimitiveProfileLabelPool pool, int l, int r) {
+			int dateCmp = compareIsoDate(pool.serviceDate[l], pool.serviceDate[r]);
+			if (dateCmp != 0) {
+				return dateCmp;
+			}
+			if (pool.scratchDigitsA.length == 0) {
+				pool.scratchDigitsA = new byte[16];
+				pool.scratchDigitsB = new byte[16];
+			}
+			byte[] bufA = pool.scratchDigitsA;
+			byte[] bufB = pool.scratchDigitsB;
+			int cmp = compareDecimalAscii(pool.tripIndex[l], pool.tripIndex[r], ':', ':', bufA, bufB);
+			if (cmp != 0) {
+				return cmp;
+			}
+			cmp = compareDecimalAscii(pool.fromStopIndex[l], pool.fromStopIndex[r], ':', ':', bufA, bufB);
+			if (cmp != 0) {
+				return cmp;
+			}
+			cmp = compareDecimalAscii(pool.toStopIndex[l], pool.toStopIndex[r], ':', ':', bufA, bufB);
+			if (cmp != 0) {
+				return cmp;
+			}
+			return compareDecimalAscii(pool.transition[l], pool.transition[r], -1, -1, bufA, bufB);
+		}
+
+		private int collectSegmentsInto(int index, boolean leftSide) {
+			if (index < 0) return 0;
 			int curr = index;
 			int count = 0;
 			while (curr >= 0) {
-				if (hasSegment(pool, curr)) count++;
-				curr = pool.parentIndex[curr];
+				if (hasSegment(this, curr)) count++;
+				curr = parentIndex[curr];
 			}
-			int[] segs = new int[count];
+			if (count == 0) return 0;
+			int[] segs = leftSide ? scratchLeft : scratchRight;
+			if (segs.length < count) {
+				int nextCap = segs.length == 0 ? Math.max(8, count) : Math.max(count, segs.length << 1);
+				segs = new int[nextCap];
+				if (leftSide) {
+					scratchLeft = segs;
+				} else {
+					scratchRight = segs;
+				}
+			}
 			curr = index;
 			int idx = count - 1;
 			while (curr >= 0) {
-				if (hasSegment(pool, curr)) {
+				if (hasSegment(this, curr)) {
 					segs[idx--] = curr;
 				}
-				curr = pool.parentIndex[curr];
+				curr = parentIndex[curr];
 			}
-			return segs;
+			return count;
 		}
 
 		static int compareTrace(PrimitiveProfileLabelPool pool, int left, int right) {
@@ -3127,9 +3217,11 @@ public final class RouteTimetableRaptorPlanner {
 			if (pool.traceKeys[left] != null && pool.traceKeys[right] != null) {
 				return pool.traceKeys[left].compareTo(pool.traceKeys[right]);
 			}
-			int[] segsLeft = collectSegments(pool, left);
-			int[] segsRight = collectSegments(pool, right);
-			int minLen = Math.min(segsLeft.length, segsRight.length);
+			int leftCount = pool.collectSegmentsInto(left, true);
+			int rightCount = pool.collectSegmentsInto(right, false);
+			int[] segsLeft = pool.scratchLeft;
+			int[] segsRight = pool.scratchRight;
+			int minLen = Math.min(leftCount, rightCount);
 			for (int i = 0; i < minLen; i++) {
 				int lNode = segsLeft[i];
 				int rNode = segsRight[i];
@@ -3138,7 +3230,7 @@ public final class RouteTimetableRaptorPlanner {
 				}
 				return compareSegment(pool, lNode, rNode);
 			}
-			return Integer.compare(segsLeft.length, segsRight.length);
+			return Integer.compare(leftCount, rightCount);
 		}
 	}
 
