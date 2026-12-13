@@ -55,6 +55,9 @@ test("k3s 모든 컨테이너는 ephemeral-storage 상한을 선언하고 Caddy�
   assert.match(caddyManifest, /containerPort: 8080/);
   assert.match(caddyManifest, /runAsNonRoot: true/);
   assert.match(caddyManifest, /capabilities: \{drop: \["ALL"\]\}/);
+  assert.match(caddyManifest, /name: strip-caddy-filecap/);
+  assert.match(caddyManifest, /command: \["\/caddy-bin\/caddy"\]/);
+  assert.match(caddyManifest, /mountPath: \/caddy-bin, readOnly: true/);
   assert.doesNotMatch(caddyManifest, /NET_BIND_SERVICE/);
   assert.doesNotMatch(caddyManifest, /emptyDir:\s*\{\s*\}/);
 });

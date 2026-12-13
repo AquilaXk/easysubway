@@ -33,10 +33,28 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # 공식 caddy 이미지의 /usr/bin/caddy는 cap_net_bind_service=ep 파일 capability를 품어
+        # 비루트(10001)+no-new-privileges+drop ALL 환경에서 execve가 EPERM으로 실패한다.
+        # 동일 다이제스트 이미지에서 비루트 cp로 xattr을 제거한 실행본을 emptyDir에 준비하고
+        # 본 컨테이너는 이를 readOnly로 마운트해 capability 0개로 :8080을 기동한다.
+        - name: strip-caddy-filecap
+          image: caddy@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
+          command: ["sh", "-c", "cp /usr/bin/caddy /caddy-bin/caddy && chmod 0555 /caddy-bin/caddy"]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi, ephemeral-storage: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: caddy-bin, mountPath: /caddy-bin}
       containers:
         - name: caddy
           image: caddy@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
-          args: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+          command: ["/caddy-bin/caddy"]
+          args: ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
           ports:
             - {name: http, containerPort: 8080}
           env:
@@ -52,10 +70,13 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
+            - {name: caddy-bin, mountPath: /caddy-bin, readOnly: true}
             - {name: caddyfile, mountPath: /etc/caddy, readOnly: true}
             - {name: data, mountPath: /data}
             - {name: config, mountPath: /config}
       volumes:
+        - name: caddy-bin
+          emptyDir: {sizeLimit: 128Mi}
         - name: caddyfile
           configMap: {name: caddy-config}
         - name: data
