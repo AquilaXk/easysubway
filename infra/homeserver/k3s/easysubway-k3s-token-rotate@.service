@@ -1,0 +1,13 @@
+[Unit]
+Description=Rotate EasySubway k3s deployer ServiceAccount token (%i)
+After=easysubway-k3s.service
+Requires=easysubway-k3s.service
+
+[Service]
+Type=oneshot
+Environment=EASYSUBWAY_K3S_ASSET_DIR=/etc/easysubway/k3s
+ExecStart=/usr/local/sbin/easysubway-k3s-bootstrap --mode ROTATE --user %i
+PrivateTmp=true
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true

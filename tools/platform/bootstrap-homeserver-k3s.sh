@@ -29,8 +29,27 @@ K3S_CONFIG_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/config.yaml"
 K3S_CONFIG="/etc/rancher/k3s/config.yaml"
 K3S_SERVICE_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s.service"
 K3S_SERVICE="/etc/systemd/system/easysubway-k3s.service"
+K3S_ROTATE_SERVICE_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s-token-rotate@.service"
+K3S_ROTATE_SERVICE="/etc/systemd/system/easysubway-k3s-token-rotate@.service"
+K3S_ROTATE_TIMER_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s-token-rotate@.timer"
+K3S_ROTATE_TIMER="/etc/systemd/system/easysubway-k3s-token-rotate@.timer"
 K3S_RBAC="${ROOT_DIR}/infra/homeserver/k3s/00-namespace-rbac.yaml"
 K3S_STORAGE_CLASS="${ROOT_DIR}/infra/homeserver/k3s/01-storage-class-retain.yaml"
+K3S_INSTALLED_BOOTSTRAP="/usr/local/sbin/easysubway-k3s-bootstrap"
+K3S_ROOT_ASSET_DIR="/etc/easysubway/k3s"
+K3S_ROTATE_LOCK="/run/easysubway-k3s-rotate.lock"
+if [[ -n "${EASYSUBWAY_K3S_ASSET_DIR:-}" ]]; then
+	if [[ "${EASYSUBWAY_K3S_ASSET_DIR}" != "${K3S_ROOT_ASSET_DIR}" || -L "${EASYSUBWAY_K3S_ASSET_DIR}" || ! -d "${EASYSUBWAY_K3S_ASSET_DIR}" || "$(stat -c '%u' "${EASYSUBWAY_K3S_ASSET_DIR}")" != "0" ]]; then
+		printf 'E_K3S_ASSET_DIR invalid %s\n' "${EASYSUBWAY_K3S_ASSET_DIR}" >&2
+		exit 2
+	fi
+	K3S_CONFIG_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/config.yaml"
+	K3S_SERVICE_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/easysubway-k3s.service"
+	K3S_ROTATE_SERVICE_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/easysubway-k3s-token-rotate@.service"
+	K3S_ROTATE_TIMER_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/easysubway-k3s-token-rotate@.timer"
+	K3S_RBAC="${EASYSUBWAY_K3S_ASSET_DIR}/00-namespace-rbac.yaml"
+	K3S_STORAGE_CLASS="${EASYSUBWAY_K3S_ASSET_DIR}/01-storage-class-retain.yaml"
+fi
 K3S_CA="/var/lib/rancher/k3s/server/tls/server-ca.crt"
 K3S_LOCAL_STORAGE_ROOT="${K3S_LOCAL_STORAGE_ROOT:-/var/lib/rancher/k3s/storage}"
 NAMESPACE="easysubway"
@@ -185,7 +204,14 @@ verify_runtime() {
 	verify_binary
 	verify_file "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
 	verify_file "${K3S_SERVICE_SOURCE}" "${K3S_SERVICE}"
+	verify_file "${K3S_ROTATE_SERVICE_SOURCE}" "${K3S_ROTATE_SERVICE}"
+	verify_file "${K3S_ROTATE_TIMER_SOURCE}" "${K3S_ROTATE_TIMER}"
+	verify_file "${BASH_SOURCE[0]}" "${K3S_INSTALLED_BOOTSTRAP}"
+	verify_file "${K3S_RBAC}" "${K3S_ROOT_ASSET_DIR}/00-namespace-rbac.yaml"
+	verify_file "${K3S_STORAGE_CLASS}" "${K3S_ROOT_ASSET_DIR}/01-storage-class-retain.yaml"
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
+	systemctl is-enabled --quiet "easysubway-k3s-token-rotate@${target_user}.timer" || { printf 'E_K3S_ROTATE_TIMER_DISABLED\n' >&2; exit 1; }
+	systemctl is-active --quiet "easysubway-k3s-token-rotate@${target_user}.timer" || { printf 'E_K3S_ROTATE_TIMER_INACTIVE\n' >&2; exit 1; }
 	wait_ready
 	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null || {
 		printf 'E_K3S_RBAC_DRIFT\n' >&2
@@ -217,10 +243,22 @@ if [[ "${mode}" == "INSTALL" ]]; then
 	install -D -m 0755 "${temporary}" "${K3S_BINARY}"
 	install -D -m 0600 "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
 	install -D -m 0644 "${K3S_SERVICE_SOURCE}" "${K3S_SERVICE}"
+	# 정기 토큰 로테이션 systemd 타이머가 비루트 체크아웃 경로를 실행하지 않도록 루트 소유 사본을 고정 설치한다.
+	install -d -m 0700 -o root -g root "${K3S_ROOT_ASSET_DIR}"
+	install -D -m 0700 -o root -g root "${BASH_SOURCE[0]}" "${K3S_INSTALLED_BOOTSTRAP}"
+	install -D -m 0600 -o root -g root "${K3S_CONFIG_SOURCE}" "${K3S_ROOT_ASSET_DIR}/config.yaml"
+	install -D -m 0644 -o root -g root "${K3S_SERVICE_SOURCE}" "${K3S_ROOT_ASSET_DIR}/easysubway-k3s.service"
+	install -D -m 0644 -o root -g root "${K3S_ROTATE_SERVICE_SOURCE}" "${K3S_ROOT_ASSET_DIR}/easysubway-k3s-token-rotate@.service"
+	install -D -m 0644 -o root -g root "${K3S_ROTATE_TIMER_SOURCE}" "${K3S_ROOT_ASSET_DIR}/easysubway-k3s-token-rotate@.timer"
+	install -D -m 0600 -o root -g root "${K3S_RBAC}" "${K3S_ROOT_ASSET_DIR}/00-namespace-rbac.yaml"
+	install -D -m 0600 -o root -g root "${K3S_STORAGE_CLASS}" "${K3S_ROOT_ASSET_DIR}/01-storage-class-retain.yaml"
+	install -D -m 0644 -o root -g root "${K3S_ROTATE_SERVICE_SOURCE}" "${K3S_ROTATE_SERVICE}"
+	install -D -m 0644 -o root -g root "${K3S_ROTATE_TIMER_SOURCE}" "${K3S_ROTATE_TIMER}"
 	configure_firewall
 	systemctl daemon-reload
 	systemctl enable easysubway-k3s.service
 	systemctl restart easysubway-k3s.service
+	systemctl enable --now "easysubway-k3s-token-rotate@${target_user}.timer"
 	wait_ready
 	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}"
 	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_STORAGE_CLASS}"
@@ -233,6 +271,9 @@ if [[ "${mode}" == "INSTALL" ]]; then
 	write_deployer_kubeconfig
 elif [[ "${mode}" == "ROTATE" ]]; then
 	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 완전히 폐기·재발급하고 이전 토큰과 다른 새 토큰으로 kubeconfig를 원자적 교체한다.
+	# 루트 전용 잠금으로 정기 타이머와 수동 로테이션 경합을 막는다.
+	exec 8>"${K3S_ROTATE_LOCK}"
+	flock -w 60 8 || { printf 'E_K3S_ROTATE_LOCKED\n' >&2; exit 1; }
 	verify_binary
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
 	wait_ready

@@ -1,0 +1,11 @@
+[Unit]
+Description=Monthly EasySubway k3s deployer ServiceAccount token rotation (%i)
+
+[Timer]
+OnCalendar=*-*-01 04:30:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+Unit=easysubway-k3s-token-rotate@%i.service
+
+[Install]
+WantedBy=timers.target

@@ -1059,3 +1059,91 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("정기 SA 토큰 로테이션 systemd 유닛은 루트 고정 사본과 월간 타이머로 구성되고 비루트 경로를 실행하지 않는다", () => {
+  const rotateService = read(`${K8S}/easysubway-k3s-token-rotate@.service`);
+  const rotateTimer = read(`${K8S}/easysubway-k3s-token-rotate@.timer`);
+  const bootstrap = read("tools/platform/bootstrap-homeserver-k3s.sh");
+  assert.match(rotateService, /Type=oneshot/);
+  assert.match(rotateService, /Environment=EASYSUBWAY_K3S_ASSET_DIR=\/etc\/easysubway\/k3s/);
+  assert.match(rotateService, /ExecStart=\/usr\/local\/sbin\/easysubway-k3s-bootstrap --mode ROTATE --user %i/);
+  assert.doesNotMatch(rotateService, /\/home\//);
+  assert.match(rotateService, /NoNewPrivileges=true/);
+  assert.match(rotateTimer, /OnCalendar=\*-\*-01 04:30:00 UTC/);
+  assert.match(rotateTimer, /Persistent=true/);
+  assert.match(rotateTimer, /Unit=easysubway-k3s-token-rotate@%i\.service/);
+  assert.match(bootstrap, /K3S_INSTALLED_BOOTSTRAP="\/usr\/local\/sbin\/easysubway-k3s-bootstrap"/);
+  assert.match(bootstrap, /K3S_ROOT_ASSET_DIR="\/etc\/easysubway\/k3s"/);
+  assert.match(bootstrap, /E_K3S_ASSET_DIR/);
+  assert.match(bootstrap, /E_K3S_ROTATE_LOCKED/);
+  assert.match(bootstrap, /E_K3S_ROTATE_TIMER_DISABLED/);
+  assert.match(bootstrap, /E_K3S_ROTATE_TIMER_INACTIVE/);
+  assert.match(bootstrap, /systemctl enable --now "easysubway-k3s-token-rotate@\$\{target_user\}\.timer"/);
+});
+
+test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·6종 롤아웃·라이브 Prometheus 검증 영수증을 강제한다", () => {
+  const scriptPath = fileURLToPath(new URL("tools/deploy/homeserver-k8s-observability-deploy.sh", root));
+  assert.equal(spawnSync("bash", ["-n", scriptPath]).status, 0);
+  const script = read("tools/deploy/homeserver-k8s-observability-deploy.sh");
+  assert.match(script, /flock -n 9/);
+  assert.match(script, /--address 127\.0\.0\.1/);
+  assert.match(script, /\/-\/ready/);
+  assert.match(script, /\/api\/v1\/status\/config/);
+  assert.match(script, /\/api\/v1\/rules/);
+  assert.match(script, /HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1/);
+
+  // 잘못된 DEPLOY_SHA와 경로 순회 HOME_APP_DIR은 Fail-Closed(exit 2)로 거부한다.
+  const badSha = spawnSync("bash", [scriptPath], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, HOME_APP_DIR: "/tmp/easysubway-test", DEPLOY_SHA: "not-a-sha" },
+  });
+  assert.equal(badSha.status, 2);
+  assert.match(badSha.stderr, /invalid DEPLOY_SHA/);
+
+  const badDir = spawnSync("bash", [scriptPath], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, HOME_APP_DIR: "/tmp/../etc", DEPLOY_SHA: "a".repeat(40) },
+  });
+  assert.equal(badDir.status, 2);
+  assert.match(badDir.stderr, /invalid HOME_APP_DIR/);
+
+  // Python Prometheus 라이브 검증 블록을 정상·누락 job·오류 rule 3경우로 직접 실행한다.
+  const pyMatch = script.match(/python3 -[\s\S]*?<<'PY'\n([\s\S]*?)\nPY/);
+  assert.ok(pyMatch, "prometheus live verification python block missing");
+  const dir = mkdtempSync(join(tmpdir(), "k3s-obs-verify-"));
+  try {
+    const configPath = join(dir, "config.json");
+    const rulesPath = join(dir, "rules.json");
+    const promYaml = read(`${K8S}/prometheus.yml`);
+    writeFileSync(configPath, JSON.stringify({ status: "success", data: { yaml: promYaml } }));
+    writeFileSync(rulesPath, JSON.stringify({
+      status: "success",
+      data: { groups: [{ name: "easysubway-observability", rules: [{ name: "AquilaBackendReadinessProbeFailed", health: "ok" }] }] },
+    }));
+    const commonArgs = ["-c", pyMatch[1], "b".repeat(40), "1".repeat(64), "2".repeat(64), "3".repeat(64), "4".repeat(64), "5".repeat(64), configPath, rulesPath];
+    const okRun = spawnSync("python3", commonArgs, { encoding: "utf8" });
+    assert.equal(okRun.status, 0, okRun.stderr);
+    const receipt = JSON.parse(okRun.stdout);
+    assert.equal(receipt.schemaVersion, "HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1");
+    assert.equal(receipt.prometheusVerification.ready, true);
+    assert.equal(receipt.prometheusVerification.verifiedJobs.length, 7);
+
+    // job 누락 시 실패
+    writeFileSync(configPath, JSON.stringify({ status: "success", data: { yaml: "scrape_configs: []\n" } }));
+    const missingJob = spawnSync("python3", commonArgs, { encoding: "utf8" });
+    assert.notEqual(missingJob.status, 0);
+    assert.match(missingJob.stderr, /missing expected jobs/);
+
+    // rule health=err 시 실패
+    writeFileSync(configPath, JSON.stringify({ status: "success", data: { yaml: promYaml } }));
+    writeFileSync(rulesPath, JSON.stringify({
+      status: "success",
+      data: { groups: [{ name: "easysubway-observability", rules: [{ name: "BrokenRule", health: "err" }] }] },
+    }));
+    const errRule = spawnSync("python3", commonArgs, { encoding: "utf8" });
+    assert.notEqual(errRule.status, 0);
+    assert.match(errRule.stderr, /bad_rules/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
