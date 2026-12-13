@@ -12,6 +12,8 @@ on:
       - "backend/**"
       - "apps/mobile/**"
       - "tools/**"
+      - "infra/**"
+      - ".sonarcloud.properties"
       - "sonar-project.properties"
       - ".github/workflows/sonarcloud.yml"
   push:
@@ -21,8 +23,13 @@ on:
       - "backend/**"
       - "apps/mobile/**"
       - "tools/**"
+      - "infra/**"
+      - ".sonarcloud.properties"
       - "sonar-project.properties"
       - ".github/workflows/sonarcloud.yml"
+  check_run:
+    types:
+      - completed
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -30,7 +37,7 @@ env:
 jobs:
   automatic-analysis:
     name: SonarCloud CI scanner disabled
-    if: vars.SONARCLOUD_CI_ENABLED != 'true'
+    if: github.event_name != 'check_run' && vars.SONARCLOUD_CI_ENABLED != 'true'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -41,7 +48,7 @@ jobs:
           echo "Do not enable the CI scanner unless Automatic Analysis is disabled in SonarQube Cloud."
 
   sonarcloud:
-    if: vars.SONARCLOUD_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name != 'check_run' && vars.SONARCLOUD_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -96,10 +103,23 @@ jobs:
       - sonarcloud
     if: >-
       ${{
-        always() &&
-        github.event_name == 'push' &&
-        github.ref == 'refs/heads/main' &&
-        (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+        always() && (
+          (
+            github.event_name == 'push' &&
+            github.ref == 'refs/heads/main' &&
+            (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+          ) ||
+          (
+            github.event_name == 'check_run' &&
+            github.event.check_run.name == 'SonarCloud Code Analysis' &&
+            github.event.check_run.check_suite.head_branch == 'main' &&
+            (
+              github.event.check_run.conclusion == 'failure' ||
+              github.event.check_run.conclusion == 'timed_out' ||
+              github.event.check_run.conclusion == 'action_required'
+            )
+          )
+        )
       }}
     env:
       SLACK_SECURITY_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
@@ -115,14 +135,14 @@ jobs:
           webhook: ${{ env.SLACK_SECURITY_WEBHOOK_URL }}
           webhook-type: incoming-webhook
           payload: |
-            text: "EasySubway security workflow failed"
+            text: "EasySubway SonarCloud security gate failed"
             blocks:
               - type: section
                 text:
                   type: mrkdwn
                   text: |
-                    *EasySubway 보안 workflow 실패*
+                    *EasySubway SonarCloud 보안 게이트 실패*
                     • repo: `${{ github.repository }}`
-                    • ref: `${{ github.ref_name }}`
-                    • actor: `${{ github.actor }}`
-                    • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>
+                    • event: `${{ github.event_name }}`
+                    • ref: `${{ github.event_name == 'check_run' && github.event.check_run.check_suite.head_branch || github.ref_name }}`
+                    • detail: <${{ github.event_name == 'check_run' && github.event.check_run.html_url || format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}|결과 열기>

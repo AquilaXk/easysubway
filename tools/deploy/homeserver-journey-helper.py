@@ -14,6 +14,7 @@ import base64
 import datetime as dt
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
@@ -27,6 +28,9 @@ from pathlib import Path
 
 DEFAULT_JOURNEY_SEARCH_TIMEOUT = "PT2S"
 DEFAULT_JOURNEY_MAX_SEARCHES = "12"
+# 실측·안전 상한: env/JSON 메타 파일과 라우트 번들 디스크립터의 비신뢰 입력 크기 상한
+MAX_ENV_FILE_BYTES = 256 * 1024
+MAX_JSON_FILE_BYTES = 512 * 1024
 MAX_DESCRIPTOR_BYTES = 1024 * 1024
 MAX_HTTP_RESPONSE_BYTES = 64 * 1024
 CERT_SHA256_RE = re.compile(r"^[A-Za-z0-9+/_=-]{43,95}$")
@@ -46,9 +50,55 @@ def fail(message: str, code: int = 1) -> None:
     raise SystemExit(code)
 
 
-def parse_env_file(path: Path) -> dict[str, str]:
+def resolve_regular_file(raw_path: str | Path, label: str) -> str:
+    raw = str(raw_path)
+    if not raw or "\x00" in raw or ".." in Path(raw).parts:
+        fail(f"{label} path must not contain traversal or NUL bytes", 2)
+    candidate = Path(raw)
+    if candidate.is_symlink() or not candidate.is_file():
+        fail(f"{label} must be a regular file", 2)
+    parent_dir = os.path.realpath(os.path.dirname(os.path.abspath(raw)))
+    resolved = os.path.realpath(raw)
+    prefix = parent_dir if parent_dir.endswith(os.sep) else parent_dir + os.sep
+    if os.path.commonpath([parent_dir, resolved]) != parent_dir or not resolved.startswith(prefix):
+        fail(f"{label} escapes its parent directory", 2)
+    return resolved
+
+
+def read_regular_bytes(raw_path: str | Path, label: str, max_bytes: int) -> bytes:
+    resolved = resolve_regular_file(raw_path, label)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(resolved, flags)
+    except OSError as exc:
+        fail(f"cannot open {label}: {exc}")
+    with os.fdopen(fd, "rb") as handle:
+        data = handle.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        fail(f"{label} exceeds size limit ({max_bytes} bytes)")
+    return data
+
+
+def read_regular_text(raw_path: str | Path, label: str, max_bytes: int) -> str:
+    try:
+        return read_regular_bytes(raw_path, label, max_bytes).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        fail(f"{label} is not valid UTF-8: {exc}")
+
+
+def write_regular_text(raw_path: str | Path, label: str, content: str) -> None:
+    resolved = resolve_regular_file(raw_path, label)
+    flags = os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(resolved, flags, 0o600)
+    except OSError as exc:
+        fail(f"cannot write {label}: {exc}")
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
+def parse_env_text(raw: str) -> dict[str, str]:
     values: dict[str, str] = {}
-    raw = path.read_text(encoding="utf-8")
     for line in raw.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
@@ -64,6 +114,11 @@ def parse_env_file(path: Path) -> dict[str, str]:
             value = value[1:-1]
         values[key] = value
     return values
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    raw = read_regular_text(path, path.name or "env file", MAX_ENV_FILE_BYTES)
+    return parse_env_text(raw)
 
 
 def require_token(value: str | None, name: str) -> str:
@@ -130,19 +185,16 @@ def cmd_inject_defaults(args: list[str]) -> None:
     if len(args) != 1:
         fail("usage: inject-defaults <deployment.env>", 2)
     env_path = Path(args[0])
-    if not env_path.is_file() or env_path.is_symlink():
-        fail("deployment.env must be a regular file", 2)
-
-    values = parse_env_file(env_path)
-    additions: list[str] = []
-
+    original = read_regular_text(env_path, "deployment.env", MAX_ENV_FILE_BYTES)
+    original_lines = original.splitlines(keepends=True)
     kept_lines = [
-        line for line in env_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        line for line in original_lines
         if line.split("=", 1)[0].strip() not in DEPRECATED_ADMIN_KEYS
     ]
-    if len(kept_lines) != len(env_path.read_text(encoding="utf-8").splitlines(keepends=True)):
-        env_path.write_text("".join(kept_lines), encoding="utf-8")
-        values = parse_env_file(env_path)
+    cleaned = "".join(kept_lines)
+    modified = len(kept_lines) != len(original_lines)
+    values = parse_env_text(cleaned)
+    additions: list[str] = []
 
     if not values.get("EASYSUBWAY_JOURNEY_SEARCH_TIMEOUT"):
         additions.append(f"EASYSUBWAY_JOURNEY_SEARCH_TIMEOUT={DEFAULT_JOURNEY_SEARCH_TIMEOUT}")
@@ -164,10 +216,14 @@ def cmd_inject_defaults(args: list[str]) -> None:
         fail("invalid EASYSUBWAY_JOURNEY_SESSION_CERTIFICATE_SHA256 format")
 
     if additions:
-        existing = env_path.read_text(encoding="utf-8")
-        prefix = "" if (not existing or existing.endswith("\n")) else "\n"
-        with env_path.open("a", encoding="utf-8") as handle:
-            handle.write(prefix + "\n".join(additions) + "\n")
+        prefix = "" if (not cleaned or cleaned.endswith("\n")) else "\n"
+        updated = cleaned + prefix + "\n".join(additions) + "\n"
+        modified = True
+    else:
+        updated = cleaned
+
+    if modified:
+        write_regular_text(env_path, "deployment.env", updated)
 
 
 def load_descriptor_bytes(
@@ -177,10 +233,7 @@ def load_descriptor_bytes(
     persisted_descriptor_path: Path,
 ) -> bytes:
     if descriptor_file:
-        path = Path(descriptor_file)
-        if not path.is_file() or path.is_symlink():
-            fail(f"descriptor file must be a regular file: {descriptor_file}")
-        data = path.read_bytes()
+        data = read_regular_bytes(descriptor_file, "descriptor file", MAX_DESCRIPTOR_BYTES)
     elif descriptor_url:
         parsed = urllib.parse.urlparse(descriptor_url)
         if parsed.scheme != "https" or not parsed.netloc:
@@ -200,7 +253,7 @@ def load_descriptor_bytes(
         except Exception as exc:
             fail(f"invalid EASYSUBWAY_JOURNEY_V3_ROUTE_BUNDLE_STARTUP_DESCRIPTOR_BASE64: {exc}")
     elif persisted_descriptor_path.is_file() and not persisted_descriptor_path.is_symlink():
-        data = persisted_descriptor_path.read_bytes()
+        data = read_regular_bytes(persisted_descriptor_path, "persisted descriptor", MAX_DESCRIPTOR_BYTES)
     else:
         fail(
             "no route-bundle publication descriptor found; supply "
@@ -245,7 +298,7 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     backend_image_digest = image_match.group(1)
 
     deployment_env = parse_env_file(Path(opts["deployment-env"]))
-    backend_env_bytes = Path(opts["backend-env"]).read_bytes()
+    backend_env_bytes = read_regular_bytes(opts["backend-env"], "backend.env", MAX_ENV_FILE_BYTES)
     backend_config_sha256 = hashlib.sha256(backend_env_bytes).hexdigest()
 
     contracts_dir = Path(opts["contracts-dir"])
@@ -260,7 +313,9 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         contract_path = contracts_dir / name
         if not contract_path.is_file() or contract_path.is_symlink():
             fail(f"missing required Journey V3 contract file: {contract_path}")
-        contract_digests[name] = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+        contract_digests[name] = hashlib.sha256(
+            read_regular_bytes(contract_path, f"contract {name}", MAX_DESCRIPTOR_BYTES)
+        ).hexdigest()
     journey_contract_sha256 = hashlib.sha256(canonical_json_bytes(contract_digests)).hexdigest()
 
     service_token = require_token(
@@ -274,7 +329,7 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
     control_token = deployment_env.get("EASYSUBWAY_JOURNEY_V3_READINESS_CONTROL_TOKEN", "")
     if not control_token:
         if control_token_path.is_file() and not control_token_path.is_symlink():
-            control_token = control_token_path.read_text(encoding="utf-8").strip()
+            control_token = read_regular_text(control_token_path, "readiness-control.token", MAX_ENV_FILE_BYTES).strip()
         else:
             control_token = secrets.token_hex(32)
             fd = os.open(control_token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -443,13 +498,14 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
     port = compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT") or "9000"
     if not access_key or not secret_key:
         fail("object storage credentials missing in backend.env")
-    if not port.isdigit():
+    if not port.isdigit() or not (1 <= int(port) <= 65535):
         fail(f"invalid object storage port: {port}")
+    port_num = int(port)
 
     now = dt.datetime.now(dt.timezone.utc)
     amz_date = now.strftime("%Y%m%dT%H%M%SZ")
     date_stamp = now.strftime("%Y%m%d")
-    host = f"127.0.0.1:{port}"
+    host = f"127.0.0.1:{port_num}"
     canonical_uri = f"/{bucket}"
     payload_hash = hashlib.sha256(b"").hexdigest()
     canonical_headers = f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n"
@@ -476,28 +532,30 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
         f"SignedHeaders={signed_headers}, Signature={signature}"
     )
 
-    req = urllib.request.Request(
-        f"http://{host}{canonical_uri}",
-        data=b"",
-        method="PUT",
-        headers={
-            "Host": host,
-            "x-amz-content-sha256": payload_hash,
-            "x-amz-date": amz_date,
-            "Authorization": auth_header,
-        },
-    )
+    conn = http.client.HTTPConnection("127.0.0.1", port_num, timeout=10)  # NOSONAR(S5332) loopback-only MinIO port-forward
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            if resp.status not in (200, 204):
-                fail(f"MinIO bucket PUT returned unexpected status {resp.status}")
-    except urllib.error.HTTPError as exc:
-        body = exc.read(4096).decode("utf-8", errors="replace")
-        if exc.code == 409 and ("BucketAlreadyOwnedByYou" in body or "BucketAlreadyExists" in body):
+        conn.request(
+            "PUT",
+            canonical_uri,
+            body=b"",
+            headers={
+                "Host": host,
+                "x-amz-content-sha256": payload_hash,
+                "x-amz-date": amz_date,
+                "Authorization": auth_header,
+            },
+        )
+        resp = conn.getresponse()
+        body = resp.read(4096).decode("utf-8", errors="replace")
+        if resp.status in (200, 204):
             return
-        fail(f"MinIO bucket creation failed (HTTP {exc.code}): {body[:300]}")
-    except urllib.error.URLError as exc:
+        if resp.status == 409 and ("BucketAlreadyOwnedByYou" in body or "BucketAlreadyExists" in body):
+            return
+        fail(f"MinIO bucket creation failed (HTTP {resp.status}): {body[:300]}")
+    except OSError as exc:
         fail(f"MinIO bucket creation request failed: {exc}")
+    finally:
+        conn.close()
 
 
 def cmd_activate_journey(args: list[str]) -> None:
@@ -508,7 +566,7 @@ def cmd_activate_journey(args: list[str]) -> None:
     if parsed.scheme != "http" or parsed.hostname != "127.0.0.1":
         fail("activate-journey only permits direct loopback http://127.0.0.1:<port>")
 
-    meta = json.loads(Path(args[1]).read_text(encoding="utf-8"))
+    meta = json.loads(read_regular_text(args[1], "journey-runtime.json", MAX_JSON_FILE_BYTES))
     payload = json.dumps(
         {
             "schemaVersion": 1,
@@ -604,7 +662,7 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
         fail("usage: render-k8s-secrets <compose.env> <backend.env> <journey-runtime-env.json>", 2)
     compose_env = parse_env_file(Path(args[0]))
     backend_env = parse_env_file(Path(args[1]))
-    journey_env = json.loads(Path(args[2]).read_text(encoding="utf-8"))
+    journey_env = json.loads(read_regular_text(args[2], "journey-runtime-env.json", MAX_JSON_FILE_BYTES))
 
     db = compose_env.get("EASYSUBWAY_POSTGRES_DB") or "easysubway"
     db_user = compose_env.get("EASYSUBWAY_POSTGRES_USER") or "easysubway"

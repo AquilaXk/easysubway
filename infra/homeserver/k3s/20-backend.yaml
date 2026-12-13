@@ -56,7 +56,7 @@ spec:
             - {name: EASYSUBWAY_JOURNEY_PROFILE_MAX_REQUEST_BYTES, value: "65536"}
           resources:
             requests: {cpu: 500m, memory: 1536Mi}
-            limits: {memory: 4Gi}
+            limits: {memory: 4Gi, ephemeral-storage: 2Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

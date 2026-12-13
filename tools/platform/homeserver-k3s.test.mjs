@@ -36,9 +36,27 @@ test("k3s 매니페스트와 설정에는 시크릿 값이 없고 호스트 포�
 
 test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting-IP를 신뢰하고 내부 경로를 404로 막는다", () => {
   const caddy = read(`${K8S}/Caddyfile`);
+  assert.match(caddy, /^:8080 \{/m);
   assert.match(caddy, /10\.42\.0\.0\/16/);
   assert.match(caddy, /\/actuator\/\*/);
   assert.match(caddy, /\/internal\/\*/);
+});
+
+test("k3s 모든 컨테이너는 ephemeral-storage 상한을 선언하고 Caddy는 비특권 포트·최소 권한으로 실행된다", () => {
+  for (const name of ["10-data.yaml", "20-backend.yaml", "30-caddy.yaml", "40-cloudflared.yaml"]) {
+    const manifest = read(`${K8S}/${name}`);
+    const limitBlocks = [...manifest.matchAll(/limits:\s*\{[^}]+\}/g)];
+    assert.ok(limitBlocks.length >= 1, `${name}: resource limits block missing`);
+    for (const [block] of limitBlocks) {
+      assert.match(block, /ephemeral-storage:/, `${name}: missing ephemeral-storage limit in ${block}`);
+    }
+  }
+  const caddyManifest = read(`${K8S}/30-caddy.yaml`);
+  assert.match(caddyManifest, /containerPort: 8080/);
+  assert.match(caddyManifest, /runAsNonRoot: true/);
+  assert.match(caddyManifest, /capabilities: \{drop: \["ALL"\]\}/);
+  assert.doesNotMatch(caddyManifest, /NET_BIND_SERVICE/);
+  assert.doesNotMatch(caddyManifest, /emptyDir:\s*\{\s*\}/);
 });
 
 test("백엔드 Deployment는 Journey active readiness를 요구하고 무중단 롤링이다", () => {

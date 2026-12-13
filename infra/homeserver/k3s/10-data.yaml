@@ -26,6 +26,8 @@ spec:
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: postgres
           image: imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4
@@ -35,7 +37,7 @@ spec:
             - secretRef: {name: data-credentials}
           resources:
             requests: {cpu: 250m, memory: 1Gi}
-            limits: {memory: 4Gi}
+            limits: {memory: 4Gi, ephemeral-storage: 2Gi}
           readinessProbe:
             exec:
               command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
@@ -98,6 +100,8 @@ spec:
       labels: {app.kubernetes.io/name: object-storage, app.kubernetes.io/part-of: easysubway}
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: object-storage
           image: ghcr.io/aquilaxk/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
@@ -108,7 +112,7 @@ spec:
             - secretRef: {name: object-storage-credentials}
           resources:
             requests: {cpu: 100m, memory: 256Mi}
-            limits: {memory: 1Gi}
+            limits: {memory: 1Gi, ephemeral-storage: 1Gi}
           readinessProbe:
             exec: {command: ["mc", "ready", "local"]}
             initialDelaySeconds: 10

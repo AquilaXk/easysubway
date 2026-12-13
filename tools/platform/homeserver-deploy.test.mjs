@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -234,6 +238,80 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
       assert.equal(composeCheck.status, 0, composeCheck.stderr);
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks, oversized env files, and creates MinIO bucket over loopback HTTP", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-helper-sec-"));
+  const server = createServer((req, res) => {
+    if (req.method === "PUT" && req.url === "/easysubway-reports") {
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+    if (req.method === "PUT" && req.url === "/existing-bucket") {
+      res.writeHead(409);
+      res.end("<Error><Code>BucketAlreadyOwnedByYou</Code></Error>");
+      return;
+    }
+    res.writeHead(500);
+    res.end("unexpected");
+  });
+  try {
+    const validEnv = join(dir, "deployment.env");
+    writeFileSync(validEnv, `EASYSUBWAY_JOURNEY_SESSION_CERTIFICATE_SHA256=${"c".repeat(43)}\n`, "utf8");
+
+    // Traversal segment must fail closed
+    const traversal = spawnSync("python3", [helperPath, "inject-defaults", `${dir}/../${dir.split("/").pop()}/deployment.env`], { encoding: "utf8" });
+    assert.notEqual(traversal.status, 0);
+    assert.match(traversal.stderr, /traversal/i);
+
+    // Symlink must fail closed
+    const linkPath = join(dir, "link.env");
+    symlinkSync(validEnv, linkPath);
+    const symRun = spawnSync("python3", [helperPath, "inject-defaults", linkPath], { encoding: "utf8" });
+    assert.notEqual(symRun.status, 0);
+    assert.match(symRun.stderr, /regular file/i);
+
+    // Oversized env file (>256 KiB) must fail closed
+    const hugeEnv = join(dir, "huge.env");
+    writeFileSync(hugeEnv, "A".repeat(256 * 1024 + 16), "utf8");
+    const hugeRun = spawnSync("python3", [helperPath, "inject-defaults", hugeEnv], { encoding: "utf8" });
+    assert.notEqual(hugeRun.status, 0);
+    assert.match(hugeRun.stderr, /size limit/i);
+
+    // ensure-minio-bucket works over loopback HTTPConnection (both 200 and 409 BucketAlreadyOwnedByYou)
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    const composeEnv = join(dir, "compose.env");
+    writeFileSync(composeEnv, `EASYSUBWAY_OBJECT_STORAGE_PORT=${port}\n`, "utf8");
+    const backendEnv = join(dir, "backend.env");
+    writeFileSync(
+      backendEnv,
+      [
+        "EASYSUBWAY_REPORT_UPLOAD_BUCKET=easysubway-reports",
+        "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY=test-access",
+        "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY=test-secret",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    const created = await execFileAsync("python3", [helperPath, "ensure-minio-bucket", composeEnv, backendEnv], { encoding: "utf8" });
+    assert.equal(created.stderr, "");
+
+    writeFileSync(
+      backendEnv,
+      [
+        "EASYSUBWAY_REPORT_UPLOAD_BUCKET=existing-bucket",
+        "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY=test-access",
+        "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY=test-secret",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    const existing = await execFileAsync("python3", [helperPath, "ensure-minio-bucket", composeEnv, backendEnv], { encoding: "utf8" });
+    assert.equal(existing.stderr, "");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
     rmSync(dir, { recursive: true, force: true });
   }
 });
