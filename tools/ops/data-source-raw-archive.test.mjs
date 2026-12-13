@@ -6,35 +6,29 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
-  rmSync,
   statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createSandboxRegistry, installK3sTestStub } from "./k3s-test-helpers.mjs";
 
 const OPS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MATERIALIZE_SCRIPT = fileURLToPath(new URL("./data-source-raw-archive-materialize.mjs", import.meta.url));
 const RESTORE_CHECK_SCRIPT = fileURLToPath(new URL("./data-source-raw-archive-restore-check.mjs", import.meta.url));
-const sandboxes = [];
+const sandboxes = createSandboxRegistry();
 
 afterEach(() => {
-  for (const directory of sandboxes.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  sandboxes.cleanup();
 });
 
 function createSandbox() {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "raw-archive-test-")));
-  sandboxes.push(root);
+  const root = sandboxes.createRoot("raw-archive-test-");
   const repoRoot = path.join(root, "repo");
   const repoOpsDir = path.join(repoRoot, "tools", "ops");
   const binDir = path.join(root, "bin");
@@ -439,25 +433,11 @@ test("data-source-raw-archive.sh supports EASYSUBWAY_RUNTIME=k3s and fails close
     ].join("\n"),
   );
 
-  const k3sLog = path.join(sandbox.root, "k3s.log");
-  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
-  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
-  const k3sStub = path.join(sandbox.binDir, "k3s");
-  writeFileSync(
-    k3sStub,
-    [
-      "#!/usr/bin/env bash",
-      "set -euo pipefail",
-      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
-      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
-      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
-      "  exit 0",
-      "fi",
-      'cat "${STREAM_FIXTURE}"',
-      "",
-    ].join("\n"),
-  );
-  chmodSync(k3sStub, 0o755);
+  const { k3sLog, kubeconfig, k3sStub } = installK3sTestStub({
+    root: sandbox.root,
+    binDir: sandbox.binDir,
+    bodyLines: ['cat "${STREAM_FIXTURE}"'],
+  });
 
   const denied = runArchive(sandbox, {
     EASYSUBWAY_RUNTIME: "k3s",

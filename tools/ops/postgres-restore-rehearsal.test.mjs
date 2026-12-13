@@ -1,27 +1,24 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createSandboxRegistry, installK3sTestStub } from "./k3s-test-helpers.mjs";
 
 const REHEARSAL_SCRIPT = fileURLToPath(new URL("./postgres-restore-rehearsal.sh", import.meta.url));
 const WORKFLOW_PATH = fileURLToPath(new URL("../../.github/workflows/postgres-restore-rehearsal.yml", import.meta.url));
 const DUMP_NAME = "easysubway-postgres-20261106T010203Z.abc123.dump";
 const DUMP_BYTES = Buffer.from("PGDMP-rehearsal-fixture-payload");
-const sandboxes = [];
+const sandboxes = createSandboxRegistry();
 
 afterEach(() => {
-  for (const directory of sandboxes.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  sandboxes.cleanup();
 });
 
 function createSandbox() {
-  const root = mkdtempSync(path.join(tmpdir(), "postgres-rehearsal-"));
-  sandboxes.push(root);
+  const root = sandboxes.createRoot("postgres-rehearsal-");
   const backupDir = path.join(root, "backups");
   const binDir = path.join(root, "bin");
   const dockerLog = path.join(root, "docker.log");
@@ -291,26 +288,12 @@ test("easysubway_export_compose_parse_env allows docker compose config to parse 
 test("postgres-restore-rehearsal.sh supports EASYSUBWAY_RUNTIME=k3s with operator kubeconfig and fails closed without pods/exec permission", () => {
   const sandbox = createSandbox();
   const dumpPath = writeBackupFixture(sandbox.backupDir, DUMP_NAME);
-  const k3sLog = path.join(sandbox.root, "k3s.log");
   const k3sStdin = path.join(sandbox.root, "k3s.stdin");
-  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
-  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
-  const k3sStub = path.join(sandbox.binDir, "k3s");
-  writeFileSync(
-    k3sStub,
-    [
-      "#!/usr/bin/env bash",
-      "set -euo pipefail",
-      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
-      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
-      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
-      "  exit 0",
-      "fi",
-      'cat > "${K3S_STDIN_FILE}"',
-      "",
-    ].join("\n"),
-  );
-  chmodSync(k3sStub, 0o755);
+  const { k3sLog, kubeconfig, k3sStub } = installK3sTestStub({
+    root: sandbox.root,
+    binDir: sandbox.binDir,
+    bodyLines: ['cat > "${K3S_STDIN_FILE}"'],
+  });
 
   const denied = runRehearsal(sandbox, dumpPath, {
     EASYSUBWAY_RUNTIME: "k3s",
@@ -355,26 +338,21 @@ test("postgres-restore-rehearsal workflow dispatches k3s CronJob when runtime=k3
   const workflow = readFileSync(WORKFLOW_PATH, "utf8");
   const runScript = extractWorkflowStepRun(workflow);
   const sandbox = createSandbox();
-  const k3sLog = path.join(sandbox.root, "workflow-k3s.log");
-  const kubeconfig = path.join(sandbox.root, "deployer.yaml");
-  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
-  const k3sStub = path.join(sandbox.binDir, "k3s");
-  writeFileSync(
-    k3sStub,
-    [
-      "#!/usr/bin/env bash",
-      "set -euo pipefail",
-      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
+  const { k3sLog, kubeconfig, k3sStub } = installK3sTestStub({
+    root: sandbox.root,
+    binDir: sandbox.binDir,
+    logName: "workflow-k3s.log",
+    kubeconfigName: "deployer.yaml",
+    includeCanExecCheck: false,
+    bodyLines: [
       'if [[ "$*" == *"create job --from=cronjob/postgres-restore-rehearsal"* ]]; then exit 0; fi',
       'if [[ "$*" == *"jsonpath={.status.succeeded}"* ]]; then printf "%s" "${K3S_JOB_SUCCEEDED:-}"; exit 0; fi',
       'if [[ "$*" == *"jsonpath={.status.failed}"* ]]; then printf "%s" "${K3S_JOB_FAILED:-}"; exit 0; fi',
       'if [[ "$*" == *"logs job/"* ]]; then echo "rehearsal pod log"; exit 0; fi',
       'if [[ "$*" == *"delete job "* ]]; then exit 0; fi',
       'echo "unexpected k3s call: $*" >&2; exit 99',
-      "",
-    ].join("\n"),
-  );
-  chmodSync(k3sStub, 0o755);
+    ],
+  });
 
   const ok = spawnSync("bash", ["-c", runScript], {
     cwd: fileURLToPath(new URL("../..", import.meta.url)),

@@ -1,23 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createSandboxRegistry, installK3sTestStub } from "./k3s-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./verify-production-timetable-snapshot.sh", import.meta.url));
-const sandboxes = [];
+const sandboxes = createSandboxRegistry();
 
 afterEach(() => {
-  for (const dir of sandboxes.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  sandboxes.cleanup();
 });
 
 function createK3sSandbox() {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "verify-timetable-k3s-")));
-  sandboxes.push(root);
+  const root = sandboxes.createRoot("verify-timetable-k3s-");
   const deployRoot = path.join(root, "deploy");
   const sharedDir = path.join(deployRoot, "shared");
   const binDir = path.join(root, "bin");
@@ -94,20 +91,10 @@ function createK3sSandbox() {
     "2027-01-01T00:00:00Z",
   ].join("|");
 
-  const kubeconfig = path.join(root, "k3s.yaml");
-  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
-  const k3sLog = path.join(root, "k3s.log");
-  const k3sStub = path.join(binDir, "k3s");
-  writeFileSync(
-    k3sStub,
-    [
-      "#!/usr/bin/env bash",
-      "set -euo pipefail",
-      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
-      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
-      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
-      "  exit 0",
-      "fi",
+  const { kubeconfig, k3sStub, k3sLog } = installK3sTestStub({
+    root,
+    binDir,
+    bodyLines: [
       'if [[ "$*" == *"containers[0].image"* && "$*" == *"get deployment backend"* ]]; then',
       '  printf "%s" "${K3S_RUNTIME_IMAGE}"',
       "  exit 0",
@@ -125,10 +112,8 @@ function createK3sSandbox() {
       "  exit 0",
       "fi",
       'echo "unexpected k3s call: $*" >&2; exit 99',
-      "",
-    ].join("\n"),
-  );
-  chmodSync(k3sStub, 0o755);
+    ],
+  });
   return { root, deployRoot, sha, image, evidenceFile, expectedRow, kubeconfig, k3sStub, k3sLog };
 }
 

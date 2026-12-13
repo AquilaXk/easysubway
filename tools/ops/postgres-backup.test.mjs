@@ -6,31 +6,25 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  realpathSync,
-  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createSandboxRegistry, installK3sTestStub } from "./k3s-test-helpers.mjs";
 
 const OPS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const sandboxes = [];
+const sandboxes = createSandboxRegistry();
 
 afterEach(() => {
-  for (const directory of sandboxes.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  sandboxes.cleanup();
 });
 
 function createSandbox() {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "postgres-backup-test-")));
-  sandboxes.push(root);
+  const root = sandboxes.createRoot("postgres-backup-test-");
   const repoRoot = path.join(root, "repo");
   const repoOpsDir = path.join(repoRoot, "tools", "ops");
   const binDir = path.join(root, "bin");
@@ -189,29 +183,17 @@ test("postgres-backup.sh writes 0600 dump and sha256 without leaking env secrets
 
 test("postgres-backup.sh supports EASYSUBWAY_RUNTIME=k3s with operator kubeconfig and fails closed without pods/exec permission", () => {
   const sandbox = createSandbox();
-  const k3sLog = path.join(sandbox.root, "k3s.log");
-  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
-  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
-  const k3sStub = path.join(sandbox.binDir, "k3s");
-  writeFileSync(
-    k3sStub,
-    [
-      "#!/usr/bin/env bash",
-      "set -euo pipefail",
-      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
-      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
-      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
-      "  exit 0",
-      "fi",
+  const { k3sLog, kubeconfig, k3sStub } = installK3sTestStub({
+    root: sandbox.root,
+    binDir: sandbox.binDir,
+    bodyLines: [
       'case " $* " in',
       '  *" pg_dump "*) printf "PGDMP-k3s-fixture-payload" ;;',
       '  *" pg_restore --list "*) cat >/dev/null ;;',
       '  *) echo "unexpected k3s command: $*" >&2; exit 99 ;;',
       "esac",
-      "",
-    ].join("\n"),
-  );
-  chmodSync(k3sStub, 0o755);
+    ],
+  });
 
   const denied = runBackup(sandbox, {
     EASYSUBWAY_RUNTIME: "k3s",
