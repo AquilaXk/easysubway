@@ -2097,6 +2097,56 @@ class ReverseTimetableRaptorPlannerTest {
 		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Result(
 			ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION, 100, null, null, null, List.of()))
 			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			null, "station-b", SERVICE_DATE, 0, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", null, SERVICE_DATE, 0, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", " ", SERVICE_DATE, 0, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, -1, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 0, 100, 1, 0, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 0, 100, 1, PROFILE_BIT, -1, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Query(
+			"station-a", "station-b", SERVICE_DATE, 0, 100, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 0, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			null, "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			" ", "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", null, SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", " ", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", "station-b", SERVICE_DATE, -1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", "station-b", SERVICE_DATE, 1, PROFILE_BIT, -1, MobilityPreset.SLOW, 3_600, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.LastConnectionQuery(
+			"station-a", "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 0, false, () -> false))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Result(
+			ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION, null, 100, null, null, List.of()))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ReverseTimetableRaptorPlanner.Result(
+			ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION, null, null, 0, null, List.of()))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(new ReverseTimetableRaptorPlanner.Result(
+			ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION, null, null, null, null, null).itineraries()).isEmpty();
 	}
 
 	private static RouteTimetable transferTimetableWithAlternativeTransfer() {

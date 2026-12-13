@@ -135,15 +135,13 @@ final class PrimitiveLongObjectMap<V> {
 		for (int t = 0; t < touchedCount; t += 1) {
 			int oldSlot = touchedSlots[t];
 			long k = keys[oldSlot];
-			if (k != EMPTY_KEY) {
-				int slot = mix(k) & newMask;
-				while (newKeys[slot] != EMPTY_KEY) {
-					slot = (slot + 1) & newMask;
-				}
-				newKeys[slot] = k;
-				newValues[slot] = values[oldSlot];
-				newTouched[newTouchedCount++] = slot;
+			int slot = mix(k) & newMask;
+			while (newKeys[slot] != EMPTY_KEY) {
+				slot = (slot + 1) & newMask;
 			}
+			newKeys[slot] = k;
+			newValues[slot] = values[oldSlot];
+			newTouched[newTouchedCount++] = slot;
 		}
 		this.keys = newKeys;
 		this.values = newValues;

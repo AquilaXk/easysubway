@@ -601,4 +601,202 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(points).isNotEmpty();
 		assertThat(points.stream().flatMap(p -> p.itineraries().stream()).toList()).isNotEmpty();
 	}
+
+	@Test
+	@DisplayName("PrimitiveLongObjectMap clear·재사용·가드와 PrimitiveProfileLabelPool·RealtimeOverlay 경계 분기를 검증한다")
+	void primitiveLongObjectMapClearAndProfilePoolOverlayBoundaries() {
+		assertThatThrownBy(() -> new PrimitiveLongObjectMap<String>(-1))
+			.isInstanceOf(IllegalArgumentException.class);
+		var map = new PrimitiveLongObjectMap<String>(4);
+		assertThatThrownBy(() -> map.get(PrimitiveLongObjectMap.EMPTY_KEY))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> map.put(PrimitiveLongObjectMap.EMPTY_KEY, "x"))
+			.isInstanceOf(IllegalArgumentException.class);
+		for (long k = 0; k < 20; k += 1) {
+			map.put(k, "v" + k);
+		}
+		assertThat(map.touchedCount()).isEqualTo(20);
+		assertThat(map.get(19L)).isEqualTo("v19");
+		map.clear();
+		assertThat(map.touchedCount()).isZero();
+		assertThat(map.get(0L)).isNull();
+		assertThat(map.get(19L)).isNull();
+		map.put(7L, "reused");
+		assertThat(map.get(7L)).isEqualTo("reused");
+
+		// compareIsoDate: 음수·5자리 연도 폴백 분기 및 encodeSlack 경계
+		LocalDate[] extremeDates = {
+			null,
+			LocalDate.of(-1, 12, 31),
+			LocalDate.of(2026, 7, 1),
+			LocalDate.of(10_000, 1, 1)
+		};
+		for (LocalDate left : extremeDates) {
+			for (LocalDate right : extremeDates) {
+				int actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareIsoDate(left, right);
+				int expected = String.valueOf(left).compareTo(String.valueOf(right));
+				assertThat(Integer.signum(actual)).isEqualTo(Integer.signum(expected));
+			}
+		}
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.encodeSlack(null))
+			.isEqualTo(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK);
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.encodeSlack(
+			new com.easysubway.journey.application.JourneyProfileRaptorPort.NoTransfer()))
+			.isEqualTo(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK);
+		assertThatThrownBy(() -> RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.encodeSlack(
+			new com.easysubway.journey.application.JourneyProfileRaptorPort.MinimumTransferSeconds(Integer.MAX_VALUE)))
+			.isInstanceOf(IllegalStateException.class);
+
+		// PrimitiveProfileLabelPool: 9단계 체인(scratchLeft/Right 확장), discard 불일치, 빈 루트 compareTrace
+		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(4);
+		int root = pool.allocate(100, 100, 0, 0, -1, (byte) 0, 0, 0, 0,
+			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
+		int prevA = root;
+		int prevB = root;
+		for (int i = 0; i < 10; i += 1) {
+			prevA = pool.allocate(100, 100 + i * 10, i + 1, i + 1, 0, (byte) 0, 0, 0, 0,
+				RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK,
+				prevA, i, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
+			prevB = pool.allocate(100, 100 + i * 10, i + 1, i + 1, 0, (byte) 0, 0, 0, 0,
+				RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK,
+				prevB, i, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
+		}
+		int root2 = pool.allocate(100, 100, 0, 0, -1, (byte) 0, 0, 0, 0,
+			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, prevA, prevB)).isZero();
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, root, root2)).isZero();
+		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, root, prevA)).isLessThan(0);
+		assertThatThrownBy(() -> pool.discardLast(root)).isInstanceOf(IllegalStateException.class);
+
+		// RealtimeOverlay 경계: 음수/범위 초과 패턴
+		RealtimeOverlay emptyOverlay = RealtimeOverlay.empty();
+		assertThat(emptyOverlay.affectsPattern(-1)).isFalse();
+		assertThat(emptyOverlay.affectsPattern(0)).isFalse();
+		assertThat(emptyOverlay.affectsPattern(999)).isFalse();
+	}
+
+	@Test
+	@DisplayName("RaptorLowerBoundCalculator.forwardRemainingBoardings는 음수 도착역·미도달·혼합 노선 승차금지·역외 보행 경계를 처리한다")
+	void lowerBoundForwardRemainingBoardingsCoversMixedLineUnreachableAndFootpaths() {
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		var nodes = List.of(
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("p-o1", "s-out1", "l1", "PLATFORM"),
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.PathwayNode("p-o2", "s-out2", "l2", "PLATFORM"));
+		var walkEdge = new PathwayEdge(
+			"e-walk", "p-o1", "p-o2", 120, 100, true, false, 0,
+			"AVAILABLE", "OFFICIAL_SOURCE", "VERIFIED", null, "STEP_FREE");
+		var rules = List.of(
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransferRule(
+				"r-out", "s-out1", "l1", "s-out2", "l2", "OUT_OF_STATION", 120, "e-walk", "e-walk", "VERIFIED"));
+		var evidence = List.of(
+			new com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteEdgeEvidence(
+				"ev-out", "s-out1", "l1", "e-walk", "TRANSFER", "OFFICIAL_SOURCE", "VERIFIED", true, null));
+		RouteTimetable tt = new RouteTimetable(
+			List.of(new ServiceCalendar("svc", true, true, true, true, true, true, true, day, day, "Asia/Seoul")),
+			List.of(),
+			List.of(
+				new TransitRoute("r1", "l1", "1", "1호선", "up", "Asia/Seoul"),
+				new TransitRoute("r2", "l2", "2", "2호선", "up", "Asia/Seoul")),
+			List.of(
+				new TransitTrip("t-mixed", "r1", "svc", "s-dst", "up", "LOCAL", 0),
+				new TransitTrip("t-isolated", "r2", "svc", "s-iso2", "up", "LOCAL", 0)),
+			List.of(
+				new TransitStopTime("t-mixed", 1, "s-nopickup", "l1", 28_500, 28_500, 1, 0),
+				new TransitStopTime("t-mixed", 2, "s-mid", "l1", 28_800, 28_800, 0, 1),
+				new TransitStopTime("t-mixed", 3, "s-dst", "l2", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-isolated", 1, "s-out1", "l1", 28_800, 28_800, 0, 0),
+				new TransitStopTime("t-isolated", 2, "s-out2", "l2", 29_100, 29_100, 0, 0),
+				new TransitStopTime("t-isolated", 3, "s-iso2", "l2", 29_400, 29_400, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			new RouteAccessData(nodes, List.of(walkEdge), rules, evidence)
+		);
+		var planner = new RouteTimetableRaptorPlanner();
+		CompiledTimetable compiled = planner.compile(tt);
+		var input = new RouteTimetableRaptorPlanner.ScanInput(
+			"s-mid", "s-dst", new ServiceDay(day, 0), 28_000,
+			1,
+			com.easysubway.route.domain.ProfileWalkTimeCalculator.MobilityPreset.STANDARD,
+			com.easysubway.route.domain.ConstraintMode.ALLOW_WITH_WARNINGS, 4_000, 30, false, false, 2, 1, () -> false);
+
+		int[] invalidDest = RaptorLowerBoundCalculator.forwardRemainingBoardings(
+			compiled, input, RealtimeOverlay.empty(), -1, 2);
+		assertThat(invalidDest).containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
+
+		int[] unreachableDest = RaptorLowerBoundCalculator.forwardRemainingBoardings(
+			compiled, input, RealtimeOverlay.empty(), compiled.stationIndex("s-nopickup"), 2);
+		assertThat(unreachableDest[compiled.stationIndex("s-nopickup") * compiled.lineCount()]).isZero();
+
+		int[] mixedDest = RaptorLowerBoundCalculator.forwardRemainingBoardings(
+			compiled, input, RealtimeOverlay.empty(), compiled.stationIndex("s-dst"), 2);
+		assertThat(mixedDest[compiled.stationIndex("s-dst") * compiled.lineCount()]).isZero();
+
+		// ActiveServiceDay.hasTrip 범위 밖 색인
+		var activeDay = compiled.activeServiceDay(day);
+		assertThat(activeDay.hasTrip(-1)).isFalse();
+		assertThat(activeDay.hasTrip(99_999)).isFalse();
+	}
+
+	@Test
+	@DisplayName("RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture는 null·중복 tripId 폴백·속성 불일치를 정확히 판별한다")
+	void timetableCompilerRealtimeDepartureMatchingCoversNullDuplicateAndMismatches() {
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		RouteTimetable tt = new RouteTimetable(
+			List.of(new ServiceCalendar("svc", true, true, true, true, true, true, true, day, day, "Asia/Seoul")),
+			List.of(),
+			List.of(new TransitRoute("r1", "l1", "1", "1호선", "up", "Asia/Seoul")),
+			List.of(
+				new TransitTrip("dup-trip", "r1", "svc", "s2", "up", "SUBWAY", "LOCAL", "1001", 0),
+				new TransitTrip("dup-trip", "r1", "svc", "s2", "up", "SUBWAY", "EXPRESS", "1002", 0),
+				new TransitTrip("uniq-trip", "r1", "svc", "s2", "up", "SUBWAY", "LOCAL", "2001", 0)),
+			List.of(
+				new TransitStopTime("dup-trip", 1, "s1", "l1", 28_800, 28_800, 0, 0),
+				new TransitStopTime("dup-trip", 2, "s2", "l1", 29_100, 29_100, 0, 0),
+				new TransitStopTime("uniq-trip", 1, "s1", "l1", 30_000, 30_000, 0, 0),
+				new TransitStopTime("uniq-trip", 2, "s2", "l1", 30_300, 30_300, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty()
+		);
+		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(tt);
+		Instant tDup = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(28_800);
+		Instant tUniq = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(30_000);
+
+		var validUniq = new JourneyTimetableRealtimeResolver.Departure(
+			"s1", "l1", "uniq-trip", "2001", "LOCAL", day, 1, tUniq, tUniq);
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(null, validUniq)).isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled, null)).isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "uniq-trip", "2001", "LOCAL", null, 1, tUniq, tUniq)))
+			.isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled, validUniq)).isTrue();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "uniq-trip", "9999", "LOCAL", day, 1, tUniq, tUniq)))
+			.isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "uniq-trip", "2001", "EXPRESS", day, 1, tUniq, tUniq)))
+			.isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s2", "l1", "uniq-trip", "2001", "LOCAL", day, 1, tUniq, tUniq)))
+			.isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l2", "uniq-trip", "2001", "LOCAL", day, 1, tUniq, tUniq)))
+			.isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "uniq-trip", "2001", "LOCAL", day, 1, tUniq.plusSeconds(1), tUniq)))
+			.isFalse();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "uniq-trip", "2001", "LOCAL", day, 1, tUniq, tUniq.plusSeconds(1))))
+			.isFalse();
+
+		// 중복 tripId(lookup == -2) 폴백 루프: 단건 일치(true)와 미일치(false)
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "dup-trip", "1001", "LOCAL", day, 1, tDup, tDup)))
+			.isTrue();
+		assertThat(RaptorTimetableCompiler.matchesActiveJourneyRealtimeDeparture(compiled,
+			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "dup-trip", "missing", "LOCAL", day, 1, tDup, tDup)))
+			.isFalse();
+	}
 }

@@ -1477,4 +1477,77 @@ class TransitMasterServiceTest {
 		assertThat(service.hasLine(new com.easysubway.transit.domain.StationWithLines(station, null), "seoul-4"))
 			.isFalse();
 	}
+
+	@Test
+	@DisplayName("인근 역 AABB 사전 필터는 경도·위도 범위 밖, 모서리 거리 초과, 날짜변경선·극지방 경계를 정확히 처리한다")
+	void searchNearbyStationsHandlesAabbBoundsAntimeridianAndPole() {
+		var baseRepo = new InMemoryTransitMasterRepository();
+		LocalDate verified = LocalDate.of(2026, 7, 1);
+		List<com.easysubway.transit.domain.Station> syntheticStations = List.of(
+			new com.easysubway.transit.domain.Station("st-center", "중심", "Center", "수도권",
+				new BigDecimal("37.500000"), new BigDecimal("127.000000"),
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true),
+			new com.easysubway.transit.domain.Station("st-aabb-corner", "모서리", "Corner", "수도권",
+				new BigDecimal("37.509000"), new BigDecimal("127.011000"),
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true),
+			new com.easysubway.transit.domain.Station("st-lon-low", "서쪽밖", "West", "수도권",
+				new BigDecimal("37.500000"), new BigDecimal("126.000000"),
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true),
+			new com.easysubway.transit.domain.Station("st-lon-high", "동쪽밖", "East", "수도권",
+				new BigDecimal("37.500000"), new BigDecimal("128.000000"),
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true),
+			new com.easysubway.transit.domain.Station("st-null-lon", "경도누락", "NoLon", "수도권",
+				new BigDecimal("37.500000"), null,
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true),
+			new com.easysubway.transit.domain.Station("st-dateline", "날짜변경선", "Dateline", "기타",
+				new BigDecimal("0.000000"), new BigDecimal("179.999000"),
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true),
+			new com.easysubway.transit.domain.Station("st-pole", "극점", "Pole", "기타",
+				new BigDecimal("89.900000"), new BigDecimal("0.000000"),
+				com.easysubway.transit.domain.DataQualityLevel.LEVEL_2,
+				com.easysubway.transit.domain.DataSourceType.OFFICIAL_FILE, verified, true)
+		);
+		com.easysubway.transit.application.port.out.LoadTransitMasterPort customPort =
+			new com.easysubway.transit.application.port.out.LoadTransitMasterPort() {
+				@Override public List<com.easysubway.transit.domain.TransitOperator> loadOperators() { return baseRepo.loadOperators(); }
+				@Override public List<com.easysubway.transit.domain.SubwayLine> loadLines() { return baseRepo.loadLines(); }
+				@Override public List<com.easysubway.transit.domain.Station> loadStations() { return syntheticStations; }
+				@Override public List<com.easysubway.transit.domain.StationLine> loadStationLines() { return List.of(); }
+				@Override public List<com.easysubway.transit.domain.StationExit> loadStationExits() { return List.of(); }
+				@Override public List<com.easysubway.transit.domain.AccessibilityFacility> loadAccessibilityFacilities() { return List.of(); }
+				@Override public List<com.easysubway.transit.domain.StationLayoutSource> loadStationLayoutSources() { return List.of(); }
+				@Override public List<com.easysubway.transit.domain.SimplifiedStationLayout> loadSimplifiedStationLayouts() { return List.of(); }
+				@Override public List<com.easysubway.transit.domain.RouteNode> loadRouteNodes() { return List.of(); }
+				@Override public List<com.easysubway.transit.domain.RouteEdge> loadRouteEdges() { return List.of(); }
+			};
+		var customService = TransitMasterTestFactory.create(customPort, baseRepo);
+
+		var nearCenter = customService.searchNearbyStations(new NearbyStationSearchCommand(
+			new BigDecimal("37.500000"), new BigDecimal("127.000000"), 1_000, 10));
+		assertThat(nearCenter)
+			.extracting(item -> item.stationWithLines().station().id())
+			.containsExactly("st-center");
+
+		var nearDateline = customService.searchNearbyStations(new NearbyStationSearchCommand(
+			new BigDecimal("0.000000"), new BigDecimal("179.999000"), 5_000, 10));
+		assertThat(nearDateline)
+			.extracting(item -> item.stationWithLines().station().id())
+			.containsExactly("st-dateline");
+
+		var nearPole = customService.searchNearbyStations(new NearbyStationSearchCommand(
+			new BigDecimal("89.900000"), new BigDecimal("0.000000"), 5_000, 10));
+		assertThat(nearPole)
+			.extracting(item -> item.stationWithLines().station().id())
+			.containsExactly("st-pole");
+
+		// RollbackTransitMasterOverridePort 미구현 시 no-op 및 빈 감사 목록, 구현 시 위임 검증
+		customService.rollbackMasterDataOverride("FACILITY", "f-1", "admin-user");
+		assertThat(customService.listMasterDataOverrideAudits("FACILITY", "f-1")).isEmpty();
+	}
 }

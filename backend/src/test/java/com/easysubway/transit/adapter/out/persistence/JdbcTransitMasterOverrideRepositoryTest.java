@@ -863,5 +863,30 @@ class JdbcTransitMasterOverrideRepositoryTest {
 		var emptyRepo = new JdbcTransitMasterOverrideRepository(emptyDataSource(), mapper);
 		assertThatThrownBy(() -> emptyRepo.loadAccessibilityFacility("facility-sangnoksu-elevator-1"))
 			.isInstanceOf(TransitDataAccessException.class);
+
+		// 6) 출구·시설 목록이 빈 번들 카탈로그 및 null ObjectProvider 생성자 폴백 분기
+		var emptyCatalogRegistry = new RouteBundleActivationRegistry(clock);
+		var emptyCatalog = new BundleCatalogRuntime(
+			new LinkedHashSet<>(List.of("station-empty-bundle")),
+			List.of(),
+			List.of()
+		);
+		String emptyCatalogSha = LoadScenarioBundles.manifestSha256("a");
+		emptyCatalogRegistry.stage(LoadScenarioBundles.candidate("a", emptyCatalog, t0), 0);
+		emptyCatalogRegistry.activate(emptyCatalogSha, 0);
+		var repoEmptyCatalog = new JdbcTransitMasterOverrideRepository(
+			dataSource, mapper, new SimpleMeterRegistry(), () -> emptyCatalogRegistry);
+		assertThat(repoEmptyCatalog.loadStations()).anySatisfy(s -> assertThat(s.id()).isEqualTo("station-empty-bundle"));
+		assertThat(repoEmptyCatalog.loadStationExits()).isNotEmpty();
+		assertThat(repoEmptyCatalog.loadAccessibilityFacilities()).isNotEmpty();
+
+		var repoNullObjectProviders = new JdbcTransitMasterOverrideRepository(
+			emptyDataSource(),
+			mapper,
+			(org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry>) null,
+			(org.springframework.beans.factory.ObjectProvider<RouteBundleActivationRegistry>) null
+		);
+		assertThatThrownBy(() -> repoNullObjectProviders.loadAccessibilityFacility("facility-sangnoksu-elevator-1"))
+			.isInstanceOf(TransitDataAccessException.class);
 	}
 }

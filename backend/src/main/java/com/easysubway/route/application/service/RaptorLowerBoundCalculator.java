@@ -201,22 +201,15 @@ final class RaptorLowerBoundCalculator {
 		int wordCount = (totalStates + 63) >>> 6;
 		long[] boardableBits = new long[wordCount];
 		long[] updatedBits = new long[wordCount];
-		int[] updatedList = new int[Math.min(Math.max(16, stations), Math.max(1, totalStates))];
+		int[] updatedList = new int[totalStates];
 		int patternCount = timetable.routePatternCount();
 		// 단일 노선 패턴 fast-path용 선계산: >=0이면 단일 노선 id, -2이면 다중/혼합 노선 패턴.
 		int[] singleLineByPattern = new int[patternCount];
 		for (int pattern = 0; pattern < patternCount; pattern += 1) {
 			int[] stops = timetable.stopsByPattern(pattern);
-			int single = -1;
-			for (int pos = 0; pos < stops.length; pos += 1) {
-				int line = timetable.patternLine(pattern, pos);
-				if (line < 0) {
-					single = -2;
-					break;
-				}
-				if (single < 0) {
-					single = line;
-				} else if (single != line) {
+			int single = timetable.patternLine(pattern, 0);
+			for (int pos = 1; pos < stops.length; pos += 1) {
+				if (timetable.patternLine(pattern, pos) != single) {
 					single = -2;
 					break;
 				}
@@ -293,9 +286,6 @@ final class RaptorLowerBoundCalculator {
 								&& timetable.transferTransition(station, incoming, boardingLine, accessProfileBit, false,
 									requireVerified, accessOverlay) >= 0) {
 								updatedBits[index >>> 6] |= (1L << index);
-								if (updatedCount == updatedList.length) {
-									updatedList = Arrays.copyOf(updatedList, updatedList.length << 1);
-								}
 								updatedList[updatedCount++] = index;
 								break;
 							}
@@ -312,9 +302,6 @@ final class RaptorLowerBoundCalculator {
 							&& timetable.selectTransition(footpath.candidateTransitions(), accessProfileBit, false,
 								requireVerified, accessOverlay) >= 0) {
 							updatedBits[index >>> 6] |= (1L << index);
-							if (updatedCount == updatedList.length) {
-								updatedList = Arrays.copyOf(updatedList, updatedList.length << 1);
-							}
 							updatedList[updatedCount++] = index;
 						}
 					}
