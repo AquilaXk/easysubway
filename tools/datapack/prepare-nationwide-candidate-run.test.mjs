@@ -485,6 +485,13 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     );
     assert.ok(calendar.startDate >= yearWindow.startDate && calendar.startDate <= calendar.endDate,
       `${calendar.serviceId} 이동 창 시작·종료일이 잘못됐다`);
+    const windowDays = Math.round(
+      (Date.UTC(+calendar.endDate.slice(0, 4), +calendar.endDate.slice(4, 6) - 1, +calendar.endDate.slice(6, 8))
+        - Date.UTC(+calendar.startDate.slice(0, 4), +calendar.startDate.slice(4, 6) - 1, +calendar.startDate.slice(6, 8)))
+        / 86_400_000,
+    );
+    assert.ok(windowDays >= 0 && windowDays <= 35,
+      `${calendar.serviceId} 이동 창 길이(${windowDays}일)가 코레일 계획 시간표 계약 범위를 넘는다`);
     let year = Number(calendar.startDate.slice(0, 4));
     let month = Number(calendar.startDate.slice(4, 6));
     const endYm = `${calendar.endDate.slice(0, 4)}-${calendar.endDate.slice(4, 6)}`;
@@ -500,6 +507,21 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
   }
   const exceptionKey = ({ serviceId, date, exceptionType }) => `${serviceId}|${date}|${exceptionType}`;
   const korailServiceIds = new Set(korailMovingCalendars.map(({ serviceId }) => serviceId));
+  for (const row of korailSnapshot.tables.serviceCalendarDates) {
+    assert.ok(korailServiceIds.has(row.serviceId), `코레일 스냅샷 예외가 미등록 serviceId(${row.serviceId})를 가리킨다`);
+    assert.ok(
+      row.date >= korailSnapshot.calendarWindow.startDate && row.date <= korailSnapshot.calendarWindow.endDate,
+      `코레일 스냅샷 예외 날짜(${row.date})가 calendarWindow 밖이다`,
+    );
+  }
+  const korailSnapshotHolidayDates = [...new Set(korailSnapshot.tables.serviceCalendarDates.map(({ date }) => date))].sort();
+  const expectedKorailAllExceptions = korailMovingCalendars
+    .flatMap((calendar) => expectedCalendarExceptions(calendar, korailSnapshotHolidayDates));
+  assert.deepEqual(
+    korailSnapshot.tables.serviceCalendarDates.map(exceptionKey).sort(),
+    expectedKorailAllExceptions.map(exceptionKey).sort(),
+    "코레일 이동 창 공휴일 예외(연도 경계 포함)가 평일·휴일 쌍 규칙과 어긋난다",
+  );
   const korailExceptionsInHolidayYear = korailSnapshot.tables.serviceCalendarDates
     .filter(({ date }) => date >= yearWindow.startDate && date <= yearWindow.endDate);
   const expectedKorailExceptionsInHolidayYear = korailMovingCalendars
@@ -513,10 +535,20 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     ...pack.serviceCalendars
       .filter(({ serviceId }) => !korailServiceIds.has(serviceId))
       .flatMap((calendar) => expectedCalendarExceptions(calendar, holidayDates)),
-    ...korailSnapshot.tables.serviceCalendarDates,
+    ...expectedKorailAllExceptions,
   ];
   assert.deepEqual(pack.serviceCalendarDates.map(exceptionKey).sort(), expectedExceptions.map(exceptionKey).sort());
   assert.strictEqual(pack.serviceCalendarDates.length, expectedExceptions.length);
+  assert.deepEqual(
+    holidayCalendarViolations({
+      serviceCalendars: pack.serviceCalendars,
+      serviceCalendarDates: pack.serviceCalendarDates,
+      transitTrips: pack.transitTrips,
+      holidayDates: [...new Set([...holidayDates, ...korailSnapshotHolidayDates])].sort(),
+    }),
+    [],
+    "연도 경계 포함 전체 공휴일 달력 불변식 위반이 없어야 한다",
+  );
 
   // Station car door hints expanded nationwide. #854·#856: 계약 밖 KRIC 행(문 번호 범위 밖 2행)은
   // 격리 증거로 옮겨지고 팩에 남은 행(433행)과 격리 행(2행)의 합은 격리 전 435행과 같다.

@@ -40,7 +40,7 @@ spec:
         # 본 컨테이너는 이를 readOnly로 마운트해 capability 0개로 :8080을 기동한다.
         - name: strip-caddy-filecap
           image: caddy@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17
-          command: ["sh", "-c", "cp /usr/bin/caddy /caddy-bin/caddy && chmod 0555 /caddy-bin/caddy"]
+          command: ["sh", "-c", "rm -f /caddy-bin/caddy /caddy-bin/caddy.tmp && cp /usr/bin/caddy /caddy-bin/caddy.tmp && chmod 0555 /caddy-bin/caddy.tmp && mv -f /caddy-bin/caddy.tmp /caddy-bin/caddy"]
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 128Mi, ephemeral-storage: 128Mi}

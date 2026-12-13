@@ -253,7 +253,7 @@ public class SecurityConfig {
 		@Value("${easysubway.datapack.automation-status-token:}") String automationStatusToken
 	) throws Exception {
 		// 워크플로 전용 조회/콜백 API는 admin(/admin/** @Order 1)보다 먼저 평가되도록 @Order(0).
-		// 서비스 토큰(Bearer)만 인증하고 stateless·CSRF off. 토큰 미설정이면 인증이 주입되지
+		// 서비스 토큰(Bearer)만 인증하고 stateless·경로 지정 CSRF 면제. 토큰 미설정이면 인증이 주입되지
 		// 않아 전면 거부(자동화 dormant = 안전 기본값). admin 세션은 이 체인에 닿지 못한다.
 		// data#1084/backend#500/backend#502: 자동화 상태 snapshot 게시 경로는 전용 서비스 토큰
 		// (ROLE_DATAPACK_AUTOMATION_STATUS)과 릴리스 워크플로 토큰(ROLE_DATAPACK_WORKFLOW)을 상호 분리한다.

@@ -1273,6 +1273,51 @@ class SecurityConfigTest {
 		assertThat(rbacRepository.findPermissionAuthorities("admin")).isEmpty();
 	}
 
+	@Test
+	@DisplayName("신고 API와 광고 이벤트 수집은 CSRF 토큰 없이 비세션으로 통과하고 그 외 공개 경로 POST는 CSRF로 차단된다")
+	void statelessApiChainsBypassCsrfWithoutCreatingSessionWhilePublicNonExemptPostRequiresCsrf() {
+		contextRunner
+			.withUserConfiguration(StatelessAndPublicCsrfProbeController.class)
+			.withPropertyValues("spring.profiles.active=dev")
+			.run(context -> {
+				MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context)
+					.apply(springSecurity())
+					.build();
+
+				var reportResult = mockMvc.perform(post("/api/v1/reports"))
+					.andExpect(status().isOk())
+					.andReturn();
+				assertThat(reportResult.getRequest().getSession(false)).isNull();
+
+				var adsResult = mockMvc.perform(post("/api/ads/events"))
+					.andExpect(status().isOk())
+					.andReturn();
+				assertThat(adsResult.getRequest().getSession(false)).isNull();
+
+				mockMvc.perform(post("/api/health"))
+					.andExpect(status().isForbidden());
+			});
+	}
+
+	@RestController
+	static class StatelessAndPublicCsrfProbeController {
+
+		@PostMapping("/api/v1/reports")
+		String createReport() {
+			return "ok";
+		}
+
+		@PostMapping("/api/ads/events")
+		String recordAdEvent() {
+			return "ok";
+		}
+
+		@PostMapping("/api/health")
+		String healthPost() {
+			return "ok";
+		}
+	}
+
 	@RestController
 	static class ActuatorPrometheusProbeController {
 
