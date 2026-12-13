@@ -122,10 +122,12 @@ class DriftStationRepository
           visited,
           acceptStationIndex,
         );
-        final queryBloom = computeSearchBloom64(normalizedQuery);
+        final queryBloom = normalizedQuery.length >= 2
+            ? computeSearchBloom64(normalizedQuery)
+            : 0;
         final bloom64 = prepared.bloom64;
-        // substring(rank 2) 보존: prefix에 없는 역만 비트마스크·평탄 64-bit Bloom 필터 대조 후
-        // 단일 패스로 포함 여부를 검사해 랭킹에 바로 추가한다.
+        // substring(rank 2) 보존: prefix에 없는 역만 비트마스크·(2글자 이상 시) 64-bit Bloom 필터
+        // 대조 후 단일 패스로 포함 여부를 검사해 랭킹에 바로 추가한다.
         for (var idx = 0; idx < stations.length; idx++) {
           final wordIndex = idx >> 6;
           final bit = 1 << (idx & 63);
@@ -138,7 +140,7 @@ class DriftStationRepository
           if (lineBitset != null && (lineBitset[wordIndex] & bit) == 0) {
             continue;
           }
-          if ((bloom64[idx] & queryBloom) != queryBloom) {
+          if (queryBloom != 0 && (bloom64[idx] & queryBloom) != queryBloom) {
             continue;
           }
           final station = stations[idx];

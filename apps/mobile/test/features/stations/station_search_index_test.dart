@@ -48,4 +48,67 @@ void main() {
     expect(index.lookupNamePrefix('공'), {'gongneung'});
     expect(index.lookupNamePrefix('서울'), {'gongneung'});
   });
+
+  test('computeSearchBloom64는 1글자 거짓 음성을 내지 않고 2-gram 두 해시가 독립적이다', () {
+    int popcount64(int value) {
+      var x = value;
+      var count = 0;
+      while (x != 0) {
+        x &= x - 1;
+        count++;
+      }
+      return count;
+    }
+
+    // 0·1글자 질의는 0을 반환해 2-gram 대상 마스크와 AND 비교 시 절대 기각되지 않는다.
+    expect(computeSearchBloom64(''), 0);
+    expect(computeSearchBloom64('남'), 0);
+    expect(computeSearchBloom64('g'), 0);
+
+    final gangnam = computeSearchBloom64('강남');
+    expect(gangnam, isNot(0));
+    expect(
+      popcount64(gangnam),
+      2,
+      reason: '단일 2-gram "강남"은 서로 다른 두 비트를 세팅해야 한다',
+    );
+    expect(gangnam & computeSearchBloom64('남'), computeSearchBloom64('남'));
+
+    // 모든 부분 문자열(1글자 포함)은 원본 Bloom64의 부분집합이어야 한다(거짓 음성 0%).
+    const samples = ['강남구청', '상록수역', '서울과학기술대', 'sangnoksu', '동대문역사문화공원'];
+    for (final sample in samples) {
+      final targetMask = computeSearchBloom64(sample);
+      for (var start = 0; start < sample.length; start++) {
+        for (var end = start + 1; end <= sample.length; end++) {
+          final sub = sample.substring(start, end);
+          final qMask = computeSearchBloom64(sub);
+          expect(
+            targetMask & qMask,
+            qMask,
+            reason: '"$sub" in "$sample" must never false-negative',
+          );
+        }
+      }
+    }
+
+    // 2-gram 해시 붕괴율(h1 == h2)이 과거 25%가 아니라 이론치(~1/64) 수준임을 검증한다.
+    const alphabet =
+        '가강고구국기남대도동력록마명문방부북산상서선성수신아안양역영오옥왕용우원유은의이인일잠장정종주중지창천청초추충태판평포하학한합해행혜호홍화효흥';
+    var totalBigrams = 0;
+    var singleBitCollisions = 0;
+    for (var i = 0; i < alphabet.length; i++) {
+      for (var j = 0; j < alphabet.length; j++) {
+        final pair = '${alphabet[i]}${alphabet[j]}';
+        totalBigrams++;
+        if (popcount64(computeSearchBloom64(pair)) == 1) {
+          singleBitCollisions++;
+        }
+      }
+    }
+    expect(
+      singleBitCollisions / totalBigrams,
+      lessThan(0.05),
+      reason: 'h1·h2 독립 해시는 1-bit 붕괴율이 5% 미만이어야 한다',
+    );
+  });
 }

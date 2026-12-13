@@ -158,6 +158,35 @@ void main() {
     expect(results.map((station) => station.id), contains('station-sangnoksu'));
   });
 
+  test('로컬 역 검색은 1글자 비초성 부분일치 질의에서도 거짓 음성 없이 역을 찾는다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement(
+      "INSERT INTO stations "
+      "(id, name_ko, name_en, name_sub, normalized_name, region, "
+      "data_quality_level, data_source_type) "
+      "VALUES "
+      "('station-gangnam', '강남', 'Gangnam', '', '강남', "
+      "'수도권', 'LEVEL_1', 'OFFICIAL_FILE'), "
+      "('station-gangnamgu', '강남구청', 'Gangnam-gu Office', '', '강남구청', "
+      "'수도권', 'LEVEL_1', 'OFFICIAL_FILE')",
+    );
+    final repository = DriftStationRepository(database: database);
+
+    final byNam = await repository.searchStations('남');
+    expect(
+      byNam.map((station) => station.id),
+      containsAll(['station-gangnam', 'station-gangnamgu']),
+    );
+
+    final byRok = await repository.searchStations('록');
+    expect(byRok.map((station) => station.id), contains('station-sangnoksu'));
+
+    final bySu = await repository.searchStations('수');
+    expect(bySu.map((station) => station.id), contains('station-sangnoksu'));
+  });
+
   test('로컬 역 검색은 결과 상한 40과 완전일치 예외를 지킨다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);

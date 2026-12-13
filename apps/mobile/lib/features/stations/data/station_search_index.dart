@@ -10,25 +10,22 @@ enum StationSearchTermKind { korean, english, subname, chosung }
 ///
 /// 부분일치(`contains`) 스캔 시 `(target.bloom64 & queryBloom) == queryBloom` 비트
 /// 연산으로 불일치 대상을 문자열 비교 전에 O(1)로 즉시 기각한다.
+/// 길이 2 미만(0·1글자) 문자열에는 2-gram이 없으므로 `0`을 반환해 1글자 부분일치
+/// 질의의 거짓 음성(False Negative)을 원천 차단한다.
 ///
 /// 주의: `1 << h1`(`h1 ∈ 0..63`) 시프트는 네이티브 64-bit Dart VM(Android·iOS·
 /// macOS·Linux) 전용이다. 웹 JS 타깃은 32-bit 비트 연산으로 잘리므로 웹 지원 시
 /// 32-bit×2 워드로 분할해야 한다.
 int computeSearchBloom64(String text) {
-  if (text.isEmpty) return 0;
-  var mask = 0;
   final len = text.length;
-  if (len == 1) {
-    final c = text.codeUnitAt(0);
-    final h1 = (c * 31) & 63;
-    final h2 = ((c * 17) ^ (c >> 4)) & 63;
-    return (1 << h1) | (1 << h2);
-  }
+  if (len < 2) return 0;
+  var mask = 0;
   for (var i = 0; i < len - 1; i++) {
     final c1 = text.codeUnitAt(i);
     final c2 = text.codeUnitAt(i + 1);
-    final h1 = ((c1 * 31) ^ c2) & 63;
-    final h2 = (((c1 << 5) - c1) ^ (c2 * 17)) & 63;
+    // 서로 독립인 홀수 승수·시프트·상수로 두 6-bit 해시를 혼합해 하위 비트 상관을 없앤다.
+    final h1 = ((c1 * 31) ^ (c2 * 131) ^ (c1 >> 6) ^ (c2 >> 5)) & 63;
+    final h2 = ((c1 * 67) ^ (c2 * 17) ^ (c1 >> 3) ^ (c2 >> 8) ^ 29) & 63;
     mask |= (1 << h1) | (1 << h2);
   }
   return mask;
