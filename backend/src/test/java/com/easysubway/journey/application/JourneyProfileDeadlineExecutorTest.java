@@ -8,33 +8,194 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.Test;
 
 class JourneyProfileDeadlineExecutorTest {
 	private static final Instant NOW = Instant.parse("2026-09-01T00:00:00Z");
 
 	@Test
-	void marksTheCopiedQueryCancelledBeforeSuppressingLateSuccess() {
-		var service = new JourneyProfileApplicationService(
-			(query, reference, measurement) -> snapshot(),
-			raptor((query, snapshot, realtime, limits) -> {
-				while (!query.isCancelled()) Thread.onSpinWait();
-				throw new IllegalStateException("cancelled");
-			}),
-			Clock.fixed(NOW, ZoneOffset.UTC));
-		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-			var result = new JourneyProfileDeadlineExecutor(service, executor)
-				.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofNanos(1)));
+	void marksTheCopiedQueryCancelledBeforeSuppressingLateSuccess() throws InterruptedException {
+		var started = new CountDownLatch(1);
+		var observedCancelled = new CountDownLatch(1);
+		var service = service(raptor((query, snapshot, realtime, limits) -> {
+			started.countDown();
+			while (!query.isCancelled()) {
+				Thread.onSpinWait();
+			}
+			observedCancelled.countDown();
+			return planned(query);
+		}));
+		try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+			ExecutorService timeoutOnGet = submitExecutor(task -> {
+				Future<JourneyProfileExecutionResult> delegate = worker.submit(task);
+				try {
+					assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new AssertionError("worker did not start", exception);
+				}
+				return stubFuture(
+					(timeout, unit) -> {
+						throw new TimeoutException("deadline exceeded");
+					},
+					delegate::cancel);
+			});
+
+			var result = new JourneyProfileDeadlineExecutor(service, timeoutOnGet)
+				.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(10)));
 
 			assertThat(result).isInstanceOf(JourneyProfileDeadlineExecutor.TimedOut.class);
+			assertThat(observedCancelled.await(5, TimeUnit.SECONDS)).isTrue();
+		}
+	}
+
+	@Test
+	void cancelsImmediatelyWhenDeadlineAlreadyElapsedBeforeWaiting() {
+		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		var cancelled = new AtomicBoolean(false);
+		ExecutorService slowSubmit = submitExecutor(task -> {
+			long until = System.nanoTime() + Duration.ofMillis(1).toNanos();
+			while (System.nanoTime() < until) {
+				LockSupport.parkNanos(10_000L);
+			}
+			return stubFuture(
+				(timeout, unit) -> {
+					throw new AssertionError("future.get must not run when remaining <= 0");
+				},
+				mayInterrupt -> {
+					cancelled.set(mayInterrupt);
+					return true;
+				});
+		});
+
+		var result = new JourneyProfileDeadlineExecutor(service, slowSubmit)
+			.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofNanos(1)));
+
+		assertThat(result).isInstanceOf(JourneyProfileDeadlineExecutor.TimedOut.class);
+		assertThat(cancelled.get()).isTrue();
+	}
+
+	@Test
+	void cancelsWhenExecutionCompletesAfterDeadlineElapsed() {
+		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		var cancelled = new AtomicBoolean(false);
+		var deadline = Duration.ofMillis(20);
+		ExecutorService lateCompleting = submitExecutor(task -> stubFuture(
+			(timeout, unit) -> {
+				long until = System.nanoTime() + Duration.ofMillis(30).toNanos();
+				while (System.nanoTime() < until) {
+					LockSupport.parkNanos(1_000_000L);
+				}
+				return new JourneyProfileExecutionResult.Failure(JourneyProfileExecutionResult.Reason.CANCELLED);
+			},
+			mayInterrupt -> {
+				cancelled.set(mayInterrupt);
+				return true;
+			}));
+
+		var result = new JourneyProfileDeadlineExecutor(service, lateCompleting)
+			.execute(query(), JourneyProfileResourcePolicyTest.policy(deadline));
+
+		assertThat(result).isInstanceOf(JourneyProfileDeadlineExecutor.TimedOut.class);
+		assertThat(cancelled.get()).isTrue();
+	}
+
+	@Test
+	void wrapsRejectedSubmissionAsTaskFailed() {
+		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		var rejection = new RejectedExecutionException("executor saturated");
+		ExecutorService rejecting = submitExecutor(task -> {
+			throw rejection;
+		});
+
+		assertThatThrownBy(() -> new JourneyProfileDeadlineExecutor(service, rejecting)
+			.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1))))
+			.isInstanceOfSatisfying(JourneyProfileDeadlineExecutor.DeadlineExecutionException.class, exception -> {
+				assertThat(exception.reason()).isEqualTo(JourneyProfileDeadlineExecutor.Reason.TASK_FAILED);
+				assertThat(exception.getCause()).isSameAs(rejection);
+			});
+	}
+
+	@Test
+	void wrapsExecutionExceptionAsTaskFailed() {
+		var failure = new IllegalStateException("planner failure");
+		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		ExecutorService failingFuture = submitExecutor(task -> stubFuture(
+			(timeout, unit) -> {
+				throw new ExecutionException(failure);
+			},
+			mayInterrupt -> true));
+
+		assertThatThrownBy(() -> new JourneyProfileDeadlineExecutor(service, failingFuture)
+			.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1))))
+			.isInstanceOfSatisfying(JourneyProfileDeadlineExecutor.DeadlineExecutionException.class, exception -> {
+				assertThat(exception.reason()).isEqualTo(JourneyProfileDeadlineExecutor.Reason.TASK_FAILED);
+				assertThat(exception.getCause()).isSameAs(failure);
+			});
+	}
+
+	@Test
+	void wrapsCancellationExceptionAsTaskFailed() {
+		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		var cancellation = new CancellationException("external cancel");
+		ExecutorService cancelledFuture = submitExecutor(task -> stubFuture(
+			(timeout, unit) -> {
+				throw cancellation;
+			},
+			mayInterrupt -> true));
+
+		assertThatThrownBy(() -> new JourneyProfileDeadlineExecutor(service, cancelledFuture)
+			.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1))))
+			.isInstanceOfSatisfying(JourneyProfileDeadlineExecutor.DeadlineExecutionException.class, exception -> {
+				assertThat(exception.reason()).isEqualTo(JourneyProfileDeadlineExecutor.Reason.TASK_FAILED);
+				assertThat(exception.getCause()).isSameAs(cancellation);
+			});
+	}
+
+	@Test
+	void wrapsCallerInterruptionAndRestoresInterruptFlag() {
+		var service = service(raptor((query, snapshot, realtime, limits) -> planned(query)));
+		var cancelled = new AtomicBoolean(false);
+		ExecutorService interruptedGet = submitExecutor(task -> stubFuture(
+			(timeout, unit) -> {
+				throw new InterruptedException("caller interrupted");
+			},
+			mayInterrupt -> {
+				cancelled.set(mayInterrupt);
+				return true;
+			}));
+
+		try {
+			assertThatThrownBy(() -> new JourneyProfileDeadlineExecutor(service, interruptedGet)
+				.execute(query(), JourneyProfileResourcePolicyTest.policy(Duration.ofSeconds(1))))
+				.isInstanceOfSatisfying(JourneyProfileDeadlineExecutor.DeadlineExecutionException.class, exception -> {
+					assertThat(exception.reason()).isEqualTo(JourneyProfileDeadlineExecutor.Reason.CALLER_INTERRUPTED);
+					assertThat(exception.getCause()).isInstanceOf(InterruptedException.class);
+				});
+			assertThat(cancelled.get()).isTrue();
+			assertThat(Thread.currentThread().isInterrupted()).isTrue();
+		} finally {
+			Thread.interrupted();
 		}
 	}
 
 	@Test
 	void completesWithinTheCallerDeadline() {
-		var observedCancelled = new java.util.concurrent.atomic.AtomicBoolean(true);
+		var observedCancelled = new AtomicBoolean(true);
 		var service = service(raptor((query, snapshot, realtime, limits) -> {
 			observedCancelled.set(query.isCancelled());
 			return planned(query);
@@ -69,9 +230,9 @@ class JourneyProfileDeadlineExecutorTest {
 
 	@Test
 	void cancelsExecutionWhenCallerCancelsMidFlight() {
-		var callerCancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
-		var observedBeforeCancel = new java.util.concurrent.atomic.AtomicBoolean(true);
-		var observedAfterCancel = new java.util.concurrent.atomic.AtomicBoolean(false);
+		var callerCancelled = new AtomicBoolean(false);
+		var observedBeforeCancel = new AtomicBoolean(true);
+		var observedAfterCancel = new AtomicBoolean(false);
 		var service = service(raptor((query, snapshot, realtime, limits) -> {
 			observedBeforeCancel.set(query.isCancelled());
 			callerCancelled.set(true);
@@ -95,7 +256,7 @@ class JourneyProfileDeadlineExecutorTest {
 
 	@Test
 	void preservesViaStationIdWhenExecuting() {
-		var capturedQuery = new java.util.concurrent.atomic.AtomicReference<JourneyRaptorQuery>();
+		var capturedQuery = new AtomicReference<JourneyRaptorQuery>();
 		var service = service(raptor((query, snapshot, realtime, limits) -> {
 			capturedQuery.set(query);
 			return planned(query);
@@ -196,5 +357,58 @@ class JourneyProfileDeadlineExecutorTest {
 			"timetable", "accessibility", 1, runtime, Instant.parse("2026-09-02T00:00:00Z"), true,
 			ActiveJourneySnapshotPort.ActiveServingEvidence.unobservable(),
 			ActiveJourneySnapshotPort.SnapshotBoundaryReceipt.observed(0, 0));
+	}
+
+	@FunctionalInterface
+	private interface SubmitHandler {
+		Future<JourneyProfileExecutionResult> submit(Callable<JourneyProfileExecutionResult> task);
+	}
+
+	@FunctionalInterface
+	private interface TimedGetHandler {
+		JourneyProfileExecutionResult get(long timeout, TimeUnit unit)
+			throws InterruptedException, ExecutionException, TimeoutException;
+	}
+
+	@FunctionalInterface
+	private interface CancelHandler {
+		boolean cancel(boolean mayInterruptIfRunning);
+	}
+
+	private static ExecutorService submitExecutor(SubmitHandler handler) {
+		return new AbstractExecutorService() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> Future<T> submit(Callable<T> task) {
+				return (Future<T>) handler.submit((Callable<JourneyProfileExecutionResult>) task);
+			}
+
+			@Override public void shutdown() {}
+			@Override public List<Runnable> shutdownNow() { return List.of(); }
+			@Override public boolean isShutdown() { return false; }
+			@Override public boolean isTerminated() { return false; }
+			@Override public boolean awaitTermination(long timeout, TimeUnit unit) { return true; }
+			@Override public void execute(Runnable command) { throw new UnsupportedOperationException("unused"); }
+		};
+	}
+
+	private static Future<JourneyProfileExecutionResult> stubFuture(
+		TimedGetHandler timedGet,
+		CancelHandler cancelHandler
+	) {
+		return new Future<>() {
+			@Override public boolean cancel(boolean mayInterruptIfRunning) {
+				return cancelHandler.cancel(mayInterruptIfRunning);
+			}
+			@Override public boolean isCancelled() { return false; }
+			@Override public boolean isDone() { return false; }
+			@Override public JourneyProfileExecutionResult get() {
+				throw new UnsupportedOperationException("unused");
+			}
+			@Override public JourneyProfileExecutionResult get(long timeout, TimeUnit unit)
+				throws InterruptedException, ExecutionException, TimeoutException {
+				return timedGet.get(timeout, unit);
+			}
+		};
 	}
 }
