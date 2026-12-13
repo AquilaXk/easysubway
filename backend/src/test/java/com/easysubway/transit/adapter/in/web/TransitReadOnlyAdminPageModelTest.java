@@ -10,6 +10,7 @@ import com.easysubway.field.application.port.in.FieldVerificationUseCase;
 import com.easysubway.report.application.port.in.FacilityReportUseCase;
 import com.easysubway.transit.adapter.out.persistence.UnavailableTransitMasterRepository;
 import com.easysubway.transit.application.service.TransitMasterService;
+import com.easysubway.transit.application.service.TransitMasterTestFactory;
 import com.easysubway.transit.domain.AccessibilityFacilityStatus;
 import com.easysubway.transit.domain.AccessibilityFacilityType;
 import com.easysubway.transit.domain.DataConfidenceLevel;
@@ -34,7 +35,7 @@ class TransitReadOnlyAdminPageModelTest {
 	private static final Principal ADMIN = () -> "admin-user";
 
 	private final UnavailableTransitMasterRepository repository = new UnavailableTransitMasterRepository();
-	private final TransitMasterService transitMasterService = new TransitMasterService(
+	private final TransitMasterService transitMasterService = TransitMasterTestFactory.create(
 		repository,
 		repository,
 		Clock.fixed(Instant.parse("2026-06-12T00:00:00Z"), ZoneId.of("Asia/Seoul"))

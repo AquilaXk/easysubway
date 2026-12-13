@@ -341,7 +341,8 @@ class RealtimeGatewayServiceTest {
 			InMemoryRealtimeMappingPort.seededFixture(),
 			new RealtimeProviderControl(),
 			archive,
-			executor
+			executor,
+			new SimpleMeterRegistry()
 		);
 
 		RealtimeArrivalResult result = service.arrivals(sangnoksuQuery());
@@ -362,7 +363,8 @@ class RealtimeGatewayServiceTest {
 			InMemoryRealtimeMappingPort.seededFixture(),
 			new RealtimeProviderControl(),
 			new CapturingArrivalArchive(),
-			command -> { throw new IllegalStateException("archive executor unavailable"); }
+			command -> { throw new IllegalStateException("archive executor unavailable"); },
+			new SimpleMeterRegistry()
 		);
 
 		RealtimeArrivalResult first = service.arrivals(sangnoksuQuery());
@@ -1730,7 +1732,15 @@ class RealtimeGatewayServiceTest {
 	}
 
 	private RealtimeGatewayService service(RealtimeProvider provider, Clock clock, RealtimeMappingPort mappingPort) {
-		return new RealtimeGatewayService(provider, clock, mappingPort);
+		return new RealtimeGatewayService(
+			provider,
+			clock,
+			mappingPort,
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
 	}
 
 	private RealtimeGatewayService service(
@@ -1739,7 +1749,15 @@ class RealtimeGatewayServiceTest {
 		RealtimeMappingPort mappingPort,
 		RealtimeArrivalArchivePort archivePort
 	) {
-		return new RealtimeGatewayService(provider, clock, mappingPort, archivePort);
+		return new RealtimeGatewayService(
+			provider,
+			clock,
+			mappingPort,
+			new RealtimeProviderControl(),
+			archivePort,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
 	}
 
 	private RealtimeGatewayService service(
@@ -1748,7 +1766,15 @@ class RealtimeGatewayServiceTest {
 		RealtimeMappingPort mappingPort,
 		RealtimeProviderControl control
 	) {
-		return new RealtimeGatewayService(provider, clock, mappingPort, control);
+		return new RealtimeGatewayService(
+			provider,
+			clock,
+			mappingPort,
+			control,
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			new SimpleMeterRegistry()
+		);
 	}
 
 	private RealtimeMapping mapping(

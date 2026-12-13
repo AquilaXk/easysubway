@@ -74,7 +74,7 @@ class FacilityReportServiceTest {
 
 	private final InMemoryFacilityReportRepository reportRepository = new InMemoryFacilityReportRepository();
 	private final InMemoryTransitMasterRepository transitRepository = new InMemoryTransitMasterRepository();
-	private final FacilityReportService service = new FacilityReportService(
+	private final FacilityReportService service = FacilityReportTestFactory.create(
 		transitRepository,
 		transitRepository,
 		reportRepository,
@@ -115,7 +115,7 @@ class FacilityReportServiceTest {
 	@DisplayName("시설 신고는 공개 제보 번호 중복 저장을 새 번호로 다시 시도한다")
 	void createReportRetriesPublicReceiptCodeDuplicate() {
 		var retryingRepository = new DuplicateOnceFacilityReportRepository();
-		var retryingService = new FacilityReportService(
+		var retryingService = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			retryingRepository,
@@ -1050,7 +1050,7 @@ class FacilityReportServiceTest {
 	void reviewReportStoresAuditLogForReviewerDecision() {
 		var auditPort = new RecordingFacilityReportReviewAuditPort();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1091,7 +1091,7 @@ class FacilityReportServiceTest {
 		var reportStatusAlertUseCase = new RecordingReportStatusAlertUseCase();
 		var facilityStatusAlertUseCase = new RecordingFacilityStatusAlertUseCase();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1121,7 +1121,7 @@ class FacilityReportServiceTest {
 	void reviewedReportCannotBeReviewedAgain() {
 		var auditPort = new RecordingFacilityReportReviewAuditPort();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1158,7 +1158,7 @@ class FacilityReportServiceTest {
 	void listReportReviewAuditsReturnsOnlyRequestedReportAudits() {
 		var auditPort = new RecordingFacilityReportReviewAuditPort();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1195,7 +1195,7 @@ class FacilityReportServiceTest {
 	void reviewedReportRequestsReportStatusAlertForReporter() {
 		var reportStatusAlertUseCase = new RecordingReportStatusAlertUseCase();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1229,7 +1229,7 @@ class FacilityReportServiceTest {
 	void repeatedReportReviewDoesNotRequestReportStatusAlertAgain() {
 		var reportStatusAlertUseCase = new RecordingReportStatusAlertUseCase();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1259,7 +1259,7 @@ class FacilityReportServiceTest {
 	@DisplayName("신고 처리 결과 알림 실패는 검수 저장 결과를 실패시키지 않는다")
 	void reportStatusAlertFailureDoesNotFailReviewResult() {
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			new InMemoryTransitMasterRepository(),
 			new InMemoryTransitMasterRepository(),
 			repository,
@@ -1385,7 +1385,7 @@ class FacilityReportServiceTest {
 	void acceptedReportRejectsReadOnlyMasterDataBeforeReviewSave() {
 		var transitRepository = new UnavailableTransitMasterRepository();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -1439,7 +1439,7 @@ class FacilityReportServiceTest {
 					prev == null ? Optional.empty() : Optional.of(prev.source()));
 			}
 		};
-		var prodService = new FacilityReportService(
+		var prodService = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			statusStore,
@@ -1483,7 +1483,7 @@ class FacilityReportServiceTest {
 		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
 		var transitRepository = new InMemoryTransitMasterRepository();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -1514,7 +1514,7 @@ class FacilityReportServiceTest {
 		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
 		var transitRepository = new InMemoryTransitMasterRepository();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -1546,7 +1546,7 @@ class FacilityReportServiceTest {
 		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
 		var transitRepository = new InMemoryTransitMasterRepository();
 		var repository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -1864,7 +1864,7 @@ class FacilityReportServiceTest {
 
 	private FacilityReportService serviceWithPhotoLoader(LoadFacilityReportPhotoPort photoLoader) {
 		var repository = new InMemoryFacilityReportRepository();
-		return new FacilityReportService(
+		return FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -1887,7 +1887,7 @@ class FacilityReportServiceTest {
 
 	private FacilityReportService serviceWithPhotoStorage(LocalFacilityReportPhotoStorage storage) {
 		var repository = new InMemoryFacilityReportRepository();
-		return new FacilityReportService(
+		return FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -1990,7 +1990,7 @@ class FacilityReportServiceTest {
 		InMemoryTransitMasterRepository transitRepository
 	) {
 		var repository = new InMemoryFacilityReportRepository();
-		return new FacilityReportService(
+		return FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			repository,
@@ -2169,7 +2169,7 @@ class FacilityReportServiceTest {
 			}
 		};
 		var reports = new InMemoryFacilityReportRepository();
-		var singleLookupService = new FacilityReportService(
+		var singleLookupService = FacilityReportTestFactory.create(
 			singleLookupOnlyPort,
 			delegate,
 			null,
@@ -2210,7 +2210,7 @@ class FacilityReportServiceTest {
 			}
 		}
 		var photoStorage = new TrackingPhotoStorage();
-		var failingService = new FacilityReportService(
+		var failingService = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			failingSaveRepo,
@@ -2264,7 +2264,7 @@ class FacilityReportServiceTest {
 
 		// 1) @Autowired 13-arg & 12-arg 생성자 + prod pepper invalid / null environment / empty pepper
 		for (String invalidPepper : List.of("local-dev-report-receipt-pepper", " ", "short")) {
-			var invalidProdService = new FacilityReportService(
+			var invalidProdService = FacilityReportTestFactory.create(
 				transitRepository, transitRepository, reports, reports,
 				cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k", "t"),
 				cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2281,7 +2281,7 @@ class FacilityReportServiceTest {
 				FacilityReportType.BROKEN, "pepper fail", null, null, null, null, null, null, null, null, null)))
 				.isInstanceOf(IllegalStateException.class);
 		}
-		var nullPepperProd = new FacilityReportService(
+		var nullPepperProd = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, reports, reports,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k", "t"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2289,7 +2289,7 @@ class FacilityReportServiceTest {
 		);
 		assertThatThrownBy(nullPepperProd::afterPropertiesSet).isInstanceOf(IllegalStateException.class);
 
-		var validProd12 = new FacilityReportService(
+		var validProd12 = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, reports, reports,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k", "t"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2297,7 +2297,7 @@ class FacilityReportServiceTest {
 		);
 		assertThatNoException().isThrownBy(validProd12::afterPropertiesSet);
 
-		var devNullPepper13 = new FacilityReportService(
+		var devNullPepper13 = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, reports, reports,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k", "t"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2307,7 +2307,7 @@ class FacilityReportServiceTest {
 		assertThat(devNullPepper13.findReportByClientSubmissionId(null)).isEmpty();
 		assertThat(devNullPepper13.findReportByClientSubmissionId("  ")).isEmpty();
 
-		var nullEnv12 = new FacilityReportService(
+		var nullEnv12 = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, reports, reports,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k", "t"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2337,13 +2337,13 @@ class FacilityReportServiceTest {
 				return new AdminVerifiedResult(true, Optional.empty(), Optional.empty());
 			}
 		};
-		var svc5a = new FacilityReportService(transitRepository, transitRepository, reports, reports, cmd -> {});
+		var svc5a = FacilityReportTestFactory.create(transitRepository, transitRepository, reports, reports, cmd -> {});
 		var svc5b = service;
-		var svc6 = new FacilityReportService(transitRepository, transitRepository, reports, reports, cmd -> {}, fixedClock);
-		var svc7a = new FacilityReportService(transitRepository, transitRepository, noOpStore, reports, reports, cmd -> {}, fixedClock);
-		var svc7b = new FacilityReportService(transitRepository, transitRepository, reports, reports, cmd -> {}, cmd -> {}, fixedClock);
-		var svc8 = new FacilityReportService(transitRepository, transitRepository, reports, reports, cmd -> {}, cmd -> {}, audit -> audit, fixedClock);
-		var svc11 = new FacilityReportService(
+		var svc6 = FacilityReportTestFactory.create(transitRepository, transitRepository, reports, reports, cmd -> {}, fixedClock);
+		var svc7a = FacilityReportTestFactory.create(transitRepository, transitRepository, noOpStore, reports, reports, cmd -> {}, fixedClock);
+		var svc7b = FacilityReportTestFactory.create(transitRepository, transitRepository, reports, reports, cmd -> {}, cmd -> {}, fixedClock);
+		var svc8 = FacilityReportTestFactory.create(transitRepository, transitRepository, reports, reports, cmd -> {}, cmd -> {}, audit -> audit, fixedClock);
+		var svc11 = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, reports, reports,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k", "t"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(), fixedClock, "local-dev-report-receipt-pepper"
@@ -2375,7 +2375,7 @@ class FacilityReportServiceTest {
 		};
 		var throwingDeleteLoader = new ThrowingDeletePhotoLoader(
 			"facility-reports/unclaimed/u/fail-1.jpg", "image/jpeg", jpeg);
-		var svcDeleteViaLoader = new FacilityReportService(
+		var svcDeleteViaLoader = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, failingSaveRepo, failingSaveRepo,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k-1", "t-1"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2387,7 +2387,7 @@ class FacilityReportServiceTest {
 			.hasMessage("DB save failed");
 		assertThat(throwingDeleteLoader.deleteAttempted).isTrue();
 
-		var svcNoDeletePort = new FacilityReportService(
+		var svcNoDeletePort = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, failingSaveRepo, failingSaveRepo,
 			cmd -> new com.easysubway.report.application.port.out.StoreFacilityReportPhotoPort.StoredFacilityReportPhoto("k-2", "t-2"),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2411,7 +2411,7 @@ class FacilityReportServiceTest {
 				nonBlankDeleted.add(objectKey);
 			}
 		}
-		var svcBlankKeys = new FacilityReportService(
+		var svcBlankKeys = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, failingSaveRepo, failingSaveRepo,
 			new BlankKeyDeleteStorage(),
 			cmd -> {}, cmd -> {}, audit -> audit, reportId -> List.of(),
@@ -2451,7 +2451,7 @@ class FacilityReportServiceTest {
 		}
 		var mutableStore = new MutableResultStore();
 		var roRepo = new InMemoryFacilityReportRepository();
-		var roService = new FacilityReportService(
+		var roService = FacilityReportTestFactory.create(
 			readOnlyTransit, readOnlyTransit, mutableStore, roRepo, roRepo, alertUseCase, fixedClock);
 
 		mutableStore.nextResult = new FacilityOperationalStatusStore.AdminVerifiedResult(

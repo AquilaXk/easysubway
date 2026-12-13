@@ -3,8 +3,6 @@ package com.easysubway.route.application.service;
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.application.port.in.RouteSearchUseCase;
-import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableCandidateSelection;
-import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableCandidateSource;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeQuery;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdate;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeUpdates;
@@ -69,7 +67,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,30 +119,6 @@ public final class RouteSearchService implements RouteSearchUseCase {
 	public RouteSearchService(
 		LoadRouteSearchPort loadRouteSearchPort,
 		SaveRouteSearchPort saveRouteSearchPort,
-		LoadTransitMasterPort loadTransitMasterPort
-	) {
-		this(
-			loadRouteSearchPort,
-			saveRouteSearchPort,
-			requireFeedbackPort(saveRouteSearchPort),
-			loadTransitMasterPort,
-			Clock.systemUTC()
-		);
-	}
-
-	public RouteSearchService(
-		LoadRouteSearchPort loadRouteSearchPort,
-		SaveRouteSearchPort saveRouteSearchPort,
-		SaveRouteFeedbackPort saveRouteFeedbackPort,
-		LoadTransitMasterPort loadTransitMasterPort,
-		Clock clock
-	) {
-		this(loadRouteSearchPort, saveRouteSearchPort, saveRouteFeedbackPort, loadTransitMasterPort, clock, null);
-	}
-
-	public RouteSearchService(
-		LoadRouteSearchPort loadRouteSearchPort,
-		SaveRouteSearchPort saveRouteSearchPort,
 		SaveRouteFeedbackPort saveRouteFeedbackPort,
 		LoadTransitMasterPort loadTransitMasterPort,
 		Clock clock,
@@ -163,32 +136,6 @@ public final class RouteSearchService implements RouteSearchUseCase {
 	@Override
 	public boolean supportsRealtimeOverlay() {
 		return realtimeArrivalResolver != null;
-	}
-
-	public RouteSearchService(
-		LoadRouteSearchPort loadRouteSearchPort,
-		SaveRouteSearchPort saveRouteSearchPort,
-		LoadTransitMasterPort loadTransitMasterPort,
-		Clock clock
-	) {
-		this(loadRouteSearchPort, saveRouteSearchPort, requireFeedbackPort(saveRouteSearchPort), loadTransitMasterPort, clock);
-	}
-
-	public RouteSearchService(
-		LoadRouteSearchPort loadRouteSearchPort,
-		SaveRouteSearchPort saveRouteSearchPort,
-		LoadTransitMasterPort loadTransitMasterPort,
-		Clock clock,
-		RealtimeArrivalResolver realtimeArrivalResolver
-	) {
-		this(
-			loadRouteSearchPort,
-			saveRouteSearchPort,
-			requireFeedbackPort(saveRouteSearchPort),
-			loadTransitMasterPort,
-			clock,
-			realtimeArrivalResolver
-		);
 	}
 
 	@Override
@@ -210,108 +157,6 @@ public final class RouteSearchService implements RouteSearchUseCase {
 	@Override
 	public void validateRouteSearch(SearchRouteCommand command) {
 		validatedRouteStations(command);
-	}
-
-	@Override
-	public List<RouteSearchResult> stabilizeTimetableRouteResults(
-		SearchRouteCommand command,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults
-	) {
-		return stabilizeTimetableRouteCandidates(command, alternativeCount, alternativeCount, timetableResults);
-	}
-
-	@Override
-	public List<RouteSearchResult> stabilizeTimetableRouteCandidates(
-		SearchRouteCommand command,
-		int candidateCount,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults
-	) {
-		return stabilizeTimetableRouteCandidates(command, candidateCount, alternativeCount, timetableResults, List::copyOf);
-	}
-
-	@Override
-	public List<RouteSearchResult> stabilizeTimetableRouteCandidates(
-		SearchRouteCommand command,
-		int candidateCount,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults,
-		UnaryOperator<List<RouteSearchResult>> selectCandidates
-	) {
-		return stabilizeTimetableRouteCandidatesWithSource(
-			command,
-			candidateCount,
-			alternativeCount,
-			timetableResults,
-			selectCandidates,
-			true
-		).itineraries();
-	}
-
-	@Override
-	public TimetableCandidateSelection stabilizeTimetableRouteCandidatesWithSource(
-		SearchRouteCommand command,
-		int candidateCount,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults,
-		UnaryOperator<List<RouteSearchResult>> selectCandidates,
-		boolean legacyGraphCandidateAllowed
-	) {
-		// #2095/#2286: ITX-청춘 인증 Route V2 검색(legacyGraphCandidateAllowed=false로 호출하는
-		// RouteV2Planner)은 prod 게이트(ProductionRouteV2Support.requireUsablePlan)가 항상
-		// TIMETABLE_RAPTOR 출처만 허용한다. ITX pilot 역처럼 STATION_LINES로는 연결됐지만
-		// 접근성 시설 데이터가 없는 역은 레거시 그래프에서 거의 항상
-		// hasAccessibilitySignal=true가 돼 레거시가 채택되고, 그 결과 timetableArtifactId가
-		// null이 돼 prod 게이트에서 503으로 막힌다. #1400 레거시 그래프 우선 시도(접근성
-		// 신호가 있으면 레거시 결과를 채택) 자체는 legacyGraphCandidateAllowed=true(인터페이스
-		// 기본값)로 남겨뒀다 — 다만 현재 stabilizeTimetableRouteCandidatesWithSource의 실제
-		// 호출자는 RouteV2Planner(false) 하나뿐이라 이 true 경로를 쓰는 프로덕션 호출자는
-		// 없다(dead in prod). API 호환성과 향후 SUBWAY 전용(비-ITX) 호출자가 생길 경우를
-		// 대비해 보존한다.
-		if (legacyGraphCandidateAllowed) {
-			try {
-				List<RouteSearchResult> accessibilityCheckedResults = buildRouteSearchAlternatives(
-					withoutRealtime(command),
-					candidateCount
-				);
-				List<RouteSearchResult> selectedAccessibilityCheckedResults = selectCandidates.apply(accessibilityCheckedResults);
-				if (selectedAccessibilityCheckedResults.stream().anyMatch(this::hasAccessibilitySignal)) {
-					return new TimetableCandidateSelection(
-						selectedAccessibilityCheckedResults,
-						TimetableCandidateSource.LEGACY_ACCESSIBILITY_CHECK
-					);
-				}
-			} catch (RouteNotFoundException | StationNotFoundException exception) {
-				// Legacy graph fallback: timetable candidates remain usable when the graph cannot
-				// stabilize an accessibility-checked path (#1400 gap). Warn so the gap is visible in prod INFO+.
-				log.warn(
-					"Legacy graph could not stabilize timetable route {} -> {}; continuing with timetable scan",
-					command.originStationId(),
-					command.destinationStationId(),
-					exception
-				);
-			}
-		}
-		return new TimetableCandidateSelection(
-			selectCandidates.apply(timetableResults)
-				.stream()
-				.map(this::ephemeralTimetableRouteResult)
-				.toList(),
-			TimetableCandidateSource.TIMETABLE_SCAN
-		);
-	}
-
-	private SearchRouteCommand withoutRealtime(SearchRouteCommand command) {
-		return new SearchRouteCommand(
-			command.originStationId(),
-			command.destinationStationId(),
-			command.mobilityType(),
-			command.constraintMode(),
-			command.maxTransfers(),
-			command.departureTime(),
-			false
-		);
 	}
 
 	@Override
@@ -475,61 +320,6 @@ public final class RouteSearchService implements RouteSearchUseCase {
 		);
 	}
 
-	private RouteSearchResult ephemeralTimetableRouteResult(RouteSearchResult routeSearchResult) {
-		Station origin = loadActiveStation(routeSearchResult.originStationId());
-		Station destination = loadActiveStation(routeSearchResult.destinationStationId());
-		return new RouteSearchResult(
-			routeSearchResult.routeSearchId(),
-			routeSearchResult.originStationId(),
-			origin.nameKo(),
-			routeSearchResult.destinationStationId(),
-			destination.nameKo(),
-			routeSearchResult.mobilityType(),
-			routeSearchResult.status(),
-			routeSearchResult.lineId(),
-			routeSearchResult.lineName(),
-			routeSearchResult.score(),
-			routeSearchResult.steps(),
-			timetableAccessibilityWarnings(routeSearchResult),
-			routeSearchResult.blockedReasons(),
-			LocalDateTime.now(clock),
-			routeSearchResult.objectiveTags(),
-			routeSearchResult.officialFare()
-		);
-	}
-
-	// RAPTOR transition warning과 station-level 출구·시설 warning은 근거 범위가 다르다.
-	// 시간표 경로가 지나가는 역에 기존 facility warning을 적용한 뒤, RAPTOR가 선택한
-	// transition warning과 합쳐 pathway row가 아직 표현하지 못하는 station evidence도 보존한다.
-	private List<RouteWarning> timetableAccessibilityWarnings(RouteSearchResult routeSearchResult) {
-		List<String> accessibilityStationIds = timetableAccessibilityStationIds(routeSearchResult);
-		boolean stairOnlyAccess = hasStairOnlyAccess(accessibilityStationIds);
-		List<RouteWarning> computedWarnings = routeWarnings(accessibilityStationIds, stairOnlyAccess);
-		if (routeSearchResult.warnings().isEmpty()) {
-			return computedWarnings;
-		}
-		var merged = new LinkedHashSet<>(routeSearchResult.warnings());
-		merged.addAll(computedWarnings);
-		return List.copyOf(merged);
-	}
-
-	// 레거시 MultiTransferRoute.accessibilityStationIds()와 동일한 의미: 진입역(origin) +
-	// 매 환승·하차 지점(각 "ride" 스텝의 도착역, 마지막은 destination) — 실제로 타고 내리는
-	// 역만 확인 대상이다. RAPTOR가 만드는 "ride" 스텝은 한 노선을 탄 구간 전체(승차→하차)를
-	// 하나로 묶으므로 toStationId가 곧 환승·최종 하차역이다.
-	private List<String> timetableAccessibilityStationIds(RouteSearchResult routeSearchResult) {
-		List<String> stationIds = new ArrayList<>();
-		stationIds.add(routeSearchResult.originStationId());
-		routeSearchResult.steps().stream()
-			.filter(step -> "ride".equals(step.stepType()))
-			.map(RouteStep::toStationId)
-			.forEach(stationIds::add);
-		if (!stationIds.contains(routeSearchResult.destinationStationId())) {
-			stationIds.add(routeSearchResult.destinationStationId());
-		}
-		return List.copyOf(stationIds);
-	}
-
 	private List<RouteSearchResult> buildRouteSearchAlternatives(SearchRouteCommand command, int alternativeCount) {
 		RouteStations routeStations = validatedRouteStations(command);
 		Station origin = routeStations.origin();
@@ -562,11 +352,6 @@ public final class RouteSearchService implements RouteSearchUseCase {
 	}
 
 	private record RouteStations(Station origin, Station destination) {
-	}
-
-	private boolean hasAccessibilitySignal(RouteSearchResult routeSearchResult) {
-		return routeSearchResult.status() != RouteSearchStatus.FOUND
-			|| !routeSearchResult.warnings().isEmpty();
 	}
 
 	private RouteSearchResult routeSearchResult(
@@ -833,13 +618,6 @@ public final class RouteSearchService implements RouteSearchUseCase {
 			return "";
 		}
 		return itineraryId.trim();
-	}
-
-	private static SaveRouteFeedbackPort requireFeedbackPort(SaveRouteSearchPort saveRouteSearchPort) {
-		if (saveRouteSearchPort instanceof SaveRouteFeedbackPort saveRouteFeedbackPort) {
-			return saveRouteFeedbackPort;
-		}
-		throw new IllegalArgumentException("경로 피드백 저장 포트가 필요합니다.");
 	}
 
 	private Station loadActiveStation(String stationId) {

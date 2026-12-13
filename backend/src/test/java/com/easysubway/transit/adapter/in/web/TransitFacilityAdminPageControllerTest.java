@@ -220,7 +220,7 @@ class TransitFacilityAdminPageControllerTest {
 			java.time.ZoneOffset.UTC
 		);
 		var repository = new com.easysubway.transit.adapter.out.persistence.UnavailableTransitMasterRepository();
-		var transitMasterService = new com.easysubway.transit.application.service.TransitMasterService(
+		var transitMasterService = com.easysubway.transit.application.service.TransitMasterTestFactory.create(
 			repository,
 			repository,
 			koreanEarlyMorningClock

@@ -121,40 +121,8 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 			loadFacilityReportReviewAuditPort,
 			loadFacilityReportPhotoPort,
 			Clock.systemUTC(),
-			normalizedReceiptTokenPepper(receiptTokenPepper),
-			isReceiptTokenPepperInvalidInProd(receiptTokenPepper, environment)
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		StoreFacilityReportPhotoPort storeFacilityReportPhotoPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		LoadFacilityReportPhotoPort loadFacilityReportPhotoPort,
-		String receiptTokenPepper,
-		Environment environment
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			null,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			storeFacilityReportPhotoPort,
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			loadFacilityReportReviewAuditPort,
-			loadFacilityReportPhotoPort,
-			Clock.systemUTC(),
-			normalizedReceiptTokenPepper(receiptTokenPepper),
-			isReceiptTokenPepperInvalidInProd(receiptTokenPepper, environment)
+			receiptTokenPepper,
+			environment
 		);
 	}
 
@@ -164,193 +132,31 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 		FacilityOperationalStatusStore facilityOperationalStatusStore,
 		LoadFacilityReportPort loadFacilityReportPort,
 		SaveFacilityReportPort saveFacilityReportPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			facilityOperationalStatusStore,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			facilityStatusAlertUseCase,
-			command -> {
-			},
-			audit -> audit,
-			reportId -> List.of(),
-			defaultUploadedPhotoLoader(),
-			clock,
-			LOCAL_DEV_RECEIPT_TOKEN_PEPPER
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			facilityStatusAlertUseCase,
-			command -> {
-			},
-			audit -> audit,
-			reportId -> List.of(),
-			Clock.systemUTC()
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			command -> {
-			},
-			command -> {
-			},
-			audit -> audit,
-			reportId -> List.of(),
-			clock
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			loadFacilityReportReviewAuditPort,
-			clock
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			facilityStatusAlertUseCase,
-			command -> {
-			},
-			audit -> audit,
-			reportId -> List.of(),
-			clock
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			audit -> audit,
-			reportId -> List.of(),
-			clock
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			defaultPhotoStoragePort(),
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			reportId -> List.of(),
-			clock
-		);
-	}
-
-	public FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
 		StoreFacilityReportPhotoPort storeFacilityReportPhotoPort,
 		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
 		ReportStatusAlertUseCase reportStatusAlertUseCase,
 		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
 		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		Clock clock
+		LoadFacilityReportPhotoPort loadFacilityReportPhotoPort,
+		Clock clock,
+		String receiptTokenPepper,
+		Environment environment
 	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			storeFacilityReportPhotoPort,
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			loadFacilityReportReviewAuditPort,
-			defaultUploadedPhotoLoader(),
-			clock,
-			LOCAL_DEV_RECEIPT_TOKEN_PEPPER
-		);
+		this.loadTransitMasterPort = loadTransitMasterPort;
+		this.saveAccessibilityFacilityStatusPort = saveAccessibilityFacilityStatusPort;
+		this.facilityOperationalStatusStore = facilityOperationalStatusStore;
+		this.loadFacilityReportPort = loadFacilityReportPort;
+		this.saveFacilityReportPort = saveFacilityReportPort;
+		this.storeFacilityReportPhotoPort = storeFacilityReportPhotoPort;
+		this.loadFacilityReportPhotoPort = loadFacilityReportPhotoPort;
+		this.loadFacilityReportReviewAuditPort = loadFacilityReportReviewAuditPort;
+		this.facilityStatusAlertUseCase = facilityStatusAlertUseCase;
+		this.reportStatusAlertUseCase = reportStatusAlertUseCase;
+		this.saveFacilityReportReviewAuditPort = saveFacilityReportReviewAuditPort;
+		this.photoProcessor = new FacilityReportPhotoProcessor();
+		this.clock = clock;
+		this.receiptTokens = new FacilityReportReceiptTokens(normalizedReceiptTokenPepper(receiptTokenPepper));
+		this.receiptTokenPepperInvalidInProd = isReceiptTokenPepperInvalidInProd(receiptTokenPepper, environment);
 	}
 
 	private static boolean isReceiptTokenPepperInvalidInProd(String receiptTokenPepper, Environment environment) {
@@ -381,132 +187,6 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 		if (receiptTokenPepperInvalidInProd) {
 			throw new IllegalStateException("운영 receipt token pepper 설정이 필요합니다.");
 		}
-	}
-
-	FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		StoreFacilityReportPhotoPort storeFacilityReportPhotoPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		Clock clock,
-		String receiptTokenPepper
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			storeFacilityReportPhotoPort,
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			loadFacilityReportReviewAuditPort,
-			defaultUploadedPhotoLoader(),
-			clock,
-			receiptTokenPepper
-		);
-	}
-
-	FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		StoreFacilityReportPhotoPort storeFacilityReportPhotoPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		LoadFacilityReportPhotoPort loadFacilityReportPhotoPort,
-		Clock clock,
-		String receiptTokenPepper
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			null,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			storeFacilityReportPhotoPort,
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			loadFacilityReportReviewAuditPort,
-			loadFacilityReportPhotoPort,
-			clock,
-			receiptTokenPepper
-		);
-	}
-
-	FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		FacilityOperationalStatusStore facilityOperationalStatusStore,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		StoreFacilityReportPhotoPort storeFacilityReportPhotoPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		LoadFacilityReportPhotoPort loadFacilityReportPhotoPort,
-		Clock clock,
-		String receiptTokenPepper
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			facilityOperationalStatusStore,
-			loadFacilityReportPort,
-			saveFacilityReportPort,
-			storeFacilityReportPhotoPort,
-			facilityStatusAlertUseCase,
-			reportStatusAlertUseCase,
-			saveFacilityReportReviewAuditPort,
-			loadFacilityReportReviewAuditPort,
-			loadFacilityReportPhotoPort,
-			clock,
-			receiptTokenPepper,
-			false
-		);
-	}
-
-	private FacilityReportService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		FacilityOperationalStatusStore facilityOperationalStatusStore,
-		LoadFacilityReportPort loadFacilityReportPort,
-		SaveFacilityReportPort saveFacilityReportPort,
-		StoreFacilityReportPhotoPort storeFacilityReportPhotoPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		ReportStatusAlertUseCase reportStatusAlertUseCase,
-		SaveFacilityReportReviewAuditPort saveFacilityReportReviewAuditPort,
-		LoadFacilityReportReviewAuditPort loadFacilityReportReviewAuditPort,
-		LoadFacilityReportPhotoPort loadFacilityReportPhotoPort,
-		Clock clock,
-		String receiptTokenPepper,
-		boolean receiptTokenPepperInvalidInProd
-	) {
-		this.loadTransitMasterPort = loadTransitMasterPort;
-		this.saveAccessibilityFacilityStatusPort = saveAccessibilityFacilityStatusPort;
-		this.facilityOperationalStatusStore = facilityOperationalStatusStore;
-		this.loadFacilityReportPort = loadFacilityReportPort;
-		this.saveFacilityReportPort = saveFacilityReportPort;
-		this.storeFacilityReportPhotoPort = storeFacilityReportPhotoPort;
-		this.loadFacilityReportPhotoPort = loadFacilityReportPhotoPort;
-		this.loadFacilityReportReviewAuditPort = loadFacilityReportReviewAuditPort;
-		this.facilityStatusAlertUseCase = facilityStatusAlertUseCase;
-		this.reportStatusAlertUseCase = reportStatusAlertUseCase;
-		this.saveFacilityReportReviewAuditPort = saveFacilityReportReviewAuditPort;
-		this.photoProcessor = new FacilityReportPhotoProcessor();
-		this.clock = clock;
-		this.receiptTokens = new FacilityReportReceiptTokens(receiptTokenPepper);
-		this.receiptTokenPepperInvalidInProd = receiptTokenPepperInvalidInProd;
 	}
 
 	@Override
@@ -1222,16 +902,5 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 			case RECOVERED -> Optional.of(AccessibilityFacilityStatus.NORMAL);
 			case ROUTE_BLOCKED, STAIRS_PRESENT, ETA_INACCURATE, TRANSFER_IMPOSSIBLE, LOCATION_WRONG, INFORMATION_WRONG -> Optional.empty();
 		};
-	}
-
-	private static StoreFacilityReportPhotoPort defaultPhotoStoragePort() {
-		return command -> new StoredFacilityReportPhoto(
-			"facility-reports/%s/%s".formatted(command.reportId(), command.sha256()),
-			"facility-reports/%s/%s-thumbnail".formatted(command.reportId(), command.sha256())
-		);
-	}
-
-	private static LoadFacilityReportPhotoPort defaultUploadedPhotoLoader() {
-		return objectKey -> Optional.empty();
 	}
 }

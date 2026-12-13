@@ -28,7 +28,7 @@ class RouteRefreshServiceTest {
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-13T09:00:00Z"), ZoneId.of("Asia/Seoul"));
 
 	private final InMemoryRouteSearchRepository routeSearchRepository = new InMemoryRouteSearchRepository();
-	private final RouteSearchService service = new RouteSearchService(
+	private final RouteSearchService service = RouteSearchTestFactory.create(
 		routeSearchRepository,
 		routeSearchRepository,
 		new InMemoryTransitMasterRepository(),

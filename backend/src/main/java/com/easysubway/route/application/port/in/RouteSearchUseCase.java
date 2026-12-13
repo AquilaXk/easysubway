@@ -7,7 +7,6 @@ import com.easysubway.route.domain.RouteSearchResult;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.UnaryOperator;
 
 public interface RouteSearchUseCase {
 
@@ -20,58 +19,6 @@ public interface RouteSearchUseCase {
 	}
 
 	default void validateRouteSearch(SearchRouteCommand command) {
-	}
-
-	default List<RouteSearchResult> stabilizeTimetableRouteResults(
-		SearchRouteCommand command,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults
-	) {
-		return List.copyOf(timetableResults);
-	}
-
-	default List<RouteSearchResult> stabilizeTimetableRouteCandidates(
-		SearchRouteCommand command,
-		int candidateCount,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults
-	) {
-		return stabilizeTimetableRouteResults(command, alternativeCount, timetableResults);
-	}
-
-	default List<RouteSearchResult> stabilizeTimetableRouteCandidates(
-		SearchRouteCommand command,
-		int candidateCount,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults,
-		UnaryOperator<List<RouteSearchResult>> selectCandidates
-	) {
-		return selectCandidates.apply(stabilizeTimetableRouteCandidates(
-			command,
-			candidateCount,
-			alternativeCount,
-			timetableResults
-		));
-	}
-
-	default TimetableCandidateSelection stabilizeTimetableRouteCandidatesWithSource(
-		SearchRouteCommand command,
-		int candidateCount,
-		int alternativeCount,
-		List<RouteSearchResult> timetableResults,
-		UnaryOperator<List<RouteSearchResult>> selectCandidates,
-		boolean legacyGraphCandidateAllowed
-	) {
-		return new TimetableCandidateSelection(
-			stabilizeTimetableRouteCandidates(
-				command,
-				candidateCount,
-				alternativeCount,
-				timetableResults,
-				selectCandidates
-			),
-			TimetableCandidateSource.TIMETABLE_SCAN
-		);
 	}
 
 	default List<RouteSearchResult> applyRealtimeToTimetableCandidates(
@@ -98,21 +45,6 @@ public interface RouteSearchUseCase {
 	RouteRefreshResult refreshRoute(String routeSearchId);
 
 	RouteFeedback submitRouteFeedback(SubmitRouteFeedbackCommand command);
-
-	record TimetableCandidateSelection(
-		List<RouteSearchResult> itineraries,
-		TimetableCandidateSource source
-	) {
-		public TimetableCandidateSelection {
-			itineraries = List.copyOf(Objects.requireNonNull(itineraries, "itineraries must not be null"));
-			Objects.requireNonNull(source, "source must not be null");
-		}
-	}
-
-	enum TimetableCandidateSource {
-		TIMETABLE_SCAN,
-		LEGACY_ACCESSIBILITY_CHECK
-	}
 
 	record TimetableRealtimeQuery(
 		String stationId,

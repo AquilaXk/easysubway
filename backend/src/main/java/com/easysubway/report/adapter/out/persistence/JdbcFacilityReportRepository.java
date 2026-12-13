@@ -47,6 +47,64 @@ public class JdbcFacilityReportRepository implements
 	private static final Logger log = LoggerFactory.getLogger(JdbcFacilityReportRepository.class);
 	private static final String DELETED_DESCRIPTION = "사용자 데이터 삭제로 신고 내용이 삭제되었습니다.";
 	private static final int PHOTO_DELETION_RETRY_BATCH_SIZE = 100;
+	private static final String SELECT_FACILITY_REPORT = """
+		SELECT report_id,
+			public_receipt_code,
+			user_id,
+			station_id,
+			facility_id,
+			report_type,
+			description,
+			photo_file_name,
+			photo_content_type,
+			photo_object_key,
+			photo_thumbnail_object_key,
+			photo_sha256,
+			photo_size_bytes,
+			latitude,
+			longitude,
+			duplicate_of_report_id,
+			status,
+			created_at,
+			reviewed_at,
+			reviewed_by,
+			client_submission_id,
+			receipt_token_hash
+		FROM facility_reports
+		""";
+	private static final String SELECT_FACILITY_REPORT_SUMMARY = """
+		SELECT report_id,
+			public_receipt_code,
+			user_id,
+			station_id,
+			facility_id,
+			report_type,
+			description,
+			CASE
+				WHEN photo_file_name IS NOT NULL
+					AND photo_content_type IS NOT NULL
+					AND photo_object_key IS NOT NULL
+				THEN TRUE
+				ELSE FALSE
+			END AS has_photo,
+			latitude,
+			longitude,
+			duplicate_of_report_id,
+			status,
+			created_at,
+			reviewed_at,
+			reviewed_by
+		FROM facility_reports
+		""";
+	private static final String SELECT_PHOTO_OBJECTS = """
+		SELECT report_id,
+			created_at,
+			photo_object_key,
+			photo_thumbnail_object_key
+		FROM facility_reports
+		WHERE user_id = ?
+			AND (photo_object_key IS NOT NULL OR photo_thumbnail_object_key IS NOT NULL)
+		""";
 
 	private final JdbcTemplate jdbcTemplate;
 	private final DatabaseDialect databaseDialect;
@@ -78,32 +136,7 @@ public class JdbcFacilityReportRepository implements
 	public Optional<FacilityReport> loadReport(String reportId) {
 		try {
 			return Optional.ofNullable(jdbcTemplate.queryForObject(
-				"""
-					SELECT report_id,
-						public_receipt_code,
-						user_id,
-						station_id,
-						facility_id,
-						report_type,
-						description,
-						photo_file_name,
-						photo_content_type,
-						photo_object_key,
-						photo_thumbnail_object_key,
-						photo_sha256,
-						photo_size_bytes,
-						latitude,
-						longitude,
-						duplicate_of_report_id,
-						status,
-						created_at,
-						reviewed_at,
-						reviewed_by,
-						client_submission_id,
-						receipt_token_hash
-					FROM facility_reports
-					WHERE report_id = ?
-					""",
+				SELECT_FACILITY_REPORT + "WHERE report_id = ?\n",
 				this::mapFacilityReport,
 				reportId
 			));
@@ -119,32 +152,7 @@ public class JdbcFacilityReportRepository implements
 		}
 		try {
 			return Optional.ofNullable(jdbcTemplate.queryForObject(
-				"""
-					SELECT report_id,
-						public_receipt_code,
-						user_id,
-						station_id,
-						facility_id,
-						report_type,
-						description,
-						photo_file_name,
-						photo_content_type,
-						photo_object_key,
-						photo_thumbnail_object_key,
-						photo_sha256,
-						photo_size_bytes,
-						latitude,
-						longitude,
-						duplicate_of_report_id,
-						status,
-						created_at,
-						reviewed_at,
-						reviewed_by,
-						client_submission_id,
-						receipt_token_hash
-					FROM facility_reports
-					WHERE client_submission_id = ?
-					""",
+				SELECT_FACILITY_REPORT + "WHERE client_submission_id = ?\n",
 				this::mapFacilityReport,
 				clientSubmissionId.trim()
 			));
@@ -156,33 +164,7 @@ public class JdbcFacilityReportRepository implements
 	@Override
 	public List<FacilityReport> loadReports() {
 		return jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					photo_file_name,
-					photo_content_type,
-					photo_object_key,
-					photo_thumbnail_object_key,
-					photo_sha256,
-					photo_size_bytes,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by,
-					client_submission_id,
-					receipt_token_hash
-				FROM facility_reports
-				ORDER BY created_at DESC, report_id ASC
-				LIMIT 5000
-				""",
+			SELECT_FACILITY_REPORT + "ORDER BY created_at DESC, report_id ASC\nLIMIT 5000\n",
 			this::mapFacilityReport
 		);
 	}
@@ -193,29 +175,7 @@ public class JdbcFacilityReportRepository implements
 		FacilityReportPageRequest pageRequest
 	) {
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					CASE
-						WHEN photo_file_name IS NOT NULL
-							AND photo_content_type IS NOT NULL
-							AND photo_object_key IS NOT NULL
-						THEN TRUE
-						ELSE FALSE
-					END AS has_photo,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by
-				FROM facility_reports
+			SELECT_FACILITY_REPORT_SUMMARY + """
 				WHERE user_id = ?
 					AND user_id <> ?
 				ORDER BY created_at DESC, report_id ASC
@@ -239,29 +199,7 @@ public class JdbcFacilityReportRepository implements
 			return loadAllReportSummaries(pageRequest);
 		}
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					CASE
-						WHEN photo_file_name IS NOT NULL
-							AND photo_content_type IS NOT NULL
-							AND photo_object_key IS NOT NULL
-						THEN TRUE
-						ELSE FALSE
-					END AS has_photo,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by
-				FROM facility_reports
+			SELECT_FACILITY_REPORT_SUMMARY + """
 				WHERE status = ?
 				ORDER BY created_at DESC, report_id ASC
 				LIMIT ? OFFSET ?
@@ -284,31 +222,7 @@ public class JdbcFacilityReportRepository implements
 		args.add(query.limitForHasNext());
 		args.add(query.offset());
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					CASE
-						WHEN photo_file_name IS NOT NULL
-							AND photo_content_type IS NOT NULL
-							AND photo_object_key IS NOT NULL
-						THEN TRUE
-						ELSE FALSE
-					END AS has_photo,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by
-				FROM facility_reports
-				"""
-				+ where + "\n" + orderBy + "\nLIMIT ? OFFSET ?",
+			SELECT_FACILITY_REPORT_SUMMARY + where + "\n" + orderBy + "\nLIMIT ? OFFSET ?",
 			this::mapFacilityReportSummary,
 			args.toArray()
 		);
@@ -487,29 +401,7 @@ public class JdbcFacilityReportRepository implements
 	@Override
 	public List<FacilityReportSummary> loadReportsForFacility(String stationId, String facilityId, int limit) {
 		return jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					CASE
-						WHEN photo_file_name IS NOT NULL
-							AND photo_content_type IS NOT NULL
-							AND photo_object_key IS NOT NULL
-						THEN TRUE
-						ELSE FALSE
-					END AS has_photo,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by
-				FROM facility_reports
+			SELECT_FACILITY_REPORT_SUMMARY + """
 				WHERE station_id = ?
 					AND facility_id = ?
 				ORDER BY created_at DESC, report_id ASC
@@ -691,14 +583,7 @@ public class JdbcFacilityReportRepository implements
 	) {
 		if (cursor == null) {
 			return jdbcTemplate.query(
-				"""
-					SELECT report_id,
-						created_at,
-						photo_object_key,
-						photo_thumbnail_object_key
-					FROM facility_reports
-					WHERE user_id = ?
-						AND (photo_object_key IS NOT NULL OR photo_thumbnail_object_key IS NOT NULL)
+				SELECT_PHOTO_OBJECTS + """
 					ORDER BY created_at ASC, report_id ASC
 					LIMIT ?
 					""",
@@ -708,15 +593,8 @@ public class JdbcFacilityReportRepository implements
 			);
 		}
 		return jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					created_at,
-					photo_object_key,
-					photo_thumbnail_object_key
-				FROM facility_reports
-				WHERE user_id = ?
-					AND (photo_object_key IS NOT NULL OR photo_thumbnail_object_key IS NOT NULL)
-					AND (created_at > ? OR (created_at = ? AND report_id > ?))
+			SELECT_PHOTO_OBJECTS + """
+				AND (created_at > ? OR (created_at = ? AND report_id > ?))
 				ORDER BY created_at ASC, report_id ASC
 				LIMIT ?
 				""",
@@ -731,16 +609,7 @@ public class JdbcFacilityReportRepository implements
 
 	private List<AnonymizedPhotoObjects> loadPhotoObjectsByUserId(String userId) {
 		return jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					created_at,
-					photo_object_key,
-					photo_thumbnail_object_key
-				FROM facility_reports
-				WHERE user_id = ?
-					AND (photo_object_key IS NOT NULL OR photo_thumbnail_object_key IS NOT NULL)
-				ORDER BY created_at ASC, report_id ASC
-				""",
+			SELECT_PHOTO_OBJECTS + "ORDER BY created_at ASC, report_id ASC\n",
 			this::mapAnonymizedPhotoObjects,
 			userId
 		);
@@ -1033,29 +902,7 @@ public class JdbcFacilityReportRepository implements
 
 	private PageResult<FacilityReportSummary> loadAllReportSummaries(FacilityReportPageRequest pageRequest) {
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			"""
-				SELECT report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					CASE
-						WHEN photo_file_name IS NOT NULL
-							AND photo_content_type IS NOT NULL
-							AND photo_object_key IS NOT NULL
-						THEN TRUE
-						ELSE FALSE
-					END AS has_photo,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by
-				FROM facility_reports
+			SELECT_FACILITY_REPORT_SUMMARY + """
 				ORDER BY created_at DESC, report_id ASC
 				LIMIT ? OFFSET ?
 				""",

@@ -110,59 +110,6 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 
 	public TransitMasterService(
 		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			stationLayoutSourcePortOrNoop(loadTransitMasterPort),
-			layoutStatusPortOrNoop(loadTransitMasterPort),
-			routeNodePortOrNoop(loadTransitMasterPort),
-			routeEdgePortOrNoop(loadTransitMasterPort),
-			command -> {
-			},
-			Clock.systemUTC()
-		);
-	}
-
-	public TransitMasterService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			stationLayoutSourcePortOrNoop(loadTransitMasterPort),
-			layoutStatusPortOrNoop(loadTransitMasterPort),
-			routeNodePortOrNoop(loadTransitMasterPort),
-			routeEdgePortOrNoop(loadTransitMasterPort),
-			command -> {
-			},
-			clock
-		);
-	}
-
-	public TransitMasterService(
-		LoadTransitMasterPort loadTransitMasterPort,
-		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
-		FacilityStatusAlertUseCase facilityStatusAlertUseCase,
-		Clock clock
-	) {
-		this(
-			loadTransitMasterPort,
-			saveAccessibilityFacilityStatusPort,
-			stationLayoutSourcePortOrNoop(loadTransitMasterPort),
-			layoutStatusPortOrNoop(loadTransitMasterPort),
-			routeNodePortOrNoop(loadTransitMasterPort),
-			routeEdgePortOrNoop(loadTransitMasterPort),
-			facilityStatusAlertUseCase,
-			clock
-		);
-	}
-
-	public TransitMasterService(
-		LoadTransitMasterPort loadTransitMasterPort,
 		SaveAccessibilityFacilityStatusPort saveAccessibilityFacilityStatusPort,
 		SaveStationLayoutSourcePort saveStationLayoutSourcePort,
 		SaveSimplifiedStationLayoutStatusPort saveSimplifiedStationLayoutStatusPort,
@@ -1029,39 +976,5 @@ public class TransitMasterService implements TransitMasterQueryUseCase, TransitM
 			command.reliabilityScore(),
 			command.active()
 		);
-	}
-
-	private static SaveSimplifiedStationLayoutStatusPort layoutStatusPortOrNoop(
-		LoadTransitMasterPort loadTransitMasterPort
-	) {
-		if (loadTransitMasterPort instanceof SaveSimplifiedStationLayoutStatusPort port) {
-			return port;
-		}
-		return (layoutId, status, reviewedBy, updatedAt) -> {
-		};
-	}
-
-	private static SaveStationLayoutSourcePort stationLayoutSourcePortOrNoop(LoadTransitMasterPort loadTransitMasterPort) {
-		if (loadTransitMasterPort instanceof SaveStationLayoutSourcePort port) {
-			return port;
-		}
-		return source -> {
-		};
-	}
-
-	private static SaveRouteNodePort routeNodePortOrNoop(LoadTransitMasterPort loadTransitMasterPort) {
-		if (loadTransitMasterPort instanceof SaveRouteNodePort port) {
-			return port;
-		}
-		return routeNode -> {
-		};
-	}
-
-	private static SaveRouteEdgePort routeEdgePortOrNoop(LoadTransitMasterPort loadTransitMasterPort) {
-		if (loadTransitMasterPort instanceof SaveRouteEdgePort port) {
-			return port;
-		}
-		return routeEdge -> {
-		};
 	}
 }

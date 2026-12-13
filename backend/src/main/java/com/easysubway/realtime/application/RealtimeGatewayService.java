@@ -11,7 +11,6 @@ import com.easysubway.realtime.domain.RealtimeTripMapping;
 import com.google.common.cache.CacheBuilder;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -97,63 +96,6 @@ public class RealtimeGatewayService {
 			arrivalArchivePort,
 			archiveExecutor,
 			meterRegistry
-		);
-	}
-
-	RealtimeGatewayService(RealtimeProvider provider, Clock clock, RealtimeMappingPort mappingPort) {
-		this(provider, clock, mappingPort, new RealtimeProviderControl());
-	}
-
-	RealtimeGatewayService(
-		RealtimeProvider provider,
-		Clock clock,
-		RealtimeMappingPort mappingPort,
-		RealtimeArrivalArchivePort arrivalArchivePort
-	) {
-		this(
-			provider,
-			clock,
-			mappingPort,
-			new RealtimeProviderControl(),
-			arrivalArchivePort
-		);
-	}
-
-	RealtimeGatewayService(
-		RealtimeProvider provider,
-		Clock clock,
-		RealtimeMappingPort mappingPort,
-		RealtimeProviderControl providerControl
-	) {
-		this(provider, clock, mappingPort, providerControl, RealtimeArrivalArchivePort.NO_OP);
-	}
-
-	RealtimeGatewayService(
-		RealtimeProvider provider,
-		Clock clock,
-		RealtimeMappingPort mappingPort,
-		RealtimeProviderControl providerControl,
-		RealtimeArrivalArchivePort arrivalArchivePort
-	) {
-		this(provider, clock, mappingPort, providerControl, arrivalArchivePort, Runnable::run);
-	}
-
-	RealtimeGatewayService(
-		RealtimeProvider provider,
-		Clock clock,
-		RealtimeMappingPort mappingPort,
-		RealtimeProviderControl providerControl,
-		RealtimeArrivalArchivePort arrivalArchivePort,
-		Executor archiveExecutor
-	) {
-		this(
-			provider,
-			clock,
-			mappingPort,
-			providerControl,
-			arrivalArchivePort,
-			archiveExecutor,
-			new SimpleMeterRegistry()
 		);
 	}
 

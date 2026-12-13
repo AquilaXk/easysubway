@@ -15,6 +15,8 @@ import com.easysubway.realtime.domain.RealtimeTrainPosition;
 import com.easysubway.realtime.domain.RealtimeTripMapping;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
+import com.easysubway.realtime.application.port.out.RealtimeArrivalArchivePort;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
@@ -368,7 +370,11 @@ class TopisRealtimeProviderTest {
 		RealtimeGatewayService gateway = new RealtimeGatewayService(
 			provider(stationRowsClient(stationRows, requested)),
 			Clock.fixed(Instant.parse("2026-09-28T23:00:10Z"), ZoneOffset.UTC),
-			euljiro3gaLine3MappingPort()
+			euljiro3gaLine3MappingPort(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			new SimpleMeterRegistry()
 		);
 
 		RealtimeArrivalResult result = gateway.arrivals(EULJIRO_3GA_LINE_3_ARRIVALS);

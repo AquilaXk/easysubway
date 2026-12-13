@@ -6,6 +6,7 @@ import com.easysubway.common.web.WebMessageResolver;
 import com.easysubway.report.adapter.out.persistence.InMemoryFacilityReportRepository;
 import com.easysubway.report.application.port.in.CreateFacilityReportCommand;
 import com.easysubway.report.application.service.FacilityReportService;
+import com.easysubway.report.application.service.FacilityReportTestFactory;
 import com.easysubway.report.domain.FacilityReportReviewDecision;
 import com.easysubway.report.domain.FacilityReportType;
 import com.easysubway.transit.adapter.out.persistence.UnavailableTransitMasterRepository;
@@ -30,7 +31,7 @@ class FacilityReportAdminPageReadOnlyControllerTest {
 	void reportReviewPostRedirectsWithReadOnlyFlash() {
 		var transitRepository = new UnavailableTransitMasterRepository();
 		var reportRepository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			transitRepository,
 			transitRepository,
 			reportRepository,

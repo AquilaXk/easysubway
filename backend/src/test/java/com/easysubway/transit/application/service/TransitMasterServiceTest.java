@@ -63,7 +63,7 @@ import org.junit.jupiter.api.Test;
 class TransitMasterServiceTest {
 
 	private final InMemoryTransitMasterRepository transitRepository = new InMemoryTransitMasterRepository();
-	private final TransitMasterService service = new TransitMasterService(transitRepository, transitRepository);
+	private final TransitMasterService service = TransitMasterTestFactory.create(transitRepository, transitRepository);
 
 	@Test
 	@DisplayName("활성 운영기관 마스터데이터를 반환한다")
@@ -134,7 +134,7 @@ class TransitMasterServiceTest {
 	@Test
 	@DisplayName("역 검색은 접근성 정보 품질이 높은 역을 먼저 반환한다")
 	void searchStationsPrioritizesHighQualityAccessibilityData() {
-		var qualityService = new TransitMasterService(
+		var qualityService = TransitMasterTestFactory.create(
 			new QualityPriorityTransitMasterPort(),
 			(facilityId, status, updatedAt) -> {
 			}
@@ -150,7 +150,7 @@ class TransitMasterServiceTest {
 	@Test
 	@DisplayName("노선 필터 역 검색도 접근성 정보 품질이 높은 역을 먼저 반환한다")
 	void searchStationsOnLinePrioritizesHighQualityAccessibilityData() {
-		var qualityService = new TransitMasterService(
+		var qualityService = TransitMasterTestFactory.create(
 			new QualityPriorityTransitMasterPort(),
 			(facilityId, status, updatedAt) -> {
 			}
@@ -176,7 +176,7 @@ class TransitMasterServiceTest {
 	@Test
 	@DisplayName("역 검색 응답에서 비활성 노선은 제외한다")
 	void searchStationsExcludesInactiveLinesFromStationResponses() {
-		var serviceWithInactiveLine = new TransitMasterService(
+		var serviceWithInactiveLine = TransitMasterTestFactory.create(
 			new TransitMasterPortWithInactiveLine(),
 			(facilityId, status, updatedAt) -> {
 			}
@@ -209,7 +209,7 @@ class TransitMasterServiceTest {
 	@DisplayName("가까운 역 조회는 역-노선 연결을 한 번만 불러온다")
 	void searchNearbyStationsLoadsStationLinesOnce() {
 		var repository = new CountingTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		service.searchNearbyStations(NearbyStationSearchCommand.of(
 			new BigDecimal("37.302795"),
@@ -225,7 +225,7 @@ class TransitMasterServiceTest {
 	@DisplayName("역 운영 데이터 수 집계는 하위 컬렉션을 한 번씩만 불러온다")
 	void countStationMasterDataLoadsEachCollectionOnce() {
 		var repository = new CountingTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		var counts = service.countStationMasterDataByStationId();
 
@@ -298,7 +298,7 @@ class TransitMasterServiceTest {
 	@DisplayName("관리자는 구조도 기준 자료의 출처와 이용 조건과 검수일을 수정한다")
 	void updateStationLayoutSourceStoresSourceMetadata() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		var updated = service.updateStationLayoutSource(new UpdateStationLayoutSourceCommand(
 			"station-sangnoksu",
@@ -330,7 +330,7 @@ class TransitMasterServiceTest {
 	@DisplayName("구조도 기준 자료 수정은 필수 값과 검수일 범위와 관리자 식별자를 요구한다")
 	void updateStationLayoutSourceRequiresValidInputsAndUpdater() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateStationLayoutSource(new UpdateStationLayoutSourceCommand(
 			"station-sangnoksu",
@@ -385,7 +385,7 @@ class TransitMasterServiceTest {
 	@DisplayName("구조도 기준 자료 수정은 URL 역과 기준 자료 소속이 일치해야 한다")
 	void updateStationLayoutSourceRequiresSourceInStation() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateStationLayoutSource(new UpdateStationLayoutSourceCommand(
 			"station-sadang",
@@ -486,7 +486,7 @@ class TransitMasterServiceTest {
 	@DisplayName("관리자는 시설 상태를 수정하고 갱신일을 기록한다")
 	void updateFacilityStatusStoresStatusAndUpdatedDate() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-14T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -508,7 +508,7 @@ class TransitMasterServiceTest {
 	@DisplayName("운영 마스터 데이터 수정은 저장 port까지 관리자 식별자를 전달한다")
 	void adminMasterDataUpdatesPassActorToSavePorts() {
 		var repository = new RecordingActorTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-14T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -610,7 +610,7 @@ class TransitMasterServiceTest {
 	@DisplayName("마스터 데이터가 읽기 전용이면 서비스 직접 호출도 저장소 예외 전에 차단한다")
 	void updateFacilityStatusRejectsReadOnlyMasterDataBeforeSavePortException() {
 		var repository = new UnavailableTransitMasterRepository();
-		var readOnlyService = new TransitMasterService(
+		var readOnlyService = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-14T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -630,7 +630,7 @@ class TransitMasterServiceTest {
 	void updateFacilityStatusRequestsFavoriteAlert() {
 		var repository = new InMemoryTransitMasterRepository();
 		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			alertUseCase,
@@ -656,7 +656,7 @@ class TransitMasterServiceTest {
 	void updateFacilityStatusDoesNotRequestFavoriteAlertWhenStatusIsSame() {
 		var repository = new InMemoryTransitMasterRepository();
 		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			alertUseCase,
@@ -676,7 +676,7 @@ class TransitMasterServiceTest {
 	@DisplayName("시설 상태 수정은 상태값과 관리자 식별자를 요구한다")
 	void updateFacilityStatusRequiresStatusAndReviewer() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-14T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -703,7 +703,7 @@ class TransitMasterServiceTest {
 	@DisplayName("존재하지 않는 시설 상태는 수정할 수 없다")
 	void updateFacilityStatusRequiresExistingFacility() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-14T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -722,7 +722,7 @@ class TransitMasterServiceTest {
 	@DisplayName("관리자는 쉬운 내부 구조도 검수 상태를 수정하고 검수자를 기록한다")
 	void updateSimplifiedStationLayoutStatusStoresStatusAndReviewer() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-16T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -745,7 +745,7 @@ class TransitMasterServiceTest {
 	@DisplayName("쉬운 내부 구조도 검수 상태 수정은 상태값과 관리자 식별자를 요구한다")
 	void updateSimplifiedStationLayoutStatusRequiresStatusAndReviewer() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateSimplifiedStationLayoutStatus(new UpdateSimplifiedStationLayoutStatusCommand(
 			"layout-sangnoksu-draft",
@@ -768,7 +768,7 @@ class TransitMasterServiceTest {
 	@DisplayName("존재하지 않는 쉬운 내부 구조도 상태는 수정할 수 없다")
 	void updateSimplifiedStationLayoutStatusRequiresExistingLayout() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateSimplifiedStationLayoutStatus(new UpdateSimplifiedStationLayoutStatusCommand(
 			"missing-layout",
@@ -783,7 +783,7 @@ class TransitMasterServiceTest {
 	@DisplayName("관리자는 내부 이동 노드의 표시 위치와 안내 문구를 수정한다")
 	void updateRouteNodeDisplayStoresDisplayMetadata() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		var updated = service.updateRouteNodeDisplay(new UpdateRouteNodeDisplayCommand(
 			"station-sangnoksu",
@@ -807,7 +807,7 @@ class TransitMasterServiceTest {
 	@DisplayName("내부 이동 노드 수정은 표시 라벨과 음수가 아닌 좌표와 관리자 식별자를 요구한다")
 	void updateRouteNodeDisplayRequiresValidDisplayInputsAndUpdater() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateRouteNodeDisplay(new UpdateRouteNodeDisplayCommand(
 			"station-sangnoksu",
@@ -850,7 +850,7 @@ class TransitMasterServiceTest {
 	@DisplayName("내부 이동 노드 수정은 URL 역과 노드 소속이 일치해야 한다")
 	void updateRouteNodeDisplayRequiresNodeInStation() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateRouteNodeDisplay(new UpdateRouteNodeDisplayCommand(
 			"station-sadang",
@@ -869,7 +869,7 @@ class TransitMasterServiceTest {
 	@DisplayName("관리자는 내부 이동 간선의 이동 난이도와 접근성 제약을 수정한다")
 	void updateRouteEdgeStoresDifficultyAndAccessibilityMetadata() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		var updated = service.updateRouteEdge(new UpdateRouteEdgeCommand(
 			"station-sangnoksu",
@@ -903,7 +903,7 @@ class TransitMasterServiceTest {
 	@DisplayName("내부 이동 간선 수정은 범위 안의 숫자와 관리자 식별자를 요구한다")
 	void updateRouteEdgeRequiresValidInputsAndUpdater() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateRouteEdge(new UpdateRouteEdgeCommand(
 			"station-sangnoksu",
@@ -978,7 +978,7 @@ class TransitMasterServiceTest {
 	@DisplayName("내부 이동 간선 수정은 URL 역과 간선 소속이 일치해야 한다")
 	void updateRouteEdgeRequiresEdgeInStation() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateRouteEdge(new UpdateRouteEdgeCommand(
 			"station-sadang",
@@ -1002,7 +1002,7 @@ class TransitMasterServiceTest {
 	@DisplayName("관리자는 접근성 시설을 등록하고 역 시설 목록에서 확인한다")
 	void createAccessibilityFacilityStoresFacility() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-15T00:00:00Z"), ZoneId.of("Asia/Seoul"))
@@ -1037,7 +1037,7 @@ class TransitMasterServiceTest {
 	void updateAccessibilityFacilityReplacesFacilityAndRequestsAlertWhenStatusChanges() {
 		var repository = new InMemoryTransitMasterRepository();
 		var alertUseCase = new RecordingFacilityStatusAlertUseCase();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			alertUseCase,
@@ -1075,7 +1075,7 @@ class TransitMasterServiceTest {
 	@DisplayName("시설 등록은 중복 식별자와 다른 역의 출구를 거부한다")
 	void createAccessibilityFacilityRejectsDuplicateIdAndExitFromAnotherStation() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.createAccessibilityFacility(new CreateAccessibilityFacilityCommand(
 			"facility-sangnoksu-elevator-1",
@@ -1120,7 +1120,7 @@ class TransitMasterServiceTest {
 	@DisplayName("시설 전체 수정은 기존 시설과 필수값을 요구한다")
 	void updateAccessibilityFacilityRequiresExistingFacilityAndRequiredFields() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 
 		assertThatThrownBy(() -> service.updateAccessibilityFacility(new UpdateAccessibilityFacilityCommand(
 			"missing-facility",
@@ -1401,7 +1401,7 @@ class TransitMasterServiceTest {
 	@DisplayName("시설 상태 갱신일은 UTC로는 전날인 한국 00~09시에도 한국 달력 날짜로 기록한다")
 	void updateFacilityStatusStampsKoreanCalendarDate() {
 		var repository = new InMemoryTransitMasterRepository();
-		var service = new TransitMasterService(
+		var service = TransitMasterTestFactory.create(
 			repository,
 			repository,
 			Clock.fixed(Instant.parse("2026-06-13T16:00:00Z"), ZoneOffset.UTC)
@@ -1450,7 +1450,7 @@ class TransitMasterServiceTest {
 			assertThat(station.longitude()).isNull();
 		});
 
-		var service = new TransitMasterService(repository, repository);
+		var service = TransitMasterTestFactory.create(repository, repository);
 		var nearOrigin = service.searchNearbyStations(new NearbyStationSearchCommand(
 			BigDecimal.ZERO,
 			BigDecimal.ZERO,

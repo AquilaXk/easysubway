@@ -9,7 +9,6 @@ import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.adapter.out.persistence.InMemoryRouteSearchRepository;
 import com.easysubway.route.application.model.PlannerIdentity;
 import com.easysubway.route.application.port.in.RouteSearchUseCase;
-import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableCandidateSource;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableRealtimeQuery;
 import com.easysubway.route.application.port.in.RouteSearchUseCase.TimetableTripDeparture;
 import com.easysubway.route.application.port.in.SearchInternalRouteCommand;
@@ -92,7 +91,7 @@ class RouteSearchServiceTest {
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-13T09:00:00Z"), ZoneId.of("Asia/Seoul"));
 
 	private final InMemoryRouteSearchRepository routeSearchRepository = new InMemoryRouteSearchRepository();
-	private final RouteSearchService service = new RouteSearchService(
+	private final RouteSearchService service = RouteSearchTestFactory.create(
 		routeSearchRepository,
 		routeSearchRepository,
 		new InMemoryTransitMasterRepository(),
@@ -323,7 +322,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 계단만 있는 역 접근 경로를 차단한다")
 	void wheelchairRouteBlocksStairOnlyStationAccess() {
 		var repository = new InMemoryRouteSearchRepository();
-		var stairOnlyService = new RouteSearchService(
+		var stairOnlyService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StairOnlyTransitMasterPort(),
@@ -347,7 +346,7 @@ class RouteSearchServiceTest {
 	@DisplayName("일시적 부상 strict step-free 조건은 계단만 있는 역 접근 경로를 차단한다")
 	void temporaryInjuryStrictStepFreeBlocksStairOnlyStationAccess() {
 		var repository = new InMemoryRouteSearchRepository();
-		var stairOnlyService = new RouteSearchService(
+		var stairOnlyService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StairOnlyTransitMasterPort(),
@@ -371,7 +370,7 @@ class RouteSearchServiceTest {
 	@DisplayName("유모차 strict step-free 조건은 계단만 있는 역 접근 경로를 차단한다")
 	void strollerStrictStepFreeBlocksStairOnlyStationAccess() {
 		var repository = new InMemoryRouteSearchRepository();
-		var stairOnlyService = new RouteSearchService(
+		var stairOnlyService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StairOnlyTransitMasterPort(),
@@ -395,7 +394,7 @@ class RouteSearchServiceTest {
 	@DisplayName("공통 노선이 없으면 한 번 환승 가능한 역을 경로로 반환한다")
 	void searchRouteReturnsOneTransferRecommendation() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new OneTransferTransitMasterPort(),
@@ -430,7 +429,7 @@ class RouteSearchServiceTest {
 	@DisplayName("maxTransfers 2는 2회 환승 경로를 찾고 환승역 순서를 보존한다")
 	void searchRouteFindsTwoTransferRouteWhenAllowed() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new TwoTransferTransitMasterPort(),
@@ -458,7 +457,7 @@ class RouteSearchServiceTest {
 	@DisplayName("maxTransfers 1은 2회 환승 전용 경로를 찾지 않는다")
 	void searchRouteDoesNotFindTwoTransferRouteWhenLimitIsOne() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new TwoTransferTransitMasterPort(),
@@ -478,7 +477,7 @@ class RouteSearchServiceTest {
 	@DisplayName("maxTransfers 0은 직접 경로만 허용한다")
 	void searchRouteWithZeroMaxTransfersIsDirectOnly() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new OneTransferTransitMasterPort(),
@@ -498,7 +497,7 @@ class RouteSearchServiceTest {
 	@DisplayName("maxTransfers 3은 3회 환승 경로를 찾는다")
 	void searchRouteFindsThreeTransferRouteWhenAllowed() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new ThreeTransferTransitMasterPort(),
@@ -525,7 +524,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 계단 전용 1회 환승보다 무단차 2회 환승을 우선한다")
 	void wheelchairRoutePrefersStepFreeTwoTransferRouteOverStairOnlyOneTransferRoute() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StairOnlyOneTransferWithStepFreeTwoTransferTransitMasterPort(),
@@ -555,7 +554,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 짧은 계단 전용 다중 환승보다 긴 무단차 다중 환승을 우선한다")
 	void wheelchairRoutePrefersStepFreeMultiTransferRouteEvenWhenDetourIsLong() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new MixedMultiTransferAccessibilityTransitMasterPort(),
@@ -641,7 +640,7 @@ class RouteSearchServiceTest {
 	@DisplayName("직접 경로가 있어도 더 낮은 비용의 환승 후보를 우선한다")
 	void directRouteDoesNotShortCircuitLowerCostTransferCandidate() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new DirectAndShorterTransferTransitMasterPort(),
@@ -674,7 +673,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 환승역이 계단 전용이면 경로를 차단한다")
 	void wheelchairRouteBlocksStairOnlyTransferStation() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StairOnlyTransferTransitMasterPort(),
@@ -698,7 +697,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 계단 전용 환승역보다 무단차 환승역을 우선한다")
 	void wheelchairRoutePrefersStepFreeTransferStation() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new MixedTransferAccessibilityTransitMasterPort(),
@@ -726,7 +725,7 @@ class RouteSearchServiceTest {
 	@DisplayName("V2 대안 검색은 Pareto 후보 안에서 접근 가능 경로와 차단 경로를 함께 반환한다")
 	void searchRouteAlternativesReturnsParetoItinerariesWithActualStatuses() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new MixedTransferAccessibilityTransitMasterPort(),
@@ -763,7 +762,7 @@ class RouteSearchServiceTest {
 	void resolvesExactRealtimeTripForPreScanOverlay() {
 		var repository = new InMemoryRouteSearchRepository();
 		var resolver = new CountingRealtimeArrivalResolver();
-		var routeSearchService = new RouteSearchService(
+		var routeSearchService = RouteSearchTestFactory.create(
 			repository, repository, new TimetableAlignedRampAccessibleTransitMasterPort(), CLOCK, resolver);
 		Instant scheduledArrival = CLOCK.instant().plusSeconds(60);
 
@@ -793,7 +792,7 @@ class RouteSearchServiceTest {
 	void deduplicatesConsistentRealtimeTripAcrossQueries() {
 		var repository = new InMemoryRouteSearchRepository();
 		var resolver = new CountingRealtimeArrivalResolver();
-		var routeSearchService = new RouteSearchService(
+		var routeSearchService = RouteSearchTestFactory.create(
 			repository, repository, new TimetableAlignedRampAccessibleTransitMasterPort(), CLOCK, resolver);
 		var query = new TimetableRealtimeQuery(
 			"station-a", "seoul-4", CLOCK.instant(), List.of(new TimetableTripDeparture(
@@ -813,7 +812,7 @@ class RouteSearchServiceTest {
 		var repository = new InMemoryRouteSearchRepository();
 		var resolver = new CountingRealtimeArrivalResolver(
 			ArrivalFreshness.FRESH_REALTIME, ArrivalFreshness.STALE_REALTIME);
-		var routeSearchService = new RouteSearchService(
+		var routeSearchService = RouteSearchTestFactory.create(
 			repository, repository, new TimetableAlignedRampAccessibleTransitMasterPort(), CLOCK, resolver);
 		var query = new TimetableRealtimeQuery(
 			"station-a", "seoul-4", CLOCK.instant(), List.of(new TimetableTripDeparture(
@@ -837,7 +836,7 @@ class RouteSearchServiceTest {
 			ArrivalFreshness.EMPTY_PROVIDER_RESULT
 		)) {
 			var repository = new InMemoryRouteSearchRepository();
-			var routeSearchService = new RouteSearchService(
+			var routeSearchService = RouteSearchTestFactory.create(
 				repository,
 				repository,
 				new TimetableAlignedRampAccessibleTransitMasterPort(),
@@ -858,7 +857,7 @@ class RouteSearchServiceTest {
 	@DisplayName("명시적 cancel trainNo는 추정 없이 해당 timetable trip의 cancel bit로 변환한다")
 	void resolvesExplicitCancellationForPreScanOverlay() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeSearchService = new RouteSearchService(
+		var routeSearchService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new TimetableAlignedRampAccessibleTransitMasterPort(),
@@ -890,7 +889,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 우회 거리가 길어도 무단차 환승역을 우선한다")
 	void wheelchairRoutePrefersStepFreeTransferStationEvenWhenDetourIsLong() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new LongDetourTransferAccessibilityTransitMasterPort(),
@@ -915,14 +914,14 @@ class RouteSearchServiceTest {
 	@DisplayName("유모차 이동 유형은 계단만 있는 역 접근 경로를 경고하고 점수를 높인다")
 	void strollerRouteWarnsStairOnlyStationAccess() {
 		var stairOnlyRepository = new InMemoryRouteSearchRepository();
-		var stairOnlyService = new RouteSearchService(
+		var stairOnlyService = RouteSearchTestFactory.create(
 			stairOnlyRepository,
 			stairOnlyRepository,
 			new StairOnlyTransitMasterPort(),
 			CLOCK
 		);
 		var accessibleRepository = new InMemoryRouteSearchRepository();
-		var accessibleService = new RouteSearchService(
+		var accessibleService = RouteSearchTestFactory.create(
 			accessibleRepository,
 			accessibleRepository,
 			new RampAccessibleTransitMasterPort(),
@@ -957,7 +956,7 @@ class RouteSearchServiceTest {
 	@DisplayName("계단 전용 환승역은 환승 단계에 계단 포함으로 표시한다")
 	void routeStepMarksStairOnlyTransferAccess() {
 		var repository = new InMemoryRouteSearchRepository();
-		var transferService = new RouteSearchService(
+		var transferService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StairOnlyTransferTransitMasterPort(),
@@ -1008,7 +1007,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 신뢰도 낮은 계단 정보만으로 경로를 차단하지 않는다")
 	void wheelchairRouteDoesNotBlockWithLowConfidenceStairOnlyData() {
 		var repository = new InMemoryRouteSearchRepository();
-		var lowConfidenceService = new RouteSearchService(
+		var lowConfidenceService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new LowConfidenceStairOnlyTransitMasterPort(),
@@ -1032,7 +1031,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 정상 램프가 있으면 계단 출구가 있어도 경로를 제공한다")
 	void wheelchairRouteAllowsNormalRampAsStepFreeAccess() {
 		var repository = new InMemoryRouteSearchRepository();
-		var rampService = new RouteSearchService(
+		var rampService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new RampAccessibleTransitMasterPort(),
@@ -1053,7 +1052,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 출구 요약만 있고 검증된 시설 행이 없으면 strict 경로를 차단한다")
 	void wheelchairRouteBlocksElevatorConnectedExitWithoutFacilityRow() {
 		var repository = new InMemoryRouteSearchRepository();
-		var exitSummaryService = new RouteSearchService(
+		var exitSummaryService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new ExitSummaryAccessibleTransitMasterPort(),
@@ -1076,7 +1075,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 출구와 연결되지 않은 시설 행만 있으면 strict 경로를 차단한다")
 	void wheelchairRouteBlocksUnlinkedStepFreeFacilityRow() {
 		var repository = new InMemoryRouteSearchRepository();
-		var unlinkedFacilityService = new RouteSearchService(
+		var unlinkedFacilityService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new UnlinkedStepFreeFacilityTransitMasterPort(),
@@ -1099,7 +1098,7 @@ class RouteSearchServiceTest {
 	@DisplayName("도착역에 접근 가능한 출구가 있으면 마지막 이동 단계에서 먼저 안내한다")
 	void routeDescribesRecommendedDestinationExit() {
 		var repository = new InMemoryRouteSearchRepository();
-		var exitGuidanceService = new RouteSearchService(
+		var exitGuidanceService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new ExitSummaryAccessibleTransitMasterPort(),
@@ -1121,7 +1120,7 @@ class RouteSearchServiceTest {
 	@DisplayName("출구 신뢰도가 높아도 무단차 시설 신뢰도가 낮으면 경고한다")
 	void routeWarnsWhenStepFreeFacilityConfidenceIsLow() {
 		var repository = new InMemoryRouteSearchRepository();
-		var lowConfidenceFacilityService = new RouteSearchService(
+		var lowConfidenceFacilityService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new LowConfidenceStepFreeFacilityTransitMasterPort(),
@@ -1144,7 +1143,7 @@ class RouteSearchServiceTest {
 	@DisplayName("접근성 시설 갱신일이 30일을 넘으면 이동 전 확인 경고를 표시한다")
 	void routeWarnsWhenAccessibilityFacilityDataIsStale() {
 		var repository = new InMemoryRouteSearchRepository();
-		var staleDataService = new RouteSearchService(
+		var staleDataService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new StaleAccessibilityFacilityTransitMasterPort(),
@@ -1169,7 +1168,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 고장난 엘리베이터만 있으면 계단 없는 경로로 보지 않는다")
 	void wheelchairRouteBlocksBrokenElevatorAsStepFreeAccess() {
 		var repository = new InMemoryRouteSearchRepository();
-		var brokenElevatorService = new RouteSearchService(
+		var brokenElevatorService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new BrokenElevatorTransitMasterPort(),
@@ -1192,7 +1191,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 고장난 엘리베이터 출구만 있는 역을 차단한다")
 	void wheelchairRouteBlocksBrokenElevatorOnlyExit() {
 		var repository = new InMemoryRouteSearchRepository();
-		var brokenElevatorOnlyService = new RouteSearchService(
+		var brokenElevatorOnlyService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new BrokenElevatorOnlyTransitMasterPort(),
@@ -1215,7 +1214,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 역 내부 활성 간선이 계단만 제공하면 경로를 차단한다")
 	void wheelchairRouteBlocksWhenInternalEdgesRequireStairs() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new InternalStairEdgeTransitMasterPort(),
@@ -1241,7 +1240,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 비내부 간선이 섞여도 내부 계단 간선을 기준으로 차단한다")
 	void wheelchairRouteIgnoresNonInternalEdgesWhenCheckingInternalStairs() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new MixedInternalAndTrainEdgeTransitMasterPort(),
@@ -1265,7 +1264,7 @@ class RouteSearchServiceTest {
 	@DisplayName("유모차 이동 유형은 역 내부 활성 간선의 계단 포함을 경고와 단계에 표시한다")
 	void strollerRouteWarnsWhenInternalEdgesIncludeStairs() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new InternalStairEdgeTransitMasterPort(),
@@ -1291,7 +1290,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 이동 유형은 내부 간선의 엘리베이터가 고장나면 계단 없는 경로로 보지 않는다")
 	void wheelchairRouteBlocksWhenInternalEdgeElevatorIsBroken() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new BrokenElevatorInternalEdgeTransitMasterPort(),
@@ -1328,7 +1327,7 @@ class RouteSearchServiceTest {
 	@DisplayName("역 내부 predecessor는 더 짧은 후속 relax의 전체 경로를 순서대로 복원한다")
 	void internalRouteReconstructsLaterShorterRelaxation() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new LaterShorterInternalTransitMasterPort(),
@@ -1374,7 +1373,7 @@ class RouteSearchServiceTest {
 	@DisplayName("backend planner는 allowlist 없는 역외 환승 간선을 내부 경로 후보로 승격하지 않는다")
 	void searchInternalRouteIgnoresOutOfStationTransferEdges() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new OutOfStationTransferOnlyTransitMasterPort(),
@@ -1395,7 +1394,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 역 내부 이동 경로는 계단만 있으면 차단한다")
 	void wheelchairInternalRouteBlocksStairOnlyInternalPath() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new InternalStairEdgeTransitMasterPort(),
@@ -1422,7 +1421,7 @@ class RouteSearchServiceTest {
 	@DisplayName("휠체어 역 내부 이동 경로는 해당 간선의 엘리베이터가 고장나면 다른 정상 시설이 있어도 차단한다")
 	void wheelchairInternalRouteBlocksBrokenEdgeElevatorEvenWithOtherNormalFacility() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new BrokenElevatorWithOtherNormalFacilityInternalEdgeTransitMasterPort(),
@@ -1446,7 +1445,7 @@ class RouteSearchServiceTest {
 	@DisplayName("유모차 역 내부 이동 경로는 계단 포함 구간을 경고로 표시한다")
 	void strollerInternalRouteWarnsStairIncludedInternalPath() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new InternalStairEdgeTransitMasterPort(),
@@ -1472,7 +1471,7 @@ class RouteSearchServiceTest {
 	@DisplayName("역 내부 ETA는 burden 점수보다 먼저 비교하고 표시 초는 시간 항만 합산한다")
 	void internalRouteRanksEtaBeforeBurdenScore() {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeEdgeService = new RouteSearchService(
+		var routeEdgeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new EtaBurdenSplitInternalTransitMasterPort(),
@@ -1522,7 +1521,7 @@ class RouteSearchServiceTest {
 			.hasMessage("역 정보를 찾을 수 없습니다.");
 
 		var repository = new InMemoryRouteSearchRepository();
-		var disconnectedService = new RouteSearchService(
+		var disconnectedService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new DisconnectedTransitMasterPort(),
@@ -1542,7 +1541,7 @@ class RouteSearchServiceTest {
 	@DisplayName("노선 코드가 없으면 노선명을 경로 단계 제목에 사용한다")
 	void searchRouteUsesLineNameWhenLineCodeIsMissing() {
 		var repository = new InMemoryRouteSearchRepository();
-		var missingLineCodeService = new RouteSearchService(
+		var missingLineCodeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new MissingLineCodeTransitMasterPort(),
@@ -1565,7 +1564,7 @@ class RouteSearchServiceTest {
 	@DisplayName("노선 코드가 빈 값이면 노선명을 경로 단계 제목에 사용한다")
 	void searchRouteUsesLineNameWhenLineCodeIsBlank() {
 		var repository = new InMemoryRouteSearchRepository();
-		var blankLineCodeService = new RouteSearchService(
+		var blankLineCodeService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new BlankLineCodeTransitMasterPort(),
@@ -1604,7 +1603,7 @@ class RouteSearchServiceTest {
 
 	private static int scoreFor(MobilityType mobilityType, LoadTransitMasterPort transitMasterPort) {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeSearchService = new RouteSearchService(repository, repository, transitMasterPort, CLOCK);
+		var routeSearchService = RouteSearchTestFactory.create(repository, repository, transitMasterPort, CLOCK);
 		return routeSearchService.searchRoute(new SearchRouteCommand("station-a", "station-b", mobilityType)).score();
 	}
 
@@ -2760,7 +2759,7 @@ class RouteSearchServiceTest {
 
 	private static String firstStepDescription(MobilityType mobilityType) {
 		var repository = new InMemoryRouteSearchRepository();
-		var routeSearchService = new RouteSearchService(
+		var routeSearchService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new RampAccessibleTransitMasterPort(),
@@ -4021,7 +4020,7 @@ class RouteSearchServiceTest {
 	void staleAccessibilityBoundaryUsesKoreanCalendarDate() {
 		// 한국 2026-07-13 01:00. 기준일 07-13의 30일 경계는 06-13이므로 06-12 갱신은 오래된 정보다.
 		var repository = new InMemoryRouteSearchRepository();
-		var boundaryService = new RouteSearchService(
+		var boundaryService = RouteSearchTestFactory.create(
 			repository,
 			repository,
 			new BoundaryAccessibilityFacilityTransitMasterPort(),

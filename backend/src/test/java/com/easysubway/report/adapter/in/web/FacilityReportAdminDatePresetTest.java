@@ -7,6 +7,7 @@ import com.easysubway.report.adapter.in.web.FacilityReportAdminPageController.Da
 import com.easysubway.report.adapter.in.web.FacilityReportAdminPageController.FacilityReportListPageRow;
 import com.easysubway.report.adapter.out.persistence.InMemoryFacilityReportRepository;
 import com.easysubway.report.application.service.FacilityReportService;
+import com.easysubway.report.application.service.FacilityReportTestFactory;
 import com.easysubway.report.domain.FacilityReport;
 import com.easysubway.report.domain.FacilityReportStatus;
 import com.easysubway.report.domain.FacilityReportType;
@@ -40,7 +41,7 @@ class FacilityReportAdminDatePresetTest {
 	void setUp() {
 		var transitRepository = new UnavailableTransitMasterRepository();
 		reportRepository = new InMemoryFacilityReportRepository();
-		var service = new FacilityReportService(
+		var service = FacilityReportTestFactory.create(
 			transitRepository, transitRepository, reportRepository, reportRepository, KOREAN_EARLY_MORNING);
 		controller = new FacilityReportAdminPageController(
 			service, objectKey -> java.util.Optional.empty(), WebMessageResolver.defaultMessages(), KOREAN_EARLY_MORNING);
