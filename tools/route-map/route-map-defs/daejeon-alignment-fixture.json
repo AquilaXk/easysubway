@@ -5,7 +5,7 @@
     "geometry": "tools/route-map/route-map-defs/easy-subway-daejeon-v3-geometry.json",
     "geometrySha256": "744a59d20902310f8271bf816700ad5c85c402cfbeeacb74309ab36851eb1532",
     "pack": "apps/mobile/assets/datapacks/capital.sqlite.gz",
-    "packSha256": "328c9c0f15619bb98bfab95d0cdc5e8f3312881980e7c18bae5afeb4cfd1e1d4"
+    "packSha256": "34213c2e9bdbe63239015ad91196d80eea6a174b39fe2ef2fe4f20f9f33d1dcd"
   },
   "stationCount": 22,
   "unmatchedCount": 0,
