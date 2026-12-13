@@ -1,0 +1,212 @@
+part of 'home_screen.dart';
+
+Future<String> Function(String stationId) journeyAlarmStationNameResolver(
+  StationSearchRepository repository,
+) {
+  return (stationId) async {
+    final station = await repository.getStationDetail(stationId);
+    if (station.id != stationId) {
+      throw StateError('station identity mismatch');
+    }
+    return station.nameKo;
+  };
+}
+
+FacilityReportLocationLoader _facilityReportLocationLoader(
+  CurrentLocationProvider provider,
+) {
+  return () async {
+    final CurrentLocation location;
+    try {
+      location = await provider.currentLocation();
+    } on CurrentLocationException catch (error) {
+      throw FacilityReportLocationException(error.message);
+    }
+    return FacilityReportLocation(
+      latitude: location.latitude,
+      longitude: location.longitude,
+    );
+  };
+}
+
+extension _HomeScreenNavigation on _HomeScreenState {
+  void _openInquiry() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => InquiryScreen(
+            accessInfo: widget.supportAccessInfo,
+            launcher: widget.supportAccessLauncher,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openServiceInfo() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (serviceInfoContext) => ServiceInfoScreen(
+            accessInfo: widget.supportAccessInfo,
+            onOpenDataSourceAttribution: () {
+              unawaited(
+                Navigator.of(serviceInfoContext).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DataSourceAttributionScreen(
+                      transferGuideRepository: widget.transferGuideRepository,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSupportAccess() {
+    final userDataDeletionRepository = widget.userDataDeletionRepository;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SupportAccessScreen(
+            accessInfo: widget.supportAccessInfo,
+            launcher: widget.supportAccessLauncher,
+            userDataDeletionAccessItem: userDataDeletionRepository == null
+                ? null
+                : UserDataDeletionAccessItem(
+                    repository: userDataDeletionRepository,
+                    onDeleted: widget.onUserDataDeleted,
+                  ),
+            onOpenInquiry: _openInquiry,
+            onOpenServiceInfo: _openServiceInfo,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openMyReports() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              MyFacilityReportListScreen(repository: widget.reportRepository),
+        ),
+      ),
+    );
+  }
+
+  void _openNotificationInbox() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => NotificationInboxScreen(
+            favoriteFacilityRepository: widget.favoriteFacilityRepository,
+            reportRepository: widget.reportRepository,
+            notificationRepository: widget.notificationRepository,
+            notificationPermissionProvider:
+                widget.notificationPermissionProvider,
+            onOpenReport: (FacilityReportResult report) {
+              unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        MyFacilityReportDetailScreen(report: report),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 경로 상세의 `시간표` 칩. 역 상세의 `전체 시간표`와 같은 화면을 연다.
+  void _showStationLookupFailure(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openStationTimetable(String stationId) async {
+    const lookupFailureMessage = '역 정보를 불러오지 못했어요.';
+    final StationDetail detail;
+    try {
+      detail = await widget.repository.getStationDetail(stationId);
+    } on StationSearchException catch (error) {
+      _showStationLookupFailure(error.message);
+      return;
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '경로 상세 시간표 역 조회 중 예외가 발생했습니다.',
+      );
+      _showStationLookupFailure(lookupFailureMessage);
+      return;
+    }
+    if (!mounted) return;
+    if (detail.id != stationId) {
+      _showStationLookupFailure(lookupFailureMessage);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => StationTimetableScreen(
+          stationId: detail.id,
+          stationName: detail.nameKo,
+          lines: detail.lines,
+          repository: widget.timetableRepository,
+        ),
+      ),
+    );
+  }
+
+  Future<void> openFacilityReport(FacilityReportTarget target) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FacilityReportScreen(
+          repository: widget.reportRepository,
+          locationLoader: _facilityReportLocationLoader(
+            widget.locationProvider,
+          ),
+          needsLocationPermissionRequest:
+              widget.locationProvider.needsLocationPermissionRequest,
+          openLocationSettings: widget.locationProvider.openLocationSettings,
+          draftTargetStore: widget.facilityReportDraftTargetStore,
+          target: target,
+        ),
+      ),
+    );
+  }
+
+  void _openServiceNotices() {
+    final noticeController = _noticeController;
+    if (noticeController == null) {
+      return;
+    }
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ServiceNoticeListScreen(controller: noticeController),
+        ),
+      ),
+    );
+  }
+
+  void _openTrainSearch() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              TrainSearchScreen(repository: widget.trainSearchRepository),
+        ),
+      ),
+    );
+  }
+}

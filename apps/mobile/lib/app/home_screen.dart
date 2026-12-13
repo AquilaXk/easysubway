@@ -56,6 +56,9 @@ import '../mobile_error_reporter.dart';
 import 'app_components.dart';
 import 'network_map_screen.dart';
 
+part 'home_screen_actions.dart';
+part 'home_screen_navigation.dart';
+
 WidgetBuilder? _stationDetailBottomAdBuilder(AdRepository? repository) {
   if (repository == null) return null;
   return (_) => ActiveAdBanner(
@@ -82,35 +85,6 @@ List<EasySubwayRegionMenuItem> _stationSearchRegionsForMap(
   return extras.isEmpty
       ? defaultStationSearchRegions
       : [...defaultStationSearchRegions, ...extras];
-}
-
-Future<String> Function(String stationId) journeyAlarmStationNameResolver(
-  StationSearchRepository repository,
-) {
-  return (stationId) async {
-    final station = await repository.getStationDetail(stationId);
-    if (station.id != stationId) {
-      throw StateError('station identity mismatch');
-    }
-    return station.nameKo;
-  };
-}
-
-FacilityReportLocationLoader _facilityReportLocationLoader(
-  CurrentLocationProvider provider,
-) {
-  return () async {
-    final CurrentLocation location;
-    try {
-      location = await provider.currentLocation();
-    } on CurrentLocationException catch (error) {
-      throw FacilityReportLocationException(error.message);
-    }
-    return FacilityReportLocation(
-      latitude: location.latitude,
-      longitude: location.longitude,
-    );
-  };
 }
 
 class HomeScreen extends StatefulWidget {
@@ -223,6 +197,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// #2419 Fix: 노선도의 현재 지역 표시명. 노선 탭이 draft(출발/도착) 역의
   /// 지역 폴백으로 써서 최근 경로 기록이 항상 스킵되던 결함을 고친다.
   String _currentRegionLabel = '수도권';
+
+  void _updateHomeState(VoidCallback fn) => setState(fn);
 
   @override
   void initState() {
@@ -357,166 +333,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final notificationPermissionProvider =
         widget.notificationPermissionProvider;
     final locationProvider = widget.locationProvider;
-    final supportAccessInfo = widget.supportAccessInfo;
-    final supportAccessLauncher = widget.supportAccessLauncher;
-    final userDataDeletionRepository = widget.userDataDeletionRepository;
-    final onUserDataDeleted = widget.onUserDataDeleted;
     final facilityReportDraftTargetStore =
         widget.facilityReportDraftTargetStore;
     final initialMobilityType = _mobilityType;
     final currentPreset =
         mobilityPresetFromRepresentativeMobilityType(_mobilityType) ??
         MobilityPreset.standard;
-    void openInquiry() {
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => InquiryScreen(
-              accessInfo: supportAccessInfo,
-              launcher: supportAccessLauncher,
-            ),
-          ),
-        ),
-      );
-    }
-
-    void openServiceInfo() {
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (serviceInfoContext) => ServiceInfoScreen(
-              accessInfo: supportAccessInfo,
-              onOpenDataSourceAttribution: () {
-                unawaited(
-                  Navigator.of(serviceInfoContext).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => DataSourceAttributionScreen(
-                        transferGuideRepository: widget.transferGuideRepository,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      );
-    }
-
-    void openSupportAccess() {
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => SupportAccessScreen(
-              accessInfo: supportAccessInfo,
-              launcher: supportAccessLauncher,
-              userDataDeletionAccessItem: userDataDeletionRepository == null
-                  ? null
-                  : UserDataDeletionAccessItem(
-                      repository: userDataDeletionRepository,
-                      onDeleted: onUserDataDeleted,
-                    ),
-              onOpenInquiry: openInquiry,
-              onOpenServiceInfo: openServiceInfo,
-            ),
-          ),
-        ),
-      );
-    }
-
-    void openMyReports() {
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                MyFacilityReportListScreen(repository: reportRepository),
-          ),
-        ),
-      );
-    }
-
-    void openNotificationInbox() {
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => NotificationInboxScreen(
-              favoriteFacilityRepository: favoriteFacilityRepository,
-              reportRepository: reportRepository,
-              notificationRepository: notificationRepository,
-              notificationPermissionProvider: notificationPermissionProvider,
-              onOpenReport: (FacilityReportResult report) {
-                unawaited(
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          MyFacilityReportDetailScreen(report: report),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      );
-    }
-
-    // 경로 상세의 `시간표` 칩. 역 상세의 `전체 시간표`와 같은 화면을 연다.
-    void showStationLookupFailure(String message) {
-      if (!context.mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content: Text(message)));
-    }
-
-    Future<void> openStationTimetable(String stationId) async {
-      const lookupFailureMessage = '역 정보를 불러오지 못했어요.';
-      final StationDetail detail;
-      try {
-        detail = await repository.getStationDetail(stationId);
-      } on StationSearchException catch (error) {
-        showStationLookupFailure(error.message);
-        return;
-      } catch (error, stackTrace) {
-        reportMobileError(
-          error,
-          stackTrace,
-          context: '경로 상세 시간표 역 조회 중 예외가 발생했습니다.',
-        );
-        showStationLookupFailure(lookupFailureMessage);
-        return;
-      }
-      if (!context.mounted) return;
-      if (detail.id != stationId) {
-        showStationLookupFailure(lookupFailureMessage);
-        return;
-      }
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => StationTimetableScreen(
-            stationId: detail.id,
-            stationName: detail.nameKo,
-            lines: detail.lines,
-            repository: widget.timetableRepository,
-          ),
-        ),
-      );
-    }
-
-    Future<void> openFacilityReport(FacilityReportTarget target) {
-      return Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => FacilityReportScreen(
-            repository: reportRepository,
-            locationLoader: _facilityReportLocationLoader(locationProvider),
-            needsLocationPermissionRequest:
-                locationProvider.needsLocationPermissionRequest,
-            openLocationSettings: locationProvider.openLocationSettings,
-            draftTargetStore: facilityReportDraftTargetStore,
-            target: target,
-          ),
-        ),
-      );
-    }
 
     void openHomeTab() {
       if (_selectedTabIndex == 0) {
@@ -668,30 +490,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     final noticeController = _noticeController;
-    void openServiceNotices() {
-      if (noticeController == null) {
-        return;
-      }
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                ServiceNoticeListScreen(controller: noticeController),
-          ),
-        ),
-      );
-    }
-
-    void openTrainSearch() {
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                TrainSearchScreen(repository: widget.trainSearchRepository),
-          ),
-        ),
-      );
-    }
 
     Widget rootTab(Widget child) {
       final staleLabel = widget.bundledDataPackStaleLabel;
@@ -782,12 +580,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           viewportRepository: widget.networkMapViewportRepository,
           realtimeRepository: widget.realtimeRepository,
           onOpenSavedItems: openSavedTab,
-          onOpenTrainSearch: openTrainSearch,
+          onOpenTrainSearch: _openTrainSearch,
           onOpenSettings: openMoreTab,
-          onOpenNotificationInbox: openNotificationInbox,
+          onOpenNotificationInbox: _openNotificationInbox,
           onOpenServiceNotices: noticeController == null
               ? null
-              : openServiceNotices,
+              : _openServiceNotices,
           disruptionBanner:
               (noticeController == null && notificationRepository == null)
               ? null
@@ -800,7 +598,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ? null
                           : () => noticeController.topDisruption != null,
                       hasNotificationItems: snapshot.data ?? false,
-                      onOpenInbox: openNotificationInbox,
+                      onOpenInbox: _openNotificationInbox,
                     );
                   },
                 ),
@@ -847,7 +645,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           onOpenStationTimetable: (stationId) =>
-              unawaited(openStationTimetable(stationId)),
+              unawaited(_openStationTimetable(stationId)),
         ),
       );
     }
@@ -928,10 +726,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _walkingPace = pace;
             });
           },
-          onOpenSupportAccess: openSupportAccess,
-          onOpenInquiry: openInquiry,
-          onOpenServiceInfo: openServiceInfo,
-          onOpenMyReports: openMyReports,
+          onOpenSupportAccess: _openSupportAccess,
+          onOpenInquiry: _openInquiry,
+          onOpenServiceInfo: _openServiceInfo,
+          onOpenMyReports: _openMyReports,
           onShellBack: openPreviousTabOrHome,
         ),
       );
@@ -939,124 +737,5 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     // 탭 셸(0~4)이 모든 경로를 처리하므로 여기까지 도달하지 않는다.
     return const SizedBox.shrink();
-  }
-
-  void _selectTab(int index) {
-    if (index == _selectedTabIndex) {
-      return;
-    }
-    _previousTabIndex = _selectedTabIndex;
-    _selectedTabIndex = index;
-  }
-
-  Future<List<FavoriteFacility>>? _loadNotificationFacilities() {
-    if (widget.notificationRepository == null) {
-      return null;
-    }
-    return widget.favoriteFacilityRepository?.listFavoriteFacilities();
-  }
-
-  Future<bool> _loadHasNotificationItems(
-    Future<List<FavoriteFacility>>? facilitiesFuture,
-  ) async {
-    if (widget.notificationRepository == null) {
-      return false;
-    }
-
-    if (facilitiesFuture != null) {
-      try {
-        final facilities = await facilitiesFuture;
-        if (facilities.any(isFacilityAlert)) {
-          return true;
-        }
-      } catch (error, stackTrace) {
-        reportMobileError(
-          error,
-          stackTrace,
-          context: '홈 알림 시설 상태를 불러오는 중 예외가 발생했습니다.',
-        );
-      }
-    }
-
-    try {
-      final reports = await widget.reportRepository.listMyReports();
-      return reports.isNotEmpty;
-    } catch (error, stackTrace) {
-      reportMobileError(
-        error,
-        stackTrace,
-        context: '홈 알림 제보 상태를 불러오는 중 예외가 발생했습니다.',
-      );
-    }
-    return false;
-  }
-
-  Future<MobilityPreset?> _openMobilityProfile() async {
-    final currentPreset =
-        mobilityPresetFromRepresentativeMobilityType(_mobilityType) ??
-        MobilityPreset.standard;
-    final selectedPreset = await showMobilityPresetSheet(
-      context,
-      current: currentPreset,
-    );
-    if (!mounted || selectedPreset == null) {
-      return null;
-    }
-    // 현재와 동일한 프리셋을 다시 선택하면 저장·토스트 없이 종료한다(불필요한
-    // 저장 I/O와 "변경했습니다" 오해 토스트 방지, #1703).
-    if (selectedPreset == currentPreset) {
-      return null;
-    }
-    final success = await _applyMobilityPreset(selectedPreset);
-    return success ? selectedPreset : null;
-  }
-
-  Future<bool> _applyMobilityPreset(MobilityPreset selectedPreset) async {
-    final currentPreset =
-        mobilityPresetFromRepresentativeMobilityType(_mobilityType) ??
-        MobilityPreset.standard;
-    if (selectedPreset == currentPreset) {
-      return true;
-    }
-    final previousMobilityType = _mobilityType;
-    final previousWalkingPace = _walkingPace;
-    setState(() {
-      _mobilityType = mobilityPresetRepresentativeMobilityType(selectedPreset);
-      if (selectedPreset == MobilityPreset.slow) {
-        _walkingPace = WalkingPace.slow;
-      } else if (selectedPreset == MobilityPreset.standard &&
-          _walkingPace == WalkingPace.slow) {
-        _walkingPace = WalkingPace.standard;
-      }
-    });
-    try {
-      await widget.onMobilityProfileChanged?.call(selectedPreset);
-    } catch (error, stackTrace) {
-      reportMobileError(error, stackTrace, context: '이동 조건 저장 중 예외가 발생했습니다.');
-      if (!mounted) {
-        return false;
-      }
-      setState(() {
-        _mobilityType = previousMobilityType;
-        _walkingPace = previousWalkingPace;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('이동 조건을 저장하지 못했어요. 이전 조건으로 되돌렸어요.')),
-      );
-      return false;
-    }
-    if (!mounted) {
-      return true;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '${mobilityPresetDisplayName(selectedPreset)} 조건으로 변경했습니다',
-        ),
-      ),
-    );
-    return true;
   }
 }
