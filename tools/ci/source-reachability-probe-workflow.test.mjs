@@ -8,7 +8,7 @@ import test from "node:test";
 import { loadWorkflow } from "./refresh-workflow-contract-helpers.mjs";
 
 // hub easysubway#3036: 미국 호스티드 러너 도달성 측정 workflow는 읽기 전용이고 한시적이다.
-// 서울 k3s와 같은 스크립트를 모노레포(AquilaXk/easysubway)의 고정 커밋에서 받아 쓰고, 비밀·환경·쓰기 권한이 없다.
+// 공용 프로브 스크립트를 모노레포(AquilaXk/easysubway)의 고정 커밋에서 받아 쓰고, 비밀·환경·쓰기 권한이 없다.
 const root = path.resolve(import.meta.dirname, "../..");
 const PLATFORM_PROBE_SCRIPT_REL_PATH = "tools/ops/source-reachability-probe.mjs";
 const PINNED_PROBE_REPOSITORY = "AquilaXk/easysubway";
@@ -37,11 +37,11 @@ test("정기(매시)와 사람 dispatch로만 시작하고 push·PR 트리거가
   assert.equal(job.if, "${{ github.event_name == 'workflow_dispatch' || vars.SOURCE_REACHABILITY_PROBE == 'true' }}");
 });
 
-test("GitHub 호스티드 ubuntu-latest에서 서울 이미지와 같은 Node 24.19.0 빌드로 돈다", () => {
+test("GitHub 호스티드 ubuntu-latest에서 고정 Node 24.19.0 빌드로 돈다", () => {
   assert.equal(job.runsOn, "ubuntu-latest");
   assert.deepEqual(Object.keys(workflow.jobs), ["probe"]);
   assert.doesNotMatch(yml, /self-hosted/u);
-  // 서울 CronJob 이미지(platform deploy 도구의 node:24.19.0-alpine)와 같은 Node 빌드여야 TLS·DNS 스택이 같다.
+  // TLS·DNS 스택 비교 재현성을 위해 저장소 잠금 버전(Node 24.19.0)으로 고정한다.
   assert.deepEqual(step("actions/setup-node").with, { "node-version": "24.19.0" });
 });
 

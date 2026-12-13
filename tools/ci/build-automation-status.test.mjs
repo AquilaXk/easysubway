@@ -222,7 +222,7 @@ test("수집: 단계별 workflow run 목록과 열린 이슈·PR·claim을 읽�
   // hub·platform 단계는 각자의 저장소 api로만 읽는다.
   assert.ok(calls.some((call) => call.startsWith("hub ") && call.includes("release-artifacts.yml")));
   assert.ok(calls.some((call) => call.startsWith("platform ") && call.includes("homeserver-deploy.yml")));
-  assert.ok(calls.filter((call) => call.startsWith("data ")).every((call) => !call.includes("release-artifacts.yml") && !call.includes("k3s-deploy")));
+  assert.ok(calls.filter((call) => call.startsWith("data ")).every((call) => !call.includes("release-artifacts.yml") && !call.includes("homeserver-deploy.yml")));
   // 수집 결과를 그대로 스냅샷으로 만들 수 있다.
   const snapshot = buildAutomationStatus({ now, ...collected, issues: [] });
   assert.equal(snapshot.stages.find((stage) => stage.id === "refresh").latest.runId, 1);
