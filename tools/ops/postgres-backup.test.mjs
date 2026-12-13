@@ -186,3 +186,57 @@ test("postgres-backup.sh writes 0600 dump and sha256 without leaking env secrets
   assert.match(dockerCalls, new RegExp(`--env-file ${sandbox.envFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   assert.doesNotMatch(dockerCalls, /\.env\.example/);
 });
+
+test("postgres-backup.sh supports EASYSUBWAY_RUNTIME=k3s with operator kubeconfig and fails closed without pods/exec permission", () => {
+  const sandbox = createSandbox();
+  const k3sLog = path.join(sandbox.root, "k3s.log");
+  const kubeconfig = path.join(sandbox.root, "k3s.yaml");
+  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
+  const k3sStub = path.join(sandbox.binDir, "k3s");
+  writeFileSync(
+    k3sStub,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
+      'if [[ "$*" == *"auth can-i create pods/exec"* ]]; then',
+      '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
+      "  exit 0",
+      "fi",
+      'case " $* " in',
+      '  *" pg_dump "*) printf "PGDMP-k3s-fixture-payload" ;;',
+      '  *" pg_restore --list "*) cat >/dev/null ;;',
+      '  *) echo "unexpected k3s command: $*" >&2; exit 99 ;;',
+      "esac",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(k3sStub, 0o755);
+
+  const denied = runBackup(sandbox, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_CAN_EXEC: "no",
+  });
+  assert.notEqual(denied.status, 0);
+  assert.match(denied.stderr, /lacks pods\/exec permission/);
+
+  const badRuntime = runBackup(sandbox, { EASYSUBWAY_RUNTIME: "unknown" });
+  assert.equal(badRuntime.status, 2);
+
+  const ok = runBackup(sandbox, {
+    EASYSUBWAY_RUNTIME: "k3s",
+    K3S_BINARY: k3sStub,
+    KUBECONFIG: kubeconfig,
+    K3S_LOG_FILE: k3sLog,
+    K3S_CAN_EXEC: "yes",
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  const backupPath = ok.stdout.trim().split("\n").pop();
+  assert.ok(backupPath && backupPath.endsWith(".dump"));
+  assert.equal(readFileSync(backupPath, "utf8"), "PGDMP-k3s-fixture-payload");
+  assert.equal(existsSync(`${backupPath}.sha256`), true);
+  assert.match(readFileSync(k3sLog, "utf8"), /exec statefulset\/postgres/);
+});

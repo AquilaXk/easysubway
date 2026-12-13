@@ -104,10 +104,13 @@ spec:
             capabilities: {drop: ["ALL"]}
           volumeMounts:
             - {name: config, mountPath: /etc/alertmanager, readOnly: true}
+            - {name: templates, mountPath: /etc/alertmanager/templates, readOnly: true}
             - {name: data, mountPath: /alertmanager}
       volumes:
         - name: config
           configMap: {name: alertmanager-config}
+        - name: templates
+          configMap: {name: alertmanager-templates}
         - name: data
           emptyDir: {sizeLimit: 128Mi}
 ---
@@ -337,9 +340,12 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
+            - {name: datasources, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
             - {name: data, mountPath: /var/lib/grafana}
             - {name: tmp, mountPath: /tmp}
       volumes:
+        - name: datasources
+          configMap: {name: grafana-datasources}
         - name: data
           persistentVolumeClaim: {claimName: grafana-data}
         - name: tmp

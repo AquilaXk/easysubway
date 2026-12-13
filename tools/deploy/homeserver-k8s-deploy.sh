@@ -51,7 +51,7 @@ done
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
 CONTRACTS_API_DIR="${REPO_DIR}/contracts/api"
 K8S_DIR="${REPO_DIR}/infra/homeserver/k3s"
-for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json"; do
+for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json" "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" "${REPO_DIR}/infra/loki/loki.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml"; do
 	[[ -f "${req}" ]] || { printf 'required deploy file not found: %s\n' "${req}" >&2; exit 2; }
 done
 [[ -d "${CONTRACTS_API_DIR}" ]] || { printf 'required contracts directory not found: %s\n' "${CONTRACTS_API_DIR}" >&2; exit 2; }
@@ -211,6 +211,13 @@ kc create configmap journey-profile-resource-policy --from-file=journey-profile-
 kc create configmap caddy-config --from-file=Caddyfile="${K8S_DIR}/Caddyfile" --dry-run=client -o yaml | kc apply -f - >/dev/null
 
 kc apply -f "${K8S_DIR}/50-network-policy.yaml" >/dev/null
+# Kubernetes StatefulSet.spec.serviceName은 불변 필드다. 기존 클러스터에 구 serviceName(postgres)으로
+# 생성된 StatefulSet이 있으면 --cascade=orphan으로 파드·PVC를 보존한 채 컨트롤러만 재생성해 무중단 전환한다.
+current_pg_svc="$(kc get statefulset postgres -o 'jsonpath={.spec.serviceName}' 2>/dev/null || true)"
+if [[ -n "${current_pg_svc}" && "${current_pg_svc}" != "postgres-headless" ]]; then
+	printf 'migrating StatefulSet/postgres serviceName %s -> postgres-headless (cascade=orphan, pod/PVC preserved)\n' "${current_pg_svc}" >&2
+	kc delete statefulset/postgres --cascade=orphan >/dev/null
+fi
 kc apply -f "${K8S_DIR}/10-data.yaml" >/dev/null
 kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}"
 kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}"
@@ -219,13 +226,20 @@ kc apply -f "${K8S_DIR}/60-backup-cronjobs.yaml" >/dev/null
 if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
 	kc create configmap prometheus-config \
 		--from-file=prometheus.yml="${K8S_DIR}/prometheus.yml" \
-		--from-file=alerts.yml="${REPO_DIR}/infra/prometheus/alerts.yml" \
+		--from-file=alerts.yml="${K8S_DIR}/alerts.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc create configmap alertmanager-config \
-		--from-file=alertmanager.yml="${REPO_DIR}/infra/alertmanager/alertmanager.yml" \
+		--from-file=alertmanager.yml="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap alertmanager-templates \
+		--from-file=email.tmpl="${REPO_DIR}/infra/alertmanager/templates/email.tmpl" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc create configmap loki-config \
-		--from-file=loki-config.yml="${REPO_DIR}/infra/loki/loki-config.yml" \
+		--from-file=loki-config.yml="${REPO_DIR}/infra/loki/loki.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap grafana-datasources \
+		--from-file=prometheus.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" \
+		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc apply -f "${K8S_DIR}/70-observability.yaml" >/dev/null
 fi
@@ -246,10 +260,11 @@ BACKEND_APPLIED=1
 
 new_pod=""
 for _ in $(seq 1 120); do
-	# 이번 배포의 env 해시 주석을 가진 파드만 고른다. 직전 실패 배포가 남긴 같은 이미지의 파드는 요청 신원이 달라 활성화가 CONFLICT로 거부된다.
+	# 이번 배포의 env 해시 주석을 가진 활성(비종료·비실패) 파드만 고른다.
+	# 탭 구분자를 사용해 빈 필드(Pending 상태 등)가 열 위치를 밀어내지 않도록 고정한다.
 	new_pod="$(kc get pods -l app.kubernetes.io/name=backend \
-		-o 'jsonpath={range .items[*]}{.metadata.name} {.spec.containers[0].image} {.status.containerStatuses[0].ready} {.metadata.annotations.easysubway\.io/backend-env-sha256}{"\n"}{end}' \
-		| awk -v image="${BACKEND_IMAGE}" -v sha="${BACKEND_ENV_SHA256}" '$2 == image && $4 == sha { print $1; exit }' || true)"
+		-o 'jsonpath={range .items[*]}{.metadata.name}{"\t"}{.spec.containers[0].image}{"\t"}{.metadata.annotations.easysubway\.io/backend-env-sha256}{"\t"}{.metadata.deletionTimestamp}{"\t"}{.status.phase}{"\n"}{end}' \
+		| awk -F '\t' -v image="${BACKEND_IMAGE}" -v sha="${BACKEND_ENV_SHA256}" '$2 == image && $3 == sha && $4 == "" && $5 != "Failed" && $5 != "Succeeded" { print $1; exit }' || true)"
 	[[ -n "${new_pod}" ]] && break
 	sleep 3
 done

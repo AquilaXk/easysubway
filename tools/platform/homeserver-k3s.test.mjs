@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -90,9 +90,19 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(promConfig, /public-edge-probe:9115/);
   assert.match(promConfig, /alertmanager:9093/);
 
+  const k3sAlerts = read(`${K8S}/alerts.yml`);
+  assert.match(k3sAlerts, /AquilaBackendReadinessProbeFailed/);
+  assert.match(k3sAlerts, /TimetableSnapshotFreshnessExpiringT6h/);
+  assert.doesNotMatch(k3sAlerts, /origin_certificate_probe/);
+
+  const obsManifest = read(`${K8S}/70-observability.yaml`);
+  assert.match(obsManifest, /alertmanager-templates/);
+  assert.match(obsManifest, /grafana-datasources/);
+
   const backupScript = read("tools/ops/postgres-backup.sh");
   assert.match(backupScript, /EASYSUBWAY_RUNTIME/);
   assert.match(backupScript, /statefulset\/postgres/);
+  assert.match(backupScript, /auth can-i create pods\/exec/);
   assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/ops/postgres-backup.sh", root))]).status, 0);
 
   const dataManifest = read(`${K8S}/10-data.yaml`);
@@ -206,8 +216,30 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.ok(script.includes("^ghcr\\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$"));
   assert.match(script, /rollout undo deployment\/backend/);
   assert.match(script, /easysubway\\\.io\/backend-env-sha256/);
-  assert.match(script, /\$4 == sha/);
+  assert.match(script, /\$2 == image && \$3 == sha && \$4 == ""/);
+  assert.match(script, /kc delete statefulset\/postgres --cascade=orphan/);
   assert.match(script, /activate-journey/);
+  // 배포 스크립트가 ConfigMap·매니페스트로 참조하는 모든 저장소 파일이 실제로 존재해야 한다.
+  for (const relPath of [
+    "infra/homeserver/k3s/10-data.yaml",
+    "infra/homeserver/k3s/20-backend.yaml",
+    "infra/homeserver/k3s/30-caddy.yaml",
+    "infra/homeserver/k3s/40-cloudflared.yaml",
+    "infra/homeserver/k3s/50-network-policy.yaml",
+    "infra/homeserver/k3s/60-backup-cronjobs.yaml",
+    "infra/homeserver/k3s/70-observability.yaml",
+    "infra/homeserver/k3s/prometheus.yml",
+    "infra/homeserver/k3s/alerts.yml",
+    "infra/homeserver/k3s/Caddyfile",
+    "infra/homeserver/journey-profile-resource-policy.json",
+    "infra/alertmanager/alertmanager.local.yml",
+    "infra/alertmanager/templates/email.tmpl",
+    "infra/loki/loki.yml",
+    "infra/grafana/provisioning/datasources/prometheus.yml",
+    "infra/grafana/provisioning/datasources/loki.yml",
+  ]) {
+    assert.equal(existsSync(fileURLToPath(new URL(relPath, root))), true, `missing deploy asset: ${relPath}`);
+  }
   assert.match(script, /ensure-minio-bucket.*--port "\$\{BUCKET_LOCAL_PORT\}"/);
   assert.match(script, /EASYSUBWAY_OBJECT_STORAGE_PORT/);
   assert.match(script, /render-k8s-secrets/);

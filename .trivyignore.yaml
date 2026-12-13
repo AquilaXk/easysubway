@@ -21,7 +21,7 @@ misconfigurations:
   - id: KSV-0056
     paths:
       - infra/homeserver/k3s/00-namespace-rbac.yaml
-    statement: "easysubway 네임스페이스 단일 Role(ClusterRole 금지)에서 배포 스크립트가 postgres/object-storage/backend/caddy Service를 적용하는 데 필요한 최소 권한."
+    statement: "easysubway 네임스페이스 단일 Role(ClusterRole 금지)에서 배포 스크립트가 postgres/object-storage/backend/caddy Service와 네임스페이스 최소 권한 NetworkPolicy를 적용하는 데 필요한 최소 권한."
   - id: KSV-0014
     paths:
       - infra/homeserver/k3s/10-data.yaml

@@ -9,7 +9,10 @@ COMPOSE_FILE="${EASYSUBWAY_COMPOSE_FILE:-${ROOT_DIR}/infra/docker-compose.yml}"
 COMPOSE_PROJECT="${EASYSUBWAY_COMPOSE_PROJECT:-}"
 RUNTIME="${EASYSUBWAY_RUNTIME:-compose}"
 K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
-KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"
+# homeserver-deployer(~/.kube/easysubway.yaml)는 최소 권한 원칙으로 pods/exec를 부여하지 않는다.
+# k3s 온디맨드 호스트 백업은 운영자 kubeconfig(/etc/rancher/k3s/k3s.yaml 또는 명시적 KUBECONFIG)로 실행하며,
+# 정기 자동 백업은 클러스터 내부 CronJob(infra/homeserver/k3s/60-backup-cronjobs.yaml)이 담당한다.
+KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
 BACKUP_DIR="${1:-${EASYSUBWAY_BACKUP_DIR:-${ROOT_DIR}/.evidence/backups}}"
 
@@ -17,7 +20,15 @@ if [[ "${RUNTIME}" == "compose" ]]; then
 	ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
 	COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
 	easysubway_export_compose_parse_env
-elif [[ "${RUNTIME}" != "k3s" ]]; then
+elif [[ "${RUNTIME}" == "k3s" ]]; then
+	KUBECONFIG="$(easysubway_resolve_safe_file "${KUBECONFIG}" "k3s operator kubeconfig")"
+	export KUBECONFIG
+	can_exec="$("${K3S_BINARY}" kubectl auth can-i create pods/exec -n "${K8S_NAMESPACE}" 2>/dev/null || true)"
+	if [[ "${can_exec}" != "yes" ]]; then
+		printf 'k3s kubeconfig lacks pods/exec permission in namespace %s (use operator kubeconfig or run CronJob postgres-backup)\n' "${K8S_NAMESPACE}" >&2
+		exit 1
+	fi
+else
 	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
 	exit 2
 fi
@@ -40,7 +51,6 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ "${RUNTIME}" == "k3s" ]]; then
-	export KUBECONFIG
 	"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec statefulset/postgres -- sh -lc \
 		'pg_dump --format=custom --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"' \
 		> "${temp_file}"

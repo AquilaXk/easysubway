@@ -17,7 +17,8 @@ metadata:
   labels: {app.kubernetes.io/name: backend, app.kubernetes.io/part-of: easysubway}
 spec:
   replicas: 1
-  minReadySeconds: 15
+  # activate-journey 검증 실패 시 rollout undo가 구 정상 파드 종료 전에 완료되도록 30초 유예를 둔다.
+  minReadySeconds: 30
   progressDeadlineSeconds: 900
   revisionHistoryLimit: 3
   # 무중단 롤링: 새 파드가 기동 시 번들을 자동 검증·활성화하고 readiness를 통과한 뒤 옛 파드를 종료한다.
