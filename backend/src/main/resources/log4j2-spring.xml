@@ -45,7 +45,8 @@
 					</Delete>
 					<Delete basePath="${LOG_DIR}" maxDepth="1">
 						<IfFileName glob="easysubway-backend-*.log.gz">
-							<IfAccumulatedFileSize exceeds="2 GB"/>
+							<!-- k3s logs emptyDir(1Gi) 상한 안에 활성 로그(100MB)+아카이브가 안전히 머물도록 512MB로 제한한다. -->
+							<IfAccumulatedFileSize exceeds="512 MB"/>
 						</IfFileName>
 					</Delete>
 				</DefaultRolloverStrategy>

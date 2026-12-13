@@ -31,4 +31,4 @@ ENV SPRING_PROFILES_ACTIVE=prod
 
 USER 10001:10001
 
-ENTRYPOINT ["java", "-XX:-UseBASE64Intrinsics", "-Dorg.sqlite.lib.path=/opt/easysubway/native", "-Dorg.sqlite.lib.name=libsqlitejdbc.so", "-DZstdNativePath=/opt/easysubway/native/libzstd-jni-1.5.7-13.so", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:-UseBASE64Intrinsics", "-XX:+ExitOnOutOfMemoryError", "-XX:MaxRAMPercentage=75.0", "-Dorg.sqlite.lib.path=/opt/easysubway/native", "-Dorg.sqlite.lib.name=libsqlitejdbc.so", "-DZstdNativePath=/opt/easysubway/native/libzstd-jni-1.5.7-13.so", "-jar", "/app/app.jar"]

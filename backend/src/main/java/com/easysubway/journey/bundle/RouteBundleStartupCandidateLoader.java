@@ -4,10 +4,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Loads one exact publication into the cold process-local candidate slot during startup. */
 public final class RouteBundleStartupCandidateLoader {
 
+	private static final Logger log = LoggerFactory.getLogger(RouteBundleStartupCandidateLoader.class);
 	private static final long COLD_CANDIDATE_GENERATION = 1;
 	private static final long EMPTY_REGISTRY_GENERATION = 0;
 
@@ -17,6 +22,9 @@ public final class RouteBundleStartupCandidateLoader {
 	private final RouteBundleCandidateAssembler assembler;
 	private final RouteBundleActivationRegistry registry;
 	private final Clock clock;
+	private final Object bootstrapMonitor = new Object();
+	private final AtomicBoolean bootstrapCompleted = new AtomicBoolean(false);
+	private final AtomicReference<String> lastDegradedReason = new AtomicReference<>();
 
 	RouteBundleStartupCandidateLoader(
 		RouteBundleStartupProperties properties,
@@ -45,6 +53,81 @@ public final class RouteBundleStartupCandidateLoader {
 		Instant verifiedAt = clock.instant();
 		var candidate = assembler.assemble(admitted, COLD_CANDIDATE_GENERATION, verifiedAt);
 		return registry.stage(candidate, EMPTY_REGISTRY_GENERATION);
+	}
+
+	/** Stages the verified startup candidate and immediately activates generation 1 for self-healing restarts. */
+	public ActiveRouteBundleSnapshot loadStageAndActivate() {
+		var staged = loadAndStage();
+		return registry.activate(staged.admissionEvidence().manifestSha256(), EMPTY_REGISTRY_GENERATION);
+	}
+
+	/**
+	 * Executes configured startup bootstrap. When {@code allowDegradedStartup} is enabled, transient
+	 * publication fetch failures or an already-stale startup bundle leave the registry empty (fail-closed
+	 * 503 for Journey V3 and station timetables) instead of crashing the JVM into CrashLoopBackOff so
+	 * {@code /admin/**}, {@code /api/v1/reports}, and {@code /api/v1/realtime/**} remain reachable.
+	 */
+	public void bootstrapOnStartup() {
+		synchronized (bootstrapMonitor) {
+			if (bootstrapCompleted.get()) {
+				return;
+			}
+			try {
+				if (properties.autoActivateOnStartup()) {
+					var active = loadStageAndActivate();
+					bootstrapCompleted.set(true);
+					if (lastDegradedReason.getAndSet(null) != null) {
+						log.info(
+							"route bundle startup recovery activated bundle {} (seq {}, freshUntil {}); journey search restored",
+							active.identity().bundleId(),
+							active.identity().releaseSequence(),
+							active.identity().freshUntil());
+					} else {
+						log.info(
+							"route bundle startup auto-activated bundle {} (seq {}, freshUntil {})",
+							active.identity().bundleId(),
+							active.identity().releaseSequence(),
+							active.identity().freshUntil());
+					}
+				} else {
+					loadAndStage();
+					bootstrapCompleted.set(true);
+					lastDegradedReason.set(null);
+				}
+			} catch (RouteBundlePublicationObjectFetcher.AcquisitionException
+				| RouteBundleInspectionException
+				| RouteBundleHandoffException
+				| RouteBundleActivationException exception) {
+				if (!properties.allowDegradedStartup()) {
+					throw exception;
+				}
+				if (exception instanceof RouteBundleActivationException activation
+					&& (activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_ACTIVE
+						|| activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_STAGED)) {
+					bootstrapCompleted.set(true);
+					lastDegradedReason.set(null);
+					return;
+				}
+				String reasonKey = exception.getClass().getSimpleName() + ":" + exception.getMessage();
+				if (!reasonKey.equals(lastDegradedReason.getAndSet(reasonKey))) {
+					log.error(
+						"route bundle startup deferred in degraded mode ({}); journey and station timetable search serve 503 while admin/reports/realtime remain online",
+						reasonKey);
+				}
+			}
+		}
+	}
+
+	/** Periodically retries startup bootstrap after a degraded startup until the bundle is loaded. */
+	public void retryBootstrapIfPending() {
+		if (!properties.allowDegradedStartup() || bootstrapCompleted.get()) {
+			return;
+		}
+		if (registry.activeIdentityForFreshnessObservation().isPresent()) {
+			bootstrapCompleted.set(true);
+			return;
+		}
+		bootstrapOnStartup();
 	}
 
 	@FunctionalInterface

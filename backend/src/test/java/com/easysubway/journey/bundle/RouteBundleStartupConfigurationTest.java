@@ -73,6 +73,54 @@ class RouteBundleStartupConfigurationTest {
 			configuration.routeBundleStartupCandidateStager(failingLoader)::afterSingletonsInstantiated));
 	}
 
+	@Test
+	@DisplayName("autoActivateOnStartup 또는 allowDegradedStartup가 켜지면 bootstrapOnStartup과 복구 스케줄러를 배선한다")
+	void startupHookUsesBootstrapAndSchedulerWhenEnabled() {
+		var configuration = new RouteBundleStartupConfiguration();
+		var loader = mock(RouteBundleStartupCandidateLoader.class);
+		var defaultProps = properties("https://objects.example.com");
+		var snapshot = mock(RouteBundleActivationRegistry.CandidateSnapshot.class);
+		when(loader.loadAndStage()).thenReturn(snapshot);
+
+		configuration.routeBundleStartupCandidateStager(loader, defaultProps).afterSingletonsInstantiated();
+		verify(loader).loadAndStage();
+
+		var resilientLoader = mock(RouteBundleStartupCandidateLoader.class);
+		var resilientProps = new RouteBundleStartupProperties(
+			Base64.getEncoder().encodeToString("{}".getBytes(StandardCharsets.UTF_8)),
+			"sha256:" + "e".repeat(64),
+			"https://objects.example.com",
+			"launch-2026",
+			PUBLIC_KEY_PEM,
+			null,
+			null,
+			true,
+			true);
+
+		configuration.routeBundleStartupCandidateStager(resilientLoader, resilientProps)
+			.afterSingletonsInstantiated();
+		verify(resilientLoader).bootstrapOnStartup();
+
+		var degradedOnlyLoader = mock(RouteBundleStartupCandidateLoader.class);
+		var degradedOnlyProps = new RouteBundleStartupProperties(
+			Base64.getEncoder().encodeToString("{}".getBytes(StandardCharsets.UTF_8)),
+			"sha256:" + "e".repeat(64),
+			"https://objects.example.com",
+			"launch-2026",
+			PUBLIC_KEY_PEM,
+			null,
+			null,
+			false,
+			true);
+		configuration.routeBundleStartupCandidateStager(degradedOnlyLoader, degradedOnlyProps)
+			.afterSingletonsInstantiated();
+		verify(degradedOnlyLoader).bootstrapOnStartup();
+
+		var scheduler = configuration.routeBundleStartupRecoveryScheduler(resilientLoader);
+		scheduler.retryPendingBootstrap();
+		verify(resilientLoader).retryBootstrapIfPending();
+	}
+
 	private static RouteBundleStartupProperties properties(String trustedOrigin) {
 		return new RouteBundleStartupProperties(
 			Base64.getEncoder().encodeToString("{}".getBytes(StandardCharsets.UTF_8)),

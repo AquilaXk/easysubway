@@ -151,6 +151,27 @@ class RouteBundleStartupPropertiesTest {
 			"launch-2027", NEXT_PUBLIC_KEY_PEM + " "));
 	}
 
+	@Test
+	@DisplayName("autoActivateOnStartup과 allowDegradedStartup는 기본 false이며 명시적 true를 보존한다")
+	void preservesAutoActivateAndAllowDegradedStartupFlags() {
+		var defaults = properties(DESCRIPTOR_BASE64);
+		assertEquals(false, defaults.autoActivateOnStartup());
+		assertEquals(false, defaults.allowDegradedStartup());
+
+		var enabled = new RouteBundleStartupProperties(
+			DESCRIPTOR_BASE64,
+			"sha256:" + "e".repeat(64),
+			"https://objects.example.com",
+			"launch-2026",
+			VALID_PUBLIC_KEY_PEM,
+			null,
+			null,
+			true,
+			true);
+		assertEquals(true, enabled.autoActivateOnStartup());
+		assertEquals(true, enabled.allowDegradedStartup());
+	}
+
 	private static RouteBundleStartupProperties properties(String descriptorBase64) {
 		return new RouteBundleStartupProperties(
 			descriptorBase64,

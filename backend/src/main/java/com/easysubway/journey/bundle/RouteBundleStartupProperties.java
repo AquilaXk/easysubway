@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(prefix = "easysubway.journey-v3.route-bundle-startup", ignoreUnknownFields = false)
 public record RouteBundleStartupProperties(
@@ -14,7 +15,9 @@ public record RouteBundleStartupProperties(
 	String currentKeyId,
 	String currentPublicKeyPem,
 	String nextKeyId,
-	String nextPublicKeyPem) {
+	String nextPublicKeyPem,
+	@DefaultValue("false") boolean autoActivateOnStartup,
+	@DefaultValue("false") boolean allowDegradedStartup) {
 
 	private static final int MAX_DESCRIPTOR_BYTES = 1024 * 1024;
 	private static final int MAX_DESCRIPTOR_BASE64_LENGTH = ((MAX_DESCRIPTOR_BYTES + 2) / 3) * 4;
@@ -55,6 +58,26 @@ public record RouteBundleStartupProperties(
 		String activationRequestIdentity,
 		String trustedRawDescriptorBaseUrl,
 		String currentKeyId,
+		String currentPublicKeyPem,
+		String nextKeyId,
+		String nextPublicKeyPem) {
+		this(
+			descriptorBase64,
+			activationRequestIdentity,
+			trustedRawDescriptorBaseUrl,
+			currentKeyId,
+			currentPublicKeyPem,
+			nextKeyId,
+			nextPublicKeyPem,
+			false,
+			false);
+	}
+
+	public RouteBundleStartupProperties(
+		String descriptorBase64,
+		String activationRequestIdentity,
+		String trustedRawDescriptorBaseUrl,
+		String currentKeyId,
 		String currentPublicKeyPem) {
 		this(
 			descriptorBase64,
@@ -63,7 +86,9 @@ public record RouteBundleStartupProperties(
 			currentKeyId,
 			currentPublicKeyPem,
 			null,
-			null);
+			null,
+			false,
+			false);
 	}
 
 	public byte[] descriptorBytes() {
