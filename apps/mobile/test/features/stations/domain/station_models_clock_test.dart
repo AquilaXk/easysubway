@@ -69,7 +69,112 @@ void main() {
         expect(staleSample.qualityStatus(), CurrentLocationQualityStatus.stale);
         expect(staleSample.canUseForNearbySearch(), false);
         expect(staleSample.nearbySearchBlockedMessage(), isNotNull);
+
+        const mockedSample = CurrentLocation(
+          latitude: 37.5,
+          longitude: 127.0,
+          isMocked: true,
+        );
+        expect(
+          mockedSample.qualityStatus(),
+          CurrentLocationQualityStatus.mocked,
+        );
+        expect(mockedSample.nearbySearchBlockedMessage(), contains('모의 위치'));
+
+        const unavailableSample = CurrentLocation(
+          latitude: 37.5,
+          longitude: 127.0,
+        );
+        expect(
+          unavailableSample.qualityStatus(),
+          CurrentLocationQualityStatus.unavailable,
+        );
+        expect(
+          unavailableSample.nearbySearchBlockedMessage(),
+          contains('정확도 정보'),
+        );
+
+        final coarseSample = CurrentLocation(
+          latitude: 37.5,
+          longitude: 127.0,
+          accuracyMeters: 15.0,
+          measuredAt: fixedNow,
+          permissionPrecision: LocationPermissionPrecision.approximate,
+        );
+        expect(
+          coarseSample.qualityStatus(),
+          CurrentLocationQualityStatus.coarse,
+        );
+        expect(coarseSample.nearbySearchBlockedMessage(), contains('정확도가 낮아'));
       });
+    });
+
+    test('StationTimetable·Direction·Departure 모델이 접근성 라벨과 copyWith를 보존한다', () {
+      const localDep = StationTimetableDeparture(
+        directionName: '상행',
+        seconds: 5 * 3600 + 30 * 60,
+        destination: '사당',
+      );
+      const expressDep = StationTimetableDeparture(
+        directionName: '하행',
+        seconds: 25 * 3600 + 5 * 60,
+        destination: '진접행',
+        servicePattern: 'EXPRESS',
+      );
+      const emptyDestDep = StationTimetableDeparture(
+        directionName: '내선',
+        seconds: 9 * 3600,
+      );
+
+      expect(localDep.isExpress, isFalse);
+      expect(localDep.timeLabel, '05:30');
+      expect(localDep.destinationLabel, '사당행');
+      expect(localDep.semanticLabel, '상행, 사당행, 05시 30분 출발');
+
+      expect(expressDep.isExpress, isTrue);
+      expect(expressDep.timeLabel, '01:05');
+      expect(expressDep.destinationLabel, '진접행');
+      expect(expressDep.semanticLabel, '하행, 진접행, 급행, 01시 05분 출발');
+
+      expect(emptyDestDep.destinationLabel, '');
+      expect(emptyDestDep.semanticLabel, '내선, 09시 00분 출발');
+
+      const direction = StationTimetableDirection(
+        name: '상행',
+        departures: [localDep, expressDep],
+      );
+      expect(direction.firstDeparture, localDep);
+      expect(direction.lastDeparture, expressDep);
+
+      const timetable = StationTimetable(
+        stationId: 's1',
+        lineId: 'L1',
+        dayType: StationTimetableDayType.weekday,
+        directions: [direction],
+        serviceDate: '2026-12-13',
+      );
+      expect(timetable.isAvailable, isTrue);
+      expect(StationTimetableDayType.saturday.label, '토요일');
+
+      final copied = timetable.copyWith(
+        stationId: 's2',
+        lineId: 'L2',
+        dayType: StationTimetableDayType.sundayHoliday,
+        directions: const [],
+        isOfflineFallback: true,
+      );
+      expect(copied.stationId, 's2');
+      expect(copied.lineId, 'L2');
+      expect(copied.dayType, StationTimetableDayType.sundayHoliday);
+      expect(copied.isAvailable, isFalse);
+      expect(copied.isOfflineFallback, isTrue);
+      expect(copied.serviceDate, '2026-12-13');
+
+      final unchanged = timetable.copyWith();
+      expect(unchanged.stationId, 's1');
+      expect(unchanged.lineId, 'L1');
+      expect(unchanged.dayType, StationTimetableDayType.weekday);
+      expect(unchanged.isOfflineFallback, isFalse);
     });
 
     test(
