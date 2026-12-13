@@ -309,10 +309,10 @@ if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 		--from-file=prometheus.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" \
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
-	PROMETHEUS_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" | sha256sum | awk '{print $1}')"
-	ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | sha256sum | awk '{print $1}')"
+	PROMETHEUS_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+	ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 	LOKI_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/loki/loki.yml" | awk '{print $1}')"
-	GRAFANA_DATASOURCES_SHA256="$(sha256sum "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" | sha256sum | awk '{print $1}')"
+	GRAFANA_DATASOURCES_SHA256="$(sha256sum "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 	ALLOY_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/alloy.river" | awk '{print $1}')"
 	sed \
 		-e "s#__PROMETHEUS_CONFIG_SHA256__#${PROMETHEUS_CONFIG_SHA256}#g" \

@@ -120,10 +120,10 @@ jobs:
             -v "${K8S_SRC}/alloy.river:/etc/alloy/config.alloy:ro" \
             grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4 \
             validate /etc/alloy/config.alloy
-          PROMETHEUS_SHA="$(sha256sum "${K8S_SRC}/prometheus.yml" "${K8S_SRC}/alerts.yml" | sha256sum | awk '{print $1}')"
-          ALERTMANAGER_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/alertmanager.local.yml" "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/templates/email.tmpl" | sha256sum | awk '{print $1}')"
+          PROMETHEUS_SHA="$(sha256sum "${K8S_SRC}/prometheus.yml" "${K8S_SRC}/alerts.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+          ALERTMANAGER_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/alertmanager.local.yml" "${GITHUB_WORKSPACE}/config-source/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
           LOKI_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/loki/loki.yml" | awk '{print $1}')"
-          GRAFANA_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/prometheus.yml" "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/loki.yml" | sha256sum | awk '{print $1}')"
+          GRAFANA_SHA="$(sha256sum "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/prometheus.yml" "${GITHUB_WORKSPACE}/config-source/infra/grafana/provisioning/datasources/loki.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
           ALLOY_SHA="$(sha256sum "${K8S_SRC}/alloy.river" | awk '{print $1}')"
           echo "OBSERVABILITY_COMMIT=${OBSERVABILITY_COMMIT}" >> "${GITHUB_ENV}"
           if [[ "${MODE}" == "PREVIEW" ]]; then
@@ -235,20 +235,30 @@ jobs:
           ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
             "$(sh_quote "${HOME_APP_DIR}")" \
             "$(sh_quote "${OBSERVABILITY_COMMIT}")" \
+            "$(sh_quote "${GITHUB_SHA}")" \
             > "${RUNNER_TEMP}/observability-result.json" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
+          TOOL_SHA="$3"
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
-            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
+            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo" >&2
           fi
-          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
-          git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
+          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main >&2
+          OBS_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/easysubway-obs-stage.XXXXXX")"
+          chmod 700 "${OBS_STAGE}"
+          trap 'rm -rf "${OBS_STAGE}"' EXIT
+          git -C "${HOME_APP_DIR}/repo" archive "${DEPLOY_SHA}" \
+            infra/homeserver/k3s \
+            infra/alertmanager \
+            infra/loki \
+            infra/grafana | tar -x -C "${OBS_STAGE}"
+          git -C "${HOME_APP_DIR}/repo" show "${TOOL_SHA}:tools/deploy/homeserver-k8s-observability-deploy.sh" > "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
           HOME_APP_DIR="${HOME_APP_DIR}" \
-          REPO_DIR="${HOME_APP_DIR}/repo" \
+          REPO_DIR="${OBS_STAGE}" \
           DEPLOY_SHA="${DEPLOY_SHA}" \
-          bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-observability-deploy.sh"
+          bash "${OBS_STAGE}/homeserver-k8s-observability-deploy.sh"
           REMOTE
 
       - name: Summarize observability result

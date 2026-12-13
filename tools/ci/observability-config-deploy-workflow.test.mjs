@@ -64,7 +64,12 @@ test("homeserver-k3s는 ubuntu-latest에서 promtool/alloy 검증 후 DEPLOY 시
   assert.match(k3sJob, /grafana\/alloy:v1\.21\.3@sha256:[0-9a-f]{64}/u);
   assert.match(k3sJob, /validate \/etc\/alloy\/config\.alloy/u);
   assert.match(k3sJob, /tailscale\/github-action@[0-9a-f]{40}/u);
-  assert.match(k3sJob, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/homeserver-k8s-observability-deploy\.sh"/u);
+  assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" archive "\$\{DEPLOY_SHA\}"/u);
+  assert.match(k3sJob, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TOOL_SHA\}:tools\/deploy\/homeserver-k8s-observability-deploy\.sh"/u);
+  assert.match(k3sJob, /bash "\$\{OBS_STAGE\}\/homeserver-k8s-observability-deploy\.sh"/u);
+  assert.doesNotMatch(k3sJob, /checkout --force/u);
+  // PREVIEW·DEPLOY 해시 계산은 파일 절대경로에 의존하지 않도록 해시 열만 합산한다.
+  assert.match(k3sJob, /prometheus\.yml" "\$\{K8S_SRC\}\/alerts\.yml" \| awk '\{print \$1\}' \| sha256sum/u);
   // PREVIEW 단계(Validate k3s observability config)는 시크릿을 참조하지 않는다.
   const previewPortion = k3sJob.slice(0, k3sJob.indexOf("Validate Tailscale and SSH deploy inputs"));
   assert.equal(count(previewPortion, "secrets."), 0);

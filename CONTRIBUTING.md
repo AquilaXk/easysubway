@@ -23,8 +23,13 @@ EasySubway is organized as a single monorepo covering the Flutter mobile app, Sp
 ### 1. Local Infrastructure Dependencies (PostgreSQL & MinIO)
 
 ```bash
-node tools/platform/ensure-compose-network.mjs --project easysubway
 docker compose -f infra/docker-compose.local-deps.yml up -d
+```
+
+If you run the full `infra/docker-compose.yml` stack instead, create the external Compose network once first:
+
+```bash
+node tools/platform/ensure-compose-network.mjs --project easysubway
 ```
 
 ### 2. Backend (Spring Boot / JDK 21)

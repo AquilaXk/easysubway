@@ -1075,10 +1075,59 @@ test("정기 SA 토큰 로테이션 systemd 유닛은 루트 고정 사본과 �
   assert.match(bootstrap, /K3S_INSTALLED_BOOTSTRAP="\/usr\/local\/sbin\/easysubway-k3s-bootstrap"/);
   assert.match(bootstrap, /K3S_ROOT_ASSET_DIR="\/etc\/easysubway\/k3s"/);
   assert.match(bootstrap, /E_K3S_ASSET_DIR/);
+  assert.match(bootstrap, /E_K3S_ASSET_DIR_INSTALL_FORBIDDEN/);
   assert.match(bootstrap, /E_K3S_ROTATE_LOCKED/);
   assert.match(bootstrap, /E_K3S_ROTATE_TIMER_DISABLED/);
   assert.match(bootstrap, /E_K3S_ROTATE_TIMER_INACTIVE/);
   assert.match(bootstrap, /systemctl enable --now "easysubway-k3s-token-rotate@\$\{target_user\}\.timer"/);
+
+  // EASYSUBWAY_K3S_ASSET_DIR 가드를 실제로 실행해 INSTALL 금지·경로 불일치·심볼릭 링크·비루트 소유 거부를 검증한다.
+  const assetGuardMatch = bootstrap.match(/if \[\[ -n "\$\{EASYSUBWAY_K3S_ASSET_DIR:-\}" \]\]; then[\s\S]*?\nfi/);
+  assert.ok(assetGuardMatch, "EASYSUBWAY_K3S_ASSET_DIR guard block missing");
+  const dir = mkdtempSync(join(tmpdir(), "k3s-asset-guard-"));
+  try {
+    const validDir = join(dir, "etc-k3s");
+    const linkDir = join(dir, "link-k3s");
+    mkdirSync(validDir, { recursive: true });
+    symlinkSync(validDir, linkDir);
+    const runGuard = (env) =>
+      spawnSync(
+        "bash",
+        [
+          "-Eeuo",
+          "pipefail",
+          "-c",
+          [
+            'stat() { if [[ "${1:-}" == "-c" && "${2:-}" == "%u" ]]; then printf "%s\\n" "${STUB_UID:-0}"; else command stat "$@"; fi; }',
+            assetGuardMatch[0],
+            'printf "RBAC=%s\\n" "${K3S_RBAC:-}"',
+          ].join("\n"),
+        ],
+        { encoding: "utf8", env: { PATH: process.env.PATH, ...env } },
+      );
+
+    const ok = runGuard({ mode: "ROTATE", K3S_ROOT_ASSET_DIR: validDir, EASYSUBWAY_K3S_ASSET_DIR: validDir, STUB_UID: "0" });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, new RegExp(`RBAC=${validDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/00-namespace-rbac\\.yaml`));
+
+    const installBlocked = runGuard({ mode: "INSTALL", K3S_ROOT_ASSET_DIR: validDir, EASYSUBWAY_K3S_ASSET_DIR: validDir, STUB_UID: "0" });
+    assert.equal(installBlocked.status, 2);
+    assert.match(installBlocked.stderr, /E_K3S_ASSET_DIR_INSTALL_FORBIDDEN/);
+
+    const wrongPath = runGuard({ mode: "ROTATE", K3S_ROOT_ASSET_DIR: validDir, EASYSUBWAY_K3S_ASSET_DIR: dir, STUB_UID: "0" });
+    assert.equal(wrongPath.status, 2);
+    assert.match(wrongPath.stderr, /E_K3S_ASSET_DIR invalid/);
+
+    const symlinkBlocked = runGuard({ mode: "ROTATE", K3S_ROOT_ASSET_DIR: linkDir, EASYSUBWAY_K3S_ASSET_DIR: linkDir, STUB_UID: "0" });
+    assert.equal(symlinkBlocked.status, 2);
+    assert.match(symlinkBlocked.stderr, /E_K3S_ASSET_DIR invalid/);
+
+    const nonRootBlocked = runGuard({ mode: "ROTATE", K3S_ROOT_ASSET_DIR: validDir, EASYSUBWAY_K3S_ASSET_DIR: validDir, STUB_UID: "1000" });
+    assert.equal(nonRootBlocked.status, 2);
+    assert.match(nonRootBlocked.stderr, /E_K3S_ASSET_DIR invalid/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·6종 롤아웃·라이브 Prometheus 검증 영수증을 강제한다", () => {
@@ -1091,6 +1140,8 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
   assert.match(script, /\/api\/v1\/status\/config/);
   assert.match(script, /\/api\/v1\/rules/);
   assert.match(script, /HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1/);
+  assert.match(script, /prometheus\.yml" "\$\{K8S_DIR\}\/alerts\.yml" \| awk '\{print \$1\}' \| sha256sum \| awk '\{print \$1\}'/);
+  assert.match(read("tools/deploy/homeserver-k8s-deploy.sh"), /prometheus\.yml" "\$\{K8S_DIR\}\/alerts\.yml" \| awk '\{print \$1\}' \| sha256sum \| awk '\{print \$1\}'/);
 
   // 잘못된 DEPLOY_SHA와 경로 순회 HOME_APP_DIR은 Fail-Closed(exit 2)로 거부한다.
   const badSha = spawnSync("bash", [scriptPath], {

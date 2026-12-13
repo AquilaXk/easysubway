@@ -39,6 +39,10 @@ K3S_INSTALLED_BOOTSTRAP="/usr/local/sbin/easysubway-k3s-bootstrap"
 K3S_ROOT_ASSET_DIR="/etc/easysubway/k3s"
 K3S_ROTATE_LOCK="/run/easysubway-k3s-rotate.lock"
 if [[ -n "${EASYSUBWAY_K3S_ASSET_DIR:-}" ]]; then
+	if [[ "${mode}" == "INSTALL" ]]; then
+		printf 'E_K3S_ASSET_DIR_INSTALL_FORBIDDEN %s\n' "${EASYSUBWAY_K3S_ASSET_DIR}" >&2
+		exit 2
+	fi
 	if [[ "${EASYSUBWAY_K3S_ASSET_DIR}" != "${K3S_ROOT_ASSET_DIR}" || -L "${EASYSUBWAY_K3S_ASSET_DIR}" || ! -d "${EASYSUBWAY_K3S_ASSET_DIR}" || "$(stat -c '%u' "${EASYSUBWAY_K3S_ASSET_DIR}")" != "0" ]]; then
 		printf 'E_K3S_ASSET_DIR invalid %s\n' "${EASYSUBWAY_K3S_ASSET_DIR}" >&2
 		exit 2
@@ -272,7 +276,10 @@ if [[ "${mode}" == "INSTALL" ]]; then
 elif [[ "${mode}" == "ROTATE" ]]; then
 	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 완전히 폐기·재발급하고 이전 토큰과 다른 새 토큰으로 kubeconfig를 원자적 교체한다.
 	# 루트 전용 잠금으로 정기 타이머와 수동 로테이션 경합을 막는다.
-	exec 8>"${K3S_ROTATE_LOCK}"
+	old_umask="$(umask)"
+	umask 077
+	exec 8>>"${K3S_ROTATE_LOCK}"
+	umask "${old_umask}"
 	flock -w 60 8 || { printf 'E_K3S_ROTATE_LOCKED\n' >&2; exit 1; }
 	verify_binary
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
