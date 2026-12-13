@@ -453,18 +453,68 @@ test("prepareNationwideCandidate dynamically generates authentic nationwide cand
     serviceId.startsWith("service-S2901-") || sourceId === "korail-metropolitan-planned-timetable";
   const movingCalendars = pack.serviceCalendars.filter(isMovingWindowCalendar);
   const yearWideCalendars = pack.serviceCalendars.filter((calendar) => !isMovingWindowCalendar(calendar));
-  assert.deepEqual(movingCalendars.filter(({ serviceId }) => serviceId.startsWith("service-S2901-")).map(({ serviceId }) => serviceId).sort(),
+  const gwangjuMovingCalendars = movingCalendars.filter(({ serviceId }) => serviceId.startsWith("service-S2901-"));
+  const korailMovingCalendars = movingCalendars.filter(({ sourceId }) => sourceId === "korail-metropolitan-planned-timetable");
+  assert.deepEqual(gwangjuMovingCalendars.map(({ serviceId }) => serviceId).sort(),
     ["service-S2901-토요일", "service-S2901-평일", "service-S2901-휴일"]);
-  assert.strictEqual(movingCalendars.filter(({ sourceId }) => sourceId === "korail-metropolitan-planned-timetable").length, 2);
+  assert.strictEqual(korailMovingCalendars.length, 2);
   assert.ok(yearWideCalendars.length > 0);
   for (const calendar of yearWideCalendars) {
     assert.deepEqual({ startDate: calendar.startDate, endDate: calendar.endDate }, yearWindow, `${calendar.serviceId} 연간 창이 잘렸다`);
   }
-  for (const calendar of movingCalendars) {
-    assert.ok(calendar.startDate >= yearWindow.startDate && calendar.endDate <= yearWindow.endDate, `${calendar.serviceId} 이동 창이 해당 연도 밖이다`);
+  for (const calendar of gwangjuMovingCalendars) {
+    assert.ok(calendar.startDate >= yearWindow.startDate && calendar.endDate <= yearWindow.endDate && calendar.startDate <= calendar.endDate,
+      `${calendar.serviceId} 이동 창이 해당 연도 밖이다`);
   }
-  const expectedExceptions = pack.serviceCalendars.flatMap((calendar) => expectedCalendarExceptions(calendar, holidayDates));
+  // 코레일 계획 시간표는 30일 이동 창이므로 연말에는 다음 해 1월(예: 20261204..20270103)로 넘어갈 수 있다.
+  // 단, 스냅샷이 결속한 calendarWindow·KASI 월별 공휴일 범위(calendar.months)와 정확히 일치해야 하고,
+  // 기준 연도(holidayYear) 구간 예외는 보관된 KASI 공휴일 원문과도 교차 일치해야 한다.
+  const committedInventory = JSON.parse((await pinnedRead("tools/datapack/source-inventory.json")).toString("utf8"));
+  const korailSnapshotPath = committedInventory.sources
+    .find(({ id }) => id === "korail-metropolitan-planned-timetable")?.scheduleAdmissionEvidence?.snapshotPath;
+  assert.ok(korailSnapshotPath, "korail planned timetable snapshot path must exist in inventory");
+  const korailSnapshot = JSON.parse((await pinnedRead(korailSnapshotPath)).toString("utf8"));
+  const korailBoundMonths = new Set(
+    korailSnapshot.calendar.months.map(({ year, month }) => `${year}-${String(month).padStart(2, "0")}`),
+  );
+  for (const calendar of korailMovingCalendars) {
+    assert.deepEqual(
+      { startDate: calendar.startDate, endDate: calendar.endDate },
+      korailSnapshot.calendarWindow,
+      `${calendar.serviceId} 이동 창이 코레일 스냅샷 calendarWindow와 어긋난다`,
+    );
+    assert.ok(calendar.startDate >= yearWindow.startDate && calendar.startDate <= calendar.endDate,
+      `${calendar.serviceId} 이동 창 시작·종료일이 잘못됐다`);
+    let year = Number(calendar.startDate.slice(0, 4));
+    let month = Number(calendar.startDate.slice(4, 6));
+    const endYm = `${calendar.endDate.slice(0, 4)}-${calendar.endDate.slice(4, 6)}`;
+    while (`${year}-${String(month).padStart(2, "0")}` <= endYm) {
+      const ym = `${year}-${String(month).padStart(2, "0")}`;
+      assert.ok(korailBoundMonths.has(ym), `${calendar.serviceId} 이동 창 월 ${ym}의 KASI 공휴일 결속이 없다`);
+      month += 1;
+      if (month > 12) {
+        year += 1;
+        month = 1;
+      }
+    }
+  }
   const exceptionKey = ({ serviceId, date, exceptionType }) => `${serviceId}|${date}|${exceptionType}`;
+  const korailServiceIds = new Set(korailMovingCalendars.map(({ serviceId }) => serviceId));
+  const korailExceptionsInHolidayYear = korailSnapshot.tables.serviceCalendarDates
+    .filter(({ date }) => date >= yearWindow.startDate && date <= yearWindow.endDate);
+  const expectedKorailExceptionsInHolidayYear = korailMovingCalendars
+    .flatMap((calendar) => expectedCalendarExceptions(calendar, holidayDates));
+  assert.deepEqual(
+    korailExceptionsInHolidayYear.map(exceptionKey).sort(),
+    expectedKorailExceptionsInHolidayYear.map(exceptionKey).sort(),
+    "코레일 이동 창의 기준 연도 공휴일 예외가 보관된 KASI 원문과 어긋난다",
+  );
+  const expectedExceptions = [
+    ...pack.serviceCalendars
+      .filter(({ serviceId }) => !korailServiceIds.has(serviceId))
+      .flatMap((calendar) => expectedCalendarExceptions(calendar, holidayDates)),
+    ...korailSnapshot.tables.serviceCalendarDates,
+  ];
   assert.deepEqual(pack.serviceCalendarDates.map(exceptionKey).sort(), expectedExceptions.map(exceptionKey).sort());
   assert.strictEqual(pack.serviceCalendarDates.length, expectedExceptions.length);
 

@@ -31,7 +31,7 @@ test("단독 운영 갱신 workflow들은 PR 생성·App 토큰·이슈 쓰기 �
     assert.doesNotMatch(yml, /create-github-app-token|EASYSUBWAY_RELEASE_APP_/u, file);
     assert.doesNotMatch(yml, /gh pr create|gh issue (create|comment|close)/u, file);
     assert.doesNotMatch(yml, /gh workflow run|\/dispatches|repository_dispatch/u, file);
-    assert.doesNotMatch(yml, /actions: write/u, file);
+    assert.doesNotMatch(yml, /actions:\s*write/u, file);
   }
 });
 

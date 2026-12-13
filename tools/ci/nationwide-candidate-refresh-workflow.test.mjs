@@ -5,7 +5,7 @@ import test from "node:test";
 import { assertFailureReportLast, assertNoExpressionInRunScripts, ifCondition, loadWorkflow } from "./refresh-workflow-contract-helpers.mjs";
 import { evaluateGithubExpression } from "./github-expression.mjs";
 
-// 전국 후보 갱신 workflow 계약(단독 운영). 입력이 바뀌었을 때(STALE) 또는 사람 명시 요청(FORCED)일 때만 후보를 갱신해 main에 직접 push하고 RC 체인을 dispatch한다.
+// 전국 후보 갱신 workflow 계약(단독 운영). 입력이 바뀌었을 때(STALE) 또는 사람 명시 요청(FORCED)일 때만 후보를 갱신해 main에 직접 push한다(push 트리거가 RC 체인을 시작한다).
 const FILE = "nationwide-candidate-refresh.yml";
 const { yml, workflow, job, steps, step } = loadWorkflow(path.resolve(import.meta.dirname, "../.."), FILE);
 const PROCEED = "${{ steps.decision.outputs.state == 'STALE' || steps.decision.outputs.state == 'FORCED' }}";
@@ -40,7 +40,7 @@ test("권한은 job에만 주고(actions: read, contents: write), PR·이슈·�
     actions: "read",
     contents: "write",
   });
-  assert.doesNotMatch(yml, /pull-requests:\s*write|issues:\s*write|gh pr create|create-github-app-token|automation\//u);
+  assert.doesNotMatch(yml, /actions:\s*write|pull-requests:\s*write|issues:\s*write|gh pr create|create-github-app-token|automation\//u);
 });
 
 test("정기 실행과 스케줄러 dispatch는 저장소 변수가 true일 때만 돌고, 사람 dispatch는 항상 돈다", () => {

@@ -267,7 +267,7 @@ test("committed release candidate files produce the fixed RC modeArgs with a nat
   assert.deepEqual(fixed, manualFixed);
 });
 
-test("nationwide candidate refresh workflow runs in CI on main, pushes directly to main, and dispatches RC chain", () => {
+test("nationwide candidate refresh workflow runs in CI on main and pushes directly to main without manual RC dispatch", () => {
   const yml = workflowText("nationwide-candidate-refresh.yml");
   assert.match(yml, /\n  workflow_dispatch:\n    inputs:\n/u);
   // 스케줄러 dispatch는 입력 없이 정기 역할을 쓰므로 입력은 선택이다. 사람 dispatch의 입력 검증은 plan 단계가 한다(비면 실패).
@@ -276,9 +276,9 @@ test("nationwide candidate refresh workflow runs in CI on main, pushes directly 
   }
   assert.match(yml, /^on:\n  schedule:\n    - cron: "[^"]+"\n  workflow_dispatch:\n/mu);
   assert.doesNotMatch(yml, /\n  (push|pull_request|workflow_run):/u);
-  // 단독 운영: PR·이슈 없이 main에 직접 push한다. release-candidate 체인은 그 push 트리거가 시작한다.
-  assert.match(yml, /\n    permissions:\n      actions: write\n      contents: write\n/u);
-  assert.doesNotMatch(yml, /pull-requests:\s*write|issues:\s*write|create-github-app-token|gh pr create|automation\//u);
+  // 단독 운영: PR·이슈·수동 dispatch 없이 main에 직접 push한다. release-candidate 체인은 그 push 트리거가 시작한다.
+  assert.match(yml, /\n    permissions:\n      actions: read\n      contents: write\n/u);
+  assert.doesNotMatch(yml, /actions:\s*write|pull-requests:\s*write|issues:\s*write|create-github-app-token|gh pr create|automation\//u);
   assert.match(yml, /if: \$\{\{ github\.ref == 'refs\/heads\/main' && \(\(github\.event_name == 'workflow_dispatch' && github\.event\.sender\.type == 'User'\) \|\| vars\.DATAPACK_SCHEDULED_CANDIDATE_REFRESH == 'true'\) \}\}/u);
   assert.match(yml, /cancel-in-progress: false/u);
   assert.match(yml, /persist-credentials: false/u);
