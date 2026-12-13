@@ -28,14 +28,41 @@ const NOW = new Date(Date.parse(COLLECTED_AT) + 30 * 60 * 1_000);
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const gitRunner = async (args) => (args[0] === "rev-parse" ? `${HEAD}\n` : "");
 
-// 공식 수집기 산출물과 같은 형태·고정 건수(2026-10-01 승인 관측)를 가진 합성 수집 산출물.
-function collection(collectedAt = COLLECTED_AT) {
-  const responses = Array.from({ length: 153 }, (_, index) => {
-    const bytes = Buffer.from(JSON.stringify({ header: { resultCode: "00" }, body: [{
-      railOprIsttCd: "S1", trnNo: `K${index}`, dayCd: "8", dayNm: "평일", stinCd: "433", lnCd: "4", arvTm: null, dptTm: "050000", exptCd: null,
-    }] }));
-    return { requestKey: `subwayTimetableExp|S1|${index}|8`, rawSha256: sha(bytes), byteSize: bytes.length, bodyBase64: bytes.toString("base64") };
+function distributePositive(total, count) {
+  const base = Math.floor(total / count);
+  let remainder = total - base * count;
+  return Array.from({ length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0;
+    if (remainder > 0) remainder -= 1;
+    return base + extra;
   });
+}
+
+// 공식 수집기 산출물과 같은 형태·대수·서비스일 불변식을 가진 합성 수집 산출물.
+function collection(collectedAt = COLLECTED_AT) {
+  const activeCounts = distributePositive(32677, 102);
+  let activeIndex = 0;
+  const responses = [];
+  const perRequest = [];
+  for (let station = 0; station < 51; station += 1) {
+    for (const dayCd of ["8", "7", "9"]) {
+      const requestKey = `subwayTimetableExp|S1|${405 + station}|${dayCd}`;
+      const isNoData = dayCd === "7";
+      const rows = isNoData ? 0 : activeCounts[activeIndex++];
+      const bytes = Buffer.from(JSON.stringify(
+        isNoData
+          ? { header: { resultCode: "03", resultMsg: "데이터가 없습니다." }, body: [] }
+          : { header: { resultCode: "00" }, body: [{
+            railOprIsttCd: "S1", trnNo: `K${station}-${dayCd}`, dayCd, dayNm: dayCd === "8" ? "평일" : "휴일", stinCd: "433", lnCd: "4", arvTm: null, dptTm: "050000", exptCd: null,
+          }] },
+      ));
+      responses.push({ requestKey, rawSha256: sha(bytes), byteSize: bytes.length, bodyBase64: bytes.toString("base64") });
+      perRequest.push(isNoData
+        ? { requestKey, classification: "EXPECTED_NO_DATA_SATURDAY", resultCode: "03", rows: 0, normalized: 0 }
+        : { requestKey, classification: "ROWS", resultCode: "00", rows, normalized: rows });
+    }
+  }
+  const outsideRowCounts = distributePositive(32677 - 21645 - 42, 415);
   return {
     artifactKind: "kric-line4-timetable-collection", sourceId: "kric-subway-route-info", lineId: "seoul-4",
     operation: "subwayTimetableExp", collectedAt, capturedAt: collectedAt.slice(0, 10),
@@ -43,9 +70,13 @@ function collection(collectedAt = COLLECTED_AT) {
     intermediateRowCount: 32677, excludedOutsidePilotGroupCount: 415, excludedNonStopRowCount: 42,
     reconstructionRowCount: 21645, transitTripCount: 458, transitStopTimeCount: 21645,
     rawResponseInventory: { responseCount: 153, inventorySha256: sha(JSON.stringify(responses)), responses },
-    excludedOutsidePilotGroups: Array.from({ length: 415 }, () => ({})),
+    perRequest,
+    excludedOutsidePilotGroups: outsideRowCounts.map((rowCount) => ({ rowCount })),
     excludedNonStopRows: Array.from({ length: 42 }, () => ({ reason: "NO_ARRIVAL_DEPARTURE_ONLY" })),
-    transitTrips: Array.from({ length: 458 }, () => ({})),
+    transitTrips: Array.from({ length: 458 }, (_, index) => ({
+      id: `trip-${index}`,
+      serviceId: index % 2 === 0 ? "weekday-kric" : "holiday-kric",
+    })),
     transitStopTimes: Array.from({ length: 21645 }, () => ({})),
   };
 }

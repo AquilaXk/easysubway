@@ -25,8 +25,11 @@ const SERVICE_ID_BY_DAY_CD = { "8": "weekday-kric", "7": "saturday-kric", "9": "
 const SOURCE_ARTIFACT_IDS = new Set(["kric-subway-timetable", "kric-subway-route-info"]);
 const LINE_ID = "seoul-4";
 // 프로토콜·로스터 고정 수량: 4호선 로스터 51개 역 × 3개 dayCd(8·7·9) = 153건, 토요일(dayCd=7) 무응답 51건.
-const EXPECTED_REQUEST_COUNT = 153;
-const EXPECTED_NO_DATA_REQUEST_COUNT = 51;
+const EXPECTED_STATIONS_PER_DAY_CD = 51;
+const EXPECTED_REQUEST_COUNT = EXPECTED_STATIONS_PER_DAY_CD * 3;
+const EXPECTED_NO_DATA_REQUEST_COUNT = EXPECTED_STATIONS_PER_DAY_CD;
+const PILOT_REQUEST_KEY_PATTERN = /^subwayTimetableExp\|[^|]+\|[^|]+\|([789])$/;
+const ACTIVE_PILOT_SERVICE_IDS = new Set(["weekday-kric", "holiday-kric"]);
 // 도메인 불변식: 재구성된 모든 열차 운행(trip)은 출발·도착 최소 2개 정차 시각을 가져야 한다.
 const MIN_STOPS_PER_TRIP = 2;
 // 임의(휴리스틱) 절단·폭증 가드: 상류 시각표 개정에 따른 정상 건수 변동을 허용하되 부분 수집·조인 폭증은 Fail-Closed로 차단한다.
@@ -1235,6 +1238,9 @@ export function validateKricLine4PilotCollectionArtifact(artifact) {
   }
   requireEqual(artifact.lineId, LINE_ID, "lineId");
   requireEqual(artifact.operation, "subwayTimetableExp", "operation");
+  if (artifact.trainNumberFilter != null) {
+    throw new Error("KRIC pilot artifact must not include trainNumberFilter");
+  }
   requireEqual(artifact.requestCount, EXPECTED_REQUEST_COUNT, "requestCount");
   requireEqual(artifact.failedRequestCount, 0, "failedRequestCount");
   requireEqual(artifact.expectedNoDataRequestCount, EXPECTED_NO_DATA_REQUEST_COUNT, "expectedNoDataRequestCount");
@@ -1260,11 +1266,13 @@ export function validateKricLine4PilotCollectionArtifact(artifact) {
   }
   requireEqual(artifact.transitTrips.length, artifact.transitTripCount, "transitTrips.length");
   requireEqual(artifact.transitStopTimes.length, artifact.transitStopTimeCount, "transitStopTimes.length");
+  validatePilotServiceDayCoverage(artifact.transitTrips);
   if (typeof artifact.collectedAt !== "string" || Number.isNaN(Date.parse(artifact.collectedAt))
     || artifact.capturedAt !== artifact.collectedAt.slice(0, 10)) {
     throw new TypeError("KRIC pilot artifact collection time is invalid");
   }
   validateRawResponseInventory(artifact.rawResponseInventory);
+  validatePerRequestInventory(artifact);
   if (!Array.isArray(artifact.excludedOutsidePilotGroups)
     || artifact.excludedOutsidePilotGroups.length !== artifact.excludedOutsidePilotGroupCount) {
     throw new TypeError("KRIC pilot artifact excludedOutsidePilotGroups length mismatch");
@@ -1273,6 +1281,70 @@ export function validateKricLine4PilotCollectionArtifact(artifact) {
     || artifact.excludedNonStopRows.length !== artifact.excludedNonStopRowCount) {
     throw new TypeError("KRIC pilot artifact excludedNonStopRows length mismatch");
   }
+  let excludedOutsideRowCount = 0;
+  for (const group of artifact.excludedOutsidePilotGroups) {
+    if (!group || typeof group !== "object" || Array.isArray(group)
+      || !Number.isSafeInteger(group.rowCount) || group.rowCount < 1) {
+      throw new TypeError("KRIC pilot artifact excludedOutsidePilotGroups rowCount is invalid");
+    }
+    excludedOutsideRowCount += group.rowCount;
+  }
+  const partitionedRowCount = excludedOutsideRowCount + artifact.excludedNonStopRowCount + artifact.reconstructionRowCount;
+  if (partitionedRowCount !== artifact.intermediateRowCount) {
+    throw new Error(
+      `KRIC pilot artifact row conservation mismatch: outside(${excludedOutsideRowCount}) + nonStop(${artifact.excludedNonStopRowCount}) + reconstruction(${artifact.reconstructionRowCount}) = ${partitionedRowCount} !== intermediate(${artifact.intermediateRowCount})`,
+    );
+  }
+}
+
+function validatePilotServiceDayCoverage(transitTrips) {
+  const counts = new Map();
+  for (const trip of transitTrips) {
+    if (!trip || typeof trip !== "object" || Array.isArray(trip) || !ACTIVE_PILOT_SERVICE_IDS.has(trip.serviceId)) {
+      throw new TypeError("KRIC pilot artifact transitTrips serviceId is invalid");
+    }
+    counts.set(trip.serviceId, (counts.get(trip.serviceId) ?? 0) + 1);
+  }
+  for (const serviceId of ACTIVE_PILOT_SERVICE_IDS) {
+    if ((counts.get(serviceId) ?? 0) < 1) {
+      throw new Error(`KRIC pilot artifact missing active serviceId trips: ${serviceId}`);
+    }
+  }
+}
+
+function validatePerRequestInventory(artifact) {
+  const perRequest = artifact.perRequest;
+  const responses = artifact.rawResponseInventory.responses;
+  if (!Array.isArray(perRequest) || perRequest.length !== EXPECTED_REQUEST_COUNT) {
+    throw new TypeError("KRIC pilot artifact perRequest inventory is invalid");
+  }
+  let normalizedSum = 0;
+  let noDataCount = 0;
+  for (let index = 0; index < EXPECTED_REQUEST_COUNT; index += 1) {
+    const entry = perRequest[index];
+    const response = responses[index];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)
+      || entry.requestKey !== response.requestKey
+      || entry.error !== undefined) {
+      throw new TypeError("KRIC pilot artifact perRequest entry is invalid");
+    }
+    const dayCd = PILOT_REQUEST_KEY_PATTERN.exec(entry.requestKey)?.[1];
+    if (dayCd === "7") {
+      if (entry.resultCode !== "03" || entry.rows !== 0 || entry.normalized !== 0) {
+        throw new Error(`KRIC pilot artifact Saturday no-data perRequest entry is invalid: ${entry.requestKey}`);
+      }
+      noDataCount += 1;
+      continue;
+    }
+    if (entry.resultCode !== "00"
+      || !Number.isSafeInteger(entry.rows) || entry.rows < 1
+      || !Number.isSafeInteger(entry.normalized) || entry.normalized !== entry.rows) {
+      throw new Error(`KRIC pilot artifact active day perRequest entry is invalid: ${entry.requestKey}`);
+    }
+    normalizedSum += entry.normalized;
+  }
+  requireEqual(noDataCount, EXPECTED_NO_DATA_REQUEST_COUNT, "perRequest no-data count");
+  requireEqual(normalizedSum, artifact.intermediateRowCount, "perRequest normalized row sum");
 }
 
 function validateRawResponseInventory(inventory) {
@@ -1283,6 +1355,7 @@ function validateRawResponseInventory(inventory) {
     throw new TypeError("KRIC pilot artifact raw response inventory is invalid");
   }
   const seen = new Set();
+  const dayCdCounts = { "8": 0, "7": 0, "9": 0 };
   for (const response of inventory.responses) {
     if (!response || typeof response !== "object" || Array.isArray(response)
       || typeof response.requestKey !== "string" || response.requestKey.length === 0
@@ -1292,12 +1365,22 @@ function validateRawResponseInventory(inventory) {
       || !/^[a-f0-9]{64}$/.test(response.rawSha256 ?? "")) {
       throw new TypeError("KRIC pilot artifact raw response identity is invalid");
     }
+    const dayCd = PILOT_REQUEST_KEY_PATTERN.exec(response.requestKey)?.[1];
+    if (!dayCd) {
+      throw new TypeError("KRIC pilot artifact raw response requestKey is invalid");
+    }
+    dayCdCounts[dayCd] += 1;
     seen.add(response.requestKey);
     const bytes = Buffer.from(response.bodyBase64, "base64");
     if (bytes.toString("base64") !== response.bodyBase64
       || bytes.length !== response.byteSize
       || sha256(bytes) !== response.rawSha256) {
       throw new TypeError("KRIC pilot artifact raw response identity is invalid");
+    }
+  }
+  for (const dayCd of ["8", "7", "9"]) {
+    if (dayCdCounts[dayCd] !== EXPECTED_STATIONS_PER_DAY_CD) {
+      throw new Error(`KRIC pilot artifact raw response dayCd=${dayCd} count mismatch: ${dayCdCounts[dayCd]} !== ${EXPECTED_STATIONS_PER_DAY_CD}`);
     }
   }
   if (sha256(JSON.stringify(inventory.responses)) !== inventory.inventorySha256) {

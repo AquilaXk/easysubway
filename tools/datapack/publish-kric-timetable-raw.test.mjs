@@ -12,16 +12,39 @@ const OCI_ENV = Object.freeze({
 });
 const STORED_AT = new Date("2026-08-09T12:05:00.000Z");
 
-function artifact() {
-  const responses = Array.from({ length: 153 }, (_, index) => {
-    const bytes = Buffer.from(`response-${index}`);
-    return {
-      requestKey: `subwayTimetableExp|fixture-${index}`,
-      rawSha256: createHash("sha256").update(bytes).digest("hex"),
-      byteSize: bytes.length,
-      bodyBase64: bytes.toString("base64"),
-    };
+function distributePositive(total, count) {
+  const base = Math.floor(total / count);
+  let remainder = total - base * count;
+  return Array.from({ length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0;
+    if (remainder > 0) remainder -= 1;
+    return base + extra;
   });
+}
+
+function artifact() {
+  const activeCounts = distributePositive(32677, 102);
+  let activeIndex = 0;
+  const responses = [];
+  const perRequest = [];
+  for (let station = 0; station < 51; station += 1) {
+    for (const dayCd of ["8", "7", "9"]) {
+      const requestKey = `subwayTimetableExp|S1|${405 + station}|${dayCd}`;
+      const isNoData = dayCd === "7";
+      const rows = isNoData ? 0 : activeCounts[activeIndex++];
+      const bytes = Buffer.from(`response-${station}-${dayCd}`);
+      responses.push({
+        requestKey,
+        rawSha256: createHash("sha256").update(bytes).digest("hex"),
+        byteSize: bytes.length,
+        bodyBase64: bytes.toString("base64"),
+      });
+      perRequest.push(isNoData
+        ? { requestKey, classification: "EXPECTED_NO_DATA_SATURDAY", resultCode: "03", rows: 0, normalized: 0 }
+        : { requestKey, classification: "ROWS", resultCode: "00", rows, normalized: rows });
+    }
+  }
+  const outsideRowCounts = distributePositive(32677 - 21645 - 42, 415);
   return {
     artifactKind: "kric-line4-timetable-collection",
     sourceId: "kric-subway-route-info",
@@ -32,17 +55,21 @@ function artifact() {
     failedRequestCount: 0,
     expectedNoDataRequestCount: 51,
     lineId: "seoul-4",
-    // #862: QA 승인(2026-10-01) 4호선 시각표 개정 기준(collect-kric-line4-timetables 고정 건수)과 맞춘다.
+    // #862: 실측 4호선 시각표 구조(51역 × 3일·대수 보존·평일/휴일 커버리지)를 따른다.
     intermediateRowCount: 32677,
     excludedOutsidePilotGroupCount: 415,
-    excludedOutsidePilotGroups: Array.from({ length: 415 }, (_, index) => ({ index })),
+    excludedOutsidePilotGroups: outsideRowCounts.map((rowCount, index) => ({ index, rowCount })),
     excludedNonStopRowCount: 42,
     excludedNonStopRows: Array.from({ length: 42 }, (_, index) => ({ index })),
     reconstructionRowCount: 21645,
     transitTripCount: 458,
-    transitTrips: Array.from({ length: 458 }, (_, index) => ({ id: `trip-${index}` })),
+    transitTrips: Array.from({ length: 458 }, (_, index) => ({
+      id: `trip-${index}`,
+      serviceId: index % 2 === 0 ? "weekday-kric" : "holiday-kric",
+    })),
     transitStopTimeCount: 21645,
     transitStopTimes: Array.from({ length: 21645 }, (_, index) => ({ stopSequence: index + 1 })),
+    perRequest,
     rawResponseInventory: {
       responseCount: responses.length,
       inventorySha256: createHash("sha256").update(JSON.stringify(responses)).digest("hex"),
@@ -159,7 +186,9 @@ test("KRIC raw publisher는 full collection contract를 게시 전에 검증한�
     (value) => { value.excludedOutsidePilotGroups = []; },
     (value) => { value.excludedNonStopRows = []; },
     (value) => { value.transitTrips = []; },
+    (value) => { value.transitTrips = value.transitTrips.map((trip) => ({ ...trip, serviceId: "weekday-kric" })); },
     (value) => { value.transitStopTimes = []; },
+    (value) => { delete value.perRequest; },
     (value) => { value.rawResponseInventory.responses[0].bodyBase64 = "dGFtcGVyZWQ="; },
   ]) {
     const changed = structuredClone(base);

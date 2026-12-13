@@ -755,11 +755,46 @@ test("KRIC pilot artifact는 명시적인 허용 sourceId를 요구한다", () =
   );
 });
 
-function syntheticCollection({ intermediate, outside, nonStop, reconstruction, trips, stopTimes }) {
-  const responses = Array.from({ length: 153 }, (_, index) => {
-    const bytes = Buffer.from(JSON.stringify({ header: { resultCode: "00" }, index }));
-    return { requestKey: `subwayTimetableExp|S1|${index}|8`, rawSha256: createHash("sha256").update(bytes).digest("hex"), byteSize: bytes.length, bodyBase64: bytes.toString("base64") };
+function distributePositive(total, count) {
+  if (count === 0) return [];
+  const base = Math.max(1, Math.floor(total / count));
+  let remainder = total - base * count;
+  return Array.from({ length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0;
+    if (remainder > 0) remainder -= 1;
+    return base + extra;
   });
+}
+
+function syntheticCollection({ intermediate, outside, nonStop, reconstruction, trips, stopTimes }) {
+  const activeDayCds = ["8", "9"];
+  const activeCounts = distributePositive(Math.max(102, intermediate), 102);
+  let activeIndex = 0;
+  const responses = [];
+  const perRequest = [];
+  for (let station = 0; station < 51; station += 1) {
+    for (const dayCd of ["8", "7", "9"]) {
+      const requestKey = `subwayTimetableExp|S1|${405 + station}|${dayCd}`;
+      const isNoData = dayCd === "7";
+      const rowCount = isNoData ? 0 : activeCounts[activeIndex++];
+      const bytes = Buffer.from(JSON.stringify(
+        isNoData
+          ? { header: { resultCode: "03", resultMsg: "데이터가 없습니다." }, body: [] }
+          : { header: { resultCode: "00" }, station, dayCd, rowCount },
+      ));
+      responses.push({
+        requestKey,
+        rawSha256: createHash("sha256").update(bytes).digest("hex"),
+        byteSize: bytes.length,
+        bodyBase64: bytes.toString("base64"),
+      });
+      perRequest.push(isNoData
+        ? { requestKey, classification: "EXPECTED_NO_DATA_SATURDAY", resultCode: "03", rows: 0, normalized: 0 }
+        : { requestKey, classification: "ROWS", resultCode: "00", rows: rowCount, normalized: rowCount });
+    }
+  }
+  const outsideTotalRows = Math.max(outside, intermediate - reconstruction - nonStop);
+  const outsideRowCounts = distributePositive(outsideTotalRows, outside);
   return {
     artifactKind: "kric-line4-timetable-collection", sourceId: "kric-subway-route-info", lineId: "seoul-4",
     operation: "subwayTimetableExp", collectedAt: "2026-10-01T03:57:13.955Z", capturedAt: "2026-10-01",
@@ -767,14 +802,20 @@ function syntheticCollection({ intermediate, outside, nonStop, reconstruction, t
     intermediateRowCount: intermediate, excludedOutsidePilotGroupCount: outside, excludedNonStopRowCount: nonStop,
     reconstructionRowCount: reconstruction, transitTripCount: trips, transitStopTimeCount: stopTimes,
     rawResponseInventory: { responseCount: 153, inventorySha256: createHash("sha256").update(JSON.stringify(responses)).digest("hex"), responses },
-    excludedOutsidePilotGroups: Array.from({ length: outside }, () => ({})),
+    perRequest,
+    excludedOutsidePilotGroups: outsideRowCounts.map((rowCount, index) => ({
+      lineId: "seoul-4", trnNo: `X${index}`, dayCd: activeDayCds[index % 2], rowCount, stationIds: ["station-seoul-4-405"], reason: "OUTSIDE_PILOT_CORRIDOR",
+    })),
     excludedNonStopRows: Array.from({ length: nonStop }, () => ({})),
-    transitTrips: Array.from({ length: trips }, () => ({})),
+    transitTrips: Array.from({ length: trips }, (_, index) => ({
+      id: `route-seoul-4-up-${index}-${index % 2 === 0 ? "8" : "9"}`,
+      serviceId: index % 2 === 0 ? "weekday-kric" : "holiday-kric",
+    })),
     transitStopTimes: Array.from({ length: stopTimes }, () => ({})),
   };
 }
 
-test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·범위 무결성 불변식을 검증한다", () => {
+test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·서비스일·범위 무결성 불변식을 검증한다", () => {
   // 2026-10-01 승인 관측값과 2026-12-13 실측 개정값(nonStop 0, reconstruction 21687) 모두 구조적 불변식을 통과한다.
   for (const valid of [
     { intermediate: 32677, outside: 415, nonStop: 42, reconstruction: 21645, trips: 458, stopTimes: 21645 },
@@ -784,8 +825,12 @@ test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·범�
     assert.doesNotThrow(() => validateKricLine4PilotCollectionArtifact(syntheticCollection(valid)));
   }
 
-  // 범위 하한·상한, 비정수, 음수 위반은 Fail-Closed로 거부한다.
+  // 범위 하한·상한, 비정수, 음수, trainNumberFilter 혼합은 Fail-Closed로 거부한다.
   const base = { intermediate: 32693, outside: 415, nonStop: 0, reconstruction: 21687, trips: 458, stopTimes: 21687 };
+  assert.throws(
+    () => validateKricLine4PilotCollectionArtifact({ ...syntheticCollection(base), trainNumberFilter: { serviceId: "ITX_CHEONGCHUN" } }),
+    /trainNumberFilter/,
+  );
   assert.throws(
     () => validateKricLine4PilotCollectionArtifact(syntheticCollection({ ...base, intermediate: 9_999 })),
     /intermediateRowCount/,
@@ -815,7 +860,7 @@ test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·범�
     /intermediateRowCount/,
   );
 
-  // 대수 보존(reconstruction + nonStop <= intermediate), 1:1 정차 일치, 열차당 최소 2정차 비율, 배열 길이 일치를 강제한다.
+  // 대수 보존(outsideRows + nonStop + reconstruction === intermediate), 1:1 정차 일치, 열차당 최소 2정차 비율, 배열 길이 일치를 강제한다.
   assert.throws(
     () => validateKricLine4PilotCollectionArtifact(syntheticCollection({
       intermediate: 21_687, outside: 415, nonStop: 1, reconstruction: 21_687, trips: 458, stopTimes: 21_687,
@@ -835,6 +880,20 @@ test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·범�
     /stops per trip/,
   );
   assert.throws(
+    () => validateKricLine4PilotCollectionArtifact(syntheticCollection({
+      intermediate: 19_000, outside: 0, nonStop: 0, reconstruction: 12_000, trips: 250, stopTimes: 12_000,
+    })),
+    /row conservation mismatch/,
+  );
+  assert.throws(
+    () => {
+      const broken = syntheticCollection(base);
+      broken.excludedOutsidePilotGroups[0] = { ...broken.excludedOutsidePilotGroups[0], rowCount: broken.excludedOutsidePilotGroups[0].rowCount + 1 };
+      validateKricLine4PilotCollectionArtifact(broken);
+    },
+    /row conservation mismatch/,
+  );
+  assert.throws(
     () => validateKricLine4PilotCollectionArtifact({ ...syntheticCollection(base), transitTrips: [] }),
     /transitTrips\.length mismatch/,
   );
@@ -848,5 +907,61 @@ test("KRIC pilot artifact는 프로토콜 고정 수량과 구조·대수·범�
       excludedNonStopRows: [],
     }),
     /excludedNonStopRows/,
+  );
+
+  // 평일(dayCd=8)·휴일(dayCd=9) 한쪽 누락, perRequest 누락/합계 불일치/0행 역, rawResponseInventory dayCd 편중을 Fail-Closed로 거부한다.
+  assert.throws(
+    () => {
+      const weekdayOnly = syntheticCollection(base);
+      weekdayOnly.transitTrips = weekdayOnly.transitTrips.map((trip) => ({ ...trip, serviceId: "weekday-kric" }));
+      validateKricLine4PilotCollectionArtifact(weekdayOnly);
+    },
+    /missing active serviceId trips: holiday-kric/,
+  );
+  assert.throws(
+    () => {
+      const holidayOnly = syntheticCollection(base);
+      holidayOnly.transitTrips = holidayOnly.transitTrips.map((trip) => ({ ...trip, serviceId: "holiday-kric" }));
+      validateKricLine4PilotCollectionArtifact(holidayOnly);
+    },
+    /missing active serviceId trips: weekday-kric/,
+  );
+  assert.throws(
+    () => {
+      const missingPerRequest = syntheticCollection(base);
+      delete missingPerRequest.perRequest;
+      validateKricLine4PilotCollectionArtifact(missingPerRequest);
+    },
+    /perRequest inventory is invalid/,
+  );
+  assert.throws(
+    () => {
+      const sumMismatch = syntheticCollection(base);
+      sumMismatch.perRequest[0] = { ...sumMismatch.perRequest[0], rows: sumMismatch.perRequest[0].rows + 1, normalized: sumMismatch.perRequest[0].normalized + 1 };
+      validateKricLine4PilotCollectionArtifact(sumMismatch);
+    },
+    /perRequest normalized row sum mismatch/,
+  );
+  assert.throws(
+    () => {
+      const zeroStation = syntheticCollection(base);
+      zeroStation.perRequest[0] = { ...zeroStation.perRequest[0], rows: 0, normalized: 0 };
+      validateKricLine4PilotCollectionArtifact(zeroStation);
+    },
+    /active day perRequest entry is invalid/,
+  );
+  assert.throws(
+    () => {
+      const skewedDays = syntheticCollection(base);
+      skewedDays.rawResponseInventory.responses = skewedDays.rawResponseInventory.responses.map((response, index) => ({
+        ...response,
+        requestKey: `subwayTimetableExp|S1|${405 + index}|8`,
+      }));
+      skewedDays.rawResponseInventory.inventorySha256 = createHash("sha256")
+        .update(JSON.stringify(skewedDays.rawResponseInventory.responses))
+        .digest("hex");
+      validateKricLine4PilotCollectionArtifact(skewedDays);
+    },
+    /raw response dayCd=8 count mismatch/,
   );
 });
