@@ -106,7 +106,7 @@ test("workflow 이름과 required check 이름을 유지하고 집계 job이 그
     "Mobile CI",
     "Android build",
     "Android CI",
-    "Dependency Vulnerability Scan",
+    "Mobile Dependency Vulnerability Scan",
   ]);
   assert.match(jobBlock("mobile"), /^ {4}name: Mobile CI$/mu);
   assert.match(jobBlock("android"), /^ {4}name: Android CI$/mu);

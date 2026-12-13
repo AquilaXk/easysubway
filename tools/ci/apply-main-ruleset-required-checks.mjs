@@ -24,31 +24,43 @@ export const MAIN_RULESET_ID = "17584352";
 // Repository Admin role ID in GitHub Rulesets bypass_actors API (protocol constant).
 export const REPOSITORY_ADMIN_ROLE_ID = 5;
 
-// 1:1 with the monorepo CI workflow job `name:` values that run on both
+// Authoritative GitHub App integration IDs for required_status_checks (protocol constants,
+// empirically verified from AquilaXk/easysubway Check Runs API on a845d632f).
+export const GITHUB_ACTIONS_INTEGRATION_ID = 15368;
+export const SONARQUBE_CLOUD_INTEGRATION_ID = 12526;
+
+// 1:1 with the monorepo CI workflow job check-run names that run on both
 // pull_request and push without top-level pull_request.paths filters
 // (ci.yml, backend-ci.yml, mobile-ci.yml, platform-ci.yml, security-scan.yml),
 // plus external GitHub App checks that report on every PR and main push.
+// Every check pins its authoritative GitHub App `integration_id` to prevent
+// status-check spoofing from unrelated apps or raw commit-status tokens.
 // - "PR Title" is excluded: ci.yml gates it to pull_request only (never runs on main push).
 // - "Data contracts" (data-ci.yml) is excluded while data-ci.yml retains top-level
 //   pull_request.paths (requiring it would stall non-data PRs; push to main always runs it).
+// - "Repository Dependency Vulnerability Scan / osv-scan" (ci.yml) is excluded because it
+//   skips on docs_only PRs and backend-ci.yml already scans tools/qa/package-lock.json on all PRs.
 // - Mobile "SonarCloud" is gated inside "Mobile CI" (fail-closed on same-repo heavy runs
 //   while keeping fork PRs / skip-eligible PRs unblocked).
 // - CodeQL Default Setup is enforced via the native `code_scanning` ruleset rule below
 //   rather than per-language `Analyze (<lang>)` status checks, which stall non-matching PRs.
-export const REQUIRED_STATUS_CHECK_CONTEXTS = [
-  "Changes",
-  "Repository CI",
-  "Admin QA Gates",
-  "Backend CI",
-  "Mobile CI",
-  "Android CI",
-  "Platform CI",
-  "Release Gate Consistency",
-  "Dependency Vulnerability Scan / osv-scan",
-  "SonarCloud Code Analysis",
-  "Security Scan / Trivy",
-  "Security Scan / Semgrep",
+export const REQUIRED_STATUS_CHECKS = [
+  { context: "Changes", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Repository CI", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Admin QA Gates", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Backend CI", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Mobile CI", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Android CI", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Platform CI", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Release Gate Consistency", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Dependency Vulnerability Scan / osv-scan", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Mobile Dependency Vulnerability Scan / osv-scan", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "SonarCloud Code Analysis", integration_id: SONARQUBE_CLOUD_INTEGRATION_ID },
+  { context: "Security Scan / Trivy", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
+  { context: "Security Scan / Semgrep", integration_id: GITHUB_ACTIONS_INTEGRATION_ID },
 ];
+
+export const REQUIRED_STATUS_CHECK_CONTEXTS = REQUIRED_STATUS_CHECKS.map((entry) => entry.context);
 
 export const CODE_SCANNING_TOOLS = [
   {
@@ -62,10 +74,28 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function normalizeRequiredCheckSpec(entry) {
+  if (typeof entry === "string") {
+    if (entry.length === 0 || entry.trim() !== entry) {
+      throw new Error("required status check context must be a non-empty string");
+    }
+    return { context: entry, integration_id: undefined };
+  }
+  if (!isPlainObject(entry) || typeof entry.context !== "string" || entry.context.length === 0 || entry.context.trim() !== entry.context) {
+    throw new Error("required status check context must be a non-empty string");
+  }
+  const integrationId = entry.integration_id;
+  if (integrationId !== undefined && (!Number.isSafeInteger(integrationId) || integrationId <= 0)) {
+    throw new Error(`required status check integration_id must be a positive integer for ${entry.context}`);
+  }
+  return { context: entry.context, integration_id: integrationId };
+}
+
 // Returns a new ruleset object whose required_status_checks rule contains every
-// context in `contexts`, plus the list of contexts that were added and whether
-// the rule itself had to be created. Existing contexts, other rules, and the
-// strict policy flag are preserved.
+// check in `contexts` (strings or `{ context, integration_id }`), upgrading any
+// existing entry's `integration_id` in-place when specified, plus the lists of
+// added/updated contexts and whether the rule itself had to be created.
+// Existing contexts, other rules, and the strict policy flag are preserved.
 export function ensureRequiredChecks(ruleset, contexts, { createIfMissing = true, strict = true } = {}) {
   if (!isPlainObject(ruleset) || !Array.isArray(ruleset.rules)) {
     throw new Error("ruleset must include a rules array");
@@ -73,10 +103,17 @@ export function ensureRequiredChecks(ruleset, contexts, { createIfMissing = true
   if (!Array.isArray(contexts)) {
     throw new Error("contexts must be an array");
   }
-  for (const context of contexts) {
-    if (typeof context !== "string" || context.length === 0 || context.trim() !== context) {
-      throw new Error("required status check context must be a non-empty string");
+  const desiredByContext = new Map();
+  for (const raw of contexts) {
+    const spec = normalizeRequiredCheckSpec(raw);
+    if (desiredByContext.has(spec.context)) {
+      const prev = desiredByContext.get(spec.context);
+      if (prev.integration_id !== spec.integration_id) {
+        throw new Error(`conflicting integration_id for required status check ${spec.context}`);
+      }
+      continue;
     }
+    desiredByContext.set(spec.context, spec);
   }
   const next = structuredClone(ruleset);
   let rule = next.rules.find((entry) => entry?.type === "required_status_checks");
@@ -110,23 +147,31 @@ export function ensureRequiredChecks(ruleset, contexts, { createIfMissing = true
     throw new Error("required_status_checks must be an array");
   }
   const existing = rawExisting ?? [];
-  const present = new Set();
+  const existingByContext = new Map();
   for (const check of existing) {
     if (!isPlainObject(check) || typeof check.context !== "string" || check.context.length === 0) {
       throw new Error("existing required_status_checks entry must include a non-empty string context");
     }
-    present.add(check.context);
+    existingByContext.set(check.context, check);
   }
   const added = [];
-  for (const context of contexts) {
-    if (!present.has(context)) {
-      existing.push({ context });
-      present.add(context);
-      added.push(context);
+  const updated = [];
+  for (const spec of desiredByContext.values()) {
+    const current = existingByContext.get(spec.context);
+    if (!current) {
+      const entry = spec.integration_id !== undefined
+        ? { context: spec.context, integration_id: spec.integration_id }
+        : { context: spec.context };
+      existing.push(entry);
+      existingByContext.set(spec.context, entry);
+      added.push(spec.context);
+    } else if (spec.integration_id !== undefined && current.integration_id !== spec.integration_id) {
+      current.integration_id = spec.integration_id;
+      updated.push(spec.context);
     }
   }
   rule.parameters.required_status_checks = existing;
-  return { ruleset: next, added, created };
+  return { ruleset: next, added, updated, created };
 }
 
 // Ensures the GitHub native `code_scanning` ruleset rule enforces the configured
@@ -175,15 +220,25 @@ export function ensureCodeScanningRule(ruleset, tools = CODE_SCANNING_TOOLS) {
     existingByTool.set(existing.tool, existing);
   }
   const added = [];
+  const updated = [];
   for (const desired of tools) {
-    if (!existingByTool.has(desired.tool)) {
-      rawTools.push(structuredClone(desired));
-      existingByTool.set(desired.tool, desired);
+    const current = existingByTool.get(desired.tool);
+    if (!current) {
+      const cloned = structuredClone(desired);
+      rawTools.push(cloned);
+      existingByTool.set(desired.tool, cloned);
       added.push(desired.tool);
+    } else if (
+      current.alerts_threshold !== desired.alerts_threshold
+      || current.security_alerts_threshold !== desired.security_alerts_threshold
+    ) {
+      current.alerts_threshold = desired.alerts_threshold;
+      current.security_alerts_threshold = desired.security_alerts_threshold;
+      updated.push(desired.tool);
     }
   }
   rule.parameters.code_scanning_tools = rawTools;
-  return { ruleset: next, added, created };
+  return { ruleset: next, added, updated, created };
 }
 
 // Ensures Repository Admin bypass_actors entry exists when solo direct push to
@@ -265,7 +320,7 @@ function main() {
     console.error(`backup written: ${backupPath}`);
   }
 
-  let { ruleset, added, created } = ensureRequiredChecks(current, REQUIRED_STATUS_CHECK_CONTEXTS);
+  let { ruleset, added, updated, created } = ensureRequiredChecks(current, REQUIRED_STATUS_CHECKS);
   const codeScanning = ensureCodeScanningRule(ruleset, CODE_SCANNING_TOOLS);
   ruleset = codeScanning.ruleset;
   if (allowAdminBypass) {
@@ -278,16 +333,24 @@ function main() {
   if (created) {
     console.error("required_status_checks rule created");
   }
-  if (added.length === 0) {
-    console.error("required_status_checks already up to date; nothing to add");
+  if (added.length === 0 && updated.length === 0) {
+    console.error("required_status_checks already up to date; nothing to add or update");
   } else {
-    console.error(`contexts to add: ${added.join(", ")}`);
+    if (added.length > 0) {
+      console.error(`contexts to add: ${added.join(", ")}`);
+    }
+    if (updated.length > 0) {
+      console.error(`contexts updated (integration_id): ${updated.join(", ")}`);
+    }
   }
   if (codeScanning.created) {
     console.error("code_scanning rule created");
   }
   if (codeScanning.added.length > 0) {
     console.error(`code_scanning tools to add: ${codeScanning.added.join(", ")}`);
+  }
+  if (codeScanning.updated.length > 0) {
+    console.error(`code_scanning tools updated: ${codeScanning.updated.join(", ")}`);
   }
 
   const payload = `${JSON.stringify(toWritableRuleset(ruleset), null, 2)}\n`;

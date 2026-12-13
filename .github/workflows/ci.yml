@@ -78,7 +78,7 @@ jobs:
           bash tools/ci/detect-changed-paths.sh changed-files.txt
 
   dependency-vulnerability-scan:
-    name: Dependency Vulnerability Scan
+    name: Repository Dependency Vulnerability Scan
     needs: changes
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     permissions:

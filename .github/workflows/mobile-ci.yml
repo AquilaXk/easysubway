@@ -689,7 +689,7 @@ jobs:
           require_lane "Android build" "$BUILD_RESULT" "$heavy_expected"
 
   dependency-vulnerability-scan:
-    name: Dependency Vulnerability Scan
+    name: Mobile Dependency Vulnerability Scan
     permissions:
       actions: read
       security-events: write

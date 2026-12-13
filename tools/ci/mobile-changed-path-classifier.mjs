@@ -52,7 +52,7 @@ const REQUIREMENT_OUTPUT_KEYS = Object.freeze({
 });
 const STATUS_MAP = { A: "ADDED", M: "MODIFIED", D: "DELETED", R: "RENAMED", C: "COPIED", T: "TYPE_CHANGED", U: "UNMERGED_OR_UNKNOWN" };
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
-const POLICY_SHA256 = "580314e7826f1fc8ed280fe6a065fdfa4127cdde0619fc556f2fc9cb8e64e759";
+const POLICY_SHA256 = "1386b37091a442451e475607cc41883329710807e847821282cb21484f75093b";
 const CLOSED_POLICY = JSON.parse(readFileSync(new URL("./mobile-changed-path-policy.json", import.meta.url), "utf8"));
 const POLICY_ORACLE = JSON.stringify(CLOSED_POLICY);
 const PATH_RULE_IDS = CLOSED_POLICY.pathRules.map((rule) => rule.id);
@@ -183,7 +183,7 @@ export function validatePolicy(policy) {
   exactArray(policy.workflowContract.artifactFiles, ARTIFACT_FILES, "workflow artifact files");
   exactArray(policy.workflowContract.jobOutputs, OUTPUT_KEYS, "workflow job outputs");
   const jobs = policy.workflowContract.authoritativeJobs;
-  if (!Array.isArray(jobs) || JSON.stringify(jobs) !== JSON.stringify([{ id: "mobile", name: "Mobile CI" }, { id: "android", name: "Android CI" }, { id: "dependency-vulnerability-scan", name: "Dependency Vulnerability Scan / osv-scan" }])) fail("invalid authoritative jobs");
+  if (!Array.isArray(jobs) || JSON.stringify(jobs) !== JSON.stringify([{ id: "mobile", name: "Mobile CI" }, { id: "android", name: "Android CI" }, { id: "dependency-vulnerability-scan", name: "Mobile Dependency Vulnerability Scan / osv-scan" }])) fail("invalid authoritative jobs");
   return policy;
 }
 
