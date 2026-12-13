@@ -19,13 +19,13 @@ class NetworkMapStationSpatialIndex {
   static final empty = NetworkMapStationSpatialIndex._(
     stations: const [],
     flatbush: FlatbushSpatialIndex.empty,
-    sourceBounds: Float32List(0),
+    sourceBounds: Float64List(0),
     scratchBitset: Uint64List(0),
   );
 
   final List<NetworkMapStation> stations;
   final FlatbushSpatialIndex flatbush;
-  final Float32List _sourceBounds;
+  final Float64List _sourceBounds;
   final Uint64List _scratchBitset;
 
   factory NetworkMapStationSpatialIndex.fromStations(
@@ -53,7 +53,7 @@ class NetworkMapStationSpatialIndex {
 
     final count = uniqueStations.length;
     final flatbush = FlatbushSpatialIndex(count);
-    final sourceBounds = Float32List(count * 4);
+    final sourceBounds = Float64List(count * 4);
     for (var index = 0; index < count; index += 1) {
       final bounds = sourceBoundsForStation(uniqueStations[index]);
       final offset = index << 2;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
@@ -14,15 +16,29 @@ void main() {
       realtimeRepository: realtimeRepo,
       realtimePollingInterval: const Duration(milliseconds: 10),
     );
+    addTearDown(controller.dispose);
 
     expect(controller.isRealtimePolling, isFalse);
 
+    final polledToStale = Completer<void>();
+    void onUpdate() {
+      if (!polledToStale.isCompleted &&
+          realtimeRepo.callCount >= 2 &&
+          controller.state.realtimeSnapshot.status ==
+              RealtimeSnapshotStatus.stale) {
+        polledToStale.complete();
+      }
+    }
+
+    controller.addListener(onUpdate);
     await controller.load('station-sangnoksu');
     expect(controller.state.status, StationDetailStatus.success);
     expect(controller.isRealtimePolling, isTrue);
 
-    // 10ms 폴링 대기
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    // 폴링 틱 후 상태 반영까지 결정적으로 대기(단순 delayed 30ms 경합 방지)
+    await polledToStale.future.timeout(const Duration(seconds: 2));
+    controller.removeListener(onUpdate);
+
     expect(realtimeRepo.callCount, greaterThanOrEqualTo(2));
     expect(
       controller.state.realtimeSnapshot.status,
@@ -31,7 +47,6 @@ void main() {
 
     controller.stopRealtimePolling();
     expect(controller.isRealtimePolling, isFalse);
-    controller.dispose();
   });
 }
 

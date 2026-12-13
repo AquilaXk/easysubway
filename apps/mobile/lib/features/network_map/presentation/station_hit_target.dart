@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/map_camera.dart';
 import '../domain/network_map_models.dart';
+import '../domain/network_map_station_tap_score.dart';
 import '../infrastructure/cached_route_map_path.dart';
 import 'network_map_geometry.dart';
 
@@ -253,33 +254,23 @@ class NetworkMapStationHitGeometry {
         bestStableKey = null;
         return;
       }
-      if (containsNode != bestContainsNode) {
-        if (containsNode) {
-          bestStation = station;
-          bestContainsNode = true;
-          bestContainsShape = containsShape;
-          bestSelectionDistanceSq = finalDistanceSq;
-          bestStableKey = null;
-        }
-        return;
-      }
-      if (containsShape != bestContainsShape) {
-        if (containsShape) {
-          bestStation = station;
-          bestContainsShape = true;
-          bestSelectionDistanceSq = finalDistanceSq;
-          bestStableKey = null;
-        }
-        return;
-      }
-      final distCmp = finalDistanceSq.compareTo(bestSelectionDistanceSq);
-      if (distCmp < 0) {
+      final priorityCmp = NetworkMapStationTapScore.comparePriority(
+        aContainsNode: containsNode,
+        aContainsShape: containsShape,
+        aDistanceMetric: finalDistanceSq,
+        bContainsNode: bestContainsNode,
+        bContainsShape: bestContainsShape,
+        bDistanceMetric: bestSelectionDistanceSq,
+      );
+      if (priorityCmp < 0) {
         bestStation = station;
+        bestContainsNode = containsNode;
+        bestContainsShape = containsShape;
         bestSelectionDistanceSq = finalDistanceSq;
         bestStableKey = null;
         return;
       }
-      if (distCmp == 0) {
+      if (priorityCmp == 0) {
         final incumbentKey = bestStableKey ??= stationKeyFor(bestStation!);
         final candidateKey = stationKeyFor(station);
         if (candidateKey.compareTo(incumbentKey) < 0) {
