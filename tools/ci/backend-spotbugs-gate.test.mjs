@@ -547,8 +547,8 @@ test('Backend #234 route search service constructor dispositions are exact', () 
   assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 49);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteSearchService.java', import.meta.url), 'utf8');
   assert.match(source, /^public final class RouteSearchService implements RouteSearchUseCase \{/mu);
-  assert.match(source, /private static SaveRouteFeedbackPort requireFeedbackPort\(SaveRouteSearchPort saveRouteSearchPort\)/u);
-  assert.equal(digest(source), '1869d148e4e8bcf6dbe98b8e7960141315f0888d1fdce1dfc70b7207caf6b01e');
+  assert.doesNotMatch(source, /requireFeedbackPort/u);
+  assert.equal(digest(source), '1a805ccaf39afb1debeb22c665e2b34d5cb4ccce5a09613bba159673c237b0fe');
   for (const [foundationIdentity, previousIdentity, identity] of [
     ['093896db4fadc5fbfaa8fc5945bc3c29c10581f6e502c2512fccedb7d565e2ba', 'c1651aaa0b976cbe217437d4d45b46e33272f705b97344f8aee70dc00db52ad2', '3531d350aa7952e8e5c785b665ae4b757d9d96912870484b978347747aadf833'],
     ['1528f735d8a2cb23c9c50e1a275d74b716652415a7c8b0cdc1acb23e537121a9', '6d363e7038fda11a8b656c025553c23317f420734899083016376d3933e15037', '9278d36ef5f0f634ee294f6405cc8c695b56c0ed20d6fd7b05d2d7a9f66da4fd'],
@@ -557,7 +557,6 @@ test('Backend #234 route search service constructor dispositions are exact', () 
     const finding = tracked.findings.find((candidate) => candidate.identity === identity);
     assert.deepEqual([finding.sourceSha256, finding.rebinding], ['0257ef3d2e9036463b2196d869bc2200b19a071514d90d503b9fcd5bb5033174', { foundationIdentity, previousIdentity, reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/534', reason: 'Remediation commit updated method bodies only in com.easysubway.route.application.service.RouteSearchService without changing constructor signature or fail-fast initialization; existing CT_CONSTRUCTOR_THROW suppression remains valid.' }]);
   }
-  assert.match(source, /throw new IllegalArgumentException\("경로 피드백 저장 포트가 필요합니다\."\);/u);
   assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 

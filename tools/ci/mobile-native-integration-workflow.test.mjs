@@ -1088,8 +1088,8 @@ test("core screen accessibility smoke reuses the sweep screen table and checks t
   assert.match(a11ySmokeTest, /throw StateError\('탭 영역 기준이 없는 플랫폼/u);
   assert.match(a11ySmokeTest, /meetsGuideline\(_tapTarget\.guideline\)/u);
   assert.match(a11ySmokeTest, /meetsGuideline\(_tapTarget\.fullGuideline\)/u);
-  assert.match(a11ySmokeTest, /fullGuideline: FullTapTargetGuideline\(androidMinTapTarget\)/u);
-  assert.match(a11ySmokeTest, /fullGuideline: FullTapTargetGuideline\(iosMinTapTarget\)/u);
+  assert.match(a11ySmokeTest, /fullGuideline: (?:const )?FullTapTargetGuideline\(androidMinTapTarget\)/u);
+  assert.match(a11ySmokeTest, /fullGuideline: (?:const )?FullTapTargetGuideline\(iosMinTapTarget\)/u);
   assert.match(a11ySmokeTest, /meetsGuideline\(labeledTapTargetGuideline\)/u);
   assert.doesNotMatch(a11ySmokeTest, /fromEnvironment|A11Y_FONT_SCALE/u);
   assert.match(a11ySmokeTest, /final _fontScale = systemTextScale;/u);
