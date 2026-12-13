@@ -65,7 +65,6 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
@@ -361,18 +360,20 @@ public class JourneyProductionConfiguration {
 	SecurityFilterChain journeyV3IngressSecurityFilterChain(
 		HttpSecurity http,
 		JourneyReadinessProperties readinessProperties) throws Exception {
+		String[] journeyIngressPaths = {
+			SESSION_PATH,
+			SEARCH_PATH,
+			PROFILE_PATH,
+			STATION_TIMETABLE_PATH,
+			JourneyActivationController.PATH,
+			JourneyBenchmarkObservationController.PATH,
+			JourneyCandidateCanaryController.PATH,
+			JourneyReadinessController.CANDIDATE_PATH,
+			JourneyReadinessController.ACTIVE_PATH
+		};
 		return http
-			.securityMatcher(
-				SESSION_PATH,
-				SEARCH_PATH,
-				PROFILE_PATH,
-				STATION_TIMETABLE_PATH,
-				JourneyActivationController.PATH,
-				JourneyBenchmarkObservationController.PATH,
-				JourneyCandidateCanaryController.PATH,
-				JourneyReadinessController.CANDIDATE_PATH,
-				JourneyReadinessController.ACTIVE_PATH)
-			.csrf(AbstractHttpConfigurer::disable)
+			.securityMatcher(journeyIngressPaths)
+			.csrf(csrf -> csrf.ignoringRequestMatchers(journeyIngressPaths))
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
 				.requestMatchers(HttpMethod.POST, SESSION_PATH, SEARCH_PATH, PROFILE_PATH, STATION_TIMETABLE_PATH).permitAll()

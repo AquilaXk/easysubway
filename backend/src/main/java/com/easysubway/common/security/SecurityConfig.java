@@ -259,7 +259,7 @@ public class SecurityConfig {
 		// (ROLE_DATAPACK_AUTOMATION_STATUS)과 릴리스 워크플로 토큰(ROLE_DATAPACK_WORKFLOW)을 상호 분리한다.
 		return http
 			.securityMatcher(DATAPACK_WORKFLOW_CHAIN_PATHS)
-			.csrf(csrf -> csrf.disable())
+			.csrf(csrf -> csrf.ignoringRequestMatchers(DATAPACK_WORKFLOW_CHAIN_PATHS))
 			.sessionManagement(sm -> sm.sessionCreationPolicy(
 				org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
@@ -469,10 +469,12 @@ public class SecurityConfig {
 	@Bean
 	@Order(3)
 	SecurityFilterChain reportSecurityFilterChain(HttpSecurity http) throws Exception {
-		// 신고 접수와 상태 조회는 신고별 receipt token 흐름을 사용한다.
+		// 신고 접수와 상태 조회는 비세션(stateless) 신고별 receipt token 흐름을 사용한다.
 		return http
 			.securityMatcher(REPORT_CHAIN_PATHS)
-			.csrf(AbstractHttpConfigurer::disable)
+			.csrf(csrf -> csrf.ignoringRequestMatchers(REPORT_CHAIN_PATHS))
+			.sessionManagement(sm -> sm.sessionCreationPolicy(
+				org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(authorize -> authorize
 				.anyRequest().permitAll()
 			)
@@ -484,8 +486,11 @@ public class SecurityConfig {
 	@Order(5)
 	SecurityFilterChain publicSecurityFilterChain(HttpSecurity http) throws Exception {
 		// 신고/관리자/운영 matcher 밖의 새 경로가 실수로 공개되지 않도록 기본 차단한다.
+		// 익명 모바일 광고 이벤트 수집(POST /api/ads/events)만 명시적으로 CSRF 면제하고 나머지 경로는 CSRF 보호를 유지한다.
 		return http
-			.csrf(AbstractHttpConfigurer::disable)
+			.csrf(csrf -> csrf.ignoringRequestMatchers(
+				PATH_PATTERNS.matcher(HttpMethod.POST, "/api/ads/events")
+			))
 			.authorizeHttpRequests(authorize -> authorize
 				// 컨테이너의 ERROR dispatch만 허용한다(경로 /error를 REQUEST로 여는 것이 아니다).
 				// permitAll인 정적/공개 경로가 리소스 부재로 404를 내면(예: 파비콘 자산 미제공
