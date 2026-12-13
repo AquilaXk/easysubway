@@ -67,7 +67,9 @@ class _SvgPathScanner {
   bool _isNumberStart(int index) {
     final c = data.codeUnitAt(index);
     return _isDigit(c) ||
-        (c == 0x2D && index + 1 < length && _isDigit(data.codeUnitAt(index + 1)));
+        (c == 0x2D &&
+            index + 1 < length &&
+            _isDigit(data.codeUnitAt(index + 1)));
   }
 
   bool skipSeparators() {
@@ -139,8 +141,9 @@ class _SvgPathScanner {
       throw const FormatException('Invalid SVG path number');
     }
     if (sigDigits <= 15 && fracDigits < _svgPow10.length) {
-      final magnitude =
-          fracDigits == 0 ? mantissa.toDouble() : mantissa / _svgPow10[fracDigits];
+      final magnitude = fracDigits == 0
+          ? mantissa.toDouble()
+          : mantissa / _svgPow10[fracDigits];
       return negative ? -magnitude : magnitude;
     }
     return double.parse(data.substring(startPos, pos));

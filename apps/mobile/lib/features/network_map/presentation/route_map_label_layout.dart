@@ -696,7 +696,15 @@ class _RouteMapLineGrid {
         }
       }
     }
-    return _RouteMapLineGrid._(bits, minCx, minCy, width, height, rowWords, cell);
+    return _RouteMapLineGrid._(
+      bits,
+      minCx,
+      minCy,
+      width,
+      height,
+      rowWords,
+      cell,
+    );
   }
 
   /// [rect]가 덮는 선-점유 셀의 면적(design px²). 없으면 0.

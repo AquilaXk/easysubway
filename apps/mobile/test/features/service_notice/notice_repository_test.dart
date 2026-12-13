@@ -244,7 +244,9 @@ void main() {
     );
     final cache = _InMemoryCache()..entry = cached;
     final result = await repo(
-      _FakeApiClient(const ApiResponse(statusCode: 304, jsonBody: null, etag: 'old')),
+      _FakeApiClient(
+        const ApiResponse(statusCode: 304, jsonBody: null, etag: 'old'),
+      ),
       cache,
     ).activeNotices();
 
@@ -420,7 +422,11 @@ void main() {
       final unverified304Cache = _InMemoryCache()..entry = expiredCacheEntry;
       final unverified304Result = await repo(
         _FakeApiClient(
-          const ApiResponse(statusCode: 304, jsonBody: null, etag: '"stale-etag"'),
+          const ApiResponse(
+            statusCode: 304,
+            jsonBody: null,
+            etag: '"stale-etag"',
+          ),
         ),
         unverified304Cache,
       ).activeNotices();

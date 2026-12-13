@@ -418,15 +418,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await runWithMobileErrorReporter(
-      reported.add,
-      () async {
-        await tester.tap(
-          find.byKey(const Key('favoriteFacilityRemoveButton-fac-err')),
-        );
-        await tester.pumpAndSettle();
-      },
-    );
+    await runWithMobileErrorReporter(reported.add, () async {
+      await tester.tap(
+        find.byKey(const Key('favoriteFacilityRemoveButton-fac-err')),
+      );
+      await tester.pumpAndSettle();
+    });
 
     expect(reported, hasLength(1));
     expect(reported.single.context.toString(), contains('즐겨찾기 시설 삭제'));

@@ -612,7 +612,10 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
         return;
       }
       try {
-        easySubwayPerfTimeSync('structured_route_map.picture_build', _ensurePicture);
+        easySubwayPerfTimeSync(
+          'structured_route_map.picture_build',
+          _ensurePicture,
+        );
       } catch (error, stackTrace) {
         FlutterError.reportError(
           FlutterErrorDetails(

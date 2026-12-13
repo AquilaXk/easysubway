@@ -243,8 +243,9 @@ List<Offset> parseRouteMapPolyline(String path) {
     }
     final double value;
     if (sigDigits <= 15 && fracDigits < _polylinePow10.length) {
-      final magnitude =
-          fracDigits == 0 ? mantissa.toDouble() : mantissa / _polylinePow10[fracDigits];
+      final magnitude = fracDigits == 0
+          ? mantissa.toDouble()
+          : mantissa / _polylinePow10[fracDigits];
       value = isNeg ? -magnitude : magnitude;
     } else {
       value = double.parse(path.substring(startPos, pos));

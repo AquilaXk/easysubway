@@ -80,13 +80,10 @@ void main() {
     expect(retryButton, findsOneWidget);
     expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
 
-    await runWithMobileErrorReporter(
-      reportedErrors.add,
-      () async {
-        await tester.tap(retryButton);
-        await tester.pumpAndSettle();
-      },
-    );
+    await runWithMobileErrorReporter(reportedErrors.add, () async {
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+    });
 
     expect(initAttempts, 1);
     expect(nativeMapBuilt, isFalse);
@@ -227,13 +224,10 @@ void main() {
           },
     );
 
-    await runWithMobileErrorReporter(
-      reportedErrors.add,
-      () async {
-        reportError!(_FakeMapError());
-        await tester.pump();
-      },
-    );
+    await runWithMobileErrorReporter(reportedErrors.add, () async {
+      reportError!(_FakeMapError());
+      await tester.pump();
+    });
 
     expect(find.text('네트워크 오류가 발생했습니다.'), findsOneWidget);
     expect(
@@ -636,24 +630,21 @@ void main() {
     final oldStyleGate = Completer<void>();
     controller.labels.pois['exit-1']!.nextChangeGate = oldStyleGate;
 
-    await runWithMobileErrorReporter(
-      reportedErrors.add,
-      () async {
-        updateHost(() => selectedExitId = 'exit-2');
-        await tester.pump();
-        await pumpUntil(
-          tester,
-          () => controller.labels.pois['exit-1']!.nextChangeGate == null,
-          reason: '첫 marker style 변경이 시작되어야 한다',
-        );
-        await tester.pumpWidget(const SizedBox.shrink());
-        oldStyleGate.complete();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-      },
-    );
+    await runWithMobileErrorReporter(reportedErrors.add, () async {
+      updateHost(() => selectedExitId = 'exit-2');
+      await tester.pump();
+      await pumpUntil(
+        tester,
+        () => controller.labels.pois['exit-1']!.nextChangeGate == null,
+        reason: '첫 marker style 변경이 시작되어야 한다',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      oldStyleGate.complete();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    });
 
     expect(controller.finishCount, 1);
     expect(reportedErrors, isEmpty);

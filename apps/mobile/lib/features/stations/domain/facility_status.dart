@@ -162,9 +162,7 @@ final _elevatorUnitPattern = RegExp(
 );
 final _directionLabelPattern = RegExp(r'([가-힣a-zA-Z0-9]+)\s*(?:방향|방면)');
 final _parentheticalPattern = RegExp(r'\([^)]*\)');
-final _directionPrefixNoisePattern = RegExp(
-  r'^(?:.*[내외]|대합실|승강장|개찰구|표내는곳)+',
-);
+final _directionPrefixNoisePattern = RegExp(r'^(?:.*[내외]|대합실|승강장|개찰구|표내는곳)+');
 final _descExitNumberPattern = RegExp(r'(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구');
 final _installedCountPattern = RegExp(r'(\d+)대\s*설치');
 final _escalatorUnitPattern = RegExp(
