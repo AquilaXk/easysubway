@@ -135,9 +135,9 @@ const ACTOR_GATE_APPROVAL = () => ({
   canAdminsBypass: false,
   requiredReviewers: [],
   actorGate: {
-    workflow: ".github/workflows/source-free-journey-k3s-deploy.yml",
-    allowedActors: ["AquilaXk", "easysubway-release-chain[bot]"],
-    triggeringActor: "easysubway-release-chain[bot]",
+    workflow: ".github/workflows/source-free-journey-deploy.yml",
+    allowedActors: ["AquilaXk"],
+    triggeringActor: "AquilaXk",
     runAttempt: 1,
   },
 });
@@ -174,8 +174,8 @@ test("approval receipt rejects the V1 contract and every approval deviation", as
     ["actor gate with a reviewer", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.requiredReviewers = [{ type: "User", login: "AquilaXk" }]; }],
     ["actor gate with admin bypass", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.canAdminsBypass = true; }],
     ["actor gate with a wider allow-list", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.allowedActors.push("other"); }],
-    ["release chain app on an owner-only workflow", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.workflow = OWNER_ONLY; }],
-    ["owner-only allow-list with the app as actor", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.workflow = OWNER_ONLY; receipt.approval.actorGate.allowedActors = ["AquilaXk"]; }],
+    ["release chain app on an owner-only workflow", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.workflow = OWNER_ONLY; receipt.approval.actorGate.allowedActors = ["AquilaXk", "easysubway-release-chain[bot]"]; receipt.approval.actorGate.triggeringActor = "easysubway-release-chain[bot]"; }],
+    ["owner-only allow-list with the app as actor", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.workflow = OWNER_ONLY; receipt.approval.actorGate.allowedActors = ["AquilaXk"]; receipt.approval.actorGate.triggeringActor = "easysubway-release-chain[bot]"; }],
     ["unknown workflow", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.workflow = ".github/workflows/cd.yml"; }],
     ["prototype workflow key", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); receipt.approval.actorGate.workflow = "constructor"; }],
     ["missing workflow", (receipt) => { receipt.approval = ACTOR_GATE_APPROVAL(); delete receipt.approval.actorGate.workflow; }],

@@ -60,7 +60,7 @@ function buildValidEvidenceRecords(rcId = RC_ID) {
     {
       artifactId: "platform-deployment-receipt",
       producerRepository: "AquilaXk/easysubway",
-      builderWorkflow: ".github/workflows/source-free-journey-k3s-deploy.yml",
+      builderWorkflow: ".github/workflows/homeserver-deploy.yml",
       seed: "7",
     },
   ];

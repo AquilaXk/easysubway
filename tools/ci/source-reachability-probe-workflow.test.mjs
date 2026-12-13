@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
 
 import { loadWorkflow } from "./refresh-workflow-contract-helpers.mjs";
 
@@ -97,7 +96,7 @@ test("받은 스크립트의 SHA-256을 기대값과 대조하고 다르면 측�
   assert.ok(verify.run.includes("set -euo pipefail"));
 });
 
-test("workflow의 ref·EXPECTED_SHA256은 고정 계약 핀 및 모노레포 스크립트·서울 k3s ConfigMap 해시와 정확히 일치한다", async () => {
+test("workflow의 ref·EXPECTED_SHA256은 고정 계약 핀 및 모노레포 스크립트 해시와 정확히 일치한다", () => {
   const { ref, expectedSha256 } = parseWorkflowProbePins();
   assert.equal(ref, PINNED_PLATFORM_PROBE_REF);
   assert.equal(expectedSha256, PINNED_PLATFORM_PROBE_SHA256);
@@ -117,13 +116,6 @@ test("workflow의 ref·EXPECTED_SHA256은 고정 계약 핀 및 모노레포 스
     const pinnedBlob = execFileSync("git", ["-C", root, "show", `${ref}:${PLATFORM_PROBE_SCRIPT_REL_PATH}`]);
     assert.equal(sha256Hex(pinnedBlob), expectedSha256, "monorepo <ref>:tools/ops/source-reachability-probe.mjs matches EXPECTED_SHA256");
   }
-
-  const deployModuleUrl = pathToFileURL(path.join(root, "tools/platform/deploy-source-reachability-probe.mjs")).href;
-  const { probeScriptSha256, readProbeScript, renderSourceReachabilityProbe } = await import(deployModuleUrl);
-  const scriptBytes = readProbeScript();
-  assert.equal(probeScriptSha256(scriptBytes), expectedSha256);
-  const { objects } = renderSourceReachabilityProbe({ scriptBytes });
-  assert.equal(sha256Hex(objects.configMap.data["source-reachability-probe.mjs"]), expectedSha256);
 });
 
 test("run 스크립트에 표현식을 직접 넣지 않고 요약·artifact는 측정이 중간에 끝나도 남긴다", () => {

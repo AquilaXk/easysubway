@@ -77,6 +77,9 @@ test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 �
 
 test("부트스트랩 스크립트는 고정 버전·SHA-256·x86_64·루트 전제를 Fail-Closed로 검사한다", () => {
   const script = read("tools/platform/bootstrap-homeserver-k3s.sh");
+  const service = read(`${K8S}/easysubway-k3s.service`);
+  assert.match(service, /ExecStart=\/usr\/local\/bin\/k3s server --config \/etc\/rancher\/k3s\/config\.yaml/);
+  assert.match(script, /K3S_SERVICE_SOURCE="\$\{ROOT_DIR\}\/infra\/homeserver\/k3s\/easysubway-k3s\.service"/);
   assert.match(script, /K3S_VERSION="v1\.36\.3\+k3s1"/);
   assert.match(script, /K3S_BINARY_SHA256="[a-f0-9]{64}"/);
   assert.match(script, /E_K3S_ARCH expected x86_64/);

@@ -34,11 +34,11 @@ const policies = { total_count: 1, branch_policies: [{ type: "branch", name: "ma
 // 사람 승인을 없앤 환경(platform#247): 보호 규칙은 배포 브랜치 정책 하나뿐이다. 승인 대신 행위자 게이트가 배포를 연다.
 const unattendedEnvironment = { ...environment, protection_rules: [{ type: "branch_policy" }] };
 // ACTOR_GATE는 환경 변수가 아니라 현재 run 기록(Actions API)으로 행위자를 판정한다(platform#247 F1). 호출 workflow는 run 기록의 path로 판별한다(F2).
-const K3S_WORKFLOW = ".github/workflows/source-free-journey-k3s-deploy.yml";
 const OWNER_ONLY_WORKFLOW = ".github/workflows/observability-config-deploy.yml";
+const PREVIEW_WORKFLOW = ".github/workflows/source-free-journey-deploy.yml";
 const runRecord = (overrides = {}) => ({
   id: 68, status: "in_progress", event: "workflow_dispatch", head_branch: "main", head_sha: context.workflowSha, run_attempt: 1,
-  updated_at: "2026-10-16T18:36:00Z", run_started_at: "2026-10-16T18:35:21Z", path: K3S_WORKFLOW, triggering_actor: { login: "easysubway-release-chain[bot]" }, ...overrides,
+  updated_at: "2026-10-16T18:36:00Z", run_started_at: "2026-10-16T18:35:21Z", path: PREVIEW_WORKFLOW, triggering_actor: { login: "AquilaXk" }, ...overrides,
 });
 
 test("emits one canonical effective-admission receipt from the exact live contract", async () => {
@@ -65,7 +65,7 @@ test("emits one canonical effective-admission receipt from the exact live contra
 
 test("emits an ACTOR_GATE receipt from the run record when the environment has no human reviewer (platform#247)", async () => {
   const requests = [];
-  for (const [path, actor] of [[K3S_WORKFLOW, "AquilaXk"], [K3S_WORKFLOW, "easysubway-release-chain[bot]"], [OWNER_ONLY_WORKFLOW, "AquilaXk"]]) {
+  for (const [path, actor] of [[PREVIEW_WORKFLOW, "AquilaXk"], [OWNER_ONLY_WORKFLOW, "AquilaXk"]]) {
     const receipt = await verifyEffectiveAdmissionReceipt(context, stubFetch({ environment: unattendedEnvironment, run: runRecord({ path, triggering_actor: { login: actor } }) }, requests));
     assert.equal(receipt.schemaVersion, "PRODUCTION_DEPLOY_EFFECTIVE_ADMISSION_RECEIPT_V2");
     assert.deepEqual(receipt.approval, {
@@ -76,7 +76,7 @@ test("emits an ACTOR_GATE receipt from the run record when the environment has n
     });
     assert.deepEqual(receipt.branchPolicy, { protectedBranches: false, customBranchPolicies: true, allowedRefs: [{ type: "branch", name: "main" }] });
   }
-  assert.deepEqual(allowedActorsFor(K3S_WORKFLOW), ["AquilaXk", "easysubway-release-chain[bot]"]);
+  assert.deepEqual(allowedActorsFor(PREVIEW_WORKFLOW), ["AquilaXk"]);
   assert.deepEqual(allowedActorsFor(OWNER_ONLY_WORKFLOW), ["AquilaXk"]);
   // 현재 run 기록은 환경·브랜치 정책 다음에 같은 저장소의 run 한 건만 읽는다.
   assert.equal(requests[2].url, "https://api.github.com/repos/AquilaXk/easysubway/actions/runs/68");
@@ -98,8 +98,8 @@ test("emits an ACTOR_GATE receipt from the run record when the environment has n
 test("ACTOR_GATE rejects an actor outside the calling workflow's allow-list, a rerun and a mismatched run record", async () => {
   const gate = (run) => stubFetch({ environment: unattendedEnvironment, run });
   const denied = (run, label) => assert.rejects(verifyEffectiveAdmissionReceipt(context, gate(run)), { code: "E_PD_EAR_ACTOR_GATE" }, label);
-  // 같은 App이라도 k3s 배포 workflow만 허용된다. 나머지 workflow는 소유자만이다(F2).
-  for (const path of [OWNER_ONLY_WORKFLOW, ".github/workflows/source-free-journey-deploy.yml", ".github/workflows/production-deploy-effective-admission-receipt.yml"]) {
+  // 허용 목록의 모든 영수증 호출 workflow는 소유자만 허용한다(F2).
+  for (const path of [OWNER_ONLY_WORKFLOW, PREVIEW_WORKFLOW, ".github/workflows/production-deploy-effective-admission-receipt.yml"]) {
     await denied(runRecord({ path, triggering_actor: { login: "easysubway-release-chain[bot]" } }), path);
   }
   for (const login of ["write-collaborator", "AquilaXk-evil", "aquilaxk", "AQUILAXK", "AquilaXk[bot]", "github-actions[bot]", "easysubway-release-chain", "", null, 7]) {
@@ -108,7 +108,7 @@ test("ACTOR_GATE rejects an actor outside the calling workflow's allow-list, a r
   await denied(runRecord({ triggering_actor: null }), "no actor");
   await denied(runRecord({ triggering_actor: undefined }), "missing actor");
   // 호출 workflow를 알 수 없거나 ref가 붙은 path는 거부한다.
-  for (const path of [".github/workflows/cd.yml", ".github/workflows/unknown.yml", `${K3S_WORKFLOW}@refs/heads/feature`, "", null, undefined, "constructor", "__proto__"]) await denied(runRecord({ path }), String(path));
+  for (const path of [".github/workflows/cd.yml", ".github/workflows/unknown.yml", `${PREVIEW_WORKFLOW}@refs/heads/feature`, "", null, undefined, "constructor", "__proto__"]) await denied(runRecord({ path }), String(path));
   // 재실행, 다른 run·commit·branch·event, 끝난 run은 거부한다.
   for (const [label, overrides] of [
     ["rerun", { run_attempt: 2 }], ["attempt string", { run_attempt: "1" }], ["attempt missing", { run_attempt: undefined }],
@@ -216,7 +216,7 @@ test("every failure names the reads, the observed statuses, the record times and
   };
   assert.equal(await gateFailure(runRecord({ status: "completed", run_attempt: 2 })), diagnostic(["completed"], { status: '"completed"', run_attempt: "2" }));
   assert.equal(await gateFailure(runRecord({ triggering_actor: { login: "write-collaborator" } })), diagnostic(["in_progress"], { triggering_actor: '"write-collaborator"' }));
-  assert.equal(await gateFailure(runRecord({ path: ".github/workflows/unknown.yml" })), diagnostic(["in_progress"], { path: '".github/workflows/unknown.yml"', triggering_actor: '"easysubway-release-chain[bot]"' }));
+  assert.equal(await gateFailure(runRecord({ path: ".github/workflows/unknown.yml" })), diagnostic(["in_progress"], { path: '".github/workflows/unknown.yml"', triggering_actor: '"AquilaXk"' }));
   assert.equal(await gateFailure(runRecord({ triggering_actor: undefined })), diagnostic(["in_progress"], { triggering_actor: "undefined" }));
   assert.equal(await gateFailure("not-an-object"), "reads=1 statuses=undefined run record is not an object");
   // 관측값은 한 줄로 잘라 낸다(긴 값·줄바꿈이 로그를 어지럽히지 못한다).
@@ -356,7 +356,7 @@ test("CLI judges the actor by the run record, never by environment variables or 
     assert.equal(ok.status, 0, ok.stderr);
     const receipt = JSON.parse(ok.stdout);
     assert.equal(receipt.approval.mode, "ACTOR_GATE");
-    assert.equal(receipt.approval.actorGate.triggeringActor, "easysubway-release-chain[bot]");
+    assert.equal(receipt.approval.actorGate.triggeringActor, "AquilaXk");
     // 통과한 판정도 근거를 stderr 한 줄로 남긴다(stdout은 영수증 JSON만이다).
     assert.equal(ok.stderr, `${diagnostic(["in_progress"])}\n`);
     // 환경 변수로 행위자·시도를 지어내도 run 기록이 허용하지 않으면 거부한다.

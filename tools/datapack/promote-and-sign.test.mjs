@@ -195,7 +195,6 @@ const PRIVATE_KEY_LITERAL = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const PRIVATE_KEY_LITERAL_ALLOWLIST = new Map([
   ["tools/ci/fixtures/deployment-prod-valid.env", "배포 환경 파서 검증용 합성 PEM 플레이스홀더(fixture)"],
   ["tools/ci/lib/google-play-auth.test.mjs", "maskSecrets() PEM 마스킹 단위 테스트용 합성 문자열"],
-  ["tools/platform/verify-clean-room-host-bootstrap.test.mjs", "호스트 부트스트랩 비밀 노출 차단 테스트용 합성 센티넬"],
 ]);
 
 function findPrivateKeyLiterals(repoRoot, allowlist) {

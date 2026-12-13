@@ -85,7 +85,6 @@ jobs:
           node --test tools/platform/docker-compose-security.test.mjs
           node --test tools/platform/homeserver-deploy.test.mjs
           node --test tools/platform/homeserver-k3s.test.mjs
-          bash -n tools/deploy/homeserver-deploy.sh
           bash -n tools/deploy/homeserver-k8s-deploy.sh
           bash -n tools/platform/bootstrap-homeserver-k3s.sh
           node --test tools/platform/validate-deployment-input.test.mjs
@@ -108,32 +107,23 @@ jobs:
           node --test tools/platform/platform-journey-release-lifecycle-contract.test.mjs
           node --test tools/platform/bind-journey-release-candidate-v2.test.mjs
           node --test tools/platform/prepare-source-free-fixed-host-deployment.test.mjs
-          node --test tools/platform/source-free-k3s-deployment.test.mjs
-          node --test tools/platform/production-db-backend-image-contract.test.mjs
-          node --test tools/platform/prometheus-k3s-backend-target.test.mjs
           node --test tools/platform/origin-certificate-expiry-probe.test.mjs
-          node --test tools/platform/candidate-token-content-digest.test.mjs
           node --test tools/platform/inject-datapack-callback-secrets.test.mjs
           node --test tools/platform/inject-journey-runtime-settings.test.mjs
           node --test tools/ci/source-free-journey-deploy-workflow.test.mjs
           node --test tools/platform/stage-journey-release-tuple.test.mjs
           node --test tools/platform/read-staged-journey-release-tuple.test.mjs
-          node --test tools/platform/single-node-k3s-foundation.test.mjs
           node --test tools/ops/post-deploy-smoke.test.mjs
-          node --test tools/ops/trigger-journey-deploy.test.mjs
           node --test tools/platform/nginx-host-rate-limit.test.mjs
           node --test tools/platform/deploy-lib.test.mjs
           node --test tools/ops/source-reachability-probe.test.mjs
           node --test tools/lib/read-regular-file.test.mjs
           node --test tools/ops/facility-report-photo-restore-check.test.mjs
-          node --test tools/platform/source-reachability-probe-contract.test.mjs
-          node --test tools/platform/deploy-source-reachability-probe.test.mjs
           node --test tools/platform/deploy-observability-config.test.mjs
           node --test tools/platform/deploy-observability-config-series.test.mjs
           node --test tools/platform/deploy-observability-config-recovery.test.mjs
           node --test tools/platform/observability-network.test.mjs
           node --test tools/platform/shared-deploy-lock.test.mjs
-          node --test tools/platform/prune-k3s-candidate-configs.test.mjs
           node --test tools/platform/prune-host-backend-images.test.mjs
           node --test tools/ci/observability-config-deploy-workflow.test.mjs
           node --test tools/ci/origin-certificate-renew-workflow.test.mjs
@@ -148,7 +138,6 @@ jobs:
           node --test tools/platform/acquire-platform-contract-bundle.test.mjs
           node --test tools/platform/finops-quota-retention-budget.test.mjs
           node --test tools/platform/service-slo-error-budget.test.mjs
-          node --test tools/platform/verify-clean-room-host-bootstrap.test.mjs
 
       - name: Validate Compose configurations
         env:
@@ -178,7 +167,6 @@ jobs:
         run: |
           bash -n tools/deploy/deploy-backend.sh
           bash -n tools/deploy/prepare-deployment-env.sh
-          bash -n tools/platform/bootstrap-single-node-k3s.sh
           bash -n tools/platform/judge-origin-certificate.sh
           bash -n tools/platform/nginx-rate-limit-smoke.sh
           bash -n tools/ops/backup-path-guard.sh

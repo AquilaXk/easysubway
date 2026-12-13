@@ -18,8 +18,8 @@ const platformOwnedPaths = [
   "tools/ops",
   "tools/deploy",
   ".github/workflows/platform-ci.yml",
+  ".github/workflows/homeserver-deploy.yml",
   ".github/workflows/source-free-journey-deploy.yml",
-  ".github/workflows/source-free-journey-k3s-deploy.yml",
   ":(exclude)tools/platform/no-mutable-contract-source.test.mjs",
 ];
 
@@ -39,9 +39,8 @@ test("Platform CI has no mutable Hub contract staging source", () => {
   }
 });
 
-test("K3s workflow pins the Hub bundle revision and never reads a mutable Hub ref", () => {
-  const workflow = readFileSync(resolve(root, ".github/workflows/source-free-journey-k3s-deploy.yml"), "utf8");
-  assert.match(workflow, /acquire-platform-contract-bundle\.mjs/);
+test("Homeserver deploy workflow never reads a mutable Hub ref or contract bundle", () => {
+  const workflow = readFileSync(resolve(root, ".github/workflows/homeserver-deploy.yml"), "utf8");
   assert.doesNotMatch(workflow, /raw\.githubusercontent\.com\/AquilaXk\/easysubway\/(?:main|master)\//);
   assert.doesNotMatch(workflow, /contracts\/bundles\/platform-contracts-v[0-9]/);
 });

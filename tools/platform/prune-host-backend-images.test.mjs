@@ -418,21 +418,7 @@ test("CLI --best-effort exits 0 with structured JSON summary even when host runt
   assert.ok(parsed.warnings.length > 0);
 });
 
-test("source-free-journey-k3s-deploy.yml and ci.yml wire the host backend image prune step and test", () => {
-  const workflow = readFileSync(
-    join(repoRoot, ".github", "workflows", "source-free-journey-k3s-deploy.yml"),
-    "utf8",
-  );
-  const activateIdx = workflow.indexOf("- name: Activate exact Journey release on K3s");
-  const pruneIdx = workflow.indexOf("- name: Reclaim stale host backend images after K3s activation");
-  assert.notEqual(activateIdx, -1);
-  assert.notEqual(pruneIdx, -1);
-  assert.ok(activateIdx < pruneIdx, "image prune step must run after K3s activation");
-  assert.match(
-    workflow.slice(pruneIdx),
-    /node tools\/platform\/prune-host-backend-images\.mjs --mode EXECUTE --keep-count 3 --best-effort/,
-  );
-
+test("platform-ci.yml wires the host backend image prune test", () => {
   const ci = readFileSync(join(repoRoot, ".github", "workflows", "platform-ci.yml"), "utf8");
   assert.equal(
     ci.split("node --test tools/platform/prune-host-backend-images.test.mjs").length - 1,

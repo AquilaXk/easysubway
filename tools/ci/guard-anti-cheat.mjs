@@ -194,7 +194,7 @@ export function checkProductionCheats(repoRoot = ROOT_DIR) {
   ];
 
   const manifestFiles = [
-    ...scanDirectory(path.join(repoRoot, 'infra/k3s'), /\.(yaml|yml|json)$/),
+    ...scanDirectory(path.join(repoRoot, 'infra/homeserver/k3s'), /\.(yaml|yml|json)$/),
     ...scanDirectory(path.join(repoRoot, 'k8s'), /\.(yaml|yml|json)$/),
     ...scanDirectory(path.join(repoRoot, 'helm'), /\.(yaml|yml|json)$/),
     ...scanDirectory(path.join(repoRoot, 'docker'), /\.(yaml|yml|json)$/),

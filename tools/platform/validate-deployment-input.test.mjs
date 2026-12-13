@@ -56,18 +56,15 @@ test("deployment runtime input inventory is closed and source-literal backed", (
     "infra/docker-compose.yml",
     "infra/nginx/host-easysubway.conf.template",
     ".github/workflows/source-free-journey-deploy.yml",
-    ".github/workflows/source-free-journey-k3s-deploy.yml",
     "tools/platform/prepare-source-free-fixed-host-deployment.mjs",
-    "tools/platform/prepare-source-free-k3s-deployment.mjs",
     "tools/platform/run-fixed-host-journey-activation.mjs",
-    "tools/platform/run-k3s-journey-activation.mjs",
     "infra/docker-compose.journey-candidate.yml",
-    "contracts/release/platform-k3s-runtime-contract.json",
-    "infra/k3s/config.yaml",
-    "infra/k3s/easysubway-k3s.service",
-    "infra/k3s/deployer-rbac.json",
-    "tools/platform/bootstrap-single-node-k3s.sh",
-    "tools/platform/render-journey-kubernetes-candidate.mjs",
+    ".github/workflows/homeserver-deploy.yml",
+    "tools/deploy/homeserver-k8s-deploy.sh",
+    "infra/homeserver/k3s/config.yaml",
+    "infra/homeserver/k3s/easysubway-k3s.service",
+    "infra/homeserver/k3s/00-namespace-rbac.yaml",
+    "tools/platform/bootstrap-homeserver-k3s.sh",
   ];
   const entries = [
     ["cd.backend-image-digest", ".github/workflows/cd.yml", "TARGET_JOURNEY_V3_REQUIRED", ["backend_image:", "EASYSUBWAY_BACKEND_IMAGE:", "backend_image must be an immutable EasySubway backend digest"]],
@@ -82,24 +79,21 @@ test("deployment runtime input inventory is closed and source-literal backed", (
     ["source-free.workflow.artifact-identities", ".github/workflows/source-free-journey-deploy.yml", "TARGET_JOURNEY_V3_REQUIRED", ["backend_artifact_id:", "data_artifact_id:", "skip-decompress: true"]],
     ["source-free.workflow.closed-modes", ".github/workflows/source-free-journey-deploy.yml", "TARGET_JOURNEY_V3_REQUIRED", ["--mode PREVIEW", "prepare-source-free-fixed-host-deployment.mjs"]],
     ["source-free.prepare.exact-producer-inputs", "tools/platform/prepare-source-free-fixed-host-deployment.mjs", "TARGET_JOURNEY_V3_REQUIRED", ["backend-component-manifest.json", "journey-v3-contract-bundle-v2-receipt.json", "server-route-bundle-publication-descriptor.json"]],
-    ["source-free.k3s-prepare.activation-request", "tools/platform/prepare-source-free-k3s-deployment.mjs", "TARGET_JOURNEY_V3_REQUIRED", ["PLATFORM_SOURCE_FREE_K3S_ACTIVATION_REQUEST_V1", "orchestrator: \"K3S\"", "runtimeContractSha256", "externalMutationCount: 0"]],
     ["source-free.runner.fixed-host-lifecycle", "tools/platform/run-fixed-host-journey-activation.mjs", "LEGACY_NOT_JOURNEY_V3", ["switchNginx", "drainAndRecreateCanonical", "removeStandby", "writeFailureReceipt", "activation-receipt.json", "reserveOperationDirectory"]],
     ["source-free.compose.exact-journey-environment", "infra/docker-compose.journey-candidate.yml", "TARGET_JOURNEY_V3_REQUIRED", ["EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID: backend", "EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID: backend-standby"]],
-    ["source-free.k3s-workflow.sole-deploy-owner", ".github/workflows/source-free-journey-k3s-deploy.yml", "TARGET_JOURNEY_V3_REQUIRED", ["- PREVIEW", "- DEPLOY", "cancel-in-progress: false", "run-k3s-journey-activation.mjs"]],
-    ["source-free.k3s-runner.no-fallback-lifecycle", "tools/platform/run-k3s-journey-activation.mjs", "TARGET_JOURNEY_V3_REQUIRED", ["commitActiveServiceCas", "runPublicSmoke", "rollbackAttemptCount: 0", "fallbackZero: FALLBACK_ZERO", "K3S_PRECOMMIT_FAILED", "K3S_POSTSWITCH_FAILED"]],
-    ["k3s.runtime.single-node-contract", "contracts/release/platform-k3s-runtime-contract.json", "TARGET_JOURNEY_V3_REQUIRED", ["\"version\": \"v1.36.3+k3s1\"", "\"activeServiceNodePort\": 32080", "\"multiHostHighAvailabilityClaim\": false", "\"result\": \"TYPED_NONZERO_OUTPUT_ZERO\""]],
-    ["k3s.config.loopback-nodeport", "infra/k3s/config.yaml", "TARGET_JOURNEY_V3_REQUIRED", ["secrets-encryption: true", "  - traefik", "proxy-mode=iptables", "nodeport-addresses=127.0.0.0/8"]],
-    ["k3s.service.pinned-server", "infra/k3s/easysubway-k3s.service", "TARGET_JOURNEY_V3_REQUIRED", ["ExecStart=/usr/local/bin/k3s server --config /etc/rancher/k3s/config.yaml", "Restart=on-failure", "TimeoutStopSec=45s"]],
-    ["k3s.rbac.namespace-deployer", "infra/k3s/deployer-rbac.json", "TARGET_JOURNEY_V3_REQUIRED", ["\"kind\": \"Role\"", "\"pods/portforward\"", "\"namespace\": \"easysubway-journey\""]],
-    ["k3s.bootstrap.exact-binary", "tools/platform/bootstrap-single-node-k3s.sh", "TARGET_JOURNEY_V3_REQUIRED", ["K3S_BINARY_SHA256=\"c9a209103f480f163b7c6a56f00862b4481927b284dc29a3716bb70d886691a8\"", "for attempt in $(seq 1 60)", "kubectl apply --server-side=true", "verify_runtime"]],
-    ["k3s.renderer.immutable-candidate", "tools/platform/render-journey-kubernetes-candidate.mjs", "TARGET_JOURNEY_V3_REQUIRED", ["PLATFORM_K3S_CANDIDATE_RENDER_V1", "readOnlyRootFilesystem: true", "nodePort: 32080", "applyDuringCandidatePreparation: false"]],
+    ["homeserver.k3s-workflow.sole-deploy-owner", ".github/workflows/homeserver-deploy.yml", "TARGET_JOURNEY_V3_REQUIRED", ["group: homeserver-deploy-main", "cancel-in-progress: false", "homeserver-k8s-deploy.sh"]],
+    ["homeserver.k3s-deployer.rolling-activation", "tools/deploy/homeserver-k8s-deploy.sh", "TARGET_JOURNEY_V3_REQUIRED", ["activate-journey", "render-k8s-secrets", "rollout undo deployment/backend"]],
+    ["homeserver.k3s.config.loopback-nodeport", "infra/homeserver/k3s/config.yaml", "TARGET_JOURNEY_V3_REQUIRED", ["secrets-encryption: true", "  - traefik", "proxy-mode=iptables", "nodeport-addresses=127.0.0.0/8"]],
+    ["homeserver.k3s.service.pinned-server", "infra/homeserver/k3s/easysubway-k3s.service", "TARGET_JOURNEY_V3_REQUIRED", ["ExecStart=/usr/local/bin/k3s server --config /etc/rancher/k3s/config.yaml", "Restart=on-failure", "TimeoutStopSec=45s"]],
+    ["homeserver.k3s.rbac.namespace-deployer", "infra/homeserver/k3s/00-namespace-rbac.yaml", "TARGET_JOURNEY_V3_REQUIRED", ["kind: Role", "pods/portforward", "namespace: easysubway"]],
+    ["homeserver.k3s.bootstrap.exact-binary", "tools/platform/bootstrap-homeserver-k3s.sh", "TARGET_JOURNEY_V3_REQUIRED", ["K3S_BINARY_SHA256=\"2f98a9f8fe5782479ee2d54e70a1b10a7f6fd4cae8d38ed3098452dc6eed76b5\"", "for _ in $(seq 1 90)", "kubectl apply --server-side=true", "verify_runtime"]],
   ];
   assert.deepEqual(Object.keys(inventory), ["schemaVersion", "artifactKind", "sourcePaths", "entries"]);
   assert.equal(inventory.schemaVersion, 1);
   assert.equal(inventory.artifactKind, "platform-deployment-runtime-input-inventory-v1");
   assert.deepEqual(inventory.sourcePaths, sourcePaths);
-  assert.equal(inventory.entries.length, 23);
-  assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "TARGET_JOURNEY_V3_REQUIRED").length, 17);
+  assert.equal(inventory.entries.length, 20);
+  assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "TARGET_JOURNEY_V3_REQUIRED").length, 14);
   assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "LEGACY_NOT_JOURNEY_V3").length, 6);
   assert.deepEqual(inventory.entries.map(({ id, sourcePath, journeyV3Disposition, evidenceTokens }) => [id, sourcePath, journeyV3Disposition, evidenceTokens]), entries);
 
