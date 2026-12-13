@@ -432,6 +432,13 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
       'if [[ "$*" == *"get pods -l job-name="* && "$*" == *"-o wide"* ]]; then echo "pods-wide:$*"; exit 0; fi',
       'if [[ "$*" == *"get pods -l job-name="* && "$*" == *"jsonpath="* ]]; then printf "pod-fail-1\\n"; exit 0; fi',
       'if [[ "$*" == *"get events "* ]]; then echo "events:$*"; exit 0; fi',
+      'if [[ "$*" == *"get statefulset postgres -o wide"* ]]; then echo "sts-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get pods -l app.kubernetes.io/name=postgres -o wide"* ]]; then echo "pg-pods-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get pods -l app.kubernetes.io/name=postgres -o jsonpath="* ]]; then printf "postgres-0\\n"; exit 0; fi',
+      'if [[ "$*" == *"get svc postgres -o wide"* ]]; then echo "svc-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get endpoints postgres -o wide"* ]]; then echo "endpoints-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get networkpolicy -o wide"* ]]; then echo "netpol-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get networkpolicy allow-postgres allow-backup-egress -o yaml"* ]]; then echo "netpol-yaml:$*"; exit 0; fi',
       'if [[ "$*" == *"delete job "* ]]; then exit 0; fi',
       'echo "unexpected k3s call: $*" >&2; exit 99',
     ],
@@ -491,6 +498,14 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
   assert.match(backupFailed.stderr, /=== job diagnostics \(postgres-backup-dispatch-557-1\) ===/u);
   assert.match(backupFailed.stderr, /pods-wide:/u);
   assert.match(backupFailed.stderr, /events:.*pod-fail-1/u);
+  assert.match(backupFailed.stderr, /=== postgres & network diagnostics ===/u);
+  assert.match(backupFailed.stderr, /sts-wide:.*get statefulset postgres -o wide/u);
+  assert.match(backupFailed.stderr, /pg-pods-wide:.*get pods -l app\.kubernetes\.io\/name=postgres -o wide/u);
+  assert.match(backupFailed.stderr, /events:.*involvedObject\.name=postgres-0/u);
+  assert.match(backupFailed.stderr, /svc-wide:.*get svc postgres -o wide/u);
+  assert.match(backupFailed.stderr, /endpoints-wide:.*get endpoints postgres -o wide/u);
+  assert.match(backupFailed.stderr, /netpol-wide:.*get networkpolicy -o wide/u);
+  assert.match(backupFailed.stderr, /netpol-yaml:.*get networkpolicy allow-postgres allow-backup-egress -o yaml/u);
   assert.match(backupFailed.stderr, /postgres-backup-dispatch-557-1 \(from cronjob\/postgres-backup\) did not succeed/u);
   const logBackupFailed = readFileSync(k3sLog, "utf8");
   assert.doesNotMatch(logBackupFailed, /cronjob\/postgres-restore-rehearsal/u);

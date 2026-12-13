@@ -167,6 +167,18 @@ jobs:
               [[ -n "${pod_name}" ]] || continue
               "${K3S_BINARY}" kubectl -n "${NS}" get events --field-selector "involvedObject.kind=Pod,involvedObject.name=${pod_name}" --sort-by=.lastTimestamp >&2 || true
             done < <("${K3S_BINARY}" kubectl -n "${NS}" get pods -l "job-name=${job_name}" -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+            printf '=== postgres & network diagnostics ===\n' >&2
+            "${K3S_BINARY}" kubectl -n "${NS}" get statefulset postgres -o wide >&2 || true
+            "${K3S_BINARY}" kubectl -n "${NS}" get pods -l "app.kubernetes.io/name=postgres" -o wide >&2 || true
+            local pg_pod
+            while IFS= read -r pg_pod; do
+              [[ -n "${pg_pod}" ]] || continue
+              "${K3S_BINARY}" kubectl -n "${NS}" get events --field-selector "involvedObject.kind=Pod,involvedObject.name=${pg_pod}" --sort-by=.lastTimestamp >&2 || true
+            done < <("${K3S_BINARY}" kubectl -n "${NS}" get pods -l "app.kubernetes.io/name=postgres" -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+            "${K3S_BINARY}" kubectl -n "${NS}" get svc postgres -o wide >&2 || true
+            "${K3S_BINARY}" kubectl -n "${NS}" get endpoints postgres -o wide >&2 || true
+            "${K3S_BINARY}" kubectl -n "${NS}" get networkpolicy -o wide >&2 || true
+            "${K3S_BINARY}" kubectl -n "${NS}" get networkpolicy allow-postgres allow-backup-egress -o yaml >&2 || true
           }
 
           run_cronjob_once() {

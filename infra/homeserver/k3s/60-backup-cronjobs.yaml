@@ -56,23 +56,25 @@ spec:
                 - |
                   umask 077
                   export PGPASSWORD="${POSTGRES_PASSWORD}"
-                  # k3s kube-router NetworkPolicy ipset 동기화 지연(신규 Job Pod IP 반영 수 초)으로 인한 초기 Connection refused 방지.
-                  # 30초(임의 휴리스틱: kube-router informer 반영 여유) 내 미도달 시 pg_isready 진단 후 Fail-Closed 종료한다.
-                  pg_ready=0
-                  attempt=0
-                  while [ "${attempt}" -lt 30 ]; do
-                    if pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" >/dev/null 2>&1; then
-                      pg_ready=1
+                  # k3s 신규 Job 파드 기동 직후 NetworkPolicy 동기화 또는 PostgreSQL 재기동 중 일시 연결 거부를 흡수한다.
+                  # 상한: 12회 시도, 시도 간 5초 대기 = 최대 55초 대기(임의 휴리스틱, activeDeadlineSeconds=1800 이내). 소진 시 Fail-Closed 종료.
+                  export PGCONNECT_TIMEOUT=10
+                  ready=0
+                  last_status=""
+                  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                    if last_status="$(pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -t 5 2>&1)"; then
+                      ready=1
                       break
                     fi
-                    attempt=$((attempt + 1))
-                    sleep 1
+                    printf 'waiting for postgres (%s:%s) readiness (attempt %s/12): %s\n' "${PGHOST}" "${PGPORT}" "${attempt}" "${last_status}" >&2
+                    if [ "${attempt}" -lt 12 ]; then
+                      sleep 5
+                    fi
                   done
-                  if [ "${pg_ready}" -ne 1 ]; then
-                    pg_isready -h "${PGHOST}" -p "${PGPORT}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" >&2 || true
-                    echo "postgres not reachable at ${PGHOST}:${PGPORT} within 30s" >&2
+                  test "${ready}" -eq 1 || {
+                    printf 'postgres (%s:%s) not ready after 12 attempts: %s\n' "${PGHOST}" "${PGPORT}" "${last_status}" >&2
                     exit 1
-                  fi
+                  }
                   ts="$(date -u +%Y%m%dT%H%M%SZ)"
                   tmp="/backups/easysubway-postgres-${ts}.dump.tmp"
                   out="/backups/easysubway-postgres-${ts}.dump"

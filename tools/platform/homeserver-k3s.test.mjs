@@ -88,49 +88,6 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(backupManifest, /runAsNonRoot: true/);
   assert.match(backupManifest, /capabilities: \{drop: \["ALL"\]\}/);
   assert.match(backupManifest, /ephemeral-storage:/);
-  assert.match(backupManifest, /pg_isready -h "\$\{PGHOST\}" -p "\$\{PGPORT\}" -U "\$\{POSTGRES_USER\}" -d "\$\{POSTGRES_DB\}"[\s\S]*pg_dump/);
-
-  // postgres-backup의 pg_isready 대기 루프가 초기 NetworkPolicy 동기화 지연(일시 거부)을 흡수하고 30초 초과 시 Fail-Closed 종료한다.
-  const waitLoopMatch = backupManifest.match(/pg_ready=0[\s\S]*?postgres not reachable at \$\{PGHOST\}:\$\{PGPORT\} within 30s" >&2\n\s+exit 1\n\s+fi/);
-  assert.ok(waitLoopMatch, "postgres-backup pg_isready wait loop missing");
-  const waitLoopScript = waitLoopMatch[0].replace(/^\s{18}/gm, "");
-  const waitDir = mkdtempSync(join(tmpdir(), "k3s-pg-wait-"));
-  try {
-    const runWaitLoop = (succeedOnAttempt) => {
-      const counterFile = join(waitDir, `count-${succeedOnAttempt}`);
-      writeFileSync(counterFile, "0");
-      const harness = [
-        "set -eu",
-        'PGHOST="postgres"',
-        'PGPORT="5432"',
-        'POSTGRES_USER="easysubway"',
-        'POSTGRES_DB="easysubway"',
-        `COUNTER_FILE=${JSON.stringify(counterFile)}`,
-        `SUCCEED_ON=${succeedOnAttempt}`,
-        'sleep() { :; }',
-        'pg_isready() {',
-        '  c="$(cat "${COUNTER_FILE}")"',
-        '  c=$((c + 1))',
-        '  printf "%s" "${c}" > "${COUNTER_FILE}"',
-        '  if [ "${SUCCEED_ON}" -gt 0 ] && [ "${c}" -ge "${SUCCEED_ON}" ]; then return 0; fi',
-        '  echo "postgres:5432 - no response"',
-        '  return 2',
-        '}',
-        waitLoopScript,
-        'printf "READY_AT=%s\\n" "$(cat "${COUNTER_FILE}")"',
-      ].join("\n");
-      return spawnSync("sh", ["-c", harness], { encoding: "utf8" });
-    };
-    const transientOk = runWaitLoop(3);
-    assert.equal(transientOk.status, 0, transientOk.stderr);
-    assert.match(transientOk.stdout, /READY_AT=3/);
-    const timeoutFail = runWaitLoop(0);
-    assert.equal(timeoutFail.status, 1);
-    assert.match(timeoutFail.stderr, /postgres:5432 - no response/);
-    assert.match(timeoutFail.stderr, /postgres not reachable at postgres:5432 within 30s/);
-  } finally {
-    rmSync(waitDir, { recursive: true, force: true });
-  }
 
   const promConfig = read(`${K8S}/prometheus.yml`);
   assert.match(promConfig, /backend:8080/);
@@ -994,6 +951,110 @@ test("dump_workload_diagnostics는 ReplicaSet 조건·CrashLoopBackOff lastState
     assert.match(trace2, /KC:get replicasets -l app\.kubernetes\.io\/name=object-storage -o jsonpath=.*status\.conditions/);
     assert.match(trace2, /KC:get events --field-selector involvedObject\.name=object-storage/);
     assert.doesNotMatch(trace2, /KC:logs /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시도로 일시 연결 거부를 흡수하고 소진 시 Fail-Closed로 종료한다", () => {
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  const scriptMatch = backupManifest.match(
+    /name: postgres-backup[\s\S]*?- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/,
+  );
+  assert.ok(scriptMatch, "postgres-backup inline shell script missing");
+  const script = scriptMatch[1].replace(/^                  /gm, "");
+  assert.match(script, /export PGCONNECT_TIMEOUT=10/);
+  assert.match(script, /pg_isready/);
+  assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, "postgres-backup script syntax must be POSIX sh valid");
+
+  const dir = mkdtempSync(join(tmpdir(), "k3s-pg-backup-wait-"));
+  try {
+    const backupsDir = join(dir, "backups");
+    const binDir = join(dir, "bin");
+    const countFile = join(dir, "isready.count");
+    const sleepCountFile = join(dir, "sleep.count");
+    const dumpMarker = join(dir, "pg_dump.called");
+    mkdirSync(backupsDir, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+
+    writeFileSync(
+      join(binDir, "pg_isready"),
+      [
+        "#!/bin/sh",
+        'n=0; [ -f "${ISREADY_COUNT_FILE}" ] && n="$(cat "${ISREADY_COUNT_FILE}")"',
+        'n=$((n + 1)); printf "%s" "$n" > "${ISREADY_COUNT_FILE}"',
+        'if [ "$n" -ge "${ISREADY_SUCCEED_ON}" ]; then echo "postgres:5432 - accepting connections"; exit 0; fi',
+        'echo "postgres:5432 - no response" >&2',
+        "exit 2",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(binDir, "pg_dump"),
+      [
+        "#!/bin/sh",
+        'printf "called" > "${PG_DUMP_MARKER}"',
+        'printf "PGDMP-stub-payload\\n"',
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(join(binDir, "pg_restore"), "#!/bin/sh\nexit 0\n");
+    writeFileSync(join(binDir, "sha256sum"), "#!/bin/sh\necho \"0000000000000000000000000000000000000000000000000000000000000000  $1\"\n");
+    writeFileSync(
+      join(binDir, "sleep"),
+      [
+        "#!/bin/sh",
+        'n=0; [ -f "${SLEEP_COUNT_FILE}" ] && n="$(cat "${SLEEP_COUNT_FILE}")"',
+        'n=$((n + 1)); printf "%s" "$n" > "${SLEEP_COUNT_FILE}"',
+        "exit 0",
+        "",
+      ].join("\n"),
+    );
+    for (const tool of ["pg_isready", "pg_dump", "pg_restore", "sha256sum", "sleep"]) {
+      chmodSync(join(binDir, tool), 0o755);
+    }
+
+    const localizedScript = script.replaceAll("/backups", backupsDir);
+    const baseEnv = {
+      PATH: `${binDir}:/usr/bin:/bin`,
+      PGHOST: "postgres",
+      PGPORT: "5432",
+      POSTGRES_USER: "easysubway",
+      POSTGRES_DB: "easysubway",
+      POSTGRES_PASSWORD: "super-secret-pg-password",
+      ISREADY_COUNT_FILE: countFile,
+      SLEEP_COUNT_FILE: sleepCountFile,
+      PG_DUMP_MARKER: dumpMarker,
+    };
+
+    // 1. 최초 2회 Connection refused 후 3회차 성공 시 정상 백업 완료(2회 대기·3회 프로브)
+    const recovered = spawnSync("sh", ["-euo", "pipefail", "-c", localizedScript], {
+      encoding: "utf8",
+      env: { ...baseEnv, ISREADY_SUCCEED_ON: "3" },
+    });
+    assert.equal(recovered.status, 0, recovered.stderr);
+    assert.equal(readFileSync(countFile, "utf8"), "3");
+    assert.equal(readFileSync(sleepCountFile, "utf8"), "2");
+    assert.equal(existsSync(dumpMarker), true);
+    assert.match(recovered.stderr, /attempt 1\/12\): postgres:5432 - no response/);
+    assert.match(recovered.stdout, /k3s postgres backup complete:/);
+    assert.doesNotMatch(`${recovered.stdout}\n${recovered.stderr}`, /super-secret-pg-password/);
+
+    // 2. 12회 모두 실패 시 13회차 프로브나 12회차 후속 sleep 없이 직전 진단과 함께 Fail-Closed 종료(비밀번호 미노출)
+    rmSync(countFile, { force: true });
+    rmSync(sleepCountFile, { force: true });
+    rmSync(dumpMarker, { force: true });
+    const exhausted = spawnSync("sh", ["-euo", "pipefail", "-c", localizedScript], {
+      encoding: "utf8",
+      env: { ...baseEnv, ISREADY_SUCCEED_ON: "13" },
+    });
+    assert.notEqual(exhausted.status, 0);
+    assert.equal(readFileSync(countFile, "utf8"), "12");
+    assert.equal(readFileSync(sleepCountFile, "utf8"), "11");
+    assert.equal(existsSync(dumpMarker), false);
+    assert.match(exhausted.stderr, /not ready after 12 attempts: postgres:5432 - no response/);
+    assert.doesNotMatch(exhausted.stderr, /accepting connections/);
+    assert.doesNotMatch(`${exhausted.stdout}\n${exhausted.stderr}`, /super-secret-pg-password/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
