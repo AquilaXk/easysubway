@@ -5,19 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'AppDependencies JourneyApiRepository 타임아웃은 막차 서버 데드라인(8초)보다 길고 Caddy 상한(20초) 이내다',
+    'AppDependencies.resolve는 JourneyApiRepository에 15초 타임아웃(막차 8초 초과·Caddy 20초 미만)을 배선한다',
     () {
       expect(journeyApiTimeout, greaterThan(defaultApiTimeout));
       expect(journeyApiTimeout, greaterThan(const Duration(seconds: 8)));
       expect(journeyApiTimeout, lessThan(const Duration(seconds: 20)));
 
-      final client = ApiClient(
-        baseUri: Uri.parse('https://api.easysubway.kr'),
-        timeout: journeyApiTimeout,
+      final deps = AppDependencies.resolve(
+        apiBaseUri: () => Uri.parse('https://api.easysubway.kr'),
+        enablePushNotifications: false,
       );
-      addTearDown(() => client.close(force: true));
-      final repo = JourneyApiRepository(client);
-      expect(repo.requestTimeout, journeyApiTimeout);
+      addTearDown(() => deps.close(force: true));
+
+      final resolved = deps.resolveJourneyRepositoryForTest();
+      expect(resolved, isA<JourneyApiRepository>());
+      expect(
+        (resolved as JourneyApiRepository).requestTimeout,
+        journeyApiTimeout,
+      );
     },
   );
 }

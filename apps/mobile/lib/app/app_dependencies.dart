@@ -140,7 +140,10 @@ class AppDependencies {
         closedForce = closedForce || force;
       },
     ];
-    ApiClient ownApiClient(Uri baseUri, {Duration timeout = defaultApiTimeout}) {
+    ApiClient ownApiClient(
+      Uri baseUri, {
+      Duration timeout = defaultApiTimeout,
+    }) {
       final client = ApiClient(baseUri: baseUri, timeout: timeout);
       if (closed) {
         client.close(force: closedForce);
@@ -351,6 +354,13 @@ class AppDependencies {
   final AdRepository? adRepository;
   final JourneyRepository Function() journeyRepositoryFactory;
   JourneyRepository get journeyRepository => journeyRepositoryFactory();
+
+  @visibleForTesting
+  JourneyRepository resolveJourneyRepositoryForTest() {
+    final repo = journeyRepository;
+    return repo is _LazyJourneyRepository ? repo._resolveDelegate() : repo;
+  }
+
   final JourneyV3IntegrityAttestor journeyAttestor;
   final JourneySessionProvider journeySessionProvider;
   final StationTimetableRepository stationTimetableRepository;
