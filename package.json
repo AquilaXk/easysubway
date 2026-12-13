@@ -12,12 +12,16 @@
     "test:route-map": "node --test tools/route-map/*.test.mjs",
     "test:mobile": "node --test tools/mobile/*.test.mjs",
     "test:platform": "node --test tools/platform/*.test.mjs tools/ops/*.test.mjs",
+    "test:ops": "node --test tools/ops/*.test.mjs",
+    "test:k3s": "node --test tools/platform/homeserver-deploy.test.mjs tools/platform/homeserver-k3s.test.mjs",
     "test:affected": "node tools/ci/run-affected-tests.mjs",
     "test:worktree": "node --test tools/repo/worktree-helper.test.mjs",
+    "check:all": "node tools/ci/check-contracts.mjs --workspace contracts/workspaces/hub.json --current-only --local-contracts-only && node tools/ci/check-boundaries.mjs && node tools/repo/sync-component-mirrors.mjs --check && node tools/release/build-system-release-governance-inventory.mjs --check && node tools/repo/refresh-documentation-fragment.mjs --worktree --check",
     "check:fragment": "node tools/ci/check-documentation-fragment-sync.mjs --base origin/main",
     "refresh:fragment": "node tools/repo/refresh-documentation-fragment.mjs --worktree",
     "guard:anti-cheat": "node tools/ci/guard-anti-cheat.mjs",
     "guard:datapack-anti-cheat": "node tools/ci/guard-datapack-anti-cheat.mjs",
+    "mobile:a11y:device": "bash tools/mobile/run-a11y-device-smoke.sh",
     "candidate:refresh-nationwide": "node tools/datapack/refresh-nationwide-candidate.mjs"
   }
 }

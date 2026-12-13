@@ -136,6 +136,15 @@ String routeMapFrameTimingLine(FrameTiming timing) {
       'vsyncStartUs=${timing.timestampInMicroseconds(FramePhase.vsyncStart)}';
 }
 
+/// #1643 성능 QA 프레임 로그 옵트인 플래그.
+/// profile 빌드(`kProfileMode`)에서는 벤치마크 스크립트 호환을 위해 기본 활성화하고,
+/// debug 빌드에서는 일상 logcat 노이즈를 막기 위해 `--dart-define=EASYSUBWAY_ROUTE_MAP_FRAME_LOG=true`
+/// 로 명시 옵트인할 때만 활성화한다(release 빌드는 `!kReleaseMode`로 항상 차단).
+const bool _kRouteMapFrameTimingLogEnabled = bool.fromEnvironment(
+  'EASYSUBWAY_ROUTE_MAP_FRAME_LOG',
+  defaultValue: kProfileMode,
+);
+
 /// run-route-map-android-evidence.sh가 'routeMapFrame' 라인을 grep해 jank·백분위를
 /// 산출한다(Flutter는 dumpsys gfxinfo로 프레임이 안 잡혀 FrameTiming으로 계측).
 void _logRouteMapFrameTimings(List<FrameTiming> timings) {
@@ -262,7 +271,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     // #1643 성능 QA: 노선도가 떠 있는 동안 프레임 build/raster 시간을 logcat에
     // 기록한다. 구조화 canvas는 Flutter 자체 렌더 파이프라인이라 dumpsys gfxinfo로
     // 프레임이 잡히지 않으므로 FrameTiming으로 계측한다. release에는 넣지 않는다.
-    if (!kReleaseMode) {
+    if (!kReleaseMode && _kRouteMapFrameTimingLogEnabled) {
       SchedulerBinding.instance.addTimingsCallback(_logRouteMapFrameTimings);
     }
     unawaited(_loadAttributionText());
@@ -339,7 +348,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
 
   @override
   void dispose() {
-    if (!kReleaseMode) {
+    if (!kReleaseMode && _kRouteMapFrameTimingLogEnabled) {
       SchedulerBinding.instance.removeTimingsCallback(_logRouteMapFrameTimings);
     }
     WidgetsBinding.instance.removeObserver(this);
