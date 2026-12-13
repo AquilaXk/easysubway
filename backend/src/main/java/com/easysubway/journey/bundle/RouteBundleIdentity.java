@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
+import com.easysubway.common.domain.Sha256Hex;
 import java.util.regex.Pattern;
 
 /** Immutable Data v1 manifest identity. Backend admission provenance is deliberately separate. */
@@ -28,7 +29,6 @@ public record RouteBundleIdentity(
 	Signature signature) {
 
 	private static final long MAX_SAFE_RELEASE_SEQUENCE = 9_007_199_254_740_991L;
-	private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
 	private static final Pattern KST_MILLIS = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}\\+09:00");
 	private static final Pattern BASE64URL_UNPADDED = Pattern.compile("[A-Za-z0-9_-]+");
 	private static final String ARTIFACT_KIND = "server-route-bundle";
@@ -135,7 +135,7 @@ public record RouteBundleIdentity(
 	}
 
 	private static void requireSha256(String value, String field) {
-		if (value == null || !SHA_256.matcher(value).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(value)) {
 			throw new IllegalArgumentException(field + " must be a lowercase SHA-256 digest");
 		}
 	}

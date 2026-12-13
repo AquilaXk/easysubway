@@ -2,7 +2,7 @@ package com.easysubway.datapack.domain;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public record DatapackReleaseRequest(
 	String approvalId,
@@ -24,7 +24,6 @@ public record DatapackReleaseRequest(
 	String promoteDetail
 ) {
 
-	private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-fA-F]{64}");
 
 	public DatapackReleaseRequest {
 		buildSpecSha256 = normalizeSha(buildSpecSha256, "buildSpecSha256");
@@ -90,7 +89,7 @@ public record DatapackReleaseRequest(
 	}
 
 	private static String normalizeSha(String value, String name) {
-		if (value == null || !SHA256_HEX.matcher(value).matches()) {
+		if (!Sha256Hex.isHex64(value)) {
 			throw new IllegalArgumentException(name + " must be a sha256 hex string");
 		}
 		return value.toLowerCase(Locale.ROOT);

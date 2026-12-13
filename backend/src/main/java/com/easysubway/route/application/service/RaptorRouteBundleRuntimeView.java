@@ -15,13 +15,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public final class RaptorRouteBundleRuntimeView
 	implements RouteBundleRuntimeView, JourneyRaptorRuntimeView, RouteBundleFacilityCatalog,
 	RouteBundleStationTimetableSource {
 
-	private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 	private final String routeBundleSha256;
 	private final long generation;
@@ -319,7 +318,7 @@ public final class RaptorRouteBundleRuntimeView
 
 	private static String requireSha256(String value) {
 		Objects.requireNonNull(value, "routeBundleSha256");
-		if (!SHA256.matcher(value).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(value)) {
 			throw new IllegalArgumentException("routeBundleSha256 must be lowercase SHA-256");
 		}
 		return value;

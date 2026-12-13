@@ -3,7 +3,7 @@ package com.easysubway.datapack.domain;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public record DatapackReleaseDelivery(
 	String idempotencyKey,
@@ -26,7 +26,6 @@ public record DatapackReleaseDelivery(
 	LocalDateTime createdAt,
 	LocalDateTime updatedAt
 ) {
-	private static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
 	private static final Duration RECONCILE_AFTER = Duration.ofMinutes(10);
 	private static final Duration DEAD_LETTER_AFTER = Duration.ofMinutes(70);
 
@@ -65,7 +64,7 @@ public record DatapackReleaseDelivery(
 	}
 
 	private static String sha(String value, String name) {
-		if (value == null || !SHA256.matcher(value).matches()) {
+		if (!Sha256Hex.isHex64(value)) {
 			throw new IllegalArgumentException(name + " must be a sha256 hex string");
 		}
 		return value.toLowerCase(Locale.ROOT);

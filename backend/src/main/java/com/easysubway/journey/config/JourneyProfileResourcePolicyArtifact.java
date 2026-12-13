@@ -13,14 +13,13 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Set;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 /** Reads one closed, digest-bound Journey profile resource-policy artifact. */
 public final class JourneyProfileResourcePolicyArtifact {
 
 	private static final int SCHEMA_VERSION = 1;
 	private static final String ARTIFACT_KIND = "journey-profile-resource-policy";
-	private static final Pattern SHA_256 = Pattern.compile("[a-f0-9]{64}");
 	private static final Set<String> FIELDS = Set.of(
 		"schemaVersion", "artifactKind", "resourcePolicyId", "semanticVersion",
 		"maxTemporalWindowSeconds", "maxServiceDayCount", "maxEstimatedWork",
@@ -107,7 +106,7 @@ public final class JourneyProfileResourcePolicyArtifact {
 	}
 
 	private static boolean isSha256(String value) {
-		return value != null && SHA_256.matcher(value).matches();
+		return Sha256Hex.isLowercaseHex64(value);
 	}
 
 	private static String sha256(byte[] bytes) {

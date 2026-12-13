@@ -49,7 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -937,7 +937,6 @@ public final class RouteTimetableRaptorPlanner {
 
 	static final class CompiledTimetable {
 
-		private static final Pattern SHA256_PATTERN = Pattern.compile("^[a-f0-9]{64}$");
 
 		private final RouteTimetable source;
 		private final String routeBundleSha256;
@@ -1379,7 +1378,7 @@ public final class RouteTimetableRaptorPlanner {
 
 		private static String requireSha256(String value) {
 			Objects.requireNonNull(value, "routeBundleSha256 must not be null");
-			if (!SHA256_PATTERN.matcher(value).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(value)) {
 				throw new IllegalArgumentException("routeBundleSha256 must be lowercase SHA-256");
 			}
 			return value;

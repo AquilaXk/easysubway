@@ -2,7 +2,7 @@ package com.easysubway.journey.application;
 
 import java.time.Instant;
 import java.util.Objects;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 @FunctionalInterface
 public interface JourneyRealtimePort {
@@ -19,12 +19,11 @@ public interface JourneyRealtimePort {
 		Instant validUntil,
 		boolean fresh
 	) {
-		private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 		public RealtimeObservation {
 			identity = requireText(identity, "identity");
 			routeBundleSha256 = requireText(routeBundleSha256, "routeBundleSha256");
-			if (!SHA256.matcher(routeBundleSha256).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(routeBundleSha256)) {
 				throw new IllegalArgumentException("routeBundleSha256 must be lowercase SHA-256");
 			}
 			runtimeView = Objects.requireNonNull(runtimeView, "runtimeView");

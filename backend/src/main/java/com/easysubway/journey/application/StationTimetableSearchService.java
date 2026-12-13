@@ -21,13 +21,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 /** Reads only the active server route bundle timetable and never synthesizes timetable success. */
 public final class StationTimetableSearchService {
 
 	public static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
-	private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 	private final StationTimetableSnapshotPort snapshotPort;
 	private final Clock clock;
 
@@ -415,7 +414,7 @@ public final class StationTimetableSearchService {
 	}
 
 	private static boolean text(String value) { return value != null && !value.isBlank(); }
-	private static boolean sha(String value) { return value != null && SHA256.matcher(value).matches(); }
+	private static boolean sha(String value) { return Sha256Hex.isLowercaseHex64(value); }
 	private static FailureException failure(Failure failure) { return new FailureException(failure); }
 
 	public record SearchRequest(String stationId, String lineId, Selector selector) {

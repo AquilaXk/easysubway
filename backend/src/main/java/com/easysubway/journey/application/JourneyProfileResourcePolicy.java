@@ -2,7 +2,7 @@ package com.easysubway.journey.application;
 
 import java.time.Duration;
 import java.util.Objects;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 /**
  * One caller-supplied, versioned resource-policy snapshot for Journey point and profile requests.
@@ -93,13 +93,12 @@ public record JourneyProfileResourcePolicy(
 	}
 
 	public record Identity(String resourcePolicyId, String semanticVersion, String resourcePolicySha256) {
-		private static final Pattern SHA_256 = Pattern.compile("^[a-f0-9]{64}$");
 
 		public Identity {
 			resourcePolicyId = requireText(resourcePolicyId, "resourcePolicyId");
 			semanticVersion = requireText(semanticVersion, "semanticVersion");
 			resourcePolicySha256 = requireText(resourcePolicySha256, "resourcePolicySha256");
-			if (!SHA_256.matcher(resourcePolicySha256).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(resourcePolicySha256)) {
 				throw new IllegalArgumentException("resourcePolicySha256 must be lowercase SHA-256");
 			}
 		}

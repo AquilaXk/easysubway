@@ -1,6 +1,6 @@
 package com.easysubway.journey.bundle;
 
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 /** Backend-local admission provenance, intentionally separate from the Data manifest identity. */
 public record RouteBundleAdmissionEvidence(
@@ -10,10 +10,9 @@ public record RouteBundleAdmissionEvidence(
 	String immutablePublicationReceiptIdentity,
 	String activationRequestIdentity) {
 
-	private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
 
 	public RouteBundleAdmissionEvidence {
-		if (manifestSha256 == null || !SHA_256.matcher(manifestSha256).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(manifestSha256)) {
 			throw new IllegalArgumentException("manifestSha256 must be a lowercase SHA-256 digest");
 		}
 		requireRawReference(finalEvidenceReference, "finalEvidenceReference");

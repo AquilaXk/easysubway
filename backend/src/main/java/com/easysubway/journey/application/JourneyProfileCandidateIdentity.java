@@ -6,14 +6,13 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Objects;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 /** Stable physical-itinerary and readiness-qualified candidate identities for Journey Profile V1. */
 public final class JourneyProfileCandidateIdentity {
 
 	private static final String PHYSICAL_VERSION = "PHYSICAL_ITINERARY_V1";
 	private static final String CANDIDATE_VERSION = "JOURNEY_PROFILE_CANDIDATE_V1";
-	private static final Pattern SHA_256 = Pattern.compile("^[a-f0-9]{64}$");
 
 	private JourneyProfileCandidateIdentity() {
 	}
@@ -44,7 +43,7 @@ public final class JourneyProfileCandidateIdentity {
 
 	public static String candidateId(String physicalItineraryId, Instant readyAt) {
 		String physicalId = requireText(physicalItineraryId, "physicalItineraryId");
-		if (!SHA_256.matcher(physicalId).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(physicalId)) {
 			throw new IllegalArgumentException("physicalItineraryId must be lowercase SHA-256");
 		}
 		StringBuilder canonical = new StringBuilder();

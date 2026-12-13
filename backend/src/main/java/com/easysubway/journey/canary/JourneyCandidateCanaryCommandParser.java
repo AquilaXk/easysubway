@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public final class JourneyCandidateCanaryCommandParser {
 
@@ -18,7 +18,6 @@ public final class JourneyCandidateCanaryCommandParser {
 	private static final int MAX_STATION_ID_LENGTH = 255;
 	private static final int SCHEMA_VERSION = 1;
 	private static final String ARTIFACT_KIND = "journey-v3-candidate-canary-command";
-	private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
 	private static final Set<String> FIELDS = Set.of(
 		"schemaVersion",
 		"artifactKind",
@@ -67,7 +66,7 @@ public final class JourneyCandidateCanaryCommandParser {
 			String originStationId = request.path("originStationId").textValue();
 			String destinationStationId = request.path("destinationStationId").textValue();
 			if (!validRawText(canaryRequestIdentity, MAX_IDENTITY_LENGTH)
-				|| !SHA_256.matcher(candidateManifestSha256).matches()
+				|| !Sha256Hex.isLowercaseHex64(candidateManifestSha256)
 				|| candidateGeneration < 1
 				|| !validRawText(originStationId, MAX_STATION_ID_LENGTH)
 				|| !validRawText(destinationStationId, MAX_STATION_ID_LENGTH)

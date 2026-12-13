@@ -2,7 +2,7 @@ package com.easysubway.journey.application;
 
 import java.time.Instant;
 import java.util.Objects;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public interface JourneySessionStore {
 
@@ -22,10 +22,9 @@ public interface JourneySessionStore {
 	);
 
 	record Session(String tokenSha256, String scope, Instant issuedAt, Instant expiresAt) {
-		private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 		public Session {
-			if (tokenSha256 == null || !SHA256.matcher(tokenSha256).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(tokenSha256)) {
 				throw new IllegalArgumentException("tokenSha256 must be lowercase SHA-256");
 			}
 			scope = requireText(scope, "scope");

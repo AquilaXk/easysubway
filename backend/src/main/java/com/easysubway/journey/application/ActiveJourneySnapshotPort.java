@@ -2,6 +2,7 @@ package com.easysubway.journey.application;
 
 import java.time.Instant;
 import java.util.Objects;
+import com.easysubway.common.domain.Sha256Hex;
 import java.util.regex.Pattern;
 
 public interface ActiveJourneySnapshotPort {
@@ -22,7 +23,6 @@ public interface ActiveJourneySnapshotPort {
 		SnapshotBoundaryReceipt boundaryReceipt,
 		SnapshotMeasurementReceipt measurementReceipt
 	) {
-		private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 		public ActiveJourneySnapshot {
 			identity = requireText(identity, "identity");
@@ -55,7 +55,7 @@ public interface ActiveJourneySnapshotPort {
 
 		private static String requireSha256(String value) {
 			value = requireText(value, "routeBundleSha256");
-			if (!SHA256.matcher(value).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(value)) {
 				throw new IllegalArgumentException("routeBundleSha256 must be lowercase SHA-256");
 			}
 			return value;
@@ -72,7 +72,6 @@ public interface ActiveJourneySnapshotPort {
 
 	/** Immutable serving evidence captured with this active snapshot generation. */
 	record ActiveServingEvidence(Status status, String descriptorSha256, String publicationReceiptSha256) {
-		private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 		enum Status { OBSERVED, UNOBSERVABLE }
 
@@ -100,7 +99,7 @@ public interface ActiveJourneySnapshotPort {
 
 		private static String requireSha256(String value, String name) {
 			value = Objects.requireNonNull(value, name);
-			if (!SHA256.matcher(value).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(value)) {
 				throw new IllegalArgumentException(name + " must be lowercase SHA-256");
 			}
 			return value;
@@ -112,13 +111,12 @@ public interface ActiveJourneySnapshotPort {
 		JourneyExecutionResult.ActiveReadinessIdentity activeReadinessIdentity,
 		JourneyExecutionResult.ActiveServingIdentity activeServingIdentity) {
 		private static final Pattern REQUEST_ID = Pattern.compile("^[0-7][0-9A-HJKMNP-TV-Z]{25}$");
-		private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 		public RequestExecutionIdentity {
 			if (requestId == null || !REQUEST_ID.matcher(requestId).matches()) {
 				throw new IllegalArgumentException("requestId must be a ULID");
 			}
-			if (routeBundleSha256 == null || !SHA256.matcher(routeBundleSha256).matches()) {
+			if (!Sha256Hex.isLowercaseHex64(routeBundleSha256)) {
 				throw new IllegalArgumentException("routeBundleSha256 is invalid");
 			}
 			if (generation < 1) throw new IllegalArgumentException("generation must be positive");

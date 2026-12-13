@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public record DataSourceSnapshot(
 	String snapshotId,
@@ -40,7 +40,6 @@ public record DataSourceSnapshot(
 	String governancePolicySha256
 ) {
 
-	private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
 	public DataSourceSnapshot {
@@ -110,7 +109,7 @@ public record DataSourceSnapshot(
 
 	private static String requireSha256(String value, String field) {
 		String trimmed = requireText(value, field);
-		if (!SHA256.matcher(trimmed).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(trimmed)) {
 			throw new InvalidDataSourceSnapshotException(field + " must be a lowercase SHA-256 hex value.");
 		}
 		return trimmed;

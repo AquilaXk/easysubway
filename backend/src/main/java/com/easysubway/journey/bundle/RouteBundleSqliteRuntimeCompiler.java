@@ -56,7 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,7 +90,6 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	// data server-route-bundle-build-contract.json maxTotalDecompressedBytes와 함께 바꾼다.
 	static final long MAX_TOTAL_DECOMPRESSED_BYTES = 192L * 1024L * 1024L;
 	private static final int SQLITE_USER_VERSION = 19;
-	private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 	private static final ObjectMapper JSON = new ObjectMapper();
 	private static final DateTimeFormatter SERVICE_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 	private final long maxTotalDecompressedBytes;
@@ -940,7 +939,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	}
 
 	private static String requireSha256(String value, String field) {
-		if (value == null || !SHA256.matcher(value).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(value)) {
 			throw new IllegalArgumentException(field + " must be a lowercase SHA-256");
 		}
 		return value;

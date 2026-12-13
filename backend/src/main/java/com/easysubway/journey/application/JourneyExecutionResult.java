@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import com.easysubway.common.domain.Sha256Hex;
 import java.util.regex.Pattern;
 
 public sealed interface JourneyExecutionResult permits JourneyExecutionResult.Success, JourneyExecutionFailure {
@@ -286,7 +287,6 @@ public sealed interface JourneyExecutionResult permits JourneyExecutionResult.Su
 		Instant activatedAt,
 		String evidenceSha256
 	) {
-		private static final Pattern IMAGE_DIGEST = Pattern.compile("^sha256:[a-f0-9]{64}$");
 
 		public ActiveReadinessIdentity {
 			if (schemaVersion != 1 || !"journey-v3-active-readiness".equals(artifactKind)) {
@@ -299,7 +299,7 @@ public sealed interface JourneyExecutionResult permits JourneyExecutionResult.Su
 					throw new IllegalArgumentException("active readiness digest is invalid");
 				}
 			}
-			if (backendImageDigest == null || !IMAGE_DIGEST.matcher(backendImageDigest).matches()) {
+			if (!Sha256Hex.isPrefixedLowercaseSha256(backendImageDigest)) {
 				throw new IllegalArgumentException("active readiness image digest is invalid");
 			}
 			requireText(bundleId, "bundleId");

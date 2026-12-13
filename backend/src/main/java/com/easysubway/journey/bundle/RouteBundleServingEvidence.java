@@ -1,7 +1,7 @@
 package com.easysubway.journey.bundle;
 
 import java.util.Objects;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 /** Immutable serving evidence captured only from a verified publication descriptor. */
 public record RouteBundleServingEvidence(
@@ -9,7 +9,6 @@ public record RouteBundleServingEvidence(
 	String descriptorSha256,
 	String publicationReceiptSha256) {
 
-	private static final Pattern SHA256 = Pattern.compile("^[a-f0-9]{64}$");
 
 	public enum Status { OBSERVED, UNOBSERVABLE }
 
@@ -37,7 +36,7 @@ public record RouteBundleServingEvidence(
 
 	private static String requireSha256(String value, String name) {
 		value = Objects.requireNonNull(value, name);
-		if (!SHA256.matcher(value).matches()) {
+		if (!Sha256Hex.isLowercaseHex64(value)) {
 			throw new IllegalArgumentException(name + " must be lowercase SHA-256");
 		}
 		return value;

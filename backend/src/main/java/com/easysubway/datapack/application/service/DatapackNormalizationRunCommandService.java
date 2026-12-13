@@ -2,7 +2,7 @@ package com.easysubway.datapack.application.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DatapackNormalizationRunCommandService {
 
-	private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-fA-F]{64}");
 
 	private final JdbcTemplate jdbcTemplate;
 	private final Clock clock;
@@ -72,7 +71,7 @@ public class DatapackNormalizationRunCommandService {
 
 	private static void requireSha(String value, String field) {
 		requireText(value, field);
-		if (!SHA256_HEX.matcher(value).matches()) {
+		if (!Sha256Hex.isHex64(value)) {
 			throw new IllegalArgumentException(field + " must be a sha256 hex string");
 		}
 	}

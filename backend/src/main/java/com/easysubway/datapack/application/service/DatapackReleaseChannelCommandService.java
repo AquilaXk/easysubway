@@ -6,7 +6,7 @@ import com.easysubway.datapack.application.port.out.DatapackReleaseChannelComman
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DatapackReleaseChannelCommandService {
 
-	private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-fA-F]{64}");
 
 	private final DatapackReleaseChannelCommandPort repository;
 	private final Clock clock;
@@ -217,7 +216,7 @@ public class DatapackReleaseChannelCommandService {
 
 		private static void requireSha(String value, String name) {
 			requireText(value, name);
-			if (!SHA256_HEX.matcher(value).matches()) {
+			if (!Sha256Hex.isHex64(value)) {
 				throw new IllegalArgumentException(name + " must be a sha256 hex string");
 			}
 		}

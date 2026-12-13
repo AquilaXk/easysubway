@@ -31,6 +31,8 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import com.easysubway.common.domain.Sha256Hex;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /** Parses only the closed Data handoff envelope; later verifiers own trust admission. */
@@ -42,9 +44,6 @@ public final class RouteBundleConsumerHandoffParser {
 		.build();
 	private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 	private static final long MAX_SAFE_INTEGER = 9_007_199_254_740_991L;
-	private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
-	private static final Pattern GIT_SHA = Pattern.compile("[0-9a-f]{40}");
-	private static final Pattern SHA_256_REFERENCE = Pattern.compile("sha256:[0-9a-f]{64}");
 	private static final Pattern OCI_PUBLIC_BASE = Pattern.compile(
 		"https://objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com/"
 			+ "n/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/"
@@ -132,8 +131,8 @@ public final class RouteBundleConsumerHandoffParser {
 			"repository",
 			"AquilaXk/easysubway",
 			"publicationDescriptor.producer");
-		String producerGitSha = requirePatternText(
-			producer, "gitSha", GIT_SHA, "publicationDescriptor.producer");
+		String producerGitSha = requireFormattedText(
+			producer, "gitSha", Sha256Hex::isLowercaseHex40, "publicationDescriptor.producer");
 		PublicationFacts facts = parsePublicationFacts(root, "publicationDescriptor");
 		requireSame(
 			producerGitSha,
@@ -253,8 +252,8 @@ public final class RouteBundleConsumerHandoffParser {
 		ObjectNode repository = requireObject(receipt, "repository", "publicationReceipt");
 		requireKeys(repository, Set.of("name", "gitSha"), "publicationReceipt.repository");
 		requireExactText(repository, "name", "AquilaXk/easysubway", "publicationReceipt.repository");
-		String repositoryGitSha = requirePatternText(
-			repository, "gitSha", GIT_SHA, "publicationReceipt.repository");
+		String repositoryGitSha = requireFormattedText(
+			repository, "gitSha", Sha256Hex::isLowercaseHex40, "publicationReceipt.repository");
 
 		ObjectNode candidate = requireObject(receipt, "candidate", "publicationReceipt");
 		requireKeys(candidate, Set.of(
@@ -573,19 +572,27 @@ public final class RouteBundleConsumerHandoffParser {
 		String field,
 		Pattern pattern,
 		String label) {
+		return requireFormattedText(object, field, value -> pattern.matcher(value).matches(), label);
+	}
+
+	private static String requireFormattedText(
+		ObjectNode object,
+		String field,
+		Predicate<String> predicate,
+		String label) {
 		String value = requireText(object, field, label);
-		if (!pattern.matcher(value).matches()) {
+		if (!predicate.test(value)) {
 			throw failure(HANDOFF_SCHEMA_INVALID, label + "." + field + " format mismatch");
 		}
 		return value;
 	}
 
 	private static String requireSha256(ObjectNode object, String field, String label) {
-		return requirePatternText(object, field, SHA_256, label);
+		return requireFormattedText(object, field, Sha256Hex::isLowercaseHex64, label);
 	}
 
 	private static String requireSha256Reference(ObjectNode object, String field, String label) {
-		return requirePatternText(object, field, SHA_256_REFERENCE, label);
+		return requireFormattedText(object, field, Sha256Hex::isPrefixedLowercaseSha256, label);
 	}
 
 	private static long requireInteger(

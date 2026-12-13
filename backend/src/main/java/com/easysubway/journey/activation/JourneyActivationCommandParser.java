@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.regex.Pattern;
+import com.easysubway.common.domain.Sha256Hex;
 
 public final class JourneyActivationCommandParser {
 
@@ -16,7 +16,6 @@ public final class JourneyActivationCommandParser {
 	private static final int MAX_ACTIVATION_IDENTITY_LENGTH = 512;
 	private static final int SCHEMA_VERSION = 1;
 	private static final String ARTIFACT_KIND = "journey-v3-activation-command";
-	private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
 	private static final Set<String> FIELDS = Set.of(
 		"schemaVersion",
 		"artifactKind",
@@ -53,7 +52,7 @@ public final class JourneyActivationCommandParser {
 			long expectedActiveGeneration = request.path("expectedActiveGeneration").longValue();
 			long trafficGeneration = request.path("trafficGeneration").longValue();
 			if (!validActivationIdentity(activationRequestIdentity)
-				|| !SHA_256.matcher(candidateManifestSha256).matches()
+				|| !Sha256Hex.isLowercaseHex64(candidateManifestSha256)
 				|| candidateGeneration < 1
 				|| expectedActiveGeneration < 0
 				|| trafficGeneration < 1
