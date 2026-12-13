@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { afterEach } from "node:test";
@@ -108,12 +108,16 @@ function createK3sSandbox() {
       '  printf "%s\\n" "${K3S_CAN_EXEC:-yes}"',
       "  exit 0",
       "fi",
-      'if [[ "$*" == *"containers[0].image"* ]]; then',
+      'if [[ "$*" == *"containers[0].image"* && "$*" == *"get deployment backend"* ]]; then',
       '  printf "%s" "${K3S_RUNTIME_IMAGE}"',
       "  exit 0",
       "fi",
-      'if [[ "$*" == *"status.readyReplicas"* ]]; then',
-      '  printf "%s" "${K3S_READY_REPLICAS:-1}"',
+      'if [[ "$*" == *"status.observedGeneration"* ]]; then',
+      '  printf "%s" "${K3S_ROLLOUT_STATE:-2|2|1|1|1|1|}"',
+      "  exit 0",
+      "fi",
+      'if [[ "$*" == *"get pods -l app.kubernetes.io/name=backend"* ]]; then',
+      '  printf "%s\\t%s\\t%s\\n" "${K3S_POD_IMAGE:-${K3S_RUNTIME_IMAGE}}" "${K3S_POD_PHASE:-Running}" "${K3S_POD_READY:-true}"',
       "  exit 0",
       "fi",
       'if [[ "$*" == *"exec statefulset/postgres"* ]]; then',
@@ -163,6 +167,35 @@ test("verify-production-timetable-snapshot.sh supports EASYSUBWAY_RUNTIME=k3s an
   });
   assert.notEqual(imageMismatch.status, 0);
   assert.match(imageMismatch.stderr, /image digest mismatch/u);
+
+  const stuckRollout = spawnSync("bash", [SCRIPT], {
+    encoding: "utf8",
+    env: { ...baseEnv, K3S_ROLLOUT_STATE: "3|3|1|0|1|1|1" },
+  });
+  assert.notEqual(stuckRollout.status, 0);
+  assert.match(stuckRollout.stderr, /rollout has not converged/u);
+
+  const staleGeneration = spawnSync("bash", [SCRIPT], {
+    encoding: "utf8",
+    env: { ...baseEnv, K3S_ROLLOUT_STATE: "3|2|1|1|1|1|" },
+  });
+  assert.notEqual(staleGeneration.status, 0);
+  assert.match(staleGeneration.stderr, /rollout has not converged/u);
+
+  const oldPodRunning = spawnSync("bash", [SCRIPT], {
+    encoding: "utf8",
+    env: { ...baseEnv, K3S_POD_IMAGE: `ghcr.io/aquilaxk/easysubway-backend@sha256:${"0".repeat(64)}` },
+  });
+  assert.notEqual(oldPodRunning.status, 0);
+  assert.match(oldPodRunning.stderr, /no Running Ready backend pod matching expected image digest/u);
+
+  const symlinkEvidence = path.join(sb.root, "evidence-link.json");
+  symlinkSync(sb.evidenceFile, symlinkEvidence);
+  const badEvidenceLink = spawnSync("bash", [SCRIPT], {
+    encoding: "utf8",
+    env: { ...baseEnv, EASYSUBWAY_TIMETABLE_EVIDENCE_FILE: symlinkEvidence },
+  });
+  assert.notEqual(badEvidenceLink.status, 0);
 
   const identityMismatch = spawnSync("bash", [SCRIPT], {
     encoding: "utf8",

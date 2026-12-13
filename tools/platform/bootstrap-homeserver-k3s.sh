@@ -63,18 +63,30 @@ wait_ready() {
 }
 
 write_deployer_kubeconfig() {
-	local token ca_b64 temporary
+	local previous_token="${1:-}"
+	local token="" ca_b64 kube_dir temporary
 	for _ in $(seq 1 30); do
 		token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
-		[[ -n "${token}" ]] && break
+		if [[ -n "${token}" && ( -z "${previous_token}" || "${token}" != "${previous_token}" ) ]]; then
+			break
+		fi
 		sleep 1
 	done
-	[[ -n "${token}" ]] || { printf 'E_K3S_DEPLOYER_TOKEN\n' >&2; exit 1; }
+	if [[ -z "${token}" ]]; then
+		printf 'E_K3S_DEPLOYER_TOKEN\n' >&2
+		exit 1
+	fi
+	if [[ -n "${previous_token}" && "${token}" == "${previous_token}" ]]; then
+		printf 'E_K3S_TOKEN_ROTATE_UNCHANGED\n' >&2
+		exit 1
+	fi
 	ca_b64="$(base64 -w0 "${K3S_CA}")"
-	install -d -m 0700 -o "${target_user}" -g "${target_user}" "$(dirname "${KUBECONFIG_TARGET}")"
-	temporary="$(mktemp)"
+	kube_dir="$(dirname "${KUBECONFIG_TARGET}")"
+	install -d -m 0700 -o "${target_user}" -g "${target_user}" "${kube_dir}"
+	temporary="$(mktemp "${kube_dir}/.easysubway.yaml.XXXXXX")"
 	chmod 0600 "${temporary}"
-	cat > "${temporary}" <<EOF
+	chown "${target_user}:${target_user}" "${temporary}"
+	if ! cat > "${temporary}" <<EOF
 apiVersion: v1
 kind: Config
 clusters:
@@ -91,8 +103,15 @@ contexts:
     context: {cluster: easysubway, user: homeserver-deployer, namespace: ${NAMESPACE}}
 current-context: easysubway
 EOF
-	install -m 0600 -o "${target_user}" -g "${target_user}" "${temporary}" "${KUBECONFIG_TARGET}"
-	rm -f "${temporary}"
+	then
+		rm -f "${temporary}"
+		exit 1
+	fi
+	# 동일 파일시스템(${kube_dir}) 내 rename(2)으로 kubeconfig를 원자적으로 교체한다.
+	if ! mv -f "${temporary}" "${KUBECONFIG_TARGET}"; then
+		rm -f "${temporary}"
+		exit 1
+	fi
 }
 
 configure_firewall() {
@@ -152,19 +171,14 @@ if [[ "${mode}" == "INSTALL" ]]; then
 	done < <("${K3S_BINARY}" kubectl get pv -o 'jsonpath={range .items[?(@.spec.claimRef.namespace=="easysubway")]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
 	write_deployer_kubeconfig
 elif [[ "${mode}" == "ROTATE" ]]; then
-	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 폐기·재발급하고 kubeconfig를 원자적으로 교체한다.
+	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 완전히 폐기·재발급하고 이전 토큰과 다른 새 토큰으로 kubeconfig를 원자적 교체한다.
 	verify_binary
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
 	wait_ready
 	previous_token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
-	"${K3S_BINARY}" kubectl -n "${NAMESPACE}" delete secret homeserver-deployer-token --ignore-not-found >/dev/null
+	"${K3S_BINARY}" kubectl -n "${NAMESPACE}" delete secret homeserver-deployer-token --ignore-not-found --wait=true >/dev/null
 	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null
-	write_deployer_kubeconfig
-	rotated_token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
-	if [[ -z "${rotated_token}" || ( -n "${previous_token}" && "${rotated_token}" == "${previous_token}" ) ]]; then
-		printf 'E_K3S_TOKEN_ROTATE_UNCHANGED\n' >&2
-		exit 1
-	fi
+	write_deployer_kubeconfig "${previous_token}"
 fi
 
 verify_runtime

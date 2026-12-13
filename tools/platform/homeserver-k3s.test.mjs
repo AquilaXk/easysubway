@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,6 +99,7 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(alloyRiver, /loki\.source\.kubernetes "easysubway_pods"/);
   assert.match(alloyRiver, /http:\/\/loki:3100\/loki\/api\/v1\/push/);
   assert.match(alloyRiver, /remote_addr/);
+  assert.match(alloyRiver, /regex\s*=\s*"alloy"[\s\S]*action\s*=\s*"drop"/);
   assert.doesNotMatch(alloyRiver, /\/var\/log\/pods/);
 
   const k3sAlerts = read(`${K8S}/alerts.yml`);
@@ -114,6 +115,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /grafana-datasources/);
   assert.match(obsManifest, /name: alloy\b/);
   assert.match(obsManifest, /serviceAccountName: alloy-log-collector/);
+  assert.match(obsManifest, /"--disable-reporting"/);
+  assert.match(obsManifest, /mountPath: \/tmp/);
   assert.match(obsManifest, /expirationSeconds: 3600/);
   assert.doesNotMatch(obsManifest, /hostPath:/);
 
@@ -242,6 +245,11 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   assert.match(netpol, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
   // caddy 인바운드는 cloudflared만 허용한다.
   assert.match(netpol, /name: allow-caddy[\s\S]*matchLabels: \{app\.kubernetes\.io\/name: cloudflared\}/);
+  // alloy API 이그레스는 k3s ClusterIP(10.43.0.1:443)와 사설 대역 6443으로만 제한하고 169.254.0.0/16·무제한 0.0.0.0/0를 열지 않는다.
+  const alloyPolicy = netpol.slice(netpol.indexOf("name: allow-alloy-k8s-api")).replace(/^\s*#.*$/gm, "");
+  assert.match(alloyPolicy, /cidr: 10\.43\.0\.1\/32[\s\S]*port: 443/);
+  assert.match(alloyPolicy, /cidr: 10\.0\.0\.0\/8[\s\S]*port: 6443/);
+  assert.doesNotMatch(alloyPolicy, /0\.0\.0\.0\/0|169\.254\.0\.0\/16/);
 });
 
 test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 권한을 주지 않는다", () => {
@@ -267,6 +275,8 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
   assert.match(script, /E_K3S_RBAC_CLUSTER_SCOPE/);
   assert.match(script, /--mode INSTALL\|VERIFY\|ROTATE/);
   assert.match(script, /E_K3S_TOKEN_ROTATE_UNCHANGED/);
+  assert.match(script, /delete secret homeserver-deployer-token --ignore-not-found --wait=true/);
+  assert.match(script, /mv -f "\$\{temporary\}" "\$\{KUBECONFIG_TARGET\}"/);
   assert.match(script, /kubectl apply --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
   assert.match(script, /kubectl diff --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
   assert.doesNotMatch(script, /kubectl diff --server-side=false/);
@@ -275,6 +285,68 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
   assert.match(script, /ufw allow from 10\.42\.0\.0\/16/);
   assert.match(script, /ufw allow from 10\.43\.0\.0\/16/);
   assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/platform/bootstrap-homeserver-k3s.sh", root))]).status, 0);
+
+  // write_deployer_kubeconfig를 모의 k3s로 직접 실행해 토큰 미변경 Fail-Closed·원자적 교체를 검증한다.
+  const fnMatch = script.match(/write_deployer_kubeconfig\(\) \{[\s\S]*?\n\}/);
+  assert.ok(fnMatch, "write_deployer_kubeconfig function missing");
+  const dir = mkdtempSync(join(tmpdir(), "k3s-rotate-test-"));
+  try {
+    const kubeDir = join(dir, ".kube");
+    const target = join(kubeDir, "easysubway.yaml");
+    const caPath = join(dir, "server-ca.crt");
+    const k3sStub = join(dir, "k3s");
+    writeFileSync(caPath, "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n");
+    writeFileSync(
+      k3sStub,
+      [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        'printf "%s" "${STUB_TOKEN}" | base64',
+        "",
+      ].join("\n"),
+    );
+    chmodSync(k3sStub, 0o755);
+    const harness = [
+      "set -Eeuo pipefail",
+      `K3S_BINARY=${JSON.stringify(k3sStub)}`,
+      `K3S_CA=${JSON.stringify(caPath)}`,
+      `KUBECONFIG_TARGET=${JSON.stringify(target)}`,
+      'NAMESPACE="easysubway"',
+      'target_user="$(id -un)"',
+      // macOS 호환: base64 -w0와 chown/install -o 테스트용 래퍼
+      'base64() { if [[ "${1:-}" == "-w0" ]]; then shift; command base64 < "$1" | tr -d "\\n"; else command base64 "$@"; fi; }',
+      'install() { local args=(); while (($#)); do if [[ "$1" == "-o" || "$1" == "-g" ]]; then shift 2; else args+=("$1"); shift; fi; done; command install "${args[@]}"; }',
+      'chown() { :; }',
+      'sleep() { :; }',
+      fnMatch[0],
+      'write_deployer_kubeconfig "${PREV_TOKEN:-}"',
+    ].join("\n");
+
+    const initial = spawnSync("bash", ["-c", harness], {
+      encoding: "utf8",
+      env: { ...process.env, STUB_TOKEN: "token-v1" },
+    });
+    assert.equal(initial.status, 0, initial.stderr);
+    assert.match(readFileSync(target, "utf8"), /token: token-v1/);
+    assert.equal(statSync(target).mode & 0o777, 0o600);
+
+    const unchanged = spawnSync("bash", ["-c", harness], {
+      encoding: "utf8",
+      env: { ...process.env, STUB_TOKEN: "token-v1", PREV_TOKEN: "token-v1" },
+    });
+    assert.notEqual(unchanged.status, 0);
+    assert.match(unchanged.stderr, /E_K3S_TOKEN_ROTATE_UNCHANGED/);
+    assert.match(readFileSync(target, "utf8"), /token: token-v1/);
+
+    const rotated = spawnSync("bash", ["-c", harness], {
+      encoding: "utf8",
+      env: { ...process.env, STUB_TOKEN: "token-v2", PREV_TOKEN: "token-v1" },
+    });
+    assert.equal(rotated.status, 0, rotated.stderr);
+    assert.match(readFileSync(target, "utf8"), /token: token-v2/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·해시 기반 롤링·활성화·정리를 포함한다", () => {
@@ -286,7 +358,32 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /easysubway\\\.io\/backend-env-sha256/);
   assert.match(script, /\$2 == image && \$3 == sha && \$4 == ""/);
   assert.match(script, /kc delete statefulset\/postgres --cascade=orphan/);
+  assert.match(script, /volumeClaimTemplates\[0\]\.spec\.storageClassName/);
+  assert.match(script, /kc rollout status deployment\/alloy --timeout="\$\{ROLLOUT_TIMEOUT\}"/);
   assert.match(script, /activate-journey/);
+  // 기존 object-storage-data PVC storageClassName 보존 치환 파이썬 스니펫을 실제 10-data.yaml에 실행해 검증한다.
+  const pyMatch = script.match(/python3 -c '([\s\S]*?)' "\$\{WORKDIR\}\/10-data\.yaml" "\$\{existing_minio_sc\}"/);
+  assert.ok(pyMatch, "object-storage-data storageClassName preservation python block missing");
+  const scDir = mkdtempSync(join(tmpdir(), "k8s-sc-preserve-"));
+  try {
+    const dataSrc = read(`${K8S}/10-data.yaml`);
+    const localPathCopy = join(scDir, "10-data-local-path.yaml");
+    writeFileSync(localPathCopy, dataSrc);
+    const localPathRun = spawnSync("python3", ["-c", pyMatch[1], localPathCopy, "local-path"], { encoding: "utf8" });
+    assert.equal(localPathRun.status, 0, localPathRun.stderr);
+    const localPathOut = readFileSync(localPathCopy, "utf8");
+    assert.match(localPathOut, /name: object-storage-data\n  namespace: easysubway\nspec:\n  storageClassName: local-path\n/);
+    assert.match(localPathOut, /name: postgres-data\n      spec:\n        storageClassName: easysubway-local-retain\n/);
+
+    const emptyScCopy = join(scDir, "10-data-empty-sc.yaml");
+    writeFileSync(emptyScCopy, dataSrc);
+    const emptyScRun = spawnSync("python3", ["-c", pyMatch[1], emptyScCopy, ""], { encoding: "utf8" });
+    assert.equal(emptyScRun.status, 0, emptyScRun.stderr);
+    const emptyScOut = readFileSync(emptyScCopy, "utf8");
+    assert.match(emptyScOut, /name: object-storage-data\n  namespace: easysubway\nspec:\n  accessModes:/);
+  } finally {
+    rmSync(scDir, { recursive: true, force: true });
+  }
   // 배포 스크립트가 ConfigMap·매니페스트로 참조하는 모든 저장소 파일이 실제로 존재해야 한다.
   for (const relPath of [
     "infra/homeserver/k3s/10-data.yaml",

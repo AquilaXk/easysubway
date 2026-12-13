@@ -327,6 +327,12 @@ test("postgres-restore-rehearsal.sh supports EASYSUBWAY_RUNTIME=k3s with operato
   const badRuntime = runRehearsal(sandbox, dumpPath, { EASYSUBWAY_RUNTIME: "unknown" });
   assert.equal(badRuntime.status, 2);
 
+  const badRuntimeMissingDir = runRehearsal(sandbox, "", {
+    EASYSUBWAY_RUNTIME: "unknown",
+    EASYSUBWAY_BACKUP_DIR: path.join(sandbox.root, "nonexistent-dir"),
+  });
+  assert.equal(badRuntimeMissingDir.status, 2);
+
   const badDb = runRehearsal(sandbox, dumpPath, { EASYSUBWAY_RESTORE_DB: "bad;db" });
   assert.equal(badDb.status, 2);
 
@@ -343,4 +349,69 @@ test("postgres-restore-rehearsal.sh supports EASYSUBWAY_RUNTIME=k3s with operato
   assert.equal(readFileSync(k3sStdin).equals(DUMP_BYTES), true);
   assert.match(readFileSync(k3sLog, "utf8"), /exec -i statefulset\/postgres -- sh -lc/u);
   assert.equal(existsSync(sandbox.dockerLog), false);
+});
+
+test("postgres-restore-rehearsal workflow dispatches k3s CronJob when runtime=k3s without backup_file and fails closed on Job failure", () => {
+  const workflow = readFileSync(WORKFLOW_PATH, "utf8");
+  const runScript = extractWorkflowStepRun(workflow);
+  const sandbox = createSandbox();
+  const k3sLog = path.join(sandbox.root, "workflow-k3s.log");
+  const kubeconfig = path.join(sandbox.root, "deployer.yaml");
+  writeFileSync(kubeconfig, "apiVersion: v1\nkind: Config\n", { mode: 0o600 });
+  const k3sStub = path.join(sandbox.binDir, "k3s");
+  writeFileSync(
+    k3sStub,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'printf "%s\\n" "$*" >> "${K3S_LOG_FILE}"',
+      'if [[ "$*" == *"create job --from=cronjob/postgres-restore-rehearsal"* ]]; then exit 0; fi',
+      'if [[ "$*" == *"jsonpath={.status.succeeded}"* ]]; then printf "%s" "${K3S_JOB_SUCCEEDED:-}"; exit 0; fi',
+      'if [[ "$*" == *"jsonpath={.status.failed}"* ]]; then printf "%s" "${K3S_JOB_FAILED:-}"; exit 0; fi',
+      'if [[ "$*" == *"logs job/"* ]]; then echo "rehearsal pod log"; exit 0; fi',
+      'if [[ "$*" == *"delete job "* ]]; then exit 0; fi',
+      'echo "unexpected k3s call: $*" >&2; exit 99',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(k3sStub, 0o755);
+
+  const ok = spawnSync("bash", ["-c", runScript], {
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      EASYSUBWAY_RUNTIME: "k3s",
+      BACKUP_FILE_INPUT: "",
+      GITHUB_RUN_ID: "12345",
+      GITHUB_RUN_ATTEMPT: "1",
+      K3S_BINARY: k3sStub,
+      KUBECONFIG: kubeconfig,
+      K3S_LOG_FILE: k3sLog,
+      K3S_JOB_SUCCEEDED: "1",
+    },
+  });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /rehearsal pod log/u);
+  const okLog = readFileSync(k3sLog, "utf8");
+  assert.match(okLog, /create job --from=cronjob\/postgres-restore-rehearsal postgres-restore-rehearsal-dispatch-12345-1/u);
+  assert.match(okLog, /delete job postgres-restore-rehearsal-dispatch-12345-1 --ignore-not-found/u);
+
+  const failed = spawnSync("bash", ["-c", runScript], {
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      EASYSUBWAY_RUNTIME: "k3s",
+      BACKUP_FILE_INPUT: "",
+      GITHUB_RUN_ID: "12346",
+      GITHUB_RUN_ATTEMPT: "1",
+      K3S_BINARY: k3sStub,
+      KUBECONFIG: kubeconfig,
+      K3S_LOG_FILE: k3sLog,
+      K3S_JOB_FAILED: "1",
+    },
+  });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /did not succeed \(status=failed\)/u);
 });

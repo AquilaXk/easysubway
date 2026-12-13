@@ -57,8 +57,12 @@ jobs:
             KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"
             export KUBECONFIG
             # k3s postgres-backup CronJob은 60-backup-cronjobs.yaml에서 -mtime +30 보존 정리를 내장 수행한다.
-            # 여기서는 CronJob 활성 상태와 호스트 잔존 민감 백업(존재 시) 보존 기간을 함께 검증·정리한다.
-            "${K3S_BINARY}" kubectl -n easysubway get cronjob postgres-backup >/dev/null
+            # 여기서는 CronJob 활성 상태(존재 및 미중단)와 호스트 잔존 민감 백업(존재 시) 보존 기간을 함께 검증·정리한다.
+            cronjob_suspend="$("${K3S_BINARY}" kubectl -n easysubway get cronjob postgres-backup -o 'jsonpath={.spec.suspend}')"
+            if [[ "${cronjob_suspend}" == "true" ]]; then
+              echo "k3s cronjob/postgres-backup is suspended" >&2
+              exit 1
+            fi
             if [[ -d "${DEPLOY_ROOT}/backups" && ! -L "${DEPLOY_ROOT}/backups" ]]; then
               node tools/ops/prune-sensitive-backups.mjs \
                 --root "${DEPLOY_ROOT}/backups" \

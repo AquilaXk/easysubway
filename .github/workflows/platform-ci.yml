@@ -135,6 +135,7 @@ jobs:
           node --test tools/ops/postgres-backup.test.mjs
           node --test tools/ops/postgres-restore-rehearsal.test.mjs
           node --test tools/ops/prune-sensitive-backups.test.mjs
+          node --test tools/ops/verify-production-timetable-snapshot.test.mjs
           node --test tools/platform/acquire-platform-contract-bundle.test.mjs
           node --test tools/platform/finops-quota-retention-budget.test.mjs
           node --test tools/platform/service-slo-error-budget.test.mjs
@@ -150,6 +151,11 @@ jobs:
       - name: Validate Prometheus alert rules
         run: |
           docker run --rm --entrypoint promtool -v "${GITHUB_WORKSPACE}:/repo:ro" -w /repo prom/prometheus:v3.14.0@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0 test rules infra/prometheus/*.test.yml
+          docker run --rm --entrypoint promtool -v "${GITHUB_WORKSPACE}/infra/homeserver/k3s/prometheus.yml:/etc/prometheus/prometheus.yml:ro" -v "${GITHUB_WORKSPACE}/infra/homeserver/k3s/alerts.yml:/etc/prometheus/alerts.yml:ro" prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 check config /etc/prometheus/prometheus.yml
+
+      - name: Validate k3s Alloy log collector configuration
+        run: |
+          docker run --rm --read-only --user 473:473 -v "${GITHUB_WORKSPACE}/infra/homeserver/k3s/alloy.river:/etc/alloy/config.alloy:ro" grafana/alloy:v1.21.3@sha256:8ab871206bd2d8f89277f53abffee5f452a293980788d52f85fa183a87a505a4 validate /etc/alloy/config.alloy
 
       - name: Validate Blackbox exporter configuration
         run: |
@@ -174,6 +180,7 @@ jobs:
           bash -n tools/ops/facility-report-photo-backup.sh
           bash -n tools/ops/postgres-backup.sh
           bash -n tools/ops/postgres-restore-rehearsal.sh
+          bash -n tools/ops/verify-production-timetable-snapshot.sh
           bash -n tools/repo/pre-commit-check.sh
 
       - name: Check Python syntax

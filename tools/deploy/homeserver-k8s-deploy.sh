@@ -213,39 +213,44 @@ kc create configmap journey-profile-resource-policy --from-file=journey-profile-
 kc create configmap caddy-config --from-file=Caddyfile="${K8S_DIR}/Caddyfile" --dry-run=client -o yaml | kc apply -f - >/dev/null
 
 kc apply -f "${K8S_DIR}/50-network-policy.yaml" >/dev/null
-# Kubernetes StatefulSet.spec.serviceName은 불변 필드다. 기존 클러스터에 구 serviceName(postgres)으로
-# 생성된 StatefulSet이 있으면 --cascade=orphan으로 파드·PVC를 보존한 채 컨트롤러만 재생성해 무중단 전환한다.
-current_pg_svc="$(kc get statefulset postgres -o 'jsonpath={.spec.serviceName}' 2>/dev/null || true)"
-if [[ -n "${current_pg_svc}" && "${current_pg_svc}" != "postgres-headless" ]]; then
-	printf 'migrating StatefulSet/postgres serviceName %s -> postgres-headless (cascade=orphan, pod/PVC preserved)\n' "${current_pg_svc}" >&2
-	kc delete statefulset/postgres --cascade=orphan >/dev/null
+# Kubernetes StatefulSet.spec.serviceName과 spec.volumeClaimTemplates는 불변 필드다.
+# 기존 클러스터의 StatefulSet이 구 serviceName(postgres)이거나 storageClassName이 easysubway-local-retain과
+# 다르면(예: 미설정 "" 또는 local-path) --cascade=orphan으로 파드·기존 바인딩 PVC를 보존한 채 컨트롤러만
+# 재생성해 무중단 전환한다(기존 PV의 reclaimPolicy는 bootstrap-homeserver-k3s.sh가 Retain으로 패치한다).
+existing_pg_sts="$(kc get statefulset postgres -o 'jsonpath={.metadata.name}' 2>/dev/null || true)"
+if [[ -n "${existing_pg_sts}" ]]; then
+	current_pg_svc="$(kc get statefulset postgres -o 'jsonpath={.spec.serviceName}' 2>/dev/null || true)"
+	current_pg_vct_sc="$(kc get statefulset postgres -o 'jsonpath={.spec.volumeClaimTemplates[0].spec.storageClassName}' 2>/dev/null || true)"
+	if [[ "${current_pg_svc}" != "postgres-headless" || "${current_pg_vct_sc}" != "easysubway-local-retain" ]]; then
+		printf 'migrating StatefulSet/postgres (serviceName=%s, storageClassName=%s -> postgres-headless/easysubway-local-retain, cascade=orphan, pod/PVC preserved)\n' "${current_pg_svc}" "${current_pg_vct_sc:-<default>}" >&2
+		kc delete statefulset/postgres --cascade=orphan >/dev/null
+	fi
 fi
 cp "${K8S_DIR}/10-data.yaml" "${WORKDIR}/10-data.yaml"
-# 기존 클러스터에 이미 바인딩된 PVC(예: local-path)는 storageClassName이 불변이므로 기존 값을 보존해 무중단 전환한다.
-# (기존 PV의 reclaimPolicy는 bootstrap-homeserver-k3s.sh가 Retain으로 패치한다.)
-existing_pg_sc="$(kc get pvc postgres-data-postgres-0 -o 'jsonpath={.spec.storageClassName}' 2>/dev/null || true)"
-existing_minio_sc="$(kc get pvc object-storage-data -o 'jsonpath={.spec.storageClassName}' 2>/dev/null || true)"
-if [[ -n "${existing_pg_sc}" && "${existing_pg_sc}" != "easysubway-local-retain" ]]; then
-	python3 -c '
+# 기존 클러스터에 이미 바인딩된 독립 PVC(object-storage-data)는 spec.storageClassName이 불변이므로
+# 기존 값(예: local-path 또는 빈 문자열 "")을 보존해 무중단 전환한다.
+existing_minio_pvc="$(kc get pvc object-storage-data -o 'jsonpath={.metadata.name}' 2>/dev/null || true)"
+if [[ -n "${existing_minio_pvc}" ]]; then
+	existing_minio_sc="$(kc get pvc object-storage-data -o 'jsonpath={.spec.storageClassName}' 2>/dev/null || true)"
+	if [[ "${existing_minio_sc}" != "easysubway-local-retain" ]]; then
+		if [[ -n "${existing_minio_sc}" && ! "${existing_minio_sc}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+			printf 'invalid existing object-storage-data storageClassName: %s\n' "${existing_minio_sc}" >&2
+			exit 1
+		fi
+		python3 -c '
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
-text = p.read_text(encoding="utf-8")
-target = "      spec:\n        storageClassName: easysubway-local-retain\n"
-repl = f"      spec:\n        storageClassName: {sys.argv[2]}\n"
-assert target in text, "postgres-data storageClassName block missing"
-p.write_text(text.replace(target, repl, 1), encoding="utf-8")
-' "${WORKDIR}/10-data.yaml" "${existing_pg_sc}"
-fi
-if [[ -n "${existing_minio_sc}" && "${existing_minio_sc}" != "easysubway-local-retain" ]]; then
-	python3 -c '
-import pathlib, sys
-p = pathlib.Path(sys.argv[1])
+sc = sys.argv[2]
 text = p.read_text(encoding="utf-8")
 target = "  name: object-storage-data\n  namespace: easysubway\nspec:\n  storageClassName: easysubway-local-retain\n"
-repl = f"  name: object-storage-data\n  namespace: easysubway\nspec:\n  storageClassName: {sys.argv[2]}\n"
 assert target in text, "object-storage-data storageClassName block missing"
+if sc:
+    repl = f"  name: object-storage-data\n  namespace: easysubway\nspec:\n  storageClassName: {sc}\n"
+else:
+    repl = "  name: object-storage-data\n  namespace: easysubway\nspec:\n"
 p.write_text(text.replace(target, repl, 1), encoding="utf-8")
 ' "${WORKDIR}/10-data.yaml" "${existing_minio_sc}"
+	fi
 fi
 kc apply -f "${WORKDIR}/10-data.yaml" >/dev/null
 kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}"
@@ -274,6 +279,7 @@ if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc apply -f "${K8S_DIR}/70-observability.yaml" >/dev/null
+	kc rollout status deployment/alloy --timeout="${ROLLOUT_TIMEOUT}"
 fi
 
 # 4. 초기 MinIO 버킷 보장(loopback port-forward, 포트 일치)

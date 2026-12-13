@@ -254,7 +254,21 @@ spec:
     matchLabels: {app.kubernetes.io/name: alloy}
   policyTypes: ["Egress"]
   egress:
-    # alloy 파드만 k3s API 서버(Service 443 / apiserver 6443)로 네임스페이스 pods/log 스트리밍 요청을 보낸다.
-    - ports:
+    # alloy 파드만 k3s kubernetes Service ClusterIP(10.43.0.1:443)와 단일 노드 apiserver(사설 대역:6443)로
+    # 네임스페이스 pods/log 스트리밍 요청을 보낸다(169.254.0.0/16 메타데이터·외부 인터넷 6443 차단).
+    - to:
+        - ipBlock:
+            cidr: 10.43.0.1/32
+      ports:
         - {protocol: TCP, port: 443}
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 100.64.0.0/10
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
         - {protocol: TCP, port: 6443}

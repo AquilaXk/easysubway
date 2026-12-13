@@ -394,6 +394,7 @@ spec:
             - "/etc/alloy/config.alloy"
             - "--storage.path=/var/lib/alloy/data"
             - "--server.http.listen-addr=0.0.0.0:12345"
+            - "--disable-reporting"
           ports:
             - {name: http, containerPort: 12345}
           resources:
@@ -412,12 +413,15 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/alloy, readOnly: true}
             - {name: data, mountPath: /var/lib/alloy/data}
+            - {name: tmp, mountPath: /tmp}
             - {name: k8s-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
       volumes:
         - name: config
           configMap: {name: alloy-config}
         - name: data
           emptyDir: {sizeLimit: 128Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
         - name: k8s-sa-token
           projected:
             defaultMode: 0440

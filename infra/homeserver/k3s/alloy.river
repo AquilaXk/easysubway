@@ -10,6 +10,13 @@ discovery.kubernetes "easysubway_pods" {
 discovery.relabel "easysubway_pods" {
   targets = discovery.kubernetes.easysubway_pods.targets
 
+  // Loki 장애 시 Alloy 자체 전송 오류 로그를 재수집해 무한 증폭되는 루프를 막는다(Alloy 상태는 alloy_metrics로 감시).
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    regex         = "alloy"
+    action        = "drop"
+  }
+
   rule {
     source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
     target_label  = "app"

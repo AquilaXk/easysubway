@@ -47,4 +47,36 @@ jobs:
           EASYSUBWAY_RUNTIME: ${{ github.event.inputs.runtime || 'compose' }}
         run: |
           set -euo pipefail
-          bash tools/ops/postgres-restore-rehearsal.sh "${BACKUP_FILE_INPUT:-}"
+          if [[ "${EASYSUBWAY_RUNTIME:-compose}" == "k3s" && -z "${BACKUP_FILE_INPUT:-}" ]]; then
+            K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+            KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"
+            export KUBECONFIG
+            run_suffix="${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
+            job_name="postgres-restore-rehearsal-dispatch-${run_suffix}"
+            cleanup_job() {
+              "${K3S_BINARY}" kubectl -n easysubway delete job "${job_name}" --ignore-not-found >/dev/null 2>&1 || true
+            }
+            trap cleanup_job EXIT
+            "${K3S_BINARY}" kubectl -n easysubway create job --from=cronjob/postgres-restore-rehearsal "${job_name}" >/dev/null
+            job_status="pending"
+            for _ in $(seq 1 120); do
+              succeeded="$("${K3S_BINARY}" kubectl -n easysubway get job "${job_name}" -o 'jsonpath={.status.succeeded}' 2>/dev/null || true)"
+              failed="$("${K3S_BINARY}" kubectl -n easysubway get job "${job_name}" -o 'jsonpath={.status.failed}' 2>/dev/null || true)"
+              if [[ "${succeeded}" =~ ^[1-9][0-9]*$ ]]; then
+                job_status="succeeded"
+                break
+              fi
+              if [[ "${failed}" =~ ^[1-9][0-9]*$ ]]; then
+                job_status="failed"
+                break
+              fi
+              sleep 5
+            done
+            "${K3S_BINARY}" kubectl -n easysubway logs "job/${job_name}" --all-containers=true || true
+            if [[ "${job_status}" != "succeeded" ]]; then
+              printf 'k3s restore rehearsal job %s did not succeed (status=%s)\n' "${job_name}" "${job_status}" >&2
+              exit 1
+            fi
+          else
+            bash tools/ops/postgres-restore-rehearsal.sh "${BACKUP_FILE_INPUT:-}"
+          fi

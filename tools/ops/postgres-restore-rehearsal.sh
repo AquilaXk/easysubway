@@ -14,6 +14,11 @@ BACKUP_FILE="${1:-}"
 BACKUP_DIR="${EASYSUBWAY_BACKUP_DIR:-${DEPLOY_ROOT:-/opt/easysubway}/backups}"
 RESTORE_DB="${EASYSUBWAY_RESTORE_DB:-easysubway_restore_rehearsal}"
 
+if [[ "${RUNTIME}" != "compose" && "${RUNTIME}" != "k3s" ]]; then
+	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
+	exit 2
+fi
+
 if [[ ! "${RESTORE_DB}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]]; then
 	printf 'Invalid restore database identifier: %s\n' "${RESTORE_DB}" >&2
 	exit 2

@@ -146,7 +146,7 @@ copy_object() {
 				"${mc_shell}" sh "${PHOTO_BUCKET}" "${object_key}" </dev/null | head -c "$((MAX_OBJECT_BYTES + 1))" > "${temp_target}"
 		fi
 		local -a pipe_statuses=("${PIPESTATUS[@]}")
-		local docker_status="${pipe_statuses[0]:-1}"
+		local exec_status="${pipe_statuses[0]:-1}"
 		local head_status="${pipe_statuses[1]:-1}"
 		set -e
 		if [[ -L "${temp_target}" || ! -f "${temp_target}" ]]; then
@@ -161,7 +161,7 @@ copy_object() {
 			printf 'facility report photo exceeds max object size limit (%s > %s): %s\n' "${actual_bytes}" "${MAX_OBJECT_BYTES}" "${object_key}" >&2
 			return 1
 		fi
-		if [[ "${docker_status}" -ne 0 || "${head_status}" -ne 0 ]]; then
+		if [[ "${exec_status}" -ne 0 || "${head_status}" -ne 0 ]]; then
 			rm -f "${temp_target}"
 			printf 'failed to fetch facility report photo object from bucket %s: %s\n' "${PHOTO_BUCKET}" "${object_key}" >&2
 			return 1
