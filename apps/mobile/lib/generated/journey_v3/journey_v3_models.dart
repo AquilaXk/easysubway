@@ -5,18 +5,20 @@ import 'journey_v3_enums.dart';
 import 'journey_v3_validation.dart';
 
 class JourneySessionRequest {
+  static final RegExp _clientNoncePattern = RegExp(r'^[A-Za-z0-9_-]{21}[AQgw](?![\s\S])');
+  static final RegExp _clientNonceJsonPattern = RegExp(r'^[A-Za-z0-9_-]{21}[AQgw]$');
   final String integrityToken;
   final String clientNonce;
   const JourneySessionRequest._({required this.integrityToken, required this.clientNonce});
   factory JourneySessionRequest({required String integrityToken, required String clientNonce}) {
     if (integrityToken.isEmpty || integrityToken.length > 16384) throw const FormatException('integrityToken length');
-    return JourneySessionRequest._(integrityToken: integrityToken, clientNonce: JourneyV3Validation.matching(clientNonce, 'clientNonce', RegExp(r'^[A-Za-z0-9_-]{21}[AQgw](?![\s\S])')));
+    return JourneySessionRequest._(integrityToken: integrityToken, clientNonce: JourneyV3Validation.matching(clientNonce, 'clientNonce', _clientNoncePattern));
   }
   factory JourneySessionRequest.fromJson(Map<String, Object?> json) {
     JourneyV3Validation.exactKeys(json, {'integrityToken', 'clientNonce'});
     final integrityToken = JourneyV3Validation.string(json['integrityToken'], 'integrityToken');
     if (integrityToken.isEmpty || integrityToken.length > 16384) throw const FormatException('integrityToken length');
-    return JourneySessionRequest(integrityToken: integrityToken, clientNonce: JourneyV3Validation.matching(json['clientNonce'], 'clientNonce', RegExp(r'^[A-Za-z0-9_-]{21}[AQgw]$')));
+    return JourneySessionRequest(integrityToken: integrityToken, clientNonce: JourneyV3Validation.matching(json['clientNonce'], 'clientNonce', _clientNonceJsonPattern));
   }
   Map<String, Object?> toJson() => {'integrityToken': integrityToken, 'clientNonce': clientNonce};
 }

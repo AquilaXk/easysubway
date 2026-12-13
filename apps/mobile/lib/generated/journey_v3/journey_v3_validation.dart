@@ -2,10 +2,11 @@
 // dart format width=200
 // Generated strict Journey V3 JSON validation helpers.
 class JourneyDate {
+  static final RegExp _pattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
   final String value;
   const JourneyDate._(this.value);
   factory JourneyDate.parse(Object? value) {
-    if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) throw const FormatException('invalid JourneyDate');
+    if (value is! String || !_pattern.hasMatch(value)) throw const FormatException('invalid JourneyDate');
     final year = int.parse(value.substring(0, 4));
     final month = int.parse(value.substring(5, 7));
     final day = int.parse(value.substring(8, 10));
@@ -18,6 +19,10 @@ class JourneyDate {
 }
 
 abstract final class JourneyV3Validation {
+  static final RegExp _ulidPattern = RegExp(r'^[0-7][0-9A-HJKMNP-TV-Z]{25}$');
+  static final RegExp _sha256Pattern = RegExp(r'^[a-f0-9]{64}$');
+  static final RegExp _rfc3339Pattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$');
+  static final RegExp _rfc3339OffsetPattern = RegExp(r'([+-])(\d{2}):(\d{2})$');
   static void exactKeys(Map<String, Object?> value, Set<String> keys) {
     if (value.length != keys.length || !value.keys.toSet().containsAll(keys)) throw const FormatException('unexpected JSON keys');
   }
@@ -39,8 +44,8 @@ abstract final class JourneyV3Validation {
     return text;
   }
 
-  static String ulid(Object? value, String field) => matching(value, field, RegExp(r'^[0-7][0-9A-HJKMNP-TV-Z]{25}$'));
-  static String sha256(Object? value, String field) => matching(value, field, RegExp(r'^[a-f0-9]{64}$'));
+  static String ulid(Object? value, String field) => matching(value, field, _ulidPattern);
+  static String sha256(Object? value, String field) => matching(value, field, _sha256Pattern);
   static int integer(Object? value, String field, int minimum, [int? maximum]) {
     if (value is! int || value < minimum || (maximum != null && value > maximum)) throw FormatException('$field outside range');
     return value;
@@ -61,7 +66,7 @@ abstract final class JourneyV3Validation {
 
   static DateTime rfc3339(Object? value, String field) {
     final text = string(value, field);
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$').firstMatch(text);
+    final match = _rfc3339Pattern.firstMatch(text);
     if (match == null) throw const FormatException('invalid RFC3339 date-time');
     final year = int.parse(match.group(1)!);
     final month = int.parse(match.group(2)!);
@@ -75,7 +80,7 @@ abstract final class JourneyV3Validation {
       throw const FormatException('invalid RFC3339 date-time');
     }
     if (!text.endsWith('Z')) {
-      final offset = RegExp(r'([+-])(\d{2}):(\d{2})$').firstMatch(text);
+      final offset = _rfc3339OffsetPattern.firstMatch(text);
       if (offset == null || int.parse(offset.group(2)!) > 23 || int.parse(offset.group(3)!) > 59) throw const FormatException('invalid RFC3339 offset');
     }
     try {
