@@ -1,0 +1,151 @@
+# 홈서버 k3s PostgreSQL 정기 백업(매일 03:15 KST)과 주간 복구 리허설(매주 월 04:00 KST) CronJob.
+# 50-network-policy.yaml의 app.kubernetes.io/component: backup 라벨로 postgres:5432 접근만 허용된다.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backups
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: postgres-backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  storageClassName: easysubway-local-retain
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 20Gi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: postgres-backup, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  schedule: "15 18 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: postgres-backup, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: postgres-backup
+              image: imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4
+              envFrom:
+                - secretRef: {name: data-credentials}
+              env:
+                - {name: PGHOST, value: postgres}
+                - {name: PGPORT, value: "5432"}
+              command:
+                - sh
+                - -euo
+                - pipefail
+                - -c
+                - |
+                  umask 077
+                  export PGPASSWORD="${POSTGRES_PASSWORD}"
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  tmp="/backups/easysubway-postgres-${ts}.dump.tmp"
+                  out="/backups/easysubway-postgres-${ts}.dump"
+                  trap 'rm -f "${tmp}"' EXIT
+                  pg_dump --format=custom --no-owner --no-privileges -U "${POSTGRES_USER}" "${POSTGRES_DB}" > "${tmp}"
+                  test -s "${tmp}"
+                  pg_restore --list "${tmp}" >/dev/null
+                  mv "${tmp}" "${out}"
+                  sha256sum "${out}" > "${out}.sha256"
+                  chmod 600 "${out}" "${out}.sha256"
+                  trap - EXIT
+                  find /backups -maxdepth 1 -type f \( -name 'easysubway-postgres-*.dump' -o -name 'easysubway-postgres-*.dump.sha256' \) -mtime +30 -delete
+                  printf 'k3s postgres backup complete: %s\n' "${out}"
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi, ephemeral-storage: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: backups, mountPath: /backups}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: backups
+              persistentVolumeClaim: {claimName: postgres-backups}
+            - name: tmp
+              emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-restore-rehearsal
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: postgres-restore-rehearsal, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  schedule: "0 19 * * 0"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: postgres-restore-rehearsal, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: restore-rehearsal
+              image: imresamu/postgis:18-3.6@sha256:b5766ee720aca09c61b9a868abefbf273348a4b90ad4cf146b4f8c9ac85d48e4
+              command:
+                - sh
+                - -euo
+                - pipefail
+                - -c
+                - |
+                  latest="$(ls -1t /backups/easysubway-postgres-*.dump 2>/dev/null | head -n 1 || true)"
+                  test -n "${latest}" || { echo "no postgres backup dump found" >&2; exit 1; }
+                  test -f "${latest}.sha256" || { echo "missing checksum file for ${latest}" >&2; exit 1; }
+                  # 최신 백업이 48시간보다 오래되면 Fail-Closed로 실패한다.
+                  if [ -n "$(find "${latest}" -mmin +2880 2>/dev/null)" ]; then
+                    echo "latest postgres backup is older than 48h: ${latest}" >&2
+                    exit 1
+                  fi
+                  sha256sum --check --status "${latest}.sha256"
+                  table_count="$(pg_restore --list "${latest}" | grep -c ' TABLE DATA ' || true)"
+                  test "${table_count}" -ge 1 || { echo "backup archive has no TABLE DATA entries" >&2; exit 1; }
+                  printf 'k3s postgres restore rehearsal passed: %s (table_data=%s)\n' "${latest}" "${table_count}"
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi, ephemeral-storage: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: backups, mountPath: /backups, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: backups
+              persistentVolumeClaim: {claimName: postgres-backups}
+            - name: tmp
+              emptyDir: {sizeLimit: 256Mi}

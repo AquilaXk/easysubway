@@ -7,11 +7,20 @@ source "${ROOT_DIR}/tools/ops/backup-path-guard.sh"
 ENV_FILE="${EASYSUBWAY_ENV_FILE:-${ROOT_DIR}/.env}"
 COMPOSE_FILE="${EASYSUBWAY_COMPOSE_FILE:-${ROOT_DIR}/infra/docker-compose.yml}"
 COMPOSE_PROJECT="${EASYSUBWAY_COMPOSE_PROJECT:-}"
+RUNTIME="${EASYSUBWAY_RUNTIME:-compose}"
+K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"
+KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"
+K8S_NAMESPACE="${EASYSUBWAY_K8S_NAMESPACE:-easysubway}"
 BACKUP_DIR="${1:-${EASYSUBWAY_BACKUP_DIR:-${ROOT_DIR}/.evidence/backups}}"
 
-ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
-COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
-easysubway_export_compose_parse_env
+if [[ "${RUNTIME}" == "compose" ]]; then
+	ENV_FILE="$(easysubway_resolve_safe_file "${ENV_FILE}" "required environment file")"
+	COMPOSE_FILE="$(easysubway_resolve_safe_file "${COMPOSE_FILE}" "compose file")"
+	easysubway_export_compose_parse_env
+elif [[ "${RUNTIME}" != "k3s" ]]; then
+	printf 'unsupported EASYSUBWAY_RUNTIME: %s (expected compose|k3s)\n' "${RUNTIME}" >&2
+	exit 2
+fi
 
 umask 077
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -30,18 +39,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
-compose_args=()
-if [[ -n "${COMPOSE_PROJECT}" ]]; then
-	compose_args+=(--project-name "${COMPOSE_PROJECT}")
+if [[ "${RUNTIME}" == "k3s" ]]; then
+	export KUBECONFIG
+	"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec statefulset/postgres -- sh -lc \
+		'pg_dump --format=custom --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+		> "${temp_file}"
+	test -s "${temp_file}"
+	"${K3S_BINARY}" kubectl -n "${K8S_NAMESPACE}" exec -i statefulset/postgres -- sh -lc \
+		'pg_restore --list >/dev/null' < "${temp_file}"
+else
+	compose_args=()
+	if [[ -n "${COMPOSE_PROJECT}" ]]; then
+		compose_args+=(--project-name "${COMPOSE_PROJECT}")
+	fi
+	compose_args+=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
+
+	docker compose "${compose_args[@]}" exec -T postgres sh -lc \
+		'pg_dump --format=custom --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+		> "${temp_file}"
+
+	test -s "${temp_file}"
+	docker compose "${compose_args[@]}" exec -T postgres sh -lc 'pg_restore --list >/dev/null' < "${temp_file}"
 fi
-compose_args+=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
-
-docker compose "${compose_args[@]}" exec -T postgres sh -lc \
-	'pg_dump --format=custom --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"' \
-	> "${temp_file}"
-
-test -s "${temp_file}"
-docker compose "${compose_args[@]}" exec -T postgres sh -lc 'pg_restore --list >/dev/null' < "${temp_file}"
 mv "${temp_file}" "${backup_file}"
 if command -v sha256sum >/dev/null 2>&1; then
 	sha256sum "${backup_file}" > "${backup_file}.sha256"

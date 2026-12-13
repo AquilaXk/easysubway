@@ -21,6 +21,8 @@ const MANIFESTS = [
   "30-caddy.yaml",
   "40-cloudflared.yaml",
   "50-network-policy.yaml",
+  "60-backup-cronjobs.yaml",
+  "70-observability.yaml",
 ];
 
 test("k3s 매니페스트의 외부 이미지는 모두 sha256 다이제스트로 고정한다(백엔드는 배포 시 치환)", () => {
@@ -60,7 +62,7 @@ test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting
 });
 
 test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로브를 선언한다", () => {
-  for (const name of ["10-data.yaml", "20-backend.yaml", "30-caddy.yaml", "40-cloudflared.yaml"]) {
+  for (const name of ["10-data.yaml", "20-backend.yaml", "30-caddy.yaml", "40-cloudflared.yaml", "70-observability.yaml"]) {
     const manifest = read(`${K8S}/${name}`);
     const limitBlocks = [...manifest.matchAll(/limits:\s*\{[^}]+\}/g)];
     assert.ok(limitBlocks.length >= 1, `${name}: resource limits block missing`);
@@ -73,6 +75,25 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
     assert.match(manifest, /livenessProbe:/, `${name}: livenessProbe missing`);
     assert.match(manifest, /readinessProbe:/, `${name}: readinessProbe missing`);
   }
+
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  assert.match(backupManifest, /name: postgres-backup/);
+  assert.match(backupManifest, /name: postgres-restore-rehearsal/);
+  assert.match(backupManifest, /storageClassName: easysubway-local-retain/);
+  assert.match(backupManifest, /runAsNonRoot: true/);
+  assert.match(backupManifest, /capabilities: \{drop: \["ALL"\]\}/);
+  assert.match(backupManifest, /ephemeral-storage:/);
+
+  const promConfig = read(`${K8S}/prometheus.yml`);
+  assert.match(promConfig, /backend:8080/);
+  assert.match(promConfig, /\/actuator\/prometheus/);
+  assert.match(promConfig, /public-edge-probe:9115/);
+  assert.match(promConfig, /alertmanager:9093/);
+
+  const backupScript = read("tools/ops/postgres-backup.sh");
+  assert.match(backupScript, /EASYSUBWAY_RUNTIME/);
+  assert.match(backupScript, /statefulset\/postgres/);
+  assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/ops/postgres-backup.sh", root))]).status, 0);
 
   const dataManifest = read(`${K8S}/10-data.yaml`);
   assert.match(dataManifest, /name: postgres-headless/);

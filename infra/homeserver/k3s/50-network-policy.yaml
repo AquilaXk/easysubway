@@ -175,3 +175,60 @@ spec:
       ports:
         - {protocol: TCP, port: 9000}
   egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backup-egress
+  namespace: easysubway
+  labels: {app.kubernetes.io/part-of: easysubway}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/component: backup}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: postgres}
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: object-storage}
+      ports:
+        - {protocol: TCP, port: 9000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-monitoring
+  namespace: easysubway
+  labels: {app.kubernetes.io/part-of: easysubway}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/component: monitoring}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: monitoring}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: monitoring}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: backend}
+      ports:
+        - {protocol: TCP, port: 8080}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - {protocol: TCP, port: 443}

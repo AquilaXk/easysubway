@@ -51,7 +51,7 @@ done
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
 CONTRACTS_API_DIR="${REPO_DIR}/contracts/api"
 K8S_DIR="${REPO_DIR}/infra/homeserver/k3s"
-for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json"; do
+for req in "${HELPER_PY}" "${K8S_DIR}/10-data.yaml" "${K8S_DIR}/20-backend.yaml" "${K8S_DIR}/30-caddy.yaml" "${K8S_DIR}/40-cloudflared.yaml" "${K8S_DIR}/50-network-policy.yaml" "${K8S_DIR}/60-backup-cronjobs.yaml" "${K8S_DIR}/70-observability.yaml" "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/Caddyfile" "${REPO_DIR}/infra/homeserver/journey-profile-resource-policy.json"; do
 	[[ -f "${req}" ]] || { printf 'required deploy file not found: %s\n' "${req}" >&2; exit 2; }
 done
 [[ -d "${CONTRACTS_API_DIR}" ]] || { printf 'required contracts directory not found: %s\n' "${CONTRACTS_API_DIR}" >&2; exit 2; }
@@ -214,6 +214,21 @@ kc apply -f "${K8S_DIR}/50-network-policy.yaml" >/dev/null
 kc apply -f "${K8S_DIR}/10-data.yaml" >/dev/null
 kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}"
 kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}"
+kc apply -f "${K8S_DIR}/60-backup-cronjobs.yaml" >/dev/null
+
+if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
+	kc create configmap prometheus-config \
+		--from-file=prometheus.yml="${K8S_DIR}/prometheus.yml" \
+		--from-file=alerts.yml="${REPO_DIR}/infra/prometheus/alerts.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap alertmanager-config \
+		--from-file=alertmanager.yml="${REPO_DIR}/infra/alertmanager/alertmanager.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc create configmap loki-config \
+		--from-file=loki-config.yml="${REPO_DIR}/infra/loki/loki-config.yml" \
+		--dry-run=client -o yaml | kc apply -f - >/dev/null
+	kc apply -f "${K8S_DIR}/70-observability.yaml" >/dev/null
+fi
 
 # 4. 초기 MinIO 버킷 보장(loopback port-forward, 포트 일치)
 start_port_forward svc/object-storage "${BUCKET_LOCAL_PORT}" 9000

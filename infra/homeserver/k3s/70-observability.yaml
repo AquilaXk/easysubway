@@ -1,0 +1,346 @@
+# 홈서버 k3s 관측성 스택(Prometheus · Alertmanager · Blackbox Edge Probe · Loki · Grafana).
+# 모든 외부 이미지는 infra/docker-compose.yml과 동일한 @sha256 불변 다이제스트를 고정한다.
+# 50-network-policy.yaml의 app.kubernetes.io/component: monitoring 라벨로 최소 권한 격리된다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: public-edge-probe
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: public-edge-probe, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: public-edge-probe}
+  ports:
+    - {name: http, port: 9115, targetPort: 9115}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: public-edge-probe
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: public-edge-probe, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: public-edge-probe}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: public-edge-probe, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: blackbox-exporter
+          image: prom/blackbox-exporter:v0.29.1@sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13
+          ports:
+            - {name: http, containerPort: 9115}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi, ephemeral-storage: 128Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: alertmanager, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: alertmanager}
+  ports:
+    - {name: http, port: 9093, targetPort: 9093}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: alertmanager, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: alertmanager}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: alertmanager, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.34.2@sha256:39d8bb3966c694a124428a3a88fbcffd40bd069129ecd47c059f8a3f17c55f3b
+          args: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+          ports:
+            - {name: http, containerPort: 9093}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi, ephemeral-storage: 256Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alertmanager, readOnly: true}
+            - {name: data, mountPath: /alertmanager}
+      volumes:
+        - name: config
+          configMap: {name: alertmanager-config}
+        - name: data
+          emptyDir: {sizeLimit: 128Mi}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: prometheus, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  storageClassName: easysubway-local-retain
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: prometheus, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: prometheus}
+  ports:
+    - {name: http, port: 9090, targetPort: 9090}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: prometheus, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: prometheus}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: prometheus, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+          args:
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.path=/prometheus"
+            - "--storage.tsdb.retention.time=30d"
+            - "--storage.tsdb.retention.size=8GB"
+          ports:
+            - {name: http, containerPort: 9090}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi, ephemeral-storage: 512Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: prometheus-config}
+        - name: data
+          persistentVolumeClaim: {claimName: prometheus-data}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: loki-data
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: loki, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  storageClassName: easysubway-local-retain
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 10Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loki
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: loki, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: loki}
+  ports:
+    - {name: http, port: 3100, targetPort: 3100}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: loki, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: loki}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: loki, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: loki
+          image: grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+          args: ["-config.file=/etc/loki/loki-config.yml"]
+          ports:
+            - {name: http, containerPort: 3100}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi, ephemeral-storage: 512Mi}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /ready, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/loki, readOnly: true}
+            - {name: data, mountPath: /loki}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: loki-config}
+        - name: data
+          persistentVolumeClaim: {claimName: loki-data}
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: grafana, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  storageClassName: easysubway-local-retain
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: grafana, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  selector: {app.kubernetes.io/name: grafana}
+  ports:
+    - {name: http, port: 3000, targetPort: 3000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: grafana, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: grafana}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: grafana, app.kubernetes.io/component: monitoring, app.kubernetes.io/part-of: easysubway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.3.0@sha256:488984b716c0862639f91a698adbe2862677a5a07bad42da5f03f3030883b205
+          ports:
+            - {name: http, containerPort: 3000}
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_SECURITY_COOKIE_SECURE, value: "true"}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi, ephemeral-storage: 256Mi}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: grafana-data}
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}
