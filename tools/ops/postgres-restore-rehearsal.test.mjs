@@ -407,6 +407,7 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
   const remoteScript = remoteMatch[1].replace(/^          /gmu, "");
 
   const sandbox = createSandbox();
+  const retryCounterFile = path.join(sandbox.root, "retry-poll.count");
   const { k3sLog, kubeconfig, k3sStub } = installK3sTestStub({
     root: sandbox.root,
     binDir: sandbox.binDir,
@@ -416,25 +417,40 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
     bodyLines: [
       'if [[ "$*" == *"create job --from=cronjob/postgres-backup"* ]]; then exit 0; fi',
       'if [[ "$*" == *"create job --from=cronjob/postgres-restore-rehearsal"* ]]; then exit 0; fi',
-      'if [[ "$*" == *"jsonpath={.status.succeeded}"* ]]; then if [[ "$*" == *"${K3S_FAIL_TARGET:-__none__}"* ]]; then exit 0; fi; printf "1"; exit 0; fi',
-      'if [[ "$*" == *"jsonpath={.status.failed}"* ]]; then if [[ "$*" == *"${K3S_FAIL_TARGET:-__none__}"* ]]; then printf "1"; fi; exit 0; fi',
+      'if [[ "$*" == *"type==\\"Complete\\""* ]]; then',
+      '  if [[ "$*" == *"${K3S_FAIL_TARGET:-__none__}"* ]]; then exit 0; fi',
+      '  if [[ -n "${K3S_RETRY_TARGET:-}" && "$*" == *"${K3S_RETRY_TARGET}"* ]]; then',
+      `    n=0; [[ -f "${retryCounterFile}" ]] && n="$(cat "${retryCounterFile}")"; n=$((n + 1)); printf "%s" "$n" > "${retryCounterFile}"`,
+      '    if (( n < 2 )); then exit 0; fi',
+      '  fi',
+      '  printf "True"; exit 0',
+      'fi',
+      'if [[ "$*" == *"type==\\"Failed\\""* ]]; then if [[ "$*" == *"${K3S_FAIL_TARGET:-__none__}"* ]]; then printf "True"; fi; exit 0; fi',
+      'if [[ "$*" == *"jsonpath={.status.succeeded}"* ]]; then exit 0; fi',
       'if [[ "$*" == *"logs job/"* ]]; then echo "job-log:$*"; exit 0; fi',
+      'if [[ "$*" == *"get job "* && "$*" == *"-o wide"* ]]; then echo "job-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get pods -l job-name="* && "$*" == *"-o wide"* ]]; then echo "pods-wide:$*"; exit 0; fi',
+      'if [[ "$*" == *"get pods -l job-name="* && "$*" == *"jsonpath="* ]]; then printf "pod-fail-1\\n"; exit 0; fi',
+      'if [[ "$*" == *"get events "* ]]; then echo "events:$*"; exit 0; fi',
       'if [[ "$*" == *"delete job "* ]]; then exit 0; fi',
       'echo "unexpected k3s call: $*" >&2; exit 99',
     ],
   });
+  const remoteFastSleep = `sleep() { :; }\n${remoteScript}`;
 
-  // 1. run_backup_first=true: backup Job 먼저 실행 후 restore-rehearsal Job 실행 및 양쪽 정리
-  const withBackup = spawnSync("bash", ["-c", remoteScript, "--", "true", "555-1"], {
+  // 1. run_backup_first=true + backoffLimit:1 일시 실패 후 재시도 성공: 1차 폴링 미완료 시 중단하지 않고 Complete=True까지 대기
+  const withBackup = spawnSync("bash", ["-c", remoteFastSleep, "--", "true", "555-1"], {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,
       K3S_BINARY: k3sStub,
       KUBECONFIG: kubeconfig,
       K3S_LOG_FILE: k3sLog,
+      K3S_RETRY_TARGET: "postgres-backup-dispatch-555-1",
     },
   });
   assert.equal(withBackup.status, 0, withBackup.stderr);
+  assert.equal(readFileSync(retryCounterFile, "utf8"), "2");
   assert.match(withBackup.stdout, /=== postgres-backup logs \(postgres-backup-dispatch-555-1\) ===/u);
   assert.match(withBackup.stdout, /=== postgres-restore-rehearsal logs \(postgres-restore-rehearsal-dispatch-555-1\) ===/u);
   const logWithBackup = readFileSync(k3sLog, "utf8");
@@ -445,7 +461,7 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
 
   // 2. run_backup_first=false: backup Job 없이 restore-rehearsal Job만 실행
   writeFileSync(k3sLog, "");
-  const rehearsalOnly = spawnSync("bash", ["-c", remoteScript, "--", "false", "556-1"], {
+  const rehearsalOnly = spawnSync("bash", ["-c", remoteFastSleep, "--", "false", "556-1"], {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,
@@ -459,9 +475,9 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
   assert.doesNotMatch(logRehearsalOnly, /cronjob\/postgres-backup/u);
   assert.match(logRehearsalOnly, /create job --from=cronjob\/postgres-restore-rehearsal postgres-restore-rehearsal-dispatch-556-1/u);
 
-  // 3. backup Job 실패 시 restore-rehearsal로 진행하지 않고 Fail-Closed 실패 및 생성 Job 정리
+  // 3. backup Job Failed=True 시 restore-rehearsal로 진행하지 않고 진단(Job/Pod/Event) 출력 후 Fail-Closed 실패 및 생성 Job 정리
   writeFileSync(k3sLog, "");
-  const backupFailed = spawnSync("bash", ["-c", remoteScript, "--", "true", "557-1"], {
+  const backupFailed = spawnSync("bash", ["-c", remoteFastSleep, "--", "true", "557-1"], {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,
@@ -472,6 +488,9 @@ test("postgres-restore-rehearsal workflow supports homeserver-k3s over Tailscale
     },
   });
   assert.notEqual(backupFailed.status, 0);
+  assert.match(backupFailed.stderr, /=== job diagnostics \(postgres-backup-dispatch-557-1\) ===/u);
+  assert.match(backupFailed.stderr, /pods-wide:/u);
+  assert.match(backupFailed.stderr, /events:.*pod-fail-1/u);
   assert.match(backupFailed.stderr, /postgres-backup-dispatch-557-1 \(from cronjob\/postgres-backup\) did not succeed/u);
   const logBackupFailed = readFileSync(k3sLog, "utf8");
   assert.doesNotMatch(logBackupFailed, /cronjob\/postgres-restore-rehearsal/u);

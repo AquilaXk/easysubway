@@ -61,7 +61,9 @@ test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting
   assert.match(caddy, /format json/);
   const healthBlock = caddy.match(/handle @publicHealth \{[\s\S]*?\n\t\}/);
   assert.ok(healthBlock, "handle @publicHealth block missing");
-  assert.match(healthBlock[0], /header \{[\s\S]*\bdefer\b[\s\S]*Cache-Control "public, max-age=1"[\s\S]*-Pragma[\s\S]*-Expires[\s\S]*\}/);
+  assert.match(healthBlock[0], /@healthOk status 200/);
+  assert.match(healthBlock[0], /handle_response @healthOk \{[\s\S]*?\bdefer\b[\s\S]*?Cache-Control "public, max-age=1"[\s\S]*?-Pragma[\s\S]*?-Expires[\s\S]*?copy_response/);
+  assert.match(healthBlock[0], /handle_response \{[\s\S]*?\bdefer\b[\s\S]*?Cache-Control "no-store"[\s\S]*?-Pragma[\s\S]*?-Expires[\s\S]*?copy_response/);
 });
 
 test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로브를 선언한다", () => {
@@ -118,6 +120,16 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /grafana-datasources/);
   assert.match(obsManifest, /name: GF_LOG_MODE, value: "console"/);
   assert.match(obsManifest, /name: GF_PATHS_LOGS, value: "\/tmp\/grafana-logs"/);
+  assert.match(obsManifest, /httpGet: \{path: \/api\/health, port: http\}\n\s+initialDelaySeconds: 30\n\s+periodSeconds: 20/);
+  for (const annotation of [
+    'easysubway.io/alertmanager-config-sha256: "__ALERTMANAGER_CONFIG_SHA256__"',
+    'easysubway.io/prometheus-config-sha256: "__PROMETHEUS_CONFIG_SHA256__"',
+    'easysubway.io/loki-config-sha256: "__LOKI_CONFIG_SHA256__"',
+    'easysubway.io/grafana-datasources-sha256: "__GRAFANA_DATASOURCES_SHA256__"',
+    'easysubway.io/alloy-config-sha256: "__ALLOY_CONFIG_SHA256__"',
+  ]) {
+    assert.ok(obsManifest.includes(annotation), `missing observability config hash annotation: ${annotation}`);
+  }
   assert.match(obsManifest, /name: alloy\b/);
   assert.match(obsManifest, /serviceAccountName: alloy-log-collector/);
   assert.match(obsManifest, /"--disable-reporting"/);
@@ -483,11 +495,41 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
     assert.equal(runObsFlag({}).stdout.trim(), "true");
     assert.equal(runObsFlag({ EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: "false" }).stdout.trim(), "false");
     assert.equal(runObsFlag({ EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: "true" }).stdout.trim(), "true");
+    writeFileSync(depEnv, 'EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="true"\r\n');
+    assert.equal(runObsFlag({}).stdout.trim(), "true");
+    writeFileSync(depEnv, "EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=false\r\n");
+    assert.equal(runObsFlag({}).stdout.trim(), "false");
     const invalidObs = runObsFlag({ EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: "yes" });
     assert.equal(invalidObs.status, 2);
     assert.match(invalidObs.stderr, /invalid EASYSUBWAY_K3S_OBSERVABILITY_ENABLED/);
     writeFileSync(depEnv, "OTHER_VAR=1\n");
     assert.equal(runObsFlag({}).stdout.trim(), "false");
+
+    // 70-observability.yaml의 5개 ConfigMap 해시 치환이 모든 플레이스홀더를 64hex SHA-256으로 채운다.
+    const sedObsMatch = script.match(/sed \\\n\t\t-e "s#__PROMETHEUS_CONFIG_SHA256__[\s\S]*?> "\$\{WORKDIR\}\/70-observability\.yaml"/);
+    assert.ok(sedObsMatch, "70-observability.yaml hash sed block missing");
+    const renderedObsPath = join(obsDir, "70-observability.yaml");
+    const sedObsRun = spawnSync("bash", ["-euo", "pipefail", "-c", sedObsMatch[0]], {
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        WORKDIR: obsDir,
+        K8S_DIR: fileURLToPath(new URL(K8S, root)),
+        PROMETHEUS_CONFIG_SHA256: "1".repeat(64),
+        ALERTMANAGER_CONFIG_SHA256: "2".repeat(64),
+        LOKI_CONFIG_SHA256: "3".repeat(64),
+        GRAFANA_DATASOURCES_SHA256: "4".repeat(64),
+        ALLOY_CONFIG_SHA256: "5".repeat(64),
+      },
+    });
+    assert.equal(sedObsRun.status, 0, sedObsRun.stderr);
+    const renderedObs = readFileSync(renderedObsPath, "utf8");
+    assert.doesNotMatch(renderedObs, /__[A-Z0-9_]+_SHA256__/);
+    assert.match(renderedObs, new RegExp(`easysubway\\.io/prometheus-config-sha256: "${"1".repeat(64)}"`));
+    assert.match(renderedObs, new RegExp(`easysubway\\.io/alertmanager-config-sha256: "${"2".repeat(64)}"`));
+    assert.match(renderedObs, new RegExp(`easysubway\\.io/loki-config-sha256: "${"3".repeat(64)}"`));
+    assert.match(renderedObs, new RegExp(`easysubway\\.io/grafana-datasources-sha256: "${"4".repeat(64)}"`));
+    assert.match(renderedObs, new RegExp(`easysubway\\.io/alloy-config-sha256: "${"5".repeat(64)}"`));
   } finally {
     rmSync(obsDir, { recursive: true, force: true });
   }

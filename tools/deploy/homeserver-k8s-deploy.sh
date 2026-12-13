@@ -183,7 +183,7 @@ fi
 
 OBSERVABILITY_ENABLED="${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-}"
 if [[ -z "${OBSERVABILITY_ENABLED}" ]]; then
-	OBSERVABILITY_ENABLED="$(awk -F= '/^EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=/{sub(/^EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
+	OBSERVABILITY_ENABLED="$(awk -F= '/^EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=/{sub(/^EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
 fi
 OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED:-false}"
 if [[ "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "false" ]]; then
@@ -309,7 +309,19 @@ if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 		--from-file=prometheus.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" \
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
-	kc apply -f "${K8S_DIR}/70-observability.yaml" >/dev/null
+	PROMETHEUS_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" | sha256sum | awk '{print $1}')"
+	ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | sha256sum | awk '{print $1}')"
+	LOKI_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/loki/loki.yml" | awk '{print $1}')"
+	GRAFANA_DATASOURCES_SHA256="$(sha256sum "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" | sha256sum | awk '{print $1}')"
+	ALLOY_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/alloy.river" | awk '{print $1}')"
+	sed \
+		-e "s#__PROMETHEUS_CONFIG_SHA256__#${PROMETHEUS_CONFIG_SHA256}#g" \
+		-e "s#__ALERTMANAGER_CONFIG_SHA256__#${ALERTMANAGER_CONFIG_SHA256}#g" \
+		-e "s#__LOKI_CONFIG_SHA256__#${LOKI_CONFIG_SHA256}#g" \
+		-e "s#__GRAFANA_DATASOURCES_SHA256__#${GRAFANA_DATASOURCES_SHA256}#g" \
+		-e "s#__ALLOY_CONFIG_SHA256__#${ALLOY_CONFIG_SHA256}#g" \
+		"${K8S_DIR}/70-observability.yaml" > "${WORKDIR}/70-observability.yaml"
+	kc apply -f "${WORKDIR}/70-observability.yaml" >/dev/null
 	kc rollout status deployment/public-edge-probe --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics public-edge-probe; exit 1; }
 	kc rollout status deployment/alertmanager --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics alertmanager; exit 1; }
 	kc rollout status deployment/prometheus --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics prometheus; exit 1; }

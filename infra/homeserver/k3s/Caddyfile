@@ -41,21 +41,25 @@
 	request_header -True-Client-IP
 }
 
+(backend_proxy_options) {
+	header_up Host {host}
+	header_up X-Forwarded-For {http.vars.trusted_client_ip}
+	header_up X-Forwarded-Proto https
+	header_up X-Forwarded-Port 443
+	header_down -Strict-Transport-Security
+	header_down -X-Content-Type-Options
+	header_down -X-Frame-Options
+	header_down -Referrer-Policy
+	header_down -Permissions-Policy
+	transport http {
+		dial_timeout 3s
+		response_header_timeout 20s
+	}
+}
+
 (backend_proxy) {
 	reverse_proxy {$EASYSUBWAY_ACTIVE_BACKEND:backend:8080} {
-		header_up Host {host}
-		header_up X-Forwarded-For {http.vars.trusted_client_ip}
-		header_up X-Forwarded-Proto https
-		header_up X-Forwarded-Port 443
-		header_down -Strict-Transport-Security
-		header_down -X-Content-Type-Options
-		header_down -X-Frame-Options
-		header_down -Referrer-Policy
-		header_down -Permissions-Policy
-		transport http {
-			dial_timeout 3s
-			response_header_timeout 20s
-		}
+		import backend_proxy_options
 	}
 }
 
@@ -71,14 +75,29 @@
 	@publicHealth path /actuator/health/readiness /actuator/health/liveness
 	handle @publicHealth {
 		# Spring Security 기본 Cache-Control(no-cache, no-store)·Pragma·Expires가 reverse_proxy 뒤에서 덧붙지 않도록
-		# defer로 최종 응답 헤더 단계에서 단일 Cache-Control로 치환하고 HTTP/1.0 캐시 헤더를 제거한다.
-		header {
-			defer
-			Cache-Control "public, max-age=1"
-			-Pragma
-			-Expires
+		# 200 응답에만 1초 캐시를 부여하고, 503 등 비정상 응답은 no-store 단일 헤더로 치환해 장애 응답 캐싱을 막는다.
+		reverse_proxy {$EASYSUBWAY_ACTIVE_BACKEND:backend:8080} {
+			import backend_proxy_options
+			@healthOk status 200
+			handle_response @healthOk {
+				header {
+					defer
+					Cache-Control "public, max-age=1"
+					-Pragma
+					-Expires
+				}
+				copy_response
+			}
+			handle_response {
+				header {
+					defer
+					Cache-Control "no-store"
+					-Pragma
+					-Expires
+				}
+				copy_response
+			}
 		}
-		import backend_proxy
 	}
 
 	@denyActuator path /actuator /actuator/*

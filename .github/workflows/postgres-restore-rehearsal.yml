@@ -150,25 +150,39 @@ jobs:
           CREATED_JOBS=()
           cleanup_jobs() {
             local job_name
-            for job_name in "${CREATED_JOBS[@]}"; do
+            for job_name in ${CREATED_JOBS[@]+"${CREATED_JOBS[@]}"}; do
               "${K3S_BINARY}" kubectl -n "${NS}" delete job "${job_name}" --ignore-not-found >/dev/null 2>&1 || true
             done
           }
           trap cleanup_jobs EXIT
 
+          dump_job_diagnostics() {
+            local job_name="$1"
+            printf '=== job diagnostics (%s) ===\n' "${job_name}" >&2
+            "${K3S_BINARY}" kubectl -n "${NS}" get job "${job_name}" -o wide >&2 || true
+            "${K3S_BINARY}" kubectl -n "${NS}" get pods -l "job-name=${job_name}" -o wide >&2 || true
+            "${K3S_BINARY}" kubectl -n "${NS}" get events --field-selector "involvedObject.name=${job_name}" --sort-by=.lastTimestamp >&2 || true
+            local pod_name
+            while IFS= read -r pod_name; do
+              [[ -n "${pod_name}" ]] || continue
+              "${K3S_BINARY}" kubectl -n "${NS}" get events --field-selector "involvedObject.kind=Pod,involvedObject.name=${pod_name}" --sort-by=.lastTimestamp >&2 || true
+            done < <("${K3S_BINARY}" kubectl -n "${NS}" get pods -l "job-name=${job_name}" -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+          }
+
           run_cronjob_once() {
             local cronjob="$1" job_name="$2"
             CREATED_JOBS+=("${job_name}")
             "${K3S_BINARY}" kubectl -n "${NS}" create job "--from=cronjob/${cronjob}" "${job_name}" >/dev/null
-            local job_status="pending" succeeded="" failed=""
+            local job_status="pending" complete_cond="" failed_cond="" succeeded=""
             for _ in $(seq 1 120); do
+              complete_cond="$("${K3S_BINARY}" kubectl -n "${NS}" get job "${job_name}" -o 'jsonpath={.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)"
+              failed_cond="$("${K3S_BINARY}" kubectl -n "${NS}" get job "${job_name}" -o 'jsonpath={.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)"
               succeeded="$("${K3S_BINARY}" kubectl -n "${NS}" get job "${job_name}" -o 'jsonpath={.status.succeeded}' 2>/dev/null || true)"
-              failed="$("${K3S_BINARY}" kubectl -n "${NS}" get job "${job_name}" -o 'jsonpath={.status.failed}' 2>/dev/null || true)"
-              if [[ "${succeeded}" =~ ^[1-9][0-9]*$ ]]; then
+              if [[ "${complete_cond}" == "True" || "${succeeded}" =~ ^[1-9][0-9]*$ ]]; then
                 job_status="succeeded"
                 break
               fi
-              if [[ "${failed}" =~ ^[1-9][0-9]*$ ]]; then
+              if [[ "${failed_cond}" == "True" ]]; then
                 job_status="failed"
                 break
               fi
@@ -177,6 +191,7 @@ jobs:
             printf '=== %s logs (%s) ===\n' "${cronjob}" "${job_name}"
             "${K3S_BINARY}" kubectl -n "${NS}" logs "job/${job_name}" --all-containers=true || true
             if [[ "${job_status}" != "succeeded" ]]; then
+              dump_job_diagnostics "${job_name}"
               printf 'k3s job %s (from cronjob/%s) did not succeed (status=%s)\n' "${job_name}" "${cronjob}" "${job_status}" >&2
               exit 1
             fi
