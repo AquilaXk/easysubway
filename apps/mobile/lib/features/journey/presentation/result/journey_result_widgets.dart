@@ -739,9 +739,11 @@ class JourneyBasisRow extends StatelessWidget {
     return [prefix, _bindUnits(suffix)];
   }
 
+  static final _durationUnitPattern = RegExp(r'(\d+)\s*(시간|분)');
+
   static String _bindUnits(String text) {
     return text.replaceAllMapped(
-      RegExp(r'(\d+)\s*(시간|분)'),
+      _durationUnitPattern,
       (match) => '${match.group(1)}\u2060${match.group(2)}',
     );
   }

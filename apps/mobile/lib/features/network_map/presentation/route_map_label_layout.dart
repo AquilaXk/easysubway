@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show Color, Offset, Rect, Size;
 
 import '../domain/route_map_design_space.dart';
@@ -80,16 +81,11 @@ class RouteMapStaticLabelLayout {
 }
 
 /// 우선순위: 뱃지 -1 > 환승 0 > 주요 1 > 일반 2 (기존 규칙 유지).
-int _priorityFor(RouteMapLabelClass labelClass) {
-  switch (labelClass) {
-    case RouteMapLabelClass.transfer:
-      return 0;
-    case RouteMapLabelClass.major:
-      return 1;
-    case RouteMapLabelClass.regular:
-      return 2;
-  }
-}
+int _priorityFor(RouteMapLabelClass labelClass) => switch (labelClass) {
+  RouteMapLabelClass.transfer => 0,
+  RouteMapLabelClass.major => 1,
+  RouteMapLabelClass.regular => 2,
+};
 
 class _Candidate {
   _Candidate({
@@ -286,7 +282,13 @@ RouteMapStaticLabelLayout solveRouteMapLabelLayout({
   final lineGrid = _RouteMapLineGrid.build(map, design);
   // 환승 캡슐은 라벨보다 먼저 자리를 선점한 장애물이다 — 라벨이 캡슐을 덮지
   // 않도록 시드한다(출력에는 포함되지 않음).
-  final placedRects = <Rect>[...routeMapTransferObstacleRects(map, design)];
+  final initialObstacles = routeMapTransferObstacleRects(map, design);
+  final placedGrid = _PlacedRectSpatialGrid(
+    initialCapacity: initialObstacles.length + candidates.length,
+  );
+  for (final obstacle in initialObstacles) {
+    placedGrid.add(obstacle);
+  }
   final labels = <RouteMapStaticLabel>[];
   final badges = <RouteMapStaticBadge>[];
   var unresolved = 0;
@@ -299,16 +301,7 @@ RouteMapStaticLabelLayout solveRouteMapLabelLayout({
     var bestClearLine = double.infinity;
     Rect? bestFallback; // 라벨 겹침 최소(전부 충돌 시).
     var bestFallbackLabel = double.infinity;
-    const baseGap = kRouteMapDesignLabelGapPx;
-    for (final gap in [
-      baseGap,
-      baseGap + 6,
-      baseGap + 12,
-      baseGap + 18,
-      baseGap + 24,
-      baseGap + 30,
-      baseGap + 36,
-    ]) {
+    for (final gap in _kLabelGapSteps) {
       for (final anchor in order) {
         final rect = routeMapLabelRect(
           candidate.anchor,
@@ -316,13 +309,7 @@ RouteMapStaticLabelLayout solveRouteMapLabelLayout({
           anchor,
           gap + candidate.anchorPadding,
         );
-        var labelOverlap = 0.0;
-        for (final other in placedRects) {
-          final overlap = rect.intersect(other);
-          if (overlap.width > 0 && overlap.height > 0) {
-            labelOverlap += overlap.width * overlap.height;
-          }
-        }
+        final labelOverlap = placedGrid.overlapArea(rect);
         if (labelOverlap == 0) {
           final lineOverlap = lineGrid.overlapArea(rect);
           if (lineOverlap == 0) {
@@ -347,7 +334,7 @@ RouteMapStaticLabelLayout solveRouteMapLabelLayout({
     if (perfect == null && bestClear == null) {
       unresolved += 1; // 라벨-라벨 겹침을 못 피한 경우만 집계.
     }
-    placedRects.add(rect);
+    placedGrid.add(rect);
     if (candidate.badgeLineId != null) {
       badges.add(
         RouteMapStaticBadge(
@@ -376,22 +363,180 @@ RouteMapStaticLabelLayout solveRouteMapLabelLayout({
   );
 }
 
-/// 세그먼트 a→b가 rect를 관통하나 — 끝점 내부 or 4변 교차(정확 판정).
-bool _segmentHitsRect(Offset a, Offset b, Rect r) {
-  if (r.contains(a) || r.contains(b)) return true;
-  bool segCross(Offset p1, Offset p2, Offset p3, Offset p4) {
-    double cross(Offset o, Offset x, Offset y) =>
-        (x.dx - o.dx) * (y.dy - o.dy) - (x.dy - o.dy) * (y.dx - o.dx);
-    final d1 = cross(p3, p4, p1), d2 = cross(p3, p4, p2);
-    final d3 = cross(p1, p2, p3), d4 = cross(p1, p2, p4);
-    return ((d1 > 0) != (d2 > 0)) && ((d3 > 0) != (d4 > 0));
+const List<double> _kLabelGapSteps = <double>[
+  kRouteMapDesignLabelGapPx,
+  kRouteMapDesignLabelGapPx + 6,
+  kRouteMapDesignLabelGapPx + 12,
+  kRouteMapDesignLabelGapPx + 18,
+  kRouteMapDesignLabelGapPx + 24,
+  kRouteMapDesignLabelGapPx + 30,
+  kRouteMapDesignLabelGapPx + 36,
+];
+
+/// 평탄 `Float64List` AABB 공간 버킷으로 배치된 라벨 겹침 면적을 무할당 계산한다.
+class _PlacedRectSpatialGrid {
+  _PlacedRectSpatialGrid({required int initialCapacity})
+    : _bounds = Float64List(math.max(16, initialCapacity) * 4),
+      _seenStamp = Uint32List(math.max(16, initialCapacity));
+
+  // 임의(휴리스틱) 값: 라벨 평균 폭(~50px)에 맞춘 2의 거듭제곱 버킷 셀 크기(역수 정확)
+  static const double _cellSize = 64.0;
+  static const double _invCellSize = 1.0 / _cellSize;
+
+  Float64List _bounds;
+  Uint32List _seenStamp;
+  final Map<int, List<int>> _buckets = <int, List<int>>{};
+  int _count = 0;
+  int _stamp = 0;
+
+  static int _bucketKey(int cx, int cy) => (cx << 32) | (cy & 0xFFFFFFFF);
+
+  void add(Rect rect) {
+    final index = _count;
+    if (index >= _seenStamp.length) {
+      final nextCap = _seenStamp.length << 1;
+      final nextBounds = Float64List(nextCap * 4)..setAll(0, _bounds);
+      final nextStamp = Uint32List(nextCap)..setAll(0, _seenStamp);
+      _bounds = nextBounds;
+      _seenStamp = nextStamp;
+    }
+    final o = index << 2;
+    _bounds[o] = rect.left;
+    _bounds[o + 1] = rect.top;
+    _bounds[o + 2] = rect.right;
+    _bounds[o + 3] = rect.bottom;
+    _count = index + 1;
+
+    final cx0 = (rect.left * _invCellSize).floor();
+    final cx1 = (rect.right * _invCellSize).floor();
+    final cy0 = (rect.top * _invCellSize).floor();
+    final cy1 = (rect.bottom * _invCellSize).floor();
+    for (var cy = cy0; cy <= cy1; cy += 1) {
+      for (var cx = cx0; cx <= cx1; cx += 1) {
+        (_buckets[_bucketKey(cx, cy)] ??= <int>[]).add(index);
+      }
+    }
   }
 
-  final tl = r.topLeft, tr = r.topRight, br = r.bottomRight, bl = r.bottomLeft;
-  return segCross(a, b, tl, tr) ||
-      segCross(a, b, tr, br) ||
-      segCross(a, b, br, bl) ||
-      segCross(a, b, bl, tl);
+  double overlapArea(Rect rect) {
+    if (_count == 0) return 0.0;
+    final stamp = ++_stamp;
+    final left = rect.left;
+    final top = rect.top;
+    final right = rect.right;
+    final bottom = rect.bottom;
+    final cx0 = (left * _invCellSize).floor();
+    final cx1 = (right * _invCellSize).floor();
+    final cy0 = (top * _invCellSize).floor();
+    final cy1 = (bottom * _invCellSize).floor();
+    final bounds = _bounds;
+    final seen = _seenStamp;
+    var total = 0.0;
+    for (var cy = cy0; cy <= cy1; cy += 1) {
+      for (var cx = cx0; cx <= cx1; cx += 1) {
+        final bucket = _buckets[_bucketKey(cx, cy)];
+        if (bucket == null) continue;
+        for (var i = 0; i < bucket.length; i += 1) {
+          final idx = bucket[i];
+          if (seen[idx] == stamp) continue;
+          seen[idx] = stamp;
+          final o = idx << 2;
+          final ox0 = bounds[o];
+          final oy0 = bounds[o + 1];
+          final ox1 = bounds[o + 2];
+          final oy1 = bounds[o + 3];
+          final ix0 = left > ox0 ? left : ox0;
+          final ix1 = right < ox1 ? right : ox1;
+          if (ix1 <= ix0) continue;
+          final iy0 = top > oy0 ? top : oy0;
+          final iy1 = bottom < oy1 ? bottom : oy1;
+          if (iy1 <= iy0) continue;
+          total += (ix1 - ix0) * (iy1 - iy0);
+        }
+      }
+    }
+    return total;
+  }
+}
+
+/// 세그먼트 (ax,ay)→(bx,by)가 rect를 관통하나 — AABB 사전 기각 후 끝점 내부 or 4변 교차(정확 판정).
+bool _segmentHitsRectCoords(
+  double ax,
+  double ay,
+  double bx,
+  double by,
+  Rect r,
+) {
+  final minX = ax < bx ? ax : bx;
+  final maxX = ax > bx ? ax : bx;
+  if (maxX < r.left || minX > r.right) return false;
+  final minY = ay < by ? ay : by;
+  final maxY = ay > by ? ay : by;
+  if (maxY < r.top || minY > r.bottom) return false;
+  if ((ax >= r.left && ax < r.right && ay >= r.top && ay < r.bottom) ||
+      (bx >= r.left && bx < r.right && by >= r.top && by < r.bottom)) {
+    return true;
+  }
+  bool segCross(double p3x, double p3y, double p4x, double p4y) {
+    final d1 = (p4x - p3x) * (ay - p3y) - (p4y - p3y) * (ax - p3x);
+    final d2 = (p4x - p3x) * (by - p3y) - (p4y - p3y) * (bx - p3x);
+    if ((d1 > 0) == (d2 > 0)) return false;
+    final d3 = (bx - ax) * (p3y - ay) - (by - ay) * (p3x - ax);
+    final d4 = (bx - ax) * (p4y - ay) - (by - ay) * (p4x - ax);
+    return (d3 > 0) != (d4 > 0);
+  }
+
+  return segCross(r.left, r.top, r.right, r.top) ||
+      segCross(r.right, r.top, r.right, r.bottom) ||
+      segCross(r.right, r.bottom, r.left, r.bottom) ||
+      segCross(r.left, r.bottom, r.left, r.top);
+}
+
+Float64List _collectDesignSegmentCoords(
+  StructuredRouteMap map,
+  RouteMapDesignSpace design,
+) {
+  var segCount = 0;
+  for (final line in map.lines) {
+    for (final poly in line.polylines) {
+      if (poly.length > 1) {
+        segCount += poly.length - 1;
+      }
+    }
+  }
+  final coords = Float64List(segCount * 4);
+  var out = 0;
+  for (final line in map.lines) {
+    for (final poly in line.polylines) {
+      if (poly.length < 2) continue;
+      var prev = design.toDesign(poly[0]);
+      for (var i = 1; i < poly.length; i += 1) {
+        final cur = design.toDesign(poly[i]);
+        coords[out] = prev.dx;
+        coords[out + 1] = prev.dy;
+        coords[out + 2] = cur.dx;
+        coords[out + 3] = cur.dy;
+        out += 4;
+        prev = cur;
+      }
+    }
+  }
+  return coords;
+}
+
+bool _anySegmentHitsRect(Float64List segCoords, Rect rect) {
+  for (var i = 0; i < segCoords.length; i += 4) {
+    if (_segmentHitsRectCoords(
+      segCoords[i],
+      segCoords[i + 1],
+      segCoords[i + 2],
+      segCoords[i + 3],
+      rect,
+    )) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// 라벨 rect를 노선 track이 관통하는 라벨 수(#1789 실기기 클러터 게이트) — 선을
@@ -401,21 +546,11 @@ int routeMapLabelLineOverlapCount(
   StructuredRouteMap map,
   RouteMapDesignSpace design,
 ) {
-  final segs = <(Offset, Offset)>[];
-  for (final line in map.lines) {
-    for (final poly in line.polylines) {
-      for (var i = 1; i < poly.length; i += 1) {
-        segs.add((design.toDesign(poly[i - 1]), design.toDesign(poly[i])));
-      }
-    }
-  }
+  final segCoords = _collectDesignSegmentCoords(map, design);
   var count = 0;
   for (final label in layout.labels) {
-    for (final s in segs) {
-      if (_segmentHitsRect(s.$1, s.$2, label.rect)) {
-        count += 1;
-        break;
-      }
+    if (_anySegmentHitsRect(segCoords, label.rect)) {
+      count += 1;
     }
   }
   return count;
@@ -427,17 +562,10 @@ int routeMapLabelLineOverlapCount(
   StructuredRouteMap map,
   RouteMapDesignSpace design,
 ) {
-  final segs = <(Offset, Offset)>[];
-  for (final line in map.lines) {
-    for (final poly in line.polylines) {
-      for (var i = 1; i < poly.length; i += 1) {
-        segs.add((design.toDesign(poly[i - 1]), design.toDesign(poly[i])));
-      }
-    }
-  }
+  final segCoords = _collectDesignSegmentCoords(map, design);
   var line = 0, lbl = 0;
   for (final b in layout.badges) {
-    if (segs.any((s) => _segmentHitsRect(s.$1, s.$2, b.rect))) line += 1;
+    if (_anySegmentHitsRect(segCoords, b.rect)) line += 1;
     if (layout.labels.any((l) => l.rect.overlaps(b.rect))) lbl += 1;
   }
   return (line: line, label: lbl);
@@ -479,60 +607,140 @@ Offset _designBoundsCenter(StructuredRouteMap map, RouteMapDesignSpace design) {
   return design.toDesign(Offset((minX! + maxX!) / 2, (minY! + maxY!) / 2));
 }
 
-/// 선을 장애물 셀로 마킹한 그리드 — 라벨이 선을 덮는지 판정한다(#1789 라벨-선 회피).
-/// design space에서 각 선분을 반셀 간격으로 샘플해 점유 셀을 Set에 담고, 라벨 rect가
-/// 덮는 점유 셀 면적을 스코어로 돌려준다. 로드 시 1회라 비용은 무방하다.
+/// 선을 장애물 셀로 마킹한 2D 1-bit `Uint64List` 비트맵 — 라벨이 선을 덮는지
+/// 워드 단위 마스크 + SWAR popcount로 판정한다(#1789 라벨-선 회피).
+///
+/// 64-bit native Dart VM 전용(Android/iOS: `Uint64List` + 64-bit 쉬프트).
 class _RouteMapLineGrid {
-  _RouteMapLineGrid._(this._occupied, this._cell);
+  _RouteMapLineGrid._(
+    this._bits,
+    this._minCx,
+    this._minCy,
+    this._width,
+    this._height,
+    this._rowWords,
+    this._cell,
+  ) : _cellArea = _cell * _cell;
 
-  final Set<int> _occupied;
+  final Uint64List _bits;
+  final int _minCx;
+  final int _minCy;
+  final int _width;
+  final int _height;
+  final int _rowWords;
   final double _cell;
+  final double _cellArea;
+
+  static int _popcount64(int x) {
+    var v = x - ((x >>> 1) & 0x5555555555555555);
+    v = (v & 0x3333333333333333) + ((v >>> 2) & 0x3333333333333333);
+    v = (v + (v >>> 4)) & 0x0F0F0F0F0F0F0F0F;
+    return ((v * 0x0101010101010101) >>> 56) & 0x7F;
+  }
 
   static _RouteMapLineGrid build(
     StructuredRouteMap map,
     RouteMapDesignSpace design, {
     double cell = kRouteMapDesignLineWidthPx,
   }) {
-    final occupied = <int>{};
-    void markCell(Offset p) {
-      occupied.add(_key((p.dx / cell).floor(), (p.dy / cell).floor()));
+    final segCoords = _collectDesignSegmentCoords(map, design);
+    if (segCoords.isEmpty) {
+      return _RouteMapLineGrid._(Uint64List(0), 0, 0, 0, 0, 0, cell);
     }
+    var minX = segCoords[0];
+    var maxX = segCoords[0];
+    var minY = segCoords[1];
+    var maxY = segCoords[1];
+    for (var i = 0; i < segCoords.length; i += 2) {
+      final x = segCoords[i];
+      final y = segCoords[i + 1];
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    final minCx = (minX / cell).floor();
+    final maxCx = (maxX / cell).floor();
+    final minCy = (minY / cell).floor();
+    final maxCy = (maxY / cell).floor();
+    final width = maxCx - minCx + 1;
+    final height = maxCy - minCy + 1;
+    final rowWords = (width + 63) >> 6;
+    final bits = Uint64List(height * rowWords);
+    final halfCell = cell * 0.5;
 
-    void mark(Offset a, Offset b) {
-      final steps = ((b - a).distance / (cell / 2)).ceil();
-      for (var i = 0; i <= steps; i += 1) {
-        final t = steps == 0 ? 0.0 : i / steps;
-        markCell(Offset.lerp(a, b, t)!);
+    for (var i = 0; i < segCoords.length; i += 4) {
+      final ax = segCoords[i];
+      final ay = segCoords[i + 1];
+      final bx = segCoords[i + 2];
+      final by = segCoords[i + 3];
+      final dx = bx - ax;
+      final dy = by - ay;
+      final steps = (math.sqrt(dx * dx + dy * dy) / halfCell).ceil();
+      if (steps == 0) {
+        final cx = (ax / cell).floor() - minCx;
+        final cy = (ay / cell).floor() - minCy;
+        if (cx >= 0 && cx < width && cy >= 0 && cy < height) {
+          bits[cy * rowWords + (cx >> 6)] |= 1 << (cx & 63);
+        }
+        continue;
       }
-    }
-
-    for (final line in map.lines) {
-      for (final poly in line.polylines) {
-        for (var i = 1; i < poly.length; i += 1) {
-          mark(design.toDesign(poly[i - 1]), design.toDesign(poly[i]));
+      for (var s = 0; s <= steps; s += 1) {
+        final t = s / steps;
+        final px = ax + dx * t;
+        final py = ay + dy * t;
+        final cx = (px / cell).floor() - minCx;
+        final cy = (py / cell).floor() - minCy;
+        if (cx >= 0 && cx < width && cy >= 0 && cy < height) {
+          bits[cy * rowWords + (cx >> 6)] |= 1 << (cx & 63);
         }
       }
     }
-    return _RouteMapLineGrid._(occupied, cell);
+    return _RouteMapLineGrid._(bits, minCx, minCy, width, height, rowWords, cell);
   }
-
-  // 20비트씩 pack (음수는 하위 20비트 마스크 — mark/query 일관 사용이라 정합).
-  static int _key(int x, int y) => (x & 0xFFFFF) | ((y & 0xFFFFF) << 20);
 
   /// [rect]가 덮는 선-점유 셀의 면적(design px²). 없으면 0.
   double overlapArea(Rect rect) {
-    final x0 = (rect.left / _cell).floor();
-    final x1 = (rect.right / _cell).ceil();
-    final y0 = (rect.top / _cell).floor();
-    final y1 = (rect.bottom / _cell).ceil();
+    if (_width == 0 || _height == 0) return 0.0;
+    var x0 = (rect.left / _cell).floor() - _minCx;
+    var x1 = (rect.right / _cell).ceil() - _minCx;
+    var y0 = (rect.top / _cell).floor() - _minCy;
+    var y1 = (rect.bottom / _cell).ceil() - _minCy;
+    if (x0 < 0) x0 = 0;
+    if (x1 > _width) x1 = _width;
+    if (y0 < 0) y0 = 0;
+    if (y1 > _height) y1 = _height;
+    if (x0 >= x1 || y0 >= y1) return 0.0;
+
+    final startWord = x0 >> 6;
+    final endWord = (x1 - 1) >> 6;
+    final startMask = -1 << (x0 & 63);
+    final endShift = 64 - (x1 & 63);
+    final endMask = (x1 & 63) == 0 ? -1 : (-1 >>> endShift);
+    final bits = _bits;
+    final rowWords = _rowWords;
     var count = 0;
-    for (var y = y0; y < y1; y += 1) {
-      for (var x = x0; x < x1; x += 1) {
-        if (_occupied.contains(_key(x, y))) {
-          count += 1;
+    if (startWord == endWord) {
+      final mask = startMask & endMask;
+      for (var y = y0; y < y1; y += 1) {
+        final word = bits[y * rowWords + startWord] & mask;
+        if (word != 0) {
+          count += _popcount64(word);
         }
       }
+    } else {
+      for (var y = y0; y < y1; y += 1) {
+        final rowBase = y * rowWords;
+        final first = bits[rowBase + startWord] & startMask;
+        if (first != 0) count += _popcount64(first);
+        for (var w = startWord + 1; w < endWord; w += 1) {
+          final mid = bits[rowBase + w];
+          if (mid != 0) count += _popcount64(mid);
+        }
+        final last = bits[rowBase + endWord] & endMask;
+        if (last != 0) count += _popcount64(last);
+      }
     }
-    return count * _cell * _cell;
+    return count * _cellArea;
   }
 }

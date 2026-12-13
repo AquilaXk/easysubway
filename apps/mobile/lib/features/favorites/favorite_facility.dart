@@ -143,11 +143,15 @@ String _dataConfidenceLabel(String dataConfidence) => '';
 
 String _facilityVerificationStatusLabel(String fieldValidationStatus) => '';
 
+final _fieldVerificationTagPattern = RegExp(r'현장\s*(검[증]됨|검[증] 전|재확인\s*필요)');
+final _adminVerifiedTagPattern = RegExp(r'관리자\s*검[수]');
+final _multiWhitespacePattern = RegExp(r'\s+');
+
 String _facilityUserLocationLabel(String description) {
   var label = description.trim();
-  label = label.replaceAll(RegExp(r'현장\s*(검[증]됨|검[증] 전|재확인\s*필요)'), '');
-  label = label.replaceAll(RegExp(r'관리자\s*검[수]'), '');
-  label = label.replaceAll(RegExp(r'\s+'), ' ').trim();
+  label = label.replaceAll(_fieldVerificationTagPattern, '');
+  label = label.replaceAll(_adminVerifiedTagPattern, '');
+  label = label.replaceAll(_multiWhitespacePattern, ' ').trim();
   return label;
 }
 

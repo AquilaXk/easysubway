@@ -11,6 +11,9 @@ import 'dart:typed_data';
 ///
 /// 16-bit Fast Hilbert 곡선 정렬을 통한 고밀도 패킹과
 /// 연속 `TypedData` 배열 기반의 무할당 스택 탐색을 제공한다.
+///
+/// 64-bit native Dart VM 전용(Android/iOS: `Uint64List` 및 64-bit `int` 쉬프트
+/// 전제; JS 53-bit 런타임 대상 아님).
 class FlatbushSpatialIndex {
   FlatbushSpatialIndex(this.numItems, {int nodeSize = 16})
     : assert(numItems >= 0),
@@ -28,7 +31,9 @@ class FlatbushSpatialIndex {
     _levelBounds = List<int>.unmodifiable(levelBounds);
     _boxes = Float32List(total * 4);
     _indices = Uint32List(total);
-    _searchStack = Uint32List(math.max(64, levelBounds.length * nodeSize));
+    final stackCap = math.max(64, levelBounds.length * nodeSize);
+    _searchStack = Uint32List(stackCap);
+    _levelStack = Uint8List(stackCap);
   }
 
   static final FlatbushSpatialIndex empty = FlatbushSpatialIndex(0)..finish();
@@ -40,6 +45,7 @@ class FlatbushSpatialIndex {
   late final Float32List _boxes;
   late final Uint32List _indices;
   late final Uint32List _searchStack;
+  late final Uint8List _levelStack;
 
   int _pos = 0;
   bool _built = false;
@@ -156,11 +162,16 @@ class FlatbushSpatialIndex {
     if (!_built || numItems == 0) return;
 
     final stack = _searchStack;
+    final levels = _levelStack;
     var stackSize = 0;
-    stack[stackSize++] = _totalNodes - 1;
+    stack[stackSize] = _totalNodes - 1;
+    levels[stackSize] = _levelBounds.length - 1;
+    stackSize += 1;
 
     while (stackSize > 0) {
-      final nodeIndex = stack[--stackSize];
+      stackSize -= 1;
+      final nodeIndex = stack[stackSize];
+      final level = levels[stackSize];
       final node4 = nodeIndex << 2;
 
       // AABB 교차 검사
@@ -171,18 +182,21 @@ class FlatbushSpatialIndex {
         continue;
       }
 
-      if (nodeIndex < numItems) {
+      if (level == 0) {
         // 리프 노드
         onHit(_indices[nodeIndex]);
       } else {
-        // 내부 노드: 자식 노드 범위
+        // 내부 노드: O(1) 레벨 경계 조회로 자식 노드 범위 결정
+        final childLevel = level - 1;
         final childStart = _indices[nodeIndex];
         final childEnd = math.min(
           childStart + _nodeSize,
-          _childLevelLimit(nodeIndex),
+          _levelBounds[childLevel],
         );
         for (var c = childStart; c < childEnd; c++) {
-          stack[stackSize++] = c;
+          stack[stackSize] = c;
+          levels[stackSize] = childLevel;
+          stackSize += 1;
         }
       }
     }
@@ -246,14 +260,6 @@ class FlatbushSpatialIndex {
     }
   }
 
-  int _childLevelLimit(int nodeIndex) {
-    var i = 1;
-    while (i < _levelBounds.length - 1 && nodeIndex >= _levelBounds[i]) {
-      i++;
-    }
-    return _levelBounds[i - 1];
-  }
-
   static int _hilbert(int x, int y) {
     var a = x ^ y;
     var b = 0xFFFF ^ a;
@@ -308,6 +314,9 @@ class FlatbushSpatialIndex {
     return a | (b << 1) | (c << 2) | (d << 3);
   }
 
+  // 임의(휴리스틱) 값: 소구간 insertion sort 전환 임계값
+  static const int _insertionSortCutoff = 16;
+
   static void _sort(
     Uint32List values,
     Float32List boxes,
@@ -315,22 +324,65 @@ class FlatbushSpatialIndex {
     int left,
     int right,
   ) {
-    if (left >= right) return;
-    final pivot = values[(left + right) >> 1];
-    var i = left - 1;
-    var j = right + 1;
-    while (true) {
-      do {
-        i++;
-      } while (values[i] < pivot);
-      do {
-        j--;
-      } while (values[j] > pivot);
-      if (i >= j) break;
-      _swap(values, boxes, indices, i, j);
+    var lo = left;
+    var hi = right;
+    while (hi - lo > _insertionSortCutoff) {
+      final pivot = values[(lo + hi) >> 1];
+      var i = lo - 1;
+      var j = hi + 1;
+      while (true) {
+        do {
+          i++;
+        } while (values[i] < pivot);
+        do {
+          j--;
+        } while (values[j] > pivot);
+        if (i >= j) break;
+        _swap(values, boxes, indices, i, j);
+      }
+      // 작은 파티션만 재귀 호출하고 큰 파티션은 루프로 이어 스택 O(log N) 보장
+      if (j - lo < hi - j) {
+        if (lo < j) {
+          _sort(values, boxes, indices, lo, j);
+        }
+        lo = j + 1;
+      } else {
+        if (j + 1 < hi) {
+          _sort(values, boxes, indices, j + 1, hi);
+        }
+        hi = j;
+      }
     }
-    _sort(values, boxes, indices, left, j);
-    _sort(values, boxes, indices, j + 1, right);
+    // 소구간 insertion sort 마무리
+    for (var i = lo + 1; i <= hi; i++) {
+      final val = values[i];
+      final idx = indices[i];
+      final i4 = i << 2;
+      final b0 = boxes[i4];
+      final b1 = boxes[i4 + 1];
+      final b2 = boxes[i4 + 2];
+      final b3 = boxes[i4 + 3];
+      var j = i - 1;
+      while (j >= lo && values[j] > val) {
+        values[j + 1] = values[j];
+        indices[j + 1] = indices[j];
+        final j4 = j << 2;
+        final dst4 = j4 + 4;
+        boxes[dst4] = boxes[j4];
+        boxes[dst4 + 1] = boxes[j4 + 1];
+        boxes[dst4 + 2] = boxes[j4 + 2];
+        boxes[dst4 + 3] = boxes[j4 + 3];
+        j--;
+      }
+      final dst = j + 1;
+      values[dst] = val;
+      indices[dst] = idx;
+      final dst4 = dst << 2;
+      boxes[dst4] = b0;
+      boxes[dst4 + 1] = b1;
+      boxes[dst4 + 2] = b2;
+      boxes[dst4 + 3] = b3;
+    }
   }
 
   static void _swap(

@@ -1,3 +1,5 @@
+import 'data_pack_file_integrity.dart';
+
 class DataPackIndex {
   const DataPackIndex({
     required this.schemaVersion,
@@ -109,7 +111,7 @@ int _requiredPositiveInt(Map<String, Object?> json, String key) {
 
 String _requiredSha256(Map<String, Object?> json, String key) {
   final value = _requiredString(json, key);
-  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(value)) {
+  if (!isSha256Text(value)) {
     throw FormatException('Invalid data pack index field: $key.');
   }
   return value;

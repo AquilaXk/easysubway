@@ -34,6 +34,9 @@ class StationSearchLine {
   }
 }
 
+final _numberedLinePattern = RegExp(r'(\d+)\s*호선');
+final _gtxLinePattern = RegExp(r'GTX-[A-Z]', caseSensitive: false);
+
 String? stationLineBadgeAssetNameFor({
   required String id,
   required String name,
@@ -44,7 +47,7 @@ String? stationLineBadgeAssetNameFor({
       return entry.value;
     }
   }
-  final numberedLine = RegExp(r'(\d+)\s*호선').firstMatch(name);
+  final numberedLine = _numberedLinePattern.firstMatch(name);
   final number = numberedLine?.group(1);
   if (number == null) {
     return null;
@@ -161,12 +164,12 @@ String stationLineBadgeText(String name) {
     }
   }
 
-  final gtxMatch = RegExp(r'GTX-[A-Z]', caseSensitive: false).firstMatch(name);
+  final gtxMatch = _gtxLinePattern.firstMatch(name);
   if (gtxMatch != null) {
     return gtxMatch.group(0)!.toUpperCase();
   }
 
-  final numberedLine = RegExp(r'(\d+)\s*호선').firstMatch(name);
+  final numberedLine = _numberedLinePattern.firstMatch(name);
   if (numberedLine != null) {
     return numberedLine.group(1) ?? name;
   }

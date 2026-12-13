@@ -6,11 +6,11 @@ import '../accessible_design.dart';
 import '../features/onboarding/onboarding.dart';
 
 class OnboardingPreferenceScope extends StatelessWidget {
-  // ignore: use_key_in_widget_constructors
   const OnboardingPreferenceScope({
     required this.preferences,
     required this.child,
     this.applyPlatformBoldText = true,
+    super.key,
   });
 
   final OnboardingViewPreferences preferences;

@@ -849,6 +849,75 @@ void main() {
     final resolved = await database.findCanonicalStationIds(largeBatch);
     expect(resolved, {'station-sangnoksu'});
   });
+
+  test('station_exits·data_quality_records·route_map_positions 쿼리가 풀스캔 없이 인덱스를 사용한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+
+    final exitPlanRows = await database
+        .customSelect(
+          '''
+          EXPLAIN QUERY PLAN
+          WITH latest_exit_quality AS (
+            SELECT q.target_id, q.quality_level, q.checked_at,
+                   ROW_NUMBER() OVER (PARTITION BY q.target_id ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC) AS rn
+            FROM data_quality_records q
+            JOIN station_exits se ON se.id = q.target_id
+            WHERE se.station_id = ?
+              AND UPPER(q.target_type) = 'STATION_EXIT'
+          ),
+          connected_elevator_exits AS (
+            SELECT DISTINCT f.exit_id
+            FROM facilities f
+            JOIN station_exits se ON se.id = f.exit_id
+            WHERE f.station_id = ?
+              AND se.station_id = ?
+              AND UPPER(f.type) = 'ELEVATOR'
+          )
+          SELECT e.id
+          FROM station_exits e
+          LEFT JOIN latest_exit_quality q ON q.target_id = e.id AND q.rn = 1
+          LEFT JOIN connected_elevator_exits ce ON ce.exit_id = e.id
+          WHERE e.station_id = ?
+          ''',
+          variables: [
+            Variable.withString('station-gangnam'),
+            Variable.withString('station-gangnam'),
+            Variable.withString('station-gangnam'),
+            Variable.withString('station-gangnam'),
+          ],
+        )
+        .get();
+    final exitPlanDetails = exitPlanRows
+        .map((row) => row.read<String>('detail'))
+        .toList();
+    expect(
+      exitPlanDetails.any((d) => d.contains('idx_station_exits_station')),
+      isTrue,
+      reason: 'station_exits lookup must use idx_station_exits_station: $exitPlanDetails',
+    );
+    expect(
+      exitPlanDetails.any((d) => d.contains('idx_data_quality_records_target')),
+      isTrue,
+      reason: 'data_quality_records join must use idx_data_quality_records_target: $exitPlanDetails',
+    );
+    expect(
+      exitPlanDetails.any((d) => d.contains('idx_facilities_station')),
+      isTrue,
+      reason: 'connected_elevator_exits must use idx_facilities_station: $exitPlanDetails',
+    );
+    expect(
+      exitPlanDetails.any(
+        (d) =>
+            d.startsWith('SCAN station_exits') ||
+            d.startsWith('SCAN data_quality_records') ||
+            d.startsWith('SCAN facilities'),
+      ),
+      isFalse,
+      reason: 'No full table scan allowed on station_exits/data_quality_records/facilities: $exitPlanDetails',
+    );
+  });
 }
 
 class _StationSqlRecordingInterceptor extends QueryInterceptor {

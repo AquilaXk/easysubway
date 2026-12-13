@@ -12,8 +12,7 @@ const _appSectionTitlePadding = EdgeInsets.fromLTRB(1, 22, 1, 11);
 const mainThemeControlRadius = BorderRadius.all(Radius.circular(8));
 
 class AppSectionTitle extends StatelessWidget {
-  // ignore: use_key_in_widget_constructors
-  const AppSectionTitle({required this.title});
+  const AppSectionTitle({required this.title, super.key});
 
   final String title;
 
@@ -90,12 +89,12 @@ class HomeStateCard extends StatelessWidget {
 }
 
 class AppCard extends StatelessWidget {
-  // ignore: use_key_in_widget_constructors
   const AppCard({
     required this.child,
     this.backgroundColor = EasySubwayAccessibleColors.surfaceDefault,
     this.borderColor = EasySubwayAccessibleColors.line,
     this.showBorder = true,
+    super.key,
   });
 
   final Widget child;
@@ -122,13 +121,13 @@ class AppCard extends StatelessWidget {
 }
 
 class AppInfoRow extends StatelessWidget {
-  // ignore: use_key_in_widget_constructors
   const AppInfoRow({
     this.icon,
     this.svgIconName,
     required this.iconColor,
     required this.title,
     this.subtitle,
+    super.key,
   }) : assert(icon != null || svgIconName != null);
 
   final IconData? icon;

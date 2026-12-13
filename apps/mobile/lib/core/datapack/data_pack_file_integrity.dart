@@ -106,8 +106,10 @@ String? normalizedSha256Text(String? value) {
   return normalized;
 }
 
+final RegExp _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
+
 bool isSha256Text(String value) {
-  return RegExp(r'^[0-9a-f]{64}$').hasMatch(value);
+  return _sha256HexPattern.hasMatch(value);
 }
 
 Future<void> _deleteIfExists(File file) async {

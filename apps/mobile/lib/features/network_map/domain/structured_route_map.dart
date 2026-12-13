@@ -161,19 +161,94 @@ List<Offset> _closeNearLoopPolyline(List<Offset> points) {
   return points;
 }
 
-final RegExp _polylineNumberPattern = RegExp(r'-?\d+(?:\.\d+)?');
+const List<double> _polylinePow10 = <double>[
+  1e0,
+  1e1,
+  1e2,
+  1e3,
+  1e4,
+  1e5,
+  1e6,
+  1e7,
+  1e8,
+  1e9,
+  1e10,
+  1e11,
+  1e12,
+  1e13,
+  1e14,
+  1e15,
+];
 
 /// "M x y L x y ..." 형태의 절대 좌표 path를 정점 목록으로 파싱한다.
 /// 데이터팩(enrich-capital-route-map-layer.mjs)은 절대 M/L 세그먼트만 방출하므로
-/// 명령 문자는 무시하고 숫자 쌍만 읽는다. (H/V/상대 명령은 대상 아님.)
+/// 명령 문자는 무시하고 단일 패스 ASCII 스캐너로 숫자 쌍만 읽는다.
 List<Offset> parseRouteMapPolyline(String path) {
-  if (path.trim().isEmpty) {
+  final len = path.length;
+  if (len == 0) {
     return const [];
   }
   final points = <Offset>[];
   double? firstX;
-  for (final match in _polylineNumberPattern.allMatches(path)) {
-    final value = double.parse(match.group(0)!);
+  var pos = 0;
+  while (pos < len) {
+    final c = path.codeUnitAt(pos);
+    final isNeg = c == 0x2D;
+    final isDigit = c >= 0x30 && c <= 0x39;
+    if (!isDigit &&
+        !(isNeg &&
+            pos + 1 < len &&
+            path.codeUnitAt(pos + 1) >= 0x30 &&
+            path.codeUnitAt(pos + 1) <= 0x39)) {
+      pos += 1;
+      continue;
+    }
+    final startPos = pos;
+    if (isNeg) {
+      pos += 1;
+    }
+    var mantissa = 0;
+    var sigDigits = 0;
+    while (pos < len) {
+      final d = path.codeUnitAt(pos);
+      if (d < 0x30 || d > 0x39) break;
+      final digit = d - 0x30;
+      if (sigDigits > 0 || digit != 0) {
+        if (sigDigits < 15) {
+          mantissa = mantissa * 10 + digit;
+        }
+        sigDigits += 1;
+      }
+      pos += 1;
+    }
+    var fracDigits = 0;
+    if (pos + 1 < len && path.codeUnitAt(pos) == 0x2E) {
+      final nextDigit = path.codeUnitAt(pos + 1);
+      if (nextDigit >= 0x30 && nextDigit <= 0x39) {
+        pos += 1;
+        while (pos < len) {
+          final d = path.codeUnitAt(pos);
+          if (d < 0x30 || d > 0x39) break;
+          final digit = d - 0x30;
+          if (sigDigits > 0 || digit != 0) {
+            if (sigDigits < 15) {
+              mantissa = mantissa * 10 + digit;
+            }
+            sigDigits += 1;
+          }
+          fracDigits += 1;
+          pos += 1;
+        }
+      }
+    }
+    final double value;
+    if (sigDigits <= 15 && fracDigits < _polylinePow10.length) {
+      final magnitude =
+          fracDigits == 0 ? mantissa.toDouble() : mantissa / _polylinePow10[fracDigits];
+      value = isNeg ? -magnitude : magnitude;
+    } else {
+      value = double.parse(path.substring(startPos, pos));
+    }
     if (firstX == null) {
       firstX = value;
     } else {

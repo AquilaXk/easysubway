@@ -663,9 +663,11 @@ String? journeyFareLabel(JourneyFare fare) {
   return '${_groupThousands(won)}원';
 }
 
+final _lineIdPrefixPattern = RegExp(r'^line-|^seoul-|^korail-');
+
 /// 노선 ID를 사용자에게 보일 노선명으로 바꾼다. 모르는 ID는 그대로 둔다.
 String journeyLineName(String lineId) {
-  final clean = lineId.replaceAll(RegExp(r'^line-|^seoul-|^korail-'), '');
+  final clean = lineId.replaceAll(_lineIdPrefixPattern, '');
   const knownLines = <String, String>{
     'gyeongui-jungang': '경의중앙선',
     'suin-bundang': '수인분당선',

@@ -461,7 +461,8 @@ class DriftStationRepository
             SELECT DISTINCT f.exit_id
             FROM facilities f
             JOIN station_exits se ON se.id = f.exit_id
-            WHERE se.station_id = ?
+            WHERE f.station_id = ?
+              AND se.station_id = ?
               AND UPPER(f.type) = 'ELEVATOR'
               AND UPPER(COALESCE(f.installation_status, '')) <> 'NOT_INSTALLED'
               AND UPPER(COALESCE(f.status, '')) <> 'NOT_INSTALLED'
@@ -490,7 +491,12 @@ class DriftStationRepository
           WHERE e.station_id = ?
           ORDER BY CAST(e.exit_number AS INTEGER), e.exit_number
           ''',
-          variables: [stationVariable, stationVariable, stationVariable],
+          variables: [
+            stationVariable,
+            stationVariable,
+            stationVariable,
+            stationVariable,
+          ],
         )
         .get();
 
@@ -621,10 +627,16 @@ class DriftStationRepository
           JOIN route_map_positions rmp
             ON rmp.station_id = sl.station_id
            AND rmp.line_id = sl.line_id
-          WHERE COALESCE(rmp.region, s.region, '') = ?
+          WHERE (
+            rmp.region = ?
+            OR (rmp.region IS NULL AND COALESCE(s.region, '') = ?)
+          )
           ORDER BY l.name_ko
           ''',
-          variables: [Variable.withString(selectedRegion)],
+          variables: [
+            Variable.withString(selectedRegion),
+            Variable.withString(selectedRegion),
+          ],
         )
         .get();
     final lines = lineRows

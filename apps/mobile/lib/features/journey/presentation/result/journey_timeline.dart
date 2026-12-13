@@ -257,12 +257,15 @@ class JourneyTimeline extends StatelessWidget {
     return [_bindWalkTokens(text)];
   }
 
+  static final _walkMinutePattern = RegExp(r'(\d+)\s*분');
+  static final _durationUnitPattern = RegExp(r'(\d+)\s*(시간|분)');
+
   static String _bindWalkTokens(String text) {
     return text
         .replaceAll('도보 ', '도보\u00A0')
         .replaceAll('환승 대기 ', '환승\u00A0대기\u00A0')
         .replaceAllMapped(
-          RegExp(r'(\d+)\s*분'),
+          _walkMinutePattern,
           (match) => '${match.group(1)}\u2060분',
         );
   }
@@ -562,7 +565,7 @@ class JourneyTimeline extends StatelessWidget {
 
   static List<String> _stopToggleTokens(String text) {
     final bound = text.replaceAllMapped(
-      RegExp(r'(\d+)\s*(시간|분)'),
+      _durationUnitPattern,
       (match) => '${match.group(1)}\u2060${match.group(2)}',
     );
     final idx = bound.indexOf(' · ');

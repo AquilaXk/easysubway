@@ -5,6 +5,15 @@ import 'package:crypto/crypto.dart';
 import 'package:easysubway_mobile/core/datapack/canonical_json.dart';
 
 final _sha256Pattern = RegExp(r'^[a-f0-9]{64}$');
+final _signatureTokenPattern = RegExp(r'^[A-Za-z0-9_-]+$');
+final _manifestChannelPattern = RegExp(r'^[A-Za-z][A-Za-z0-9_-]*$');
+final _encodedPathBoundaryPattern = RegExp(
+  r'%(?:2e|2f|5c)',
+  caseSensitive: false,
+);
+final _utcOffsetSuffixPattern = RegExp(r'(Z|[+-]\d{2}:\d{2})$');
+final _tableIdentifierPattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+final _numericVersionPattern = RegExp(r'^[0-9]+$');
 
 const int maxTrustedDataPackSigningKeys = 8;
 
@@ -604,7 +613,7 @@ class DataPackSignature {
     }
     final value = _requiredString(json, 'value');
     if (!_sha256Pattern.hasMatch(value) &&
-        !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(value)) {
+        !_signatureTokenPattern.hasMatch(value)) {
       throw const FormatException('Invalid data pack signature.');
     }
     return DataPackSignature(algorithm: algorithm, value: value);
@@ -626,7 +635,7 @@ int _parseManifestVersion(Object? rawVersion) {
 
 String _readManifestChannel(Object? value) {
   final channel = _readRequiredString(value);
-  if (!RegExp(r'^[A-Za-z][A-Za-z0-9_-]*$').hasMatch(channel)) {
+  if (!_manifestChannelPattern.hasMatch(channel)) {
     throw const FormatException('Invalid data pack manifest channel.');
   }
   return channel;
@@ -1084,7 +1093,7 @@ bool _containsRawDotSegment(String rawUrl) {
 }
 
 bool _containsEncodedPathBoundary(String rawUrl) {
-  return RegExp(r'%(?:2e|2f|5c)', caseSensitive: false).hasMatch(rawUrl);
+  return _encodedPathBoundaryPattern.hasMatch(rawUrl);
 }
 
 String _readRequiredString(Object? value) {
@@ -1127,7 +1136,7 @@ int _requiredPositiveInt(Map<String, Object?> json, String key) {
 
 DateTime _requiredUtcDateTime(Map<String, Object?> json, String key) {
   final rawValue = _requiredString(json, key);
-  if (!RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(rawValue)) {
+  if (!_utcOffsetSuffixPattern.hasMatch(rawValue)) {
     throw const FormatException('Invalid data pack manifest value.');
   }
   final parsed = DateTime.tryParse(rawValue);
@@ -1159,8 +1168,7 @@ String _readTableName(Object? value) {
     throw const FormatException('Invalid data pack table name.');
   }
   final tableName = value.trim();
-  final identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
-  if (!identifier.hasMatch(tableName)) {
+  if (!_tableIdentifierPattern.hasMatch(tableName)) {
     throw const FormatException('Invalid data pack table name.');
   }
   return tableName;
@@ -1171,8 +1179,7 @@ String _readPackId(Object? value) {
     throw const FormatException('Invalid data pack identity.');
   }
   final packId = value.trim();
-  final identifier = RegExp(r'^[A-Za-z][A-Za-z0-9_-]*$');
-  if (!identifier.hasMatch(packId)) {
+  if (!_manifestChannelPattern.hasMatch(packId)) {
     throw const FormatException('Invalid data pack identity.');
   }
   return packId;
@@ -1183,8 +1190,7 @@ String _readPackVersion(Object? value) {
     throw const FormatException('Invalid data pack version.');
   }
   final version = value.trim();
-  final numericVersion = RegExp(r'^[0-9]+$');
-  if (!numericVersion.hasMatch(version)) {
+  if (!_numericVersionPattern.hasMatch(version)) {
     throw const FormatException('Invalid data pack version.');
   }
   return version;

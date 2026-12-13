@@ -39,4 +39,20 @@ void main() {
     expect(cached.bounds.right, 19);
     expect(cached.bounds.bottom, 12);
   });
+
+  test('route map SVG parser는 소수 정밀도·고립 하이픈 건너뛰기·절단 명령 거부를 유지한다', () {
+    final decimal = cachedRouteMapPath(
+      'M 123.456 -0.125 - L 1099.267 830.003',
+      Offset.zero,
+    );
+    expect(decimal.bounds.left, closeTo(123.456, 1e-4));
+    expect(decimal.bounds.top, closeTo(-0.125, 1e-4));
+    expect(decimal.bounds.right, closeTo(1099.267, 1e-4));
+    expect(decimal.bounds.bottom, closeTo(830.003, 1e-4));
+
+    expect(
+      () => cachedRouteMapPath('M 10 L 20 30', Offset.zero),
+      throwsFormatException,
+    );
+  });
 }

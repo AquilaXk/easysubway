@@ -1251,6 +1251,14 @@ class CatalogDatabase extends _$CatalogDatabase {
       'CREATE INDEX IF NOT EXISTS idx_facilities_station '
       'ON facilities(station_id)',
     );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_station_exits_station '
+      'ON station_exits(station_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_data_quality_records_target '
+      'ON data_quality_records(target_id, target_type)',
+    );
     await _createStationFacilityEvidenceIndexes();
     await _createFacilityStatusSnapshotIndexes();
     await customStatement(

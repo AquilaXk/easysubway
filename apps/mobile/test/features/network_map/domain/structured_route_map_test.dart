@@ -41,6 +41,17 @@ void main() {
     test('짝이 맞지 않는 마지막 숫자는 버린다', () {
       expect(parseRouteMapPolyline('M 1 2 L 3'), <Offset>[const Offset(1, 2)]);
     });
+
+    test('소수·음수·고립 하이픈을 double.parse와 비트 단위로 동일하게 파싱한다', () {
+      final parsed = parseRouteMapPolyline(
+        'M 123.456 -0.125 - L 1099.267 830.003 L 0.000001 -98765.4321',
+      );
+      expect(parsed, <Offset>[
+        Offset(double.parse('123.456'), double.parse('-0.125')),
+        Offset(double.parse('1099.267'), double.parse('830.003')),
+        Offset(double.parse('0.000001'), double.parse('-98765.4321')),
+      ]);
+    });
   });
 
   group('buildStructuredRouteMap', () {

@@ -153,6 +153,27 @@ Map<FacilityStatusPresentation, int> _attentionCounts(
 
 /// 공공데이터/운영기관 원천의 raw 영문·시스템 식별자(ELEVATOR 2 등)를
 /// 역 상세 시설 안내용 한국어 표준 명칭으로 정규화한다.
+final _exitElevatorNamePattern = RegExp(
+  r'^(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구\s*(?:엘리베이터|승강기)(?:\s*\(?(\d+)호기\)?)?$',
+);
+final _exitNumberSeparatorPattern = RegExp(r'[,·]\s*');
+final _elevatorUnitPattern = RegExp(
+  r'(?:ELEVATOR|elevator|승강기|호기)\s*#?\s*(\d+)',
+);
+final _directionLabelPattern = RegExp(r'([가-힣a-zA-Z0-9]+)\s*(?:방향|방면)');
+final _parentheticalPattern = RegExp(r'\([^)]*\)');
+final _directionPrefixNoisePattern = RegExp(
+  r'^(?:.*[내외]|대합실|승강장|개찰구|표내는곳)+',
+);
+final _descExitNumberPattern = RegExp(r'(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구');
+final _installedCountPattern = RegExp(r'(\d+)대\s*설치');
+final _escalatorUnitPattern = RegExp(
+  r'(?:ESCALATOR|escalator|에스컬레이터|호기)\s*#?\s*(\d+)',
+);
+final _liftUnitPattern = RegExp(r'(?:LIFT|lift|리프트|호기)\s*#?\s*(\d+)');
+final _basementFloorPattern = RegExp(r'^B(\d+)$');
+final _aboveGroundFloorPattern = RegExp(r'^(\d+)F$');
+
 String formatFacilityDisplayName({
   required String name,
   required String type,
@@ -166,13 +187,11 @@ String formatFacilityDisplayName({
 
   // 이미 충분히 정제된 구체적 한국어 명칭(출구·환승·승강장 등 포함 및 raw 영문 식별자 부재)은 원형을 보존한다.
   // 1. 이미 정제된 한국어 출구 표기 (예: '1번 출구 엘리베이터', '2번 출구 승강기')
-  final exitElevatorMatch = RegExp(
-    r'^(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구\s*(?:엘리베이터|승강기)(?:\s*\(?(\d+)호기\)?)?$',
-  ).firstMatch(cleanName);
+  final exitElevatorMatch = _exitElevatorNamePattern.firstMatch(cleanName);
   if (exitElevatorMatch != null) {
     final exitNum = exitElevatorMatch
         .group(1)!
-        .replaceAll(RegExp(r'[,·]\s*'), ', ');
+        .replaceAll(_exitNumberSeparatorPattern, ', ');
     final unitNum = exitElevatorMatch.group(2);
     return unitNum != null
         ? '$exitNum번 출구 엘리베이터 ($unitNum호기)'
@@ -202,20 +221,18 @@ String formatFacilityDisplayName({
 
   if (isElevator) {
     // 2. 호기 번호 추출 (예: '상록수역 ELEVATOR 2' -> 2)
-    final unitMatch = RegExp(
-      r'(?:ELEVATOR|elevator|승강기|호기)\s*#?\s*(\d+)',
-    ).firstMatch(cleanName);
+    final unitMatch = _elevatorUnitPattern.firstMatch(cleanName);
     final unitNumber = unitMatch?.group(1);
 
     // 3. 역사 상세 설명(description)에서 방면/출구/동선 추출
     if (cleanDesc.isNotEmpty) {
       // (a) 방면/방향 (예: '한대앞방향', '반월방향', '총신대입구방면')
-      final dirMatch = RegExp(
-        r'([가-힣a-zA-Z0-9]+)\s*(?:방향|방면)',
-      ).firstMatch(cleanDesc.replaceAll(RegExp(r'\([^)]*\)'), ''));
+      final dirMatch = _directionLabelPattern.firstMatch(
+        cleanDesc.replaceAll(_parentheticalPattern, ''),
+      );
       if (dirMatch != null) {
         var dir = dirMatch.group(1)!;
-        dir = dir.replaceAll(RegExp(r'^(?:.*[내외]|대합실|승강장|개찰구|표내는곳)+'), '');
+        dir = dir.replaceAll(_directionPrefixNoisePattern, '');
         if (dir.isNotEmpty) {
           if (unitNumber != null) {
             return '$dir 방면 승강기 $unitNumber호기';
@@ -225,13 +242,11 @@ String formatFacilityDisplayName({
       }
 
       // (b) 출구 번호 (예: '9,10번출구사이', '1번출구 앞')
-      final descExitMatch = RegExp(
-        r'(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구',
-      ).firstMatch(cleanDesc);
+      final descExitMatch = _descExitNumberPattern.firstMatch(cleanDesc);
       if (descExitMatch != null) {
         final exitNum = descExitMatch
             .group(1)!
-            .replaceAll(RegExp(r'[,·]\s*'), ', ');
+            .replaceAll(_exitNumberSeparatorPattern, ', ');
         if (unitNumber != null) {
           return '$exitNum번 출구 엘리베이터 ($unitNumber호기)';
         }
@@ -265,7 +280,7 @@ String formatFacilityDisplayName({
 
     // 4. '설치 정보'로 끝나는 공공데이터 메타 (예: '까치울역 엘리베이터 설치 정보')
     if (cleanName.contains('설치 정보')) {
-      final countMatch = RegExp(r'(\d+)대\s*설치').firstMatch(cleanDesc);
+      final countMatch = _installedCountPattern.firstMatch(cleanDesc);
       if (countMatch != null) {
         return '역내 엘리베이터 (${countMatch.group(1)}대 설치)';
       }
@@ -291,9 +306,7 @@ String formatFacilityDisplayName({
   // 에스컬레이터
   if (upperType == 'ESCALATOR' ||
       cleanName.toUpperCase().contains('ESCALATOR')) {
-    final unitMatch = RegExp(
-      r'(?:ESCALATOR|escalator|에스컬레이터|호기)\s*#?\s*(\d+)',
-    ).firstMatch(cleanName);
+    final unitMatch = _escalatorUnitPattern.firstMatch(cleanName);
     if (unitMatch != null) {
       return '에스컬레이터 ${unitMatch.group(1)}호기';
     }
@@ -303,9 +316,7 @@ String formatFacilityDisplayName({
   // 휠체어 리프트
   if (upperType == 'WHEELCHAIR_LIFT' ||
       cleanName.toUpperCase().contains('LIFT')) {
-    final unitMatch = RegExp(
-      r'(?:LIFT|lift|리프트|호기)\s*#?\s*(\d+)',
-    ).firstMatch(cleanName);
+    final unitMatch = _liftUnitPattern.firstMatch(cleanName);
     if (unitMatch != null) {
       return '휠체어 리프트 ${unitMatch.group(1)}호기';
     }
@@ -317,11 +328,11 @@ String formatFacilityDisplayName({
 
 String _formatFloor(String floor) {
   final clean = floor.trim().toUpperCase();
-  final bMatch = RegExp(r'^B(\d+)$').firstMatch(clean);
+  final bMatch = _basementFloorPattern.firstMatch(clean);
   if (bMatch != null) {
     return '지하 ${bMatch.group(1)}층';
   }
-  final fMatch = RegExp(r'^(\d+)F$').firstMatch(clean);
+  final fMatch = _aboveGroundFloorPattern.firstMatch(clean);
   if (fMatch != null) {
     return '지상 ${fMatch.group(1)}층';
   }
