@@ -353,14 +353,14 @@ final class ReverseTimetableRaptorPlanner {
 		private final int[] ridesBefore;
 		/** 패턴·하차 위치마다 그 앞 승차 위치들의 최소 선행 승차 수(출발역 승차는 0). */
 		private final int[][] ridesBeforeAlight;
-		private final ReverseQueueHeap queue = new ReverseQueueHeap(256);
-		private final ReverseSeedPool seedPool = new ReverseSeedPool(64);
-		private final ReverseLabelPool labelPool = new ReverseLabelPool(256);
+		private final ReverseQueueHeap queue = new ReverseQueueHeap();
+		private final ReverseSeedPool seedPool = new ReverseSeedPool();
+		private final ReverseLabelPool labelPool = new ReverseLabelPool();
 		private final PrimitiveLongObjectMap<ReverseIntList> labelsByState = new PrimitiveLongObjectMap<>(16);
 		private final List<Candidate> candidates = new ArrayList<>();
-		private final byte[] traceDigitsA = new byte[12];
-		private final byte[] traceDigitsB = new byte[12];
-		private long sequence;
+		private byte[] traceDigitsA;
+		private byte[] traceDigitsB;
+		private int sequence;
 		private long latestReadyAt = Long.MIN_VALUE;
 		private long windowStart;
 		// 임의(휴리스틱) 값: 도보 환승 출발역 중복 제거용 재사용 버퍼 초기 크기
@@ -693,8 +693,8 @@ final class ReverseTimetableRaptorPlanner {
 				for (int downstream = parentLabel; downstream >= 0; downstream = labelPool.parentLabel[downstream]) {
 					legs.add(new TraceRide(
 						labelPool.trip[downstream],
-						labelPool.boardIndex[downstream],
-						labelPool.alightIndex[downstream]));
+						labelPool.boardIndex(downstream),
+						labelPool.alightIndex(downstream)));
 					int downstreamTransition = labelPool.accessTransition[downstream];
 					if (downstreamTransition >= 0) {
 						legs.add(new TraceAccess(
@@ -839,9 +839,13 @@ final class ReverseTimetableRaptorPlanner {
 			int candAccessTransition,
 			int candParent
 		) {
+			if (traceDigitsA == null) {
+				traceDigitsA = new byte[12];
+				traceDigitsB = new byte[12];
+			}
 			int cmp = compareTraceLeg(
-				labelPool.trip[existingLabel], labelPool.boardIndex[existingLabel],
-				labelPool.alightIndex[existingLabel], labelPool.accessTransition[existingLabel],
+				labelPool.trip[existingLabel], labelPool.boardIndex(existingLabel),
+				labelPool.alightIndex(existingLabel), labelPool.accessTransition[existingLabel],
 				labelPool.parentLabel[existingLabel] >= 0,
 				candTrip, candBoard, candAlight, candAccessTransition, candParent >= 0);
 			if (cmp != 0) return cmp;
@@ -851,11 +855,11 @@ final class ReverseTimetableRaptorPlanner {
 				if (curA < 0) return -1;
 				if (curB < 0) return 1;
 				cmp = compareTraceLeg(
-					labelPool.trip[curA], labelPool.boardIndex[curA],
-					labelPool.alightIndex[curA], labelPool.accessTransition[curA],
+					labelPool.trip[curA], labelPool.boardIndex(curA),
+					labelPool.alightIndex(curA), labelPool.accessTransition[curA],
 					labelPool.parentLabel[curA] >= 0,
-					labelPool.trip[curB], labelPool.boardIndex[curB],
-					labelPool.alightIndex[curB], labelPool.accessTransition[curB],
+					labelPool.trip[curB], labelPool.boardIndex(curB),
+					labelPool.alightIndex(curB), labelPool.accessTransition[curB],
 					labelPool.parentLabel[curB] >= 0);
 				if (cmp != 0) return cmp;
 				curA = labelPool.parentLabel[curA];
@@ -1017,17 +1021,13 @@ final class ReverseTimetableRaptorPlanner {
 
 	/** 4-ary 최대 potential · 최소 sequence 우선순위 힙. payload >= 0은 라벨 ID, < 0은 ~seedId다. */
 	private static final class ReverseQueueHeap {
-		private long[] potentials;
-		private long[] sequences;
-		private int[] payloads;
-		private int size;
+		private static final long[] EMPTY_LONG = new long[0];
+		private static final int[] EMPTY_INT = new int[0];
 
-		ReverseQueueHeap(int initialCapacity) {
-			int cap = Math.max(16, initialCapacity);
-			potentials = new long[cap];
-			sequences = new long[cap];
-			payloads = new int[cap];
-		}
+		private long[] potentials = EMPTY_LONG;
+		private int[] sequences = EMPTY_INT;
+		private int[] payloads = EMPTY_INT;
+		private int size;
 
 		boolean isEmpty() {
 			return size == 0;
@@ -1037,9 +1037,9 @@ final class ReverseTimetableRaptorPlanner {
 			return potentials[0];
 		}
 
-		void add(long potential, long sequence, int payload) {
+		void add(long potential, int sequence, int payload) {
 			if (size == potentials.length) {
-				int nextCap = size << 1;
+				int nextCap = size == 0 ? 16 : size << 1;
 				potentials = Arrays.copyOf(potentials, nextCap);
 				sequences = Arrays.copyOf(sequences, nextCap);
 				payloads = Arrays.copyOf(payloads, nextCap);
@@ -1066,7 +1066,7 @@ final class ReverseTimetableRaptorPlanner {
 			int lastIdx = --size;
 			if (lastIdx > 0) {
 				long lastPot = potentials[lastIdx];
-				long lastSeq = sequences[lastIdx];
+				int lastSeq = sequences[lastIdx];
 				int lastPay = payloads[lastIdx];
 				int index = 0;
 				while (true) {
@@ -1074,7 +1074,7 @@ final class ReverseTimetableRaptorPlanner {
 					if (firstChild >= size) break;
 					int bestChild = firstChild;
 					long bestPot = potentials[firstChild];
-					long bestSeq = sequences[firstChild];
+					int bestSeq = sequences[firstChild];
 					int lastChild = Math.min(firstChild + 4, size);
 					for (int c = firstChild + 1; c < lastChild; c += 1) {
 						if (higherPriority(potentials[c], sequences[c], bestPot, bestSeq)) {
@@ -1098,31 +1098,25 @@ final class ReverseTimetableRaptorPlanner {
 			return result;
 		}
 
-		private static boolean higherPriority(long potA, long seqA, long potB, long seqB) {
-			return potA > potB || (potA == potB && seqA < seqB);
+		private static boolean higherPriority(long potA, int seqA, long potB, int seqB) {
+			return potA > potB || (potA == potB && Integer.compareUnsigned(seqA, seqB) < 0);
 		}
 	}
 
 	private static final class ReverseSeedPool {
-		int[] pattern;
-		int[] alight;
-		int[] block;
-		int[] index;
-		boolean[] cursor;
-		private int size;
+		private static final int[] EMPTY_INT = new int[0];
+		private static final boolean[] EMPTY_BOOL = new boolean[0];
 
-		ReverseSeedPool(int initialCapacity) {
-			int cap = Math.max(16, initialCapacity);
-			pattern = new int[cap];
-			alight = new int[cap];
-			block = new int[cap];
-			index = new int[cap];
-			cursor = new boolean[cap];
-		}
+		int[] pattern = EMPTY_INT;
+		int[] alight = EMPTY_INT;
+		int[] block = EMPTY_INT;
+		int[] index = EMPTY_INT;
+		boolean[] cursor = EMPTY_BOOL;
+		private int size;
 
 		int allocate(int pat, int al, int blk, int idx, boolean cur) {
 			if (size == pattern.length) {
-				int nextCap = size << 1;
+				int nextCap = size == 0 ? 8 : size << 1;
 				pattern = Arrays.copyOf(pattern, nextCap);
 				alight = Arrays.copyOf(alight, nextCap);
 				block = Arrays.copyOf(block, nextCap);
@@ -1140,41 +1134,26 @@ final class ReverseTimetableRaptorPlanner {
 	}
 
 	private static final class ReverseLabelPool {
-		long[] stateKey;
-		int[] departure;
-		int[] arrivalAtDestination;
-		long[] accessSeconds;
-		long[] accessMeters;
-		long[] stairs;
-		long[] slack;
-		long[] potential;
-		DatedScheduledTrip[] trip;
-		int[] boardIndex;
-		int[] alightIndex;
-		int[] accessTransition;
-		String[] accessFromStationId;
-		String[] accessToStationId;
-		int[] parentLabel;
-		private int size;
+		private static final long[] EMPTY_LONG = new long[0];
+		private static final int[] EMPTY_INT = new int[0];
+		private static final DatedScheduledTrip[] EMPTY_TRIP = new DatedScheduledTrip[0];
+		private static final String[] EMPTY_STRING = new String[0];
 
-		ReverseLabelPool(int initialCapacity) {
-			int cap = Math.max(16, initialCapacity);
-			stateKey = new long[cap];
-			departure = new int[cap];
-			arrivalAtDestination = new int[cap];
-			accessSeconds = new long[cap];
-			accessMeters = new long[cap];
-			stairs = new long[cap];
-			slack = new long[cap];
-			potential = new long[cap];
-			trip = new DatedScheduledTrip[cap];
-			boardIndex = new int[cap];
-			alightIndex = new int[cap];
-			accessTransition = new int[cap];
-			accessFromStationId = new String[cap];
-			accessToStationId = new String[cap];
-			parentLabel = new int[cap];
-		}
+		long[] stateKey = EMPTY_LONG;
+		int[] departure = EMPTY_INT;
+		int[] arrivalAtDestination = EMPTY_INT;
+		long[] accessSeconds = EMPTY_LONG;
+		long[] accessMeters = EMPTY_LONG;
+		long[] stairs = EMPTY_LONG;
+		long[] slack = EMPTY_LONG;
+		long[] potential = EMPTY_LONG;
+		DatedScheduledTrip[] trip = EMPTY_TRIP;
+		int[] boardAndAlight = EMPTY_INT;
+		int[] accessTransition = EMPTY_INT;
+		String[] accessFromStationId = EMPTY_STRING;
+		String[] accessToStationId = EMPTY_STRING;
+		int[] parentLabel = EMPTY_INT;
+		private int size;
 
 		@SuppressWarnings("java:S107")
 		int allocate(
@@ -1183,7 +1162,7 @@ final class ReverseTimetableRaptorPlanner {
 			int accTrans, String accFromId, String accToId, int parent
 		) {
 			if (size == stateKey.length) {
-				int nextCap = size << 1;
+				int nextCap = size == 0 ? 16 : size << 1;
 				stateKey = Arrays.copyOf(stateKey, nextCap);
 				departure = Arrays.copyOf(departure, nextCap);
 				arrivalAtDestination = Arrays.copyOf(arrivalAtDestination, nextCap);
@@ -1193,8 +1172,7 @@ final class ReverseTimetableRaptorPlanner {
 				slack = Arrays.copyOf(slack, nextCap);
 				potential = Arrays.copyOf(potential, nextCap);
 				trip = Arrays.copyOf(trip, nextCap);
-				boardIndex = Arrays.copyOf(boardIndex, nextCap);
-				alightIndex = Arrays.copyOf(alightIndex, nextCap);
+				boardAndAlight = Arrays.copyOf(boardAndAlight, nextCap);
 				accessTransition = Arrays.copyOf(accessTransition, nextCap);
 				accessFromStationId = Arrays.copyOf(accessFromStationId, nextCap);
 				accessToStationId = Arrays.copyOf(accessToStationId, nextCap);
@@ -1210,8 +1188,7 @@ final class ReverseTimetableRaptorPlanner {
 			slack[id] = sl;
 			potential[id] = pot;
 			trip[id] = datedTrip;
-			boardIndex[id] = board;
-			alightIndex[id] = alight;
+			boardAndAlight[id] = (board << 16) | (alight & 0xFFFF);
 			accessTransition[id] = accTrans;
 			accessFromStationId[id] = accFromId;
 			accessToStationId[id] = accToId;
@@ -1219,6 +1196,8 @@ final class ReverseTimetableRaptorPlanner {
 			return id;
 		}
 
+		int boardIndex(int id) { return boardAndAlight[id] >>> 16; }
+		int alightIndex(int id) { return boardAndAlight[id] & 0xFFFF; }
 		int transfersUsed(int id) { return (int) ((stateKey[id] >>> 57) & 0x3FL); }
 		int station(int id) { return (int) ((stateKey[id] >>> 22) & 0x7F_FFFFL); }
 		int line(int id) { return (int) (stateKey[id] & 0x3F_FFFFL); }
