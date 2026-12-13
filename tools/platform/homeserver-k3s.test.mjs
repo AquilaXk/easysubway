@@ -459,6 +459,7 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
     writeFileSync(join(dir, "journey.json"), JSON.stringify({ EASYSUBWAY_JOURNEY_V3_ACTIVE: "true" }), { mode: 0o600 });
     writeFileSync(join(dir, "ghcr.token"), "ghp_unit_secret_token_value\n", { mode: 0o600 });
 
+    const combinedOut = join(dir, "combined.json");
     const run = spawnSync(
       "python3",
       [
@@ -471,10 +472,13 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
         "aquilaxk",
         "--ghcr-token-file",
         join(dir, "ghcr.token"),
+        "--out",
+        combinedOut,
       ],
       { encoding: "utf8" },
     );
     assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, "");
     const shaMatch = run.stderr.match(/^backend-env-sha256=([a-f0-9]{64})$/m);
     assert.ok(shaMatch, run.stderr);
     const expectedSecretName = `backend-env-${shaMatch[1].slice(0, 12)}`;
@@ -483,7 +487,7 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
     assert.match(run.stderr, /^edge-secrets-sha256=[a-f0-9]{64}$/m);
     assert.doesNotMatch(run.stderr, /pgpass-unit|minio-secret-unit|tunnel-unit|ghp_unit_secret_token_value/);
 
-    const list = JSON.parse(run.stdout);
+    const list = JSON.parse(readFileSync(combinedOut, "utf8"));
     const byName = Object.fromEntries(list.items.map((item) => [item.metadata.name, item]));
     assert.deepEqual(
       Object.keys(byName).sort(),
@@ -527,7 +531,20 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
     assert.equal(immutableObj.metadata.name, expectedSecretName);
     assert.equal(immutableObj.immutable, true);
 
-    const missing = spawnSync("python3", [helperPath, "render-k8s-secrets", join(dir, "backend.env"), join(dir, "backend.env"), join(dir, "journey.json")], { encoding: "utf8" });
+    const noOut = spawnSync(
+      "python3",
+      [helperPath, "render-k8s-secrets", join(dir, "compose.env"), join(dir, "backend.env"), join(dir, "journey.json")],
+      { encoding: "utf8" },
+    );
+    assert.equal(noOut.status, 2);
+    assert.equal(noOut.stdout, "");
+    assert.doesNotMatch(noOut.stderr, /pgpass-unit|minio-secret-unit|tunnel-unit/);
+
+    const missing = spawnSync(
+      "python3",
+      [helperPath, "render-k8s-secrets", join(dir, "backend.env"), join(dir, "backend.env"), join(dir, "journey.json"), "--out", join(dir, "missing.json")],
+      { encoding: "utf8" },
+    );
     assert.notEqual(missing.status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });

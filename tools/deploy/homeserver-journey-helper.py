@@ -694,11 +694,11 @@ def cmd_activate_journey(args: list[str]) -> None:
 K8S_TRUSTED_PROXY_CIDRS = "10.42.0.0/16"
 
 
-def secret_object(
+def build_k8s_manifest(
     name: str,
     data: dict[str, str],
     *,
-    secret_type: str = "Opaque",
+    manifest_type: str = "Opaque",
     immutable: bool = False,
     extra_labels: dict[str, str] | None = None,
 ) -> dict:
@@ -709,7 +709,7 @@ def secret_object(
         "apiVersion": "v1",
         "kind": "Secret",
         "metadata": {"name": name, "namespace": "easysubway", "labels": labels},
-        "type": secret_type,
+        "type": manifest_type,
         "stringData": data,
     }
     if immutable:
@@ -718,7 +718,7 @@ def secret_object(
 
 
 def cmd_render_k8s_secrets(args: list[str]) -> None:
-    """Emit kubectl-appliable JSON Secret List(s). Values never touch argv or logs."""
+    """Write kubectl-appliable JSON Secret List(s) to 0600 files. Values never touch argv, stdout, or logs."""
     opts: dict[str, str] = {}
     positional: list[str] = []
     idx = 0
@@ -729,10 +729,10 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
         else:
             positional.append(args[idx])
             idx += 1
-    if len(positional) != 3:
+    if len(positional) != 3 or not (opts.get("out") or opts.get("mutable-out") or opts.get("immutable-out")):
         fail(
             "usage: render-k8s-secrets <compose.env> <backend.env> <journey-runtime-env.json> "
-            "[--ghcr-username USER --ghcr-token-file PATH] [--mutable-out PATH] [--immutable-out PATH]",
+            "[--ghcr-username USER --ghcr-token-file PATH] (--out PATH | --mutable-out PATH | --immutable-out PATH)",
             2,
         )
     compose_env = parse_env_file(Path(positional[0]))
@@ -755,14 +755,14 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
     merged["EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID"] = "backend"
 
     checksum = hashlib.sha256(canonical_json_bytes(merged)).hexdigest()
-    backend_secret_name = f"backend-env-{checksum[:12]}"
+    backend_env_ref = f"backend-env-{checksum[:12]}"
 
     mutable_items = [
-        secret_object("data-credentials", {"POSTGRES_DB": db, "POSTGRES_USER": db_user, "POSTGRES_PASSWORD": db_password}),
-        secret_object("object-storage-credentials", {"MINIO_ROOT_USER": access_key, "MINIO_ROOT_PASSWORD": secret_key}),
+        build_k8s_manifest("data-credentials", {"POSTGRES_DB": db, "POSTGRES_USER": db_user, "POSTGRES_PASSWORD": db_password}),
+        build_k8s_manifest("object-storage-credentials", {"MINIO_ROOT_USER": access_key, "MINIO_ROOT_PASSWORD": secret_key}),
     ]
-    immutable_backend = secret_object(
-        backend_secret_name,
+    immutable_backend = build_k8s_manifest(
+        backend_env_ref,
         merged,
         immutable=True,
         extra_labels={"app.kubernetes.io/component": "backend-env"},
@@ -770,12 +770,12 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
     tunnel_token = compose_env.get("EASYSUBWAY_CF_TUNNEL_TOKEN", "")
     edge_sha = ""
     if tunnel_token:
-        mutable_items.append(secret_object("edge-secrets", {"tunnel-token": tunnel_token}))
+        mutable_items.append(build_k8s_manifest("edge-secrets", {"tunnel-token": tunnel_token}))
         edge_sha = hashlib.sha256(tunnel_token.encode("utf-8")).hexdigest()
 
     ghcr_user = opts.get("ghcr-username", "").strip()
     ghcr_token_file = opts.get("ghcr-token-file", "").strip()
-    ghcr_pull_secret_present = False
+    ghcr_pull_present = False
     if ghcr_user and ghcr_token_file:
         ghcr_token = read_regular_text(ghcr_token_file, "ghcr.token", MAX_ENV_FILE_BYTES).strip()
         if ghcr_token:
@@ -785,15 +785,14 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
                 separators=(",", ":"),
             )
             mutable_items.append(
-                secret_object(
+                build_k8s_manifest(
                     "ghcr-pull-secret",
                     {".dockerconfigjson": dockerconfig},
-                    secret_type="kubernetes.io/dockerconfigjson",
+                    manifest_type="kubernetes.io/dockerconfigjson",
                 )
             )
-            ghcr_pull_secret_present = True
+            ghcr_pull_present = True
 
-    all_items = [*mutable_items, immutable_backend]
     if opts.get("mutable-out"):
         mutable_target = Path(opts["mutable-out"])
         mutable_dir = resolve_directory(mutable_target.parent, "mutable-out directory")
@@ -802,12 +801,19 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
         immutable_target = Path(opts["immutable-out"])
         immutable_dir = resolve_directory(immutable_target.parent, "immutable-out directory")
         write_scoped_text(immutable_dir, immutable_target.name, "immutable-backend-secret.json", json.dumps(immutable_backend))
-    if not opts.get("mutable-out") and not opts.get("immutable-out"):
-        sys.stdout.write(json.dumps({"apiVersion": "v1", "kind": "List", "items": all_items}))
+    if opts.get("out"):
+        combined_target = Path(opts["out"])
+        combined_dir = resolve_directory(combined_target.parent, "out directory")
+        write_scoped_text(
+            combined_dir,
+            combined_target.name,
+            "k8s-secrets.json",
+            json.dumps({"apiVersion": "v1", "kind": "List", "items": [*mutable_items, immutable_backend]}),
+        )
 
     sys.stderr.write(f"backend-env-sha256={checksum}\n")
-    sys.stderr.write(f"backend-env-secret-name={backend_secret_name}\n")
-    sys.stderr.write(f"ghcr-pull-secret-present={'true' if ghcr_pull_secret_present else 'false'}\n")
+    sys.stderr.write(f"backend-env-secret-name={backend_env_ref}\n")
+    sys.stderr.write(f"ghcr-pull-secret-present={'true' if ghcr_pull_present else 'false'}\n")
     if edge_sha:
         sys.stderr.write(f"edge-secrets-sha256={edge_sha}\n")
 
