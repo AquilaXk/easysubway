@@ -1,0 +1,32 @@
+# Trivy 취약점·설정 오류 시간 제한 예외 목록 (backend/osv-scanner.toml과 동일 기준).
+# 새 예외는 반드시 ID·범위(paths)·만료일(expired_at)·사유(statement)를 모두 남긴다.
+vulnerabilities:
+  - id: CVE-2026-47884
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc@6.2.19
+    expired_at: 2027-02-05
+    statement: "spring-webmvc 6.2.19 SSE fragment 렌더링 취약점(GHSA-j9f9-w8pj-32f8) — SseEmitter/FragmentsRendering 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-47890
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc@6.2.19
+    expired_at: 2027-02-05
+    statement: "spring-webmvc 6.2.19 XsltView 경로 제한 취약점(GHSA-pc63-qcmh-9cmg) — XsltView 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-59281
+    purls:
+      - pkg:maven/org.springframework/spring-web@6.2.19
+    expired_at: 2027-02-05
+    statement: "spring-web 6.2.19 EscapedErrors XSS 취약점(GHSA-549f-4rpc-3rw9) — EscapedErrors/th:utext 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+
+misconfigurations:
+  - id: KSV-0056
+    paths:
+      - infra/homeserver/k3s/00-namespace-rbac.yaml
+    statement: "easysubway 네임스페이스 단일 Role(ClusterRole 금지)에서 배포 스크립트가 postgres/object-storage/backend/caddy Service를 적용하는 데 필요한 최소 권한."
+  - id: KSV-0014
+    paths:
+      - infra/homeserver/k3s/10-data.yaml
+    statement: "공식 PostGIS 18 및 MinIO 이미지는 기동 시 루트 파일시스템(/run/postgresql 등) 쓰기가 필요해 readOnlyRootFilesystem을 적용하지 않고 seccompProfile과 ephemeral-storage 상한으로 격리한다."
+  - id: KSV-0118
+    paths:
+      - infra/homeserver/k3s/10-data.yaml
+    statement: "공식 PostGIS 18 엔트리포인트는 초기화 시 root로 데이터 디렉터리 권한을 맞춘 뒤 postgres UID로 강등한다. seccompProfile RuntimeDefault와 automountServiceAccountToken=false로 격리한다."

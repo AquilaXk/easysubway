@@ -1,0 +1,165 @@
+name: Security Scan
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    # 신규 CVE·규칙 반영을 매주 월요일 02:30 UTC(11:30 KST)에 정기 점검한다.
+    - cron: "30 2 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-scan-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  trivy:
+    name: Security Scan / Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # Terraform IaC 정적 분석은 platform-ci.yml의 pinned TFLint·Checkov가 단독 소유하므로
+      # infra/terraform은 skip-dirs로 제외해 정책 충돌과 중복 스캔을 막는다.
+      # aquasecurity/trivy-action은 CVE-2026-33634 이후 클린 릴리스(v0.36.0) 커밋 SHA와 Trivy v0.77.0으로 고정한다.
+      - name: Scan repository with Trivy
+        id: trivy_fs
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          skip-dirs: infra/terraform,tools/datapack/sources,tools/datapack/release,tools/route-map/vendor,backend/build
+          format: sarif
+          output: ${{ runner.temp }}/trivy-fs.sarif
+          exit-code: "1"
+          hide-progress: true
+
+      - name: Upload Trivy SARIF
+        if: always() && !cancelled() && (steps.trivy_fs.outcome == 'success' || steps.trivy_fs.outcome == 'failure')
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-fs.sarif
+          category: trivy-fs
+
+  semgrep:
+    name: Security Scan / Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Grafana 등 대형 OSS 레포 표준에 따라 외부 SaaS 토큰 없이 불변 다이제스트 고정 OSS 컨테이너로 실행한다.
+      # PR은 --baseline-commit으로 변경분만 게이팅하고, main push·schedule·dispatch는 전체 저장소를 스캔한다.
+      - name: Scan repository with Semgrep OSS
+        id: semgrep_scan
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          report_dir="${RUNNER_TEMP}/semgrep"
+          mkdir -p "${report_dir}"
+          extra_args=()
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            if [[ ! "${PR_BASE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "invalid pull_request base SHA for Semgrep baseline" >&2
+              exit 1
+            fi
+            extra_args+=(--baseline-commit "${PR_BASE_SHA}")
+          fi
+          docker run --rm \
+            -e SEMGREP_SEND_METRICS=off \
+            -v "${GITHUB_WORKSPACE}:/src:ro" \
+            -v "${report_dir}:/reports:rw" \
+            -w /src \
+            semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
+            semgrep scan \
+              --config p/java \
+              --config p/python \
+              --config p/javascript \
+              --config p/dockerfile \
+              --config p/kubernetes \
+              --config p/github-actions \
+              --severity ERROR \
+              --error \
+              --metrics=off \
+              --timeout 10 \
+              --max-target-bytes 500000 \
+              --sarif \
+              --sarif-output /reports/semgrep.sarif \
+              "${extra_args[@]}" \
+              .
+
+      - name: Upload Semgrep SARIF
+        if: always() && !cancelled() && (steps.semgrep_scan.outcome == 'success' || steps.semgrep_scan.outcome == 'failure')
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
+        with:
+          sarif_file: ${{ runner.temp }}/semgrep/semgrep.sarif
+          category: semgrep-oss
+
+  notify-slack-security-failure:
+    name: Slack / Security Scan failure
+    runs-on: ubuntu-latest
+    permissions: {}
+    needs:
+      - trivy
+      - semgrep
+    if: >-
+      ${{
+        always() &&
+        (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) &&
+        (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+      }}
+    env:
+      SLACK_SECURITY_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
+    steps:
+      - name: Slack / Skip missing security webhook
+        if: ${{ env.SLACK_SECURITY_WEBHOOK_URL == '' }}
+        run: echo "::notice title=Slack notification::SLACK_SECURITY_WEBHOOK_URL is not configured."
+
+      - name: Slack / Notify security failure
+        if: ${{ env.SLACK_SECURITY_WEBHOOK_URL != '' }}
+        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c
+        with:
+          webhook: ${{ env.SLACK_SECURITY_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: "EasySubway Security Scan failed"
+            blocks:
+              - type: section
+                text:
+                  type: mrkdwn
+                  text: |
+                    *EasySubway Trivy·Semgrep 보안 스캔 실패*
+                    • repo: `${{ github.repository }}`
+                    • event: `${{ github.event_name }}`
+                    • ref: `${{ github.ref_name }}`
+                    • trivy: `${{ needs.trivy.result }}` / semgrep: `${{ needs.semgrep.result }}`
+                    • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>

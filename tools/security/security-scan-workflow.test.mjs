@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const read = (relative) => readFileSync(fileURLToPath(new URL(`../../${relative}`, import.meta.url)), "utf8");
+
+test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uploads distinct SARIF categories", () => {
+  const workflow = read(".github/workflows/security-scan.yml");
+  const onSection = workflow.slice(0, workflow.indexOf("\njobs:"));
+  assert.doesNotMatch(onSection, /pull_request:\n(?: {4}[^\n]+\n)* {4}paths:/u);
+  assert.match(workflow, /^permissions: \{\}$/m);
+  assert.doesNotMatch(workflow, /continue-on-error/u);
+  assert.doesNotMatch(workflow, /SEMGREP_APP_TOKEN/u);
+
+  // Trivy: CVE-2026-33634 이후 SHA 고정 v0.36.0 + v0.77.0, Terraform 제외(Checkov 단독 소유)
+  assert.match(workflow, /name: Security Scan \/ Trivy/);
+  assert.match(workflow, /uses: aquasecurity\/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0\.36\.0/);
+  assert.match(workflow, /version: v0\.77\.0/);
+  assert.match(workflow, /scanners: vuln,secret,misconfig/);
+  assert.match(workflow, /severity: CRITICAL,HIGH/);
+  assert.match(workflow, /limit-severities-for-sarif: true/);
+  assert.match(workflow, /ignore-unfixed: true/);
+  assert.match(workflow, /trivyignores: \.trivyignore\.yaml/);
+  assert.match(workflow, /skip-dirs: [^\n]*infra\/terraform/);
+  assert.match(workflow, /exit-code: "1"/);
+  assert.match(workflow, /category: trivy-fs/);
+
+  // Semgrep OSS: 불변 다이제스트 고정 컨테이너, 텔레메트리 차단, PR diff 기준선
+  assert.match(workflow, /name: Security Scan \/ Semgrep/);
+  assert.match(workflow, /semgrep\/semgrep:1\.189\.0@sha256:[0-9a-f]{64}/);
+  assert.match(workflow, /SEMGREP_SEND_METRICS=off/);
+  assert.match(workflow, /--metrics=off/);
+  assert.match(workflow, /--error/);
+  assert.match(workflow, /--baseline-commit "\$\{PR_BASE_SHA\}"/);
+  assert.match(workflow, /category: semgrep-oss/);
+
+  // SARIF 업로드는 실패 시에도 실행되도록 always()를 가진다
+  assert.equal((workflow.match(/uses: github\/codeql-action\/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370/g) ?? []).length, 2);
+  assert.equal((workflow.match(/if: always\(\) && !cancelled\(\)/g) ?? []).length, 2);
+});
+
+test("backend-release-artifacts.yml scans both preflight and published backend OCI images with Trivy", () => {
+  const workflow = read(".github/workflows/backend-release-artifacts.yml");
+  assert.equal(
+    (workflow.match(/uses: aquasecurity\/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0\.36\.0/g) ?? []).length,
+    2,
+    "both image-preflight and backend-release must run SHA-pinned Trivy image scans",
+  );
+  assert.match(workflow, /image-ref: easysubway-backend:preflight-\$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /image-ref: \$\{\{ steps\.publish_image\.outputs\.image \}\}/);
+  assert.match(workflow, /category: trivy-backend-image-preflight/);
+  assert.match(workflow, /category: trivy-backend-image-release/);
+  assert.equal((workflow.match(/trivyignores: \.trivyignore\.yaml/g) ?? []).length, 2);
+  assert.equal((workflow.match(/exit-code: "1"/g) ?? []).length, 2);
+});
+
+test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions synced with backend/osv-scanner.toml", () => {
+  const ignore = read(".trivyignore.yaml");
+  const osv = read("backend/osv-scanner.toml");
+  const vulnSection = ignore.slice(ignore.indexOf("vulnerabilities:"), ignore.indexOf("misconfigurations:"));
+  const entries = vulnSection.split(/\n  - id: /).slice(1);
+  assert.ok(entries.length >= 1, "expected audited Spring 6.2.19 entries");
+  for (const entry of entries) {
+    assert.match(entry, /purls:\n      - pkg:maven\/org\.springframework\/spring-(?:webmvc|web)@6\.2\.19/);
+    assert.match(entry, /expired_at: 2027-02-05/);
+    assert.match(entry, /statement: "[^"]{20,}"/);
+  }
+  assert.match(osv, /ignoreUntil = 2027-02-05/);
+});
+
+test("root SonarCloud Automatic Analysis excludes mobile and backend and notifies Slack on check_run failure", () => {
+  const props = read(".sonarcloud.properties");
+  assert.match(props, /apps\/mobile\/\*\*/);
+  assert.match(props, /backend\/\*\*/);
+
+  const workflow = read(".github/workflows/sonarcloud.yml");
+  assert.match(workflow, /check_run:\n    types:\n      - completed/);
+  assert.match(workflow, /github\.event\.check_run\.name == 'SonarCloud Code Analysis'/);
+  assert.match(workflow, /github\.event\.check_run\.check_suite\.head_branch == 'main'/);
+  assert.match(workflow, /github\.event_name != 'check_run'/);
+});

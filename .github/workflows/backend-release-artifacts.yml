@@ -18,6 +18,9 @@ jobs:
     # workflow_dispatch는 아래 발행 job이 담당하므로 preflight는 PR에서만 돈다.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -203,6 +206,29 @@ jobs:
               test ! -e /var/run/docker.sock
             '
 
+      - name: Scan backend preflight image with Trivy
+        id: trivy_preflight
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: image
+          image-ref: easysubway-backend:preflight-${{ github.sha }}
+          format: sarif
+          output: ${{ runner.temp }}/trivy-backend-preflight.sarif
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+          hide-progress: true
+
+      - name: Upload backend preflight Trivy SARIF
+        if: always() && !cancelled() && (steps.trivy_preflight.outcome == 'success' || steps.trivy_preflight.outcome == 'failure')
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-backend-preflight.sarif
+          category: trivy-backend-image-preflight
+
   backend-release:
     name: Backend immutable arm64 image
     # GITHUB_TOKEN 병합은 main push 이벤트를 만들지 못한다. Automerge Queue가 main
@@ -215,6 +241,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      security-events: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -315,6 +342,7 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
 
       - name: Build and publish immutable multi-arch image
+        id: publish_image
         shell: bash
         run: |
           set -euo pipefail
@@ -365,6 +393,30 @@ jobs:
             echo "sbom=sbom.json"
             echo "provenance=provenance.json"
           } > release-artifacts/backend/release-metadata.txt
+          echo "image=${subject}" >> "${GITHUB_OUTPUT}"
+
+      - name: Scan published backend OCI image with Trivy
+        id: trivy_release
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: image
+          image-ref: ${{ steps.publish_image.outputs.image }}
+          format: sarif
+          output: ${{ runner.temp }}/trivy-backend-release.sarif
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+          hide-progress: true
+
+      - name: Upload backend release Trivy SARIF
+        if: always() && !cancelled() && (steps.trivy_release.outcome == 'success' || steps.trivy_release.outcome == 'failure')
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-backend-release.sarif
+          category: trivy-backend-image-release
 
       - name: Publish and verify Journey contract OCI artifact
         shell: bash

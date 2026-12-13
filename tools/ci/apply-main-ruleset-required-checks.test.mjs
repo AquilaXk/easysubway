@@ -4,10 +4,12 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  CODE_SCANNING_TOOLS,
   MAIN_RULESET_ID,
   REPOSITORY_ADMIN_ROLE_ID,
   REQUIRED_STATUS_CHECK_CONTEXTS,
   assertTargetRulesetId,
+  ensureCodeScanningRule,
   ensureRepositoryAdminBypass,
   ensureRequiredChecks,
   toWritableRuleset,
@@ -45,7 +47,15 @@ function baselineRuleset() {
 test("adds only the missing contexts and reports them", () => {
   const { ruleset, added, created } = ensureRequiredChecks(baselineRuleset(), REQUIRED_STATUS_CHECK_CONTEXTS);
   assert.equal(created, false);
-  assert.deepEqual(added, ["Admin QA Gates", "Platform CI", "Release Gate Consistency"]);
+  assert.deepEqual(added, [
+    "Admin QA Gates",
+    "Platform CI",
+    "Release Gate Consistency",
+    "Dependency Vulnerability Scan / osv-scan",
+    "SonarCloud Code Analysis",
+    "Security Scan / Trivy",
+    "Security Scan / Semgrep",
+  ]);
   const rule = ruleset.rules.find((entry) => entry.type === "required_status_checks");
   const contexts = rule.parameters.required_status_checks.map((check) => check.context);
   assert.deepEqual(contexts, [
@@ -57,6 +67,10 @@ test("adds only the missing contexts and reports them", () => {
     "Admin QA Gates",
     "Platform CI",
     "Release Gate Consistency",
+    "Dependency Vulnerability Scan / osv-scan",
+    "SonarCloud Code Analysis",
+    "Security Scan / Trivy",
+    "Security Scan / Semgrep",
   ]);
   assert.deepEqual(new Set(contexts), new Set(REQUIRED_STATUS_CHECK_CONTEXTS));
   // Strict policy and other rules are preserved.
@@ -202,7 +216,7 @@ test("toWritableRuleset keeps only the PUT-writable fields and drops read-only e
   assert.deepEqual(writable.rules, [{ type: "deletion" }]);
 });
 
-test("targets the documented main ruleset id and the eight cross-event monorepo gate contexts", () => {
+test("targets the documented main ruleset id and the twelve cross-event monorepo gate contexts", () => {
   assert.equal(MAIN_RULESET_ID, "17584352");
   assert.deepEqual(REQUIRED_STATUS_CHECK_CONTEXTS, [
     "Changes",
@@ -213,18 +227,45 @@ test("targets the documented main ruleset id and the eight cross-event monorepo 
     "Android CI",
     "Platform CI",
     "Release Gate Consistency",
+    "Dependency Vulnerability Scan / osv-scan",
+    "SonarCloud Code Analysis",
+    "Security Scan / Trivy",
+    "Security Scan / Semgrep",
   ]);
   assert.equal(REQUIRED_STATUS_CHECK_CONTEXTS.includes("PR Title"), false);
   assert.equal(REQUIRED_STATUS_CHECK_CONTEXTS.includes("Data contracts"), false);
+  assert.deepEqual(CODE_SCANNING_TOOLS, [
+    { tool: "CodeQL", alerts_threshold: "errors", security_alerts_threshold: "high_or_higher" },
+  ]);
 });
 
-test("every required status check maps to a workflow without top-level pull_request paths filter", () => {
+test("ensureCodeScanningRule adds CodeQL native code_scanning rule idempotently and fails closed on invalid input", () => {
+  const input = baselineRuleset();
+  const first = ensureCodeScanningRule(input, CODE_SCANNING_TOOLS);
+  assert.equal(first.created, true);
+  assert.deepEqual(first.added, ["CodeQL"]);
+  assert.equal(input.rules.some((entry) => entry.type === "code_scanning"), false);
+  const rule = first.ruleset.rules.find((entry) => entry.type === "code_scanning");
+  assert.deepEqual(rule.parameters.code_scanning_tools, CODE_SCANNING_TOOLS);
+
+  const second = ensureCodeScanningRule(first.ruleset, CODE_SCANNING_TOOLS);
+  assert.equal(second.created, false);
+  assert.deepEqual(second.added, []);
+
+  assert.throws(() => ensureCodeScanningRule({}, CODE_SCANNING_TOOLS), /rules array/);
+  assert.throws(() => ensureCodeScanningRule({ rules: [] }, []), /non-empty array/);
+  assert.throws(() => ensureCodeScanningRule({ rules: [] }, [{ tool: "" }]), /code scanning tool entry/);
+});
+
+test("every required status check maps to a workflow without top-level pull_request paths filter or a known external app", () => {
   const workflowFiles = [
     ".github/workflows/ci.yml",
     ".github/workflows/backend-ci.yml",
     ".github/workflows/mobile-ci.yml",
     ".github/workflows/platform-ci.yml",
+    ".github/workflows/security-scan.yml",
   ];
+  const externalAppChecks = new Set(["SonarCloud Code Analysis"]);
   const jobToWorkflow = new Map();
   for (const relativePath of workflowFiles) {
     const text = readFileSync(path.join(REPO_ROOT, relativePath), "utf8");
@@ -236,6 +277,7 @@ test("every required status check maps to a workflow without top-level pull_requ
     }
   }
   for (const context of REQUIRED_STATUS_CHECK_CONTEXTS) {
+    if (externalAppChecks.has(context)) continue;
     assert.ok(jobToWorkflow.has(context), `required check ${context} must match an actual workflow job name`);
   }
   // data-ci.yml keeps pull_request.paths to avoid running 40-minute data shards on non-data PRs.
