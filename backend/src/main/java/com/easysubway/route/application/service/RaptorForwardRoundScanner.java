@@ -18,6 +18,7 @@ import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Comp
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
+import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PatternTripTable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ReadyBoarding;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
@@ -222,22 +223,32 @@ final class RaptorForwardRoundScanner {
 		for (int round = startRound; round <= input.maxTransfers() && workspace.markedStopCount > 0; round += 1) {
 			throwIfCancelled(input);
 			collectMarkedPatterns(timetable, workspace);
-			Arrays.sort(workspace.markedPatterns, 0, workspace.markedPatternCount);
-			for (int index = 0; index < workspace.markedPatternCount; index += 1) {
-				int pattern = workspace.markedPatterns[index];
-				scanPattern(
-					timetable,
-					activeServiceDay,
-					workspace,
-					pattern,
-					workspace.firstMarkedPosition[pattern],
-					round,
-					slackSeconds,
-					accessProfileBit,
-					input,
-					ignoreAccessBlocks,
-					realtimeOverlay
-				);
+			for (int wordIndex = 0; wordIndex < workspace.patternWordCount; wordIndex += 1) {
+				long word = workspace.markedPatternWords[wordIndex];
+				if (word == 0L) {
+					continue;
+				}
+				workspace.markedPatternWords[wordIndex] = 0L;
+				int basePattern = wordIndex << 6;
+				while (word != 0L) {
+					int pattern = basePattern + Long.numberOfTrailingZeros(word);
+					word &= word - 1L;
+					int firstMarkedPos = workspace.firstMarkedPosition[pattern];
+					workspace.firstMarkedPosition[pattern] = -1;
+					scanPattern(
+						timetable,
+						activeServiceDay,
+						workspace,
+						pattern,
+						firstMarkedPos,
+						round,
+						slackSeconds,
+						accessProfileBit,
+						input,
+						ignoreAccessBlocks,
+						realtimeOverlay
+					);
+				}
 			}
 			relaxFootpaths(timetable, workspace, round + 1);
 			workspace.finishRound();
@@ -291,7 +302,7 @@ final class RaptorForwardRoundScanner {
 				int pattern = packed >>> 16;
 				int position = packed & 0xFFFF;
 				if (workspace.firstMarkedPosition[pattern] < 0) {
-					workspace.markedPatterns[workspace.markedPatternCount++] = pattern;
+					workspace.markedPatternWords[pattern >>> 6] |= (1L << pattern);
 					workspace.firstMarkedPosition[pattern] = position;
 				} else if (position < workspace.firstMarkedPosition[pattern]) {
 					workspace.firstMarkedPosition[pattern] = position;
@@ -315,17 +326,21 @@ final class RaptorForwardRoundScanner {
 		RealtimeOverlay realtimeOverlay
 	) {
 		workspace.expandedRoutes += 1;
-		List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
-		if (trips.isEmpty()) {
-			return;
-		}
 		if (realtimeOverlay.affectsPattern(pattern)) {
+			List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
+			if (trips.isEmpty()) {
+				return;
+			}
 			scanPatternWithRealtime(
 				timetable, workspace, pattern, firstMarkedPosition, round, slackSeconds,
 				accessProfileBit, input, ignoreAccessBlocks, realtimeOverlay, trips);
 			return;
 		}
 		int[] stops = timetable.stopsByPattern(pattern);
+		PatternTripTable table = activeServiceDay.patternTripTable(pattern, stops.length);
+		if (table.isEmpty()) {
+			return;
+		}
 		workspace.clearBag();
 		for (int position = firstMarkedPosition; position < stops.length; position += 1) {
 			throwIfCancelled(input);
@@ -338,14 +353,14 @@ final class RaptorForwardRoundScanner {
 				int stationSlot = timetable.slotOfStopInPattern(pattern, position);
 				for (int rem = workspace.bagActiveMask; rem != 0; rem &= rem - 1) {
 					int w = Integer.numberOfTrailingZeros(rem);
-					ScheduledTrip boardedTrip = workspace.bagTrips[w];
-					if (position > workspace.bagBoardPositions[w] && boardedTrip.allowsDropOff(position)) {
+					int tripSlot = workspace.bagTripSlots[w];
+					if (position > workspace.bagBoardPositions[w] && table.allowsDropOff(position, tripSlot)) {
 						workspace.relaxAtStationSlot(
 							station,
 							stationSlot,
 							round + 1,
-							boardedTrip.arrivalSeconds(position),
-							boardedTrip.index(),
+							table.arrivalSeconds(position, tripSlot),
+							table.tripIndex(tripSlot),
 							workspace.bagBoardPositions[w],
 							position,
 							workspace.bagAccessTransitions[w],
@@ -362,33 +377,35 @@ final class RaptorForwardRoundScanner {
 			for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {
 				int w = Integer.numberOfTrailingZeros(rem);
 				int earliestDepartureSeconds = workspace.readyEarliestDepartureSeconds[w];
-				ScheduledTrip candidate = earliestBoardableTrip(trips, position, earliestDepartureSeconds);
-				if (candidate == null) {
+				int candidateSlot = table.earliestBoardableTripSlot(position, earliestDepartureSeconds);
+				if (candidateSlot < 0) {
 					continue;
 				}
 				int readySlot = workspace.readySlots[w];
 				int accessTransition = workspace.readyAccessTransitions[w];
 				byte warningBits = workspace.readyWarningBits[w];
 
-				ScheduledTrip incumbent = workspace.bagTrips[w];
-				if (incumbent != null && incumbent.allowsPickup(position)
-					&& incumbent.departureSeconds(position) >= earliestDepartureSeconds
-					&& compareReadyBoardingKeys(
-						earliestDepartureSeconds, warningBits, readySlot,
-						workspace.bagEarliestDepartureSeconds[w],
-						workspace.bagWarningBits[w],
-						workspace.bagReadySlots[w], true) < 0) {
-					workspace.bagBoardPositions[w] = position;
-					workspace.bagEarliestDepartureSeconds[w] = earliestDepartureSeconds;
-					workspace.bagAccessTransitions[w] = accessTransition;
-					workspace.bagReadySlots[w] = readySlot;
-					workspace.bagWarningBits[w] = warningBits;
+				if ((workspace.bagActiveMask & (1 << w)) != 0) {
+					int incumbentSlot = workspace.bagTripSlots[w];
+					if (table.allowsPickup(position, incumbentSlot)
+						&& table.departureSeconds(position, incumbentSlot) >= earliestDepartureSeconds
+						&& compareReadyBoardingKeys(
+							earliestDepartureSeconds, warningBits, readySlot,
+							workspace.bagEarliestDepartureSeconds[w],
+							workspace.bagWarningBits[w],
+							workspace.bagReadySlots[w], true) < 0) {
+						workspace.bagBoardPositions[w] = position;
+						workspace.bagEarliestDepartureSeconds[w] = earliestDepartureSeconds;
+						workspace.bagAccessTransitions[w] = accessTransition;
+						workspace.bagReadySlots[w] = readySlot;
+						workspace.bagWarningBits[w] = warningBits;
+					}
 				}
 
-				updateBagWithCandidateMasked(workspace, w, candidate, position, earliestDepartureSeconds,
+				updateBagWithTableCandidateMasked(workspace, table, w, candidateSlot, position, earliestDepartureSeconds,
 					accessTransition, readySlot, warningBits);
 			}
-			enforceBagCapacityMasked(workspace, position, PARETO_LIMIT);
+			enforceBagTableCapacityMasked(workspace, table, position, PARETO_LIMIT);
 		}
 	}
 
@@ -471,7 +488,6 @@ final class RaptorForwardRoundScanner {
 		int readySlot,
 		byte warningBits
 	) {
-		workspace.syncRtMask();
 		updateRealtimeBagWithCandidateMasked(
 			workspace, warningState, position, earliestDepartureSeconds, accessTransition, readySlot, warningBits);
 	}
@@ -488,26 +504,104 @@ final class RaptorForwardRoundScanner {
 		if ((workspace.rtActiveMask & PROPER_SUBMASK_MASK[warningState]) != 0) {
 			return;
 		}
-		int toEvict = workspace.rtActiveMask & PROPER_SUPERMASK_MASK[warningState];
-		if (toEvict != 0) {
-			workspace.rtActiveMask &= ~toEvict;
-			for (int rem = toEvict; rem != 0; rem &= rem - 1) {
-				workspace.rtActive[Integer.numberOfTrailingZeros(rem)] = false;
-			}
-		}
-		if (!workspace.rtActive[warningState] || compareReadyBoardingKeys(
+		workspace.rtActiveMask &= ~PROPER_SUPERMASK_MASK[warningState];
+		int bit = 1 << warningState;
+		if ((workspace.rtActiveMask & bit) == 0 || compareReadyBoardingKeys(
 			earliestDepartureSeconds, warningBits, readySlot,
 			workspace.rtEarliestDepartureSeconds[warningState],
 			workspace.rtWarningBits[warningState],
 			workspace.rtReadySlots[warningState], true) < 0) {
-			workspace.rtActive[warningState] = true;
-			workspace.rtActiveMask |= (1 << warningState);
+			workspace.rtActiveMask |= bit;
 			workspace.rtBoardingPositions[warningState] = position;
 			workspace.rtEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
 			workspace.rtAccessTransitions[warningState] = accessTransition;
 			workspace.rtReadySlots[warningState] = readySlot;
 			workspace.rtWarningBits[warningState] = warningBits;
 			workspace.expandedTrips += 1;
+		}
+	}
+
+	@SuppressWarnings("java:S107")
+	private static void updateBagWithTableCandidateMasked(
+		ScanWorkspace workspace,
+		PatternTripTable table,
+		int warningState,
+		int candidateSlot,
+		int position,
+		int earliestDepartureSeconds,
+		int accessTransition,
+		int readySlot,
+		byte warningBits
+	) {
+		int candidateDep = table.departureSeconds(position, candidateSlot);
+		int candidateArr = table.arrivalSeconds(position, candidateSlot);
+
+		for (int rem = workspace.bagActiveMask & PROPER_SUBMASK_MASK[warningState]; rem != 0; rem &= rem - 1) {
+			int sub = Integer.numberOfTrailingZeros(rem);
+			int subSlot = workspace.bagTripSlots[sub];
+			int subDep = table.departureSeconds(position, subSlot);
+			int subArr = table.arrivalSeconds(position, subSlot);
+			if (subArr < candidateArr || (subArr == candidateArr && subDep <= candidateDep)) {
+				return;
+			}
+		}
+
+		for (int rem = workspace.bagActiveMask & PROPER_SUPERMASK_MASK[warningState]; rem != 0; rem &= rem - 1) {
+			int sup = Integer.numberOfTrailingZeros(rem);
+			int supSlot = workspace.bagTripSlots[sup];
+			int supDep = table.departureSeconds(position, supSlot);
+			int supArr = table.arrivalSeconds(position, supSlot);
+			if (candidateArr < supArr || (candidateArr == supArr && candidateDep <= supDep)) {
+				workspace.bagTripSlots[sup] = -1;
+				workspace.bagActiveMask &= ~(1 << sup);
+			}
+		}
+
+		int bit = 1 << warningState;
+		boolean hasIncumbent = (workspace.bagActiveMask & bit) != 0;
+		int incumbentSlot = workspace.bagTripSlots[warningState];
+		if (!hasIncumbent
+			|| candidateDep < table.departureSeconds(position, incumbentSlot)
+			|| (candidateSlot != incumbentSlot
+				&& candidateDep == table.departureSeconds(position, incumbentSlot)
+				&& candidateArr <= table.arrivalSeconds(position, incumbentSlot))) {
+			workspace.bagTripSlots[warningState] = candidateSlot;
+			workspace.bagActiveMask |= bit;
+			workspace.bagBoardPositions[warningState] = position;
+			workspace.bagEarliestDepartureSeconds[warningState] = earliestDepartureSeconds;
+			workspace.bagAccessTransitions[warningState] = accessTransition;
+			workspace.bagReadySlots[warningState] = readySlot;
+			workspace.bagWarningBits[warningState] = warningBits;
+			workspace.expandedTrips += 1;
+		}
+	}
+
+	private static void enforceBagTableCapacityMasked(
+		ScanWorkspace workspace,
+		PatternTripTable table,
+		int position,
+		int capacity
+	) {
+		int count = Integer.bitCount(workspace.bagActiveMask);
+		while (count > capacity) {
+			int worstW = -1;
+			int worstDep = -1;
+			int worstWarningCount = -1;
+			for (int rem = workspace.bagActiveMask; rem != 0; rem &= rem - 1) {
+				int w = Integer.numberOfTrailingZeros(rem);
+				int dep = table.departureSeconds(position, workspace.bagTripSlots[w]);
+				int wc = warningCount(workspace.bagWarningBits[w]);
+				if (worstW < 0
+					|| dep > worstDep
+					|| (dep == worstDep && (wc > worstWarningCount || (wc == worstWarningCount && w > worstW)))) {
+					worstW = w;
+					worstDep = dep;
+					worstWarningCount = wc;
+				}
+			}
+			workspace.bagTripSlots[worstW] = -1;
+			workspace.bagActiveMask &= ~(1 << worstW);
+			count -= 1;
 		}
 	}
 
@@ -610,30 +704,27 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static void enforceRealtimeBagCapacity(ScanWorkspace workspace, int capacity) {
-		workspace.syncRtMask();
 		enforceRealtimeBagCapacityMasked(workspace, capacity);
 	}
 
 	private static void enforceRealtimeBagCapacityMasked(ScanWorkspace workspace, int capacity) {
 		workspace.rtActiveMask = evictWorstActiveSlots(
-			workspace.rtActiveMask, workspace.rtActive, workspace.rtEarliestDepartureSeconds,
+			workspace.rtActiveMask, workspace.rtEarliestDepartureSeconds,
 			workspace.rtWarningBits, capacity);
 	}
 
 	static void enforceReadyCapacity(ScanWorkspace workspace, int capacity) {
-		workspace.syncReadyMask();
 		enforceReadyCapacityMasked(workspace, capacity);
 	}
 
 	private static void enforceReadyCapacityMasked(ScanWorkspace workspace, int capacity) {
 		workspace.readyActiveMask = evictWorstActiveSlots(
-			workspace.readyActiveMask, workspace.readyActive, workspace.readyEarliestDepartureSeconds,
+			workspace.readyActiveMask, workspace.readyEarliestDepartureSeconds,
 			workspace.readyWarningBits, capacity);
 	}
 
 	private static int evictWorstActiveSlots(
 		int activeMask,
-		boolean[] active,
 		int[] earliestDepartureSeconds,
 		byte[] warningBits,
 		int capacity
@@ -656,7 +747,6 @@ final class RaptorForwardRoundScanner {
 					worstWarningCount = wc;
 				}
 			}
-			active[worstW] = false;
 			mask &= ~(1 << worstW);
 			count -= 1;
 		}
@@ -832,7 +922,6 @@ final class RaptorForwardRoundScanner {
 		byte warningBits,
 		boolean hasDeadline
 	) {
-		workspace.syncReadyMask();
 		updateReadyBoardingMasked(
 			workspace, candidateWarningState, readySlot, accessTransition,
 			earliestDepartureSeconds, warningBits, hasDeadline);
@@ -856,11 +945,11 @@ final class RaptorForwardRoundScanner {
 		for (int rem = workspace.readyActiveMask & PROPER_SUPERMASK_MASK[candidateWarningState]; rem != 0; rem &= rem - 1) {
 			int w = Integer.numberOfTrailingZeros(rem);
 			if (earliestDepartureSeconds <= workspace.readyEarliestDepartureSeconds[w]) {
-				workspace.readyActive[w] = false;
 				workspace.readyActiveMask &= ~(1 << w);
 			}
 		}
-		if (workspace.readyActive[candidateWarningState]) {
+		int bit = 1 << candidateWarningState;
+		if ((workspace.readyActiveMask & bit) != 0) {
 			if (compareReadyBoardingKeys(
 				earliestDepartureSeconds, warningBits, readySlot,
 				workspace.readyEarliestDepartureSeconds[candidateWarningState],
@@ -873,8 +962,7 @@ final class RaptorForwardRoundScanner {
 				workspace.readyWarningBits[candidateWarningState] = warningBits;
 			}
 		} else {
-			workspace.readyActive[candidateWarningState] = true;
-			workspace.readyActiveMask |= (1 << candidateWarningState);
+			workspace.readyActiveMask |= bit;
 			workspace.readyEarliestDepartureSeconds[candidateWarningState] = earliestDepartureSeconds;
 			workspace.readyAccessTransitions[candidateWarningState] = accessTransition;
 			workspace.readySlots[candidateWarningState] = readySlot;
@@ -1092,29 +1180,5 @@ final class RaptorForwardRoundScanner {
 				boardingDeadlineSeconds != UNREACHED);
 		}
 		return best;
-	}
-
-	private static ScheduledTrip earliestBoardableTrip(
-		List<ScheduledTrip> trips,
-		int stopPosition,
-		int earliestDepartureSeconds
-	) {
-		int low = 0;
-		int high = trips.size();
-		while (low < high) {
-			int middle = (low + high) >>> 1;
-			if (trips.get(middle).departureSeconds(stopPosition) < earliestDepartureSeconds) {
-				low = middle + 1;
-			} else {
-				high = middle;
-			}
-		}
-		while (low < trips.size()) {
-			ScheduledTrip trip = trips.get(low++);
-			if (trip.allowsPickup(stopPosition)) {
-				return trip;
-			}
-		}
-		return null;
 	}
 }

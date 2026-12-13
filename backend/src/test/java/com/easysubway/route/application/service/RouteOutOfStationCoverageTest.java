@@ -161,9 +161,9 @@ class RouteOutOfStationCoverageTest {
 		assertThat(workspace.isDominatedByTarget(intermediate, 4500, 3)).isTrue();
 
 		// 4. markNext 중복 호출 방어
-		assertThat(workspace.nextMarked[1]).isFalse();
+		assertThat(workspace.isNextMarked(1)).isFalse();
 		workspace.markNext(1);
-		assertThat(workspace.nextMarked[1]).isTrue();
+		assertThat(workspace.isNextMarked(1)).isTrue();
 		assertThat(workspace.nextMarkedStopCount).isEqualTo(1);
 		// 중복 호출 시 카운트 증가하지 않음
 		workspace.markNext(1);

@@ -148,11 +148,11 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.prepare(2, 1, 1);
 
 		for (int w = 0; w < 6; w += 1) {
-			workspace.rtActive[w] = true;
+			workspace.setRtActive(w, true);
 			workspace.rtEarliestDepartureSeconds[w] = 1000 + w * 10;
 			workspace.rtWarningBits[w] = (byte) w;
 
-			workspace.readyActive[w] = true;
+			workspace.setReadyActive(w, true);
 			workspace.readyEarliestDepartureSeconds[w] = 1000 + w * 10;
 			workspace.readyWarningBits[w] = (byte) w;
 		}
@@ -163,8 +163,8 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		int rtCount = 0;
 		int readyCount = 0;
 		for (int w = 0; w < 8; w += 1) {
-			if (workspace.rtActive[w]) rtCount += 1;
-			if (workspace.readyActive[w]) readyCount += 1;
+			if (workspace.isRtActive(w)) rtCount += 1;
+			if (workspace.isReadyActive(w)) readyCount += 1;
 		}
 		assertThat(rtCount).isEqualTo(4);
 		assertThat(readyCount).isEqualTo(4);
@@ -207,18 +207,18 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.prepare(2, 1, 1);
 
 		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 0, 0, 0, 1000, (byte) 0, false);
-		assertThat(workspace.readyActive[0]).isTrue();
+		assertThat(workspace.isReadyActive(0)).isTrue();
 
 		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1100, (byte) 1, false);
-		assertThat(workspace.readyActive[1]).isFalse();
+		assertThat(workspace.isReadyActive(1)).isFalse();
 
 		workspace.clearReady();
-		workspace.readyActive[3] = true;
+		workspace.setReadyActive(3, true);
 		workspace.readyEarliestDepartureSeconds[3] = 1200;
 		workspace.readyWarningBits[3] = (byte) 3;
 		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1050, (byte) 1, false);
-		assertThat(workspace.readyActive[1]).isTrue();
-		assertThat(workspace.readyActive[3]).isFalse();
+		assertThat(workspace.isReadyActive(1)).isTrue();
+		assertThat(workspace.isReadyActive(3)).isFalse();
 
 		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1020, (byte) 1, false);
 		assertThat(workspace.readyEarliestDepartureSeconds[1]).isEqualTo(1020);
@@ -283,20 +283,20 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 
 		// 1. Initial insert
 		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 0, 0, 1000, 0, 0, (byte) 0);
-		assertThat(workspace.rtActive[0]).isTrue();
+		assertThat(workspace.isRtActive(0)).isTrue();
 
 		// 2. Dominated by subset (sub=0 dominates w=1)
 		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1100, 0, 1, (byte) 1);
-		assertThat(workspace.rtActive[1]).isFalse();
+		assertThat(workspace.isRtActive(1)).isFalse();
 
 		// 3. Superset eviction (w=1 evicts sup=3)
-		workspace.rtActive[0] = false;
-		workspace.rtActive[3] = true;
+		workspace.setRtActive(0, false);
+		workspace.setRtActive(3, true);
 		workspace.rtEarliestDepartureSeconds[3] = 1200;
 		workspace.rtWarningBits[3] = (byte) 3;
 		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1050, 0, 1, (byte) 1);
-		assertThat(workspace.rtActive[1]).isTrue();
-		assertThat(workspace.rtActive[3]).isFalse();
+		assertThat(workspace.isRtActive(1)).isTrue();
+		assertThat(workspace.isRtActive(3)).isFalse();
 
 		// 4. Incumbent replacement (earlier departure)
 		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1020, 0, 1, (byte) 1);
@@ -375,7 +375,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 
 		// Realtime
 		for (int w = 0; w < 7; w += 1) {
-			workspace.rtActive[w] = true;
+			workspace.setRtActive(w, true);
 			workspace.rtEarliestDepartureSeconds[w] = frontierArr[w];
 			workspace.rtWarningBits[w] = frontierWarn[w];
 		}
@@ -383,7 +383,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 
 		// Ready
 		for (int w = 0; w < 7; w += 1) {
-			workspace.readyActive[w] = true;
+			workspace.setReadyActive(w, true);
 			workspace.readyEarliestDepartureSeconds[w] = frontierArr[w];
 			workspace.readyWarningBits[w] = frontierWarn[w];
 		}
@@ -428,8 +428,8 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 			RouteTimetableRaptorPlanner.UNREACHED);
 
 		// 무단차 정규 환승(경고 없음)과 계단 대체 환승(계단 경고)이 서로 다른 경고 상태로 준비된다.
-		assertThat(workspace.readyActive[0]).isTrue();
-		assertThat(workspace.readyActive[2]).isTrue();
+		assertThat(workspace.isReadyActive(0)).isTrue();
+		assertThat(workspace.isReadyActive(2)).isTrue();
 	}
 
 	@Test

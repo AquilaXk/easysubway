@@ -216,29 +216,29 @@ class RaptorPlannerExtractedModulesTest {
 
 		// 용량 축출(evictWorstActiveSlots)이 출발시각 -> 경고 수 -> 슬롯 번호 순으로 최악 슬롯을 제거하는지 검증한다.
 		ScanWorkspace ws = new ScanWorkspace();
-		ws.rtActive[0] = true;
+		ws.setRtActive(0, true);
 		ws.rtEarliestDepartureSeconds[0] = 300;
 		ws.rtWarningBits[0] = 0;
-		ws.rtActive[1] = true;
+		ws.setRtActive(1, true);
 		ws.rtEarliestDepartureSeconds[1] = 300;
 		ws.rtWarningBits[1] = RouteTimetableRaptorPlanner.WARNING_STAIRS;
-		ws.rtActive[3] = true;
+		ws.setRtActive(3, true);
 		ws.rtEarliestDepartureSeconds[3] = 300;
 		ws.rtWarningBits[3] = (byte) (RouteTimetableRaptorPlanner.WARNING_STAIRS | RouteTimetableRaptorPlanner.WARNING_STALE);
 		RaptorForwardRoundScanner.enforceRealtimeBagCapacity(ws, 2);
-		assertThat(ws.rtActive[3]).isFalse();
-		assertThat(ws.rtActive[0]).isTrue();
-		assertThat(ws.rtActive[1]).isTrue();
+		assertThat(ws.isRtActive(3)).isFalse();
+		assertThat(ws.isRtActive(0)).isTrue();
+		assertThat(ws.isRtActive(1)).isTrue();
 
-		ws.readyActive[0] = true;
+		ws.setReadyActive(0, true);
 		ws.readyEarliestDepartureSeconds[0] = 500;
 		ws.readyWarningBits[0] = 0;
-		ws.readyActive[2] = true;
+		ws.setReadyActive(2, true);
 		ws.readyEarliestDepartureSeconds[2] = 600;
 		ws.readyWarningBits[2] = 0;
 		RaptorForwardRoundScanner.enforceReadyCapacity(ws, 1);
-		assertThat(ws.readyActive[2]).isFalse();
-		assertThat(ws.readyActive[0]).isTrue();
+		assertThat(ws.isReadyActive(2)).isFalse();
+		assertThat(ws.isReadyActive(0)).isTrue();
 
 		// buildJourneyPlan은 빈 결과일 때 stairFreeStatus=null과 바인딩된 측정 관측값을 일관되게 기록한다.
 		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());

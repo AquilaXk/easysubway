@@ -1764,16 +1764,130 @@ public final class RouteTimetableRaptorPlanner {
 
 	}
 
+	static final class PatternTripTable {
+		static final PatternTripTable EMPTY = new PatternTripTable(
+			0, 0, new int[0], new int[0], new int[0], new long[0], new long[0]);
+
+		private final int tripCount;
+		private final int stopCount;
+		private final int[] tripIndices;
+		private final int[] departureSeconds;
+		private final int[] arrivalSeconds;
+		private final long[] pickupAllowedWords;
+		private final long[] dropOffAllowedWords;
+
+		private PatternTripTable(
+			int tripCount,
+			int stopCount,
+			int[] tripIndices,
+			int[] departureSeconds,
+			int[] arrivalSeconds,
+			long[] pickupAllowedWords,
+			long[] dropOffAllowedWords
+		) {
+			this.tripCount = tripCount;
+			this.stopCount = stopCount;
+			this.tripIndices = tripIndices;
+			this.departureSeconds = departureSeconds;
+			this.arrivalSeconds = arrivalSeconds;
+			this.pickupAllowedWords = pickupAllowedWords;
+			this.dropOffAllowedWords = dropOffAllowedWords;
+		}
+
+		static PatternTripTable from(List<ScheduledTrip> trips, int stopCount) {
+			int tripCount = trips.size();
+			if (tripCount == 0 || stopCount <= 0) {
+				return EMPTY;
+			}
+			int totalCells = Math.multiplyExact(stopCount, tripCount);
+			int[] tripIndices = new int[tripCount];
+			int[] departures = new int[totalCells];
+			int[] arrivals = new int[totalCells];
+			int wordCount = (totalCells + 63) >>> 6;
+			long[] pickupWords = new long[wordCount];
+			long[] dropOffWords = new long[wordCount];
+			for (int t = 0; t < tripCount; t += 1) {
+				ScheduledTrip trip = trips.get(t);
+				tripIndices[t] = trip.index();
+				for (int s = 0; s < stopCount; s += 1) {
+					int cell = s * tripCount + t;
+					departures[cell] = trip.departureSeconds(s);
+					arrivals[cell] = trip.arrivalSeconds(s);
+					if (trip.allowsPickup(s)) {
+						pickupWords[cell >>> 6] |= (1L << cell);
+					}
+					if (trip.allowsDropOff(s)) {
+						dropOffWords[cell >>> 6] |= (1L << cell);
+					}
+				}
+			}
+			return new PatternTripTable(
+				tripCount, stopCount, tripIndices, departures, arrivals, pickupWords, dropOffWords);
+		}
+
+		boolean isEmpty() {
+			return tripCount == 0;
+		}
+
+		int tripIndex(int tripSlot) {
+			return tripIndices[tripSlot];
+		}
+
+		int departureSeconds(int stopPosition, int tripSlot) {
+			return departureSeconds[stopPosition * tripCount + tripSlot];
+		}
+
+		int arrivalSeconds(int stopPosition, int tripSlot) {
+			return arrivalSeconds[stopPosition * tripCount + tripSlot];
+		}
+
+		boolean allowsPickup(int stopPosition, int tripSlot) {
+			int cell = stopPosition * tripCount + tripSlot;
+			return (pickupAllowedWords[cell >>> 6] & (1L << cell)) != 0L;
+		}
+
+		boolean allowsDropOff(int stopPosition, int tripSlot) {
+			int cell = stopPosition * tripCount + tripSlot;
+			return (dropOffAllowedWords[cell >>> 6] & (1L << cell)) != 0L;
+		}
+
+		int earliestBoardableTripSlot(int stopPosition, int earliestDepartureSeconds) {
+			int base = stopPosition * tripCount;
+			int low = 0;
+			int high = tripCount;
+			int[] deps = departureSeconds;
+			while (low < high) {
+				int middle = (low + high) >>> 1;
+				if (deps[base + middle] < earliestDepartureSeconds) {
+					low = middle + 1;
+				} else {
+					high = middle;
+				}
+			}
+			long[] pickup = pickupAllowedWords;
+			while (low < tripCount) {
+				int cell = base + low;
+				if ((pickup[cell >>> 6] & (1L << cell)) != 0L) {
+					return low;
+				}
+				low += 1;
+			}
+			return -1;
+		}
+	}
+
 	static final class ActiveServiceDay {
 
 		private final List<ScheduledTrip> trips;
 		private final List<List<ScheduledTrip>> tripsByPattern;
+		private final AtomicReferenceArray<PatternTripTable> patternTripTables;
 		private final long[] activeTripWords;
 		private volatile Map<String, List<BoardingStop>> boardingsByStation; // NOSONAR java:S3077 -- DCL publishes unmodifiable Map.copyOf snapshot
 
 		private ActiveServiceDay(List<ScheduledTrip> trips, List<List<ScheduledTrip>> tripsByPattern) {
 			this.trips = List.copyOf(trips);
 			this.tripsByPattern = tripsByPattern;
+			this.patternTripTables = new AtomicReferenceArray<>(tripsByPattern.size());
 			int maxTripIdx = 0;
 			for (ScheduledTrip trip : trips) {
 				if (trip.index() > maxTripIdx) maxTripIdx = trip.index();
@@ -1798,6 +1912,21 @@ public final class RouteTimetableRaptorPlanner {
 		/** 없는 패턴(음수 포함)은 빈 목록이다(#462 배열 전환 전 계약). */
 		List<ScheduledTrip> tripsByPattern(int pattern) {
 			return Integer.compareUnsigned(pattern, tripsByPattern.size()) < 0 ? tripsByPattern.get(pattern) : List.of();
+		}
+
+		PatternTripTable patternTripTable(int pattern, int stopCount) {
+			if (Integer.compareUnsigned(pattern, tripsByPattern.size()) >= 0) {
+				return PatternTripTable.EMPTY;
+			}
+			PatternTripTable table = patternTripTables.get(pattern);
+			if (table == null) {
+				List<ScheduledTrip> patternTrips = tripsByPattern.get(pattern);
+				table = patternTrips.isEmpty()
+					? PatternTripTable.EMPTY
+					: PatternTripTable.from(patternTrips, stopCount);
+				patternTripTables.set(pattern, table);
+			}
+			return table;
 		}
 
 		/** 컴파일 시간표의 패턴 수. 비운행 패턴도 빈 목록으로 칸을 갖는다. */
@@ -1883,13 +2012,14 @@ public final class RouteTimetableRaptorPlanner {
 		byte[] warningBits = new byte[0];
 		int[] markedStops = new int[0];
 		int[] nextMarkedStops = new int[0];
-		private boolean[] marked = new boolean[0];
-		boolean[] nextMarked = new boolean[0];
+		private long[] markedWords = new long[0];
+		private long[] nextMarkedWords = new long[0];
+		private int markedWordCount;
 		int markedStopCount;
 		int nextMarkedStopCount;
-		int[] markedPatterns = new int[0];
+		long[] markedPatternWords = new long[0];
+		int patternWordCount;
 		int[] firstMarkedPosition = new int[0];
-		int markedPatternCount;
 		int expandedRoutes;
 		int expandedTrips;
 		int expandedTransfers;
@@ -1898,6 +2028,7 @@ public final class RouteTimetableRaptorPlanner {
 		int[] lowerBounds = null;
 
 		final ScheduledTrip[] bagTrips = new ScheduledTrip[WARNING_STATE_COUNT];
+		final int[] bagTripSlots = new int[WARNING_STATE_COUNT];
 		int bagActiveMask;
 		/** #469: 경고 상태별 가장 빠른 대안 동선을 고를 때 쓰는 칸. */
 		final int[] alternativeTransitions = new int[WARNING_STATE_COUNT];
@@ -1908,14 +2039,12 @@ public final class RouteTimetableRaptorPlanner {
 		final int[] bagReadySlots = new int[WARNING_STATE_COUNT];
 		final byte[] bagWarningBits = new byte[WARNING_STATE_COUNT];
 
-		final boolean[] readyActive = new boolean[WARNING_STATE_COUNT];
 		int readyActiveMask;
 		final int[] readyEarliestDepartureSeconds = new int[WARNING_STATE_COUNT];
 		final int[] readyAccessTransitions = new int[WARNING_STATE_COUNT];
 		final int[] readySlots = new int[WARNING_STATE_COUNT];
 		final byte[] readyWarningBits = new byte[WARNING_STATE_COUNT];
 
-		final boolean[] rtActive = new boolean[WARNING_STATE_COUNT];
 		int rtActiveMask;
 		final int[] rtBoardingPositions = new int[WARNING_STATE_COUNT];
 		final int[] rtEarliestDepartureSeconds = new int[WARNING_STATE_COUNT];
@@ -2013,24 +2142,32 @@ public final class RouteTimetableRaptorPlanner {
 			bagActiveMask = mask;
 		}
 
-		void syncReadyMask() {
-			int mask = 0;
-			for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
-				if (readyActive[w]) {
-					mask |= (1 << w);
-				}
-			}
-			readyActiveMask = mask;
+		boolean isReadyActive(int warningState) {
+			return (readyActiveMask & (1 << warningState)) != 0;
 		}
 
-		void syncRtMask() {
-			int mask = 0;
-			for (int w = 0; w < WARNING_STATE_COUNT; w += 1) {
-				if (rtActive[w]) {
-					mask |= (1 << w);
-				}
+		void setReadyActive(int warningState, boolean active) {
+			if (active) {
+				readyActiveMask |= (1 << warningState);
+			} else {
+				readyActiveMask &= ~(1 << warningState);
 			}
-			rtActiveMask = mask;
+		}
+
+		boolean isRtActive(int warningState) {
+			return (rtActiveMask & (1 << warningState)) != 0;
+		}
+
+		void setRtActive(int warningState, boolean active) {
+			if (active) {
+				rtActiveMask |= (1 << warningState);
+			} else {
+				rtActiveMask &= ~(1 << warningState);
+			}
+		}
+
+		boolean isNextMarked(int station) {
+			return (nextMarkedWords[station >>> 6] & (1L << station)) != 0L;
 		}
 
 		private void prepareInternal(
@@ -2059,16 +2196,22 @@ public final class RouteTimetableRaptorPlanner {
 				warningBits = new byte[labelSlots];
 				bufferReallocated = true;
 			}
-			boolean markedReallocated = false;
+			int requiredMarkedWords = (requiredStationCount + 63) >>> 6;
+			markedWordCount = requiredMarkedWords;
 			if (markedStops.length < requiredStationCount) {
 				markedStops = new int[requiredStationCount];
 				nextMarkedStops = new int[requiredStationCount];
-				marked = new boolean[requiredStationCount];
-				nextMarked = new boolean[requiredStationCount];
-				markedReallocated = true;
 			}
-			if (markedPatterns.length < patternCount) {
-				markedPatterns = new int[patternCount];
+			if (markedWords.length < requiredMarkedWords) {
+				markedWords = new long[requiredMarkedWords];
+				nextMarkedWords = new long[requiredMarkedWords];
+			}
+			int requiredPatternWords = (patternCount + 63) >>> 6;
+			patternWordCount = requiredPatternWords;
+			if (markedPatternWords.length < requiredPatternWords) {
+				markedPatternWords = new long[requiredPatternWords];
+			}
+			if (firstMarkedPosition.length < patternCount) {
 				firstMarkedPosition = new int[patternCount];
 			}
 			epoch += 1;
@@ -2093,31 +2236,15 @@ public final class RouteTimetableRaptorPlanner {
 				touchedSlotCount = 0;
 			}
 
-			if (markedReallocated || markedStopCount == 0) {
-				Arrays.fill(marked, 0, requiredStationCount, false);
-				markedStopCount = 0;
-			} else {
-				for (int i = 0; i < markedStopCount; i += 1) {
-					marked[markedStops[i]] = false;
-				}
-				markedStopCount = 0;
-			}
-			if (markedReallocated || nextMarkedStopCount == 0) {
-				Arrays.fill(nextMarked, 0, requiredStationCount, false);
-				nextMarkedStopCount = 0;
-			} else {
-				for (int i = 0; i < nextMarkedStopCount; i += 1) {
-					nextMarked[nextMarkedStops[i]] = false;
-				}
-				nextMarkedStopCount = 0;
-			}
+			Arrays.fill(markedWords, 0, requiredMarkedWords, 0L);
+			Arrays.fill(nextMarkedWords, 0, requiredMarkedWords, 0L);
+			Arrays.fill(markedPatternWords, 0, requiredPatternWords, 0L);
 			Arrays.fill(firstMarkedPosition, 0, patternCount, -1);
 			clearBag();
 			clearReady();
 			clearRealtimeBag();
 			markedStopCount = 0;
 			nextMarkedStopCount = 0;
-			markedPatternCount = 0;
 			expandedRoutes = 0;
 			expandedTrips = 0;
 			expandedTransfers = 0;
@@ -2126,6 +2253,7 @@ public final class RouteTimetableRaptorPlanner {
 		void clearBag() {
 			bagActiveMask = 0;
 			Arrays.fill(bagTrips, null);
+			Arrays.fill(bagTripSlots, -1);
 			Arrays.fill(bagBoardPositions, -1);
 			Arrays.fill(bagEarliestDepartureSeconds, UNREACHED);
 			Arrays.fill(bagAccessTransitions, -1);
@@ -2135,7 +2263,6 @@ public final class RouteTimetableRaptorPlanner {
 
 		void clearReady() {
 			readyActiveMask = 0;
-			Arrays.fill(readyActive, false);
 			Arrays.fill(readyEarliestDepartureSeconds, UNREACHED);
 			Arrays.fill(readyAccessTransitions, -1);
 			Arrays.fill(readySlots, -1);
@@ -2144,7 +2271,6 @@ public final class RouteTimetableRaptorPlanner {
 
 		void clearRealtimeBag() {
 			rtActiveMask = 0;
-			Arrays.fill(rtActive, false);
 			Arrays.fill(rtBoardingPositions, -1);
 			Arrays.fill(rtEarliestDepartureSeconds, UNREACHED);
 			Arrays.fill(rtAccessTransitions, -1);
@@ -2239,8 +2365,10 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		void markNext(int station) {
-			if (!nextMarked[station]) {
-				nextMarked[station] = true;
+			int wordIndex = station >>> 6;
+			long bit = 1L << station;
+			if ((nextMarkedWords[wordIndex] & bit) == 0L) {
+				nextMarkedWords[wordIndex] |= bit;
 				nextMarkedStops[nextMarkedStopCount++] = station;
 			}
 		}
@@ -2305,8 +2433,10 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		private void mark(int station) {
-			if (!marked[station]) {
-				marked[station] = true;
+			int wordIndex = station >>> 6;
+			long bit = 1L << station;
+			if ((markedWords[wordIndex] & bit) == 0L) {
+				markedWords[wordIndex] |= bit;
 				markedStops[markedStopCount++] = station;
 			}
 		}
@@ -2431,28 +2561,19 @@ public final class RouteTimetableRaptorPlanner {
 			parentLink[candidateSlot] = packParentLink(accessTransition, previousLabelSlot);
 			warningBits[candidateSlot] = accumulatedWarnings;
 			enforceStationFrontierCapacityAtBase(candidateBase, PARETO_LIMIT);
-			if (!nextMarked[station]) {
-				nextMarked[station] = true;
-				nextMarkedStops[nextMarkedStopCount++] = station;
-			}
+			markNext(station);
 		}
 
 		void finishRound() {
-			for (int index = 0; index < markedStopCount; index += 1) {
-				marked[markedStops[index]] = false;
-			}
-			for (int index = 0; index < markedPatternCount; index += 1) {
-				firstMarkedPosition[markedPatterns[index]] = -1;
-			}
+			Arrays.fill(markedWords, 0, markedWordCount, 0L);
 			int[] oldMarkedStops = markedStops;
 			markedStops = nextMarkedStops;
 			nextMarkedStops = oldMarkedStops;
-			boolean[] oldMarked = marked;
-			marked = nextMarked;
-			nextMarked = oldMarked;
+			long[] oldMarkedWords = markedWords;
+			markedWords = nextMarkedWords;
+			nextMarkedWords = oldMarkedWords;
 			markedStopCount = nextMarkedStopCount;
 			nextMarkedStopCount = 0;
-			markedPatternCount = 0;
 		}
 	}
 
