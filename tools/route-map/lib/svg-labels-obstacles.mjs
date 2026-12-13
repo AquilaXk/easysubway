@@ -45,16 +45,21 @@ const MAP_WRAPPER_LAYER_IDS = [
   "main-map-scaled-layer",
   "map-content-positioned-layer",
 ];
+const MAP_WRAPPER_TRANSFORM_PATTERNS = Object.freeze(
+  MAP_WRAPPER_LAYER_IDS.map(
+    (layerId) =>
+      new RegExp(
+        `<g\\b(?=[^>]*\\bid="${layerId}")(?=[^>]*\\btransform="([^"]+)")[^>]*>`,
+      ),
+  ),
+);
 
 function mapWrapperTransform(svgText) {
-  const parts = MAP_WRAPPER_LAYER_IDS.map(
-    (layerId) =>
-      svgText.match(
-        new RegExp(
-          `<g\\b(?=[^>]*\\bid="${layerId}")(?=[^>]*\\btransform="([^"]+)")[^>]*>`,
-        ),
-      )?.[1],
-  ).filter(Boolean);
+  const parts = [];
+  for (const pattern of MAP_WRAPPER_TRANSFORM_PATTERNS) {
+    const transform = svgText.match(pattern)?.[1];
+    if (transform) parts.push(transform);
+  }
   return parts.length ? parts.join(" ") : undefined;
 }
 
@@ -383,6 +388,21 @@ export function extractMapSvg(svgText) {
 // font-size는 대개 <text> 속성이지만 gwangju는 CSS class(.station-label-<role>)
 // 에서만 온다 — 클래스 규칙을 role별로 미리 읽어 인라인 속성이 없을 때 쓴다.
 const ownerLabelRoles = ["ordinary", "transfer", "terminal"];
+const OWNER_LABEL_ROLE_PATTERN = ownerLabelRoles.join("|");
+const STATION_LABEL_FONT_RULE_PATTERNS = Object.freeze(
+  ownerLabelRoles.map((role) => [
+    role,
+    new RegExp(`\\.station-label-${role}\\s*\\{([^}]*)\\}`),
+  ]),
+);
+const OWNER_LABEL_TEXT_RE = new RegExp(
+  `<text\\b[^>]*\\bdata-label-role="(${OWNER_LABEL_ROLE_PATTERN})"[^>]*>[\\s\\S]*?<\\/text>`,
+  "g",
+);
+const OWNER_LABEL_GROUP_RE = new RegExp(
+  `<g\\b[^>]*\\bdata-label-role="(${OWNER_LABEL_ROLE_PATTERN})"[^>]*>\\s*<text\\b[^>]*>[\\s\\S]*?<\\/text>`,
+  "g",
+);
 
 function mapScaleAndTranslateFrom(svgText) {
   const mapTransform = mapWrapperTransform(svgText);
@@ -583,10 +603,8 @@ export function extractRailTransferChipObstacles(svgText) {
 function stationLabelFontSizesByRole(svgText) {
   const css = extractStyleContents(svgText);
   const byRole = {};
-  for (const role of ownerLabelRoles) {
-    const rule = css.match(
-      new RegExp(`\\.station-label-${role}\\s*\\{([^}]*)\\}`),
-    );
+  for (const [role, rulePattern] of STATION_LABEL_FONT_RULE_PATTERNS) {
+    const rule = css.match(rulePattern);
     const fontSize = rule?.[1].match(/font-size:\s*([\d.]+)px/)?.[1];
     if (fontSize) byRole[role] = Number(fontSize);
   }
@@ -886,15 +904,10 @@ export function extractOwnerLabels(svgText, regionId) {
   const mapScale = scaleFromMapTransform(mapTransform);
   const mapTranslate = parseTranslate(mapTransform);
   const cssFontSizeByRole = stationLabelFontSizesByRole(svgText);
-  const rolePattern = ownerLabelRoles.join("|");
   const canonicalize = OWNER_LABEL_CANONICAL_RULES[regionId] ?? null;
 
   const entries = [];
-  const textRe = new RegExp(
-    `<text\\b[^>]*\\bdata-label-role="(${rolePattern})"[^>]*>[\\s\\S]*?<\\/text>`,
-    "g",
-  );
-  for (const match of svgText.matchAll(textRe)) {
+  for (const match of svgText.matchAll(OWNER_LABEL_TEXT_RE)) {
     // #2068 오너 기준본 전환(2026-07-19) 실측 버그 수정: 오너 v2.1 일부 라벨은
     // data-label-role이 <text> 자신에 있지만(이 정규식 경로), 그 <text>가
     // <g id="station-label-group-<name>" transform="...">로 한 겹 더 감싸여
@@ -929,11 +942,7 @@ export function extractOwnerLabels(svgText, regionId) {
     );
     if (entry) entries.push(entry);
   }
-  const groupRe = new RegExp(
-    `<g\\b[^>]*\\bdata-label-role="(${rolePattern})"[^>]*>\\s*<text\\b[^>]*>[\\s\\S]*?<\\/text>`,
-    "g",
-  );
-  for (const match of svgText.matchAll(groupRe)) {
+  for (const match of svgText.matchAll(OWNER_LABEL_GROUP_RE)) {
     const groupOpenTag = match[0].match(/^<g\b[^>]*>/)[0];
     const textBlock = match[0].slice(groupOpenTag.length).trim();
     const entry = ownerLabelEntryFrom(

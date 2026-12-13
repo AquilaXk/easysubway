@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
@@ -34,20 +33,92 @@ const root = path.resolve(import.meta.dirname, "../../..");
 
 const CONGESTION_CANDIDATE_ID = "seoul-metro-congestion-statistics";
 const CONGESTION_PRODUCTION_USE_SCOPE = "SERVER_ROUTE_BUNDLE_STATION_CONGESTION";
+const CONGESTION_SNAPSHOT_FILE_PATTERN = /^seoul-metro-congestion-\d{8}T\d{6}Z\.json$/u;
+const SEOUL_STATION_MEMBERSHIP_FILE_PATTERN = /^seoul-station-code-membership-\d{8}T\d{6}Z\.json$/u;
+// 임의(휴리스틱) 상한: 동일 프로세스 내 반복 빌드·테스트에서 JSON 재파싱을 막되 메모리 상한을 고정한다.
+const CANDIDATE_ADMISSION_CACHE_MAX_ENTRIES = 16;
+const VERIFIED_CONGESTION_CACHE_MAX_ENTRIES = 8;
+
+const congestionAdmissionCache = new Map();
+const verifiedCongestionInputsCache = new Map();
+
+function fileStatFingerprint(filePath) {
+  const stats = statSync(filePath, { bigint: true });
+  return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`;
+}
+
+function setBoundedCacheEntry(cache, key, value, maxEntries) {
+  if (cache.size >= maxEntries && !cache.has(key)) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, value);
+}
+
+/**
+ * JSON.parse 산출물 두 값이 동일한 JSON.stringify 직렬화(키 순서·형·값)를 내는지
+ * 추가 문자열 할당·재해시 없이 검증한다.
+ */
+function jsonSerializedValuesIdentical(left, right) {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+    return false;
+  }
+  const leftIsArray = Array.isArray(left);
+  if (leftIsArray !== Array.isArray(right)) return false;
+  if (leftIsArray) {
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+      if (!jsonSerializedValuesIdentical(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (let i = 0; i < leftKeys.length; i += 1) {
+    const key = leftKeys[i];
+    if (key !== rightKeys[i] || !jsonSerializedValuesIdentical(left[key], right[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function readCongestionProductionUseAdmission(candidatesPath) {
+  const fingerprint = fileStatFingerprint(candidatesPath);
+  const cached = congestionAdmissionCache.get(candidatesPath);
+  if (cached && cached.fingerprint === fingerprint) {
+    return cached.entry;
+  }
+  const matches = (JSON.parse(readFileSync(candidatesPath, "utf8")).candidates ?? [])
+    .filter(({ id }) => id === CONGESTION_CANDIDATE_ID);
+  const admission = matches[0]?.evidence?.productionUseAdmission;
+  const entry = {
+    approved: matches.length === 1
+      && matches[0].capabilities?.congestion?.productionUseAllowed === true
+      && admission?.decision === "APPROVED"
+      && admission.productionUseAllowed === true
+      && admission.scope === CONGESTION_PRODUCTION_USE_SCOPE,
+    rawSha256: admission?.rawSha256 ?? null,
+    contentSha256: admission?.contentSha256 ?? null,
+  };
+  setBoundedCacheEntry(
+    congestionAdmissionCache,
+    candidatesPath,
+    { fingerprint, entry },
+    CANDIDATE_ADMISSION_CACHE_MAX_ENTRIES,
+  );
+  return entry;
+}
 
 function assertCongestionProductionUseAdmission(repositoryRoot, snapshot, snapshotFile) {
   const candidatesPath = path.join(repositoryRoot, "tools/datapack/source-candidates.json");
   const notAdmitted = (reason) =>
     new Error(`source is not admitted for station congestion: ${CONGESTION_CANDIDATE_ID} (${reason})`);
   if (!existsSync(candidatesPath)) throw notAdmitted("source-candidates.json is missing");
-  const matches = (JSON.parse(readFileSync(candidatesPath, "utf8")).candidates ?? [])
-    .filter(({ id }) => id === CONGESTION_CANDIDATE_ID);
-  const admission = matches[0]?.evidence?.productionUseAdmission;
-  if (matches.length !== 1
-    || matches[0].capabilities?.congestion?.productionUseAllowed !== true
-    || admission?.decision !== "APPROVED"
-    || admission.productionUseAllowed !== true
-    || admission.scope !== CONGESTION_PRODUCTION_USE_SCOPE) {
+  const admission = readCongestionProductionUseAdmission(candidatesPath);
+  if (!admission.approved) {
     throw notAdmitted("production use is not approved");
   }
   if (admission.rawSha256 !== snapshot.rawSha256 || admission.contentSha256 !== snapshot.contentSha256) {
@@ -55,50 +126,86 @@ function assertCongestionProductionUseAdmission(repositoryRoot, snapshot, snapsh
   }
 }
 
+function findLatestCongestionSourceFiles(sourcesDir) {
+  let latestCongestionFile = null;
+  let latestMembershipFile = null;
+  for (const name of readdirSync(sourcesDir)) {
+    if (CONGESTION_SNAPSHOT_FILE_PATTERN.test(name)) {
+      if (latestCongestionFile === null || name > latestCongestionFile) {
+        latestCongestionFile = name;
+      }
+    } else if (SEOUL_STATION_MEMBERSHIP_FILE_PATTERN.test(name)) {
+      if (latestMembershipFile === null || name > latestMembershipFile) {
+        latestMembershipFile = name;
+      }
+    }
+  }
+  return { latestCongestionFile, latestMembershipFile };
+}
+
 function loadSeoulMetroCongestionForBuild(repositoryRoot, pack) {
   const sourcesDir = path.join(repositoryRoot, "tools/datapack/sources");
   if (!existsSync(sourcesDir)) {
     throw new Error("missing Seoul Metro congestion snapshot in production build: sources directory does not exist");
   }
-  const files = readdirSync(sourcesDir)
-    .filter((f) => /^seoul-metro-congestion-\d{8}T\d{6}Z\.json$/u.test(f))
-    .sort();
-  if (files.length === 0) {
+  const { latestCongestionFile: latestFile, latestMembershipFile } = findLatestCongestionSourceFiles(sourcesDir);
+  if (latestFile === null) {
     throw new Error("missing Seoul Metro congestion snapshot in production build");
   }
-  const latestFile = files[files.length - 1];
-  const snapshot = JSON.parse(readFileSync(path.join(sourcesDir, latestFile), "utf8"));
+  const snapshotPath = path.join(sourcesDir, latestFile);
+  const rawFile = latestFile.replace(/\.json$/u, ".raw.json");
+  const rawPath = path.join(sourcesDir, rawFile);
+  const membershipPath = latestMembershipFile === null ? null : path.join(sourcesDir, latestMembershipFile);
+
+  const cacheKey = `${snapshotPath}|${rawPath}|${membershipPath ?? ""}`;
+  let verifiedFingerprint = null;
+  if (membershipPath !== null && existsSync(rawPath)) {
+    verifiedFingerprint = `${fileStatFingerprint(snapshotPath)}|${fileStatFingerprint(rawPath)}|${fileStatFingerprint(membershipPath)}`;
+    const cached = verifiedCongestionInputsCache.get(cacheKey);
+    if (cached && cached.fingerprint === verifiedFingerprint) {
+      assertCongestionProductionUseAdmission(repositoryRoot, cached.snapshot, latestFile);
+      return normalizeSeoulMetroCongestion({
+        snapshot: cached.snapshot,
+        stationBindings: buildStationBindings({ membership: cached.membership, pack }),
+      });
+    }
+  }
+
+  const snapshot = JSON.parse(readFileSync(snapshotPath, "utf8"));
   assertCongestionProductionUseAdmission(repositoryRoot, snapshot, latestFile);
   if (!Array.isArray(snapshot.rows)) {
     throw new Error(`${latestFile}: rows must be an array`);
   }
-  const sha256Hex = (value) => createHash("sha256").update(value).digest("hex");
   if (snapshot.rowCount !== snapshot.rows.length) {
     throw new Error(`${latestFile}: rowCount ${snapshot.rowCount} does not match rows.length ${snapshot.rows.length}`);
   }
-  if (sha256Hex(JSON.stringify(snapshot.rows)) !== snapshot.contentSha256) {
+  if (sha256(JSON.stringify(snapshot.rows)) !== snapshot.contentSha256) {
     throw new Error(`${latestFile}: contentSha256 does not match the stored rows`);
   }
-  const rawFile = latestFile.replace(/\.json$/u, ".raw.json");
-  const rawPath = path.join(sourcesDir, rawFile);
   if (!existsSync(rawPath)) {
     throw new Error(`${latestFile}: raw response archive ${rawFile} is missing`);
   }
   const rawBytes = readFileSync(rawPath);
-  if (sha256Hex(rawBytes) !== snapshot.rawSha256) {
+  if (sha256(rawBytes) !== snapshot.rawSha256) {
     throw new Error(`${latestFile}: rawSha256 does not match raw response archive ${rawFile}`);
   }
-  if (sha256Hex(JSON.stringify(JSON.parse(rawBytes.toString("utf8")).data)) !== snapshot.contentSha256) {
+  const rawData = JSON.parse(rawBytes.toString("utf8")).data;
+  if (!jsonSerializedValuesIdentical(rawData, snapshot.rows)) {
     throw new Error(`${latestFile}: raw response archive data does not match contentSha256`);
   }
-
-  const membershipFiles = readdirSync(sourcesDir)
-    .filter((f) => /^seoul-station-code-membership-\d{8}T\d{6}Z\.json$/u.test(f))
-    .sort();
-  if (membershipFiles.length === 0) {
+  if (membershipPath === null) {
     throw new Error("missing Seoul station code membership artifact for congestion normalization");
   }
-  const membership = JSON.parse(readFileSync(path.join(sourcesDir, membershipFiles[membershipFiles.length - 1]), "utf8"));
+  const membership = JSON.parse(readFileSync(membershipPath, "utf8"));
+
+  if (verifiedFingerprint !== null) {
+    setBoundedCacheEntry(
+      verifiedCongestionInputsCache,
+      cacheKey,
+      { fingerprint: verifiedFingerprint, snapshot, membership },
+      VERIFIED_CONGESTION_CACHE_MAX_ENTRIES,
+    );
+  }
 
   return normalizeSeoulMetroCongestion({
     snapshot,

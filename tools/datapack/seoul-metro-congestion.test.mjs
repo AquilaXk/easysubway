@@ -630,6 +630,53 @@ test("G4 실제 후보 기록은 운영 사용 승인(QA 2026-09-30)과 수집 �
   assert.equal(admission.contentSha256, snapshot.contentSha256);
 });
 
+test("F5 원본 응답 보관본의 data가 snapshot.rows와 다르면 rawSha256이 일치해도 빌드가 실패한다", async () => {
+  const root = await buildFixtureRoot();
+  const sourcesDir = path.join(root, "tools/datapack/sources");
+  const snapshotName = path.basename(CONGESTION_SNAPSHOT_PATH);
+  const rawName = snapshotName.replace(/\.json$/u, ".raw.json");
+  const rawPath = path.join(sourcesDir, rawName);
+  const snapshotPath = path.join(sourcesDir, snapshotName);
+  const candidatesPath = path.join(root, "tools/datapack/source-candidates.json");
+
+  const rawDoc = JSON.parse(await readFile(rawPath, "utf8"));
+  rawDoc.data[0]["5시30분"] = "99.9";
+  const mutatedRawText = JSON.stringify(rawDoc);
+  const mutatedRawSha256 = sha256(mutatedRawText);
+  await writeFile(rawPath, mutatedRawText);
+
+  const snapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
+  snapshot.rawSha256 = mutatedRawSha256;
+  await writeFile(snapshotPath, `${JSON.stringify(snapshot)}\n`);
+
+  const candidates = JSON.parse(await readFile(candidatesPath, "utf8"));
+  candidates.candidates.find(({ id }) => id === CONGESTION_CANDIDATE_ID)
+    .evidence.productionUseAdmission.rawSha256 = mutatedRawSha256;
+  await writeFile(candidatesPath, `${JSON.stringify(candidates)}\n`);
+
+  await assert.rejects(async () => buildWith(root), /raw response archive data does not match contentSha256/);
+});
+
+test("F5 source-candidates.json이 같은 경로에서 변경되면 캐시를 무효화하고 Fail-Closed로 거부한다", async () => {
+  const root = await buildFixtureRoot();
+  const schema = await readFile(SCHEMA_PATH, "utf8");
+  const pack = await canonicalPackSubset();
+  const tempDir = await mkdtemp(path.join(tmpdir(), "congestion-cache-inv-"));
+  try {
+    buildSqlitePack(path.join(tempDir, "ok.sqlite"), schema, pack, new Map(), { repositoryRoot: root });
+    await writeCandidates(root, (candidate) => {
+      candidate.evidence.productionUseAdmission.decision = "REVOKED";
+    });
+    assert.throws(
+      () => buildSqlitePack(path.join(tempDir, "revoked.sqlite"), schema, pack, new Map(), { repositoryRoot: root }),
+      /not admitted for station congestion/,
+    );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("H-07 혼잡도 수집기는 totalCount<=0·바이트 상한 초과를 거부하고 다중 페이지·AbortSignal을 처리한다", async () => {
   await assert.rejects(
     () => collectSeoulMetroCongestion({
