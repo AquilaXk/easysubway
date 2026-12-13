@@ -13,6 +13,8 @@ import {
 import {
   admittedKricEscalatorAccessibilityEvidence,
   admittedRegisteredIncheonAccessibilityEvidence,
+  loadVerifiedLedgerAndFreshnessPolicy,
+  resolveVerifiedIncheonTimetableLedgerFreshness,
   validateRegisteredIncheonAccessibilityFixture,
 } from "./datapack-accessibility-admission.mjs";
 import { productionAccessibilityFreshUntil } from "./datapack-freshness-evaluator.mjs";
@@ -396,12 +398,33 @@ async function validateAndApplyNetworkEdgeProvenance(
     topologySnapshot: { ...incheonTopology.value, snapshotId: incheonAdmission.snapshotId },
     timetableSnapshots: incheonTimetableSnapshots,
     now,
-    requireFresh: includePackAccessibilityFreshness,
+    requireFresh: false,
   });
+  let incheonLedgerAndPolicy = null;
   for (const [lineNumber, pinned] of incheonTimetablePins) {
     const admitted = incheonTimetableAdmission.lines.find(({ config }) => config.lineNumber === lineNumber);
-    if (pinned.pinned.snapshotId !== admitted.source.scheduleAdmissionEvidence.snapshotId) {
+    const scheduleEvidence = admitted.source.scheduleAdmissionEvidence;
+    if (pinned.pinned.snapshotId !== scheduleEvidence.snapshotId) {
       throw new Error("pinned Incheon timetable admission identity mismatch");
+    }
+    if (includePackAccessibilityFreshness && now.getTime() >= Date.parse(scheduleEvidence.freshUntil)) {
+      if (incheonLedgerAndPolicy === null) {
+        try {
+          incheonLedgerAndPolicy = await loadVerifiedLedgerAndFreshnessPolicy(repositoryRoot);
+        } catch {
+          throw new Error(`${admitted.source.id} evidence freshness is invalid`);
+        }
+      }
+      const ledgerFreshUntil = await resolveVerifiedIncheonTimetableLedgerFreshness(
+        admitted.source,
+        scheduleEvidence,
+        pinned.pinned.sha256,
+        repositoryRoot,
+        { ledgerAndPolicy: incheonLedgerAndPolicy },
+      );
+      if (now.getTime() >= Date.parse(ledgerFreshUntil)) {
+        throw new Error(`${admitted.source.id} evidence freshness is invalid`);
+      }
     }
   }
   validateSourceSeparatedCurrentTopology({

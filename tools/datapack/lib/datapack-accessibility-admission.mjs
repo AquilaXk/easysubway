@@ -14,6 +14,7 @@ import { candidateBuildNow, requiredStringArray } from "./datapack-value-validat
 import { KRIC_ESCALATOR_SOURCE_ID, kricQueryFacilities, kricStationContexts } from "./kric-standard-facilities.mjs";
 
 const defaultRepositoryRoot = path.resolve(import.meta.dirname, "../../..");
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/u;
 
 export async function admittedTrackedIncheonAccessibilityEvidence(reference, {
   sourceInventory,
@@ -157,7 +158,7 @@ export function validateRegisteredIncheonAccessibilityFixture(
     || admission.source.requiredForProductionPack !== true
     || admission.source.productionUseAllowed !== true
     || admission.source.license?.redistributionAllowed !== true
-    || !/^[a-f0-9]{64}$/u.test(admission.evidenceHash ?? "")
+    || !SHA256_HEX_PATTERN.test(admission.evidenceHash ?? "")
     || admission.source.registrationEvidence?.contentSha256 !== admission.evidenceHash
     || projection?.snapshotId !== admission.snapshotId
     || projection.rawObjectUri !== admission.source.registrationEvidence?.rawObjectUri
@@ -184,23 +185,50 @@ export function validateRegisteredIncheonAccessibilityFixture(
   return validateProductionIncheonAccessibilityFixture(packs, admission);
 }
 
+export async function loadVerifiedLedgerAndFreshnessPolicy(repositoryRoot = defaultRepositoryRoot) {
+  const ledgerPath = path.join(repositoryRoot, "tools/datapack/release/source-snapshots.json");
+  const policyPath = path.join(repositoryRoot, "release/product-gates/datapack-freshness-sla.json");
+  const [ledgerStat, policyStat] = await Promise.all([lstat(ledgerPath), lstat(policyPath)]);
+  if (!ledgerStat.isFile() || ledgerStat.isSymbolicLink()
+    || !policyStat.isFile() || policyStat.isSymbolicLink()) {
+    throw new Error("non-regular ledger or policy file");
+  }
+  const [ledgerBytes, policyBytes] = await Promise.all([readFile(ledgerPath), readFile(policyPath)]);
+  const ledger = JSON.parse(ledgerBytes);
+  const freshnessPolicy = JSON.parse(policyBytes);
+  if (!Array.isArray(ledger) || !Array.isArray(freshnessPolicy?.sourceClasses)) {
+    throw new Error("invalid ledger or freshness policy");
+  }
+  return { ledger, freshnessPolicy };
+}
+
+function deriveVerifiedLedgerFreshness(freshnessPolicy, sourceId, row, evidenceFreshUntil) {
+  const matchingClasses = freshnessPolicy.sourceClasses.filter((entry) =>
+    Array.isArray(entry?.sourceIds) && entry.sourceIds.includes(sourceId));
+  if (matchingClasses.length !== 1 || typeof matchingClasses[0].basisField !== "string") {
+    throw new Error("ambiguous or missing freshness sourceClass");
+  }
+  const [sourceClass] = matchingClasses;
+  const expectedFreshnessExpiresAt = deriveFreshnessExpiresAt({
+    policy: freshnessPolicy,
+    sourceClassId: sourceClass.id,
+    basisAt: row[sourceClass.basisField],
+    providerValidUntil: row.providerValidUntil,
+    evaluationAt: row.retrievedAt,
+  });
+  if (row.freshnessExpiresAt !== expectedFreshnessExpiresAt
+    || !Number.isFinite(Date.parse(row.freshnessExpiresAt))
+    || Date.parse(row.freshnessExpiresAt) < Date.parse(evidenceFreshUntil)) {
+    throw new Error("ledger freshness mismatch");
+  }
+  return row.freshnessExpiresAt;
+}
+
 // KRIC 에스컬레이터(requiredForProductionPack=false)는 buildSpec.sourceSnapshots에 실리지 않으므로,
 // 원장(LOCKED)과 freshness policy(P90D) 결속을 검증한 뒤 원장 만료 시각을 사용한다(prepare-nationwide-candidate-run.mjs:666과 동일).
 async function resolveVerifiedKricEscalatorLedgerFreshness(kricEscalatorSource, evidence, repositoryRoot) {
-  const ledgerPath = path.join(repositoryRoot, "tools/datapack/release/source-snapshots.json");
-  const policyPath = path.join(repositoryRoot, "release/product-gates/datapack-freshness-sla.json");
   try {
-    const [ledgerStat, policyStat] = await Promise.all([lstat(ledgerPath), lstat(policyPath)]);
-    if (!ledgerStat.isFile() || ledgerStat.isSymbolicLink()
-      || !policyStat.isFile() || policyStat.isSymbolicLink()) {
-      throw new Error("non-regular ledger or policy file");
-    }
-    const [ledgerBytes, policyBytes] = await Promise.all([readFile(ledgerPath), readFile(policyPath)]);
-    const ledger = JSON.parse(ledgerBytes);
-    const freshnessPolicy = JSON.parse(policyBytes);
-    if (!Array.isArray(ledger) || !Array.isArray(freshnessPolicy?.sourceClasses)) {
-      throw new Error("invalid ledger or freshness policy");
-    }
+    const { ledger, freshnessPolicy } = await loadVerifiedLedgerAndFreshnessPolicy(repositoryRoot);
     const matchingRows = ledger.filter((row) =>
       row?.sourceId === KRIC_ESCALATOR_SOURCE_ID && row?.snapshotId === evidence.snapshotId);
     if (matchingRows.length !== 1) throw new Error("ambiguous or missing ledger row");
@@ -217,27 +245,50 @@ async function resolveVerifiedKricEscalatorLedgerFreshness(kricEscalatorSource, 
       || row.adminReviewRecordHash !== kricEscalatorSource.admissionEvidence?.adminReviewRecordHash) {
       throw new Error("ledger row binding mismatch");
     }
-    const matchingClasses = freshnessPolicy.sourceClasses.filter((entry) =>
-      Array.isArray(entry?.sourceIds) && entry.sourceIds.includes(KRIC_ESCALATOR_SOURCE_ID));
-    if (matchingClasses.length !== 1 || typeof matchingClasses[0].basisField !== "string") {
-      throw new Error("ambiguous or missing freshness sourceClass");
-    }
-    const [sourceClass] = matchingClasses;
-    const expectedFreshnessExpiresAt = deriveFreshnessExpiresAt({
-      policy: freshnessPolicy,
-      sourceClassId: sourceClass.id,
-      basisAt: row[sourceClass.basisField],
-      providerValidUntil: row.providerValidUntil,
-      evaluationAt: row.retrievedAt,
-    });
-    if (row.freshnessExpiresAt !== expectedFreshnessExpiresAt
-      || !Number.isFinite(Date.parse(row.freshnessExpiresAt))
-      || Date.parse(row.freshnessExpiresAt) < Date.parse(evidence.freshUntil)) {
-      throw new Error("ledger freshness mismatch");
-    }
-    return row.freshnessExpiresAt;
+    return deriveVerifiedLedgerFreshness(freshnessPolicy, KRIC_ESCALATOR_SOURCE_ID, row, evidence.freshUntil);
   } catch {
     throw new Error(`production accessibility snapshot mismatch: ${KRIC_ESCALATOR_SOURCE_ID}`);
+  }
+}
+
+// 인천 1·2호선 시간표 역시 buildSpec.sourceSnapshots에 실리지 않으므로, 스냅샷 수집 창(24h)을 넘긴 후보 시계에서는
+// 원장(LOCKED)과 freshness policy(incheon_timetable_observation, P30D) 결속을 Fail-Closed로 검증한 원장 만료 시각을 사용한다.
+export async function resolveVerifiedIncheonTimetableLedgerFreshness(
+  source,
+  evidence,
+  pinnedSha256,
+  repositoryRoot = defaultRepositoryRoot,
+  { ledgerAndPolicy = null } = {},
+) {
+  const sourceId = source?.id;
+  try {
+    if (typeof sourceId !== "string" || sourceId.length === 0) {
+      throw new Error("missing source id");
+    }
+    const { ledger, freshnessPolicy } = ledgerAndPolicy ?? await loadVerifiedLedgerAndFreshnessPolicy(repositoryRoot);
+    const matchingRows = ledger.filter((row) =>
+      row?.sourceId === sourceId && row?.snapshotId === evidence?.snapshotId);
+    if (matchingRows.length !== 1) throw new Error("ambiguous or missing ledger row");
+    const [row] = matchingRows;
+    const sourceLicenseHash = source.admissionEvidence?.licenseEvidenceHash;
+    const rowLicenseHash = row.admissionEvidence?.licenseEvidenceHash;
+    const licenseHashPresent = sourceLicenseHash !== undefined || rowLicenseHash !== undefined;
+    if (row.snapshotStatus !== "LOCKED"
+      || row.licenseStatus !== "PASS"
+      || row.redistributionAllowed !== true
+      || row.credentialRedacted !== true
+      || row.capturedAt !== evidence.capturedAt
+      || row.retrievedAt !== evidence.capturedAt
+      || row.freshUntil !== evidence.freshUntil
+      || row.rawSha256 !== evidence.rawSha256
+      || row.contentSha256 !== evidence.contentSha256
+      || row.rawObjectSha256 !== pinnedSha256
+      || (licenseHashPresent && (!SHA256_HEX_PATTERN.test(sourceLicenseHash ?? "") || rowLicenseHash !== sourceLicenseHash))) {
+      throw new Error("ledger row binding mismatch");
+    }
+    return deriveVerifiedLedgerFreshness(freshnessPolicy, sourceId, row, evidence.freshUntil);
+  } catch {
+    throw new Error(`${sourceId ?? "incheon-timetable"} evidence freshness is invalid`);
   }
 }
 

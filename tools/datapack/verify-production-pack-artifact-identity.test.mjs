@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
+import { resolveVerifiedIncheonTimetableLedgerFreshness } from "./lib/datapack-accessibility-admission.mjs";
+import { applyCandidateNetworkEdgeProjection } from "./lib/datapack-network-edge-admission.mjs";
 import { resolveMobileFixtureOrLegacyPath } from "./lib/mobile-fixture-root.mjs";
 import { normalizeUnverifiedNetworkEdgeStates } from "./build-datapack.mjs";
 import { verifyProductionPackArtifactIntegrity } from "./verify-production-pack-artifact-identity.mjs";
@@ -1026,6 +1028,160 @@ test("network edge evidence는 pinned bytes·freshness·fixture projection misma
       sha256: sha256(changedContractBytes),
     };
     await runRejectedBuild(changed, /ITX network edge topology is not admitted for #2649/);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("incheon timetable 원장 신선도 검증은 24h 초과·P30D 이내 LOCKED 원장 행을 허용하고 변조·만료를 Fail-Closed 거부한다", async () => {
+  const candidateRoot = await currentCandidateRoot();
+  const workspace = await mkdtemp(path.join(tmpdir(), "easysubway-incheon-timetable-ledger-freshness-"));
+  try {
+    const spec = await loadFixtureBoundCandidate(workspace);
+    const inventory = JSON.parse(await readCandidate(spec.networkEdgeEvidence.sourceInventory.path, "utf8"));
+    const line1Source = inventory.sources.find(({ id }) => id === "incheon-line1-train-timetable");
+    const line1Evidence = line1Source.scheduleAdmissionEvidence;
+    const line1Pin = spec.networkEdgeEvidence.incheonTimetables.line1;
+    const ledgerFreshUntil = await resolveVerifiedIncheonTimetableLedgerFreshness(
+      line1Source,
+      line1Evidence,
+      line1Pin.sha256,
+      candidateRoot,
+    );
+    const capturedMillis = Date.parse(line1Evidence.capturedAt);
+    const snapshotFreshMillis = Date.parse(line1Evidence.freshUntil);
+    const ledgerFreshMillis = Date.parse(ledgerFreshUntil);
+    assert.ok(ledgerFreshMillis > snapshotFreshMillis, "P30D ledger freshness must extend past 24h snapshot window");
+
+    // 1. 스냅샷 24h 창은 지났지만 P30D 원장 만료 안인 후보 시계(+5일)는 인천 시간표에서 막히지 않고 하위 검증까지 진행한다.
+    const withinLedgerAt = new Date(Math.min(capturedMillis + 5 * 86_400_000, ledgerFreshMillis - 60_000)).toISOString();
+    const overclaimedTopology = JSON.parse(await readCandidate(
+      "tools/datapack/sources/capital-route-topology-20260724.json",
+      "utf8",
+    ));
+    overclaimedTopology.fieldsProvided.push("duration_seconds");
+    const overclaimedTopologyBytes = Buffer.from(`${JSON.stringify(overclaimedTopology)}\n`);
+    const overclaimedTopologyPath = path.join(workspace, "overclaimed-capital-topology.json");
+    await writeFile(overclaimedTopologyPath, overclaimedTopologyBytes);
+    const withinLedgerSpec = structuredClone(spec);
+    withinLedgerSpec.publishedAt = withinLedgerAt;
+    withinLedgerSpec.networkEdgeEvidence.capitalTopology.path = overclaimedTopologyPath;
+    withinLedgerSpec.networkEdgeEvidence.capitalTopology.sha256 = sha256(overclaimedTopologyBytes);
+    const withinLedgerSpecPath = path.join(workspace, "within-ledger-spec.json");
+    await writeFile(withinLedgerSpecPath, `${JSON.stringify(withinLedgerSpec, null, 2)}\n`);
+    await assert.rejects(execFileAsync(process.execPath, [
+      "tools/datapack/build-datapack.mjs",
+      "--build-spec", withinLedgerSpecPath,
+      "--output", path.join(workspace, "within-ledger-output"),
+    ], {
+      cwd: candidateRoot,
+      env: { ...env, EASYSUBWAY_DATAPACK_BUILD_NOW: withinLedgerAt },
+    }), /capital topology fieldsProvided is invalid/);
+
+    // 2. 원장 만료 시각(incheon_timetable_observation 정책 기준)에 도달하면 Fail-Closed로 거부한다.
+    const trackedLedger = JSON.parse(await readCandidate("tools/datapack/release/source-snapshots.json", "utf8"));
+    const trackedPolicyText = await readCandidate("release/product-gates/datapack-freshness-sla.json", "utf8");
+    const shortPolicy = JSON.parse(trackedPolicyText);
+    const incheonTimetableClass = shortPolicy.sourceClasses.find(({ id }) => id === "incheon_timetable_observation");
+    assert.ok(incheonTimetableClass, "incheon_timetable_observation policy class must exist");
+    incheonTimetableClass.reverificationCadence = "P2D";
+    const twoDayExpiryIso = new Date(capturedMillis + 2 * 86_400_000).toISOString();
+    const shortLedger = structuredClone(trackedLedger);
+    for (const sourceId of ["incheon-line1-train-timetable", "incheon-line2-train-timetable"]) {
+      const targetSnapshotId = inventory.sources.find(({ id }) => id === sourceId)?.scheduleAdmissionEvidence?.snapshotId;
+      const ledgerRow = shortLedger.find((row) => row.sourceId === sourceId && row.snapshotId === targetSnapshotId);
+      assert.ok(ledgerRow, `tracked ledger row must exist for ${sourceId}`);
+      ledgerRow.freshnessExpiresAt = twoDayExpiryIso;
+    }
+    const expiryRepo = path.join(workspace, "repo-ledger-expiry");
+    await mkdir(path.join(expiryRepo, "tools/datapack/release"), { recursive: true });
+    await mkdir(path.join(expiryRepo, "tools/datapack/sources"), { recursive: true });
+    await mkdir(path.join(expiryRepo, "release/product-gates"), { recursive: true });
+    const incheonTopologyPath = inventory.sources.find(({ id }) => id === "incheon-transit-station-info")
+      .routeMapAdmissionEvidence.snapshotPath;
+    const incheonAccSnapshotId = inventory.sources.find(({ id }) => id === "incheon-transit-accessibility")
+      .registrationEvidence.snapshotId;
+    const incheonAccPath = `tools/datapack/sources/${incheonAccSnapshotId}.json`;
+    const itxContract = JSON.parse(await readCandidate(spec.networkEdgeEvidence.itxCoverageContract.path, "utf8"));
+    const copyFromCandidate = async (relative) => {
+      const target = path.join(expiryRepo, relative);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, await readCandidate(relative));
+    };
+    await Promise.all([
+      writeFile(path.join(expiryRepo, "tools/datapack/release/source-snapshots.json"), `${JSON.stringify(shortLedger)}\n`),
+      writeFile(path.join(expiryRepo, "release/product-gates/datapack-freshness-sla.json"), `${JSON.stringify(shortPolicy, null, 2)}\n`),
+      copyFromCandidate(spec.networkEdgeEvidence.sourceInventory.path),
+      copyFromCandidate(spec.networkEdgeEvidence.capitalTopology.path),
+      copyFromCandidate(spec.networkEdgeEvidence.capitalTopologyCandidate.path),
+      copyFromCandidate(spec.networkEdgeEvidence.capitalTopologyReverification.path),
+      copyFromCandidate(spec.networkEdgeEvidence.itxCoverageContract.path),
+      copyFromCandidate(spec.networkEdgeEvidence.incheonTimetables.line1.path),
+      copyFromCandidate(spec.networkEdgeEvidence.incheonTimetables.line2.path),
+      copyFromCandidate(incheonTopologyPath),
+      copyFromCandidate(incheonAccPath),
+      copyFromCandidate(itxContract.sourceTimetableArtifact.artifactPath),
+      copyFromCandidate(itxContract.sourceTimetableArtifact.completenessEvidencePath),
+      copyFromCandidate(spec.itxTopologyEvidencePath),
+    ]);
+    const expiryFixture = JSON.parse(await readCandidate(spec.fixturePath, "utf8"));
+    await assert.rejects(
+      applyCandidateNetworkEdgeProjection(structuredClone(spec), structuredClone(expiryFixture), {
+        repositoryRoot: expiryRepo,
+        now: new Date(twoDayExpiryIso),
+      }),
+      /incheon-line1-train-timetable evidence freshness is invalid/,
+    );
+
+    // 3. 원장 행 변조·누락·심볼릭 링크는 모두 Fail-Closed로 거부한다.
+    const trackedPolicy = Buffer.from(trackedPolicyText, "utf8");
+    const mutations = [
+      ["unlocked", (row) => { row.snapshotStatus = "DRAFT"; }],
+      ["license-fail", (row) => { row.licenseStatus = "FAIL"; }],
+      ["tampered-content", (row) => { row.contentSha256 = "0".repeat(64); }],
+      ["tampered-raw-object", (row) => { row.rawObjectSha256 = "0".repeat(64); }],
+      ["tampered-license-hash", (row) => { row.admissionEvidence.licenseEvidenceHash = "0".repeat(64); }],
+      ["extended-freshness", (row) => { row.freshnessExpiresAt = new Date(ledgerFreshMillis + 86_400_000).toISOString(); }],
+      ["missing-row", null],
+    ];
+    for (const [label, mutate] of mutations) {
+      const fakeRepo = path.join(workspace, `repo-${label}`);
+      await mkdir(path.join(fakeRepo, "tools/datapack/release"), { recursive: true });
+      await mkdir(path.join(fakeRepo, "release/product-gates"), { recursive: true });
+      const mutatedLedger = structuredClone(trackedLedger);
+      const targetIndex = mutatedLedger.findIndex((row) =>
+        row.sourceId === line1Source.id && row.snapshotId === line1Evidence.snapshotId);
+      assert.notEqual(targetIndex, -1);
+      if (mutate === null) {
+        mutatedLedger.splice(targetIndex, 1);
+      } else {
+        mutate(mutatedLedger[targetIndex]);
+      }
+      await writeFile(
+        path.join(fakeRepo, "tools/datapack/release/source-snapshots.json"),
+        `${JSON.stringify(mutatedLedger)}\n`,
+      );
+      await writeFile(path.join(fakeRepo, "release/product-gates/datapack-freshness-sla.json"), trackedPolicy);
+      await assert.rejects(
+        resolveVerifiedIncheonTimetableLedgerFreshness(line1Source, line1Evidence, line1Pin.sha256, fakeRepo),
+        /incheon-line1-train-timetable evidence freshness is invalid/,
+        `expected Fail-Closed rejection for ${label}`,
+      );
+    }
+
+    const symlinkRepo = path.join(workspace, "repo-symlink");
+    await mkdir(path.join(symlinkRepo, "tools/datapack/release"), { recursive: true });
+    await mkdir(path.join(symlinkRepo, "release/product-gates"), { recursive: true });
+    await symlink(
+      path.join(candidateRoot, "tools/datapack/release/source-snapshots.json"),
+      path.join(symlinkRepo, "tools/datapack/release/source-snapshots.json"),
+    );
+    await writeFile(path.join(symlinkRepo, "release/product-gates/datapack-freshness-sla.json"), trackedPolicy);
+    await assert.rejects(
+      resolveVerifiedIncheonTimetableLedgerFreshness(line1Source, line1Evidence, line1Pin.sha256, symlinkRepo),
+      /incheon-line1-train-timetable evidence freshness is invalid/,
+      "expected Fail-Closed rejection for symlinked ledger",
+    );
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
