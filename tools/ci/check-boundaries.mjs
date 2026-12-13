@@ -17,7 +17,8 @@ export function findViolations(rules, { root = ".", allowlist = [], maxFileBytes
     });
   }
 
-  // Pre-compile rule regexes once and group rules by `from` root so each subtree is walked once.
+  // Pre-compile rule regexes once, group by `from` root so each subtree is walked once,
+  // and map each unique file to its applicable rules so each file is read once without retaining file contents in memory.
   const rulesByFrom = new Map();
   for (const rule of rules) {
     const compiled = {
@@ -33,41 +34,43 @@ export function findViolations(rules, { root = ".", allowlist = [], maxFileBytes
     group.push(compiled);
   }
 
-  // Cache file contents across overlapping `from` prefixes so every file on disk is read at most once.
-  const fileTextCache = new Map();
-  const readCachedText = (relFile) => {
-    let text = fileTextCache.get(relFile);
-    if (text !== undefined) return text;
-    const fullPath = path.join(root, relFile);
-    const stat = statSync(fullPath);
-    if (stat.size > maxFileBytes) {
-      throw new Error(`Boundary scan input exceeds maxFileBytes (${stat.size} > ${maxFileBytes}): ${relFile}`);
-    }
-    text = readFileSync(fullPath, "utf8");
-    fileTextCache.set(relFile, text);
-    return text;
-  };
-
-  const violations = [];
+  const rulesByFile = new Map();
   for (const [from, compiledRules] of rulesByFrom.entries()) {
     const files = filesForRule(root, from);
     for (const file of files) {
-      const text = readCachedText(file);
-      const allowed = allow.get(file);
-      for (const rule of compiledRules) {
-        if (!rule.regex.test(text)) continue;
-        if (allowed) {
-          if (!allowed.reason || !allowed.expires) {
-            violations.push({ file, why: "allowlist reason/expires 누락" });
-          } else if (Number.isNaN(allowed.expiresAt)) {
-            violations.push({ file, why: `allowlist 만료일 불량: ${allowed.expires}` });
-          } else if (allowed.expiresAt < now) {
-            violations.push({ file, why: `allowlist 만료: ${allowed.expires}` });
-          }
-          continue;
-        }
-        violations.push({ file, why: rule.reason });
+      let applicable = rulesByFile.get(file);
+      if (!applicable) {
+        applicable = [];
+        rulesByFile.set(file, applicable);
       }
+      for (const compiled of compiledRules) {
+        applicable.push(compiled);
+      }
+    }
+  }
+
+  const violations = [];
+  for (const [file, compiledRules] of rulesByFile.entries()) {
+    const fullPath = path.join(root, file);
+    const stat = statSync(fullPath);
+    if (stat.size > maxFileBytes) {
+      throw new Error(`Boundary scan input exceeds maxFileBytes (${stat.size} > ${maxFileBytes}): ${file}`);
+    }
+    const text = readFileSync(fullPath, "utf8");
+    const allowed = allow.get(file);
+    for (const rule of compiledRules) {
+      if (!rule.regex.test(text)) continue;
+      if (allowed) {
+        if (!allowed.reason || !allowed.expires) {
+          violations.push({ file, why: "allowlist reason/expires 누락" });
+        } else if (Number.isNaN(allowed.expiresAt)) {
+          violations.push({ file, why: `allowlist 만료일 불량: ${allowed.expires}` });
+        } else if (allowed.expiresAt < now) {
+          violations.push({ file, why: `allowlist 만료: ${allowed.expires}` });
+        }
+        continue;
+      }
+      violations.push({ file, why: rule.reason });
     }
   }
   return violations;

@@ -38,15 +38,20 @@ test("allowlist 항목은 만료일을 파싱할 수 없으면 위반으로 되�
   assert.match(violations[0].why, /만료일 불량/);
 });
 
-test("다중 규칙 검사 시 동일 파일 캐싱과 maxFileBytes 상한(Fail-Closed)이 동작한다", () => {
+test("다중·중첩 규칙 검사 시 단일 패스 읽기와 maxFileBytes 상한(Fail-Closed)이 동작한다", () => {
   const multiViolations = findViolations(
     [
+      { from: "fixtures-root", pattern: "apps/mobile", reason: "상위규칙" },
       { from: "fixtures-root/a", pattern: "apps/mobile", reason: "규칙1" },
       { from: "fixtures-root/a", pattern: "apps/mobile", reason: "규칙2" },
     ],
     { root: "tools/ci/fixtures/boundary-check", allowlist: [] },
   );
-  assert.equal(multiViolations.length, 2);
+  assert.equal(multiViolations.length, 3);
+  assert.deepEqual(
+    multiViolations.map((v) => v.why),
+    ["상위규칙", "규칙1", "규칙2"],
+  );
 
   assert.throws(
     () =>
