@@ -22,7 +22,9 @@ import {
 
 const SOURCES = {
   accessibility: {
-    endpoint: "https://apis.data.go.kr/B553766/wksn/getWksnElvtr",
+    // 2026-12-13: getWksnElvtr 상류 01 APPLICATION_ERROR 지속으로, 백엔드 실시간 수집기(SeoulMetroElevatorStatusCollector)·
+    // 번들 빌더(build-station-elevator-paths)와 동일한 공식 형제 오퍼레이션 getFcElvtr로 일원화한다(869행·273역 1:1 동일 데이터셋 실측).
+    endpoint: "https://apis.data.go.kr/B553766/facility/getFcElvtr",
     sourceId: "seoul-metro-accessibility",
     artifactKind: "seoul-accessibility-snapshot",
     schemaFields: ["dtlPstn", "lineNm", "oprtngSitu", "stnNm"],

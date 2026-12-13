@@ -662,6 +662,47 @@ test("fresh Seoul observation은 snapshot·raw pages·manifest를 한 create-onl
   );
 });
 
+test("accessibility 기본 observation은 공식 형제 오퍼레이션 getFcElvtr로 일원화하고 seoul-metro-accessibility 스키마·lineage를 유지한다", async () => {
+  const fetched = [];
+  const providerBody = JSON.stringify({
+    response: {
+      header: { resultCode: "00" },
+      body: {
+        totalCount: 2,
+        items: { item: [
+          { lineNm: "1호선", stnNm: "동대문", stnCd: "0155", oprtngSitu: "M", dtlPstn: "6번 출입구" },
+          { lineNm: "1호선", stnNm: "동대문", stnCd: "0155", oprtngSitu: "S", dtlPstn: "동묘앞 방면10-4" },
+        ] },
+      },
+    },
+  });
+  const observation = await collectSeoulAccessibilityObservation({
+    serviceKey: "secret-must-not-appear",
+    retrievedAt: "2026-12-13T12:00:00.000Z",
+    fetchImpl: async (url) => {
+      fetched.push(new URL(url).pathname);
+      return { ok: true, status: 200, text: async () => providerBody };
+    },
+  });
+  assert.deepEqual(fetched, ["/B553766/facility/getFcElvtr"]);
+  assert.equal(observation.snapshot.sourceId, "seoul-metro-accessibility");
+  assert.equal(observation.snapshot.artifactKind, "seoul-accessibility-snapshot");
+  assert.equal(
+    observation.snapshot.schemaFingerprint,
+    createHash("sha256").update(JSON.stringify(["dtlPstn", "lineNm", "oprtngSitu", "stnNm"])).digest("hex"),
+  );
+  assert.equal(observation.snapshot.rowCount, 2);
+  assert.equal(observation.snapshot.normalizedRowCount, 2);
+  assert.deepEqual(observation.snapshot.stations, [{
+    stationName: "동대문",
+    lineName: "1호선",
+    facilities: [
+      { operational: false, situationCode: "S", situation: "보수중", pathDescription: "동묘앞 방면10-4" },
+      { operational: true, situationCode: "M", situation: "사용가능", pathDescription: "6번 출입구" },
+    ],
+  }]);
+});
+
 test("#834 facility-location observation은 stnCd를 보존한 snapshot·키 없는 raw·manifest를 결속하고 원문으로 재현한다", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "easysubway-seoul-facility-observation-"));
   t.after(() => rm(root, { recursive: true, force: true }));
