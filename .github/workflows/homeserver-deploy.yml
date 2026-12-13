@@ -13,6 +13,15 @@ on:
         required: false
         default: ""
         type: string
+      observability_enabled:
+        description: "Deploy k3s observability stack (70-observability.yaml). 'default' follows vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED or HOME_SERVER_ENV (default false)."
+        required: false
+        default: "default"
+        type: choice
+        options:
+          - "default"
+          - "true"
+          - "false"
 
 permissions:
   contents: read
@@ -49,6 +58,7 @@ jobs:
           persist-credentials: false
 
       - name: Validate Tailscale and SSH deployment inputs
+        id: validate
         shell: bash
         env:
           HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
@@ -61,6 +71,8 @@ jobs:
           HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
           HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
+          INPUT_OBSERVABILITY_ENABLED: ${{ inputs.observability_enabled || 'default' }}
+          VAR_OBSERVABILITY_ENABLED: ${{ vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED }}
         run: |
           set -euo pipefail
           for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR HOME_SERVER_ENV; do
@@ -85,6 +97,23 @@ jobs:
             echo "route_bundle_descriptor_url must be a valid OCI v2 descriptor HTTPS URL" >&2
             exit 1
           fi
+          case "${INPUT_OBSERVABILITY_ENABLED}" in
+            "true"|"false")
+              OBSERVABILITY_ENABLED="${INPUT_OBSERVABILITY_ENABLED}"
+              ;;
+            ""|"default")
+              OBSERVABILITY_ENABLED="${VAR_OBSERVABILITY_ENABLED:-}"
+              ;;
+            *)
+              echo "observability_enabled must be default, true, or false: ${INPUT_OBSERVABILITY_ENABLED}" >&2
+              exit 1
+              ;;
+          esac
+          if [[ -n "${OBSERVABILITY_ENABLED}" && "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "false" ]]; then
+            echo "EASYSUBWAY_K3S_OBSERVABILITY_ENABLED must be empty, true, or false: ${OBSERVABILITY_ENABLED}" >&2
+            exit 1
+          fi
+          echo "observability_enabled=${OBSERVABILITY_ENABLED}" >> "${GITHUB_OUTPUT}"
 
       - name: Resolve immutable backend image digest
         id: resolve
@@ -165,6 +194,7 @@ jobs:
           HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}
           BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
+          OBSERVABILITY_ENABLED: ${{ steps.validate.outputs.observability_enabled }}
         run: |
           set -euo pipefail
           PORT="${HOME_SSH_PORT:-22}"
@@ -204,7 +234,7 @@ jobs:
             printf "%s%s'" "${out}" "${val}"
           }
 
-          # OpenSSH는 원격 명령 인자를 공백으로 이어 원격 셸에 넘기므로, 빈 선택 인자(HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL)가
+          # OpenSSH는 원격 명령 인자를 공백으로 이어 원격 셸에 넘기므로, 빈 선택 인자(HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL·OBSERVABILITY_ENABLED)가
           # 탈락해 위치 인자가 밀리거나 set -u unbound variable로 실패하지 않도록 각 인자를 POSIX 단일 따옴표로 감싼다.
           ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
             "$(sh_quote "${HOME_APP_DIR}")" \
@@ -212,7 +242,8 @@ jobs:
             "$(sh_quote "${BACKEND_IMAGE}")" \
             "$(sh_quote "${REMOTE_TMP_DIR}")" \
             "$(sh_quote "${HOME_GHCR_USERNAME}")" \
-            "$(sh_quote "${INPUT_DESCRIPTOR_URL}")" <<'REMOTE'
+            "$(sh_quote "${INPUT_DESCRIPTOR_URL}")" \
+            "$(sh_quote "${OBSERVABILITY_ENABLED}")" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
@@ -220,6 +251,7 @@ jobs:
           REMOTE_TMP_DIR="$4"
           HOME_GHCR_USERNAME="${5:-}"
           ROUTE_BUNDLE_DESCRIPTOR_URL="${6:-}"
+          OBSERVABILITY_ENABLED="${7:-}"
 
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
@@ -241,5 +273,6 @@ jobs:
           GHCR_USERNAME="${HOME_GHCR_USERNAME}" \
           GHCR_TOKEN_FILE="${GHCR_TOKEN_FILE}" \
           EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL="${ROUTE_BUNDLE_DESCRIPTOR_URL}" \
+          EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE

@@ -181,6 +181,16 @@ if [[ ! "${BUCKET_LOCAL_PORT}" =~ ^[0-9]+$ ]] || (( BUCKET_LOCAL_PORT < 1 || BUC
 	exit 2
 fi
 
+OBSERVABILITY_ENABLED="${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-}"
+if [[ -z "${OBSERVABILITY_ENABLED}" ]]; then
+	OBSERVABILITY_ENABLED="$(awk -F= '/^EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=/{sub(/^EASYSUBWAY_K3S_OBSERVABILITY_ENABLED=/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
+fi
+OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED:-false}"
+if [[ "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "false" ]]; then
+	printf 'invalid EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: %s (expected true or false)\n' "${OBSERVABILITY_ENABLED}" >&2
+	exit 2
+fi
+
 JOURNEY_ARGS=(
 	--deployment-env "${WORKDIR}/deployment.env"
 	--backend-env "${BACKEND_ENV}"
@@ -278,7 +288,7 @@ kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}" || { dump_
 kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics object-storage; exit 1; }
 kc apply -f "${K8S_DIR}/60-backup-cronjobs.yaml" >/dev/null
 
-if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
+if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 	kc create configmap prometheus-config \
 		--from-file=prometheus.yml="${K8S_DIR}/prometheus.yml" \
 		--from-file=alerts.yml="${K8S_DIR}/alerts.yml" \
@@ -300,6 +310,11 @@ if [[ "${EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-false}" == "true" ]]; then
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc apply -f "${K8S_DIR}/70-observability.yaml" >/dev/null
+	kc rollout status deployment/public-edge-probe --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics public-edge-probe; exit 1; }
+	kc rollout status deployment/alertmanager --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics alertmanager; exit 1; }
+	kc rollout status deployment/prometheus --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics prometheus; exit 1; }
+	kc rollout status deployment/loki --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics loki; exit 1; }
+	kc rollout status deployment/grafana --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics grafana; exit 1; }
 	kc rollout status deployment/alloy --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics alloy; exit 1; }
 fi
 

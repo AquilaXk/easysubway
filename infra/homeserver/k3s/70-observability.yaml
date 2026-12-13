@@ -327,6 +327,8 @@ spec:
             - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
             - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
             - {name: GF_SECURITY_COOKIE_SECURE, value: "true"}
+            - {name: GF_LOG_MODE, value: "console"}
+            - {name: GF_PATHS_LOGS, value: "/tmp/grafana-logs"}
           resources:
             requests: {cpu: 50m, memory: 128Mi}
             limits: {memory: 512Mi, ephemeral-storage: 256Mi}

@@ -70,7 +70,14 @@
 
 	@publicHealth path /actuator/health/readiness /actuator/health/liveness
 	handle @publicHealth {
-		header Cache-Control "public, max-age=1"
+		# Spring Security 기본 Cache-Control(no-cache, no-store)·Pragma·Expires가 reverse_proxy 뒤에서 덧붙지 않도록
+		# defer로 최종 응답 헤더 단계에서 단일 Cache-Control로 치환하고 HTTP/1.0 캐시 헤더를 제거한다.
+		header {
+			defer
+			Cache-Control "public, max-age=1"
+			-Pragma
+			-Expires
+		}
 		import backend_proxy
 	}
 

@@ -47,7 +47,7 @@ test("k3s 매니페스트와 설정에는 시크릿 값이 없고 호스트 포�
   assert.match(read(`${K8S}/config.yaml`), /- servicelb/);
 });
 
-test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting-IP를 신뢰하고 타임아웃·JSON 로그·내부 404를 적용한다", () => {
+test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting-IP를 신뢰하고 타임아웃·JSON 로그·내부 404·단일 헬스 Cache-Control을 적용한다", () => {
   const caddy = read(`${K8S}/Caddyfile`);
   assert.match(caddy, /^:8080 \{/m);
   assert.match(caddy, /10\.42\.0\.0\/16/);
@@ -59,6 +59,9 @@ test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting
   assert.match(caddy, /idle 60s/);
   assert.match(caddy, /max_header_size 16KB/);
   assert.match(caddy, /format json/);
+  const healthBlock = caddy.match(/handle @publicHealth \{[\s\S]*?\n\t\}/);
+  assert.ok(healthBlock, "handle @publicHealth block missing");
+  assert.match(healthBlock[0], /header \{[\s\S]*\bdefer\b[\s\S]*Cache-Control "public, max-age=1"[\s\S]*-Pragma[\s\S]*-Expires[\s\S]*\}/);
 });
 
 test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로브를 선언한다", () => {
@@ -113,6 +116,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /name: templates, mountPath: \/etc\/alertmanager\/templates, readOnly: true/);
   assert.match(obsManifest, /alertmanager-templates/);
   assert.match(obsManifest, /grafana-datasources/);
+  assert.match(obsManifest, /name: GF_LOG_MODE, value: "console"/);
+  assert.match(obsManifest, /name: GF_PATHS_LOGS, value: "\/tmp\/grafana-logs"/);
   assert.match(obsManifest, /name: alloy\b/);
   assert.match(obsManifest, /serviceAccountName: alloy-log-collector/);
   assert.match(obsManifest, /"--disable-reporting"/);
@@ -360,6 +365,7 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /\$2 == image && \$3 == sha && \$4 == ""/);
   assert.match(script, /kc delete statefulset\/postgres --cascade=orphan/);
   assert.match(script, /volumeClaimTemplates\[0\]\.spec\.storageClassName/);
+  assert.match(script, /invalid EASYSUBWAY_K3S_OBSERVABILITY_ENABLED/);
   assert.match(script, /kc rollout status deployment\/alloy --timeout="\$\{ROLLOUT_TIMEOUT\}"/);
   assert.match(script, /activate-journey/);
   // 기존 object-storage-data PVC storageClassName 보존 치환 파이썬 스니펫을 실제 10-data.yaml에 실행해 검증한다.
@@ -446,6 +452,11 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   for (const [resource, app] of [
     ["statefulset\\/postgres", "postgres"],
     ["deployment\\/object-storage", "object-storage"],
+    ["deployment\\/public-edge-probe", "public-edge-probe"],
+    ["deployment\\/alertmanager", "alertmanager"],
+    ["deployment\\/prometheus", "prometheus"],
+    ["deployment\\/loki", "loki"],
+    ["deployment\\/grafana", "grafana"],
     ["deployment\\/alloy", "alloy"],
     ["deployment\\/backend", "backend"],
     ["deployment\\/caddy", "caddy"],
@@ -456,6 +467,29 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
       new RegExp(`kc rollout status ${resource} --timeout="\\$\\{ROLLOUT_TIMEOUT\\}" \\|\\| \\{ dump_workload_diagnostics ${app}; exit 1; \\}`),
       `missing diagnostics fallback for ${resource}`,
     );
+  }
+  // EASYSUBWAY_K3S_OBSERVABILITY_ENABLED 해석·검증 블록이 env·deployment.env 폴백 및 비정상 값 Fail-Closed 거부를 수행한다.
+  const obsBlockMatch = script.match(/OBSERVABILITY_ENABLED="\$\{EASYSUBWAY_K3S_OBSERVABILITY_ENABLED:-\}"[\s\S]*?exit 2\nfi/);
+  assert.ok(obsBlockMatch, "OBSERVABILITY_ENABLED resolution block missing");
+  const obsDir = mkdtempSync(join(tmpdir(), "k8s-obs-flag-"));
+  try {
+    const depEnv = join(obsDir, "deployment.env");
+    writeFileSync(depEnv, 'EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="true"\n');
+    const runObsFlag = (envOverride) =>
+      spawnSync("bash", ["-euo", "pipefail", "-c", `${obsBlockMatch[0]}\nprintf "%s\\n" "\${OBSERVABILITY_ENABLED}"`], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, WORKDIR: obsDir, ...envOverride },
+      });
+    assert.equal(runObsFlag({}).stdout.trim(), "true");
+    assert.equal(runObsFlag({ EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: "false" }).stdout.trim(), "false");
+    assert.equal(runObsFlag({ EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: "true" }).stdout.trim(), "true");
+    const invalidObs = runObsFlag({ EASYSUBWAY_K3S_OBSERVABILITY_ENABLED: "yes" });
+    assert.equal(invalidObs.status, 2);
+    assert.match(invalidObs.stderr, /invalid EASYSUBWAY_K3S_OBSERVABILITY_ENABLED/);
+    writeFileSync(depEnv, "OTHER_VAR=1\n");
+    assert.equal(runObsFlag({}).stdout.trim(), "false");
+  } finally {
+    rmSync(obsDir, { recursive: true, force: true });
   }
   for (const blocked of ["/actuator/prometheus", "/internal/probe"]) assert.ok(script.includes(blocked), blocked);
   assert.doesNotMatch(script, /docker compose/);

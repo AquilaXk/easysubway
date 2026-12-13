@@ -79,22 +79,26 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/homeserver-k8s-deploy\.sh"/);
   assert.match(workflow, /"\$\(sh_quote "\$\{HOME_GHCR_USERNAME\}"\)"/);
   assert.match(workflow, /"\$\(sh_quote "\$\{INPUT_DESCRIPTOR_URL\}"\)"/);
+  assert.match(workflow, /"\$\(sh_quote "\$\{OBSERVABILITY_ENABLED\}"\)"/);
   assert.match(workflow, /HOME_GHCR_USERNAME="\$\{5:-\}"/);
   assert.match(workflow, /ROUTE_BUNDLE_DESCRIPTOR_URL="\$\{6:-\}"/);
+  assert.match(workflow, /OBSERVABILITY_ENABLED="\$\{7:-\}"/);
+  assert.match(workflow, /VAR_OBSERVABILITY_ENABLED: \$\{\{ vars\.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED \}\}/);
+  assert.match(workflow, /EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="\$\{OBSERVABILITY_ENABLED\}"/);
 
   // OpenSSH는 원격 명령 argv를 공백으로 이어 원격 sh -c로 넘긴다. 워크플로의 실제 sh_quote를 실행해
-  // 빈 HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL 조합에서 위치 인자 밀림·unbound variable이 없는지 실측 검증한다.
+  // 빈 HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL·OBSERVABILITY_ENABLED 조합에서 위치 인자 밀림·unbound variable이 없는지 실측 검증한다.
   const quoteFnMatch = workflow.match(/sh_quote\(\) \{[\s\S]*?\n          \}/);
   assert.ok(quoteFnMatch, "sh_quote helper must exist in homeserver-deploy.yml");
   const quoteFn = quoteFnMatch[0].replace(/^          /gm, "");
   const cases = [
-    ["", ""],
-    ["", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json"],
-    ["aquilaxk", ""],
-    ["aquilaxk", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json"],
-    ["user'name", ""],
+    ["", "", ""],
+    ["", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json", "true"],
+    ["aquilaxk", "", "false"],
+    ["aquilaxk", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json", ""],
+    ["user'name", "", "true"],
   ];
-  for (const [ghcrUser, descUrl] of cases) {
+  for (const [ghcrUser, descUrl, obsEnabled] of cases) {
     const sim = spawnSync(
       "bash",
       [
@@ -103,10 +107,10 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
         "-c",
         [
           quoteFn,
-          'cmd="bash -s -- $(sh_quote "$1") $(sh_quote "$2") $(sh_quote "$3") $(sh_quote "$4") $(sh_quote "$5") $(sh_quote "$6")"',
+          'cmd="bash -s -- $(sh_quote "$1") $(sh_quote "$2") $(sh_quote "$3") $(sh_quote "$4") $(sh_quote "$5") $(sh_quote "$6") $(sh_quote "$7")"',
           'sh -c "${cmd}" <<\'REMOTE\'',
           "set -euo pipefail",
-          'printf "%s|%s|%s|%s|%s|%s\\n" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}"',
+          'printf "%s|%s|%s|%s|%s|%s|%s\\n" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}"',
           "REMOTE",
         ].join("\n"),
         "--",
@@ -116,13 +120,14 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
         "/tmp/easysubway-deploy.123456",
         ghcrUser,
         descUrl,
+        obsEnabled,
       ],
       { encoding: "utf8" },
     );
-    assert.equal(sim.status, 0, `ssh arg simulation failed for (${ghcrUser}, ${descUrl}): ${sim.stderr}`);
+    assert.equal(sim.status, 0, `ssh arg simulation failed for (${ghcrUser}, ${descUrl}, ${obsEnabled}): ${sim.stderr}`);
     assert.equal(
       sim.stdout.trim(),
-      `/opt/easysubway|${"d".repeat(40)}|ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}`,
+      `/opt/easysubway|${"d".repeat(40)}|ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}|${obsEnabled}`,
     );
   }
 });
