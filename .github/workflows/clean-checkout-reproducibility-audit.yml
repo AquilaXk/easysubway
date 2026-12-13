@@ -122,6 +122,30 @@ jobs:
             exit 1
           fi
           gh run watch "${RUN_ID}" --interval 20 --exit-status
+          EXPECTED_ARTIFACT_NAME="clean-checkout-reproducibility-owner-receipt-${GITHUB_SHA}"
+          PREV_SETTLE_STAMP=""
+          SETTLED=0
+          # 임의(휴리스틱) 값: gh run watch 완료 직후 GitHub Actions Runs/Artifacts REST API 최종 정합 지연을
+          # 흡수해 begin/end 스냅샷 간 STATE_WATERMARK_DRIFT를 막기 위한 12회 x 5초(최대 60초) 연속 동일 지문 대기.
+          for _ in $(seq 1 12); do
+            RUN_STAMP="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${CALLER}/runs?branch=${DEFAULT_BRANCH}&event=workflow_dispatch&status=success&head_sha=${GITHUB_SHA}&per_page=100&page=1" --jq "[.workflow_runs[] | select(.id == ${RUN_ID}) | .updated_at // \"\"] | if length == 1 then .[0] else \"\" end" 2>/dev/null || true)"
+            ARTIFACT_STAMP="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?per_page=100&page=1" --jq "[.artifacts[] | select(.expired == false and .name == \"${EXPECTED_ARTIFACT_NAME}\") | \"\\(.id):\\(.digest // \"\")\"] | if length == 1 then .[0] else \"\" end" 2>/dev/null || true)"
+            if [[ -n "${RUN_STAMP}" && -n "${ARTIFACT_STAMP}" && "${ARTIFACT_STAMP}" != *: ]]; then
+              CURR_SETTLE_STAMP="${RUN_STAMP}|${ARTIFACT_STAMP}"
+              if [[ -n "${PREV_SETTLE_STAMP}" && "${CURR_SETTLE_STAMP}" == "${PREV_SETTLE_STAMP}" ]]; then
+                SETTLED=1
+                break
+              fi
+              PREV_SETTLE_STAMP="${CURR_SETTLE_STAMP}"
+            else
+              PREV_SETTLE_STAMP=""
+            fi
+            sleep 5
+          done
+          if [[ "${SETTLED}" != "1" ]]; then
+            echo "dispatched owner receipt run ${RUN_ID} artifact ${EXPECTED_ARTIFACT_NAME} did not settle in GitHub API" >&2
+            exit 1
+          fi
       - name: Audit current clean-checkout reproducibility evidence
         env:
           GH_TOKEN: ${{ github.token }}

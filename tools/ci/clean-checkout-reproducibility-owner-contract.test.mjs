@@ -268,6 +268,51 @@ test("Audit receipt step tracks dispatched run ID directly, verifies metadata fa
     assert.match(result.stderr, /invalid previous owner receipt max run id/);
     assert.equal(result.ghLog.some((line) => line.startsWith("workflow run ")), false);
   }
+
+  // 10) watch 직후 updated_at 변동·아티팩트 지연 전파를 거쳐 연속 2회 동일 지문이 확인되면 정착 완료로 통과한다.
+  {
+    const artifactName = `clean-checkout-reproducibility-owner-receipt-${targetSha}`;
+    const artifactDigest = "sha256:" + "a".repeat(64);
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRuns: priorRuns,
+      dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
+      runApiResponses: [{ status: 0, json: validRunJson }],
+      settleRunsApiResponses: [
+        { status: 0, json: { workflow_runs: [] } },
+        { status: 0, json: { workflow_runs: [{ id: 46933676587, updated_at: "2026-12-13T13:12:41Z" }] } },
+        { status: 0, json: { workflow_runs: [{ id: 46933676587, updated_at: "2026-12-13T13:12:42Z" }] } },
+        { status: 0, json: { workflow_runs: [{ id: 46933676587, updated_at: "2026-12-13T13:12:42Z" }] } },
+      ],
+      settleArtifactsApiResponses: [
+        { status: 0, json: { artifacts: [] } },
+        { status: 0, json: { artifacts: [{ id: 9001, name: artifactName, expired: false, digest: artifactDigest }] } },
+        { status: 0, json: { artifacts: [{ id: 9001, name: artifactName, expired: false, digest: artifactDigest }] } },
+        { status: 0, json: { artifacts: [{ id: 9001, name: artifactName, expired: false, digest: artifactDigest }] } },
+      ],
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.watchedRunId, "46933676587");
+  }
+
+  // 11) watch 후 아티팩트가 끝내 정착하지 않으면 감사 단계 진입 전 Fail-Closed로 실패한다.
+  {
+    const result = await executeReceiptStepWithFakeGh(script, {
+      targetSha,
+      beforeRuns: priorRuns,
+      dispatchStdout: "https://github.com/AquilaXk/easysubway/actions/runs/46933676587\n",
+      runApiResponses: [{ status: 0, json: validRunJson }],
+      settleRunsApiResponses: [
+        { status: 0, json: { workflow_runs: [{ id: 46933676587, updated_at: "2026-12-13T13:12:41Z" }] } },
+      ],
+      settleArtifactsApiResponses: [
+        { status: 0, json: { artifacts: [] } },
+      ],
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /did not settle in GitHub API/);
+    assert.equal(result.watchedRunId, "46933676587");
+  }
 });
 
 test("phase entrypoint maps only the four approved commands and fails closed", async () => {
@@ -353,6 +398,8 @@ async function executeReceiptStepWithFakeGh(script, config) {
   const statePath = path.join(workDir, "state.json");
   const logPath = path.join(workDir, "gh.log");
   const watchedPath = path.join(workDir, "watched.txt");
+  const defaultArtifactName = `clean-checkout-reproducibility-owner-receipt-${config.targetSha}`;
+  const defaultArtifactDigest = "sha256:" + "0".repeat(64);
   const initialState = {
     targetSha: config.targetSha,
     beforeRuns: config.beforeRuns ?? [],
@@ -362,6 +409,14 @@ async function executeReceiptStepWithFakeGh(script, config) {
     runApiCalls: 0,
     pollRunListResponses: config.pollRunListResponses ?? [],
     pollRunListCalls: 0,
+    settleRunsApiResponses: config.settleRunsApiResponses ?? [
+      { status: 0, json: { workflow_runs: [{ id: 46933676587, updated_at: "2026-12-13T13:12:42Z" }] } },
+    ],
+    settleRunsApiCalls: 0,
+    settleArtifactsApiResponses: config.settleArtifactsApiResponses ?? [
+      { status: 0, json: { artifacts: [{ id: 9001, name: defaultArtifactName, expired: false, digest: defaultArtifactDigest }] } },
+    ],
+    settleArtifactsApiCalls: 0,
   };
   // Node 기반 스텁 gh는 워크플로가 넘긴 실제 --jq 표현식을 진짜 jq 바이너리로 평가한다.
   const fakeGh = `#!${process.execPath}
@@ -400,7 +455,19 @@ if (args[0] === "api" && /^repos\\/.+\\/commits\\//.test(args[1] ?? "")) {
   emitJson({ sha: state.targetSha });
   process.exit(0);
 }
-if (args[0] === "api" && /^repos\\/.+\\/actions\\/runs\\//.test(args[1] ?? "")) {
+if (args[0] === "api" && /^repos\\/.+\\/actions\\/workflows\\/.+\\/runs\\?/.test(args[1] ?? "")) {
+  const res = nextResponse(state.settleRunsApiResponses, "settleRunsApiCalls");
+  if (res.status !== 0) process.exit(res.status);
+  emitJson(res.json);
+  process.exit(0);
+}
+if (args[0] === "api" && /^repos\\/.+\\/actions\\/runs\\/[0-9]+\\/artifacts\\?/.test(args[1] ?? "")) {
+  const res = nextResponse(state.settleArtifactsApiResponses, "settleArtifactsApiCalls");
+  if (res.status !== 0) process.exit(res.status);
+  emitJson(res.json);
+  process.exit(0);
+}
+if (args[0] === "api" && /^repos\\/.+\\/actions\\/runs\\/[0-9]+$/.test(args[1] ?? "")) {
   const res = nextResponse(state.runApiResponses, "runApiCalls");
   if (res.status !== 0) process.exit(res.status);
   emitJson(res.json);
