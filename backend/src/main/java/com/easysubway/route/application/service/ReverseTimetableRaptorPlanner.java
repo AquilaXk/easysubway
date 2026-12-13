@@ -1161,6 +1161,10 @@ final class ReverseTimetableRaptorPlanner {
 			DatedScheduledTrip datedTrip, int board, int alight,
 			int accTrans, String accFromId, String accToId, int parent
 		) {
+			if (((board | alight) & ~0xFFFF) != 0) {
+				throw new IllegalArgumentException(
+					"Reverse label stop index out of packed range: board=" + board + ", alight=" + alight);
+			}
 			if (size == stateKey.length) {
 				int nextCap = size == 0 ? 16 : size << 1;
 				stateKey = Arrays.copyOf(stateKey, nextCap);

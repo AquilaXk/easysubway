@@ -1921,10 +1921,12 @@ public final class RouteTimetableRaptorPlanner {
 			PatternTripTable table = patternTripTables.get(pattern);
 			if (table == null) {
 				List<ScheduledTrip> patternTrips = tripsByPattern.get(pattern);
-				table = patternTrips.isEmpty()
+				PatternTripTable created = patternTrips.isEmpty()
 					? PatternTripTable.EMPTY
 					: PatternTripTable.from(patternTrips, stopCount);
-				patternTripTables.set(pattern, table);
+				table = patternTripTables.compareAndSet(pattern, null, created)
+					? created
+					: patternTripTables.get(pattern);
 			}
 			return table;
 		}

@@ -343,4 +343,48 @@ class RaptorPlannerExtractedModulesTest {
 			}
 		}
 	}
+
+	@Test
+	@DisplayName("PatternTripTable SoA는 64셀 초과 다중 워드 승·하차 비트마스크와 무승차 열차 건너뛰기를 정확히 보존한다")
+	void patternTripTablePreservesMultiWordPickupDropOffBitmasks() {
+		LocalDate serviceDate = LocalDate.of(2026, 5, 1);
+		List<TransitTrip> trips = new java.util.ArrayList<>();
+		List<TransitStopTime> stopTimes = new java.util.ArrayList<>();
+		// 3 stops × 30 trips = 90 cells (> 64-bit word boundary)
+		for (int t = 0; t < 30; t += 1) {
+			String tripId = String.format("trip-%02d", t);
+			trips.add(new TransitTrip(tripId, "r1", "cal-1", "st-2", "up", "LOCAL", 0));
+			int baseSec = 28_800 + t * 300;
+			int pickupAtStop1 = (t == 20) ? 1 : 0; // trip 20 disallows pickup at stop 1 (cell 50)
+			int dropOffAtStop2 = (t == 25) ? 1 : 0; // trip 25 disallows drop-off at stop 2 (cell 85, word 1)
+			stopTimes.add(new TransitStopTime(tripId, 1, "st-0", "line-1", baseSec, baseSec, 0, 1));
+			stopTimes.add(new TransitStopTime(tripId, 2, "st-1", "line-1", baseSec + 120, baseSec + 120, pickupAtStop1, 0));
+			stopTimes.add(new TransitStopTime(tripId, 3, "st-2", "line-1", baseSec + 240, baseSec + 240, 1, dropOffAtStop2));
+		}
+		RouteTimetable timetable = new RouteTimetable(
+			List.of(new ServiceCalendar("cal-1", true, true, true, true, true, true, true, serviceDate, serviceDate, "Asia/Seoul")),
+			List.of(),
+			List.of(new TransitRoute("r1", "line-1", "1", "1호선", "up", "Asia/Seoul")),
+			trips,
+			stopTimes,
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty()
+		);
+		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(timetable);
+		var day = compiled.activeServiceDay(serviceDate);
+		// 모든 30개 열차(90셀, 64-bit 워드 경계 초과)를 단일 PatternTripTable로 구성해 다중 워드 비트마스크와 건너뛰기를 검증한다.
+		var table = RouteTimetableRaptorPlanner.PatternTripTable.from(day.trips(), 3);
+		assertThat(table.isEmpty()).isFalse();
+		assertThat(table.allowsPickup(1, 20)).isFalse();
+		assertThat(table.allowsPickup(1, 21)).isTrue();
+		assertThat(table.allowsDropOff(2, 25)).isFalse();
+		assertThat(table.allowsDropOff(2, 24)).isTrue();
+		// Earliest boardable at stop 1 for trip 20's departure time must skip trip 20 and return trip 21.
+		int trip20Dep = table.departureSeconds(1, 20);
+		assertThat(table.earliestBoardableTripSlot(1, trip20Dep)).isEqualTo(21);
+		assertThat(day.patternTripTable(-1, 3).isEmpty()).isTrue();
+		assertThat(day.patternTripTable(999, 3).isEmpty()).isTrue();
+	}
 }
