@@ -89,6 +89,17 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(promConfig, /\/actuator\/prometheus/);
   assert.match(promConfig, /public-edge-probe:9115/);
   assert.match(promConfig, /alertmanager:9093/);
+  assert.match(promConfig, /job_name: "cloudflared_metrics"/);
+  assert.match(promConfig, /job_name: "loki_metrics"/);
+  assert.match(promConfig, /job_name: "alertmanager_metrics"/);
+  assert.match(promConfig, /job_name: "alloy_metrics"/);
+
+  const alloyRiver = read(`${K8S}/alloy.river`);
+  assert.match(alloyRiver, /discovery\.kubernetes "easysubway_pods"/);
+  assert.match(alloyRiver, /loki\.source\.kubernetes "easysubway_pods"/);
+  assert.match(alloyRiver, /http:\/\/loki:3100\/loki\/api\/v1\/push/);
+  assert.match(alloyRiver, /remote_addr/);
+  assert.doesNotMatch(alloyRiver, /\/var\/log\/pods/);
 
   const k3sAlerts = read(`${K8S}/alerts.yml`);
   assert.match(k3sAlerts, /AquilaBackendReadinessProbeFailed/);
@@ -101,6 +112,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(obsManifest, /name: templates, mountPath: \/etc\/alertmanager\/templates, readOnly: true/);
   assert.match(obsManifest, /alertmanager-templates/);
   assert.match(obsManifest, /grafana-datasources/);
+  assert.match(obsManifest, /name: alloy\b/);
+  assert.match(obsManifest, /serviceAccountName: alloy-log-collector/);
+  assert.match(obsManifest, /expirationSeconds: 3600/);
+  assert.doesNotMatch(obsManifest, /hostPath:/);
 
   // 어떤 k3s 컨테이너도 readOnly volumeMount 하위에 다른 volumeMount를 중첩하면 runc가 EROFS로 CreateContainerError를 낸다.
   for (const name of MANIFESTS) {
@@ -133,11 +148,22 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
     }
   }
 
-  const backupScript = read("tools/ops/postgres-backup.sh");
-  assert.match(backupScript, /EASYSUBWAY_RUNTIME/);
-  assert.match(backupScript, /statefulset\/postgres/);
-  assert.match(backupScript, /auth can-i create pods\/exec/);
-  assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/ops/postgres-backup.sh", root))]).status, 0);
+  const pathGuard = read("tools/ops/backup-path-guard.sh");
+  assert.match(pathGuard, /easysubway_init_k3s_exec_runtime/);
+  assert.match(pathGuard, /auth can-i create pods\/exec/);
+  for (const opsScript of [
+    "tools/ops/postgres-backup.sh",
+    "tools/ops/postgres-restore-rehearsal.sh",
+    "tools/ops/facility-report-photo-backup.sh",
+    "tools/ops/data-source-raw-archive.sh",
+    "tools/ops/verify-production-timetable-snapshot.sh",
+  ]) {
+    const content = read(opsScript);
+    assert.match(content, /EASYSUBWAY_RUNTIME/, opsScript);
+    assert.match(content, /statefulset\/postgres/, opsScript);
+    assert.match(content, /easysubway_init_k3s_exec_runtime/, opsScript);
+    assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL(opsScript, root))]).status, 0, opsScript);
+  }
 
   const dataManifest = read(`${K8S}/10-data.yaml`);
   assert.match(dataManifest, /name: postgres-headless/);
@@ -147,6 +173,11 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(dataManifest, /medium: Memory, sizeLimit: 256Mi/);
   assert.match(dataManifest, /runAsUser: 999/);
   assert.match(dataManifest, /runAsUser: 1000/);
+  assert.equal(
+    (dataManifest.match(/storageClassName: easysubway-local-retain/g) ?? []).length,
+    2,
+    "postgres-data와 object-storage-data 모두 easysubway-local-retain StorageClass를 선언해야 한다",
+  );
 
   const caddyManifest = read(`${K8S}/30-caddy.yaml`);
   assert.match(caddyManifest, /containerPort: 8080/);
@@ -220,6 +251,7 @@ test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 �
   assert.match(rbac, /pods\/portforward/);
   assert.match(rbac, /networkpolicies/);
   assert.match(rbac, /cronjobs/);
+  assert.match(rbac, /name: alloy-log-collector/);
 });
 
 test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 고정 버전·SHA-256·x86_64·루트를 Fail-Closed로 검사한다", () => {
@@ -233,6 +265,8 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
   assert.match(script, /E_K3S_ROOT/);
   assert.match(script, /E_K3S_DOWNLOAD_DIGEST/);
   assert.match(script, /E_K3S_RBAC_CLUSTER_SCOPE/);
+  assert.match(script, /--mode INSTALL\|VERIFY\|ROTATE/);
+  assert.match(script, /E_K3S_TOKEN_ROTATE_UNCHANGED/);
   assert.match(script, /kubectl apply --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
   assert.match(script, /kubectl diff --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
   assert.doesNotMatch(script, /kubectl diff --server-side=false/);
@@ -264,6 +298,7 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
     "infra/homeserver/k3s/70-observability.yaml",
     "infra/homeserver/k3s/prometheus.yml",
     "infra/homeserver/k3s/alerts.yml",
+    "infra/homeserver/k3s/alloy.river",
     "infra/homeserver/k3s/Caddyfile",
     "infra/homeserver/journey-profile-resource-policy.json",
     "infra/alertmanager/alertmanager.local.yml",

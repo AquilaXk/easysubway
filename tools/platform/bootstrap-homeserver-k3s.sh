@@ -7,14 +7,14 @@ set -Eeuo pipefail
 # 바이너리는 고정 버전·SHA-256으로만 설치하고, 불일치하면 설치하지 않는다(Fail-Closed).
 
 usage() {
-	printf 'usage: %s --mode INSTALL|VERIFY --user <login>\n' "$0" >&2
+	printf 'usage: %s --mode INSTALL|VERIFY|ROTATE --user <login>\n' "$0" >&2
 	exit 2
 }
 
 [[ $# -eq 4 && "$1" == "--mode" && "$3" == "--user" ]] || usage
 mode="$2"
 target_user="$4"
-[[ "${mode}" == "INSTALL" || "${mode}" == "VERIFY" ]] || usage
+[[ "${mode}" == "INSTALL" || "${mode}" == "VERIFY" || "${mode}" == "ROTATE" ]] || usage
 [[ "${target_user}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || usage
 [[ "${EUID}" -eq 0 ]] || { printf 'E_K3S_ROOT root is required\n' >&2; exit 2; }
 [[ "$(uname -m)" == "x86_64" ]] || { printf 'E_K3S_ARCH expected x86_64\n' >&2; exit 2; }
@@ -151,7 +151,21 @@ if [[ "${mode}" == "INSTALL" ]]; then
 		"${K3S_BINARY}" kubectl patch pv "${pv_name}" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}' >/dev/null
 	done < <("${K3S_BINARY}" kubectl get pv -o 'jsonpath={range .items[?(@.spec.claimRef.namespace=="easysubway")]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
 	write_deployer_kubeconfig
+elif [[ "${mode}" == "ROTATE" ]]; then
+	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 폐기·재발급하고 kubeconfig를 원자적으로 교체한다.
+	verify_binary
+	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
+	wait_ready
+	previous_token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
+	"${K3S_BINARY}" kubectl -n "${NAMESPACE}" delete secret homeserver-deployer-token --ignore-not-found >/dev/null
+	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null
+	write_deployer_kubeconfig
+	rotated_token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
+	if [[ -z "${rotated_token}" || ( -n "${previous_token}" && "${rotated_token}" == "${previous_token}" ) ]]; then
+		printf 'E_K3S_TOKEN_ROTATE_UNCHANGED\n' >&2
+		exit 1
+	fi
 fi
 
 verify_runtime
-printf 'OK k3s %s ready, deployer kubeconfig %s\n' "${K3S_VERSION}" "${KUBECONFIG_TARGET}"
+printf 'OK k3s %s ready, deployer kubeconfig %s (mode=%s)\n' "${K3S_VERSION}" "${KUBECONFIG_TARGET}" "${mode}"
