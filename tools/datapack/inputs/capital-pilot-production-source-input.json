@@ -306,10 +306,10 @@
       "reliabilityScore": 90,
       "provenanceKind": "OFFICIAL_SOURCE",
       "verificationStatus": "NOT_VERIFIED",
-      "lastVerifiedAt": "2026-12-13T18:00:57.360Z",
-      "sourceSnapshotId": "seoul-metro-accessibility-20261213T180057360Z",
+      "lastVerifiedAt": "2026-12-14T14:43:10.524Z",
+      "sourceSnapshotId": "seoul-metro-accessibility-20261214T144310524Z",
       "providerRecordHash": "c1da7c506dd301574f4055c171f2d318cce83e9a8dfb21cc075f37322827966e",
-      "evidenceHash": "781057632fb4288887e59b03ddfbb9f807aad9388d2ece84ced170366ac3f4c4"
+      "evidenceHash": "a376cc2bc20784305122cc090a0a08a5a39163d387789c02144000c254be8b11"
     },
     {
       "id": "edge-exit-sangnoksu-seoul-4",
@@ -335,10 +335,10 @@
       "reliabilityScore": 90,
       "provenanceKind": "OFFICIAL_SOURCE",
       "verificationStatus": "NOT_VERIFIED",
-      "lastVerifiedAt": "2026-12-13T18:00:57.360Z",
-      "sourceSnapshotId": "seoul-metro-accessibility-20261213T180057360Z",
+      "lastVerifiedAt": "2026-12-14T14:43:10.524Z",
+      "sourceSnapshotId": "seoul-metro-accessibility-20261214T144310524Z",
       "providerRecordHash": "c1da7c506dd301574f4055c171f2d318cce83e9a8dfb21cc075f37322827966e",
-      "evidenceHash": "685fa84099040874e11a0c3fcc82167b15efc687dcb554d603d93908c17b1b44"
+      "evidenceHash": "3afb6122005b231bbbdbc1ee13675dc32b2238638dcf9a46b4f93e8a42962e02"
     },
     {
       "id": "edge-entry-sadang-seoul-4",
@@ -364,10 +364,10 @@
       "reliabilityScore": 90,
       "provenanceKind": "OFFICIAL_SOURCE",
       "verificationStatus": "NOT_VERIFIED",
-      "lastVerifiedAt": "2026-12-13T18:00:57.360Z",
-      "sourceSnapshotId": "seoul-metro-accessibility-20261213T180057360Z",
+      "lastVerifiedAt": "2026-12-14T14:43:10.524Z",
+      "sourceSnapshotId": "seoul-metro-accessibility-20261214T144310524Z",
       "providerRecordHash": "dbfa06b15368fd658047ea9d0684f7586141c0402a2dcbaa4d33c037f1f49ab8",
-      "evidenceHash": "6c50ca2a8e9db9d4ed9287251db1e456871ef97e9828650ebee0e258125a3e91"
+      "evidenceHash": "c7d9b0f57134f3b9114947a4c01f1649c530401cdc81e12521711aa06d180a6a"
     },
     {
       "id": "edge-exit-sadang-seoul-4",
@@ -393,10 +393,10 @@
       "reliabilityScore": 90,
       "provenanceKind": "OFFICIAL_SOURCE",
       "verificationStatus": "NOT_VERIFIED",
-      "lastVerifiedAt": "2026-12-13T18:00:57.360Z",
-      "sourceSnapshotId": "seoul-metro-accessibility-20261213T180057360Z",
+      "lastVerifiedAt": "2026-12-14T14:43:10.524Z",
+      "sourceSnapshotId": "seoul-metro-accessibility-20261214T144310524Z",
       "providerRecordHash": "dbfa06b15368fd658047ea9d0684f7586141c0402a2dcbaa4d33c037f1f49ab8",
-      "evidenceHash": "72d3775aa83ed81f2d2b519ab60e2954105750b06c50a2b76376e6d3f3c675e0"
+      "evidenceHash": "a40846788a442fd7d88e493dc4b88187b0d8415e11cc38b671d47f32fef91d54"
     }
   ],
   "routeMapPositions": [],
@@ -589,16 +589,16 @@
       "facilityType": "ACCESSIBILITY_STATUS_PROBE",
       "evidenceKind": "NOT_EXISTS",
       "sourceId": "seoul-metro-accessibility",
-      "sourceSnapshotId": "seoul-metro-accessibility-20261213T180057360Z",
+      "sourceSnapshotId": "seoul-metro-accessibility-20261214T144310524Z",
       "providerRecordHash": "c1da7c506dd301574f4055c171f2d318cce83e9a8dfb21cc075f37322827966e",
-      "evidenceHash": "08292f290974cab3e0712749e7eff77575ec4d18203a5022a0e4863e9e236646",
+      "evidenceHash": "29f7328485f54f9538bce741b7a926a61b083e155a5e2d6415ed6e95f2d2a426",
       "provenanceKind": "OFFICIAL_SOURCE",
       "installationStatus": "NOT_COVERED",
       "operationalStatus": "NOT_COVERED",
       "statusMeaning": "FEED_ABSENCE_RECORD",
       "confidence": 100,
-      "verifiedAt": "2026-12-13T18:00:57.360Z",
-      "retrievedAt": "2026-12-13T18:00:57.360Z",
+      "verifiedAt": "2026-12-14T14:43:10.524Z",
+      "retrievedAt": "2026-12-14T14:43:10.524Z",
       "strictRouteEligibleReason": "NO_OFFICIAL_STATUS_FEED",
       "note": "서울교통공사 운행상황 feed의 구조적 미커버."
     },
@@ -608,16 +608,16 @@
       "facilityType": "ACCESSIBILITY_STATUS_PROBE",
       "evidenceKind": "EXISTS",
       "sourceId": "seoul-metro-accessibility",
-      "sourceSnapshotId": "seoul-metro-accessibility-20261213T180057360Z",
+      "sourceSnapshotId": "seoul-metro-accessibility-20261214T144310524Z",
       "providerRecordHash": "dbfa06b15368fd658047ea9d0684f7586141c0402a2dcbaa4d33c037f1f49ab8",
-      "evidenceHash": "681854c65f3a61933249c9e385a3bf098eec00d0056bdd5567fdd21237180afe",
+      "evidenceHash": "6a1f9851a272e193f2520de67baee90fab2da55941c336b709c0f7d2076285be",
       "provenanceKind": "OFFICIAL_SOURCE",
       "installationStatus": "INSTALLED",
       "operationalStatus": "AVAILABLE",
       "statusMeaning": "REALTIME_OPERATION",
       "confidence": 100,
-      "verifiedAt": "2026-12-13T18:00:57.360Z",
-      "retrievedAt": "2026-12-13T18:00:57.360Z",
+      "verifiedAt": "2026-12-14T14:43:10.524Z",
+      "retrievedAt": "2026-12-14T14:43:10.524Z",
       "strictRouteEligibleReason": "STATUS_PROBE_NOT_ROUTE_EVIDENCE",
       "note": "서울교통공사 전체 승강기 운행상황 snapshot 실측."
     }
