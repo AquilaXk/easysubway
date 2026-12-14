@@ -75,7 +75,7 @@ test('generates and verifies one deterministic exact receipt-last Journey V3 tre
     assert.equal(result.receipt.generator.version, '2.0.0');
     assert.deepEqual(result.receipt.generator.formatter, { command: 'dart format', sdkVersion: '3.12.0' });
     assert.deepEqual(result.receipt.mobileRepository.sourceFiles, [{ path: 'contracts/mobile/journey-v3-client.lock.json', sha256: sha256(readFileSync(lockPath)) }, { path: 'tools/mobile/generate-journey-v3-client.mjs', sha256: sha256(readFileSync(generator)) }]);
-    assert.equal(result.receipt.mobileRepository.repository, 'AquilaXk/easysubway-mobile');
+    assert.equal(result.receipt.mobileRepository.repository, 'AquilaXk/easysubway');
     assert.match(result.receipt.mobileRepository.generationSourceTreeSha256, /^[a-f0-9]{64}$/);
     assert.deepEqual(result.receipt.runtime, { node: { command: 'node', majorVersion: 24 } });
     assert.deepEqual(result.receipt.command, { program: 'node', script: 'tools/mobile/generate-journey-v3-client.mjs', arguments: ['--contract-root', '<staged-contract-root>', '--lock', 'contracts/mobile/journey-v3-client.lock.json', '--output-root', '<absent-output-root>', '--receipt', '<output-root>/journey_v3_generation_receipt.json'] });

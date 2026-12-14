@@ -13,7 +13,7 @@ const generatedDartPaths = ['journey_v3_contract.dart', 'journey_v3_enums.dart',
 const generationReceiptName = 'journey_v3_generation_receipt.json';
 const formatterIdentity = Object.freeze({ command: 'dart format', sdkVersion: '3.12.0' });
 const generatorIdentity = Object.freeze({ id: 'easysubway-mobile-journey-v3-client', version: '2.0.0' });
-const mobileRepository = 'AquilaXk/easysubway-mobile';
+const mobileRepository = 'AquilaXk/easysubway';
 const nodeRuntime = Object.freeze({ command: 'node', majorVersion: 24 });
 const mobileSourcePaths = ['contracts/mobile/journey-v3-client.lock.json', 'tools/mobile/generate-journey-v3-client.mjs'];
 const logicalCommand = Object.freeze({ program: 'node', script: 'tools/mobile/generate-journey-v3-client.mjs', arguments: ['--contract-root', '<staged-contract-root>', '--lock', 'contracts/mobile/journey-v3-client.lock.json', '--output-root', '<absent-output-root>', '--receipt', '<output-root>/journey_v3_generation_receipt.json'] });
@@ -37,7 +37,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const codepointCompare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 const fail = (message) => { throw new Error(`generate-journey-v3-client: ${message}`); };
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const expectedSchemasProjectionSha256 = 'e8edd81f659bec1a7be6430d6aac34797af0389aad37b3e852009c90d002d1c2';
+const expectedSchemasProjectionSha256 = '5da83c6d089384817643614dcc448a4fe06a31a7d7d4a1a31cc2ca733617db66';
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -118,23 +118,39 @@ function parseScalar(raw, label) {
 function parseYaml(text) {
   if (!text.endsWith('\n') || /\t|(^|\s)[&*!]|(^|\s)<<:|(^|\s)(?:\||>[^-]|\>[\r\n])/m.test(text)) fail('OpenAPI has unsupported YAML construct');
   const lines = text.split('\n').slice(0, -1).map((line, index) => ({ line, number: index + 1 }));
-  if (lines.some(({ line }) => line === '' || /[ \t]$/.test(line))) fail('OpenAPI has noncanonical YAML whitespace');
+  if (lines.some(({ line }) => /[ \t]$/.test(line))) fail('OpenAPI has noncanonical YAML whitespace');
   let index = 0;
   const current = () => lines[index];
   const indentOf = (line) => line.match(/^ */)[0].length;
   const keyValue = (body, label) => { const match = /^("(?:[^"\\]|\\.)+"|\$ref|\/[A-Za-z0-9_./{}-]*|[A-Za-z][A-Za-z0-9_./$-]*):(?: ?(.+))?$/.exec(body); if (!match) fail(`${label} has unsupported YAML mapping`); const key = match[1].startsWith('"') ? parseScalar(match[1], label) : match[1]; return [key, match[2] ?? '']; };
   const foldedScalar = (parentIndent) => {
-    const parts = [];
-    while (current() && indentOf(current().line) > parentIndent) {
-      parts.push(current().line.trim());
+    const paragraphs = [];
+    let paragraph = [];
+    while (current()) {
+      if (current().line === '') {
+        let lookahead = index;
+        while (lines[lookahead] && lines[lookahead].line === '') lookahead += 1;
+        if (!lines[lookahead] || indentOf(lines[lookahead].line) <= parentIndent) {
+          fail('OpenAPI has noncanonical YAML whitespace');
+        }
+        if (paragraph.length > 0) {
+          paragraphs.push(paragraph.join(' '));
+          paragraph = [];
+        }
+        index = lookahead;
+        continue;
+      }
+      if (indentOf(current().line) <= parentIndent) break;
+      paragraph.push(current().line.trim());
       index += 1;
     }
-    return parts.join(' ');
+    if (paragraph.length > 0) paragraphs.push(paragraph.join(' '));
+    return paragraphs.join('\n');
   };
   const block = (indent) => {
-    if (!current() || indentOf(current().line) !== indent) fail(`OpenAPI line ${current()?.number ?? 'EOF'} has noncanonical indentation`);
+    if (!current() || current().line === '' || indentOf(current().line) !== indent) fail(current()?.line === '' ? 'OpenAPI has noncanonical YAML whitespace' : `OpenAPI line ${current()?.number ?? 'EOF'} has noncanonical indentation`);
     const sequence = current().line.slice(indent).startsWith('-'); const result = sequence ? [] : {};
-    while (current() && indentOf(current().line) === indent) {
+    while (current() && current().line !== '' && indentOf(current().line) === indent) {
       const body = current().line.slice(indent);
       if (sequence) {
         if (!body.startsWith('- ') || body === '-') fail(`OpenAPI line ${current().number} has unsupported YAML sequence`);
@@ -167,7 +183,7 @@ function parseYaml(text) {
     }
     return result;
   };
-  const parsed = block(0); if (index !== lines.length) fail(`OpenAPI line ${current().number} has noncanonical indentation`); return parsed;
+  const parsed = block(0); if (index !== lines.length) fail(current()?.line === '' ? 'OpenAPI has noncanonical YAML whitespace' : `OpenAPI line ${current().number} has noncanonical indentation`); return parsed;
 }
 
 function validateLock(lock) {
@@ -283,9 +299,7 @@ function validateSchemas(schemas, enforceSchemasProjection) {
 // backend deploys. Each entry mirrors the PR's journey-v3.openapi.yaml change
 // (descriptions omitted). When the lock moves to a bundle that already has an
 // entry, generation fails until the entry is removed here.
-const pendingContractAdditions = Object.freeze([
-  Object.freeze({ source: 'AquilaXk/easysubway-data#856', schema: 'JourneyAlightingCarDoor', property: 'targetFacilityType', replaces: Object.freeze({ type: 'string', enum: ['TRANSFER', 'ELEVATOR', 'ESCALATOR', 'STAIR'] }), definition: Object.freeze({ type: 'string', enum: ['TRANSFER', 'ELEVATOR', 'ESCALATOR', 'STAIR', 'WHEELCHAIR_LIFT'] }) }),
-]);
+const pendingContractAdditions = Object.freeze([]);
 
 function applyPendingContractAdditions(lockedSchemas, pendingAdditions = pendingContractAdditions) {
   const schemas = JSON.parse(JSON.stringify(lockedSchemas));

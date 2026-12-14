@@ -3,25 +3,25 @@
   "generator": {
     "id": "easysubway-mobile-journey-v3-client",
     "version": "2.0.0",
-    "sourceSha256": "18557bfd9c3dd42c3f628fbf1aa760ed6005c1293359255f716382bf6af041a4",
+    "sourceSha256": "23033641d479f0f10b8fab367cec0b14f22f23922cc800ff70581e2c1381835b",
     "formatter": {
       "command": "dart format",
       "sdkVersion": "3.12.0"
     }
   },
   "mobileRepository": {
-    "repository": "AquilaXk/easysubway-mobile",
+    "repository": "AquilaXk/easysubway",
     "sourceFiles": [
       {
         "path": "contracts/mobile/journey-v3-client.lock.json",
-        "sha256": "d6ef744f8c444b565f32b7fe215254c29dc3e0eacaac3f2898a2896520d7b420"
+        "sha256": "9ce0ee2a26a809c0408d4d0664749d92a2471a816fb323009e61017904b17361"
       },
       {
         "path": "tools/mobile/generate-journey-v3-client.mjs",
-        "sha256": "18557bfd9c3dd42c3f628fbf1aa760ed6005c1293359255f716382bf6af041a4"
+        "sha256": "23033641d479f0f10b8fab367cec0b14f22f23922cc800ff70581e2c1381835b"
       }
     ],
-    "generationSourceTreeSha256": "0622ff132ef06a271f82563eda5fcb8aab61d69150978cbc90415c08237212a6"
+    "generationSourceTreeSha256": "6d5fa46285417331328efb70adc60178c3418722f1dac45831545c27ae540c8f"
   },
   "runtime": {
     "node": {
@@ -43,51 +43,51 @@
       "<output-root>/journey_v3_generation_receipt.json"
     ]
   },
-  "configSha256": "006f85c96af0561ee2c5590bbc398f53f31d91a9a14a0853484937a678a261e9",
-  "lockSha256": "d6ef744f8c444b565f32b7fe215254c29dc3e0eacaac3f2898a2896520d7b420",
+  "configSha256": "48728824e389f9bef1fd9d62dc39b043424315c04548cbb35c014ccc581b6c63",
+  "lockSha256": "9ce0ee2a26a809c0408d4d0664749d92a2471a816fb323009e61017904b17361",
   "producer": {
-    "repository": "AquilaXk/easysubway-backend",
-    "gitSha": "83e6b51eb0320b0ee17548e5a3ed1a937b063c49"
+    "repository": "AquilaXk/easysubway",
+    "gitSha": "153d003b37769a09e53af892b1bb2ef8792371d3"
   },
   "artifact": {
     "repository": "ghcr.io/aquilaxk/easysubway-backend-contracts",
-    "manifestDigest": "sha256:afaa0950c457985e69ca6bddc794f903c4041c85b5cecbdfe0372de36fbd8b9b",
+    "manifestDigest": "sha256:379f4d834c75079d80ba1ab90bf7b055f86981a15046dac8239b5a26d87aa5a2",
     "artifactType": "application/vnd.easysubway.journey.contract-bundle.v2"
   },
   "payload": {
     "fileName": "journey-v3-contract-bundle-v2.json",
     "mediaType": "application/vnd.easysubway.journey.contract-bundle.v2+json",
-    "sha256": "5315d8fef12fb36ce30cb29de531fff855cdec0b7df41f42917a6eb6a4ce8909"
+    "sha256": "8fd33554120d439f7d8125c06fd62d7a60eabd43c5d42e17e58ed4ee27845b60"
   },
-  "publicationReceiptSha256": "cf8c3c20c0194a241d658be1c57a5a6908dfd70bbbc19eebd8626ee8774ae1a2",
+  "publicationReceiptSha256": "4a1fd4b33880e54be23c7e0bc89eb603d8481b25068c91d2373c56bf14e25264",
   "resources": [
     {
       "id": "journey-v3-error-catalog",
       "path": "contracts/api/journey-v3-error-catalog.json",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/json",
       "sha256": "c09044cf62edebca1a2e826d0b7331b659effd86e3f0e7e5b4818d59d311f739"
     },
     {
       "id": "journey-v3-error-disposition",
       "path": "contracts/api/journey-v3-error-disposition.json",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/json",
-      "sha256": "5b5dc4b32e124e05a149860d21fbd98c12da774ef4b170a9a4f343d4bb06d0d6"
+      "sha256": "034c66b1d4791a3a0048a877731e36c620b0d734a47e031fefbe2306d1d0847f"
     },
     {
       "id": "journey-v3-session-integrity",
       "path": "contracts/api/journey-v3-session-integrity.json",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/json",
       "sha256": "06e4fce1260ef807c5a1cc226789ea9e952d2c49f0a50bd0bd7d954b4f1910ad"
     },
     {
       "id": "journey-v3-openapi",
       "path": "contracts/api/journey-v3.openapi.yaml",
-      "owner": "AquilaXk/easysubway-backend",
+      "owner": "AquilaXk/easysubway",
       "mediaType": "application/yaml",
-      "sha256": "6d08f4721406eb9d75147ba0e43256f705db27456267d51c6f22d5fd593fb126"
+      "sha256": "d05b5ea1639a785cee145cb4df70885ecdb76c7415b8209ff06c1c14018e5d67"
     }
   ],
   "supportedFeatures": [
@@ -108,7 +108,7 @@
   "files": [
     {
       "path": "journey_v3_contract.dart",
-      "sha256": "bc58d1249819eeb3e060443c88e11934dfcd5da9c1184f9105791075cd5745ca"
+      "sha256": "c7e69370e260a4218acbb0086ca4b6d58df2170276e74a325abbcab46f5d205e"
     },
     {
       "path": "journey_v3_enums.dart",
@@ -116,7 +116,7 @@
     },
     {
       "path": "journey_v3_error.dart",
-      "sha256": "217cefde35186d09e3026e7dc9353c171489f7232f1beb7a6f3d736e26c9a014"
+      "sha256": "80f98346e071f01b93e06aabe7bf11fc246b05be258c71496a7e8fc47ae71bd3"
     },
     {
       "path": "journey_v3_models.dart",
@@ -127,5 +127,5 @@
       "sha256": "eab740c10e47d420303ea68513e7fcd130d2fd0094ee6b0fcb09ecbcffd23759"
     }
   ],
-  "treeSha256": "8ff81d1403dbcdf844d3acf1eced4a21194b3fa8860ef894754850c517c28dec"
+  "treeSha256": "c02e3cc428db72ad8bf1e203a0e4858881b318655d8415aecfaa8fc3ed35eb91"
 }

@@ -1634,14 +1634,28 @@ components:
       type: object
       additionalProperties: false
       description: >-
+        result is the closed response-envelope evaluation status ([VERIFIED]): the server evaluated this journey against
+        the active accessibility snapshot and passed response-generation verification. Actual stair presence and
+        confirmation state are expressed by stairFree and reasonCodes, not by result.
+
         stairFree is true only when every transfer of the journey uses a confirmed stair-free pathway (source
         stair access state STEP_FREE and no stairs flag). A pathway whose stair access state is UNKNOWN or missing
         makes stairFree false; it is never assumed stair-free.
+
+        reasonCodes carries exactly one stair-access reason per journey. ACCESSIBILITY_VERIFIED: every transfer is
+        confirmed stair-free (a journey without transfers is included). ACCESSIBILITY_STAIRS_INCLUDED: no transfer is
+        unconfirmed and at least one transfer is confirmed to include stairs. ACCESSIBILITY_UNDETERMINED: at least one
+        transfer has an unconfirmed stair access state (UNKNOWN or missing). Consumers must treat reasonCodes as an open
+        set and must not reject values they do not recognize.
       required: [result, stairFree, reasonCodes]
       properties:
         result:
           type: string
           enum: [VERIFIED]
+          description: >-
+            Closed response-envelope evaluation status confirming that the server evaluated the journey against the
+            active accessibility snapshot and passed response-generation verification. Does not indicate whether the
+            journey is stair-free or confirmed; clients must read stairFree and reasonCodes for stair-access judgment.
         stairFree:
           type: boolean
         reasonCodes:
@@ -1815,7 +1829,7 @@ components:
           maximum: 4
         targetFacilityType:
           type: string
-          enum: [TRANSFER, ELEVATOR, ESCALATOR, STAIR]
+          enum: [TRANSFER, ELEVATOR, ESCALATOR, STAIR, WHEELCHAIR_LIFT]
     JourneyTransferLeg:
       type: object
       additionalProperties: false
