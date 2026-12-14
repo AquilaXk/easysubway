@@ -86,6 +86,13 @@ test("backend immutable producer는 no-push preflight와 digest evidence ledger�
   const preflight = workflow.slice(0, workflow.indexOf("  backend-release:"));
 
   const release = workflow.slice(workflow.indexOf("  backend-release:"));
+  const publishStepEnd = release.indexOf("      - name: Tag verified commit image (sha-<commit>)");
+  assert.notEqual(publishStepEnd, -1, "Tag verified commit image step must exist after Trivy scan");
+  const publishAndScan = release.slice(0, publishStepEnd);
+  const promoteStart = workflow.indexOf("  promote-verified-image:");
+  assert.notEqual(promoteStart, -1, "promote-verified-image job must exist");
+  const promote = workflow.slice(promoteStart);
+
   assert.match(workflow, /image-preflight:[\s\S]*?if: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   assert.doesNotMatch(preflight, /--push|push=true|docker\/login-action/);
   assert.match(
@@ -99,8 +106,11 @@ test("backend immutable producer는 no-push preflight와 digest evidence ledger�
   );
   assert.match(release, /--repository "\$\{GITHUB_REPOSITORY\}"/);
   assert.doesNotMatch(release, /--repository AquilaXk\/easysubway-backend/);
-  assert.match(workflow, /type=image,name=\$\{repository\},push-by-digest=true,name-canonical=true,push=true/);
-  assert.doesNotMatch(workflow, /ghcr\.io\/aquilaxk\/easysubway-backend:/);
+  assert.match(publishAndScan, /type=image,name=\$\{repository\},push-by-digest=true,name-canonical=true,push=true/);
+  assert.doesNotMatch(publishAndScan, /ghcr\.io\/aquilaxk\/easysubway-backend:/);
+  assert.doesNotMatch(workflow, /ghcr\.io\/aquilaxk\/easysubway-backend:latest\b/);
+  assert.match(release, /docker buildx imagetools create --tag "\$\{SHA_TAG\}" "\$\{IMAGE_SUBJECT\}"/);
+  assert.match(promote, /main_tag="ghcr\.io\/aquilaxk\/easysubway-backend:main"[\s\S]*docker buildx imagetools create --tag "\$\{main_tag\}" "\$\{IMAGE_SUBJECT\}"/);
   assert.match(workflow, /release-artifacts\/backend\/sbom\.json/);
   assert.match(workflow, /release-artifacts\/backend\/provenance\.json/);
   assert.match(workflow, /release-artifacts\/backend\/evidence-ledger\.sha256/);
@@ -109,7 +119,7 @@ test("backend immutable producer는 no-push preflight와 digest evidence ledger�
   assert.ok(workflow.includes("--format '{{json .Provenance}}'"));
   assert.ok(workflow.includes('subject="${repository}@${digest}"'));
   assert.ok(workflow.includes('docker buildx imagetools inspect --raw "${subject}" > release-artifacts/backend/image-index.json'));
-  assert.ok(!workflow.includes(".Manifest.Digest"));
+  assert.ok(!publishAndScan.includes(".Manifest.Digest"));
   assert.ok(workflow.includes('[[ "${platform}" != "linux/amd64,linux/arm64" ]]'));
   assert.ok(workflow.includes("name: easysubway-backend-release-${{ github.sha }}-${{ github.run_attempt }}"));
   assert.ok(workflow.includes("backend final base image must be digest pinned"));

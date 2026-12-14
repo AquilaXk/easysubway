@@ -846,6 +846,19 @@ async function runBrowserExtraction({ browser, svg, tempDir }) {
   }
 }
 
+// 휴리스틱 상한: headless Chrome 종료 직후 하위 프로세스가 profile/Default를 잠깐 잡고 있어
+// 발생하는 ENOTEMPTY/EBUSY 레이스를 흡수하기 위한 삭제 재시도 설정.
+export const TEMP_DIR_CLEANUP_RETRY_OPTIONS = Object.freeze({
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 100,
+});
+
+export async function removeTempDirWithRetries(tempDir, { rmImpl = rm } = {}) {
+  await rmImpl(tempDir, TEMP_DIR_CLEANUP_RETRY_OPTIONS);
+}
+
 async function extractSvgGeometry({ svgFile, region, browser }) {
   const svg = await readFile(path.resolve(svgFile), "utf8");
   const sourceSvgSha256 = sha256(svg);
@@ -892,7 +905,7 @@ async function extractSvgGeometry({ svgFile, region, browser }) {
         }),
     };
   } finally {
-    await rm(tempDir, { recursive: true, force: true });
+    await removeTempDirWithRetries(tempDir);
   }
 }
 
