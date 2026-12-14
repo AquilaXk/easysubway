@@ -13,6 +13,10 @@ exec </dev/null
 #   삭제 공백 없이 server-side apply로 갱신한다(값은 argv·로그에 남기지 않는다).
 
 STAGED_MANIFEST_RELPATHS=(
+	"contracts/api/journey-v3-error-catalog.json"
+	"contracts/api/journey-v3-error-disposition.json"
+	"contracts/api/journey-v3-session-integrity.json"
+	"contracts/api/journey-v3.openapi.yaml"
 	"infra/alertmanager/alertmanager.local.yml"
 	"infra/alertmanager/templates/email.tmpl"
 	"infra/grafana/provisioning/datasources/loki.yml"
@@ -133,8 +137,9 @@ KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"
 export KUBECONFIG
 NS="easysubway"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-600s}"
-ACTIVATION_LOCAL_PORT=18080
+ACTIVATION_LOCAL_PORT="${ACTIVATION_LOCAL_PORT:-18080}"
 SMOKE_LOCAL_PORT="${SMOKE_LOCAL_PORT:-18081}"
+ROLLBACK_JOURNEY_WAIT_SECONDS="${ROLLBACK_JOURNEY_WAIT_SECONDS:-30}"
 # 20-backend.yaml startupProbe 최대 예산(5s * 72 = 360s)보다 30s 여유를 둔다.
 STARTUP_WAIT_TIMEOUT="390s"
 
@@ -235,7 +240,7 @@ wait_http_up() {
 	local url="$1" max_wait="$2" elapsed=0 body=""
 	while (( elapsed < max_wait )); do
 		body="$(curl -fsS -m 3 "${url}" 2>/dev/null || true)"
-		if [[ "${body}" == *'"UP"'* ]]; then return 0; fi
+		if [[ "${body}" =~ \"status\"[[:space:]]*:[[:space:]]*\"UP\" ]]; then return 0; fi
 		sleep 2
 		elapsed=$((elapsed + 2))
 	done
@@ -285,6 +290,36 @@ if [[ "${DEPLOY_ACTION}" == "rollback" ]]; then
 	fi
 	kc rollout undo deployment/backend >/dev/null
 	kc rollout status deployment/backend --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics backend; exit 1; }
+	rolled_back_image="$(kc get deployment backend -o 'jsonpath={.spec.template.spec.containers[0].image}')"
+	if [[ ! "${rolled_back_image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
+		printf 'E_ROLLBACK_IMAGE_UNEXPECTED: rolled back image is not an immutable digest\n' >&2
+		exit 1
+	fi
+	rolled_back_secret="$(kc get deployment backend -o 'jsonpath={.spec.template.spec.containers[0].envFrom[0].secretRef.name}')"
+	if [[ ! "${rolled_back_secret}" =~ ^backend-env-[a-f0-9]{12}$ ]]; then
+		printf 'E_ROLLBACK_SECRET_UNEXPECTED: rolled back backend env secret is invalid\n' >&2
+		exit 1
+	fi
+	rollback_token_file="${WORKDIR}/rollback-service.token"
+	(
+		umask 077
+		kc get secret "${rolled_back_secret}" -o 'jsonpath={.data.EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN}' | base64 -d > "${rollback_token_file}"
+	)
+	chmod 600 "${rollback_token_file}"
+	if [[ ! -s "${rollback_token_file}" ]]; then
+		rm -f "${rollback_token_file}"
+		printf 'E_ROLLBACK_SERVICE_TOKEN_MISSING: readiness service token missing in secret %s\n' "${rolled_back_secret}" >&2
+		exit 1
+	fi
+	start_port_forward svc/backend "${ACTIVATION_LOCAL_PORT}" 8080
+	rollback_journey_summary="$(python3 "${HELPER_PY}" verify-active-journey "http://127.0.0.1:${ACTIVATION_LOCAL_PORT}" "${rollback_token_file}" --max-wait "${ROLLBACK_JOURNEY_WAIT_SECONDS}")" || {
+		rm -f "${rollback_token_file}"
+		dump_workload_diagnostics backend
+		exit 1
+	}
+	rm -f "${rollback_token_file}"
+	printf 'backend Journey V3 active after rollback: %s\n' "${rollback_journey_summary}"
+	stop_port_forward
 	start_port_forward svc/caddy "${SMOKE_LOCAL_PORT}" 80
 	wait_http_up "http://127.0.0.1:${SMOKE_LOCAL_PORT}/actuator/health/readiness" 60
 	for blocked_path in "/actuator/prometheus" "/actuator" "/internal/probe"; do
@@ -295,11 +330,6 @@ if [[ "${DEPLOY_ACTION}" == "rollback" ]]; then
 		fi
 	done
 	stop_port_forward
-	rolled_back_image="$(kc get deployment backend -o 'jsonpath={.spec.template.spec.containers[0].image}')"
-	if [[ ! "${rolled_back_image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
-		printf 'E_ROLLBACK_IMAGE_UNEXPECTED: rolled back image is not an immutable digest\n' >&2
-		exit 1
-	fi
 	prev_generation=""
 	if [[ -f "${STATE_FILE}" && ! -L "${STATE_FILE}" ]]; then
 		prev_generation="$(awk -F= '/^EASYSUBWAY_TRAFFIC_GENERATION=/{sub(/^EASYSUBWAY_TRAFFIC_GENERATION=/,""); print; exit}' "${STATE_FILE}" || true)"

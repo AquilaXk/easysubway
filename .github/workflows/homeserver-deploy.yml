@@ -85,6 +85,7 @@ jobs:
           HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
           INPUT_ACTION: ${{ inputs.action || 'deploy' }}
           INPUT_IMAGE_REF: ${{ inputs.image_ref || 'main' }}
+          INPUT_BACKEND_IMAGE: ${{ inputs.backend_image }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
           INPUT_OBSERVABILITY_ENABLED: ${{ inputs.observability_enabled || 'default' }}
           VAR_OBSERVABILITY_ENABLED: ${{ vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED }}
@@ -102,6 +103,10 @@ jobs:
           fi
           if [[ ! "${INPUT_IMAGE_REF}" =~ ^(main|sha-[a-f0-9]{40})$ ]]; then
             echo "image_ref must be 'main' or 'sha-<40hex>': ${INPUT_IMAGE_REF}" >&2
+            exit 1
+          fi
+          if [[ "${INPUT_IMAGE_REF}" != "main" && -n "${INPUT_BACKEND_IMAGE}" ]]; then
+            echo "specify either non-default image_ref or explicit backend_image, not both" >&2
             exit 1
           fi
           if [[ "${INPUT_ACTION}" == "rollback" && -n "${INPUT_DESCRIPTOR_URL}" ]]; then
@@ -176,14 +181,14 @@ jobs:
             if [[ "${INPUT_IMAGE_REF}" == sha-* ]]; then
               target_sha="${INPUT_IMAGE_REF#sha-}"
             fi
-            if [[ "${TRIGGERING_ACTOR}" != "github-actions[bot]" && "${INPUT_ACTION}" == "deploy" ]]; then
+            if [[ "${TRIGGERING_ACTOR}" != "github-actions[bot]" ]]; then
               ci_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .conclusion == "success")][0].id // empty')"
               if [[ -z "${ci_run_id}" ]]; then
                 echo "no successful Backend CI run found for ${target_sha}; pass explicit backend_image digest only for an approved override" >&2
                 exit 1
               fi
             fi
-            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'")][0].id // empty')"
+            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .conclusion == "success")][0].id // empty')"
             if [[ -z "${run_id}" ]]; then
               echo "no successful Backend Immutable Image Producer run found for ${target_sha}; pass explicit backend_image digest if deploying a prior immutable build" >&2
               exit 1
@@ -270,8 +275,6 @@ jobs:
           LOCAL_ENV="${RUNNER_TEMP}/home-server.env"
           LOCAL_GHCR_TOKEN="${RUNNER_TEMP}/ghcr.token"
           umask 077
-          printf '%s\n' "${HOME_SERVER_ENV}" > "${LOCAL_ENV}"
-          chmod 600 "${LOCAL_ENV}"
 
           REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-deploy.XXXXXX")"
           cleanup_remote() {
@@ -283,7 +286,10 @@ jobs:
           trap cleanup_remote EXIT
 
           if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
+            printf '%s\n' "${HOME_SERVER_ENV}" > "${LOCAL_ENV}"
+            chmod 600 "${LOCAL_ENV}"
             scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_ENV}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/home-server.env"
+            rm -f "${LOCAL_ENV}"
             if [[ -n "${HOME_GHCR_USERNAME}" && -n "${HOME_GHCR_TOKEN}" ]]; then
               printf '%s\n' "${HOME_GHCR_TOKEN}" > "${LOCAL_GHCR_TOKEN}"
               chmod 600 "${LOCAL_GHCR_TOKEN}"
@@ -330,6 +336,7 @@ jobs:
           fi
           git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
           git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
+          git -C "${HOME_APP_DIR}/repo" clean -fd
 
           if [[ -n "${EXPECTED_STAGED_SHA256}" ]]; then
             DEPLOY_SHA="${DEPLOY_SHA}" \
@@ -371,7 +378,7 @@ jobs:
           for _ in $(seq 1 12); do
             code="$(curl -sS -m 10 -D "${headers_file}" -o "${body_file}" -w '%{http_code}' "${PUBLIC_API_BASE_URL}/actuator/health/readiness" || printf '000')"
             if [[ "${code}" == "200" ]] \
-              && grep -q '"UP"' "${body_file}" \
+              && grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' "${body_file}" \
               && grep -Eiq '^cache-control:[[:space:]]*public,[[:space:]]*max-age=1[[:space:]]*$' < <(tr -d '\r' < "${headers_file}"); then
               ready_ok=1
               break
@@ -382,14 +389,22 @@ jobs:
             echo "production-probe failed: readiness endpoint did not return HTTP 200 UP with public max-age=1 cache-control" >&2
             exit 1
           fi
-          prom_code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "${PUBLIC_API_BASE_URL}/actuator/prometheus")"
-          internal_code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "${PUBLIC_API_BASE_URL}/internal/probe")"
-          if [[ "${prom_code}" != "404" || "${internal_code}" != "404" ]]; then
-            printf 'production-probe failed: blocked paths returned prometheus=%s internal=%s (expected 404/404)\n' "${prom_code}" "${internal_code}" >&2
-            exit 1
-          fi
-          printf 'production-probe ok: action=%s sha=%s image=%s readiness=200 blocked=%s/%s\n' \
-            "${DEPLOY_ACTION}" "${GITHUB_SHA}" "${BACKEND_IMAGE:-previous-revision}" "${prom_code}" "${internal_code}"
+          for blocked_path in "/actuator/prometheus" "/actuator" "/internal/probe"; do
+            blocked_code="000"
+            for _ in 1 2 3; do
+              blocked_code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "${PUBLIC_API_BASE_URL}${blocked_path}" || printf '000')"
+              if [[ "${blocked_code}" == "404" ]]; then
+                break
+              fi
+              sleep 2
+            done
+            if [[ "${blocked_code}" != "404" ]]; then
+              printf 'production-probe failed: blocked path %s returned HTTP %s (expected 404)\n' "${blocked_path}" "${blocked_code}" >&2
+              exit 1
+            fi
+          done
+          printf 'production-probe ok: action=%s sha=%s image=%s readiness=200 blocked=404/404/404\n' \
+            "${DEPLOY_ACTION}" "${GITHUB_SHA}" "${BACKEND_IMAGE:-previous-revision}"
 
       - name: Clean up ephemeral SSH and registry credentials
         if: always()

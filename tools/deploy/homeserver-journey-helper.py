@@ -21,6 +21,7 @@ import re
 import secrets
 import shlex
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -614,6 +615,20 @@ def _fetch_active_readiness(base_url: str, service_token: str) -> dict | None:
         fail(f"active readiness verification failed: {exc}")
 
 
+def _format_active_summary(active: dict) -> str:
+    return json.dumps(
+        {
+            "instanceId": active.get("instanceId"),
+            "bundleId": active.get("bundleId"),
+            "bundleReleaseSequence": active.get("bundleReleaseSequence"),
+            "generation": active.get("generation"),
+            "trafficGeneration": active.get("trafficGeneration"),
+            "servingReady": active.get("servingReady"),
+            "freshUntil": active.get("freshUntil"),
+        }
+    )
+
+
 def cmd_activate_journey(args: list[str]) -> None:
     if len(args) != 2:
         fail("usage: activate-journey <http://127.0.0.1:PORT> <journey-runtime.json>", 2)
@@ -675,20 +690,49 @@ def cmd_activate_journey(args: list[str]) -> None:
     ):
         fail(f"active readiness identity mismatch: {active}")
 
-    sys.stdout.write(
-        json.dumps(
-            {
-                "instanceId": active.get("instanceId"),
-                "bundleId": active.get("bundleId"),
-                "bundleReleaseSequence": active.get("bundleReleaseSequence"),
-                "generation": active.get("generation"),
-                "trafficGeneration": active.get("trafficGeneration"),
-                "servingReady": active.get("servingReady"),
-                "freshUntil": active.get("freshUntil"),
-            }
-        )
-        + "\n"
+    sys.stdout.write(_format_active_summary(active) + "\n")
+
+
+def cmd_verify_active_journey(args: list[str]) -> None:
+    max_wait = 30
+    positional: list[str] = []
+    idx = 0
+    while idx < len(args):
+        if args[idx] == "--max-wait" and idx + 1 < len(args):
+            raw_wait = args[idx + 1]
+            if not raw_wait.isdigit() or not (0 <= int(raw_wait) <= 120):
+                fail(f"invalid --max-wait: {raw_wait} (expected 0..120)", 2)
+            max_wait = int(raw_wait)
+            idx += 2
+        else:
+            positional.append(args[idx])
+            idx += 1
+    if len(positional) != 2:
+        fail("usage: verify-active-journey <http://127.0.0.1:PORT> <service-token-file> [--max-wait SECONDS]", 2)
+    base_url = positional[0].rstrip("/")
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme != "http" or parsed.hostname != "127.0.0.1":
+        fail("verify-active-journey only permits direct loopback http://127.0.0.1:<port>")
+
+    service_token = require_token(
+        read_regular_text(positional[1], "service-token-file", MAX_ENV_FILE_BYTES).strip(),
+        "EASYSUBWAY_JOURNEY_V3_READINESS_SERVICE_TOKEN",
     )
+    deadline = time.monotonic() + max_wait
+    active = _fetch_active_readiness(base_url, service_token)
+    while active is None and time.monotonic() < deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(2.0, remaining))
+        active = _fetch_active_readiness(base_url, service_token)
+
+    if active is None:
+        fail("E_ROLLBACK_JOURNEY_NOT_READY: active readiness returned HTTP 503 (degraded or unactivated)")
+    if active.get("servingReady") is not True:
+        fail(f"E_ROLLBACK_JOURNEY_NOT_READY: active readiness servingReady is not true: {active}")
+
+    sys.stdout.write(_format_active_summary(active) + "\n")
 
 
 K8S_TRUSTED_PROXY_CIDRS = "10.42.0.0/16"
@@ -820,7 +864,7 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
 
 def main() -> None:
     if len(sys.argv) < 2:
-        fail("subcommand required: inject-defaults | prepare-journey-env | ensure-minio-bucket | activate-journey | render-k8s-secrets", 2)
+        fail("subcommand required: inject-defaults | prepare-journey-env | ensure-minio-bucket | activate-journey | verify-active-journey | render-k8s-secrets", 2)
     cmd = sys.argv[1]
     rest = sys.argv[2:]
     if cmd == "inject-defaults":
@@ -831,6 +875,8 @@ def main() -> None:
         cmd_ensure_minio_bucket(rest)
     elif cmd == "activate-journey":
         cmd_activate_journey(rest)
+    elif cmd == "verify-active-journey":
+        cmd_verify_active_journey(rest)
     elif cmd == "render-k8s-secrets":
         cmd_render_k8s_secrets(rest)
     else:

@@ -91,26 +91,36 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.match(workflow, /EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="\$\{OBSERVABILITY_ENABLED\}"/);
   assert.match(workflow, /options:\n\s+- "deploy"\n\s+- "rollback"/);
   assert.match(workflow, /\^\(main\|sha-\[a-f0-9\]\{40\}\)\$/);
+  assert.match(workflow, /specify either non-default image_ref or explicit backend_image, not both/);
+  assert.match(workflow, /if \[\[ "\$\{TRIGGERING_ACTOR\}" != "github-actions\[bot\]" \]\]; then/);
+  assert.doesNotMatch(workflow, /TRIGGERING_ACTOR.*!= "github-actions\[bot\]" && "\$\{INPUT_ACTION\}" == "deploy"/);
   assert.match(workflow, /workflows\/backend-ci\.yml\/runs\?branch=main&status=success&head_sha=/);
-  assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=/);
+  assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.conclusion == "success"/);
   assert.match(workflow, /--print-staged-sha256/);
+  assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" clean -fd/);
   assert.match(workflow, /--check-staged "\$\{EXPECTED_STAGED_SHA256\}"/);
   assert.match(workflow, /Verify live production edge probe/);
+  assert.match(workflow, /grep -Eq '"status"\[\[:space:\]\]\*:\[\[:space:\]\]\*"UP"'/);
+  assert.match(workflow, /for blocked_path in "\/actuator\/prometheus" "\/actuator" "\/internal\/probe"; do/);
   assert.match(workflow, /Clean up ephemeral SSH and registry credentials[\s\S]*if: always\(\)/);
 
   // OpenSSH는 원격 명령 argv를 공백으로 이어 원격 sh -c로 넘긴다. 워크플로의 실제 sh_quote를 실행해
-  // 빈 HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL·OBSERVABILITY_ENABLED 조합에서 위치 인자 밀림·unbound variable이 없는지 실측 검증한다.
+  // 빈 BACKEND_IMAGE(rollback)·HOME_GHCR_USERNAME·INPUT_DESCRIPTOR_URL·OBSERVABILITY_ENABLED 조합에서
+  // 위치 인자 밀림·unbound variable이 없는지 9개 인자 전체로 실측 검증한다.
   const quoteFnMatch = workflow.match(/sh_quote\(\) \{[\s\S]*?\n          \}/);
   assert.ok(quoteFnMatch, "sh_quote helper must exist in homeserver-deploy.yml");
   const quoteFn = quoteFnMatch[0].replace(/^          /gm, "");
+  const pinnedImg = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}`;
+  const stagedDigest = "f".repeat(64);
   const cases = [
-    ["", "", ""],
-    ["", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json", "true"],
-    ["aquilaxk", "", "false"],
-    ["aquilaxk", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json", ""],
-    ["user'name", "", "true"],
+    [pinnedImg, "", "", "", "deploy", stagedDigest],
+    [pinnedImg, "", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "a".repeat(64) + ".json", "true", "deploy", stagedDigest],
+    [pinnedImg, "aquilaxk", "", "false", "deploy", stagedDigest],
+    [pinnedImg, "aquilaxk", "https://objectstorage.ap-seoul-1.oraclecloud.com/n/ns/b/bkt/o/server-route-bundle-publication-descriptors/v2/" + "b".repeat(64) + ".json", "", "deploy", stagedDigest],
+    [pinnedImg, "user'name", "", "true", "deploy", stagedDigest],
+    ["", "", "", "", "rollback", stagedDigest],
   ];
-  for (const [ghcrUser, descUrl, obsEnabled] of cases) {
+  for (const [img, ghcrUser, descUrl, obsEnabled, deployAction, expectedStaged] of cases) {
     const sim = spawnSync(
       "bash",
       [
@@ -119,27 +129,29 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
         "-c",
         [
           quoteFn,
-          'cmd="bash -s -- $(sh_quote "$1") $(sh_quote "$2") $(sh_quote "$3") $(sh_quote "$4") $(sh_quote "$5") $(sh_quote "$6") $(sh_quote "$7")"',
+          'cmd="bash -s -- $(sh_quote "$1") $(sh_quote "$2") $(sh_quote "$3") $(sh_quote "$4") $(sh_quote "$5") $(sh_quote "$6") $(sh_quote "$7") $(sh_quote "$8") $(sh_quote "$9")"',
           'sh -c "${cmd}" <<\'REMOTE\'',
           "set -euo pipefail",
-          'printf "%s|%s|%s|%s|%s|%s|%s\\n" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}"',
+          'printf "%s|%s|%s|%s|%s|%s|%s|%s|%s\\n" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}" "${7:-}" "${8:-deploy}" "${9:-}"',
           "REMOTE",
         ].join("\n"),
         "--",
         "/opt/easysubway",
         "d".repeat(40),
-        `ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}`,
+        img,
         "/tmp/easysubway-deploy.123456",
         ghcrUser,
         descUrl,
         obsEnabled,
+        deployAction,
+        expectedStaged,
       ],
       { encoding: "utf8" },
     );
-    assert.equal(sim.status, 0, `ssh arg simulation failed for (${ghcrUser}, ${descUrl}, ${obsEnabled}): ${sim.stderr}`);
+    assert.equal(sim.status, 0, `ssh arg simulation failed for (${img}, ${ghcrUser}, ${descUrl}, ${obsEnabled}, ${deployAction}): ${sim.stderr}`);
     assert.equal(
       sim.stdout.trim(),
-      `/opt/easysubway|${"d".repeat(40)}|ghcr.io/aquilaxk/easysubway-backend@sha256:${"e".repeat(64)}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}|${obsEnabled}`,
+      `/opt/easysubway|${"d".repeat(40)}|${img}|/tmp/easysubway-deploy.123456|${ghcrUser}|${descUrl}|${obsEnabled}|${deployAction}|${expectedStaged}`,
     );
   }
 });
@@ -374,6 +386,10 @@ test("tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256 and --check-st
   try {
     const repoCopy = join(dir, "host-repo");
     for (const rel of [
+      "contracts/api/journey-v3-error-catalog.json",
+      "contracts/api/journey-v3-error-disposition.json",
+      "contracts/api/journey-v3-session-integrity.json",
+      "contracts/api/journey-v3.openapi.yaml",
       "infra/alertmanager/alertmanager.local.yml",
       "infra/alertmanager/templates/email.tmpl",
       "infra/grafana/provisioning/datasources/loki.yml",
@@ -442,8 +458,21 @@ test("tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256 and --check-st
     assert.match(dirtyRun.stderr, /E_STAGED_DIRTY_WORKTREE/);
     rmSync(join(repoCopy, "untracked.tmp"));
 
-    // Tampered manifest committed to repo fails closed on digest mismatch
-    writeFileSync(join(repoCopy, "infra/homeserver/k3s/Caddyfile"), "# tampered\n", "utf8");
+    // Symlinked staged manifest fails closed
+    const nonGitCopy = join(dir, "non-git-stage");
+    cpSync(repoCopy, nonGitCopy, { recursive: true });
+    rmSync(join(nonGitCopy, ".git"), { recursive: true, force: true });
+    rmSync(join(nonGitCopy, "infra/homeserver/k3s/Caddyfile"));
+    symlinkSync(join(rootDir, "infra/homeserver/k3s/Caddyfile"), join(nonGitCopy, "infra/homeserver/k3s/Caddyfile"));
+    const symStage = spawnSync("bash", [join(nonGitCopy, "tools/deploy/homeserver-k8s-deploy.sh"), "--check-staged", stagedSha], {
+      env: { ...process.env, REPO_DIR: nonGitCopy },
+      encoding: "utf8",
+    });
+    assert.notEqual(symStage.status, 0);
+    assert.match(symStage.stderr, /E_STAGED_MISSING_FILE/);
+
+    // Tampered contract file committed to repo fails closed on digest mismatch
+    writeFileSync(join(repoCopy, "contracts/api/journey-v3.openapi.yaml"), "# tampered\n", "utf8");
     assert.equal(spawnSync("git", ["-C", repoCopy, "commit", "-q", "-am", "tamper"]).status, 0);
     const tamperedHead = spawnSync("git", ["-C", repoCopy, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
     const mismatch = spawnSync("bash", [join(repoCopy, "tools/deploy/homeserver-k8s-deploy.sh"), "--check-staged", stagedSha], {
@@ -457,14 +486,95 @@ test("tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256 and --check-st
   }
 });
 
-test("tools/deploy/homeserver-k8s-deploy.sh DEPLOY_ACTION=rollback fails closed without prior revision and verifies undo rollout + edge checks", async () => {
+test("tools/deploy/homeserver-journey-helper.py verify-active-journey enforces servingReady=true, retries transient 503, and rejects symlinks/non-loopback", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-verify-active-"));
+  const token = "t".repeat(48);
+  const tokenPath = join(dir, "service.token");
+  writeFileSync(tokenPath, `${token}\n`, { mode: 0o600 });
+  const symTokenPath = join(dir, "service-link.token");
+  symlinkSync(tokenPath, symTokenPath);
+
+  let mode = "ready";
+  let hits = 0;
+  const server = createServer((req, res) => {
+    if (req.headers.authorization !== `Bearer ${token}`) {
+      res.writeHead(401);
+      res.end("unauthorized");
+      return;
+    }
+    hits += 1;
+    if (mode === "flaky" && hits === 1) {
+      res.writeHead(503, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ servingReady: false }));
+      return;
+    }
+    if (mode === "degraded") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ servingReady: false }));
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        instanceId: "backend",
+        bundleId: "nationwide-route-bundle-1",
+        bundleReleaseSequence: 201,
+        generation: 1,
+        trafficGeneration: 9,
+        servingReady: true,
+        freshUntil: "2026-12-19T15:00:00Z",
+      }),
+    );
+  });
+
+  try {
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const ok = await execFileAsync("python3", [helperPath, "verify-active-journey", baseUrl, tokenPath, "--max-wait", "0"], { encoding: "utf8" });
+    assert.equal(JSON.parse(ok.stdout).servingReady, true);
+    assert.equal(JSON.parse(ok.stdout).bundleReleaseSequence, 201);
+
+    mode = "flaky";
+    hits = 0;
+    const recovered = await execFileAsync("python3", [helperPath, "verify-active-journey", baseUrl, tokenPath, "--max-wait", "5"], { encoding: "utf8" });
+    assert.equal(JSON.parse(recovered.stdout).servingReady, true);
+    assert.equal(hits, 2);
+
+    mode = "degraded";
+    await assert.rejects(
+      execFileAsync("python3", [helperPath, "verify-active-journey", baseUrl, tokenPath, "--max-wait", "0"], { encoding: "utf8" }),
+      /E_ROLLBACK_JOURNEY_NOT_READY/,
+    );
+
+    await assert.rejects(
+      execFileAsync("python3", [helperPath, "verify-active-journey", "https://example.invalid", tokenPath, "--max-wait", "0"], { encoding: "utf8" }),
+      /direct loopback/,
+    );
+
+    await assert.rejects(
+      execFileAsync("python3", [helperPath, "verify-active-journey", baseUrl, symTokenPath, "--max-wait", "0"], { encoding: "utf8" }),
+      /regular file/,
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tools/deploy/homeserver-k8s-deploy.sh DEPLOY_ACTION=rollback fails closed without prior revision or when Journey V3 is degraded, and verifies undo rollout + Journey V3 + edge checks", async () => {
   const deployScriptPath = fileURLToPath(new URL("tools/deploy/homeserver-k8s-deploy.sh", root));
   const dir = mkdtempSync(join(tmpdir(), "homeserver-rollback-test-"));
-  // Pick a free ephemeral loopback port and release it before start_port_forward claims it via fake k3s.
-  const probeServer = createServer();
-  await new Promise((resolve) => probeServer.listen(0, "127.0.0.1", resolve));
-  const { port } = probeServer.address();
-  await new Promise((resolve) => probeServer.close(resolve));
+  const pickFreePort = async () => {
+    const s = createServer();
+    await new Promise((resolve) => s.listen(0, "127.0.0.1", resolve));
+    const { port } = s.address();
+    await new Promise((resolve) => s.close(resolve));
+    return port;
+  };
+  const activationPort = await pickFreePort();
+  const smokePort = await pickFreePort();
   try {
     const fakeBin = join(dir, "bin");
     const appDir = join(dir, "app");
@@ -481,6 +591,9 @@ test("tools/deploy/homeserver-k8s-deploy.sh DEPLOY_ACTION=rollback fails closed 
     chmodSync(flockPath, 0o755);
 
     const rolledBackImage = `ghcr.io/aquilaxk/easysubway-backend@sha256:${"9".repeat(64)}`;
+    const rolledBackSecret = "backend-env-1234567890ab";
+    const serviceToken = "r".repeat(48);
+    const serviceTokenB64 = Buffer.from(serviceToken, "utf8").toString("base64");
     const k3sPath = join(fakeBin, "k3s");
     writeFileSync(
       k3sPath,
@@ -496,7 +609,34 @@ test("tools/deploy/homeserver-k8s-deploy.sh DEPLOY_ACTION=rollback fails closed 
         "    exit 0 ;;",
         '  *"rollout undo deployment/backend"*) exit 0 ;;',
         '  *"rollout status deployment/backend"*) exit 0 ;;',
-        '  *"port-forward"*)',
+        '  *"get deployment backend"*"envFrom[0].secretRef.name"*)',
+        `    printf '%s' "${rolledBackSecret}"`,
+        "    exit 0 ;;",
+        '  *"get deployment backend"*"containers[0].image"*)',
+        `    printf '%s' "${rolledBackImage}"`,
+        "    exit 0 ;;",
+        `  *"get secret ${rolledBackSecret}"*)`,
+        `    printf '%s' "${serviceTokenB64}"`,
+        "    exit 0 ;;",
+        '  *"port-forward"*"svc/backend"*)',
+        `    exec python3 -c 'import http.server, json, os, socketserver, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/internal/v1/journey/readiness/active" and self.headers.get("Authorization") == "Bearer ${serviceToken}":
+            if os.environ.get("FAKE_JOURNEY_READY", "1") == "1":
+                self.send_response(200); self.end_headers()
+                self.wfile.write(json.dumps({"instanceId":"backend","bundleId":"nationwide-route-bundle-1","bundleReleaseSequence":200,"generation":1,"trafficGeneration":41,"servingReady":True,"freshUntil":"2026-12-20T00:00:00Z"}).encode())
+            else:
+                self.send_response(503); self.end_headers()
+                self.wfile.write(b"{\\"servingReady\\":false}")
+        else:
+            self.send_response(401); self.end_headers()
+    def log_message(self, *a): pass
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
+    s.serve_forever()
+' "${activationPort}" ;;`,
+        '  *"port-forward"*"svc/caddy"*)',
         `    exec python3 -c 'import http.server, socketserver, sys
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -508,10 +648,7 @@ class H(http.server.BaseHTTPRequestHandler):
 socketserver.TCPServer.allow_reuse_address = True
 with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
     s.serve_forever()
-' "${port}" ;;`,
-        '  *"get deployment backend"*)',
-        `    printf '%s' "${rolledBackImage}"`,
-        "    exit 0 ;;",
+' "${smokePort}" ;;`,
         "  *) exit 0 ;;",
         "esac",
       ].join("\n") + "\n",
@@ -528,7 +665,9 @@ with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
       DEPLOY_ACTION: "rollback",
       K3S_BINARY: k3sPath,
       KUBECONFIG: kubeconfig,
-      SMOKE_LOCAL_PORT: String(port),
+      ACTIVATION_LOCAL_PORT: String(activationPort),
+      SMOKE_LOCAL_PORT: String(smokePort),
+      ROLLBACK_JOURNEY_WAIT_SECONDS: "0",
     };
 
     // Fail closed when fewer than 2 revisions exist
@@ -539,19 +678,33 @@ with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
     assert.equal(noPrev.ok, false);
     assert.match(noPrev.stderr, /E_ROLLBACK_NO_PREVIOUS_REVISION/);
 
-    // Succeed when >= 2 revisions exist, executing undo + status + edge smoke + state file update
+    // Fail closed when rolled-back backend is in degraded mode (Journey V3 503 despite readiness 200 UP)
+    const degraded = await execFileAsync("bash", [deployScriptPath], {
+      env: { ...baseEnv, FAKE_REVISIONS: "2", FAKE_JOURNEY_READY: "0" },
+      encoding: "utf8",
+    }).then(() => ({ ok: true }), (err) => ({ ok: false, stderr: err.stderr }));
+    assert.equal(degraded.ok, false);
+    assert.match(degraded.stderr, /E_ROLLBACK_JOURNEY_NOT_READY/);
+    assert.doesNotMatch(readFileSync(join(sharedDir, "active-release.env"), "utf8"), /EASYSUBWAY_DEPLOY_ACTION=rollback/);
+
+    // Succeed when >= 2 revisions exist and Journey V3 active readiness + edge smoke both pass
     const ok = await execFileAsync("bash", [deployScriptPath], {
-      env: { ...baseEnv, FAKE_REVISIONS: "2" },
+      env: { ...baseEnv, FAKE_REVISIONS: "2", FAKE_JOURNEY_READY: "1" },
       encoding: "utf8",
     });
+    assert.match(ok.stdout, /backend Journey V3 active after rollback:.*"servingReady":\s*true/);
     assert.match(ok.stdout, new RegExp(`homeserver k3s rollback complete: sha=${"a".repeat(40)} image=${rolledBackImage}`));
+    assert.doesNotMatch(ok.stdout + ok.stderr, new RegExp(serviceToken));
     const state = readFileSync(join(sharedDir, "active-release.env"), "utf8");
     assert.match(state, new RegExp(`^EASYSUBWAY_BACKEND_IMAGE=${rolledBackImage}$`, "m"));
     assert.match(state, /^EASYSUBWAY_DEPLOY_ACTION=rollback$/m);
     assert.match(state, /^EASYSUBWAY_TRAFFIC_GENERATION=42$/m);
+    assert.doesNotMatch(state, new RegExp(serviceToken));
     const invocations = readFileSync(k3sLog, "utf8");
     assert.match(invocations, /rollout undo deployment\/backend/);
     assert.match(invocations, /rollout status deployment\/backend/);
+    assert.match(invocations, /port-forward --address 127\.0\.0\.1 svc\/backend/);
+    assert.match(invocations, /port-forward --address 127\.0\.0\.1 svc\/caddy/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
