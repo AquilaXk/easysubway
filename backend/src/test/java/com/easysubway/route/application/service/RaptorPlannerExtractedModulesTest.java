@@ -796,4 +796,65 @@ class RaptorPlannerExtractedModulesTest {
 			new JourneyTimetableRealtimeResolver.Departure("s1", "l1", "dup-trip", "missing", "LOCAL", day, 1, tDup, tDup)))
 			.isFalse();
 	}
+
+	@Test
+	@DisplayName("JourneyAccessProjection은 미확인 계단 접근 시 includesStairs 불변식을 강제한다")
+	void journeyAccessProjectionEnforcesStairAccessUnconfirmedInvariant() {
+		JourneyAccessProjection unconfirmedWithStairs = new JourneyAccessProjection(
+			JourneyAccessKind.TRANSFER,
+			"s1",
+			"s2",
+			90,
+			120,
+			true,
+			false,
+			"UNVERIFIED",
+			"IN_STATION",
+			Boolean.FALSE,
+			null,
+			true,
+			null,
+			List.of()
+		);
+		assertThat(unconfirmedWithStairs.stairAccessUnconfirmed()).isTrue();
+		assertThat(unconfirmedWithStairs.includesStairs()).isTrue();
+
+		JourneyAccessProjection confirmedStepFree = new JourneyAccessProjection(
+			JourneyAccessKind.TRANSFER,
+			"s1",
+			"s2",
+			90,
+			120,
+			false,
+			true,
+			"VERIFIED",
+			"IN_STATION",
+			Boolean.FALSE,
+			null,
+			false,
+			null,
+			List.of()
+		);
+		assertThat(confirmedStepFree.stairAccessUnconfirmed()).isFalse();
+		assertThat(confirmedStepFree.includesStairs()).isFalse();
+
+		assertThatThrownBy(() -> new JourneyAccessProjection(
+			JourneyAccessKind.TRANSFER,
+			"s1",
+			"s2",
+			90,
+			120,
+			false,
+			false,
+			"UNVERIFIED",
+			"IN_STATION",
+			Boolean.FALSE,
+			null,
+			true,
+			null,
+			List.of()
+		))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("unconfirmed stair access");
+	}
 }
