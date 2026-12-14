@@ -867,15 +867,24 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(compiled.patternStops(0)).containsExactly(compiled.stopsByPattern(0));
 		assertThat(compiled.patternStopCount(0)).isEqualTo(compiled.patternStops(0).length);
 		assertThat(compiled.stopsByPattern(-1)).isNull();
+		assertThat(compiled.stopsByPattern(compiled.routePatternCount())).isNull();
+		assertThatThrownBy(() -> compiled.patternStops(-1))
+			.isInstanceOf(ArrayIndexOutOfBoundsException.class);
+		assertThatThrownBy(() -> compiled.patternStops(compiled.routePatternCount()))
+			.isInstanceOf(ArrayIndexOutOfBoundsException.class);
 
-		int[] candidates = new int[] {0};
-		assertThat(compiled.selectTransition(candidates, 0, false, false, null)).isEqualTo(0);
-		assertThat(compiled.selectTransition(candidates, 0, false, true, null)).isGreaterThanOrEqualTo(-1);
+		var footpaths = compiled.footpathsFromStation(compiled.stationIndex("station-b"));
+		assertThat(footpaths).isNotNull().hasSize(2);
+		int[] verifiedCandidates = footpaths[0].candidateTransitions();
+		assertThat(verifiedCandidates).isNotEmpty();
+		int verifiedTransition = verifiedCandidates[0];
+		assertThat(compiled.selectTransition(verifiedCandidates, 0, false, false, null)).isEqualTo(verifiedTransition);
+		assertThat(compiled.selectTransition(verifiedCandidates, 0, false, true, null)).isEqualTo(verifiedTransition);
 
 		java.util.BitSet blocked = new java.util.BitSet();
-		blocked.set(0);
+		blocked.set(verifiedTransition);
 		RaptorRealtimeOverlay blockedOverlay = RaptorRealtimeOverlay.blockedOnly(blocked);
-		assertThat(compiled.selectTransition(candidates, 0, false, false, blockedOverlay)).isEqualTo(-1);
-		assertThat(compiled.selectTransition(candidates, 0, false, true, blockedOverlay)).isEqualTo(-1);
+		assertThat(compiled.selectTransition(verifiedCandidates, 0, false, false, blockedOverlay)).isEqualTo(-1);
+		assertThat(compiled.selectTransition(verifiedCandidates, 0, false, true, blockedOverlay)).isEqualTo(-1);
 	}
 }

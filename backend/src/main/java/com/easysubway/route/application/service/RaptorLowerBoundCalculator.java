@@ -38,7 +38,7 @@ final class RaptorLowerBoundCalculator {
 		for (int packed : occurrences) {
 			int pattern = packed >>> 16;
 			int pos = packed & 0xFFFF;
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			int[] hops = timetable.minPatternRunningTimes(pattern);
 			for (int prevPos = 0; prevPos < pos; prevPos += 1) {
 				int v = stops[prevPos];
@@ -111,7 +111,7 @@ final class RaptorLowerBoundCalculator {
 			for (int packed : timetable.stopOccurrences(u)) {
 				int pattern = packed >>> 16;
 				int pos = packed & 0xFFFF;
-				int[] stops = timetable.stopsByPattern(pattern);
+				int[] stops = timetable.patternStops(pattern);
 				int[] adjusted = realtimeHops != null ? realtimeHops[pattern] : null;
 				int from = towardAnchor ? 0 : pos + 1;
 				int to = towardAnchor ? pos : stops.length;
@@ -153,7 +153,7 @@ final class RaptorLowerBoundCalculator {
 				ScheduledTrip trip = timetable.scheduledTrip(overlay.tripIndexes[entry]);
 				int pattern = timetable.patternOfScheduledTrip(trip.index());
 				if (pattern < 0) continue;
-				int numStops = timetable.stopsByPattern(pattern).length;
+				int numStops = timetable.patternStopCount(pattern);
 				if (adjusted == null) {
 					adjusted = new int[timetable.routePatternCount()][];
 				}
@@ -203,7 +203,7 @@ final class RaptorLowerBoundCalculator {
 		// 단일 노선 패턴 fast-path용 선계산: >=0이면 단일 노선 id, -2이면 다중/혼합 노선 패턴.
 		int[] singleLineByPattern = new int[patternCount];
 		for (int pattern = 0; pattern < patternCount; pattern += 1) {
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			int single = timetable.patternLine(pattern, 0);
 			for (int pos = 1; pos < stops.length; pos += 1) {
 				if (timetable.patternLine(pattern, pos) != single) {
@@ -220,7 +220,7 @@ final class RaptorLowerBoundCalculator {
 			boolean anyBoardable = false;
 			int prevLimit = boardings - 1;
 			for (int pattern = 0; pattern < patternCount; pattern += 1) {
-				int[] stops = timetable.stopsByPattern(pattern);
+				int[] stops = timetable.patternStops(pattern);
 				ScheduledTrip representative = timetable.patternRepresentative(pattern);
 				int singleLine = singleLineByPattern[pattern];
 				if (singleLine >= 0) {

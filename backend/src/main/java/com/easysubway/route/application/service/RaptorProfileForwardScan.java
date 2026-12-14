@@ -194,7 +194,7 @@ final class RaptorProfileForwardScan {
 		private int remainingAfterBoarding(int pattern, int position) {
 			int[] values = remainingAfterBoarding[pattern];
 			if (values == null) {
-				int[] stops = timetable.stopsByPattern(pattern);
+				int[] stops = timetable.patternStops(pattern);
 				ScheduledTrip representative = timetable.patternRepresentative(pattern);
 				int[] result = new int[stops.length];
 				int lineCount = timetable.lineCount();
@@ -338,7 +338,7 @@ final class RaptorProfileForwardScan {
 				timetable.transitionDurationSeconds(transition), timetable.transitionDistanceMeters(transition));
 			int earliestDeparture = Math.addExact(Math.addExact(labelArrivalSeconds, accessSeconds),
 				input.boardingSlackSeconds());
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			if ((long) labelBoardings + 1 + remainingAfterBoarding(pattern, position) > input.maxTransfers() + 1L) {
 				limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
 				return;
