@@ -11,6 +11,8 @@ import { verifyJourneyV3ClientDriftForTest } from './verify-journey-v3-client-dr
 
 const repository = join(import.meta.dirname, '..', '..');
 const generator = join(repository, 'tools/mobile/generate-journey-v3-client.mjs');
+const contractModule = join(repository, 'tools/mobile/lib/journey-v3-client-contract.mjs');
+const rendererModule = join(repository, 'tools/mobile/lib/journey-v3-client-renderers.mjs');
 const verifier = join(repository, 'tools/mobile/verify-journey-v3-client-drift.mjs');
 const ciWorkflow = join(repository, '.github/workflows/mobile-ci.yml');
 const fixtureRoot = join(repository, 'tools/mobile/fixtures/journey-v3-contract-v2');
@@ -50,14 +52,35 @@ function copyTree(source, destination) {
 }
 
 test('validates the v2 receipt identity and source inventory proof seams fail closed', () => {
-  const generatorBytes = Buffer.from('generator'); const lockBytes = Buffer.from('lock'); const contract = journeyV3ReceiptV2ContractForTest({ generatorBytes, lockBytes });
+  const generatorBytes = Buffer.from('generator');
+  const contractModuleBytes = Buffer.from('contract-module');
+  const rendererModuleBytes = Buffer.from('renderer-module');
+  const lockBytes = Buffer.from('lock');
+  const contract = journeyV3ReceiptV2ContractForTest({ generatorBytes, contractModuleBytes, rendererModuleBytes, lockBytes });
   assert.throws(() => validateJourneyV3NodeRuntimeForTest(23), /Node 24 is required/);
   assert.equal(validateJourneyV3NodeRuntimeForTest(24), undefined);
   const receipt = { schemaVersion: 2, generator: { ...contract.generator, sourceSha256: 'b'.repeat(64) }, mobileRepository: contract.mobileRepository, runtime: contract.runtime, command: contract.command, configSha256: contract.configSha256, lockSha256: 'c'.repeat(64), producer: {}, artifact: {}, payload: {}, publicationReceiptSha256: 'd'.repeat(64), resources: [], supportedFeatures: [], files: [], treeSha256: 'e'.repeat(64) };
-  assert.deepEqual(contract.mobileRepository.sourceFiles, [{ path: 'contracts/mobile/journey-v3-client.lock.json', sha256: sha256(lockBytes) }, { path: 'tools/mobile/generate-journey-v3-client.mjs', sha256: sha256(generatorBytes) }]);
+  assert.deepEqual(contract.mobileRepository.sourceFiles, [
+    { path: 'contracts/mobile/journey-v3-client.lock.json', sha256: sha256(lockBytes) },
+    { path: 'tools/mobile/generate-journey-v3-client.mjs', sha256: sha256(generatorBytes) },
+    { path: 'tools/mobile/lib/journey-v3-client-contract.mjs', sha256: sha256(contractModuleBytes) },
+    { path: 'tools/mobile/lib/journey-v3-client-renderers.mjs', sha256: sha256(rendererModuleBytes) },
+  ]);
   assert.deepEqual(contract.command.arguments, ['--contract-root', '<staged-contract-root>', '--lock', 'contracts/mobile/journey-v3-client.lock.json', '--output-root', '<absent-output-root>', '--receipt', '<output-root>/journey_v3_generation_receipt.json']);
   assert.deepEqual(selectJourneyV3GenerationReceiptForDrift(Buffer.from(JSON.stringify(receipt))), receipt);
-  for (const mutate of [(value) => { value.mobileRepository.sourceFiles.reverse(); }, (value) => { value.mobileRepository.sourceFiles[0].path = 'other'; }, (value) => { value.mobileRepository.sourceFiles[0].sha256 = 'f'.repeat(64); }, (value) => { value.mobileRepository.generationSourceTreeSha256 = 'f'.repeat(64); }, (value) => { value.mobileRepository.sourceFiles.push({ path: 'extra', sha256: 'f'.repeat(64) }); }, (value) => { value.command = { ...value.command, script: 'other.mjs' }; }, (value) => { value.runtime = { node: { ...value.runtime.node, majorVersion: 23 } }; }, (value) => { value.configSha256 = 'f'.repeat(64); }]) { const tampered = structuredClone(receipt); mutate(tampered); assert.throws(() => selectJourneyV3GenerationReceiptForDrift(Buffer.from(JSON.stringify(tampered))), /unsupported v2 generator identity|unexpected or missing fields/); }
+  for (const mutate of [
+    (value) => { value.mobileRepository.sourceFiles.reverse(); },
+    (value) => { value.mobileRepository.sourceFiles[0].path = 'other'; },
+    (value) => { value.mobileRepository.sourceFiles[0].sha256 = 'f'.repeat(64); },
+    (value) => { value.mobileRepository.sourceFiles[2].path = 'tools/mobile/lib/other.mjs'; },
+    (value) => { value.mobileRepository.sourceFiles[3].sha256 = 'f'.repeat(64); },
+    (value) => { value.mobileRepository.sourceFiles.pop(); },
+    (value) => { value.mobileRepository.generationSourceTreeSha256 = 'f'.repeat(64); },
+    (value) => { value.mobileRepository.sourceFiles.push({ path: 'extra', sha256: 'f'.repeat(64) }); },
+    (value) => { value.command = { ...value.command, script: 'other.mjs' }; },
+    (value) => { value.runtime = { node: { ...value.runtime.node, majorVersion: 23 } }; },
+    (value) => { value.configSha256 = 'f'.repeat(64); },
+  ]) { const tampered = structuredClone(receipt); mutate(tampered); assert.throws(() => selectJourneyV3GenerationReceiptForDrift(Buffer.from(JSON.stringify(tampered))), /unsupported v2 generator identity|unexpected or missing fields/); }
 });
 
 test('generates and verifies one deterministic exact receipt-last Journey V3 tree', () => {
@@ -74,7 +97,12 @@ test('generates and verifies one deterministic exact receipt-last Journey V3 tre
     assert.equal(result.receipt.generator.id, 'easysubway-mobile-journey-v3-client');
     assert.equal(result.receipt.generator.version, '2.0.0');
     assert.deepEqual(result.receipt.generator.formatter, { command: 'dart format', sdkVersion: '3.12.0' });
-    assert.deepEqual(result.receipt.mobileRepository.sourceFiles, [{ path: 'contracts/mobile/journey-v3-client.lock.json', sha256: sha256(readFileSync(lockPath)) }, { path: 'tools/mobile/generate-journey-v3-client.mjs', sha256: sha256(readFileSync(generator)) }]);
+    assert.deepEqual(result.receipt.mobileRepository.sourceFiles, [
+      { path: 'contracts/mobile/journey-v3-client.lock.json', sha256: sha256(readFileSync(lockPath)) },
+      { path: 'tools/mobile/generate-journey-v3-client.mjs', sha256: sha256(readFileSync(generator)) },
+      { path: 'tools/mobile/lib/journey-v3-client-contract.mjs', sha256: sha256(readFileSync(contractModule)) },
+      { path: 'tools/mobile/lib/journey-v3-client-renderers.mjs', sha256: sha256(readFileSync(rendererModule)) },
+    ]);
     assert.equal(result.receipt.mobileRepository.repository, 'AquilaXk/easysubway');
     assert.match(result.receipt.mobileRepository.generationSourceTreeSha256, /^[a-f0-9]{64}$/);
     assert.deepEqual(result.receipt.runtime, { node: { command: 'node', majorVersion: 24 } });

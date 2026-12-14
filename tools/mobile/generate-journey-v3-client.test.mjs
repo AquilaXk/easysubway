@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { journeyV3KeyCoverageMismatchesForTest, journeyV3TransitionTablesForTest, renderJourneyV3DartLiteralSeamForTest, renderJourneyV3ErrorsAndBarrelForTest, renderJourneyV3FilesForTest, renderJourneyV3ModelsForTest, renderJourneyV3RequestModelsForTest, renderJourneyV3ResponseModelsForTest, renderJourneyV3ValidationAndEnumsForTest, validateJourneyV3ClientInputForTest } from './generate-journey-v3-client.mjs';
 
@@ -440,3 +440,25 @@ test('the key gate reports each template-side drift with its exact mismatch', ()
 ]) assert.deepEqual(journeyV3KeyCoverageMismatchesForTest(value, { transformModels }), expected, name); } finally { rmSync(root, { recursive: true, force: true }); } });
 
 test('undeployed-required fields must be decoded present-or-absent and must be required pending additions', () => { const root = mkdtempSync(join(tmpdir(), 'journey-generator-')); try { const value = exactProducerFixture(root); assert.deepEqual([...journeyV3TransitionTablesForTest().undeployed.keys()], []); assert.deepEqual(journeyV3KeyCoverageMismatchesForTest(value, { transformModels: (source) => source.replace("'journeys','stairFreeAlternative'}", "'journeys',if(json.containsKey('stairFreeAlternative'))'stairFreeAlternative'}") }), ['JourneySearchSuccess.stairFreeAlternative: contract requires it but the generated decoder treats it as optional']); const undeployed = new Map([['JourneyAccessibility.verifiedAt', 'AquilaXk/easysubway-backend#0']]); assert.deepEqual(journeyV3KeyCoverageMismatchesForTest(value, { pendingAdditions: pendingVerifiedAt, undeployed, transformModels: decodeVerifiedAtConditionally }), []); assert.deepEqual(journeyV3KeyCoverageMismatchesForTest(value, { pendingAdditions: pendingVerifiedAt, undeployed: new Map(), transformModels: decodeVerifiedAtConditionally }), ['JourneyAccessibility.verifiedAt: contract requires it but the generated decoder treats it as optional']); assert.deepEqual(journeyV3KeyCoverageMismatchesForTest(value, { pendingAdditions: pendingVerifiedAt, undeployed, transformModels: (source) => decodeVerifiedAtConditionally(source).replace("if(json.containsKey('verifiedAt'))'verifiedAt'", "'verifiedAt'") }), ['JourneyAccessibility.verifiedAt: contract requires it, but it is undeployed (AquilaXk/easysubway-backend#0) so the decoder must accept it present or absent; the generated decoder requires it']); assert.deepEqual(journeyV3KeyCoverageMismatchesForTest(value, { undeployed: new Map([['Journey.alternativeCategories', 'AquilaXk/easysubway-backend#471']]) }), ['Journey.alternativeCategories: undeployed-required entry has no matching pendingContractAdditions entry; remove both together once the locked contract carries the field', 'Journey.alternativeCategories: undeployed-required entry is not a required contract field']); } finally { rmSync(root, { recursive: true, force: true }); } });
+
+test('generator modules stay under 1,200 lines and keep relative imports closed inside mobileSourcePaths', () => {
+  const modules = [
+    'tools/mobile/generate-journey-v3-client.mjs',
+    'tools/mobile/lib/journey-v3-client-contract.mjs',
+    'tools/mobile/lib/journey-v3-client-renderers.mjs',
+  ];
+  const allowed = new Set(modules);
+  for (const relPath of modules) {
+    const absPath = join(repository, relPath);
+    const source = readFileSync(absPath, 'utf8');
+    const lineCount = source.split('\n').length - 1;
+    assert.ok(lineCount < 1200, `${relPath} has ${lineCount} lines (expected < 1200)`);
+    for (const match of source.matchAll(/^\s*import[\s\S]*?from\s+['"]([^'"]+)['"];/gm)) {
+      const specifier = match[1];
+      if (specifier.startsWith('node:')) continue;
+      assert.ok(specifier.startsWith('.'), `${relPath} must not import external package ${specifier}`);
+      const resolvedRel = relative(repository, resolve(dirname(absPath), specifier)).split('\\').join('/');
+      assert.ok(allowed.has(resolvedRel), `${relPath} imports ${resolvedRel} outside tracked mobileSourcePaths`);
+    }
+  }
+});
