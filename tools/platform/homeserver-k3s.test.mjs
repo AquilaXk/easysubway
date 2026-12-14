@@ -270,9 +270,11 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   assert.doesNotMatch(alloyPolicy, /0\.0\.0\.0\/0|169\.254\.0\.0\/16/);
 });
 
-test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 권한을 주지 않는다", () => {
+test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 권한·정적 SA 토큰 Secret을 두지 않는다", () => {
   const rbac = read(`${K8S}/00-namespace-rbac.yaml`);
   assert.doesNotMatch(rbac, /kind:\s*ClusterRole/u);
+  assert.doesNotMatch(rbac, /kubernetes\.io\/service-account-token/u);
+  assert.doesNotMatch(rbac, /name:\s*homeserver-deployer-token\b/u);
   assert.match(rbac, /kind: Role\b/);
   assert.match(rbac, /pods\/portforward/);
   assert.match(rbac, /networkpolicies/);
@@ -280,7 +282,7 @@ test("RBAC는 easysubway 네임스페이스 Role로 한정하고 클러스터 �
   assert.match(rbac, /name: alloy-log-collector/);
 });
 
-test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 고정 버전·SHA-256·x86_64·루트를 Fail-Closed로 검사한다", () => {
+test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 고정 버전·SHA-256·x86_64·루트·동적 SA 토큰을 Fail-Closed로 검사한다", () => {
   const script = read("tools/platform/bootstrap-homeserver-k3s.sh");
   const service = read(`${K8S}/easysubway-k3s.service`);
   assert.match(service, /ExecStart=\/usr\/local\/bin\/k3s server --config \/etc\/rancher\/k3s\/config\.yaml/);
@@ -293,7 +295,7 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
   assert.match(script, /E_K3S_RBAC_CLUSTER_SCOPE/);
   assert.match(script, /--mode INSTALL\|VERIFY\|ROTATE/);
   assert.match(script, /E_K3S_TOKEN_ROTATE_UNCHANGED/);
-  assert.match(script, /delete secret homeserver-deployer-token --ignore-not-found --wait=true/);
+  assert.match(script, /homeserver-deployer-token-/);
   assert.match(script, /mv -f "\$\{temporary\}" "\$\{KUBECONFIG_TARGET\}"/);
   assert.match(script, /kubectl apply --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
   assert.match(script, /kubectl diff --server-side=true --field-manager=easysubway-platform -f "\$\{K3S_RBAC\}"/);
@@ -304,7 +306,7 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
   assert.match(script, /ufw allow from 10\.43\.0\.0\/16/);
   assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL("tools/platform/bootstrap-homeserver-k3s.sh", root))]).status, 0);
 
-  // write_deployer_kubeconfig를 모의 k3s로 직접 실행해 토큰 미변경 Fail-Closed·원자적 교체를 검증한다.
+  // write_deployer_kubeconfig를 모의 k3s로 직접 실행해 동적 Secret 토큰 미변경 Fail-Closed·원자적 교체를 검증한다.
   const fnMatch = script.match(/write_deployer_kubeconfig\(\) \{[\s\S]*?\n\}/);
   assert.ok(fnMatch, "write_deployer_kubeconfig function missing");
   const dir = mkdtempSync(join(tmpdir(), "k3s-rotate-test-"));
@@ -319,7 +321,15 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
       [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
-        'printf "%s" "${STUB_TOKEN}" | base64',
+        'if [[ "$*" == *"get secret "* ]]; then',
+        '  printf "%s" "${STUB_TOKEN}" | base64',
+        "  exit 0",
+        "fi",
+        'if [[ "$*" == *"auth can-i get deployments"* ]]; then',
+        '  printf "yes\\n"',
+        "  exit 0",
+        "fi",
+        "exit 0",
         "",
       ].join("\n"),
     );
@@ -337,7 +347,7 @@ test("부트스트랩 스크립트는 SSA apply와 SSA diff를 일치시키고 �
       'chown() { :; }',
       'sleep() { :; }',
       fnMatch[0],
-      'write_deployer_kubeconfig "${PREV_TOKEN:-}"',
+      'write_deployer_kubeconfig "${STUB_SECRET_NAME:-homeserver-deployer-token-20261214-abcdef}" "${PREV_TOKEN:-}"',
     ].join("\n");
 
     const initial = spawnSync("bash", ["-c", harness], {
@@ -1060,26 +1070,124 @@ test("postgres-backup CronJob은 pg_dump 전에 pg_isready 유한 대기·재시
   }
 });
 
-test("정기 SA 토큰 로테이션 systemd 유닛은 루트 고정 사본과 월간 타이머로 구성되고 비루트 경로를 실행하지 않는다", () => {
-  const rotateService = read(`${K8S}/easysubway-k3s-token-rotate@.service`);
-  const rotateTimer = read(`${K8S}/easysubway-k3s-token-rotate@.timer`);
+test("구 루트 systemd SA 토큰 로테이션 유닛을 폐기하고 부트스트랩은 단일 동적 Secret·잠금 순서·자산 디렉터리 가드를 강제한다", () => {
+  assert.equal(existsSync(fileURLToPath(new URL(`${K8S}/easysubway-k3s-token-rotate@.service`, root))), false);
+  assert.equal(existsSync(fileURLToPath(new URL(`${K8S}/easysubway-k3s-token-rotate@.timer`, root))), false);
   const bootstrap = read("tools/platform/bootstrap-homeserver-k3s.sh");
-  assert.match(rotateService, /Type=oneshot/);
-  assert.match(rotateService, /Environment=EASYSUBWAY_K3S_ASSET_DIR=\/etc\/easysubway\/k3s/);
-  assert.match(rotateService, /ExecStart=\/usr\/local\/sbin\/easysubway-k3s-bootstrap --mode ROTATE --user %i/);
-  assert.doesNotMatch(rotateService, /\/home\//);
-  assert.match(rotateService, /NoNewPrivileges=true/);
-  assert.match(rotateTimer, /OnCalendar=\*-\*-01 04:30:00 UTC/);
-  assert.match(rotateTimer, /Persistent=true/);
-  assert.match(rotateTimer, /Unit=easysubway-k3s-token-rotate@%i\.service/);
+  assert.equal(bootstrap.includes("E_K3S_ROTATE_TIMER_DISABLED"), false);
+  assert.equal(bootstrap.includes("E_K3S_ROTATE_TIMER_INACTIVE"), false);
+  assert.equal(bootstrap.includes("K3S_ROTATE_SERVICE"), false);
+  assert.equal(bootstrap.includes("K3S_ROTATE_TIMER"), false);
+  assert.match(bootstrap, /systemctl disable --now "easysubway-k3s-token-rotate@\$\{target_user\}\.timer"/);
   assert.match(bootstrap, /K3S_INSTALLED_BOOTSTRAP="\/usr\/local\/sbin\/easysubway-k3s-bootstrap"/);
   assert.match(bootstrap, /K3S_ROOT_ASSET_DIR="\/etc\/easysubway\/k3s"/);
   assert.match(bootstrap, /E_K3S_ASSET_DIR/);
   assert.match(bootstrap, /E_K3S_ASSET_DIR_INSTALL_FORBIDDEN/);
+  assert.match(bootstrap, /E_K3S_DEPLOY_LOCKED/);
   assert.match(bootstrap, /E_K3S_ROTATE_LOCKED/);
-  assert.match(bootstrap, /E_K3S_ROTATE_TIMER_DISABLED/);
-  assert.match(bootstrap, /E_K3S_ROTATE_TIMER_INACTIVE/);
-  assert.match(bootstrap, /systemctl enable --now "easysubway-k3s-token-rotate@\$\{target_user\}\.timer"/);
+  assert.match(bootstrap, /acquire_rotation_locks\(\)/);
+  assert.match(bootstrap, /create_dynamic_sa_secret\(\)/);
+  assert.match(bootstrap, /find_active_sa_secret\(\)/);
+  assert.match(bootstrap, /delete_stale_sa_secrets\(\)/);
+
+  // acquire_rotation_locks · find_active_sa_secret · delete_stale_sa_secrets를 실제로 실행해 잠금 순서와 동적 Secret 필터를 검증한다.
+  const lockFn = bootstrap.match(/acquire_rotation_locks\(\) \{[\s\S]*?\n\}/);
+  const findFn = bootstrap.match(/find_active_sa_secret\(\) \{[\s\S]*?\n\}/);
+  const delFn = bootstrap.match(/delete_stale_sa_secrets\(\) \{[\s\S]*?\n\}/);
+  assert.ok(lockFn && findFn && delFn, "bootstrap rotation helper functions missing");
+  const rotDir = mkdtempSync(join(tmpdir(), "k3s-bootstrap-rot-"));
+  try {
+    const fakeBin = join(rotDir, "bin");
+    const kubeDir = join(rotDir, ".kube");
+    const targetKc = join(kubeDir, "easysubway.yaml");
+    const deployLock = join(rotDir, "deploy.lock");
+    const flockLog = join(rotDir, "flock.log");
+    const k3sLog = join(rotDir, "k3s.log");
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(deployLock, "", { mode: 0o600 });
+    writeFileSync(
+      join(fakeBin, "flock"),
+      [
+        "#!/usr/bin/env bash",
+        `printf '%s\\n' "$*" >> ${JSON.stringify(flockLog)}`,
+        'fd="${!#}"',
+        'if [[ "${STUB_FAIL_DEPLOY_LOCK:-0}" == "1" && "${fd}" == "8" ]]; then exit 1; fi',
+        'if [[ "${STUB_FAIL_ROTATE_LOCK:-0}" == "1" && "${fd}" == "9" ]]; then exit 1; fi',
+        "exit 0",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const k3sStub = join(rotDir, "k3s");
+    writeFileSync(
+      k3sStub,
+      [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        `printf '%s\\n' "$*" >> ${JSON.stringify(k3sLog)}`,
+        'if [[ "$*" == *"get secrets"* ]]; then',
+        '  printf "homeserver-deployer-token-20261101-111111\\tkubernetes.io/service-account-token\\thomeserver-deployer\\tAAA\\n"',
+        '  printf "homeserver-deployer-token-20261214-222222\\tkubernetes.io/service-account-token\\thomeserver-deployer\\tBBB\\n"',
+        '  printf "homeserver-deployer-token-no-sa\\tkubernetes.io/service-account-token\\tother-sa\\tCCC\\n"',
+        '  printf "backend-env-abcdef123456\\tOpaque\\t\\tDDD\\n"',
+        "  exit 0",
+        "fi",
+        "exit 0",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    chmodSync(k3sStub, 0o755);
+
+    const runLockHarness = (envOverride) =>
+      spawnSync(
+        "bash",
+        [
+          "-Eeuo",
+          "pipefail",
+          "-c",
+          [
+            `PATH=${JSON.stringify(`${fakeBin}:${process.env.PATH}`)}`,
+            `KUBECONFIG_TARGET=${JSON.stringify(targetKc)}`,
+            `DEPLOY_LOCK_FILE=${JSON.stringify(deployLock)}`,
+            `K3S_BINARY=${JSON.stringify(k3sStub)}`,
+            'NAMESPACE="easysubway"',
+            'target_user="$(id -un)"',
+            'install() { local args=(); while (($#)); do if [[ "$1" == "-o" || "$1" == "-g" ]]; then shift 2; else args+=("$1"); shift; fi; done; command install "${args[@]}"; }',
+            'chown() { :; }',
+            lockFn[0],
+            findFn[0],
+            delFn[0],
+            "acquire_rotation_locks",
+            'printf "ACTIVE=%s\\n" "$(find_active_sa_secret)"',
+            'delete_stale_sa_secrets "homeserver-deployer-token-20261214-222222"',
+          ].join("\n"),
+        ],
+        { encoding: "utf8", env: { ...process.env, ...envOverride } },
+      );
+
+    const okLock = runLockHarness({});
+    assert.equal(okLock.status, 0, okLock.stderr);
+    assert.match(okLock.stdout, /^ACTIVE=homeserver-deployer-token-20261101-111111$/m);
+    const flockOrder = readFileSync(flockLog, "utf8").trim().split("\n");
+    assert.match(flockOrder[0], /\b8$/);
+    assert.match(flockOrder[1], /\b9$/);
+    const k3sCalls = readFileSync(k3sLog, "utf8");
+    assert.match(k3sCalls, /delete secret homeserver-deployer-token-20261101-111111/);
+    assert.doesNotMatch(k3sCalls, /delete secret homeserver-deployer-token-20261214-222222/);
+    assert.doesNotMatch(k3sCalls, /delete secret homeserver-deployer-token-no-sa/);
+    assert.doesNotMatch(k3sCalls, /delete secret backend-env-abcdef123456/);
+
+    const depFail = runLockHarness({ STUB_FAIL_DEPLOY_LOCK: "1" });
+    assert.notEqual(depFail.status, 0);
+    assert.match(depFail.stderr, /E_K3S_DEPLOY_LOCKED/);
+
+    const rotFail = runLockHarness({ STUB_FAIL_ROTATE_LOCK: "1" });
+    assert.notEqual(rotFail.status, 0);
+    assert.match(rotFail.stderr, /E_K3S_ROTATE_LOCKED/);
+  } finally {
+    rmSync(rotDir, { recursive: true, force: true });
+  }
 
   // EASYSUBWAY_K3S_ASSET_DIR 가드를 실제로 실행해 INSTALL 금지·경로 불일치·심볼릭 링크·비루트 소유 거부를 검증한다.
   const assetGuardMatch = bootstrap.match(/if \[\[ -n "\$\{EASYSUBWAY_K3S_ASSET_DIR:-\}" \]\]; then[\s\S]*?\nfi/);

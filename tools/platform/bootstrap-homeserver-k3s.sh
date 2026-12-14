@@ -3,7 +3,8 @@ set -Eeuo pipefail
 
 # 홈서버(x86_64) 단일 노드 k3s 1회 부트스트랩. root로 한 번만 실행한다.
 #   sudo bash tools/platform/bootstrap-homeserver-k3s.sh --mode INSTALL --user aquila
-# 이후 배포는 sudo 없이 --user 계정이 ~/.kube/easysubway.yaml(전용 ServiceAccount 토큰)로 kubectl을 쓴다.
+# 이후 배포·토큰 로테이션은 sudo 없이 --user 계정이 ~/.kube/easysubway.yaml과
+# tools/deploy/rotate-homeserver-deployer-token.sh(동적 Secret homeserver-deployer-token-YYYYMMDD-6hex)로 수행한다.
 # 바이너리는 고정 버전·SHA-256으로만 설치하고, 불일치하면 설치하지 않는다(Fail-Closed).
 
 usage() {
@@ -29,15 +30,10 @@ K3S_CONFIG_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/config.yaml"
 K3S_CONFIG="/etc/rancher/k3s/config.yaml"
 K3S_SERVICE_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s.service"
 K3S_SERVICE="/etc/systemd/system/easysubway-k3s.service"
-K3S_ROTATE_SERVICE_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s-token-rotate@.service"
-K3S_ROTATE_SERVICE="/etc/systemd/system/easysubway-k3s-token-rotate@.service"
-K3S_ROTATE_TIMER_SOURCE="${ROOT_DIR}/infra/homeserver/k3s/easysubway-k3s-token-rotate@.timer"
-K3S_ROTATE_TIMER="/etc/systemd/system/easysubway-k3s-token-rotate@.timer"
 K3S_RBAC="${ROOT_DIR}/infra/homeserver/k3s/00-namespace-rbac.yaml"
 K3S_STORAGE_CLASS="${ROOT_DIR}/infra/homeserver/k3s/01-storage-class-retain.yaml"
 K3S_INSTALLED_BOOTSTRAP="/usr/local/sbin/easysubway-k3s-bootstrap"
 K3S_ROOT_ASSET_DIR="/etc/easysubway/k3s"
-K3S_ROTATE_LOCK="/run/easysubway-k3s-rotate.lock"
 if [[ -n "${EASYSUBWAY_K3S_ASSET_DIR:-}" ]]; then
 	if [[ "${mode}" == "INSTALL" ]]; then
 		printf 'E_K3S_ASSET_DIR_INSTALL_FORBIDDEN %s\n' "${EASYSUBWAY_K3S_ASSET_DIR}" >&2
@@ -49,8 +45,6 @@ if [[ -n "${EASYSUBWAY_K3S_ASSET_DIR:-}" ]]; then
 	fi
 	K3S_CONFIG_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/config.yaml"
 	K3S_SERVICE_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/easysubway-k3s.service"
-	K3S_ROTATE_SERVICE_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/easysubway-k3s-token-rotate@.service"
-	K3S_ROTATE_TIMER_SOURCE="${EASYSUBWAY_K3S_ASSET_DIR}/easysubway-k3s-token-rotate@.timer"
 	K3S_RBAC="${EASYSUBWAY_K3S_ASSET_DIR}/00-namespace-rbac.yaml"
 	K3S_STORAGE_CLASS="${EASYSUBWAY_K3S_ASSET_DIR}/01-storage-class-retain.yaml"
 fi
@@ -59,6 +53,21 @@ K3S_LOCAL_STORAGE_ROOT="${K3S_LOCAL_STORAGE_ROOT:-/var/lib/rancher/k3s/storage}"
 NAMESPACE="easysubway"
 user_home="$(getent passwd "${target_user}" | cut -d: -f6)"
 KUBECONFIG_TARGET="${user_home}/.kube/easysubway.yaml"
+DEPLOY_LOCK_FILE="${EASYSUBWAY_DEPLOY_LOCK:-${user_home}/easysubway/deploy.lock}"
+
+CREATED_DYNAMIC_SECRET=""
+ROTATION_COMMITTED=0
+DOWNLOAD_TEMP=""
+
+cleanup_bootstrap() {
+	if [[ -n "${DOWNLOAD_TEMP}" ]]; then
+		rm -f "${DOWNLOAD_TEMP}" >/dev/null 2>&1 || true
+	fi
+	if [[ "${ROTATION_COMMITTED}" -ne 1 && -n "${CREATED_DYNAMIC_SECRET}" ]]; then
+		"${K3S_BINARY}" kubectl -n "${NAMESPACE}" delete secret "${CREATED_DYNAMIC_SECRET}" --ignore-not-found >/dev/null 2>&1 8>&- 9>&- || true
+	fi
+}
+trap cleanup_bootstrap EXIT
 
 verify_file() {
 	cmp --silent "$1" "$2" || { printf 'E_K3S_FILE_DRIFT %s\n' "$2" >&2; exit 1; }
@@ -77,7 +86,7 @@ verify_binary() {
 
 wait_ready() {
 	for _ in $(seq 1 90); do
-		if "${K3S_BINARY}" kubectl get --raw=/readyz >/dev/null 2>&1; then
+		if "${K3S_BINARY}" kubectl get --raw=/readyz >/dev/null 2>&1 8>&- 9>&-; then
 			return
 		fi
 		sleep 2
@@ -86,11 +95,87 @@ wait_ready() {
 	exit 1
 }
 
+acquire_rotation_locks() {
+	local kube_dir rotate_lock old_umask
+	kube_dir="$(dirname "${KUBECONFIG_TARGET}")"
+	if [[ -L "${kube_dir}" ]]; then
+		printf 'E_K3S_KUBE_DIR_SYMLINK %s\n' "${kube_dir}" >&2
+		exit 1
+	fi
+	install -d -m 0700 -o "${target_user}" -g "${target_user}" "${kube_dir}"
+
+	# 무-sudo 로테이터와 동일한 잠금 순서(deploy.lock fd 8 -> .easysubway-token-rotate.lock fd 9)로 직렬화한다.
+	if [[ -e "${DEPLOY_LOCK_FILE}" ]]; then
+		if [[ -L "${DEPLOY_LOCK_FILE}" || ! -f "${DEPLOY_LOCK_FILE}" ]]; then
+			printf 'E_K3S_DEPLOY_LOCK_PATH %s\n' "${DEPLOY_LOCK_FILE}" >&2
+			exit 1
+		fi
+		exec 8>>"${DEPLOY_LOCK_FILE}"
+		flock -w 120 8 || { printf 'E_K3S_DEPLOY_LOCKED\n' >&2; exit 1; }
+	fi
+
+	rotate_lock="${kube_dir}/.easysubway-token-rotate.lock"
+	if [[ -L "${rotate_lock}" ]]; then
+		printf 'E_K3S_ROTATE_LOCK_PATH %s\n' "${rotate_lock}" >&2
+		exit 1
+	fi
+	if [[ ! -e "${rotate_lock}" ]]; then
+		install -m 0600 -o "${target_user}" -g "${target_user}" /dev/null "${rotate_lock}"
+	else
+		chown "${target_user}:${target_user}" "${rotate_lock}"
+		chmod 0600 "${rotate_lock}"
+	fi
+	old_umask="$(umask)"
+	umask 077
+	exec 9>>"${rotate_lock}"
+	umask "${old_umask}"
+	flock -w 30 9 || { printf 'E_K3S_ROTATE_LOCKED\n' >&2; exit 1; }
+}
+
+create_dynamic_sa_secret() {
+	local hex_suffix secret_name
+	hex_suffix="$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
+	secret_name="homeserver-deployer-token-$(date -u +%Y%m%d)-${hex_suffix}"
+	"${K3S_BINARY}" kubectl -n "${NAMESPACE}" create -f - >/dev/null 8>&- 9>&- <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ${secret_name}
+  namespace: ${NAMESPACE}
+  annotations:
+    kubernetes.io/service-account.name: homeserver-deployer
+  labels:
+    app.kubernetes.io/part-of: easysubway
+    app.kubernetes.io/managed-by: easysubway-token-rotate
+type: kubernetes.io/service-account-token
+EOF
+	printf '%s\n' "${secret_name}"
+}
+
+find_active_sa_secret() {
+	"${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secrets \
+		-o 'jsonpath={range .items[*]}{.metadata.name}{"\t"}{.type}{"\t"}{.metadata.annotations.kubernetes\.io/service-account\.name}{"\t"}{.data.token}{"\n"}{end}' 2>/dev/null 8>&- 9>&- \
+		| awk -F '\t' '($1 == "homeserver-deployer-token" || $1 ~ /^homeserver-deployer-token-/) && $2 == "kubernetes.io/service-account-token" && $3 == "homeserver-deployer" && $4 != "" { print $1; exit }' || true
+}
+
+delete_stale_sa_secrets() {
+	local active_secret="$1" stale_name
+	while IFS= read -r stale_name; do
+		[[ -n "${stale_name}" ]] || continue
+		"${K3S_BINARY}" kubectl -n "${NAMESPACE}" delete secret "${stale_name}" --ignore-not-found >/dev/null 2>&- 8>&- 9>&- || true
+	done < <(
+		"${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secrets \
+			-o 'jsonpath={range .items[*]}{.metadata.name}{"\t"}{.type}{"\t"}{.metadata.annotations.kubernetes\.io/service-account\.name}{"\n"}{end}' 2>/dev/null 8>&- 9>&- \
+			| awk -F '\t' -v active="${active_secret}" '($1 == "homeserver-deployer-token" || $1 ~ /^homeserver-deployer-token-/) && $1 != active && $2 == "kubernetes.io/service-account-token" && $3 == "homeserver-deployer" { print $1 }' || true
+	)
+}
+
 write_deployer_kubeconfig() {
-	local previous_token="${1:-}"
-	local token="" ca_b64 kube_dir temporary
+	local secret_name="${1:?secret_name is required}"
+	local previous_token="${2:-}"
+	local token="" ca_b64 kube_dir temporary can_i_answer
 	for _ in $(seq 1 30); do
-		token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
+		token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret "${secret_name}" -o 'jsonpath={.data.token}' 2>/dev/null 8>&- 9>&- | base64 -d || true)"
 		if [[ -n "${token}" && ( -z "${previous_token}" || "${token}" != "${previous_token}" ) ]]; then
 			break
 		fi
@@ -131,6 +216,12 @@ EOF
 		rm -f "${temporary}"
 		exit 1
 	fi
+	can_i_answer="$(KUBECONFIG="${temporary}" "${K3S_BINARY}" kubectl -n "${NAMESPACE}" auth can-i get deployments 2>/dev/null 8>&- 9>&- || true)"
+	if [[ "${can_i_answer}" != "yes" ]] || ! KUBECONFIG="${temporary}" "${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret "${secret_name}" >/dev/null 2>&1 8>&- 9>&-; then
+		rm -f "${temporary}"
+		printf 'E_K3S_TOKEN_ROTATE_VERIFY\n' >&2
+		exit 1
+	fi
 	# 동일 파일시스템(${kube_dir}) 내 rename(2)으로 kubeconfig를 원자적으로 교체한다.
 	if ! mv -f "${temporary}" "${KUBECONFIG_TARGET}"; then
 		rm -f "${temporary}"
@@ -148,7 +239,7 @@ configure_firewall() {
 
 resolve_object_storage_pv_path() {
 	local pv_name pv_paths pv_path stripped_path pv_parent pv_base storage_root resolved_parent resolved_path
-	if ! pv_name="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get pvc object-storage-data --ignore-not-found -o 'jsonpath={.spec.volumeName}')"; then
+	if ! pv_name="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get pvc object-storage-data --ignore-not-found -o 'jsonpath={.spec.volumeName}' 8>&- 9>&-)"; then
 		printf 'E_K3S_OBJECT_STORAGE_PV_LOOKUP pvc/object-storage-data\n' >&2
 		return 1
 	fi
@@ -157,7 +248,7 @@ resolve_object_storage_pv_path() {
 		printf 'E_K3S_OBJECT_STORAGE_PV_PATH %s\n' "${pv_name}" >&2
 		return 1
 	fi
-	if ! pv_paths="$("${K3S_BINARY}" kubectl get pv "${pv_name}" -o 'jsonpath={.spec.hostPath.path}{"\t"}{.spec.local.path}')"; then
+	if ! pv_paths="$("${K3S_BINARY}" kubectl get pv "${pv_name}" -o 'jsonpath={.spec.hostPath.path}{"\t"}{.spec.local.path}' 8>&- 9>&-)"; then
 		printf 'E_K3S_OBJECT_STORAGE_PV_LOOKUP pv/%s\n' "${pv_name}" >&2
 		return 1
 	fi
@@ -208,61 +299,59 @@ verify_runtime() {
 	verify_binary
 	verify_file "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
 	verify_file "${K3S_SERVICE_SOURCE}" "${K3S_SERVICE}"
-	verify_file "${K3S_ROTATE_SERVICE_SOURCE}" "${K3S_ROTATE_SERVICE}"
-	verify_file "${K3S_ROTATE_TIMER_SOURCE}" "${K3S_ROTATE_TIMER}"
 	verify_file "${BASH_SOURCE[0]}" "${K3S_INSTALLED_BOOTSTRAP}"
 	verify_file "${K3S_RBAC}" "${K3S_ROOT_ASSET_DIR}/00-namespace-rbac.yaml"
 	verify_file "${K3S_STORAGE_CLASS}" "${K3S_ROOT_ASSET_DIR}/01-storage-class-retain.yaml"
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
-	systemctl is-enabled --quiet "easysubway-k3s-token-rotate@${target_user}.timer" || { printf 'E_K3S_ROTATE_TIMER_DISABLED\n' >&2; exit 1; }
-	systemctl is-active --quiet "easysubway-k3s-token-rotate@${target_user}.timer" || { printf 'E_K3S_ROTATE_TIMER_INACTIVE\n' >&2; exit 1; }
 	wait_ready
-	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null || {
+	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null 8>&- 9>&- || {
 		printf 'E_K3S_RBAC_DRIFT\n' >&2
 		exit 1
 	}
-	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_STORAGE_CLASS}" >/dev/null || {
+	"${K3S_BINARY}" kubectl diff --server-side=true --field-manager=easysubway-platform -f "${K3S_STORAGE_CLASS}" >/dev/null 8>&- 9>&- || {
 		printf 'E_K3S_STORAGE_CLASS_DRIFT\n' >&2
 		exit 1
 	}
 	verify_object_storage_pv_ownership
 	local namespaced_answer cluster_answer
-	namespaced_answer="$(KUBECONFIG="${KUBECONFIG_TARGET}" "${K3S_BINARY}" kubectl auth can-i get deployments -n "${NAMESPACE}" 2>/dev/null || true)"
+	namespaced_answer="$(KUBECONFIG="${KUBECONFIG_TARGET}" "${K3S_BINARY}" kubectl auth can-i get deployments -n "${NAMESPACE}" 2>/dev/null 8>&- 9>&- || true)"
 	[[ "${namespaced_answer}" == "yes" ]] || { printf 'E_K3S_RBAC_NAMESPACE_SCOPE\n' >&2; exit 1; }
-	cluster_answer="$(KUBECONFIG="${KUBECONFIG_TARGET}" "${K3S_BINARY}" kubectl auth can-i get nodes 2>/dev/null || true)"
+	cluster_answer="$(KUBECONFIG="${KUBECONFIG_TARGET}" "${K3S_BINARY}" kubectl auth can-i get nodes 2>/dev/null 8>&- 9>&- || true)"
 	[[ "${cluster_answer}" == "no" ]] || { printf 'E_K3S_RBAC_CLUSTER_SCOPE\n' >&2; exit 1; }
 }
 
 if [[ "${mode}" == "INSTALL" ]]; then
-	temporary="$(mktemp)"
-	trap 'rm -f "${temporary}"' EXIT
-	curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error "${K3S_BINARY_URL}" --output "${temporary}"
-	printf '%s  %s\n' "${K3S_BINARY_SHA256}" "${temporary}" | sha256sum --check --status || {
+	DOWNLOAD_TEMP="$(mktemp)"
+	curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error "${K3S_BINARY_URL}" --output "${DOWNLOAD_TEMP}"
+	printf '%s  %s\n' "${K3S_BINARY_SHA256}" "${DOWNLOAD_TEMP}" | sha256sum --check --status || {
 		printf 'E_K3S_DOWNLOAD_DIGEST\n' >&2
 		exit 1
 	}
 	if systemctl is-active --quiet easysubway-k3s.service; then
 		systemctl stop easysubway-k3s.service
 	fi
-	install -D -m 0755 "${temporary}" "${K3S_BINARY}"
+	install -D -m 0755 "${DOWNLOAD_TEMP}" "${K3S_BINARY}"
+	rm -f "${DOWNLOAD_TEMP}"
+	DOWNLOAD_TEMP=""
 	install -D -m 0600 "${K3S_CONFIG_SOURCE}" "${K3S_CONFIG}"
 	install -D -m 0644 "${K3S_SERVICE_SOURCE}" "${K3S_SERVICE}"
-	# 정기 토큰 로테이션 systemd 타이머가 비루트 체크아웃 경로를 실행하지 않도록 루트 소유 사본을 고정 설치한다.
 	install -d -m 0700 -o root -g root "${K3S_ROOT_ASSET_DIR}"
 	install -D -m 0700 -o root -g root "${BASH_SOURCE[0]}" "${K3S_INSTALLED_BOOTSTRAP}"
 	install -D -m 0600 -o root -g root "${K3S_CONFIG_SOURCE}" "${K3S_ROOT_ASSET_DIR}/config.yaml"
 	install -D -m 0644 -o root -g root "${K3S_SERVICE_SOURCE}" "${K3S_ROOT_ASSET_DIR}/easysubway-k3s.service"
-	install -D -m 0644 -o root -g root "${K3S_ROTATE_SERVICE_SOURCE}" "${K3S_ROOT_ASSET_DIR}/easysubway-k3s-token-rotate@.service"
-	install -D -m 0644 -o root -g root "${K3S_ROTATE_TIMER_SOURCE}" "${K3S_ROOT_ASSET_DIR}/easysubway-k3s-token-rotate@.timer"
 	install -D -m 0600 -o root -g root "${K3S_RBAC}" "${K3S_ROOT_ASSET_DIR}/00-namespace-rbac.yaml"
 	install -D -m 0600 -o root -g root "${K3S_STORAGE_CLASS}" "${K3S_ROOT_ASSET_DIR}/01-storage-class-retain.yaml"
-	install -D -m 0644 -o root -g root "${K3S_ROTATE_SERVICE_SOURCE}" "${K3S_ROTATE_SERVICE}"
-	install -D -m 0644 -o root -g root "${K3S_ROTATE_TIMER_SOURCE}" "${K3S_ROTATE_TIMER}"
+	# 구 루트 systemd 월간 토큰 로테이션 타이머/서비스 잔존 시 비활성화·정리해 무-sudo 단일 로테이션 체계로 통일한다.
+	systemctl disable --now "easysubway-k3s-token-rotate@${target_user}.timer" >/dev/null 2>&1 || true
+	rm -f \
+		"/etc/systemd/system/easysubway-k3s-token-rotate@.service" \
+		"/etc/systemd/system/easysubway-k3s-token-rotate@.timer" \
+		"${K3S_ROOT_ASSET_DIR}/easysubway-k3s-token-rotate@.service" \
+		"${K3S_ROOT_ASSET_DIR}/easysubway-k3s-token-rotate@.timer"
 	configure_firewall
 	systemctl daemon-reload
 	systemctl enable easysubway-k3s.service
 	systemctl restart easysubway-k3s.service
-	systemctl enable --now "easysubway-k3s-token-rotate@${target_user}.timer"
 	wait_ready
 	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}"
 	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_STORAGE_CLASS}"
@@ -272,22 +361,37 @@ if [[ "${mode}" == "INSTALL" ]]; then
 		"${K3S_BINARY}" kubectl patch pv "${pv_name}" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}' >/dev/null
 	done < <("${K3S_BINARY}" kubectl get pv -o 'jsonpath={range .items[?(@.spec.claimRef.namespace=="easysubway")]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
 	migrate_object_storage_pv_ownership
-	write_deployer_kubeconfig
+	acquire_rotation_locks
+	active_secret="$(find_active_sa_secret)"
+	if [[ -z "${active_secret}" ]]; then
+		active_secret="$(create_dynamic_sa_secret)"
+		CREATED_DYNAMIC_SECRET="${active_secret}"
+	fi
+	write_deployer_kubeconfig "${active_secret}"
+	ROTATION_COMMITTED=1
+	CREATED_DYNAMIC_SECRET=""
 elif [[ "${mode}" == "ROTATE" ]]; then
-	# 영구 SA 토큰 Secret(homeserver-deployer-token)을 완전히 폐기·재발급하고 이전 토큰과 다른 새 토큰으로 kubeconfig를 원자적 교체한다.
-	# 루트 전용 잠금으로 정기 타이머와 수동 로테이션 경합을 막는다.
-	old_umask="$(umask)"
-	umask 077
-	exec 8>>"${K3S_ROTATE_LOCK}"
-	umask "${old_umask}"
-	flock -w 60 8 || { printf 'E_K3S_ROTATE_LOCKED\n' >&2; exit 1; }
+	# 비상 루트 복구 경로도 무-sudo 로테이터와 동일한 동적 Secret 생성·검증·원자적 교체·구 Secret 정리 흐름을 따른다.
+	acquire_rotation_locks
 	verify_binary
 	systemctl is-active --quiet easysubway-k3s.service || { printf 'E_K3S_SERVICE_INACTIVE\n' >&2; exit 1; }
 	wait_ready
-	previous_token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret homeserver-deployer-token -o 'jsonpath={.data.token}' 2>/dev/null | base64 -d || true)"
-	"${K3S_BINARY}" kubectl -n "${NAMESPACE}" delete secret homeserver-deployer-token --ignore-not-found --wait=true >/dev/null
-	"${K3S_BINARY}" kubectl apply --server-side=true --field-manager=easysubway-platform -f "${K3S_RBAC}" >/dev/null
-	write_deployer_kubeconfig "${previous_token}"
+	previous_token=""
+	if [[ -f "${KUBECONFIG_TARGET}" && ! -L "${KUBECONFIG_TARGET}" ]]; then
+		previous_token="$(awk '/^[[:space:]]*token:[[:space:]]*/ { sub(/^[[:space:]]*token:[[:space:]]*/, ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit }' "${KUBECONFIG_TARGET}" || true)"
+	fi
+	if [[ -z "${previous_token}" ]]; then
+		prev_secret="$(find_active_sa_secret)"
+		if [[ -n "${prev_secret}" ]]; then
+			previous_token="$("${K3S_BINARY}" kubectl -n "${NAMESPACE}" get secret "${prev_secret}" -o 'jsonpath={.data.token}' 2>/dev/null 8>&- 9>&- | base64 -d || true)"
+		fi
+	fi
+	new_secret="$(create_dynamic_sa_secret)"
+	CREATED_DYNAMIC_SECRET="${new_secret}"
+	write_deployer_kubeconfig "${new_secret}" "${previous_token}"
+	ROTATION_COMMITTED=1
+	CREATED_DYNAMIC_SECRET=""
+	delete_stale_sa_secrets "${new_secret}"
 fi
 
 verify_runtime

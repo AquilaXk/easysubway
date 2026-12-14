@@ -126,6 +126,7 @@ HOME_APP_DIR="${HOME_APP_DIR:?HOME_APP_DIR is required}"
 REPO_DIR="${REPO_DIR:-${HOME_APP_DIR}/repo}"
 DEPLOY_SHA="${DEPLOY_SHA:?DEPLOY_SHA is required}"
 DEPLOY_ACTION="${DEPLOY_ACTION:-deploy}"
+SKIP_DEPLOYER_TOKEN_ROTATE="${SKIP_DEPLOYER_TOKEN_ROTATE:-false}"
 EXPECTED_STAGED_SHA256="${EXPECTED_STAGED_SHA256:-}"
 BACKEND_IMAGE="${BACKEND_IMAGE:-}"
 STAGED_ENV_FILE="${STAGED_ENV_FILE:-}"
@@ -146,6 +147,10 @@ STARTUP_WAIT_TIMEOUT="390s"
 
 if [[ "${DEPLOY_ACTION}" != "deploy" && "${DEPLOY_ACTION}" != "rollback" ]]; then
 	printf 'invalid DEPLOY_ACTION: %s (expected deploy or rollback)\n' "${DEPLOY_ACTION}" >&2
+	exit 2
+fi
+if [[ "${SKIP_DEPLOYER_TOKEN_ROTATE}" != "true" && "${SKIP_DEPLOYER_TOKEN_ROTATE}" != "false" ]]; then
+	printf 'invalid SKIP_DEPLOYER_TOKEN_ROTATE: %s (expected true or false)\n' "${SKIP_DEPLOYER_TOKEN_ROTATE}" >&2
 	exit 2
 fi
 if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
@@ -631,12 +636,12 @@ while IFS= read -r stale_secret; do
 	[[ -n "${stale_secret}" ]] || continue
 	kc delete secret "${stale_secret}" --ignore-not-found >/dev/null 2>&1 || true
 done <<< "${old_secrets}"
-if [[ "${SKIP_DEPLOYER_TOKEN_ROTATE:-false}" != "true" ]]; then
+if [[ "${SKIP_DEPLOYER_TOKEN_ROTATE}" != "true" ]]; then
 	rotate_args=(--max-age-days 25)
 	if command -v crontab >/dev/null 2>&1; then
-		rotate_args+=(--install-user-cron)
+		rotate_args+=(--install-user-cron --cron-deploy-lock-file "${LOCK_FILE}")
 	fi
 	K3S_BINARY="${K3S_BINARY}" KUBECONFIG="${KUBECONFIG}" \
-		bash "${REPO_DIR}/tools/deploy/rotate-homeserver-deployer-token.sh" "${rotate_args[@]}"
+		bash "${REPO_DIR}/tools/deploy/rotate-homeserver-deployer-token.sh" "${rotate_args[@]}" 9>&-
 fi
 printf 'homeserver k3s deploy complete: sha=%s image=%s\n' "${DEPLOY_SHA}" "${BACKEND_IMAGE}"

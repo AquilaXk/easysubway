@@ -153,16 +153,23 @@ jobs:
             git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
           fi
           git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
-          git -C "${HOME_APP_DIR}/repo" checkout --force "${TARGET_SHA}"
-          git -C "${HOME_APP_DIR}/repo" clean -fd
-          rotate_args=(--max-age-days 25)
+          if [[ ! "${TARGET_SHA}" =~ ^[a-f0-9]{40}$ ]] || ! git -C "${HOME_APP_DIR}/repo" merge-base --is-ancestor "${TARGET_SHA}" origin/main; then
+            echo "target commit ${TARGET_SHA} is not an ancestor of origin/main" >&2
+            exit 1
+          fi
+          ROTATE_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/easysubway-token-rotate-stage.XXXXXX")"
+          chmod 700 "${ROTATE_STAGE}"
+          trap 'rm -rf -- "${ROTATE_STAGE}"' EXIT
+          git -C "${HOME_APP_DIR}/repo" show "${TARGET_SHA}:tools/deploy/rotate-homeserver-deployer-token.sh" > "${ROTATE_STAGE}/rotate-homeserver-deployer-token.sh"
+          chmod 700 "${ROTATE_STAGE}/rotate-homeserver-deployer-token.sh"
+          rotate_args=(--max-age-days 25 --deploy-lock-file "${HOME_APP_DIR}/deploy.lock")
           if [[ "${FORCE_ROTATE}" == "true" ]]; then
             rotate_args+=(--force)
           fi
           if command -v crontab >/dev/null 2>&1; then
             rotate_args+=(--install-user-cron)
           fi
-          bash "${HOME_APP_DIR}/repo/tools/deploy/rotate-homeserver-deployer-token.sh" "${rotate_args[@]}"
+          bash "${ROTATE_STAGE}/rotate-homeserver-deployer-token.sh" "${rotate_args[@]}"
           REMOTE
 
       - name: Clean up ephemeral SSH credentials

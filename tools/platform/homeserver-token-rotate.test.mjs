@@ -48,6 +48,7 @@ function setupFixture({
   newCaB64 = FAKE_CA_B64,
   emptyPolls = 1,
   flockFail = false,
+  deployLockFail = false,
   existingCrontab = null,
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "homeserver-token-rotate-test-"));
@@ -65,19 +66,26 @@ function setupFixture({
   const secretsFile = join(stateDir, "secrets.json");
   writeFileSync(secretsFile, JSON.stringify({ apiVersion: "v1", kind: "List", items: secrets }));
   const logFile = join(stateDir, "k3s.log");
+  const flockLogFile = join(stateDir, "flock.log");
   const pollCounterFile = join(stateDir, "poll.count");
   const crontabFile = join(stateDir, "user.crontab");
   if (existingCrontab !== null) {
     writeFileSync(crontabFile, existingCrontab, "utf8");
   }
 
-  // Real fcntl lock wrapper or forced lock contention stub for macOS/Linux parity
+  // Record flock order (deploy.lock fd 8 before token-rotate.lock fd 9) and simulate contention cleanly
   const flockPath = join(binDir, "flock");
   writeFileSync(
     flockPath,
-    flockFail
-      ? "#!/usr/bin/env bash\nexit 1\n"
-      : "#!/usr/bin/env bash\nexit 0\n",
+    [
+      "#!/usr/bin/env bash",
+      `printf '%s\\n' "$*" >> ${JSON.stringify(flockLogFile)}`,
+      'fd="${!#}"',
+      `if [[ ${JSON.stringify(deployLockFail ? "1" : "0")} == "1" && "\${fd}" == "8" ]]; then exit 1; fi`,
+      `if [[ ${JSON.stringify(flockFail ? "1" : "0")} == "1" && "\${fd}" == "9" ]]; then exit 1; fi`,
+      "exit 0",
+      "",
+    ].join("\n"),
     { mode: 0o755 },
   );
 
@@ -95,6 +103,9 @@ function setupFixture({
       `CRON_FILE = ${JSON.stringify(crontabFile)}`,
       "args = sys.argv[1:]",
       "if args == ['-l']:",
+      "    if os.environ.get('LC_ALL') != 'C':",
+      "        sys.stderr.write(f\"expected LC_ALL=C for crontab -l, got {os.environ.get('LC_ALL')}\\n\")",
+      "        sys.exit(2)",
       "    if not os.path.exists(CRON_FILE):",
       "        sys.stderr.write('no crontab for aquila\\n')",
       "        sys.exit(1)",
@@ -228,6 +239,7 @@ function setupFixture({
     k3sPath,
     secretsFile,
     logFile,
+    flockLogFile,
     crontabFile,
     env: {
       ...process.env,
@@ -306,6 +318,42 @@ test("rotates token atomically when age >= max-age-days or --force, verifies new
       secrets: [
         makeSaSecret("homeserver-deployer-token-20261001-aaaaaa", staleToken, 60),
         makeSaSecret("homeserver-deployer-token", initialToken, ageDays),
+        // Non-SA or missing-annotation or name-prefix-lookalike secrets must NEVER be deleted
+        {
+          apiVersion: "v1",
+          kind: "Secret",
+          metadata: {
+            name: "homeserver-deployer-token-no-annotation",
+            namespace: "easysubway",
+            creationTimestamp: isoDaysAgo(90),
+          },
+          type: "kubernetes.io/service-account-token",
+          data: { token: Buffer.from("other-token", "utf8").toString("base64") },
+        },
+        {
+          apiVersion: "v1",
+          kind: "Secret",
+          metadata: {
+            name: "homeserver-deployer-token-empty-type",
+            namespace: "easysubway",
+            creationTimestamp: isoDaysAgo(90),
+            annotations: { "kubernetes.io/service-account.name": "homeserver-deployer" },
+          },
+          type: "",
+          data: { token: Buffer.from("other-token", "utf8").toString("base64") },
+        },
+        {
+          apiVersion: "v1",
+          kind: "Secret",
+          metadata: {
+            name: "homeserver-deployer-tokenfoo",
+            namespace: "easysubway",
+            creationTimestamp: isoDaysAgo(90),
+            annotations: { "kubernetes.io/service-account.name": "homeserver-deployer" },
+          },
+          type: "kubernetes.io/service-account-token",
+          data: { token: Buffer.from("other-token", "utf8").toString("base64") },
+        },
         {
           apiVersion: "v1",
           kind: "Secret",
@@ -316,13 +364,22 @@ test("rotates token atomically when age >= max-age-days or --force, verifies new
       ],
     });
     try {
-      const args = mode === "forced" ? ["--force", "--max-age-days", "25"] : ["--max-age-days", "25"];
+      const deployLockPath = join(fx.dir, "deploy.lock");
+      const args = mode === "forced"
+        ? ["--force", "--max-age-days", "25", "--deploy-lock-file", deployLockPath]
+        : ["--max-age-days", "25", "--deploy-lock-file", deployLockPath];
       const run = spawnSync("bash", [rotateScriptPath, ...args], { env: fx.env, encoding: "utf8" });
       assert.equal(run.status, 0, `${mode} failed:\n${run.stderr}`);
       const m = run.stdout.trim().match(/^homeserver deployer token rotated: secret=(homeserver-deployer-token-\d{8}-[a-f0-9]{6}) deleted=(\d+)$/);
       assert.ok(m, `unexpected stdout for ${mode}: ${run.stdout}`);
       const newSecretName = m[1];
       assert.equal(m[2], "2");
+
+      // Lock order must be deploy.lock (fd 8) before token-rotate.lock (fd 9)
+      const flockLines = readFileSync(fx.flockLogFile, "utf8").trim().split("\n");
+      assert.equal(flockLines.length, 2);
+      assert.match(flockLines[0], /\b8$/);
+      assert.match(flockLines[1], /\b9$/);
 
       // New kubeconfig must be a regular 0600 file containing the new token
       assert.equal(lstatSync(fx.kubeconfigPath).isSymbolicLink(), false);
@@ -331,9 +388,18 @@ test("rotates token atomically when age >= max-age-days or --force, verifies new
       assert.match(updatedKc, new RegExp(`token:\\s*${newToken}`));
       assert.doesNotMatch(updatedKc, new RegExp(initialToken));
 
-      // Secret list keeps new SA secret + unrelated backend-env secret, and marks labels/annotations
+      // Secret list keeps new SA secret + unrelated/unqualified secrets, and marks labels/annotations
       const remaining = JSON.parse(readFileSync(fx.secretsFile, "utf8")).items;
-      assert.deepEqual(remaining.map((it) => it.metadata.name).sort(), ["backend-env-1234567890ab", newSecretName].sort());
+      assert.deepEqual(
+        remaining.map((it) => it.metadata.name).sort(),
+        [
+          "backend-env-1234567890ab",
+          "homeserver-deployer-token-empty-type",
+          "homeserver-deployer-token-no-annotation",
+          "homeserver-deployer-tokenfoo",
+          newSecretName,
+        ].sort(),
+      );
       const created = remaining.find((it) => it.metadata.name === newSecretName);
       assert.equal(created.type, "kubernetes.io/service-account-token");
       assert.equal(created.metadata.annotations["kubernetes.io/service-account.name"], "homeserver-deployer");
@@ -481,11 +547,54 @@ test("fails closed and preserves original kubeconfig + cleans up new secret on e
       fx.cleanup();
     }
   }
+
+  // 6. Rejects deploy.lock contention (E_TOKEN_ROTATE_DEPLOY_LOCKED) and control chars / '%' in paths
+  {
+    const fx = setupFixture({
+      initialToken,
+      deployLockFail: true,
+      secrets: [makeSaSecret("homeserver-deployer-token", initialToken, 30)],
+    });
+    try {
+      const deployLockPath = join(fx.dir, "deploy.lock");
+      const deployLocked = spawnSync("bash", [rotateScriptPath, "--force", "--deploy-lock-file", deployLockPath], {
+        env: fx.env,
+        encoding: "utf8",
+      });
+      assert.notEqual(deployLocked.status, 0);
+      assert.match(deployLocked.stderr, /E_TOKEN_ROTATE_DEPLOY_LOCKED/);
+
+      for (const badPath of ["/tmp/evil%name.yaml", "/tmp/evil\nname.yaml", "/tmp/evil\rname.yaml"]) {
+        const badKc = spawnSync("bash", [rotateScriptPath, "--kubeconfig", badPath], { env: fx.env, encoding: "utf8" });
+        assert.notEqual(badKc.status, 0);
+        assert.match(badKc.stderr, /E_TOKEN_ROTATE_ARGS/);
+
+        const badLock = spawnSync("bash", [rotateScriptPath, "--deploy-lock-file", badPath], { env: fx.env, encoding: "utf8" });
+        assert.notEqual(badLock.status, 0);
+        assert.match(badLock.stderr, /E_TOKEN_ROTATE_ARGS/);
+
+        const badCronLock = spawnSync("bash", [rotateScriptPath, "--cron-deploy-lock-file", badPath], { env: fx.env, encoding: "utf8" });
+        assert.notEqual(badCronLock.status, 0);
+        assert.match(badCronLock.stderr, /E_TOKEN_ROTATE_ARGS/);
+      }
+
+      for (const badHome of ["/tmp/home%pct", "/tmp/home\nline"]) {
+        const badHomeRun = spawnSync("bash", [rotateScriptPath], {
+          env: { ...fx.env, HOME: badHome },
+          encoding: "utf8",
+        });
+        assert.notEqual(badHomeRun.status, 0);
+        assert.match(badHomeRun.stderr, /E_TOKEN_ROTATE_/);
+      }
+    } finally {
+      fx.cleanup();
+    }
+  }
 });
 
-test("--install-user-cron idempotently installs 23 4 1,15 * * user crontab entry without sudo or duplicates and creates 0700 ~/.local/state", () => {
+test("--install-user-cron installs 0700 ~/.local/bin copy, propagates --deploy-lock-file, uses LC_ALL=C crontab -l, and stays idempotent", () => {
   const initialToken = "old-token-secret-value-0001";
-  // 1. Fresh user with no existing crontab (crontab -l exits 1 with "no crontab for ...")
+  // 1. Fresh user with no existing crontab and --deploy-lock-file inheritance
   {
     const fxEmpty = setupFixture({
       initialToken,
@@ -493,48 +602,65 @@ test("--install-user-cron idempotently installs 23 4 1,15 * * user crontab entry
       existingCrontab: null,
     });
     try {
-      const fresh = spawnSync("bash", [rotateScriptPath, "--max-age-days", "25", "--install-user-cron"], {
-        env: fxEmpty.env,
-        encoding: "utf8",
-      });
+      const deployLockPath = join(fxEmpty.dir, "deploy.lock");
+      const fresh = spawnSync(
+        "bash",
+        [rotateScriptPath, "--max-age-days", "25", "--deploy-lock-file", deployLockPath, "--install-user-cron"],
+        { env: fxEmpty.env, encoding: "utf8" },
+      );
       assert.equal(fresh.status, 0, fresh.stderr);
+      const stableBin = join(fxEmpty.homeDir, ".local", "bin", "easysubway-rotate-deployer-token.sh");
+      assert.equal(lstatSync(stableBin).isSymbolicLink(), false);
+      assert.equal(statSync(stableBin).mode & 0o777, 0o700);
+      assert.equal(readFileSync(stableBin, "utf8"), readFileSync(rotateScriptPath, "utf8"));
+
       const cronFresh = readFileSync(fxEmpty.crontabFile, "utf8");
       assert.equal((cronFresh.match(/# easysubway-deployer-token-rotate$/gm) ?? []).length, 1);
-      assert.match(cronFresh, /^23 4 1,15 \* \* .*rotate-homeserver-deployer-token\.sh.*--max-age-days 25.*# easysubway-deployer-token-rotate$/m);
+      assert.match(
+        cronFresh,
+        /^23 4 1,15 \* \* .*\.local\/bin\/easysubway-rotate-deployer-token\.sh --max-age-days 25 --kubeconfig .* --deploy-lock-file .*deploy\.lock >> .*# easysubway-deployer-token-rotate$/m,
+      );
     } finally {
       fxEmpty.cleanup();
     }
   }
 
-  // 2. User with existing crontab: preserves existing lines and stays idempotent across runs
+  // 2. Existing crontab with explicit --cron-deploy-lock-file (without holding deploy.lock during call)
   const fx = setupFixture({
     initialToken,
     secrets: [makeSaSecret("homeserver-deployer-token", initialToken, 5)],
     existingCrontab: "0 2 * * * /usr/local/bin/other-user-job\n",
   });
   try {
-    const first = spawnSync("bash", [rotateScriptPath, "--max-age-days", "25", "--install-user-cron"], {
-      env: fx.env,
-      encoding: "utf8",
-    });
+    const cronDeployLock = join(fx.dir, "easysubway-deploy.lock");
+    const first = spawnSync(
+      "bash",
+      [rotateScriptPath, "--max-age-days", "25", "--install-user-cron", "--cron-deploy-lock-file", cronDeployLock],
+      { env: fx.env, encoding: "utf8" },
+    );
     assert.equal(first.status, 0, first.stderr);
     assert.match(first.stdout, /homeserver deployer token rotation skipped:/);
 
     const stateDir = join(fx.homeDir, ".local", "state");
     assert.equal(statSync(stateDir).mode & 0o777, 0o700);
+    const binDir = join(fx.homeDir, ".local", "bin");
+    assert.equal(statSync(binDir).mode & 0o777, 0o700);
 
     const cronAfterFirst = readFileSync(fx.crontabFile, "utf8");
     assert.match(cronAfterFirst, /^0 2 \* \* \* \/usr\/local\/bin\/other-user-job$/m);
-    const markerMatches1 = cronAfterFirst.match(/# easysubway-deployer-token-rotate$/gm) ?? [];
-    assert.equal(markerMatches1.length, 1);
-    assert.match(cronAfterFirst, /^23 4 1,15 \* \* .*rotate-homeserver-deployer-token\.sh.*--max-age-days 25.*# easysubway-deployer-token-rotate$/m);
+    assert.equal((cronAfterFirst.match(/# easysubway-deployer-token-rotate$/gm) ?? []).length, 1);
+    assert.match(
+      cronAfterFirst,
+      /^23 4 1,15 \* \* .*\.local\/bin\/easysubway-rotate-deployer-token\.sh --max-age-days 25 --kubeconfig .* --deploy-lock-file .*easysubway-deploy\.lock >> .*# easysubway-deployer-token-rotate$/m,
+    );
     assert.doesNotMatch(cronAfterFirst, /\bsudo\b/);
 
     // Second invocation must remain idempotent with zero duplicate entries
-    const second = spawnSync("bash", [rotateScriptPath, "--max-age-days", "25", "--install-user-cron"], {
-      env: fx.env,
-      encoding: "utf8",
-    });
+    const second = spawnSync(
+      "bash",
+      [rotateScriptPath, "--max-age-days", "25", "--install-user-cron", "--cron-deploy-lock-file", cronDeployLock],
+      { env: fx.env, encoding: "utf8" },
+    );
     assert.equal(second.status, 0, second.stderr);
     const cronAfterSecond = readFileSync(fx.crontabFile, "utf8");
     assert.equal(cronAfterSecond, cronAfterFirst);
@@ -544,7 +670,7 @@ test("--install-user-cron idempotently installs 23 4 1,15 * * user crontab entry
   }
 });
 
-test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispatch actor gate, zero-sudo SSH execution, classified secrets, and actionlint cleanliness", () => {
+test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispatch actor gate, zero-sudo git-show staging, deploy.lock, classified secrets, and actionlint cleanliness", () => {
   const workflow = readFileSync(workflowPath, "utf8");
   assert.match(workflow, /^on:\n  workflow_dispatch:\n/m);
   assert.doesNotMatch(workflow, /^\s+(schedule|push|pull_request|pull_request_target|workflow_run):/m);
@@ -563,27 +689,30 @@ test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispa
   assert.match(workflow, /StrictHostKeyChecking=yes/);
   assert.doesNotMatch(workflow, /ssh-keyscan/);
   assert.doesNotMatch(workflow, /\bsudo\b/);
+  assert.doesNotMatch(workflow, /checkout --force/);
+  assert.doesNotMatch(workflow, /clean -fd/);
   assert.match(workflow, /Clean up ephemeral SSH credentials[\s\S]*if: always\(\)/);
   assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" fetch --prune origin main/);
-  assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" checkout --force "\$\{TARGET_SHA\}"/);
-  assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" clean -fd/);
-  assert.match(workflow, /bash "\$\{HOME_APP_DIR\}\/repo\/tools\/deploy\/rotate-homeserver-deployer-token\.sh"/);
+  assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TARGET_SHA\}:tools\/deploy\/rotate-homeserver-deployer-token\.sh"/);
+  assert.match(workflow, /--deploy-lock-file "\$\{HOME_APP_DIR\}\/deploy\.lock"/);
+  assert.match(workflow, /bash "\$\{ROTATE_STAGE\}\/rotate-homeserver-deployer-token\.sh"/);
 
   const lint = spawnSync("actionlint", [workflowPath], { encoding: "utf8" });
   assert.equal(lint.status, 0, `actionlint failed:\n${lint.stdout}\n${lint.stderr}`);
 });
 
-test("tools/deploy/homeserver-k8s-deploy.sh stages rotate-homeserver-deployer-token.sh and runs it after DEPLOY_ACTION=deploy unless skipped", () => {
+test("tools/deploy/homeserver-k8s-deploy.sh validates SKIP_DEPLOYER_TOKEN_ROTATE, stages rotate script, and passes --cron-deploy-lock-file without nested --deploy-lock-file", () => {
   const script = readFileSync(deployScriptPath, "utf8");
   assert.match(script, /"tools\/deploy\/rotate-homeserver-deployer-token\.sh"/);
   assert.match(script, /SKIP_DEPLOYER_TOKEN_ROTATE/);
-  const hookMatch = script.match(/if \[\[ "\$\{SKIP_DEPLOYER_TOKEN_ROTATE:-false\}" != "true" \]\]; then[\s\S]*?\nfi/);
+  assert.match(script, /invalid SKIP_DEPLOYER_TOKEN_ROTATE/);
+  const hookMatch = script.match(/if \[\[ "\$\{SKIP_DEPLOYER_TOKEN_ROTATE\}" != "true" \]\]; then[\s\S]*?\nfi/);
   assert.ok(hookMatch, "deployer token rotate hook missing in homeserver-k8s-deploy.sh");
   const deploySucceededAt = script.indexOf("DEPLOY_SUCCEEDED=1");
   const rotateInvokeAt = script.indexOf('bash "${REPO_DIR}/tools/deploy/rotate-homeserver-deployer-token.sh"');
   assert.ok(deploySucceededAt > 0 && rotateInvokeAt > deploySucceededAt, "token rotation must run after DEPLOY_SUCCEEDED=1");
 
-  // Extract and execute the actual deploy hook block against fake repo/k3s/crontab to verify opt-out and cron passing
+  // Extract and execute the actual deploy hook block against fake repo/k3s/crontab to verify opt-out and cron lock passing
   const dir = mkdtempSync(join(tmpdir(), "homeserver-deploy-hook-"));
   try {
     const repoDir = join(dir, "repo");
@@ -611,7 +740,8 @@ test("tools/deploy/homeserver-k8s-deploy.sh stages rotate-homeserver-deployer-to
             REPO_DIR: repoDir,
             K3S_BINARY: "/custom/k3s",
             KUBECONFIG: "/tmp/custom.kubeconfig",
-            ...(skipVal === undefined ? {} : { SKIP_DEPLOYER_TOKEN_ROTATE: skipVal }),
+            LOCK_FILE: "/tmp/app/deploy.lock",
+            SKIP_DEPLOYER_TOKEN_ROTATE: skipVal,
           },
         },
       );
@@ -621,17 +751,31 @@ test("tools/deploy/homeserver-k8s-deploy.sh stages rotate-homeserver-deployer-to
     assert.equal(skipped.status, 0, skipped.stderr);
     assert.throws(() => readFileSync(traceFile, "utf8"));
 
-    // 2. Default (unset) without crontab in PATH invokes without --install-user-cron
-    const withoutCron = runHook(undefined, false);
+    // 2. false without crontab invokes without --install-user-cron or --deploy-lock-file
+    const withoutCron = runHook("false", false);
     assert.equal(withoutCron.status, 0, withoutCron.stderr);
     const traceNoCron = readFileSync(traceFile, "utf8");
     assert.match(traceNoCron, /^K3S=\/custom\/k3s KUBECONFIG=\/tmp\/custom\.kubeconfig ARGS=--max-age-days 25$/m);
 
-    // 3. Default (unset) with crontab in PATH invokes with --install-user-cron
-    const withCron = runHook(undefined, true);
+    // 3. false with crontab passes --install-user-cron --cron-deploy-lock-file without nested --deploy-lock-file
+    const withCron = runHook("false", true);
     assert.equal(withCron.status, 0, withCron.stderr);
     const traceWithCron = readFileSync(traceFile, "utf8");
-    assert.match(traceWithCron, /^K3S=\/custom\/k3s KUBECONFIG=\/tmp\/custom\.kubeconfig ARGS=--max-age-days 25 --install-user-cron$/m);
+    assert.match(
+      traceWithCron,
+      /^K3S=\/custom\/k3s KUBECONFIG=\/tmp\/custom\.kubeconfig ARGS=--max-age-days 25 --install-user-cron --cron-deploy-lock-file \/tmp\/app\/deploy\.lock$/m,
+    );
+    assert.doesNotMatch(traceWithCron, /(?:^| )--deploy-lock-file /);
+
+    // 4. Invalid SKIP_DEPLOYER_TOKEN_ROTATE value fails closed (exit 2)
+    const skipGuardMatch = script.match(/if \[\[ "\$\{SKIP_DEPLOYER_TOKEN_ROTATE\}" != "true" && "\$\{SKIP_DEPLOYER_TOKEN_ROTATE\}" != "false" \]\]; then[\s\S]*?\nfi/);
+    assert.ok(skipGuardMatch, "SKIP_DEPLOYER_TOKEN_ROTATE validation guard missing");
+    const badSkip = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", skipGuardMatch[0]], {
+      encoding: "utf8",
+      env: { PATH: "/bin", SKIP_DEPLOYER_TOKEN_ROTATE: "maybe" },
+    });
+    assert.equal(badSkip.status, 2);
+    assert.match(badSkip.stderr, /invalid SKIP_DEPLOYER_TOKEN_ROTATE/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
