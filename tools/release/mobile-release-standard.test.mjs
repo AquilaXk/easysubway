@@ -389,6 +389,10 @@ test("release-artifacts.yml and mobile-release-artifacts.yml enforce rehearsal r
   assert.match(releaseWorkflow, /node tools\/release\/mobile-release-standard\.mjs render-release-notes/);
   assert.match(releaseWorkflow, /gh release create "\$\{RELEASE_TAG\}"[\s\S]*--draft[\s\S]*--latest=false/);
   assert.match(releaseWorkflow, /THIRD_PARTY_NOTICES\.md/);
+  assert.match(
+    releaseWorkflow,
+    /\n  homeserver-auto-deploy:\n[\s\S]*?inputs\.rehearsal != true[\s\S]*?inputs\.datapack_candidate_run_id == ''[\s\S]*?node tools\/release\/dispatch-homeserver-deploy\.mjs/,
+  );
 
   assert.match(mobilePreflight, /rehearsal:/);
   assert.match(mobilePreflight, /group:\s*mobile-artifact-preflight-/);

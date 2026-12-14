@@ -1759,6 +1759,74 @@ jobs:
             "${bundle_dir}/SHA256SUMS.txt" \
             "${bundle_dir}/THIRD_PARTY_NOTICES.md"
 
+  # 실릴리스(rehearsal=false, 데이터팩 체인 호환성 실행 제외) 전체 게이트·발행 통과 시에만
+  # homeserver-deploy.yml(image_ref: sha-<GITHUB_SHA>)을 자동 dispatch하고 post-release-check를 완결한다.
+  # 비상 수동 배포·롤백은 homeserver-deploy.yml 단독 workflow_dispatch, 데이터팩 배포는
+  # datapack-release-cross-repo-chain.yml이 그대로 소유한다.
+  homeserver-auto-deploy:
+    name: Home Server Auto-Deploy & Post-Release Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs:
+      - changes
+      - github-release-draft
+      - rc-evidence-manifest
+      - play-internal-upload
+    if: >-
+      ${{
+        always() &&
+        inputs.rehearsal != true &&
+        inputs.datapack_candidate_run_id == '' &&
+        (
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.github-release-draft.result == 'success') ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.android_rc_signing_mode == 'production-upload-key' && inputs.play_upload == 'internal' && needs.rc-evidence-manifest.result == 'success' && needs.play-internal-upload.result == 'success')
+        )
+      }}
+    concurrency:
+      group: release-homeserver-autodeploy-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Auto-Deploy / Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Auto-Deploy / Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version-file: .nvmrc
+
+      - name: Auto-Deploy / Dispatch Home Server Deploy and run post-release check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_EVENT_NAME: ${{ github.event_name }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_REHEARSAL: ${{ inputs.rehearsal }}
+          RELEASE_DATAPACK_CANDIDATE_RUN_ID: ${{ inputs.datapack_candidate_run_id }}
+          RELEASE_ANDROID_RC_SIGNING_MODE: ${{ inputs.android_rc_signing_mode }}
+          RELEASE_PLAY_UPLOAD: ${{ inputs.play_upload }}
+          PUBLIC_API_BASE_URL: ${{ vars.DEPLOY_PUBLIC_API_BASE_URL || 'https://easysubway-api.aquilaxk.site' }}
+        run: |
+          set -euo pipefail
+          node tools/release/dispatch-homeserver-deploy.mjs \
+            --base-url "${PUBLIC_API_BASE_URL}" \
+            --output "${RUNNER_TEMP}/homeserver-autodeploy-receipt.json" \
+            --summary "${GITHUB_STEP_SUMMARY}"
+
+      - name: Auto-Deploy / Upload post-release deployment receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: easysubway-release-homeserver-autodeploy-${{ github.sha }}
+          path: ${{ runner.temp }}/homeserver-autodeploy-receipt.json
+          if-no-files-found: ignore
+          retention-days: 30
+
   notify-slack-release-result:
     name: Slack / Release artifacts result
     runs-on: ubuntu-latest
@@ -1774,6 +1842,7 @@ jobs:
       - mobile-signing-android-production
       - github-release-rehearsal
       - github-release-draft
+      - homeserver-auto-deploy
     if: >-
       ${{
         always() &&
