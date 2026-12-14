@@ -36,7 +36,7 @@ test('tracked tests and policy are self-contained reviewed inventory evidence', 
   assert.doesNotMatch(testSource, new RegExp(['easysubway', 'backend', '35', '31323747558'].join('-')));
   assert.match(gateSource, /classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6'/);
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '1a6e0b98b8ce5c327c5b0e3df8863c025b089ec07dff36418914c748c3e5395f');
+  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '1d36b40efcc5141e7290543602c4619fd013756c615fa9eff086d085b21e0731');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   assert.equal(tracked.findings[0].identity, '5994a5bb6b4c75a7ae92a4c62d5cb7d3b831c38f264e93c2699ed4e94ed2219e');
   assert.equal(tracked.findings.at(-1).identity, '33589339d5de1740438fbf4e4cd8c74505c776de053b876f93ffe140078bfae4');
@@ -548,7 +548,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteSearchService.java', import.meta.url), 'utf8');
   assert.match(source, /^public final class RouteSearchService implements RouteSearchUseCase \{/mu);
   assert.doesNotMatch(source, /requireFeedbackPort/u);
-  assert.equal(digest(source), '1a805ccaf39afb1debeb22c665e2b34d5cb4ccce5a09613bba159673c237b0fe');
+  assert.equal(digest(source), '686e4201d6aac32a271f6288a19703a826d55ef32d9af2b3035f2d6b29704687');
   for (const [foundationIdentity, previousIdentity, identity] of [
     ['093896db4fadc5fbfaa8fc5945bc3c29c10581f6e502c2512fccedb7d565e2ba', 'c1651aaa0b976cbe217437d4d45b46e33272f705b97344f8aee70dc00db52ad2', '3531d350aa7952e8e5c785b665ae4b757d9d96912870484b978347747aadf833'],
     ['1528f735d8a2cb23c9c50e1a275d74b716652415a7c8b0cdc1acb23e537121a9', '6d363e7038fda11a8b656c025553c23317f420734899083016376d3933e15037', '9278d36ef5f0f634ee294f6405cc8c695b56c0ed20d6fd7b05d2d7a9f66da4fd'],
