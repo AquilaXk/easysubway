@@ -2,7 +2,7 @@
 
 /**
  * CI Guard: Anti-Cheat & Pipeline Completeness Validator
- * Modeled after EasyConvert Anti-Cheating & Integrity Guard standard.
+ * Deterministic anti-cheating and test integrity guard standard.
  *
  * Deterministically scans the entire codebase, canonical datapacks, and test suites to detect:
  * 1. ANTI-CIRCULAR-MOCKING: Test oracles or helpers circularly importing production materializers.
@@ -54,7 +54,7 @@ function getLineAndSnippet(content, index, matchLength = 0) {
 }
 
 // ============================================================================
-// Gate 1: Circular Mocking (EasyConvert Pattern)
+// Gate 1: Circular Mocking (Anti-Cheat Gate)
 // ============================================================================
 export function checkCircularMocking(repoRoot = REPO_ROOT) {
   const violations = [];
@@ -94,7 +94,7 @@ export function checkCircularMocking(repoRoot = REPO_ROOT) {
 }
 
 // ============================================================================
-// Gate 2: Silent Pass & Tool Absence Bypasses (EasyConvert Pattern)
+// Gate 2: Silent Pass & Tool Absence Bypasses (Anti-Cheat Gate)
 // ============================================================================
 export function checkSilentPassBypasses(repoRoot = REPO_ROOT) {
   const violations = [];
@@ -144,7 +144,7 @@ export function checkSilentPassBypasses(repoRoot = REPO_ROOT) {
 }
 
 // ============================================================================
-// Gate 3: Hollow Assertions (EasyConvert Pattern)
+// Gate 3: Hollow Assertions (Anti-Cheat Gate)
 // ============================================================================
 export function checkHollowAssertions(repoRoot = REPO_ROOT) {
   const violations = [];
@@ -198,7 +198,7 @@ export function checkHollowAssertions(repoRoot = REPO_ROOT) {
 }
 
 // ============================================================================
-// Gate: Circular Oracle (Anti-Cheat Modeled after EasyConvert)
+// Gate: Circular Oracle (Anti-Cheat Gate)
 // ============================================================================
 
 // 범용 공용 helper(검증 대상 production 함수가 아닌 입력 변환 도구)만 이름 단위로 허용한다.
@@ -787,7 +787,7 @@ export function checkCircularOracles(repoRoot = REPO_ROOT) {
 }
 
 // ============================================================================
-// Gate 4: Production Cheats & Backdoors (EasyConvert + EasySubway)
+// Gate 4: Production Cheats & Backdoors (Core + EasySubway)
 // ============================================================================
 export function checkProductionCheats(repoRoot = REPO_ROOT) {
   const violations = [];
@@ -1114,7 +1114,7 @@ export function runAntiCheatAudit(options = {}) {
 
   const allViolations = [];
 
-  // 1. EasyConvert Core Integrity Gates
+  // 1. Core Integrity Gates
   allViolations.push(...checkCircularMocking(repoRoot));
   allViolations.push(...checkSilentPassBypasses(repoRoot));
   allViolations.push(...checkHollowAssertions(repoRoot));
@@ -1176,7 +1176,7 @@ export function runAntiCheatAudit(options = {}) {
 
 // CLI Execution
 if (process.argv[1] && resolve(process.argv[1]) === resolve(__filename)) {
-  console.log('\n🔒 Running EasySubway Anti-Cheat & Test Integrity Guard (EasyConvert Standard)...\n');
+  console.log('\n🔒 Running EasySubway Anti-Cheat & Test Integrity Guard...\n');
   const violations = runAntiCheatAudit();
   if (violations.length > 0) {
     console.error(`\x1b[31m❌ [REJECTED] Found ${violations.length} Anti-Cheat & Test Integrity violation(s):\x1b[0m\n`);

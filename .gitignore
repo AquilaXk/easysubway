@@ -4,7 +4,6 @@
 *.md
 !/README.md
 !/README.ko.md
-!/CONTRIBUTING.md
 !/SECURITY.md
 !/THIRD_PARTY_NOTICES.md
 

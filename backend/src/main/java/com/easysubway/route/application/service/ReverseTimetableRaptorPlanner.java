@@ -375,7 +375,29 @@ final class ReverseTimetableRaptorPlanner {
 	 * 꺼낸다. 대안 창 시작은 {@code max(가장 이른 준비 시각, 지금까지 찾은 가장 늦은 준비 시각 - 창 길이)}이고 늘기만
 	 * 한다. 꺼낸 상한이 창 시작보다 작으면 남은 라벨도 모두 창 밖이므로 탐색을 끝낸다.</p>
 	 */
-	private record ReversePatternView(int pattern, ReversePatternTrips patternTrips, int[] stops) {}
+	private static final class ReversePatternView {
+		private final int pattern;
+		private final ReversePatternTrips patternTrips;
+		private final int[] stops;
+
+		private ReversePatternView(int pattern, ReversePatternTrips patternTrips, int[] stops) {
+			this.pattern = pattern;
+			this.patternTrips = patternTrips;
+			this.stops = stops;
+		}
+
+		private int pattern() {
+			return pattern;
+		}
+
+		private ReversePatternTrips patternTrips() {
+			return patternTrips;
+		}
+
+		private int[] stops() {
+			return stops;
+		}
+	}
 
 	private record UpstreamTransfer(int transition, int seconds, String fromStationId, String toStationId) {}
 

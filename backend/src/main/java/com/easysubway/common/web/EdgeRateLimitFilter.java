@@ -219,7 +219,7 @@ final class EdgeRateLimitFilter extends OncePerRequestFilter {
 
 		GcraZoneLimiter(long intervalNanos, int burst, int maxKeys) {
 			this.intervalNanos = intervalNanos;
-			this.burstAllowanceNanos = (long) burst * intervalNanos;
+			this.burstAllowanceNanos = burst * intervalNanos;
 			this.maxKeys = maxKeys;
 			this.tatByClient = new LinkedHashMap<>(Math.min(maxKeys, 256), 0.75f, true);
 		}

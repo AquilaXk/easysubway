@@ -3071,7 +3071,7 @@ public final class RouteTimetableRaptorPlanner {
 		}
 
 		static int compareIsoDate(LocalDate left, LocalDate right) {
-			if (left == right) {
+			if (Objects.equals(left, right)) {
 				return 0;
 			}
 			if (left == null || right == null) {

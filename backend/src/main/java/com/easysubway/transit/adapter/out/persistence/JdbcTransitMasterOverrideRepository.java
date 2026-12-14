@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
@@ -157,7 +158,7 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 		this.databaseDialect = detectDatabaseDialect();
 	}
 
-	private volatile BundleCatalogIndex cachedBundleIndex;
+	private final AtomicReference<BundleCatalogIndex> cachedBundleIndex = new AtomicReference<>();
 
 	private record BundleCatalogIndex(
 		ActiveRouteBundleSnapshot snapshot,
@@ -169,7 +170,7 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 	}
 
 	private BundleCatalogIndex bundleCatalogIndex(ActiveRouteBundleSnapshot snapshot, RouteBundleFacilityCatalog catalog) {
-		BundleCatalogIndex cached = cachedBundleIndex;
+		BundleCatalogIndex cached = cachedBundleIndex.get();
 		if (cached != null && cached.snapshot() == snapshot) {
 			return cached;
 		}
@@ -224,7 +225,7 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 
 		BundleCatalogIndex built = new BundleCatalogIndex(
 			snapshot, mergedStations, mergedExits, mergedBaseFacilities, bundleFacilitiesById);
-		cachedBundleIndex = built;
+		cachedBundleIndex.set(built);
 		return built;
 	}
 
