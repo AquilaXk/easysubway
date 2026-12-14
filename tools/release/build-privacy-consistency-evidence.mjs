@@ -38,24 +38,24 @@ const BOUND_EVIDENCE_REFERENCES = {
       "https://github.com/AquilaXk/easysubway/issues/1018#issuecomment-5018496643",
   },
   // reviewedFormSha256/reviewedFormCommit은 Play Console Data Safety 5단계와 현행 tracked
-  // play-store-submission-content.json을 전수 대조한 파일 원문에 결속한다. 2026-07-28
-  // 읽기 전용 재검증에서 Console 노출 답변 변경·미저장 변경이 모두 0건이라 저장 버튼이
-  // 비활성이었고, 공개 역·출구 좌표는 사용자/기기 위치가 아니어서 재제출이 불필요했다.
-  // 이후 파일이 다시 바뀌면 현재 tracked sha256이 이 값과 달라지고
-  // evaluatePlayConsoleProvenanceConsistency가 그 차이를 STALE로 fail-closed 판정한다 —
-  // Console이 실제로 검토한 적 없는 내용을 검토된 것처럼 위조하지 않는다.
+  // play-store-submission-content.json을 전수 대조한 파일 원문에 결속한다. 2026-12-14
+  // Play Console에서 Firebase Crashlytics(비정상 종료 로그 수집·공유, 기기 또는 기타 ID
+  // 공유·앱 기능·필수 수집)를 반영해 변경사항을 검토 제출했다. 이후 파일이 다시 바뀌면
+  // 현재 tracked sha256이 이 값과 달라지고 evaluatePlayConsoleProvenanceConsistency가
+  // 그 차이를 STALE로 fail-closed 판정한다 — Console이 실제로 검토한 적 없는 내용을
+  // 검토된 것처럼 위조하지 않는다.
   playConsoleDataSafetyForm: {
     inventorySource: INVENTORY_FILE,
     formSource: PLAY_FORM_FILE,
-    reviewedFormCommit: "be0cd11b",
-    reviewedFormSha256: "81fddb35a8e6b29f2c9416ba8d258cd2c39dfc2fa9af4dcde7c1f8b7886c7543",
-    reverifiedAt: "2026-07-28",
-    recordedResult: "REVERIFIED_CONSOLE_MATCHES_TRACKED_NO_RESUBMISSION_REQUIRED",
+    reviewedFormCommit: "ab5e3dc58",
+    reviewedFormSha256: "05df48a92dcc508ec85ffd7b3fe15d8abd6c019d218090fc26fe8d02ef85b02b",
+    reverifiedAt: "2026-12-14",
+    recordedResult: "RESUBMITTED_CONSOLE_MATCHES_TRACKED_WITH_FIREBASE_CRASHLYTICS",
     verificationCommentUrl:
       "https://github.com/AquilaXk/easysubway/issues/2655#issuecomment-5099559760",
-    priorReverifiedAt: "2026-07-20",
-    priorReviewedFormCommit: "fa82ce6e",
-    priorReviewedFormSha256: "9ac24f19d8ab31389e75767050cf596f07142b541a53bb98ce8c1cf8ae9ad837",
+    priorReverifiedAt: "2026-07-28",
+    priorReviewedFormCommit: "be0cd11b",
+    priorReviewedFormSha256: "81fddb35a8e6b29f2c9416ba8d258cd2c39dfc2fa9af4dcde7c1f8b7886c7543",
     priorResubmittedAt: "2026-07-18",
     priorResubmittedFormCommit: "7ca86806",
   },
