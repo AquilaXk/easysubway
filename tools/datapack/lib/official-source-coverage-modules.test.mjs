@@ -9,6 +9,11 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 
 import { sha256 } from "../../lib/hash.mjs";
+import {
+  candidatePinnedJson,
+  candidatePinnedReader,
+  candidatePinnedWorkspace,
+} from "../test-fixtures/candidate-pinned-inputs.mjs";
 import * as importOfficialSources from "../import-official-sources.mjs";
 import * as reportCoverageGaps from "../report-coverage-gaps.mjs";
 import {
@@ -356,10 +361,11 @@ test("coverage-gap 헬퍼 모듈은 CLI·API query 보안·scope·해시 정합�
 });
 
 test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 바이트가 분할 전 정본 SHA-256과 일치한다", async () => {
+  const readPinned = await candidatePinnedReader({ root });
   const [inventory, capitalPilotInput, targets] = await Promise.all([
-    readFile(path.join(root, "tools/datapack/source-inventory.json"), "utf8").then(JSON.parse),
+    candidatePinnedJson(readPinned, "tools/datapack/source-inventory.json"),
     readFile(path.join(root, "tools/datapack/inputs/capital-pilot-production-source-input.json"), "utf8").then(JSON.parse),
-    readFile(path.join(root, "tools/datapack/nationwide-coverage-targets.json"), "utf8").then(JSON.parse),
+    candidatePinnedJson(readPinned, "tools/datapack/nationwide-coverage-targets.json"),
   ]);
   const capitalFixtureBytes = Buffer.from(
     `${JSON.stringify(importOfficialSources.buildFixture(inventory, capitalPilotInput), null, 2)}\n`,
@@ -371,6 +377,7 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
   assert.equal(targets.schemaVersion, 2);
 
   const scratch = await mkdtemp(path.join(tmpdir(), "coverage-modules-parity-"));
+  const workspace = await candidatePinnedWorkspace({ root });
   try {
     const reportPath = path.join(scratch, "coverage-report.json");
     await execFileAsync(
@@ -391,7 +398,7 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
         "--output",
         reportPath,
       ],
-      { cwd: root },
+      { cwd: workspace.root },
     );
     const reportBytes = await readFile(reportPath);
     assert.equal(
@@ -399,6 +406,7 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
       "c6074f7dba5f4dd7912b733baa80c9f342a8adc887e3a21d4bf212789a29c7c5",
     );
   } finally {
+    await workspace.cleanup();
     await rm(scratch, { recursive: true, force: true });
   }
 });
