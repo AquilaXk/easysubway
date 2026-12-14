@@ -1766,7 +1766,7 @@ jobs:
   homeserver-auto-deploy:
     name: Home Server Auto-Deploy & Post-Release Check
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     needs:
       - changes
       - github-release-draft
@@ -1775,6 +1775,7 @@ jobs:
     if: >-
       ${{
         always() &&
+        !cancelled() &&
         inputs.rehearsal != true &&
         inputs.datapack_candidate_run_id == '' &&
         (

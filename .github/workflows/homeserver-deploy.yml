@@ -1,5 +1,7 @@
 name: Home Server Deploy
 
+run-name: ${{ format('Home Server Deploy ({0} {1})', inputs.action || 'deploy', inputs.image_ref || 'main') }}
+
 on:
   workflow_dispatch:
     inputs:
