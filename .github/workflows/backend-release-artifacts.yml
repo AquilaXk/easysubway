@@ -8,6 +8,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      promote_main:
+        description: "Promote verified immutable digest to :main alias after Backend CI and Security Scan pass"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -242,6 +248,10 @@ jobs:
       contents: read
       packages: write
       security-events: write
+    outputs:
+      image: ${{ steps.publish_image.outputs.image }}
+      image_digest: ${{ steps.publish_image.outputs.image_digest }}
+      sha_tag: ${{ steps.publish_image.outputs.sha_tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -385,15 +395,21 @@ jobs:
             echo "published image runtime platform ${platform}, expected linux/amd64,linux/arm64" >&2
             exit 1
           fi
+          sha_tag="${repository}:sha-${GITHUB_SHA}"
           {
             echo "image=${subject}"
             echo "imageDigest=${digest}"
+            echo "shaTag=${sha_tag}"
             echo "gitSha=${GITHUB_SHA}"
             echo "platform=${platform}"
             echo "sbom=sbom.json"
             echo "provenance=provenance.json"
           } > release-artifacts/backend/release-metadata.txt
-          echo "image=${subject}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "image=${subject}"
+            echo "image_digest=${digest}"
+            echo "sha_tag=${sha_tag}"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Scan published backend OCI image with Trivy
         id: trivy_release
@@ -417,6 +433,22 @@ jobs:
         with:
           sarif_file: ${{ runner.temp }}/trivy-backend-release.sarif
           category: trivy-backend-image-release
+
+      - name: Tag verified commit image (sha-<commit>)
+        shell: bash
+        env:
+          IMAGE_SUBJECT: ${{ steps.publish_image.outputs.image }}
+          IMAGE_DIGEST: ${{ steps.publish_image.outputs.image_digest }}
+          SHA_TAG: ${{ steps.publish_image.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${SHA_TAG}" "${IMAGE_SUBJECT}"
+          tagged_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${SHA_TAG}")"
+          if [[ "${tagged_digest}" != "${IMAGE_DIGEST}" ]]; then
+            echo "sha tag digest mismatch: got ${tagged_digest}, expected ${IMAGE_DIGEST}" >&2
+            exit 1
+          fi
+          printf 'tagged verified commit image: %s -> %s\n' "${SHA_TAG}" "${IMAGE_DIGEST}"
 
       - name: Publish and verify Journey contract OCI artifact
         shell: bash
@@ -495,3 +527,182 @@ jobs:
           path: release-artifacts/backend
           if-no-files-found: error
           retention-days: 14
+
+  promote-verified-image:
+    name: Promote verified backend image
+    needs: backend-release
+    # sha-<commit> 선빌드·Trivy 통과 후 필수 CI(Backend CI·Security Scan) 성공을 확인한 뒤에만
+    # :main 별칭을 무재빌드 승격한다. 운영 k3s 배포는 계속 불변 @sha256 다이제스트만 소비한다.
+    if: ${{ needs.backend-release.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.promote_main != false) }}
+    concurrency:
+      group: backend-image-promote-main
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - name: Validate prebuilt immutable image identity
+        shell: bash
+        env:
+          IMAGE_SUBJECT: ${{ needs.backend-release.outputs.image }}
+          IMAGE_DIGEST: ${{ needs.backend-release.outputs.image_digest }}
+          SHA_TAG: ${{ needs.backend-release.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${IMAGE_DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "invalid prebuilt image digest: ${IMAGE_DIGEST}" >&2
+            exit 1
+          fi
+          if [[ "${IMAGE_SUBJECT}" != "ghcr.io/aquilaxk/easysubway-backend@${IMAGE_DIGEST}" ]]; then
+            echo "image subject mismatch: ${IMAGE_SUBJECT}" >&2
+            exit 1
+          fi
+          if [[ "${SHA_TAG}" != "ghcr.io/aquilaxk/easysubway-backend:sha-${GITHUB_SHA}" ]]; then
+            echo "sha tag mismatch: ${SHA_TAG}" >&2
+            exit 1
+          fi
+
+      - name: Wait for required CI workflows (Backend CI and Security Scan)
+        id: ci_gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          deadline="$((SECONDS + 1500))"
+          backend_ci_run_id=""
+          security_scan_run_id=""
+
+          check_workflow_status() {
+            local workflow_file="$1"
+            local runs_json
+            runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_file}/runs?branch=main&head_sha=${GITHUB_SHA}&per_page=20")"
+            local success_id
+            success_id="$(jq -r '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'" and .conclusion == "success")][0].id // empty' <<< "${runs_json}")"
+            if [[ -n "${success_id}" ]]; then
+              printf 'SUCCESS:%s\n' "${success_id}"
+              return 0
+            fi
+            local active_count
+            active_count="$(jq -r '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'" and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' <<< "${runs_json}")"
+            if [[ "${active_count}" -gt 0 ]]; then
+              printf 'PENDING:\n'
+              return 0
+            fi
+            local failed_conclusion
+            failed_conclusion="$(jq -r '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'" and .status == "completed")][0].conclusion // empty' <<< "${runs_json}")"
+            if [[ -n "${failed_conclusion}" ]]; then
+              printf 'FAILED:%s\n' "${failed_conclusion}"
+              return 0
+            fi
+            printf 'PENDING:\n'
+          }
+
+          while true; do
+            if [[ -z "${backend_ci_run_id}" ]]; then
+              backend_state="$(check_workflow_status "backend-ci.yml")"
+              case "${backend_state}" in
+                SUCCESS:*) backend_ci_run_id="${backend_state#SUCCESS:}" ;;
+                FAILED:*)
+                  echo "promotion blocked: backend-ci.yml failed for ${GITHUB_SHA} (${backend_state#FAILED:})" >&2
+                  exit 1
+                  ;;
+              esac
+            fi
+            if [[ -z "${security_scan_run_id}" ]]; then
+              security_state="$(check_workflow_status "security-scan.yml")"
+              case "${security_state}" in
+                SUCCESS:*) security_scan_run_id="${security_state#SUCCESS:}" ;;
+                FAILED:*)
+                  echo "promotion blocked: security-scan.yml failed for ${GITHUB_SHA} (${security_state#FAILED:})" >&2
+                  exit 1
+                  ;;
+              esac
+            fi
+            if [[ -n "${backend_ci_run_id}" && -n "${security_scan_run_id}" ]]; then
+              break
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "timed out waiting for required CI (backend-ci.yml=${backend_ci_run_id:-pending}, security-scan.yml=${security_scan_run_id:-pending}) for ${GITHUB_SHA}" >&2
+              exit 1
+            fi
+            sleep 20
+          done
+
+          {
+            echo "backend_ci_run_id=${backend_ci_run_id}"
+            echo "security_scan_run_id=${security_scan_run_id}"
+          } >> "${GITHUB_OUTPUT}"
+          printf 'required CI passed: backend-ci=%s security-scan=%s sha=%s\n' \
+            "${backend_ci_run_id}" "${security_scan_run_id}" "${GITHUB_SHA}"
+
+      - name: Check whether commit is still current main HEAD
+        id: head_check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "${main_head}" != "${GITHUB_SHA}" ]]; then
+            echo "::notice title=Skip :main promotion::main HEAD moved to ${main_head}; preserving immutable sha-${GITHUB_SHA} tag without downgrading :main."
+            echo "should_promote=false" >> "${GITHUB_OUTPUT}"
+            echo "main_head=${main_head}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "should_promote=true" >> "${GITHUB_OUTPUT}"
+            echo "main_head=${main_head}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Log in to GHCR
+        if: ${{ steps.head_check.outputs.should_promote == 'true' }}
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote verified digest to :main alias
+        if: ${{ steps.head_check.outputs.should_promote == 'true' }}
+        shell: bash
+        env:
+          IMAGE_SUBJECT: ${{ needs.backend-release.outputs.image }}
+          IMAGE_DIGEST: ${{ needs.backend-release.outputs.image_digest }}
+          SHA_TAG: ${{ needs.backend-release.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          sha_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${SHA_TAG}")"
+          if [[ "${sha_digest}" != "${IMAGE_DIGEST}" ]]; then
+            echo "prebuilt sha tag digest drift: got ${sha_digest}, expected ${IMAGE_DIGEST}" >&2
+            exit 1
+          fi
+          main_tag="ghcr.io/aquilaxk/easysubway-backend:main"
+          docker buildx imagetools create --tag "${main_tag}" "${IMAGE_SUBJECT}"
+          promoted_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${main_tag}")"
+          if [[ "${promoted_digest}" != "${IMAGE_DIGEST}" ]]; then
+            echo "promoted :main digest mismatch: got ${promoted_digest}, expected ${IMAGE_DIGEST}" >&2
+            exit 1
+          fi
+          printf 'promoted verified digest: %s -> %s\n' "${main_tag}" "${IMAGE_DIGEST}"
+
+      - name: Write promotion summary
+        if: ${{ always() }}
+        shell: bash
+        env:
+          IMAGE_SUBJECT: ${{ needs.backend-release.outputs.image }}
+          SHA_TAG: ${{ needs.backend-release.outputs.sha_tag }}
+          SHOULD_PROMOTE: ${{ steps.head_check.outputs.should_promote }}
+          MAIN_HEAD: ${{ steps.head_check.outputs.main_head }}
+          BACKEND_CI_RUN_ID: ${{ steps.ci_gate.outputs.backend_ci_run_id }}
+          SECURITY_SCAN_RUN_ID: ${{ steps.ci_gate.outputs.security_scan_run_id }}
+        run: |
+          {
+            echo "### Backend Image Promotion"
+            echo "- Immutable digest: \`${IMAGE_SUBJECT}\`"
+            echo "- Commit tag: \`${SHA_TAG}\`"
+            echo "- Required CI: \`backend-ci.yml\` (#${BACKEND_CI_RUN_ID:-n/a}), \`security-scan.yml\` (#${SECURITY_SCAN_RUN_ID:-n/a})"
+            echo "- Promoted \`:main\`: \`${SHOULD_PROMOTE:-false}\` (current main HEAD: \`${MAIN_HEAD:-unknown}\`)"
+            echo "- Production deploy policy: immutable \`@sha256\` digest only"
+          } >> "${GITHUB_STEP_SUMMARY}"

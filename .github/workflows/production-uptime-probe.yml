@@ -1,0 +1,82 @@
+name: Production Uptime Probe
+
+# 상시 공개 API 에지 가용성·차단 경로(404) 무인증 라이브 프로브.
+# - 정각(:00) 혼잡을 피해 매시 17·47분에 실행하며 수동 workflow_dispatch도 지원한다.
+# - 전역 정기 자동화 변수(MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true')와 개별 킬스위치
+#   (PRODUCTION_UPTIME_PROBE_ENABLED != 'false')를 모두 준수한다.
+# - 최소 권한(contents: read)만 사용하며 프로브 대상 URL을 공개 운영 API로 고정해 SSRF를 막는다.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-uptime-probe
+  cancel-in-progress: false
+
+jobs:
+  uptime-probe:
+    name: Production edge uptime probe
+    if: ${{ github.event_name == 'workflow_dispatch' || (vars.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true' && vars.PRODUCTION_UPTIME_PROBE_ENABLED != 'false') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    env:
+      SLACK_CI_WEBHOOK_URL: ${{ secrets.SLACK_CI_WEBHOOK_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+
+      - name: Probe live production API readiness and blocked edge paths
+        id: probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/ops/production-uptime-probe.mjs \
+            --base-url "https://easysubway-api.aquilaxk.site" \
+            --retries 3 \
+            --retry-delay-ms 3000 \
+            --timeout-ms 10000 \
+            --output "${RUNNER_TEMP}/production-uptime-probe.json" \
+            --summary "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload uptime probe report
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: production-uptime-probe-${{ github.run_id }}
+          path: ${{ runner.temp }}/production-uptime-probe.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Notify Slack on uptime probe failure
+        if: ${{ failure() && env.SLACK_CI_WEBHOOK_URL == '' }}
+        run: echo "::notice title=Slack notification::SLACK_CI_WEBHOOK_URL is not configured."
+
+      - name: Send Slack uptime alert
+        if: ${{ failure() && env.SLACK_CI_WEBHOOK_URL != '' }}
+        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c
+        with:
+          webhook: ${{ env.SLACK_CI_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: "EasySubway Production Uptime Probe failed"
+            blocks:
+              - type: section
+                text:
+                  type: mrkdwn
+                  text: |
+                    *EasySubway 운영 API 상시 프로브 실패*
+                    • target: `https://easysubway-api.aquilaxk.site`
+                    • event: `${{ github.event_name }}`
+                    • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>

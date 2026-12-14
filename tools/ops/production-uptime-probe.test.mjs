@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import http from "node:http";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { promisify } from "node:util";
+
+import {
+  BLOCKED_PATHS,
+  DEFAULT_PUBLIC_API_BASE_URL,
+  MAX_PROBE_BODY_BYTES,
+  READINESS_PATH,
+  renderProbeSummaryMarkdown,
+  runProductionUptimeProbe,
+  validateBaseUrl,
+} from "./production-uptime-probe.mjs";
+
+const execFileAsync = promisify(execFile);
+const root = path.resolve(import.meta.dirname, "../..");
+const scriptPath = path.join(root, "tools/ops/production-uptime-probe.mjs");
+const readRepo = (rel) => readFileSync(path.join(root, rel), "utf8");
+
+async function withEdgeServer(handler, fn) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    return await fn(baseUrl);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test("validateBaseUrl enforces https by default and rejects credentials, query, and non-loopback http", () => {
+  assert.equal(validateBaseUrl("https://easysubway-api.aquilaxk.site/"), "https://easysubway-api.aquilaxk.site");
+  assert.equal(
+    validateBaseUrl("http://127.0.0.1:8080/", { allowLoopbackHttp: true }),
+    "http://127.0.0.1:8080",
+  );
+  assert.throws(() => validateBaseUrl("http://127.0.0.1:8080"), /E_PROBE_INVALID_URL/);
+  assert.throws(() => validateBaseUrl("http://example.invalid", { allowLoopbackHttp: true }), /E_PROBE_INVALID_URL/);
+  assert.throws(() => validateBaseUrl("https://user:pass@easysubway-api.aquilaxk.site"), /userinfo/);
+  assert.throws(() => validateBaseUrl("https://easysubway-api.aquilaxk.site?x=1"), /query or fragment/);
+  assert.throws(() => validateBaseUrl(""), /non-empty URL/);
+});
+
+test("production-uptime-probe CLI passes on healthy readiness + 404 blocked paths and writes report and summary", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "uptime-probe-pass-"));
+  try {
+    await withEdgeServer((req, res) => {
+      if (req.url === READINESS_PATH) {
+        res.writeHead(200, {
+          "content-type": "application/json",
+          "cache-control": "public, max-age=1",
+        });
+        res.end(JSON.stringify({ status: "UP" }));
+        return;
+      }
+      if (BLOCKED_PATHS.includes(req.url)) {
+        res.writeHead(404, { "content-type": "text/plain" });
+        res.end("Not Found");
+        return;
+      }
+      res.writeHead(500);
+      res.end("unexpected");
+    }, async (baseUrl) => {
+      const outputPath = path.join(dir, "report.json");
+      const summaryPath = path.join(dir, "summary.md");
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        [
+          scriptPath,
+          "--base-url",
+          baseUrl,
+          "--allow-loopback-http",
+          "--retries",
+          "2",
+          "--retry-delay-ms",
+          "0",
+          "--timeout-ms",
+          "2000",
+          "--output",
+          outputPath,
+          "--summary",
+          summaryPath,
+        ],
+        { encoding: "utf8" },
+      );
+      const report = JSON.parse(readFileSync(outputPath, "utf8"));
+      assert.equal(report.status, "PASS");
+      assert.equal(report.readiness.ok, true);
+      assert.equal(report.readiness.httpStatus, 200);
+      assert.equal(report.readiness.cacheControl, "public, max-age=1");
+      assert.equal(report.blockedChecks.length, 3);
+      assert.ok(report.blockedChecks.every((check) => check.ok && check.httpStatus === 404));
+      assert.equal(JSON.parse(stdout).status, "PASS");
+      const summary = readFileSync(summaryPath, "utf8");
+      assert.match(summary, /Production Uptime Probe \(PASS\)/);
+      assert.match(summary, /\/actuator\/prometheus/);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runProductionUptimeProbe retries transient 503 readiness and transient 502 blocked path responses", async () => {
+  const hits = new Map();
+  await withEdgeServer((req, res) => {
+    const count = (hits.get(req.url) ?? 0) + 1;
+    hits.set(req.url, count);
+    if (req.url === READINESS_PATH) {
+      if (count === 1) {
+        res.writeHead(503, { "content-type": "application/json" });
+        res.end(JSON.stringify({ status: "DOWN" }));
+        return;
+      }
+      res.writeHead(200, {
+        "content-type": "application/json",
+        "cache-control": "public, max-age=1",
+      });
+      res.end(JSON.stringify({ status: "UP" }));
+      return;
+    }
+    if (req.url === "/actuator/prometheus" && count === 1) {
+      res.writeHead(502);
+      res.end("bad gateway");
+      return;
+    }
+    res.writeHead(404);
+    res.end("not found");
+  }, async (baseUrl) => {
+    const report = await runProductionUptimeProbe({
+      baseUrl,
+      allowLoopbackHttp: true,
+      retries: 3,
+      retryDelayMs: 0,
+      timeoutMs: 2000,
+    });
+    assert.equal(report.status, "PASS");
+    assert.equal(report.readiness.attempts, 2);
+    assert.equal(report.blockedChecks[0].attempts, 2);
+  });
+});
+
+test("runProductionUptimeProbe fails closed on non-UP status, wrong Cache-Control, malformed JSON, oversized body, or exposed blocked path", async () => {
+  const failureCases = [
+    {
+      name: "readiness DOWN",
+      handler: (req, res) => {
+        if (req.url === READINESS_PATH) {
+          res.writeHead(200, { "cache-control": "public, max-age=1" });
+          res.end(JSON.stringify({ status: "DOWN" }));
+        } else {
+          res.writeHead(404);
+          res.end();
+        }
+      },
+      pattern: /expected readiness status 'UP'/,
+    },
+    {
+      name: "missing Cache-Control",
+      handler: (req, res) => {
+        if (req.url === READINESS_PATH) {
+          res.writeHead(200, { "cache-control": "no-store" });
+          res.end(JSON.stringify({ status: "UP" }));
+        } else {
+          res.writeHead(404);
+          res.end();
+        }
+      },
+      pattern: /expected Cache-Control 'public, max-age=1'/,
+    },
+    {
+      name: "malformed JSON",
+      handler: (req, res) => {
+        if (req.url === READINESS_PATH) {
+          res.writeHead(200, { "cache-control": "public, max-age=1" });
+          res.end("{not-json");
+        } else {
+          res.writeHead(404);
+          res.end();
+        }
+      },
+      pattern: /not valid JSON/,
+    },
+    {
+      name: "oversized response body",
+      handler: (req, res) => {
+        if (req.url === READINESS_PATH) {
+          res.writeHead(200, { "cache-control": "public, max-age=1" });
+          res.end("A".repeat(MAX_PROBE_BODY_BYTES + 256));
+        } else {
+          res.writeHead(404);
+          res.end();
+        }
+      },
+      pattern: /E_PROBE_BODY_TOO_LARGE/,
+    },
+    {
+      name: "exposed /actuator/prometheus returns 200",
+      handler: (req, res) => {
+        if (req.url === READINESS_PATH) {
+          res.writeHead(200, { "cache-control": "public, max-age=1" });
+          res.end(JSON.stringify({ status: "UP" }));
+        } else if (req.url === "/actuator/prometheus") {
+          res.writeHead(200);
+          res.end("# HELP jvm_memory");
+        } else {
+          res.writeHead(404);
+          res.end();
+        }
+      },
+      pattern: /blocked path returned HTTP 200/,
+    },
+  ];
+
+  for (const scenario of failureCases) {
+    await withEdgeServer(scenario.handler, async (baseUrl) => {
+      const report = await runProductionUptimeProbe({
+        baseUrl,
+        allowLoopbackHttp: true,
+        retries: 1,
+        retryDelayMs: 0,
+        timeoutMs: 2000,
+      });
+      assert.equal(report.status, "FAIL", scenario.name);
+      const summary = renderProbeSummaryMarkdown(report);
+      assert.match(summary, scenario.pattern, scenario.name);
+    });
+  }
+});
+
+test("production-uptime-probe.yml aligns off-minute schedule, kill switches, minimal permissions, and homeserver-deploy edge parity", () => {
+  const uptimeWorkflow = readRepo(".github/workflows/production-uptime-probe.yml");
+  const deployWorkflow = readRepo(".github/workflows/homeserver-deploy.yml");
+
+  assert.match(uptimeWorkflow, /cron:\s*"17,47 \* \* \* \*"/);
+  assert.match(uptimeWorkflow, /workflow_dispatch:/);
+  assert.match(uptimeWorkflow, /^permissions: \{\}$/m);
+  assert.match(uptimeWorkflow, /group: production-uptime-probe\n  cancel-in-progress: false/);
+  assert.match(uptimeWorkflow, /vars\.MONOREPO_SCHEDULED_AUTOMATION_ENABLED == 'true'/);
+  assert.match(uptimeWorkflow, /vars\.PRODUCTION_UPTIME_PROBE_ENABLED != 'false'/);
+  assert.match(uptimeWorkflow, /node tools\/ops\/production-uptime-probe\.mjs/);
+  assert.match(uptimeWorkflow, new RegExp(`--base-url "${DEFAULT_PUBLIC_API_BASE_URL.replaceAll(".", "\\.")}"`));
+  assert.match(uptimeWorkflow, /SLACK_CI_WEBHOOK_URL: \$\{\{ secrets\.SLACK_CI_WEBHOOK_URL \}\}/);
+  assert.match(uptimeWorkflow, /if: \$\{\{ failure\(\) && env\.SLACK_CI_WEBHOOK_URL != '' \}\}/);
+  assert.doesNotMatch(uptimeWorkflow, /if:[^\n]*secrets\./);
+
+  // homeserver-deploy.yml의 배포 직후 라이브 프로브와 상시 uptime 프로브의 경로·기준 일치 확인
+  assert.ok(deployWorkflow.includes(DEFAULT_PUBLIC_API_BASE_URL));
+  assert.ok(deployWorkflow.includes(READINESS_PATH));
+  for (const blockedPath of BLOCKED_PATHS) {
+    assert.ok(deployWorkflow.includes(`"${blockedPath}"`), `homeserver-deploy.yml missing blocked path ${blockedPath}`);
+  }
+});
+
+test("backend-release-artifacts.yml separates sha-<commit> prebuild from CI-gated :main promotion without rebuilding", () => {
+  const workflow = readRepo(".github/workflows/backend-release-artifacts.yml");
+
+  assert.match(workflow, /promote_main:\n\s+description:/);
+  assert.match(workflow, /sha_tag="\$\{repository\}:sha-\$\{GITHUB_SHA\}"/);
+  assert.match(workflow, /echo "shaTag=\$\{sha_tag\}"/);
+  assert.match(workflow, /name: Tag verified commit image \(sha-<commit>\)/);
+  assert.ok(
+    workflow.indexOf("name: Scan published backend OCI image with Trivy") <
+      workflow.indexOf("name: Tag verified commit image (sha-<commit>)"),
+    "sha-<commit> tag must only be published after Trivy image scan succeeds",
+  );
+  assert.match(workflow, /\n  promote-verified-image:\n/);
+  assert.match(workflow, /needs: backend-release/);
+  assert.match(workflow, /group: backend-image-promote-main\n\s+cancel-in-progress: false/);
+  assert.match(workflow, /check_workflow_status "backend-ci\.yml"/);
+  assert.match(workflow, /check_workflow_status "security-scan\.yml"/);
+  assert.match(workflow, /promotion blocked: backend-ci\.yml failed/);
+  assert.match(workflow, /promotion blocked: security-scan\.yml failed/);
+  assert.match(workflow, /git\/ref\/heads\/main/);
+  assert.match(workflow, /docker buildx imagetools create --tag "\$\{main_tag\}" "\$\{IMAGE_SUBJECT\}"/);
+  assert.match(workflow, /promoted :main digest mismatch/);
+});
