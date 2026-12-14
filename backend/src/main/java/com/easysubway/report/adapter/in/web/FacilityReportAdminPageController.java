@@ -5,23 +5,21 @@ import com.easysubway.admin.savedview.application.port.in.AdminSavedViewUseCase;
 import com.easysubway.admin.savedview.domain.AdminSavedView;
 import com.easysubway.admin.web.AdminFormErrorView;
 import com.easysubway.admin.web.AdminMasterLabelResolver;
-import com.easysubway.common.domain.PageResult;
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.common.web.WebMessageResolver;
 import com.easysubway.common.web.pagination.EgovPaginationView;
 import com.easysubway.report.application.port.in.FacilityReportListQuery;
-import com.easysubway.report.application.port.in.FacilityReportPageRequest;
-import com.easysubway.report.application.port.out.LoadFacilityReportPhotoPort;
 import com.easysubway.report.application.port.in.FacilityReportUseCase;
 import com.easysubway.report.application.port.in.ReviewFacilityReportCommand;
+import com.easysubway.report.application.port.out.LoadFacilityReportPhotoPort;
 import com.easysubway.report.domain.FacilityReport;
 import com.easysubway.report.domain.FacilityReportReviewAudit;
 import com.easysubway.report.domain.FacilityReportReviewDecision;
-import com.easysubway.report.domain.ReportSlaBadge;
-import com.easysubway.report.domain.FacilityReportSummary;
 import com.easysubway.report.domain.FacilityReportStatus;
+import com.easysubway.report.domain.FacilityReportSummary;
 import com.easysubway.report.domain.FacilityReportType;
 import com.easysubway.report.domain.ReportProcessingTimeSummary;
+import com.easysubway.report.domain.ReportSlaBadge;
 import com.easysubway.transit.domain.MasterDataWriteNotAllowedException;
 import io.github.wimdeblauwe.htmx.spring.boot.mvc.HxRequest;
 import io.github.wimdeblauwe.htmx.spring.boot.mvc.HxTrigger;
@@ -29,24 +27,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
-import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -62,29 +53,17 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.util.UriUtils;
 
 @Controller
 class FacilityReportAdminPageController {
 
 	private static final int REPORT_SURGE_ALERT_THRESHOLD = 10;
-	private static final long REPORT_SURGE_LOOKBACK_HOURS = 24;
-	private static final String REPORTS_PROGRAM_ID = "a-reports";
-	// 사진 endpoint의 @PreAuthorize('admin.report.photo.read')와 같은 권한. 목록 썸네일 노출 게이팅에 쓴다.
-	private static final String REPORT_PHOTO_READ_AUTHORITY = "admin.report.photo.read";
-	private static final Set<String> ALLOWED_SAVED_VIEW_QUERY_KEYS = Set.of(
-		"status", "keyword", "station", "type", "hasPhoto", "from", "to", "sort"
-	);
-	// 프로토콜 규격: HTML date 입력·관리자 필터 계약은 4자리 연도 YYYY-MM-DD만 허용한다(ISO_LOCAL_DATE의 부호·5자리 이상 연도 차단).
-	private static final Pattern FOUR_DIGIT_ISO_LOCAL_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
 	private final FacilityReportUseCase facilityReportUseCase;
 	private final LoadFacilityReportPhotoPort loadFacilityReportPhotoPort;
-	private final WebMessageResolver messages;
 	private final AdminAuditWriter auditWriter;
-	private final AdminMasterLabelResolver labelResolver;
 	private final AdminSavedViewUseCase savedViewUseCase;
-	private final Clock clock;
+	private final FacilityReportAdminPageModelAssembler modelAssembler;
 
 	@Autowired
 	FacilityReportAdminPageController(
@@ -139,11 +118,15 @@ class FacilityReportAdminPageController {
 	) {
 		this.facilityReportUseCase = facilityReportUseCase;
 		this.loadFacilityReportPhotoPort = loadFacilityReportPhotoPort;
-		this.messages = messages;
 		this.auditWriter = auditWriter;
-		this.labelResolver = labelResolver;
 		this.savedViewUseCase = savedViewUseCase;
-		this.clock = clock;
+		this.modelAssembler = new FacilityReportAdminPageModelAssembler(
+			facilityReportUseCase,
+			messages,
+			labelResolver,
+			savedViewUseCase,
+			clock
+		);
 	}
 
 	@GetMapping("/admin/reports/page")
@@ -171,10 +154,10 @@ class FacilityReportAdminPageController {
 			status, keyword, station, type, hasPhoto, from, to, sort, page, size);
 		EgovPaginationView pageView = reportListPageView(query);
 		if (pageView.page() != query.page() || pageView.size() != query.size()) {
-			return redirectToReportList(query, pageView);
+			return FacilityReportAdminPageLinks.redirectToReportList(query, pageView);
 		}
-		addReportResultsAttributes(query, pageView, authentication, model);
-		addReportSummaryAttributes(model);
+		modelAssembler.addReportResultsAttributes(query, pageView, authentication, model);
+		modelAssembler.addReportSummaryAttributes(model);
 		return "admin/reports/list";
 	}
 
@@ -199,10 +182,11 @@ class FacilityReportAdminPageController {
 		if (!freshEntry || authentication == null) {
 			return null;
 		}
-		return savedViewUseCase.findDefaultView(authentication.getName(), REPORTS_PROGRAM_ID)
+		return savedViewUseCase
+			.findDefaultView(authentication.getName(), FacilityReportAdminPageModelAssembler.REPORTS_PROGRAM_ID)
 			.map(AdminSavedView::queryParams)
-			.map(FacilityReportAdminPageController::sanitizeSavedViewQueryParams)
-			.map(queryParams -> "/admin/reports/page?" + queryParams)
+			.map(FacilityReportAdminPageLinks::sanitizeSavedViewQueryParams)
+			.map(queryParams -> FacilityReportAdminPageLinks.LIST_PATH + "?" + queryParams)
 			.orElse(null);
 	}
 
@@ -235,7 +219,9 @@ class FacilityReportAdminPageController {
 		FacilityReportListQuery query = FacilityReportListQuery.of(
 			status, keyword, station, type, hasPhoto, from, to, sort, page, size);
 		EgovPaginationView pageView = reportListPageView(query);
-		addReportResultsAttributes(clampQuery(query, pageView), pageView, authentication, model);
+		modelAssembler.addReportResultsAttributes(
+			FacilityReportAdminPageModelAssembler.clampQuery(query, pageView), pageView, authentication, model
+		);
 		return "admin/reports/list :: reportResults";
 	}
 
@@ -243,349 +229,8 @@ class FacilityReportAdminPageController {
 		return EgovPaginationView.from(query.page(), query.size(), facilityReportUseCase.countReports(query));
 	}
 
-	private static FacilityReportListQuery clampQuery(FacilityReportListQuery query, EgovPaginationView pageView) {
-		return new FacilityReportListQuery(
-			query.status(),
-			query.keyword(),
-			query.stationId(),
-			query.reportType(),
-			query.hasPhoto(),
-			query.createdFrom(),
-			query.createdTo(),
-			query.sortField(),
-			query.sortDirection(),
-			pageView.page(),
-			pageView.size()
-		);
-	}
-
-	// reportResults fragment에 담기는 속성만 채운다(검색·필터 툴바·표·페이지네이션·저장된 뷰).
-	private void addReportResultsAttributes(
-		FacilityReportListQuery query,
-		EgovPaginationView pageView,
-		Authentication authentication,
-		Model model
-	) {
-		PageResult<FacilityReportSummary> reportPage = facilityReportUseCase.searchReportSummaries(query);
-		List<FacilityReportSummary> items = reportPage.items();
-		// 원시 ID 단독 노출 금지(#1737): 페이지의 역·시설 ID를 모아 한 번에 "이름(코드)"로 해석한다.
-		Map<String, String> stationLabels = labelResolver.stationLabels(
-			items.stream().map(FacilityReportSummary::stationId).toList());
-		Map<String, String> facilityLabels = labelResolver.facilityLabels(
-			items.stream().map(FacilityReportSummary::facilityId).toList());
-		List<FacilityReportListPageRow> reports = items.stream()
-			.map(report -> FacilityReportListPageRow.from(
-				report, messages, stationLabels, facilityLabels, LocalDateTime.now(clock)))
-			.toList();
-
-		model.addAttribute("reports", reports);
-		model.addAttribute("page", pageView);
-		// 사진 열람 권한(REPORT_PHOTO_READ·V15)이 있는 계정에만 썸네일을 노출한다. 권한이 없으면
-		// 썸네일 endpoint 자체가 403이므로 깨진 이미지를 막고 '있음' 텍스트만 보여준다.
-		model.addAttribute("canReadPhoto", hasReportPhotoReadAuthority(authentication));
-		model.addAttribute("paginationLinks", pageView.links("/admin/reports/page", queryParams(query)));
-		model.addAttribute("selectedStatus", query.status());
-		model.addAttribute("statusOptions", statusOptions());
-		model.addAttribute("searchKeyword", query.keyword());
-		model.addAttribute("selectedStation", query.stationId());
-		model.addAttribute("selectedType", query.reportType());
-		model.addAttribute("selectedHasPhoto", query.hasPhoto());
-		model.addAttribute("createdFrom", query.createdFrom());
-		model.addAttribute("createdTo", query.createdTo());
-		model.addAttribute("reportQuery", query);
-		// 기본 정렬(최신순)일 때는 URL을 깨끗이 두기 위해 sort 파라미터를 생략한다.
-		Object sortParam = queryParams(query).get("sort");
-		model.addAttribute("sortParam", sortParam);
-
-		// 링크는 컨트롤러에서 조립한다: Thymeleaf @{...(p=${null})}은 null도 빈 파라미터로 렌더해 URL을 오염시킨다.
-		// hrefWith(query, overrides)는 현재 질의(상태·키워드·역·유형·사진·기간·정렬)를 유지하고 지정한
-		// 차원만 덮어쓴다(override 값 null이면 그 파라미터를 제거).
-		model.addAttribute("allFilter", new StatusFilterLink(
-			"전체", hrefWith(query, override("status", null)), query.status() == null));
-		model.addAttribute("statusFilters", statusOptions().stream()
-			.map(option -> new StatusFilterLink(
-				option.label(),
-				hrefWith(query, override("status", option.value())),
-				query.status() == option.value()))
-			.toList());
-		// 일괄 처리·저장된 뷰 변경 후 현재 필터·정렬 컨텍스트로 되돌아갈 returnTo.
-		model.addAttribute("currentListHref", hrefWith(query, Map.of()));
-		model.addAttribute("statusSort", new SortHeaderLink(
-			hrefWith(query, override("sort", query.nextSortFor("status"))),
-			query.ariaSortFor("status")));
-		model.addAttribute("createdSort", new SortHeaderLink(
-			hrefWith(query, override("sort", query.nextSortFor("created_at"))),
-			query.ariaSortFor("created_at")));
-
-		// 유형 필터(툴바 select): 전체 유형 + 신고 유형별. no-JS는 select 변경 후 검색 버튼, JS는 change 즉시.
-		model.addAttribute("typeFilters", typeFilterOptions(query));
-		// 사진 유무 필터(툴바 select): 전체 / 사진 있음 / 사진 없음.
-		model.addAttribute("photoFilters", photoFilterOptions(query));
-
-		// 기간 프리셋(오늘·최근 7일·최근 30일·전체 기간). 접수일 기준.
-		// 접수일 필터는 한국 날짜 하루를 UTC 범위로 바꿔 저장된 UTC 접수 시각과 비교하므로 "오늘"도 한국 날짜다.
-		LocalDate today = BusinessTime.today(clock);
-		LocalDate createdFromDate = query.createdFrom();
-		LocalDate createdToDate = query.createdTo();
-		model.addAttribute("datePresets", List.of(
-			datePreset(query, "오늘", today, today),
-			datePreset(query, "최근 7일", today.minusDays(6), today),
-			datePreset(query, "최근 30일", today.minusDays(29), today),
-			new DatePresetLink("전체 기간",
-				hrefWith(query, dateOverride(null, null)),
-				createdFromDate == null && createdToDate == null)
-		));
-
-		// 활성 필터 칩(개별 제거). 상태·유형·사진은 상단 필터·툴바로 표현하므로 칩은 키워드·역·기간만 담는다.
-		List<FilterChip> chips = new java.util.ArrayList<>();
-		if (query.hasKeyword()) {
-			chips.add(new FilterChip("검색: " + query.keyword(), hrefWith(query, override("keyword", null))));
-		}
-		if (query.hasStation()) {
-			String stationLabel = stationLabels.getOrDefault(query.stationId(), query.stationId());
-			chips.add(new FilterChip("역: " + stationLabel, hrefWith(query, override("station", null))));
-		}
-		if (createdFromDate != null || createdToDate != null) {
-			chips.add(new FilterChip("기간: " + dateRangeLabel(createdFromDate, createdToDate),
-				hrefWith(query, dateOverride(null, null))));
-		}
-		model.addAttribute("filterChips", chips);
-
-		// 저장된 뷰(#1737): 계정별 목록 + 현재 검색을 저장할 질의 문자열. 목록 진입 시 적용/기본/삭제 링크.
-		String loginId = authentication == null ? null : authentication.getName();
-		model.addAttribute("currentQueryString", buildQueryString(query));
-		model.addAttribute("savedViews", savedViewUseCase.listViews(loginId, REPORTS_PROGRAM_ID).stream()
-			.map(view -> new SavedViewLink(
-				view.name(), savedViewApplyHref(view.queryParams()), view.viewId(), view.isDefault()))
-			.toList());
-	}
-
-	// 현재 필터·정렬을 인코딩된 질의 문자열로 만든다(page·size 제외). 저장된 뷰의 저장·적용에 쓴다.
-	private static String buildQueryString(FacilityReportListQuery query) {
-		return EgovPaginationView.encodeQueryParams(queryParams(query));
-	}
-
-	private static String savedViewApplyHref(String queryParams) {
-		String sanitized = sanitizeSavedViewQueryParams(queryParams);
-		return sanitized == null ? "/admin/reports/page" : "/admin/reports/page?" + sanitized;
-	}
-
-	// 저장된 뷰 질의는 허용된 필터·정렬 키만 디코드·검증한 뒤 다시 인코딩한다.
-	// 제어문자(CRLF·ISO 제어)·프래그먼트('#')·잘못된 퍼센트 인코딩·미허용/중복 키·형식 위반 값·역전 기간은
-	// Fail-Closed로 거부하고, '{...}'·'+'·'&'·'='·'%'는 퍼센트 인코딩해 RedirectView 500과 400 잠금을 막는다.
 	static String sanitizeSavedViewQueryParams(String rawQueryParams) {
-		if (rawQueryParams == null || rawQueryParams.isBlank()
-			|| rawQueryParams.indexOf('#') >= 0
-			|| containsControlChar(rawQueryParams)) {
-			return null;
-		}
-		Map<String, String> sanitized = new LinkedHashMap<>();
-		LocalDate fromDate = null;
-		LocalDate toDate = null;
-		for (String segment : rawQueryParams.split("&", -1)) {
-			int separator = segment.indexOf('=');
-			if (separator <= 0) {
-				return null;
-			}
-			String key = segment.substring(0, separator);
-			if (!ALLOWED_SAVED_VIEW_QUERY_KEYS.contains(key)) {
-				return null;
-			}
-			String decodedValue;
-			try {
-				decodedValue = UriUtils.decode(segment.substring(separator + 1), StandardCharsets.UTF_8);
-			} catch (IllegalArgumentException exception) {
-				return null;
-			}
-			if (decodedValue.isBlank()
-				|| containsControlChar(decodedValue)
-				|| !isValidSavedViewParamValue(key, decodedValue)
-				|| sanitized.put(key, decodedValue) != null) {
-				return null;
-			}
-			if ("from".equals(key)) {
-				fromDate = LocalDate.parse(decodedValue);
-			} else if ("to".equals(key)) {
-				toDate = LocalDate.parse(decodedValue);
-			}
-		}
-		if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
-			return null;
-		}
-		return EgovPaginationView.encodeQueryParams(sanitized);
-	}
-
-	private static boolean isValidSavedViewParamValue(String key, String value) {
-		return switch (key) {
-			case "status" -> parseEnumValue(FacilityReportStatus.class, value);
-			case "type" -> parseEnumValue(FacilityReportType.class, value);
-			case "hasPhoto" -> "true".equals(value) || "false".equals(value);
-			case "from", "to" -> isIsoLocalDate(value);
-			default -> true;
-		};
-	}
-
-	private static <E extends Enum<E>> boolean parseEnumValue(Class<E> enumType, String value) {
-		try {
-			Enum.valueOf(enumType, value);
-			return true;
-		} catch (IllegalArgumentException exception) {
-			return false;
-		}
-	}
-
-	private static boolean isIsoLocalDate(String value) {
-		if (!FOUR_DIGIT_ISO_LOCAL_DATE.matcher(value).matches()) {
-			return false;
-		}
-		try {
-			LocalDate.parse(value);
-			return true;
-		} catch (DateTimeParseException exception) {
-			return false;
-		}
-	}
-
-	private static boolean containsControlChar(String value) {
-		for (int i = 0; i < value.length(); i++) {
-			if (Character.isISOControl(value.charAt(i))) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private DatePresetLink datePreset(
-		FacilityReportListQuery query,
-		String label,
-		LocalDate from,
-		LocalDate to
-	) {
-		boolean active = from.equals(query.createdFrom()) && to.equals(query.createdTo());
-		return new DatePresetLink(label, hrefWith(query, dateOverride(from, to)), active);
-	}
-
-	private List<FilterSelectOption> typeFilterOptions(FacilityReportListQuery query) {
-		List<FilterSelectOption> options = new java.util.ArrayList<>();
-		options.add(new FilterSelectOption("", "전체 유형", query.reportType() == null));
-		for (FacilityReportType type : FacilityReportType.values()) {
-			options.add(new FilterSelectOption(
-				type.name(),
-				messages.enumLabel("admin.report.type", type),
-				query.reportType() == type));
-		}
-		return options;
-	}
-
-	private static List<FilterSelectOption> photoFilterOptions(FacilityReportListQuery query) {
-		Boolean hasPhoto = query.hasPhoto();
-		return List.of(
-			new FilterSelectOption("", "사진 전체", hasPhoto == null),
-			new FilterSelectOption("true", "사진 있음", Boolean.TRUE.equals(hasPhoto)),
-			new FilterSelectOption("false", "사진 없음", Boolean.FALSE.equals(hasPhoto))
-		);
-	}
-
-	private static String dateRangeLabel(LocalDate from, LocalDate to) {
-		if (from != null && to != null) {
-			return from.equals(to) ? from.toString() : from + " ~ " + to;
-		}
-		return from != null ? from + " ~" : "~ " + to;
-	}
-
-	// 현재 질의(상태·키워드·역·유형·사진·기간·정렬)를 유지하되 overrides로 특정 파라미터만 덮어쓴 목록 URL을 만든다.
-	// override 값이 null이면 그 파라미터를 제거한다(예: 필터 칩의 개별 제거 링크). null·빈 값은 URL에서 생략한다.
-	private static String hrefWith(FacilityReportListQuery query, Map<String, Object> overrides) {
-		Map<String, Object> params = new LinkedHashMap<>();
-		params.put("status", query.status());
-		params.put("keyword", query.keyword());
-		params.put("station", query.stationId());
-		params.put("type", query.reportType());
-		params.put("hasPhoto", query.hasPhoto());
-		params.put("from", query.createdFrom());
-		params.put("to", query.createdTo());
-		params.put("sort", queryParams(query).get("sort"));
-		params.putAll(overrides);
-		String encoded = EgovPaginationView.encodeQueryParams(params);
-		return encoded.isEmpty() ? "/admin/reports/page" : "/admin/reports/page?" + encoded;
-	}
-
-	private static Map<String, Object> override(String key, Object value) {
-		Map<String, Object> overrides = new java.util.HashMap<>();
-		overrides.put(key, value);
-		return overrides;
-	}
-
-	private static Map<String, Object> dateOverride(LocalDate from, LocalDate to) {
-		Map<String, Object> overrides = new java.util.HashMap<>();
-		overrides.put("from", from);
-		overrides.put("to", to);
-		return overrides;
-	}
-
-	record StatusFilterLink(String label, String href, boolean current) {
-	}
-
-	record FilterSelectOption(String value, String label, boolean selected) {
-	}
-
-	record SortHeaderLink(String href, String ariaSort) {
-	}
-
-	record DatePresetLink(String label, String href, boolean active) {
-	}
-
-	record FilterChip(String label, String removeHref) {
-	}
-
-	record SavedViewLink(String name, String applyHref, String viewId, boolean isDefault) {
-	}
-
-	// 급증 경고·처리 시간 카드는 fragment 밖 풀페이지 전용이라 부분 응답에서는 조회하지 않는다.
-	private void addReportSummaryAttributes(Model model) {
-		LocalDateTime surgeCutoff = LocalDateTime.now(clock).minusHours(REPORT_SURGE_LOOKBACK_HOURS);
-		model.addAttribute("reportSurgeAlert", ReportSurgeAlertView.from(
-			facilityReportUseCase.countReportsCreatedSince(surgeCutoff)
-		));
-		model.addAttribute("processingTime", ReportProcessingTimeView.from(
-			facilityReportUseCase.summarizeReportProcessingTime()
-		));
-	}
-
-	// 페이지네이션·필터 링크가 현재 검색 상태를 유지하도록 활성 파라미터를 함께 전달한다(널·기본값은 생략).
-	private static Map<String, Object> queryParams(FacilityReportListQuery query) {
-		Map<String, Object> params = new LinkedHashMap<>();
-		params.put("status", query.status());
-		params.put("keyword", query.keyword());
-		params.put("station", query.stationId());
-		params.put("type", query.reportType());
-		params.put("hasPhoto", query.hasPhoto());
-		params.put("from", query.createdFrom());
-		params.put("to", query.createdTo());
-		if (query.sortField() != FacilityReportListQuery.SortField.CREATED_AT
-			|| query.sortDirection() != FacilityReportListQuery.SortDirection.DESC) {
-			params.put("sort", query.sortToken());
-		}
-		return params;
-	}
-
-	// 리다이렉트 쿼리 값은 URI 템플릿 변수로 바인딩해 encode().buildAndExpand()로 인코딩한다.
-	// 리터럴 queryParam + encode().build()는 '+', '&', '=', '{...}'를 인코딩하지 않아
-	// 공백 오해석·쿼리 주입·RedirectView 템플릿 확장 예외가 발생한다.
-	private static String redirectToReportList(FacilityReportListQuery query, EgovPaginationView pageView) {
-		UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/admin/reports/page");
-		Map<String, Object> variables = new LinkedHashMap<>();
-		queryParams(query).forEach((key, value) -> {
-			if (value != null && !value.toString().isBlank()) {
-				builder.queryParam(key, "{" + key + "}");
-				variables.put(key, value);
-			}
-		});
-		builder.queryParam("page", "{page}");
-		variables.put("page", pageView.page());
-		builder.queryParam("size", "{size}");
-		variables.put("size", pageView.size());
-		return "redirect:" + builder.encode().buildAndExpand(variables).toUriString();
+		return FacilityReportAdminPageLinks.sanitizeSavedViewQueryParams(rawQueryParams);
 	}
 
 	@GetMapping("/admin/reports/{reportId}/page")
@@ -595,7 +240,7 @@ class FacilityReportAdminPageController {
 		Authentication authentication,
 		HttpServletRequest request
 	) {
-		populateReportDetailModel(reportId, model, null, authentication);
+		modelAssembler.populateReportDetailModel(reportId, model, null, authentication);
 		auditReportDetailRead(authentication, request, reportId);
 		return "admin/reports/detail";
 	}
@@ -611,44 +256,9 @@ class FacilityReportAdminPageController {
 		Authentication authentication,
 		HttpServletRequest request
 	) {
-		populateReportDetailModel(reportId, model, null, authentication);
+		modelAssembler.populateReportDetailModel(reportId, model, null, authentication);
 		auditReportDetailRead(authentication, request, reportId);
 		return "admin/reports/detail :: detailBody";
-	}
-
-	private void populateReportDetailModel(
-		String reportId,
-		Model model,
-		ReviewReportForm submittedForm,
-		Authentication authentication
-	) {
-		FacilityReport report = facilityReportUseCase.getReport(reportId);
-		model.addAttribute("report", FacilityReportDetailPageView.from(report, messages));
-		// 원시 ID 단독 노출 금지(#1740): 역·시설을 "이름(코드)"로 해석한다. 같은 시설 신고 행에도 재사용한다.
-		Map<String, String> stationLabels = labelResolver.stationLabels(List.of(report.stationId()));
-		Map<String, String> facilityLabels = labelResolver.facilityLabels(List.of(report.facilityId()));
-		model.addAttribute("stationLabel", stationLabels.getOrDefault(report.stationId(), report.stationId()));
-		model.addAttribute("facilityLabel", facilityLabels.getOrDefault(report.facilityId(), report.facilityId()));
-		model.addAttribute("canReadPhoto", hasReportPhotoReadAuthority(authentication));
-		// 같은 시설 신고 목록(#1740): 현재 신고는 제외하고 최신순으로 보여준다. 판정 전 반복 신고 맥락을 준다.
-		// #1163 중복 병합 기능과 독립적인 읽기 전용 목록이라 회귀 위험이 없다.
-		LocalDateTime now = LocalDateTime.now(clock);
-		List<FacilityReportListPageRow> sameFacilityReports = facilityReportUseCase
-			.listReportsForFacility(report.stationId(), report.facilityId())
-			.stream()
-			.filter(summary -> !summary.id().equals(reportId))
-			.map(summary -> FacilityReportListPageRow.from(summary, messages, stationLabels, facilityLabels, now))
-			.toList();
-		model.addAttribute("sameFacilityReports", sameFacilityReports);
-		model.addAttribute(
-			"reviewAudits",
-			facilityReportUseCase.listReviewAudits(reportId)
-				.stream()
-				.map(audit -> FacilityReportReviewAuditPageRow.from(audit, messages))
-				.toList()
-		);
-		model.addAttribute("reviewActions", reviewActions());
-		model.addAttribute("reviewForm", submittedForm == null ? new ReviewReportForm(null, "") : submittedForm);
 	}
 
 	@GetMapping("/admin/reports/{reportId}/photo/thumbnail")
@@ -658,7 +268,14 @@ class FacilityReportAdminPageController {
 		Authentication authentication,
 		HttpServletRequest request
 	) {
-		return reportPhoto(reportId, FacilityReport::photoThumbnailObjectKey, "VIEW_REPORT_PHOTO_THUMBNAIL", "업무 맥락: 신고 사진 미리보기 조회", authentication, request);
+		return reportPhoto(
+			reportId,
+			FacilityReport::photoThumbnailObjectKey,
+			"VIEW_REPORT_PHOTO_THUMBNAIL",
+			"업무 맥락: 신고 사진 미리보기 조회",
+			authentication,
+			request
+		);
 	}
 
 	@GetMapping("/admin/reports/{reportId}/photo/original")
@@ -668,7 +285,14 @@ class FacilityReportAdminPageController {
 		Authentication authentication,
 		HttpServletRequest request
 	) {
-		return reportPhoto(reportId, FacilityReport::photoObjectKey, "VIEW_REPORT_PHOTO_ORIGINAL", "업무 맥락: 신고 원본 사진 조회", authentication, request);
+		return reportPhoto(
+			reportId,
+			FacilityReport::photoObjectKey,
+			"VIEW_REPORT_PHOTO_ORIGINAL",
+			"업무 맥락: 신고 원본 사진 조회",
+			authentication,
+			request
+		);
 	}
 
 	private ResponseEntity<byte[]> reportPhoto(
@@ -680,7 +304,7 @@ class FacilityReportAdminPageController {
 		HttpServletRequest request
 	) {
 		String key = objectKey.apply(facilityReportUseCase.getReport(reportId));
-		if (!hasText(key)) {
+		if (!FacilityReportAdminPageLinks.hasText(key)) {
 			return ResponseEntity.notFound().build();
 		}
 		return loadFacilityReportPhotoPort.loadFacilityReportPhoto(key)
@@ -716,7 +340,7 @@ class FacilityReportAdminPageController {
 	) {
 		if (bindingResult.hasErrors()) {
 			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			populateReportDetailModel(reportId, model, form, authentication);
+			modelAssembler.populateReportDetailModel(reportId, model, form, authentication);
 			auditReportDetailRead(authentication, request, reportId);
 			AdminFormErrorView.expose(model, bindingResult);
 			return "admin/reports/detail";
@@ -757,34 +381,11 @@ class FacilityReportAdminPageController {
 				failed++;
 			}
 		}
-		redirectAttributes.addFlashAttribute("flashMessage", bulkReviewMessage(ids.size(), processed, failed));
+		redirectAttributes.addFlashAttribute(
+			"flashMessage", FacilityReportAdminPageLinks.bulkReviewMessage(ids.size(), processed, failed));
 		redirectAttributes.addFlashAttribute("flashTone", failed == 0 ? "good" : "warning");
 		// 처리 후 현재 필터·정렬 컨텍스트로 되돌아간다(open redirect 방지: 목록 경로만 허용).
-		return "redirect:" + safeReportListReturnTo(returnTo);
-	}
-
-	private static String safeReportListReturnTo(String returnTo) {
-		if (returnTo != null
-			&& returnTo.startsWith("/admin/reports/page")
-			&& !returnTo.contains("://")
-			&& !returnTo.contains("\n")
-			&& !returnTo.contains("\r")
-			&& !returnTo.contains("\\")
-			&& !returnTo.contains("{")
-			&& !returnTo.contains("}")) {
-			return returnTo;
-		}
-		return "/admin/reports/page";
-	}
-
-	private static String bulkReviewMessage(int total, int processed, int failed) {
-		if (total == 0) {
-			return "선택한 신고가 없습니다.";
-		}
-		if (failed == 0) {
-			return "선택한 신고 %d건을 처리했습니다.".formatted(processed);
-		}
-		return "선택한 %d건 중 %d건 처리, %d건은 처리하지 못했습니다.".formatted(total, processed, failed);
+		return "redirect:" + FacilityReportAdminPageLinks.safeReportListReturnTo(returnTo);
 	}
 
 	private void auditReportDetailRead(Authentication authentication, HttpServletRequest request, String reportId) {
@@ -798,47 +399,22 @@ class FacilityReportAdminPageController {
 		);
 	}
 
-	private List<ReviewAction> reviewActions() {
-		return List.of(
-			new ReviewAction(
-				FacilityReportReviewDecision.ACCEPT,
-				messages.enumLabel("admin.report.review-decision", FacilityReportReviewDecision.ACCEPT)
-			),
-			new ReviewAction(
-				FacilityReportReviewDecision.REJECT,
-				messages.enumLabel("admin.report.review-decision", FacilityReportReviewDecision.REJECT)
-			),
-			new ReviewAction(
-				FacilityReportReviewDecision.MARK_DUPLICATE,
-				messages.enumLabel("admin.report.review-decision", FacilityReportReviewDecision.MARK_DUPLICATE)
-			)
-		);
+	record StatusFilterLink(String label, String href, boolean current) {
 	}
 
-	private List<StatusOption> statusOptions() {
-		return Arrays.stream(FacilityReportStatus.values())
-			.map(status -> new StatusOption(status, messages.enumLabel("admin.report.status", status)))
-			.toList();
+	record FilterSelectOption(String value, String label, boolean selected) {
 	}
 
-	private static String coordinateLabel(BigDecimal latitude, BigDecimal longitude) {
-		if (latitude == null || longitude == null) {
-			return "위치 없음";
-		}
-		return "%s, %s".formatted(latitude.toPlainString(), longitude.toPlainString());
+	record SortHeaderLink(String href, String ariaSort) {
 	}
 
-	private static boolean hasCompletePhoto(FacilityReportSummary report) {
-		return report.hasPhoto();
+	record DatePresetLink(String label, String href, boolean active) {
 	}
 
-	private static boolean hasText(String value) {
-		return value != null && !value.isBlank();
+	record FilterChip(String label, String removeHref) {
 	}
 
-	private static boolean hasReportPhotoReadAuthority(Authentication authentication) {
-		return authentication != null && authentication.getAuthorities().stream()
-			.anyMatch(authority -> REPORT_PHOTO_READ_AUTHORITY.equals(authority.getAuthority()));
+	record SavedViewLink(String name, String applyHref, String viewId, boolean isDefault) {
 	}
 
 	record FacilityReportListPageRow(
@@ -875,8 +451,8 @@ class FacilityReportAdminPageController {
 				report.description(),
 				messages.enumLabel("admin.report.status", report.status()),
 				BusinessTime.fromUtcLocal(report.createdAt()),
-				FacilityReportAdminPageController.hasCompletePhoto(report),
-				FacilityReportAdminPageController.coordinateLabel(report.latitude(), report.longitude()),
+				report.hasPhoto(),
+				FacilityReportAdminPageLinks.coordinateLabel(report.latitude(), report.longitude()),
 				sla.label(),
 				sla.tone()
 			);
@@ -924,41 +500,16 @@ class FacilityReportAdminPageController {
 				report.photoSha256(),
 				report.photoSizeBytes(),
 				report.duplicateOfReportId(),
-				FacilityReportAdminPageController.coordinateLabel(report.latitude(), report.longitude()),
-				FacilityReportAdminPageController.correctionOverrideHref(report)
+				FacilityReportAdminPageLinks.coordinateLabel(report.latitude(), report.longitude()),
+				FacilityReportAdminPageLinks.correctionOverrideHref(report)
 			);
 		}
 
 		public boolean hasPhoto() {
-			return FacilityReportAdminPageController.hasText(photoFileName)
-				&& FacilityReportAdminPageController.hasText(photoContentType)
-				&& FacilityReportAdminPageController.hasText(photoObjectKey);
+			return FacilityReportAdminPageLinks.hasText(photoFileName)
+				&& FacilityReportAdminPageLinks.hasText(photoContentType)
+				&& FacilityReportAdminPageLinks.hasText(photoObjectKey);
 		}
-	}
-
-	private static String correctionOverrideHref(FacilityReport report) {
-		if (!isFacilityStatusEvidence(report)) {
-			return null;
-		}
-		return UriComponentsBuilder.fromPath("/admin/datapack/manual-overrides/page")
-			.queryParam("id", "override-" + report.id())
-			.queryParam("entityType", "FACILITY")
-			.queryParam("entityId", report.facilityId())
-			.queryParam("fieldName", "operational_status")
-			.queryParam("reasonCode", "FIELD_REPORT")
-			.queryParam("reason", "신고 검수 후 임시 override")
-			.queryParam("evidenceUri", "/admin/reports/%s/page".formatted(report.id()))
-			.queryParam("idempotencyKey", "override-" + report.id())
-			.build()
-			.encode()
-			.toUriString();
-	}
-
-	private static boolean isFacilityStatusEvidence(FacilityReport report) {
-		return switch (report.reportType()) {
-			case BROKEN, ELEVATOR_UNAVAILABLE, UNDER_CONSTRUCTION, CLOSED, RECOVERED -> true;
-			case ROUTE_BLOCKED, STAIRS_PRESENT, ETA_INACCURATE, TRANSFER_IMPOSSIBLE, LOCATION_WRONG, INFORMATION_WRONG -> false;
-		};
 	}
 
 	record StatusOption(FacilityReportStatus value, String label) {

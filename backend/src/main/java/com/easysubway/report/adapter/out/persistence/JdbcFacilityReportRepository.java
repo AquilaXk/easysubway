@@ -8,32 +8,26 @@ import com.easysubway.report.application.port.out.LoadFacilityReportPort;
 import com.easysubway.report.application.port.out.PurgeFacilityReportPersonalDataPort;
 import com.easysubway.report.application.port.out.SaveFacilityReportPort;
 import com.easysubway.report.domain.FacilityReport;
-import com.easysubway.report.domain.FacilityReportSummary;
 import com.easysubway.report.domain.FacilityReportStatus;
+import com.easysubway.report.domain.FacilityReportSummary;
 import com.easysubway.report.domain.FacilityReportType;
 import com.easysubway.report.domain.RepeatedBrokenFacilityReportSummary;
 import com.easysubway.report.domain.ReportProcessingTimeSummary;
 import com.easysubway.user.application.port.out.AnonymizeUserFacilityReportPort;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -43,68 +37,6 @@ public class JdbcFacilityReportRepository implements
 	SaveFacilityReportPort,
 	AnonymizeUserFacilityReportPort,
 	PurgeFacilityReportPersonalDataPort {
-
-	private static final Logger log = LoggerFactory.getLogger(JdbcFacilityReportRepository.class);
-	private static final String DELETED_DESCRIPTION = "사용자 데이터 삭제로 신고 내용이 삭제되었습니다.";
-	private static final int PHOTO_DELETION_RETRY_BATCH_SIZE = 100;
-	private static final String SELECT_FACILITY_REPORT = """
-		SELECT report_id,
-			public_receipt_code,
-			user_id,
-			station_id,
-			facility_id,
-			report_type,
-			description,
-			photo_file_name,
-			photo_content_type,
-			photo_object_key,
-			photo_thumbnail_object_key,
-			photo_sha256,
-			photo_size_bytes,
-			latitude,
-			longitude,
-			duplicate_of_report_id,
-			status,
-			created_at,
-			reviewed_at,
-			reviewed_by,
-			client_submission_id,
-			receipt_token_hash
-		FROM facility_reports
-		""";
-	private static final String SELECT_FACILITY_REPORT_SUMMARY = """
-		SELECT report_id,
-			public_receipt_code,
-			user_id,
-			station_id,
-			facility_id,
-			report_type,
-			description,
-			CASE
-				WHEN photo_file_name IS NOT NULL
-					AND photo_content_type IS NOT NULL
-					AND photo_object_key IS NOT NULL
-				THEN TRUE
-				ELSE FALSE
-			END AS has_photo,
-			latitude,
-			longitude,
-			duplicate_of_report_id,
-			status,
-			created_at,
-			reviewed_at,
-			reviewed_by
-		FROM facility_reports
-		""";
-	private static final String SELECT_PHOTO_OBJECTS = """
-		SELECT report_id,
-			created_at,
-			photo_object_key,
-			photo_thumbnail_object_key
-		FROM facility_reports
-		WHERE user_id = ?
-			AND (photo_object_key IS NOT NULL OR photo_thumbnail_object_key IS NOT NULL)
-		""";
 
 	private final JdbcTemplate jdbcTemplate;
 	private final DatabaseDialect databaseDialect;
@@ -136,8 +68,8 @@ public class JdbcFacilityReportRepository implements
 	public Optional<FacilityReport> loadReport(String reportId) {
 		try {
 			return Optional.ofNullable(jdbcTemplate.queryForObject(
-				SELECT_FACILITY_REPORT + "WHERE report_id = ?\n",
-				this::mapFacilityReport,
+				JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + "WHERE report_id = ?\n",
+				JdbcFacilityReportSqlSupport::mapFacilityReport,
 				reportId
 			));
 		} catch (EmptyResultDataAccessException exception) {
@@ -152,8 +84,8 @@ public class JdbcFacilityReportRepository implements
 		}
 		try {
 			return Optional.ofNullable(jdbcTemplate.queryForObject(
-				SELECT_FACILITY_REPORT + "WHERE client_submission_id = ?\n",
-				this::mapFacilityReport,
+				JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + "WHERE client_submission_id = ?\n",
+				JdbcFacilityReportSqlSupport::mapFacilityReport,
 				clientSubmissionId.trim()
 			));
 		} catch (EmptyResultDataAccessException exception) {
@@ -164,8 +96,8 @@ public class JdbcFacilityReportRepository implements
 	@Override
 	public List<FacilityReport> loadReports() {
 		return jdbcTemplate.query(
-			SELECT_FACILITY_REPORT + "ORDER BY created_at DESC, report_id ASC\nLIMIT 5000\n",
-			this::mapFacilityReport
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT + "ORDER BY created_at DESC, report_id ASC\nLIMIT 5000\n",
+			JdbcFacilityReportSqlSupport::mapFacilityReport
 		);
 	}
 
@@ -175,19 +107,19 @@ public class JdbcFacilityReportRepository implements
 		FacilityReportPageRequest pageRequest
 	) {
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			SELECT_FACILITY_REPORT_SUMMARY + """
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT_SUMMARY + """
 				WHERE user_id = ?
 					AND user_id <> ?
 				ORDER BY created_at DESC, report_id ASC
 				LIMIT ? OFFSET ?
 				""",
-			this::mapFacilityReportSummary,
+			JdbcFacilityReportSqlSupport::mapFacilityReportSummary,
 			userId,
 			FacilityReport.ANONYMIZED_USER_ID,
 			pageRequest.limitForHasNext(),
 			pageRequest.offset()
 		);
-		return page(summaries, pageRequest);
+		return JdbcFacilityReportSqlSupport.page(summaries, pageRequest);
 	}
 
 	@Override
@@ -199,92 +131,46 @@ public class JdbcFacilityReportRepository implements
 			return loadAllReportSummaries(pageRequest);
 		}
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			SELECT_FACILITY_REPORT_SUMMARY + """
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT_SUMMARY + """
 				WHERE status = ?
 				ORDER BY created_at DESC, report_id ASC
 				LIMIT ? OFFSET ?
 				""",
-			this::mapFacilityReportSummary,
+			JdbcFacilityReportSqlSupport::mapFacilityReportSummary,
 			status.name(),
 			pageRequest.limitForHasNext(),
 			pageRequest.offset()
 		);
-		return page(summaries, pageRequest);
+		return JdbcFacilityReportSqlSupport.page(summaries, pageRequest);
 	}
 
 	@Override
 	public PageResult<FacilityReportSummary> loadReportSummaries(FacilityReportListQuery query) {
 		List<Object> args = new ArrayList<>();
-		String where = buildReportSearchWhere(query, args);
+		String where = JdbcFacilityReportSqlSupport.buildReportSearchWhere(query, args);
 		// 정렬 컬럼·방향은 화이트리스트 enum(created_at|status, ASC|DESC)이라 SQL 주입 위험이 없다.
 		String orderBy = "ORDER BY " + query.sortField().column() + " " + query.sortDirection().sql()
 			+ ", report_id ASC";
 		args.add(query.limitForHasNext());
 		args.add(query.offset());
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			SELECT_FACILITY_REPORT_SUMMARY + where + "\n" + orderBy + "\nLIMIT ? OFFSET ?",
-			this::mapFacilityReportSummary,
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT_SUMMARY + where + "\n" + orderBy + "\nLIMIT ? OFFSET ?",
+			JdbcFacilityReportSqlSupport::mapFacilityReportSummary,
 			args.toArray()
 		);
-		return page(summaries, query.toPageRequest());
+		return JdbcFacilityReportSqlSupport.page(summaries, query.toPageRequest());
 	}
 
 	@Override
 	public long countReports(FacilityReportListQuery query) {
 		List<Object> args = new ArrayList<>();
-		String where = buildReportSearchWhere(query, args);
+		String where = JdbcFacilityReportSqlSupport.buildReportSearchWhere(query, args);
 		Long count = jdbcTemplate.queryForObject(
 			"SELECT COUNT(*) FROM facility_reports\n" + where,
 			Long.class,
 			args.toArray()
 		);
 		return count == null ? 0L : count;
-	}
-
-	// 사진 첨부 판정: 파일명·MIME·오브젝트 키가 모두 있어야 첨부로 본다(요약 has_photo 표현식과 동일).
-	private static final String HAS_PHOTO_PREDICATE =
-		"(photo_file_name IS NOT NULL AND photo_content_type IS NOT NULL AND photo_object_key IS NOT NULL)";
-
-	// 상태·키워드(신고 내용 부분일치)·역·유형·사진 유무·접수 기간을 동적 WHERE로 조립하고 바인딩 값을 args에 채운다.
-	private String buildReportSearchWhere(FacilityReportListQuery query, List<Object> args) {
-		List<String> clauses = new ArrayList<>();
-		if (query.status() != null) {
-			clauses.add("status = ?");
-			args.add(query.status().name());
-		}
-		if (query.hasKeyword()) {
-			// LIKE 메타문자(%,_,\)를 이스케이프해 부분일치를 리터럴로 맞춘다(InMemory .contains()와 시맨틱 일치).
-			clauses.add("LOWER(description) LIKE ? ESCAPE '\\'");
-			args.add("%" + escapeLike(query.keyword().toLowerCase(Locale.ROOT)) + "%");
-		}
-		if (query.hasStation()) {
-			clauses.add("station_id = ?");
-			args.add(query.stationId());
-		}
-		if (query.hasReportType()) {
-			clauses.add("report_type = ?");
-			args.add(query.reportType().name());
-		}
-		if (query.hasPhotoFilter()) {
-			// 첨부 유무 필터: 참이면 첨부된 신고, 거짓이면 첨부 없는 신고만. 바인딩 값이 없는 리터럴 술어다.
-			clauses.add(query.hasPhoto() ? HAS_PHOTO_PREDICATE : "NOT " + HAS_PHOTO_PREDICATE);
-		}
-		query.createdFromUtc().ifPresent(from -> {
-			clauses.add("created_at >= ?");
-			args.add(from);
-		});
-		query.createdBeforeUtc().ifPresent(before -> {
-			clauses.add("created_at < ?");
-			args.add(before);
-		});
-		if (clauses.isEmpty()) {
-			return "";
-		}
-		return "WHERE " + String.join(" AND ", clauses);
-	}
-
-	private static String escapeLike(String value) {
-		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
 	@Override
@@ -320,7 +206,7 @@ public class JdbcFacilityReportRepository implements
 				GROUP BY station_id
 				""",
 			resultSet -> {
-				Map<String, Long> counts = new java.util.HashMap<>();
+				Map<String, Long> counts = new HashMap<>();
 				while (resultSet.next()) {
 					counts.put(resultSet.getString("station_id"), resultSet.getLong("report_count"));
 				}
@@ -359,21 +245,7 @@ public class JdbcFacilityReportRepository implements
 	}
 
 	static String processingTimeSummarySql(DatabaseDialect dialect) {
-		return dialect == DatabaseDialect.H2
-			? """
-				SELECT COUNT(*) AS reviewed_count,
-					COALESCE(SUM(CAST(DATEDIFF('MICROSECOND', created_at, reviewed_at) / 60000000 AS BIGINT)), 0) AS total_minutes
-				FROM facility_reports
-				WHERE reviewed_at IS NOT NULL
-					AND reviewed_at >= created_at
-				"""
-			: """
-				SELECT COUNT(*) AS reviewed_count,
-					COALESCE(SUM(CAST(FLOOR(EXTRACT(EPOCH FROM (reviewed_at - created_at)) / 60.0) AS BIGINT)), 0) AS total_minutes
-				FROM facility_reports
-				WHERE reviewed_at IS NOT NULL
-					AND reviewed_at >= created_at
-				""";
+		return JdbcFacilityReportSqlSupport.processingTimeSummarySql(dialect);
 	}
 
 	@Override
@@ -401,13 +273,13 @@ public class JdbcFacilityReportRepository implements
 	@Override
 	public List<FacilityReportSummary> loadReportsForFacility(String stationId, String facilityId, int limit) {
 		return jdbcTemplate.query(
-			SELECT_FACILITY_REPORT_SUMMARY + """
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT_SUMMARY + """
 				WHERE station_id = ?
 					AND facility_id = ?
 				ORDER BY created_at DESC, report_id ASC
 				LIMIT ?
 				""",
-			this::mapFacilityReportSummary,
+			JdbcFacilityReportSqlSupport::mapFacilityReportSummary,
 			stationId,
 			facilityId,
 			limit
@@ -492,208 +364,14 @@ public class JdbcFacilityReportRepository implements
 
 	@Override
 	public int anonymizeFacilityReportsByUserId(String userId) {
-		List<AnonymizedPhotoObjects> targetPhotoObjects = loadPhotoObjectsByUserId(userId);
-		int anonymizedCount = jdbcTemplate.update(
-			"""
-				UPDATE facility_reports
-				SET user_id = ?,
-					description = ?,
-					photo_file_name = NULL,
-					photo_content_type = NULL,
-					photo_sha256 = NULL,
-					photo_size_bytes = NULL,
-					latitude = NULL,
-					longitude = NULL,
-					client_submission_id = NULL,
-					receipt_token_hash = NULL
-				WHERE user_id = ?
-				""",
-			FacilityReport.ANONYMIZED_USER_ID,
-			DELETED_DESCRIPTION,
-			userId
-		);
-		deleteUserRequestedPhotoObjects(targetPhotoObjects);
-		return anonymizedCount;
-	}
-
-	private void deleteUserRequestedPhotoObjects(List<AnonymizedPhotoObjects> targetPhotoObjects) {
-		for (AnonymizedPhotoObjects objects : targetPhotoObjects) {
-			deletePrimaryPhotoObject(objects.reportId(), objects.primaryObjectKey());
-			deleteThumbnailPhotoObject(objects.reportId(), objects.thumbnailObjectKey());
-		}
+		return JdbcFacilityReportPrivacyPurger.anonymizeFacilityReportsByUserId(
+			jdbcTemplate, deleteFacilityReportPhotoPort, userId);
 	}
 
 	@Override
 	public int purgePersonalDataCreatedBefore(LocalDateTime cutoff) {
-		int purgedCount = jdbcTemplate.update(
-			"""
-				UPDATE facility_reports
-				SET user_id = ?,
-					description = ?,
-					photo_file_name = NULL,
-					photo_content_type = NULL,
-					photo_sha256 = NULL,
-					photo_size_bytes = NULL,
-					latitude = NULL,
-					longitude = NULL,
-					client_submission_id = NULL,
-					receipt_token_hash = NULL
-				WHERE created_at < ?
-					AND (
-						user_id <> ?
-						OR description IS NULL
-						OR description <> ?
-						OR photo_file_name IS NOT NULL
-						OR photo_content_type IS NOT NULL
-						OR photo_sha256 IS NOT NULL
-						OR photo_size_bytes IS NOT NULL
-						OR latitude IS NOT NULL
-						OR longitude IS NOT NULL
-						OR client_submission_id IS NOT NULL
-						OR receipt_token_hash IS NOT NULL
-					)
-				""",
-			FacilityReport.ANONYMIZED_USER_ID,
-			DELETED_DESCRIPTION,
-			cutoff,
-			FacilityReport.ANONYMIZED_USER_ID,
-			DELETED_DESCRIPTION
-		);
-		deletePendingAnonymizedPhotoObjects();
-		return purgedCount;
-	}
-
-	private void deletePendingAnonymizedPhotoObjects() {
-		AnonymizedPhotoObjects cursor = null;
-		while (true) {
-			List<AnonymizedPhotoObjects> pendingObjects = loadPendingAnonymizedPhotoObjectsAfter(cursor);
-			if (pendingObjects.isEmpty()) {
-				return;
-			}
-			deletePendingPhotoObjects(pendingObjects);
-			cursor = pendingObjects.get(pendingObjects.size() - 1);
-			if (pendingObjects.size() < PHOTO_DELETION_RETRY_BATCH_SIZE) {
-				return;
-			}
-		}
-	}
-
-	private List<AnonymizedPhotoObjects> loadPendingAnonymizedPhotoObjectsAfter(
-		AnonymizedPhotoObjects cursor
-	) {
-		if (cursor == null) {
-			return jdbcTemplate.query(
-				SELECT_PHOTO_OBJECTS + """
-					ORDER BY created_at ASC, report_id ASC
-					LIMIT ?
-					""",
-				this::mapAnonymizedPhotoObjects,
-				FacilityReport.ANONYMIZED_USER_ID,
-				PHOTO_DELETION_RETRY_BATCH_SIZE
-			);
-		}
-		return jdbcTemplate.query(
-			SELECT_PHOTO_OBJECTS + """
-				AND (created_at > ? OR (created_at = ? AND report_id > ?))
-				ORDER BY created_at ASC, report_id ASC
-				LIMIT ?
-				""",
-			this::mapAnonymizedPhotoObjects,
-			FacilityReport.ANONYMIZED_USER_ID,
-			cursor.createdAt(),
-			cursor.createdAt(),
-			cursor.reportId(),
-			PHOTO_DELETION_RETRY_BATCH_SIZE
-		);
-	}
-
-	private List<AnonymizedPhotoObjects> loadPhotoObjectsByUserId(String userId) {
-		return jdbcTemplate.query(
-			SELECT_PHOTO_OBJECTS + "ORDER BY created_at ASC, report_id ASC\n",
-			this::mapAnonymizedPhotoObjects,
-			userId
-		);
-	}
-
-	private AnonymizedPhotoObjects mapAnonymizedPhotoObjects(ResultSet resultSet, int rowNumber)
-		throws SQLException {
-		return new AnonymizedPhotoObjects(
-			resultSet.getString("report_id"),
-			resultSet.getObject("created_at", LocalDateTime.class),
-			resultSet.getString("photo_object_key"),
-			resultSet.getString("photo_thumbnail_object_key")
-		);
-	}
-
-	private void deletePendingPhotoObjects(List<AnonymizedPhotoObjects> pendingObjects) {
-		for (AnonymizedPhotoObjects objects : pendingObjects) {
-			tryDeletePendingPhotoObject(
-				() -> deletePrimaryPhotoObject(objects.reportId(), objects.primaryObjectKey()),
-				"primary"
-			);
-			tryDeletePendingPhotoObject(
-				() -> deleteThumbnailPhotoObject(objects.reportId(), objects.thumbnailObjectKey()),
-				"thumbnail"
-			);
-		}
-	}
-
-	private void tryDeletePendingPhotoObject(Runnable deletion, String kind) {
-		try {
-			deletion.run();
-		} catch (RuntimeException exception) {
-			log.warn(
-				"Failed to delete anonymized facility report {} photo; it remains queued for retry",
-				kind,
-				exception
-			);
-		}
-	}
-
-	private void deletePrimaryPhotoObject(String reportId, String objectKey) {
-		if (objectKey == null || objectKey.isBlank()) {
-			return;
-		}
-		deleteFacilityReportPhotoPort.deleteFacilityReportPhoto(objectKey);
-		jdbcTemplate.update(
-			"""
-				UPDATE facility_reports
-				SET photo_object_key = NULL
-				WHERE report_id = ?
-					AND user_id = ?
-					AND photo_object_key = ?
-				""",
-			reportId,
-			FacilityReport.ANONYMIZED_USER_ID,
-			objectKey
-		);
-	}
-
-	private void deleteThumbnailPhotoObject(String reportId, String objectKey) {
-		if (objectKey == null || objectKey.isBlank()) {
-			return;
-		}
-		deleteFacilityReportPhotoPort.deleteFacilityReportPhoto(objectKey);
-		jdbcTemplate.update(
-			"""
-				UPDATE facility_reports
-				SET photo_thumbnail_object_key = NULL
-				WHERE report_id = ?
-					AND user_id = ?
-					AND photo_thumbnail_object_key = ?
-				""",
-			reportId,
-			FacilityReport.ANONYMIZED_USER_ID,
-			objectKey
-		);
-	}
-
-	private record AnonymizedPhotoObjects(
-		String reportId,
-		LocalDateTime createdAt,
-		String primaryObjectKey,
-		String thumbnailObjectKey
-	) {
+		return JdbcFacilityReportPrivacyPurger.purgePersonalDataCreatedBefore(
+			jdbcTemplate, deleteFacilityReportPhotoPort, cutoff);
 	}
 
 	private void upsertReport(FacilityReport report) {
@@ -701,10 +379,8 @@ public class JdbcFacilityReportRepository implements
 			return;
 		}
 		if (databaseDialect == DatabaseDialect.H2) {
-			if (updateReportPreservingCreatedAt(report) == 0) {
-				if (updateAnonymizedReportOperationalFields(report) == 0) {
-					insertReport(report);
-				}
+			if (updateReportPreservingCreatedAt(report) == 0 && updateAnonymizedReportOperationalFields(report) == 0) {
+				insertReport(report);
 			}
 			return;
 		}
@@ -763,7 +439,7 @@ public class JdbcFacilityReportRepository implements
 					receipt_token_hash = EXCLUDED.receipt_token_hash
 				WHERE facility_reports.user_id <> ?
 				""",
-			append(reportParameters(report), FacilityReport.ANONYMIZED_USER_ID)
+			JdbcFacilityReportSqlSupport.append(JdbcFacilityReportSqlSupport.reportParameters(report), FacilityReport.ANONYMIZED_USER_ID)
 		);
 		if (updatedCount == 0) {
 			updateAnonymizedReportOperationalFields(report);
@@ -896,117 +572,21 @@ public class JdbcFacilityReportRepository implements
 				)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				""",
-			reportParameters(report)
+			JdbcFacilityReportSqlSupport.reportParameters(report)
 		);
 	}
 
 	private PageResult<FacilityReportSummary> loadAllReportSummaries(FacilityReportPageRequest pageRequest) {
 		List<FacilityReportSummary> summaries = jdbcTemplate.query(
-			SELECT_FACILITY_REPORT_SUMMARY + """
+			JdbcFacilityReportSqlSupport.SELECT_FACILITY_REPORT_SUMMARY + """
 				ORDER BY created_at DESC, report_id ASC
 				LIMIT ? OFFSET ?
 				""",
-			this::mapFacilityReportSummary,
+			JdbcFacilityReportSqlSupport::mapFacilityReportSummary,
 			pageRequest.limitForHasNext(),
 			pageRequest.offset()
 		);
-		return page(summaries, pageRequest);
-	}
-
-	private PageResult<FacilityReportSummary> page(
-		List<FacilityReportSummary> summaries,
-		FacilityReportPageRequest pageRequest
-	) {
-		boolean hasNext = summaries.size() > pageRequest.size();
-		List<FacilityReportSummary> items = hasNext
-			? summaries.subList(0, pageRequest.size())
-			: summaries;
-		return new PageResult<>(items, pageRequest.page(), pageRequest.size(), hasNext);
-	}
-
-	private Object[] reportParameters(FacilityReport report) {
-		return new Object[] {
-			report.id(),
-			report.publicReceiptCode(),
-			report.userId(),
-			report.stationId(),
-			report.facilityId(),
-			report.reportType().name(),
-			report.description(),
-			report.photoFileName(),
-			report.photoContentType(),
-			report.photoObjectKey(),
-			report.photoThumbnailObjectKey(),
-			report.photoSha256(),
-			report.photoSizeBytes(),
-			report.latitude(),
-			report.longitude(),
-			report.duplicateOfReportId(),
-			report.status().name(),
-			report.createdAt(),
-			report.reviewedAt(),
-			report.reviewedBy(),
-			report.clientSubmissionId(),
-			report.receiptTokenHash()
-		};
-	}
-
-	private Object[] append(Object[] parameters, Object value) {
-		Object[] appended = Arrays.copyOf(parameters, parameters.length + 1);
-		appended[parameters.length] = value;
-		return appended;
-	}
-
-	private FacilityReportSummary mapFacilityReportSummary(ResultSet resultSet, int rowNumber) throws SQLException {
-		return new FacilityReportSummary(
-			resultSet.getString("report_id"),
-			resultSet.getString("public_receipt_code"),
-			resultSet.getString("user_id"),
-			resultSet.getString("station_id"),
-			resultSet.getString("facility_id"),
-			FacilityReportType.valueOf(resultSet.getString("report_type")),
-			resultSet.getString("description"),
-			resultSet.getBoolean("has_photo"),
-			resultSet.getBigDecimal("latitude"),
-			resultSet.getBigDecimal("longitude"),
-			resultSet.getString("duplicate_of_report_id"),
-			FacilityReportStatus.valueOf(resultSet.getString("status")),
-			resultSet.getObject("created_at", LocalDateTime.class),
-			resultSet.getObject("reviewed_at", LocalDateTime.class),
-			resultSet.getString("reviewed_by")
-		);
-	}
-
-	private FacilityReport mapFacilityReport(ResultSet resultSet, int rowNumber) throws SQLException {
-		return new FacilityReport(
-			resultSet.getString("report_id"),
-			resultSet.getString("public_receipt_code"),
-			resultSet.getString("user_id"),
-			resultSet.getString("station_id"),
-			resultSet.getString("facility_id"),
-			FacilityReportType.valueOf(resultSet.getString("report_type")),
-			resultSet.getString("description"),
-			resultSet.getString("photo_file_name"),
-			resultSet.getString("photo_content_type"),
-			resultSet.getString("photo_object_key"),
-			resultSet.getString("photo_thumbnail_object_key"),
-			resultSet.getString("photo_sha256"),
-			photoSizeBytes(resultSet),
-			resultSet.getBigDecimal("latitude"),
-			resultSet.getBigDecimal("longitude"),
-			resultSet.getString("duplicate_of_report_id"),
-			FacilityReportStatus.valueOf(resultSet.getString("status")),
-			resultSet.getObject("created_at", LocalDateTime.class),
-			resultSet.getObject("reviewed_at", LocalDateTime.class),
-			resultSet.getString("reviewed_by"),
-			resultSet.getString("client_submission_id"),
-			resultSet.getString("receipt_token_hash")
-		);
-	}
-
-	private Long photoSizeBytes(ResultSet resultSet) throws SQLException {
-		Number sizeBytes = (Number) resultSet.getObject("photo_size_bytes");
-		return sizeBytes == null ? null : sizeBytes.longValue();
+		return JdbcFacilityReportSqlSupport.page(summaries, pageRequest);
 	}
 
 	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
