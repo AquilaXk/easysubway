@@ -32,10 +32,10 @@ test("계약은 닫힌 형식이고 한 이름이 두 분류에 있지 않다", 
   assert.equal(table.get("KRIC_SERVICE_KEY").kind, "repository");
 });
 
-test("환경 전용으로 분류한 secret은 모두 실제 workflow가 읽는다(분류가 낡지 않았다)", () => {
+test("계약에 분류한 저장소·환경 전용·미등록 secret은 모두 실제 workflow가 읽는다(분류가 낡지 않았다)", () => {
   const read = new Set(Object.values(repositoryWorkflows()).flatMap((text) => [...referencedSecrets(text)]));
   for (const [name, entry] of classificationTable(contract)) {
-    if (entry.kind === "environment-only" || entry.kind === "unprovisioned") assert.ok(read.has(name), `${name}을 읽는 workflow가 없다. 분류에서 지운다`);
+    if (entry.kind !== "github") assert.ok(read.has(name), `${name}(${entry.kind})을 읽는 workflow가 없다. 분류에서 지운다`);
   }
 });
 
