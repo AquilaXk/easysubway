@@ -78,6 +78,28 @@ test("반례: 한 workflow의 job이 둘이면 environment 없는 job만 위반�
   assert.match(violations[0], /job unbound/u);
 });
 
+test("반례: workflow_call 재사용 워크플로는 environment를 선언해도 환경 전용 secret을 읽으면 위반이다", () => {
+  const reusable = [
+    "name: Reusable",
+    "on:",
+    "  workflow_call:",
+    "    secrets:",
+    "      EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64:",
+    "        required: false",
+    "jobs:",
+    "  sign:",
+    "    environment: android-production-rc",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: echo",
+    "        env:",
+    "          K: ${{ secrets.EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64 }}",
+  ].join("\n");
+  const violations = secretClassificationViolations({ "reusable.yml": reusable }, contract);
+  assert.equal(violations.length, 1);
+  assert.match(violations[0], /workflow_call 재사용 워크플로의 job sign.*EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64/u);
+});
+
 test("계약과 실제 secret 목록의 차이를 이름 단위로 드러낸다", async () => {
   const actual = { repository: [...contract.repositorySecrets], environments: structuredClone(contract.environmentSecrets) };
   assert.deepEqual(secretListDifferences(contract, actual), []);

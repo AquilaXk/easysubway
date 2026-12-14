@@ -12,6 +12,7 @@ import {
   DEFAULT_PUBLIC_API_BASE_URL,
   MAX_PROBE_BODY_BYTES,
   READINESS_PATH,
+  parseCliArgs,
   renderProbeSummaryMarkdown,
   runProductionUptimeProbe,
   validateBaseUrl,
@@ -257,6 +258,58 @@ test("production-uptime-probe.yml aligns off-minute schedule, kill switches, min
   }
 });
 
+test("probeBlockedPath fails immediately on intermittent 200 exposure without retrying, parseCliArgs rejects missing flag values, and markdown escapes pipes/newlines", async () => {
+  let prometheusHits = 0;
+  await withEdgeServer((req, res) => {
+    if (req.url === READINESS_PATH) {
+      res.writeHead(200, { "cache-control": "public, max-age=1" });
+      res.end(JSON.stringify({ status: "UP" }));
+      return;
+    }
+    if (req.url === "/actuator/prometheus") {
+      prometheusHits += 1;
+      // 1회차 노출(200) 후 2회차 404가 반환되더라도 재시도로 노출을 은폐하면 안 된다.
+      res.writeHead(prometheusHits === 1 ? 200 : 404);
+      res.end(prometheusHits === 1 ? "exposed" : "not found");
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  }, async (baseUrl) => {
+    const report = await runProductionUptimeProbe({
+      baseUrl,
+      allowLoopbackHttp: true,
+      retries: 3,
+      retryDelayMs: 0,
+      timeoutMs: 2000,
+    });
+    assert.equal(report.status, "FAIL");
+    assert.equal(prometheusHits, 1, "200 exposure on blocked path must fail on first attempt without retrying");
+    assert.equal(report.blockedChecks[0].attempts, 1);
+    assert.equal(report.blockedChecks[0].httpStatus, 200);
+  });
+
+  assert.throws(() => parseCliArgs(["--output"]), /E_PROBE_INVALID_ARG/);
+  assert.throws(() => parseCliArgs(["--output", "--summary", "out.md"]), /E_PROBE_INVALID_ARG/);
+  assert.throws(() => parseCliArgs(["--base-url", "--retries", "1"]), /E_PROBE_INVALID_ARG/);
+
+  const summary = renderProbeSummaryMarkdown({
+    status: "FAIL",
+    baseUrl: DEFAULT_PUBLIC_API_BASE_URL,
+    checkedAt: "2026-12-14T00:00:00.000Z",
+    readiness: {
+      path: READINESS_PATH,
+      ok: false,
+      httpStatus: 502,
+      latencyMs: 12,
+      attempts: 1,
+      error: "bad | pipe\nnewline",
+    },
+    blockedChecks: [],
+  });
+  assert.match(summary, /bad \\\| pipe newline/);
+});
+
 test("backend-release-artifacts.yml separates sha-<commit> prebuild from CI-gated :main promotion without rebuilding", () => {
   const workflow = readRepo(".github/workflows/backend-release-artifacts.yml");
 
@@ -271,7 +324,11 @@ test("backend-release-artifacts.yml separates sha-<commit> prebuild from CI-gate
   );
   assert.match(workflow, /\n  promote-verified-image:\n/);
   assert.match(workflow, /needs: backend-release/);
+  assert.match(workflow, /timeout-minutes:\s*55/);
   assert.match(workflow, /group: backend-image-promote-main\n\s+cancel-in-progress: false/);
+  assert.match(workflow, /jq -r --arg sha "\$\{GITHUB_SHA\}"/);
+  assert.doesNotMatch(workflow, /select\(\.head_sha == "'"\$\{GITHUB_SHA\}"'"/);
+  assert.match(workflow, /superseded="true"/);
   assert.match(workflow, /check_workflow_status "backend-ci\.yml"/);
   assert.match(workflow, /check_workflow_status "security-scan\.yml"/);
   assert.match(workflow, /promotion blocked: backend-ci\.yml failed/);

@@ -265,6 +265,7 @@ export function evaluateLatestGuard({
   existingReleases = [],
   draftFirst = true,
   requireStrictLatest = false,
+  rehearsal = false,
   minPreviousVersionCode = 0,
 }) {
   if (typeof tag !== "string" || !STRICT_TAG_RE.test(tag)) {
@@ -284,12 +285,16 @@ export function evaluateLatestGuard({
   });
 
   let highestPublishedTag = null;
+  let existingTagConflict = false;
   for (const release of existingReleases) {
     if (!release || typeof release !== "object" || typeof release.tag_name !== "string") {
       continue;
     }
     if (release.tag_name === tag) {
-      throw new Error(`E_LATEST_GUARD_DUPLICATE_TAG: GitHub Release already exists for tag '${tag}'`);
+      if (!rehearsal) {
+        throw new Error(`E_LATEST_GUARD_DUPLICATE_TAG: GitHub Release already exists for tag '${tag}'`);
+      }
+      existingTagConflict = true;
     }
     if (release.draft === true || release.prerelease === true) {
       continue;
@@ -302,12 +307,20 @@ export function evaluateLatestGuard({
     }
   }
 
-  const strictlyHigherThanPublished =
-    highestPublishedTag === null || compareSemVer(versionName, highestPublishedTag.slice(1)) > 0;
-  if (requireStrictLatest && !strictlyHigherThanPublished) {
-    throw new Error(
-      `E_LATEST_GUARD_NOT_MONOTONIC: tag '${tag}' is not newer than latest published release '${highestPublishedTag}'`,
-    );
+  const cmpHighest =
+    highestPublishedTag === null ? 1 : compareSemVer(versionName, highestPublishedTag.slice(1));
+  const strictlyHigherThanPublished = cmpHighest > 0;
+  if (requireStrictLatest) {
+    if (!rehearsal && !strictlyHigherThanPublished) {
+      throw new Error(
+        `E_LATEST_GUARD_NOT_MONOTONIC: tag '${tag}' is not newer than latest published release '${highestPublishedTag}'`,
+      );
+    }
+    if (rehearsal && cmpHighest < 0) {
+      throw new Error(
+        `E_LATEST_GUARD_NOT_MONOTONIC: rehearsal tag '${tag}' is older than latest published release '${highestPublishedTag}'`,
+      );
+    }
   }
 
   return {
@@ -316,10 +329,12 @@ export function evaluateLatestGuard({
     versionCode: versionCheck.versionCode,
     highestPublishedTag,
     strictlyHigherThanPublished,
+    rehearsal,
+    existingTagConflict,
     // draft-first 정책: 생성 시 항상 draft=true, makeLatest=false로 두고 QA 수동 게시 시 승격한다.
     draft: true,
     makeLatest: false,
-    eligibleForLatestOnPublish: strictlyHigherThanPublished,
+    eligibleForLatestOnPublish: strictlyHigherThanPublished && !existingTagConflict,
   };
 }
 
@@ -349,6 +364,10 @@ export function checkP12CertificateExpiry({
     throw new Error(`E_P12_INVALID_CERT: failed to parse X.509 certificate: ${error instanceof Error ? error.message : String(error)}`);
   }
 
+  const validFromMs = Date.parse(cert.validFrom);
+  if (Number.isNaN(validFromMs)) {
+    throw new Error(`E_P12_INVALID_CERT: unreadable validFrom date: ${cert.validFrom}`);
+  }
   const expiresAtMs = Date.parse(cert.validTo);
   if (Number.isNaN(expiresAtMs)) {
     throw new Error(`E_P12_INVALID_CERT: unreadable validTo date: ${cert.validTo}`);
@@ -358,7 +377,7 @@ export function checkP12CertificateExpiry({
   const result = {
     subject: cert.subject.replace(/\n/g, ", "),
     fingerprint256: cert.fingerprint256,
-    validFrom: new Date(Date.parse(cert.validFrom)).toISOString(),
+    validFrom: new Date(validFromMs).toISOString(),
     validTo: new Date(expiresAtMs).toISOString(),
     now: nowDate.toISOString(),
     warnDays,
@@ -368,7 +387,10 @@ export function checkP12CertificateExpiry({
     warningAnnotation: null,
   };
 
-  if (daysRemaining <= 0) {
+  if (nowDate.getTime() < validFromMs) {
+    result.status = "NOT_YET_VALID";
+    result.ok = false;
+  } else if (daysRemaining <= 0) {
     result.status = "EXPIRED";
     result.ok = false;
   } else if (daysRemaining <= warnDays) {
@@ -404,6 +426,9 @@ export function renderBilingualReleaseNotes({
   noticesPath,
   outputPath = null,
 }) {
+  if (typeof version !== "string" || version.trim() === "") {
+    throw new Error(`E_RELEASE_NOTES_INVALID_VERSION: expected strict SemVer, got '${String(version)}'`);
+  }
   const normalizedVersion = version.startsWith("v") ? version.slice(1) : version;
   if (!STRICT_SEMVER_RE.test(normalizedVersion)) {
     throw new Error(`E_RELEASE_NOTES_INVALID_VERSION: expected strict SemVer, got '${version}'`);
@@ -494,7 +519,7 @@ export function renderBilingualReleaseNotes({
   };
 }
 
-function parseFlagMap(argv) {
+export function parseFlagMap(argv) {
   const flags = new Map();
   const multi = new Map();
   for (let i = 0; i < argv.length; i += 1) {
@@ -503,12 +528,12 @@ function parseFlagMap(argv) {
       throw new Error(`E_RELEASE_INVALID_ARG: unexpected positional argument '${token}'`);
     }
     const key = token.slice(2);
-    if (key === "verify" || key === "require-strict-latest") {
+    if (key === "verify" || key === "require-strict-latest" || key === "rehearsal") {
       flags.set(key, "true");
       continue;
     }
     const value = argv[++i];
-    if (value === undefined) {
+    if (value === undefined || value.startsWith("--")) {
       throw new Error(`E_RELEASE_INVALID_ARG: missing value for --${key}`);
     }
     if (key === "file") {
@@ -524,7 +549,13 @@ function parseFlagMap(argv) {
 
 function appendGithubOutput(outputFile, entries) {
   if (!outputFile) return;
-  const lines = Object.entries(entries).map(([k, v]) => `${k}=${v ?? ""}`);
+  const lines = Object.entries(entries).map(([k, v]) => {
+    const raw = String(v ?? "");
+    if (/[\r\n]/.test(k) || /[\r\n]/.test(raw)) {
+      throw new Error(`E_RELEASE_INVALID_OUTPUT: multiline output is forbidden for key '${k}'`);
+    }
+    return `${k}=${raw}`;
+  });
   writeFileSync(outputFile, `${lines.join("\n")}\n`, { encoding: "utf8", flag: "a" });
 }
 
@@ -589,6 +620,7 @@ function main() {
       existingReleases,
       draftFirst: true,
       requireStrictLatest: flags.get("require-strict-latest") === "true",
+      rehearsal: flags.get("rehearsal") === "true",
       minPreviousVersionCode: Number.parseInt(minPrevRaw, 10),
     });
     if (flags.get("output")) {
@@ -627,7 +659,11 @@ function main() {
     }
     process.stdout.write(`${JSON.stringify(result)}\n`);
     if (!result.ok) {
-      process.stderr.write(`E_P12_EXPIRED: iOS signing certificate expired on ${result.validTo}\n`);
+      if (result.status === "NOT_YET_VALID") {
+        process.stderr.write(`E_P12_NOT_YET_VALID: iOS signing certificate is not valid until ${result.validFrom}\n`);
+      } else {
+        process.stderr.write(`E_P12_EXPIRED: iOS signing certificate expired on ${result.validTo}\n`);
+      }
       process.exitCode = 1;
     }
     return;

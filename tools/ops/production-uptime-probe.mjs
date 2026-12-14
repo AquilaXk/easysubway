@@ -204,6 +204,17 @@ export async function probeBlockedPath({
         };
       }
       lastError = `blocked path returned HTTP ${res.status} (expected 404)`;
+      // 5xx 게이트웨이 일시 오류만 재시도한다. 2xx·3xx·4xx(404 제외)는 즉시 노출/오설정으로 판정해 재시도 은폐를 막는다.
+      if (res.status < 500 || res.status >= 600) {
+        return {
+          path: targetPath,
+          ok: false,
+          httpStatus: lastHttpStatus,
+          latencyMs: lastLatencyMs,
+          attempts: attempt,
+          error: lastError,
+        };
+      }
     } catch (error) {
       lastHttpStatus = 0;
       lastError = error instanceof Error ? error.message : String(error);
@@ -281,7 +292,12 @@ export async function runProductionUptimeProbe({
   };
 }
 
+function sanitizeMarkdownCell(value) {
+  return String(value ?? "").replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|").trim();
+}
+
 export function renderProbeSummaryMarkdown(report) {
+  const readinessErr = report.readiness.error ? ` (${sanitizeMarkdownCell(report.readiness.error)})` : "";
   const lines = [
     `### Production Uptime Probe (${report.status})`,
     "",
@@ -290,11 +306,12 @@ export function renderProbeSummaryMarkdown(report) {
     "",
     "| Check | Expected | Observed | Latency (ms) | Attempts | Result |",
     "| --- | --- | --- | ---: | ---: | --- |",
-    `| \`${report.readiness.path}\` | HTTP 200, \`status=UP\`, \`public, max-age=1\` | HTTP ${report.readiness.httpStatus}${report.readiness.error ? ` (${report.readiness.error})` : ""} | ${report.readiness.latencyMs} | ${report.readiness.attempts} | ${report.readiness.ok ? "PASS" : "FAIL"} |`,
+    `| \`${report.readiness.path}\` | HTTP 200, \`status=UP\`, \`public, max-age=1\` | HTTP ${report.readiness.httpStatus}${readinessErr} | ${report.readiness.latencyMs} | ${report.readiness.attempts} | ${report.readiness.ok ? "PASS" : "FAIL"} |`,
   ];
   for (const check of report.blockedChecks) {
+    const checkErr = check.error ? ` (${sanitizeMarkdownCell(check.error)})` : "";
     lines.push(
-      `| \`${check.path}\` | HTTP 404 | HTTP ${check.httpStatus}${check.error ? ` (${check.error})` : ""} | ${check.latencyMs} | ${check.attempts} | ${check.ok ? "PASS" : "FAIL"} |`,
+      `| \`${check.path}\` | HTTP 404 | HTTP ${check.httpStatus}${checkErr} | ${check.latencyMs} | ${check.attempts} | ${check.ok ? "PASS" : "FAIL"} |`,
     );
   }
   return `${lines.join("\n")}\n`;
@@ -305,6 +322,13 @@ function parseIntArg(flag, raw) {
     throw new Error(`E_PROBE_INVALID_ARG: ${flag} must be a non-negative integer`);
   }
   return Number.parseInt(raw, 10);
+}
+
+function parseStringArg(flag, raw) {
+  if (typeof raw !== "string" || raw.trim() === "" || raw.startsWith("--")) {
+    throw new Error(`E_PROBE_INVALID_ARG: ${flag} requires a value`);
+  }
+  return raw;
 }
 
 export function parseCliArgs(argv) {
@@ -322,7 +346,7 @@ export function parseCliArgs(argv) {
     const arg = argv[i];
     switch (arg) {
       case "--base-url":
-        options.baseUrl = argv[++i];
+        options.baseUrl = parseStringArg("--base-url", argv[++i]);
         break;
       case "--retries":
         options.retries = parseIntArg("--retries", argv[++i]);
@@ -334,10 +358,10 @@ export function parseCliArgs(argv) {
         options.timeoutMs = parseIntArg("--timeout-ms", argv[++i]);
         break;
       case "--output":
-        options.outputPath = argv[++i];
+        options.outputPath = parseStringArg("--output", argv[++i]);
         break;
       case "--summary":
-        options.summaryPath = argv[++i];
+        options.summaryPath = parseStringArg("--summary", argv[++i]);
         break;
       case "--allow-loopback-http":
         options.allowLoopbackHttp = true;

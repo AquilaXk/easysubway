@@ -77,10 +77,13 @@ const isInheritLine = (line) => {
   return trimmed.startsWith("secrets:") && trimmed.slice("secrets:".length).trim() === "inherit";
 };
 
+const isWorkflowCallHeader = (header) => /(?:^|\n)[ \t]*workflow_call\s*:/u.test(header);
+
 function workflowViolations(file, text, table) {
   const violations = [];
   if (text.split("\n").some(isInheritLine)) violations.push(`${file}: secrets: inherit는 쓰지 않는다(넘기는 secret을 이름으로 적는다)`);
   const { header, jobs } = parseWorkflow(text);
+  const isReusableWorkflow = isWorkflowCallHeader(header);
   for (const secret of referencedSecrets(text)) {
     if (!table.has(secret)) violations.push(`${file}: secret ${secret}이 ${CLASSIFICATION_PATH}에 분류되어 있지 않다`);
   }
@@ -91,6 +94,10 @@ function workflowViolations(file, text, table) {
     for (const secret of referencedSecrets(job.text)) {
       const entry = table.get(secret);
       if (entry?.kind !== "environment-only") continue;
+      if (isReusableWorkflow) {
+        violations.push(`${file}: workflow_call 재사용 워크플로의 job ${job.name}은 secrets: inherit 금지 정책 하에서 환경 전용 secret ${secret}을 런타임에 수신할 수 없다`);
+        continue;
+      }
       const bound = job.environment !== null && entry.environments.some((name) => mentions(job.environment, name));
       if (!bound) violations.push(`${file}: job ${job.name}이 환경 범위 secret ${secret}을 읽지만 ${entry.environments.join(" 또는 ")} environment에 묶여 있지 않다`);
     }

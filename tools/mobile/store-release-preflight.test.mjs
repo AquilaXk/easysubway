@@ -84,7 +84,7 @@ test("release-artifacts generates masked ephemeral CI keystore passwords and rea
   assert.match(releaseWorkflow, /::add-mask::\$\{ephemeral_pass\}/);
   assert.equal(
     (releaseWorkflow.match(/-storepass:env EASYSUBWAY_ANDROID_STORE_PASSWORD/g) ?? []).length,
-    2,
+    3,
   );
   assert.match(releaseWorkflow, /-keypass:env EASYSUBWAY_ANDROID_KEY_PASSWORD/);
   assert.doesNotMatch(releaseWorkflow, /-storepass "\$\{EASYSUBWAY_ANDROID_STORE_PASSWORD\}"/);

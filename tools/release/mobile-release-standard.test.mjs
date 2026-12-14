@@ -13,6 +13,7 @@ import {
   compareSemVer,
   evaluateLatestGuard,
   generateSha256Sums,
+  parseFlagMap,
   parsePubspecVersion,
   renderBilingualReleaseNotes,
   validateReleaseNotesProse,
@@ -182,7 +183,7 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
     /E_LATEST_GUARD_NOT_MONOTONIC/,
   );
 
-  // Duplicate tag fails closed
+  // Duplicate tag fails closed in non-rehearsal mode
   assert.throws(
     () =>
       evaluateLatestGuard({
@@ -191,6 +192,30 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
         existingReleases: [{ tag_name: "v1.0.5", draft: true, prerelease: false }],
       }),
     /E_LATEST_GUARD_DUPLICATE_TAG/,
+  );
+
+  // Rehearsal mode tolerates existing release of current main HEAD but still blocks downgrades
+  const rehearsalSameTag = evaluateLatestGuard({
+    tag: "v1.0.5",
+    pubspecPath,
+    existingReleases: [{ tag_name: "v1.0.5", draft: false, prerelease: false }],
+    requireStrictLatest: true,
+    rehearsal: true,
+  });
+  assert.equal(rehearsalSameTag.rehearsal, true);
+  assert.equal(rehearsalSameTag.existingTagConflict, true);
+  assert.equal(rehearsalSameTag.eligibleForLatestOnPublish, false);
+
+  assert.throws(
+    () =>
+      evaluateLatestGuard({
+        tag: "v1.0.5",
+        pubspecPath,
+        existingReleases: [{ tag_name: "v1.1.0", draft: false, prerelease: false }],
+        requireStrictLatest: true,
+        rehearsal: true,
+      }),
+    /E_LATEST_GUARD_NOT_MONOTONIC/,
   );
 
   // Invalid / prerelease tag fails closed
@@ -240,7 +265,22 @@ test("checkP12CertificateExpiry returns VALID (>30d), warns at <=30d, and fails 
       /E_P12_EXPIRED/,
     );
 
+    // Not-yet-valid (future validFrom) cert fails closed
+    const beforeValidFrom = new Date(Date.parse(valid.validFrom) - 60_000);
+    const notYetValid = checkP12CertificateExpiry({ certPem, now: beforeValidFrom, warnDays: 30 });
+    assert.equal(notYetValid.status, "NOT_YET_VALID");
+    assert.equal(notYetValid.ok, false);
+    await assert.rejects(
+      execFileAsync(
+        process.execPath,
+        [scriptPath, "check-p12-expiry", "--cert-pem", certPath, "--warn-days", "30", "--now", beforeValidFrom.toISOString()],
+        { encoding: "utf8" },
+      ),
+      /E_P12_NOT_YET_VALID/,
+    );
+
     assert.throws(() => checkP12CertificateExpiry({ certPem: "not-a-cert" }), /E_P12_INVALID_CERT/);
+    assert.throws(() => parseFlagMap(["--pubspec", "--min-previous-version-code", "1"]), /E_RELEASE_INVALID_ARG/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -286,6 +326,17 @@ test("renderBilingualReleaseNotes renders manual Korean+English summary with che
       () =>
         renderBilingualReleaseNotes({
           catalogPath: path.join(root, "release/mobile-release-notes.json"),
+          version: null,
+          sumsPath: sums,
+          noticesPath: path.join(root, "THIRD_PARTY_NOTICES.md"),
+        }),
+      /E_RELEASE_NOTES_INVALID_VERSION/,
+    );
+
+    assert.throws(
+      () =>
+        renderBilingualReleaseNotes({
+          catalogPath: path.join(root, "release/mobile-release-notes.json"),
           version: "9.9.9",
           sumsPath: sums,
           noticesPath: path.join(root, "THIRD_PARTY_NOTICES.md"),
@@ -297,13 +348,16 @@ test("renderBilingualReleaseNotes renders manual Korean+English summary with che
   }
 });
 
-test("mobile-signing-reusable.yml isolates signing strictly to workflow_call with Android monotonic versionCode and iOS macos-15 Xcode 26 + 30d .p12 warning", () => {
+test("mobile-signing-reusable.yml isolates signing strictly to workflow_call without environment-only secrets, with Android monotonic versionCode and iOS macos-15 Xcode 26 + 30d .p12 warning", () => {
   const signing = readRepo(".github/workflows/mobile-signing-reusable.yml");
   const onSection = signing.slice(0, signing.indexOf("\npermissions:"));
 
   assert.match(onSection, /workflow_call:/);
   assert.doesNotMatch(onSection, /^\s*(push|pull_request|pull_request_target|workflow_dispatch|schedule):/m);
   assert.doesNotMatch(signing, /secrets:\s*inherit/);
+  // workflow_call 재사용 워크플로에는 environment 전용 Android 업로드 키 시크릿을 두지 않는다.
+  assert.doesNotMatch(signing, /EASYSUBWAY_ANDROID_UPLOAD_KEYSTORE_BASE64/);
+  assert.match(signing, /include_android:/);
   assert.match(signing, /check-version-code/);
   assert.match(signing, /runs-on:\s*macos-15/);
   assert.match(signing, /DEVELOPER_DIR:\s*\/Applications\/Xcode_26\.3\.app\/Contents\/Developer/);
@@ -313,7 +367,7 @@ test("mobile-signing-reusable.yml isolates signing strictly to workflow_call wit
   assert.match(signing, /if:\s*\$\{\{\s*always\(\)\s*\}\}[\s\S]*ios-signing\.p12/);
 });
 
-test("release-artifacts.yml and mobile-release-artifacts.yml enforce rehearsal isolation, draft-first v*.*.* releases, SHA256SUMS, latest-guard, and bilingual notes", () => {
+test("release-artifacts.yml and mobile-release-artifacts.yml enforce rehearsal read-only isolation, direct environment-bound tag signing, paginated strict latest-guard, SHA256SUMS, and bilingual notes", () => {
   const releaseWorkflow = readRepo(".github/workflows/release-artifacts.yml");
   const mobilePreflight = readRepo(".github/workflows/mobile-release-artifacts.yml");
 
@@ -321,11 +375,17 @@ test("release-artifacts.yml and mobile-release-artifacts.yml enforce rehearsal i
   assert.match(releaseWorkflow, /rehearsal:\n\s+description:/);
   assert.match(releaseWorkflow, /-rehearsal-\{0\}/);
   assert.match(releaseWorkflow, /rehearsal=true cannot be combined with play_upload=internal/);
+  assert.match(releaseWorkflow, /rehearsal=true cannot be combined with android_rc_signing_mode=production-upload-key/);
+  assert.match(releaseWorkflow, /rehearsal=true cannot be combined with ios_signing_mode=production-distribution/);
   assert.match(releaseWorkflow, /inputs\.rehearsal != true[\s\S]*inputs\.play_upload == 'internal'/);
   assert.match(releaseWorkflow, /uses:\s*\.\/\.github\/workflows\/mobile-signing-reusable\.yml/);
+  assert.match(releaseWorkflow, /\n  mobile-signing-android-production:\n[\s\S]*?environment:\n\s+name:\s*android-production-rc/);
+  assert.match(releaseWorkflow, /\n  github-release-rehearsal:\n[\s\S]*?permissions:\n\s+contents:\s*read/);
+  assert.match(releaseWorkflow, /\n  github-release-draft:\n[\s\S]*?permissions:\n\s+contents:\s*write/);
   assert.doesNotMatch(releaseWorkflow, /secrets:\s*inherit/);
+  assert.match(releaseWorkflow, /gh api --paginate --slurp "repos\/\$\{GITHUB_REPOSITORY\}\/releases\?per_page=100" \| jq 'add \/\/ \[\]'/);
   assert.match(releaseWorkflow, /node tools\/release\/mobile-release-standard\.mjs sha256sums/);
-  assert.match(releaseWorkflow, /node tools\/release\/mobile-release-standard\.mjs latest-guard/);
+  assert.match(releaseWorkflow, /node tools\/release\/mobile-release-standard\.mjs latest-guard[\s\S]*--require-strict-latest/);
   assert.match(releaseWorkflow, /node tools\/release\/mobile-release-standard\.mjs render-release-notes/);
   assert.match(releaseWorkflow, /gh release create "\$\{RELEASE_TAG\}"[\s\S]*--draft[\s\S]*--latest=false/);
   assert.match(releaseWorkflow, /THIRD_PARTY_NOTICES\.md/);

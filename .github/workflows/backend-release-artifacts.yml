@@ -538,7 +538,8 @@ jobs:
       group: backend-image-promote-main
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # 실측 근거: Backend CI가 21~30분 소요(run 49183596865·49182462247)되므로 대기 상한 45분+여유 10분으로 잡는다.
+    timeout-minutes: 55
     permissions:
       contents: read
       actions: read
@@ -572,28 +573,31 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          deadline="$((SECONDS + 1500))"
+          # 실측 근거: Backend CI 21~30분 실행을 포괄하는 45분(2700초) 대기 상한.
+          deadline="$((SECONDS + 2700))"
           backend_ci_run_id=""
           security_scan_run_id=""
+          superseded="false"
+          observed_main_head=""
 
           check_workflow_status() {
             local workflow_file="$1"
             local runs_json
             runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_file}/runs?branch=main&head_sha=${GITHUB_SHA}&per_page=20")"
             local success_id
-            success_id="$(jq -r '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'" and .conclusion == "success")][0].id // empty' <<< "${runs_json}")"
+            success_id="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and .conclusion == "success")][0].id // empty' <<< "${runs_json}")"
             if [[ -n "${success_id}" ]]; then
               printf 'SUCCESS:%s\n' "${success_id}"
               return 0
             fi
             local active_count
-            active_count="$(jq -r '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'" and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' <<< "${runs_json}")"
+            active_count="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' <<< "${runs_json}")"
             if [[ "${active_count}" -gt 0 ]]; then
               printf 'PENDING:\n'
               return 0
             fi
             local failed_conclusion
-            failed_conclusion="$(jq -r '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'" and .status == "completed")][0].conclusion // empty' <<< "${runs_json}")"
+            failed_conclusion="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and .status == "completed")][0].conclusion // empty' <<< "${runs_json}")"
             if [[ -n "${failed_conclusion}" ]]; then
               printf 'FAILED:%s\n' "${failed_conclusion}"
               return 0
@@ -602,6 +606,12 @@ jobs:
           }
 
           while true; do
+            observed_main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+            if [[ "${observed_main_head}" != "${GITHUB_SHA}" ]]; then
+              superseded="true"
+              echo "::notice title=Skip :main promotion::main HEAD moved to ${observed_main_head}; preserving immutable sha-${GITHUB_SHA} tag without waiting or downgrading :main."
+              break
+            fi
             if [[ -z "${backend_ci_run_id}" ]]; then
               backend_state="$(check_workflow_status "backend-ci.yml")"
               case "${backend_state}" in
@@ -635,17 +645,28 @@ jobs:
           {
             echo "backend_ci_run_id=${backend_ci_run_id}"
             echo "security_scan_run_id=${security_scan_run_id}"
+            echo "superseded=${superseded}"
+            echo "main_head=${observed_main_head}"
           } >> "${GITHUB_OUTPUT}"
-          printf 'required CI passed: backend-ci=%s security-scan=%s sha=%s\n' \
-            "${backend_ci_run_id}" "${security_scan_run_id}" "${GITHUB_SHA}"
+          if [[ "${superseded}" == "false" ]]; then
+            printf 'required CI passed: backend-ci=%s security-scan=%s sha=%s\n' \
+              "${backend_ci_run_id}" "${security_scan_run_id}" "${GITHUB_SHA}"
+          fi
 
       - name: Check whether commit is still current main HEAD
         id: head_check
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUPERSEDED: ${{ steps.ci_gate.outputs.superseded }}
+          PREV_MAIN_HEAD: ${{ steps.ci_gate.outputs.main_head }}
         run: |
           set -euo pipefail
+          if [[ "${SUPERSEDED}" == "true" ]]; then
+            echo "should_promote=false" >> "${GITHUB_OUTPUT}"
+            echo "main_head=${PREV_MAIN_HEAD}" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
           if [[ "${main_head}" != "${GITHUB_SHA}" ]]; then
             echo "::notice title=Skip :main promotion::main HEAD moved to ${main_head}; preserving immutable sha-${GITHUB_SHA} tag without downgrading :main."
