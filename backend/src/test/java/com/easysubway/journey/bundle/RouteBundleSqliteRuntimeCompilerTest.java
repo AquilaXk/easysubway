@@ -609,15 +609,15 @@ class RouteBundleSqliteRuntimeCompilerTest {
 			}
 		};
 
-		assertThatThrownBy(() -> RouteBundleSqliteRuntimeCompiler.copyBounded(valid, full, 1024 * 1024))
+		assertThatThrownBy(() -> RouteBundleSqliteSchemaReader.copyBounded(valid, full, 1024 * 1024))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("route-bundle temporary storage write failed")
 			.hasRootCauseMessage("No space left on device");
-		assertThatThrownBy(() -> RouteBundleSqliteRuntimeCompiler.decompress(
+		assertThatThrownBy(() -> RouteBundleSqliteSchemaReader.decompress(
 			valid, temp.resolve("missing-directory").resolve("topology.sqlite"), 1024 * 1024))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("route-bundle temporary storage write failed");
-		assertThatThrownBy(() -> RouteBundleSqliteRuntimeCompiler.copyBounded(
+		assertThatThrownBy(() -> RouteBundleSqliteSchemaReader.copyBounded(
 			new byte[] {1, 2, 3}, java.io.OutputStream.nullOutputStream(), 1024 * 1024))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("route-bundle zstd payload is invalid");
