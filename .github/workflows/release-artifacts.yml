@@ -1,10 +1,37 @@
 name: Release Artifacts
 
 # PR·main push 백엔드 이미지 및 모바일 AAB 검증은 backend-release-artifacts.yml과 mobile-ci.yml이 전담한다.
-# 이 워크플로는 데이터팩 호환성(datapack-release-chain dispatch)과 수동 RC·Play 내부 트랙 배포 전용이다.
+# 이 워크플로는 데이터팩 호환성(datapack-release-chain dispatch), 태그(v*.*.*) draft-first GitHub Release,
+# rehearsal 무발행 서명 검증 및 수동 RC·Play 내부 트랙 배포 전용이다.
 on:
+  push:
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
+      rehearsal:
+        description: "Rehearsal mode: build, sign, and verify without pushing images, uploading to Play, or creating a GitHub Release"
+        type: boolean
+        required: false
+        default: false
+      include_ios:
+        description: "Include isolated macos-15 Xcode 26 iOS signing/build verification job"
+        type: boolean
+        required: false
+        default: false
+      ios_signing_mode:
+        description: "iOS signing mode for isolated workflow_call signing"
+        type: choice
+        required: false
+        default: ci-self-signed
+        options:
+          - ci-self-signed
+          - production-distribution
+      min_previous_version_code:
+        description: "Strict lower bound for monotonic Android/iOS versionCode (0 skips previous floor)"
+        type: string
+        required: false
+        default: "0"
       android_rc_signing_mode:
         description: Android RC signing mode
         type: choice
@@ -56,8 +83,8 @@ concurrency:
   # 취소는 막았지만 hub main이 움직이면 호환성 run의 head_sha가 낡아 승격이 거부된다. 그때의 재시도는 data 체인의 책임이다:
   # data 체인(tools/ci/datapack-release-chain.mjs hubGatesStage)이 호환성부터 새로 dispatch하고(최대 3회), 소진하면 HUB_GATES_RETRY_EXHAUSTED로 실패해
   # #926 실패 이슈로 드러난다. 통과로 처리하는 경로는 없다.
-  group: release-artifacts-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.datapack_candidate_run_id != '' && format('-datapack-compat-{0}', inputs.datapack_candidate_run_id) || '' }}
-  cancel-in-progress: true
+  group: release-artifacts-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.datapack_candidate_run_id != '' && format('-datapack-compat-{0}', inputs.datapack_candidate_run_id) || (github.event_name == 'workflow_dispatch' && inputs.rehearsal == true && format('-rehearsal-{0}', github.run_id)) || (startsWith(github.ref, 'refs/tags/v') && format('-tag-{0}', github.ref_name)) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && inputs.datapack_candidate_run_id == '' && inputs.rehearsal != true && inputs.play_upload == 'none' }}
 
 jobs:
   changes:
@@ -77,6 +104,24 @@ jobs:
       deploy: ${{ steps.filter.outputs.deploy }}
 
     steps:
+      - name: Changes / Guard rehearsal and release inputs
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        env:
+          REHEARSAL: ${{ inputs.rehearsal }}
+          PLAY_UPLOAD: ${{ inputs.play_upload }}
+          MIN_PREVIOUS_VERSION_CODE: ${{ inputs.min_previous_version_code || '0' }}
+        run: |
+          set -euo pipefail
+          if [[ "${REHEARSAL}" == "true" && "${PLAY_UPLOAD}" == "internal" ]]; then
+            echo "rehearsal=true cannot be combined with play_upload=internal (no push/deploy/publish allowed in rehearsal)" >&2
+            exit 1
+          fi
+          if [[ ! "${MIN_PREVIOUS_VERSION_CODE}" =~ ^[0-9]+$ ]]; then
+            echo "min_previous_version_code must be a non-negative integer: ${MIN_PREVIOUS_VERSION_CODE}" >&2
+            exit 1
+          fi
+
       - name: Changes / Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -202,7 +247,7 @@ jobs:
       contents: read
     outputs:
       artifact_available: ${{ steps.release-env.outputs.artifact_available }}
-    if: ${{ needs.changes.outputs.android == 'true' || needs.changes.outputs.mobile == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearsal != true && (needs.changes.outputs.android == 'true' || needs.changes.outputs.mobile == 'true') }}
 
     steps:
       - name: Android Release Artifact / Checkout repository
@@ -428,7 +473,7 @@ jobs:
     needs: changes
     permissions:
       contents: read
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.android_rc_signing_mode == 'production-upload-key' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.rehearsal != true && inputs.android_rc_signing_mode == 'production-upload-key' }}
     environment:
       name: android-production-rc
 
@@ -668,7 +713,7 @@ jobs:
       cancel-in-progress: false
     # Shares the android-production-rc environment approval gate. Opt-in only:
     # play_upload=internal keeps the default build-only flow unchanged (#1689).
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.android_rc_signing_mode == 'production-upload-key' && inputs.play_upload == 'internal' && needs.android-production-rc-release.result == 'success' && needs.rc-evidence-manifest.result == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.rehearsal != true && inputs.android_rc_signing_mode == 'production-upload-key' && inputs.play_upload == 'internal' && needs.android-production-rc-release.result == 'success' && needs.rc-evidence-manifest.result == 'success' }}
     environment:
       name: android-production-rc
     steps:
@@ -766,7 +811,7 @@ jobs:
       contents: read
       # Main push에서 GHCR image를 publish할 때만 사용한다.
       packages: write
-    if: ${{ (needs.changes.outputs.backend == 'true' || needs.changes.outputs.deploy == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.mobile == 'true' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.backend == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearsal != true && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.deploy == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.mobile == 'true') && needs.changes.outputs.backend == 'true' }}
 
     steps:
       - name: Backend Release Image / Checkout repository
@@ -1305,6 +1350,164 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  mobile-signing-isolated:
+    name: Mobile Signing (Isolated workflow_call)
+    needs: changes
+    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && (inputs.rehearsal == true || inputs.include_ios == true)) }}
+    uses: ./.github/workflows/mobile-signing-reusable.yml
+    with:
+      android_signing_mode: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'production-upload-key' || (inputs.android_rc_signing_mode || 'ci-self-signed') }}
+      ios_signing_mode: ${{ inputs.ios_signing_mode || 'ci-self-signed' }}
+      include_ios: ${{ inputs.include_ios == true }}
+      rehearsal: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearsal == true }}
+      min_previous_version_code: ${{ inputs.min_previous_version_code || '0' }}
+      expected_version_name: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+      artifact_prefix: easysubway-mobile-signed
+    secrets:
+      EASYSUBWAY_ENV: ${{ secrets.EASYSUBWAY_ENV }}
+      EASYSUBWAY_ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.EASYSUBWAY_ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
+      EASYSUBWAY_IOS_SIGNING_P12_BASE64: ${{ secrets.EASYSUBWAY_IOS_SIGNING_P12_BASE64 }}
+      EASYSUBWAY_IOS_SIGNING_P12_PASSWORD: ${{ secrets.EASYSUBWAY_IOS_SIGNING_P12_PASSWORD }}
+
+  github-release-draft:
+    name: Draft GitHub Release (SHA256SUMS + latest-guard)
+    runs-on: ubuntu-latest
+    needs:
+      - mobile-signing-isolated
+    if: ${{ needs.mobile-signing-isolated.result == 'success' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.rehearsal == true)) }}
+    permissions:
+      contents: write
+    steps:
+      - name: Draft Release / Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Draft Release / Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version-file: .nvmrc
+
+      - name: Draft Release / Download signed Android artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: easysubway-mobile-signed-android-${{ github.sha }}
+          path: ${{ runner.temp }}/release-inputs/android
+
+      - name: Draft Release / Download signed iOS artifact
+        if: ${{ inputs.include_ios == true }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: easysubway-mobile-signed-ios-${{ github.sha }}
+          path: ${{ runner.temp }}/release-inputs/ios
+
+      - name: Draft Release / Build SHA256SUMS, latest-guard, and bilingual notes
+        id: bundle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          VERSION_NAME: ${{ needs.mobile-signing-isolated.outputs.version_name }}
+          MIN_PREVIOUS_VERSION_CODE: ${{ inputs.min_previous_version_code || '0' }}
+          INCLUDE_IOS: ${{ inputs.include_ios == true }}
+        run: |
+          set -euo pipefail
+          bundle_dir="${RUNNER_TEMP}/release-bundle"
+          mkdir -p "${bundle_dir}"
+          cp "${RUNNER_TEMP}/release-inputs/android/app-release.aab" "${bundle_dir}/app-release.aab"
+          cp THIRD_PARTY_NOTICES.md "${bundle_dir}/THIRD_PARTY_NOTICES.md"
+          sum_files=(
+            --file "${bundle_dir}/app-release.aab"
+            --file "${bundle_dir}/THIRD_PARTY_NOTICES.md"
+          )
+          verify_files=(
+            --file app-release.aab
+            --file THIRD_PARTY_NOTICES.md
+          )
+          if [[ "${INCLUDE_IOS}" == "true" ]]; then
+            cp "${RUNNER_TEMP}/release-inputs/ios/easysubway-ios-release.zip" "${bundle_dir}/easysubway-ios-release.zip"
+            sum_files+=(--file "${bundle_dir}/easysubway-ios-release.zip")
+            verify_files+=(--file easysubway-ios-release.zip)
+          fi
+
+          node tools/release/mobile-release-standard.mjs sha256sums \
+            "${sum_files[@]}" \
+            --output "${bundle_dir}/SHA256SUMS.txt"
+          node tools/release/mobile-release-standard.mjs sha256sums \
+            --verify \
+            --sums "${bundle_dir}/SHA256SUMS.txt" \
+            --dir "${bundle_dir}" \
+            "${verify_files[@]}"
+
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            release_tag="${REF_NAME}"
+          else
+            release_tag="v${VERSION_NAME}"
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > "${RUNNER_TEMP}/existing-releases.json"
+          node tools/release/mobile-release-standard.mjs latest-guard \
+            --tag "${release_tag}" \
+            --pubspec apps/mobile/pubspec.yaml \
+            --existing-releases-json "${RUNNER_TEMP}/existing-releases.json" \
+            --min-previous-version-code "${MIN_PREVIOUS_VERSION_CODE}" \
+            --output "${bundle_dir}/latest-guard.json" \
+            --github-output "${GITHUB_OUTPUT}"
+
+          node tools/release/mobile-release-standard.mjs render-release-notes \
+            --version "${release_tag}" \
+            --catalog release/mobile-release-notes.json \
+            --sums "${bundle_dir}/SHA256SUMS.txt" \
+            --notices "${bundle_dir}/THIRD_PARTY_NOTICES.md" \
+            --output "${bundle_dir}/RELEASE_NOTES.md"
+
+      - name: Draft Release / Upload verification bundle artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: easysubway-release-bundle-${{ steps.bundle.outputs.tag }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release-bundle
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Draft Release / Create draft-first GitHub Release
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && inputs.rehearsal != true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.bundle.outputs.tag }}
+          INCLUDE_IOS: ${{ inputs.include_ios == true }}
+        run: |
+          set -euo pipefail
+          bundle_dir="${RUNNER_TEMP}/release-bundle"
+          release_assets=(
+            "${bundle_dir}/app-release.aab"
+            "${bundle_dir}/SHA256SUMS.txt"
+            "${bundle_dir}/THIRD_PARTY_NOTICES.md"
+          )
+          if [[ "${INCLUDE_IOS}" == "true" ]]; then
+            release_assets+=("${bundle_dir}/easysubway-ios-release.zip")
+          fi
+          gh release create "${RELEASE_TAG}" \
+            --draft \
+            --latest=false \
+            --verify-tag \
+            --title "EasySubway ${RELEASE_TAG}" \
+            --notes-file "${bundle_dir}/RELEASE_NOTES.md" \
+            "${release_assets[@]}"
+
+      - name: Draft Release / Record rehearsal no-publish summary
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.rehearsal == true }}
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.bundle.outputs.tag }}
+        run: |
+          {
+            echo "### Mobile Release Rehearsal (No Push / No Publish)"
+            echo "- Verified tag identity: \`${RELEASE_TAG}\`"
+            echo "- Verified \`SHA256SUMS.txt\`, \`latest-guard\`, and bilingual \`RELEASE_NOTES.md\`"
+            echo "- GitHub Release creation and Play upload were intentionally skipped in rehearsal mode"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
   notify-slack-release-result:
     name: Slack / Release artifacts result
     runs-on: ubuntu-latest
@@ -1316,10 +1519,13 @@ jobs:
       - play-internal-upload
       - backend-release
       - rc-evidence-manifest
+      - mobile-signing-isolated
+      - github-release-draft
     if: >-
       ${{
         always() &&
         github.event_name != 'pull_request' &&
+        inputs.rehearsal != true &&
         (needs.changes.result == 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
       }}
     env:

@@ -2,8 +2,23 @@ name: Mobile Artifact Preflight
 
 on:
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Rehearsal mode (build, sign ephemerally, and verify checksums without publishing)"
+        type: boolean
+        required: false
+        default: true
+      min_previous_version_code:
+        description: "Strict lower bound for Android monotonic versionCode"
+        type: string
+        required: false
+        default: "0"
 
 permissions: {}
+
+concurrency:
+  group: mobile-artifact-preflight-${{ github.ref }}${{ inputs.rehearsal != false && format('-rehearsal-{0}', github.run_id) || '' }}
+  cancel-in-progress: false
 
 jobs:
   android-aab:
@@ -16,6 +31,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+      - name: Enforce Android monotonic versionCode
+        shell: bash
+        env:
+          MIN_PREVIOUS_VERSION_CODE: ${{ inputs.min_previous_version_code || '0' }}
+        run: |
+          set -euo pipefail
+          node tools/release/mobile-release-standard.mjs check-version-code \
+            --pubspec apps/mobile/pubspec.yaml \
+            --min-previous-version-code "${MIN_PREVIOUS_VERSION_CODE}"
       - name: Set up Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -68,3 +96,16 @@ jobs:
             --artifact-dir "$RUNNER_TEMP/android-16kb-aab-evidence"
           node ../../tools/release/hash-android-bundle-payload.mjs \
             --aab build/app/outputs/bundle/release/app-release.aab
+          node ../../tools/release/mobile-release-standard.mjs sha256sums \
+            --file build/app/outputs/bundle/release/app-release.aab \
+            --output "$RUNNER_TEMP/SHA256SUMS.txt"
+          node ../../tools/release/mobile-release-standard.mjs sha256sums \
+            --verify \
+            --sums "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --dir build/app/outputs/bundle/release \
+            --file app-release.aab
+      - name: Clean up ephemeral preflight key
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/mobile-preflight.p12"

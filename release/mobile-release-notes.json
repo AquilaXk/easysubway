@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "mobile-bilingual-release-notes",
+  "releases": {
+    "1.0.5": {
+      "ko": {
+        "summary": "쉬운 지하철 1.0.5 업데이트에서는 엘리베이터·경사로 중심 경로 안내의 안정성과 역별 시간표·접근성 정보의 정확도를 개선했습니다.",
+        "changes": [
+          "환승 및 역사 내부 이동 안내에서 승강장·출구 접근성 정보를 더 읽기 쉽게 정리했습니다.",
+          "심야 연장 운행 시간대와 첫차·막차 표시 정확도를 높였습니다.",
+          "네트워크 연결이 불안정할 때 오류 안내와 재시도 동작을 개선했습니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.0.5 improves reliability for step-free route guidance and refines station timetable and accessibility details.",
+        "changes": [
+          "Improved readability of elevator, ramp, and platform transfer guidance inside stations.",
+          "Refined late-night extended service and first/last train timetable display accuracy.",
+          "Improved error messaging and retry handling during unstable network conditions."
+        ]
+      }
+    }
+  }
+}
