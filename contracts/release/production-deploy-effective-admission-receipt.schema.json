@@ -54,9 +54,7 @@
                   "type": "string",
                   "enum": [
                     ".github/workflows/observability-config-deploy.yml",
-                    ".github/workflows/origin-certificate-renew.yml",
-                    ".github/workflows/production-deploy-effective-admission-receipt.yml",
-                    ".github/workflows/source-free-journey-deploy.yml"
+                    ".github/workflows/production-deploy-effective-admission-receipt.yml"
                   ]
                 },
                 "allowedActors": { "type": "array", "minItems": 1, "maxItems": 1, "uniqueItems": true, "items": { "type": "string", "enum": ["AquilaXk"] } },

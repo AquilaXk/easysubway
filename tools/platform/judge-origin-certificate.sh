@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AquilaXk/easysubway-platform#270: 호스트 nginx(127.0.0.1:443)가 SERVED_HOSTS 각 호스트에 내보내는 인증서의
 # 만료 잔여 일수(--days), 호스트 이름 일치(-checkhost), 디스크 인증서 만료 시각과의 일치(--disk-not-after)를 판정한다.
-# origin-certificate-renew.yml의 CHECK(14일, 1회)와 RENEW 검증(30일, 재시도)이 함께 쓴다.
+# 호스트 nginx 인증서 만료 수동 점검(14일, 1회)과 갱신 직후 검증(30일, 재시도)에서 함께 쓴다.
 set -euo pipefail
 
 min_days=""

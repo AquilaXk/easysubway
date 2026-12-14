@@ -7,14 +7,13 @@ import { scrapeJobSettings, scrapeTargetsByJob } from "./prometheus-scrape-confi
 
 // platform#270: 원 서버 인증서 만료 감시가 Cloudflare 엣지 인증서가 아니라 호스트 nginx 443의 인증서를 읽고,
 // 운영 readiness를 보는 public-edge-probe와 설정·수명이 분리된다는 배선 계약.
-// 알림 임계값은 infra/prometheus/origin-certificate-alerts.test.yml의 promtool 테스트가, 서비스 호스트 불변식은
-// tools/ci/origin-certificate-renew-workflow.test.mjs가, 관측 설정 배포 도구와 compose 마운트의 짝은
+// 알림 임계값은 infra/prometheus/origin-certificate-alerts.test.yml의 promtool 테스트가, 관측 설정 배포 도구와 compose 마운트의 짝은
 // deploy-observability-config.test.mjs가 평가한다.
 const repoRoot = new URL("../..", import.meta.url).pathname;
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const blackbox = read("infra/blackbox/origin-certificate.yml");
 const prometheus = read("infra/prometheus/prometheus.yml");
-const workflow = read(".github/workflows/origin-certificate-renew.yml");
+const nginxTemplate = read("infra/nginx/host-easysubway.conf.template");
 
 const ORIGIN_JOB = "origin_certificate_probe";
 const ORIGIN_SERVICE = "origin-certificate-probe";
@@ -68,7 +67,8 @@ test("origin_tls_expiry는 만료된 인증서도 읽도록 검증을 건너뛰�
   assert.match(module, /^\s+prober: tcp$/mu);
   assert.match(module, /^\s+tls: true$/mu);
   assert.match(module, /^\s+insecure_skip_verify: true$/mu);
-  const cert = workflow.match(/^ {2}CERT_NAME: (\S+)$/mu)[1];
+  const tlsServer = nginxTemplate.slice(nginxTemplate.lastIndexOf("listen 443"));
+  const cert = tlsServer.match(/server_name ([^;]+);/u)[1].trim().split(/\s+/u)[0];
   assert.equal(module.match(/^\s+server_name: (\S+)$/mu)[1], cert);
 });
 

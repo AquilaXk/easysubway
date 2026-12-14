@@ -15,15 +15,11 @@ const CHAIN_GATE_IF = "github.ref == 'refs/heads/main' && github.run_attempt == 
 const STEP_NAME = "      - name: Require an authorized dispatcher\n";
 
 const targets = [
-  { file: "cd.yml", job: "preflight", concurrency: null, condition: GATE_IF },
   { file: "homeserver-deploy.yml", job: "homeserver-deploy", concurrency: "homeserver-deploy-main", condition: CHAIN_GATE_IF, allowed: OWNER_AND_CHAIN },
   { file: "observability-config-deploy.yml", job: "observability-homeserver-k3s", concurrency: "observability-config-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
   { file: "observability-config-deploy.yml", job: "observability", concurrency: "observability-config-production", condition: `${GATE_IF} && inputs.runtime == 'compose'` },
-  { file: "origin-certificate-renew.yml", job: "check", concurrency: null, condition: `${GATE_IF} && inputs.mode == 'CHECK'` },
-  { file: "origin-certificate-renew.yml", job: "renew", concurrency: "origin-certificate-production", condition: `${GATE_IF} && inputs.mode == 'RENEW'` },
   { file: "postgres-restore-rehearsal.yml", job: "rehearse-homeserver-k3s", concurrency: "postgres-restore-rehearsal-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
   { file: "production-deploy-effective-admission-receipt.yml", job: "receipt", concurrency: null, condition: GATE_IF },
-  { file: "source-free-journey-deploy.yml", job: "preview", concurrency: null, condition: "github.ref == 'refs/heads/main' && inputs.mode == 'PREVIEW' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'" },
 ];
 
 const read = (file) => readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
@@ -192,11 +188,22 @@ test("CODEOWNERS 규칙 삭제·경로 제거·소유자 약화 변이는 게이
     ],
     [
       "후행 규칙으로 소유자 덮어쓰기",
-      `${codeowners}.github/workflows/cd.yml @other-collaborator\n`,
+      `${codeowners}.github/workflows/homeserver-deploy.yml @other-collaborator\n`,
     ],
   ];
   for (const [label, mutated] of mutations) {
     assert.throws(() => verifyCodeownersContract(mutated), label);
   }
+});
+
+test("repository root SECURITY.md defines bilingual private vulnerability reporting for main", () => {
+  const gitignore = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8");
+  assert.match(gitignore, /^!\/SECURITY\.md$/m);
+  const securityMd = readFileSync(new URL("../../SECURITY.md", import.meta.url), "utf8");
+  assert.match(securityMd, /AquilaXk\/easysubway/);
+  assert.match(securityMd, /`main`/);
+  assert.match(securityMd, /Security Advisories/);
+  assert.match(securityMd, /보안 취약점 제보/);
+  assert.match(securityMd, /Reporting a Vulnerability/);
 });
 

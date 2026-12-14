@@ -10,6 +10,9 @@ const workflowPath = resolve(root, ".github/workflows/platform-ci.yml");
 const legacyPaths = [
   "tools/platform/stage-contracts.mjs",
   "tools/platform/stage-contracts.test.mjs",
+  ".github/workflows/cd.yml",
+  ".github/workflows/origin-certificate-renew.yml",
+  ".github/workflows/source-free-journey-deploy.yml",
 ];
 
 const platformOwnedPaths = [
@@ -19,7 +22,6 @@ const platformOwnedPaths = [
   "tools/deploy",
   ".github/workflows/platform-ci.yml",
   ".github/workflows/homeserver-deploy.yml",
-  ".github/workflows/source-free-journey-deploy.yml",
   ":(exclude)tools/platform/no-mutable-contract-source.test.mjs",
 ];
 

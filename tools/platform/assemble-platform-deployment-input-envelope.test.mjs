@@ -135,7 +135,7 @@ const ACTOR_GATE_APPROVAL = () => ({
   canAdminsBypass: false,
   requiredReviewers: [],
   actorGate: {
-    workflow: ".github/workflows/source-free-journey-deploy.yml",
+    workflow: ".github/workflows/production-deploy-effective-admission-receipt.yml",
     allowedActors: ["AquilaXk"],
     triggeringActor: "AquilaXk",
     runAttempt: 1,

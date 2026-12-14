@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,35 +11,15 @@ const gitSha = "a".repeat(40);
 const digest = `sha256:${"b".repeat(64)}`;
 const runtimeInventory = new URL("../../contracts/release/platform-deployment-runtime-input-inventory.json", import.meta.url);
 
-test("CD preflight is main-only and bound to the protected production environment", () => {
+test("legacy fixed-host and OCI preflight workflows remain retired", () => {
   const root = new URL("../..", import.meta.url);
-  const workflow = readFileSync(new URL(".github/workflows/cd.yml", root), "utf8");
-  const workflowDispatch = workflow.match(/^  workflow_dispatch:\n(?<body>(?: {4}.*\n)+)/m);
-  const preflight = workflow.match(/^  preflight:\n(?<body>(?:(?: {4,}[^\n]*)?\n)*)(?=^  \S|(?![\s\S]))/m);
-  const topLevelPermissions = workflow.match(/^permissions:\n(?<body>(?: {2}[^\n]*\n)*)/m);
-
-  assert.notEqual(workflowDispatch, null, "CD must retain manual dispatch");
-  assert.equal(workflowDispatch.groups.body, [
-    "    inputs:\n",
-    "      backend_image:\n",
-    "        description: \"ghcr.io/aquilaxk/easysubway-backend@sha256:<digest>\"\n",
-    "        required: true\n",
-    "        type: string\n",
-  ].join(""), "manual dispatch must expose only the required immutable backend image input");
-  assert.notEqual(topLevelPermissions, null, "CD must declare top-level permissions");
-  assert.equal(topLevelPermissions.groups.body, "  contents: read\n", "top-level permissions must be exactly read-only contents access");
-  assert.doesNotMatch(workflow, /^ {2,}permissions\s*:/m, "jobs and nested mappings must not introduce permissions");
-  assert.notEqual(preflight, null, "CD must retain its preflight job");
-  assert.match(preflight.groups.body, /^    if: github\.ref == 'refs\/heads\/main' && github\.run_attempt == 1 && github\.triggering_actor == 'AquilaXk'$/m);
-  assert.deepEqual([...preflight.groups.body.matchAll(/^    environment: (.+)$/gm)].map((match) => match[1]), ["production-deploy"]);
-  assert.equal((workflow.match(/inputs\.backend_image/g) ?? []).length, 1, "preflight may use only the declared backend image input");
-  assert.deepEqual([...preflight.groups.body.matchAll(/^          EASYSUBWAY_BACKEND_IMAGE: \$\{\{ inputs\.backend_image \}\}$/gm)].map((match) => match[0]), ["          EASYSUBWAY_BACKEND_IMAGE: ${{ inputs.backend_image }}"]);
-  assert.match(preflight.groups.body, /^          EASYSUBWAY_ROUTE_V2_ORIGIN_SECRET: preflight-only$/m, "preflight retains its non-GitHub placeholder credential");
-  assert.doesNotMatch(workflow, /\bsecrets\s*(?:\.\s*[A-Za-z_][A-Za-z0-9_]*|\[\s*[^\]\n]+\s*\])/i);
-  assert.doesNotMatch(workflow, /^\s*secrets\s*:/mi);
-  assert.doesNotMatch(workflow, /\bgithub\s*(?:\.\s*token|\[\s*["']token["']\s*\])/i);
-  assert.doesNotMatch(workflow, /^\s*token\s*:/mi);
-  assert.doesNotMatch(workflow, /^\s*[A-Za-z_][A-Za-z0-9_]*TOKEN[A-Za-z0-9_]*\s*:/mi);
+  for (const retiredPath of [
+    ".github/workflows/cd.yml",
+    ".github/workflows/origin-certificate-renew.yml",
+    ".github/workflows/source-free-journey-deploy.yml",
+  ]) {
+    assert.equal(existsSync(new URL(retiredPath, root)), false, `${retiredPath} must remain retired`);
+  }
 });
 
 test("deployment runtime input inventory is closed and source-literal backed", () => {
@@ -50,12 +30,10 @@ test("deployment runtime input inventory is closed and source-literal backed", (
 
   const inventory = JSON.parse(bytes);
   const sourcePaths = [
-    ".github/workflows/cd.yml",
     "tools/deploy/deploy-backend.sh",
     "tools/deploy/backend-app-env.allowlist",
     "infra/docker-compose.yml",
     "infra/nginx/host-easysubway.conf.template",
-    ".github/workflows/source-free-journey-deploy.yml",
     "tools/platform/prepare-source-free-fixed-host-deployment.mjs",
     "tools/platform/run-fixed-host-journey-activation.mjs",
     "infra/docker-compose.journey-candidate.yml",
@@ -67,8 +45,6 @@ test("deployment runtime input inventory is closed and source-literal backed", (
     "tools/platform/bootstrap-homeserver-k3s.sh",
   ];
   const entries = [
-    ["cd.backend-image-digest", ".github/workflows/cd.yml", "TARGET_JOURNEY_V3_REQUIRED", ["backend_image:", "EASYSUBWAY_BACKEND_IMAGE:", "backend_image must be an immutable EasySubway backend digest"]],
-    ["cd.route-v2-preflight-secret", ".github/workflows/cd.yml", "LEGACY_NOT_JOURNEY_V3", ["EASYSUBWAY_ROUTE_V2_ORIGIN_SECRET: preflight-only"]],
     ["deploy.backend-image-digest", "tools/deploy/deploy-backend.sh", "TARGET_JOURNEY_V3_REQUIRED", ["DEPLOY_IMAGE_DIGEST", "backend_image=\"ghcr.io/aquilaxk/easysubway-backend@${DEPLOY_IMAGE_DIGEST}\""]],
     ["deploy.hub-source-checkout", "tools/deploy/deploy-backend.sh", "LEGACY_NOT_JOURNEY_V3", ["DEPLOY_REPO_URL=\"${DEPLOY_REPO_URL:-https://github.com/AquilaXk/easysubway.git}\"", "git clone \"${DEPLOY_REPO_URL}\"", "timeout 120 git fetch origin main", "git checkout --detach \"${DEPLOY_SHA}\""]],
     ["deploy.bundled-timetable-evidence", "tools/deploy/deploy-backend.sh", "LEGACY_NOT_JOURNEY_V3", ["SNAPSHOT_EVIDENCE_PATH=\"backend/src/main/resources/timetable/server-timetable-snapshot-evidence.json\"", "check-snapshot-freshness-precheck.mjs"]],
@@ -76,8 +52,6 @@ test("deployment runtime input inventory is closed and source-literal backed", (
     ["backend-env.legacy-datapack-delivery", "tools/deploy/backend-app-env.allowlist", "LEGACY_NOT_JOURNEY_V3", ["EASYSUBWAY_DATAPACK_CATALOG_BASE_URL", "EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM", "EASYSUBWAY_DATAPACK_SIGNING_KEY_ID", "EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN", "EASYSUBWAY_DATAPACK_AUTOMATION_STATUS_TOKEN"]],
     ["compose.backend-image", "infra/docker-compose.yml", "TARGET_JOURNEY_V3_REQUIRED", ["backend:", "backend-standby:", "image: ${EASYSUBWAY_BACKEND_IMAGE:?set immutable backend image}"]],
     ["nginx.host.readiness-proxy", "infra/nginx/host-easysubway.conf.template", "TARGET_JOURNEY_V3_REQUIRED", ["/actuator/health/readiness", "proxy_pass http://127.0.0.1:__BACKEND_PORT__;"]],
-    ["source-free.workflow.artifact-identities", ".github/workflows/source-free-journey-deploy.yml", "TARGET_JOURNEY_V3_REQUIRED", ["backend_artifact_id:", "data_artifact_id:", "skip-decompress: true"]],
-    ["source-free.workflow.closed-modes", ".github/workflows/source-free-journey-deploy.yml", "TARGET_JOURNEY_V3_REQUIRED", ["--mode PREVIEW", "prepare-source-free-fixed-host-deployment.mjs"]],
     ["source-free.prepare.exact-producer-inputs", "tools/platform/prepare-source-free-fixed-host-deployment.mjs", "TARGET_JOURNEY_V3_REQUIRED", ["backend-component-manifest.json", "journey-v3-contract-bundle-v2-receipt.json", "server-route-bundle-publication-descriptor.json"]],
     ["source-free.runner.fixed-host-lifecycle", "tools/platform/run-fixed-host-journey-activation.mjs", "LEGACY_NOT_JOURNEY_V3", ["switchNginx", "drainAndRecreateCanonical", "removeStandby", "writeFailureReceipt", "activation-receipt.json", "reserveOperationDirectory"]],
     ["source-free.compose.exact-journey-environment", "infra/docker-compose.journey-candidate.yml", "TARGET_JOURNEY_V3_REQUIRED", ["EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID: backend", "EASYSUBWAY_JOURNEY_V3_READINESS_INSTANCE_ID: backend-standby"]],
@@ -92,9 +66,9 @@ test("deployment runtime input inventory is closed and source-literal backed", (
   assert.equal(inventory.schemaVersion, 1);
   assert.equal(inventory.artifactKind, "platform-deployment-runtime-input-inventory-v1");
   assert.deepEqual(inventory.sourcePaths, sourcePaths);
-  assert.equal(inventory.entries.length, 20);
-  assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "TARGET_JOURNEY_V3_REQUIRED").length, 14);
-  assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "LEGACY_NOT_JOURNEY_V3").length, 6);
+  assert.equal(inventory.entries.length, 16);
+  assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "TARGET_JOURNEY_V3_REQUIRED").length, 11);
+  assert.equal(inventory.entries.filter(({ journeyV3Disposition }) => journeyV3Disposition === "LEGACY_NOT_JOURNEY_V3").length, 5);
   assert.deepEqual(inventory.entries.map(({ id, sourcePath, journeyV3Disposition, evidenceTokens }) => [id, sourcePath, journeyV3Disposition, evidenceTokens]), entries);
 
   const root = new URL("../..", import.meta.url);

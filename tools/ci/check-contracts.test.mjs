@@ -235,7 +235,7 @@ test("plan-doc execution audit contracts fix the 122-record historical inventory
   assert.ok(verifiedAtMs >= FRAGMENT_VERIFIED_AT_FLOOR_MS && verifiedAtMs <= Date.now());
   assert.ok(fragment.resources.every((record) => record.lastVerifiedAt === fragment.lastVerifiedAt));
   const docEntries = new Map(fragment.resources.map(({ resource, documentationFamily }) => [resource, documentationFamily]));
-  assert.equal(fragment.resources.length, 52);
+  assert.equal(fragment.resources.length, 51);
   for (const [resource, family] of [
     ["AquilaXk/easysubway:contracts/documentation/ADR-HUB-0001.json", "ARCHITECTURE"],
     ["AquilaXk/easysubway:contracts/documentation/clean-checkout-reproducibility-owner-contract.json", "OPERATIONS_RELIABILITY"],

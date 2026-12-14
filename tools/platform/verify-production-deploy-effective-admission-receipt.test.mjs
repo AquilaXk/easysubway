@@ -35,10 +35,10 @@ const policies = { total_count: 1, branch_policies: [{ type: "branch", name: "ma
 const unattendedEnvironment = { ...environment, protection_rules: [{ type: "branch_policy" }] };
 // ACTOR_GATE는 환경 변수가 아니라 현재 run 기록(Actions API)으로 행위자를 판정한다(platform#247 F1). 호출 workflow는 run 기록의 path로 판별한다(F2).
 const OWNER_ONLY_WORKFLOW = ".github/workflows/observability-config-deploy.yml";
-const PREVIEW_WORKFLOW = ".github/workflows/source-free-journey-deploy.yml";
+const RECEIPT_WORKFLOW = ".github/workflows/production-deploy-effective-admission-receipt.yml";
 const runRecord = (overrides = {}) => ({
   id: 68, status: "in_progress", event: "workflow_dispatch", head_branch: "main", head_sha: context.workflowSha, run_attempt: 1,
-  updated_at: "2026-10-16T18:36:00Z", run_started_at: "2026-10-16T18:35:21Z", path: PREVIEW_WORKFLOW, triggering_actor: { login: "AquilaXk" }, ...overrides,
+  updated_at: "2026-10-16T18:36:00Z", run_started_at: "2026-10-16T18:35:21Z", path: RECEIPT_WORKFLOW, triggering_actor: { login: "AquilaXk" }, ...overrides,
 });
 
 test("emits one canonical effective-admission receipt from the exact live contract", async () => {
@@ -65,7 +65,7 @@ test("emits one canonical effective-admission receipt from the exact live contra
 
 test("emits an ACTOR_GATE receipt from the run record when the environment has no human reviewer (platform#247)", async () => {
   const requests = [];
-  for (const [path, actor] of [[PREVIEW_WORKFLOW, "AquilaXk"], [OWNER_ONLY_WORKFLOW, "AquilaXk"]]) {
+  for (const [path, actor] of [[RECEIPT_WORKFLOW, "AquilaXk"], [OWNER_ONLY_WORKFLOW, "AquilaXk"]]) {
     const receipt = await verifyEffectiveAdmissionReceipt(context, stubFetch({ environment: unattendedEnvironment, run: runRecord({ path, triggering_actor: { login: actor } }) }, requests));
     assert.equal(receipt.schemaVersion, "PRODUCTION_DEPLOY_EFFECTIVE_ADMISSION_RECEIPT_V2");
     assert.deepEqual(receipt.approval, {
@@ -76,7 +76,7 @@ test("emits an ACTOR_GATE receipt from the run record when the environment has n
     });
     assert.deepEqual(receipt.branchPolicy, { protectedBranches: false, customBranchPolicies: true, allowedRefs: [{ type: "branch", name: "main" }] });
   }
-  assert.deepEqual(allowedActorsFor(PREVIEW_WORKFLOW), ["AquilaXk"]);
+  assert.deepEqual(allowedActorsFor(RECEIPT_WORKFLOW), ["AquilaXk"]);
   assert.deepEqual(allowedActorsFor(OWNER_ONLY_WORKFLOW), ["AquilaXk"]);
   // 현재 run 기록은 환경·브랜치 정책 다음에 같은 저장소의 run 한 건만 읽는다.
   assert.equal(requests[2].url, "https://api.github.com/repos/AquilaXk/easysubway/actions/runs/68");
@@ -99,7 +99,7 @@ test("ACTOR_GATE rejects an actor outside the calling workflow's allow-list, a r
   const gate = (run) => stubFetch({ environment: unattendedEnvironment, run });
   const denied = (run, label) => assert.rejects(verifyEffectiveAdmissionReceipt(context, gate(run)), { code: "E_PD_EAR_ACTOR_GATE" }, label);
   // 허용 목록의 모든 영수증 호출 workflow는 소유자만 허용한다(F2).
-  for (const path of [OWNER_ONLY_WORKFLOW, PREVIEW_WORKFLOW, ".github/workflows/production-deploy-effective-admission-receipt.yml"]) {
+  for (const path of [OWNER_ONLY_WORKFLOW, RECEIPT_WORKFLOW]) {
     await denied(runRecord({ path, triggering_actor: { login: "easysubway-release-chain[bot]" } }), path);
   }
   for (const login of ["write-collaborator", "AquilaXk-evil", "aquilaxk", "AQUILAXK", "AquilaXk[bot]", "github-actions[bot]", "easysubway-release-chain", "", null, 7]) {
@@ -108,7 +108,7 @@ test("ACTOR_GATE rejects an actor outside the calling workflow's allow-list, a r
   await denied(runRecord({ triggering_actor: null }), "no actor");
   await denied(runRecord({ triggering_actor: undefined }), "missing actor");
   // 호출 workflow를 알 수 없거나 ref가 붙은 path는 거부한다.
-  for (const path of [".github/workflows/cd.yml", ".github/workflows/unknown.yml", `${PREVIEW_WORKFLOW}@refs/heads/feature`, "", null, undefined, "constructor", "__proto__"]) await denied(runRecord({ path }), String(path));
+  for (const path of [".github/workflows/cd.yml", ".github/workflows/origin-certificate-renew.yml", ".github/workflows/source-free-journey-deploy.yml", ".github/workflows/unknown.yml", `${RECEIPT_WORKFLOW}@refs/heads/feature`, "", null, undefined, "constructor", "__proto__"]) await denied(runRecord({ path }), String(path));
   // 재실행, 다른 run·commit·branch·event, 끝난 run은 거부한다.
   for (const [label, overrides] of [
     ["rerun", { run_attempt: 2 }], ["attempt string", { run_attempt: "1" }], ["attempt missing", { run_attempt: undefined }],
