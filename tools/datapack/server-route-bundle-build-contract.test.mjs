@@ -114,7 +114,7 @@ test("capital basemap과 source schema는 raw path와 sha256으로 결속된다"
     "contracts/datapack/artifact-component-table-layout.json");
   assert.equal(sourceSchema.path, "tools/datapack/schema/catalog-schema.sql");
   assert.equal(sourceSchema.sqliteUserVersion, 19);
-  assert.equal(sourceSchema.sha256, "fbc9cc9500f81359b7e6efadf1b51b14ee160add8820aea3f682f0d35dcb3042");
+  assert.equal(sourceSchema.sha256, "a046325e16469e918bba5f6ca5802f1cfb034fcd8afe9d9fbbf286df9c41437f");
   assert.equal(sha256(readFileSync(sourceSchema.path)), sourceSchema.sha256);
   assert.match(readFileSync(sourceSchema.path, "utf8"),
     new RegExp(`^PRAGMA user_version = ${sourceSchema.sqliteUserVersion};$`, "m"));

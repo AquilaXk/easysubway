@@ -659,6 +659,8 @@ CREATE TABLE route_map_line_tracks (
 );
 
 CREATE INDEX idx_facilities_station ON facilities(station_id);
+CREATE INDEX idx_station_exits_station ON station_exits(station_id);
+CREATE INDEX idx_data_quality_records_target ON data_quality_records(target_id, target_type);
 CREATE INDEX idx_route_map_positions_region_line ON route_map_positions(region, line_id);
 CREATE INDEX idx_route_map_line_tracks_region_line ON route_map_line_tracks(region, line_id);
 CREATE INDEX idx_internal_route_edges_from ON internal_route_edges(from_node_id);

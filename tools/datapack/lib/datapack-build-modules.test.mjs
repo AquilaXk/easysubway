@@ -503,3 +503,74 @@ test("datapack-itx-admission·accessibility-admission·network-edge-admission: �
     /pinned Incheon timetable evidence/,
   );
 });
+
+test("catalog-schema: station_exits 및 data_quality_records 인덱스가 생성되고 EXPLAIN QUERY PLAN이 풀스캔을 피한다", async () => {
+  const schema = await readFile(path.join(root, "tools/datapack/schema/catalog-schema.sql"), "utf8");
+  const dir = await mkdtemp(path.join(tmpdir(), "dp-exit-quality-indexes-"));
+  try {
+    const okPath = path.join(dir, "indexes.sqlite");
+    buildSqlitePack(
+      okPath,
+      schema,
+      {
+        id: "capital",
+        version: "1",
+        schemaVersion: "1",
+        artifactKind: "fixture",
+        operators: [{ id: "op1", nameKo: "서울교통공사" }],
+        lines: [{ id: "l1", operatorId: "op1", nameKo: "1호선" }],
+        stations: [{ id: "st1", nameKo: "서울역", normalizedName: "서울역" }],
+        stationLines: [{ stationId: "st1", lineId: "l1", lineSequence: 1 }],
+        stationExits: [{ id: "exit1", stationId: "st1", exitNumber: "1", description: "1번 출구" }],
+        dataQualityRecords: [
+          {
+            id: "dq1",
+            targetType: "STATION_EXIT",
+            targetId: "exit1",
+            qualityLevel: "OFFICIAL_CONFIRMED",
+          },
+        ],
+      },
+      new Map(),
+      { repositoryRoot: root },
+    );
+    const db = new DatabaseSync(okPath, { readOnly: true });
+    try {
+      const indexNames = new Set(
+        db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL").all().map((row) => row.name),
+      );
+      assert.ok(indexNames.has("idx_station_exits_station"), "idx_station_exits_station index must exist");
+      assert.ok(indexNames.has("idx_data_quality_records_target"), "idx_data_quality_records_target index must exist");
+
+      const exitDetails = db
+        .prepare(
+          `EXPLAIN QUERY PLAN
+           SELECT e.id, q.quality_level
+           FROM station_exits e
+           LEFT JOIN data_quality_records q
+             ON q.target_id = e.id
+            AND q.target_type = 'STATION_EXIT'
+           WHERE e.station_id = ?`,
+        )
+        .all("st1")
+        .map((row) => String(row.detail));
+      assert.ok(
+        exitDetails.some((detail) => detail.includes("idx_station_exits_station")),
+        `station_exits query plan must use idx_station_exits_station: ${JSON.stringify(exitDetails)}`,
+      );
+      assert.ok(
+        exitDetails.some((detail) => detail.includes("idx_data_quality_records_target")),
+        `data_quality_records join plan must use idx_data_quality_records_target: ${JSON.stringify(exitDetails)}`,
+      );
+      assert.equal(
+        exitDetails.some((detail) => detail.startsWith("SCAN station_exits") || detail.startsWith("SCAN data_quality_records")),
+        false,
+        `query plan must not full-scan station_exits or data_quality_records: ${JSON.stringify(exitDetails)}`,
+      );
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
