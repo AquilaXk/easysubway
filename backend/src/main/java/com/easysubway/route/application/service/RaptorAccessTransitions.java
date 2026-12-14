@@ -465,12 +465,11 @@ final class RaptorAccessTransitions {
 		boolean requireMeasurement,
 		RaptorRealtimeOverlay realtimeOverlay
 	) {
-		RaptorRealtimeOverlay overlay = realtimeOverlay != null ? realtimeOverlay : RaptorRealtimeOverlay.empty();
 		if (requireVerified) {
 			int requiredFlags = requireMeasurement ? FLAG_VERIFIED_WITH_MEASUREMENT : FLAG_VERIFIED;
 			int selected = -1;
 			for (int transition : candidates) {
-				if (overlay.isTransitionBlocked(transition)) {
+				if (isTransitionBlocked(realtimeOverlay, transition)) {
 					continue;
 				}
 				if ((ignoreBlocked || (blockedProfiles[transition] & profileBit) == 0)
@@ -482,7 +481,7 @@ final class RaptorAccessTransitions {
 			return selected;
 		}
 		for (int transition : candidates) {
-			if (overlay.isTransitionBlocked(transition)) {
+			if (isTransitionBlocked(realtimeOverlay, transition)) {
 				continue;
 			}
 			if (ignoreBlocked || (blockedProfiles[transition] & profileBit) == 0) {
@@ -490,6 +489,10 @@ final class RaptorAccessTransitions {
 			}
 		}
 		return -1;
+	}
+
+	private static boolean isTransitionBlocked(RaptorRealtimeOverlay realtimeOverlay, int transition) {
+		return realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(transition);
 	}
 	private boolean isPreferredVerifiedTransition(int candidate, int selected, int profileBit) {
 		boolean preferStepFree = prefersStepFree(profileBit);

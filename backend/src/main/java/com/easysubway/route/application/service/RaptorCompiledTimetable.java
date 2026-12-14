@@ -677,7 +677,7 @@ final class RaptorCompiledTimetable {
 		for (int packed : packedFirstPatternPosByStop(fromStation)) {
 			int pattern = packed >>> 16;
 			int fromPos = packed & 0xFFFF;
-			int[] stops = stopsByPattern(pattern);
+			int[] stops = stopsByPattern[pattern];
 			int toPos = RouteTimetableRaptorPlanner.indexOf(stops, toStation);
 			if (fromPos >= toPos || patternLine(pattern, fromPos) != lineIdx) {
 				continue;
@@ -713,8 +713,13 @@ final class RaptorCompiledTimetable {
 		return Integer.compareUnsigned(pattern, stopsByPattern.length) < 0 ? stopsByPattern[pattern] : null;
 	}
 
+	/** 유효한 패턴 번호({@code 0 <= pattern < routePatternCount()})의 정차역 배열을 반환한다. */
+	int[] patternStops(int pattern) {
+		return stopsByPattern[pattern];
+	}
+
 	int patternStopCount(int pattern) {
-		return stopsByPattern(pattern).length;
+		return stopsByPattern[pattern].length;
 	}
 
 	/**

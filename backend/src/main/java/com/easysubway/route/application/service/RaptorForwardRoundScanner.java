@@ -138,7 +138,7 @@ final class RaptorForwardRoundScanner {
 			}
 			workspace.setTargetStation(destination, timetable.destinationLowerBounds(destination));
 			for (int pattern : timetable.patternsByStop(origin)) {
-				int[] stops = timetable.stopsByPattern(pattern);
+				int[] stops = timetable.patternStops(pattern);
 				for (ScheduledTrip trip : activeServiceDay.tripsByPattern(pattern)) {
 					if (!sameTripId.equals(trip.trip().id()) || realtimeOverlay.cancelled(trip)) {
 						continue;
@@ -331,7 +331,7 @@ final class RaptorForwardRoundScanner {
 			scanPatternWithRealtime(context, pattern, firstMarkedPosition, trips);
 			return;
 		}
-		int[] stops = timetable.stopsByPattern(pattern);
+		int[] stops = timetable.patternStops(pattern);
 		PatternTripTable table = activeServiceDay.patternTripTable(pattern, stops.length);
 		if (table.isEmpty()) {
 			return;
@@ -413,7 +413,7 @@ final class RaptorForwardRoundScanner {
 		int round = context.round;
 		ScanInput input = context.input;
 		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
-		int[] stops = timetable.stopsByPattern(pattern);
+		int[] stops = timetable.patternStops(pattern);
 		for (ScheduledTrip trip : trips) {
 			throwIfCancelled(input);
 			if (realtimeOverlay.cancelled(trip)) {

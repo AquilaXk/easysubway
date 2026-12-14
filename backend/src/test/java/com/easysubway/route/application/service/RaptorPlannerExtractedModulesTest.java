@@ -857,4 +857,25 @@ class RaptorPlannerExtractedModulesTest {
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("unconfirmed stair access");
 	}
+
+	@Test
+	@DisplayName("patternStops·patternStopCount와 selectTransition(null overlay)은 NPE 없이 유효 패턴과 전환 후보를 반환한다")
+	void patternStopsAndSelectTransitionWithNullOverlayHandleNullSafely() {
+		var compiled = new RouteTimetableRaptorPlanner()
+			.compile(RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest.timetable());
+
+		assertThat(compiled.patternStops(0)).containsExactly(compiled.stopsByPattern(0));
+		assertThat(compiled.patternStopCount(0)).isEqualTo(compiled.patternStops(0).length);
+		assertThat(compiled.stopsByPattern(-1)).isNull();
+
+		int[] candidates = new int[] {0};
+		assertThat(compiled.selectTransition(candidates, 0, false, false, null)).isEqualTo(0);
+		assertThat(compiled.selectTransition(candidates, 0, false, true, null)).isGreaterThanOrEqualTo(-1);
+
+		java.util.BitSet blocked = new java.util.BitSet();
+		blocked.set(0);
+		RaptorRealtimeOverlay blockedOverlay = RaptorRealtimeOverlay.blockedOnly(blocked);
+		assertThat(compiled.selectTransition(candidates, 0, false, false, blockedOverlay)).isEqualTo(-1);
+		assertThat(compiled.selectTransition(candidates, 0, false, true, blockedOverlay)).isEqualTo(-1);
+	}
 }

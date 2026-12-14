@@ -105,7 +105,7 @@ final class ReverseRaptorWindowedSearch {
 		Arrays.fill(before, RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
 		if (origin < 0 || lines == 0) return before;
 		for (int pattern : timetable.patternsByStop(origin)) {
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			RaptorTimetableModels.ScheduledTrip representative = timetable.patternRepresentative(pattern);
 			for (int position = 0; position < stops.length; position += 1) {
 				int line = timetable.patternLine(pattern, position);
@@ -125,7 +125,7 @@ final class ReverseRaptorWindowedSearch {
 			boolean anyAlighted = false;
 			int prevLimit = rides - 1;
 			for (int pattern = 0; pattern < patternCount; pattern += 1) {
-				int[] stops = timetable.stopsByPattern(pattern);
+				int[] stops = timetable.patternStops(pattern);
 				RaptorTimetableModels.ScheduledTrip representative = timetable.patternRepresentative(pattern);
 				boolean boarded = false;
 				for (int position = 0; position < stops.length; position += 1) {
@@ -216,7 +216,7 @@ final class ReverseRaptorWindowedSearch {
 			if (query.cancelled().getAsBoolean()) return null;
 			ReversePatternTrips patternTrips = trips.pattern(pattern);
 			if (patternTrips.isEmpty()) continue;
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			for (int alight = 1; alight < stops.length; alight += 1) {
 				if (stops[alight] != destination || !patternTrips.first().allowsDropOff(alight)) continue;
 				for (int block = 0; block < patternTrips.blockCount(); block += 1) {
@@ -246,7 +246,7 @@ final class ReverseRaptorWindowedSearch {
 	private int ridesBeforeAlight(int pattern, int alight) {
 		int[] values = ridesBeforeAlight[pattern];
 		if (values == null) {
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			RaptorTimetableModels.ScheduledTrip representative = timetable.patternRepresentative(pattern);
 			int[] result = new int[stops.length];
 			int best = RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS;
@@ -271,7 +271,7 @@ final class ReverseRaptorWindowedSearch {
 			limits.consumeWork();
 			ReversePatternTrips patternTrips = trips.pattern(pattern);
 			if (patternTrips.isEmpty()) continue;
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			for (int alight = 1; alight < stops.length; alight += 1) {
 				if (stops[alight] != destination) continue;
 				limits.consumeWork();
@@ -360,7 +360,7 @@ final class ReverseRaptorWindowedSearch {
 		if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
 		// #454: 도착역 승강장에 내리는 시각이 도착이다. 하차 간선·시간을 쓰지 않는다.
 		int arrival = patternTrips.arrivalSeconds(index, alight);
-		ReversePatternView view = new ReversePatternView(pattern, patternTrips, timetable.stopsByPattern(pattern));
+		ReversePatternView view = new ReversePatternView(pattern, patternTrips, timetable.patternStops(pattern));
 		offerScratch.setOriginAndAccess(arrival, 0L, 0L, 0L, NO_TRANSFER_SLACK);
 		offerScratch.setTransferLink(-1, null, null, -1);
 		for (int board = 0; board < alight; board += 1) {
@@ -419,7 +419,7 @@ final class ReverseRaptorWindowedSearch {
 			limits.consumeWork();
 			ReversePatternTrips patternTrips = trips.pattern(pattern);
 			if (patternTrips.isEmpty()) continue;
-			int[] stops = timetable.stopsByPattern(pattern);
+			int[] stops = timetable.patternStops(pattern);
 			for (int alight = 1; alight < stops.length; alight += 1) {
 				if (stops[alight] != upstreamStation) continue;
 				limits.consumeWork();
