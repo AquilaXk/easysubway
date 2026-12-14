@@ -26,7 +26,7 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 
 	private static final Instant OBSERVED_AT = Instant.parse("2026-07-01T00:49:30Z");
 	private final RouteTimetableRaptorPlanner planner = new RouteTimetableRaptorPlanner();
-	private final RouteTimetableRaptorPlanner.CompiledTimetable compiled = planner.compile(timetable());
+	private final RaptorCompiledTimetable compiled = planner.compile(timetable());
 
 	@Test
 	@DisplayName("fresh delay를 스캔 전에 반영해 더 빠른 대체 trip을 선택한다")
@@ -118,7 +118,7 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 	void absentOverlayPreservesPlannedResult() {
 		var baseline = planner.journeyItineraries(query(), compiled).itineraries().getFirst();
 		var withoutOverlay = planner.journeyItineraries(
-			query(), compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty()).itineraries().getFirst();
+			query(), compiled, RaptorRealtimeOverlay.empty()).itineraries().getFirst();
 
 		assertThat(withoutOverlay).isEqualTo(baseline);
 		assertThat(ride(withoutOverlay).tripId()).isEqualTo("trip-express");
@@ -189,7 +189,7 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 		assertThat(compiled.transitionIdsForEdge("")).isEmpty();
 		assertThat(compiled.transitionIdsForEdge("non-existent")).isEmpty();
 
-		var emptyOverlay = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+		var emptyOverlay = RaptorRealtimeOverlay.empty();
 		assertThat(emptyOverlay.isEmpty()).isTrue();
 		assertThat(emptyOverlay.isTransitionBlocked(0)).isFalse();
 		assertThat(emptyOverlay.isTransitionBlocked(-1)).isFalse();
@@ -273,7 +273,7 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 	@Test
 	@DisplayName("RealtimeOverlay의 모든 분기(isEmpty 조합 및 음수/양수/미차단/차단)를 검증한다")
 	void realtimeOverlayExhaustiveBranches() {
-		var emptyOverlay = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+		var emptyOverlay = RaptorRealtimeOverlay.empty();
 		assertThat(emptyOverlay.isEmpty()).isTrue();
 		assertThat(emptyOverlay.isTransitionBlocked(-1)).isFalse();
 		assertThat(emptyOverlay.isTransitionBlocked(0)).isFalse();
@@ -630,43 +630,43 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 		assertThat(boundaryCompiled.hasExplicitTransferRule(0, 0, 999)).isFalse();
 
 		// RealtimeOverlay.emptyAvailable / blockedOnly / combine 경계
-		assertThatThrownBy(() -> RouteTimetableRaptorPlanner.RealtimeOverlay.emptyAvailable(null))
+		assertThatThrownBy(() -> RaptorRealtimeOverlay.emptyAvailable(null))
 			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> RouteTimetableRaptorPlanner.RealtimeOverlay.emptyAvailable(" "))
+		assertThatThrownBy(() -> RaptorRealtimeOverlay.emptyAvailable(" "))
 			.isInstanceOf(IllegalArgumentException.class);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(null).available()).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(new java.util.BitSet()).available()).isFalse();
+		assertThat(RaptorRealtimeOverlay.blockedOnly(null).available()).isFalse();
+		assertThat(RaptorRealtimeOverlay.blockedOnly(new java.util.BitSet()).available()).isFalse();
 
-		var emptyAvail = RouteTimetableRaptorPlanner.RealtimeOverlay.emptyAvailable("avail-v1");
+		var emptyAvail = RaptorRealtimeOverlay.emptyAvailable("avail-v1");
 		var bits = new java.util.BitSet();
 		bits.set(0);
-		var blocked = RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(bits);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(null, null).available()).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), null).available()).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(emptyAvail, blocked).isEmpty()).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(blocked, emptyAvail).isEmpty()).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(emptyAvail, null)).isSameAs(emptyAvail);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(
-			blocked, RouteTimetableRaptorPlanner.RealtimeOverlay.empty())).isSameAs(blocked);
+		var blocked = RaptorRealtimeOverlay.blockedOnly(bits);
+		assertThat(RaptorRealtimeOverlay.combine(null, null).available()).isFalse();
+		assertThat(RaptorRealtimeOverlay.combine(
+			RaptorRealtimeOverlay.empty(), null).available()).isFalse();
+		assertThat(RaptorRealtimeOverlay.combine(emptyAvail, blocked).isEmpty()).isFalse();
+		assertThat(RaptorRealtimeOverlay.combine(blocked, emptyAvail).isEmpty()).isFalse();
+		assertThat(RaptorRealtimeOverlay.combine(emptyAvail, null)).isSameAs(emptyAvail);
+		assertThat(RaptorRealtimeOverlay.combine(
+			blocked, RaptorRealtimeOverlay.empty())).isSameAs(blocked);
 
 		// 두 overlay 모두 trip update를 가지면 combine이 fail-closed 거부한다.
 		var tripOverlayA = planner.compileRealtimeOverlay(compiled, updates(
 			new TimetableRealtimeUpdate("trip-express", 60, 60, false, "snapshot-a", OBSERVED_AT)));
 		var tripOverlayB = planner.compileRealtimeOverlay(compiled, updates(
 			new TimetableRealtimeUpdate("trip-local", 60, 60, false, "snapshot-b", OBSERVED_AT)));
-		assertThatThrownBy(() -> RouteTimetableRaptorPlanner.RealtimeOverlay.combine(tripOverlayA, tripOverlayB))
+		assertThatThrownBy(() -> RaptorRealtimeOverlay.combine(tripOverlayA, tripOverlayB))
 			.isInstanceOf(IllegalArgumentException.class);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(tripOverlayA, blocked).affectsPattern(
+		assertThat(RaptorRealtimeOverlay.combine(tripOverlayA, blocked).affectsPattern(
 			compiled.patternOfScheduledTrip(compiled.uniqueScheduledTripIndex("trip-express")))).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(blocked, tripOverlayA).affectsPattern(
+		assertThat(RaptorRealtimeOverlay.combine(blocked, tripOverlayA).affectsPattern(
 			compiled.patternOfScheduledTrip(compiled.uniqueScheduledTripIndex("trip-express")))).isTrue();
 
 		// arrivalDelta < departureDelta(조기 도착) 실시간 갱신이 profile 하한을 실제 최소 주행시간 이하로 낮춘다.
 		var overtakingCompiled = planner.compile(nonOvertakingTimetable());
 		int originIdx = overtakingCompiled.stationIndex("station-a");
 		int destIdx = overtakingCompiled.stationIndex("station-b");
-		int[] staticLb = RouteTimetableRaptorPlanner.computeProfileLowerBounds(
+		int[] staticLb = RaptorLowerBoundCalculator.computeProfileLowerBounds(
 			overtakingCompiled, destIdx, List.of());
 		var speedupOverlay = planner.compileRealtimeOverlay(overtakingCompiled, updates(
 			new TimetableRealtimeUpdate("trip-first", -120, 0, false, "snapshot-fast-1", OBSERVED_AT),
@@ -676,13 +676,13 @@ class RouteTimetableRaptorPlannerRealtimeOverlayTest {
 			new TimetableRealtimeUpdate("trip-express", 0, 0, true, "snapshot-cancel", OBSERVED_AT),
 			new TimetableRealtimeUpdate("trip-local", 30, 30, false, "snapshot-delay", OBSERVED_AT)
 		));
-		int[] adjustedLb = RouteTimetableRaptorPlanner.computeProfileLowerBounds(
+		int[] adjustedLb = RaptorLowerBoundCalculator.computeProfileLowerBounds(
 			overtakingCompiled, destIdx, List.of(speedupOverlay));
 		assertThat(adjustedLb[originIdx]).isEqualTo(staticLb[originIdx] - 120);
-		int[] fromOriginLb = RouteTimetableRaptorPlanner.computeProfileLowerBoundsFrom(
+		int[] fromOriginLb = RaptorLowerBoundCalculator.computeProfileLowerBoundsFrom(
 			overtakingCompiled, originIdx, List.of(speedupOverlay));
 		assertThat(fromOriginLb[destIdx]).isEqualTo(staticLb[originIdx] - 120);
-		int[] nonSpeedupLb = RouteTimetableRaptorPlanner.computeProfileLowerBounds(
+		int[] nonSpeedupLb = RaptorLowerBoundCalculator.computeProfileLowerBounds(
 			compiled, compiled.stationIndex("station-b"), List.of(cancelAndDelayOverlay));
 		assertThat(nonSpeedupLb[compiled.stationIndex("station-a")]).isGreaterThan(0);
 	}

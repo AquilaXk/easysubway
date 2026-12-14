@@ -22,7 +22,7 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitR
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyDepartureProfilePoint;
+import com.easysubway.route.application.service.RaptorTimetableModels.JourneyDepartureProfilePoint;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyRideProjection;
 import com.easysubway.route.domain.BoardingSlackPolicy;
@@ -55,7 +55,7 @@ class Wave2cRaptorOptimizationEquivalenceAndBenchmarkTest {
 		RouteTimetable timetable = buildGridTimetable(5, 8);
 		RouteTimetableRaptorPlanner forward = new RouteTimetableRaptorPlanner();
 		ReverseTimetableRaptorPlanner reverse = new ReverseTimetableRaptorPlanner();
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled = forward.compile(timetable);
+		RaptorCompiledTimetable compiled = forward.compile(timetable);
 		var overlay = forward.compileRealtimeOverlay(
 			compiled,
 			new TimetableRealtimeUpdates(
@@ -270,7 +270,7 @@ class Wave2cRaptorOptimizationEquivalenceAndBenchmarkTest {
 		RouteTimetableRaptorPlanner forward = new RouteTimetableRaptorPlanner();
 		ReverseTimetableRaptorPlanner reverse = new ReverseTimetableRaptorPlanner();
 		var compiled = forward.compile(timetable);
-		var overlay = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+		var overlay = RaptorRealtimeOverlay.empty();
 		var activeDay = compiled.activeServiceDay(SERVICE_DATE);
 
 		OffsetDateTime departAt = OffsetDateTime.of(2026, 7, 6, 8, 10, 0, 0, KST);

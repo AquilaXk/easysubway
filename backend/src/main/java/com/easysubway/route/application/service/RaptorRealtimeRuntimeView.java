@@ -16,12 +16,12 @@ public final class RaptorRealtimeRuntimeView implements JourneyRaptorRealtimeVie
 
 	private final String identity;
 	private final RaptorRouteBundleRuntimeView routeRuntimeView;
-	private final Map<LocalDate, RouteTimetableRaptorPlanner.RealtimeOverlay> realtimeOverlays;
+	private final Map<LocalDate, RaptorRealtimeOverlay> realtimeOverlays;
 
 	private RaptorRealtimeRuntimeView(
 		String identity,
 		RaptorRouteBundleRuntimeView routeRuntimeView,
-		Map<LocalDate, RouteTimetableRaptorPlanner.RealtimeOverlay> realtimeOverlays
+		Map<LocalDate, RaptorRealtimeOverlay> realtimeOverlays
 	) {
 		this.identity = requireText(identity, "identity");
 		this.routeRuntimeView = Objects.requireNonNull(routeRuntimeView, "routeRuntimeView");
@@ -59,7 +59,7 @@ public final class RaptorRealtimeRuntimeView implements JourneyRaptorRealtimeVie
 				}
 			}
 		}
-		Map<LocalDate, RouteTimetableRaptorPlanner.RealtimeOverlay> overlays = new LinkedHashMap<>();
+		Map<LocalDate, RaptorRealtimeOverlay> overlays = new LinkedHashMap<>();
 		for (Map.Entry<LocalDate, List<JourneyTimetableRealtimeResolver.Update>> entry : updatesByDate.entrySet()) {
 			TimetableRealtimeUpdates compilerInput = verifiedCompilerInput(
 				routeRuntimeView.compiledTimetable(), updates.version(), entry.getValue(), entry.getKey());
@@ -75,7 +75,7 @@ public final class RaptorRealtimeRuntimeView implements JourneyRaptorRealtimeVie
 				throw new IllegalArgumentException("coveredServiceDates must not contain null");
 			}
 			overlays.putIfAbsent(
-				coveredDate, RouteTimetableRaptorPlanner.RealtimeOverlay.emptyAvailable(requiredIdentity));
+				coveredDate, RaptorRealtimeOverlay.emptyAvailable(requiredIdentity));
 		}
 		return new RaptorRealtimeRuntimeView(requiredIdentity, routeRuntimeView, overlays);
 	}
@@ -119,8 +119,8 @@ public final class RaptorRealtimeRuntimeView implements JourneyRaptorRealtimeVie
 		return routeRuntimeView;
 	}
 
-	RouteTimetableRaptorPlanner.RealtimeOverlay realtimeOverlay(LocalDate serviceDate) {
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay = realtimeOverlays.get(serviceDate);
+	RaptorRealtimeOverlay realtimeOverlay(LocalDate serviceDate) {
+		RaptorRealtimeOverlay overlay = realtimeOverlays.get(serviceDate);
 		if (overlay == null) {
 			throw new IllegalArgumentException("realtime overlay is unavailable for service date");
 		}
@@ -146,7 +146,7 @@ public final class RaptorRealtimeRuntimeView implements JourneyRaptorRealtimeVie
 	}
 
 	private static TimetableRealtimeUpdates verifiedCompilerInput(
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		String version,
 		List<JourneyTimetableRealtimeResolver.Update> updates,
 		LocalDate serviceDate

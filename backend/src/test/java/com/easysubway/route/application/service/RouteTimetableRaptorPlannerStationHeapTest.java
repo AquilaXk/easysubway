@@ -2,7 +2,6 @@ package com.easysubway.route.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.StationHeap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,7 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * #462: 하한 Dijkstra 우선순위 큐({@link StationHeap})의 순서 계약. 최단 거리 값은 꺼내는 순서와 무관해 엔진 차분
+ * #462: 하한 Dijkstra 우선순위 큐({@link RaptorStationHeap})의 순서 계약. 최단 거리 값은 꺼내는 순서와 무관해 엔진 차분
  * 검증으로는 힙이 깨져도 결과가 같다(재삽입이 label-correcting으로 메운다). 그래서 힙 자체의 계약을 따로 단언한다:
  * 꺼낸 역의 거리는 그 시점 큐에 남은 역 거리의 최솟값이고, 역은 큐에 한 번만 있으며, 꺼낸 뒤 거리가 줄면 다시 들어간다.
  */
@@ -25,7 +24,7 @@ class RouteTimetableRaptorPlannerStationHeapTest {
 		Random random = new Random(462L);
 		for (int trial = 0; trial < 200; trial += 1) {
 			int[] distance = new int[1 + random.nextInt(64)];
-			StationHeap heap = new StationHeap(distance);
+			RaptorStationHeap heap = new RaptorStationHeap(distance);
 			for (int station = 0; station < distance.length; station += 1) {
 				distance[station] = random.nextInt(8);
 				heap.decreased(station);
@@ -49,7 +48,7 @@ class RouteTimetableRaptorPlannerStationHeapTest {
 		for (int trial = 0; trial < 200; trial += 1) {
 			int[] distance = new int[2 + random.nextInt(48)];
 			Arrays.fill(distance, Integer.MAX_VALUE / 2);
-			StationHeap heap = new StationHeap(distance);
+			RaptorStationHeap heap = new RaptorStationHeap(distance);
 			TreeSet<Integer> queued = new TreeSet<>();
 			for (int step = 0; step < 400; step += 1) {
 				if (!queued.isEmpty() && random.nextInt(3) == 0) {

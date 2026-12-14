@@ -45,10 +45,10 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.ConstraintMode.NONE,
 			0, 1, () -> false);
 		var profile = planner.departureProfile(
-			query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits());
+			query, compiled, RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits());
 
 		assertThat(profile)
-			.extracting(RouteTimetableRaptorPlanner.JourneyDepartureProfilePoint::readyAtSeconds)
+			.extracting(RaptorTimetableModels.JourneyDepartureProfilePoint::readyAtSeconds)
 			// #454: 출발역 승강장에서 바로 타므로 breakpoint = 출발 - 승차 여유(진입 시간 없음).
 			.containsExactly(87_000, 87_000 - SENIOR_SLACK_SECONDS,
 				34_200 - SENIOR_SLACK_SECONDS,
@@ -76,7 +76,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 				JourneyRequest.ConstraintMode.NONE,
 				0, 1, () -> false);
 			assertThat(point.itineraries()).isEqualTo(projectionOnly(planner.journeyItineraries(
-				pointQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+				pointQuery, compiled, RaptorRealtimeOverlay.empty(),
 				new JourneyRequestMeasurement(REQUEST_ID), REQUEST_ID, ROUTE_BUNDLE_SHA, GENERATION).itineraries()));
 		});
 	}
@@ -94,7 +94,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 
 		var profile = planner.departureProfile(
 			query, planner.compile(crossCutoffTimetable()),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits());
+			RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits());
 
 		assertThat(profile)
 			.extracting(point -> point.serviceDate() + ":" + point.readyAtSeconds())
@@ -124,7 +124,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			0, 1, () -> false);
 
 		var profile = planner.departureProfile(
-			query, planner.compile(threeDayTimetable()), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, planner.compile(threeDayTimetable()), RaptorRealtimeOverlay.empty(),
 			policy().profilePlanningLimits());
 
 		assertThat(profile)
@@ -167,7 +167,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
 
 		var profile = planner.departureProfile(query, planner.compile(source),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits());
+			RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits());
 
 		assertThat(profile).singleElement().satisfies(point -> {
 			assertThat(onlyRide(point).tripId()).isEqualTo("late-native-trip");
@@ -208,7 +208,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
 
 		var profile = planner.departureProfile(query, planner.compile(source),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits());
+			RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits());
 
 		// 날짜 좌표를 바꿔도 원본 승차 금지를 잃거나 금지 열차의 breakpoint를 만들면 안 된다.
 		assertThat(profile).singleElement().satisfies(point -> {
@@ -244,7 +244,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.ConstraintMode.NONE, 1, 1, () -> false);
 
 		var profile = planner.departureProfile(query, planner.compile(source),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits());
+			RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits());
 
 		// 97,200 출발 - 승차 여유 60초 = 97,140(#454: 진입 시간 없음).
 		assertThat(profile).filteredOn(point -> point.readyAtSeconds() == 97_140)
@@ -272,7 +272,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
 
 		assertThat(planner.departureProfile(query, planner.compile(emptyCalendarTimetable()),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits()))
+			RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits()))
 			.isEmpty();
 	}
 
@@ -289,12 +289,12 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			0, 1, () -> false);
 
 		assertThatThrownBy(() -> planner.departureProfile(
-			query, planner.compile(emptyCalendarTimetable()), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, planner.compile(emptyCalendarTimetable()), RaptorRealtimeOverlay.empty(),
 			policy(32, 2).profilePlanningLimits()))
-			.isInstanceOf(RouteTimetableRaptorPlanner.ProfilePlanningLimitException.class)
+			.isInstanceOf(RaptorTimetableModels.ProfilePlanningLimitException.class)
 			.satisfies(exception -> assertThat(
-				((RouteTimetableRaptorPlanner.ProfilePlanningLimitException) exception).limit())
-				.isEqualTo(RouteTimetableRaptorPlanner.ProfilePlanningLimit.MAX_ESTIMATED_WORK));
+				((RaptorTimetableModels.ProfilePlanningLimitException) exception).limit())
+				.isEqualTo(RaptorTimetableModels.ProfilePlanningLimit.MAX_ESTIMATED_WORK));
 	}
 
 	@Test
@@ -311,7 +311,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			0, 1, () -> cancellationChecks.incrementAndGet() > 2);
 
 		assertThatThrownBy(() -> planner.departureProfile(
-			query, planner.compile(emptyCalendarTimetable()), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, planner.compile(emptyCalendarTimetable()), RaptorRealtimeOverlay.empty(),
 			policy().profilePlanningLimits()))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessage("Journey RAPTOR scan cancelled");
@@ -331,7 +331,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			1, 3, () -> false);
 
 		var profile = planner.departureProfile(
-			query, planner.compile(frontierCollisionTimetable()), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, planner.compile(frontierCollisionTimetable()), RaptorRealtimeOverlay.empty(),
 			policy().profilePlanningLimits());
 
 		assertThat(profile).singleElement().satisfies(point -> {
@@ -378,11 +378,11 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 
 		assertThatThrownBy(() -> planner.departureProfile(
 			query, planner.compile(frontierCollisionTimetable()),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy(1).profilePlanningLimits(), observations))
-			.isInstanceOf(RouteTimetableRaptorPlanner.ProfilePlanningLimitException.class)
+			RaptorRealtimeOverlay.empty(), policy(1).profilePlanningLimits(), observations))
+			.isInstanceOf(RaptorTimetableModels.ProfilePlanningLimitException.class)
 			.satisfies(exception -> assertThat(
-				((RouteTimetableRaptorPlanner.ProfilePlanningLimitException) exception).limit())
-				.isEqualTo(RouteTimetableRaptorPlanner.ProfilePlanningLimit.MAX_LABELS_PER_STATE));
+				((RaptorTimetableModels.ProfilePlanningLimitException) exception).limit())
+				.isEqualTo(RaptorTimetableModels.ProfilePlanningLimit.MAX_LABELS_PER_STATE));
 		assertThat(observations.snapshot().countsByRuleId().get("FAIL_CLOSED_FRONTIER_CAPACITY_V1"))
 			.isEqualTo(1L);
 	}
@@ -399,9 +399,9 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.ConstraintMode.NONE, 1, 3, () -> false);
 		var compiled = planner.compile(frontierCollisionTimetable());
 
-		assertThat(planner.departureProfile(one, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+		assertThat(planner.departureProfile(one, compiled, RaptorRealtimeOverlay.empty(),
 			policy().profilePlanningLimits()))
-			.isEqualTo(planner.departureProfile(three, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			.isEqualTo(planner.departureProfile(three, compiled, RaptorRealtimeOverlay.empty(),
 				policy().profilePlanningLimits()));
 	}
 
@@ -413,7 +413,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 1, 3, () -> false);
 
 		var profile = planner.departureProfile(query, planner.compile(samePatternSlackTimetable()),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy().profilePlanningLimits());
+			RaptorRealtimeOverlay.empty(), policy().profilePlanningLimits());
 
 		assertThat(profile).singleElement().satisfies(point -> {
 			assertThat(point.itineraries()).extracting(itinerary -> itinerary.legs().stream()
@@ -431,7 +431,7 @@ class RouteTimetableRaptorPlannerDepartureProfileTest {
 	}
 
 	private static RouteTimetableRaptorPlanner.JourneyRideProjection onlyRide(
-		RouteTimetableRaptorPlanner.JourneyDepartureProfilePoint point
+		RaptorTimetableModels.JourneyDepartureProfilePoint point
 	) {
 		return point.itineraries().getFirst().legs().stream()
 			.filter(RouteTimetableRaptorPlanner.JourneyRideProjection.class::isInstance)

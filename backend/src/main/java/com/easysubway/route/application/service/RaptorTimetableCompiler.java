@@ -17,21 +17,18 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitF
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitRoute;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ActiveServiceDay;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.BoardingStop;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CarDoorStationLineKey;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledRoutePatterns;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.DepartureEvent;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.IndexedRealtimeUpdate;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PrimitiveTripTimes;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeEvidence;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RoutePatternKey;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ServiceDay;
+import com.easysubway.route.application.service.RaptorTimetableModels.BoardingStop;
+import com.easysubway.route.application.service.RaptorTimetableModels.CarDoorStationLineKey;
+import com.easysubway.route.application.service.RaptorTimetableModels.CompiledRoutePatterns;
+import com.easysubway.route.application.service.RaptorTimetableModels.DepartureEvent;
+import com.easysubway.route.application.service.RaptorTimetableModels.IndexedRealtimeUpdate;
+import com.easysubway.route.application.service.RaptorActiveServiceDay.PrimitiveTripTimes;
+import com.easysubway.route.application.service.RaptorTimetableModels.RealtimeEvidence;
+import com.easysubway.route.application.service.RaptorTimetableModels.RoutePatternKey;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
+import com.easysubway.route.application.service.RaptorTimetableModels.ServiceDay;
 import static com.easysubway.route.application.service.RaptorItineraryProjector.serviceInstant;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.NO_PATTERNS;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.SERVICE_ZONE;
@@ -88,7 +85,7 @@ final class RaptorTimetableCompiler {
 	private static final int SERVICE_DAY_CUTOFF_SECONDS = SERVICE_DAY_CUTOFF_TIME.toSecondOfDay();
 
 	static boolean matchesActiveJourneyRealtimeDeparture(
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		JourneyTimetableRealtimeResolver.Departure departure
 	) {
 		if (timetable == null || departure == null || departure.serviceDate() == null) {
@@ -98,7 +95,7 @@ final class RaptorTimetableCompiler {
 		if (lookup == -1) {
 			return false;
 		}
-		ActiveServiceDay activeServiceDay = timetable.activeServiceDay(departure.serviceDate());
+		RaptorActiveServiceDay activeServiceDay = timetable.activeServiceDay(departure.serviceDate());
 		ServiceDay serviceDay = new ServiceDay(departure.serviceDate(), 0);
 		if (lookup >= 0) {
 			if (!activeServiceDay.hasTrip(lookup)) {
@@ -143,11 +140,11 @@ final class RaptorTimetableCompiler {
 	}
 
 	static List<DepartureEvent> departureEvents(
-		ActiveServiceDay activeServiceDay,
+		RaptorActiveServiceDay activeServiceDay,
 		String originStationId,
 		int earliestDepartureSeconds,
 		int latestDepartureSeconds,
-		RealtimeOverlay realtimeOverlay
+		RaptorRealtimeOverlay realtimeOverlay
 	) {
 		Objects.requireNonNull(activeServiceDay, "activeServiceDay must not be null");
 		Objects.requireNonNull(originStationId, "originStationId must not be null");
@@ -190,9 +187,9 @@ final class RaptorTimetableCompiler {
 
 	static List<JourneyTimetableRealtimeResolver.Query> realtimeQueries(
 		ScanInput input,
-		CompiledTimetable timetable
+		RaptorCompiledTimetable timetable
 	) {
-		List<CompiledTimetable.StationDepartureOccurrence> occurrences =
+		List<RaptorCompiledTimetable.StationDepartureOccurrence> occurrences =
 			timetable.stationDepartures(input.originStationId());
 		Map<String, List<JourneyTimetableRealtimeResolver.Departure>> departuresByLine = new LinkedHashMap<>();
 		Instant readyAt = serviceInstant(input.serviceDay(), input.readyAtSeconds());
@@ -201,10 +198,10 @@ final class RaptorTimetableCompiler {
 			List<LocalDate> queryDates = realtimeQueryServiceDates(primaryDate, input.readyAtSeconds());
 			Instant previousDayFloor = readyAt.minusSeconds(3600);
 			for (LocalDate serviceDate : queryDates) {
-				ActiveServiceDay activeDay = timetable.activeServiceDay(serviceDate);
+				RaptorActiveServiceDay activeDay = timetable.activeServiceDay(serviceDate);
 				ServiceDay occurrenceDay = new ServiceDay(serviceDate, 0);
 				boolean previousBoundaryDay = serviceDate.isBefore(primaryDate);
-				for (CompiledTimetable.StationDepartureOccurrence occ : occurrences) {
+				for (RaptorCompiledTimetable.StationDepartureOccurrence occ : occurrences) {
 					if (!activeDay.hasTrip(occ.tripIndex())) {
 						continue;
 					}
@@ -227,12 +224,12 @@ final class RaptorTimetableCompiler {
 			.toList();
 	}
 
-	static RealtimeOverlay compileRealtimeOverlay(
-		CompiledTimetable timetable,
+	static RaptorRealtimeOverlay compileRealtimeOverlay(
+		RaptorCompiledTimetable timetable,
 		TimetableRealtimeUpdates realtimeUpdates
 	) {
 		if (realtimeUpdates == null || !realtimeUpdates.available()) {
-			return RealtimeOverlay.empty();
+			return RaptorRealtimeOverlay.empty();
 		}
 		BitSet blockedTransitions = new BitSet();
 		if (realtimeUpdates.blockedPathwayEdgeIds() != null) {
@@ -253,7 +250,7 @@ final class RaptorTimetableCompiler {
 				int scheduledTripIndex = timetable.uniqueScheduledTripIndex(update.tripId());
 				if (scheduledTripIndex < 0 || seen.get(scheduledTripIndex)
 					|| !validRealtimeUpdate(timetable.scheduledTrip(scheduledTripIndex), update)) {
-					return RealtimeOverlay.empty();
+					return RaptorRealtimeOverlay.empty();
 				}
 				seen.set(scheduledTripIndex);
 				indexed.add(new IndexedRealtimeUpdate(scheduledTripIndex, update));
@@ -281,7 +278,7 @@ final class RaptorTimetableCompiler {
 		for (int p = affectedPatternBits.nextSetBit(0); p >= 0; p = affectedPatternBits.nextSetBit(p + 1)) {
 			affectedPatterns[cursor++] = p;
 		}
-		return new RealtimeOverlay(
+		return new RaptorRealtimeOverlay(
 			realtimeUpdates.version(), true, tripIndexes, arrivalDeltas, departureDeltas, cancelled, evidence,
 			affectedPatterns,
 			blockedTransitions);
@@ -510,23 +507,23 @@ final class RaptorTimetableCompiler {
 		return patternsByStop;
 	}
 
-	static CompiledTimetable.DayCalendarEntry[][] compileCalendarsByDay(
+	static RaptorCompiledTimetable.DayCalendarEntry[][] compileCalendarsByDay(
 		List<ServiceCalendar> calendars,
 		Map<String, Integer> serviceIndex
 	) {
 		DayOfWeek[] days = DayOfWeek.values();
-		CompiledTimetable.DayCalendarEntry[][] byDay = new CompiledTimetable.DayCalendarEntry[days.length][];
+		RaptorCompiledTimetable.DayCalendarEntry[][] byDay = new RaptorCompiledTimetable.DayCalendarEntry[days.length][];
 		for (DayOfWeek day : days) {
-			List<CompiledTimetable.DayCalendarEntry> list = new ArrayList<>();
+			List<RaptorCompiledTimetable.DayCalendarEntry> list = new ArrayList<>();
 			for (ServiceCalendar calendar : calendars) {
 				if (runsOn(calendar, day)) {
 					Integer svcIdx = serviceIndex.get(calendar.serviceId());
 					if (svcIdx != null) {
-						list.add(new CompiledTimetable.DayCalendarEntry(svcIdx, calendar.startDate(), calendar.endDate()));
+						list.add(new RaptorCompiledTimetable.DayCalendarEntry(svcIdx, calendar.startDate(), calendar.endDate()));
 					}
 				}
 			}
-			byDay[day.ordinal()] = list.toArray(CompiledTimetable.DayCalendarEntry[]::new);
+			byDay[day.ordinal()] = list.toArray(RaptorCompiledTimetable.DayCalendarEntry[]::new);
 		}
 		return byDay;
 	}

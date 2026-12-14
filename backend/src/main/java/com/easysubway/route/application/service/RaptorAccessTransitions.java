@@ -7,7 +7,6 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTim
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransferRule;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.NON_STRICT_PROFILE_MASK;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.NO_TRANSITIONS;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PLATFORM_BOUNDARY_STATUS;
@@ -453,7 +452,7 @@ final class RaptorAccessTransitions {
 		return ids != null ? ids : NO_TRANSITIONS;
 	}
 	int transfer(
-		int station, int fromLine, int toLine, int profileBit, boolean ignoreBlocked, boolean requireVerifiedDistance, RealtimeOverlay realtimeOverlay
+		int station, int fromLine, int toLine, int profileBit, boolean ignoreBlocked, boolean requireVerifiedDistance, RaptorRealtimeOverlay realtimeOverlay
 	) {
 		return select(transferCandidates(station, fromLine, toLine), profileBit,
 			ignoreBlocked, requireVerifiedDistance, requireVerifiedDistance, realtimeOverlay);
@@ -464,9 +463,9 @@ final class RaptorAccessTransitions {
 		boolean ignoreBlocked,
 		boolean requireVerified,
 		boolean requireMeasurement,
-		RealtimeOverlay realtimeOverlay
+		RaptorRealtimeOverlay realtimeOverlay
 	) {
-		RealtimeOverlay overlay = realtimeOverlay != null ? realtimeOverlay : RealtimeOverlay.empty();
+		RaptorRealtimeOverlay overlay = realtimeOverlay != null ? realtimeOverlay : RaptorRealtimeOverlay.empty();
 		if (requireVerified) {
 			int requiredFlags = requireMeasurement ? FLAG_VERIFIED_WITH_MEASUREMENT : FLAG_VERIFIED;
 			int selected = -1;

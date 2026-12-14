@@ -16,7 +16,7 @@ final class JourneyProfileCandidateEvents {
 	private JourneyProfileCandidateEvents() { }
 
 	static List<Event> events(
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		Instant activeFrom,
 		Instant freshUntil,
 		Set<String> canonicalLineIds
@@ -48,14 +48,14 @@ final class JourneyProfileCandidateEvents {
 	}
 
 	static List<Event> events(
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		LocalDate serviceDate,
 		Set<String> canonicalLineIds
 	) {
 		if (canonicalLineIds == null || canonicalLineIds.isEmpty()) throw new IllegalArgumentException("canonical lines are required");
 		Set<String> known = timetable.source().transitRoutes().stream().map(route -> route.lineId()).collect(java.util.stream.Collectors.toSet());
 		if (!known.containsAll(canonicalLineIds)) throw new IllegalArgumentException("canonical line is not compiled");
-		Map<Integer, RouteTimetableRaptorPlanner.ScheduledTrip> unique = new LinkedHashMap<>();
+		Map<Integer, RaptorTimetableModels.ScheduledTrip> unique = new LinkedHashMap<>();
 		var active = timetable.activeServiceDay(serviceDate);
 		for (int pattern = 0; pattern < timetable.routePatternCount(); pattern += 1) {
 			for (var trip : active.tripsByPattern(pattern)) {

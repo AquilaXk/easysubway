@@ -38,9 +38,9 @@ final class JourneyFacilityBlockOverlay {
 		this.clock = Objects.requireNonNull(clock, "clock");
 	}
 
-	RouteTimetableRaptorPlanner.RealtimeOverlay capture(
+	RaptorRealtimeOverlay capture(
 		JourneyRequest.ConstraintMode constraintMode,
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable
+		RaptorCompiledTimetable timetable
 	) {
 		return captureWithStatus(constraintMode, timetable).overlay();
 	}
@@ -51,7 +51,7 @@ final class JourneyFacilityBlockOverlay {
 	 */
 	Capture captureWithStatus(
 		JourneyRequest.ConstraintMode constraintMode,
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable
+		RaptorCompiledTimetable timetable
 	) {
 		FacilityAvailabilityView view = currentView();
 		BitSet blocked = new BitSet();
@@ -74,29 +74,29 @@ final class JourneyFacilityBlockOverlay {
 			unmappedReason = internalUnmappedReason;
 		}
 		if (unusableReason == null && unmappedReason == null) {
-			return new Capture(RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(blocked),
+			return new Capture(RaptorRealtimeOverlay.blockedOnly(blocked),
 				JourneyAlternatives.FacilityStatus.APPLIED);
 		}
 		if (required && constraintMode == JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE) {
 			String reason = unusableReason != null ? unusableReason : unmappedReason;
 			throw new FacilityStatusUnavailableException("FACILITY_STATUS_UNAVAILABLE: " + reason);
 		}
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay;
+		RaptorRealtimeOverlay overlay;
 		if (!blocked.isEmpty()
 			&& (!required || (unusableReason != null && unmappedReason == null))) {
-			overlay = RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(blocked);
+			overlay = RaptorRealtimeOverlay.blockedOnly(blocked);
 		} else if (unusableReason == null && hasInternalBlocked && internalUnmappedReason == null) {
 			// 외부 피드 차단 간선 중 미매핑 항목이 있어도 내부 확정 차단 간선은 유지한다.
 			BitSet internalOnly = new BitSet();
 			compileBlocked(internalBlocked, timetable, internalOnly);
-			overlay = RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(internalOnly);
+			overlay = RaptorRealtimeOverlay.blockedOnly(internalOnly);
 		} else {
-			overlay = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+			overlay = RaptorRealtimeOverlay.empty();
 		}
 		return new Capture(overlay, JourneyAlternatives.FacilityStatus.UNOBSERVED);
 	}
 
-	record Capture(RouteTimetableRaptorPlanner.RealtimeOverlay overlay, JourneyAlternatives.FacilityStatus status) {
+	record Capture(RaptorRealtimeOverlay overlay, JourneyAlternatives.FacilityStatus status) {
 		Capture {
 			java.util.Objects.requireNonNull(overlay, "overlay");
 			java.util.Objects.requireNonNull(status, "status");
@@ -123,7 +123,7 @@ final class JourneyFacilityBlockOverlay {
 
 	private static String compileBlocked(
 		Set<String> blockedEdgeIds,
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		BitSet blocked
 	) {
 		if (blockedEdgeIds == null || blockedEdgeIds.isEmpty()) {

@@ -196,7 +196,7 @@ final class JourneyProfileMeasuredExecution {
 	) {
 		requirePointQuery(query);
 		return captureCalculation(query, runtime, () -> new RouteTimetableRaptorPlanner().journeyItineraries(
-			query, runtime.compiledTimetable(), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, runtime.compiledTimetable(), RaptorRealtimeOverlay.empty(),
 			new com.easysubway.journey.application.JourneyRequestMeasurement(query.requestId()), query.requestId(),
 			runtime.routeBundleSha256(), runtime.generation()), clock, allocations);
 	}

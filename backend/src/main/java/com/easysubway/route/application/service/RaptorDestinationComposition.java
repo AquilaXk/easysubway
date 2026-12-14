@@ -2,15 +2,12 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyProfileRaptorPort;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RideLeg;
+import com.easysubway.route.application.service.RaptorTimetableModels.Label;
+import com.easysubway.route.application.service.RaptorTimetableModels.RideLeg;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RoutePersona;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspace;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PARETO_LIMIT;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PLATFORM_BOUNDARY;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.STAIR_ACCESS_STAIRS;
@@ -37,14 +34,14 @@ final class RaptorDestinationComposition {
 
 	static List<Label> destinationLabels(
 		String destinationStationId,
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
 		int destination,
 		int startSeconds,
 		ScanInput input,
-		RealtimeOverlay realtimeOverlay
+		RaptorRealtimeOverlay realtimeOverlay
 	) {
-		// #2534·#469: 스캔은 경고를 Pareto 차원으로 유지하는데(ScanWorkspace.relax의 경고 부분집합 지배),
+		// #2534·#469: 스캔은 경고를 Pareto 차원으로 유지하는데(RaptorScanWorkspace.relax의 경고 부분집합 지배),
 		// 추출이 환승 수마다 라벨 1개만 남기면 그 차원이 버려져 "느리지만 무단차"인 대안이 소실된다.
 		// 엄격 무단차가 아니면(무단차 선호·표준·느린 걸음) 경고 상태별 최선 후보를 함께 담고
 		// 지배 판정은 paretoFront가 일괄 처리한다. 결과 수와 순서는 composeAlternatives가 정한다.
@@ -178,7 +175,7 @@ final class RaptorDestinationComposition {
 	 * 상태·실측)가 없어 쓰지 못한 곳이 있는지. 있으면 이 여정을 계단 없이 갈 수 있는지 확정할 수 없다.
 	 */
 	static boolean hasUnconfirmedStairFreeTransfer(
-		CompiledTimetable timetable, Label label, int profileBit, RealtimeOverlay realtimeOverlay
+		RaptorCompiledTimetable timetable, Label label, int profileBit, RaptorRealtimeOverlay realtimeOverlay
 	) {
 		List<RideLeg> path = label.path();
 		for (int index = 1; index < path.size(); index += 1) {
@@ -194,7 +191,7 @@ final class RaptorDestinationComposition {
 	 * 동선을 썼지만 같은 환승의 다른 동선 중 계단 없음이 확정되지 않았거나 근거가 없어 쓰지 못한 동선이 있으면 true다.
 	 */
 	static boolean unconfirmedStairFreeTransfer(
-		CompiledTimetable timetable, int transition, int profileBit, RealtimeOverlay realtimeOverlay
+		RaptorCompiledTimetable timetable, int transition, int profileBit, RaptorRealtimeOverlay realtimeOverlay
 	) {
 		byte access = timetable.transitionStairAccess(transition);
 		if (access == STAIR_ACCESS_UNCONFIRMED) {
@@ -206,7 +203,7 @@ final class RaptorDestinationComposition {
 
 	/** {@code group} 안에 {@code transition} 말고 근거가 없어 쓰지 못한 계단 없는 동선이 있는지. */
 	static boolean hasUnconfirmedStairFreeAlternative(
-		CompiledTimetable timetable, int[] group, int transition, int profileBit, RealtimeOverlay realtimeOverlay
+		RaptorCompiledTimetable timetable, int[] group, int transition, int profileBit, RaptorRealtimeOverlay realtimeOverlay
 	) {
 		for (int candidate : group) {
 			if (candidate != transition
@@ -218,7 +215,7 @@ final class RaptorDestinationComposition {
 	}
 
 	private static boolean unconfirmedStairFreeCandidate(
-		CompiledTimetable timetable, int candidate, int profileBit, RealtimeOverlay realtimeOverlay
+		RaptorCompiledTimetable timetable, int candidate, int profileBit, RaptorRealtimeOverlay realtimeOverlay
 	) {
 		byte access = timetable.transitionStairAccess(candidate);
 		return access != STAIR_ACCESS_STAIRS

@@ -23,19 +23,16 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitS
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileLimitTracker;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyRideProjection;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimit;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimitException;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ReadyBoarding;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanResult;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspace;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ServiceDay;
+import com.easysubway.route.application.service.RaptorTimetableModels.Label;
+import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimit;
+import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimitException;
+import com.easysubway.route.application.service.RaptorTimetableModels.ReadyBoarding;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanResult;
+import com.easysubway.route.application.service.RaptorTimetableModels.ServiceDay;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -75,10 +72,10 @@ class RaptorPlannerExtractedModulesTest {
 	@Test
 	@DisplayName("RaptorLowerBoundCalculator는 범위 밖 역 색인에서 안전하게 무한 하한 배열을 반환한다")
 	void lowerBoundCalculatorHandlesOutOfRangeStation() {
-		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
+		RaptorCompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
 
 		assertThat(RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, -1)).isEmpty();
-		assertThat(RaptorLowerBoundCalculator.computeProfileLowerBounds(compiled, 0, List.of(RealtimeOverlay.empty())))
+		assertThat(RaptorLowerBoundCalculator.computeProfileLowerBounds(compiled, 0, List.of(RaptorRealtimeOverlay.empty())))
 			.isEmpty();
 		assertThat(RaptorLowerBoundCalculator.computeProfileLowerBoundsFrom(compiled, -1, List.of()))
 			.isEmpty();
@@ -124,7 +121,7 @@ class RaptorPlannerExtractedModulesTest {
 	@Test
 	@DisplayName("RaptorTimetableCompiler는 다이제스트·실시간 오버레이 Fail-Closed·심야 운행일 경계를 검증한다")
 	void timetableCompilerValidatesDigestRealtimeOverlayAndServiceDateBoundaries() {
-		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
+		RaptorCompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
 		String digest = RaptorTimetableCompiler.computeTimetableDigest(RouteTimetable.empty());
 		assertThat(digest).matches("^[a-f0-9]{64}$");
 		assertThat(RaptorTimetableCompiler.computeTimetableDigest(RouteTimetable.empty())).isEqualTo(digest);
@@ -152,7 +149,7 @@ class RaptorPlannerExtractedModulesTest {
 
 		assertThat(RaptorTimetableCompiler.selectAlightingCarDoors(Map.of(), null, "l1", "up", false, false)).isEmpty();
 		assertThatThrownBy(() -> RaptorTimetableCompiler.departureEvents(
-			compiled.activeServiceDay(serviceDate), "st-1", 200, 100, RealtimeOverlay.empty()))
+			compiled.activeServiceDay(serviceDate), "st-1", 200, 100, RaptorRealtimeOverlay.empty()))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("earliestDepartureSeconds");
 	}
@@ -217,7 +214,7 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(worse).isSameAs(better);
 
 		// 용량 축출(evictWorstActiveSlots)이 출발시각 -> 경고 수 -> 슬롯 번호 순으로 최악 슬롯을 제거하는지 검증한다.
-		ScanWorkspace ws = new ScanWorkspace();
+		RaptorScanWorkspace ws = new RaptorScanWorkspace();
 		ws.setRtActive(0, true);
 		ws.rtEarliestDepartureSeconds[0] = 300;
 		ws.rtWarningBits[0] = 0;
@@ -243,7 +240,7 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(ws.isReadyActive(0)).isTrue();
 
 		// buildJourneyPlan은 빈 결과일 때 stairFreeStatus=null과 바인딩된 측정 관측값을 일관되게 기록한다.
-		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
+		RaptorCompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(RouteTimetable.empty());
 		String sha = compiled.routeBundleSha256();
 		String reqId = "01K1Y000000000000000000007";
 		var serving = new JourneyExecutionResult.ActiveServingIdentity(
@@ -261,7 +258,7 @@ class RaptorPlannerExtractedModulesTest {
 		JourneyPlan emptyPlan = RaptorItineraryProjector.buildJourneyPlan(
 			null,
 			compiled,
-			RealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(),
 			new ScanResult(new ServiceDay(LocalDate.of(2026, 7, 1), 0), JourneyAlternatives.Selection.empty(), new ScanMetrics(1, 2, 3)),
 			measurement,
 			reqId,
@@ -289,7 +286,7 @@ class RaptorPlannerExtractedModulesTest {
 			null,
 			RouteAccessData.empty()
 		);
-		CompiledTimetable compiledOne = new RouteTimetableRaptorPlanner().compile(oneTrip);
+		RaptorCompiledTimetable compiledOne = new RouteTimetableRaptorPlanner().compile(oneTrip);
 		Instant obsAt = Instant.parse("2026-07-01T00:00:00Z");
 		TimetableRealtimeUpdate validUpdate = new TimetableRealtimeUpdate("t1", 30, 30, false, "snap-1", obsAt);
 		assertThat(RaptorTimetableCompiler.compileRealtimeOverlay(
@@ -374,10 +371,10 @@ class RaptorPlannerExtractedModulesTest {
 			null,
 			RouteAccessData.empty()
 		);
-		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(timetable);
+		RaptorCompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(timetable);
 		var day = compiled.activeServiceDay(serviceDate);
 		// 모든 30개 열차(90셀, 64-bit 워드 경계 초과)를 단일 PatternTripTable로 구성해 다중 워드 비트마스크와 건너뛰기를 검증한다.
-		var table = RouteTimetableRaptorPlanner.PatternTripTable.from(day.trips(), 3);
+		var table = RaptorActiveServiceDay.PatternTripTable.from(day.trips(), 3);
 		assertThat(table.isEmpty()).isFalse();
 		assertThat(table.allowsPickup(1, 20)).isFalse();
 		assertThat(table.allowsPickup(1, 21)).isTrue();
@@ -388,8 +385,8 @@ class RaptorPlannerExtractedModulesTest {
 		assertThat(table.earliestBoardableTripSlot(1, trip20Dep)).isEqualTo(21);
 		assertThat(day.patternTripTable(-1, 3).isEmpty()).isTrue();
 		assertThat(day.patternTripTable(999, 3).isEmpty()).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.PatternTripTable.from(List.of(), 3).isEmpty()).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.PatternTripTable.from(day.trips(), 0).isEmpty()).isTrue();
+		assertThat(RaptorActiveServiceDay.PatternTripTable.from(List.of(), 3).isEmpty()).isTrue();
+		assertThat(RaptorActiveServiceDay.PatternTripTable.from(day.trips(), 0).isEmpty()).isTrue();
 	}
 
 	@Test
@@ -405,7 +402,7 @@ class RaptorPlannerExtractedModulesTest {
 				for (int b : samples) {
 					for (int termB : terminators) {
 						String sB = termB < 0 ? Integer.toString(b) : (b + String.valueOf((char) termB));
-						int actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareDecimalAscii(
+						int actual = RaptorProfileLabelPool.compareDecimalAscii(
 							a, b, termA, termB, bufA, bufB);
 						assertThat(Integer.signum(actual))
 							.as("compareDecimalAscii(%s, %s)", sA, sB)
@@ -417,7 +414,7 @@ class RaptorPlannerExtractedModulesTest {
 		LocalDate[] dates = {null, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 2), LocalDate.of(2027, 1, 1)};
 		for (LocalDate left : dates) {
 			for (LocalDate right : dates) {
-				int actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareIsoDate(left, right);
+				int actual = RaptorProfileLabelPool.compareIsoDate(left, right);
 				int expected = String.valueOf(left).compareTo(String.valueOf(right));
 				assertThat(Integer.signum(actual))
 					.as("compareIsoDate(%s, %s)", left, right)
@@ -461,22 +458,22 @@ class RaptorPlannerExtractedModulesTest {
 		assertThatThrownBy(() -> RaptorProfileForwardScan.ProfileMultiLabelForwardScan.packProfileStateKey(0, 0, 1 << 27))
 			.isInstanceOf(IllegalArgumentException.class);
 
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(4);
+		var pool = new RaptorProfileLabelPool(4);
 		int root = pool.allocate(100, 100, 0, 0, -1, (byte) 0, 0, 0, 0,
-			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
 		int child = pool.allocate(100, 200, 1, 1, 0, (byte) 0, 0, 0, 0,
-			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, root, 7, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.sameVector(pool, root, root)).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, child, child)).isZero();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, -1)).isEmpty();
-		String firstKey = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, child);
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK, root, 7, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
+		assertThat(RaptorProfileLabelPool.sameVector(pool, root, root)).isTrue();
+		assertThat(RaptorProfileLabelPool.compareTrace(pool, child, child)).isZero();
+		assertThat(RaptorProfileLabelPool.traceKey(pool, -1)).isEmpty();
+		String firstKey = RaptorProfileLabelPool.traceKey(pool, child);
 		assertThat(firstKey).isEqualTo("/2026-07-01:7:0:1:-1");
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, child)).isEqualTo(firstKey);
+		assertThat(RaptorProfileLabelPool.traceKey(pool, child)).isEqualTo(firstKey);
 		int grandChild = pool.allocate(100, 300, 2, 2, 1, (byte) 0, 0, 0, 0,
-			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, child, 8, 1, 2, 5, LocalDate.of(2026, 7, 1), null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, grandChild))
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK, child, 8, 1, 2, 5, LocalDate.of(2026, 7, 1), null, null);
+		assertThat(RaptorProfileLabelPool.traceKey(pool, grandChild))
 			.isEqualTo("/2026-07-01:7:0:1:-1/2026-07-01:8:1:2:5");
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, child, grandChild)).isLessThan(0);
+		assertThat(RaptorProfileLabelPool.compareTrace(pool, child, grandChild)).isLessThan(0);
 
 		assertThatThrownBy(() -> new JourneyPlan(
 			List.of(), new ScanMetrics(0, 0, 0), null, JourneyAlternatives.StairFreeStatus.INCLUDED))
@@ -511,7 +508,7 @@ class RaptorPlannerExtractedModulesTest {
 			RouteAccessData.empty()
 		);
 		var planner = new RouteTimetableRaptorPlanner();
-		CompiledTimetable compiled = planner.compile(timetable);
+		RaptorCompiledTimetable compiled = planner.compile(timetable);
 		Instant viaArrival = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(29_100);
 		String reqId = "01K1Y000000000000000000009";
 		var baseQuery = new JourneyRaptorQuery(
@@ -527,7 +524,7 @@ class RaptorPlannerExtractedModulesTest {
 
 		var missingLinePlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
 			pool, baseQuery, compiled, day, "t-same", "missing-line", viaArrival,
-			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
 		assertThat(missingLinePlan.itineraries()).isEmpty();
 
 		var missingDestQuery = new JourneyRaptorQuery(
@@ -541,12 +538,12 @@ class RaptorPlannerExtractedModulesTest {
 		);
 		var missingDestPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
 			pool, missingDestQuery, compiled, day, "t-same", "l1", viaArrival,
-			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
 		assertThat(missingDestPlan.itineraries()).isEmpty();
 
 		var emptyDayPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
 			pool, baseQuery, compiled, day.plusDays(1), "t-same", "l1", viaArrival,
-			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
 		assertThat(emptyDayPlan.itineraries()).isEmpty();
 
 		var cancelledOverlay = planner.compileRealtimeOverlay(compiled, new TimetableRealtimeUpdates(
@@ -560,7 +557,7 @@ class RaptorPlannerExtractedModulesTest {
 
 		var okPlan = RaptorForwardRoundScanner.sameTripPassThroughItineraries(
 			pool, baseQuery, compiled, day, "t-same", "l1", viaArrival,
-			RealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
+			RaptorRealtimeOverlay.empty(), new JourneyRequestMeasurement(reqId), reqId, compiled.routeBundleSha256(), 1L);
 		assertThat(okPlan.itineraries()).hasSize(1);
 	}
 
@@ -585,7 +582,7 @@ class RaptorPlannerExtractedModulesTest {
 			RouteAccessData.empty()
 		);
 		var planner = new RouteTimetableRaptorPlanner();
-		CompiledTimetable compiled = planner.compile(mixedLineTimetable);
+		RaptorCompiledTimetable compiled = planner.compile(mixedLineTimetable);
 		Instant windowStart = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(28_600);
 		var query = new JourneyRaptorQuery(
 			"01K1Y000000000000000000010", "s0", "s2",
@@ -597,13 +594,13 @@ class RaptorPlannerExtractedModulesTest {
 			0, 2, () -> false
 		);
 		var limits = new JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 64);
-		var points = planner.departureProfile(query, compiled, RealtimeOverlay.empty(), limits, null);
+		var points = planner.departureProfile(query, compiled, RaptorRealtimeOverlay.empty(), limits, null);
 		assertThat(points).isNotEmpty();
 		assertThat(points.stream().flatMap(p -> p.itineraries().stream()).toList()).isNotEmpty();
 	}
 
 	@Test
-	@DisplayName("PrimitiveLongObjectMap clear·재사용·가드와 PrimitiveProfileLabelPool·RealtimeOverlay 경계 분기를 검증한다")
+	@DisplayName("PrimitiveLongObjectMap clear·재사용·가드와 PrimitiveProfileLabelPool·RaptorRealtimeOverlay 경계 분기를 검증한다")
 	void primitiveLongObjectMapClearAndProfilePoolOverlayBoundaries() {
 		assertThatThrownBy(() -> new PrimitiveLongObjectMap<String>(-1))
 			.isInstanceOf(IllegalArgumentException.class);
@@ -633,43 +630,43 @@ class RaptorPlannerExtractedModulesTest {
 		};
 		for (LocalDate left : extremeDates) {
 			for (LocalDate right : extremeDates) {
-				int actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareIsoDate(left, right);
+				int actual = RaptorProfileLabelPool.compareIsoDate(left, right);
 				int expected = String.valueOf(left).compareTo(String.valueOf(right));
 				assertThat(Integer.signum(actual)).isEqualTo(Integer.signum(expected));
 			}
 		}
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.encodeSlack(null))
-			.isEqualTo(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.encodeSlack(
+		assertThat(RaptorProfileLabelPool.encodeSlack(null))
+			.isEqualTo(RaptorProfileLabelPool.NO_TRANSFER_SLACK);
+		assertThat(RaptorProfileLabelPool.encodeSlack(
 			new com.easysubway.journey.application.JourneyProfileRaptorPort.NoTransfer()))
-			.isEqualTo(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK);
-		assertThatThrownBy(() -> RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.encodeSlack(
+			.isEqualTo(RaptorProfileLabelPool.NO_TRANSFER_SLACK);
+		assertThatThrownBy(() -> RaptorProfileLabelPool.encodeSlack(
 			new com.easysubway.journey.application.JourneyProfileRaptorPort.MinimumTransferSeconds(Integer.MAX_VALUE)))
 			.isInstanceOf(IllegalStateException.class);
 
 		// PrimitiveProfileLabelPool: 9단계 체인(scratchLeft/Right 확장), discard 불일치, 빈 루트 compareTrace
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(4);
+		var pool = new RaptorProfileLabelPool(4);
 		int root = pool.allocate(100, 100, 0, 0, -1, (byte) 0, 0, 0, 0,
-			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
 		int prevA = root;
 		int prevB = root;
 		for (int i = 0; i < 10; i += 1) {
 			prevA = pool.allocate(100, 100 + i * 10, i + 1, i + 1, 0, (byte) 0, 0, 0, 0,
-				RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK,
+				RaptorProfileLabelPool.NO_TRANSFER_SLACK,
 				prevA, i, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
 			prevB = pool.allocate(100, 100 + i * 10, i + 1, i + 1, 0, (byte) 0, 0, 0, 0,
-				RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK,
+				RaptorProfileLabelPool.NO_TRANSFER_SLACK,
 				prevB, i, 0, 1, -1, LocalDate.of(2026, 7, 1), null, null);
 		}
 		int root2 = pool.allocate(100, 100, 0, 0, -1, (byte) 0, 0, 0, 0,
-			RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, prevA, prevB)).isZero();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, root, root2)).isZero();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, root, prevA)).isLessThan(0);
+			RaptorProfileLabelPool.NO_TRANSFER_SLACK, -1, -1, -1, -1, -1, null, null, null);
+		assertThat(RaptorProfileLabelPool.compareTrace(pool, prevA, prevB)).isZero();
+		assertThat(RaptorProfileLabelPool.compareTrace(pool, root, root2)).isZero();
+		assertThat(RaptorProfileLabelPool.compareTrace(pool, root, prevA)).isLessThan(0);
 		assertThatThrownBy(() -> pool.discardLast(root)).isInstanceOf(IllegalStateException.class);
 
-		// RealtimeOverlay 경계: 음수/범위 초과 패턴
-		RealtimeOverlay emptyOverlay = RealtimeOverlay.empty();
+		// RaptorRealtimeOverlay 경계: 음수/범위 초과 패턴
+		RaptorRealtimeOverlay emptyOverlay = RaptorRealtimeOverlay.empty();
 		assertThat(emptyOverlay.affectsPattern(-1)).isFalse();
 		assertThat(emptyOverlay.affectsPattern(0)).isFalse();
 		assertThat(emptyOverlay.affectsPattern(999)).isFalse();
@@ -713,23 +710,23 @@ class RaptorPlannerExtractedModulesTest {
 			new RouteAccessData(nodes, List.of(walkEdge), rules, evidence)
 		);
 		var planner = new RouteTimetableRaptorPlanner();
-		CompiledTimetable compiled = planner.compile(tt);
-		var input = new RouteTimetableRaptorPlanner.ScanInput(
+		RaptorCompiledTimetable compiled = planner.compile(tt);
+		var input = new RaptorTimetableModels.ScanInput(
 			"s-mid", "s-dst", new ServiceDay(day, 0), 28_000,
 			1,
 			com.easysubway.route.domain.ProfileWalkTimeCalculator.MobilityPreset.STANDARD,
 			com.easysubway.route.domain.ConstraintMode.ALLOW_WITH_WARNINGS, 4_000, 30, false, false, 2, 1, () -> false);
 
 		int[] invalidDest = RaptorLowerBoundCalculator.forwardRemainingBoardings(
-			compiled, input, RealtimeOverlay.empty(), -1, 2);
+			compiled, input, RaptorRealtimeOverlay.empty(), -1, 2);
 		assertThat(invalidDest).containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
 
 		int[] unreachableDest = RaptorLowerBoundCalculator.forwardRemainingBoardings(
-			compiled, input, RealtimeOverlay.empty(), compiled.stationIndex("s-nopickup"), 2);
+			compiled, input, RaptorRealtimeOverlay.empty(), compiled.stationIndex("s-nopickup"), 2);
 		assertThat(unreachableDest[compiled.stationIndex("s-nopickup") * compiled.lineCount()]).isZero();
 
 		int[] mixedDest = RaptorLowerBoundCalculator.forwardRemainingBoardings(
-			compiled, input, RealtimeOverlay.empty(), compiled.stationIndex("s-dst"), 2);
+			compiled, input, RaptorRealtimeOverlay.empty(), compiled.stationIndex("s-dst"), 2);
 		assertThat(mixedDest[compiled.stationIndex("s-dst") * compiled.lineCount()]).isZero();
 
 		// ActiveServiceDay.hasTrip 범위 밖 색인
@@ -760,7 +757,7 @@ class RaptorPlannerExtractedModulesTest {
 			null,
 			RouteAccessData.empty()
 		);
-		CompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(tt);
+		RaptorCompiledTimetable compiled = new RouteTimetableRaptorPlanner().compile(tt);
 		Instant tDup = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(28_800);
 		Instant tUniq = day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toInstant().plusSeconds(30_000);
 

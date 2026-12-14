@@ -127,7 +127,7 @@ class RouteTimetablePlatformGapsTest {
 					MobilityType.WHEELCHAIR, com.easysubway.route.domain.ConstraintMode.ALLOW_WITH_WARNINGS),
 				BoardingSlackPolicy.secondsFor(MobilityType.WHEELCHAIR),
 				ProfileWalkTimeCalculator.MobilityPreset.SLOW, 3_600, false, () -> false),
-			compiled, compiled.activeServiceDay(DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled, compiled.activeServiceDay(DATE), RaptorRealtimeOverlay.empty(),
 			new JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 32));
 
 		assertThat(result.itineraries()).isNotEmpty();

@@ -40,7 +40,7 @@ class JourneyFacilityBlockOverlayTest {
 	private static final Duration MAX_AGE = Duration.ofMinutes(5);
 	private static final Duration MAX_FUTURE_SKEW = Duration.ofSeconds(30);
 	private static final String REJECTION_PREFIX = "FACILITY_STATUS_UNAVAILABLE: ";
-	private static final RouteTimetableRaptorPlanner.CompiledTimetable NO_TIMETABLE_NEEDED = null;
+	private static final RaptorCompiledTimetable NO_TIMETABLE_NEEDED = null;
 
 	@Test
 	void rejectsAStepFreeRequestWithTheReasonWhenTheViewCannotBeTrusted() {

@@ -4,7 +4,6 @@ import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyProfileRaptorPort;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.AlightingCarDoor;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
@@ -12,13 +11,12 @@ import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Jour
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyRideProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyStopProjection;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeEvidence;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RideLeg;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanResult;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ServiceDay;
+import com.easysubway.route.application.service.RaptorTimetableModels.Label;
+import com.easysubway.route.application.service.RaptorTimetableModels.RealtimeEvidence;
+import com.easysubway.route.application.service.RaptorTimetableModels.RideLeg;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanResult;
+import com.easysubway.route.application.service.RaptorTimetableModels.ServiceDay;
 import com.easysubway.route.domain.ConstraintMode;
 import com.easysubway.route.domain.ProfileWalkTimeCalculator.MobilityPreset;
 import com.easysubway.route.domain.TransferConnectionRisk;
@@ -40,8 +38,8 @@ final class RaptorItineraryProjector {
 
 	static JourneyPlan buildJourneyPlan(
 		ScanInput input,
-		CompiledTimetable timetable,
-		RealtimeOverlay realtimeOverlay,
+		RaptorCompiledTimetable timetable,
+		RaptorRealtimeOverlay realtimeOverlay,
 		ScanResult scanResult,
 		JourneyRequestMeasurement requestMeasurement,
 		String requestId,
@@ -61,8 +59,8 @@ final class RaptorItineraryProjector {
 
 	static List<JourneyItinerary> journeyItineraries(
 		ScanInput input,
-		CompiledTimetable timetable,
-		RealtimeOverlay realtimeOverlay,
+		RaptorCompiledTimetable timetable,
+		RaptorRealtimeOverlay realtimeOverlay,
 		ScanResult scanResult
 	) {
 		// #469: 도착역 라벨은 이미 결과 구성 규칙(composeAlternatives)으로 alternativeCount개 이하로 골라 정렬돼 있다.
@@ -79,7 +77,7 @@ final class RaptorItineraryProjector {
 
 	static JourneyItinerary toJourneyItinerary(
 		ScanInput input,
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		Label label
 	) {
 		List<JourneyLegProjection> legs = new ArrayList<>();

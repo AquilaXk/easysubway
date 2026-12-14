@@ -7,25 +7,22 @@ import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDa
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileDatedTripView;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfileLimitTracker;
 import com.easysubway.route.application.service.RaptorProfileTripIndex.ProfilePatternTrips;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
+import com.easysubway.route.application.service.RaptorTimetableModels.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimit;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimitException;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RideLeg;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
+import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimit;
+import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimitException;
+import com.easysubway.route.application.service.RaptorTimetableModels.RideLeg;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PLATFORM_BOUNDARY;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHED;
-import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.computeProfileLowerBounds;
-import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.forwardRemainingBoardings;
+import static com.easysubway.route.application.service.RaptorLowerBoundCalculator.computeProfileLowerBounds;
+import static com.easysubway.route.application.service.RaptorLowerBoundCalculator.forwardRemainingBoardings;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.journeyTransferSeconds;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.throwIfCancelled;
-import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.toJourneyItinerary;
+import static com.easysubway.route.application.service.RaptorItineraryProjector.toJourneyItinerary;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -139,11 +136,11 @@ final class RaptorProfileForwardScan {
 	 */
 	static final class ProfileMultiLabelForwardScan {
 		private final ScanInput input;
-		private final CompiledTimetable timetable;
+		private final RaptorCompiledTimetable timetable;
 		private final ProfileDatedTripView trips;
-		private final RealtimeOverlay accessOverlay;
+		private final RaptorRealtimeOverlay accessOverlay;
 		private final ProfileLimitTracker limits;
-		private final PrimitiveProfileLabelPool pool = new PrimitiveProfileLabelPool(1024);
+		private final RaptorProfileLabelPool pool = new RaptorProfileLabelPool(1024);
 		private final PrimitiveLongObjectMap<IntArrayList> labelsByState = new PrimitiveLongObjectMap<>(16);
 		/** 도착 + 하한이 작은 라벨부터 꺼낸다. 대안 창 상한이 빨리 좁혀져 같은 결과를 더 적은 확장으로 얻는다. */
 		private final LongMinHeap pending = new LongMinHeap(256);
@@ -168,9 +165,9 @@ final class RaptorProfileForwardScan {
 
 		ProfileMultiLabelForwardScan(
 			ScanInput input,
-			CompiledTimetable timetable,
+			RaptorCompiledTimetable timetable,
 			ProfileDatedTripView trips,
-			RealtimeOverlay accessOverlay,
+			RaptorRealtimeOverlay accessOverlay,
 			ProfileLimitTracker limits,
 			int destination,
 			int windowSeconds
@@ -243,7 +240,7 @@ final class RaptorProfileForwardScan {
 		boolean improveOrigin(int origin, int readyAtSeconds) {
 			int label = pool.allocate(
 				readyAtSeconds, readyAtSeconds, 0, origin, -1, (byte) 0,
-				0, 0, 0, PrimitiveProfileLabelPool.NO_TRANSFER_SLACK,
+				0, 0, 0, RaptorProfileLabelPool.NO_TRANSFER_SLACK,
 				-1, -1, -1, -1, -1, null, null);
 			return admit(label);
 		}
@@ -369,7 +366,7 @@ final class RaptorProfileForwardScan {
 					long transferSlack = (long) departure - labelArrivalSeconds - accessSeconds - input.boardingSlackSeconds();
 					if (transferSlack < 0) continue;
 					int childSlack = labelBoardings == 0
-						? PrimitiveProfileLabelPool.NO_TRANSFER_SLACK
+						? RaptorProfileLabelPool.NO_TRANSFER_SLACK
 						: Math.min(labelSlack, (int) Math.min(transferSlack, Integer.MAX_VALUE - 1L));
 					byte warnings = (byte) (labelWarnings
 						| timetable.transitionWarningCodes(transition, input.accessProfileBit(), false));
@@ -531,17 +528,17 @@ final class RaptorProfileForwardScan {
 					continue;
 				}
 				if (!rejected) {
-					if (PrimitiveProfileLabelPool.dominates(pool, existing, candidate)) {
+					if (RaptorProfileLabelPool.dominates(pool, existing, candidate)) {
 						limits.count("FORWARD_STATE_DOMINANCE_V1");
 						rejected = true;
-					} else if (PrimitiveProfileLabelPool.sameVector(pool, existing, candidate)) {
+					} else if (RaptorProfileLabelPool.sameVector(pool, existing, candidate)) {
 						limits.count("FORWARD_STATE_EQUAL_VECTOR_CANONICAL_TRACE_V1");
-						if (PrimitiveProfileLabelPool.compareTrace(pool, existing, candidate) <= 0) {
+						if (RaptorProfileLabelPool.compareTrace(pool, existing, candidate) <= 0) {
 							rejected = true;
 						} else {
 							continue;
 						}
-					} else if (PrimitiveProfileLabelPool.dominates(pool, candidate, existing)) {
+					} else if (RaptorProfileLabelPool.dominates(pool, candidate, existing)) {
 						limits.count("FORWARD_STATE_DOMINANCE_V1");
 						continue;
 					}
@@ -575,7 +572,7 @@ final class RaptorProfileForwardScan {
 				if (!dominated) frontier.add(candidate);
 				else limits.count("FORWARD_DESTINATION_DOMINANCE_V1");
 			}
-			frontier.sort((a, b) -> PrimitiveProfileLabelPool.compareTrace(pool, a.labelIndex(), b.labelIndex()));
+			frontier.sort((a, b) -> RaptorProfileLabelPool.compareTrace(pool, a.labelIndex(), b.labelIndex()));
 			return List.copyOf(frontier);
 		}
 
@@ -629,7 +626,7 @@ final class RaptorProfileForwardScan {
 				pool.accessSeconds[index],
 				pool.accessDistanceMeters[index],
 				pool.stairBurden[index],
-				PrimitiveProfileLabelPool.decodeSlack(pool.slackSeconds[index]),
+				RaptorProfileLabelPool.decodeSlack(pool.slackSeconds[index]),
 				trace
 			);
 		}

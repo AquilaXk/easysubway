@@ -580,7 +580,7 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 	@DisplayName("후행 warning-free 비지배 label을 보존한다")
 	void preservesLaterWarningFreeLabel() throws Exception {
 		Class<?> workspaceType = Class.forName(
-			"com.easysubway.route.application.service.RouteTimetableRaptorPlanner$ScanWorkspace");
+			"com.easysubway.route.application.service.RaptorScanWorkspace");
 		var constructor = workspaceType.getDeclaredConstructor();
 		constructor.setAccessible(true);
 		Object workspace = constructor.newInstance();
@@ -739,22 +739,22 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 
 		assertThat(activeDay.boardingIndexInitialized()).isFalse();
 		try (var executor = Executors.newSingleThreadExecutor()) {
-			java.util.concurrent.Future<List<RouteTimetableRaptorPlanner.DepartureEvent>> attempt;
+			java.util.concurrent.Future<List<RaptorTimetableModels.DepartureEvent>> attempt;
 			synchronized (activeDay) {
 				attempt = executor.submit(() -> {
 					worker.set(Thread.currentThread());
 					started.countDown();
-					return planner.departureEvents(activeDay, "station-a", 0, 86400, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+					return planner.departureEvents(activeDay, "station-a", 0, 86400, RaptorRealtimeOverlay.empty());
 				});
 				assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 				assertThreadBlocked(worker.get());
-				assertThat(planner.departureEvents(activeDay, "station-a", 0, 86400, RouteTimetableRaptorPlanner.RealtimeOverlay.empty())).isNotEmpty();
+				assertThat(planner.departureEvents(activeDay, "station-a", 0, 86400, RaptorRealtimeOverlay.empty())).isNotEmpty();
 				assertThat(activeDay.boardingIndexInitialized()).isTrue();
 			}
 			assertThat(attempt.get(5, TimeUnit.SECONDS)).isNotEmpty();
 		}
 		assertThat(activeDay.boardingIndexInitialized()).isTrue();
-		assertThat(planner.departureEvents(activeDay, "station-a", 0, 86400, RouteTimetableRaptorPlanner.RealtimeOverlay.empty())).isNotEmpty();
+		assertThat(planner.departureEvents(activeDay, "station-a", 0, 86400, RaptorRealtimeOverlay.empty())).isNotEmpty();
 	}
 
 	private static void assertThreadBlocked(Thread thread) {
@@ -1592,21 +1592,21 @@ class RouteTimetableRaptorPlannerCompiledSnapshotTest {
 	}
 
 	private static int[] primitiveIntArray(
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled,
+		RaptorCompiledTimetable compiled,
 		String fieldName
 	) throws Exception {
 		return (int[]) primitiveArray(compiled, fieldName);
 	}
 
 	private static byte[] primitiveByteArray(
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled,
+		RaptorCompiledTimetable compiled,
 		String fieldName
 	) throws Exception {
 		return (byte[]) primitiveArray(compiled, fieldName);
 	}
 
 	private static Object primitiveArray(
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled,
+		RaptorCompiledTimetable compiled,
 		String fieldName
 	) throws Exception {
 		var scheduledTripsField = compiled.getClass().getDeclaredField("scheduledTrips");

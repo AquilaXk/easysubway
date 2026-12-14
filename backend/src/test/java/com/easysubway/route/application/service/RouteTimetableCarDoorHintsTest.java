@@ -40,7 +40,7 @@ class RouteTimetableCarDoorHintsTest {
 
 		var query = JourneyRaptorQuery.from(createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.NONE), DEPARTURE_INSTANT);
 		var result = planner.journeyItineraries(
-			query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-1"), "req-1", "bundle-sha", 1L);
 
 		assertThat(result.itineraries()).isNotEmpty();
@@ -73,7 +73,7 @@ class RouteTimetableCarDoorHintsTest {
 		var stepFreeQuery = JourneyRaptorQuery.from(
 			createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE), DEPARTURE_INSTANT);
 		var stepFreeResult = planner.journeyItineraries(
-			stepFreeQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			stepFreeQuery, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-2-1"), "req-2-1", "bundle-sha", 1L);
 
 		assertThat(stepFreeResult.itineraries()).isNotEmpty();
@@ -93,7 +93,7 @@ class RouteTimetableCarDoorHintsTest {
 		var generalQuery = JourneyRaptorQuery.from(
 			createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.NONE), DEPARTURE_INSTANT);
 		var generalResult = planner.journeyItineraries(
-			generalQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			generalQuery, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-2-2"), "req-2-2", "bundle-sha", 1L);
 
 		assertThat(generalResult.itineraries()).isNotEmpty();
@@ -125,7 +125,7 @@ class RouteTimetableCarDoorHintsTest {
 
 		var query = JourneyRaptorQuery.from(createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.NONE), DEPARTURE_INSTANT);
 		var result = planner.journeyItineraries(
-			query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-3"), "req-3", "bundle-sha", 1L);
 
 		var firstRide = (RouteTimetableRaptorPlanner.JourneyRideProjection) result.itineraries().getFirst().legs().get(0);
@@ -144,7 +144,7 @@ class RouteTimetableCarDoorHintsTest {
 
 		var query = JourneyRaptorQuery.from(createRequest("station-a", "station-b", JourneyRequest.ConstraintMode.NONE), Instant.parse("2026-07-06T00:35:00Z"));
 		var result = planner.journeyItineraries(
-			query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-4"), "req-4", "bundle-sha", 1L);
 
 		var rides = result.itineraries().getFirst().legs().stream()
@@ -167,7 +167,7 @@ class RouteTimetableCarDoorHintsTest {
 
 		var query = JourneyRaptorQuery.from(createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.NONE), DEPARTURE_INSTANT);
 		var result = planner.journeyItineraries(
-			query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-5"), "req-5", "bundle-sha", 1L);
 
 		assertThat(result.itineraries()).isNotEmpty();
@@ -192,7 +192,7 @@ class RouteTimetableCarDoorHintsTest {
 
 		var query = JourneyRaptorQuery.from(createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.NONE), DEPARTURE_INSTANT);
 		var result = planner.journeyItineraries(
-			query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-6"), "req-6", "bundle-sha", 1L);
 
 		var firstRide = (RouteTimetableRaptorPlanner.JourneyRideProjection) result.itineraries().getFirst().legs().get(0);
@@ -290,7 +290,7 @@ class RouteTimetableCarDoorHintsTest {
 				JourneyRequest.ConstraintMode.NONE, DEPARTURE_INSTANT),
 			DEPARTURE_INSTANT);
 		var earlyPlan = planner.journeyItineraries(
-			earlyQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			earlyQuery, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-10-1"), "req-10-1", "bundle-sha", 1L);
 
 		var earlyItinerary = earlyPlan.itineraries().getFirst();
@@ -317,7 +317,7 @@ class RouteTimetableCarDoorHintsTest {
 				JourneyRequest.ConstraintMode.NONE, lastDeparture),
 			lastDeparture);
 		var lastPlan = planner.journeyItineraries(
-			lastQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			lastQuery, compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-10-2"), "req-10-2", "bundle-sha", 1L);
 		var lastTransfer = (RouteTimetableRaptorPlanner.JourneyAccessProjection) lastPlan.itineraries().getFirst().legs().get(1);
 		assertThat(lastTransfer.connectionRisk().isLastTrainConnection()).isTrue();
@@ -355,7 +355,7 @@ class RouteTimetableCarDoorHintsTest {
 			reverseQuery,
 			compiled,
 			compiled.activeServiceDay(SERVICE_DATE),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(),
 			new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 32)
 		);
 		assertThat(reversePlan.itineraries()).isNotEmpty();
@@ -385,21 +385,21 @@ class RouteTimetableCarDoorHintsTest {
 				createProfileRequest("station-a", "station-c", JourneyRequest.MobilityProfile.STANDARD,
 					JourneyRequest.ConstraintMode.NONE, DEPARTURE_INSTANT),
 				DEPARTURE_INSTANT),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-11-std"), "req-11-std", "bundle-sha", 1L);
 		var slowPlan = planner.journeyItineraries(
 			JourneyRaptorQuery.from(
 				createProfileRequest("station-a", "station-c", JourneyRequest.MobilityProfile.SLOW,
 					JourneyRequest.ConstraintMode.NONE, DEPARTURE_INSTANT),
 				DEPARTURE_INSTANT),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-11-slow"), "req-11-slow", "bundle-sha", 1L);
 		var stepFreePlan = planner.journeyItineraries(
 			JourneyRaptorQuery.from(
 				createProfileRequest("station-a", "station-c", JourneyRequest.MobilityProfile.STEP_FREE,
 					JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE, DEPARTURE_INSTANT),
 				DEPARTURE_INSTANT),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-11-sf"), "req-11-sf", "bundle-sha", 1L);
 
 		var stdTransfer = (RouteTimetableRaptorPlanner.JourneyAccessProjection) standardPlan.itineraries().getFirst().legs().get(1);
@@ -455,7 +455,7 @@ class RouteTimetableCarDoorHintsTest {
 		var stepFreeQuery = JourneyRaptorQuery.from(
 			createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.REQUIRE_STEP_FREE), DEPARTURE_INSTANT);
 		var stepFreeLiftResult = planner.journeyItineraries(
-			stepFreeQuery, liftOnlyCompiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			stepFreeQuery, liftOnlyCompiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-12-1"), "req-12-1", "bundle-sha", 1L);
 
 		var finalLiftRide = stepFreeLiftResult.itineraries().getFirst().legs().stream()
@@ -473,7 +473,7 @@ class RouteTimetableCarDoorHintsTest {
 		var generalQuery = JourneyRaptorQuery.from(
 			createRequest("station-a", "station-c", JourneyRequest.ConstraintMode.NONE), DEPARTURE_INSTANT);
 		var generalLiftResult = planner.journeyItineraries(
-			generalQuery, liftOnlyCompiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			generalQuery, liftOnlyCompiled, RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-12-2"), "req-12-2", "bundle-sha", 1L);
 
 		var finalGeneralRide = generalLiftResult.itineraries().getFirst().legs().stream()
@@ -688,7 +688,7 @@ class RouteTimetableCarDoorHintsTest {
 		var forwardPlan = planner.journeyItineraries(
 			stepFreeQuery,
 			compiledWithElevator,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(),
 			new JourneyRequestMeasurement("req-13-fwd"),
 			"req-13-fwd",
 			"bundle-sha",
@@ -712,7 +712,7 @@ class RouteTimetableCarDoorHintsTest {
 			reverseQuery,
 			compiledWithElevator,
 			compiledWithElevator.activeServiceDay(SERVICE_DATE),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(),
 			new com.easysubway.journey.application.JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 32)
 		);
 		assertThat(reversePlan.itineraries()).isNotEmpty();

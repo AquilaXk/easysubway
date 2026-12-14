@@ -32,7 +32,7 @@ class RouteTimetableRaptorPlannerDepartureEventIndexTest {
 		var events = planner.departureEvents(activeDay, "station-a", 32400, 87000, overlay);
 
 		assertThat(events)
-			.extracting(RouteTimetableRaptorPlanner.DepartureEvent::effectiveDepartureSeconds)
+			.extracting(RaptorTimetableModels.DepartureEvent::effectiveDepartureSeconds)
 			.containsExactly(87000, 86400, 85800, 33030, 33000, 33000, 32400);
 		assertThat(events)
 			.extracting(event -> event.scheduledTrip().trip().id())
@@ -40,13 +40,13 @@ class RouteTimetableRaptorPlannerDepartureEventIndexTest {
 				"trip-overnight-frequency", "trip-overnight-frequency", "trip-overnight-frequency", "trip-scheduled",
 				"trip-frequency", "trip-tie", "trip-frequency");
 		assertThat(events)
-			.extracting(RouteTimetableRaptorPlanner.DepartureEvent::stopIndex)
+			.extracting(RaptorTimetableModels.DepartureEvent::stopIndex)
 			.containsOnly(0);
 		assertThat(events)
 			.allSatisfy(event -> assertThat(event.scheduledTrip())
 				.isSameAs(compiled.scheduledTrip(event.scheduledTrip().index())));
 		assertThat(events.stream()
-			.map(RouteTimetableRaptorPlanner.DepartureEvent::scheduledTrip)
+			.map(RaptorTimetableModels.DepartureEvent::scheduledTrip)
 			.map(trip -> trip.trip().id()))
 			.doesNotContain("trip-pickup-forbidden", "trip-cancelled", "trip-weekend-only");
 	}
@@ -57,7 +57,7 @@ class RouteTimetableRaptorPlannerDepartureEventIndexTest {
 		var compiled = planner.compile(timetable());
 		var events = planner.departureEvents(
 			compiled.activeServiceDay(WEDNESDAY), "station-a", 86400, 86400,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(events).singleElement().satisfies(event -> {
 			assertThat(event.effectiveDepartureSeconds()).isEqualTo(86400);
@@ -65,11 +65,11 @@ class RouteTimetableRaptorPlannerDepartureEventIndexTest {
 		});
 		assertThat(planner.departureEvents(
 			compiled.activeServiceDay(WEDNESDAY), "station-a", 87001, 88000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty())).isEmpty();
+			RaptorRealtimeOverlay.empty())).isEmpty();
 		org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(() ->
 			planner.departureEvents(
 				compiled.activeServiceDay(WEDNESDAY), "station-a", 10, 9,
-				RouteTimetableRaptorPlanner.RealtimeOverlay.empty()));
+				RaptorRealtimeOverlay.empty()));
 	}
 
 	private static RouteTimetable timetable() {

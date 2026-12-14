@@ -24,7 +24,7 @@ public final class RaptorRouteBundleRuntimeView
 
 	private final String routeBundleSha256;
 	private final long generation;
-	private final RouteTimetableRaptorPlanner.CompiledTimetable compiledTimetable;
+	private final RaptorCompiledTimetable compiledTimetable;
 	private final List<Facility> smrtElevatorFacilities;
 	private final BitPackedOdFareStore officialFareQuotes;
 	private final Set<StationLine> canonicalStationLines;
@@ -38,7 +38,7 @@ public final class RaptorRouteBundleRuntimeView
 	private RaptorRouteBundleRuntimeView(
 		String routeBundleSha256,
 		long generation,
-		RouteTimetableRaptorPlanner.CompiledTimetable compiledTimetable,
+		RaptorCompiledTimetable compiledTimetable,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
 		Set<StationLine> canonicalStationLines,
@@ -65,7 +65,7 @@ public final class RaptorRouteBundleRuntimeView
 	private RaptorRouteBundleRuntimeView(
 		String routeBundleSha256,
 		long generation,
-		RouteTimetableRaptorPlanner.CompiledTimetable compiledTimetable,
+		RaptorCompiledTimetable compiledTimetable,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
 		Set<StationLine> canonicalStationLines,
@@ -214,7 +214,7 @@ public final class RaptorRouteBundleRuntimeView
 		return generation;
 	}
 
-	RouteTimetableRaptorPlanner.CompiledTimetable compiledTimetable() {
+	RaptorCompiledTimetable compiledTimetable() {
 		return compiledTimetable;
 	}
 
@@ -266,7 +266,7 @@ public final class RaptorRouteBundleRuntimeView
 	}
 
 	private static Map<String, Set<String>> filterCompiledTransitionEdges(
-		RouteTimetableRaptorPlanner.CompiledTimetable compiledTimetable,
+		RaptorCompiledTimetable compiledTimetable,
 		Map<String, Set<String>> candidateFacilityEdgeIds
 	) {
 		if (candidateFacilityEdgeIds == null || candidateFacilityEdgeIds.isEmpty()) {

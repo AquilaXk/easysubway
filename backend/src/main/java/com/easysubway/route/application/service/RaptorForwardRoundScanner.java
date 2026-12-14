@@ -13,20 +13,16 @@ import com.easysubway.journey.application.JourneyAlternatives;
 import com.easysubway.journey.application.JourneyRaptorPort.ScanMetrics;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequestMeasurement;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ActiveServiceDay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyPlan;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
+import com.easysubway.route.application.service.RaptorTimetableModels.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PatternTripTable;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ReadyBoarding;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanResult;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspace;
+import com.easysubway.route.application.service.RaptorActiveServiceDay.PatternTripTable;
+import com.easysubway.route.application.service.RaptorTimetableModels.ReadyBoarding;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanResult;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspacePool;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ServiceDay;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
+import com.easysubway.route.application.service.RaptorTimetableModels.ServiceDay;
 import static com.easysubway.route.application.service.RaptorDestinationComposition.compareReadyBoardingKeys;
 import static com.easysubway.route.application.service.RaptorDestinationComposition.composeAlternatives;
 import static com.easysubway.route.application.service.RaptorDestinationComposition.destinationLabels;
@@ -52,22 +48,22 @@ final class RaptorForwardRoundScanner {
 	record RoundOverrides(int slackSeconds, int accessProfileBit) {}
 
 	static final class RoundScanContext {
-		final CompiledTimetable timetable;
-		final ScanWorkspace workspace;
+		final RaptorCompiledTimetable timetable;
+		final RaptorScanWorkspace workspace;
 		final int round;
 		final int slackSeconds;
 		final int accessProfileBit;
 		final ScanInput input;
 		final boolean ignoreAccessBlocks;
-		final RealtimeOverlay realtimeOverlay;
+		final RaptorRealtimeOverlay realtimeOverlay;
 
 		RoundScanContext(
-			CompiledTimetable timetable,
-			ScanWorkspace workspace,
+			RaptorCompiledTimetable timetable,
+			RaptorScanWorkspace workspace,
 			int round,
 			ScanInput input,
 			boolean ignoreAccessBlocks,
-			RealtimeOverlay realtimeOverlay
+			RaptorRealtimeOverlay realtimeOverlay
 		) {
 			this(
 				timetable,
@@ -81,12 +77,12 @@ final class RaptorForwardRoundScanner {
 		}
 
 		RoundScanContext(
-			CompiledTimetable timetable,
-			ScanWorkspace workspace,
+			RaptorCompiledTimetable timetable,
+			RaptorScanWorkspace workspace,
 			int round,
 			ScanInput input,
 			boolean ignoreAccessBlocks,
-			RealtimeOverlay realtimeOverlay,
+			RaptorRealtimeOverlay realtimeOverlay,
 			RoundOverrides overrides
 		) {
 			this.timetable = timetable;
@@ -105,12 +101,12 @@ final class RaptorForwardRoundScanner {
 	static JourneyPlan sameTripPassThroughItineraries(
 		ScanWorkspacePool workspacePool,
 		JourneyRaptorQuery query,
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		LocalDate serviceDate,
 		String sameTripId,
 		String sameLineId,
 		Instant leg1Arrival,
-		RealtimeOverlay realtimeOverlay,
+		RaptorRealtimeOverlay realtimeOverlay,
 		JourneyRequestMeasurement requestMeasurement,
 		String requestId,
 		String routeBundleSha256,
@@ -125,8 +121,8 @@ final class RaptorForwardRoundScanner {
 			leg1Arrival
 		).getSeconds();
 		ScanInput input = RouteTimetableRaptorPlanner.scanInput(query, new ServiceDay(serviceDate, arrivalSecondsAtVia));
-		ActiveServiceDay activeServiceDay = timetable.activeServiceDay(serviceDate);
-		ScanWorkspace workspace = workspacePool.acquire();
+		RaptorActiveServiceDay activeServiceDay = timetable.activeServiceDay(serviceDate);
+		RaptorScanWorkspace workspace = workspacePool.acquire();
 		try {
 			workspace.prepare(timetable);
 			int origin = timetable.stationIndex(input.originStationId());
@@ -197,12 +193,12 @@ final class RaptorForwardRoundScanner {
 	static ScanResult scanDestinationLabels(
 		ScanWorkspacePool workspacePool,
 		ScanInput input,
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay
+		RaptorRealtimeOverlay realtimeOverlay
 	) {
-		ActiveServiceDay activeServiceDay = timetable.activeServiceDay(input.serviceDay().date());
-		ScanWorkspace workspace = workspacePool.acquire();
+		RaptorActiveServiceDay activeServiceDay = timetable.activeServiceDay(input.serviceDay().date());
+		RaptorScanWorkspace workspace = workspacePool.acquire();
 		try {
 			workspace.prepare(timetable);
 			if (activeServiceDay.trips().isEmpty()) {
@@ -226,11 +222,11 @@ final class RaptorForwardRoundScanner {
 
 	private static void scanMarkedRounds(
 		ScanInput input,
-		CompiledTimetable timetable,
-		ActiveServiceDay activeServiceDay,
-		ScanWorkspace workspace,
+		RaptorCompiledTimetable timetable,
+		RaptorActiveServiceDay activeServiceDay,
+		RaptorScanWorkspace workspace,
 		boolean ignoreAccessBlocks,
-		RealtimeOverlay realtimeOverlay,
+		RaptorRealtimeOverlay realtimeOverlay,
 		int startRound
 	) {
 		for (int round = startRound; round <= input.maxTransfers() && workspace.markedStopCount > 0; round += 1) {
@@ -259,8 +255,8 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static void relaxFootpaths(
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
 		int round
 	) {
 		int count = workspace.nextMarkedStopCount;
@@ -281,10 +277,10 @@ final class RaptorForwardRoundScanner {
 
 	private static ScanResult destinationScanResult(
 		ScanInput input,
-		CompiledTimetable timetable,
-		ScanWorkspace workspace,
+		RaptorCompiledTimetable timetable,
+		RaptorScanWorkspace workspace,
 		int destination,
-		RealtimeOverlay realtimeOverlay
+		RaptorRealtimeOverlay realtimeOverlay
 	) {
 		JourneyAlternatives.Selection<Label> selected = composeAlternatives(
 			destinationLabels(
@@ -294,11 +290,11 @@ final class RaptorForwardRoundScanner {
 		return new ScanResult(input.serviceDay(), selected, scanMetrics(workspace));
 	}
 
-	private static ScanMetrics scanMetrics(ScanWorkspace workspace) {
+	private static ScanMetrics scanMetrics(RaptorScanWorkspace workspace) {
 		return new ScanMetrics(workspace.expandedRoutes, workspace.expandedTrips, workspace.expandedTransfers);
 	}
 
-	private static void collectMarkedPatterns(CompiledTimetable timetable, ScanWorkspace workspace) {
+	private static void collectMarkedPatterns(RaptorCompiledTimetable timetable, RaptorScanWorkspace workspace) {
 		for (int index = 0; index < workspace.markedStopCount; index += 1) {
 			int station = workspace.markedStops[index];
 			for (int packed : timetable.packedFirstPatternPosByStop(station)) {
@@ -317,15 +313,15 @@ final class RaptorForwardRoundScanner {
 	@SuppressWarnings("java:S3776")
 	private static void scanPattern(
 		RoundScanContext context,
-		ActiveServiceDay activeServiceDay,
+		RaptorActiveServiceDay activeServiceDay,
 		int pattern,
 		int firstMarkedPosition
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		int round = context.round;
 		ScanInput input = context.input;
-		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		workspace.expandedRoutes += 1;
 		if (realtimeOverlay.affectsPattern(pattern)) {
 			List<ScheduledTrip> trips = activeServiceDay.tripsByPattern(pattern);
@@ -412,11 +408,11 @@ final class RaptorForwardRoundScanner {
 		int firstMarkedPosition,
 		List<ScheduledTrip> trips
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		int round = context.round;
 		ScanInput input = context.input;
-		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int[] stops = timetable.stopsByPattern(pattern);
 		for (ScheduledTrip trip : trips) {
 			throwIfCancelled(input);
@@ -472,7 +468,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static void updateRealtimeBagWithCandidate(
-		ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		int warningState,
 		int position,
 		int earliestDepartureSeconds,
@@ -485,7 +481,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	private static void updateRealtimeBagWithCandidateMasked(
-		ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		int warningState,
 		int position,
 		int earliestDepartureSeconds,
@@ -514,7 +510,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static void updateBagWithTableCandidateMasked(
-		ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		PatternTripTable table,
 		int warningState,
 		int candidateSlot,
@@ -564,7 +560,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static void enforceBagTableCapacityMasked(
-		ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		PatternTripTable table,
 		int position,
 		int capacity
@@ -592,21 +588,21 @@ final class RaptorForwardRoundScanner {
 		}
 	}
 
-	static void enforceRealtimeBagCapacity(ScanWorkspace workspace, int capacity) {
+	static void enforceRealtimeBagCapacity(RaptorScanWorkspace workspace, int capacity) {
 		enforceRealtimeBagCapacityMasked(workspace, capacity);
 	}
 
-	private static void enforceRealtimeBagCapacityMasked(ScanWorkspace workspace, int capacity) {
+	private static void enforceRealtimeBagCapacityMasked(RaptorScanWorkspace workspace, int capacity) {
 		workspace.rtActiveMask = evictWorstActiveSlots(
 			workspace.rtActiveMask, workspace.rtEarliestDepartureSeconds,
 			workspace.rtWarningBits, capacity);
 	}
 
-	static void enforceReadyCapacity(ScanWorkspace workspace, int capacity) {
+	static void enforceReadyCapacity(RaptorScanWorkspace workspace, int capacity) {
 		enforceReadyCapacityMasked(workspace, capacity);
 	}
 
-	private static void enforceReadyCapacityMasked(ScanWorkspace workspace, int capacity) {
+	private static void enforceReadyCapacityMasked(RaptorScanWorkspace workspace, int capacity) {
 		workspace.readyActiveMask = evictWorstActiveSlots(
 			workspace.readyActiveMask, workspace.readyEarliestDepartureSeconds,
 			workspace.readyWarningBits, capacity);
@@ -649,11 +645,11 @@ final class RaptorForwardRoundScanner {
 		int boardingLine,
 		int boardingDeadlineSeconds
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		int round = context.round;
 		ScanInput input = context.input;
-		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		workspace.clearReady();
 		int lineCount = round == 0 ? 1 : timetable.stationLineCount(station);
 		int lineOffset = round == 0 ? 0 : timetable.stationLineOffset(station);
@@ -698,10 +694,10 @@ final class RaptorForwardRoundScanner {
 		int canonicalTransition,
 		int boardingDeadlineSeconds
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		ScanInput input = context.input;
-		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int[] candidates = timetable.transferTransitions(station, incomingLine, boardingLine);
 		if (candidates.length < 2) {
 			return;
@@ -741,8 +737,8 @@ final class RaptorForwardRoundScanner {
 		int accessTransition,
 		int boardingDeadlineSeconds
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		int accessSeconds = context.round == 0 ? 0
 			: journeyTransferSeconds(context.input, timetable.transitionDurationSeconds(accessTransition),
 				timetable.transitionDistanceMeters(accessTransition));
@@ -768,7 +764,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	static void updateReadyBoarding(
-		ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		int candidateWarningState,
 		int readySlot,
 		int accessTransition,
@@ -782,7 +778,7 @@ final class RaptorForwardRoundScanner {
 	}
 
 	private static void updateReadyBoardingMasked(
-		ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		int candidateWarningState,
 		int readySlot,
 		int accessTransition,
@@ -850,10 +846,10 @@ final class RaptorForwardRoundScanner {
 		int station,
 		int boardingDeadlineSeconds
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		ScanInput input = context.input;
-		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		boolean footpathDominated = true;
 		int minDepartureForFootpath = Integer.MAX_VALUE;
 		int readyBaseSlot = workspace.slot(context.round, footpath.fromStation(), footpath.fromLine(), 0);
@@ -918,10 +914,10 @@ final class RaptorForwardRoundScanner {
 		OutOfStationFootpath nextFp,
 		int station
 	) {
-		CompiledTimetable timetable = context.timetable;
-		ScanWorkspace workspace = context.workspace;
+		RaptorCompiledTimetable timetable = context.timetable;
+		RaptorScanWorkspace workspace = context.workspace;
 		ScanInput input = context.input;
-		RealtimeOverlay realtimeOverlay = context.realtimeOverlay;
+		RaptorRealtimeOverlay realtimeOverlay = context.realtimeOverlay;
 		int fromBaseSlot = workspace.slot(context.round, nextFp.fromStation(), nextFp.fromLine(), 0);
 		if (!workspace.hasReachedAtBase(fromBaseSlot)) {
 			return true;
@@ -977,7 +973,7 @@ final class RaptorForwardRoundScanner {
 		int boardingLine,
 		int boardingDeadlineSeconds
 	) {
-		ScanWorkspace workspace = context.workspace;
+		RaptorScanWorkspace workspace = context.workspace;
 		collectReadyBoardings(context, station, boardingLine, boardingDeadlineSeconds);
 		ReadyBoarding best = null;
 		for (int rem = workspace.readyActiveMask; rem != 0; rem &= rem - 1) {

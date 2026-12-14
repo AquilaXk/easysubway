@@ -79,7 +79,7 @@ class RouteTimetableRaptorPlannerProfileGoldenTest {
 				requestId, JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR);
 
 			var profile = planner.departureProfile(
-				query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+				query, compiled, RaptorRealtimeOverlay.empty(),
 				testPolicy().profilePlanningLimits(), observations);
 
 			String actualCanonical = canonical(profile, observations);
@@ -140,7 +140,7 @@ class RouteTimetableRaptorPlannerProfileGoldenTest {
 				fixture.query().requestId(), JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR);
 			var profile = planner.departureProfile(
 				fixture.query(), planner.compile(fixture.timetable()),
-				RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+				RaptorRealtimeOverlay.empty(),
 				RouteTimetableRaptorPlannerDepartureProfileTest.policy().profilePlanningLimits(), observations);
 			String actualCanonical = canonical(profile, observations);
 			assertThat(profile).as("fixture %s must produce profile points", fixture.name()).isNotEmpty();
@@ -166,7 +166,7 @@ class RouteTimetableRaptorPlannerProfileGoldenTest {
 	}
 
 	static String canonical(
-		List<RouteTimetableRaptorPlanner.JourneyDepartureProfilePoint> profile,
+		List<RaptorTimetableModels.JourneyDepartureProfilePoint> profile,
 		JourneyProfilePruningObservationAccumulator observations
 	) {
 		StringBuilder sb = new StringBuilder();

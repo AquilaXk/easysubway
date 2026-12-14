@@ -2,12 +2,9 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.journey.application.JourneyProfileResourcePolicy;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ActiveServiceDay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimit;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ProfilePlanningLimitException;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
+import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimit;
+import com.easysubway.route.application.service.RaptorTimetableModels.ProfilePlanningLimitException;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.SERVICE_ZONE;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -81,15 +78,15 @@ final class RaptorProfileTripIndex {
 	/** 한 원본 운행일의 활성 운행. 패턴 안에서는 정류장마다 출발·도착이 줄지 않는다(비추월 묶음). */
 	record ProfileServiceDateBlock(
 		LocalDate nativeServiceDate,
-		ActiveServiceDay activeServiceDay,
-		RealtimeOverlay realtimeOverlay
+		RaptorActiveServiceDay activeServiceDay,
+		RaptorRealtimeOverlay realtimeOverlay
 	) {
 	}
 
 	record ProfileDatedTrip(
 		LocalDate nativeServiceDate,
 		ScheduledTrip scheduledTrip,
-		RealtimeOverlay realtimeOverlay,
+		RaptorRealtimeOverlay realtimeOverlay,
 		int readinessOffsetSeconds
 	) {
 		int arrivalSeconds(int stopIndex) {
@@ -180,7 +177,7 @@ final class RaptorProfileTripIndex {
 			return blocks.isEmpty();
 		}
 
-		List<RealtimeOverlay> overlays() {
+		List<RaptorRealtimeOverlay> overlays() {
 			return blocks.stream().map(ProfileServiceDateBlock::realtimeOverlay).toList();
 		}
 
@@ -206,7 +203,7 @@ final class RaptorProfileTripIndex {
 			return value;
 		}
 
-		List<ProfileDepartureEvent> departureEvents(CompiledTimetable timetable, String originStationId) {
+		List<ProfileDepartureEvent> departureEvents(RaptorCompiledTimetable timetable, String originStationId) {
 			List<ProfileDepartureEvent> events = new ArrayList<>();
 			int origin = timetable.stationIndex(originStationId);
 			if (origin < 0) return List.of();

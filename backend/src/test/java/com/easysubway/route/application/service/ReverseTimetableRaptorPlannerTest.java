@@ -52,7 +52,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(directTimetable(87_000, 87_600, true, true, 300, 180));
 
 		var result = arriveBy(compiled, "station-a", "station-b", 87_600,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.latestReadyAtSeconds()).isEqualTo(87_000 - SLACK_SECONDS);
@@ -71,7 +71,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(reverseFrontierTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 33_500,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).hasSize(2);
@@ -94,7 +94,7 @@ class ReverseTimetableRaptorPlannerTest {
 
 		assertThatThrownBy(() -> planner.arriveBy(
 			query("station-a", "station-b", 33_500), compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(),
 			new JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 1, 32), observations))
 			.isInstanceOfSatisfying(ReverseTimetableRaptorPlanner.ReversePlanningLimitException.class, exceeded -> {
 				assertThat(exceeded.limit()).isEqualTo(ReverseTimetableRaptorPlanner.PlanningLimit.MAX_DESTINATION_PROFILE_LABELS);
@@ -111,7 +111,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(sharedUpstreamSuffixTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).hasSize(2);
@@ -164,10 +164,10 @@ class ReverseTimetableRaptorPlannerTest {
 		var wrongDirection = forward.compile(directTimetable(32_400, 33_000, false, true, 300, 180));
 
 		assertThat(arriveBy(unverified, "station-a", "station-b", 33_000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty()).outcome())
+			RaptorRealtimeOverlay.empty()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(arriveBy(wrongDirection, "station-a", "station-b", 33_000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty()).outcome())
+			RaptorRealtimeOverlay.empty()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 	}
 
@@ -177,7 +177,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(transferTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.latestReadyAtSeconds()).isEqualTo(32_400 - SLACK_SECONDS);
@@ -194,7 +194,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(crossCutoffTransferTimetable(false));
 
 		var result = planner.arriveBy(crossDateQuery(96_000, 99_600), compiled,
-			SERVICE_DATE, SERVICE_DATE.plusDays(1), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			SERVICE_DATE, SERVICE_DATE.plusDays(1), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itinerary().legs()).filteredOn(RouteTimetableRaptorPlanner.JourneyRideProjection.class::isInstance)
@@ -209,14 +209,14 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(repeatedDailyDirectTimetable());
 
 		var result = planner.arriveBy(crossDateQuery(35_000, 124_000), compiled,
-			SERVICE_DATE, SERVICE_DATE.plusDays(1), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			SERVICE_DATE, SERVICE_DATE.plusDays(1), RaptorRealtimeOverlay.empty(), limits());
 
 		// #461: 두 날짜의 같은 열차는 별개 사건이다. 대안 창(가장 늦은 준비 - 30분) 때문에 하루 앞 열차는 빠진다.
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).extracting(ReverseTimetableRaptorPlannerTest::firstDeparture)
 			.containsExactly(Instant.parse("2026-07-02T01:00:00Z"));
 		var earlierDay = planner.arriveBy(crossDateQuery(35_000, 122_000), compiled,
-			SERVICE_DATE, SERVICE_DATE.plusDays(1), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			SERVICE_DATE, SERVICE_DATE.plusDays(1), RaptorRealtimeOverlay.empty(), limits());
 		assertThat(earlierDay.itineraries()).extracting(ReverseTimetableRaptorPlannerTest::firstDeparture)
 			.containsExactly(Instant.parse("2026-07-01T01:00:00Z"));
 	}
@@ -235,7 +235,7 @@ class ReverseTimetableRaptorPlannerTest {
 		assertThat(second.isEmpty()).isFalse();
 
 		org.assertj.core.api.Assertions.assertThatThrownBy(
-			() -> RouteTimetableRaptorPlanner.RealtimeOverlay.combine(first, second))
+			() -> RaptorRealtimeOverlay.combine(first, second))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("trip updates");
 	}
@@ -254,12 +254,12 @@ class ReverseTimetableRaptorPlannerTest {
 		var blocked = new java.util.BitSet();
 		for (int transition : compiled.transitionIdsForEdge("transfer")) blocked.set(transition);
 		assertThat(blocked.isEmpty()).isFalse();
-		var nextDayOverlay = RouteTimetableRaptorPlanner.RealtimeOverlay.blockedOnly(blocked);
+		var nextDayOverlay = RaptorRealtimeOverlay.blockedOnly(blocked);
 
 		// 다음 날 급행(05:15 -> 05:25, 기준일 29:15 -> 29:25)은 전날 완행(29:05 -> 29:40)보다 늦게 떠나 일찍 닿는다.
 		// 다음 날 overlay가 환승 동선을 막으므로 급행은 앞 승차와 이을 수 없고, 막히지 않은 완행 여정만 실행 가능하다.
 		var result = planner.arriveBy(crossDateQuery(0, 107_000), compiled, SERVICE_DATE, SERVICE_DATE.plusDays(1),
-			date -> date.equals(SERVICE_DATE) ? RouteTimetableRaptorPlanner.RealtimeOverlay.empty() : nextDayOverlay,
+			date -> date.equals(SERVICE_DATE) ? RaptorRealtimeOverlay.empty() : nextDayOverlay,
 			limits(), null);
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
@@ -310,7 +310,7 @@ class ReverseTimetableRaptorPlannerTest {
 	void failsClosedForDatedRangeLimitCancellationAndCalendarRemoval() {
 		var compiled = forward.compile(crossCutoffTransferTimetable(false));
 		assertThatThrownBy(() -> planner.arriveBy(crossDateQuery(96_000, 99_600), compiled,
-			SERVICE_DATE, SERVICE_DATE.plusDays(1), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			SERVICE_DATE, SERVICE_DATE.plusDays(1), RaptorRealtimeOverlay.empty(),
 			new JourneyProfileResourcePolicy.ProfilePlanningLimits(1, 32, 32, 32)))
 			.isInstanceOfSatisfying(ReverseTimetableRaptorPlanner.ReversePlanningLimitException.class,
 				exceeded -> assertThat(exceeded.limit())
@@ -318,11 +318,11 @@ class ReverseTimetableRaptorPlannerTest {
 		assertThat(planner.arriveBy(new ReverseTimetableRaptorPlanner.Query(
 			"station-a", "station-b", SERVICE_DATE, 96_000, 99_600, 1, PROFILE_BIT,
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> true), compiled,
-			SERVICE_DATE, SERVICE_DATE.plusDays(1), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits()).outcome())
+			SERVICE_DATE, SERVICE_DATE.plusDays(1), RaptorRealtimeOverlay.empty(), limits()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
 		var removed = forward.compile(crossCutoffTransferTimetable(true));
 		assertThat(planner.arriveBy(crossDateQuery(96_000, 99_600), removed,
-			SERVICE_DATE, SERVICE_DATE.plusDays(1), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits()).outcome())
+			SERVICE_DATE, SERVICE_DATE.plusDays(1), RaptorRealtimeOverlay.empty(), limits()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
 	}
 
@@ -335,7 +335,7 @@ class ReverseTimetableRaptorPlannerTest {
 			"station-a", "station-b", SERVICE_DATE, 96_000, 99_600, 1, PROFILE_BIT,
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> checks.incrementAndGet() >= 3);
 		assertThat(planner.arriveBy(query, compiled, SERVICE_DATE, SERVICE_DATE,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(),
 			new JourneyProfileResourcePolicy.ProfilePlanningLimits(1, 32, 32, 32)).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
 	}
@@ -350,7 +350,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var actual = planner.arriveBy(new ReverseTimetableRaptorPlanner.Query(
 			"station-a", "station-b", SERVICE_DATE, 0, deadline, 1, PROFILE_BIT, SLACK_SECONDS,
 			MobilityPreset.SLOW, 3_600, true, () -> false), compiled, compiled.activeServiceDay(SERVICE_DATE),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(expected).extracting(candidate -> candidate.rides().stream()
 			.map(JourneyProfileExactOracle.Ride::tripId).toList())
@@ -364,7 +364,7 @@ class ReverseTimetableRaptorPlannerTest {
 	void classifiesInactiveAndPinnedRealtimeChanges() {
 		var compiled = forward.compile(directTimetable(32_400, 33_000, true, true, 300, 180));
 		var noService = planner.arriveBy(query("station-a", "station-b", 33_000), compiled,
-			compiled.activeServiceDay(SERVICE_DATE.plusDays(1)), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE.plusDays(1)), RaptorRealtimeOverlay.empty(), limits());
 		var cancelled = forward.compileRealtimeOverlay(compiled, updates(
 			new TimetableRealtimeUpdate("direct", 0, 0, true, "snapshot-cancel", Instant.parse("2026-07-01T00:00:00Z"))));
 		var delayed = forward.compileRealtimeOverlay(compiled, updates(
@@ -391,7 +391,7 @@ class ReverseTimetableRaptorPlannerTest {
 			access(true, true, 300, 180, false)));
 
 		var result = arriveBy(compiled, "station-a", "station-b", 33_000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itinerary().legs()).filteredOn(RouteTimetableRaptorPlanner.JourneyRideProjection.class::isInstance)
@@ -408,14 +408,14 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(directTimetable(32_400, 33_000, true, true, 300, 180));
 
 		assertThatThrownBy(() -> planner.arriveBy(query("station-a", "station-b", 33_000), compiled,
-			SERVICE_DATE.plusDays(1), SERVICE_DATE, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits(), null))
+			SERVICE_DATE.plusDays(1), SERVICE_DATE, RaptorRealtimeOverlay.empty(), limits(), null))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("ordered service-date range");
 		var cancelled = new ReverseTimetableRaptorPlanner.LastConnectionQuery(
 			"station-a", "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false,
 			() -> true);
 		assertThat(planner.prepareLastConnection(cancelled, compiled, compiled.activeServiceDay(SERVICE_DATE),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits(), null).outcome())
+			RaptorRealtimeOverlay.empty(), limits(), null).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.CANCELLED);
 	}
 
@@ -426,13 +426,13 @@ class ReverseTimetableRaptorPlannerTest {
 		var noDropOff = forward.compile(directTimetableWithRestrictions(0, 1));
 
 		assertThat(arriveBy(noPickup, "station-a", "station-b", 33_000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty()).outcome())
+			RaptorRealtimeOverlay.empty()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
 		assertThat(arriveBy(noDropOff, "station-a", "station-b", 33_000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty()).outcome())
+			RaptorRealtimeOverlay.empty()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
 		assertThat(lastConnection(noDropOff, MobilityPreset.SLOW,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty()).outcome())
+			RaptorRealtimeOverlay.empty()).outcome())
 			.isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
 	}
 
@@ -443,7 +443,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var resultWithHorizon = planner.lastConnection(new ReverseTimetableRaptorPlanner.LastConnectionQuery(
 			"station-a", "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false,
 			() -> false), compiled, compiled.activeServiceDay(SERVICE_DATE),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			RaptorRealtimeOverlay.empty(), limits());
 		var result = resultWithHorizon.result();
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
@@ -470,7 +470,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var actual = planner.lastConnection(new ReverseTimetableRaptorPlanner.LastConnectionQuery(
 			"station-a", "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, MobilityPreset.SLOW, 3_600, true,
 			() -> false), compiled, compiled.activeServiceDay(SERVICE_DATE),
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits()).result();
+			RaptorRealtimeOverlay.empty(), limits()).result();
 
 		assertThat(expected).extracting(candidate -> candidate.rides().stream()
 			.map(JourneyProfileExactOracle.Ride::tripId).toList())
@@ -488,7 +488,7 @@ class ReverseTimetableRaptorPlannerTest {
 	void lastConnectionUsesExtendedHourTerminalEvent() {
 		var compiled = forward.compile(directTimetable(93_000, 93_600, true, true, 300, 180));
 
-		var result = lastConnection(compiled, MobilityPreset.SLOW, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+		var result = lastConnection(compiled, MobilityPreset.SLOW, RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.latestReadyAtSeconds()).isEqualTo(93_000 - SLACK_SECONDS);
@@ -509,8 +509,8 @@ class ReverseTimetableRaptorPlannerTest {
 				stop("second", 2, "station-b", "line-b", 37_800, 0, 0)),
 			access(true, true, 300, 180, true)));
 
-		var normal = lastConnection(compiled, MobilityPreset.STANDARD, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
-		var slow = lastConnection(compiled, MobilityPreset.SLOW, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+		var normal = lastConnection(compiled, MobilityPreset.STANDARD, RaptorRealtimeOverlay.empty());
+		var slow = lastConnection(compiled, MobilityPreset.SLOW, RaptorRealtimeOverlay.empty());
 
 		assertThat(normal.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(slow.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
@@ -542,7 +542,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(outOfStationTransferTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -578,7 +578,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(twoWaveTimetable);
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).hasSizeGreaterThanOrEqualTo(1);
@@ -599,7 +599,7 @@ class ReverseTimetableRaptorPlannerTest {
 	void findsLastConnectionThroughOutOfStationTransfer() {
 		var compiled = forward.compile(outOfStationTransferTimetable());
 
-		var result = lastConnection(compiled, MobilityPreset.SLOW, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+		var result = lastConnection(compiled, MobilityPreset.SLOW, RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -620,7 +620,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(outOfStationTimeoutTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 54_000,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -644,7 +644,7 @@ class ReverseTimetableRaptorPlannerTest {
 
 		var result = planner.arriveBy(
 			query("station-a", "station-b", 34_800), compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(),
 			limits(), observations);
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.NO_OD_CONNECTION);
@@ -659,7 +659,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(sameStationOutOfStationTransferTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -681,7 +681,7 @@ class ReverseTimetableRaptorPlannerTest {
 			var compiled = forward.compile(
 				RouteTimetableRaptorPlannerAccessibleAlternativesTest.unconfirmedStairStateTimetable(state, SERVICE_DATE));
 
-			var result = arriveBy(compiled, "o", "d", 30_480, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			var result = arriveBy(compiled, "o", "d", 30_480, RaptorRealtimeOverlay.empty());
 
 			assertThat(result.outcome()).as("stair state %s", state).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 			assertThat(result.itineraries()).isNotEmpty().allSatisfy(itinerary -> assertThat(itinerary.legs())
@@ -700,7 +700,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(multiCandidateOutOfStationTimetable(true));
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -728,7 +728,7 @@ class ReverseTimetableRaptorPlannerTest {
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 
 		var result = planner.arriveBy(query, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -751,7 +751,7 @@ class ReverseTimetableRaptorPlannerTest {
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 
 		var result = planner.arriveBy(query, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -858,7 +858,7 @@ class ReverseTimetableRaptorPlannerTest {
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 
 		var result = planner.arriveBy(query, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -886,7 +886,7 @@ class ReverseTimetableRaptorPlannerTest {
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 
 		var result = planner.arriveBy(query, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -909,7 +909,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var compiled = forward.compile(sameStationStepFreePreferenceTimetable());
 
 		var result = arriveBy(compiled, "station-a", "station-b", 34_800,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			RaptorRealtimeOverlay.empty());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -936,7 +936,7 @@ class ReverseTimetableRaptorPlannerTest {
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 
 		var result = planner.arriveBy(query, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -964,7 +964,7 @@ class ReverseTimetableRaptorPlannerTest {
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 
 		var result = planner.arriveBy(query, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).singleElement().satisfies(itinerary -> {
@@ -1046,7 +1046,7 @@ class ReverseTimetableRaptorPlannerTest {
 			"station-a", "station-b", SERVICE_DATE, 0, 34_800, 1, PROFILE_BIT,
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, true, () -> false);
 		var resultVerified = planner.arriveBy(queryVerified, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 		assertThat(resultVerified.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(resultVerified.itinerary().legs()).filteredOn(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::isInstance)
 			.singleElement().isInstanceOfSatisfying(RouteTimetableRaptorPlanner.JourneyAccessProjection.class, transfer -> {
@@ -1058,7 +1058,7 @@ class ReverseTimetableRaptorPlannerTest {
 			"station-a", "station-b", SERVICE_DATE, 0, 34_800, 1, PROFILE_BIT,
 			SLACK_SECONDS, MobilityPreset.SLOW, 3_600, false, () -> false);
 		var resultUnverified = planner.arriveBy(queryUnverified, compiled,
-			compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+			compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 		assertThat(resultUnverified.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(resultUnverified.itineraries()).singleElement().satisfies(itinerary -> {
 			var transfer = itinerary.legs().stream()
@@ -1073,20 +1073,20 @@ class ReverseTimetableRaptorPlannerTest {
 	}
 
 	private ReverseTimetableRaptorPlanner.Result arriveBy(
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled,
+		RaptorCompiledTimetable compiled,
 		String origin,
 		String destination,
 		int deadlineSeconds,
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay
+		RaptorRealtimeOverlay overlay
 	) {
 		return planner.arriveBy(query(origin, destination, deadlineSeconds), compiled,
 			compiled.activeServiceDay(SERVICE_DATE), overlay, limits());
 	}
 
 	private ReverseTimetableRaptorPlanner.Result lastConnection(
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled,
+		RaptorCompiledTimetable compiled,
 		MobilityPreset mobilityPreset,
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay
+		RaptorRealtimeOverlay overlay
 	) {
 		return planner.lastConnection(new ReverseTimetableRaptorPlanner.LastConnectionQuery(
 			"station-a", "station-b", SERVICE_DATE, 1, PROFILE_BIT, SLACK_SECONDS, mobilityPreset, 3_600, false,
@@ -1890,7 +1890,7 @@ class ReverseTimetableRaptorPlannerTest {
 		var query = new ReverseTimetableRaptorPlanner.Query(
 			"station-a", "station-b", SERVICE_DATE, 0, 34_800, 1, WHEELCHAIR_PROFILE_BIT,
 			WHEELCHAIR_SLACK_SECONDS, MobilityPreset.STEP_FREE, 3_600, false, () -> false);
-		var result = planner.arriveBy(query, compiled, compiled.activeServiceDay(SERVICE_DATE), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), limits());
+		var result = planner.arriveBy(query, compiled, compiled.activeServiceDay(SERVICE_DATE), RaptorRealtimeOverlay.empty(), limits());
 
 		assertThat(result.outcome()).isEqualTo(ReverseTimetableRaptorPlanner.Outcome.FOUND);
 		assertThat(result.itineraries()).isNotEmpty();
@@ -1950,7 +1950,7 @@ class ReverseTimetableRaptorPlannerTest {
 	void crossDateTransfer_whenElevatorBlockedOnEitherServiceDate_failsClosed() {
 		var compiled = forward.compile(crossCutoffTransferTimetable(false));
 		var blockedOverlay = forward.compileRealtimeOverlay(compiled, updatesWithBlockedEdges(List.of("transfer")));
-		var cleanOverlay = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+		var cleanOverlay = RaptorRealtimeOverlay.empty();
 
 		// 이전일에만 환승 승강기 차단
 		var resultBlockedPredecessor = planner.arriveBy(crossDateQuery(96_000, 99_600), compiled,
@@ -1975,21 +1975,21 @@ class ReverseTimetableRaptorPlannerTest {
 	@DisplayName("RealtimeOverlay.combine 계약(null, empty, self, 병합 무결성)을 철저히 검증한다")
 	void realtimeOverlayCombineContracts() {
 		var compiled = forward.compile(transferTimetableWithAlternativeTransfer());
-		var empty = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(null, null)).isSameAs(empty);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(empty, null)).isSameAs(empty);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(null, empty)).isSameAs(empty);
+		var empty = RaptorRealtimeOverlay.empty();
+		assertThat(RaptorRealtimeOverlay.combine(null, null)).isSameAs(empty);
+		assertThat(RaptorRealtimeOverlay.combine(empty, null)).isSameAs(empty);
+		assertThat(RaptorRealtimeOverlay.combine(null, empty)).isSameAs(empty);
 
 		var overlayPrimary = forward.compileRealtimeOverlay(compiled, updatesWithBlockedEdges(List.of("transfer-primary")));
 		var overlayAlt = forward.compileRealtimeOverlay(compiled, updatesWithBlockedEdges(List.of("transfer-alt")));
 
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(overlayPrimary, null)).isSameAs(overlayPrimary);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(null, overlayPrimary)).isSameAs(overlayPrimary);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(overlayPrimary, empty)).isSameAs(overlayPrimary);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(empty, overlayPrimary)).isSameAs(overlayPrimary);
-		assertThat(RouteTimetableRaptorPlanner.RealtimeOverlay.combine(overlayPrimary, overlayPrimary)).isSameAs(overlayPrimary);
+		assertThat(RaptorRealtimeOverlay.combine(overlayPrimary, null)).isSameAs(overlayPrimary);
+		assertThat(RaptorRealtimeOverlay.combine(null, overlayPrimary)).isSameAs(overlayPrimary);
+		assertThat(RaptorRealtimeOverlay.combine(overlayPrimary, empty)).isSameAs(overlayPrimary);
+		assertThat(RaptorRealtimeOverlay.combine(empty, overlayPrimary)).isSameAs(overlayPrimary);
+		assertThat(RaptorRealtimeOverlay.combine(overlayPrimary, overlayPrimary)).isSameAs(overlayPrimary);
 
-		var combined = RouteTimetableRaptorPlanner.RealtimeOverlay.combine(overlayPrimary, overlayAlt);
+		var combined = RaptorRealtimeOverlay.combine(overlayPrimary, overlayAlt);
 		int[] primaryTrans = compiled.transitionIdsForEdge("transfer-primary");
 		int[] altTrans = compiled.transitionIdsForEdge("transfer-alt");
 		assertThat(primaryTrans).isNotEmpty();

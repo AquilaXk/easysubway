@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.List;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -178,7 +177,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 
 	private static void assertProfileMatchesPointAndCarriesTransfer(
 		RouteTimetableRaptorPlanner planner,
-		RouteTimetableRaptorPlanner.CompiledTimetable compiled,
+		RaptorCompiledTimetable compiled,
 		Instant earliestReadyAt,
 		Instant latestReadyAt,
 		String firstTripId,
@@ -195,7 +194,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 			1, 2, () -> false);
 
 		var profile = planner.departureProfile(profileQuery, compiled,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			RaptorRealtimeOverlay.empty(),
 			new JourneyProfileResourcePolicy.ProfilePlanningLimits(100_000L, 32, 32, 32));
 
 		assertThat(profile).isNotEmpty();
@@ -252,7 +251,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 		var point = planner.journeyItineraries(departAt(Instant.parse("2026-07-06T04:30:00Z")), compiled);
 		var profile = planner.departureProfile(
 			departBetween(Instant.parse("2026-07-06T04:00:00Z"), Instant.parse("2026-07-06T04:40:00Z")),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), PROFILE_LIMITS);
+			compiled, RaptorRealtimeOverlay.empty(), PROFILE_LIMITS);
 
 		assertThat(point.itineraries()).isEmpty();
 		assertThat(profile.stream().flatMap(entry -> entry.itineraries().stream())).isEmpty();
@@ -319,7 +318,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 			1, 2, () -> false);
 
 		var profile = planner.departureProfile(
-			stepFreeQuery, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			stepFreeQuery, compiled, RaptorRealtimeOverlay.empty(),
 			PROFILE_LIMITS, observations);
 
 		assertThat(profile).isNotEmpty();
@@ -374,7 +373,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 			Instant.parse("2026-07-06T04:00:00Z"), Instant.parse("2026-07-06T04:40:00Z"), "t1_day", true, 30);
 		var itineraries = planner.departureProfile(
 			departBetween(Instant.parse("2026-07-06T04:00:00Z"), Instant.parse("2026-07-06T04:40:00Z")),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), PROFILE_LIMITS)
+			compiled, RaptorRealtimeOverlay.empty(), PROFILE_LIMITS)
 			.stream().flatMap(entry -> entry.itineraries().stream()).toList();
 		assertThat(itineraries).isNotEmpty().allSatisfy(itinerary -> {
 			assertThat(itinerary.legs()).noneMatch(leg ->
@@ -396,7 +395,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 		var departBetween = stepFreeQuery(new JourneyRaptorQuery.DepartBetween(
 			Instant.parse("2026-07-06T04:00:00Z"), Instant.parse("2026-07-06T04:40:00Z")));
 		var departAt = stepFreeQuery(new JourneyRaptorQuery.DepartAt(Instant.parse("2026-07-06T04:30:00Z")));
-		var empty = RouteTimetableRaptorPlanner.RealtimeOverlay.empty();
+		var empty = RaptorRealtimeOverlay.empty();
 
 		assertThat(planner.journeyItineraries(departAt, stepFreeCompiled).itineraries()).isNotEmpty();
 		assertThat(planner.departureProfile(departBetween, stepFreeCompiled, empty, PROFILE_LIMITS)
@@ -420,7 +419,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 
 		assertThat(blocked.isEmpty()).isFalse();
 		assertThat(planner.departureProfile(departBetween, compiled,
-			RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), PROFILE_LIMITS)
+			RaptorRealtimeOverlay.empty(), PROFILE_LIMITS)
 			.stream().flatMap(entry -> entry.itineraries().stream())).isNotEmpty();
 		assertThat(planner.journeyItineraries(departAt, compiled, blocked).itineraries()).isEmpty();
 		assertThat(planner.departureProfile(departBetween, compiled, blocked, PROFILE_LIMITS)
@@ -481,7 +480,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 		var timetable = timetable();
 		var compiled = planner.compile(timetable);
 
-		var workspace = new ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(10, 5, 5);
 
 		// station-b(index 1)을 nextMarkedStops에 추가하지만 slot arrivalSeconds는 UNREACHED
@@ -489,7 +488,7 @@ class RouteTimetableRaptorPlannerOutOfStationTransferGoldenTest {
 		workspace.nextMarkedStops[0] = 1;
 		workspace.nextMarkedStopCount = 1;
 
-		RouteTimetableRaptorPlanner.relaxFootpaths(compiled, workspace, 0);
+		RaptorForwardRoundScanner.relaxFootpaths(compiled, workspace, 0);
 		// reached == false -> toStation(station-c)이 마킹되지 않음
 		assertThat(workspace.nextMarkedStopCount).isEqualTo(1);
 	}

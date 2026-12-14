@@ -583,7 +583,7 @@ class JourneyProfileRaptorAdapterTest {
 			access(RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER, 180, 30, true),
 			ride("second", base.plusSeconds(1_300), base.plusSeconds(1_600)));
 
-		assertThat(RouteTimetableRaptorPlanner.itineraryMetrics(legs, 60))
+		assertThat(RaptorItineraryProjector.itineraryMetrics(legs, 60))
 			.isEqualTo(new JourneyProfileRaptorPort.ItineraryMetrics(
 				1, 180, 30, 1, new JourneyProfileRaptorPort.MinimumTransferSeconds(60)));
 	}
@@ -601,7 +601,7 @@ class JourneyProfileRaptorAdapterTest {
 			ride("fourth", base.plusSeconds(2_300), base.plusSeconds(2_600)));
 
 		// 환승 여유 60·20·120초 중 최솟값을 보존한다. 마지막 값으로 덮어쓰지 않는다.
-		assertThat(RouteTimetableRaptorPlanner.itineraryMetrics(legs, 60))
+		assertThat(RaptorItineraryProjector.itineraryMetrics(legs, 60))
 			.isEqualTo(new JourneyProfileRaptorPort.ItineraryMetrics(
 				3, 420, 70, 0, new JourneyProfileRaptorPort.MinimumTransferSeconds(20)));
 	}

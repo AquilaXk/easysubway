@@ -48,7 +48,7 @@ class RouteTimetableRaptorPlannerProfilePerfTest {
 			var observations = new JourneyProfilePruningObservationAccumulator(
 				String.format("01ARZ3NDEKTSV4RRFFQ69G5%03d", i), JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR);
 			var profile = planner.departureProfile(
-				query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy, observations);
+				query, compiled, RaptorRealtimeOverlay.empty(), policy, observations);
 			assertThat(profile).isNotEmpty();
 		}
 
@@ -65,7 +65,7 @@ class RouteTimetableRaptorPlannerProfilePerfTest {
 			long startNano = System.nanoTime();
 
 			var profile = planner.departureProfile(
-				query, compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(), policy, observations);
+				query, compiled, RaptorRealtimeOverlay.empty(), policy, observations);
 
 			long endNano = System.nanoTime();
 			long allocAfter = threadMx.getThreadAllocatedBytes(threadId);

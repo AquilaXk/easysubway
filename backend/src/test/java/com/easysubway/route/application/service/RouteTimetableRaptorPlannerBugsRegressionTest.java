@@ -31,7 +31,7 @@ class RouteTimetableRaptorPlannerBugsRegressionTest {
 		int sta2 = compiled.stationIndex("sta-2");
 		int sta3 = compiled.stationIndex("sta-3");
 
-		int[] lowerBounds = RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, sta1);
+		int[] lowerBounds = RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, sta1);
 
 		assertThat(lowerBounds[sta1]).isEqualTo(0);
 		// sta-3 to sta-1: running time is 29400 - 29200 = 200s
@@ -47,7 +47,7 @@ class RouteTimetableRaptorPlannerBugsRegressionTest {
 		var timetable = circularTimetable();
 		var compiled = planner.compile(timetable);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(compiled);
 
 		int sta1 = compiled.stationIndex("sta-1");
@@ -86,7 +86,7 @@ class RouteTimetableRaptorPlannerBugsRegressionTest {
 		var timetable = circularTimetable();
 		var compiled = planner.compile(timetable);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(compiled);
 
 		int sta1 = compiled.stationIndex("sta-1");
@@ -131,7 +131,7 @@ class RouteTimetableRaptorPlannerBugsRegressionTest {
 		var timetable = circularTimetable();
 		var compiled = planner.compile(timetable);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(compiled);
 
 		int sta1 = compiled.stationIndex("sta-1");
@@ -276,7 +276,7 @@ class RouteTimetableRaptorPlannerBugsRegressionTest {
 			3,
 			() -> false
 		);
-		var plan = planner.journeyItineraries(query, explicitCompiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+		var plan = planner.journeyItineraries(query, explicitCompiled, RaptorRealtimeOverlay.empty());
 		assertThat(plan.itineraries()).hasSize(1);
 		var itinerary = plan.itineraries().getFirst();
 		// #454: 승강장에서 시작해 승강장에서 끝나므로 구간은 승차 하나이고 도착은 승강장 도착 시각이다.

@@ -69,7 +69,7 @@ class JourneyProfileCandidateEventsTest {
 			.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not compiled");
 	}
 
-	private static RouteTimetableRaptorPlanner.CompiledTimetable fixture() {
+	private static RaptorCompiledTimetable fixture() {
 		return fixture(37_800);
 	}
 
@@ -96,7 +96,7 @@ class JourneyProfileCandidateEventsTest {
 		assertThat(events.getFirst().stops().getFirst().departureSeconds()).isEqualTo(departure);
 	}
 
-	private static RouteTimetableRaptorPlanner.CompiledTimetable fixture(int frequencyStart) {
+	private static RaptorCompiledTimetable fixture(int frequencyStart) {
 		var source = new RouteTimetable(
 			List.of(new ServiceCalendar("service", true, true, true, true, true, true, true,
 				BASE_DATE, BASE_DATE.plusDays(1), "Asia/Seoul")),

@@ -117,7 +117,7 @@ final class JourneyGoldenRunner {
 		var planner = new RouteTimetableRaptorPlanner();
 		List<JourneyTimetableRealtimeResolver.Update> updates = new ArrayList<>();
 		for (int index = 0; index < compiledTimetable.scheduledTripCount(); index += 1) {
-			RouteTimetableRaptorPlanner.ScheduledTrip trip = compiledTimetable.scheduledTrip(index);
+			RaptorTimetableModels.ScheduledTrip trip = compiledTimetable.scheduledTrip(index);
 			List<TransitStopTime> stopTimes = trip.stopTimes();
 			if (stopTimes.size() < 2) continue;
 			TransitStopTime firstStop = stopTimes.getFirst();

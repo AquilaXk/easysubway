@@ -7,7 +7,6 @@ import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.ServiceDayResolver;
 import com.easysubway.route.application.service.JourneyEngineDifferentialHarness.Mobility;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.time.Instant;
@@ -33,7 +32,7 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 	@DisplayName("합성 번들의 모든 도착역에서 캐시한 하한이 새로 계산한 하한과 같다")
 	void cachedBoundsEqualFreshBoundsForEveryDestinationOnSyntheticBundles() {
 		for (long seed = 1; seed <= 40; seed += 1) {
-			CompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(seed).timetable());
+			RaptorCompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(seed).timetable());
 			assertCachedEqualsFresh(compiled, "seed " + seed);
 		}
 	}
@@ -41,7 +40,7 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 	@Test
 	@DisplayName("수도권 실데이터 fixture의 모든 도착역에서 캐시한 하한이 새로 계산한 하한과 같다")
 	void cachedBoundsEqualFreshBoundsForEveryDestinationOnCapitalFixture() {
-		CompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
+		RaptorCompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
 		assertThat(compiled.stationCount()).isGreaterThan(600);
 		assertCachedEqualsFresh(compiled, "capital");
 	}
@@ -49,7 +48,7 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 	@Test
 	@DisplayName("같은 도착역을 다시 물으면 같은 배열을 돌려주고, 도착역마다 다른 배열이다")
 	void returnsTheSameRowForTheSameDestination() {
-		CompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(7).timetable());
+		RaptorCompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(7).timetable());
 		int[] first = compiled.destinationLowerBounds(0);
 		assertThat(compiled.destinationLowerBounds(0)).isSameAs(first);
 		assertThat(compiled.destinationLowerBounds(1)).isNotSameAs(first);
@@ -59,7 +58,7 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 	@Test
 	@DisplayName("출발 시각 고정 질의를 여러 번(캐시 적중 포함) 돌려도 캐시한 행이 새로 계산한 행과 같다")
 	void scansDoNotModifyCachedRows() {
-		CompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
+		RaptorCompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
 		List<String> stations = CapitalRealDerivedFixture.stations();
 		Instant day = CapitalRealDerivedFixture.SERVICE_DATE.atStartOfDay(ServiceDayResolver.ZONE).toInstant();
 		Random random = new Random(492L);
@@ -85,14 +84,14 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 		for (int destination : destinations) {
 			assertThat(compiled.destinationLowerBounds(destination))
 				.as("질의 뒤 destination %d", destination)
-				.containsExactly(RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, destination));
+				.containsExactly(RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, destination));
 		}
 	}
 
 	@Test
 	@DisplayName("범위를 벗어난 도착역은 캐시 행을 만들지 않고 명시적으로 실패한다")
 	void rejectsOutOfRangeDestination() {
-		CompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(3).timetable());
+		RaptorCompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(3).timetable());
 		assertThatThrownBy(() -> compiled.destinationLowerBounds(-1)).isInstanceOf(IndexOutOfBoundsException.class);
 		assertThatThrownBy(() -> compiled.destinationLowerBounds(compiled.stationCount()))
 			.isInstanceOf(IndexOutOfBoundsException.class);
@@ -101,7 +100,7 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 	@Test
 	@DisplayName("가상 스레드가 같은 도착역을 동시에 처음 물어도 모두 같은 행을 받고 값이 같다")
 	void concurrentFirstAccessPublishesOneRow() throws Exception {
-		CompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
+		RaptorCompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
 		int threads = 64;
 		for (int destination : new int[] {0, compiled.stationCount() / 2, compiled.stationCount() - 1}) {
 			CountDownLatch start = new CountDownLatch(1);
@@ -119,7 +118,7 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 				for (Future<int[]> row : rows) {
 					assertThat(row.get()).isSameAs(winner);
 				}
-				assertThat(winner).containsExactly(RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, destination));
+				assertThat(winner).containsExactly(RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, destination));
 			}
 		}
 	}
@@ -137,15 +136,15 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 	}
 
 	private List<WeakReference<?>> cacheOneRowAndDropTimetable() {
-		CompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(11).timetable());
+		RaptorCompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(11).timetable());
 		int[] row = compiled.destinationLowerBounds(0);
 		assertThat(row).isNotEmpty();
 		return List.of(new WeakReference<>(row), new WeakReference<>(compiled));
 	}
 
-	private static void assertCachedEqualsFresh(CompiledTimetable compiled, String label) {
+	private static void assertCachedEqualsFresh(RaptorCompiledTimetable compiled, String label) {
 		for (int destination = 0; destination < compiled.stationCount(); destination += 1) {
-			int[] fresh = RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, destination);
+			int[] fresh = RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, destination);
 			assertThat(compiled.destinationLowerBounds(destination))
 				.as("%s destination %d", label, destination)
 				.containsExactly(fresh);

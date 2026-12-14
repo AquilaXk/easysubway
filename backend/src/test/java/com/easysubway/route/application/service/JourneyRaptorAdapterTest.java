@@ -1013,7 +1013,7 @@ class JourneyRaptorAdapterTest {
 			REQUEST_ID, "station-a", "station-b", "station-transfer", new JourneyRequest.Departure.Scheduled(EFFECTIVE),
 			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
 			JourneyRequest.MobilityProfile.STEP_FREE, JourneyRequest.ConstraintMode.NONE, 2, 1, () -> false);
-		assertThat(RouteTimetableRaptorPlanner.stepFreeAlightingCarDoors(stepFreePrefRequest)).isTrue();
+		assertThat(RaptorItineraryProjector.stepFreeAlightingCarDoors(stepFreePrefRequest)).isTrue();
 
 		var base = waypointTimetable();
 		var hints = List.of(
@@ -1822,7 +1822,7 @@ class JourneyRaptorAdapterTest {
 			limits, new JourneyProfilePruningObservationAccumulator(REQUEST_ID,
 				com.easysubway.journey.application.JourneyRaptorPruningInventoryV1.FORWARD_RANGE_RAPTOR));
 
-		assertThat(points).extracting(RouteTimetableRaptorPlanner.JourneyDepartureProfilePoint::serviceDate)
+		assertThat(points).extracting(RaptorTimetableModels.JourneyDepartureProfilePoint::serviceDate)
 			.containsOnly(LocalDate.of(2026, 7, 1));
 		assertThat(points.getFirst().itineraries().getFirst().legs())
 			.filteredOn(RouteTimetableRaptorPlanner.JourneyRideProjection.class::isInstance)
@@ -1870,7 +1870,7 @@ class JourneyRaptorAdapterTest {
 		var planner = new RouteTimetableRaptorPlanner();
 
 		assertThatThrownBy(() -> planner.journeyItineraries(
-			query, planner.compile(timetable(true)), RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			query, planner.compile(timetable(true)), RaptorRealtimeOverlay.empty(),
 			measurement(), REQUEST_ID, ROUTE_BUNDLE_SHA, GENERATION))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("scan cancelled");
@@ -2749,17 +2749,17 @@ class JourneyRaptorAdapterTest {
 			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 1, 1, () -> false);
 		var leg1 = planner.journeyItineraries(
 			JourneyRaptorQuery.from(leg1Req, postMidnightKst),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled, RaptorRealtimeOverlay.empty(),
 			measurement(), REQUEST_ID, ROUTE_BUNDLE_SHA, GENERATION).itineraries().getFirst();
 		var leg2 = planner.journeyItineraries(
 			JourneyRaptorQuery.from(leg2Req, transferReadyAt),
-			compiled, RouteTimetableRaptorPlanner.RealtimeOverlay.empty(),
+			compiled, RaptorRealtimeOverlay.empty(),
 			measurement(), REQUEST_ID, ROUTE_BUNDLE_SHA, GENERATION).itineraries().getFirst();
 		var lastRide1 = (RouteTimetableRaptorPlanner.JourneyRideProjection) leg1.legs().getLast();
 		var firstRide2 = (RouteTimetableRaptorPlanner.JourneyRideProjection) leg2.legs().getFirst();
 
 		var chained = JourneyRaptorAdapter.chainLegs(
-			request, compiled, leg1, leg2, lastRide1, firstRide2, RouteTimetableRaptorPlanner.RealtimeOverlay.empty());
+			request, compiled, leg1, leg2, lastRide1, firstRide2, RaptorRealtimeOverlay.empty());
 
 		assertThat(chained).isNotNull();
 		assertThat(chained.highestTransferConnectionRisk()).isNotNull();

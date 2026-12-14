@@ -18,7 +18,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 	@Test
 	@DisplayName("명시 사례: 다른 값이 모두 같고 left=NoTransfer, right=MinimumTransferSeconds(0) -> true")
 	void explicitNoTransferDominatesZeroSlackWhenOtherValuesEqual() {
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(16);
+		var pool = new RaptorProfileLabelPool(16);
 
 		int left = pool.allocate(
 			1000, 2000, 1, 0, 0, (byte) 0,
@@ -38,7 +38,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 			NO_TRANSFER, new MinimumTransferSeconds(0));
 		assertThat(refResult).isTrue();
 
-		boolean poolResult = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, left, right);
+		boolean poolResult = RaptorProfileLabelPool.dominates(pool, left, right);
 		assertThat(poolResult).isTrue();
 	}
 
@@ -46,7 +46,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 	@DisplayName("10만 개 무작위 쌍에 대해 풀 지배 판정과 참조 지배 판정이 완전히 일치한다")
 	void random100kPairsParity() {
 		Random rng = new Random(20260929L);
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(256);
+		var pool = new RaptorProfileLabelPool(256);
 
 		for (int i = 0; i < 100_000; i++) {
 			int lStart = rng.nextInt(5000);
@@ -87,7 +87,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 				lStairs, rStairs,
 				lSlack, rSlack);
 
-			boolean actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, left, right);
+			boolean actual = RaptorProfileLabelPool.dominates(pool, left, right);
 			assertThat(actual)
 				.as("Pair %d dominance mismatch", i)
 				.isEqualTo(expected);
@@ -98,7 +98,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 	@DisplayName("2만 개 무작위 쌍에 대해 풀 동일 벡터 판정과 참조 판정이 완전히 일치한다")
 	void randomSameVectorParity() {
 		Random rng = new Random(20260930L);
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(256);
+		var pool = new RaptorProfileLabelPool(256);
 
 		for (int i = 0; i < 20_000; i++) {
 			int lStart = rng.nextInt(100);
@@ -134,7 +134,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 				&& lWarn == rWarn
 				&& ConnectionSlack.compareSafety(lSlack, rSlack) == 0;
 
-			boolean actual = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.sameVector(pool, left, right);
+			boolean actual = RaptorProfileLabelPool.sameVector(pool, left, right);
 			assertThat(actual)
 				.as("Pair %d sameVector mismatch", i)
 				.isEqualTo(expected);
@@ -148,7 +148,7 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 		java.time.LocalDate baseDate = java.time.LocalDate.of(2026, 9, 29);
 
 		for (int i = 0; i < 10_000; i++) {
-			var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(16);
+			var pool = new RaptorProfileLabelPool(16);
 			int depthA = rng.nextInt(6);
 			int depthB = rng.nextInt(6);
 
@@ -176,12 +176,12 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 				refKeyB = refKeyB + "/" + date + ":" + tripIdx + ":" + fromStop + ":" + toStop + ":" + trans;
 			}
 
-			String poolKeyA = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, currA);
-			String poolKeyB = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.traceKey(pool, currB);
+			String poolKeyA = RaptorProfileLabelPool.traceKey(pool, currA);
+			String poolKeyB = RaptorProfileLabelPool.traceKey(pool, currB);
 			assertThat(poolKeyA).isEqualTo(refKeyA);
 			assertThat(poolKeyB).isEqualTo(refKeyB);
 
-			int poolComp = RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.compareTrace(pool, currA, currB);
+			int poolComp = RaptorProfileLabelPool.compareTrace(pool, currA, currB);
 			int refComp = refKeyA.compareTo(refKeyB);
 			assertThat(Integer.signum(poolComp))
 				.as("Chain %d compareTrace signum mismatch", i)

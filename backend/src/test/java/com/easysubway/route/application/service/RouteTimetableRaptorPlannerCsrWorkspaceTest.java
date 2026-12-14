@@ -78,7 +78,7 @@ class RouteTimetableRaptorPlannerCsrWorkspaceTest {
 		var timetable = multiLineTimetable();
 		var compiled = planner.compile(timetable);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(compiled);
 
 		int epoch1 = workspace.epoch();
@@ -130,7 +130,7 @@ class RouteTimetableRaptorPlannerCsrWorkspaceTest {
 	@Test
 	@DisplayName("이전 쿼리에서 touchedSlotCount > 0인 상태에서 버퍼가 재할당되어도 모든 슬롯이 UNREACHED로 초기화된다")
 	void scanWorkspaceReallocationInitializesAllSlotsEvenWhenPreviouslyTouched() {
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		// Initial smaller timetable
 		workspace.prepare(2, 1, 1);
 		int slot0 = workspace.slot(0, 0, workspace.noIncomingLine(), 0);

@@ -4,9 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessKind;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.Label;
+import com.easysubway.route.application.service.RaptorTimetableModels.Label;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspace;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
@@ -128,9 +127,9 @@ class RouteOutOfStationCoverageTest {
 	}
 
 	@Test
-	@DisplayName("ScanWorkspace isDominatedByTarget 및 markNext 분기 검증")
+	@DisplayName("RaptorScanWorkspace isDominatedByTarget 및 markNext 분기 검증")
 	void scanWorkspaceDominatedByTargetAndMarkNext() {
-		var workspace = new ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(5, 5, 5);
 		int target = 3;
 		workspace.setTargetStation(target);
@@ -177,38 +176,38 @@ class RouteOutOfStationCoverageTest {
 
 		// 1. other.boardings > candidate.boardings -> false
 		var worseBoardings = new Label("st", 900, 900, 3, List.of(), new int[] {0}, -1, (byte) 1, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(worseBoardings, candidate, true, true)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(worseBoardings, candidate, true, true)).isFalse();
 
 		// 2. other.virtualCostSeconds > candidate.virtualCostSeconds -> false
 		var worseCost = new Label("st", 1100, 900, 2, List.of(), new int[] {0}, -1, (byte) 1, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(worseCost, candidate, true, true)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(worseCost, candidate, true, true)).isFalse();
 
 		// 3. warningDimension == false -> true (동일하거나 우세하면 즉시 지배)
 		var equalCost = new Label("st", 1000, 900, 2, List.of(), new int[] {0}, -1, (byte) 3, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(equalCost, candidate, false, true)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(equalCost, candidate, false, true)).isTrue();
 
 		// 4. warning bits mismatch -> false
 		// candidate warningBits=1, other warningBits=2 -> (2 & 1) != 2 -> false
 		var diffWarning = new Label("st", 900, 900, 1, List.of(), new int[] {0}, -1, (byte) 2, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(diffWarning, candidate, true, true)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(diffWarning, candidate, true, true)).isFalse();
 
 		// 5. other.boardings < candidate.boardings -> true
 		var betterBoardings = new Label("st", 1000, 900, 1, List.of(), new int[] {0}, -1, (byte) 1, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(betterBoardings, candidate, true, true)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(betterBoardings, candidate, true, true)).isTrue();
 
 		// 6. other.virtualCostSeconds < candidate.virtualCostSeconds -> true
 		var betterCost = new Label("st", 950, 900, 2, List.of(), new int[] {0}, -1, (byte) 1, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(betterCost, candidate, true, true)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(betterCost, candidate, true, true)).isTrue();
 
 		// 7. other.warningBits != candidate.warningBits (sub-warning) -> true
 		// other warningBits=0 (경고 없음), candidate warningBits=1 -> other is better
 		var betterWarning = new Label("st", 1000, 900, 2, List.of(), new int[] {0}, -1, (byte) 0, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(betterWarning, candidate, true, true)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(betterWarning, candidate, true, true)).isTrue();
 
 		// 8. 모든 차원 동일: earlier == true 면 true, earlier == false 면 false
 		var identical = new Label("st", 1000, 900, 2, List.of(), new int[] {0}, -1, (byte) 1, 0);
-		assertThat(RouteTimetableRaptorPlanner.dominates(identical, candidate, true, true)).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.dominates(identical, candidate, true, false)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(identical, candidate, true, true)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(identical, candidate, true, false)).isFalse();
 	}
 
 	@Test
@@ -238,7 +237,7 @@ class RouteOutOfStationCoverageTest {
 		var compiled = planner.compile(timetable);
 		var scheduledTrip = compiled.scheduledTrip(0);
 		org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-			new RouteTimetableRaptorPlanner.DepartureEvent(scheduledTrip, -1, 100)
+			new RaptorTimetableModels.DepartureEvent(scheduledTrip, -1, 100)
 		).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("stopIndex must address scheduledTrip");
 	}
 
@@ -294,9 +293,9 @@ class RouteOutOfStationCoverageTest {
 	}
 
 	@Test
-	@DisplayName("ScanWorkspace isTargetDominatingDeparture 조기 가지치기 분기 검증")
+	@DisplayName("RaptorScanWorkspace isTargetDominatingDeparture 조기 가지치기 분기 검증")
 	void scanWorkspaceTargetDominatingDeparture() {
-		var workspace = new ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(5, 5, 5);
 		int target = 3;
 		workspace.setTargetStation(target);
@@ -354,14 +353,14 @@ class RouteOutOfStationCoverageTest {
 		int targetStation = compiled.stationIndex("station-d");
 
 		// 1. 조기 가지치기 실행 (footpathDominated && departure >= bestTargetArrival -> break)
-		var ws1 = new ScanWorkspace();
+		var ws1 = new RaptorScanWorkspace();
 		ws1.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws1.setTargetStation(targetStation);
 		ws1.bestTargetArrivalSeconds[0] = 50000;
 		int slotB = ws1.slot(1, stationB, lineL1, 0);
 		ws1.setArrivalSeconds(slotB, 60000);
 
-		var ready1 = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready1 = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws1, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, Integer.MAX_VALUE
@@ -369,14 +368,14 @@ class RouteOutOfStationCoverageTest {
 		assertThat(ready1).isNull();
 
 		// 2. 조기 가지치기 미발생 (departure < bestTargetArrival -> 정상 readyBoarding 반환)
-		var ws2 = new ScanWorkspace();
+		var ws2 = new RaptorScanWorkspace();
 		ws2.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws2.setTargetStation(targetStation);
 		ws2.bestTargetArrivalSeconds[0] = 80000;
 		int slotB2 = ws2.slot(1, stationB, lineL1, 0);
 		ws2.setArrivalSeconds(slotB2, 50000);
 
-		var ready2 = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready2 = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws2, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, Integer.MAX_VALUE
@@ -384,12 +383,12 @@ class RouteOutOfStationCoverageTest {
 		assertThat(ready2).isNotNull();
 
 		// 3. arrivalSeconds가 UNREACHED인 경우 (minDepartureForFootpath == Integer.MAX_VALUE)
-		var ws3 = new ScanWorkspace();
+		var ws3 = new RaptorScanWorkspace();
 		ws3.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws3.setTargetStation(targetStation);
 		ws3.bestTargetArrivalSeconds[0] = 50000;
 
-		var ready3 = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready3 = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws3, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, Integer.MAX_VALUE
@@ -397,13 +396,13 @@ class RouteOutOfStationCoverageTest {
 		assertThat(ready3).isNull();
 
 		// 4. 타겟 미도달 상태에서 boardingDeadline 초과 케이스
-		var ws4 = new ScanWorkspace();
+		var ws4 = new RaptorScanWorkspace();
 		ws4.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws4.setTargetStation(targetStation);
 		int slotB4 = ws4.slot(1, stationB, lineL1, 0);
 		ws4.setArrivalSeconds(slotB4, 60000);
 
-		var ready4 = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready4 = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws4, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, 50000
@@ -411,7 +410,7 @@ class RouteOutOfStationCoverageTest {
 		assertThat(ready4).isNull();
 
 		// 5. 다중 warningState에서 첫 번째보다 늦은 두 번째 상태는 갱신되지 않음 (compare >= 0 분기 커버)
-		var ws5 = new ScanWorkspace();
+		var ws5 = new RaptorScanWorkspace();
 		ws5.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws5.setTargetStation(targetStation);
 		ws5.bestTargetArrivalSeconds[0] = 999999;
@@ -420,7 +419,7 @@ class RouteOutOfStationCoverageTest {
 		ws5.setArrivalSeconds(slotB50, 50000);
 		ws5.setArrivalSeconds(slotB51, 50001);
 
-		var ready5 = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready5 = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws5, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, Integer.MAX_VALUE
@@ -487,7 +486,7 @@ class RouteOutOfStationCoverageTest {
 		);
 		var input = RouteTimetableRaptorPlanner.scanInput(query);
 
-		var ws = new ScanWorkspace();
+		var ws = new RaptorScanWorkspace();
 		ws.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws.setTargetStation(targetStation);
 
@@ -504,7 +503,7 @@ class RouteOutOfStationCoverageTest {
 		int slotA = ws.slot(1, stationA, lineL1, 0);
 		ws.setArrivalSeconds(slotA, 40000);
 
-		var ready = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, Integer.MAX_VALUE
@@ -563,7 +562,7 @@ class RouteOutOfStationCoverageTest {
 		);
 		var input = RouteTimetableRaptorPlanner.scanInput(query);
 
-		var ws = new ScanWorkspace();
+		var ws = new RaptorScanWorkspace();
 		ws.prepare(compiled.stationCount(), compiled.lineCount(), 10);
 		ws.setTargetStation(targetStation);
 		ws.bestTargetArrivalSeconds[0] = 50000;
@@ -577,7 +576,7 @@ class RouteOutOfStationCoverageTest {
 		ws.setArrivalSeconds(slotA, 55000);
 
 		// 모든 잔여 도보 간선이 지배되므로 조기 차단되어 ready가 null이어야 함
-		var ready = RouteTimetableRaptorPlanner.bestReadyBoarding(
+		var ready = RaptorForwardRoundScanner.bestReadyBoarding(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, ws, 1, input, false, null, new RaptorForwardRoundScanner.RoundOverrides(0, 0)),
 			stationC, lineL2, Integer.MAX_VALUE

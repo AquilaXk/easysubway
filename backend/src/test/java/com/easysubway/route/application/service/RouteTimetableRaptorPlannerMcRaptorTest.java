@@ -9,7 +9,7 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.RouteTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyAccessProjection;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -99,7 +99,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@Test
 	@DisplayName("ScanWorkspace 파레토 프런티어 용량 상한 초과 시 최악 라벨 축출 검증")
 	void testFrontierCapacityEviction() {
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(3, 1, 1);
 		for (int w = 0; w < 6; w += 1) {
 			int slot = workspace.slot(1, 1, 0, w);
@@ -125,7 +125,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var compiled = planner.compile(timetable);
 		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		for (int w = 0; w < 6; w += 1) {
@@ -146,7 +146,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@Test
 	@DisplayName("enforceRealtimeBagCapacity 및 enforceReadyCapacity 용량 초과 시 축출 검증")
 	void testRealtimeAndReadyCapacityEviction() {
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		for (int w = 0; w < 6; w += 1) {
@@ -159,8 +159,8 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 			workspace.readyWarningBits[w] = (byte) w;
 		}
 
-		RouteTimetableRaptorPlanner.enforceRealtimeBagCapacity(workspace, 4);
-		RouteTimetableRaptorPlanner.enforceReadyCapacity(workspace, 4);
+		RaptorForwardRoundScanner.enforceRealtimeBagCapacity(workspace, 4);
+		RaptorForwardRoundScanner.enforceReadyCapacity(workspace, 4);
 
 		int rtCount = 0;
 		int readyCount = 0;
@@ -180,7 +180,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var compiled = planner.compile(timetable);
 		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		seedReady(workspace, 0, 29000, 0, 0, (byte) 0);
@@ -205,7 +205,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	}
 
 	private static void seedReady(
-		RouteTimetableRaptorPlanner.ScanWorkspace workspace,
+		RaptorScanWorkspace workspace,
 		int warningState,
 		int earliestDepartureSeconds,
 		int accessTransition,
@@ -221,27 +221,27 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@Test
 	@DisplayName("updateReadyBoarding 부분집합 지배, 상위집합 축출 및 갱신 검증")
 	void testUpdateReadyBoardingBranches() {
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
-		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 0, 0, 0, 1000, (byte) 0, false);
+		RaptorForwardRoundScanner.updateReadyBoarding(workspace, 0, 0, 0, 1000, (byte) 0, false);
 		assertThat(workspace.isReadyActive(0)).isTrue();
 
-		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1100, (byte) 1, false);
+		RaptorForwardRoundScanner.updateReadyBoarding(workspace, 1, 1, 0, 1100, (byte) 1, false);
 		assertThat(workspace.isReadyActive(1)).isFalse();
 
 		workspace.clearReady();
 		workspace.setReadyActive(3, true);
 		workspace.readyEarliestDepartureSeconds[3] = 1200;
 		workspace.readyWarningBits[3] = (byte) 3;
-		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1050, (byte) 1, false);
+		RaptorForwardRoundScanner.updateReadyBoarding(workspace, 1, 1, 0, 1050, (byte) 1, false);
 		assertThat(workspace.isReadyActive(1)).isTrue();
 		assertThat(workspace.isReadyActive(3)).isFalse();
 
-		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1020, (byte) 1, false);
+		RaptorForwardRoundScanner.updateReadyBoarding(workspace, 1, 1, 0, 1020, (byte) 1, false);
 		assertThat(workspace.readyEarliestDepartureSeconds[1]).isEqualTo(1020);
 
-		RouteTimetableRaptorPlanner.updateReadyBoarding(workspace, 1, 1, 0, 1080, (byte) 1, false);
+		RaptorForwardRoundScanner.updateReadyBoarding(workspace, 1, 1, 0, 1080, (byte) 1, false);
 		assertThat(workspace.readyEarliestDepartureSeconds[1]).isEqualTo(1020);
 	}
 
@@ -267,7 +267,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@Test
 	@DisplayName("relax 지배, 축출 및 목표역 상위집합 갱신 검증")
 	void testRelaxBranches() {
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(3, 1, 1);
 		workspace.setTargetStation(2);
 
@@ -296,15 +296,15 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@Test
 	@DisplayName("updateRealtimeBagWithCandidate 부분집합 지배, 상위집합 축출 및 갱신 분기 검증")
 	void testUpdateRealtimeBagWithCandidate() {
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		// 1. Initial insert
-		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 0, 0, 1000, 0, 0, (byte) 0);
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(workspace, 0, 0, 1000, 0, 0, (byte) 0);
 		assertThat(workspace.isRtActive(0)).isTrue();
 
 		// 2. Dominated by subset (sub=0 dominates w=1)
-		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1100, 0, 1, (byte) 1);
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1100, 0, 1, (byte) 1);
 		assertThat(workspace.isRtActive(1)).isFalse();
 
 		// 3. Superset eviction (w=1 evicts sup=3)
@@ -312,16 +312,16 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.setRtActive(3, true);
 		workspace.rtEarliestDepartureSeconds[3] = 1200;
 		workspace.rtWarningBits[3] = (byte) 3;
-		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1050, 0, 1, (byte) 1);
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1050, 0, 1, (byte) 1);
 		assertThat(workspace.isRtActive(1)).isTrue();
 		assertThat(workspace.isRtActive(3)).isFalse();
 
 		// 4. Incumbent replacement (earlier departure)
-		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1020, 0, 1, (byte) 1);
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1020, 0, 1, (byte) 1);
 		assertThat(workspace.rtEarliestDepartureSeconds[1]).isEqualTo(1020);
 
 		// 5. Inferior candidate (later departure, no replacement)
-		RouteTimetableRaptorPlanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1080, 0, 1, (byte) 1);
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(workspace, 1, 0, 1080, 0, 1, (byte) 1);
 		assertThat(workspace.rtEarliestDepartureSeconds[1]).isEqualTo(1020);
 	}
 
@@ -333,7 +333,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var compiled = planner.compile(timetable);
 		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
 
 		// 1. candidateArr == supArr && candidateDep <= supDep -> evicts sup
@@ -368,7 +368,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var compiled = planner.compile(timetable);
 		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2); // slot 0 dep 29400, slot 1 dep 29800
 
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(3, 1, 1);
 
 		// StationFrontier
@@ -398,7 +398,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 			workspace.rtEarliestDepartureSeconds[w] = frontierArr[w];
 			workspace.rtWarningBits[w] = frontierWarn[w];
 		}
-		RouteTimetableRaptorPlanner.enforceRealtimeBagCapacity(workspace, 2);
+		RaptorForwardRoundScanner.enforceRealtimeBagCapacity(workspace, 2);
 
 		// Ready
 		for (int w = 0; w < 7; w += 1) {
@@ -406,7 +406,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 			workspace.readyEarliestDepartureSeconds[w] = frontierArr[w];
 			workspace.readyWarningBits[w] = frontierWarn[w];
 		}
-		RouteTimetableRaptorPlanner.enforceReadyCapacity(workspace, 2);
+		RaptorForwardRoundScanner.enforceReadyCapacity(workspace, 2);
 	}
 
 	@Test
@@ -433,7 +433,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 			() -> false
 		);
 		var input = RouteTimetableRaptorPlanner.scanInput(query);
-		var workspace = new RouteTimetableRaptorPlanner.ScanWorkspace();
+		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(compiled.stationCount(), compiled.lineCount(), 1);
 
 		int stationTransfer = compiled.stationIndex("x");
@@ -442,7 +442,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		int slot = workspace.slot(1, stationTransfer, line0, 0);
 		workspace.setArrivalSeconds(slot, 28800);
 
-		RouteTimetableRaptorPlanner.collectReadyBoardings(
+		RaptorForwardRoundScanner.collectReadyBoardings(
 			new RaptorForwardRoundScanner.RoundScanContext(
 				compiled, workspace, 1, input, false, null,
 				new RaptorForwardRoundScanner.RoundOverrides(90, input.accessProfileBit())),
@@ -469,15 +469,15 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@Test
 	@DisplayName("updateBestReadyBoarding 갱신 분기 검증")
 	void testUpdateBestReadyBoardingBranches() {
-		var first = RouteTimetableRaptorPlanner.updateBestReadyBoarding(null, 1, 0, 1000, (byte) 0, false);
+		var first = RaptorForwardRoundScanner.updateBestReadyBoarding(null, 1, 0, 1000, (byte) 0, false);
 		assertThat(first).isNotNull();
 
 		// candidate is better (900 < 1000) -> replaces
-		var better = RouteTimetableRaptorPlanner.updateBestReadyBoarding(first, 2, 0, 900, (byte) 0, false);
+		var better = RaptorForwardRoundScanner.updateBestReadyBoarding(first, 2, 0, 900, (byte) 0, false);
 		assertThat(better.earliestDepartureSeconds()).isEqualTo(900);
 
 		// candidate is worse (1100 > 900) -> rejected
-		var worse = RouteTimetableRaptorPlanner.updateBestReadyBoarding(better, 3, 0, 1100, (byte) 0, false);
+		var worse = RaptorForwardRoundScanner.updateBestReadyBoarding(better, 3, 0, 1100, (byte) 0, false);
 		assertThat(worse.earliestDepartureSeconds()).isEqualTo(900);
 	}
 
@@ -485,45 +485,45 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	@DisplayName("compareReadyBoardingKeys 및 compareDestinationLabelKeys 분기 검증")
 	void testComparisonKeysBranches() {
 		// preferWarnings = true
-		assertThat(RouteTimetableRaptorPlanner.compareReadyBoardingKeys(1000, (byte) 1, 1, 1000, (byte) 0, 2, true)).isGreaterThan(0);
-		assertThat(RouteTimetableRaptorPlanner.compareReadyBoardingKeys(1100, (byte) 1, 1, 1000, (byte) 1, 2, true)).isGreaterThan(0);
-		assertThat(RouteTimetableRaptorPlanner.compareReadyBoardingKeys(1000, (byte) 1, 2, 1000, (byte) 1, 1, true)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareReadyBoardingKeys(1000, (byte) 1, 1, 1000, (byte) 0, 2, true)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareReadyBoardingKeys(1100, (byte) 1, 1, 1000, (byte) 1, 2, true)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareReadyBoardingKeys(1000, (byte) 1, 2, 1000, (byte) 1, 1, true)).isGreaterThan(0);
 
 		// preferWarnings = false
-		assertThat(RouteTimetableRaptorPlanner.compareReadyBoardingKeys(1100, (byte) 0, 1, 1000, (byte) 0, 2, false)).isGreaterThan(0);
-		assertThat(RouteTimetableRaptorPlanner.compareReadyBoardingKeys(1000, (byte) 1, 1, 1000, (byte) 0, 2, false)).isGreaterThan(0);
-		assertThat(RouteTimetableRaptorPlanner.compareReadyBoardingKeys(1000, (byte) 1, 2, 1000, (byte) 1, 1, false)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareReadyBoardingKeys(1100, (byte) 0, 1, 1000, (byte) 0, 2, false)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareReadyBoardingKeys(1000, (byte) 1, 1, 1000, (byte) 0, 2, false)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareReadyBoardingKeys(1000, (byte) 1, 2, 1000, (byte) 1, 1, false)).isGreaterThan(0);
 
 		// compareDestinationLabelKeys
-		assertThat(RouteTimetableRaptorPlanner.compareDestinationLabelKeys(1100, (byte) 0, 1, 2, 1000, (byte) 0, 1, 2)).isGreaterThan(0);
-		assertThat(RouteTimetableRaptorPlanner.compareDestinationLabelKeys(1000, (byte) 0, 1, 3, 1000, (byte) 0, 1, 2)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareDestinationLabelKeys(1100, (byte) 0, 1, 2, 1000, (byte) 0, 1, 2)).isGreaterThan(0);
+		assertThat(RaptorDestinationComposition.compareDestinationLabelKeys(1000, (byte) 0, 1, 3, 1000, (byte) 0, 1, 2)).isGreaterThan(0);
 	}
 
 	@Test
 	@DisplayName("dominates Label 분기 검증")
 	void testDominatesLabelBranches() {
-		var l1 = new RouteTimetableRaptorPlanner.Label("s", 1000, 900, 1, List.of(), null, 0, (byte) 0, 0);
-		var l2 = new RouteTimetableRaptorPlanner.Label("s", 1000, 900, 2, List.of(), null, 0, (byte) 0, 0);
-		var l3 = new RouteTimetableRaptorPlanner.Label("s", 1100, 900, 1, List.of(), null, 0, (byte) 0, 0);
-		var lWarn = new RouteTimetableRaptorPlanner.Label("s", 1000, 900, 1, List.of(), null, 0, (byte) 1, 0);
+		var l1 = new RaptorTimetableModels.Label("s", 1000, 900, 1, List.of(), null, 0, (byte) 0, 0);
+		var l2 = new RaptorTimetableModels.Label("s", 1000, 900, 2, List.of(), null, 0, (byte) 0, 0);
+		var l3 = new RaptorTimetableModels.Label("s", 1100, 900, 1, List.of(), null, 0, (byte) 0, 0);
+		var lWarn = new RaptorTimetableModels.Label("s", 1000, 900, 1, List.of(), null, 0, (byte) 1, 0);
 
 		// other.boardings > candidate.boardings -> false
-		assertThat(RouteTimetableRaptorPlanner.dominates(l2, l1, true, false)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(l2, l1, true, false)).isFalse();
 		// other.virtualCost > candidate.virtualCost -> false
-		assertThat(RouteTimetableRaptorPlanner.dominates(l3, l1, true, false)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(l3, l1, true, false)).isFalse();
 
 		// !warningDimension -> true
-		assertThat(RouteTimetableRaptorPlanner.dominates(l1, lWarn, false, false)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(l1, lWarn, false, false)).isTrue();
 
 		// warningBits subset mismatch -> false
-		assertThat(RouteTimetableRaptorPlanner.dominates(lWarn, l1, true, false)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(lWarn, l1, true, false)).isFalse();
 
 		// warningBits subset match -> true
-		assertThat(RouteTimetableRaptorPlanner.dominates(l1, lWarn, true, false)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(l1, lWarn, true, false)).isTrue();
 
 		// exact same vector, earlier = true / false
-		assertThat(RouteTimetableRaptorPlanner.dominates(l1, l1, true, true)).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.dominates(l1, l1, true, false)).isFalse();
+		assertThat(RaptorDestinationComposition.dominates(l1, l1, true, true)).isTrue();
+		assertThat(RaptorDestinationComposition.dominates(l1, l1, true, false)).isFalse();
 	}
 
 	@Test
@@ -533,36 +533,36 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		var standardThree = composeInput(JourneyRequest.MobilityProfile.SLOW, 3);
 		var preferTwo = composeInput(JourneyRequest.MobilityProfile.STEP_FREE, 2);
 		byte stairs = (byte) 2;
-		var fast = new RouteTimetableRaptorPlanner.Label("s", 1000, 900, 3, List.of(), null, 0, stairs, 0);
-		var mid = new RouteTimetableRaptorPlanner.Label("s", 1100, 900, 2, List.of(), null, 0, stairs, 0);
-		var slowStairFree = new RouteTimetableRaptorPlanner.Label("s", 1300, 900, 2, List.of(), null, 0, (byte) 0, 0);
-		var direct = new RouteTimetableRaptorPlanner.Label("s", 1500, 900, 1, List.of(), null, 0, (byte) 0, 0);
+		var fast = new RaptorTimetableModels.Label("s", 1000, 900, 3, List.of(), null, 0, stairs, 0);
+		var mid = new RaptorTimetableModels.Label("s", 1100, 900, 2, List.of(), null, 0, stairs, 0);
+		var slowStairFree = new RaptorTimetableModels.Label("s", 1300, 900, 2, List.of(), null, 0, (byte) 0, 0);
+		var direct = new RaptorTimetableModels.Label("s", 1500, 900, 1, List.of(), null, 0, (byte) 0, 0);
 
 		// 1. 상한 안이면 도착 순으로만 정렬한다.
-		assertThat(RouteTimetableRaptorPlanner.composeAlternatives(List.of(mid, fast), standardTwo).items())
+		assertThat(RaptorDestinationComposition.composeAlternatives(List.of(mid, fast), standardTwo).items())
 			.containsExactly(fast, mid);
 		// 2. 표준: 빠른 → 환승 적은.
-		assertThat(RouteTimetableRaptorPlanner.composeAlternatives(List.of(fast, mid, slowStairFree, direct), standardTwo).items())
+		assertThat(RaptorDestinationComposition.composeAlternatives(List.of(fast, mid, slowStairFree, direct), standardTwo).items())
 			.containsExactly(fast, direct);
 		// 3. 무단차 선호: 빠른 → 계단 없는.
-		assertThat(RouteTimetableRaptorPlanner.composeAlternatives(List.of(fast, mid, slowStairFree, direct), preferTwo).items())
+		assertThat(RaptorDestinationComposition.composeAlternatives(List.of(fast, mid, slowStairFree, direct), preferTwo).items())
 			.containsExactly(fast, slowStairFree);
 		// 4. 세 묶음을 모두 담고 도착 순으로 낸다.
-		assertThat(RouteTimetableRaptorPlanner.composeAlternatives(List.of(direct, mid, fast, slowStairFree), standardThree).items())
+		assertThat(RaptorDestinationComposition.composeAlternatives(List.of(direct, mid, fast, slowStairFree), standardThree).items())
 			.containsExactly(fast, slowStairFree, direct);
 		// 5. 계단 없는 라벨이 없으면 그 묶음은 비우고 남은 자리를 도착 순으로 채운다.
-		var stairsDirect = new RouteTimetableRaptorPlanner.Label("s", 1500, 900, 1, List.of(), null, 0, stairs, 0);
-		assertThat(RouteTimetableRaptorPlanner.composeAlternatives(List.of(fast, mid, stairsDirect), preferTwo).items())
+		var stairsDirect = new RaptorTimetableModels.Label("s", 1500, 900, 1, List.of(), null, 0, stairs, 0);
+		assertThat(RaptorDestinationComposition.composeAlternatives(List.of(fast, mid, stairsDirect), preferTwo).items())
 			.containsExactly(fast, stairsDirect);
 		// 6. 빠른 경로가 환승도 가장 적으면 둘째 자리는 계단 없는 경로다.
-		var fastFew = new RouteTimetableRaptorPlanner.Label("s", 1000, 900, 1, List.of(), null, 0, stairs, 0);
-		var lateStairFree = new RouteTimetableRaptorPlanner.Label("s", 1200, 900, 2, List.of(), null, 0, (byte) 0, 0);
-		var lateStairs = new RouteTimetableRaptorPlanner.Label("s", 1100, 900, 3, List.of(), null, 0, stairs, 0);
-		assertThat(RouteTimetableRaptorPlanner.composeAlternatives(List.of(lateStairs, lateStairFree, fastFew), standardTwo).items())
+		var fastFew = new RaptorTimetableModels.Label("s", 1000, 900, 1, List.of(), null, 0, stairs, 0);
+		var lateStairFree = new RaptorTimetableModels.Label("s", 1200, 900, 2, List.of(), null, 0, (byte) 0, 0);
+		var lateStairs = new RaptorTimetableModels.Label("s", 1100, 900, 3, List.of(), null, 0, stairs, 0);
+		assertThat(RaptorDestinationComposition.composeAlternatives(List.of(lateStairs, lateStairFree, fastFew), standardTwo).items())
 			.containsExactly(fastFew, lateStairFree);
 	}
 
-	private static RouteTimetableRaptorPlanner.ScanInput composeInput(
+	private static RaptorTimetableModels.ScanInput composeInput(
 		JourneyRequest.MobilityProfile profile, int alternativeCount
 	) {
 		return RouteTimetableRaptorPlanner.scanInput(new JourneyRaptorQuery(
@@ -585,7 +585,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 			JourneyRequest.ConstraintMode.NONE, 0, 2, () -> false
 		);
 		var inVerified = RouteTimetableRaptorPlanner.scanInput(query);
-		var inUnverified = new RouteTimetableRaptorPlanner.ScanInput(
+		var inUnverified = new RaptorTimetableModels.ScanInput(
 			inVerified.originStationId(), inVerified.destinationStationId(), inVerified.serviceDay(),
 			inVerified.readyAtSeconds(), inVerified.accessProfileBit(), inVerified.mobilityPreset(),
 			inVerified.constraintMode(), inVerified.walkingSpeedMetersPerHour(), inVerified.boardingSlackSeconds(),

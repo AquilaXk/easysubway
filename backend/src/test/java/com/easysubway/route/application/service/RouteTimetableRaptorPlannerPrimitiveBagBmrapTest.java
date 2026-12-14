@@ -16,7 +16,6 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitR
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitStopTime;
 import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitTrip;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.JourneyItinerary;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RoutePersona;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,7 +40,7 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 		var compiled = planner.compile(timetable);
 
 		int destIndex = compiled.stationIndex(DESTINATION);
-		int[] lowerBounds = RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, destIndex);
+		int[] lowerBounds = RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, destIndex);
 
 		assertThat(lowerBounds).isNotNull();
 		assertThat(lowerBounds).hasSize(compiled.stationCount());
@@ -88,7 +87,7 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 		);
 
 		// BMRAP 하한선이 적용된 스캔 결과
-		var plan = planner.journeyItineraries(query, compiled, RealtimeOverlay.empty());
+		var plan = planner.journeyItineraries(query, compiled, RaptorRealtimeOverlay.empty());
 		assertThat(plan.itineraries()).isNotEmpty();
 
 		// 최속 경로 도착 시간이 1200초 이상(주행 시간 하한선)임을 검증
@@ -100,7 +99,7 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 	@Test
 	@DisplayName("PrimitiveProfileLabelPool이 6차원 벡터를 평탄 배열에 저장하고 무할당 지배 판정을 수행한다")
 	void primitiveProfileLabelPoolStoresVectorsAndEvaluatesDominance() {
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(16);
+		var pool = new RaptorProfileLabelPool(16);
 
 		// 라벨 1: arrival=1000, accSec=120, accMeters=100, stairs=0, slack=300, warnings=0
 		int l1 = pool.allocate(
@@ -119,8 +118,8 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 			SERVICE_DATE, null, null
 		);
 
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l1, l2)).isTrue();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l2, l1)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l1, l2)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l2, l1)).isFalse();
 
 		// 라벨 3: arrival=900 (더 빠름), accSec=200 (더 긺), stairs=1 (계단 있음)
 		// -> l1과 상호 비지배(Trade-off: l1은 무단차, l3은 최속)
@@ -131,8 +130,8 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 			SERVICE_DATE, null, null
 		);
 
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l1, l3)).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l3, l1)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l1, l3)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l3, l1)).isFalse();
 	}
 
 	@Test
@@ -156,11 +155,11 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 			() -> false
 		);
 
-		var plan = planner.journeyItineraries(query, compiled, RealtimeOverlay.empty());
+		var plan = planner.journeyItineraries(query, compiled, RaptorRealtimeOverlay.empty());
 		List<JourneyItinerary> itineraries = plan.itineraries();
 		assertThat(itineraries).isNotEmpty();
 
-		Map<RoutePersona, JourneyItinerary> personas = RouteTimetableRaptorPlanner.classifyPersonas(itineraries);
+		Map<RoutePersona, JourneyItinerary> personas = RaptorDestinationComposition.classifyPersonas(itineraries);
 		assertThat(personas).containsKey(RoutePersona.FASTEST);
 		assertThat(personas).containsKey(RoutePersona.STEP_FREE);
 		assertThat(personas).containsKey(RoutePersona.MIN_WALK);
@@ -179,7 +178,7 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 	@Test
 	@DisplayName("PrimitiveProfileLabelPool 용량 확장 및 전 차원 지배/비지배 분기를 철저히 검증한다")
 	void primitiveProfileLabelPoolExpandsCapacityAndHandlesEdgeDominance() {
-		var pool = new RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool(1);
+		var pool = new RaptorProfileLabelPool(1);
 
 		// 초기 용량 1에서 l0 할당, l1 할당 시 ensureCapacity 2배 확장 트리거
 		int l0 = pool.allocate(
@@ -196,68 +195,68 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 		);
 
 		// 1. 동일 인덱스 (left == right)
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l0, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l0, l0)).isFalse();
 		// 2. 값 동일 (어느 쪽도 우세하지 않음)
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l0, l1)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l0, l1)).isFalse();
 
 		// 3. 각 차원별 단독 우세 (strictly better) 검증
 		// 3-1. 시작 시각만 늦음: #461부터 시작 시각은 상태 지배 차원이 아니므로 지배하지 않고 같은 벡터다.
 		int lStart = pool.allocate(110, 1000, 1, 10, 1, (byte) 0, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, lStart, l0)).isFalse();
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.sameVector(pool, lStart, l0)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, lStart, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.sameVector(pool, lStart, l0)).isTrue();
 
 		// 3-2. 도착 시각 더 빠름
 		int lArrival = pool.allocate(100, 990, 1, 10, 1, (byte) 0, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, lArrival, l0)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, lArrival, l0)).isTrue();
 
 		// 3-3. 접근 시간 더 적음
 		int lAccessSec = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 90, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, lAccessSec, l0)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, lAccessSec, l0)).isTrue();
 
 		// 3-4. 접근 거리 더 짧음
 		int lAccessMeters = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 100, 90, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, lAccessMeters, l0)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, lAccessMeters, l0)).isTrue();
 
 		// 3-5. 계단 부담 더 적음
 		int rStairs = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 100, 100, 1, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l0, rStairs)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l0, rStairs)).isTrue();
 
 		// 3-6. 여유 시간 더 큼
 		int lSlack = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 100, 100, 0, 350, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, lSlack, l0)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, lSlack, l0)).isTrue();
 
 		// 3-7. 환승 횟수 더 적음
 		int rBoardings = pool.allocate(100, 1000, 2, 10, 1, (byte) 0, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l0, rBoardings)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l0, rBoardings)).isTrue();
 
 		// 3-8. 경고 비트 더 적음
 		int rWarnings = pool.allocate(100, 1000, 1, 10, 1, (byte) 1, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, l0, rWarnings)).isTrue();
+		assertThat(RaptorProfileLabelPool.dominates(pool, l0, rWarnings)).isTrue();
 
 		// 4. 각 차원별 단독 열세 (noWorse 실패) 검증
 		int wStart = pool.allocate(90, 1000, 1, 10, 1, (byte) 0, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wStart, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wStart, l0)).isFalse();
 
 		int wArrival = pool.allocate(100, 1010, 1, 10, 1, (byte) 0, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wArrival, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wArrival, l0)).isFalse();
 
 		int wAccessSec = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 110, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wAccessSec, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wAccessSec, l0)).isFalse();
 
 		int wMeters = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 100, 110, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wMeters, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wMeters, l0)).isFalse();
 
 		int wStairs = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 100, 100, 1, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wStairs, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wStairs, l0)).isFalse();
 
 		int wSlack = pool.allocate(100, 1000, 1, 10, 1, (byte) 0, 100, 100, 0, 250, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wSlack, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wSlack, l0)).isFalse();
 
 		int wBoardings = pool.allocate(100, 1000, 2, 10, 1, (byte) 0, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wBoardings, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wBoardings, l0)).isFalse();
 
 		int wWarnings = pool.allocate(100, 1000, 1, 10, 1, (byte) 2, 100, 100, 0, 300, -1, 1, 0, 1, 5, SERVICE_DATE, null, null);
-		assertThat(RouteTimetableRaptorPlanner.PrimitiveProfileLabelPool.dominates(pool, wWarnings, l0)).isFalse();
+		assertThat(RaptorProfileLabelPool.dominates(pool, wWarnings, l0)).isFalse();
 	}
 
 	@Test
@@ -268,16 +267,16 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 		var compiled = planner.compile(timetable);
 
 		// 1. 유효하지 않은 목적지 인덱스 (-1, 초과 인덱스)
-		int[] lbNeg = RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, -1);
+		int[] lbNeg = RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, -1);
 		assertThat(lbNeg).containsOnly(Integer.MAX_VALUE / 2);
 
-		int[] lbOob = RouteTimetableRaptorPlanner.computeStationLowerBounds(compiled, compiled.stationCount() + 10);
+		int[] lbOob = RaptorLowerBoundCalculator.computeStationLowerBounds(compiled, compiled.stationCount() + 10);
 		assertThat(lbOob).containsOnly(Integer.MAX_VALUE / 2);
 
 		// 2. 도보(OutOfStationFootpath) 환승 규칙이 있는 시간표에서의 하한선 완화
 		var compiledFp = planner.compile(multiStationTimetableWithFootpath());
 		int destIdx = compiledFp.stationIndex(DESTINATION);
-		int[] lbFp = RouteTimetableRaptorPlanner.computeStationLowerBounds(compiledFp, destIdx);
+		int[] lbFp = RaptorLowerBoundCalculator.computeStationLowerBounds(compiledFp, destIdx);
 		int branchIdx = compiledFp.stationIndex("sta-branch");
 		// sta-branch -> DESTINATION 도보 300초 연결선이 존재하므로 lb는 300이어야 함
 		assertThat(lbFp[branchIdx]).isEqualTo(300);
@@ -312,10 +311,10 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 	@Test
 	@DisplayName("페르소나 분류 널/빈목록 가드 및 slackSeconds fallback 분기를 검증한다")
 	void personaEdgeCasesAndSlackCalculations() {
-		assertThat(RouteTimetableRaptorPlanner.classifyPersonas(null)).isEmpty();
-		assertThat(RouteTimetableRaptorPlanner.classifyPersonas(List.of())).isEmpty();
-		assertThat(RouteTimetableRaptorPlanner.assignPersonas(null)).isEmpty();
-		assertThat(RouteTimetableRaptorPlanner.assignPersonas(List.of())).isEmpty();
+		assertThat(RaptorDestinationComposition.classifyPersonas(null)).isEmpty();
+		assertThat(RaptorDestinationComposition.classifyPersonas(List.of())).isEmpty();
+		assertThat(RaptorDestinationComposition.assignPersonas(null)).isEmpty();
+		assertThat(RaptorDestinationComposition.assignPersonas(List.of())).isEmpty();
 
 		// 모든 여정의 connectionSlack < 300초일 때 orElseGet(최대 slack 선택) 분기 검증
 		Instant t0 = Instant.parse("2026-07-06T08:00:00Z");
@@ -341,15 +340,15 @@ class RouteTimetableRaptorPlannerPrimitiveBagBmrapTest {
 			List.of()
 		);
 
-		var classified = RouteTimetableRaptorPlanner.classifyPersonas(List.of(it1, it2));
+		var classified = RaptorDestinationComposition.classifyPersonas(List.of(it1, it2));
 		assertThat(classified.get(RoutePersona.RELAXED_SLACK)).isSameAs(it2);
 
 		// slackSeconds 검증
-		assertThat(RouteTimetableRaptorPlanner.slackSeconds(it1)).isEqualTo(60);
-		assertThat(RouteTimetableRaptorPlanner.slackSeconds(directIt)).isEqualTo(Long.MAX_VALUE);
+		assertThat(RaptorDestinationComposition.slackSeconds(it1)).isEqualTo(60);
+		assertThat(RaptorDestinationComposition.slackSeconds(directIt)).isEqualTo(Long.MAX_VALUE);
 
 		// assignPersonas 검증
-		List<JourneyItinerary> assigned = RouteTimetableRaptorPlanner.assignPersonas(List.of(it1, it2));
+		List<JourneyItinerary> assigned = RaptorDestinationComposition.assignPersonas(List.of(it1, it2));
 		assertThat(assigned).hasSize(2);
 		assertThat(assigned.getFirst().persona()).isNotNull();
 	}

@@ -1,11 +1,8 @@
 package com.easysubway.route.application.service;
 
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.CompiledTimetable;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.OutOfStationFootpath;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.RealtimeOverlay;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanInput;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScheduledTrip;
-import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.StationHeap;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScanInput;
+import com.easysubway.route.application.service.RaptorTimetableModels.ScheduledTrip;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS;
 import java.util.Arrays;
 import java.util.List;
@@ -14,7 +11,7 @@ final class RaptorLowerBoundCalculator {
 
 	private RaptorLowerBoundCalculator() {}
 
-	static int[] computeStationLowerBounds(CompiledTimetable timetable, int destinationStation) {
+	static int[] computeStationLowerBounds(RaptorCompiledTimetable timetable, int destinationStation) {
 		int stationCount = timetable.stationCount();
 		int[] lb = new int[stationCount];
 		Arrays.fill(lb, Integer.MAX_VALUE / 2);
@@ -22,7 +19,7 @@ final class RaptorLowerBoundCalculator {
 			return lb;
 		}
 		lb[destinationStation] = 0;
-		StationHeap pq = new StationHeap(lb);
+		RaptorStationHeap pq = new RaptorStationHeap(lb);
 		pq.decreased(destinationStation);
 
 		while (!pq.isEmpty()) {
@@ -35,7 +32,7 @@ final class RaptorLowerBoundCalculator {
 	}
 
 	private static void propagatePatternLowerBounds(
-		CompiledTimetable timetable, int u, int dist, int[] lb, StationHeap pq
+		RaptorCompiledTimetable timetable, int u, int dist, int[] lb, RaptorStationHeap pq
 	) {
 		int[] occurrences = timetable.stopOccurrences(u);
 		for (int packed : occurrences) {
@@ -55,7 +52,7 @@ final class RaptorLowerBoundCalculator {
 	}
 
 	private static void propagateFootpathLowerBounds(
-		CompiledTimetable timetable, int u, int dist, int[] lb, StationHeap pq
+		RaptorCompiledTimetable timetable, int u, int dist, int[] lb, RaptorStationHeap pq
 	) {
 		OutOfStationFootpath[] incoming = timetable.footpathsToStation(u);
 		if (incoming != null) {
@@ -78,26 +75,26 @@ final class RaptorLowerBoundCalculator {
 	 * 실제보다 커지지 않게 한다.
 	 */
 	static int[] computeProfileLowerBounds(
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		int destinationStation,
-		List<RealtimeOverlay> overlays
+		List<RaptorRealtimeOverlay> overlays
 	) {
 		return profileLowerBounds(timetable, destinationStation, overlays, true);
 	}
 
 	/** {@link #computeProfileLowerBounds}의 방향을 뒤집은 하한(출발역에서 각 역까지). 도착 희망·막차 탐색이 쓴다. */
 	static int[] computeProfileLowerBoundsFrom(
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		int originStation,
-		List<RealtimeOverlay> overlays
+		List<RaptorRealtimeOverlay> overlays
 	) {
 		return profileLowerBounds(timetable, originStation, overlays, false);
 	}
 
 	private static int[] profileLowerBounds(
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		int anchorStation,
-		List<RealtimeOverlay> overlays,
+		List<RaptorRealtimeOverlay> overlays,
 		boolean towardAnchor
 	) {
 		int stationCount = timetable.stationCount();
@@ -106,7 +103,7 @@ final class RaptorLowerBoundCalculator {
 		if (anchorStation < 0 || anchorStation >= stationCount) return lb;
 		int[][] realtimeHops = realtimeMinimumHops(timetable, overlays);
 		lb[anchorStation] = 0;
-		StationHeap pq = new StationHeap(lb);
+		RaptorStationHeap pq = new RaptorStationHeap(lb);
 		pq.decreased(anchorStation);
 		while (!pq.isEmpty()) {
 			int u = pq.poll();
@@ -146,9 +143,9 @@ final class RaptorLowerBoundCalculator {
 		return lb;
 	}
 
-	private static int[][] realtimeMinimumHops(CompiledTimetable timetable, List<RealtimeOverlay> overlays) {
+	private static int[][] realtimeMinimumHops(RaptorCompiledTimetable timetable, List<RaptorRealtimeOverlay> overlays) {
 		int[][] adjusted = null;
-		for (RealtimeOverlay overlay : overlays) {
+		for (RaptorRealtimeOverlay overlay : overlays) {
 			for (int entry = 0; entry < overlay.tripIndexes.length; entry += 1) {
 				if (overlay.cancelled[entry]) continue;
 				int durationDelta = overlay.arrivalDeltas[entry] - overlay.departureDeltas[entry];
@@ -180,14 +177,14 @@ final class RaptorLowerBoundCalculator {
 
 	/**
 	 * #461: (역, 들어온 노선)에서 도착역까지 필요한 최소 승차 수. 시각을 보지 않는 완화이고 환승 적격성은 출발 범위
-	 * 탐색과 같은 규칙(역 안 환승 {@link CompiledTimetable#transferTransition}, 역 밖 보행 {@code selectTransition})을
+	 * 탐색과 같은 규칙(역 안 환승 {@link RaptorCompiledTimetable#transferTransition}, 역 밖 보행 {@code selectTransition})을
 	 * 쓴다. 결과는 {@code station * lineCount + line} 색인이며 {@code maxBoardings}를 넘으면
 	 * {@link #UNREACHABLE_BOARDINGS}다.
 	 */
 	static int[] forwardRemainingBoardings(
-		CompiledTimetable timetable,
+		RaptorCompiledTimetable timetable,
 		ScanInput input,
-		RealtimeOverlay accessOverlay,
+		RaptorRealtimeOverlay accessOverlay,
 		int destination,
 		int maxBoardings
 	) {

@@ -75,8 +75,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 		}
 		if (requiredQuery.isCancelled()) throw new IllegalStateException("Journey profile planning was cancelled");
 		RaptorRouteBundleRuntimeView runtime = requireRouteRuntime(snapshot);
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable = runtime.compiledTimetable();
-		RouteTimetableRaptorPlanner.RealtimeOverlay facilityOverlay =
+		RaptorCompiledTimetable timetable = runtime.compiledTimetable();
+		RaptorRealtimeOverlay facilityOverlay =
 			facilityBlocks.capture(requiredQuery.constraintMode(), timetable);
 		var observations = new JourneyProfilePruningObservationAccumulator(
 			requiredQuery.requestId(), algorithmIdentity(requiredQuery));
@@ -115,8 +115,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 			throw new IllegalArgumentException("Journey profile adapter currently requires TIMETABLE_REQUIRED without realtime");
 		}
 		Objects.requireNonNull(runtime, "runtime");
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable = runtime.compiledTimetable();
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay =
+		RaptorCompiledTimetable timetable = runtime.compiledTimetable();
+		RaptorRealtimeOverlay overlay =
 			facilityBlocks.capture(requiredQuery.constraintMode(), timetable);
 		JourneyProfilePruningObservationAccumulator observations = new JourneyProfilePruningObservationAccumulator(
 			requiredQuery.requestId(), algorithmIdentity(requiredQuery));
@@ -136,7 +136,7 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 					"Journey profile adapter does not accept DEPART_AT");
 			};
 			return new PlanningResult.Planned(plan, observations.snapshot(), observations.planningMetrics());
-		} catch (RouteTimetableRaptorPlanner.ProfilePlanningLimitException exceeded) {
+		} catch (RaptorTimetableModels.ProfilePlanningLimitException exceeded) {
 			return switch (exceeded.limit()) {
 				case MAX_ESTIMATED_WORK -> new PlanningResult.AdmissionRejected(
 					exceeded.observed(), exceeded.max(), observations.snapshot(), observations.planningMetrics());
@@ -158,8 +158,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 
 	private JourneyProfileRaptorPort.ReversePlan reversePlan(
 		JourneyRaptorQuery query,
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable,
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay,
+		RaptorCompiledTimetable timetable,
+		RaptorRealtimeOverlay overlay,
 		JourneyRaptorQuery.ArriveBy arriveBy,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits limits,
 		JourneyProfilePruningObservationAccumulator observations,
@@ -181,8 +181,8 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 
 	private JourneyProfileRaptorPort.LastConnectionPlan lastConnectionPlan(
 		JourneyRaptorQuery query,
-		RouteTimetableRaptorPlanner.CompiledTimetable timetable,
-		RouteTimetableRaptorPlanner.RealtimeOverlay overlay,
+		RaptorCompiledTimetable timetable,
+		RaptorRealtimeOverlay overlay,
 		JourneyRaptorQuery.LastConnection lastConnection,
 		JourneyProfileResourcePolicy.ProfilePlanningLimits limits,
 		JourneyProfilePruningObservationAccumulator observations,
@@ -199,7 +199,7 @@ public final class JourneyProfileRaptorAdapter implements JourneyProfileRaptorPo
 	}
 
 	private static JourneyProfileRaptorPort.DeparturePoint departurePoint(
-		RouteTimetableRaptorPlanner.JourneyDepartureProfilePoint point,
+		RaptorTimetableModels.JourneyDepartureProfilePoint point,
 		Map<String, OfficialFareQuote> fareQuotes
 	) {
 		return new JourneyProfileRaptorPort.DeparturePoint(
