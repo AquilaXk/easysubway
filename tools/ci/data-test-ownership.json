@@ -434,7 +434,7 @@
       "fixtureStageContracts": {
         "mobile": [
           "source=\".external/mobile/apps/mobile\"",
-          "expected_revision=\"d3694c0fe1d15e9ee7854cba14e9120fd8ade9da\"",
+          "expected_revision=\"430085f1b3ceea63ab400dc24c9006c66b1e3a89\"",
           "expected_sha256=\"609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a\"",
           "fetch-depth: 0",
           "cp -a \"${source}\" .external/mobile-fixture/apps/mobile"
@@ -463,7 +463,7 @@
       "fixtureStageContracts": {
         "mobile": [
           "source=\".external/mobile/apps/mobile\"",
-          "expected_revision=\"d3694c0fe1d15e9ee7854cba14e9120fd8ade9da\"",
+          "expected_revision=\"430085f1b3ceea63ab400dc24c9006c66b1e3a89\"",
           "expected_capital_gzip_sha256=\"609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a\"",
           "expected_index_sha256=\"a39031e0e588508b1d111c830ef19441740ca15de6cad62ef9e9e8f5654468bf\"",
           "expected_source_inventory_sha256=\"69cdbd88a169d77ef4941d197c5bae5a0ab26999418ce513778903abbe7d70d2\"",
@@ -980,10 +980,10 @@
       "repository": "AquilaXk/easysubway",
       "commit": "39d2c4723d0ff855041c6162825930c7d12ffad3",
       "profileCommit": {
-        "mobile-v19": "d3694c0fe1d15e9ee7854cba14e9120fd8ade9da"
+        "mobile-v19": "430085f1b3ceea63ab400dc24c9006c66b1e3a89"
       },
       "profileRef": {
-        "mobile-v19": "data-fixture/basemap-textnomerge-1495"
+        "mobile-v19": "data-fixture/basemap-v134-daegu-hygiene"
       },
       "checkoutPath": ".external/mobile",
       "sourcePath": "apps/mobile",

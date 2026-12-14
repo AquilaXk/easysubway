@@ -3,7 +3,7 @@
   "dataCommit": "e3fa1cfb714c5864bcaf7b8e4f6ea6a0b4590801",
   "dataPullRequest": 1509,
   "baseDataPullRequest": 1508,
-  "mobileFixtureTag": "data-fixture/basemap-textnomerge-1495",
+  "mobileFixtureTag": "data-fixture/basemap-v134-daegu-hygiene",
   "manifest": "tools/route-map/basemap-build-manifest.json",
   "pipelineRevision": 8,
   "lineOverlayIndex": {

@@ -277,7 +277,7 @@ test("재결속은 CI와 같은 고정 mobile 입력 fixture에서 돌고 증거
   assert.equal(extractPinValue(stage, "expected_sha256"), extractPinValue(ciStage, "expected_sha256"));
   const checkoutFixture = step("Checkout pinned Mobile input fixture");
   assert.equal(checkoutFixture.with.repository, "AquilaXk/easysubway");
-  assert.equal(checkoutFixture.with.ref, "data-fixture/basemap-textnomerge-1495");
+  assert.equal(checkoutFixture.with.ref, "data-fixture/basemap-v134-daegu-hygiene");
   assert.equal(checkoutFixture.with["persist-credentials"], "false");
   for (const name of ["Verify pinned Mobile fixture ref exists", "Checkout pinned Mobile input fixture", "Stage pinned Mobile input fixture"]) {
     assert.equal(ifCondition(step(name)), COLLECT, name);

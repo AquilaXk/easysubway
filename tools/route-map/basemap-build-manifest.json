@@ -3,7 +3,7 @@
   "artifactKind": "route-map-basemap-build-manifest",
   "compiler": {
     "package": "vector_graphics_compiler",
-    "version": "1.3.0",
+    "version": "1.3.4",
     "flags": [
       "--no-optimize-clips"
     ]
@@ -609,9 +609,9 @@
       "id": "daegu",
       "source": "tools/route-map/route-map-defs/svg-sources/easy-subway-daegu-v3.svg",
       "displaySvg": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.svg",
-      "sourceSvgSha256": "145804d2c9d1de679d7d63937c942b714af02a6ed58562969b5ace5a0f077874",
-      "displaySvgSha256": "145804d2c9d1de679d7d63937c942b714af02a6ed58562969b5ace5a0f077874",
-      "normalizedSvgSha256": "553a906daa48b8b80e0f4bb3f17f1c2d8c026416fe7e101978b1ef68f6090efe",
+      "sourceSvgSha256": "bb39c9283121106bedffe7824b75d4c94909c00da3172db269990baa760c40eb",
+      "displaySvgSha256": "bb39c9283121106bedffe7824b75d4c94909c00da3172db269990baa760c40eb",
+      "normalizedSvgSha256": "f025f3616e469cc64729b3a5398ce72265bff1dd2753f75704e6e5ae3e489854",
       "viewBox": [
         0,
         0,
@@ -623,83 +623,83 @@
         {
           "lineId": "line-0ffaa95b1b5d",
           "svgLineSlug": "line3",
-          "normalizedSvgSha256": "28d7215accb776aef91c62c70cad5e99a241c95856b47fd0df62de844771a488"
+          "normalizedSvgSha256": "e77c02ec7f4a3e040bb96280d89cdb451c9af6c3e355096996bc407ce8e4a7a8"
         },
         {
           "lineId": "line-5b8d9b05e7e6",
           "svgLineSlug": "line1",
-          "normalizedSvgSha256": "4d5001bda37118eae20492de7daadfabd42cf26b442a2466a374d6e0db71aee8"
+          "normalizedSvgSha256": "dcfb258ba15d4c3dc42ce4201c72a3ee6fd498ee6005f6bbea19725ad95f6de3"
         },
         {
           "lineId": "line-8f7ed01f290a",
           "svgLineSlug": "daegyeong",
-          "normalizedSvgSha256": "367f30eff733493ef54f1a9431f5c6abdaf473ed7760e24cc2a50377a523bb75"
+          "normalizedSvgSha256": "3bbb2e104b44de0ce6ecd1a3dc59dc0c7fb69281351e155271afcb961432fb33"
         },
         {
           "lineId": "line-e2938a4cc492",
           "svgLineSlug": "line2",
-          "normalizedSvgSha256": "ff1752f4fc4b8fff38963ed7c5f59443267e386006cfb4fbf89379188765e6ac"
+          "normalizedSvgSha256": "1a0a7d7029f1723dd5b4907c8fd0638799a508237170f6b316b31a8e0952a7d0"
         }
       ],
       "variants": {
         "outlined": {
           "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.vec",
-          "compileInputSvgSha256": "514200d1e65ec84aaf987d154fb151829a2da96b36c50f16642980c38bee40cb",
+          "compileInputSvgSha256": "8f882411e300d93e79ad4943df2f1d949cb04f7c2f7c3f74f50720b004ff2ff3",
           "compiledVectorSha256": "8b653438f58e82c031bae772b33158a94abce4b268dc8aabd41b0ccbe756fa0f",
           "lineOverlays": [
             {
               "lineId": "line-0ffaa95b1b5d",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-0ffaa95b1b5d.vec",
-              "compileInputSvgSha256": "738b44c93097a2a0d770a90d5d0498af07684a4c3630d3133158dcd237326b4c",
+              "compileInputSvgSha256": "f9fd4c30fe5717c8148ab734f45f7e02bb4151a30791bb9d7f382ef70fa82681",
               "compiledVectorSha256": "09af26c6d65c4a37f5d9c8f22aedc1ea635e170794f795a5eeb9c4e6d7a5109f"
             },
             {
               "lineId": "line-5b8d9b05e7e6",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-5b8d9b05e7e6.vec",
-              "compileInputSvgSha256": "3b8b66b004b78ff4d08eabf485c5883081fc5a32df3a6e93ebce5e70adb98b4c",
+              "compileInputSvgSha256": "39a13caa8e8dc65ae333c52f6968690fb651cd866fe9dcd6800824d5e67e8280",
               "compiledVectorSha256": "72dd8a54ced2807ba0635e74f8446cc5bd7dd8ba51ee80c02c02ca1db42135d0"
             },
             {
               "lineId": "line-8f7ed01f290a",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-8f7ed01f290a.vec",
-              "compileInputSvgSha256": "6ff96d94c0d3c88accff09e998ce63ee7b042d0174d1eb02f75a5816bd646980",
+              "compileInputSvgSha256": "da47a48f3f19157de4ffabcc81c712c4d3de99207f593b9dd5275fa4eff2385d",
               "compiledVectorSha256": "007dafa70c3dd8749cca326bb9f8b44af29b6b782a5c7dba61fac871eb99898a"
             },
             {
               "lineId": "line-e2938a4cc492",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-e2938a4cc492.vec",
-              "compileInputSvgSha256": "3ed01c3a74513900e93d2c7f8df444abdddab9e029b7769e8491b9271f436b5b",
+              "compileInputSvgSha256": "826ee8b53e1f1b9086c4d4f4dc1f1d1ff198e6f55e398068a40e37873e811392",
               "compiledVectorSha256": "1f5e26b2098b94e9abc8bee7487df88485d6fef25b1436a3268575a363f7227e"
             }
           ]
         },
         "text": {
           "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.text.vec",
-          "compileInputSvgSha256": "553a906daa48b8b80e0f4bb3f17f1c2d8c026416fe7e101978b1ef68f6090efe",
+          "compileInputSvgSha256": "f025f3616e469cc64729b3a5398ce72265bff1dd2753f75704e6e5ae3e489854",
           "compiledVectorSha256": "fc4ecb16bfd7dab25a124c5cb80b0caf7d77fa204f859aea5747c37ee5311d0f",
           "lineOverlays": [
             {
               "lineId": "line-0ffaa95b1b5d",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-0ffaa95b1b5d.text.vec",
-              "compileInputSvgSha256": "28d7215accb776aef91c62c70cad5e99a241c95856b47fd0df62de844771a488",
+              "compileInputSvgSha256": "e77c02ec7f4a3e040bb96280d89cdb451c9af6c3e355096996bc407ce8e4a7a8",
               "compiledVectorSha256": "3e31d3e1b51fc715dbcd98e76b59dcb787405e345ed8584d08481cad45dac53c"
             },
             {
               "lineId": "line-5b8d9b05e7e6",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-5b8d9b05e7e6.text.vec",
-              "compileInputSvgSha256": "4d5001bda37118eae20492de7daadfabd42cf26b442a2466a374d6e0db71aee8",
+              "compileInputSvgSha256": "dcfb258ba15d4c3dc42ce4201c72a3ee6fd498ee6005f6bbea19725ad95f6de3",
               "compiledVectorSha256": "54423ea9ac67f550d9c6a537ca4539dc7e9dfac4f53f5f6c8fb27b561e671e73"
             },
             {
               "lineId": "line-8f7ed01f290a",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-8f7ed01f290a.text.vec",
-              "compileInputSvgSha256": "367f30eff733493ef54f1a9431f5c6abdaf473ed7760e24cc2a50377a523bb75",
+              "compileInputSvgSha256": "3bbb2e104b44de0ce6ecd1a3dc59dc0c7fb69281351e155271afcb961432fb33",
               "compiledVectorSha256": "0a2fe4d561c359dc1f036e310e456b11776ae51a321517430ae58a25d2981f1e"
             },
             {
               "lineId": "line-e2938a4cc492",
               "compiledVector": "apps/mobile/assets/datapacks/metro_map_pack/basemap/daegu.line-e2938a4cc492.text.vec",
-              "compileInputSvgSha256": "ff1752f4fc4b8fff38963ed7c5f59443267e386006cfb4fbf89379188765e6ac",
+              "compileInputSvgSha256": "1a0a7d7029f1723dd5b4907c8fd0638799a508237170f6b316b31a8e0952a7d0",
               "compiledVectorSha256": "b930c7dfc756f116d156dc46bd4a4dbff2ea0a821d5bc9fd36e5853aca0abd9e"
             }
           ]

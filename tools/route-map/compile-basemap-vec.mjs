@@ -161,7 +161,7 @@ const outDir = path.join(
   "assets/datapacks/metro_map_pack/basemap",
 );
 const dartBin = process.env.DART_BIN ?? "dart";
-const compilerVersion = "1.3.0";
+const compilerVersion = "1.3.4";
 // 컴파일러의 clip 최적화(vector_graphics_compiler 1.3.0 clipping_optimizer.dart)는 clip
 // 안 채우기 path를 path_ops로 clip과 교차시켜 다시 쓰지만, 선(stroke)이 섞인 clip은 지우지
 // 못해 런타임 clip도 그대로 남는다. 다시 쓴 채우기는 같은 요소의 선과 path를 함께 쓰지

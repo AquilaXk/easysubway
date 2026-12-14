@@ -23,7 +23,7 @@ const DORASAN_LABEL_DELTA = Object.freeze({ x: -43.231, y: 9.693 });
 const OWNER_SOURCES = Object.freeze([
   ["tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg", "821b636eac0f3b04c5baa995d39ae938d7648d04f7c32802fbef22e60537bf08"],
   ["tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg", "8bd04aa7e94c8e6cd5c1a2dd83fda605e7d892bc66078db57ba8291cee80cdb0"],
-  ["tools/route-map/route-map-defs/svg-sources/easy-subway-daegu-v3.svg", "145804d2c9d1de679d7d63937c942b714af02a6ed58562969b5ace5a0f077874"],
+  ["tools/route-map/route-map-defs/svg-sources/easy-subway-daegu-v3.svg", "bb39c9283121106bedffe7824b75d4c94909c00da3172db269990baa760c40eb"],
   ["tools/route-map/route-map-defs/svg-sources/easy-subway-daejeon-v3.svg", "f0b1c04e6f5ee390738414702e9a4b60fd6e77ddcc775eb08b66e740af5839b8"],
   ["tools/route-map/route-map-defs/svg-sources/easy-subway-gwangju-v3.svg", "3cb836387f9be56398a9a8d09ea85c3af142140182daddca24a1a7385645d7a7"],
 ]);
