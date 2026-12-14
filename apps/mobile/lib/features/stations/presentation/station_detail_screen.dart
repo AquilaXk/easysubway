@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -37,32 +38,64 @@ Future<T?> showStationDetailSheet<T>({
   StationDetailNeighbor? previousStation,
   StationDetailNeighbor? nextStation,
 }) {
+  // showModalBottomSheet(useSafeArea: false)는 내부 builder 컨텍스트에
+  // MediaQuery.removePadding(removeTop: true)를 적용해 padding.top과 viewPadding.top을
+  // 모두 0으로 만든다. 또한 AppBar가 있는 Scaffold.body 안의 호출 context도 이미 상단
+  // inset이 제거돼 있으므로, 실제 플랫폼 View의 viewPadding.top까지 함께 반영해 복원한다.
+  final callerTopPadding = math.max(
+    MediaQuery.paddingOf(context).top,
+    MediaQuery.viewPaddingOf(context).top,
+  );
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: false,
     backgroundColor: EasySubwayAccessibleColors.surface,
     builder: (sheetContext) {
-      final height = MediaQuery.sizeOf(sheetContext).height;
-      return SizedBox(
-        key: const Key('stationDetailSheet'),
-        height: height,
-        child: StationDetailScreen(
-          repository: repository,
-          reportRepository: reportRepository,
-          favoriteRepository: favoriteRepository,
-          bottomAdBuilder: bottomAdBuilder,
-          realtimeRepository: realtimeRepository,
-          enableRealtimePolling: enableRealtimePolling,
-          timetableRepository: timetableRepository,
-          stationId: stationId,
-          initiallyFavorite: initiallyFavorite,
-          facilityReportDraftTargetStore: facilityReportDraftTargetStore,
-          routeDraftController: routeDraftController,
-          onOpenFacilityReport: onOpenFacilityReport,
-          mapLauncher: mapLauncher,
-          previousStation: previousStation,
-          nextStation: nextStation,
+      final mediaQuery = MediaQuery.of(sheetContext);
+      final platformView = View.maybeOf(sheetContext);
+      final platformTopPadding = platformView == null
+          ? 0.0
+          : MediaQueryData.fromView(platformView).viewPadding.top;
+      final effectiveTopPadding = math.max(
+        callerTopPadding,
+        platformTopPadding,
+      );
+      final restoredTopPadding = math.max(
+        mediaQuery.padding.top,
+        effectiveTopPadding,
+      );
+      final restoredTopViewPadding = math.max(
+        mediaQuery.viewPadding.top,
+        effectiveTopPadding,
+      );
+      return MediaQuery(
+        data: mediaQuery.copyWith(
+          padding: mediaQuery.padding.copyWith(top: restoredTopPadding),
+          viewPadding: mediaQuery.viewPadding.copyWith(
+            top: restoredTopViewPadding,
+          ),
+        ),
+        child: SizedBox(
+          key: const Key('stationDetailSheet'),
+          height: mediaQuery.size.height,
+          child: StationDetailScreen(
+            repository: repository,
+            reportRepository: reportRepository,
+            favoriteRepository: favoriteRepository,
+            bottomAdBuilder: bottomAdBuilder,
+            realtimeRepository: realtimeRepository,
+            enableRealtimePolling: enableRealtimePolling,
+            timetableRepository: timetableRepository,
+            stationId: stationId,
+            initiallyFavorite: initiallyFavorite,
+            facilityReportDraftTargetStore: facilityReportDraftTargetStore,
+            routeDraftController: routeDraftController,
+            onOpenFacilityReport: onOpenFacilityReport,
+            mapLauncher: mapLauncher,
+            previousStation: previousStation,
+            nextStation: nextStation,
+          ),
         ),
       );
     },

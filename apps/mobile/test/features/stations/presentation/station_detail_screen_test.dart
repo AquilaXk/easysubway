@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
@@ -49,6 +51,72 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
   });
+
+  testWidgets(
+    'showStationDetailSheet는 Android edge-to-edge 상태바 상단 inset을 보존해 AppBar가 겹치지 않는다',
+    (tester) async {
+      const dpr = 3.0;
+      const statusBarHeight = 38.0;
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = const Size(390 * dpr, 844 * dpr);
+      tester.view.padding = const FakeViewPadding(top: statusBarHeight * dpr);
+      tester.view.viewPadding = const FakeViewPadding(
+        top: statusBarHeight * dpr,
+      );
+      addTearDown(tester.view.reset);
+
+      final searchRepo = _FakeStationSearchRepository();
+      const reportRepo = UnavailableFacilityReportRepository();
+      final realtimeRepo = _FakeRealtimeRepository();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            // AppBar가 있는 화면의 body(예: 경로 찾기·역 검색) 안에서 호출해
+            // 호출 측 context의 상단 padding이 이미 제거된 실제 기기 조건을 재현한다.
+            appBar: AppBar(title: const Text('경로 찾기')),
+            body: Builder(
+              builder: (bodyContext) {
+                return Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      unawaited(
+                        showStationDetailSheet<void>(
+                          context: bodyContext,
+                          repository: searchRepo,
+                          reportRepository: reportRepo,
+                          realtimeRepository: realtimeRepo,
+                          stationId: 'station-sangnoksu',
+                        ),
+                      );
+                    },
+                    child: const Text('열기'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('열기'));
+      await tester.pumpAndSettle();
+
+      final appBarRect = tester.getRect(
+        find.byKey(const Key('stationDetailAppBar')),
+      );
+      final backButtonRect = tester.getRect(
+        find.byKey(const Key('stationDetailBackButton')),
+      );
+      final titleRect = tester.getRect(find.text('상록수역'));
+
+      // AppBar 배경은 상태바 뒤(y=0)부터 시작하고, 툴바 버튼·제목은 상태바 아래에 배치돼야 한다.
+      expect(appBarRect.top, 0.0);
+      expect(appBarRect.height, greaterThanOrEqualTo(statusBarHeight + 60.0));
+      expect(backButtonRect.top, greaterThanOrEqualTo(statusBarHeight));
+      expect(titleRect.top, greaterThanOrEqualTo(statusBarHeight));
+    },
+  );
 }
 
 class _FakeStationSearchRepository implements StationSearchRepository {
