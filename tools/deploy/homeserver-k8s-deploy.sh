@@ -39,6 +39,7 @@ STAGED_MANIFEST_RELPATHS=(
 	"tools/deploy/homeserver-journey-helper.py"
 	"tools/deploy/homeserver-k8s-deploy.sh"
 	"tools/deploy/prepare-deployment-env.sh"
+	"tools/deploy/rotate-homeserver-deployer-token.sh"
 )
 
 sha256_file() {
@@ -630,4 +631,12 @@ while IFS= read -r stale_secret; do
 	[[ -n "${stale_secret}" ]] || continue
 	kc delete secret "${stale_secret}" --ignore-not-found >/dev/null 2>&1 || true
 done <<< "${old_secrets}"
+if [[ "${SKIP_DEPLOYER_TOKEN_ROTATE:-false}" != "true" ]]; then
+	rotate_args=(--max-age-days 25)
+	if command -v crontab >/dev/null 2>&1; then
+		rotate_args+=(--install-user-cron)
+	fi
+	K3S_BINARY="${K3S_BINARY}" KUBECONFIG="${KUBECONFIG}" \
+		bash "${REPO_DIR}/tools/deploy/rotate-homeserver-deployer-token.sh" "${rotate_args[@]}"
+fi
 printf 'homeserver k3s deploy complete: sha=%s image=%s\n' "${DEPLOY_SHA}" "${BACKEND_IMAGE}"

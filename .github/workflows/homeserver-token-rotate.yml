@@ -1,0 +1,195 @@
+name: Home Server Token Rotate
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rotate the homeserver deployer ServiceAccount token immediately regardless of secret age."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  homeserver-token-rotate:
+    name: Rotate Home Server k3s deployer token over Tailscale SSH
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.triggering_actor == 'AquilaXk'
+    concurrency:
+      group: homeserver-token-rotate-main
+      cancel-in-progress: false
+    environment: production-deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SLACK_CI_WEBHOOK_URL: ${{ secrets.SLACK_CI_WEBHOOK_URL }}
+    steps:
+      - name: Require an authorized dispatcher
+        shell: bash
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          DEPLOY_REF: ${{ github.ref }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          case "${TRIGGERING_ACTOR}" in
+            "AquilaXk") ;;
+            *) echo "deploy dispatcher is not authorized: ${TRIGGERING_ACTOR}" >&2; exit 1 ;;
+          esac
+          [[ "${DEPLOY_REF}" == "refs/heads/main" && "${RUN_ATTEMPT}" == "1" ]] || { echo "deploy must start from main on the first attempt" >&2; exit 1; }
+
+      - name: Validate Tailscale and SSH inputs
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+          INPUT_FORCE: ${{ inputs.force && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_APP_DIR; do
+            if [[ -z "${!var_name}" ]]; then
+              echo "missing required home server token rotation input: ${var_name}" >&2
+              exit 1
+            fi
+          done
+          if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
+            echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_SSH_PORT}" =~ ^[0-9]+$ ]] || (( HOME_SSH_PORT < 1 || HOME_SSH_PORT > 65535 )); then
+            echo "HOME_SSH_PORT must be a valid TCP port (1..65535)" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ || "${HOME_APP_DIR}" == *..* ]]; then
+            echo "HOME_APP_DIR must be a clean absolute path without traversal or shell metacharacters" >&2
+            exit 1
+          fi
+          if [[ "${INPUT_FORCE}" != "true" && "${INPUT_FORCE}" != "false" ]]; then
+            echo "force must be true or false: ${INPUT_FORCE}" >&2
+            exit 1
+          fi
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+
+      - name: Diagnose Tailscale route to Home SSH
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          tailscale status
+          if ! tailscale ping -c 3 "${HOME_TAILSCALE_HOST}"; then
+            echo "tailscale direct ping unavailable; falling back to TCP check"
+          fi
+          python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=10).close()' "${HOME_TAILSCALE_HOST}" "${HOME_SSH_PORT}"
+
+      - name: Configure SSH credentials
+        shell: bash
+        env:
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          rm -rf "${SSH_DIR}"
+          mkdir -p "${SSH_DIR}"
+          chmod 700 "${SSH_DIR}"
+          printf '%s\n' "${HOME_SSH_KEY}" > "${SSH_DIR}/home_key"
+          chmod 600 "${SSH_DIR}/home_key"
+          printf '%s\n' "${HOME_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
+          chmod 600 "${SSH_DIR}/known_hosts"
+          echo "SSH_DIR=${SSH_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Rotate homeserver deployer token over Tailscale SSH
+        shell: bash
+        env:
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+          INPUT_FORCE: ${{ inputs.force && 'true' || 'false' }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          PORT="${HOME_SSH_PORT:-22}"
+          SSH_OPTS=(
+            -i "${SSH_DIR}/home_key"
+            -o "UserKnownHostsFile=${SSH_DIR}/known_hosts"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o ConnectTimeout=15
+          )
+          sh_quote() {
+            local val="$1" out="'"
+            while [[ "${val}" == *"'"* ]]; do
+              out+="${val%%\'*}'\\''"
+              val="${val#*\'}"
+            done
+            printf "%s%s'" "${out}" "${val}"
+          }
+          ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" bash -s -- \
+            "$(sh_quote "${HOME_APP_DIR}")" \
+            "$(sh_quote "${TARGET_SHA}")" \
+            "$(sh_quote "${INPUT_FORCE}")" <<'REMOTE'
+          set -euo pipefail
+          HOME_APP_DIR="$1"
+          TARGET_SHA="$2"
+          FORCE_ROTATE="${3:-false}"
+          mkdir -p "${HOME_APP_DIR}"
+          if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
+            git clone https://github.com/AquilaXk/easysubway.git "${HOME_APP_DIR}/repo"
+          fi
+          git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
+          git -C "${HOME_APP_DIR}/repo" checkout --force "${TARGET_SHA}"
+          git -C "${HOME_APP_DIR}/repo" clean -fd
+          rotate_args=(--max-age-days 25)
+          if [[ "${FORCE_ROTATE}" == "true" ]]; then
+            rotate_args+=(--force)
+          fi
+          if command -v crontab >/dev/null 2>&1; then
+            rotate_args+=(--install-user-cron)
+          fi
+          bash "${HOME_APP_DIR}/repo/tools/deploy/rotate-homeserver-deployer-token.sh" "${rotate_args[@]}"
+          REMOTE
+
+      - name: Clean up ephemeral SSH credentials
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "${RUNNER_TEMP}/ssh"
+
+      - name: Notify Slack on token rotation failure
+        if: ${{ failure() && env.SLACK_CI_WEBHOOK_URL == '' }}
+        run: echo "::notice title=Slack notification::SLACK_CI_WEBHOOK_URL is not configured."
+
+      - name: Send Slack token rotation alert
+        if: ${{ failure() && env.SLACK_CI_WEBHOOK_URL != '' }}
+        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c
+        with:
+          webhook: ${{ env.SLACK_CI_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: "EasySubway Home Server deployer token rotation failed"
+            blocks:
+              - type: section
+                text:
+                  type: mrkdwn
+                  text: |
+                    *EasySubway 홈서버 배포 토큰 로테이션 실패*
+                    • event: `${{ github.event_name }}`
+                    • force: `${{ inputs.force && 'true' || 'false' }}`
+                    • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>

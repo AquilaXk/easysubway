@@ -412,6 +412,7 @@ test("tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256 and --check-st
       "tools/deploy/homeserver-journey-helper.py",
       "tools/deploy/homeserver-k8s-deploy.sh",
       "tools/deploy/prepare-deployment-env.sh",
+      "tools/deploy/rotate-homeserver-deployer-token.sh",
     ]) {
       mkdirSync(join(repoCopy, rel, ".."), { recursive: true });
       cpSync(join(rootDir, rel), join(repoCopy, rel));

@@ -16,6 +16,7 @@ const STEP_NAME = "      - name: Require an authorized dispatcher\n";
 
 const targets = [
   { file: "homeserver-deploy.yml", job: "homeserver-deploy", concurrency: "homeserver-deploy-main", condition: CHAIN_GATE_IF, allowed: OWNER_AND_CHAIN },
+  { file: "homeserver-token-rotate.yml", job: "homeserver-token-rotate", concurrency: "homeserver-token-rotate-main", condition: GATE_IF },
   { file: "observability-config-deploy.yml", job: "observability-homeserver-k3s", concurrency: "observability-config-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
   { file: "observability-config-deploy.yml", job: "observability", concurrency: "observability-config-production", condition: `${GATE_IF} && inputs.runtime == 'compose'` },
   { file: "postgres-restore-rehearsal.yml", job: "rehearse-homeserver-k3s", concurrency: "postgres-restore-rehearsal-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
