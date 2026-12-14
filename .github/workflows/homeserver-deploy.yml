@@ -3,8 +3,21 @@ name: Home Server Deploy
 on:
   workflow_dispatch:
     inputs:
+      action:
+        description: "Deployment action: deploy an immutable image digest or rollback to the previous k3s revision (or pinned image_ref/backend_image)."
+        required: false
+        default: "deploy"
+        type: choice
+        options:
+          - "deploy"
+          - "rollback"
+      image_ref:
+        description: "Commit selector when backend_image is empty: 'main' (GITHUB_SHA) or 'sha-<40hex>' resolved fail-closed to its immutable @sha256 digest."
+        required: false
+        default: "main"
+        type: string
       backend_image:
-        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves producer run for GITHUB_SHA."
+        description: "Immutable digest (ghcr.io/aquilaxk/easysubway-backend@sha256:...). Empty resolves producer run for image_ref."
         required: false
         default: ""
         type: string
@@ -70,6 +83,8 @@ jobs:
           HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
           HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
           HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
+          INPUT_ACTION: ${{ inputs.action || 'deploy' }}
+          INPUT_IMAGE_REF: ${{ inputs.image_ref || 'main' }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
           INPUT_OBSERVABILITY_ENABLED: ${{ inputs.observability_enabled || 'default' }}
           VAR_OBSERVABILITY_ENABLED: ${{ vars.EASYSUBWAY_K3S_OBSERVABILITY_ENABLED }}
@@ -81,6 +96,18 @@ jobs:
               exit 1
             fi
           done
+          if [[ "${INPUT_ACTION}" != "deploy" && "${INPUT_ACTION}" != "rollback" ]]; then
+            echo "action must be deploy or rollback: ${INPUT_ACTION}" >&2
+            exit 1
+          fi
+          if [[ ! "${INPUT_IMAGE_REF}" =~ ^(main|sha-[a-f0-9]{40})$ ]]; then
+            echo "image_ref must be 'main' or 'sha-<40hex>': ${INPUT_IMAGE_REF}" >&2
+            exit 1
+          fi
+          if [[ "${INPUT_ACTION}" == "rollback" && -n "${INPUT_DESCRIPTOR_URL}" ]]; then
+            echo "route_bundle_descriptor_url cannot be combined with action=rollback" >&2
+            exit 1
+          fi
           if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
             echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
             exit 1
@@ -113,21 +140,52 @@ jobs:
             echo "EASYSUBWAY_K3S_OBSERVABILITY_ENABLED must be empty, true, or false: ${OBSERVABILITY_ENABLED}" >&2
             exit 1
           fi
-          echo "observability_enabled=${OBSERVABILITY_ENABLED}" >> "${GITHUB_OUTPUT}"
+          staged_sha256="$(bash tools/deploy/homeserver-k8s-deploy.sh --print-staged-sha256)"
+          if [[ ! "${staged_sha256}" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "failed to compute staged deploy manifest sha256" >&2
+            exit 1
+          fi
+          {
+            echo "action=${INPUT_ACTION}"
+            echo "image_ref=${INPUT_IMAGE_REF}"
+            echo "observability_enabled=${OBSERVABILITY_ENABLED}"
+            echo "staged_sha256=${staged_sha256}"
+          } >> "${GITHUB_OUTPUT}"
+          printf 'validated action=%s image_ref=%s staged_sha256=%s\n' "${INPUT_ACTION}" "${INPUT_IMAGE_REF}" "${staged_sha256}"
 
       - name: Resolve immutable backend image digest
         id: resolve
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN || github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          INPUT_ACTION: ${{ steps.validate.outputs.action }}
+          INPUT_IMAGE_REF: ${{ steps.validate.outputs.image_ref }}
           INPUT_BACKEND_IMAGE: ${{ inputs.backend_image }}
         run: |
           set -euo pipefail
           image="${INPUT_BACKEND_IMAGE}"
+          if [[ "${INPUT_ACTION}" == "rollback" && -z "${image}" && "${INPUT_IMAGE_REF}" == "main" ]]; then
+            echo "deploy_action=rollback" >> "${GITHUB_OUTPUT}"
+            echo "backend_image=" >> "${GITHUB_OUTPUT}"
+            printf 'resolved deploy_action=rollback target=previous-k3s-revision\n'
+            exit 0
+          fi
           if [[ -z "${image}" ]]; then
-            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&per_page=20" --jq '[.workflow_runs[] | select(.head_sha == "'"${GITHUB_SHA}"'")][0].id // empty')"
+            target_sha="${GITHUB_SHA}"
+            if [[ "${INPUT_IMAGE_REF}" == sha-* ]]; then
+              target_sha="${INPUT_IMAGE_REF#sha-}"
+            fi
+            if [[ "${TRIGGERING_ACTOR}" != "github-actions[bot]" && "${INPUT_ACTION}" == "deploy" ]]; then
+              ci_run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'" and .conclusion == "success")][0].id // empty')"
+              if [[ -z "${ci_run_id}" ]]; then
+                echo "no successful Backend CI run found for ${target_sha}; pass explicit backend_image digest only for an approved override" >&2
+                exit 1
+              fi
+            fi
+            run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-release-artifacts.yml/runs?branch=main&status=success&head_sha=${target_sha}&per_page=5" --jq '[.workflow_runs[] | select(.head_sha == "'"${target_sha}"'")][0].id // empty')"
             if [[ -z "${run_id}" ]]; then
-              echo "no successful Backend Immutable Image Producer run found for ${GITHUB_SHA}; pass explicit backend_image digest if deploying a prior immutable build" >&2
+              echo "no successful Backend Immutable Image Producer run found for ${target_sha}; pass explicit backend_image digest if deploying a prior immutable build" >&2
               exit 1
             fi
             artifact_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("easysubway-backend-release-")))][0].id // empty')"
@@ -143,7 +201,9 @@ jobs:
             echo "backend_image must be an immutable ghcr.io/aquilaxk/easysubway-backend@sha256 digest" >&2
             exit 1
           fi
+          echo "deploy_action=deploy" >> "${GITHUB_OUTPUT}"
           echo "backend_image=${image}" >> "${GITHUB_OUTPUT}"
+          printf 'resolved deploy_action=deploy requested_action=%s image=%s\n' "${INPUT_ACTION}" "${image}"
 
       - name: Connect to Tailscale
         uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
@@ -193,6 +253,8 @@ jobs:
           HOME_GHCR_USERNAME: ${{ secrets.HOME_GHCR_USERNAME }}
           HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}
           BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
+          DEPLOY_ACTION: ${{ steps.resolve.outputs.deploy_action }}
+          STAGED_SHA256: ${{ steps.validate.outputs.staged_sha256 }}
           INPUT_DESCRIPTOR_URL: ${{ inputs.route_bundle_descriptor_url }}
           OBSERVABILITY_ENABLED: ${{ steps.validate.outputs.observability_enabled }}
         run: |
@@ -206,23 +268,28 @@ jobs:
             -o ConnectTimeout=15
           )
           LOCAL_ENV="${RUNNER_TEMP}/home-server.env"
+          LOCAL_GHCR_TOKEN="${RUNNER_TEMP}/ghcr.token"
           umask 077
           printf '%s\n' "${HOME_SERVER_ENV}" > "${LOCAL_ENV}"
+          chmod 600 "${LOCAL_ENV}"
 
           REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "umask 077 && mktemp -d /tmp/easysubway-deploy.XXXXXX")"
           cleanup_remote() {
-            rm -f "${LOCAL_ENV}"
+            rm -f "${LOCAL_ENV}" "${LOCAL_GHCR_TOKEN}"
             if [[ -n "${REMOTE_TMP_DIR:-}" ]]; then
               ssh "${SSH_OPTS[@]}" -p "${PORT}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" "rm -rf -- '${REMOTE_TMP_DIR}'" >/dev/null 2>&1 || true
             fi
           }
           trap cleanup_remote EXIT
 
-          scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_ENV}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/home-server.env"
-          if [[ -n "${HOME_GHCR_USERNAME}" && -n "${HOME_GHCR_TOKEN}" ]]; then
-            printf '%s\n' "${HOME_GHCR_TOKEN}" > "${RUNNER_TEMP}/ghcr.token"
-            scp "${SSH_OPTS[@]}" -P "${PORT}" "${RUNNER_TEMP}/ghcr.token" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/ghcr.token"
-            rm -f "${RUNNER_TEMP}/ghcr.token"
+          if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
+            scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_ENV}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/home-server.env"
+            if [[ -n "${HOME_GHCR_USERNAME}" && -n "${HOME_GHCR_TOKEN}" ]]; then
+              printf '%s\n' "${HOME_GHCR_TOKEN}" > "${LOCAL_GHCR_TOKEN}"
+              chmod 600 "${LOCAL_GHCR_TOKEN}"
+              scp "${SSH_OPTS[@]}" -P "${PORT}" "${LOCAL_GHCR_TOKEN}" "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}:${REMOTE_TMP_DIR}/ghcr.token"
+              rm -f "${LOCAL_GHCR_TOKEN}"
+            fi
           fi
 
           sh_quote() {
@@ -243,7 +310,9 @@ jobs:
             "$(sh_quote "${REMOTE_TMP_DIR}")" \
             "$(sh_quote "${HOME_GHCR_USERNAME}")" \
             "$(sh_quote "${INPUT_DESCRIPTOR_URL}")" \
-            "$(sh_quote "${OBSERVABILITY_ENABLED}")" <<'REMOTE'
+            "$(sh_quote "${OBSERVABILITY_ENABLED}")" \
+            "$(sh_quote "${DEPLOY_ACTION}")" \
+            "$(sh_quote "${STAGED_SHA256}")" <<'REMOTE'
           set -euo pipefail
           HOME_APP_DIR="$1"
           DEPLOY_SHA="$2"
@@ -252,6 +321,8 @@ jobs:
           HOME_GHCR_USERNAME="${5:-}"
           ROUTE_BUNDLE_DESCRIPTOR_URL="${6:-}"
           OBSERVABILITY_ENABLED="${7:-}"
+          DEPLOY_ACTION="${8:-deploy}"
+          EXPECTED_STAGED_SHA256="${9:-}"
 
           mkdir -p "${HOME_APP_DIR}"
           if [[ ! -d "${HOME_APP_DIR}/repo/.git" ]]; then
@@ -260,14 +331,23 @@ jobs:
           git -C "${HOME_APP_DIR}/repo" fetch --prune origin main
           git -C "${HOME_APP_DIR}/repo" checkout --force "${DEPLOY_SHA}"
 
+          if [[ -n "${EXPECTED_STAGED_SHA256}" ]]; then
+            DEPLOY_SHA="${DEPLOY_SHA}" \
+            REPO_DIR="${HOME_APP_DIR}/repo" \
+            bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh" --check-staged "${EXPECTED_STAGED_SHA256}"
+          fi
+
           GHCR_TOKEN_FILE=""
           if [[ -n "${HOME_GHCR_USERNAME}" && -f "${REMOTE_TMP_DIR}/ghcr.token" ]]; then
+            chmod 600 "${REMOTE_TMP_DIR}/ghcr.token"
             GHCR_TOKEN_FILE="${REMOTE_TMP_DIR}/ghcr.token"
           fi
 
           HOME_APP_DIR="${HOME_APP_DIR}" \
           REPO_DIR="${HOME_APP_DIR}/repo" \
           DEPLOY_SHA="${DEPLOY_SHA}" \
+          DEPLOY_ACTION="${DEPLOY_ACTION}" \
+          EXPECTED_STAGED_SHA256="${EXPECTED_STAGED_SHA256}" \
           BACKEND_IMAGE="${BACKEND_IMAGE}" \
           STAGED_ENV_FILE="${REMOTE_TMP_DIR}/home-server.env" \
           GHCR_USERNAME="${HOME_GHCR_USERNAME}" \
@@ -276,3 +356,51 @@ jobs:
           EASYSUBWAY_K3S_OBSERVABILITY_ENABLED="${OBSERVABILITY_ENABLED}" \
           bash "${HOME_APP_DIR}/repo/tools/deploy/homeserver-k8s-deploy.sh"
           REMOTE
+
+      - name: Verify live production edge probe
+        shell: bash
+        env:
+          DEPLOY_ACTION: ${{ steps.resolve.outputs.deploy_action }}
+          BACKEND_IMAGE: ${{ steps.resolve.outputs.backend_image }}
+          PUBLIC_API_BASE_URL: "https://easysubway-api.aquilaxk.site"
+        run: |
+          set -euo pipefail
+          headers_file="${RUNNER_TEMP}/prod-probe-headers.txt"
+          body_file="${RUNNER_TEMP}/prod-probe-body.txt"
+          ready_ok=0
+          for _ in $(seq 1 12); do
+            code="$(curl -sS -m 10 -D "${headers_file}" -o "${body_file}" -w '%{http_code}' "${PUBLIC_API_BASE_URL}/actuator/health/readiness" || printf '000')"
+            if [[ "${code}" == "200" ]] \
+              && grep -q '"UP"' "${body_file}" \
+              && grep -Eiq '^cache-control:[[:space:]]*public,[[:space:]]*max-age=1[[:space:]]*$' < <(tr -d '\r' < "${headers_file}"); then
+              ready_ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [[ "${ready_ok}" -ne 1 ]]; then
+            echo "production-probe failed: readiness endpoint did not return HTTP 200 UP with public max-age=1 cache-control" >&2
+            exit 1
+          fi
+          prom_code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "${PUBLIC_API_BASE_URL}/actuator/prometheus")"
+          internal_code="$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "${PUBLIC_API_BASE_URL}/internal/probe")"
+          if [[ "${prom_code}" != "404" || "${internal_code}" != "404" ]]; then
+            printf 'production-probe failed: blocked paths returned prometheus=%s internal=%s (expected 404/404)\n' "${prom_code}" "${internal_code}" >&2
+            exit 1
+          fi
+          printf 'production-probe ok: action=%s sha=%s image=%s readiness=200 blocked=%s/%s\n' \
+            "${DEPLOY_ACTION}" "${GITHUB_SHA}" "${BACKEND_IMAGE:-previous-revision}" "${prom_code}" "${internal_code}"
+
+      - name: Clean up ephemeral SSH and registry credentials
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- \
+            "${RUNNER_TEMP}/ssh" \
+            "${RUNNER_TEMP}/ghcr.token" \
+            "${RUNNER_TEMP}/home-server.env" \
+            "${RUNNER_TEMP}/backend-release.zip" \
+            "${RUNNER_TEMP}/release-metadata.txt" \
+            "${RUNNER_TEMP}/prod-probe-headers.txt" \
+            "${RUNNER_TEMP}/prod-probe-body.txt"

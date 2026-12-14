@@ -2,19 +2,128 @@
 set -Eeuo pipefail
 exec </dev/null
 
-# 홈서버(x86_64) 단일 노드 k3s 불변 다이제스트 배포 스크립트(서버 안에서 sudo 없이 실행).
-# - ghcr.io/aquilaxk/easysubway-backend@sha256:<64hex>만 허용한다(태그·latest 거부).
+# 홈서버(x86_64) 단일 노드 k3s 불변 다이제스트 배포·롤백 스크립트(서버 안에서 sudo 없이 실행).
+# - --print-staged-sha256 / --check-staged <sha256> 모드로 러너·호스트 스테이징 일치를 Fail-Closed 검증한다.
+# - DEPLOY_ACTION=deploy: ghcr.io/aquilaxk/easysubway-backend@sha256:<64hex>만 허용한다(태그·latest 거부).
+# - DEPLOY_ACTION=rollback: 직전 리비전으로 안전 롤백 후 루프백 readiness·차단 경로 404를 검증한다.
 # - env 검증·Journey V3 prod 속성 생성은 homeserver-journey-helper.py를 그대로 쓴다.
 # - 백엔드 환경 Secret은 불변 content-addressed Secret(backend-env-<12hex>)으로 생성해
 #   rollout undo 시 이전 리비전이 자신의 Secret을 그대로 유지하고 기동 자동 활성화로 복구된다.
 # - 가변 Secret(data-credentials·object-storage-credentials·edge-secrets·ghcr-pull-secret)은
 #   삭제 공백 없이 server-side apply로 갱신한다(값은 argv·로그에 남기지 않는다).
 
+STAGED_MANIFEST_RELPATHS=(
+	"infra/alertmanager/alertmanager.local.yml"
+	"infra/alertmanager/templates/email.tmpl"
+	"infra/grafana/provisioning/datasources/loki.yml"
+	"infra/grafana/provisioning/datasources/prometheus.yml"
+	"infra/homeserver/journey-profile-resource-policy.json"
+	"infra/homeserver/k3s/10-data.yaml"
+	"infra/homeserver/k3s/20-backend.yaml"
+	"infra/homeserver/k3s/30-caddy.yaml"
+	"infra/homeserver/k3s/40-cloudflared.yaml"
+	"infra/homeserver/k3s/50-network-policy.yaml"
+	"infra/homeserver/k3s/60-backup-cronjobs.yaml"
+	"infra/homeserver/k3s/70-observability.yaml"
+	"infra/homeserver/k3s/Caddyfile"
+	"infra/homeserver/k3s/alerts.yml"
+	"infra/homeserver/k3s/alloy.river"
+	"infra/homeserver/k3s/prometheus.yml"
+	"infra/loki/loki.yml"
+	"tools/deploy/backend-app-env.allowlist"
+	"tools/deploy/compose-server-env.allowlist"
+	"tools/deploy/homeserver-journey-helper.py"
+	"tools/deploy/homeserver-k8s-deploy.sh"
+	"tools/deploy/prepare-deployment-env.sh"
+)
+
+sha256_file() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | awk '{print $1}'
+	else
+		shasum -a 256 "$1" | awk '{print $1}'
+	fi
+}
+
+sha256_stdin() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum | awk '{print $1}'
+	else
+		shasum -a 256 | awk '{print $1}'
+	fi
+}
+
+compute_staged_sha256() {
+	local repo_root="$1"
+	local rel abs file_sha
+	{
+		for rel in "${STAGED_MANIFEST_RELPATHS[@]}"; do
+			abs="${repo_root}/${rel}"
+			if [[ ! -f "${abs}" || -L "${abs}" ]]; then
+				printf 'E_STAGED_MISSING_FILE: required regular file missing: %s\n' "${rel}" >&2
+				return 2
+			fi
+			file_sha="$(sha256_file "${abs}")"
+			printf '%s  %s\n' "${file_sha}" "${rel}"
+		done
+	} | sha256_stdin
+}
+
+check_staged_consistency() {
+	local repo_root="$1" expected_sha="$2" expected_head="${3:-}"
+	if [[ ! "${expected_sha}" =~ ^[a-f0-9]{64}$ ]]; then
+		printf 'E_STAGED_INVALID_DIGEST: expected 64-hex sha256\n' >&2
+		return 2
+	fi
+	if [[ -n "${expected_head}" ]]; then
+		if [[ ! "${expected_head}" =~ ^[a-f0-9]{40}$ ]]; then
+			printf 'E_STAGED_INVALID_HEAD: expected 40-hex commit sha\n' >&2
+			return 2
+		fi
+		local actual_head
+		actual_head="$(git -C "${repo_root}" rev-parse HEAD 2>/dev/null || true)"
+		if [[ "${actual_head}" != "${expected_head}" ]]; then
+			printf 'E_STAGED_HEAD_MISMATCH: expected %s got %s\n' "${expected_head}" "${actual_head:-<unknown>}" >&2
+			return 2
+		fi
+	fi
+	if git -C "${repo_root}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+		local dirty
+		dirty="$(git -C "${repo_root}" status --porcelain --untracked-files=all 2>/dev/null || true)"
+		if [[ -n "${dirty}" ]]; then
+			printf 'E_STAGED_DIRTY_WORKTREE: staged repository has local modifications\n' >&2
+			return 2
+		fi
+	fi
+	local actual_sha
+	actual_sha="$(compute_staged_sha256 "${repo_root}")"
+	if [[ "${actual_sha}" != "${expected_sha}" ]]; then
+		printf 'E_STAGED_MISMATCH: expected %s got %s\n' "${expected_sha}" "${actual_sha}" >&2
+		return 2
+	fi
+	return 0
+}
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEFAULT_REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+
+if [[ "${1:-}" == "--print-staged-sha256" ]]; then
+	compute_staged_sha256 "${REPO_DIR:-${DEFAULT_REPO_ROOT}}"
+	exit 0
+fi
+if [[ "${1:-}" == "--check-staged" ]]; then
+	check_staged_consistency "${REPO_DIR:-${DEFAULT_REPO_ROOT}}" "${2:-}" "${DEPLOY_SHA:-}"
+	printf 'staged consistency verified: sha256=%s\n' "${2}"
+	exit 0
+fi
+
 HOME_APP_DIR="${HOME_APP_DIR:?HOME_APP_DIR is required}"
 REPO_DIR="${REPO_DIR:-${HOME_APP_DIR}/repo}"
 DEPLOY_SHA="${DEPLOY_SHA:?DEPLOY_SHA is required}"
-BACKEND_IMAGE="${BACKEND_IMAGE:?BACKEND_IMAGE is required}"
-STAGED_ENV_FILE="${STAGED_ENV_FILE:?STAGED_ENV_FILE is required}"
+DEPLOY_ACTION="${DEPLOY_ACTION:-deploy}"
+EXPECTED_STAGED_SHA256="${EXPECTED_STAGED_SHA256:-}"
+BACKEND_IMAGE="${BACKEND_IMAGE:-}"
+STAGED_ENV_FILE="${STAGED_ENV_FILE:-}"
 ROUTE_BUNDLE_DESCRIPTOR_FILE="${EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_FILE:-}"
 ROUTE_BUNDLE_DESCRIPTOR_URL="${EASYSUBWAY_ROUTE_BUNDLE_DESCRIPTOR_URL:-}"
 GHCR_USERNAME="${GHCR_USERNAME:-}"
@@ -25,27 +134,40 @@ export KUBECONFIG
 NS="easysubway"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-600s}"
 ACTIVATION_LOCAL_PORT=18080
-SMOKE_LOCAL_PORT=18081
+SMOKE_LOCAL_PORT="${SMOKE_LOCAL_PORT:-18081}"
 # 20-backend.yaml startupProbe 최대 예산(5s * 72 = 360s)보다 30s 여유를 둔다.
 STARTUP_WAIT_TIMEOUT="390s"
 
+if [[ "${DEPLOY_ACTION}" != "deploy" && "${DEPLOY_ACTION}" != "rollback" ]]; then
+	printf 'invalid DEPLOY_ACTION: %s (expected deploy or rollback)\n' "${DEPLOY_ACTION}" >&2
+	exit 2
+fi
 if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
 	printf 'invalid DEPLOY_SHA\n' >&2
 	exit 2
 fi
-if [[ ! "${BACKEND_IMAGE}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
-	printf 'BACKEND_IMAGE must be an immutable ghcr.io/aquilaxk/easysubway-backend@sha256 digest\n' >&2
-	exit 2
+if [[ -n "${EXPECTED_STAGED_SHA256}" ]]; then
+	check_staged_consistency "${REPO_DIR}" "${EXPECTED_STAGED_SHA256}" "${DEPLOY_SHA}"
 fi
-if [[ ! -f "${STAGED_ENV_FILE}" || -L "${STAGED_ENV_FILE}" ]]; then
-	printf 'STAGED_ENV_FILE must be a regular file\n' >&2
-	exit 2
+if [[ "${DEPLOY_ACTION}" == "deploy" ]]; then
+	if [[ ! "${BACKEND_IMAGE}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
+		printf 'BACKEND_IMAGE must be an immutable ghcr.io/aquilaxk/easysubway-backend@sha256 digest\n' >&2
+		exit 2
+	fi
+	if [[ -z "${STAGED_ENV_FILE}" || ! -f "${STAGED_ENV_FILE}" || -L "${STAGED_ENV_FILE}" ]]; then
+		printf 'STAGED_ENV_FILE must be a regular file\n' >&2
+		exit 2
+	fi
+	chmod 600 "${STAGED_ENV_FILE}"
 fi
-chmod 600 "${STAGED_ENV_FILE}"
 
-for req_bin in curl flock python3 sha256sum "${K3S_BINARY}"; do
+for req_bin in curl flock python3 "${K3S_BINARY}"; do
 	command -v "${req_bin}" >/dev/null 2>&1 || { printf 'required command missing on host: %s\n' "${req_bin}" >&2; exit 2; }
 done
+if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+	printf 'required command missing on host: sha256sum\n' >&2
+	exit 2
+fi
 [[ -f "${KUBECONFIG}" ]] || { printf 'deployer kubeconfig missing: %s (run tools/platform/bootstrap-homeserver-k3s.sh once as root)\n' "${KUBECONFIG}" >&2; exit 2; }
 
 HELPER_PY="${REPO_DIR}/tools/deploy/homeserver-journey-helper.py"
@@ -110,9 +232,10 @@ start_port_forward() {
 }
 
 wait_http_up() {
-	local url="$1" max_wait="$2" elapsed=0
+	local url="$1" max_wait="$2" elapsed=0 body=""
 	while (( elapsed < max_wait )); do
-		if curl -fsS -m 3 "${url}" 2>/dev/null | grep -q '"UP"'; then return 0; fi
+		body="$(curl -fsS -m 3 "${url}" 2>/dev/null || true)"
+		if [[ "${body}" == *'"UP"'* ]]; then return 0; fi
 		sleep 2
 		elapsed=$((elapsed + 2))
 	done
@@ -153,6 +276,50 @@ cleanup_and_rollback() {
 	exit "${exit_code}"
 }
 trap cleanup_and_rollback EXIT
+
+if [[ "${DEPLOY_ACTION}" == "rollback" ]]; then
+	revision_count="$(kc rollout history deployment/backend | awk '/^[0-9]+[[:space:]]/ { c++ } END { print c + 0 }')"
+	if (( revision_count < 2 )); then
+		printf 'E_ROLLBACK_NO_PREVIOUS_REVISION: deployment/backend has only %s revision(s)\n' "${revision_count}" >&2
+		exit 1
+	fi
+	kc rollout undo deployment/backend >/dev/null
+	kc rollout status deployment/backend --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics backend; exit 1; }
+	start_port_forward svc/caddy "${SMOKE_LOCAL_PORT}" 80
+	wait_http_up "http://127.0.0.1:${SMOKE_LOCAL_PORT}/actuator/health/readiness" 60
+	for blocked_path in "/actuator/prometheus" "/actuator" "/internal/probe"; do
+		code="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:${SMOKE_LOCAL_PORT}${blocked_path}")"
+		if [[ "${code}" != "404" ]]; then
+			printf 'edge security check failed after rollback: %s returned HTTP %s (expected 404)\n' "${blocked_path}" "${code}" >&2
+			exit 1
+		fi
+	done
+	stop_port_forward
+	rolled_back_image="$(kc get deployment backend -o 'jsonpath={.spec.template.spec.containers[0].image}')"
+	if [[ ! "${rolled_back_image}" =~ ^ghcr\.io/aquilaxk/easysubway-backend@sha256:[a-f0-9]{64}$ ]]; then
+		printf 'E_ROLLBACK_IMAGE_UNEXPECTED: rolled back image is not an immutable digest\n' >&2
+		exit 1
+	fi
+	prev_generation=""
+	if [[ -f "${STATE_FILE}" && ! -L "${STATE_FILE}" ]]; then
+		prev_generation="$(awk -F= '/^EASYSUBWAY_TRAFFIC_GENERATION=/{sub(/^EASYSUBWAY_TRAFFIC_GENERATION=/,""); print; exit}' "${STATE_FILE}" || true)"
+	fi
+	tmp_state="$(mktemp "${SHARED_DIR}/active-release.XXXXXX")"
+	chmod 600 "${tmp_state}"
+	{
+		printf 'EASYSUBWAY_DEPLOY_SHA=%s\n' "${DEPLOY_SHA}"
+		printf 'EASYSUBWAY_BACKEND_IMAGE=%s\n' "${rolled_back_image}"
+		if [[ -n "${prev_generation}" ]]; then
+			printf 'EASYSUBWAY_TRAFFIC_GENERATION=%s\n' "${prev_generation}"
+		fi
+		printf 'EASYSUBWAY_DEPLOY_ACTION=rollback\n'
+		printf 'EASYSUBWAY_DEPLOYED_AT=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	} > "${tmp_state}"
+	mv "${tmp_state}" "${STATE_FILE}"
+	DEPLOY_SUCCEEDED=1
+	printf 'homeserver k3s rollback complete: sha=%s image=%s\n' "${DEPLOY_SHA}" "${rolled_back_image}"
+	exit 0
+fi
 
 # 1. 환경 변수 분리·검증 + Journey V3 prod 필수 속성
 cp "${STAGED_ENV_FILE}" "${WORKDIR}/deployment.env"
