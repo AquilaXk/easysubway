@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -15,6 +16,7 @@ const mobileRepository = "AquilaXk/easysubway";
 // #979: fixture 커밋은 ITX topology 적용 전 입력 팩을 담고, 출력 팩은 staging 뒤 커밋된 증거에서 파생한다.
 const ciMobileRevision = "430085f1b3ceea63ab400dc24c9006c66b1e3a89";
 const ciCapitalGzipSha256 = "609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a";
+const ciPubspecLockSha256 = "0cd1827dfe787668e32bf9d62653d17322f1514063b9f5ecf79d96ae6b222f5b";
 const releaseMobileRevision = "430085f1b3ceea63ab400dc24c9006c66b1e3a89";
 const releaseCapitalGzipSha256 = "609a74095859b5bf7602c25e142caa47cc212170a72d6240e2d01b39f874047a";
 const releaseIndexSha256 = "a39031e0e588508b1d111c830ef19441740ca15de6cad62ef9e9e8f5654468bf";
@@ -128,6 +130,11 @@ test("Data contracts discovery는 current Mobile v19 fixture identity만 요구�
     fixture.requiredFiles.find(({ path: file }) => file === "assets/datapacks/capital.sqlite.gz")
       .profileSha256["mobile-v19"],
     ciCapitalGzipSha256,
+  );
+  assert.equal(
+    fixture.requiredFiles.find(({ path: file }) => file === "pubspec.lock")
+      .profileSha256["mobile-v19"],
+    ciPubspecLockSha256,
   );
   assert.deepEqual(requiredOwnership.fixtureStageContracts.mobile, [
     'source=".external/mobile/apps/mobile"',
@@ -595,4 +602,46 @@ test("apply-itx 도구의 주석은 실제 derive step 이름을 가리키고 --
   assert.equal(tool.includes("derive-itx-mobile-fixture"), false);
   assert.ok(readFileSync(path.join(root, ".github/workflows/data-ci.yml"), "utf8").includes(`- name: ${stepName}`));
   assert.equal((tool.match(/option\("--derive-fixture"/gu) ?? []).length, 1);
+});
+
+test("data-test-ownership의 mobile-v19 requiredFiles sha256은 고정 fixture 커밋의 실제 파일 바이트와 일치한다", () => {
+  const fixture = ownership.fixtures.mobile;
+  const requiredFiles = fixture.requiredFiles;
+  assert.deepEqual(
+    requiredFiles.map(({ path: file }) => file),
+    [
+      "assets/datapacks/capital.sqlite.gz",
+      "assets/datapacks/metro_map_pack/basemap/labels.json",
+      "pubspec.yaml",
+      "pubspec.lock",
+    ],
+  );
+  const checkedOutSource = path.join(root, fixture.checkoutPath, fixture.sourcePath);
+  const hasExternalCheckout = existsSync(checkedOutSource);
+  let hasLocalCommit = false;
+  if (!hasExternalCheckout) {
+    try {
+      execFileSync("git", ["-C", root, "cat-file", "-e", `${ciMobileRevision}^{commit}`], { stdio: "ignore" });
+      hasLocalCommit = true;
+    } catch {
+      hasLocalCommit = false;
+    }
+  }
+  for (const entry of requiredFiles) {
+    const expectedSha256 = entry.profileSha256?.["mobile-v19"] ?? entry.sha256;
+    assert.match(expectedSha256, /^[a-f0-9]{64}$/u, `${entry.path}: 유효한 sha256이어야 함`);
+    if (hasExternalCheckout) {
+      const actualBytes = readFileSync(path.join(checkedOutSource, entry.path));
+      const actualSha256 = createHash("sha256").update(actualBytes).digest("hex");
+      assert.equal(actualSha256, expectedSha256, `${entry.path}: .external/mobile 체크아웃 바이트와 불일치`);
+    } else if (hasLocalCommit) {
+      const actualBytes = execFileSync(
+        "git",
+        ["-C", root, "show", `${ciMobileRevision}:${fixture.sourcePath}/${entry.path}`],
+        { maxBuffer: 64 * 1024 * 1024 },
+      );
+      const actualSha256 = createHash("sha256").update(actualBytes).digest("hex");
+      assert.equal(actualSha256, expectedSha256, `${entry.path}: 고정 커밋 ${ciMobileRevision} 바이트와 불일치`);
+    }
+  }
 });
