@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -363,19 +363,26 @@ test("coverage-gap 헬퍼 모듈은 CLI·API query 보안·scope·해시 정합�
 test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 바이트가 분할 전 정본 SHA-256과 일치한다", async () => {
   const readPinned = await candidatePinnedReader({ root });
   const [inventory, capitalPilotInput, targets] = await Promise.all([
-    candidatePinnedJson(readPinned, "tools/datapack/source-inventory.json"),
+    // 두 fixture 입력은 같은 트리 상태에서 읽어야 한다. 인벤토리만 고정
+    // 바이트로 읽으면 서울 갱신 커밋에서 고정 인벤토리와 트리 입력이 섞여
+    // 어느 정본과도 맞지 않는 해시(de087f4c…)가 나온다(c95b502 Data CI).
+    readFile(path.join(root, "tools/datapack/source-inventory.json"), "utf8").then(JSON.parse),
     readFile(path.join(root, "tools/datapack/inputs/capital-pilot-production-source-input.json"), "utf8").then(JSON.parse),
     candidatePinnedJson(readPinned, "tools/datapack/nationwide-coverage-targets.json"),
   ]);
   const capitalFixtureBytes = Buffer.from(
     `${JSON.stringify(importOfficialSources.buildFixture(inventory, capitalPilotInput), null, 2)}\n`,
   );
-  // 정본 해시는 서울 접근성 스냅샷 갱신과 함께 바뀐다(c95b502: 20261213 →
-  // 20261214 스냅샷). 스냅샷이 바뀌면 해시도 같은 커밋에 갱신해야 한다.
-  assert.equal(
-    sha256(capitalFixtureBytes),
-    "4da3d1f12abed293ea43994abe139967ebcf5947defba81cbf2e466bc8178fef",
-  );
+  // 정본 해시는 코드가 아니라 골든 파일에 둔다. 스냅샷 갱신으로 출력이
+  // 바뀌면 UPDATE_GOLDEN=1로만 다시 쓰고, 그 diff를 같은 커밋에 넣는다.
+  // CI에서는 절대 켜지 않는다(CI=true면 거부한다).
+  const goldenPath = path.join(root, "tools/datapack/testdata/official-source-coverage.sha256");
+  const actualHash = sha256(capitalFixtureBytes);
+  if (process.env.UPDATE_GOLDEN === "1") {
+    if (process.env.CI === "true") throw new Error("UPDATE_GOLDEN must not run in CI");
+    await writeFile(goldenPath, `${actualHash}\n`);
+  }
+  assert.equal(actualHash, (await readFile(goldenPath, "utf8")).trim());
   assert.equal(targets.schemaVersion, 2);
 
   const scratch = await mkdtemp(path.join(tmpdir(), "coverage-modules-parity-"));

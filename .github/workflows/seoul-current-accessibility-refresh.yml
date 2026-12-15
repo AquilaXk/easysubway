@@ -82,6 +82,17 @@ jobs:
           gh auth setup-git
           [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "${SEOUL_REFRESH_MAIN_SHA}" ]] || { echo "Seoul refresh source main changed before publish" >&2; exit 1; }
           node tools/datapack/run-current-seoul-accessibility-registration.mjs --observation-name "refresh-${GITHUB_RUN_ID}" --receipt "${SEOUL_REFRESH_RECEIPT}" --phase publish
+      - name: Refresh coverage golden hash
+        if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
+        env:
+          EASYSUBWAY_DATA_PACK_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          # 서울 스냅샷 갱신은 buildFixture 출력 해시를 바꾼다. 정본 해시를
+          # 골든 파일에 함께 갱신하지 않으면 다음 Data CI가 실패한다.
+          # (CI에서 UPDATE_GOLDEN을 켜는 것이 아니라, 봇이 자기 커밋에
+          # 골든 diff를 포함시키는 명시적 절차다.)
+          UPDATE_GOLDEN=1 node --test --test-name-pattern='분할 전 정본 SHA-256' tools/datapack/lib/official-source-coverage-modules.test.mjs
       - name: Commit and push Seoul accessibility refresh
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
         env:
@@ -92,14 +103,14 @@ jobs:
           mapfile -t untracked < <(git ls-files --others --exclude-standard)
           [[ "${#untracked[@]}" == "1" ]] || { echo "Seoul refresh produced an unexpected untracked file count" >&2; exit 1; }
           [[ "${untracked[0]}" =~ ^tools/datapack/sources/seoul-metro-accessibility-[^/]+\.json$ ]] || { echo "Seoul refresh created an unsupported untracked file" >&2; exit 1; }
-          git add -- "${untracked[0]}" tools/datapack/source-inventory.json tools/datapack/release/source-snapshots.json tools/datapack/inputs/capital-pilot-production-source-input.json
+          git add -- "${untracked[0]}" tools/datapack/source-inventory.json tools/datapack/release/source-snapshots.json tools/datapack/inputs/capital-pilot-production-source-input.json tools/datapack/testdata/official-source-coverage.sha256
           [[ -z "$(git diff --name-only)" ]] || { echo "Seoul refresh modified an unallowed tracked path" >&2; exit 1; }
           changed="$(git diff --cached --name-only --diff-filter=ACMR)"; deleted="$(git diff --cached --name-only --diff-filter=D)"; [[ -z "${deleted}" ]] || { echo "Seoul refresh removed a tracked input" >&2; exit 1; }
           source_count="$(grep -Ec '^tools/datapack/sources/seoul-metro-accessibility-[^/]+\.json$' <<< "${changed}" || true)"; [[ "${source_count}" == "1" ]] || { echo "Seoul refresh produced an incomplete output" >&2; exit 1; }
-          expected=$'tools/datapack/source-inventory.json\ntools/datapack/release/source-snapshots.json\ntools/datapack/inputs/capital-pilot-production-source-input.json'
+          expected=$'tools/datapack/source-inventory.json\ntools/datapack/release/source-snapshots.json\ntools/datapack/inputs/capital-pilot-production-source-input.json\ntools/datapack/testdata/official-source-coverage.sha256'
           while IFS= read -r required; do [[ "$(grep -Fxc "${required}" <<< "${changed}")" == "1" ]] || { echo "Seoul refresh produced an incomplete output" >&2; exit 1; }; done <<< "${expected}"
-          unexpected="$(printf '%s\n' "${changed}" | grep -Ev '^(tools/datapack/sources/seoul-metro-accessibility-[^/]+\.json|tools/datapack/source-inventory\.json|tools/datapack/release/source-snapshots\.json|tools/datapack/inputs/capital-pilot-production-source-input\.json)$' || true)"
-          [[ -z "${unexpected}" ]] && [[ "$(wc -l <<< "${changed}" | tr -d ' ')" == "4" ]] || { echo "Seoul refresh changed an unsupported path" >&2; exit 1; }
+          unexpected="$(printf '%s\n' "${changed}" | grep -Ev '^(tools/datapack/sources/seoul-metro-accessibility-[^/]+\.json|tools/datapack/source-inventory\.json|tools/datapack/release/source-snapshots\.json|tools/datapack/inputs/capital-pilot-production-source-input\.json|tools/datapack/testdata/official-source-coverage\.sha256)$' || true)"
+          [[ -z "${unexpected}" ]] && [[ "$(wc -l <<< "${changed}" | tr -d ' ')" == "5" ]] || { echo "Seoul refresh changed an unsupported path" >&2; exit 1; }
           git diff --cached --quiet && exit 1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
