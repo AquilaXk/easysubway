@@ -496,6 +496,54 @@ test("capital topology reverification은 24시간을 넘는 freshness를 거부�
   }
 });
 
+test("capital topology admission 게이트는 빌드 시계 경계에서 stale을 먼저 거부한다", async () => {
+  // 게이트 순서 고정: freshUntil이 빌드 시계(publishedAt)와 같거나 과거면
+  // admission stale이 먼저 터지고, 시계보다 1ms라도 미래면 admission을
+  // 통과해 reverification freshness 검사가 터진다.
+  const cases = [
+    { deltaMs: -1, pattern: /capital topology edge admission is stale/ },
+    { deltaMs: 0, pattern: /capital topology edge admission is stale/ },
+    { deltaMs: 1, pattern: /capital topology reverification freshness is invalid/ },
+  ];
+  for (const { deltaMs, pattern } of cases) {
+    const workspace = await mkdtemp(path.join(tmpdir(), "easysubway-topology-admission-boundary-"));
+    try {
+      const spec = await loadFixtureBoundCandidate(workspace);
+      const evidence = JSON.parse(await readCandidate(
+        spec.networkEdgeEvidence.capitalTopologyReverification.path,
+        "utf8",
+      ));
+      evidence.candidate.freshUntil = new Date(
+        Date.parse(spec.publishedAt) + deltaMs,
+      ).toISOString();
+      const candidate = JSON.parse(await readCandidate(
+        spec.networkEdgeEvidence.capitalTopologyCandidate.path,
+        "utf8",
+      ));
+      candidate.freshUntil = evidence.candidate.freshUntil;
+      const candidateBytes = Buffer.from(`${JSON.stringify(candidate)}\n`);
+      const candidatePath = path.join(workspace, "capital-route-topology.json");
+      await writeFile(candidatePath, candidateBytes);
+      const evidenceBytes = Buffer.from(`${JSON.stringify(evidence, null, 2)}\n`);
+      const evidencePath = path.join(workspace, "capital-topology-reverification.json");
+      await writeFile(evidencePath, evidenceBytes);
+      spec.networkEdgeEvidence.capitalTopologyReverification = {
+        path: evidencePath,
+        sha256: sha256(evidenceBytes),
+      };
+      spec.networkEdgeEvidence.capitalTopologyCandidate = {
+        ...spec.networkEdgeEvidence.capitalTopologyCandidate,
+        path: candidatePath,
+        sha256: sha256(candidateBytes),
+      };
+      spec.networkEdgeEvidence.capitalTopologyAdmission.freshUntil = evidence.candidate.freshUntil;
+      await assertCandidateBuildRejected(workspace, spec, pattern, `boundary-${deltaMs}`);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  }
+});
+
 test("capital topology reverification은 candidate line identity repin 변조를 거부한다", async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), "easysubway-topology-reverification-identity-"));
   try {

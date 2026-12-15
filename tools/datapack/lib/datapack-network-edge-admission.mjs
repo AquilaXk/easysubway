@@ -165,6 +165,9 @@ function candidateCapitalTopologyAdmission(admission, validationNow = candidateB
   return normalized;
 }
 
+// 벽시계(now)를 받지 않는다. freshness는 증거 안의 capturedAt·freshUntil·
+// reverifiedAt만으로 판정하므로 빌드 시각과 무관하게 같은 증거는 같은
+// 결과를 낸다. 빌드 시계 의존 검사는 앞단의 admission 게이트가 맡는다.
 export function validateCapitalTopologyReverification(
   evidence,
   topology,
@@ -436,6 +439,11 @@ async function validateAndApplyNetworkEdgeProvenance(
     JSON.stringify([...(snapshot.fieldsProvided ?? [])].sort(compareStrings)) !== expectedTopologyFields)) {
     throw new Error("capital topology fieldsProvided is invalid");
   }
+  // 게이트 순서 명세: admission stale 검사가 먼저, reverification freshness
+  // 검사가 그 다음이다. admission이 만료됐으면(freshUntil <= now) 그 사실
+  // 자체가 Fail-Closed 거부 사유이며, reverification은 admission이 유효할
+  // 때만 의미를 가진다. 순서를 바꾸면 만료된 admission이 freshness 문구로
+  // 가려지므로 바꾸지 않는다. 두 게이트가 같은 `now`(빌드 시계)를 쓴다.
   const topologyAdmission = candidateCapitalTopologyAdmission(
     evidence.capitalTopologyAdmission,
     now,
