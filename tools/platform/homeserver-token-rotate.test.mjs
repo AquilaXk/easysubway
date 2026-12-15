@@ -670,7 +670,7 @@ test("--install-user-cron installs 0700 ~/.local/bin copy, propagates --deploy-l
   }
 });
 
-test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispatch actor gate, zero-sudo git-show staging, deploy.lock, classified secrets, and actionlint cleanliness", () => {
+test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispatch actor gate, zero-sudo git-show staging, deploy.lock, and classified secrets", () => {
   const workflow = readFileSync(workflowPath, "utf8");
   assert.match(workflow, /^on:\n  workflow_dispatch:\n/m);
   assert.doesNotMatch(workflow, /^\s+(schedule|push|pull_request|pull_request_target|workflow_run):/m);
@@ -696,16 +696,9 @@ test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispa
   assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" show "\$\{TARGET_SHA\}:tools\/deploy\/rotate-homeserver-deployer-token\.sh"/);
   assert.match(workflow, /--deploy-lock-file "\$\{HOME_APP_DIR\}\/deploy\.lock"/);
   assert.match(workflow, /bash "\$\{ROTATE_STAGE\}\/rotate-homeserver-deployer-token\.sh"/);
-
-  // actionlint 바이너리는 러너에 미리 깔려 있지 않다. Platform CI가 공식
-  // 다운로드 스크립트로 받아 ACTIONLINT_BIN으로 넘긴다. 없으면 조용히
-  // null status로 떨어지지 않고 어디서 받아야 하는지 명시적으로 실패한다.
-  const actionlintBin = process.env.ACTIONLINT_BIN ?? "actionlint";
-  const lint = spawnSync(actionlintBin, [workflowPath], { encoding: "utf8" });
-  if (lint.error?.code === "ENOENT") {
-    throw new Error(`actionlint binary not found: ${actionlintBin} (Platform CI downloads it before the test step; set ACTIONLINT_BIN)`);
-  }
-  assert.equal(lint.status, 0, `actionlint failed:\n${lint.stdout}\n${lint.stderr}`);
+  // actionlint는 이 테스트에서 부르지 않는다. Platform CI의 "Lint workflows"
+  // 스텝(digest 고정 docker 이미지)이 같은 잡에서 계약 테스트보다 먼저 전
+  // 워크플로를 검사하므로 이 파일을 포함해 lint 게이트는 하나다.
 });
 
 test("tools/deploy/homeserver-k8s-deploy.sh validates SKIP_DEPLOYER_TOKEN_ROTATE, stages rotate script, and passes --cron-deploy-lock-file without nested --deploy-lock-file", () => {

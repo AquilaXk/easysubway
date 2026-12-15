@@ -76,21 +76,7 @@ jobs:
             node tools/ci/check-documentation-fragment-sync.mjs --check-all
           fi
 
-      - name: Download actionlint for contract tests
-        id: actionlint
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 플랫폼 계약 테스트가 spawnSync로 actionlint 바이너리를 부른다. 러너에
-          # 미리 깔려 있지 않으므로 공식 다운로드 스크립트로 받아 경로를 넘긴다.
-          # (워크플로 린트 스텝은 docker 이미지를 쓰므로 별개다.)
-          mkdir -p "${RUNNER_TEMP}/actionlint-bin"
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.12 "${RUNNER_TEMP}/actionlint-bin"
-          echo "executable=${RUNNER_TEMP}/actionlint-bin/actionlint" >> "${GITHUB_OUTPUT}"
-
       - name: Test platform contracts
-        env:
-          ACTIONLINT_BIN: ${{ steps.actionlint.outputs.executable }}
         run: |
           node --test tools/ci/check-documentation-fragment-sync.test.mjs
           node --test tools/ci/public-sensitivity-owner-receipt-caller.test.mjs
