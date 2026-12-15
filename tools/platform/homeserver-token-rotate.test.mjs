@@ -697,7 +697,14 @@ test(".github/workflows/homeserver-token-rotate.yml enforces #244 workflow_dispa
   assert.match(workflow, /--deploy-lock-file "\$\{HOME_APP_DIR\}\/deploy\.lock"/);
   assert.match(workflow, /bash "\$\{ROTATE_STAGE\}\/rotate-homeserver-deployer-token\.sh"/);
 
-  const lint = spawnSync("actionlint", [workflowPath], { encoding: "utf8" });
+  // actionlint 바이너리는 러너에 미리 깔려 있지 않다. Platform CI가 공식
+  // 다운로드 스크립트로 받아 ACTIONLINT_BIN으로 넘긴다. 없으면 조용히
+  // null status로 떨어지지 않고 어디서 받아야 하는지 명시적으로 실패한다.
+  const actionlintBin = process.env.ACTIONLINT_BIN ?? "actionlint";
+  const lint = spawnSync(actionlintBin, [workflowPath], { encoding: "utf8" });
+  if (lint.error?.code === "ENOENT") {
+    throw new Error(`actionlint binary not found: ${actionlintBin} (Platform CI downloads it before the test step; set ACTIONLINT_BIN)`);
+  }
   assert.equal(lint.status, 0, `actionlint failed:\n${lint.stdout}\n${lint.stderr}`);
 });
 
@@ -729,6 +736,12 @@ test("tools/deploy/homeserver-k8s-deploy.sh validates SKIP_DEPLOYER_TOKEN_ROTATE
     );
     writeFileSync(join(fakeCronBin, "crontab"), "#!/usr/bin/env bash\nexit 0\n", { mode: 0o755 });
 
+    // "crontab 없음" 케이스는 PATH에 bash만 두고 crontab이 없어야 한다.
+    // PATH에 /bin을 넣으면 Linux 러너에서 /bin → /usr/bin 심링크를 타
+    // crontab이 발견돼 케이스 2가 실패한다(macOS에서는 /bin에 crontab이
+    // 없어 로컬만 통과하던 함정). 훅이 부르는 bash는 심링크로 넣어 둔다.
+    symlinkSync("/bin/bash", join(fakeBin, "bash"));
+
     const runHook = (skipVal, withCrontab) =>
       spawnSync(
         "/bin/bash",
@@ -736,7 +749,7 @@ test("tools/deploy/homeserver-k8s-deploy.sh validates SKIP_DEPLOYER_TOKEN_ROTATE
         {
           encoding: "utf8",
           env: {
-            PATH: withCrontab ? `${fakeCronBin}:/bin` : `${fakeBin}:/bin`,
+            PATH: withCrontab ? `${fakeCronBin}:/bin` : fakeBin,
             REPO_DIR: repoDir,
             K3S_BINARY: "/custom/k3s",
             KUBECONFIG: "/tmp/custom.kubeconfig",
