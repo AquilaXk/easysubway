@@ -370,9 +370,11 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
   const capitalFixtureBytes = Buffer.from(
     `${JSON.stringify(importOfficialSources.buildFixture(inventory, capitalPilotInput), null, 2)}\n`,
   );
+  // 정본 해시는 서울 접근성 스냅샷 갱신과 함께 바뀐다(c95b502: 20261213 →
+  // 20261214 스냅샷). 스냅샷이 바뀌면 해시도 같은 커밋에 갱신해야 한다.
   assert.equal(
     sha256(capitalFixtureBytes),
-    "b0902a69126e8010e48b3a88461819e8341ecfe09def904f5d549e2663003fec",
+    "4da3d1f12abed293ea43994abe139967ebcf5947defba81cbf2e466bc8178fef",
   );
   assert.equal(targets.schemaVersion, 2);
 
