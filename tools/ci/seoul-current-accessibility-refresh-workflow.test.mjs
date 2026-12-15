@@ -28,6 +28,7 @@ test("pending full fan-in cannot reach a Seoul refresh side effect", () => {
     "Validate provider configuration",
     "Collect current snapshot",
     "Publish and register Seoul accessibility snapshot",
+    "Refresh coverage golden hash",
     "Commit and push Seoul accessibility refresh",
   ]) {
     const start = yml.indexOf(`      - name: ${name}\n`);
@@ -44,7 +45,9 @@ test("Seoul refresh workflow ends at ledger registration and never commits candi
   for (const candidateSide of ["candidate-build-spec.json", "release-request.json", "hash-evidence.json"]) {
     assert.equal(yml.includes(candidateSide), false, `${candidateSide} belongs to the nationwide candidate refresh`);
   }
-  assert.equal((yml.match(/\[\[ "\$\(wc -l <<< "\$\{changed\}" \| tr -d ' '\)" == "4" \]\]/g) ?? []).length, 1);
+  // 변경 파일은 정확히 5개다. 4개는 서울 갱신 산출물이고, 5번째는 4단계에서
+  // 추가된 정본 해시 골든 파일이다.
+  assert.equal((yml.match(/\[\[ "\$\(wc -l <<< "\$\{changed\}" \| tr -d ' '\)" == "5" \]\]/g) ?? []).length, 1);
 });
 
 test("Seoul refresh uses solo permissions and runs failure summary last", () => {

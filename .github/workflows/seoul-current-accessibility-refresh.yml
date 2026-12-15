@@ -92,7 +92,7 @@ jobs:
           # 골든 파일에 함께 갱신하지 않으면 다음 Data CI가 실패한다.
           # (CI에서 UPDATE_GOLDEN을 켜는 것이 아니라, 봇이 자기 커밋에
           # 골든 diff를 포함시키는 명시적 절차다.)
-          UPDATE_GOLDEN=1 node --test --test-name-pattern='분할 전 정본 SHA-256' tools/datapack/lib/official-source-coverage-modules.test.mjs
+          node tools/datapack/refresh-coverage-golden.mjs --update
       - name: Commit and push Seoul accessibility refresh
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
         env:
