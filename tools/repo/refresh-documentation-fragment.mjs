@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   hashWorktreeGitBlob,
   readDirtyPathsBatch,
@@ -19,6 +19,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
     headSha: null,
     observedAt: null,
     fragmentPath: "contracts/documentation/documentation-fragment.json",
+    catalogPath: "contracts/documentation/documentation-system-catalog.json",
     repoRoot: null,
   };
 
@@ -38,6 +39,8 @@ export function parseArgs(argv = process.argv.slice(2)) {
       options.observedAt = argv[++i];
     } else if (arg === "--fragment") {
       options.fragmentPath = argv[++i];
+    } else if (arg === "--catalog") {
+      options.catalogPath = argv[++i];
     } else if (arg === "--repo-root") {
       options.repoRoot = argv[++i];
     } else if (arg === "--help" || arg === "-h") {
@@ -53,6 +56,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
 export function refreshDocumentationFragment({
   repoRoot = null,
   fragmentPath = "contracts/documentation/documentation-fragment.json",
+  catalogPath = "contracts/documentation/documentation-system-catalog.json",
   headSha = null,
   observedAt = null,
   check = false,
@@ -239,6 +243,18 @@ export function refreshDocumentationFragment({
     );
   }
 
+  // The catalog mirrors this fragment (blobSha, lastVerifiedAt). Sync it in
+  // the same run, so a fragment refresh can never leave the catalog stale
+  // behind (a5af224 did exactly that). A missing catalog or entry is
+  // reported as drift, never auto-created.
+  const catalogSync = syncDocumentationCatalog({
+    root,
+    fragmentPath: resolvedFragmentPath,
+    catalogPath,
+    exec,
+    check,
+  });
+
   return {
     repository: fragment.repository,
     fragmentPath: resolvedFragmentPath,
@@ -253,7 +269,107 @@ export function refreshDocumentationFragment({
     hasContentDrift,
     drift,
     uncommittedWarnings,
+    catalogSync,
     updated: !check && hasDrift,
+  };
+}
+
+/**
+ * Sync the documentation-system-catalog entry for a fragment with the
+ * fragment file itself (github/docs, Backstage, Renovate and Kubernetes
+ * codegen all use the same rule: the generator rewrites every derived
+ * file in one pass, instead of leaving one to human memory).
+ *
+ * Expected values are read from the fragment file on disk, never from the
+ * catalog: blobSha is `git hash-object` of the fragment file, and
+ * lastVerifiedAt is the fragment's own stored value. In check mode nothing
+ * is written; drift is reported so CI can fail closed. A missing catalog
+ * file is skipped (fixtures without a catalog must keep working); a
+ * missing entry is reported as drift and never auto-created.
+ */
+export function syncDocumentationCatalog({
+  root,
+  fragmentPath,
+  catalogPath = "contracts/documentation/documentation-system-catalog.json",
+  exec = execFileSync,
+  check = false,
+} = {}) {
+  const resolvedCatalogPath = isAbsolute(catalogPath)
+    ? catalogPath
+    : join(root, catalogPath);
+  const resolvedFragmentPath = isAbsolute(fragmentPath)
+    ? fragmentPath
+    : join(root, fragmentPath);
+
+  if (!existsSync(resolvedCatalogPath)) {
+    return {
+      status: "skipped",
+      reason: "catalog-not-found",
+      catalogPath: resolvedCatalogPath,
+      drift: [],
+      updated: false,
+    };
+  }
+
+  const catalog = JSON.parse(readFileSync(resolvedCatalogPath, "utf8"));
+  const fragment = JSON.parse(readFileSync(resolvedFragmentPath, "utf8"));
+  const entry = Array.isArray(catalog.repositories)
+    ? catalog.repositories.find((item) => item.repository === fragment.repository)
+    : undefined;
+
+  if (!entry || !entry.fragment) {
+    return {
+      status: "drift",
+      reason: "catalog-entry-not-found",
+      catalogPath: resolvedCatalogPath,
+      drift: [
+        {
+          field: "entry",
+          current: null,
+          target: fragment.repository,
+        },
+      ],
+      updated: false,
+    };
+  }
+
+  const relativeFragmentPath = relative(root, resolvedFragmentPath);
+  const blobSha = exec("git", ["-C", root, "hash-object", relativeFragmentPath], {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+  }).trim();
+
+  if (!SHA_REGEX.test(blobSha)) {
+    throw new Error(`Invalid blob SHA for fragment: ${blobSha}`);
+  }
+
+  const drift = [];
+  if (entry.fragment.blobSha !== blobSha) {
+    drift.push({ field: "blobSha", current: entry.fragment.blobSha, target: blobSha });
+  }
+  if (entry.fragment.lastVerifiedAt !== fragment.lastVerifiedAt) {
+    drift.push({
+      field: "lastVerifiedAt",
+      current: entry.fragment.lastVerifiedAt,
+      target: fragment.lastVerifiedAt,
+    });
+  }
+
+  let updated = false;
+  if (!check && drift.length > 0) {
+    entry.fragment.blobSha = blobSha;
+    entry.fragment.lastVerifiedAt = fragment.lastVerifiedAt;
+    writeFileSync(resolvedCatalogPath, JSON.stringify(catalog, null, 2) + "\n", "utf8");
+    updated = true;
+  }
+
+  return {
+    status: drift.length > 0 ? "drift" : "in-sync",
+    catalogPath: resolvedCatalogPath,
+    blobSha,
+    lastVerifiedAt: fragment.lastVerifiedAt,
+    drift,
+    updated,
   };
 }
 
@@ -264,6 +380,9 @@ Usage: node tools/repo/refresh-documentation-fragment.mjs [options]
 One-click automated synchronization for documentation-fragment.json.
 Reads Git HEAD commit SHA and blob SHAs for all tracked resources,
 updating canonicalIdentity, lastVerifiedIdentity, and sourceSha in place.
+Also rewrites the matching catalog entry (blobSha, lastVerifiedAt) in
+documentation-system-catalog.json, so the fragment and the catalog cannot
+drift apart. Check mode never writes either file.
 
 Options:
   --check               Dry-run check mode: exit 0 if content is in sync, exit 1 if drift detected
@@ -272,6 +391,7 @@ Options:
   --head <sha>          Specify explicit commit SHA to bind as sourceSha (default: Git HEAD)
   --observed-at <iso>   Specify verification timestamp in ISO format
   --fragment <path>     Path to documentation-fragment.json (default: contracts/documentation/documentation-fragment.json)
+  --catalog <path>      Path to documentation-system-catalog.json (default: contracts/documentation/documentation-system-catalog.json)
   --repo-root <path>    Path to repository root (default: detected via git rev-parse)
   --quiet               Suppress informational output
   -h, --help            Show this help message
@@ -297,9 +417,12 @@ export function runCli(argv = process.argv.slice(2)) {
     const result = refreshDocumentationFragment(options);
 
     if (options.check) {
-      const isFailed = options.strictCommitSha
-        ? (result.driftCount > 0 || result.sourceShaChanged)
-        : result.hasContentDrift;
+      const catalogDriftCount = result.catalogSync?.drift?.length ?? 0;
+      const isFailed =
+        catalogDriftCount > 0 ||
+        (options.strictCommitSha
+          ? (result.driftCount > 0 || result.sourceShaChanged)
+          : result.hasContentDrift);
 
       if (isFailed) {
         console.error(
@@ -321,8 +444,13 @@ export function runCli(argv = process.argv.slice(2)) {
             );
           }
         }
+        for (const item of result.catalogSync?.drift ?? []) {
+          console.error(
+            `   - catalog ${item.field}: ${item.current} -> ${item.target}`,
+          );
+        }
         console.error(
-          `\n👉 Run "node tools/repo/refresh-documentation-fragment.mjs" to synchronize.`,
+          `\n👉 Run "node tools/repo/refresh-documentation-fragment.mjs --worktree" to synchronize the fragment and its catalog entry together.`,
         );
         return 1;
       }
@@ -363,6 +491,12 @@ export function runCli(argv = process.argv.slice(2)) {
       } else {
         console.log(
           `✨ [ALREADY UP TO DATE] ${result.repository} documentation-fragment.json already matches Git HEAD (${result.headSha.slice(0, 8)}).`,
+        );
+      }
+
+      if (result.catalogSync?.updated) {
+        console.log(
+          `   - documentation catalog synced to the fragment (blobSha, lastVerifiedAt).`,
         );
       }
 
