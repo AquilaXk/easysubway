@@ -460,8 +460,14 @@ test("capital topology reverification은 24시간을 넘는 freshness를 거부�
       spec.networkEdgeEvidence.capitalTopologyReverification.path,
       "utf8",
     ));
+    // 빌드 시계는 후보 시계(publishedAt)다(EASYSUBWAY_DATAPACK_BUILD_NOW).
+    // capturedAt 기준으로 변조하면 봇 후보 재생성이 publishedAt을
+    // capturedAt+24h 뒤로 옮기는 순간 변조 freshUntil이 빌드 시계보다 과거가 돼
+    // admission stale 게이트가 reverification freshness 검사보다 먼저 터진다.
+    // 그래서 변조 기준을 publishedAt으로 잡아, 변조 freshUntil이 빌드 시계보다
+    // 미래이면서 정책 창(capturedAt 기준 P7D)과는 어긋나게 한다.
     evidence.candidate.freshUntil = new Date(
-      Date.parse(evidence.candidate.capturedAt) + 24 * 60 * 60 * 1000 + 1,
+      Date.parse(spec.publishedAt) + 24 * 60 * 60 * 1000 + 1,
     ).toISOString();
     const candidate = JSON.parse(await readCandidate(
       spec.networkEdgeEvidence.capitalTopologyCandidate.path,
