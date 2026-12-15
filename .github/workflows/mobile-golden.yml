@@ -17,7 +17,14 @@ jobs:
   golden:
     name: Mobile Golden CI
     runs-on: macos-15
-    timeout-minutes: 15
+    # Timeout 30 (measured, not arbitrary): the longest successful run took
+    # 13m29s, so 15m was only 1.11x that and any cache miss or simulator
+    # delay could hit the wall. 30m is ~2.2x the observed maximum, inside
+    # the usual 2-3x rule and the Flutter/React Native macOS convention
+    # (20-75m). This covers execution time only: a macOS capacity queue
+    # cancel (no runner assigned) is a separate issue and is fixed by
+    # re-running the failed job, not by this timeout.
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
