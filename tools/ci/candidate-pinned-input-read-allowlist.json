@@ -341,6 +341,13 @@
       "reason": "ITX 청춘 커버리지 계약 및 승격 게이트 자체의 현재 작업 트리 계약을 검증하거나 변조 테스트 템플릿으로 읽는다."
     },
     {
+      "testFile": "tools/datapack/lib/official-source-coverage-modules.test.mjs",
+      "paths": [
+        "tools/datapack/source-inventory.json"
+      ],
+      "reason": "정본 해시 테스트는 현재 작업 트리 인벤토리로 픽스처를 만들어야 한다. 고정 바이트로 읽으면 이전 후보 인벤토리와 현재 입력이 섞여 c95b502에서 본 혼합 해시가 나온다."
+    },
+    {
       "testFile": "tools/datapack/lib/regional-timetable-integrator.test.mjs",
       "paths": [
         "tools/datapack/release/capital-production-canonical-pack.json"
