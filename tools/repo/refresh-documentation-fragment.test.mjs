@@ -8,6 +8,7 @@ import {
   parseArgs,
   refreshDocumentationFragment,
   runCli,
+  syncDocumentationCatalog,
 } from "./refresh-documentation-fragment.mjs";
 import { validateDocumentationRecord } from "../ci/documentation-inventory.mjs";
 import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
@@ -159,6 +160,42 @@ function createMockGitRepo() {
   writeFileSync(fragPath, JSON.stringify(fragment, null, 2) + "\n", "utf8");
 
   return { dir, initialCommitSha, readmeBlob, guideBlob, fragPath };
+}
+
+
+function writeStaleCatalog(dir) {
+  const catalogPath = join(
+    dir,
+    "contracts/documentation/documentation-system-catalog.json",
+  );
+  const catalog = {
+    $schema: "./documentation-system-catalog.schema.json",
+    schemaVersion: 1,
+    status: "PROPOSED",
+    repositories: [
+      {
+        repository: "AquilaXk/easysubway",
+        status: "ACTIVE",
+        fragment: {
+          gitSha: "0000000000000000000000000000000000000000",
+          path: "contracts/documentation/documentation-fragment.json",
+          blobSha: "0".repeat(40),
+          lastVerifiedAt: "2020-01-01T00:00:00.000Z",
+          verificationEvidence: [],
+        },
+      },
+    ],
+  };
+  writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + "\n", "utf8");
+  return catalogPath;
+}
+
+function fragmentBlobSha(dir) {
+  return execFileSync(
+    "git",
+    ["hash-object", "contracts/documentation/documentation-fragment.json"],
+    { cwd: dir, encoding: "utf8" },
+  ).trim();
 }
 
 test("parseArgs parses flags and rejects unknown options", () => {
@@ -455,6 +492,103 @@ test("refreshDocumentationFragment는 tracked resource가 없어도 sourceSha가
     assert.equal(result.driftCount, 0);
     assert.equal(result.updated, true);
     assert.equal(JSON.parse(readFileSync(fragPath, "utf8")).sourceSha, headSha);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refreshDocumentationFragment syncs the catalog together with the fragment", () => {
+  const { dir, fragPath } = createMockGitRepo();
+  try {
+    const catalogPath = writeStaleCatalog(dir);
+    writeFileSync(join(dir, "README.md"), "# Brand New Content\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Update docs"], { cwd: dir });
+
+    const result = refreshDocumentationFragment({
+      repoRoot: dir,
+      observedAt: "2026-09-23T12:00:00.000Z",
+    });
+
+    assert.equal(result.updated, true);
+    assert.equal(result.catalogSync.updated, true);
+    assert.equal(result.catalogSync.status, "drift");
+    const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+    const entry = catalog.repositories[0].fragment;
+    assert.equal(entry.blobSha, fragmentBlobSha(dir));
+    assert.equal(entry.lastVerifiedAt, "2026-09-23T12:00:00.000Z");
+    assert.equal(
+      entry.lastVerifiedAt,
+      JSON.parse(readFileSync(fragPath, "utf8")).lastVerifiedAt,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refreshDocumentationFragment fixes a stale catalog even when the fragment is already in sync", () => {
+  const { dir, fragPath } = createMockGitRepo();
+  try {
+    const catalogPath = writeStaleCatalog(dir);
+    const beforeFragment = readFileSync(fragPath, "utf8");
+
+    const result = refreshDocumentationFragment({ repoRoot: dir });
+
+    // The fragment itself must not be rewritten (a5af224 lesson: regenerating
+    // the fragment would move its blobSha again).
+    assert.equal(readFileSync(fragPath, "utf8"), beforeFragment);
+    assert.equal(result.updated, false);
+    assert.equal(result.catalogSync.updated, true);
+    const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+    const entry = catalog.repositories[0].fragment;
+    assert.equal(entry.blobSha, fragmentBlobSha(dir));
+    assert.equal(
+      entry.lastVerifiedAt,
+      JSON.parse(beforeFragment).lastVerifiedAt,
+    );
+
+    // A second run is a no-op, and --check passes now.
+    const second = refreshDocumentationFragment({ repoRoot: dir, check: true });
+    assert.equal(second.catalogSync.updated, false);
+    assert.equal(second.catalogSync.drift.length, 0);
+    assert.equal(runCli(["--repo-root", dir, "--check", "--quiet"]), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refreshDocumentationFragment --check fails on catalog drift without writing", () => {
+  const { dir, fragPath } = createMockGitRepo();
+  try {
+    const catalogPath = writeStaleCatalog(dir);
+    const beforeFragment = readFileSync(fragPath, "utf8");
+    const beforeCatalog = readFileSync(catalogPath, "utf8");
+
+    const result = refreshDocumentationFragment({ repoRoot: dir, check: true });
+
+    assert.equal(readFileSync(fragPath, "utf8"), beforeFragment);
+    assert.equal(readFileSync(catalogPath, "utf8"), beforeCatalog);
+    assert.equal(result.catalogSync.drift.length, 2);
+    assert.deepEqual(
+      result.catalogSync.drift.map((d) => d.field),
+      ["blobSha", "lastVerifiedAt"],
+    );
+    assert.equal(runCli(["--repo-root", dir, "--check", "--quiet"]), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("syncDocumentationCatalog skips a missing catalog file instead of throwing", () => {
+  const { dir } = createMockGitRepo();
+  try {
+    const result = syncDocumentationCatalog({
+      root: dir,
+      fragmentPath: join(dir, "contracts/documentation/documentation-fragment.json"),
+    });
+    assert.equal(result.status, "skipped");
+    assert.equal(result.reason, "catalog-not-found");
+    assert.equal(result.updated, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
