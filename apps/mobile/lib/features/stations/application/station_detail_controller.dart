@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../domain/facility_status.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../realtime/realtime_repository.dart';
+import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 
@@ -377,24 +378,33 @@ class StationDetailController extends ChangeNotifier {
     if (repository == null) {
       return const RealtimeSnapshot.unavailable();
     }
-    final firstLine = detail.lines.isEmpty ? null : detail.lines.first;
-    if (firstLine == null) {
+    if (detail.lines.isEmpty) {
       return const RealtimeSnapshot(
         status: RealtimeSnapshotStatus.unsupported,
-        fallbackCode: 'LINE_MAPPING_MISSING',
-        message: '이 노선은 아직 실시간 열차 안내가 어려워요.',
+        message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
         receivedAt: '',
         arrivals: [],
       );
     }
+    // 환승역은 첫 호선이 제공기관 미지원일 수 있으므로 역에 속한 모든 호선을 조회해 합친다.
+    final snapshots = await Future.wait(
+      detail.lines.map(
+        (line) => _loadLineRealtimeSnapshot(repository, detail, line),
+      ),
+    );
+    return _mergeLineRealtimeSnapshots(snapshots);
+  }
+
+  Future<RealtimeSnapshot> _loadLineRealtimeSnapshot(
+    RealtimeRepository repository,
+    StationDetail detail,
+    StationSearchLine line,
+  ) async {
     try {
       return await repository.arrivals(
         RealtimeStationQuery(
           stationId: detail.id,
-          lineId: firstLine.id,
-          providerLineId: firstLine.stationCode.isEmpty
-              ? null
-              : firstLine.stationCode,
+          lineId: line.id,
           stationQueryName: detail.nameKo,
         ),
       );
@@ -412,6 +422,71 @@ class StationDetailController extends ChangeNotifier {
       );
       return const RealtimeSnapshot.unavailable();
     }
+  }
+
+  RealtimeSnapshot _mergeLineRealtimeSnapshots(
+    List<RealtimeSnapshot> snapshots,
+  ) {
+    final live = snapshots
+        .where(
+          (snapshot) =>
+              snapshot.status == RealtimeSnapshotStatus.fresh ||
+              snapshot.status == RealtimeSnapshotStatus.stale,
+        )
+        .toList(growable: false);
+    if (live.isNotEmpty) {
+      final hasFresh = live.any(
+        (snapshot) => snapshot.status == RealtimeSnapshotStatus.fresh,
+      );
+      // 일부 호선만 최신이면 오래된 호선 도착을 최신 응답으로 섞지 않는다.
+      final effective = hasFresh
+          ? live.where(
+              (snapshot) => snapshot.status == RealtimeSnapshotStatus.fresh,
+            )
+          : live;
+      final arrivals = [for (final snapshot in effective) ...snapshot.arrivals];
+      final receivedAt = effective
+          .map((snapshot) => snapshot.receivedAt)
+          .where((value) => value.isNotEmpty)
+          .fold<String>(
+            '',
+            (latest, value) => value.compareTo(latest) > 0 ? value : latest,
+          );
+      return RealtimeSnapshot(
+        status: hasFresh
+            ? RealtimeSnapshotStatus.fresh
+            : RealtimeSnapshotStatus.stale,
+        receivedAt: receivedAt,
+        arrivals: arrivals,
+      );
+    }
+
+    final unavailable = snapshots
+        .where(
+          (snapshot) => snapshot.status == RealtimeSnapshotStatus.unavailable,
+        )
+        .firstOrNull;
+    if (unavailable != null) {
+      return RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: unavailable.fallbackCode.isEmpty
+            ? 'PROVIDER_ERROR'
+            : unavailable.fallbackCode,
+        message: unavailable.message.trim().isEmpty
+            ? const RealtimeSnapshot.unavailable().message
+            : unavailable.message,
+      );
+    }
+
+    final unsupportedMessage = snapshots
+        .map((snapshot) => snapshot.message.trim())
+        .firstWhere((message) => message.isNotEmpty, orElse: () => '');
+    return RealtimeSnapshot(
+      status: RealtimeSnapshotStatus.unsupported,
+      message: unsupportedMessage.isEmpty
+          ? '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.'
+          : unsupportedMessage,
+    );
   }
 
   @override

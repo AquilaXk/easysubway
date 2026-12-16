@@ -48,6 +48,163 @@ void main() {
     controller.stopRealtimePolling();
     expect(controller.isRealtimePolling, isFalse);
   });
+
+  test('StationDetailController는 환승역 첫 호선이 미지원이어도 지원 노선 실시간을 조회한다', () async {
+    // 신분당선(첫 호선) 미지원 응답이 2호선 도착 정보를 가리지 않아야 한다.
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'shinbundang',
+        name: '수도권 신분당',
+        color: '#D4003B',
+        stationCode: '4',
+      ),
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '23',
+      ),
+    ]);
+    final realtimeRepo = _PerLineRealtimeRepo({
+      'shinbundang': const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unsupported,
+        fallbackCode: 'MAPPING_MISSING',
+        message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
+      ),
+      'seoul-2': const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '12:00:00',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '강남',
+            destination: '성수',
+            direction: '내선',
+            trainNo: '2001',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+    });
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-gangnam');
+
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.fresh,
+    );
+    expect(controller.state.realtimeSnapshot.arrivals.single.lineId, 'seoul-2');
+    expect(
+      realtimeRepo.queries.map((query) => query.lineId),
+      containsAll(['shinbundang', 'seoul-2']),
+    );
+    expect(
+      realtimeRepo.queries.every((query) => query.providerLineId == null),
+      isTrue,
+    );
+  });
+
+  test('StationDetailController는 환승역의 여러 호선 실시간 도착을 합친다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+      StationSearchLine(
+        id: 'seoul-4',
+        name: '수도권 4호선',
+        color: '#00A5DE',
+        stationCode: '433',
+      ),
+    ]);
+    final realtimeRepo = _PerLineRealtimeRepo({
+      'seoul-2': const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '12:00:00',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '강남',
+            direction: '내선',
+            trainNo: '2002',
+            message: '3분 후',
+            etaSeconds: 180,
+          ),
+        ],
+      ),
+      'seoul-4': const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '12:00:00',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '사당',
+            destination: '오이도',
+            direction: '하행',
+            trainNo: '4002',
+            message: '4분 후',
+            etaSeconds: 240,
+          ),
+        ],
+      ),
+    });
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.fresh,
+    );
+    expect(
+      controller.state.realtimeSnapshot.arrivals.map(
+        (arrival) => arrival.lineId,
+      ),
+      ['seoul-2', 'seoul-4'],
+    );
+  });
+
+  test('실시간 실패 문구는 내부 fallbackCode를 노출하지 않는다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '23',
+      ),
+    ]);
+    final realtimeRepo = _PerLineRealtimeRepo({
+      'seoul-2': const RealtimeSnapshot.unavailable(),
+    });
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-gangnam');
+
+    final snapshot = controller.state.realtimeSnapshot;
+    expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+    expect(snapshot.message, isNot(contains('PROVIDER_ERROR')));
+    expect(snapshot.message, isNot(contains('MAPPING_MISSING')));
+  });
 }
 
 class _FakeSearchRepo implements StationSearchRepository {
@@ -116,5 +273,63 @@ class _CountingRealtimeRepo implements RealtimeRepository {
         ),
       ],
     );
+  }
+}
+
+class _TransferStationSearchRepo implements StationSearchRepository {
+  _TransferStationSearchRepo(this.lines);
+
+  final List<StationSearchLine> lines;
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    return StationDetail(
+      id: stationId,
+      nameKo: '강남',
+      nameEn: 'Gangnam',
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      lines: lines,
+    );
+  }
+
+  @override
+  Future<List<StationExitInfo>> listStationExits(String stationId) async => [];
+
+  @override
+  Future<List<StationFacilityInfo>> listStationFacilities(
+    String stationId,
+  ) async => [];
+
+  @override
+  Future<List<StationSearchResult>> searchStations(
+    String query, {
+    String? region,
+  }) async => [];
+
+  @override
+  Future<List<StationSearchResult>> searchNearbyStations(
+    CurrentLocation location, {
+    int radiusMeters = 2000,
+    int limit = 10,
+  }) async => [];
+}
+
+class _PerLineRealtimeRepo implements RealtimeRepository {
+  _PerLineRealtimeRepo(this.byLineId);
+
+  final Map<String, RealtimeSnapshot> byLineId;
+  final List<RealtimeStationQuery> queries = [];
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    queries.add(query);
+    return byLineId[query.lineId] ??
+        const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unsupported,
+          fallbackCode: 'MAPPING_MISSING',
+          message: '서울 TOPIS 실시간 지원 범위 밖입니다.',
+        );
   }
 }

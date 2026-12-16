@@ -67,7 +67,7 @@ void main() {
             'data': {
               'status': 'UNSUPPORTED',
               'fallbackCode': 'UNSUPPORTED_REGION',
-              'message': '서울 TOPIS 실시간 지원 범위 밖입니다.',
+              'message': '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
               'arrivals': <Object?>[],
             },
           }),
@@ -87,7 +87,7 @@ void main() {
     );
 
     expect(snapshot.status, RealtimeSnapshotStatus.unsupported);
-    expect(snapshot.message, '서울 TOPIS 실시간 지원 범위 밖입니다.');
+    expect(snapshot.message, '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.');
   });
 
   test('realtime API 저장소는 비어 있는 선택 도착 표시 필드를 허용한다', () async {

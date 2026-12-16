@@ -247,9 +247,6 @@ extension _NetworkMapNearbyLoaders on _NetworkMapScreenState {
             RealtimeStationQuery(
               stationId: station.id,
               lineId: line.id,
-              providerLineId: line.stationCode.isEmpty
-                  ? null
-                  : line.stationCode,
               stationQueryName: station.nameKo,
             ),
           )
