@@ -768,14 +768,14 @@ with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
   }
 });
 
-test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 온노드 PVC 기본값으로 활성화하고 잘못된 대상은 Fail-Closed exit 2로 거부한다", () => {
+test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 pvc·hostpath 두 모드를 렌더하고 잘못된 대상은 Fail-Closed exit 2로 거부한다", () => {
   const script = read("tools/deploy/homeserver-k8s-deploy.sh");
   const blockMatch = script.match(
-    /MINIO_BACKUP_ENABLED="\$\{EASYSUBWAY_MINIO_BACKUP_ENABLED:-\}"[\s\S]*?MINIO_BACKUP_SUSPEND="true"\nfi/,
+    /MINIO_BACKUP_ENABLED="\$\{EASYSUBWAY_MINIO_BACKUP_ENABLED:-\}"[\s\S]*?MINIO_BACKUP_SUSPEND="true"\n\tMINIO_BACKUP_VOLUME_SPEC="persistentVolumeClaim: \{claimName: object-storage-backups\}"\nfi/,
   );
   assert.ok(blockMatch, "MINIO backup resolution block missing");
   const sedMatch = script.match(
-    /sed \\\n\t-e "s#__MINIO_BACKUP_SUSPEND__#\$\{MINIO_BACKUP_SUSPEND\}#g" \\\n\t-e "s#__MINIO_BACKUP_TARGET__#\$\{MINIO_BACKUP_TARGET\}#g" \\\n\t"\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml" > "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/,
+    /sed \\\n\t-e "s#__MINIO_BACKUP_SUSPEND__#\$\{MINIO_BACKUP_SUSPEND\}#g" \\\n\t-e "s#__MINIO_BACKUP_TARGET__#\$\{MINIO_BACKUP_TARGET\}#g" \\\n\t-e "s#__MINIO_BACKUP_VOLUME_SPEC__: \{\}#\$\{MINIO_BACKUP_VOLUME_SPEC\}#g" \\\n\t"\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml" > "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/,
   );
   assert.ok(sedMatch, "MINIO backup manifest render sed block missing");
 
@@ -790,7 +790,7 @@ test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 온노드 
           "-euo",
           "pipefail",
           "-c",
-          `${blockMatch[0]}\nprintf '%s|%s|%s\\n' "\${MINIO_BACKUP_ENABLED}" "\${MINIO_BACKUP_TARGET}" "\${MINIO_BACKUP_SUSPEND}"`,
+          `${blockMatch[0]}\nprintf '%s|%s|%s|%s\\n' "\${MINIO_BACKUP_ENABLED}" "\${MINIO_BACKUP_TARGET}" "\${MINIO_BACKUP_SUSPEND}" "\${MINIO_BACKUP_VOLUME_SPEC}"`,
         ],
         { encoding: "utf8", env: { PATH: process.env.PATH, WORKDIR: dir, ...env } },
       );
@@ -798,30 +798,65 @@ test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 온노드 
 
     const defaults = runBlock();
     assert.equal(defaults.status, 0, defaults.stderr);
-    assert.equal(defaults.stdout.trim(), "true|object-storage-backups|false");
+    assert.equal(
+      defaults.stdout.trim(),
+      "true|object-storage-backups|false|persistentVolumeClaim: {claimName: object-storage-backups}",
+    );
 
-    const fromDeploymentEnv = runBlock({}, 'EASYSUBWAY_MINIO_BACKUP_ENABLED="true"\nEASYSUBWAY_MINIO_BACKUP_TARGET="object-storage-backups-2"\r\n');
+    const fromDeploymentEnv = runBlock({}, 'EASYSUBWAY_MINIO_BACKUP_ENABLED="true"\nEASYSUBWAY_MINIO_BACKUP_TARGET="pvc:object-storage-backups-2"\r\n');
     assert.equal(fromDeploymentEnv.status, 0, fromDeploymentEnv.stderr);
-    assert.equal(fromDeploymentEnv.stdout.trim(), "true|object-storage-backups-2|false");
+    assert.equal(
+      fromDeploymentEnv.stdout.trim(),
+      "true|object-storage-backups-2|false|persistentVolumeClaim: {claimName: object-storage-backups-2}",
+    );
+
+    const hostpathFromEnv = runBlock({ EASYSUBWAY_MINIO_BACKUP_TARGET: "hostpath:/mnt/backup" });
+    assert.equal(hostpathFromEnv.status, 0, hostpathFromEnv.stderr);
+    assert.equal(
+      hostpathFromEnv.stdout.trim(),
+      "true|object-storage-backups|false|hostPath: {path: /mnt/backup, type: Directory}",
+    );
+
+    const hostpathFromDeploymentEnv = runBlock({}, "EASYSUBWAY_MINIO_BACKUP_TARGET=hostpath:/mnt/backup\n");
+    assert.equal(hostpathFromDeploymentEnv.status, 0, hostpathFromDeploymentEnv.stderr);
+    assert.equal(
+      hostpathFromDeploymentEnv.stdout.trim(),
+      "true|object-storage-backups|false|hostPath: {path: /mnt/backup, type: Directory}",
+    );
 
     const disabled = runBlock({ EASYSUBWAY_MINIO_BACKUP_ENABLED: "false" });
     assert.equal(disabled.status, 0, disabled.stderr);
-    assert.equal(disabled.stdout.trim(), "false||true");
+    assert.equal(
+      disabled.stdout.trim(),
+      "false||true|persistentVolumeClaim: {claimName: object-storage-backups}",
+    );
 
     const disabledFromEnv = runBlock({}, "EASYSUBWAY_MINIO_BACKUP_ENABLED=false\n");
     assert.equal(disabledFromEnv.status, 0, disabledFromEnv.stderr);
-    assert.equal(disabledFromEnv.stdout.trim(), "false||true");
+    assert.equal(
+      disabledFromEnv.stdout.trim(),
+      "false||true|persistentVolumeClaim: {claimName: object-storage-backups}",
+    );
 
     for (const [label, env, deploymentEnv] of [
       ["explicit empty target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "" }, ""],
       ["empty target in deployment.env", {}, "EASYSUBWAY_MINIO_BACKUP_TARGET=\n"],
+      ["legacy unprefixed target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "object-storage-backups" }, ""],
+      ["unknown mode", { EASYSUBWAY_MINIO_BACKUP_TARGET: "s3:bucket" }, ""],
       ["path-like target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "bad/target" }, ""],
       ["uppercase target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "Object-Storage" }, ""],
       ["leading hyphen target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "-backups" }, ""],
+      ["empty pvc name", { EASYSUBWAY_MINIO_BACKUP_TARGET: "pvc:" }, ""],
+      ["invalid pvc name", { EASYSUBWAY_MINIO_BACKUP_TARGET: "pvc:Object_Storage" }, ""],
+      ["empty hostpath", { EASYSUBWAY_MINIO_BACKUP_TARGET: "hostpath:" }, ""],
+      ["relative hostpath", { EASYSUBWAY_MINIO_BACKUP_TARGET: "hostpath:backup" }, ""],
+      ["dot relative hostpath", { EASYSUBWAY_MINIO_BACKUP_TARGET: "hostpath:./backup" }, ""],
+      ["dotdot hostpath", { EASYSUBWAY_MINIO_BACKUP_TARGET: "hostpath:/mnt/../etc" }, ""],
+      ["hostpath with sed delimiter", { EASYSUBWAY_MINIO_BACKUP_TARGET: "hostpath:/mnt/back#up" }, ""],
     ]) {
       const bad = runBlock(env, deploymentEnv);
       assert.equal(bad.status, 2, label);
-      assert.match(bad.stderr, /EASYSUBWAY_MINIO_BACKUP_TARGET must be set to a valid target when backup is enabled/, label);
+      assert.match(bad.stderr, /EASYSUBWAY_MINIO_BACKUP_TARGET must be pvc:<valid-name> or hostpath:<absolute-path>|EASYSUBWAY_MINIO_BACKUP_TARGET hostpath target must be an absolute mount path/, label);
     }
 
     const badEnabled = runBlock({ EASYSUBWAY_MINIO_BACKUP_ENABLED: "yes" });
@@ -829,23 +864,55 @@ test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 온노드 
     assert.match(badEnabled.stderr, /invalid EASYSUBWAY_MINIO_BACKUP_ENABLED/);
 
     const k8sDir = fileURLToPath(new URL("infra/homeserver/k3s", root));
-    const render = (suspend, target) => {
+    const render = (suspend, target, volumeSpec) => {
       const run = spawnSync("bash", ["-euo", "pipefail", "-c", sedMatch[0]], {
         encoding: "utf8",
-        env: { PATH: process.env.PATH, WORKDIR: dir, K8S_DIR: k8sDir, MINIO_BACKUP_SUSPEND: suspend, MINIO_BACKUP_TARGET: target },
+        env: {
+          PATH: process.env.PATH,
+          WORKDIR: dir,
+          K8S_DIR: k8sDir,
+          MINIO_BACKUP_SUSPEND: suspend,
+          MINIO_BACKUP_TARGET: target,
+          MINIO_BACKUP_VOLUME_SPEC: volumeSpec,
+        },
       });
       assert.equal(run.status, 0, run.stderr);
       return readFileSync(join(dir, "60-backup-cronjobs.yaml"), "utf8");
     };
 
-    const renderedEnabled = render("false", "object-storage-backups");
-    assert.doesNotMatch(renderedEnabled, /__MINIO_BACKUP_(SUSPEND|TARGET)__/);
-    assert.equal((renderedEnabled.match(/suspend: false/g) ?? []).length, 2);
-    assert.equal((renderedEnabled.match(/MINIO_BACKUP_TARGET, value: "object-storage-backups"/g) ?? []).length, 2);
-    assert.equal((renderedEnabled.match(/claimName: object-storage-backups/g) ?? []).length, 2);
+    const renderedPvc = render(
+      "false",
+      "object-storage-backups",
+      "persistentVolumeClaim: {claimName: object-storage-backups}",
+    );
+    assert.doesNotMatch(renderedPvc, /__MINIO_BACKUP_(SUSPEND|TARGET|VOLUME_SPEC)__/);
+    assert.equal((renderedPvc.match(/suspend: false/g) ?? []).length, 2);
+    assert.equal((renderedPvc.match(/MINIO_BACKUP_TARGET, value: "object-storage-backups"/g) ?? []).length, 2);
+    assert.equal((renderedPvc.match(/persistentVolumeClaim: \{claimName: object-storage-backups\}/g) ?? []).length, 2);
+    assert.doesNotMatch(renderedPvc, /hostPath:/);
 
-    const renderedDisabled = render("true", "");
-    assert.doesNotMatch(renderedDisabled, /__MINIO_BACKUP_(SUSPEND|TARGET)__/);
+    const renderedHostpath = render(
+      "false",
+      "object-storage-backups",
+      "hostPath: {path: /mnt/backup, type: Directory}",
+    );
+    assert.doesNotMatch(renderedHostpath, /__MINIO_BACKUP_(SUSPEND|TARGET|VOLUME_SPEC)__/);
+    assert.equal((renderedHostpath.match(/suspend: false/g) ?? []).length, 2);
+    assert.equal((renderedHostpath.match(/MINIO_BACKUP_TARGET, value: "object-storage-backups"/g) ?? []).length, 2);
+    assert.equal((renderedHostpath.match(/hostPath: \{path: \/mnt\/backup, type: Directory\}/g) ?? []).length, 2);
+    assert.doesNotMatch(renderedHostpath, /claimName: object-storage-backups/);
+    for (const rendered of [renderedPvc, renderedHostpath]) {
+      assert.match(rendered, /mc mirror --preserve --remove source\/easysubway-datapacks "\$\{backup_dir\}"/);
+      assert.match(rendered, /mc diff source\/easysubway-datapacks "\$\{backup_dir\}"/);
+      assert.match(rendered, /retention_days=30 rpo_hours=24/);
+    }
+
+    const renderedDisabled = render(
+      "true",
+      "",
+      "persistentVolumeClaim: {claimName: object-storage-backups}",
+    );
+    assert.doesNotMatch(renderedDisabled, /__MINIO_BACKUP_(SUSPEND|TARGET|VOLUME_SPEC)__/);
     assert.equal((renderedDisabled.match(/suspend: true/g) ?? []).length, 2);
     assert.equal((renderedDisabled.match(/MINIO_BACKUP_TARGET, value: ""/g) ?? []).length, 2);
   } finally {

@@ -107,7 +107,9 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(backupManifest, /ephemeral-storage:/);
   assert.equal((backupManifest.match(/suspend: __MINIO_BACKUP_SUSPEND__/g) ?? []).length, 2);
   assert.equal((backupManifest.match(/MINIO_BACKUP_TARGET, value: "__MINIO_BACKUP_TARGET__"/g) ?? []).length, 2);
-  assert.equal((backupManifest.match(/claimName: object-storage-backups/g) ?? []).length, 2);
+  assert.equal((backupManifest.match(/__MINIO_BACKUP_VOLUME_SPEC__/g) ?? []).length, 2);
+  assert.doesNotMatch(backupManifest, /claimName: object-storage-backups/);
+  assert.doesNotMatch(backupManifest, /hostPath:/);
   assert.equal((backupManifest.match(/mountPath: \/backups/g) ?? []).length, 4);
   assert.match(backupManifest, /name: backups, mountPath: \/backups, readOnly: true/);
   assert.match(backupManifest, /fsGroup: 1000/);
@@ -508,10 +510,15 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /EASYSUBWAY_MINIO_BACKUP_TARGET/);
   assert.match(script, /MINIO_BACKUP_ENABLED="\$\{MINIO_BACKUP_ENABLED:-true\}"/);
   assert.match(script, /MINIO_BACKUP_TARGET="object-storage-backups"/);
+  assert.match(script, /MINIO_BACKUP_TARGET_MODE="pvc:object-storage-backups"/);
+  assert.match(script, /case "\$\{MINIO_BACKUP_TARGET_MODE\}" in/);
+  assert.match(script, /hostPath: \{path: \$\{MINIO_BACKUP_HOSTPATH\}, type: Directory\}/);
+  assert.match(script, /persistentVolumeClaim: \{claimName: \$\{MINIO_BACKUP_PVC_NAME\}\}/);
   assert.match(script, /MINIO_BACKUP_SUSPEND="true"/);
   assert.match(script, /MINIO_BACKUP_SUSPEND="false"/);
   assert.match(script, /s#__MINIO_BACKUP_SUSPEND__#\$\{MINIO_BACKUP_SUSPEND\}#g/);
   assert.match(script, /s#__MINIO_BACKUP_TARGET__#\$\{MINIO_BACKUP_TARGET\}#g/);
+  assert.match(script, /s#__MINIO_BACKUP_VOLUME_SPEC__: \{\}#\$\{MINIO_BACKUP_VOLUME_SPEC\}#g/);
   assert.match(script, /kc apply -f "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/);
   assert.doesNotMatch(script, /kc apply -f "\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml"/);
   assert.match(script, /render-k8s-secrets/);
@@ -1381,6 +1388,37 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
     assert.match(errRule.stderr, /bad_rules/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MinIO 백업 CronJob 템플릿은 pvc 모드와 hostpath 모드 볼륨 스펙을 주입해 렌더한다", () => {
+  const template = read(`${K8S}/60-backup-cronjobs.yaml`);
+  const render = (volumeSpec) => template
+    .replaceAll("__MINIO_BACKUP_SUSPEND__", "false")
+    .replaceAll("__MINIO_BACKUP_TARGET__", "object-storage-backups")
+    .replaceAll("__MINIO_BACKUP_VOLUME_SPEC__: {}", volumeSpec);
+
+  const pvcRendered = render("persistentVolumeClaim: {claimName: object-storage-backups}");
+  assert.doesNotMatch(pvcRendered, /__MINIO_BACKUP_(SUSPEND|TARGET|VOLUME_SPEC)__/);
+  assert.equal((pvcRendered.match(/suspend: false/g) ?? []).length, 2);
+  assert.equal((pvcRendered.match(/persistentVolumeClaim: \{claimName: object-storage-backups\}/g) ?? []).length, 2);
+  assert.doesNotMatch(pvcRendered, /hostPath:/);
+
+  const hostpathRendered = render("hostPath: {path: /mnt/backup, type: Directory}");
+  assert.doesNotMatch(hostpathRendered, /__MINIO_BACKUP_(SUSPEND|TARGET|VOLUME_SPEC)__/);
+  assert.equal((hostpathRendered.match(/suspend: false/g) ?? []).length, 2);
+  assert.equal((hostpathRendered.match(/hostPath: \{path: \/mnt\/backup, type: Directory\}/g) ?? []).length, 2);
+  assert.doesNotMatch(hostpathRendered, /claimName: object-storage-backups/);
+
+  const inlineScripts = (manifest) => [...manifest.matchAll(/- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/g)].map((m) => m[1]);
+  assert.equal(inlineScripts(pvcRendered).length, 4);
+  assert.deepEqual(inlineScripts(pvcRendered), inlineScripts(hostpathRendered));
+  for (const rendered of [pvcRendered, hostpathRendered]) {
+    assert.equal((rendered.match(/MINIO_BACKUP_TARGET, value: "object-storage-backups"/g) ?? []).length, 2);
+    assert.match(rendered, /mc mirror --preserve --remove source\/easysubway-datapacks "\$\{backup_dir\}"/);
+    assert.match(rendered, /mc diff source\/easysubway-datapacks "\$\{backup_dir\}"/);
+    assert.match(rendered, /retention_days=30 rpo_hours=24/);
+    assert.match(rendered, /schedule: "30 19 \* \* 0"/);
   }
 });
 
