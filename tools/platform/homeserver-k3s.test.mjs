@@ -107,12 +107,18 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(backupManifest, /ephemeral-storage:/);
   assert.equal((backupManifest.match(/suspend: __MINIO_BACKUP_SUSPEND__/g) ?? []).length, 2);
   assert.equal((backupManifest.match(/MINIO_BACKUP_TARGET, value: "__MINIO_BACKUP_TARGET__"/g) ?? []).length, 2);
-  assert.match(backupManifest, /mc mirror --preserve --remove source\/easysubway-datapacks backup\/easysubway-datapacks/);
-  assert.match(backupManifest, /mc diff source\/easysubway-datapacks backup\/easysubway-datapacks/);
+  assert.equal((backupManifest.match(/claimName: object-storage-backups/g) ?? []).length, 2);
+  assert.equal((backupManifest.match(/mountPath: \/backups/g) ?? []).length, 4);
+  assert.match(backupManifest, /name: backups, mountPath: \/backups, readOnly: true/);
+  assert.match(backupManifest, /fsGroup: 1000/);
+  assert.doesNotMatch(backupManifest, /object-storage-backup-credentials/);
+  assert.match(backupManifest, /mc mirror --preserve --remove source\/easysubway-datapacks "\$\{backup_dir\}"/);
+  assert.match(backupManifest, /mc diff source\/easysubway-datapacks "\$\{backup_dir\}"/);
+  assert.match(backupManifest, /backup_dir="\/backups\/\$\{MINIO_BACKUP_TARGET\}\/easysubway-datapacks"/);
   assert.match(backupManifest, /retention_days=30 rpo_hours=24/);
   assert.match(backupManifest, /object-storage-restore-rehearsal/);
   assert.match(backupManifest, /schedule: "30 19 \* \* 0"/);
-  assert.match(backupManifest, /backup\/easysubway-datapacks\/catalog/);
+  assert.match(backupManifest, /mc mirror --preserve "\$\{backup_dir\}\/catalog" "source\/\$\{rehearsal\}\/catalog"/);
 
   const promConfig = read(`${K8S}/prometheus.yml`);
   assert.match(promConfig, /backend:8080/);
@@ -142,6 +148,9 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /MinioDriveUsageWarning/);
   assert.match(k3sAlerts, /MinioDriveUsageCritical/);
   assert.match(k3sAlerts, /MinioDatapackBucketUsageWarning/);
+  assert.match(k3sAlerts, /MinioBackupPvcUsageWarning/);
+  assert.match(k3sAlerts, /MinioBackupPvcUsageCritical/);
+  assert.match(k3sAlerts, /kubelet_volume_stats_used_bytes\{namespace="easysubway",persistentvolumeclaim="object-storage-backups"\}/);
   assert.match(k3sAlerts, /MinioS3FiveXxErrors/);
   assert.match(k3sAlerts, /CloudflaredTunnelNoHealthyConnections/);
   assert.match(k3sAlerts, /CloudflaredTunnelRequestErrors/);
@@ -243,6 +252,13 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   const minioPvc = dataManifest.match(/name: object-storage-data\n  namespace: easysubway\nspec:[\s\S]*?requests: \{storage: ([^}]+)\}/);
   assert.ok(minioPvc, "object-storage-data PVC block missing");
   assert.equal(minioPvc[1], "40Gi");
+  const minioBackupPvc = dataManifest.match(
+    /name: object-storage-backups\n  namespace: easysubway\n  labels: [^\n]+\nspec:\n[\s\S]*?(?=\n---)/,
+  );
+  assert.ok(minioBackupPvc, "object-storage-backups PVC block missing");
+  assert.match(minioBackupPvc[0], /storageClassName: local-path/);
+  assert.match(minioBackupPvc[0], /accessModes: \["ReadWriteOnce"\]/);
+  assert.match(minioBackupPvc[0], /requests: \{storage: 40Gi\}/);
 
   const caddyManifest = read(`${K8S}/30-caddy.yaml`);
   assert.match(caddyManifest, /containerPort: 8080/);
@@ -490,6 +506,8 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /EASYSUBWAY_OBJECT_STORAGE_PORT/);
   assert.match(script, /EASYSUBWAY_MINIO_BACKUP_ENABLED/);
   assert.match(script, /EASYSUBWAY_MINIO_BACKUP_TARGET/);
+  assert.match(script, /MINIO_BACKUP_ENABLED="\$\{MINIO_BACKUP_ENABLED:-true\}"/);
+  assert.match(script, /MINIO_BACKUP_TARGET="object-storage-backups"/);
   assert.match(script, /MINIO_BACKUP_SUSPEND="true"/);
   assert.match(script, /MINIO_BACKUP_SUSPEND="false"/);
   assert.match(script, /s#__MINIO_BACKUP_SUSPEND__#\$\{MINIO_BACKUP_SUSPEND\}#g/);
@@ -1374,8 +1392,10 @@ test("MinIO 백업 CronJob 스크립트와 Phase 1 통합 테스트 스크립트
     const script = match[1].replace(/^                  /gm, "");
     assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, `${name} script must be POSIX sh valid`);
     assert.match(script, /MINIO_BACKUP_TARGET is required/);
-    assert.match(script, /backup credentials missing/);
+    assert.match(script, /source object storage credentials missing/);
+    assert.doesNotMatch(script, /backup credentials missing/);
     assert.match(script, /mc diff /);
+    assert.match(script, /\/backups\/\$\{MINIO_BACKUP_TARGET\}/);
   }
   const backupScript = backupManifest.match(/name: object-storage-backup[\s\S]*?- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/)[1];
   assert.match(backupScript, /mc mirror --preserve --remove/);

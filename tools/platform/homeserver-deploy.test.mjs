@@ -767,3 +767,88 @@ with socketserver.TCPServer(("127.0.0.1", int(sys.argv[1])), H) as s:
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("tools/deploy/homeserver-k8s-deploy.sh MinIO 백업 스위치는 온노드 PVC 기본값으로 활성화하고 잘못된 대상은 Fail-Closed exit 2로 거부한다", () => {
+  const script = read("tools/deploy/homeserver-k8s-deploy.sh");
+  const blockMatch = script.match(
+    /MINIO_BACKUP_ENABLED="\$\{EASYSUBWAY_MINIO_BACKUP_ENABLED:-\}"[\s\S]*?MINIO_BACKUP_SUSPEND="true"\nfi/,
+  );
+  assert.ok(blockMatch, "MINIO backup resolution block missing");
+  const sedMatch = script.match(
+    /sed \\\n\t-e "s#__MINIO_BACKUP_SUSPEND__#\$\{MINIO_BACKUP_SUSPEND\}#g" \\\n\t-e "s#__MINIO_BACKUP_TARGET__#\$\{MINIO_BACKUP_TARGET\}#g" \\\n\t"\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml" > "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/,
+  );
+  assert.ok(sedMatch, "MINIO backup manifest render sed block missing");
+
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-minio-backup-switch-"));
+  try {
+    const depEnv = join(dir, "deployment.env");
+    const runBlock = (env = {}, deploymentEnv = "") => {
+      writeFileSync(depEnv, deploymentEnv, "utf8");
+      return spawnSync(
+        "bash",
+        [
+          "-euo",
+          "pipefail",
+          "-c",
+          `${blockMatch[0]}\nprintf '%s|%s|%s\\n' "\${MINIO_BACKUP_ENABLED}" "\${MINIO_BACKUP_TARGET}" "\${MINIO_BACKUP_SUSPEND}"`,
+        ],
+        { encoding: "utf8", env: { PATH: process.env.PATH, WORKDIR: dir, ...env } },
+      );
+    };
+
+    const defaults = runBlock();
+    assert.equal(defaults.status, 0, defaults.stderr);
+    assert.equal(defaults.stdout.trim(), "true|object-storage-backups|false");
+
+    const fromDeploymentEnv = runBlock({}, 'EASYSUBWAY_MINIO_BACKUP_ENABLED="true"\nEASYSUBWAY_MINIO_BACKUP_TARGET="object-storage-backups-2"\r\n');
+    assert.equal(fromDeploymentEnv.status, 0, fromDeploymentEnv.stderr);
+    assert.equal(fromDeploymentEnv.stdout.trim(), "true|object-storage-backups-2|false");
+
+    const disabled = runBlock({ EASYSUBWAY_MINIO_BACKUP_ENABLED: "false" });
+    assert.equal(disabled.status, 0, disabled.stderr);
+    assert.equal(disabled.stdout.trim(), "false||true");
+
+    const disabledFromEnv = runBlock({}, "EASYSUBWAY_MINIO_BACKUP_ENABLED=false\n");
+    assert.equal(disabledFromEnv.status, 0, disabledFromEnv.stderr);
+    assert.equal(disabledFromEnv.stdout.trim(), "false||true");
+
+    for (const [label, env, deploymentEnv] of [
+      ["explicit empty target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "" }, ""],
+      ["empty target in deployment.env", {}, "EASYSUBWAY_MINIO_BACKUP_TARGET=\n"],
+      ["path-like target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "bad/target" }, ""],
+      ["uppercase target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "Object-Storage" }, ""],
+      ["leading hyphen target", { EASYSUBWAY_MINIO_BACKUP_TARGET: "-backups" }, ""],
+    ]) {
+      const bad = runBlock(env, deploymentEnv);
+      assert.equal(bad.status, 2, label);
+      assert.match(bad.stderr, /EASYSUBWAY_MINIO_BACKUP_TARGET must be set to a valid target when backup is enabled/, label);
+    }
+
+    const badEnabled = runBlock({ EASYSUBWAY_MINIO_BACKUP_ENABLED: "yes" });
+    assert.equal(badEnabled.status, 2);
+    assert.match(badEnabled.stderr, /invalid EASYSUBWAY_MINIO_BACKUP_ENABLED/);
+
+    const k8sDir = fileURLToPath(new URL("infra/homeserver/k3s", root));
+    const render = (suspend, target) => {
+      const run = spawnSync("bash", ["-euo", "pipefail", "-c", sedMatch[0]], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, WORKDIR: dir, K8S_DIR: k8sDir, MINIO_BACKUP_SUSPEND: suspend, MINIO_BACKUP_TARGET: target },
+      });
+      assert.equal(run.status, 0, run.stderr);
+      return readFileSync(join(dir, "60-backup-cronjobs.yaml"), "utf8");
+    };
+
+    const renderedEnabled = render("false", "object-storage-backups");
+    assert.doesNotMatch(renderedEnabled, /__MINIO_BACKUP_(SUSPEND|TARGET)__/);
+    assert.equal((renderedEnabled.match(/suspend: false/g) ?? []).length, 2);
+    assert.equal((renderedEnabled.match(/MINIO_BACKUP_TARGET, value: "object-storage-backups"/g) ?? []).length, 2);
+    assert.equal((renderedEnabled.match(/claimName: object-storage-backups/g) ?? []).length, 2);
+
+    const renderedDisabled = render("true", "");
+    assert.doesNotMatch(renderedDisabled, /__MINIO_BACKUP_(SUSPEND|TARGET)__/);
+    assert.equal((renderedDisabled.match(/suspend: true/g) ?? []).length, 2);
+    assert.equal((renderedDisabled.match(/MINIO_BACKUP_TARGET, value: ""/g) ?? []).length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
