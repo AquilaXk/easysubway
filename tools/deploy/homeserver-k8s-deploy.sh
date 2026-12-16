@@ -395,7 +395,8 @@ if [[ "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "fal
 fi
 
 # MinIO 증분 미러 백업은 온노드 PVC(object-storage-backups) 대상을 기본 활성화한다.
-# 대상이 비어 있거나 Kubernetes 리소스 이름 형식이 아니면 Fail-Closed exit 2로 막는다.
+# EASYSUBWAY_MINIO_BACKUP_TARGET은 `pvc:<이름>` 또는 `hostpath:<절대 마운트 경로>` 모드다.
+# 형식이 다르거나 PVC 이름·절대경로가 잘못되면 Fail-Closed exit 2로 막는다.
 MINIO_BACKUP_ENABLED="${EASYSUBWAY_MINIO_BACKUP_ENABLED:-}"
 if [[ -z "${MINIO_BACKUP_ENABLED}" ]]; then
 	MINIO_BACKUP_ENABLED="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_ENABLED=/{sub(/^EASYSUBWAY_MINIO_BACKUP_ENABLED=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
@@ -406,22 +407,43 @@ if [[ "${MINIO_BACKUP_ENABLED}" != "true" && "${MINIO_BACKUP_ENABLED}" != "false
 	exit 2
 fi
 if [[ -n "${EASYSUBWAY_MINIO_BACKUP_TARGET+x}" ]]; then
-	MINIO_BACKUP_TARGET="${EASYSUBWAY_MINIO_BACKUP_TARGET}"
+	MINIO_BACKUP_TARGET_MODE="${EASYSUBWAY_MINIO_BACKUP_TARGET}"
 else
-	MINIO_BACKUP_TARGET="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_TARGET=/{sub(/^EASYSUBWAY_MINIO_BACKUP_TARGET=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; found=1; exit} END { if (!found) print "__EASYSUBWAY_UNSET__" }' "${WORKDIR}/deployment.env" || true)"
-	if [[ "${MINIO_BACKUP_TARGET}" == "__EASYSUBWAY_UNSET__" ]]; then
-		MINIO_BACKUP_TARGET="object-storage-backups"
+	MINIO_BACKUP_TARGET_MODE="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_TARGET=/{sub(/^EASYSUBWAY_MINIO_BACKUP_TARGET=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; found=1; exit} END { if (!found) print "__EASYSUBWAY_UNSET__" }' "${WORKDIR}/deployment.env" || true)"
+	if [[ "${MINIO_BACKUP_TARGET_MODE}" == "__EASYSUBWAY_UNSET__" ]]; then
+		MINIO_BACKUP_TARGET_MODE="pvc:object-storage-backups"
 	fi
 fi
 if [[ "${MINIO_BACKUP_ENABLED}" == "true" ]]; then
-	if [[ -z "${MINIO_BACKUP_TARGET}" || ! "${MINIO_BACKUP_TARGET}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
-		printf 'EASYSUBWAY_MINIO_BACKUP_TARGET must be set to a valid target when backup is enabled\n' >&2
-		exit 2
-	fi
+	case "${MINIO_BACKUP_TARGET_MODE}" in
+		pvc:*)
+			MINIO_BACKUP_PVC_NAME="${MINIO_BACKUP_TARGET_MODE#pvc:}"
+			if [[ -z "${MINIO_BACKUP_PVC_NAME}" || ! "${MINIO_BACKUP_PVC_NAME}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
+				printf 'EASYSUBWAY_MINIO_BACKUP_TARGET must be pvc:<valid-name> or hostpath:<absolute-path> when backup is enabled\n' >&2
+				exit 2
+			fi
+			MINIO_BACKUP_TARGET="${MINIO_BACKUP_PVC_NAME}"
+			MINIO_BACKUP_VOLUME_SPEC="persistentVolumeClaim: {claimName: ${MINIO_BACKUP_PVC_NAME}}"
+			;;
+		hostpath:*)
+			MINIO_BACKUP_HOSTPATH="${MINIO_BACKUP_TARGET_MODE#hostpath:}"
+			if [[ -z "${MINIO_BACKUP_HOSTPATH}" || ! "${MINIO_BACKUP_HOSTPATH}" =~ ^/[A-Za-z0-9._/-]+$ || "${MINIO_BACKUP_HOSTPATH}" =~ (^|/)\.\.(/|$) ]]; then
+				printf 'EASYSUBWAY_MINIO_BACKUP_TARGET hostpath target must be an absolute mount path (got hostpath:%s)\n' "${MINIO_BACKUP_HOSTPATH}" >&2
+				exit 2
+			fi
+			MINIO_BACKUP_TARGET="object-storage-backups"
+			MINIO_BACKUP_VOLUME_SPEC="hostPath: {path: ${MINIO_BACKUP_HOSTPATH}, type: Directory}"
+			;;
+		*)
+			printf 'EASYSUBWAY_MINIO_BACKUP_TARGET must be pvc:<valid-name> or hostpath:<absolute-path> when backup is enabled\n' >&2
+			exit 2
+			;;
+	esac
 	MINIO_BACKUP_SUSPEND="false"
 else
 	MINIO_BACKUP_TARGET=""
 	MINIO_BACKUP_SUSPEND="true"
+	MINIO_BACKUP_VOLUME_SPEC="persistentVolumeClaim: {claimName: object-storage-backups}"
 fi
 
 JOURNEY_ARGS=(
@@ -522,6 +544,7 @@ kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}" || { 
 sed \
 	-e "s#__MINIO_BACKUP_SUSPEND__#${MINIO_BACKUP_SUSPEND}#g" \
 	-e "s#__MINIO_BACKUP_TARGET__#${MINIO_BACKUP_TARGET}#g" \
+	-e "s#__MINIO_BACKUP_VOLUME_SPEC__: {}#${MINIO_BACKUP_VOLUME_SPEC}#g" \
 	"${K8S_DIR}/60-backup-cronjobs.yaml" > "${WORKDIR}/60-backup-cronjobs.yaml"
 kc apply -f "${WORKDIR}/60-backup-cronjobs.yaml" >/dev/null
 

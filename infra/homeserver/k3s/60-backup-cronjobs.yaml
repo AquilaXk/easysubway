@@ -1,7 +1,8 @@
 # 홈서버 k3s PostgreSQL 정기 백업(매일 03:15 KST)과 주간 복구 리허설(매주 월 04:00 KST) CronJob.
 # MinIO 데이터팩 버킷은 증분 `mc mirror` 백업(매일 03:45 KST)과 주간 복구 리허설(매주 월 04:30 KST)을 둔다.
-# 백업 대상은 홈서버 온노드 전용 PVC object-storage-backups(40Gi, local-path)이며 object-storage-data와 별도 볼륨이다.
-# 두 MinIO CronJob은 `__MINIO_BACKUP_SUSPEND__`(배포 기본값 false)와 `__MINIO_BACKUP_TARGET__`(기본 object-storage-backups)으로 활성화한다.
+# 백업 대상은 배포 변수 EASYSUBWAY_MINIO_BACKUP_TARGET 모드로 정한다. 기본은 온노드 PVC(object-storage-backups)이고
+# `hostpath:<절대경로>`로 외장디스크 호스트 마운트를 지정할 수 있다(없는 경로는 type: Directory로 Fail-Closed).
+# 두 MinIO CronJob은 suspend(배포 기본값 false), 대상 디렉터리 이름, pvc 또는 hostPath 볼륨 스펙 플레이스홀더로 렌더한다.
 # RPO는 24시간이다. 온노드 PVC는 object-storage-data와 같은 물리 디스크라 디스크 고장·도난·화재에는 보호되지 않는다.
 # 50-network-policy.yaml의 app.kubernetes.io/component: backup 라벨로 postgres:5432·object-storage:9000 접근만 허용된다.
 apiVersion: v1
@@ -243,7 +244,7 @@ spec:
                 - {name: tmp, mountPath: /tmp}
           volumes:
             - name: backups
-              persistentVolumeClaim: {claimName: object-storage-backups}
+              __MINIO_BACKUP_VOLUME_SPEC__: {}
             - name: tmp
               emptyDir: {sizeLimit: 256Mi}
 ---
@@ -303,7 +304,7 @@ spec:
                   mc rm --recursive --force "source/${rehearsal}" >/dev/null 2>&1 || true
                   mc mb --ignore-existing "source/${rehearsal}" >/dev/null
                   started="$(date +%s)"
-                  # 40Gi PVC에서 전체 20.5GiB를 두 벌 복원하지 않도록 공개 카탈로그(current.json 등)를 복원해 검증한다.
+                  # 제한된 백업 볼륨에서 전체 20.5GiB를 두 벌 복원하지 않도록 공개 카탈로그(current.json 등)를 복원해 검증한다.
                   mc mirror --preserve "${backup_dir}/catalog" "source/${rehearsal}/catalog" >/dev/null
                   diff_output="$(mc diff "${backup_dir}/catalog" "source/${rehearsal}/catalog" || true)"
                   test -z "${diff_output}" || { printf 'restore rehearsal checksum diff:\n%s\n' "${diff_output}" >&2; exit 1; }
@@ -322,6 +323,6 @@ spec:
                 - {name: tmp, mountPath: /tmp}
           volumes:
             - name: backups
-              persistentVolumeClaim: {claimName: object-storage-backups}
+              __MINIO_BACKUP_VOLUME_SPEC__: {}
             - name: tmp
               emptyDir: {sizeLimit: 256Mi}
