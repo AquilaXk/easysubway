@@ -18,7 +18,7 @@
 //   SOURCE_SHA_DRIFT            원본 sha가 고정과 다르거나, 원장·증거 변화가 정책(tools/ci/source-ledger-change-policy.json)을 넘었다.
 //   SOURCE_COUNT_DELTA          행 수 변화가 정책 한도를 넘거나 커버리지가 줄었다.
 //   BINDING_MISMATCH            원장·증거의 필수 필드·직전 연결이 어긋났다.
-//   REVERIFICATION_OUTPUT_SCOPE recipe가 허용 경로(등록 결과 세 파일 + 새 snapshot 파일) 밖을 바꿨다.
+//   REVERIFICATION_OUTPUT_SCOPE recipe가 허용 경로(등록 결과 세 파일 + 새 snapshot 파일, KRIC 4호선 recipe는 일정 출처 입력·reviewed pack 포함) 밖을 바꿨다.
 //   REVERIFICATION_REPLAY_INVALID  재생 묶음의 manifest·파일이 recipe와 맞지 않거나 sha256이 다르다(#3036).
 //   REVERIFICATION_REPLAY_MISMATCH 재생 등록이 묶음에 적힌 snapshot·수집 시각과 다른 원장 head를 만들었다(#3036).
 //
@@ -34,7 +34,7 @@ import { promisify } from "node:util";
 
 import { evaluateLedgerChange, parseLedgerChangePolicy } from "../ci/source-ledger-gate.mjs";
 import { ledgerHead } from "../ci/decide-source-reverification.mjs";
-import { isSourceReverificationAllowedPath, SOURCE_EXPECTATION_CHANGED, SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS } from "../ci/source-reverification-paths.mjs";
+import { isSourceReverificationAllowedPath, isSourceReverificationInPlaceOutput, SOURCE_EXPECTATION_CHANGED } from "../ci/source-reverification-paths.mjs";
 import { DAEGU_LINES } from "./collect-daegu-datapack-sources.mjs";
 import { credentialForms } from "./collect-kric-station-timetables.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "./source-reverification-recipes.mjs";
@@ -551,13 +551,13 @@ async function changedEntries(repositoryRoot) {
   return status.split("\0").filter(Boolean).map((entry) => ({ code: entry.slice(0, 2), path: entry.slice(3) })).sort((left, right) => compare(left.path, right.path));
 }
 
-function scopeViolations(entries) {
+function scopeViolations(entries, recipeId) {
   const violations = [];
   for (const { code, path: relative } of entries) {
-    if (!isSourceReverificationAllowedPath(relative)) { violations.push(relative); continue; }
+    if (!isSourceReverificationAllowedPath(relative, recipeId)) { violations.push(relative); continue; }
     if (code.includes("D")) { violations.push(`${relative} (deleted)`); continue; }
-    // 새 snapshot 파일만 쓸 수 있다. 이미 있는 snapshot은 불변이다(등록 결과 세 파일만 제자리에서 바뀐다).
-    if (!SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(relative) && SNAPSHOT_FILE.test(relative) && code !== "??" && !code.includes("A")) {
+    // 새 snapshot 파일만 쓸 수 있다. 이미 있는 snapshot은 불변이다(등록 결과 파일만 제자리에서 바뀐다).
+    if (!isSourceReverificationInPlaceOutput(relative, recipeId) && SNAPSHOT_FILE.test(relative) && code !== "??" && !code.includes("A")) {
       violations.push(`${relative} (existing snapshot files are immutable)`);
     }
   }
@@ -648,7 +648,7 @@ async function runRecipe({ recipe, recipeSteps, ctx, policy, ledgerPath, verify 
   }
   const entries = await changedEntries(repositoryRoot);
   if (entries.length === 0) fail(`SOURCE_REGISTRATION_FAILED: ${recipe.id}: the recipe produced no registration output`);
-  const outside = scopeViolations(entries);
+  const outside = scopeViolations(entries, recipe.id);
   if (outside.length > 0) fail(`REVERIFICATION_OUTPUT_SCOPE: ${recipe.id}: ${outside.join(", ")}`);
   const paths = entries.map(({ path: relative }) => relative);
   const violations = paths.includes(ledgerPath) ? await gateLedger({ repositoryRoot, ledgerPath, policy, recipe }) : [];

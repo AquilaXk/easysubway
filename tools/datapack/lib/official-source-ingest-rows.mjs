@@ -661,20 +661,31 @@ export function transitScheduleRows(input) {
   };
 }
 
+export const SCHEDULE_PROVENANCE_TABLES = Object.freeze([
+  "serviceCalendars",
+  "serviceCalendarDates",
+  "transitRoutes",
+  "transitTrips",
+  "transitStopTimes",
+  "transitFrequencies",
+  "transitFeedInfo",
+]);
+export const SCHEDULE_PROVENANCE_ROW_KEYS = Object.freeze([
+  "sourceSnapshotId",
+  "providerRecordHash",
+  "evidenceHash",
+  "updatedAt",
+]);
+
 export function transitScheduleRowsWithProvenance(rows, provenance) {
-  return {
-    ...rows,
-    serviceCalendars: rows.serviceCalendars.map((row) => scheduleRowWithProvenance(row, provenance)),
-    serviceCalendarDates: rows.serviceCalendarDates.map((row) => scheduleRowWithProvenance(row, provenance)),
-    transitRoutes: rows.transitRoutes.map((row) => scheduleRowWithProvenance(row, provenance)),
-    transitTrips: rows.transitTrips.map((row) => scheduleRowWithProvenance(row, provenance)),
-    transitStopTimes: rows.transitStopTimes.map((row) => scheduleRowWithProvenance(row, provenance)),
-    transitFrequencies: rows.transitFrequencies.map((row) => scheduleRowWithProvenance(row, provenance)),
-    transitFeedInfo: rows.transitFeedInfo.map((row) => scheduleRowWithProvenance(row, provenance)),
-  };
+  const next = { ...rows };
+  for (const table of SCHEDULE_PROVENANCE_TABLES) {
+    next[table] = rows[table].map((row) => scheduleRowWithProvenance(row, provenance));
+  }
+  return next;
 }
 
-function scheduleRowWithProvenance(row, provenance) {
+export function scheduleRowWithProvenance(row, provenance) {
   return {
     ...row,
     sourceId: provenance.sourceId,

@@ -43,13 +43,28 @@ export const SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS = Object.freeze([
 ]);
 
 const SNAPSHOT_FILE = /^tools\/datapack\/sources\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/u;
+const KRIC_LINE4_TIMETABLE_RECIPE_ID = "kric-line4-timetable";
+export const SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS = Object.freeze([
+  "tools/datapack/inputs/capital-pilot-production-source-input.json",
+  "tools/datapack/release/capital-production-reviewed-pack.json",
+]);
 
 /**
  * 재확인 PR이 바꿔도 되는 경로: 등록 결과 세 파일과 새로 만든 원천 snapshot 파일(tools/datapack/sources/<이름>.json).
+ * KRIC 4호선 시간표 recipe는 scheduleProvenance 입력과 그 파생 reviewed pack을 같은 등록 트랜잭션에서 갱신하므로 이 두 경로를 허용한다.
  * 후보·release request·hash evidence·환승 지표 같은 파생 산출물은 이 PR이 쓰지 않는다(후속 재결속·후보 갱신의 몫이다).
  * 경로만 본다. snapshot 파일이 새 파일인지(기존 파일 수정 금지)는 상태를 아는 controller가 확인한다.
  */
-export function isSourceReverificationAllowedPath(relative) {
+export function isSourceReverificationAllowedPath(relative, recipeId = null) {
   if (typeof relative !== "string") return false;
-  return SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(relative) || SNAPSHOT_FILE.test(relative);
+  if (SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(relative) || SNAPSHOT_FILE.test(relative)) return true;
+  return recipeId === KRIC_LINE4_TIMETABLE_RECIPE_ID
+    && SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS.includes(relative);
+}
+
+export function isSourceReverificationInPlaceOutput(relative, recipeId = null) {
+  if (typeof relative !== "string") return false;
+  return SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(relative)
+    || (recipeId === KRIC_LINE4_TIMETABLE_RECIPE_ID
+      && SOURCE_REVERIFICATION_SCHEDULE_PROVENANCE_OUTPUTS.includes(relative));
 }

@@ -166,6 +166,14 @@ test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일뿐
     "tools/datapack/.capital-route-topology-registration-transaction.json", "/tmp/x.json", "",
   ]) assert.equal(isSourceReverificationAllowedPath(relative), false, relative);
   assert.equal(isSourceReverificationAllowedPath(undefined), false);
+  for (const relative of [
+    "tools/datapack/inputs/capital-pilot-production-source-input.json",
+    "tools/datapack/release/capital-production-reviewed-pack.json",
+  ]) {
+    assert.equal(isSourceReverificationAllowedPath(relative, "kric-line4-timetable"), true, relative);
+    assert.equal(isSourceReverificationAllowedPath(relative, "gwangju-topology"), false, `${relative}: 다른 recipe`);
+    assert.equal(isSourceReverificationAllowedPath(relative), false, `${relative}: recipe 미지정`);
+  }
 });
 
 // #987 N1: 재확인 PR이 inventory에서 바꿀 수 있는 항목과 필드는 recipe 정의가 명시한 것뿐이다(의존 항목 포함). 정책성 필드는 어떤 recipe도 바꾸지 못한다.

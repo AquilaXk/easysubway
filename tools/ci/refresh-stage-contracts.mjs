@@ -35,6 +35,10 @@ import { evaluateLedgerChange, parseLedgerChangePolicy } from "./source-ledger-g
 import { KRIC_FACILITY_REFRESH_SOURCE_IDS } from "../datapack/lib/kric-standard-facilities.mjs";
 import { isObject } from "../lib/is-object.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import {
+  SCHEDULE_PROVENANCE_ROW_KEYS,
+  SCHEDULE_PROVENANCE_TABLES,
+} from "../datapack/lib/official-source-ingest-rows.mjs";
 
 const LEDGER_PATH = "tools/datapack/release/source-snapshots.json";
 const INVENTORY_PATH = "tools/datapack/source-inventory.json";
@@ -541,7 +545,12 @@ async function loadFollowContext({ files, baseInventory, headInventory, baseSha 
     if (inputText !== await files.readBase(baseSha, SEOUL_INPUT_PATH)) throw new Error(`head의 입력 파일이 base와 다르다(${SEOUL_INPUT_PATH})`);
     const input = JSON.parse(inputText);
     if (!isObject(input)) throw new Error("입력 파일 또는 원장의 형식이 다르다");
-    const lineage = new Map(FOLLOW_SOURCE_IDS.map((id) => [id, new Map()]));
+    const scheduleProvenance = isObject(input.scheduleProvenance) && typeof input.scheduleProvenance.sourceId === "string"
+      ? input.scheduleProvenance
+      : null;
+    const lineageSourceIds = new Set(FOLLOW_SOURCE_IDS);
+    if (scheduleProvenance !== null) lineageSourceIds.add(scheduleProvenance.sourceId);
+    const lineage = new Map([...lineageSourceIds].map((id) => [id, new Map()]));
     for (const row of ledger) {
       const order = lineage.get(row?.sourceId);
       if (order !== undefined && typeof row.snapshotId === "string") order.set(row.snapshotId, { index: order.size, times: [row.retrievedAt, row.sourceUpdatedAt] });
@@ -562,7 +571,7 @@ async function loadFollowContext({ files, baseInventory, headInventory, baseSha 
       const date = entryOf(headInventory, id)?.observedDataUpdatedAt;
       if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(date)) observed.set(id, date);
     }
-    return { lineage, identities, observed, incheonAccessibility };
+    return { lineage, identities, observed, incheonAccessibility, scheduleProvenance };
   } catch (error) {
     return {
       error: `KRIC·서울 증거 표식의 근거(입력 파일 ${SEOUL_INPUT_PATH}, 원장 계보, inventory 관측일)를 읽을 수 없다: ${message(error)}`,
@@ -617,6 +626,52 @@ function followRowViolations({ x, y, table, follow, head }) {
     const expected = table === "stationFacilityEvidence" && twinLabel.startsWith("같은 pack") ? twin[key] : followValue(table, twin, key);
     if (typeof expected !== "string") { if (changed.includes(key)) reasons.push(`${key}: ${twinLabel}에 근거 값이 없다`); continue; }
     if (y[key] !== expected) reasons.push(`${key}(${y[key]})가 ${twinLabel}(${expected})과 다르다`);
+  }
+  return reasons;
+}
+
+/**
+ * KRIC 4호선 scheduleProvenance 재결속 시 topology 활성화가 reviewed pack의 일정 행에 쓰는 표식.
+ * 생산자(transitScheduleRowsWithProvenance/scheduleRowWithProvenance)와 같은 허용 키·테이블 목록을 쓴다.
+ * 허용 키는 SCHEDULE_PROVENANCE_ROW_KEYS뿐이고, 값은 head 입력의 scheduleProvenance와 원장 계보의 이전→새 snapshot 시각에 결속한다.
+ */
+function scheduleProvenanceFollowRowViolations({ x, y, follow }) {
+  if (follow === null || follow.error !== undefined) {
+    return [follow?.error ?? "일정 출처 표식이 바뀌었는데 근거 정보가 주어지지 않았다"];
+  }
+  const provenance = follow.scheduleProvenance;
+  if (!isObject(provenance)) return ["일정 출처 표식이 바뀌었는데 head 입력의 scheduleProvenance가 없다"];
+  if (provenance.sourceId !== x.sourceId) {
+    return [`일정 표식 원천(${x.sourceId})이 head 입력 scheduleProvenance.sourceId(${String(provenance.sourceId)})와 다르다`];
+  }
+  const xKeys = Object.keys(x);
+  const yKeys = Object.keys(y);
+  if (xKeys.length !== yKeys.length || xKeys.some((key) => !Object.hasOwn(y, key))) return ["키 구성이 바뀌었다"];
+  const changed = xKeys.filter((key) => !sameJson(x[key], y[key]));
+  const outside = changed.filter((key) => !SCHEDULE_PROVENANCE_ROW_KEYS.includes(key));
+  if (outside.length > 0) return [`표식 키가 아닌 값이 바뀌었다: ${outside.join(", ")}`];
+  if (!changed.includes("sourceSnapshotId")) return [`snapshot id가 그대로인데 표식(${changed.join(", ")})만 바뀌었다`];
+  if (changed.some((key) => typeof x[key] !== "string" || typeof y[key] !== "string")) return ["표식 값이 문자열이 아니다"];
+  if (typeof provenance.sourceSnapshotId !== "string" || typeof provenance.providerRecordHash !== "string"
+    || typeof provenance.evidenceHash !== "string" || typeof provenance.retrievedAt !== "string") {
+    return ["head 입력 scheduleProvenance의 필드가 완전하지 않다"];
+  }
+  const reasons = [];
+  if (y.sourceSnapshotId !== provenance.sourceSnapshotId) {
+    reasons.push(`sourceSnapshotId(${y.sourceSnapshotId})가 head 입력 scheduleProvenance.sourceSnapshotId(${provenance.sourceSnapshotId})와 다르다`);
+  }
+  if (y.providerRecordHash !== provenance.providerRecordHash) reasons.push("providerRecordHash가 head 입력 scheduleProvenance와 다르다");
+  if (y.evidenceHash !== provenance.evidenceHash) reasons.push("evidenceHash가 head 입력 scheduleProvenance와 다르다");
+  if (y.updatedAt !== provenance.retrievedAt) reasons.push("updatedAt이 head 입력 scheduleProvenance.retrievedAt과 다르다");
+  const order = follow.lineage.get(x.sourceId);
+  const [from, to] = [order?.get(x.sourceSnapshotId), order?.get(y.sourceSnapshotId)];
+  if (from === undefined) reasons.push(`직전 snapshot(${x.sourceSnapshotId})이 원장 계보의 ${x.sourceId} snapshot이 아니다`);
+  if (to === undefined) reasons.push(`새 snapshot(${y.sourceSnapshotId})이 원장 계보의 ${x.sourceId} snapshot이 아니다`);
+  if (from !== undefined && to !== undefined && from.index >= to.index) {
+    reasons.push(`직전 snapshot(${x.sourceSnapshotId})이 새 snapshot(${y.sourceSnapshotId})보다 앞서지 않는다`);
+  }
+  if (to !== undefined && !to.times.includes(y.updatedAt)) {
+    reasons.push(`updatedAt(${y.updatedAt})이 새 snapshot의 원장 행 시각(${to.times.join(", ")})이 아니다`);
   }
   return reasons;
 }
@@ -694,6 +749,8 @@ function incheonAccessibilityFollowInventoryViolations({ x, y, follow }) {
  *  - 새 값은 head 입력 파일의 같은 신원 행(시설 id, 간선 id, 증거 (역·노선·시설종류·원천))과 정확히 같다. 시설 존재(EXISTS) 증거는 같은 pack의 같은 시설 행을 따른다.
  *  - 새 snapshot은 head 원장 계보의 같은 원천 snapshot이고, 직전 값은 같은 원천의 더 앞선 snapshot이다(되돌림 불가).
  *  - sourceInventory의 updatedAt은 inventory 관측일과 pack이 싣는 증거의 가장 늦은 관측일 중 이른 날의 자정이다(packSourceInventoryEntry와 같은 규칙).
+ * 일정 행 scheduleProvenance 재결속(입력 파일의 scheduleProvenance가 새 snapshot을 가리킬 때): 해당 원천의 일정 표 7종은
+ * sourceSnapshotId·providerRecordHash·evidenceHash·updatedAt 4키만 바뀔 수 있고 값은 head 입력·원장 계보에 결속한다(scheduleProvenanceFollowRowViolations).
  * @param {{ base: unknown, head: unknown, sources: { id: string, before: string, after: string, at: string }[], follow?: object|null }} input
  * @returns {string[]} 위반 사유(없으면 빈 배열)
  */
@@ -724,6 +781,12 @@ export function packContentViolations({ base, head, sources, follow = null }) {
       if (x.sourceId === INCHEON_ACCESSIBILITY_SOURCE_ID && (table === "facilities" || table === "stationFacilityEvidence")) {
         if (sameJson(x, y)) return;
         for (const reason of incheonAccessibilityFollowRowViolations({ x, y, table, follow })) problem(pathOf(parts), reason);
+        return;
+      }
+      if (SCHEDULE_PROVENANCE_TABLES.includes(table) && typeof x.sourceId === "string"
+        && x.sourceId === follow?.scheduleProvenance?.sourceId) {
+        if (sameJson(x, y)) return;
+        for (const reason of scheduleProvenanceFollowRowViolations({ x, y, follow })) problem(pathOf(parts), reason);
         return;
       }
       if (table === "sourceInventory" && typeof x.id === "string" && FOLLOW_INVENTORY_SOURCE_IDS.includes(x.id)) {

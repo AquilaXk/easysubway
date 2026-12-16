@@ -12,6 +12,7 @@ import { isDeepStrictEqual, promisify } from "node:util";
 
 import { validateKricLine4PilotCollectionArtifact } from "./collect-kric-line4-timetables.mjs";
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
+import { buildFixture as buildOfficialSourceFixture } from "./import-official-sources.mjs";
 import { createSourceRegistrationTransaction, SOURCE_REGISTRATION_OUTPUTS } from "./lib/source-registration-transaction.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { deriveRawRetentionExpiresAt, validateSourceGovernancePolicy } from "./source-governance-policy.mjs";
@@ -20,7 +21,9 @@ import { codepointCompare } from "../lib/codepoint-compare.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const SOURCE_ID = "kric-subway-timetable";
-const OUTPUTS = SOURCE_REGISTRATION_OUTPUTS;
+const PRODUCTION_INPUT_PATH = "tools/datapack/inputs/capital-pilot-production-source-input.json";
+const REVIEWED_PACK_PATH = "tools/datapack/release/capital-production-reviewed-pack.json";
+const OUTPUTS = Object.freeze([...SOURCE_REGISTRATION_OUTPUTS, PRODUCTION_INPUT_PATH, REVIEWED_PACK_PATH]);
 const OCI_NAMESPACE = "axvym6vk8g7i";
 const OCI_BUCKET = "easysubway-datapacks";
 const RECEIPT_KEYS = Object.freeze([
@@ -103,7 +106,9 @@ export async function buildKricSubwayTimetableRegistrationOutputs({
   const root = path.resolve(repositoryRoot);
   if (!(now instanceof Date) || Number.isNaN(now.valueOf())) fail("now is invalid");
   const currentBytes = await Promise.all(OUTPUTS.map((relative) => readFile(path.join(root, relative))));
-  const [inventory, ledger, governance, freshness] = currentBytes.map((bytes, index) => parse(bytes, OUTPUTS[index]));
+  const [inventory, ledger, governance, freshness] = currentBytes.slice(0, 4).map((bytes, index) => parse(bytes, OUTPUTS[index]));
+  const productionInput = parse(currentBytes[4], PRODUCTION_INPUT_PATH);
+  parse(currentBytes[5], REVIEWED_PACK_PATH);
   const collectionFile = await externalFile(collectionPath, "collection", root);
   const receiptFile = await externalFile(receiptPath, "raw receipt", root);
   const reviewFile = reviewAdmissionPath == null ? null : await externalFile(reviewAdmissionPath, "review admission", root);
@@ -215,13 +220,29 @@ export async function buildKricSubwayTimetableRegistrationOutputs({
     };
   }
   validateSourceGovernancePolicy({ policy: governance, inventory: nextInventory, freshnessPolicy: freshness });
+  const nextInput = productionInput?.scheduleProvenance?.sourceId === SOURCE_ID
+    ? {
+      ...productionInput,
+      scheduleProvenance: {
+        ...productionInput.scheduleProvenance,
+        sourceId: SOURCE_ID,
+        sourceSnapshotId: row.snapshotId,
+        providerRecordHash: row.rawSha256,
+        evidenceHash: nextSource.admissionEvidence.adminReviewRecordHash,
+        retrievedAt: row.retrievedAt,
+      },
+    }
+    : productionInput;
+  // 입력 표식과 파생 reviewed pack 일정 표식을 같은 트랜잭션에서 원자적으로 갱신한다.
+  const nextReviewedPack = buildOfficialSourceFixture(nextInventory, nextInput);
   const inputs = reviewFile ? [collectionFile, receiptFile, reviewFile] : [collectionFile, receiptFile];
-  const values = [json(nextInventory), json(nextLedger), currentBytes[2], currentBytes[3]];
+  const values = [json(nextInventory), json(nextLedger), currentBytes[2], currentBytes[3], json(nextInput), json(nextReviewedPack)];
   return OUTPUTS.map((relative, index) => ({ relative, bytes: values[index], prestateBytes: currentBytes[index], inputs }));
 }
 
 const transaction = createSourceRegistrationTransaction({
   label: SOURCE_ID,
+  outputs: OUTPUTS,
   validateOutputs(outputs) {
     const inputs = outputs?.[0]?.inputs;
     if (!Array.isArray(outputs) || !isDeepStrictEqual(outputs.map(({ relative }) => relative), [...OUTPUTS])

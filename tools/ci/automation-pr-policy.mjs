@@ -37,7 +37,7 @@ import { readBoundedZipMemberBytes } from "../datapack/lib/zip-xlsx.mjs";
 import { automationPrEvidencePayload, itxPromotionAllowedPaths, itxPromotionSourceRow, parseAutomationPrEvidence } from "./automation-pr-evidence.mjs";
 import { REFRESH_CLAIM_PREFIXES } from "./refresh-open-pr-age.mjs";
 import { evaluateLedgerChange, parseLedgerChangePolicy } from "./source-ledger-gate.mjs";
-import { SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS, isSourceReverificationAllowedPath } from "./source-reverification-paths.mjs";
+import { isSourceReverificationAllowedPath, isSourceReverificationInPlaceOutput } from "./source-reverification-paths.mjs";
 import { evaluateEvidenceChange } from "../datapack/run-source-reverification.mjs";
 import { REVERIFICATION_RECIPES, inventoryChangeViolations, inventoryScopeViolations } from "../datapack/source-reverification-recipes.mjs";
 import { DERIVATIVE_STEPS } from "../datapack/run-derivative-rebinding.mjs";
@@ -252,11 +252,13 @@ function pathViolation(evidence, files) {
     // 원천 재확인(#987 F6): 증거가 주장한 경로가 재확인이 허용한 경로(원장·inventory·새 snapshot 파일)여야 하고 API diff와 정확히 같아야 한다.
     // governance 정책은 재확인이 바꾸지 않는다. 바뀌면 등록 단계처럼 사람 경로로 보낸다.
     const claimed = sortCodepoint(new Set(evidence.steps.flatMap((step) => step.paths)));
-    const outside = claimed.filter((entry) => !isSourceReverificationAllowedPath(entry) || entry === GOVERNANCE_PATH);
+    const outside = [...new Set(evidence.steps.flatMap((step) => step.paths
+      .filter((entry) => !isSourceReverificationAllowedPath(entry, step.id) || entry === GOVERNANCE_PATH)))];
     if (outside.length > 0) return `원천 재확인이 자동 병합 대상으로 허용하지 않는 경로: ${outside.slice(0, 8).join(", ")}`;
     // 파일 status(#987 N2): snapshot 파일은 새 파일(added)만, 원장·inventory는 제자리 수정(modified)만 허용한다. 이미 있는 snapshot의 수정·삭제·이름 변경은 불변 계약 위반이다.
     for (const entry of files) {
-      const inPlace = SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS.includes(entry.filename);
+      const inPlace = evidence.steps.some((step) => step.paths.includes(entry.filename)
+        && isSourceReverificationInPlaceOutput(entry.filename, step.id));
       const expected = inPlace ? "modified" : "added";
       if (entry.status !== expected) return `${entry.filename}의 변경 종류(${String(entry.status)})가 ${expected}가 아니다${inPlace ? "" : " (기존 snapshot 파일은 불변이다)"}`;
     }

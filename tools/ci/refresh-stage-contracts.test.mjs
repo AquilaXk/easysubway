@@ -20,6 +20,11 @@ import {
   refreshSourceRowsMatch,
 } from "./refresh-stage-contracts.mjs";
 import { evaluateLedgerChange } from "./source-ledger-gate.mjs";
+import {
+  SCHEDULE_PROVENANCE_ROW_KEYS,
+  SCHEDULE_PROVENANCE_TABLES,
+  scheduleRowWithProvenance,
+} from "../datapack/lib/official-source-ingest-rows.mjs";
 
 // #1012: 정기 갱신 4종의 자동 병합 정책 계약. 경로 allowlist·소유 항목·소유 필드의 ground truth는 기록된 실제 갱신 PR 헤드다.
 // fixture(refresh-recorded-runs.json)는 PR #937·#965·#1003·#1009·#1010·#1011의 base·head를 git show로 읽은 변경 파일 목록, 원장 행, inventory 항목의 바뀐 필드다.
@@ -847,6 +852,137 @@ test("#1067 반증: 근거를 읽을 수 없으면 위반이다(fail closed)", a
   };
   for (const [label, mutations] of Object.entries(cases)) {
     assert.notDeepEqual(await markerOnly(topologyRun, mutations), [], label);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// KRIC 4호선 시각표 scheduleProvenance 갱신(#49835652183): 입력 표식이 새 snapshot으로
+// 바뀌었는데 reviewed pack 일정 행이 옛 표식을 들고 있던 실패를 재생한다.
+// topology 활성화가 입력에서 reviewed pack을 다시 만들면 일정 행의 표식 4키만 바뀐다.
+// 값은 head 입력의 scheduleProvenance와 원장 계보의 이전→새 snapshot 시각에 결속한다.
+// ---------------------------------------------------------------------------
+const SCHEDULE_SOURCE_ID = "kric-subway-timetable";
+const OLD_SCHEDULE_PROVENANCE = Object.freeze({
+  sourceId: SCHEDULE_SOURCE_ID,
+  sourceSnapshotId: "kric-subway-timetable-line4-pilot-20261001",
+  providerRecordHash: "6fa54bfebb20c4b33ec469883aef6b0f948fc2f5867ea5eb48eee8a43ce305b2",
+  evidenceHash: "651737a7e04997cea989b2bc5e08050aa161245f79cbc56ade46c3de424be1ba",
+  retrievedAt: "2026-10-01T03:57:13.955Z",
+});
+const NEW_SCHEDULE_PROVENANCE = Object.freeze({
+  sourceId: SCHEDULE_SOURCE_ID,
+  sourceSnapshotId: "kric-subway-timetable-line4-pilot-20261213",
+  providerRecordHash: "b8b544441b28922e33737b2c436e82bf2ea51dad2b168a1e999ad016ff9d3553",
+  evidenceHash: "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
+  retrievedAt: "2026-12-13T18:52:14.258Z",
+});
+const EXPECTED_SCHEDULE_TABLES = [
+  "serviceCalendars", "serviceCalendarDates", "transitRoutes", "transitTrips",
+  "transitStopTimes", "transitFrequencies", "transitFeedInfo",
+];
+const scheduleLedgerRows = () => [
+  {
+    sourceId: SCHEDULE_SOURCE_ID, snapshotId: OLD_SCHEDULE_PROVENANCE.sourceSnapshotId, previousSnapshotId: null,
+    retrievedAt: OLD_SCHEDULE_PROVENANCE.retrievedAt, sourceUpdatedAt: OLD_SCHEDULE_PROVENANCE.retrievedAt,
+  },
+  {
+    sourceId: SCHEDULE_SOURCE_ID, snapshotId: NEW_SCHEDULE_PROVENANCE.sourceSnapshotId,
+    previousSnapshotId: OLD_SCHEDULE_PROVENANCE.sourceSnapshotId,
+    retrievedAt: NEW_SCHEDULE_PROVENANCE.retrievedAt, sourceUpdatedAt: NEW_SCHEDULE_PROVENANCE.retrievedAt,
+  },
+];
+const schedulePack = (provenance, mutate = () => {}) => {
+  const pack = { packs: [{ id: "capital" }] };
+  for (const table of EXPECTED_SCHEDULE_TABLES) {
+    const row = {
+      id: `${table}-1`,
+      payload: "unchanged",
+      provenanceKind: "OFFICIAL_SOURCE",
+      sourceId: provenance.sourceId,
+      sourceSnapshotId: provenance.sourceSnapshotId,
+      providerRecordHash: provenance.providerRecordHash,
+      evidenceHash: provenance.evidenceHash,
+      updatedAt: provenance.retrievedAt,
+    };
+    mutate(row, table);
+    pack.packs[0][table] = [row];
+  }
+  return pack;
+};
+function scheduleReplayMutations({
+  headProvenance = NEW_SCHEDULE_PROVENANCE,
+  inputProvenance = NEW_SCHEDULE_PROVENANCE,
+  ledger = scheduleLedgerRows(),
+  mutateBaseRow = () => {},
+  mutateHeadRow = () => {},
+  mutateInput = null,
+  mutateBaseInput = null,
+} = {}) {
+  return {
+    mutateFiles: (head, base) => {
+      const input = { schemaVersion: 1, scheduleProvenance: inputProvenance, facilityRows: [], routeEdges: [], accessibilityStatusEvidence: [] };
+      const baseInput = structuredClone(input);
+      if (mutateInput) mutateInput(input);
+      if (mutateBaseInput) mutateBaseInput(baseInput);
+      base.set(INPUT_PATH, JSON.stringify(baseInput));
+      head.set(INPUT_PATH, JSON.stringify(input));
+      base.set(LEDGER_PATH, JSON.stringify(ledger));
+      head.set(LEDGER_PATH, JSON.stringify(ledger));
+      base.set(REVIEWED_PACK_PATH, JSON.stringify(schedulePack(OLD_SCHEDULE_PROVENANCE, mutateBaseRow)));
+      head.set(REVIEWED_PACK_PATH, JSON.stringify(schedulePack(headProvenance, mutateHeadRow)));
+    },
+  };
+}
+
+test("producer와 validator는 일정 표식 테이블·허용 키 계약을 같은 상수로 쓴다", async () => {
+  assert.deepEqual([...SCHEDULE_PROVENANCE_TABLES], EXPECTED_SCHEDULE_TABLES);
+  assert.deepEqual([...SCHEDULE_PROVENANCE_ROW_KEYS].sort(), ["evidenceHash", "providerRecordHash", "sourceSnapshotId", "updatedAt"]);
+  const before = { id: "row-1", payload: "unchanged" };
+  const oldRow = scheduleRowWithProvenance(before, OLD_SCHEDULE_PROVENANCE);
+  const newRow = scheduleRowWithProvenance(oldRow, NEW_SCHEDULE_PROVENANCE);
+  const changed = Object.keys(newRow).filter((key) => JSON.stringify(oldRow[key]) !== JSON.stringify(newRow[key])).sort();
+  assert.deepEqual(changed, [...SCHEDULE_PROVENANCE_ROW_KEYS].sort());
+  const source = await readFile(new URL("./refresh-stage-contracts.mjs", import.meta.url), "utf8");
+  assert.match(source, /SCHEDULE_PROVENANCE_ROW_KEYS/u, "validator가 생산자 허용 키 상수를 쓴다");
+  assert.match(source, /SCHEDULE_PROVENANCE_TABLES/u, "validator가 생산자 테이블 상수를 쓴다");
+});
+
+test("topology 활성화가 입력 scheduleProvenance를 따라 reviewed pack 일정 표식만 바꾸면 PACK_CONTENT가 없다", async () => {
+  const result = await evaluate(topologyRun, scheduleReplayMutations(), { paths: replayPaths });
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(await packMarkerOnlyViolations({
+    baseSha: topologyRun.baseSha,
+    files: filesOf(topologyRun, recordedTrees(topologyRun, scheduleReplayMutations())),
+    packPath: REVIEWED_PACK_PATH,
+  }), []);
+});
+
+test("반증: 일정 표식 밖 키·값, 원장 계보, 입력 표식이 어긋나면 PACK_CONTENT다", async () => {
+  const cases = {
+    "표식 밖 필드 변경": { mutateHeadRow: (row) => { row.payload = "changed"; } },
+    "표식 키 추가": { mutateHeadRow: (row) => { row.extra = true; } },
+    "표식 키 삭제": { mutateHeadRow: (row) => { delete row.updatedAt; } },
+    "providerRecordHash 불일치": { mutateHeadRow: (row) => { row.providerRecordHash = "9".repeat(64); } },
+    "evidenceHash 불일치": { mutateHeadRow: (row) => { row.evidenceHash = "9".repeat(64); } },
+    "updatedAt 불일치": { mutateHeadRow: (row) => { row.updatedAt = "1999-01-01T00:00:00.000Z"; } },
+    "sourceSnapshotId가 입력과 다름": { mutateHeadRow: (row) => { row.sourceSnapshotId = `${SCHEDULE_SOURCE_ID}-20990101T000000000Z`; } },
+    "provenanceKind 변경": { mutateHeadRow: (row) => { row.provenanceKind = "ESTIMATE"; } },
+    "원장에 새 snapshot 없음": { ledger: scheduleLedgerRows().slice(0, 1) },
+    "원장에 이전 snapshot 없음": { ledger: scheduleLedgerRows().slice(1) },
+    "원장 계보 되돌림": { ledger: [...scheduleLedgerRows()].reverse() },
+    "입력에 scheduleProvenance 없음": { mutateInput: (input) => { delete input.scheduleProvenance; } },
+    "입력 scheduleProvenance가 다른 원천": { mutateInput: (input) => { input.scheduleProvenance = { ...NEW_SCHEDULE_PROVENANCE, sourceId: "incheon-line1-train-timetable" }; } },
+    "head 입력이 base와 다름": { mutateBaseInput: (input) => { input.scheduleProvenance = OLD_SCHEDULE_PROVENANCE; } },
+  };
+  for (const [label, options] of Object.entries(cases)) {
+    const result = await evaluate(topologyRun, scheduleReplayMutations(options), { paths: replayPaths });
+    assert.ok(codes(result).includes("PACK_CONTENT"), `${label}: ${details(result)}`);
+    const marker = await packMarkerOnlyViolations({
+      baseSha: topologyRun.baseSha,
+      files: filesOf(topologyRun, recordedTrees(topologyRun, scheduleReplayMutations(options))),
+      packPath: REVIEWED_PACK_PATH,
+    });
+    assert.notDeepEqual(marker, [], `${label}: markerOnly`);
   }
 });
 

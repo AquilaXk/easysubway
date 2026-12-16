@@ -18,6 +18,14 @@ const INPUTS = [
   "tools/datapack/release/source-snapshots.json",
   "tools/datapack/source-governance-policy.json",
   "release/product-gates/datapack-freshness-sla.json",
+  "tools/datapack/inputs/capital-pilot-production-source-input.json",
+  "tools/datapack/release/capital-production-reviewed-pack.json",
+];
+const PRODUCTION_INPUT = INPUTS[4];
+const REVIEWED_PACK = INPUTS[5];
+const SCHEDULE_TABLES = [
+  "serviceCalendars", "serviceCalendarDates", "transitRoutes", "transitTrips",
+  "transitStopTimes", "transitFrequencies", "transitFeedInfo",
 ];
 // 원장 head보다 하루 뒤의 관측으로 고정한다(커밋된 head가 바뀌어도 테스트가 같은 조건을 만든다).
 const LIVE_LEDGER = JSON.parse(await readFile(path.join(REPOSITORY_ROOT, "tools/datapack/release/source-snapshots.json"), "utf8"));
@@ -150,6 +158,30 @@ test("4호선 등록기는 승인 검토와 원본 receipt에 묶인 원장 행 
   assert.equal(evidence.adminReviewRecordHash, sha(await readFile(paths.reviewAdmissionPath)));
   assert.deepEqual(await readFile(path.join(root, INPUTS[2])), before[INPUTS[2]]);
   assert.deepEqual(await readFile(path.join(root, INPUTS[3])), before[INPUTS[3]]);
+
+  // 입력 표식과 reviewed pack 일정 표식이 같은 트랜잭션에서 함께 갱신된다.
+  const inputAfter = JSON.parse(await readFile(path.join(root, PRODUCTION_INPUT), "utf8"));
+  assert.deepEqual(inputAfter.scheduleProvenance, {
+    sourceId: SOURCE_ID,
+    sourceSnapshotId: receipt.snapshotId,
+    providerRecordHash: rawSha256,
+    evidenceHash: sha(await readFile(paths.reviewAdmissionPath)),
+    retrievedAt: COLLECTED_AT,
+  });
+  assert.notDeepEqual(await readFile(path.join(root, PRODUCTION_INPUT)), before[PRODUCTION_INPUT]);
+  assert.notDeepEqual(await readFile(path.join(root, REVIEWED_PACK)), before[REVIEWED_PACK]);
+  const reviewedPack = JSON.parse(await readFile(path.join(root, REVIEWED_PACK), "utf8"));
+  for (const table of SCHEDULE_TABLES) {
+    const rows = reviewedPack.packs[0][table] ?? [];
+    if (table === "serviceCalendars") assert.ok(rows.length > 0, "reviewed pack 일정 행이 있어야 한다");
+    for (const row of rows) {
+      assert.equal(row.sourceId, inputAfter.scheduleProvenance.sourceId, `${table}.sourceId`);
+      assert.equal(row.sourceSnapshotId, inputAfter.scheduleProvenance.sourceSnapshotId, `${table}.sourceSnapshotId`);
+      assert.equal(row.providerRecordHash, inputAfter.scheduleProvenance.providerRecordHash, `${table}.providerRecordHash`);
+      assert.equal(row.evidenceHash, inputAfter.scheduleProvenance.evidenceHash, `${table}.evidenceHash`);
+      assert.equal(row.updatedAt, inputAfter.scheduleProvenance.retrievedAt, `${table}.updatedAt`);
+    }
+  }
 });
 
 test("4호선 등록기는 승인 없음·다른 원본·receipt 불일치·HEAD 불일치를 쓰기 전에 거부한다(#862 3b)", async (t) => {
@@ -245,6 +277,11 @@ test("4호선 등록기는 검토 파일 없이(무인 재확인) 현재 head가
     secondEvidence.reverifiedFromSnapshotIds,
     [...new Set([...(previousAdmission.reverifiedFromSnapshotIds ?? []), previousAdmission.snapshotId, receipt.snapshotId])],
   );
+  const secondInput = JSON.parse(await readFile(path.join(root, PRODUCTION_INPUT), "utf8"));
+  assert.equal(secondInput.scheduleProvenance.sourceSnapshotId, secondReceipt.snapshotId);
+  assert.equal(secondInput.scheduleProvenance.providerRecordHash, secondRawSha256);
+  const secondReviewedPack = JSON.parse(await readFile(path.join(root, REVIEWED_PACK), "utf8"));
+  assert.equal(secondReviewedPack.packs[0].serviceCalendars[0].sourceSnapshotId, secondReceipt.snapshotId);
 });
 
 test("validateProductionScheduleProvenance는 무인 재확인 계보(reverifiedFromSnapshotIds)에 기록된 직전 snapshotId만 수용하고 미기록 snapshotId는 거부한다", async () => {

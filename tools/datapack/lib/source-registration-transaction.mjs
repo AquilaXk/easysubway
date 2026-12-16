@@ -148,11 +148,11 @@ function createTransaction({ label, validateOutputs, outputs: allowedOutputs, jo
   };
 }
 
-export function createSourceRegistrationTransaction({ label, validateOutputs }) {
+export function createSourceRegistrationTransaction({ label, validateOutputs, outputs = SOURCE_REGISTRATION_OUTPUTS }) {
   return createTransaction({
     label,
     validateOutputs,
-    outputs: SOURCE_REGISTRATION_OUTPUTS,
+    outputs,
     journalPath: SOURCE_REGISTRATION_JOURNAL_PATH,
     lockPath: SOURCE_REGISTRATION_LOCK_PATH,
   });
