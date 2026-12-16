@@ -33,7 +33,8 @@ void main() {
       nativeMapBuilder: _recordingMapBuilder(onBuild: (_) => mapBuildCount++),
     );
 
-    expect(find.text('네트워크 오류가 발생했습니다.'), findsOneWidget);
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsOneWidget);
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
     expect(find.text('다시 시도'), findsNothing);
     expect(mapBuildCount, 0);
   });
@@ -49,7 +50,8 @@ void main() {
     );
 
     expect(nativeMapBuilt, isFalse);
-    expect(find.text('네트워크 오류가 발생했습니다.'), findsOneWidget);
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsOneWidget);
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
     final retryButton = find.byKey(const Key('stationExitMapRetryButton'));
     expect(retryButton, findsOneWidget);
     expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
@@ -229,7 +231,8 @@ void main() {
       await tester.pump();
     });
 
-    expect(find.text('네트워크 오류가 발생했습니다.'), findsOneWidget);
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsOneWidget);
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
     expect(
       reportedErrors.single.exception.toString(),
       contains('_FakeMapError'),
@@ -239,6 +242,94 @@ void main() {
 
     expect(keys, hasLength(2));
     expect(keys[0], isNot(keys[1]));
+  });
+
+  testWidgets('인증 실패(401)는 네트워크 오류가 아니라 지도 인증 실패로 안내한다', (tester) async {
+    final reportedErrors = <FlutterErrorDetails>[];
+    void Function(Error)? reportError;
+    await _pumpPreview(
+      tester,
+      nativeMapBuilder:
+          ({
+            required key,
+            required option,
+            required onMapReady,
+            required onMapError,
+          }) {
+            reportError = onMapError;
+            return const ColoredBox(color: Colors.grey);
+          },
+    );
+
+    await runWithMobileErrorReporter(reportedErrors.add, () async {
+      reportError!(KakaoAuthError(401, 'Unauthorized'));
+      await tester.pump();
+    });
+
+    expect(find.text('지도 인증에 실패했습니다.'), findsOneWidget);
+    expect(find.text('지도 미리보기를 표시할 수 없어요.'), findsOneWidget);
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
+    expect(find.textContaining('Unauthorized'), findsNothing);
+    expect(
+      reportedErrors.single.exception.toString(),
+      contains('KakaoAuthError'),
+    );
+    expect(
+      reportedErrors.single.exception.toString(),
+      isNot(contains('Unauthorized')),
+    );
+  });
+
+  testWidgets('인증 오류 499는 네트워크 오류로 안내한다', (tester) async {
+    void Function(Error)? reportError;
+    await _pumpPreview(
+      tester,
+      nativeMapBuilder:
+          ({
+            required key,
+            required option,
+            required onMapReady,
+            required onMapError,
+          }) {
+            reportError = onMapError;
+            return const ColoredBox(color: Colors.grey);
+          },
+    );
+
+    await runWithMobileErrorReporter((_) {}, () async {
+      reportError!(KakaoAuthError(499, 'network unavailable'));
+      await tester.pump();
+    });
+
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsOneWidget);
+    expect(find.text('네트워크 상태를 확인한 뒤 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('지도 인증에 실패했습니다.'), findsNothing);
+  });
+
+  testWidgets('지도 런타임 오류는 네트워크 오류로 안내하지 않는다', (tester) async {
+    void Function(Error)? reportError;
+    await _pumpPreview(
+      tester,
+      nativeMapBuilder:
+          ({
+            required key,
+            required option,
+            required onMapReady,
+            required onMapError,
+          }) {
+            reportError = onMapError;
+            return const ColoredBox(color: Colors.grey);
+          },
+    );
+
+    await runWithMobileErrorReporter((_) {}, () async {
+      reportError!(KakaoMapError('MapViewLoadFailed', 'load failed'));
+      await tester.pump();
+    });
+
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsOneWidget);
+    expect(find.text('지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
   });
 
   testWidgets('지도 구성 실패는 controller를 종료한다', (tester) async {
@@ -257,7 +348,8 @@ void main() {
       await tester.pump();
     });
 
-    expect(find.text('네트워크 오류가 발생했습니다.'), findsOneWidget);
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsOneWidget);
+    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
   });
 
   testWidgets('SDK 오류는 진행 중인 지도 구성을 중단한다', (tester) async {
@@ -330,10 +422,12 @@ void main() {
 
     expect(
       tester.getSemantics(
-        find.bySemanticsLabel('네트워크 오류가 발생했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.'),
+        find.bySemanticsLabel(
+          '지도 미리보기를 표시하지 못했습니다. 지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
+        ),
       ),
       isSemantics(
-        label: '네트워크 오류가 발생했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+        label: '지도 미리보기를 표시하지 못했습니다. 지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
         isLiveRegion: true,
       ),
     );
@@ -826,7 +920,8 @@ void main() {
 
     expect(oldController.labels.addPoiCount, 0);
     expect(newController.finishCount, 0);
-    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsNothing);
+    expect(find.text('지도 인증에 실패했습니다.'), findsNothing);
   });
 
   testWidgets('기본 sdkInitializer 경로로 다시 시도하면 전역 초기화 상태를 기록한다', (tester) async {
@@ -859,7 +954,8 @@ void main() {
     expect(calls.single.method, 'initialize');
     expect(calls.single.arguments, const {'appKey': 'test-native-map-key'});
     expect(kakaoMapSdkInitialized, isTrue);
-    expect(find.text('네트워크 오류가 발생했습니다.'), findsNothing);
+    expect(find.text('지도 미리보기를 표시하지 못했습니다.'), findsNothing);
+    expect(find.text('지도 인증에 실패했습니다.'), findsNothing);
     expect(controller.labels.addPoiCount, greaterThanOrEqualTo(1));
   });
 }

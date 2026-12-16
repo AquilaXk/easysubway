@@ -50,6 +50,36 @@ bool canShowStationExitMapPreview({
       (station.latitude != null && station.longitude != null);
 }
 
+enum _StationExitMapFailure {
+  auth,
+  network,
+  unavailable;
+
+  String get message => switch (this) {
+    auth => '지도 인증에 실패했습니다.',
+    network => '네트워크 오류가 발생했습니다.',
+    unavailable => '지도 미리보기를 표시하지 못했습니다.',
+  };
+
+  String get detail => switch (this) {
+    auth => '지도 미리보기를 표시할 수 없어요.',
+    network => '네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+    unavailable => '지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
+  };
+}
+
+_StationExitMapFailure _classifyStationExitMapFailure(Object error) {
+  if (error is KakaoAuthError) {
+    if (error.code == 499) {
+      return _StationExitMapFailure.network;
+    }
+    if (error.code == 401 || error.code == 403) {
+      return _StationExitMapFailure.auth;
+    }
+  }
+  return _StationExitMapFailure.unavailable;
+}
+
 class StationExitMapPreview extends StatefulWidget {
   const StationExitMapPreview({
     required this.station,
@@ -80,7 +110,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     with WidgetsBindingObserver {
   KakaoMapController? _controller;
   final _pois = <String, Poi>{};
-  bool _mapFailed = false;
+  _StationExitMapFailure? _mapFailure;
   bool _sdkInitializedByRetry = false;
   bool _sdkInitializing = false;
   bool _appActive = true;
@@ -149,7 +179,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
         !listEquals(oldPoints, _points)) {
       _finishController();
       _pois.clear();
-      _mapFailed = false;
+      _mapFailure = null;
       if (sdkConfigChanged) {
         _sdkInitializedByRetry = false;
         _sdkInitializing = false;
@@ -187,8 +217,8 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
         : EasySubwayAccessibleColors.interactionOnBrand;
     if (widget.nativeAppKey.trim().isEmpty || !nativeSdkInitialized) {
       return _MapMessagePanel(
-        message: '네트워크 오류가 발생했습니다.',
-        detail: '네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+        message: _StationExitMapFailure.unavailable.message,
+        detail: _StationExitMapFailure.unavailable.detail,
         action: canRetrySdkInit
             ? TextButton(
                 key: const Key('stationExitMapRetryButton'),
@@ -204,10 +234,11 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
             : null,
       );
     }
-    if (_mapFailed) {
+    final mapFailure = _mapFailure;
+    if (mapFailure != null) {
       return _MapMessagePanel(
-        message: '네트워크 오류가 발생했습니다.',
-        detail: '네트워크 상태를 확인한 뒤 다시 시도해 주세요.',
+        message: mapFailure.message,
+        detail: mapFailure.detail,
         action: TextButton(
           key: const Key('stationExitMapRetryButton'),
           onPressed: _retry,
@@ -382,7 +413,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
       _reportSanitizedError(error, stackTrace, '카카오맵 미리보기 구성 실패');
       if (mounted && generation == _generation) {
         _finishController();
-        setState(() => _mapFailed = true);
+        setState(() => _mapFailure = _classifyStationExitMapFailure(error));
       }
     } finally {
       if (_configuringGeneration == generation) {
@@ -457,7 +488,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     _generation++;
     _finishController();
     if (mounted) {
-      setState(() => _mapFailed = true);
+      setState(() => _mapFailure = _classifyStationExitMapFailure(error));
     }
   }
 
@@ -465,7 +496,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     _finishController();
     _pois.clear();
     setState(() {
-      _mapFailed = false;
+      _mapFailure = null;
       _generation++;
     });
   }
@@ -497,7 +528,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
       setState(() {
         _sdkInitializedByRetry = true;
         _sdkInitializing = false;
-        _mapFailed = false;
+        _mapFailure = null;
         _generation++;
       });
     } on Object catch (error, stackTrace) {
