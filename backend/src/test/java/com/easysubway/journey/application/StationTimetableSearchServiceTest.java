@@ -176,6 +176,45 @@ class StationTimetableSearchServiceTest {
 	}
 
 	@Test
+	void saturdayIgnoresRemovalAndNonHolidayCalendarExceptionsWhenJudgingHoliday() {
+		// 토요일 예외가 휴일 달력 추가(1)가 아니거나(예외 제거 2), 추가한 달력이 일요일·공휴일 달력이 아니면
+		// 휴일 근거로 보지 않고 민사 토요일로 판정한다.
+		RouteTimetable timetable = timetable(
+			List.of(
+				new ServiceCalendar("weekday", true, true, true, true, true, false, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("weekend-holiday", false, false, false, false, false, true, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("other-weekday", true, true, true, true, true, false, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul")),
+			List.of(
+				new ServiceCalendarDate("weekday", LocalDate.parse("2026-12-19"), 2),
+				new ServiceCalendarDate("other-weekday", LocalDate.parse("2026-12-19"), 1)),
+			List.of(),
+			List.of(new TransitTrip("weekend-trip", "route", "weekend-holiday", "headsign", "0", "SUBWAY", "LOCAL", null, 0)));
+		var result = service(snapshot(timetable, NOW.plusSeconds(60))).search(request(
+			new Selector.ServiceDateSelector(LocalDate.parse("2026-12-19"))));
+		assertThat(result.resolvedDayType()).isEqualTo(DayType.SATURDAY);
+	}
+
+	@Test
+	void saturdayIgnoresHolidayAdditionOfAnUnknownServiceCalendar() {
+		// 번들에 달력이 없는 서비스의 휴일 추가 예외는 휴일 근거로 쓰지 않는다.
+		RouteTimetable timetable = timetable(
+			List.of(
+				new ServiceCalendar("weekday", true, true, true, true, true, false, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("weekend-holiday", false, false, false, false, false, true, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul")),
+			List.of(new ServiceCalendarDate("ghost-holiday", LocalDate.parse("2026-12-19"), 1)),
+			List.of(),
+			List.of(new TransitTrip("weekend-trip", "route", "weekend-holiday", "headsign", "0", "SUBWAY", "LOCAL", null, 0)));
+		var result = service(snapshot(timetable, NOW.plusSeconds(60))).search(request(
+			new Selector.ServiceDateSelector(LocalDate.parse("2026-12-19"))));
+		assertThat(result.resolvedDayType()).isEqualTo(DayType.SATURDAY);
+	}
+
+	@Test
 	void holidayMarkedOnlyInOtherAgencyCalendarsIsNotServedAsAWeekdayTimetable() {
 		// #476 F2: seq126에서 대구·부산·대전 달력에는 공휴일 예외가 없다(data#919). 2026-10-09(금, 한글날)는 다른 기관 달력에
 		// 휴일 예외가 있는데 이 역·노선 달력에는 없으므로, 평일 시간표를 성공으로 내지 않고 명시적으로 범위 밖으로 답한다.
