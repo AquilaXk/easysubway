@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>PostgreSQL과 H2 PostgreSQL 모드 모두 {@code ON CONFLICT DO NOTHING}으로 신규 행만 추가한다. 기존 행은
  * 덮어쓰지 않아 운영 중 수동 보정이나 외부 변경을 보존하고, 앱 재기동이 반복돼도 같은 결과로 수렴하게 한다.
+ * H2 2.3.232 PostgreSQL 모드는 충돌 대상 컬럼을 나열하는 {@code ON CONFLICT (...)} 문법을 지원하지 않아
+ * bare 문법을 쓰며, 숨겨지는 유니크 제약 표면은 회귀 테스트로 고정한다.
  */
 @Component
 @Profile("prod | staging | release | prod-like")

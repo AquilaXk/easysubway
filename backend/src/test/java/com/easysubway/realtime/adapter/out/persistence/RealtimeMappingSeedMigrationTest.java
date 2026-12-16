@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.realtime.application.RealtimeQuery;
 import com.easysubway.realtime.domain.RealtimeMapping;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -149,6 +153,21 @@ class RealtimeMappingSeedMigrationTest {
 	}
 
 	@Test
+	@DisplayName("bare ON CONFLICT가 의존하는 매핑 테이블의 유니크 제약 표면을 고정한다")
+	void fixesUniqueConstraintsRelevantToBareOnConflict() {
+		assertThat(uniqueConstraints(jdbcTemplate, "realtime_provider_line_mappings"))
+			.containsExactlyInAnyOrder(
+				List.of("provider_id", "provider_line_id"),
+				List.of("provider_id", "line_id")
+			);
+		assertThat(uniqueConstraints(jdbcTemplate, "realtime_provider_station_mappings"))
+			.containsExactlyInAnyOrder(
+				List.of("provider_id", "provider_line_id", "provider_station_id"),
+				List.of("provider_id", "line_id", "station_id")
+			);
+	}
+
+	@Test
 	@DisplayName("서울역 4호선은 제공기관 조회명 서울로 매핑된다")
 	void mapsSeoulStationProviderQueryName() {
 		var mapping = repository.findArrivalMapping(
@@ -162,6 +181,32 @@ class RealtimeMappingSeedMigrationTest {
 		assertThat(value.providerStationId()).isEqualTo("1004000426");
 		assertThat(value.liveEligible()).isTrue();
 		assertThat(value.supportsArrivals()).isTrue();
+	}
+
+	private static List<List<String>> uniqueConstraints(JdbcTemplate template, String tableName) {
+		List<Map<String, Object>> rows = template.queryForList(
+			"""
+				SELECT tc.constraint_name, kcu.column_name
+				FROM information_schema.table_constraints tc
+				JOIN information_schema.key_column_usage kcu
+					ON tc.constraint_name = kcu.constraint_name
+					AND tc.table_schema = kcu.table_schema
+					AND tc.table_name = kcu.table_name
+				WHERE LOWER(tc.table_schema) = 'public'
+					AND LOWER(tc.table_name) = ?
+					AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')
+				ORDER BY tc.constraint_name, kcu.ordinal_position
+				""",
+			tableName
+		);
+		Map<String, List<String>> columnsByConstraint = new LinkedHashMap<>();
+		for (Map<String, Object> row : rows) {
+			String constraintName = String.valueOf(row.get("CONSTRAINT_NAME"));
+			String columnName = String.valueOf(row.get("COLUMN_NAME")).toLowerCase();
+			columnsByConstraint.computeIfAbsent(constraintName, ignored -> new ArrayList<>())
+				.add(columnName);
+		}
+		return List.copyOf(columnsByConstraint.values());
 	}
 
 	private static void assertMapping(
