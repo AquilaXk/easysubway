@@ -285,8 +285,8 @@ function cyberNodes(line, color) {
         moveTo: station["data-moveTo"] ?? "",
         stationName: normalizeStationName(station["station-nm"] ?? ""),
         stationCode: station["station-cd"] ?? "",
-        labelDx: labelDx(labelPos, station["data-marker"] ?? "", scale),
-        labelDy: labelDy(labelPos, station["data-marker"] ?? "", scale),
+        labelDx: labelDx(labelPos, station["data-marker"] ?? ""),
+        labelDy: labelDy(labelPos, station["data-marker"] ?? ""),
         color,
         index,
       };
