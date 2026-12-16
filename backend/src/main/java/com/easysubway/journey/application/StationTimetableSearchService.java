@@ -285,9 +285,10 @@ public final class StationTimetableSearchService {
 	}
 
 	// #476 F1: 서비스일 라벨은 그 날 요청 역·노선에서 실제로 쓰는 달력의 종류다. 전국 번들에는 여러 기관의 달력이 함께
-	// 있으므로 이 역·노선을 지나는 열차의 달력만 본다. 토요일 시간표가 없는 기관(토·일 운행 휴일 달력)은 토요일에도
-	// SUNDAY_HOLIDAY다(시간표 요일 정책). 평일·주말을 함께 도는 달력은 날짜 자체의 요일을 쓴다. 서로 다른 종류의 달력이
-	// 같은 날 함께 돌거나, 운행 중인 서비스의 달력이 없거나 종류를 정할 수 없으면 원천 불일치로 실패한다.
+	// 있으므로 이 역·노선을 지나는 열차의 달력만 본다. 토요일 시간표가 없는 기관의 주말·공휴일 통합 달력은 토요일과
+	// 공휴일에 같은 열차를 쓰지만, 토요일은 번들의 달력 예외가 그 날을 공휴일로 표시할 때만 휴일 종류다. 평일·주말을
+	// 함께 도는 달력은 날짜 자체의 요일을 쓴다. 서로 다른 종류의 달력이 같은 날 함께 돌거나, 운행 중인 서비스의 달력이
+	// 없거나 종류를 정할 수 없으면 원천 불일치로 실패한다.
 	private static DayType resolveDayType(RouteTimetable timetable, LocalDate serviceDate, Set<String> servingServiceIds) {
 		DayType civil = DayType.from(serviceDate);
 		// activeServices가 모든 달력의 시간대(Asia/Seoul)를 먼저 검사한다.
@@ -312,12 +313,34 @@ public final class StationTimetableSearchService {
 			if (matches == null || matches.size() != 1) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			ServiceCalendar calendar = matches.getFirst();
 			DayType signature = calendarSignature(calendar);
+			if (signature == DayType.SUNDAY_HOLIDAY && civil == DayType.SATURDAY
+				&& calendar.saturday() && calendar.sunday()
+				&& !holidayCalendarAddition(timetable, serviceDate)) {
+				signature = DayType.SATURDAY;
+			}
 			if (signature == null && runsOn(calendar, serviceDate.getDayOfWeek())) signature = civil;
 			if (signature == null) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			classes.add(signature);
 		}
 		if (classes.size() != 1) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 		return classes.iterator().next();
+	}
+
+	// 주말·공휴일 통합 달력은 토요일에도 원래 운행하므로 토요일 공휴일에는 자체 예외가 없다. 번들의 다른 달력(또는
+	// 자기 달력)이 그 날을 휴일 종류로 추가(exceptionType 1)했는지로 공휴일을 판정한다. 근거가 없으면 민사 토요일이다.
+	private static boolean holidayCalendarAddition(RouteTimetable timetable, LocalDate serviceDate) {
+		Map<String, Integer> calendarCounts = new HashMap<>();
+		Map<String, ServiceCalendar> calendarsById = new HashMap<>();
+		for (ServiceCalendar calendar : timetable.serviceCalendars()) {
+			calendarCounts.merge(calendar.serviceId(), 1, Integer::sum);
+			calendarsById.put(calendar.serviceId(), calendar);
+		}
+		for (ServiceCalendarDate exception : timetable.serviceCalendarDates()) {
+			if (!serviceDate.equals(exception.date()) || exception.exceptionType() != 1) continue;
+			if (calendarCounts.getOrDefault(exception.serviceId(), 0) == 1
+				&& calendarSignature(calendarsById.get(exception.serviceId())) == DayType.SUNDAY_HOLIDAY) return true;
+		}
+		return false;
 	}
 
 	// #476 F2: 번들의 다른 기관 달력이 그 날을 휴일로 표시(휴일 종류 달력 추가)했는데 이 역·노선 달력에는 그 날 예외가 하나도
@@ -352,7 +375,8 @@ public final class StationTimetableSearchService {
 			&& !calendar.saturday() && !calendar.sunday()) return DayType.WEEKDAY;
 		if (!calendar.monday() && !calendar.tuesday() && !calendar.wednesday() && !calendar.thursday() && !calendar.friday()
 			&& calendar.saturday() && !calendar.sunday()) return DayType.SATURDAY;
-		// 토요일 시간표가 없는 기관은 휴일 시간표를 토·일에 함께 쓴다(시간표 요일 정책). 그 달력도 휴일 서명이다.
+		// 토요일 시간표가 없는 기관은 휴일 시간표를 토·일에 함께 쓴다(시간표 요일 정책). 달력 자체 서명은 휴일이지만
+		// 토요일 날짜의 종류는 resolveDayType이 번들의 공휴일 예외 근거로 가른다.
 		if (!calendar.monday() && !calendar.tuesday() && !calendar.wednesday() && !calendar.thursday() && !calendar.friday()
 			&& calendar.sunday()) return DayType.SUNDAY_HOLIDAY;
 		return null;
