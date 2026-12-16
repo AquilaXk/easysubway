@@ -113,6 +113,20 @@ spec:
     # 라이브 local-path PVC는 증설 미지원이므로 Phase 1 문서의 신규 PVC 이관 절차를 먼저 거친다.
     requests: {storage: 40Gi}
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: object-storage-backups
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: object-storage-backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  # 라이브 object-storage-data PVC와 같은 local-path StorageClass를 써서 별도 볼륨 디렉터리에 둔다.
+  # local-path는 용량 상한을 강제하지 않으므로 40Gi는 계획 용량이고 실제 제약은 노드 루트 디스크 여유(177G)다.
+  storageClassName: local-path
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 40Gi}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -394,23 +394,27 @@ if [[ "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "fal
 	exit 2
 fi
 
-# MinIO 오프사이트 미러 백업은 외부 물리 스토리지 대상이 지정되기 전까지 비활성화(true) 기본값으로 둔다.
-# 대상이 비어 있으면 백업이 도는 것처럼 보이지 않게 Fail-Closed로 막는다.
+# MinIO 증분 미러 백업은 온노드 PVC(object-storage-backups) 대상을 기본 활성화한다.
+# 대상이 비어 있거나 Kubernetes 리소스 이름 형식이 아니면 Fail-Closed exit 2로 막는다.
 MINIO_BACKUP_ENABLED="${EASYSUBWAY_MINIO_BACKUP_ENABLED:-}"
 if [[ -z "${MINIO_BACKUP_ENABLED}" ]]; then
 	MINIO_BACKUP_ENABLED="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_ENABLED=/{sub(/^EASYSUBWAY_MINIO_BACKUP_ENABLED=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
 fi
-MINIO_BACKUP_ENABLED="${MINIO_BACKUP_ENABLED:-false}"
+MINIO_BACKUP_ENABLED="${MINIO_BACKUP_ENABLED:-true}"
 if [[ "${MINIO_BACKUP_ENABLED}" != "true" && "${MINIO_BACKUP_ENABLED}" != "false" ]]; then
 	printf 'invalid EASYSUBWAY_MINIO_BACKUP_ENABLED: %s (expected true or false)\n' "${MINIO_BACKUP_ENABLED}" >&2
 	exit 2
 fi
-MINIO_BACKUP_TARGET="${EASYSUBWAY_MINIO_BACKUP_TARGET:-}"
-if [[ -z "${MINIO_BACKUP_TARGET}" ]]; then
-	MINIO_BACKUP_TARGET="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_TARGET=/{sub(/^EASYSUBWAY_MINIO_BACKUP_TARGET=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
+if [[ -n "${EASYSUBWAY_MINIO_BACKUP_TARGET+x}" ]]; then
+	MINIO_BACKUP_TARGET="${EASYSUBWAY_MINIO_BACKUP_TARGET}"
+else
+	MINIO_BACKUP_TARGET="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_TARGET=/{sub(/^EASYSUBWAY_MINIO_BACKUP_TARGET=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; found=1; exit} END { if (!found) print "__EASYSUBWAY_UNSET__" }' "${WORKDIR}/deployment.env" || true)"
+	if [[ "${MINIO_BACKUP_TARGET}" == "__EASYSUBWAY_UNSET__" ]]; then
+		MINIO_BACKUP_TARGET="object-storage-backups"
+	fi
 fi
 if [[ "${MINIO_BACKUP_ENABLED}" == "true" ]]; then
-	if [[ -z "${MINIO_BACKUP_TARGET}" || ! "${MINIO_BACKUP_TARGET}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,255}$ ]]; then
+	if [[ -z "${MINIO_BACKUP_TARGET}" || ! "${MINIO_BACKUP_TARGET}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
 		printf 'EASYSUBWAY_MINIO_BACKUP_TARGET must be set to a valid target when backup is enabled\n' >&2
 		exit 2
 	fi
