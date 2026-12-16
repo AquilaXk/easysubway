@@ -45,6 +45,30 @@ class RealtimeResultDefensiveCopyTest {
 	}
 
 	@Test
+	@DisplayName("unavailable 결과는 내부 코드를 노출하지 않고 원인별 안내 문구를 반환한다")
+	void unavailableMessagesDescribeCauseWithoutInternalCodes() {
+		RealtimeArrivalResult timeout = RealtimeArrivalResult.unavailable("PROVIDER_TIMEOUT");
+		RealtimeArrivalResult quota = RealtimeArrivalResult.unavailable("PROVIDER_QUOTA_EXCEEDED");
+		RealtimeArrivalResult error = RealtimeArrivalResult.unavailable("PROVIDER_ERROR");
+		RealtimeTrainPositionResult positionLimit = RealtimeTrainPositionResult.unavailable("PROVIDER_RATE_LIMITED");
+
+		assertThat(timeout.message()).contains("지연");
+		assertThat(quota.message()).contains("제한");
+		assertThat(error.message()).contains("불러오지 못했습니다");
+		for (String message : new String[] {timeout.message(), quota.message(), error.message()}) {
+			assertThat(message)
+				.contains("역 정보와 경로 검색은 계속 이용")
+				.doesNotContain("PROVIDER_")
+				.doesNotContain("MAPPING_")
+				.doesNotContain("_EXCEEDED");
+		}
+		assertThat(positionLimit.message())
+			.contains("제한")
+			.doesNotContain("PROVIDER_")
+			.doesNotContain("_RATE_LIMITED");
+	}
+
+	@Test
 	@DisplayName("train-position result snapshots constructor input and exposes an immutable list")
 	void trainPositionResultDefensivelyCopiesPositions() {
 		var input = new ArrayList<RealtimeTrainPosition>();

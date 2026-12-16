@@ -42,10 +42,20 @@ public record RealtimeArrivalResult(
 		return new RealtimeArrivalResult(
 			RealtimeStatus.UNAVAILABLE,
 			fallbackCode,
-			"실시간 정보를 불러오지 못했습니다. 역 정보와 경로 검색은 계속 이용할 수 있습니다.",
+			unavailableMessage(fallbackCode),
 			null,
 			"seoul-topis",
 			List.of()
 		);
+	}
+
+	private static String unavailableMessage(String fallbackCode) {
+		String cause = switch (fallbackCode == null ? "" : fallbackCode) {
+			case "PROVIDER_TIMEOUT" -> "실시간 정보 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.";
+			case "PROVIDER_QUOTA_EXCEEDED", "PROVIDER_RATE_LIMITED" -> "실시간 정보 조회가 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.";
+			case "EMPTY_PROVIDER_RESULT" -> "지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.";
+			default -> "실시간 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+		};
+		return cause + " 역 정보와 경로 검색은 계속 이용할 수 있습니다.";
 	}
 }

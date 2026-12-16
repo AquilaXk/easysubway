@@ -332,6 +332,11 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   assert.match(netpol, /name: allow-backend/);
   assert.match(netpol, /name: allow-postgres/);
   assert.match(netpol, /name: allow-object-storage/);
+  // backend는 HTTP만 제공하는 공식 실시간 도착 API에 접근할 수 있어야 한다(사설·메타데이터 대역 제외).
+  const backendPolicy = netpol.slice(netpol.indexOf("name: allow-backend"), netpol.indexOf("name: allow-postgres"));
+  assert.match(backendPolicy, /cidr: 0\.0\.0\.0\/0[\s\S]*port: 80/);
+  assert.match(backendPolicy, /cidr: 0\.0\.0\.0\/0[\s\S]*port: 443/);
+  assert.match(backendPolicy, /169\.254\.0\.0\/16/);
   // cloudflared는 uploads.* 라우팅을 위해 object-storage:9000 및 caddy:8080에만 접근한다.
   assert.match(netpol, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
   // caddy 인바운드는 cloudflared만 허용한다.

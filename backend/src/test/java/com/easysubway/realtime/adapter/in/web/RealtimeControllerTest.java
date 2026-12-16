@@ -69,7 +69,8 @@ class RealtimeControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.status").value("UNSUPPORTED"))
 			.andExpect(jsonPath("$.data.fallbackCode").value("MAPPING_MISSING"))
-			.andExpect(jsonPath("$.data.message").value("서울 TOPIS 실시간 지원 범위 밖입니다."));
+			.andExpect(jsonPath("$.data.message").value("이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요."))
+			.andExpect(jsonPath("$.data.message").value(not(containsString("MAPPING_MISSING"))));
 	}
 
 	@Test

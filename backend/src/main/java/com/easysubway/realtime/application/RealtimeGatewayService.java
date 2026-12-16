@@ -124,13 +124,13 @@ public class RealtimeGatewayService {
 		if (normalizedQuery.rejected()) {
 			return recordArrivalResult(RealtimeArrivalResult.unsupported(
 				normalizedQuery.fallbackCode(),
-				"서울 TOPIS 실시간 지원 범위 밖입니다."
+				"이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요."
 			));
 		}
 		if (!providerControl.providerEnabled(PROVIDER_ID)) {
 			return recordArrivalResult(RealtimeArrivalResult.unsupported(
 				"PROVIDER_DISABLED",
-				"실시간 provider가 운영자 설정으로 일시 중지되었습니다."
+				"실시간 정보를 일시적으로 제공하지 않습니다. 잠시 후 다시 시도해 주세요."
 			));
 		}
 		ArrivalCacheKey cacheKey = new ArrivalCacheKey(
@@ -207,13 +207,13 @@ public class RealtimeGatewayService {
 		if (normalizedQuery.rejected()) {
 			return recordTrainPositionResult(RealtimeTrainPositionResult.unsupported(
 				normalizedQuery.fallbackCode(),
-				"서울 TOPIS 실시간 지원 범위 밖입니다."
+				"이 노선은 실시간 열차 위치를 지원하지 않습니다."
 			));
 		}
 		if (!providerControl.providerEnabled(PROVIDER_ID)) {
 			return recordTrainPositionResult(RealtimeTrainPositionResult.unsupported(
 				"PROVIDER_DISABLED",
-				"실시간 provider가 운영자 설정으로 일시 중지되었습니다."
+				"실시간 정보를 일시적으로 제공하지 않습니다. 잠시 후 다시 시도해 주세요."
 			));
 		}
 		TrainPositionCacheKey cacheKey = new TrainPositionCacheKey(

@@ -2,7 +2,8 @@
 # 기본 전체 차단 뒤 허용 경로만 연다:
 # - cloudflared -> caddy:8080, object-storage:9000(uploads.* 터널), DNS, Cloudflare Edge(443/7844)
 # - caddy -> backend:8080, object-storage:9000(공개 데이터팩 읽기), DNS (인바운드는 cloudflared만 허용해 타 파드의 CF-Connecting-IP 스푸핑 차단)
-# - backend -> postgres:5432, object-storage:9000, DNS, 공개 HTTPS(443, 사설·메타데이터 대역 제외)
+# - backend -> postgres:5432, object-storage:9000, DNS, 공개 HTTP(80)·HTTPS(443, 사설·메타데이터 대역 제외)
+#   공개 HTTP 80은 공식 실시간 도착 API가 HTTP만 제공(HTTPS 미지원)해서 필요하다.
 # - postgres <- backend, backup (5432)
 # - object-storage <- backend, cloudflared, caddy(공개 읽기 경유), monitoring(메트릭), backup (9000)
 apiVersion: networking.k8s.io/v1
@@ -142,6 +143,7 @@ spec:
               - 172.16.0.0/12
               - 192.168.0.0/16
       ports:
+        - {protocol: TCP, port: 80}
         - {protocol: TCP, port: 443}
 ---
 apiVersion: networking.k8s.io/v1
