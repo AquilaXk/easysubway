@@ -973,7 +973,8 @@
     {"path":"tools/route-map/station-surgery.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":10},
     {"path":"tools/route-map/vec-codec.test.mjs","semanticOwner":"data1495","classes":["required-pr"],"durationMs":241},
     {"path":"tools/route-map/verify-display-svg-provenance.test.mjs","semanticOwner":"data21","classes":["required-pr"],"durationMs":68},
-    {"path":"tools/routes/build-route-graph-coverage-report.test.mjs","semanticOwner":"data9","classes":["required-pr"],"durationMs":37}
+    {"path":"tools/routes/build-route-graph-coverage-report.test.mjs","semanticOwner":"data9","classes":["required-pr"],"durationMs":37},
+    {"path":"tools/datapack/lib/molit-official-map-parsers.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":2}
   ],
   "fixtures": {
     "mobile": {
