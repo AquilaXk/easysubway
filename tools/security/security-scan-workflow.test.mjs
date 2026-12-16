@@ -80,6 +80,20 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   assert.match(dockerfile, /rm -rf \/var\/lib\/apt\/lists\/\*/);
 });
 
+test(".trivyignore.yaml misconfiguration exceptions stay path-scoped, time-boxed, and justified", () => {
+  const ignore = read(".trivyignore.yaml");
+  const misconfigSection = ignore.slice(ignore.indexOf("misconfigurations:"));
+  const entries = misconfigSection.split(/\n  - id: /).slice(1);
+  assert.ok(entries.length >= 1, "expected audited Kubernetes misconfiguration entries");
+  for (const entry of entries) {
+    assert.match(entry, /paths:\n      - infra\/homeserver\/k3s\/[A-Za-z0-9._-]+\.ya?ml/);
+    assert.match(entry, /expired_at: 2027-02-06/);
+    assert.match(entry, /statement: "[^"]{20,}"/);
+  }
+  assert.match(ignore, /KSV-0056\n    paths:\n      - infra\/homeserver\/k3s\/00-namespace-rbac\.yaml\n    expired_at: 2027-02-06/);
+  assert.match(ignore, /KSV-0014\n    paths:\n      - infra\/homeserver\/k3s\/10-data\.yaml\n    expired_at: 2027-02-06/);
+});
+
 test("root SonarCloud Automatic Analysis excludes mobile and backend and notifies Slack on check_run failure", () => {
   const props = read(".sonarcloud.properties");
   assert.match(props, /apps\/mobile\/\*\*/);

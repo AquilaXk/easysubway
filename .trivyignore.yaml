@@ -21,8 +21,10 @@ misconfigurations:
   - id: KSV-0056
     paths:
       - infra/homeserver/k3s/00-namespace-rbac.yaml
+    expired_at: 2027-02-06
     statement: "easysubway 네임스페이스 단일 Role(ClusterRole 금지)에서 배포 스크립트가 postgres/object-storage/backend/caddy Service와 네임스페이스 최소 권한 NetworkPolicy를 적용하는 데 필요한 최소 권한."
   - id: KSV-0014
     paths:
       - infra/homeserver/k3s/10-data.yaml
+    expired_at: 2027-02-06
     statement: "공식 PostGIS 18 및 MinIO 이미지는 기동 시 루트 파일시스템(/run/postgresql 등) 쓰기가 필요해 readOnlyRootFilesystem을 적용하지 않고 seccompProfile과 ephemeral-storage 상한으로 격리한다."
