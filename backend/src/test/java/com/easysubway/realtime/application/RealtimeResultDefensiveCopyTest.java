@@ -51,11 +51,14 @@ class RealtimeResultDefensiveCopyTest {
 		RealtimeArrivalResult quota = RealtimeArrivalResult.unavailable("PROVIDER_QUOTA_EXCEEDED");
 		RealtimeArrivalResult error = RealtimeArrivalResult.unavailable("PROVIDER_ERROR");
 		RealtimeArrivalResult empty = RealtimeArrivalResult.unavailable("EMPTY_PROVIDER_RESULT");
+		RealtimeArrivalResult nullCode = RealtimeArrivalResult.unavailable(null);
 		RealtimeTrainPositionResult positionLimit = RealtimeTrainPositionResult.unavailable("PROVIDER_RATE_LIMITED");
+		RealtimeTrainPositionResult positionNullCode = RealtimeTrainPositionResult.unavailable(null);
 
 		assertThat(timeout.message()).contains("지연");
 		assertThat(quota.message()).contains("제한");
 		assertThat(error.message()).contains("불러오지 못했습니다");
+		assertThat(nullCode.message()).contains("불러오지 못했습니다");
 		assertThat(empty.message())
 			.isEqualTo("지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.");
 		for (String message : new String[] {timeout.message(), quota.message(), error.message()}) {
@@ -69,6 +72,9 @@ class RealtimeResultDefensiveCopyTest {
 			.contains("제한")
 			.doesNotContain("PROVIDER_")
 			.doesNotContain("_RATE_LIMITED");
+		assertThat(positionNullCode.message())
+			.contains("불러오지 못했습니다")
+			.doesNotContain("PROVIDER_");
 	}
 
 	@Test

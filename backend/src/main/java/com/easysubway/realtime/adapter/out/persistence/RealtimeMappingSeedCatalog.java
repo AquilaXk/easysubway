@@ -36,9 +36,13 @@ final class RealtimeMappingSeedCatalog {
 	}
 
 	static RealtimeMappingSeedCatalog load() {
-		InputStream stream = RealtimeMappingSeedCatalog.class.getResourceAsStream(RESOURCE_PATH);
+		return loadResource(RESOURCE_PATH);
+	}
+
+	static RealtimeMappingSeedCatalog loadResource(String resourcePath) {
+		InputStream stream = RealtimeMappingSeedCatalog.class.getResourceAsStream(resourcePath);
 		if (stream == null) {
-			throw new IllegalStateException("실시간 매핑 시드 자원을 찾을 수 없습니다: " + RESOURCE_PATH);
+			throw new IllegalStateException("실시간 매핑 시드 자원을 찾을 수 없습니다: " + resourcePath);
 		}
 		try (InputStream input = stream) {
 			String encoded = new String(input.readAllBytes(), StandardCharsets.US_ASCII);
@@ -47,7 +51,7 @@ final class RealtimeMappingSeedCatalog {
 				return parse(gzip);
 			}
 		} catch (IOException | IllegalArgumentException exception) {
-			throw new IllegalStateException("실시간 매핑 시드 자원을 읽지 못했습니다: " + RESOURCE_PATH, exception);
+			throw new IllegalStateException("실시간 매핑 시드 자원을 읽지 못했습니다: " + resourcePath, exception);
 		}
 	}
 
