@@ -322,8 +322,8 @@ groups:
 
   - name: easysubway-home-object-storage
     rules:
-      # 유예 기간(5일) 동안은 OCI easysubway-datapacks 버킷이 오프사이트 사본 역할을 한다.
-      # 유예 종료 전까지 홈서버 외부 물리 스토리지 백업 대상과 30일 보존·주 1회 복구 리허설을 활성화해야 한다.
+      # MinIO 백업 대상은 온노드 PVC object-storage-backups(40Gi, local-path)이며 object-storage-data와 같은 물리 디스크다.
+      # 유예 기간(5일) 동안은 OCI easysubway-datapacks 버킷이 오프사이트 사본 역할을 하고, Phase 5에서 삭제하면 온노드 사본만 남는다.
       - alert: MinioMetricsScrapeDown
         expr: min(up{job=~"minio_cluster_metrics|minio_bucket_metrics"}) < 1
         for: 5m
@@ -420,6 +420,50 @@ groups:
           title_ko: "데이터팩 버킷 사용량 40Gi 계획의 90% 이상 긴급"
           impact_ko: "PVC와 노드 디스크 여유가 소진되어 데이터팩 발행·이관이 실패할 수 있습니다."
           action_ko: "버킷 정리 또는 용량 증설 방법을 즉시 검토하세요."
+
+      # 온노드 백업 PVC(object-storage-backups, 40Gi 계획) 사용률 경보.
+      # kubelet volume stats(kubelet_volume_stats_used_bytes)를 수집하는 환경에서 평가된다.
+      - alert: MinioBackupPvcUsageWarning
+        expr: |
+          (
+            max(kubelet_volume_stats_used_bytes{namespace="easysubway",persistentvolumeclaim="object-storage-backups"})
+            /
+            (40 * 1024 * 1024 * 1024)
+          ) >= 0.80
+          and
+          (
+            max(kubelet_volume_stats_used_bytes{namespace="easysubway",persistentvolumeclaim="object-storage-backups"})
+            /
+            (40 * 1024 * 1024 * 1024)
+          ) < 0.90
+        for: 10m
+        labels:
+          severity: warning
+          service: aquila-object-storage
+        annotations:
+          summary: MinIO backup PVC usage exceeds 80% of the 40 GiB plan
+          description: object-storage-backups PVC usage is at least 80% and below 90% of the 40 GiB plan for 10m.
+          title_ko: "MinIO 백업 PVC 사용량 40Gi 계획의 80% 이상"
+          impact_ko: "백업 PVC 여유가 줄어 MinIO 증분 미러 백업이 실패할 수 있습니다."
+          action_ko: "백업 PVC 사용량과 노드 루트 디스크 여유를 확인하고 오래된 불필요 파일을 정리하세요."
+
+      - alert: MinioBackupPvcUsageCritical
+        expr: |
+          (
+            max(kubelet_volume_stats_used_bytes{namespace="easysubway",persistentvolumeclaim="object-storage-backups"})
+            /
+            (40 * 1024 * 1024 * 1024)
+          ) >= 0.90
+        for: 10m
+        labels:
+          severity: critical
+          service: aquila-object-storage
+        annotations:
+          summary: MinIO backup PVC usage exceeds 90% of the 40 GiB plan
+          description: object-storage-backups PVC usage is at least 90% of the 40 GiB plan for 10m.
+          title_ko: "MinIO 백업 PVC 사용량 40Gi 계획의 90% 이상 긴급"
+          impact_ko: "백업 PVC와 노드 루트 디스크 여유가 소진되어 MinIO 백업·복구 리허설이 실패할 수 있습니다."
+          action_ko: "백업 PVC 정리 또는 노드 디스크 여유 확보를 즉시 검토하세요."
 
       - alert: MinioS3FiveXxErrors
         expr: sum(rate(minio_s3_requests_5xx_errors_total{job="minio_cluster_metrics"}[5m])) > 0
