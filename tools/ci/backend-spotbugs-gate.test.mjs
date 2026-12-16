@@ -198,6 +198,26 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
 });
 
+test('active suppression expiry baseline spans 2027-02-05 through 2027-02-11 and expires per finding', () => {
+  const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
+  const active = tracked.findings.filter(({ disposition }) => disposition !== 'FIXED');
+  const baselineCounts = {};
+  for (const { expiresAt } of active) baselineCounts[expiresAt] = (baselineCounts[expiresAt] ?? 0) + 1;
+  assert.deepEqual(baselineCounts, { '2027-02-05': 23, '2027-02-06': 22, '2027-02-11': 3 });
+  assert.equal(active.every(({ suppression }) => suppression !== null), true);
+  const latestClasses = [...new Set(active.filter(({ expiresAt }) => expiresAt === '2027-02-11').map(({ className }) => className))];
+  assert.deepEqual(latestClasses, ['com.easysubway.route.adapter.out.persistence.JdbcRouteSearchRepository']);
+  const isolated = structuredClone(tracked);
+  for (const finding of isolated.findings) {
+    if (finding.disposition !== 'FIXED' && finding.expiresAt !== '2027-02-11') {
+      finding.disposition = 'FIXED';
+      finding.suppression = null;
+    }
+  }
+  assert.equal(validatePolicy(isolated, { today: '2027-02-10' }), true);
+  assert.throws(() => validatePolicy(isolated, { today: '2027-02-11' }), /finding policy is expired/);
+});
+
 test('Backend #180 realtime residual projection is exact', () => {
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
   const identities = new Set([
