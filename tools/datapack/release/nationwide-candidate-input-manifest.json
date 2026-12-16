@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261216-seq204",
-  "candidateBuildSpecSha256": "9c565992f175275dfc7ba662122c6b9b1da118760e886d87cf8a651a7f86b389",
-  "preparationSha256": "a0fba594d17d335a7acdc4e29f3d8c64815cb0c5087c6f3ca86ee8e25787f310",
-  "fanInSha256": "da692e288f03f4c833f70669c642ac2a23a8283765f1203b3d6d884c89e7263b",
+  "candidateId": "nationwide-candidate-20261216-seq205",
+  "candidateBuildSpecSha256": "9d4af9f6bb11c25529c540e9840cce7a9ae1acb295a98f79a10e0afe2be23682",
+  "preparationSha256": "7feda67fb2ac0ed8dc7b1a0a357083acbfa782727deb61f798177e5feaada792",
+  "fanInSha256": "c8b14ec63fc963791d36568220f803ee9e3a0bf7b8be3f5275412f8f0f319117",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "da692e288f03f4c833f70669c642ac2a23a8283765f1203b3d6d884c89e7263b",
+      "sha256": "c8b14ec63fc963791d36568220f803ee9e3a0bf7b8be3f5275412f8f0f319117",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "71cc44e266334bad8c2ce6fc105648fc29dce50de7a9be5dcc53ff196c7b74fa",
-      "byteSize": 11742909
+      "sha256": "bc1aa779b75036184ef507743342bc1018970cac69f1eca85cf45c6df4e5dceb",
+      "byteSize": 11745265
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "da3ceb2e33e6ddf0123359c18111002c8c9acf82b7a977939ce5c8b964d6d7df",
+      "sha256": "c7bb099f226f7a2e2f8cac09dc8b5d7c76493ea5039ffb33f123df4b17a86593",
       "byteSize": 424937
     },
     {
@@ -198,8 +198,8 @@
       "byteSize": 938693
     },
     {
-      "path": "tools/datapack/sources/kric-station-escalator-detailed-20261213T162047123Z.json",
-      "sha256": "a4730c3184d5ce067dcf6e14b62ae37e9511196129fba61d5b895ed0651c4086",
+      "path": "tools/datapack/sources/kric-station-escalator-detailed-20261216T133025595Z.json",
+      "sha256": "be415d3a0c114cb8698b245db810345b1175ba67f62e11706a00be88a820c70b",
       "byteSize": 797384
     },
     {
