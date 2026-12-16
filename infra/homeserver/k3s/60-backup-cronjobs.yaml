@@ -1,5 +1,9 @@
 # 홈서버 k3s PostgreSQL 정기 백업(매일 03:15 KST)과 주간 복구 리허설(매주 월 04:00 KST) CronJob.
-# 50-network-policy.yaml의 app.kubernetes.io/component: backup 라벨로 postgres:5432 접근만 허용된다.
+# MinIO 데이터팩 버킷은 증분 `mc mirror` 백업(매일 03:45 KST)과 주간 복구 리허설(매주 월 04:30 KST)을 둔다.
+# 백업 대상은 홈서버 외부 물리 스토리지이며, Phase 1 실측에서 대상이 미지정이라 두 MinIO CronJob은
+# `__MINIO_BACKUP_SUSPEND__`(배포 기본값 true)와 `__MINIO_BACKUP_TARGET__`(기본 빈 값)으로 비활성화한다.
+# 30일 보존은 대상 스토리지의 버전닝/비현재 버전 만료 정책으로 보장하고, RPO는 24시간이다.
+# 50-network-policy.yaml의 app.kubernetes.io/component: backup 라벨로 postgres:5432·object-storage:9000 접근만 허용된다.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -166,5 +170,154 @@ spec:
           volumes:
             - name: backups
               persistentVolumeClaim: {claimName: postgres-backups}
+            - name: tmp
+              emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: object-storage-backup
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: object-storage-backup, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  suspend: __MINIO_BACKUP_SUSPEND__
+  schedule: "45 18 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: object-storage-backup, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: object-storage-backup
+              image: ghcr.io/aquilaxk/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+              envFrom:
+                - secretRef: {name: object-storage-credentials}
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: MC_CONFIG_DIR, value: /tmp/mc}
+                - {name: MINIO_BACKUP_TARGET, value: "__MINIO_BACKUP_TARGET__"}
+                - name: MINIO_BACKUP_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: {name: object-storage-backup-credentials, key: MINIO_BACKUP_ACCESS_KEY, optional: true}
+                - name: MINIO_BACKUP_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef: {name: object-storage-backup-credentials, key: MINIO_BACKUP_SECRET_KEY, optional: true}
+              command:
+                - sh
+                - -eu
+                - -c
+                - |
+                  test -n "${MINIO_BACKUP_TARGET}" || { echo "MINIO_BACKUP_TARGET is required (backup target is unset)" >&2; exit 1; }
+                  test -n "${MINIO_BACKUP_ACCESS_KEY:-}" && test -n "${MINIO_BACKUP_SECRET_KEY:-}" || { echo "backup credentials missing" >&2; exit 1; }
+                  test -n "${MINIO_ROOT_USER:-}" && test -n "${MINIO_ROOT_PASSWORD:-}" || { echo "source object storage credentials missing" >&2; exit 1; }
+                  umask 077
+                  mc alias set source http://object-storage:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null
+                  mc alias set backup "${MINIO_BACKUP_TARGET}" "${MINIO_BACKUP_ACCESS_KEY}" "${MINIO_BACKUP_SECRET_KEY}" >/dev/null
+                  # 증분 미러: 변경분만 복제한다. 대상 버킷은 버전닝 + 비현재 버전 30일 만료 정책을 유지한다.
+                  mc mirror --preserve --remove source/easysubway-datapacks backup/easysubway-datapacks >/dev/null
+                  # 체크섬(ETag/크기) 검증: 원본과 대상에 차이가 하나라도 있으면 Fail-Closed 종료한다.
+                  diff_output="$(mc diff source/easysubway-datapacks backup/easysubway-datapacks || true)"
+                  test -z "${diff_output}" || { printf 'object storage backup checksum diff:\n%s\n' "${diff_output}" >&2; exit 1; }
+                  printf 'k3s object storage mirror backup complete: bucket=easysubway-datapacks retention_days=30 rpo_hours=24\n'
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 512Mi, ephemeral-storage: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: tmp
+              emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: object-storage-restore-rehearsal
+  namespace: easysubway
+  labels: {app.kubernetes.io/name: object-storage-restore-rehearsal, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+spec:
+  suspend: __MINIO_BACKUP_SUSPEND__
+  schedule: "30 19 * * 0"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: object-storage-restore-rehearsal, app.kubernetes.io/component: backup, app.kubernetes.io/part-of: easysubway}
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: restore-rehearsal
+              image: ghcr.io/aquilaxk/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+              envFrom:
+                - secretRef: {name: object-storage-credentials}
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: MC_CONFIG_DIR, value: /tmp/mc}
+                - {name: MINIO_BACKUP_TARGET, value: "__MINIO_BACKUP_TARGET__"}
+                - name: MINIO_BACKUP_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: {name: object-storage-backup-credentials, key: MINIO_BACKUP_ACCESS_KEY, optional: true}
+                - name: MINIO_BACKUP_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef: {name: object-storage-backup-credentials, key: MINIO_BACKUP_SECRET_KEY, optional: true}
+              command:
+                - sh
+                - -eu
+                - -c
+                - |
+                  test -n "${MINIO_BACKUP_TARGET}" || { echo "MINIO_BACKUP_TARGET is required (backup target is unset)" >&2; exit 1; }
+                  test -n "${MINIO_BACKUP_ACCESS_KEY:-}" && test -n "${MINIO_BACKUP_SECRET_KEY:-}" || { echo "backup credentials missing" >&2; exit 1; }
+                  test -n "${MINIO_ROOT_USER:-}" && test -n "${MINIO_ROOT_PASSWORD:-}" || { echo "source object storage credentials missing" >&2; exit 1; }
+                  umask 077
+                  mc alias set source http://object-storage:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null
+                  mc alias set backup "${MINIO_BACKUP_TARGET}" "${MINIO_BACKUP_ACCESS_KEY}" "${MINIO_BACKUP_SECRET_KEY}" >/dev/null
+                  rehearsal=easysubway-datapacks-restore-rehearsal
+                  mc rm --recursive --force "source/${rehearsal}" >/dev/null 2>&1 || true
+                  mc mb --ignore-existing "source/${rehearsal}" >/dev/null
+                  started="$(date +%s)"
+                  # 40Gi PVC에서 전체 20.5GiB를 두 벌 복원하지 않도록 공개 카탈로그(current.json 등)를 복원해 검증한다.
+                  mc mirror --preserve backup/easysubway-datapacks/catalog "source/${rehearsal}/catalog" >/dev/null
+                  diff_output="$(mc diff backup/easysubway-datapacks/catalog "source/${rehearsal}/catalog" || true)"
+                  test -z "${diff_output}" || { printf 'restore rehearsal checksum diff:\n%s\n' "${diff_output}" >&2; exit 1; }
+                  finished="$(date +%s)"
+                  mc rm --recursive --force "source/${rehearsal}" >/dev/null
+                  printf 'k3s object storage restore rehearsal passed: elapsed_seconds=%s retention_days=30\n' "$((finished - started))"
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 512Mi, ephemeral-storage: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: tmp, mountPath: /tmp}
+          volumes:
             - name: tmp
               emptyDir: {sizeLimit: 256Mi}

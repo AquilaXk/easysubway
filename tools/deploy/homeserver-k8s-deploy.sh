@@ -394,6 +394,32 @@ if [[ "${OBSERVABILITY_ENABLED}" != "true" && "${OBSERVABILITY_ENABLED}" != "fal
 	exit 2
 fi
 
+# MinIO 오프사이트 미러 백업은 외부 물리 스토리지 대상이 지정되기 전까지 비활성화(true) 기본값으로 둔다.
+# 대상이 비어 있으면 백업이 도는 것처럼 보이지 않게 Fail-Closed로 막는다.
+MINIO_BACKUP_ENABLED="${EASYSUBWAY_MINIO_BACKUP_ENABLED:-}"
+if [[ -z "${MINIO_BACKUP_ENABLED}" ]]; then
+	MINIO_BACKUP_ENABLED="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_ENABLED=/{sub(/^EASYSUBWAY_MINIO_BACKUP_ENABLED=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
+fi
+MINIO_BACKUP_ENABLED="${MINIO_BACKUP_ENABLED:-false}"
+if [[ "${MINIO_BACKUP_ENABLED}" != "true" && "${MINIO_BACKUP_ENABLED}" != "false" ]]; then
+	printf 'invalid EASYSUBWAY_MINIO_BACKUP_ENABLED: %s (expected true or false)\n' "${MINIO_BACKUP_ENABLED}" >&2
+	exit 2
+fi
+MINIO_BACKUP_TARGET="${EASYSUBWAY_MINIO_BACKUP_TARGET:-}"
+if [[ -z "${MINIO_BACKUP_TARGET}" ]]; then
+	MINIO_BACKUP_TARGET="$(awk -F= '/^EASYSUBWAY_MINIO_BACKUP_TARGET=/{sub(/^EASYSUBWAY_MINIO_BACKUP_TARGET=/,""); sub(/\r$/,""); gsub(/^["'\'']|["'\'']$/,""); print; exit}' "${WORKDIR}/deployment.env" || true)"
+fi
+if [[ "${MINIO_BACKUP_ENABLED}" == "true" ]]; then
+	if [[ -z "${MINIO_BACKUP_TARGET}" || ! "${MINIO_BACKUP_TARGET}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,255}$ ]]; then
+		printf 'EASYSUBWAY_MINIO_BACKUP_TARGET must be set to a valid target when backup is enabled\n' >&2
+		exit 2
+	fi
+	MINIO_BACKUP_SUSPEND="false"
+else
+	MINIO_BACKUP_TARGET=""
+	MINIO_BACKUP_SUSPEND="true"
+fi
+
 JOURNEY_ARGS=(
 	--deployment-env "${WORKDIR}/deployment.env"
 	--backend-env "${BACKEND_ENV}"
@@ -489,7 +515,11 @@ fi
 kc apply -f "${WORKDIR}/10-data.yaml" >/dev/null
 kc rollout status statefulset/postgres --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics postgres; exit 1; }
 kc rollout status deployment/object-storage --timeout="${ROLLOUT_TIMEOUT}" || { dump_workload_diagnostics object-storage; exit 1; }
-kc apply -f "${K8S_DIR}/60-backup-cronjobs.yaml" >/dev/null
+sed \
+	-e "s#__MINIO_BACKUP_SUSPEND__#${MINIO_BACKUP_SUSPEND}#g" \
+	-e "s#__MINIO_BACKUP_TARGET__#${MINIO_BACKUP_TARGET}#g" \
+	"${K8S_DIR}/60-backup-cronjobs.yaml" > "${WORKDIR}/60-backup-cronjobs.yaml"
+kc apply -f "${WORKDIR}/60-backup-cronjobs.yaml" >/dev/null
 
 if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 	kc create configmap prometheus-config \
