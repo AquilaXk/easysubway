@@ -1,10 +1,10 @@
 # easysubway 네임스페이스 최소 권한 NetworkPolicy.
 # 기본 전체 차단 뒤 허용 경로만 연다:
 # - cloudflared -> caddy:8080, object-storage:9000(uploads.* 터널), DNS, Cloudflare Edge(443/7844)
-# - caddy -> backend:8080, DNS (인바운드는 cloudflared만 허용해 타 파드의 CF-Connecting-IP 스푸핑 차단)
+# - caddy -> backend:8080, object-storage:9000(공개 데이터팩 읽기), DNS (인바운드는 cloudflared만 허용해 타 파드의 CF-Connecting-IP 스푸핑 차단)
 # - backend -> postgres:5432, object-storage:9000, DNS, 공개 HTTPS(443, 사설·메타데이터 대역 제외)
 # - postgres <- backend, backup (5432)
-# - object-storage <- backend, cloudflared, backup (9000)
+# - object-storage <- backend, cloudflared, caddy(공개 읽기 경유), monitoring(메트릭), backup (9000)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -97,6 +97,11 @@ spec:
             matchLabels: {app.kubernetes.io/name: backend}
       ports:
         - {protocol: TCP, port: 8080}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: object-storage}
+      ports:
+        - {protocol: TCP, port: 9000}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -176,6 +181,10 @@ spec:
         - podSelector:
             matchLabels: {app.kubernetes.io/name: cloudflared}
         - podSelector:
+            matchLabels: {app.kubernetes.io/name: caddy}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: monitoring}
+        - podSelector:
             matchLabels: {app.kubernetes.io/component: backup}
       ports:
         - {protocol: TCP, port: 9000}
@@ -231,6 +240,11 @@ spec:
             matchLabels: {app.kubernetes.io/name: cloudflared}
       ports:
         - {protocol: TCP, port: 2000}
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: object-storage}
+      ports:
+        - {protocol: TCP, port: 9000}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

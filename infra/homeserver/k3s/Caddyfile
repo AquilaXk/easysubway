@@ -5,7 +5,9 @@
 		timeouts {
 			read_header 5s
 			read_body 10s
-			write 30s
+			# 데이터팩(최대 36.7 MiB) 공개 다운로드가 느린 회선에서 30초에 끊기지 않도록 응답 쓰기 상한을 5분으로 둔다.
+			# read_body는 요청 본문 읽기만 제한하므로 GET/HEAD 공개 읽기에는 영향이 없다.
+			write 5m
 			idle 60s
 		}
 		max_header_size 16KB
@@ -73,6 +75,51 @@
 
 	import edge_security_headers
 	import edge_client_ip_capture
+
+	# 공개 데이터팩 읽기 전용 호스트(Q1/QA 1). Cloudflare Tunnel은 datapack.aquilaxk.site -> caddy:80만 연결한다.
+	# S3 쓰기 경로는 이 호스트에 노출하지 않는다(Phase 2 Tailscale 사설 릴레이).
+	@datapackHost host datapack.aquilaxk.site
+	handle @datapackHost {
+		# GET/HEAD이면서 쿼리 문자열이 없는 객체 경로만 허용한다.
+		# `?list-type=`, `?prefix=` 등 목록 조회 쿼리와 `?` 기반 목록 요청은 모두 거부한다.
+		@datapackObjectRead {
+			method GET HEAD
+			query ""
+		}
+		handle @datapackObjectRead {
+			reverse_proxy http://object-storage:9000 {
+				# Caddy upstream 주소에는 경로를 넣을 수 없어 원 요청 URI 앞에 버킷 경로를 붙인다.
+				rewrite /easysubway-datapacks{uri}
+				header_up Host object-storage:9000
+				header_up -X-Forwarded-For
+				header_up -X-Forwarded-Proto
+				header_up -X-Forwarded-Host
+				header_up -X-Forwarded-Port
+				header_up -X-Real-IP
+				header_up -Forwarded
+				# MinIO가 반환하는 Content-Type·Cache-Control·ETag는 별도로 덮어쓰지 않고 보존한다.
+				@minioNotFound status 404
+				handle_response @minioNotFound {
+					respond 404
+				}
+				@minioClientError status 400 401 403 405 409 412
+				handle_response @minioClientError {
+					respond 403
+				}
+				@minioServerError status 5xx
+				handle_response @minioServerError {
+					respond 502
+				}
+				transport http {
+					dial_timeout 3s
+					response_header_timeout 20s
+				}
+			}
+		}
+		handle {
+			respond 403
+		}
+	}
 
 	@publicHealth path /actuator/health/readiness /actuator/health/liveness
 	handle @publicHealth {

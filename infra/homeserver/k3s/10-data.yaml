@@ -109,7 +109,9 @@ spec:
   storageClassName: easysubway-local-retain
   accessModes: ["ReadWriteOnce"]
   resources:
-    requests: {storage: 20Gi}
+    # QA 3: 전체 현재 객체 이관(20.535 GiB) + 여유를 위해 40Gi를 계획 용량으로 둔다.
+    # 라이브 local-path PVC는 증설 미지원이므로 Phase 1 문서의 신규 PVC 이관 절차를 먼저 거친다.
+    requests: {storage: 40Gi}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -145,6 +147,8 @@ spec:
           env:
             # 비루트(1000) 기동 시 /etc/passwd 미등록 UID의 기본 HOME=/ 쓰기 실패를 막는다.
             - {name: HOME, value: /tmp}
+            # Prometheus가 클러스터 내부 NetworkPolicy 경계 안에서 MinIO 용량·S3 오류 메트릭을 수집한다.
+            - {name: MINIO_PROMETHEUS_AUTH_TYPE, value: public}
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 1Gi, ephemeral-storage: 1Gi}

@@ -319,3 +319,169 @@ groups:
           title_ko: "경로 검색 지연 지표 누락"
           impact_ko: "지연 SLO를 계산할 시계열이나 임계 버킷 경계가 없어 경로 검색 지연 경보가 평가되지 않습니다."
           action_ko: "backend가 /actuator/prometheus에 easysubway_journey_search_duration_seconds 히스토그램을 노출하는지 확인하세요."
+
+  - name: easysubway-home-object-storage
+    rules:
+      # 유예 기간(5일) 동안은 OCI easysubway-datapacks 버킷이 오프사이트 사본 역할을 한다.
+      # 유예 종료 전까지 홈서버 외부 물리 스토리지 백업 대상과 30일 보존·주 1회 복구 리허설을 활성화해야 한다.
+      - alert: MinioMetricsScrapeDown
+        expr: min(up{job=~"minio_cluster_metrics|minio_bucket_metrics"}) < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-object-storage
+        annotations:
+          summary: MinIO Prometheus metrics scrape is down
+          description: Prometheus cannot scrape MinIO cluster/bucket metrics for 5m. Disk, bucket usage, and S3 5xx alerts stop evaluating.
+          title_ko: "MinIO 메트릭 수집 실패"
+          impact_ko: "디스크·버킷 사용량과 S3 5xx 경보가 조용히 멈춥니다."
+          action_ko: "object-storage 파드 상태와 NetworkPolicy(monitoring -> object-storage:9000), /minio/v2/metrics/cluster 응답을 확인하세요."
+
+      - alert: MinioDriveUsageWarning
+        expr: |
+          max(
+            minio_node_drive_used_bytes{job="minio_cluster_metrics"}
+            /
+            (minio_node_drive_total_bytes{job="minio_cluster_metrics"} > 0)
+          ) >= 0.75
+          and
+          max(
+            minio_node_drive_used_bytes{job="minio_cluster_metrics"}
+            /
+            (minio_node_drive_total_bytes{job="minio_cluster_metrics"} > 0)
+          ) < 0.85
+        for: 5m
+        labels:
+          severity: warning
+          service: aquila-object-storage
+        annotations:
+          summary: MinIO drive usage is 75% or higher
+          description: The filesystem backing MinIO /data has been between 75% and 85% used for 5m.
+          title_ko: "MinIO 디스크 사용률 75% 이상"
+          impact_ko: "MinIO 데이터 볼륨 여유가 줄어 데이터팩 발행과 업로드가 실패할 위험이 커집니다."
+          action_ko: "객체 사용량과 노드 루트 디스크 점유를 확인하고 불필요한 임시 파일을 정리하세요."
+
+      - alert: MinioDriveUsageCritical
+        expr: |
+          max(
+            minio_node_drive_used_bytes{job="minio_cluster_metrics"}
+            /
+            (minio_node_drive_total_bytes{job="minio_cluster_metrics"} > 0)
+          ) >= 0.85
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-object-storage
+        annotations:
+          summary: MinIO drive usage is 85% or higher
+          description: The filesystem backing MinIO /data has remained at or above 85% used for 5m.
+          title_ko: "MinIO 디스크 사용률 85% 이상 긴급"
+          impact_ko: "디스크 포화로 MinIO 쓰기와 데이터팩 발행이 중단될 수 있습니다."
+          action_ko: "즉시 디스크 여유를 확보하고 PVC 40Gi 이관·정리 절차를 점검하세요."
+
+      - alert: MinioDatapackBucketUsageWarning
+        expr: |
+          (
+            sum(minio_bucket_usage_total_bytes{job="minio_bucket_metrics",bucket="easysubway-datapacks"})
+            /
+            (40 * 1024 * 1024 * 1024)
+          ) >= 0.80
+          and
+          (
+            sum(minio_bucket_usage_total_bytes{job="minio_bucket_metrics",bucket="easysubway-datapacks"})
+            /
+            (40 * 1024 * 1024 * 1024)
+          ) < 0.90
+        for: 10m
+        labels:
+          severity: warning
+          service: aquila-object-storage
+        annotations:
+          summary: Datapack bucket usage exceeds 80% of the 40 GiB plan
+          description: easysubway-datapacks estimated usage is at least 80% and below 90% of the 40 GiB PVC plan for 10m.
+          title_ko: "데이터팩 버킷 사용량 40Gi 계획의 80% 이상"
+          impact_ko: "데이터팩 버킷이 40Gi 계획 용량에 근접해 이관·발행 여유가 줄어듭니다."
+          action_ko: "버킷 사용량과 오래된 비공개 객체 정리·용량 계획을 확인하세요."
+
+      - alert: MinioDatapackBucketUsageCritical
+        expr: |
+          (
+            sum(minio_bucket_usage_total_bytes{job="minio_bucket_metrics",bucket="easysubway-datapacks"})
+            /
+            (40 * 1024 * 1024 * 1024)
+          ) >= 0.90
+        for: 10m
+        labels:
+          severity: critical
+          service: aquila-object-storage
+        annotations:
+          summary: Datapack bucket usage exceeds 90% of the 40 GiB plan
+          description: easysubway-datapacks estimated usage is at least 90% of the 40 GiB PVC plan for 10m.
+          title_ko: "데이터팩 버킷 사용량 40Gi 계획의 90% 이상 긴급"
+          impact_ko: "PVC와 노드 디스크 여유가 소진되어 데이터팩 발행·이관이 실패할 수 있습니다."
+          action_ko: "버킷 정리 또는 용량 증설 방법을 즉시 검토하세요."
+
+      - alert: MinioS3FiveXxErrors
+        expr: sum(rate(minio_s3_requests_5xx_errors_total{job="minio_cluster_metrics"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-object-storage
+        annotations:
+          summary: MinIO S3 API returns 5xx errors
+          description: MinIO reported S3 5xx responses continuously for 5m.
+          title_ko: "MinIO S3 5xx 오류 발생"
+          impact_ko: "데이터팩 공개 읽기와 발행 API 요청이 실패할 수 있습니다."
+          action_ko: "object-storage 파드·디스크 상태와 MinIO 로그를 확인하세요."
+
+      - alert: CloudflaredMetricsScrapeDown
+        expr: min(up{job="cloudflared_metrics"}) < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-cloudflared
+        annotations:
+          summary: cloudflared metrics scrape is down
+          description: Prometheus cannot scrape cloudflared metrics for 5m.
+          title_ko: "cloudflared 메트릭 수집 실패"
+          impact_ko: "터널 연결·오류 경보가 조용히 멈춥니다."
+          action_ko: "cloudflared 파드 상태와 metrics:2000 응답을 확인하세요."
+
+      - alert: CloudflaredTunnelNoHealthyConnections
+        expr: min(cloudflared_tunnel_ha_connections{job="cloudflared_metrics"}) < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-cloudflared
+        annotations:
+          summary: cloudflared has no healthy tunnel connections
+          description: cloudflared_tunnel_ha_connections has been below 1 for 5m.
+          title_ko: "Cloudflare Tunnel 연결 없음"
+          impact_ko: "easysubway-api와 datapack 공개 호스트가 응답하지 않을 수 있습니다."
+          action_ko: "cloudflared 로그와 Cloudflare Zero Trust 터널 상태를 확인하세요."
+
+      - alert: CloudflaredTunnelRequestErrors
+        expr: sum(rate(cloudflared_tunnel_request_errors{job="cloudflared_metrics"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: aquila-cloudflared
+        annotations:
+          summary: cloudflared tunnel is failing to proxy requests to origin
+          description: cloudflared_tunnel_request_errors increased for 5m.
+          title_ko: "Cloudflare Tunnel origin 프록시 오류"
+          impact_ko: "터널을 통한 공개 요청이 502/530으로 실패할 수 있습니다."
+          action_ko: "caddy·backend·object-storage 상태와 NetworkPolicy를 확인하세요."
+
+      - alert: CloudflaredTunnelFiveXxResponses
+        expr: sum(rate(cloudflared_tunnel_response_by_code{job="cloudflared_metrics",status_code=~"5.."}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: aquila-cloudflared
+        annotations:
+          summary: cloudflared is returning 5xx responses
+          description: cloudflared_tunnel_response_by_code 5xx responses increased for 5m.
+          title_ko: "Cloudflare Tunnel 5xx 응답 발생"
+          impact_ko: "공개 API·데이터팩 읽기 요청이 실패할 수 있습니다."
+          action_ko: "caddy 에지 로그와 상위 백엔드·object-storage 상태를 확인하세요."

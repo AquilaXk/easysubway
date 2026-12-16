@@ -214,6 +214,8 @@ expected_jobs = [
     "backend_app_metrics",
     "public_edge_probe",
     "cloudflared_metrics",
+    "minio_cluster_metrics",
+    "minio_bucket_metrics",
     "loki_metrics",
     "alertmanager_metrics",
     "alloy_metrics",

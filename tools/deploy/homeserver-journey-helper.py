@@ -4,7 +4,7 @@
 Responsibilities:
 - inject-defaults: mirrors inject-journey-runtime-settings.mjs without requiring Node.js on the host.
 - prepare-journey-env: validates and emits all mandatory Journey V3 readiness + route-bundle startup env vars.
-- ensure-minio-bucket: idempotently creates the report upload bucket on local MinIO via AWS SigV4.
+- ensure-minio-bucket: idempotently creates the report upload and datapack buckets on local MinIO via AWS SigV4 and applies the datapack public-read-only bucket policy.
 - activate-journey: calls loopback /internal/v1/journey/activation and verifies /internal/v1/journey/readiness/active.
 """
 
@@ -44,6 +44,14 @@ OCI_PUBLIC_BASE_RE = re.compile(
     r"b/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?/o$"
 )
 BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
+DATAPACK_BUCKET = "easysubway-datapacks"
+DATAPACK_PUBLIC_READ_PREFIXES = (
+    "catalog/*",
+    "server-route-bundles/*",
+    "server-route-bundle-publication-descriptors/*",
+)
+# MinIO/S3 PutBucketPolicy 본문 상한(20 KiB). 정책은 짧은 상수 목록으로만 조립한다.
+MAX_BUCKET_POLICY_BYTES = 20 * 1024
 
 
 def fail(message: str, code: int = 1) -> None:
@@ -507,45 +515,64 @@ def sigv4_sign(key: bytes, message: str) -> bytes:
     return hmac.new(key, message.encode("utf-8"), hashlib.sha256).digest()
 
 
-def cmd_ensure_minio_bucket(args: list[str]) -> None:
-    port_override: str | None = None
-    positional: list[str] = []
-    idx = 0
-    while idx < len(args):
-        if args[idx] == "--port" and idx + 1 < len(args):
-            port_override = args[idx + 1]
-            idx += 2
-        else:
-            positional.append(args[idx])
-            idx += 1
-    if len(positional) != 2:
-        fail("usage: ensure-minio-bucket <compose.env> <backend.env> [--port PORT]", 2)
-    compose_env = parse_env_file(Path(positional[0]))
-    backend_env = parse_env_file(Path(positional[1]))
-
-    bucket = backend_env.get("EASYSUBWAY_REPORT_UPLOAD_BUCKET", "").strip()
+def build_datapack_bucket_policy(bucket: str = DATAPACK_BUCKET) -> bytes:
+    """익명 공개 읽기만 허용하고 쓰기·목록·비공개 prefix는 bucket policy로 닫는다."""
     if not BUCKET_RE.match(bucket):
-        fail(f"invalid EASYSUBWAY_REPORT_UPLOAD_BUCKET: {bucket}")
-    access_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", "")
-    secret_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY", "")
-    region = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_REGION") or "us-east-1"
-    port = port_override or compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT") or "9000"
-    if not access_key or not secret_key:
-        fail("object storage credentials missing in backend.env")
-    if not port.isdigit() or not (1 <= int(port) <= 65535):
-        fail(f"invalid object storage port: {port}")
-    port_num = int(port)
+        fail(f"invalid datapack bucket name: {bucket}")
+    policy = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Sid": "DenyAnonymousListBucket",
+                "Effect": "Deny",
+                "Principal": {"AWS": ["*"]},
+                "Action": ["s3:ListBucket"],
+                "Resource": [f"arn:aws:s3:::{bucket}"],
+            },
+            {
+                "Sid": "AllowAnonymousPublicDatapackRead",
+                "Effect": "Allow",
+                "Principal": {"AWS": ["*"]},
+                "Action": ["s3:GetObject"],
+                "Resource": [f"arn:aws:s3:::{bucket}/{prefix}" for prefix in DATAPACK_PUBLIC_READ_PREFIXES],
+            },
+        ],
+    }
+    encoded = json.dumps(policy, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    if len(encoded) > MAX_BUCKET_POLICY_BYTES:
+        fail(f"datapack bucket policy exceeds {MAX_BUCKET_POLICY_BYTES} bytes")
+    return encoded
 
+
+def canonical_query_string(query_params: list[tuple[str, str]]) -> str:
+    return "&".join(
+        f"{urllib.parse.quote(key, safe='-_.~')}={urllib.parse.quote(value, safe='-_.~')}"
+        for key, value in sorted(query_params)
+    )
+
+
+def signed_minio_request(
+    *,
+    port_num: int,
+    method: str,
+    path: str,
+    query_params: list[tuple[str, str]],
+    payload: bytes,
+    access_key: str,
+    secret_key: str,
+    region: str,
+    content_type: str | None = None,
+) -> tuple[int, str]:
     now = dt.datetime.now(dt.timezone.utc)
     amz_date = now.strftime("%Y%m%dT%H%M%SZ")
     date_stamp = now.strftime("%Y%m%d")
     host = f"127.0.0.1:{port_num}"
-    canonical_uri = f"/{bucket}"
-    payload_hash = hashlib.sha256(b"").hexdigest()
+    canonical_query = canonical_query_string(query_params)
+    payload_hash = hashlib.sha256(payload).hexdigest()
     canonical_headers = f"host:{host}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{amz_date}\n"
     signed_headers = "host;x-amz-content-sha256;x-amz-date"
     canonical_request = "\n".join(
-        ["PUT", canonical_uri, "", canonical_headers, signed_headers, payload_hash]
+        [method, path, canonical_query, canonical_headers, signed_headers, payload_hash]
     )
     scope = f"{date_stamp}/{region}/s3/aws4_request"
     string_to_sign = "\n".join(
@@ -565,31 +592,118 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
         f"AWS4-HMAC-SHA256 Credential={access_key}/{scope}, "
         f"SignedHeaders={signed_headers}, Signature={signature}"
     )
+    request_target = f"{path}?{canonical_query}" if canonical_query else path
+    headers = {
+        "Host": host,
+        "x-amz-content-sha256": payload_hash,
+        "x-amz-date": amz_date,
+        "Authorization": auth_header,
+    }
+    if content_type:
+        headers["Content-Type"] = content_type
 
     conn = http.client.HTTPConnection("127.0.0.1", port_num, timeout=10)  # NOSONAR(S5332) loopback-only MinIO port-forward
     try:
-        conn.request(
-            "PUT",
-            canonical_uri,
-            body=b"",
-            headers={
-                "Host": host,
-                "x-amz-content-sha256": payload_hash,
-                "x-amz-date": amz_date,
-                "Authorization": auth_header,
-            },
-        )
+        conn.request(method, request_target, body=payload, headers=headers)
         resp = conn.getresponse()
         body = resp.read(4096).decode("utf-8", errors="replace")
-        if resp.status in (200, 204):
-            return
-        if resp.status == 409 and ("BucketAlreadyOwnedByYou" in body or "BucketAlreadyExists" in body):
-            return
-        fail(f"MinIO bucket creation failed (HTTP {resp.status}): {body[:300]}")
+        return resp.status, body
     except OSError as exc:
-        fail(f"MinIO bucket creation request failed: {exc}")
+        fail(f"MinIO {method} {path} request failed: {exc}")
     finally:
         conn.close()
+    raise AssertionError("unreachable")
+
+
+def ensure_minio_bucket(*, port_num: int, bucket: str, access_key: str, secret_key: str, region: str) -> None:
+    status, body = signed_minio_request(
+        port_num=port_num,
+        method="PUT",
+        path=f"/{bucket}",
+        query_params=[],
+        payload=b"",
+        access_key=access_key,
+        secret_key=secret_key,
+        region=region,
+    )
+    if status in (200, 204):
+        return
+    if status == 409 and ("BucketAlreadyOwnedByYou" in body or "BucketAlreadyExists" in body):
+        return
+    fail(f"MinIO bucket creation failed for {bucket} (HTTP {status}): {body[:300]}")
+
+
+def ensure_datapack_bucket_policy(*, port_num: int, bucket: str, access_key: str, secret_key: str, region: str) -> None:
+    policy = build_datapack_bucket_policy(bucket)
+    status, body = signed_minio_request(
+        port_num=port_num,
+        method="PUT",
+        path=f"/{bucket}",
+        query_params=[("policy", "")],
+        payload=policy,
+        access_key=access_key,
+        secret_key=secret_key,
+        region=region,
+        content_type="application/json",
+    )
+    if status in (200, 204):
+        return
+    fail(f"MinIO bucket policy apply failed for {bucket} (HTTP {status}): {body[:300]}")
+
+
+def cmd_ensure_minio_bucket(args: list[str]) -> None:
+    port_override: str | None = None
+    positional: list[str] = []
+    idx = 0
+    while idx < len(args):
+        if args[idx] == "--port" and idx + 1 < len(args):
+            port_override = args[idx + 1]
+            idx += 2
+        else:
+            positional.append(args[idx])
+            idx += 1
+    if len(positional) != 2:
+        fail("usage: ensure-minio-bucket <compose.env> <backend.env> [--port PORT]", 2)
+    compose_env = parse_env_file(Path(positional[0]))
+    backend_env = parse_env_file(Path(positional[1]))
+
+    report_bucket = backend_env.get("EASYSUBWAY_REPORT_UPLOAD_BUCKET", "").strip()
+    if not BUCKET_RE.match(report_bucket):
+        fail(f"invalid EASYSUBWAY_REPORT_UPLOAD_BUCKET: {report_bucket}")
+    access_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY", "")
+    secret_key = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY", "")
+    region = backend_env.get("EASYSUBWAY_OBJECT_STORAGE_REGION") or "us-east-1"
+    port = port_override or compose_env.get("EASYSUBWAY_OBJECT_STORAGE_PORT") or "9000"
+    if not access_key or not secret_key:
+        fail("object storage credentials missing in backend.env")
+    if not port.isdigit() or not (1 <= int(port) <= 65535):
+        fail(f"invalid object storage port: {port}")
+    port_num = int(port)
+
+    # 기존 리포트 업로드 버킷은 공개 정책 없이 그대로 유지한다.
+    ensure_minio_bucket(
+        port_num=port_num,
+        bucket=report_bucket,
+        access_key=access_key,
+        secret_key=secret_key,
+        region=region,
+    )
+    # 데이터팩 버킷은 공개 GET 전용 prefix만 허용하고 매 배포마다 정책을 수렴시킨다.
+    # 지도 카탈로그 버킷(easysubway-map-catalog)은 Phase 2에서 별도로 생성한다.
+    ensure_minio_bucket(
+        port_num=port_num,
+        bucket=DATAPACK_BUCKET,
+        access_key=access_key,
+        secret_key=secret_key,
+        region=region,
+    )
+    ensure_datapack_bucket_policy(
+        port_num=port_num,
+        bucket=DATAPACK_BUCKET,
+        access_key=access_key,
+        secret_key=secret_key,
+        region=region,
+    )
 
 
 def _fetch_active_readiness(base_url: str, service_token: str) -> dict | None:
