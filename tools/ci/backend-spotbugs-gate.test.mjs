@@ -207,6 +207,7 @@ test('active suppression expiry baseline spans 2027-02-05 through 2027-02-11 and
   assert.equal(active.every(({ suppression }) => suppression !== null), true);
   const latestClasses = [...new Set(active.filter(({ expiresAt }) => expiresAt === '2027-02-11').map(({ className }) => className))];
   assert.deepEqual(latestClasses, ['com.easysubway.route.adapter.out.persistence.JdbcRouteSearchRepository']);
+  assert.equal(active.filter(({ expiresAt }) => expiresAt === '2027-02-11').every(({ methodName }) => methodName === '<init>'), true);
   const isolated = structuredClone(tracked);
   for (const finding of isolated.findings) {
     if (finding.disposition !== 'FIXED' && finding.expiresAt !== '2027-02-11') {
