@@ -344,6 +344,71 @@ class TrainSearchServiceTest {
 	}
 
 	@Test
+	void keepsCompletedTypesWhenAnEarlierTypeFinishesAfterTheRequestDeadline() throws Exception {
+		var clock = new TestClock(NOW);
+		provider.catalogTrainTypes = allSupportedTrainTypes();
+		provider.blockingTrainType = "KTX";
+		service = serviceWith(clock, duration -> {});
+		var pool = Executors.newFixedThreadPool(2);
+		try {
+			var deadlineGate = CompletableFuture.runAsync(() -> {
+				await(provider.blockedSearchStarted, 5);
+				await(cache.sevenLegsStored, 5);
+				clock.advance(Duration.ofSeconds(31));
+				provider.continueBlockedSearch.countDown();
+			}, pool);
+			var search = CompletableFuture.supplyAsync(() -> service.search(new SearchCriteria(
+				"NAT010000", "NAT011668", LocalDate.parse("2026-07-19"), null, null
+			)), pool);
+
+			var result = search.get(5, TimeUnit.SECONDS);
+
+			assertThat(result.outbound()).extracting(Journey::trainType)
+				.containsExactlyInAnyOrder(
+					"KTX_SANCHEON", "SRT", "ITX_MAUM", "ITX_SAEMAEUL",
+					"SAEMAEUL", "MUGUNGHWA", "NURIRO"
+				);
+			assertThat(result.unavailableTrainTypes()).containsExactly("KTX");
+			deadlineGate.get(5, TimeUnit.SECONDS);
+		} finally {
+			provider.continueBlockedSearch.countDown();
+			pool.shutdownNow();
+			assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+		}
+	}
+
+	@Test
+	void cancelsRunningTypeSearchesWithInterruptAndReleasesLeasesWhenTheDeadlineExpires() throws Exception {
+		var clock = new TestClock(NOW);
+		provider.catalogTrainTypes = allSupportedTrainTypes();
+		provider.beforeCatalogReturn = () -> clock.advance(Duration.ofSeconds(29));
+		provider.blockSearch = true;
+		provider.awaitInterruption = true;
+		service = serviceWith(clock, duration -> {});
+		var clockAdvance = CompletableFuture.runAsync(() -> {
+			await(provider.allTypeSearchesStarted, 5);
+			clock.advance(Duration.ofSeconds(2));
+		});
+		try {
+			assertThatThrownBy(() -> service.search(new SearchCriteria(
+				"NAT010000", "NAT011668", LocalDate.parse("2026-07-19"), null, null
+			)))
+				.isInstanceOf(TrainSearchService.TrainSearchFailure.class)
+				.extracting("code")
+				.isEqualTo("TRAIN_SEARCH_UNAVAILABLE");
+
+			clockAdvance.get(5, TimeUnit.SECONDS);
+			assertThat(provider.searchInterrupted.await(5, TimeUnit.SECONDS)).isTrue();
+			assertThat(cache.eightLegLeasesReleased.await(5, TimeUnit.SECONDS)).isTrue();
+			assertThat(cache.leases).isEmpty();
+			assertThat(cache.legs).isEmpty();
+		} finally {
+			provider.continueSearch.countDown();
+			clockAdvance.cancel(true);
+		}
+	}
+
+	@Test
 	void coldAllTypeSearchFailsClosedWhenTheRequestDeadlineExpiresBeforeAnyTypeCompletes() {
 		var clock = new TestClock(NOW);
 		provider.catalogTrainTypes = allSupportedTrainTypes();
@@ -358,7 +423,12 @@ class TrainSearchServiceTest {
 			.isEqualTo("TRAIN_SEARCH_UNAVAILABLE");
 
 		assertThat(provider.searchCalls.get()).isBetween(1, 8);
+		List<String> supportedCodes = allSupportedTrainTypes().stream().map(TrainType::code).toList();
+		assertThat(provider.queries).extracting(LegQuery::trainType)
+			.doesNotHaveDuplicates()
+			.allSatisfy(code -> assertThat(supportedCodes).contains(code));
 		assertThat(cache.legs).isEmpty();
+		assertThat(cache.leases).isEmpty();
 	}
 
 	@Test
@@ -661,6 +731,17 @@ class TrainSearchServiceTest {
 		);
 	}
 
+	private static void await(CountDownLatch latch, long seconds) {
+		try {
+			if (!latch.await(seconds, TimeUnit.SECONDS)) {
+				throw new AssertionError("timed out waiting for latch");
+			}
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			throw new AssertionError(exception);
+		}
+	}
+
 	private List<TrainType> allSupportedTrainTypes() {
 		return List.of(
 			new TrainType("KTX", "KTX", List.of("00")),
@@ -680,13 +761,20 @@ class TrainSearchServiceTest {
 		private final List<LegQuery> queries = new java.util.concurrent.CopyOnWriteArrayList<>();
 		private final List<Instant> catalogDeadlines = new java.util.concurrent.CopyOnWriteArrayList<>();
 		private final CountDownLatch searchStarted = new CountDownLatch(1);
+		private final CountDownLatch allTypeSearchesStarted = new CountDownLatch(8);
 		private final CountDownLatch continueSearch = new CountDownLatch(1);
+		private final CountDownLatch searchInterrupted = new CountDownLatch(8);
 		private final CountDownLatch catalogStarted = new CountDownLatch(1);
 		private final CountDownLatch continueCatalog = new CountDownLatch(1);
+		private final CountDownLatch blockedSearchStarted = new CountDownLatch(1);
+		private final CountDownLatch continueBlockedSearch = new CountDownLatch(1);
 		private volatile boolean blockSearch;
 		private volatile boolean blockCatalog;
+		private volatile boolean awaitInterruption;
+		private volatile String blockingTrainType;
 		private volatile String failureCode;
 		private volatile String failingTrainType;
+		private volatile Runnable beforeCatalogReturn = () -> {};
 		private volatile Runnable beforeSearchReturn = () -> {};
 		private volatile List<TrainType> catalogTrainTypes = List.of(
 			new TrainType("KTX", "KTX", List.of("00", "10")),
@@ -704,6 +792,7 @@ class TrainSearchServiceTest {
 					Thread.currentThread().interrupt();
 				}
 			}
+			beforeCatalogReturn.run();
 			return new Catalog(
 				NOW,
 				List.of(new Station("NAT010000", "서울"), new Station("NAT011668", "대전")),
@@ -724,11 +813,24 @@ class TrainSearchServiceTest {
 			searchCalls.incrementAndGet();
 			queries.add(query);
 			searchStarted.countDown();
+			allTypeSearchesStarted.countDown();
+			if (query.trainType().equals(blockingTrainType)) {
+				blockedSearchStarted.countDown();
+				try {
+					continueBlockedSearch.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+				}
+			}
 			if (blockSearch) {
 				try {
 					continueSearch.await(5, TimeUnit.SECONDS);
 				} catch (InterruptedException exception) {
 					Thread.currentThread().interrupt();
+					if (awaitInterruption) {
+						searchInterrupted.countDown();
+						throw new ProviderFailure("TRAIN_SEARCH_UNAVAILABLE");
+					}
 				}
 			}
 			beforeSearchReturn.run();
@@ -752,6 +854,8 @@ class TrainSearchServiceTest {
 		private final CountDownLatch secondLegRead = new CountDownLatch(1);
 		private final CountDownLatch followerLeaseAttempts = new CountDownLatch(2);
 		private final java.util.Set<String> followerLeaseOwners = ConcurrentHashMap.newKeySet();
+		private final CountDownLatch sevenLegsStored = new CountDownLatch(7);
+		private final CountDownLatch eightLegLeasesReleased = new CountDownLatch(8);
 		private volatile boolean failCatalogRead;
 		private volatile boolean denyLeases;
 		private volatile Runnable beforeCatalogReturn = () -> {};
@@ -788,13 +892,17 @@ class TrainSearchServiceTest {
 
 		@Override
 		public void releaseLease(String key, String owner) {
-			leases.remove(key, owner);
+			if (leases.remove(key, owner) && !"catalog-refresh-v1".equals(key)) {
+				eightLegLeasesReleased.countDown();
+			}
 		}
 
 		@Override
 		public boolean storeLegAndRelease(String key, String owner, CachedLeg leg) {
 			if (!leases.remove(key, owner)) return false;
 			legs.put(key, leg);
+			sevenLegsStored.countDown();
+			eightLegLeasesReleased.countDown();
 			return true;
 		}
 

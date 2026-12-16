@@ -487,6 +487,38 @@ void main() {
     expect(find.text('KTX 101'), findsOneWidget);
   });
 
+  testWidgets('일부 열차종 실패와 빈 결과가 겹치면 제외 안내와 empty 상태를 함께 표시한다', (tester) async {
+    final repository = _FakeTrainSearchRepository(
+      result: TrainSearchResult(
+        observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+        outbound: const [],
+        inbound: const [],
+        unavailableTrainTypes: const [TrainSearchTrainType.srt],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: repository,
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchUnavailableNotice')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('일부 열차종(SRT)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('trainSearchEmpty')), findsOneWidget);
+  });
+
   testWidgets('200% 글자 크기에서도 검색 폼과 결과가 overflow 없이 스크롤된다', (tester) async {
     await tester.pumpWidget(
       MediaQuery(

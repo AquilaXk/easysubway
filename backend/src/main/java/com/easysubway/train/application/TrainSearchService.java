@@ -39,7 +39,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -68,7 +70,6 @@ public class TrainSearchService {
 	);
 	private static final int L1_LIMIT = 20_000;
 	private static final TypeReference<List<Journey>> JOURNEYS = new TypeReference<>() {};
-	private static final Executor VIRTUAL_THREADS = task -> Thread.ofVirtual().start(task);
 
 	private final TrainSearchProvider provider;
 	private final TrainSearchCache cache;
@@ -406,36 +407,44 @@ public class TrainSearchService {
 		if (types.size() == 1) {
 			return List.of(searchType(types.getFirst(), departure, arrival, date, admittedServiceDay, deadline));
 		}
-		List<CompletableFuture<TypeOutcome>> futures = new ArrayList<>(types.size());
-		for (TrainType type : types) {
-			futures.add(CompletableFuture.supplyAsync(
-				() -> searchType(type, departure, arrival, date, admittedServiceDay, deadline),
-				VIRTUAL_THREADS
-			));
-		}
-		List<TypeOutcome> outcomes = new ArrayList<>(types.size());
-		for (int i = 0, size = types.size(); i < size; i++) {
-			TrainType type = types.get(i);
-			CompletableFuture<TypeOutcome> future = futures.get(i);
-			try {
-				Duration remaining = remaining(deadline);
-				outcomes.add(future.get(Math.max(1L, remaining.toMillis()), TimeUnit.MILLISECONDS));
-			} catch (InterruptedException exception) {
-				Thread.currentThread().interrupt();
-				future.cancel(true);
-				outcomes.add(TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", exception)));
-			} catch (TimeoutException | TrainSearchFailure exception) {
-				future.cancel(true);
-				outcomes.add(TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", exception)));
-			} catch (ExecutionException exception) {
-				Throwable cause = exception.getCause();
-				TrainSearchFailure failure = cause instanceof TrainSearchFailure typed
-					? typed
-					: failure("TRAIN_SEARCH_UNAVAILABLE", cause);
-				outcomes.add(TypeOutcome.failure(type.code(), failure));
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<TypeOutcome>> futures = new ArrayList<>(types.size());
+			for (TrainType type : types) {
+				futures.add(executor.submit(
+					() -> searchType(type, departure, arrival, date, admittedServiceDay, deadline)
+				));
 			}
+			List<TypeOutcome> outcomes = new ArrayList<>(types.size());
+			for (int i = 0, size = types.size(); i < size; i++) {
+				TrainType type = types.get(i);
+				Future<TypeOutcome> future = futures.get(i);
+				try {
+					TypeOutcome outcome = future.isDone()
+						? future.get()
+						: future.get(Math.max(1L, remaining(deadline).toMillis()), TimeUnit.MILLISECONDS);
+					outcomes.add(outcome);
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					outcomes.add(stopType(type, future, exception));
+				} catch (TimeoutException exception) {
+					outcomes.add(stopType(type, future, exception));
+				} catch (TrainSearchFailure exception) {
+					outcomes.add(stopType(type, future, exception));
+				} catch (ExecutionException exception) {
+					Throwable cause = exception.getCause();
+					TrainSearchFailure failure = cause instanceof TrainSearchFailure typed
+						? typed
+						: failure("TRAIN_SEARCH_UNAVAILABLE", cause);
+					outcomes.add(TypeOutcome.failure(type.code(), failure));
+				}
+			}
+			return outcomes;
 		}
-		return outcomes;
+	}
+
+	private TypeOutcome stopType(TrainType type, Future<TypeOutcome> future, Throwable cause) {
+		future.cancel(true);
+		return TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", cause));
 	}
 
 	private TypeOutcome searchType(

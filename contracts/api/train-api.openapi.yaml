@@ -83,7 +83,11 @@ paths:
             $ref: "#/components/schemas/TrainType"
       responses:
         "200":
-          description: Fresh provider-backed journeys; stale rows are never served
+          description: >-
+            Fresh provider-backed journeys; stale rows are never served. An
+            all-type search with at least one successful train type still
+            returns 200 with failed types listed in unavailableTrainTypes;
+            unavailableTrainTypes is omitted when no train type failed.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -124,7 +128,10 @@ components:
       schema:
         type: string
     SuccessCacheControl:
-      description: Public freshness policy selected by endpoint and departure date
+      description: >-
+        Public freshness policy selected by endpoint and departure date.
+        Partial-success search responses with unavailableTrainTypes use
+        no-store.
       schema:
         type: string
     NoStore:
@@ -296,7 +303,9 @@ components:
             $ref: "#/components/schemas/Journey"
         unavailableTrainTypes:
           type: array
-          description: Train types whose provider lookup failed and were excluded from this response
+          description: >-
+            Train types whose provider lookup failed and were excluded from this
+            response; omitted when empty
           items:
             $ref: "#/components/schemas/TrainType"
     StationSearchEnvelope:

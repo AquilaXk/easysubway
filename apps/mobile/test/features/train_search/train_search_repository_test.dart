@@ -268,6 +268,64 @@ void main() {
     },
   );
 
+  test('비JSON 429 응답은 rateLimited로 분류한다', () async {
+    final api = _FakeApiClient([_response(429, null)]);
+
+    await expectLater(
+      ApiTrainSearchRepository(api).search(_criteria()),
+      throwsA(
+        isA<TrainSearchException>()
+            .having(
+              (error) => error.kind,
+              'kind',
+              TrainSearchFailureKind.rateLimited,
+            )
+            .having(
+              (error) => error.message,
+              'message',
+              '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+            ),
+      ),
+    );
+  });
+
+  test('잘못된 unavailableTrainTypes 항목은 응답 전체를 거부한다', () async {
+    for (final invalid in <Object?>[
+      <String>['UNKNOWN'],
+      <Object?>['KTX', 123],
+      'KTX',
+    ]) {
+      final api = _FakeApiClient([
+        _response(
+          200,
+          _success({
+            'observedAt': '2026-07-19T12:00:00Z',
+            'outbound': [_journey()],
+            'inbound': <Object?>[],
+            'unavailableTrainTypes': invalid,
+          }),
+        ),
+      ]);
+      FlutterErrorDetails? reported;
+      await runWithMobileErrorReporter(
+        (details) => reported = details,
+        () async {
+          await expectLater(
+            ApiTrainSearchRepository(api).search(_criteria()),
+            throwsA(
+              isA<TrainSearchException>().having(
+                (error) => error.kind,
+                'kind',
+                TrainSearchFailureKind.invalidResponse,
+              ),
+            ),
+          );
+        },
+      );
+      expect(reported?.exception, isA<FormatException>(), reason: '$invalid');
+    }
+  });
+
   test('network 예외는 stale 결과 없이 network failure로 종료한다', () async {
     final api = _FakeApiClient(
       const [],
