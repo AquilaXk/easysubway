@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.realtime.application.RealtimeQuery;
 import com.easysubway.realtime.domain.RealtimeMapping;
+import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -63,6 +64,88 @@ class RealtimeMappingSeedMigrationTest {
 		assertMapping("station-2a2d0080fa4a", "seoul-4", "1004", "총신대입구(이수)", "432");
 		assertMapping("station-de6fe37e2345", "line-30886152e4f8", "1092", "4.19 민주묘지", "943");
 		assertMapping("station-8a417b330697", "line-80fc4d5350d4", "1005", "하남검단산", "558");
+	}
+
+	@Test
+	@DisplayName("초기화는 기존 노선·역 매핑 행을 시드 값으로 덮어쓰지 않는다")
+	void preservesExistingMappingRows() {
+		var dataSource = new DriverManagerDataSource(
+			"jdbc:h2:mem:realtime-seed-preserve-" + UUID.randomUUID()
+				+ ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+			"sa",
+			""
+		);
+		Flyway.configure()
+			.dataSource(dataSource)
+			.locations("classpath:db/migration/h2")
+			.load()
+			.migrate();
+		var template = new JdbcTemplate(dataSource);
+		template.update(
+			"""
+				UPDATE realtime_provider_line_mappings
+				SET provider_line_name = '기존 노선명',
+					supports_arrivals = FALSE,
+					supports_train_positions = FALSE,
+					mapping_confidence = 'MANUAL',
+					provider_priority = 99,
+					coverage_region = 'legacy',
+					cache_version = 7
+				WHERE provider_id = 'seoul-topis' AND provider_line_id = '1004'
+				"""
+		);
+		template.update(
+			"""
+				UPDATE realtime_provider_station_mappings
+				SET query_name = '기존조회명',
+					supports_arrivals = FALSE,
+					supports_train_positions = FALSE,
+					mapping_confidence = 'MANUAL',
+					cache_version = 7
+				WHERE provider_id = 'seoul-topis'
+					AND provider_line_id = '1004'
+					AND provider_station_id = '1004000448'
+				"""
+		);
+
+		RealtimeMappingSeedInitializer.seed(template, RealtimeMappingSeedCatalog.load());
+
+		var line = template.queryForMap(
+			"""
+				SELECT provider_line_name, supports_arrivals, supports_train_positions,
+					mapping_confidence, provider_priority, coverage_region, cache_version
+				FROM realtime_provider_line_mappings
+				WHERE provider_id = 'seoul-topis' AND provider_line_id = '1004'
+				"""
+		);
+		assertThat(line)
+			.containsEntry("provider_line_name", "기존 노선명")
+			.containsEntry("supports_arrivals", false)
+			.containsEntry("supports_train_positions", false)
+			.containsEntry("mapping_confidence", "MANUAL")
+			.containsEntry("provider_priority", 99)
+			.containsEntry("coverage_region", "legacy")
+			.containsEntry("cache_version", 7L);
+		var station = template.queryForMap(
+			"""
+				SELECT query_name, supports_arrivals, supports_train_positions,
+					mapping_confidence, cache_version
+				FROM realtime_provider_station_mappings
+				WHERE provider_id = 'seoul-topis'
+					AND provider_line_id = '1004'
+					AND provider_station_id = '1004000448'
+				"""
+		);
+		assertThat(station)
+			.containsEntry("query_name", "기존조회명")
+			.containsEntry("supports_arrivals", false)
+			.containsEntry("supports_train_positions", false)
+			.containsEntry("mapping_confidence", "MANUAL")
+			.containsEntry("cache_version", 7L);
+		assertThat(template.queryForObject(
+			"SELECT COUNT(*) FROM realtime_provider_station_mappings WHERE provider_id = 'seoul-topis'",
+			Integer.class
+		)).isGreaterThan(1);
 	}
 
 	@Test
