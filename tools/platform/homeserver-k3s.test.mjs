@@ -533,6 +533,7 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   assert.match(script, /kc apply -f "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/);
   assert.doesNotMatch(script, /kc apply -f "\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml"/);
   assert.match(script, /render-k8s-secrets/);
+  assert.equal((script.match(/--output-root "\$\{WORKDIR\}"/gu) ?? []).length, 2);
   assert.match(script, /kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "\$\{WORKDIR\}\/mutable-secrets\.json"/);
   assert.match(script, /kc create -f "\$\{WORKDIR\}\/immutable-backend-secret\.json"/);
   assert.doesNotMatch(script, /kc delete -f "\$\{WORKDIR\}\/secrets\.json"/);
@@ -669,6 +670,8 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
         "aquilaxk",
         "--ghcr-token-file",
         join(dir, "ghcr.token"),
+        "--output-root",
+        dir,
         "--out",
         combinedOut,
       ],
@@ -712,6 +715,8 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
         join(dir, "compose.env"),
         join(dir, "backend.env"),
         join(dir, "journey.json"),
+        "--output-root",
+        dir,
         "--mutable-out",
         mutableOut,
         "--immutable-out",
@@ -739,12 +744,68 @@ test("render-k8s-secrets는 불변 content-addressed backend-env·ghcr-pull-secr
 
     const missing = spawnSync(
       "python3",
-      [helperPath, "render-k8s-secrets", join(dir, "backend.env"), join(dir, "backend.env"), join(dir, "journey.json"), "--out", join(dir, "missing.json")],
+      [helperPath, "render-k8s-secrets", join(dir, "backend.env"), join(dir, "backend.env"), join(dir, "journey.json"), "--output-root", dir, "--out", join(dir, "missing.json")],
       { encoding: "utf8" },
     );
     assert.notEqual(missing.status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("render-k8s-secrets는 --output-root 밖 절대경로·상위 경로·심볼릭 링크 탈출을 거부한다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "k8s-secrets-root-"));
+  const outsideDir = mkdtempSync(join(tmpdir(), "k8s-secrets-outside-"));
+  try {
+    writeFileSync(join(dir, "compose.env"), [
+      "EASYSUBWAY_POSTGRES_PASSWORD=pgpass-unit",
+      "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY=minio-user-unit",
+      "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY=minio-secret-unit",
+      "",
+    ].join("\n"), { mode: 0o600 });
+    writeFileSync(join(dir, "backend.env"), "FOO=bar\n", { mode: 0o600 });
+    writeFileSync(join(dir, "journey.json"), JSON.stringify({ EASYSUBWAY_JOURNEY_V3_ACTIVE: "true" }), { mode: 0o600 });
+    const render = (extra) => spawnSync(
+      "python3",
+      [
+        helperPath,
+        "render-k8s-secrets",
+        join(dir, "compose.env"),
+        join(dir, "backend.env"),
+        join(dir, "journey.json"),
+        ...extra,
+      ],
+      { encoding: "utf8" },
+    );
+
+    for (const [label, extra, expected] of [
+      ["absolute outside", ["--output-root", dir, "--out", join(outsideDir, "escaped.json")], /escapes allowed output root/i],
+      ["parent traversal", ["--output-root", dir, "--mutable-out", `${dir}/../${dir.split("/").pop()}/traversed.json`], /traversal/i],
+    ]) {
+      const run = render(extra);
+      assert.notEqual(run.status, 0, label);
+      assert.match(run.stderr, expected, label);
+    }
+    assert.equal(existsSync(join(outsideDir, "escaped.json")), false);
+    assert.equal(existsSync(join(dir, "traversed.json")), false);
+
+    mkdirSync(join(outsideDir, "nested"), { recursive: true });
+    symlinkSync(outsideDir, join(dir, "linkdir"));
+    const symlinkRun = render(["--output-root", dir, "--immutable-out", join(dir, "linkdir", "nested", "escaped.json")]);
+    assert.notEqual(symlinkRun.status, 0);
+    assert.match(symlinkRun.stderr, /escapes allowed output root/i);
+    assert.equal(existsSync(join(outsideDir, "nested", "escaped.json")), false);
+
+    const inRoot = render(["--output-root", dir, "--mutable-out", "mutable-relative.json"]);
+    assert.equal(inRoot.status, 0, inRoot.stderr);
+    assert.ok(existsSync(join(dir, "mutable-relative.json")));
+
+    const missingRoot = render(["--out", join(dir, "no-root.json")]);
+    assert.notEqual(missingRoot.status, 0);
+    assert.equal(existsSync(join(dir, "no-root.json")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outsideDir, { recursive: true, force: true });
   }
 });
 

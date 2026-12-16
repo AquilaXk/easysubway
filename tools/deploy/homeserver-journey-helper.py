@@ -73,18 +73,38 @@ def resolve_regular_file(raw_path: str | Path, label: str) -> Path:
     return resolved
 
 
-def resolve_directory(raw_path: str | Path, label: str, *, create: bool = False) -> Path:
+def resolve_directory(
+    raw_path: str | Path,
+    label: str,
+    *,
+    allowed_root: Path | None = None,
+    create: bool = False,
+) -> Path:
     raw = str(raw_path)
     if not raw or "\x00" in raw or ".." in Path(raw).parts:
         fail(f"{label} path must not contain traversal or NUL bytes", 2)
+    if create and allowed_root is None:
+        fail(f"{label} requires an allowed output root", 2)
     candidate = Path(raw)
-    if candidate.is_symlink():
-        fail(f"{label} must not be a symlink", 2)
+    if allowed_root is not None:
+        if allowed_root.is_symlink() or not allowed_root.is_dir():
+            fail(f"{label} output root must be a regular directory", 2)
+        root = allowed_root.resolve(strict=True)
+        target = candidate if candidate.is_absolute() else root / candidate
+        if target.is_symlink():
+            fail(f"{label} must not be a symlink", 2)
+        resolved = target.resolve(strict=False)
+        if not resolved.is_relative_to(root):
+            fail(f"{label} escapes allowed output root", 2)
+    else:
+        if candidate.is_symlink():
+            fail(f"{label} must not be a symlink", 2)
+        resolved = candidate.resolve(strict=False)
     if create:
-        candidate.mkdir(parents=True, exist_ok=True)
-    if candidate.is_symlink() or not candidate.is_dir():
+        resolved.mkdir(parents=True, exist_ok=True)
+    if resolved.is_symlink() or not resolved.is_dir():
         fail(f"{label} must be a regular directory", 2)
-    return candidate.resolve(strict=True)
+    return resolved.resolve(strict=True)
 
 
 def resolve_scoped_child(base_dir: Path, filename: str, label: str) -> Path:
@@ -332,6 +352,7 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         "backend-image",
         "deploy-sha",
         "shared-dir",
+        "output-root",
         "out-dir",
     ]
     for key in required_opts:
@@ -488,7 +509,8 @@ def cmd_prepare_journey_env(args: list[str]) -> None:
         "EASYSUBWAY_JOURNEY_V3_READINESS_TRAFFIC_GENERATION": str(traffic_generation),
     }
 
-    out_dir = resolve_directory(opts["out-dir"], "out-dir", create=True)
+    output_root = resolve_directory(opts["output-root"], "output-root")
+    out_dir = resolve_directory(opts["out-dir"], "out-dir", allowed_root=output_root, create=True)
 
     write_scoped_bytes(out_dir, "route-bundle-descriptor.json", "route-bundle-descriptor.json", descriptor_bytes)
 
@@ -876,7 +898,11 @@ def build_k8s_manifest(
 
 
 def cmd_render_k8s_secrets(args: list[str]) -> None:
-    """Write kubectl-appliable JSON Secret List(s) to 0600 files. Values never touch argv, stdout, or logs."""
+    """Write kubectl-appliable JSON Secret List(s) to 0600 files. Values never touch argv, stdout, or logs.
+
+    Every output path must resolve inside the directory declared by --output-root; absolute
+    paths outside that root, traversal segments, NUL bytes, and symlink escapes are rejected.
+    """
     opts: dict[str, str] = {}
     positional: list[str] = []
     idx = 0
@@ -887,12 +913,18 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
         else:
             positional.append(args[idx])
             idx += 1
-    if len(positional) != 3 or not (opts.get("out") or opts.get("mutable-out") or opts.get("immutable-out")):
+    if (
+        len(positional) != 3
+        or not opts.get("output-root")
+        or not (opts.get("out") or opts.get("mutable-out") or opts.get("immutable-out"))
+    ):
         fail(
             "usage: render-k8s-secrets <compose.env> <backend.env> <journey-runtime-env.json> "
-            "[--ghcr-username USER --ghcr-token-file PATH] (--out PATH | --mutable-out PATH | --immutable-out PATH)",
+            "[--ghcr-username USER --ghcr-token-file PATH] --output-root DIR "
+            "(--out PATH | --mutable-out PATH | --immutable-out PATH)",
             2,
         )
+    output_root = resolve_directory(opts["output-root"], "output-root")
     compose_env = parse_env_file(Path(positional[0]))
     backend_env = parse_env_file(Path(positional[1]))
     journey_env = json.loads(read_regular_text(positional[2], "journey-runtime-env.json", MAX_JSON_FILE_BYTES))
@@ -953,15 +985,15 @@ def cmd_render_k8s_secrets(args: list[str]) -> None:
 
     if opts.get("mutable-out"):
         mutable_target = Path(opts["mutable-out"])
-        mutable_dir = resolve_directory(mutable_target.parent, "mutable-out directory")
+        mutable_dir = resolve_directory(mutable_target.parent, "mutable-out directory", allowed_root=output_root)
         write_scoped_text(mutable_dir, mutable_target.name, "mutable-secrets.json", json.dumps({"apiVersion": "v1", "kind": "List", "items": mutable_items}))
     if opts.get("immutable-out"):
         immutable_target = Path(opts["immutable-out"])
-        immutable_dir = resolve_directory(immutable_target.parent, "immutable-out directory")
+        immutable_dir = resolve_directory(immutable_target.parent, "immutable-out directory", allowed_root=output_root)
         write_scoped_text(immutable_dir, immutable_target.name, "immutable-backend-secret.json", json.dumps(immutable_backend))
     if opts.get("out"):
         combined_target = Path(opts["out"])
-        combined_dir = resolve_directory(combined_target.parent, "out directory")
+        combined_dir = resolve_directory(combined_target.parent, "out directory", allowed_root=output_root)
         write_scoped_text(
             combined_dir,
             combined_target.name,

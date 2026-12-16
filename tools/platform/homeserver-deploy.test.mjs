@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -211,6 +211,7 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
         "--backend-image", image,
         "--deploy-sha", deploySha,
         "--shared-dir", sharedDir,
+        "--output-root", dir,
         "--out-dir", outDir,
         "--descriptor-file", freshDescPath,
         "--now", "2026-12-08T05:00:00Z",
@@ -241,6 +242,7 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
         "--backend-image", image,
         "--deploy-sha", deploySha,
         "--shared-dir", sharedDir,
+        "--output-root", dir,
         "--out-dir", join(dir, "out-expired"),
         "--descriptor-file", expiredDescPath,
         "--now", "2026-12-08T05:00:00Z",
@@ -414,6 +416,7 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
         "--backend-image", `ghcr.io/aquilaxk/easysubway-backend@sha256:${"a".repeat(64)}`,
         "--deploy-sha", "b".repeat(40),
         "--shared-dir", sharedDir,
+        "--output-root", dir,
         "--out-dir", outDir,
       ],
       { encoding: "utf8" },
@@ -424,6 +427,70 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
   } finally {
     await new Promise((resolve) => server.close(resolve));
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("render-k8s-secrets는 --output-root 안의 경로만 허용하고 절대경로·상위 경로·심볼릭 링크 탈출을 거부한다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "homeserver-secret-root-"));
+  const outsideDir = mkdtempSync(join(tmpdir(), "homeserver-secret-outside-"));
+  try {
+    writeFileSync(join(dir, "compose.env"), [
+      "EASYSUBWAY_POSTGRES_PASSWORD=pgpass-unit",
+      "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY=minio-user-unit",
+      "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY=minio-secret-unit",
+      "",
+    ].join("\n"), { mode: 0o600 });
+    writeFileSync(join(dir, "backend.env"), "FOO=bar\n", { mode: 0o600 });
+    writeFileSync(join(dir, "journey.json"), JSON.stringify({ EASYSUBWAY_JOURNEY_V3_ACTIVE: "true" }), { mode: 0o600 });
+    const render = (extra) => spawnSync(
+      "python3",
+      [
+        helperPath,
+        "render-k8s-secrets",
+        join(dir, "compose.env"),
+        join(dir, "backend.env"),
+        join(dir, "journey.json"),
+        ...extra,
+      ],
+      { encoding: "utf8" },
+    );
+
+    // Allowlist 기준 디렉터리 안의 상대 경로와 절대 경로는 정상 동작한다.
+    const relative = render(["--output-root", dir, "--out", "combined.json"]);
+    assert.equal(relative.status, 0, relative.stderr);
+    assert.ok(existsSync(join(dir, "combined.json")));
+    const inRootAbsolute = render(["--output-root", dir, "--mutable-out", join(dir, "mutable.json")]);
+    assert.equal(inRootAbsolute.status, 0, inRootAbsolute.stderr);
+    assert.ok(existsSync(join(dir, "mutable.json")));
+
+    // 기준 디렉터리 밖 절대 경로는 거부하고 파일을 만들지 않는다.
+    const escapedAbsolute = join(outsideDir, "escaped.json");
+    const absoluteRun = render(["--output-root", dir, "--out", escapedAbsolute]);
+    assert.notEqual(absoluteRun.status, 0);
+    assert.match(absoluteRun.stderr, /escapes allowed output root/i);
+    assert.equal(existsSync(escapedAbsolute), false);
+
+    // 상위 경로(..)는 기준 디렉터리 안으로 되돌아오더라도 거부한다.
+    const traversalRun = render(["--output-root", dir, "--out", `${dir}/../${dir.split("/").pop()}/traversed.json`]);
+    assert.notEqual(traversalRun.status, 0);
+    assert.match(traversalRun.stderr, /traversal/i);
+    assert.equal(existsSync(join(dir, "traversed.json")), false);
+
+    // 기준 디렉터리 안 심볼릭 링크를 통해 밖으로 나가는 경로는 거부한다.
+    mkdirSync(join(outsideDir, "nested"), { recursive: true });
+    symlinkSync(outsideDir, join(dir, "linkdir"));
+    const symlinkRun = render(["--output-root", dir, "--out", join(dir, "linkdir", "nested", "escaped.json")]);
+    assert.notEqual(symlinkRun.status, 0);
+    assert.match(symlinkRun.stderr, /escapes allowed output root/i);
+    assert.equal(existsSync(join(outsideDir, "nested", "escaped.json")), false);
+
+    // 허용 기준 디렉터리 선언이 없으면 출력하지 않고 거부한다.
+    const missingRoot = render(["--out", join(dir, "no-root.json")]);
+    assert.notEqual(missingRoot.status, 0);
+    assert.equal(existsSync(join(dir, "no-root.json")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outsideDir, { recursive: true, force: true });
   }
 });
 

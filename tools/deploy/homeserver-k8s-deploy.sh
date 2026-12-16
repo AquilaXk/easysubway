@@ -453,6 +453,7 @@ JOURNEY_ARGS=(
 	--backend-image "${BACKEND_IMAGE}"
 	--deploy-sha "${DEPLOY_SHA}"
 	--shared-dir "${SHARED_DIR}"
+	--output-root "${WORKDIR}"
 	--out-dir "${WORKDIR}/journey"
 )
 [[ -n "${ROUTE_BUNDLE_DESCRIPTOR_FILE}" ]] && JOURNEY_ARGS+=(--descriptor-file "${ROUTE_BUNDLE_DESCRIPTOR_FILE}")
@@ -471,6 +472,7 @@ SECRET_RENDER_ARGS=(
 	"${COMPOSE_ENV}"
 	"${BACKEND_ENV}"
 	"${WORKDIR}/journey/journey-runtime-env.json"
+	--output-root "${WORKDIR}"
 	--mutable-out "${WORKDIR}/mutable-secrets.json"
 	--immutable-out "${WORKDIR}/immutable-backend-secret.json"
 )
