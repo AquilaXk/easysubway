@@ -112,8 +112,8 @@ class StationTimetableSearchServiceTest {
 	}
 
 	@Test
-	void saturdayOnAnAgencyWithoutSaturdayTimetableIsLabelledByTheHolidayCalendarItActuallyUses() {
-		// #476 F1: 토요일 시간표가 없는 기관은 토요일에 휴일 시간표를 쓴다(QA 정책). 라벨도 실제로 쓴 달력 종류(휴일)다.
+	void saturdayOnAnAgencyWithoutSaturdayTimetableKeepsSaturdayDayType() {
+		// 토요일 시간표가 없는 기관은 주말·공휴일 통합 달력을 토요일에도 쓰지만, 공휴일이 아닌 토요일은 토요일 종류다.
 		RouteTimetable timetable = timetable(List.of(
 			new ServiceCalendar("weekday", true, true, true, true, true, false, false,
 				LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
@@ -124,21 +124,54 @@ class StationTimetableSearchServiceTest {
 		StationTimetableSearchService service = service(snapshot(timetable, Instant.parse("2026-10-12T00:00:00Z")));
 
 		var byDate = service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-10-10"))));
-		assertThat(byDate.resolvedDayType()).isEqualTo(DayType.SUNDAY_HOLIDAY);
+		assertThat(byDate.resolvedDayType()).isEqualTo(DayType.SATURDAY);
 		assertThat(byDate.directionGroups()).singleElement().satisfies(group -> assertThat(group.departures())
 			.extracting(StationTimetableSearchService.Departure::servicePattern).containsExactly("EXPRESS"));
 
-		// 토요일 날짜로 휴일 시간표를 요청하면 정상 처리하고, 토요일 시간표를 요청하면 그 날 쓰는 시간표가 아니므로 거절한다.
-		assertThat(service.search(request(new Selector.DayTypeSelector(DayType.SUNDAY_HOLIDAY, LocalDate.parse("2026-10-10"))))
-			.resolvedDayType()).isEqualTo(DayType.SUNDAY_HOLIDAY);
-		assertFailure(service, request(new Selector.DayTypeSelector(DayType.SATURDAY, LocalDate.parse("2026-10-10"))),
+		// 토요일 날짜로 토요일 시간표를 요청하면 정상 처리하고, 휴일 시간표를 요청하면 그 날 쓰는 시간표가 아니므로 거절한다.
+		assertThat(service.search(request(new Selector.DayTypeSelector(DayType.SATURDAY, LocalDate.parse("2026-10-10"))))
+			.resolvedDayType()).isEqualTo(DayType.SATURDAY);
+		assertFailure(service, request(new Selector.DayTypeSelector(DayType.SUNDAY_HOLIDAY, LocalDate.parse("2026-10-10"))),
 			Failure.INVALID_JOURNEY_REQUEST);
 
 		// 다음 출발도 같은 기준이다(2026-10-10 09:00 KST).
 		assertThat(service.search(request(new Selector.NextDeparturesSelector(Instant.parse("2026-10-10T00:00:00Z"), 1)))
-			.resolvedDayType()).isEqualTo(DayType.SUNDAY_HOLIDAY);
+			.resolvedDayType()).isEqualTo(DayType.SATURDAY);
 		// 평일은 평일 달력이다.
 		assertThat(service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-10-12")))).resolvedDayType())
+			.isEqualTo(DayType.WEEKDAY);
+	}
+
+	@Test
+	void saturdayIsNotHolidayUnlessTheBundleCalendarMarksThatDateAsOne() {
+		// 2026-12-19(토)은 공휴일이 아니다. 주말·공휴일 통합 달력을 쓰는 노선에서도 토요일은 토요일 종류로 판정한다.
+		RouteTimetable timetable = timetable(
+			List.of(
+				new ServiceCalendar("weekday", true, true, true, true, true, false, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("weekend-holiday", false, false, false, false, false, true, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("other-sunday-holiday", false, false, false, false, false, false, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul")),
+			List.of(
+				new ServiceCalendarDate("weekday", LocalDate.parse("2026-01-01"), 2),
+				new ServiceCalendarDate("weekend-holiday", LocalDate.parse("2026-01-01"), 1),
+				new ServiceCalendarDate("other-sunday-holiday", LocalDate.parse("2026-01-01"), 1),
+				// 2026-10-03(토, 개천절): 다른 기관의 일요일·공휴일 달력이 이 날을 공휴일로 추가한다.
+				new ServiceCalendarDate("other-sunday-holiday", LocalDate.parse("2026-10-03"), 1)),
+			List.of(),
+			List.of(new TransitTrip("weekend-trip", "route", "weekend-holiday", "headsign", "0", "SUBWAY", "LOCAL", null, 0)));
+		StationTimetableSearchService service = service(snapshot(timetable, NOW.plusSeconds(60)));
+
+		assertThat(service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-12-19")))).resolvedDayType())
+			.isEqualTo(DayType.SATURDAY);
+		assertThat(service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-01-01")))).resolvedDayType())
+			.isEqualTo(DayType.SUNDAY_HOLIDAY);
+		assertThat(service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-12-20")))).resolvedDayType())
+			.isEqualTo(DayType.SUNDAY_HOLIDAY);
+		assertThat(service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-10-03")))).resolvedDayType())
+			.isEqualTo(DayType.SUNDAY_HOLIDAY);
+		assertThat(service.search(request(new Selector.ServiceDateSelector(LocalDate.parse("2026-12-16")))).resolvedDayType())
 			.isEqualTo(DayType.WEEKDAY);
 	}
 
@@ -267,18 +300,22 @@ class StationTimetableSearchServiceTest {
 
 	@Test
 	void stationLineServedByCalendarsOfDifferentClassesOnOneDateFailsClosed() {
-		RouteTimetable timetable = timetable(List.of(
-			new ServiceCalendar("weekday", true, true, true, true, true, false, false,
-				LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
-			new ServiceCalendar("saturday", false, false, false, false, false, true, false,
-				LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
-			new ServiceCalendar("weekend-holiday", false, false, false, false, false, true, true,
-				LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul")),
-			List.of(), List.of(),
+		// 토요일 공휴일(2026-10-03)에 토요일 전용 달력과 주말·공휴일 통합 달력이 함께 돌면 서로 다른 종류로 판정되어 실패한다.
+		RouteTimetable timetable = timetable(
+			List.of(
+				new ServiceCalendar("weekday", true, true, true, true, true, false, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("saturday", false, false, false, false, false, true, false,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("weekend-holiday", false, false, false, false, false, true, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul"),
+				new ServiceCalendar("other-holiday", false, false, false, false, false, false, true,
+					LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), "Asia/Seoul")),
+			List.of(new ServiceCalendarDate("other-holiday", LocalDate.parse("2026-10-03"), 1)), List.of(),
 			List.of(new TransitTrip("saturday-trip", "route", "saturday", "headsign", "0", "SUBWAY", "EXPRESS", null, 0),
 				new TransitTrip("holiday-trip", "route", "weekend-holiday", "headsign", "0", "SUBWAY", "LOCAL", null, 0)));
 		assertFailure(service(snapshot(timetable, Instant.parse("2026-10-12T00:00:00Z"))),
-			request(new Selector.ServiceDateSelector(LocalDate.parse("2026-10-10"))), Failure.TIMETABLE_IDENTITY_MISMATCH);
+			request(new Selector.ServiceDateSelector(LocalDate.parse("2026-10-03"))), Failure.TIMETABLE_IDENTITY_MISMATCH);
 	}
 
 	@Test
