@@ -18,7 +18,7 @@ public class InMemoryRealtimeMappingPort implements RealtimeMappingPort {
 	private final List<RealtimeTripMapping> tripMappings;
 
 	public InMemoryRealtimeMappingPort() {
-		this(seededMappings(), seededTripMappings());
+		this(RealtimeMappingSeedCatalog.load().inMemoryMappings(), seededTripMappings());
 	}
 
 	InMemoryRealtimeMappingPort(List<RealtimeMapping> mappings) {
