@@ -313,8 +313,9 @@ public final class StationTimetableSearchService {
 			if (matches == null || matches.size() != 1) throw failure(Failure.TIMETABLE_IDENTITY_MISMATCH);
 			ServiceCalendar calendar = matches.getFirst();
 			DayType signature = calendarSignature(calendar);
+			// calendarSignature가 SUNDAY_HOLIDAY를 돌려줄 때 sunday()는 이미 참이므로 토·일 통합 달력은 saturday()로 가른다.
 			if (signature == DayType.SUNDAY_HOLIDAY && civil == DayType.SATURDAY
-				&& calendar.saturday() && calendar.sunday()
+				&& calendar.saturday()
 				&& !holidayCalendarAddition(timetable, serviceDate)) {
 				signature = DayType.SATURDAY;
 			}
