@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -63,7 +64,11 @@ jobs:
           set -euo pipefail
           gh auth setup-git
           git fetch --no-tags origin main
-          [[ "$(git rev-parse origin/main)" == "${TOPOLOGY_MAIN_SHA}" ]] || { echo "main changed before topology preflight" >&2; exit 1; }
+          if [[ "$(git rev-parse origin/main)" != "${TOPOLOGY_MAIN_SHA}" ]]; then
+            echo "::notice title=Current topology refresh::main moved from ${TOPOLOGY_MAIN_SHA} before preflight; nothing was collected and a newer run decides on the new main."
+            echo "state=SUPERSEDED" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           git ls-tree -r --name-only "${TOPOLOGY_MAIN_SHA}" > "${PATHS}"
           node --input-type=module -e 'import { readFile } from "node:fs/promises"; import { currentCapitalTopologyPreflight } from "./tools/ci/decide-current-capital-topology-refresh.mjs"; const existingPaths = (await readFile(process.env.PATHS, "utf8")).split("\n").filter(Boolean); const result = currentCapitalTopologyPreflight({ existingPaths }); process.stdout.write("state=" + result.state + "\n");' >> "${GITHUB_OUTPUT}"
       - name: Collect each official current topology input once
@@ -162,11 +167,14 @@ jobs:
           git commit -m "Activate current topology inputs"
           node tools/datapack/activate-current-source-set.mjs --topology-source-admission --check --capital-topology "${TOPOLOGY_CAPITAL_PATH}" --incheon-topology "${TOPOLOGY_INCHEON_PATH}" --incheon-accessibility "${TOPOLOGY_INCHEON_ACCESSIBILITY_PATH}" --incheon-line1-timetable "${TOPOLOGY_LINE1_PATH}" --incheon-line2-timetable "${TOPOLOGY_LINE2_PATH}" --builder-git-sha "${TOPOLOGY_BUILDER_SHA}" --build-now "${TOPOLOGY_BUILD_NOW}"
           [[ -z "$(git diff --name-only)" && -z "$(git ls-files --others --exclude-standard)" ]] || { echo "topology activation changed an unsupported path" >&2; exit 1; }
-          node tools/ci/refresh-automation-pr.mjs body --stage capital-topology-refresh --base-sha "${TOPOLOGY_MAIN_SHA}" --head-sha "$(git rev-parse HEAD)" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --summary "Refresh due current capital and Incheon topology inputs." --refs "Direct main commit" --output "${TOPOLOGY_OPERATION_ROOT}/commit-summary.md"
-          cat "${TOPOLOGY_OPERATION_ROOT}/commit-summary.md" >> "${GITHUB_STEP_SUMMARY}"
           gh auth setup-git
           git fetch --no-tags origin main
-          [[ "$(git rev-parse origin/main)" == "${TOPOLOGY_MAIN_SHA}" ]] || { echo "topology target main changed before push" >&2; exit 1; }
+          if [[ "$(git rev-parse origin/main)" != "${TOPOLOGY_MAIN_SHA}" ]]; then
+            echo "::notice title=Current topology refresh::main moved from ${TOPOLOGY_MAIN_SHA} before push; nothing was pushed and a newer run decides on the new main."
+            exit 0
+          fi
+          node tools/ci/refresh-automation-pr.mjs body --stage capital-topology-refresh --base-sha "${TOPOLOGY_MAIN_SHA}" --head-sha "$(git rev-parse HEAD)" --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --summary "Refresh due current capital and Incheon topology inputs." --refs "Direct main commit" --output "${TOPOLOGY_OPERATION_ROOT}/commit-summary.md"
+          cat "${TOPOLOGY_OPERATION_ROOT}/commit-summary.md" >> "${GITHUB_STEP_SUMMARY}"
           git push origin HEAD:main
       - name: Upload sanitized decision metadata
         if: ${{ always() }}

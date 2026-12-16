@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -73,10 +74,14 @@ jobs:
           # #995: 수집 step이 남긴 파일을 OCI에 게시하고 원장에 등록한다. 게시 직전 origin/main 이동 여부를 먼저 검사한다.
           [[ "$(git rev-parse HEAD)" == "${RETAINED_GWANGJU_MAIN_SHA}" ]] || { echo "retained timetable controller is not running from its source main" >&2; exit 1; }
           gh auth setup-git
-          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "${RETAINED_GWANGJU_MAIN_SHA}" ]] || { echo "retained timetable source main changed before publish" >&2; exit 1; }
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "${RETAINED_GWANGJU_MAIN_SHA}" ]]; then
+            echo "::notice title=Retained Gwangju timetable refresh::main moved from ${RETAINED_GWANGJU_MAIN_SHA} while collection was running; nothing was published and a newer run decides on the new main."
+            echo "superseded=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           node tools/datapack/run-retained-gwangju-timetable-refresh.mjs --operation-root "${RUNNER_TEMP}/retained-gwangju-timetable-refresh/${GITHUB_RUN_ID}/operation" --phase publish
       - name: Commit and push retained Gwangju timetable
-        if: ${{ steps.decision.outputs.state == 'DUE' }}
+        if: ${{ steps.decision.outputs.state == 'DUE' && steps.publish.outputs.superseded != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.AUTOMATION_PUSH_TOKEN }}
         run: |
