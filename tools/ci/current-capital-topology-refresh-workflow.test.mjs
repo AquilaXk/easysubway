@@ -50,6 +50,19 @@ test("pending full fan-in cannot reach a topology side effect", () => {
   }
 });
 
+test("재실행·경합으로 main이 이동하면 실패 대신 superseded로 끝낸다", () => {
+  assert.match(yml, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          ref: main\n          fetch-depth: 0\n          persist-credentials: false/);
+  const preflight = stepBody("Preflight immutable current topology identities");
+  assert.match(preflight, /::notice title=Current topology refresh::main moved/);
+  assert.match(preflight, /state=SUPERSEDED/);
+  assert.doesNotMatch(preflight, /main changed before topology preflight/);
+  const activate = stepBody("Activate current topology inputs exactly once");
+  assert.match(activate, /::notice title=Current topology refresh::main moved/);
+  assert.match(activate, /nothing was pushed and a newer run decides on the new main/);
+  assert.doesNotMatch(activate, /topology target main changed before push/);
+  assert.match(activate, /exit 0/);
+});
+
 test("topology refresh workflow is a pinned, main-only, direct-to-main solo automation", () => {
   assert.match(yml, /permissions:\s*\{\}/);
   assert.match(yml, /cron: "47 \*\/2 \* \* \*"/);

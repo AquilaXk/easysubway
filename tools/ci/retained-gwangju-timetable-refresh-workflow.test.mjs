@@ -29,11 +29,23 @@ test("판정 step이 due 상태를 결정하고 base main SHA를 기록한다", 
 
 test("수집·게시·push step은 DUE에서만 열린다. CURRENT에서는 아무 쓰기도 하지 않는다", () => {
   const states = new Map([
-    ["Collect due retained Gwangju timetable", "DUE"],
-    ["Publish and register retained Gwangju timetable", "DUE"],
-    ["Commit and push retained Gwangju timetable", "DUE"],
+    ["Collect due retained Gwangju timetable", "\${{ steps.decision.outputs.state == 'DUE' }}"],
+    ["Publish and register retained Gwangju timetable", "\${{ steps.decision.outputs.state == 'DUE' }}"],
+    ["Commit and push retained Gwangju timetable", "\${{ steps.decision.outputs.state == 'DUE' && steps.publish.outputs.superseded != 'true' }}"],
   ]);
-  for (const [name, state] of states) assert.equal(ifCondition(step(name)), `\${{ steps.decision.outputs.state == '${state}' }}`, name);
+  for (const [name, condition] of states) assert.equal(ifCondition(step(name)), condition, name);
+});
+
+test("재실행·경합으로 main이 이동하면 게시 전에 멈추고 superseded로 끝낸다", () => {
+  const checkout = job.steps.find(({ uses }) => typeof uses === "string" && uses.startsWith("actions/checkout@"));
+  assert.equal(checkout?.with?.ref, "main");
+  const publish = step("Publish and register retained Gwangju timetable");
+  assert.ok(publish.run.includes('if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "${RETAINED_GWANGJU_MAIN_SHA}" ]]; then'));
+  assert.ok(publish.run.includes("::notice title=Retained Gwangju timetable refresh::main moved"));
+  assert.ok(publish.run.includes("superseded=true"));
+  assert.ok(publish.run.includes("exit 0"));
+  const commit = step("Commit and push retained Gwangju timetable");
+  assert.equal(ifCondition(commit), "${{ steps.decision.outputs.state == 'DUE' && steps.publish.outputs.superseded != 'true' }}");
 });
 
 test("실패 보고는 마지막 step이고 요약으로 동작한다", () => {
