@@ -256,19 +256,41 @@ test("tools/deploy/homeserver-journey-helper.py injects Journey defaults and pre
 
 test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks, oversized env files, and creates MinIO bucket over loopback HTTP", async () => {
   const dir = mkdtempSync(join(tmpdir(), "homeserver-helper-sec-"));
+  const minioRequests = [];
   const server = createServer((req, res) => {
-    if (req.method === "PUT" && req.url === "/easysubway-reports") {
-      res.writeHead(200);
-      res.end();
-      return;
-    }
-    if (req.method === "PUT" && req.url === "/existing-bucket") {
-      res.writeHead(409);
-      res.end("<Error><Code>BucketAlreadyOwnedByYou</Code></Error>");
-      return;
-    }
-    res.writeHead(500);
-    res.end("unexpected");
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      minioRequests.push({
+        method: req.method,
+        url: req.url,
+        body: Buffer.concat(chunks).toString("utf8"),
+        authorization: req.headers.authorization ?? "",
+        contentType: req.headers["content-type"] ?? "",
+      });
+      if (req.method === "PUT" && req.url === "/easysubway-reports") {
+        res.writeHead(200);
+        res.end();
+        return;
+      }
+      if (req.method === "PUT" && req.url === "/existing-bucket") {
+        res.writeHead(409);
+        res.end("<Error><Code>BucketAlreadyOwnedByYou</Code></Error>");
+        return;
+      }
+      if (req.method === "PUT" && req.url === "/easysubway-datapacks") {
+        res.writeHead(200);
+        res.end();
+        return;
+      }
+      if (req.method === "PUT" && req.url === "/easysubway-datapacks?policy=") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      res.writeHead(500);
+      res.end("unexpected");
+    });
   });
   try {
     const validEnv = join(dir, "deployment.env");
@@ -310,6 +332,32 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
     );
     const created = await execFileAsync("python3", [helperPath, "ensure-minio-bucket", composeEnv, backendEnv], { encoding: "utf8" });
     assert.equal(created.stderr, "");
+    assert.doesNotMatch(`${created.stdout}\n${created.stderr}`, /test-access|test-secret/);
+    const createdUrls = minioRequests.map((request) => `${request.method} ${request.url}`);
+    assert.deepEqual(createdUrls, [
+      "PUT /easysubway-reports",
+      "PUT /easysubway-datapacks",
+      "PUT /easysubway-datapacks?policy=",
+    ]);
+    for (const request of minioRequests) {
+      assert.match(request.authorization, /^AWS4-HMAC-SHA256 Credential=test-access\//);
+    }
+    const policyRequest = minioRequests.find((request) => request.url === "/easysubway-datapacks?policy=");
+    assert.equal(policyRequest.contentType, "application/json");
+    assert.ok(Buffer.byteLength(policyRequest.body) <= 20 * 1024, "bucket policy must fit MinIO 20KiB limit");
+    const policy = JSON.parse(policyRequest.body);
+    assert.deepEqual(policy.Statement.map((statement) => statement.Effect).sort(), ["Allow", "Deny"]);
+    const denyList = policy.Statement.find((statement) => statement.Effect === "Deny");
+    assert.deepEqual(denyList.Action, ["s3:ListBucket"]);
+    assert.deepEqual(denyList.Resource, ["arn:aws:s3:::easysubway-datapacks"]);
+    const allowRead = policy.Statement.find((statement) => statement.Effect === "Allow");
+    assert.deepEqual(allowRead.Action, ["s3:GetObject"]);
+    assert.deepEqual(allowRead.Resource, [
+      "arn:aws:s3:::easysubway-datapacks/catalog/*",
+      "arn:aws:s3:::easysubway-datapacks/server-route-bundles/*",
+      "arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*",
+    ]);
+    assert.doesNotMatch(policyRequest.body, /source-raw|candidates|s3:PutObject|s3:\*/);
 
     writeFileSync(
       backendEnv,
@@ -322,6 +370,15 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
     );
     const existing = await execFileAsync("python3", [helperPath, "ensure-minio-bucket", composeEnv, backendEnv], { encoding: "utf8" });
     assert.equal(existing.stderr, "");
+    assert.deepEqual(
+      minioRequests.slice(3).map((request) => `${request.method} ${request.url}`),
+      [
+        "PUT /existing-bucket",
+        "PUT /easysubway-datapacks",
+        "PUT /easysubway-datapacks?policy=",
+      ],
+    );
+    assert.equal(minioRequests.filter((request) => request.url === "/easysubway-datapacks?policy=").length, 2);
 
     // Symlink at readiness-control.token must fail closed without overwriting target
     const sharedDir = join(dir, "shared-sym");

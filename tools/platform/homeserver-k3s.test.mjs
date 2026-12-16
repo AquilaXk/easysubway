@@ -55,10 +55,25 @@ test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting
   assert.match(caddy, /\/internal\/\*/);
   assert.match(caddy, /read_header 5s/);
   assert.match(caddy, /read_body 10s/);
-  assert.match(caddy, /write 30s/);
+  assert.match(caddy, /write 5m/);
   assert.match(caddy, /idle 60s/);
   assert.match(caddy, /max_header_size 16KB/);
   assert.match(caddy, /format json/);
+  assert.match(caddy, /@datapackHost host datapack\.aquilaxk\.site/);
+  const datapackBlock = caddy.match(/handle @datapackHost \{[\s\S]*?\n\t\}/);
+  assert.ok(datapackBlock, "handle @datapackHost block missing");
+  assert.match(datapackBlock[0], /method GET HEAD/);
+  assert.match(datapackBlock[0], /query ""/);
+  assert.match(datapackBlock[0], /reverse_proxy http:\/\/object-storage:9000/);
+  assert.match(datapackBlock[0], /rewrite \/easysubway-datapacks\{uri\}/);
+  assert.match(datapackBlock[0], /respond 404/);
+  assert.match(datapackBlock[0], /respond 502/);
+  assert.doesNotMatch(datapackBlock[0], /request_body\s*\{/);
+  const datapackDirectives = datapackBlock[0].split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
+  assert.doesNotMatch(datapackDirectives, /Cache-Control|Content-Type/);
+  // Max 1MB request body 제한은 백엔드 fallback에만 있고 데이터팩 blocker에 없다.
+  const fallbackBlock = caddy.slice(caddy.lastIndexOf("\n\thandle {"));
+  assert.match(fallbackBlock, /request_body \{\s*max_size 1MB\s*\}/);
   const healthBlock = caddy.match(/handle @publicHealth \{[\s\S]*?\n\t\}/);
   assert.ok(healthBlock, "handle @publicHealth block missing");
   assert.match(healthBlock[0], /@healthOk status 200/);
@@ -84,10 +99,20 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
   assert.match(backupManifest, /name: postgres-backup/);
   assert.match(backupManifest, /name: postgres-restore-rehearsal/);
+  assert.match(backupManifest, /name: object-storage-backup/);
+  assert.match(backupManifest, /name: object-storage-restore-rehearsal/);
   assert.match(backupManifest, /storageClassName: easysubway-local-retain/);
   assert.match(backupManifest, /runAsNonRoot: true/);
   assert.match(backupManifest, /capabilities: \{drop: \["ALL"\]\}/);
   assert.match(backupManifest, /ephemeral-storage:/);
+  assert.equal((backupManifest.match(/suspend: __MINIO_BACKUP_SUSPEND__/g) ?? []).length, 2);
+  assert.equal((backupManifest.match(/MINIO_BACKUP_TARGET, value: "__MINIO_BACKUP_TARGET__"/g) ?? []).length, 2);
+  assert.match(backupManifest, /mc mirror --preserve --remove source\/easysubway-datapacks backup\/easysubway-datapacks/);
+  assert.match(backupManifest, /mc diff source\/easysubway-datapacks backup\/easysubway-datapacks/);
+  assert.match(backupManifest, /retention_days=30 rpo_hours=24/);
+  assert.match(backupManifest, /object-storage-restore-rehearsal/);
+  assert.match(backupManifest, /schedule: "30 19 \* \* 0"/);
+  assert.match(backupManifest, /backup\/easysubway-datapacks\/catalog/);
 
   const promConfig = read(`${K8S}/prometheus.yml`);
   assert.match(promConfig, /backend:8080/);
@@ -95,6 +120,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(promConfig, /public-edge-probe:9115/);
   assert.match(promConfig, /alertmanager:9093/);
   assert.match(promConfig, /job_name: "cloudflared_metrics"/);
+  assert.match(promConfig, /job_name: "minio_cluster_metrics"/);
+  assert.match(promConfig, /job_name: "minio_bucket_metrics"/);
+  assert.match(promConfig, /\/minio\/v2\/metrics\/cluster/);
+  assert.match(promConfig, /\/minio\/v2\/metrics\/bucket/);
   assert.match(promConfig, /job_name: "loki_metrics"/);
   assert.match(promConfig, /job_name: "alertmanager_metrics"/);
   assert.match(promConfig, /job_name: "alloy_metrics"/);
@@ -110,6 +139,17 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   const k3sAlerts = read(`${K8S}/alerts.yml`);
   assert.match(k3sAlerts, /AquilaBackendReadinessProbeFailed/);
   assert.match(k3sAlerts, /TimetableSnapshotFreshnessExpiringT6h/);
+  assert.match(k3sAlerts, /MinioDriveUsageWarning/);
+  assert.match(k3sAlerts, /MinioDriveUsageCritical/);
+  assert.match(k3sAlerts, /MinioDatapackBucketUsageWarning/);
+  assert.match(k3sAlerts, /MinioS3FiveXxErrors/);
+  assert.match(k3sAlerts, /CloudflaredTunnelNoHealthyConnections/);
+  assert.match(k3sAlerts, /CloudflaredTunnelRequestErrors/);
+  assert.match(k3sAlerts, /CloudflaredTunnelFiveXxResponses/);
+  assert.match(k3sAlerts, /minio_node_drive_used_bytes/);
+  assert.match(k3sAlerts, /minio_bucket_usage_total_bytes/);
+  assert.match(k3sAlerts, /minio_s3_requests_5xx_errors_total/);
+  assert.match(k3sAlerts, /cloudflared_tunnel_ha_connections/);
   assert.doesNotMatch(k3sAlerts, /origin_certificate_probe/);
 
   const obsManifest = read(`${K8S}/70-observability.yaml`);
@@ -194,11 +234,15 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(dataManifest, /runAsUser: 999/);
   assert.match(dataManifest, /runAsUser: 1000/);
   assert.match(dataManifest, /name: HOME, value: \/tmp/);
+  assert.match(dataManifest, /name: MINIO_PROMETHEUS_AUTH_TYPE, value: public/);
   assert.equal(
     (dataManifest.match(/storageClassName: easysubway-local-retain/g) ?? []).length,
     2,
     "postgres-data와 object-storage-data 모두 easysubway-local-retain StorageClass를 선언해야 한다",
   );
+  const minioPvc = dataManifest.match(/name: object-storage-data\n  namespace: easysubway\nspec:[\s\S]*?requests: \{storage: ([^}]+)\}/);
+  assert.ok(minioPvc, "object-storage-data PVC block missing");
+  assert.equal(minioPvc[1], "40Gi");
 
   const caddyManifest = read(`${K8S}/30-caddy.yaml`);
   assert.match(caddyManifest, /containerPort: 8080/);
@@ -262,7 +306,14 @@ test("NetworkPolicy는 기본 전체 차단 후 최소 권한 경로만 허용�
   // cloudflared는 uploads.* 라우팅을 위해 object-storage:9000 및 caddy:8080에만 접근한다.
   assert.match(netpol, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
   // caddy 인바운드는 cloudflared만 허용한다.
-  assert.match(netpol, /name: allow-caddy[\s\S]*matchLabels: \{app\.kubernetes\.io\/name: cloudflared\}/);
+  const caddyPolicy = netpol.slice(netpol.indexOf("name: allow-caddy"), netpol.indexOf("name: allow-backend"));
+  assert.match(caddyPolicy, /matchLabels: \{app\.kubernetes\.io\/name: cloudflared\}/);
+  assert.match(caddyPolicy, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
+  const objectStoragePolicy = netpol.slice(netpol.indexOf("name: allow-object-storage"), netpol.indexOf("name: allow-backup-egress"));
+  assert.match(objectStoragePolicy, /matchLabels: \{app\.kubernetes\.io\/name: caddy\}/);
+  assert.match(objectStoragePolicy, /matchLabels: \{app\.kubernetes\.io\/component: monitoring\}/);
+  const monitoringPolicy = netpol.slice(netpol.indexOf("name: allow-monitoring"), netpol.indexOf("name: allow-alloy-k8s-api"));
+  assert.match(monitoringPolicy, /matchLabels: \{app\.kubernetes\.io\/name: object-storage\}[\s\S]*port: 9000/);
   // alloy API 이그레스는 k3s ClusterIP(10.43.0.1:443)와 사설 대역 6443으로만 제한하고 169.254.0.0/16·무제한 0.0.0.0/0를 열지 않는다.
   const alloyPolicy = netpol.slice(netpol.indexOf("name: allow-alloy-k8s-api")).replace(/^\s*#.*$/gm, "");
   assert.match(alloyPolicy, /cidr: 10\.43\.0\.1\/32[\s\S]*port: 443/);
@@ -437,6 +488,14 @@ test("k3s 배포 스크립트는 공백 없는 Secret SSA·불변 backend-env·�
   }
   assert.match(script, /ensure-minio-bucket.*--port "\$\{BUCKET_LOCAL_PORT\}"/);
   assert.match(script, /EASYSUBWAY_OBJECT_STORAGE_PORT/);
+  assert.match(script, /EASYSUBWAY_MINIO_BACKUP_ENABLED/);
+  assert.match(script, /EASYSUBWAY_MINIO_BACKUP_TARGET/);
+  assert.match(script, /MINIO_BACKUP_SUSPEND="true"/);
+  assert.match(script, /MINIO_BACKUP_SUSPEND="false"/);
+  assert.match(script, /s#__MINIO_BACKUP_SUSPEND__#\$\{MINIO_BACKUP_SUSPEND\}#g/);
+  assert.match(script, /s#__MINIO_BACKUP_TARGET__#\$\{MINIO_BACKUP_TARGET\}#g/);
+  assert.match(script, /kc apply -f "\$\{WORKDIR\}\/60-backup-cronjobs\.yaml"/);
+  assert.doesNotMatch(script, /kc apply -f "\$\{K8S_DIR\}\/60-backup-cronjobs\.yaml"/);
   assert.match(script, /render-k8s-secrets/);
   assert.match(script, /kc apply --server-side=true --field-manager=easysubway-deploy --force-conflicts -f "\$\{WORKDIR\}\/mutable-secrets\.json"/);
   assert.match(script, /kc create -f "\$\{WORKDIR\}\/immutable-backend-secret\.json"/);
@@ -1285,7 +1344,7 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
     const receipt = JSON.parse(okRun.stdout);
     assert.equal(receipt.schemaVersion, "HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1");
     assert.equal(receipt.prometheusVerification.ready, true);
-    assert.equal(receipt.prometheusVerification.verifiedJobs.length, 7);
+    assert.equal(receipt.prometheusVerification.verifiedJobs.length, 9);
 
     // job 누락 시 실패
     writeFileSync(configPath, JSON.stringify({ status: "success", data: { yaml: "scrape_configs: []\n" } }));
@@ -1305,4 +1364,38 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("MinIO 백업 CronJob 스크립트와 Phase 1 통합 테스트 스크립트는 POSIX 구문 검사와 필수 Fail-Closed 검증을 갖춘다", () => {
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  for (const name of ["object-storage-backup", "object-storage-restore-rehearsal"]) {
+    const match = backupManifest.match(new RegExp(`name: ${name}[\\s\\S]*?- -c\\n\\s+- \\|\\n([\\s\\S]*?)\\n\\s+resources:`));
+    assert.ok(match, `${name} inline shell script missing`);
+    const script = match[1].replace(/^                  /gm, "");
+    assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, `${name} script must be POSIX sh valid`);
+    assert.match(script, /MINIO_BACKUP_TARGET is required/);
+    assert.match(script, /backup credentials missing/);
+    assert.match(script, /mc diff /);
+  }
+  const backupScript = backupManifest.match(/name: object-storage-backup[\s\S]*?- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/)[1];
+  assert.match(backupScript, /mc mirror --preserve --remove/);
+  assert.match(backupScript, /test -z "\$\{diff_output\}"/);
+
+  for (const scriptPath of [
+    "tools/ops/minio-test-bucket-bootstrap.sh",
+    "tools/ops/minio-conditional-put-integration.sh",
+  ]) {
+    assert.equal(spawnSync("bash", ["-n", fileURLToPath(new URL(scriptPath, root))], { encoding: "utf8" }).status, 0, scriptPath);
+  }
+  const conditionalPut = read("tools/ops/minio-conditional-put-integration.sh");
+  assert.match(conditionalPut, /If-None-Match: \*/);
+  assert.match(conditionalPut, /\^2\[0-9\]\[0-9\]\$/);
+  assert.match(conditionalPut, /!= "412"/);
+  assert.match(conditionalPut, /!= "200"/);
+  assert.match(conditionalPut, /actual_sha.*expected_sha|expected_sha.*actual_sha/s);
+  assert.match(conditionalPut, /signed_request DELETE/);
+  assert.doesNotMatch(conditionalPut, /set -x/);
+  const bootstrap = read("tools/ops/minio-test-bucket-bootstrap.sh");
+  assert.match(bootstrap, /easysubway-datapacks-test/);
+  assert.match(bootstrap, /public_policy=none/);
 });
