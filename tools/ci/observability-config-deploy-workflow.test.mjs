@@ -91,8 +91,11 @@ test("레거시 compose job은 DEPLOY만 self-hosted production runner를 쓰고
   assert.equal(count(composeJob, "secrets."), 0);
 });
 
-test("권한은 읽기뿐이고 액션은 모두 커밋 SHA 고정이며 자격 증명을 checkout에 남기지 않는다", () => {
-  assert.match(workflow, /permissions:\n  contents: read\n  actions: read\n/u);
+test("권한은 읽기뿐이고 actions·contents 읽기는 job별로 선언하며 액션은 모두 커밋 SHA 고정이고 자격 증명을 checkout에 남기지 않는다", () => {
+  assert.doesNotMatch(workflow, /^permissions:/mu);
+  for (const [label, block] of [["k3s", k3sJob], ["compose", composeJob]]) {
+    assert.match(block, /\n    permissions:\n      contents: read\n      actions: read\n/u, label);
+  }
   assert.doesNotMatch(workflow, /: write/u);
   assert.equal(count(workflow, "actions/checkout@"), 4);
   assert.equal(count(workflow, "persist-credentials: false"), 4);

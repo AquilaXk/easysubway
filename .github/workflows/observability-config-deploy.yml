@@ -29,10 +29,6 @@ on:
           - homeserver-k3s
           - compose
 
-permissions:
-  contents: read
-  actions: read
-
 jobs:
   observability-homeserver-k3s:
     name: ${{ inputs.mode == 'DEPLOY' && 'Deploy k3s observability config to Home Server' || 'Preview k3s observability config deploy' }}
@@ -43,6 +39,9 @@ jobs:
     environment: production-deploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Require an authorized dispatcher
         shell: bash
@@ -290,6 +289,9 @@ jobs:
     environment: production-deploy
     runs-on: ${{ fromJSON(inputs.mode == 'DEPLOY' && '["self-hosted","Linux","ARM64","easysubway-production"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Require an authorized dispatcher
         shell: bash
