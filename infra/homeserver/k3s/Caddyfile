@@ -102,7 +102,10 @@
 				handle_response @minioNotFound {
 					respond 404
 				}
-				@minioClientError status 400 401 403 405 409 412
+				# 404 다음에 모든 4xx를 403으로 치환해 416(Range 초과)·411·413·414·429 등
+				# 목록에서 빠진 오류 코드의 MinIO XML 본문(Code·Message·Key·BucketName·RequestId·HostId)이
+				# 공개 호스트로 새지 않게 한다. Caddy는 handle_response를 선언 순서대로 첫 일치 하나만 실행한다.
+				@minioClientError status 4xx
 				handle_response @minioClientError {
 					respond 403
 				}

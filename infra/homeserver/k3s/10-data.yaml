@@ -120,9 +120,10 @@ metadata:
   namespace: easysubway
   labels: {app.kubernetes.io/name: object-storage-backup, app.kubernetes.io/part-of: easysubway}
 spec:
-  # 라이브 object-storage-data PVC와 같은 local-path StorageClass를 써서 별도 볼륨 디렉터리에 둔다.
-  # local-path는 용량 상한을 강제하지 않으므로 40Gi는 계획 용량이고 실제 제약은 노드 루트 디스크 여유(177G)다.
-  storageClassName: local-path
+  # 백업 PVC는 01-storage-class-retain.yaml에 정의된 easysubway-local-retain(reclaimPolicy Retain)을 쓴다.
+  # PVC를 실수로 삭제해도 백업 PV와 데이터가 남도록 상태 PVC Retain 원칙(Q5)을 따른다.
+  # local-path 프로비저너는 용량 상한을 강제하지 않으므로 40Gi는 계획 용량이고 실제 제약은 노드 루트 디스크 여유(177G)다.
+  storageClassName: easysubway-local-retain
   accessModes: ["ReadWriteOnce"]
   resources:
     requests: {storage: 40Gi}

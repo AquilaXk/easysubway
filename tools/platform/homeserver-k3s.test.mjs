@@ -68,6 +68,15 @@ test("k3s Caddyfile은 파드 CIDR(10.42.0.0/16)의 cloudflared만 CF-Connecting
   assert.match(datapackBlock[0], /rewrite \/easysubway-datapacks\{uri\}/);
   assert.match(datapackBlock[0], /respond 404/);
   assert.match(datapackBlock[0], /respond 502/);
+  // 416(Range Not Satisfiable) 등 목록에 없던 4xx도 MinIO 원문 XML 본문 없이 403으로 치환한다.
+  const minioNotFoundIndex = datapackBlock[0].indexOf("@minioNotFound status 404");
+  const minioClientErrorIndex = datapackBlock[0].indexOf("@minioClientError status 4xx");
+  assert.ok(minioNotFoundIndex >= 0, "@minioNotFound status 404 matcher missing");
+  assert.ok(minioClientErrorIndex > minioNotFoundIndex, "@minioClientError status 4xx catch-all must follow @minioNotFound");
+  assert.match(
+    datapackBlock[0],
+    /@minioClientError status 4xx\n\s*handle_response @minioClientError \{\n\s*respond 403\n\s*\}/,
+  );
   assert.doesNotMatch(datapackBlock[0], /request_body\s*\{/);
   const datapackDirectives = datapackBlock[0].split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
   assert.doesNotMatch(datapackDirectives, /Cache-Control|Content-Type/);
@@ -248,8 +257,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(dataManifest, /name: MINIO_PROMETHEUS_AUTH_TYPE, value: public/);
   assert.equal(
     (dataManifest.match(/storageClassName: easysubway-local-retain/g) ?? []).length,
-    2,
-    "postgres-data와 object-storage-data 모두 easysubway-local-retain StorageClass를 선언해야 한다",
+    3,
+    "postgres-data·object-storage-data·object-storage-backups 모두 easysubway-local-retain StorageClass를 선언해야 한다",
   );
   const minioPvc = dataManifest.match(/name: object-storage-data\n  namespace: easysubway\nspec:[\s\S]*?requests: \{storage: ([^}]+)\}/);
   assert.ok(minioPvc, "object-storage-data PVC block missing");
@@ -258,7 +267,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
     /name: object-storage-backups\n  namespace: easysubway\n  labels: [^\n]+\nspec:\n[\s\S]*?(?=\n---)/,
   );
   assert.ok(minioBackupPvc, "object-storage-backups PVC block missing");
-  assert.match(minioBackupPvc[0], /storageClassName: local-path/);
+  assert.match(minioBackupPvc[0], /storageClassName: easysubway-local-retain/);
+  assert.doesNotMatch(minioBackupPvc[0], /storageClassName: local-path/);
   assert.match(minioBackupPvc[0], /accessModes: \["ReadWriteOnce"\]/);
   assert.match(minioBackupPvc[0], /requests: \{storage: 40Gi\}/);
 
@@ -290,6 +300,7 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
 
   const storageClass = read(`${K8S}/01-storage-class-retain.yaml`);
   assert.match(storageClass, /kind: StorageClass/);
+  assert.match(storageClass, /name: easysubway-local-retain/);
   assert.match(storageClass, /reclaimPolicy: Retain/);
 });
 
@@ -1433,6 +1444,10 @@ test("MinIO 백업 CronJob 스크립트와 Phase 1 통합 테스트 스크립트
     assert.match(script, /source object storage credentials missing/);
     assert.doesNotMatch(script, /backup credentials missing/);
     assert.match(script, /mc diff /);
+    assert.doesNotMatch(script, /mc diff[^\n]*\|\|\s*true/);
+    assert.match(script, /diff_rc=0\n\s*diff_output="\$\(mc diff [^\n]+\)" \|\| diff_rc=\$\?/);
+    assert.match(script, /if \[ "\$\{diff_rc\}" -ne 0 \]; then/);
+    assert.match(script, /exit_code=%s/);
     assert.match(script, /\/backups\/\$\{MINIO_BACKUP_TARGET\}/);
   }
   const backupScript = backupManifest.match(/name: object-storage-backup[\s\S]*?- -c\n\s+- \|\n([\s\S]*?)\n\s+resources:/)[1];
@@ -1456,4 +1471,82 @@ test("MinIO 백업 CronJob 스크립트와 Phase 1 통합 테스트 스크립트
   const bootstrap = read("tools/ops/minio-test-bucket-bootstrap.sh");
   assert.match(bootstrap, /easysubway-datapacks-test/);
   assert.match(bootstrap, /public_policy=none/);
+});
+
+test("MinIO 백업·복구 리허설 스크립트는 mc diff 오류 종료를 빈 출력으로 통과시키지 않고 차이 출력 시 목록을 남긴다", () => {
+  const backupManifest = read(`${K8S}/60-backup-cronjobs.yaml`);
+  const extractScript = (name) => {
+    const match = backupManifest.match(new RegExp(`name: ${name}[\\s\\S]*?- -c\\n\\s+- \\|\\n([\\s\\S]*?)\\n\\s+resources:`));
+    assert.ok(match, `${name} inline shell script missing`);
+    return match[1].replace(/^                  /gm, "");
+  };
+  const dir = mkdtempSync(join(tmpdir(), "k3s-minio-diff-fail-"));
+  try {
+    const binDir = join(dir, "bin");
+    const backupsDir = join(dir, "backups");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(join(backupsDir, "object-storage-backups", "easysubway-datapacks", "catalog"), { recursive: true });
+    writeFileSync(
+      join(binDir, "mc"),
+      [
+        "#!/bin/sh",
+        'case "$1" in',
+        "  diff)",
+        '    if [ -n "${MC_DIFF_STDOUT:-}" ]; then printf "%s\\n" "${MC_DIFF_STDOUT}"; fi',
+        '    if [ -n "${MC_DIFF_STDERR:-}" ]; then printf "%s\\n" "${MC_DIFF_STDERR}" >&2; fi',
+        '    exit "${MC_DIFF_EXIT:-0}" ;;',
+        "  *) exit 0 ;;",
+        "esac",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+
+    for (const [name, successMarker, failureMarker] of [
+      ["object-storage-backup", "k3s object storage mirror backup complete:", "mc diff failed during object storage backup"],
+      ["object-storage-restore-rehearsal", "k3s object storage restore rehearsal passed:", "mc diff failed during restore rehearsal"],
+    ]) {
+      const script = extractScript(name).replaceAll("/backups", backupsDir);
+      assert.equal(spawnSync("sh", ["-n", "-c", script], { encoding: "utf8" }).status, 0, name);
+      const run = (env = {}) =>
+        spawnSync("sh", ["-eu", "-c", script], {
+          encoding: "utf8",
+          env: {
+            PATH: `${binDir}:/usr/bin:/bin`,
+            HOME: dir,
+            MC_CONFIG_DIR: join(dir, "mc"),
+            MINIO_BACKUP_TARGET: "object-storage-backups",
+            MINIO_ROOT_USER: "unit-user",
+            MINIO_ROOT_PASSWORD: "unit-password-not-a-secret",
+            ...env,
+          },
+        });
+
+      // 1. mc diff exit 0·출력 없음이면 완료 문자열을 출력한다.
+      const ok = run();
+      assert.equal(ok.status, 0, `${name}: ${ok.stderr}`);
+      assert.match(ok.stdout, new RegExp(successMarker));
+
+      // 2. mc diff가 오류로 종료하고 stdout이 비면 체크섬 검증 없이 통과하지 않고 Fail-Closed 종료한다.
+      const silentFailure = run({ MC_DIFF_EXIT: "1", MC_DIFF_STDERR: "mc: disk read failure" });
+      assert.notEqual(silentFailure.status, 0, name);
+      assert.match(silentFailure.stderr, new RegExp(failureMarker));
+      assert.match(silentFailure.stderr, /exit_code=1/);
+      assert.doesNotMatch(silentFailure.stdout, new RegExp(successMarker));
+
+      // 3. mc diff가 오류로 종료하며 차이 목록을 출력하면 목록을 남기고 실패한다.
+      const diffOnFailure = run({ MC_DIFF_EXIT: "1", MC_DIFF_STDOUT: "<object-a>" });
+      assert.notEqual(diffOnFailure.status, 0, name);
+      assert.match(diffOnFailure.stderr, /<object-a>/);
+      assert.doesNotMatch(diffOnFailure.stdout, new RegExp(successMarker));
+
+      // 4. exit 0이어도 차이 출력이 있으면 목록을 남기고 실패한다.
+      const diffOnSuccess = run({ MC_DIFF_STDOUT: "<object-b>" });
+      assert.notEqual(diffOnSuccess.status, 0, name);
+      assert.match(diffOnSuccess.stderr, /<object-b>/);
+      assert.doesNotMatch(diffOnSuccess.stdout, new RegExp(successMarker));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

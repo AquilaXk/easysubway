@@ -322,7 +322,7 @@ groups:
 
   - name: easysubway-home-object-storage
     rules:
-      # MinIO 백업 대상은 온노드 PVC object-storage-backups(40Gi, local-path)이며 object-storage-data와 같은 물리 디스크다.
+      # MinIO 백업 대상은 온노드 PVC object-storage-backups(40Gi, easysubway-local-retain)이며 object-storage-data와 같은 물리 디스크다.
       # 유예 기간(5일) 동안은 OCI easysubway-datapacks 버킷이 오프사이트 사본 역할을 하고, Phase 5에서 삭제하면 온노드 사본만 남는다.
       - alert: MinioMetricsScrapeDown
         expr: min(up{job=~"minio_cluster_metrics|minio_bucket_metrics"}) < 1

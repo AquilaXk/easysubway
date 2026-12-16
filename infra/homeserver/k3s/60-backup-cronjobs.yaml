@@ -228,8 +228,18 @@ spec:
                   mc alias set source http://object-storage:9000 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" >/dev/null
                   # 증분 미러: 변경분만 온노드 백업 PVC에 복제한다.
                   mc mirror --preserve --remove source/easysubway-datapacks "${backup_dir}" >/dev/null
-                  # 체크섬(ETag/크기) 검증: 원본과 대상에 차이가 하나라도 있으면 Fail-Closed 종료한다.
-                  diff_output="$(mc diff source/easysubway-datapacks "${backup_dir}" || true)"
+                  # 체크섬(ETag/크기) 검증: 차이가 있으면 목록을 출력하고, 명령 자체가 오류로 종료했는데 출력도 없으면
+                  # 빈 출력으로 통과시키지 않고 Fail-Closed 종료한다.
+                  diff_rc=0
+                  diff_output="$(mc diff source/easysubway-datapacks "${backup_dir}")" || diff_rc=$?
+                  if [ "${diff_rc}" -ne 0 ]; then
+                    if [ -n "${diff_output}" ]; then
+                      printf 'object storage backup checksum diff:\n%s\n' "${diff_output}" >&2
+                    else
+                      printf 'mc diff failed during object storage backup: exit_code=%s\n' "${diff_rc}" >&2
+                    fi
+                    exit 1
+                  fi
                   test -z "${diff_output}" || { printf 'object storage backup checksum diff:\n%s\n' "${diff_output}" >&2; exit 1; }
                   printf 'k3s object storage mirror backup complete: bucket=easysubway-datapacks retention_days=30 rpo_hours=24\n'
               resources:
@@ -306,7 +316,16 @@ spec:
                   started="$(date +%s)"
                   # 제한된 백업 볼륨에서 전체 20.5GiB를 두 벌 복원하지 않도록 공개 카탈로그(current.json 등)를 복원해 검증한다.
                   mc mirror --preserve "${backup_dir}/catalog" "source/${rehearsal}/catalog" >/dev/null
-                  diff_output="$(mc diff "${backup_dir}/catalog" "source/${rehearsal}/catalog" || true)"
+                  diff_rc=0
+                  diff_output="$(mc diff "${backup_dir}/catalog" "source/${rehearsal}/catalog")" || diff_rc=$?
+                  if [ "${diff_rc}" -ne 0 ]; then
+                    if [ -n "${diff_output}" ]; then
+                      printf 'restore rehearsal checksum diff:\n%s\n' "${diff_output}" >&2
+                    else
+                      printf 'mc diff failed during restore rehearsal: exit_code=%s\n' "${diff_rc}" >&2
+                    fi
+                    exit 1
+                  fi
                   test -z "${diff_output}" || { printf 'restore rehearsal checksum diff:\n%s\n' "${diff_output}" >&2; exit 1; }
                   finished="$(date +%s)"
                   mc rm --recursive --force "source/${rehearsal}" >/dev/null
