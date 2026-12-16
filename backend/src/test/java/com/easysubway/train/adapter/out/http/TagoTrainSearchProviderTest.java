@@ -73,6 +73,27 @@ class TagoTrainSearchProviderTest {
 	}
 
 	@Test
+	void treatsEmptyTextItemAsZeroRows() throws Exception {
+		var server = server(exchange -> {
+			if (respondEmptyForNextDay(exchange)) return;
+			respond(exchange, """
+				{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":""},"pageNo":1,"numOfRows":100,"totalCount":0}}}
+				""");
+		});
+		try {
+			var provider = provider(server, "test-key");
+			var query = legQuery(LocalDate.parse("2026-07-20"), "SRT", "17");
+
+			assertThat(provider.search(query)).isEmpty();
+			assertThat(provider.parseJourneys(JSON.readTree("""
+				{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":""},"pageNo":1,"numOfRows":100,"totalCount":0}}}
+				"""), query)).isEmpty();
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
 	void loadsNonPaginatedCatalogOperationsAndPaginatedStations() throws Exception {
 		var requests = new ConcurrentHashMap<String, Map<String, String>>();
 		var server = server((exchange) -> {

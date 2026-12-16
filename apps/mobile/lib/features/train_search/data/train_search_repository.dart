@@ -112,6 +112,20 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
     final body = response.jsonBody;
     final data = body is Map<String, Object?> ? body['data'] : null;
     final code = data is Map<String, Object?> ? data['code'] : null;
+    if (code == null) {
+      if (response.statusCode == 429) {
+        return const TrainSearchException(
+          TrainSearchFailureKind.rateLimited,
+          '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+        );
+      }
+      if (response.statusCode >= 500) {
+        return const TrainSearchException(
+          TrainSearchFailureKind.unavailable,
+          '기차 검색을 일시적으로 사용할 수 없습니다.',
+        );
+      }
+    }
     return switch (code) {
       'TRAIN_SEARCH_UNSUPPORTED_TRAIN_TYPE' => const TrainSearchException(
         TrainSearchFailureKind.unsupportedTrainType,
@@ -157,17 +171,37 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
 
   TrainSearchResult _parseResult(Object? value) {
     if (value is! Map<String, Object?> ||
-        !_hasOnlyKeys(value, const {'observedAt', 'outbound', 'inbound'})) {
+        !_hasRequiredAndOptionalKeys(
+          value,
+          const {'observedAt', 'outbound', 'inbound'},
+          const {'unavailableTrainTypes'},
+        )) {
       throw const FormatException();
     }
     final observedAt = _parseDateTime(value['observedAt']);
     final outbound = _parseJourneys(value['outbound']);
     final inbound = _parseJourneys(value['inbound']);
+    final unavailableTrainTypes = value.containsKey('unavailableTrainTypes')
+        ? _parseUnavailableTrainTypes(value['unavailableTrainTypes'])
+        : const <TrainSearchTrainType>[];
     return TrainSearchResult(
       observedAt: observedAt,
       outbound: outbound,
       inbound: inbound,
+      unavailableTrainTypes: unavailableTrainTypes,
     );
+  }
+
+  List<TrainSearchTrainType> _parseUnavailableTrainTypes(Object? value) {
+    if (value is! List<Object?>) throw const FormatException();
+    final types = <TrainSearchTrainType>{};
+    for (final row in value) {
+      if (row is! String) throw const FormatException();
+      final trainType = TrainSearchTrainType.parse(row);
+      if (trainType == null) throw const FormatException();
+      types.add(trainType);
+    }
+    return List.unmodifiable(types);
   }
 
   List<TrainJourney> _parseJourneys(Object? value) {
@@ -271,6 +305,16 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
 
   bool _hasOnlyKeys(Map<String, Object?> value, Set<String> keys) =>
       value.length == keys.length && value.keys.every(keys.contains);
+
+  bool _hasRequiredAndOptionalKeys(
+    Map<String, Object?> value,
+    Set<String> requiredKeys,
+    Set<String> optionalKeys,
+  ) =>
+      requiredKeys.every(value.containsKey) &&
+      value.keys.every(
+        (key) => requiredKeys.contains(key) || optionalKeys.contains(key),
+      );
 }
 
 class UnavailableTrainSearchRepository implements TrainSearchRepository {

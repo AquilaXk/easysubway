@@ -90,7 +90,8 @@ final class TrainSearchContractController {
 			);
 			var snapshot = service.searchWithMetadata(criteria);
 			LocalDate completedServiceDay = TrainSearchScopePolicy.currentServiceDay(clock);
-			if (outboundDate.isBefore(completedServiceDay)) {
+			if (outboundDate.isBefore(completedServiceDay)
+				|| !snapshot.result().unavailableTrainTypes().isEmpty()) {
 				return withoutHeadBody(request, uncacheableSuccess(snapshot.result()));
 			}
 			CachePolicy cachePolicy = outboundDate.equals(completedServiceDay)

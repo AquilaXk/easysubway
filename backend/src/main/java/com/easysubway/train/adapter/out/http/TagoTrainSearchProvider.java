@@ -295,7 +295,7 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 			item.forEach(rows::add);
 		} else if (item.isObject()) {
 			rows.add(item);
-		} else if (!item.isMissingNode() && !item.isNull()) {
+		} else if (!isEmptyItem(item)) {
 			throw new IllegalArgumentException("TRAIN_SEARCH_PROVIDER_ERROR");
 		}
 		List<Journey> journeys = rows.stream().map(row -> journey(row, query)).toList();
@@ -555,10 +555,16 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 			item.forEach(rows::add);
 		} else if (item.isObject()) {
 			rows.add(item);
-		} else if (!item.isMissingNode() && !item.isNull()) {
+		} else if (!isEmptyItem(item)) {
 			throw new ProviderFailure("TRAIN_SEARCH_PROVIDER_ERROR");
 		}
 		return rows;
+	}
+
+	private boolean isEmptyItem(JsonNode item) {
+		return item.isMissingNode()
+			|| item.isNull()
+			|| (item.isTextual() && item.textValue().isBlank());
 	}
 
 	private int requiredInteger(JsonNode row, String field) {

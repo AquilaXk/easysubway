@@ -1,5 +1,6 @@
 package com.easysubway.train.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -82,11 +83,21 @@ public final class TrainSearchModels {
 	public record SearchResult(
 		OffsetDateTime observedAt,
 		List<Journey> outbound,
-		List<Journey> inbound
+		List<Journey> inbound,
+		@JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> unavailableTrainTypes
 	) {
 		public SearchResult {
 			outbound = List.copyOf(outbound);
 			inbound = List.copyOf(inbound);
+			unavailableTrainTypes = unavailableTrainTypes == null ? List.of() : List.copyOf(unavailableTrainTypes);
+		}
+
+		public SearchResult(
+			OffsetDateTime observedAt,
+			List<Journey> outbound,
+			List<Journey> inbound
+		) {
+			this(observedAt, outbound, inbound, List.of());
 		}
 	}
 

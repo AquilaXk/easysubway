@@ -34,10 +34,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -66,6 +68,7 @@ public class TrainSearchService {
 	);
 	private static final int L1_LIMIT = 20_000;
 	private static final TypeReference<List<Journey>> JOURNEYS = new TypeReference<>() {};
+	private static final Executor VIRTUAL_THREADS = task -> Thread.ofVirtual().start(task);
 
 	private final TrainSearchProvider provider;
 	private final TrainSearchCache cache;
@@ -186,10 +189,13 @@ public class TrainSearchService {
 			Instant observedAt = inbound == null || outbound.observedAt().isAfter(inbound.observedAt())
 				? outbound.observedAt()
 				: inbound.observedAt();
+			TreeSet<String> unavailableTrainTypes = new TreeSet<>(outbound.unavailableTrainTypes());
+			if (inbound != null) unavailableTrainTypes.addAll(inbound.unavailableTrainTypes());
 			SearchResult result = new SearchResult(
 				OffsetDateTime.ofInstant(observedAt, ZoneOffset.UTC),
 				outbound.journeys(),
-				inbound == null ? List.of() : inbound.journeys()
+				inbound == null ? List.of() : inbound.journeys(),
+				List.copyOf(unavailableTrainTypes)
 			);
 			Instant expiresAt = inbound == null || outbound.expiresAt().isBefore(inbound.expiresAt())
 				? outbound.expiresAt()
@@ -354,18 +360,22 @@ public class TrainSearchService {
 		if (types.isEmpty() || types.stream().anyMatch(type -> type.providerCodes().isEmpty())) {
 			throw failure("TRAIN_SEARCH_UNAVAILABLE");
 		}
-		var legs = new java.util.ArrayList<CachedLeg>();
-		for (TrainType type : types) {
-			requireBefore(deadline);
-			legs.add(leg(new LegQuery(
-				departure.id(),
-				arrival.id(),
-				date,
-				type.code(),
-				type.providerCodes(),
-				departure.name(),
-				arrival.name()
-			), admittedServiceDay, deadline));
+		List<TypeOutcome> outcomes = searchTypes(
+			types, departure, arrival, date, admittedServiceDay, deadline
+		);
+		List<CachedLeg> legs = new ArrayList<>();
+		List<String> unavailableTrainTypes = new ArrayList<>();
+		TrainSearchFailure firstFailure = null;
+		for (TypeOutcome outcome : outcomes) {
+			if (outcome.leg() != null) {
+				legs.add(outcome.leg());
+			} else {
+				unavailableTrainTypes.add(outcome.trainType());
+				if (firstFailure == null) firstFailure = outcome.failure();
+			}
+		}
+		if (legs.isEmpty()) {
+			throw firstFailure == null ? failure("TRAIN_SEARCH_UNAVAILABLE") : firstFailure;
 		}
 		Map<String, Journey> unique = new LinkedHashMap<>();
 		legs.stream()
@@ -377,7 +387,82 @@ public class TrainSearchService {
 			.forEach(journey -> unique.putIfAbsent(journeyKey(journey), journey));
 		Instant observedAt = legs.stream().map(CachedLeg::observedAt).max(Comparator.naturalOrder()).orElseThrow();
 		Instant expiresAt = legs.stream().map(CachedLeg::expiresAt).min(Comparator.naturalOrder()).orElseThrow();
-		return new LegResult(observedAt, expiresAt, List.copyOf(unique.values()));
+		return new LegResult(
+			observedAt,
+			expiresAt,
+			List.copyOf(unique.values()),
+			List.copyOf(unavailableTrainTypes)
+		);
+	}
+
+	private List<TypeOutcome> searchTypes(
+		List<TrainType> types,
+		Station departure,
+		Station arrival,
+		LocalDate date,
+		LocalDate admittedServiceDay,
+		Instant deadline
+	) {
+		if (types.size() == 1) {
+			return List.of(searchType(types.getFirst(), departure, arrival, date, admittedServiceDay, deadline));
+		}
+		List<CompletableFuture<TypeOutcome>> futures = new ArrayList<>(types.size());
+		for (TrainType type : types) {
+			futures.add(CompletableFuture.supplyAsync(
+				() -> searchType(type, departure, arrival, date, admittedServiceDay, deadline),
+				VIRTUAL_THREADS
+			));
+		}
+		List<TypeOutcome> outcomes = new ArrayList<>(types.size());
+		for (int i = 0, size = types.size(); i < size; i++) {
+			TrainType type = types.get(i);
+			CompletableFuture<TypeOutcome> future = futures.get(i);
+			try {
+				Duration remaining = remaining(deadline);
+				outcomes.add(future.get(Math.max(1L, remaining.toMillis()), TimeUnit.MILLISECONDS));
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+				future.cancel(true);
+				outcomes.add(TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", exception)));
+			} catch (TimeoutException | TrainSearchFailure exception) {
+				future.cancel(true);
+				outcomes.add(TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", exception)));
+			} catch (ExecutionException exception) {
+				Throwable cause = exception.getCause();
+				TrainSearchFailure failure = cause instanceof TrainSearchFailure typed
+					? typed
+					: failure("TRAIN_SEARCH_UNAVAILABLE", cause);
+				outcomes.add(TypeOutcome.failure(type.code(), failure));
+			}
+		}
+		return outcomes;
+	}
+
+	private TypeOutcome searchType(
+		TrainType type,
+		Station departure,
+		Station arrival,
+		LocalDate date,
+		LocalDate admittedServiceDay,
+		Instant deadline
+	) {
+		try {
+			requireBefore(deadline);
+			CachedLeg loaded = leg(new LegQuery(
+				departure.id(),
+				arrival.id(),
+				date,
+				type.code(),
+				type.providerCodes(),
+				departure.name(),
+				arrival.name()
+			), admittedServiceDay, deadline);
+			return TypeOutcome.success(type.code(), loaded);
+		} catch (TrainSearchFailure failure) {
+			return TypeOutcome.failure(type.code(), failure);
+		} catch (RuntimeException exception) {
+			return TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", exception));
+		}
 	}
 
 	private CachedLeg leg(LegQuery query, LocalDate admittedServiceDay, Instant deadline) {
@@ -787,7 +872,22 @@ public class TrainSearchService {
 		CatalogEntry entry
 	) {}
 
-	private record LegResult(Instant observedAt, Instant expiresAt, List<Journey> journeys) {}
+	private record LegResult(
+		Instant observedAt,
+		Instant expiresAt,
+		List<Journey> journeys,
+		List<String> unavailableTrainTypes
+	) {}
+
+	private record TypeOutcome(String trainType, CachedLeg leg, TrainSearchFailure failure) {
+		private static TypeOutcome success(String trainType, CachedLeg leg) {
+			return new TypeOutcome(trainType, leg, null);
+		}
+
+		private static TypeOutcome failure(String trainType, TrainSearchFailure failure) {
+			return new TypeOutcome(trainType, null, failure);
+		}
+	}
 
 	public record StationSearchSnapshot(List<Station> stations, Instant expiresAt) {
 		public StationSearchSnapshot {

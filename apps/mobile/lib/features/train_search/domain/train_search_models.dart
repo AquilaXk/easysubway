@@ -63,11 +63,13 @@ class TrainSearchResult {
     required this.observedAt,
     required this.outbound,
     required this.inbound,
+    this.unavailableTrainTypes = const [],
   });
 
   final DateTime observedAt;
   final List<TrainJourney> outbound;
   final List<TrainJourney> inbound;
+  final List<TrainSearchTrainType> unavailableTrainTypes;
 }
 
 enum TrainSearchFailureKind {

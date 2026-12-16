@@ -73,31 +73,76 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     if (result == null) {
       return const SizedBox(key: Key('trainSearchInitial'));
     }
+    final unavailableNotice = result.unavailableTrainTypes.isEmpty
+        ? null
+        : _unavailableTrainTypesNotice(result.unavailableTrainTypes);
     if (result.outbound.isEmpty && result.inbound.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
-          child: Text(
-            '선택한 조건에 운행 열차가 없습니다.',
-            key: Key('trainSearchEmpty'),
-            style: TextStyle(
-              color: EasySubwayAccessibleColors.secondaryText,
-              fontWeight: EasySubwayFontWeight.regular,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (unavailableNotice != null) ...[
+            unavailableNotice,
+            const SizedBox(height: 12),
+          ],
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                '선택한 조건에 운행 열차가 없습니다.',
+                key: Key('trainSearchEmpty'),
+                style: TextStyle(
+                  color: EasySubwayAccessibleColors.secondaryText,
+                  fontWeight: EasySubwayFontWeight.regular,
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       );
     }
     return Column(
       key: const Key('trainSearchResults'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (unavailableNotice != null) ...[
+          unavailableNotice,
+          const SizedBox(height: 12),
+        ],
         _journeySection('가는 열차', result.outbound, isOutbound: true),
         if (_resultIsRoundTrip) ...[
           const SizedBox(height: 20),
           _journeySection('오는 열차', result.inbound, isOutbound: false),
         ],
       ],
+    );
+  }
+
+  Widget _unavailableTrainTypesNotice(
+    List<TrainSearchTrainType> unavailableTrainTypes,
+  ) {
+    final labels = unavailableTrainTypes.map((type) => type.labelKo).join(', ');
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('trainSearchUnavailableNotice'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: ShapeDecoration(
+          color: EasySubwayAccessibleColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          ),
+        ),
+        child: Text(
+          '일부 열차종($labels)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.',
+          style: const TextStyle(
+            fontSize: 14,
+            color: EasySubwayAccessibleColors.text,
+            fontWeight: EasySubwayFontWeight.regular,
+          ),
+        ),
+      ),
     );
   }
 

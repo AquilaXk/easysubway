@@ -166,6 +166,36 @@ class TrainSearchContractControllerTest {
 			LocalDate.parse("2026-07-20"),
 			"KTX"
 		));
+		mockMvc.perform(get("/api/v1/trains/search")
+				.param("departureStationId", "NAT010000")
+				.param("arrivalStationId", "NAT011668")
+				.param("departureDate", "2026-07-19")
+				.param("trainType", "KTX"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.unavailableTrainTypes").doesNotExist());
+	}
+
+	@Test
+	void partialAllTypeSearchReturnsAvailableJourneysWithExplicitUnavailableTypesAndNoStore() throws Exception {
+		when(service.searchWithMetadata(any())).thenReturn(new TrainSearchSnapshot(
+			new SearchResult(
+				OffsetDateTime.parse("2026-07-19T09:00:00+09:00"),
+				result().outbound(),
+				List.of(),
+				List.of("SRT")
+			),
+			Instant.parse("2026-07-19T00:05:00Z")
+		));
+
+		mockMvc.perform(get("/api/v1/trains/search")
+				.param("departureStationId", "NAT010000")
+				.param("arrivalStationId", "NAT011668")
+				.param("departureDate", "2026-07-19"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data.outbound[0].trainNumber").value("101"))
+			.andExpect(jsonPath("$.data.unavailableTrainTypes[0]").value("SRT"));
 	}
 
 	@Test

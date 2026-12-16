@@ -298,10 +298,56 @@ class TrainSearchServiceTest {
 	}
 
 	@Test
-	void stopsStartingColdCacheTrainTypeSearchesAtTheRequestDeadline() {
+	void returnsAvailableTrainTypesWhenOneTypeFailsDuringAllTypeSearch() {
+		provider.catalogTrainTypes = allSupportedTrainTypes();
+		provider.failingTrainType = "SRT";
+
+		var result = service.search(new SearchCriteria(
+			"NAT010000", "NAT011668", LocalDate.parse("2026-07-19"), null, null
+		));
+
+		assertThat(result.outbound()).extracting(Journey::trainType)
+			.containsExactlyInAnyOrder(
+				"KTX", "KTX_SANCHEON", "ITX_MAUM", "ITX_SAEMAEUL",
+				"SAEMAEUL", "MUGUNGHWA", "NURIRO"
+			);
+		assertThat(result.unavailableTrainTypes()).containsExactly("SRT");
+	}
+
+	@Test
+	void searchesEachSupportedTrainTypeIndividually() {
+		provider.catalogTrainTypes = allSupportedTrainTypes();
+		for (TrainType type : allSupportedTrainTypes()) {
+			var result = service.search(new SearchCriteria(
+				"NAT010000", "NAT011668", LocalDate.parse("2026-07-19"), null, type.code()
+			));
+
+			assertThat(result.outbound()).extracting(Journey::trainType).containsExactly(type.code());
+			assertThat(result.unavailableTrainTypes()).isEmpty();
+		}
+	}
+
+	@Test
+	void returnsEveryTrainTypeWhenAllTypeSearchSucceeds() {
+		provider.catalogTrainTypes = allSupportedTrainTypes();
+
+		var result = service.search(new SearchCriteria(
+			"NAT010000", "NAT011668", LocalDate.parse("2026-07-19"), null, null
+		));
+
+		assertThat(result.outbound()).extracting(Journey::trainType)
+			.containsExactlyInAnyOrder(
+				"KTX", "KTX_SANCHEON", "SRT", "ITX_MAUM", "ITX_SAEMAEUL",
+				"SAEMAEUL", "MUGUNGHWA", "NURIRO"
+			);
+		assertThat(result.unavailableTrainTypes()).isEmpty();
+	}
+
+	@Test
+	void coldAllTypeSearchFailsClosedWhenTheRequestDeadlineExpiresBeforeAnyTypeCompletes() {
 		var clock = new TestClock(NOW);
 		provider.catalogTrainTypes = allSupportedTrainTypes();
-		provider.beforeSearchReturn = () -> clock.advance(Duration.ofSeconds(10));
+		provider.beforeSearchReturn = () -> clock.advance(Duration.ofSeconds(31));
 		service = serviceWith(clock, duration -> clock.advance(duration));
 
 		assertThatThrownBy(() -> service.search(new SearchCriteria(
@@ -311,8 +357,8 @@ class TrainSearchServiceTest {
 			.extracting("code")
 			.isEqualTo("TRAIN_SEARCH_UNAVAILABLE");
 
-		assertThat(provider.searchCalls).hasValue(3);
-		assertThat(provider.queries).hasSize(3);
+		assertThat(provider.searchCalls.get()).isBetween(1, 8);
+		assertThat(cache.legs).isEmpty();
 	}
 
 	@Test
@@ -640,6 +686,7 @@ class TrainSearchServiceTest {
 		private volatile boolean blockSearch;
 		private volatile boolean blockCatalog;
 		private volatile String failureCode;
+		private volatile String failingTrainType;
 		private volatile Runnable beforeSearchReturn = () -> {};
 		private volatile List<TrainType> catalogTrainTypes = List.of(
 			new TrainType("KTX", "KTX", List.of("00", "10")),
@@ -673,6 +720,7 @@ class TrainSearchServiceTest {
 		@Override
 		public List<Journey> search(LegQuery query) {
 			if (failureCode != null) throw new ProviderFailure(failureCode);
+			if (query.trainType().equals(failingTrainType)) throw new ProviderFailure("TRAIN_SEARCH_PROVIDER_ERROR");
 			searchCalls.incrementAndGet();
 			queries.add(query);
 			searchStarted.countDown();
@@ -685,7 +733,7 @@ class TrainSearchServiceTest {
 			}
 			beforeSearchReturn.run();
 			return List.of(new Journey(
-				"101", "KTX",
+				"101", query.trainType(),
 				query.departureStationId(), query.departureStationName(),
 				OffsetDateTime.parse(query.departureDate() + "T09:00:00+09:00"),
 				query.arrivalStationId(), query.arrivalStationName(),
@@ -765,7 +813,7 @@ class TrainSearchServiceTest {
 			this.instant = instant;
 		}
 
-		void advance(Duration duration) {
+		synchronized void advance(Duration duration) {
 			instant = instant.plus(duration);
 		}
 
@@ -775,12 +823,12 @@ class TrainSearchServiceTest {
 		}
 
 		@Override
-		public Clock withZone(ZoneId zone) {
+		public synchronized Clock withZone(ZoneId zone) {
 			return Clock.fixed(instant, zone);
 		}
 
 		@Override
-		public Instant instant() {
+		public synchronized Instant instant() {
 			return instant;
 		}
 	}

@@ -294,6 +294,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Journey"
+        unavailableTrainTypes:
+          type: array
+          description: Train types whose provider lookup failed and were excluded from this response
+          items:
+            $ref: "#/components/schemas/TrainType"
     StationSearchEnvelope:
       type: object
       additionalProperties: false

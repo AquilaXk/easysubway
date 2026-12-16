@@ -141,6 +141,25 @@ void main() {
     );
   });
 
+  test('일부 열차종 실패 목록을 파싱한다', () async {
+    final api = _FakeApiClient([
+      _response(
+        200,
+        _success({
+          'observedAt': '2026-07-19T12:00:00Z',
+          'outbound': [_journey()],
+          'inbound': <Object?>[],
+          'unavailableTrainTypes': ['SRT'],
+        }),
+      ),
+    ]);
+
+    final result = await ApiTrainSearchRepository(api).search(_criteria());
+
+    expect(result.outbound.single.trainNumber, '101');
+    expect(result.unavailableTrainTypes, [TrainSearchTrainType.srt]);
+  });
+
   for (final row in <Map<String, Object?>>[
     _journey(adultFareWon: -1),
     _journey(departureAt: 'not-a-date'),
@@ -224,6 +243,30 @@ void main() {
       );
     });
   }
+
+  test(
+    '비JSON 502 응답은 invalidResponse가 아니라 retryable unavailable로 분류한다',
+    () async {
+      final api = _FakeApiClient([_response(502, null)]);
+
+      await expectLater(
+        ApiTrainSearchRepository(api).search(_criteria()),
+        throwsA(
+          isA<TrainSearchException>()
+              .having(
+                (error) => error.kind,
+                'kind',
+                TrainSearchFailureKind.unavailable,
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                '기차 검색을 일시적으로 사용할 수 없습니다.',
+              ),
+        ),
+      );
+    },
+  );
 
   test('network 예외는 stale 결과 없이 network failure로 종료한다', () async {
     final api = _FakeApiClient(
