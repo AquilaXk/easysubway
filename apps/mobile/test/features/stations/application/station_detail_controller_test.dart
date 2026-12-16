@@ -329,6 +329,114 @@ void main() {
     expect(snapshot.message, isNot(contains('PROVIDER_ERROR')));
     expect(snapshot.message, isNot(contains('MAPPING_MISSING')));
   });
+
+  test(
+    'StationDetailController는 모든 호선이 실패하면 빈 코드와 메시지를 기본 오류 안내로 보정한다',
+    () async {
+      final searchRepo = _TransferStationSearchRepo(const [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '23',
+        ),
+      ]);
+      final realtimeRepo = _PerLineRealtimeRepo({
+        'seoul-2': const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unavailable,
+          fallbackCode: '',
+          message: '   ',
+        ),
+      });
+      final controller = StationDetailController(
+        repository: searchRepo,
+        realtimeRepository: realtimeRepo,
+        enableRealtimePolling: false,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load('station-gangnam');
+
+      final snapshot = controller.state.realtimeSnapshot;
+      expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+      expect(snapshot.fallbackCode, 'PROVIDER_ERROR');
+      expect(snapshot.message, const RealtimeSnapshot.unavailable().message);
+    },
+  );
+
+  test(
+    'StationDetailController는 모든 호선이 미지원이면 빈 메시지를 건너뛰고 지원 안내를 반환한다',
+    () async {
+      final searchRepo = _TransferStationSearchRepo(const [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '23',
+        ),
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '433',
+        ),
+      ]);
+      final realtimeRepo = _PerLineRealtimeRepo({
+        'seoul-2': const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unsupported,
+          message: '   ',
+        ),
+        'seoul-4': const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unsupported,
+          message: '  이 노선은 실시간 도착 정보를 지원하지 않습니다.  ',
+        ),
+      });
+      final controller = StationDetailController(
+        repository: searchRepo,
+        realtimeRepository: realtimeRepo,
+        enableRealtimePolling: false,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load('station-sadang');
+
+      final snapshot = controller.state.realtimeSnapshot;
+      expect(snapshot.status, RealtimeSnapshotStatus.unsupported);
+      expect(snapshot.message, '이 노선은 실시간 도착 정보를 지원하지 않습니다.');
+    },
+  );
+
+  test(
+    'StationDetailController는 모든 호선이 빈 미지원 메시지를 주면 기본 지원 안내를 반환한다',
+    () async {
+      final searchRepo = _TransferStationSearchRepo(const [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '23',
+        ),
+      ]);
+      final realtimeRepo = _PerLineRealtimeRepo({
+        'seoul-2': const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unsupported,
+          message: '  ',
+        ),
+      });
+      final controller = StationDetailController(
+        repository: searchRepo,
+        realtimeRepository: realtimeRepo,
+        enableRealtimePolling: false,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.load('station-gangnam');
+
+      final snapshot = controller.state.realtimeSnapshot;
+      expect(snapshot.status, RealtimeSnapshotStatus.unsupported);
+      expect(snapshot.message, '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.');
+    },
+  );
 }
 
 class _FakeSearchRepo implements StationSearchRepository {
