@@ -615,6 +615,56 @@ void main() {
       );
     });
 
+    testWidgets('주변역 실시간 조회 쿼리는 providerLineId를 싣지 않는다', (tester) async {
+      _primeCaches();
+      final draft = RouteDraftController();
+      addTearDown(draft.dispose);
+      final queries = <RealtimeStationQuery>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NetworkMapScreen(
+            repository: _FakeNetworkMapRepository(),
+            stationSearchRepository: _ConfigurableStationSearchRepository(),
+            locationProvider: _ConfigurableLocationProvider(),
+            realtimeRepository: _ConfigurableRealtimeRepository((query) async {
+              queries.add(query);
+              return const RealtimeSnapshot(
+                status: RealtimeSnapshotStatus.fresh,
+                receivedAt: '12:00:00',
+                arrivals: [
+                  RealtimeArrival(
+                    lineId: 'seoul-2',
+                    stationName: '강남',
+                    destination: '성수',
+                    direction: '내선',
+                    trainNo: '2001',
+                    message: '2분 후',
+                    etaSeconds: 120,
+                  ),
+                ],
+              );
+            }),
+            timetableRepository: _ConfigurableTimetableRepository(
+              ({required stationId, required lineId, required date}) async =>
+                  _sampleTimetable(stationId),
+            ),
+            routeDraftController: draft,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(NetworkMapCurrentLocationButton));
+      await tester.pumpAndSettle();
+
+      expect(queries, isNotEmpty);
+      expect(queries.single.stationId, _stationGangnam.id);
+      expect(queries.single.lineId, _seoulLine.id);
+      expect(queries.single.providerLineId, isNull);
+    });
+
     testWidgets('패널을 닫은 뒤 완료되는 실시간 예외·시간표 성공은 UI를 덮지 않고 in-flight만 정리한다', (
       tester,
     ) async {

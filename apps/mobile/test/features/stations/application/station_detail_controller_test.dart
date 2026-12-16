@@ -179,7 +179,122 @@ void main() {
     );
   });
 
-  test('실시간 실패 문구는 내부 fallbackCode를 노출하지 않는다', () async {
+  test('StationDetailController는 일부 호선만 최신이면 오래된 호선 도착을 섞지 않는다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+      StationSearchLine(
+        id: 'seoul-4',
+        name: '수도권 4호선',
+        color: '#00A5DE',
+        stationCode: '433',
+      ),
+    ]);
+    final realtimeRepo = _PerLineRealtimeRepo({
+      'seoul-2': const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '12:00:00',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '강남',
+            direction: '내선',
+            trainNo: '2002',
+            message: '3분 후',
+            etaSeconds: 180,
+          ),
+        ],
+      ),
+      'seoul-4': const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.stale,
+        receivedAt: '12:00:05',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '사당',
+            destination: '오이도',
+            direction: '하행',
+            trainNo: '4002',
+            message: '4분 후',
+            etaSeconds: 240,
+          ),
+        ],
+      ),
+    });
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+
+    final snapshot = controller.state.realtimeSnapshot;
+    expect(snapshot.status, RealtimeSnapshotStatus.fresh);
+    expect(snapshot.receivedAt, '12:00:00');
+    expect(snapshot.arrivals.map((arrival) => arrival.lineId), ['seoul-2']);
+  });
+
+  test('StationDetailController는 한 호선 조회 예외가 다른 호선 실시간 도착을 막지 않는다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+      StationSearchLine(
+        id: 'seoul-4',
+        name: '수도권 4호선',
+        color: '#00A5DE',
+        stationCode: '433',
+      ),
+    ]);
+    final realtimeRepo = _PerLineRealtimeRepo(
+      {
+        'seoul-2': const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '12:00:00',
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-2',
+              stationName: '사당',
+              destination: '강남',
+              direction: '내선',
+              trainNo: '2002',
+              message: '3분 후',
+              etaSeconds: 180,
+            ),
+          ],
+        ),
+      },
+      errorByLineId: {'seoul-4': const RealtimeException('실시간 정보를 불러오지 못했어요.')},
+    );
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+
+    final snapshot = controller.state.realtimeSnapshot;
+    expect(snapshot.status, RealtimeSnapshotStatus.fresh);
+    expect(snapshot.arrivals.single.lineId, 'seoul-2');
+    expect(
+      realtimeRepo.queries.map((query) => query.lineId),
+      containsAll(['seoul-2', 'seoul-4']),
+    );
+  });
+
+  test('실시간 실패 문구는 서버 응답 문구를 쓰고 내부 fallbackCode를 노출하지 않는다', () async {
     final searchRepo = _TransferStationSearchRepo(const [
       StationSearchLine(
         id: 'seoul-2',
@@ -188,8 +303,15 @@ void main() {
         stationCode: '23',
       ),
     ]);
+    const serverMessage =
+        '실시간 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. 역 정보와 경로 검색은 계속 이용할 수 있습니다.';
     final realtimeRepo = _PerLineRealtimeRepo({
-      'seoul-2': const RealtimeSnapshot.unavailable(),
+      'seoul-2': RealtimeSnapshot.fromJson({
+        'status': 'UNAVAILABLE',
+        'fallbackCode': 'PROVIDER_ERROR',
+        'message': serverMessage,
+        'arrivals': <Object?>[],
+      }),
     });
     final controller = StationDetailController(
       repository: searchRepo,
@@ -202,6 +324,8 @@ void main() {
 
     final snapshot = controller.state.realtimeSnapshot;
     expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+    expect(snapshot.fallbackCode, 'PROVIDER_ERROR');
+    expect(snapshot.message, serverMessage);
     expect(snapshot.message, isNot(contains('PROVIDER_ERROR')));
     expect(snapshot.message, isNot(contains('MAPPING_MISSING')));
   });
@@ -317,19 +441,24 @@ class _TransferStationSearchRepo implements StationSearchRepository {
 }
 
 class _PerLineRealtimeRepo implements RealtimeRepository {
-  _PerLineRealtimeRepo(this.byLineId);
+  _PerLineRealtimeRepo(this.byLineId, {this.errorByLineId = const {}});
 
   final Map<String, RealtimeSnapshot> byLineId;
+  final Map<String, Object> errorByLineId;
   final List<RealtimeStationQuery> queries = [];
 
   @override
   Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
     queries.add(query);
+    final error = errorByLineId[query.lineId];
+    if (error != null) {
+      throw error;
+    }
     return byLineId[query.lineId] ??
         const RealtimeSnapshot(
           status: RealtimeSnapshotStatus.unsupported,
           fallbackCode: 'MAPPING_MISSING',
-          message: '서울 TOPIS 실시간 지원 범위 밖입니다.',
+          message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
         );
   }
 }

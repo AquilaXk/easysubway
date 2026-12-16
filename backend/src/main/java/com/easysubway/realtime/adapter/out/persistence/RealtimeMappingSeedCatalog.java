@@ -17,9 +17,9 @@ import java.util.zip.GZIPInputStream;
 /**
  * 수도권 실시간 도착·열차 위치 제공기관 매핑 시드.
  *
- * <p>매핑은 코드가 아니라 자원 데이터({@code realtime/seoul-topis-mappings.tsv})로 관리한다. 노선·역 식별자와
- * 제공기관 조회명을 함께 고정해 이름 검색만으로 노선을 추정하지 않는다. 운영 계열 프로필에서는
- * {@link RealtimeMappingSeedInitializer}가 DB에 없거나 오래된 시드 행만 추가하고, 개발 프로필에서는
+ * <p>매핑은 코드가 아니라 자원 데이터({@code realtime/seoul-topis-mappings.tsv.gz.b64})로 관리한다. 노선·역
+ * 식별자와 제공기관 조회명을 함께 고정해 이름 검색만으로 노선을 추정하지 않는다. 운영 계열 프로필에서는
+ * {@link RealtimeMappingSeedInitializer}가 DB에 없는 신규 시드 행만 추가하고(기존 행은 보존), 개발 프로필에서는
  * {@link InMemoryRealtimeMappingPort}가 같은 목록을 읽는다.
  */
 final class RealtimeMappingSeedCatalog {
