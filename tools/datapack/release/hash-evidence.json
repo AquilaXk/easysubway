@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "8f01c2a9d5c38a18cde629c5a79166bc810ac245",
+  "builderGitSha": "2151d9c3bb30c4985f369383b2c4553345aeea35",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "3d3f3d4dbf19f95190276142865e364104e696c75164df34a7d123f2762dbdf5",
+      "value": "694c9d3edf6b6d1c50cfa1db15684a76cd38f39613bdbe72e445f7a9dd40e09e",
       "exporterKind": "facility-evidence",
       "rowCount": 1591,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "ed816370bda5f18abc91b8801cbaa8203fde1725a7e4eddb4a08a02007fbcc28"
+    "value": "384f21a7853aaf032ebf050a30b6c7e2e570f04dbbe41abbfe3ec27e23873ccf"
   },
   "sourceInventorySha256": {
-    "value": "0922ef69f2931eacb9425c291ecfa19f0eb8d96493b3e53e412fe6e18aea9593"
+    "value": "e5afe871fee10edc22b1d02edb935c7298c6200f110c2674f3bd5caaa0c81c7d"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "b8cc95ceb9d5e79f0b049febc289d3122cf537d9cc0366366ca139348a966c10"
+    "sha256": "35977b0abc51525288048a555cca7c33491a4bc15b9c01ed1b9fabe0c40848b8"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261215-seq203"
+      "value": "nationwide-candidate-20261216-seq204"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261215-seq203"
+      "value": "release-request-nationwide-candidate-20261216-seq204"
     }
   },
   "perSourceEvidence": [
@@ -331,13 +331,6 @@
       "perSourceSnapshotSetHash": "e24bfb326c6936933128e63d7e02109e1ffa15fa0fe5edb0b90a4abeb19b50f7"
     },
     {
-      "sourceId": "kric-station-convenience-standard",
-      "snapshotId": "kric-station-convenience-standard-20261215T050104396Z",
-      "rawSha256": "e16ecbc95e4948e9c9d1f67a2bf43f013974fd4d9589b1280d0e7cf5e4aaec32",
-      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
-      "perSourceSnapshotSetHash": "ab57d043720a9b2b90a5b4fcc2713a899541a2efebf9787afb2b40c9f0df8ad6"
-    },
-    {
       "sourceId": "kric-nationwide-timetable-file",
       "snapshotId": "kric-nationwide-timetable-file-26bc8495e324a06c3d65b0bff9c8ef1ef0ca0aeda05d73cd6712555531d43d75",
       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
@@ -355,6 +348,13 @@
       "rawSha256": "03979671090a1298430e0ae247b925cd754f043a21a34407dac323d01e703f24",
       "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
       "perSourceSnapshotSetHash": "ce1336d85dfbda88a40011b99b191b92287d03ab5e46bca53a5a0c5203806a6c"
+    },
+    {
+      "sourceId": "kric-station-convenience-standard",
+      "snapshotId": "kric-station-convenience-standard-20261216T021627825Z",
+      "rawSha256": "f95c0a073768d8f2f56b92460ac0795713fac781a721b979c8506496d94fed2c",
+      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
+      "perSourceSnapshotSetHash": "a48e03b6a8d967f1e4fb78692ba3a60e26bb25554940113de8854c10489cf97d"
     }
   ],
   "officialOdFareEvidence": {
