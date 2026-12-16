@@ -48,6 +48,7 @@ import {
 } from "./check-contracts.mjs";
 import { validateSchema } from "./lib/json-schema-lite.mjs";
 import { validateDocumentationInventoryAuditScope } from "../repo/audit-documentation-inventory.mjs";
+import { refreshDocumentationFragment } from "../repo/refresh-documentation-fragment.mjs";
 
 const DOCUMENTATION_FRAGMENT_SCHEMA_URI =
   "https://raw.githubusercontent.com/AquilaXk/easysubway/32ce139789b97ce1f0c9bb059966cfc19f497480/contracts/documentation/documentation-fragment.schema.json";
@@ -780,6 +781,65 @@ test("documentation catalog rejects current resource drift after source binding"
     catalog.repositories[0].fragment.blobSha = fixtureGit(["rev-parse", "HEAD:docs/fragment.json"], { cwd: root, encoding: "utf8" }).trim();
     writeFileSync(fixture.catalogPath, JSON.stringify(catalog));
     assertDocumentationCatalogFailure(fixture, "TRACKED resource current blob identity가 일치하지 않는다");
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("dirty worktree 문서 파편 갱신은 거부되고 커밋 뒤 갱신한 파편만 workspace 계약을 통과한다", () => {
+  const fixture = createSingleDocumentationCatalogWorkspace();
+  try {
+    const [{ root }] = fixture.repositories;
+    const fragmentPath = join(root, "docs/fragment.json");
+    const previousOuter = loadJson(fixture.catalogPath).repositories[0].fragment.gitSha;
+
+    writeFileSync(join(root, "docs/resource.txt"), "uncommitted-resource\n");
+    assert.throws(
+      () => refreshDocumentationFragment({
+        repoRoot: root,
+        fragmentPath: "docs/fragment.json",
+        catalogPath: fixture.catalogPath,
+        worktree: true,
+      }),
+      /uncommitted|committed|working tree|dirty/i,
+    );
+
+    fixtureGit(["add", "docs/resource.txt"], { cwd: root, stdio: "ignore" });
+    fixtureGit(["commit", "-m", "resource commit"], { cwd: root, stdio: "ignore" });
+    const resourceCommit = fixtureGit(["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    assert.notEqual(resourceCommit, previousOuter);
+    const resourceBlob = fixtureGit(["rev-parse", "HEAD:docs/resource.txt"], { cwd: root, encoding: "utf8" }).trim();
+
+    // Simulate the old bug: bind the new blob hash to the old sourceSha.
+    const staleSource = loadJson(fragmentPath);
+    const oldSourceSha = staleSource.sourceSha;
+    staleSource.resources[0].canonicalIdentity = `git:${oldSourceSha}:docs/resource.txt:${resourceBlob}`;
+    staleSource.resources[0].lastVerifiedIdentity = staleSource.resources[0].canonicalIdentity;
+    writeFileSync(fragmentPath, JSON.stringify(staleSource));
+    fixtureGit(["add", "docs/fragment.json"], { cwd: root, stdio: "ignore" });
+    fixtureGit(["commit", "-m", "broken fragment"], { cwd: root, stdio: "ignore" });
+    const brokenOuter = fixtureGit(["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    const catalog = loadJson(fixture.catalogPath);
+    catalog.repositories[0].fragment.gitSha = brokenOuter;
+    catalog.repositories[0].fragment.blobSha = fixtureGit(["rev-parse", "HEAD:docs/fragment.json"], { cwd: root, encoding: "utf8" }).trim();
+    writeFileSync(fixture.catalogPath, JSON.stringify(catalog));
+    assertDocumentationCatalogFailure(fixture, "TRACKED resource source blob identity가 일치하지 않는다");
+
+    // A refresh over the committed tree rebinds sourceSha to the commit that
+    // really contains the recorded blob, and the workspace contract passes.
+    refreshDocumentationFragment({
+      repoRoot: root,
+      fragmentPath: "docs/fragment.json",
+      catalogPath: fixture.catalogPath,
+      observedAt: "2026-09-23T12:00:00.000Z",
+    });
+    fixtureGit(["add", "docs/fragment.json"], { cwd: root, stdio: "ignore" });
+    fixtureGit(["commit", "-m", "refresh fragment"], { cwd: root, stdio: "ignore" });
+    const refreshedOuter = fixtureGit(["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    const reflected = loadJson(fixture.catalogPath);
+    reflected.repositories[0].fragment.gitSha = refreshedOuter;
+    writeFileSync(fixture.catalogPath, JSON.stringify(reflected));
+    assert.deepEqual(documentationCatalogErrors(fixture), []);
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
   }

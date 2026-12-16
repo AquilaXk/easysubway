@@ -360,11 +360,29 @@ test("refreshDocumentationFragment refreshes fragment to match Git HEAD and vali
   }
 });
 
-test("refreshDocumentationFragment supports --worktree hashing", () => {
+test("refreshDocumentationFragment --worktree는 커밋 트리와 다른 dirty 추적 자산을 sourceSha에 묶지 않는다", () => {
   const { dir, fragPath, initialCommitSha } = createMockGitRepo();
   try {
     // Uncommitted change in README
     writeFileSync(join(dir, "README.md"), "# Uncommitted Change\n", "utf8");
+
+    assert.throws(
+      () => refreshDocumentationFragment({
+        repoRoot: dir,
+        worktree: true,
+        headSha: initialCommitSha,
+        observedAt: "2026-09-23T12:00:00.000Z",
+      }),
+      /uncommitted|committed|working tree|dirty/i,
+    );
+
+    // The same worktree content is accepted once a commit actually contains it.
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Commit readme"], { cwd: dir });
+    const newHead = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: dir,
+      encoding: "utf8",
+    }).trim();
 
     const worktreeBlob = execFileSync(
       "git",
@@ -375,7 +393,7 @@ test("refreshDocumentationFragment supports --worktree hashing", () => {
     const result = refreshDocumentationFragment({
       repoRoot: dir,
       worktree: true,
-      headSha: initialCommitSha,
+      headSha: newHead,
       observedAt: "2026-09-23T12:00:00.000Z",
     });
 
@@ -386,8 +404,38 @@ test("refreshDocumentationFragment supports --worktree hashing", () => {
     );
     assert.equal(
       readmeRecord.canonicalIdentity,
-      `git:${initialCommitSha}:README.md:${worktreeBlob}`,
+      `git:${newHead}:README.md:${worktreeBlob}`,
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refreshDocumentationFragment --check는 sourceSha 커밋 트리에 기록된 blob이 없으면 실패한다", () => {
+  const { dir, fragPath, initialCommitSha } = createMockGitRepo();
+  try {
+    writeFileSync(join(dir, "README.md"), "# Updated Readme\n", "utf8");
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Update README"], { cwd: dir });
+    const newBlob = execFileSync("git", ["rev-parse", "HEAD:README.md"], {
+      cwd: dir,
+      encoding: "utf8",
+    }).trim();
+
+    // Simulate the broken dirty-worktree refresh: the identity names the old
+    // sourceSha but carries the blob hash from the newer commit.
+    const fragment = JSON.parse(readFileSync(fragPath, "utf8"));
+    const readmeRecord = fragment.resources.find(
+      (r) => r.resource === "AquilaXk/easysubway:README.md",
+    );
+    readmeRecord.canonicalIdentity = `git:${initialCommitSha}:README.md:${newBlob}`;
+    readmeRecord.lastVerifiedIdentity = readmeRecord.canonicalIdentity;
+    writeFileSync(fragPath, JSON.stringify(fragment, null, 2) + "\n", "utf8");
+
+    const result = refreshDocumentationFragment({ repoRoot: dir, check: true });
+    assert.equal(result.hasContentDrift, true);
+    assert.ok(result.drift.some((item) => item.path === "README.md" && item.sourceBlobMismatch === true));
+    assert.equal(runCli(["--repo-root", dir, "--check", "--quiet"]), 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

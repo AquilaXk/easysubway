@@ -119,15 +119,23 @@ export function refreshDocumentationFragment({
   }
 
   let batchTreeShas = null;
+  let batchSourceShas = null;
   let batchDirtyPaths = null;
-  if (useBatchGit && !worktree && trackedRecords.length > 0) {
+  if (useBatchGit && trackedRecords.length > 0) {
     const allPaths = trackedRecords.map((item) => item.relativePath);
     try {
       batchTreeShas = readTreeBlobShasBatch(root, effectiveHeadSha, allPaths, { exec });
     } catch {
-      batchTreeShas = new Map();
+      batchTreeShas = null;
     }
-    if (!check) {
+    if (SHA_REGEX.test(originalSourceSha)) {
+      try {
+        batchSourceShas = readTreeBlobShasBatch(root, originalSourceSha, allPaths, { exec });
+      } catch {
+        batchSourceShas = null;
+      }
+    }
+    if (!worktree && !check) {
       try {
         batchDirtyPaths = readDirtyPathsBatch(root, allPaths, { exec });
       } catch {
@@ -135,6 +143,20 @@ export function refreshDocumentationFragment({
       }
     }
   }
+
+  const readCommittedBlobSha = (commit, relativePath, batch) => {
+    if (batch !== null) return batch.get(relativePath) ?? null;
+    try {
+      const value = exec(
+        "git",
+        ["-C", root, "rev-parse", `${commit}:${relativePath}`],
+        { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+      ).trim();
+      return SHA_REGEX.test(value) ? value : null;
+    } catch {
+      return null;
+    }
+  };
 
   for (const { record, relativePath } of trackedRecords) {
     let blobSha;
@@ -151,6 +173,17 @@ export function refreshDocumentationFragment({
           stdio: ["pipe", "pipe", "pipe"],
         }).trim();
       }
+      const committedBlobSha = readCommittedBlobSha(effectiveHeadSha, relativePath, batchTreeShas);
+      if (committedBlobSha === null) {
+        throw new Error(
+          `Tracked resource "${relativePath}" does not exist in commit ${effectiveHeadSha}`,
+        );
+      }
+      if (committedBlobSha !== blobSha) {
+        throw new Error(
+          `Tracked resource "${relativePath}" has uncommitted working tree changes relative to commit ${effectiveHeadSha}; commit it first or pass --head for a commit containing the working tree blob`,
+        );
+      }
     } else if (batchTreeShas !== null) {
       blobSha = batchTreeShas.get(relativePath);
       if (!blobSha) {
@@ -159,13 +192,8 @@ export function refreshDocumentationFragment({
         );
       }
     } else {
-      try {
-        blobSha = exec(
-          "git",
-          ["-C", root, "rev-parse", `${effectiveHeadSha}:${relativePath}`],
-          { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
-        ).trim();
-      } catch {
+      blobSha = readCommittedBlobSha(effectiveHeadSha, relativePath, null);
+      if (!blobSha) {
         throw new Error(
           `Tracked resource "${relativePath}" does not exist in commit ${effectiveHeadSha}`,
         );
@@ -179,12 +207,15 @@ export function refreshDocumentationFragment({
     const currentBlobSha = record.canonicalIdentity
       ? record.canonicalIdentity.split(":").pop()
       : null;
+    const sourceBlobSha = readCommittedBlobSha(originalSourceSha, relativePath, batchSourceShas);
+    const sourceBlobMismatch = sourceBlobSha === null || sourceBlobSha !== currentBlobSha;
 
     const targetIdentity = `git:${effectiveHeadSha}:${relativePath}:${blobSha}`;
 
     const isDifferent =
       record.canonicalIdentity !== targetIdentity ||
       currentBlobSha !== blobSha ||
+      sourceBlobMismatch ||
       originalSourceSha !== effectiveHeadSha;
 
     if (isDifferent) {
@@ -195,7 +226,9 @@ export function refreshDocumentationFragment({
         targetIdentity,
         currentBlobSha,
         targetBlobSha: blobSha,
-        blobChanged: currentBlobSha !== blobSha,
+        sourceBlobSha,
+        sourceBlobMismatch,
+        blobChanged: currentBlobSha !== blobSha || sourceBlobMismatch,
       });
     }
 
@@ -434,7 +467,11 @@ export function runCli(argv = process.argv.slice(2)) {
           );
         }
         for (const item of result.drift) {
-          if (item.blobChanged) {
+          if (item.sourceBlobMismatch) {
+            console.error(
+              `   - ${item.path}: recorded blob ${item.currentBlobSha?.slice(0, 8)} does not exist in sourceSha commit tree (actual ${item.sourceBlobSha?.slice(0, 8) ?? "missing"})`,
+            );
+          } else if (item.blobChanged) {
             console.error(
               `   - ${item.path}: blob changed ${item.currentBlobSha?.slice(0, 8)} -> ${item.targetBlobSha?.slice(0, 8)}`,
             );
