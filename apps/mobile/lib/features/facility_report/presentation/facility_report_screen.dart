@@ -201,15 +201,15 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             height: 1.4,
                           ),
                           decoration: const InputDecoration(
-                            hintText:
-                                '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
+                            hintText: '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
                             hintMaxLines: 3,
                             hintStyle: TextStyle(
                               color: EasySubwayAccessibleColors.mutedText,
                               fontSize: 16,
                             ),
                             filled: true,
-                            fillColor: EasySubwayAccessibleColors.surfaceScaffold,
+                            fillColor:
+                                EasySubwayAccessibleColors.surfaceScaffold,
                             contentPadding: EdgeInsets.all(12),
                             border: OutlineInputBorder(
                               borderRadius: facilityReportCardRadius,
@@ -242,7 +242,8 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: EasySubwayFontWeight.emphasis,
-                                color: EasySubwayAccessibleColors.contentSecondary,
+                                color:
+                                    EasySubwayAccessibleColors.contentSecondary,
                                 height: 1.25,
                               ),
                             ),

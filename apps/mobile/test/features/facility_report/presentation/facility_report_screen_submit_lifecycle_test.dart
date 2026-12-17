@@ -37,9 +37,7 @@ class _RecordingFacilityReportRepository implements FacilityReportRepository {
 }
 
 void main() {
-  testWidgets('설명이 비어 있거나 공백만 있으면 제보하지 않고 모달로 입력 안내를 보여준다', (
-    tester,
-  ) async {
+  testWidgets('설명이 비어 있거나 공백만 있으면 제보하지 않고 모달로 입력 안내를 보여준다', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
