@@ -588,6 +588,128 @@ void main() {
     expect(incomplete.requests, isEmpty);
   });
 
+  testWidgets('출발지와 도착지가 같은 역이면 결과 영역에 중앙 빈 상태를 표시한다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final repository = _Repository();
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      draft: _sameStationDraft(),
+    );
+
+    expect(
+      find.byKey(const Key('journeyDuplicateStationEmptyState')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('journeyDuplicateStationEmptyIcon')),
+      findsOneWidget,
+    );
+    expect(find.text('출발지와 도착지가 동일합니다.'), findsOneWidget);
+    expect(find.text('확인 후 다시 지정해주세요.'), findsOneWidget);
+    expect(
+      tester.getSemantics(
+        find.byKey(const Key('journeyDuplicateStationEmptyState')),
+      ),
+      isSemantics(
+        label: '출발지와 도착지가 동일합니다. 확인 후 다시 지정해주세요.',
+        isLiveRegion: true,
+      ),
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const Key('journey-search-submit-button')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.byKey(const Key('journey-summary')), findsNothing);
+    expect(repository.requests, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('경유역이 출발역 또는 도착역과 같으면 결과 영역에 경유 중복 빈 상태를 표시한다', (tester) async {
+    const message = '경유역에는 출발역·도착역과 다른 역을 골라 주세요.';
+    for (final duplicateId in ['station-origin', 'station-destination']) {
+      final semantics = tester.ensureSemantics();
+      final repository = _Repository();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpScreen(
+        tester,
+        repository: repository,
+        draft: _completeDraft(waypoint: _station(duplicateId, '중복역')),
+      );
+
+      expect(
+        find.byKey(const Key('journeyDuplicateStationEmptyState')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('journeyDuplicateStationEmptyIcon')),
+        findsOneWidget,
+      );
+      expect(find.text(message), findsOneWidget);
+      expect(
+        tester.getSemantics(
+          find.byKey(const Key('journeyDuplicateStationEmptyState')),
+        ),
+        isSemantics(label: message, isLiveRegion: true),
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('journey-search-submit-button')),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(repository.requests, isEmpty);
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('같은 역 상태에서 다른 역으로 바꾸면 빈 상태가 사라지고 정상 결과를 보여준다', (tester) async {
+    final repository = _Repository();
+    final draft = ValueNotifier<RouteDraft>(_sameStationDraft());
+    addTearDown(draft.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<RouteDraft>(
+          valueListenable: draft,
+          builder: (context, value, child) => JourneySearchScreen(
+            repository: repository,
+            attestor: const FixtureIntegrityAttestor(),
+            draft: value,
+            mobilityType: 'STANDARD',
+            onShellBackToHome: () {},
+            journeyNow: () => DateTime.utc(2026, 8, 12),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('출발지와 도착지가 동일합니다.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('journey-search-submit-button')));
+    await tester.pumpAndSettle();
+    expect(repository.requests, isEmpty);
+
+    draft.value = _completeDraft();
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('journeyDuplicateStationEmptyState')),
+      findsNothing,
+    );
+    expect(find.text('출발지와 도착지가 동일합니다.'), findsNothing);
+    final submit = find.byKey(const Key('journey-search-submit-button'));
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(1));
+    expect(find.byKey(const Key('journey-summary')), findsOneWidget);
+  });
+
   testWidgets(
     'waypoint draft는 viaStationId를 포함하여 request를 전송하고 waypointLabel을 렌더링한다',
     (tester) async {
@@ -903,6 +1025,36 @@ void main() {
       isNull,
     );
     expect(repository.requests, isEmpty);
+  });
+
+  testWidgets('결과가 표시된 뒤 같은 역으로 바뀌면 기존 결과를 숨기고 빈 상태를 보여준다', (tester) async {
+    final repository = _Repository();
+    final draft = ValueNotifier<RouteDraft>(_completeDraft());
+    addTearDown(draft.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<RouteDraft>(
+          valueListenable: draft,
+          builder: (context, value, child) => JourneySearchScreen(
+            repository: repository,
+            attestor: const FixtureIntegrityAttestor(),
+            draft: value,
+            mobilityType: 'STANDARD',
+            onShellBackToHome: () {},
+            journeyNow: () => DateTime.utc(2026, 8, 12),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journey-search-submit-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('journey-summary')), findsOneWidget);
+
+    draft.value = _sameStationDraft();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('journey-summary')), findsNothing);
+    expect(find.text('출발지와 도착지가 동일합니다.'), findsOneWidget);
   });
 
   testWidgets('출발 시각 시트의 막차는 Profile V1 LAST_CONNECTION 쿼리를 실행한다', (
@@ -1914,6 +2066,12 @@ RouteDraft _completeDraft({RouteDraftStation? waypoint}) => RouteDraft(
   origin: _station('station-origin', '용산'),
   destination: _station('station-destination', '춘천'),
   waypoint: waypoint,
+  lastModifiedAt: DateTime.utc(2026, 8, 12),
+);
+
+RouteDraft _sameStationDraft() => RouteDraft(
+  origin: _station('station-origin', '용산'),
+  destination: _station('station-origin', '용산'),
   lastModifiedAt: DateTime.utc(2026, 8, 12),
 );
 

@@ -183,42 +183,24 @@ extension _NetworkMapDraftAndRegionActions on _NetworkMapScreenState {
   }
 
   void _setOriginStation(NetworkMapStation station) {
-    final result = widget.routeDraftController.setOrigin(
+    widget.routeDraftController.setOrigin(
       networkMapRouteDraftStation(station, _latestMapData),
     );
-    if (_showDraftSetRejection(result)) {
-      return;
-    }
     _dismissNearbyPanelForDraft();
   }
 
   void _setDestinationStation(NetworkMapStation station) {
-    final result = widget.routeDraftController.setDestination(
+    widget.routeDraftController.setDestination(
       networkMapRouteDraftStation(station, _latestMapData),
     );
-    if (_showDraftSetRejection(result)) {
-      return;
-    }
     _dismissNearbyPanelForDraft();
   }
 
   void _setWaypointStation(NetworkMapStation station) {
-    final result = widget.routeDraftController.setWaypoint(
+    widget.routeDraftController.setWaypoint(
       networkMapRouteDraftStation(station, _latestMapData),
     );
-    if (_showDraftSetRejection(result)) {
-      return;
-    }
     _dismissNearbyPanelForDraft();
-  }
-
-  bool _showDraftSetRejection(RouteDraftSetResult result) {
-    final message = result.userMessage;
-    if (message == null) {
-      return false;
-    }
-    _showNearbyLookupMessage(message);
-    return true;
   }
 
   /// #2200 역 말풍선으로 출발/경유/도착 슬롯을 지정하면 OD 경로 편집 모드로 넘어가므로

@@ -4,7 +4,6 @@ import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
-import '../../route_draft/presentation/route_draft_feedback.dart';
 import '../application/station_detail_controller.dart';
 import '../domain/station_models.dart';
 
@@ -41,14 +40,9 @@ class StationDetailRouteActions extends StatelessWidget {
           borderColor: EasySubwayAccessibleColors.interactionSecondaryBorder,
           iconColor: EasySubwayAccessibleColors.interactionPrimary,
           onPressed: () {
-            final result = draftController.setOrigin(station);
-            showRouteDraftFeedback(
-              context,
-              routeDraftSetFeedback(
-                slot: RouteDraftSlot.origin,
-                station: station,
-                result: result,
-              ),
+            draftController.setOrigin(station);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('${station.displayName}을 출발역으로 설정했습니다')),
             );
           },
         ),
@@ -61,14 +55,9 @@ class StationDetailRouteActions extends StatelessWidget {
           borderColor: EasySubwayAccessibleColors.statusDangerContent,
           iconColor: EasySubwayAccessibleColors.statusDangerContent,
           onPressed: () {
-            final result = draftController.setDestination(station);
-            showRouteDraftFeedback(
-              context,
-              routeDraftSetFeedback(
-                slot: RouteDraftSlot.destination,
-                station: station,
-                result: result,
-              ),
+            draftController.setDestination(station);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('${station.displayName}을 도착역으로 설정했습니다')),
             );
           },
         ),

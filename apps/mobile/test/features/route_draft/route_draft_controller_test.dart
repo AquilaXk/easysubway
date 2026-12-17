@@ -92,77 +92,49 @@ void main() {
       expect(controller.draft.isEmpty, isFalse);
     });
 
-    test('이미 다른 슬롯에 있는 역은 같은 역 중복으로 거부하고 안내 결과를 돌려준다 (#1975)', () {
+    test('이미 다른 슬롯에 있는 역도 같은 역 그대로 설정한다', () {
       final controller = RouteDraftController();
       controller.setOrigin(origin);
       var notifications = 0;
       controller.addListener(() => notifications += 1);
 
-      // 출발과 같은 역을 경유/도착으로 지정하려 하면 상태 변경 없이 거부한다.
-      expect(
-        controller.setWaypoint(origin),
-        RouteDraftSetResult.rejectedSameWaypoint,
-      );
-      expect(controller.draft.waypoint, isNull);
-      expect(
-        controller.setDestination(origin),
-        RouteDraftSetResult.rejectedSameOriginDestination,
-      );
-      expect(controller.draft.destination, isNull);
-      expect(notifications, 0);
-
-      // 경유가 채워진 뒤 출발/도착을 경유와 같은 역으로 지정해도 거부한다.
-      controller.setWaypoint(waypoint);
-      notifications = 0;
-      expect(
-        controller.setOrigin(waypoint),
-        RouteDraftSetResult.rejectedSameWaypoint,
-      );
+      // 출발과 같은 역을 도착/경유로 지정해도 그대로 설정한다.
+      controller.setDestination(origin);
       expect(controller.draft.origin?.id, 'gangnam');
-      expect(
-        controller.setDestination(waypoint),
-        RouteDraftSetResult.rejectedSameWaypoint,
-      );
-      expect(controller.draft.destination, isNull);
-      expect(notifications, 0);
+      expect(controller.draft.destination?.id, 'gangnam');
+      expect(notifications, 1);
+
+      controller.setWaypoint(origin);
+      expect(controller.draft.waypoint?.id, 'gangnam');
+      expect(notifications, 2);
+
+      // 경유가 채워진 뒤 출발/도착을 경유와 같은 역으로 바꿔도 그대로 설정한다.
+      final other = RouteDraftController()
+        ..setOrigin(origin)
+        ..setWaypoint(waypoint)
+        ..setDestination(waypoint);
+      expect(other.draft.waypoint?.id, 'seolleung');
+      expect(other.draft.destination?.id, 'seolleung');
     });
 
-    test('출발역을 먼저 고른 뒤 같은 역을 도착역으로 고르면 거부하고 안내한다', () {
+    test('출발역을 먼저 고른 뒤 같은 역을 도착역으로 고르면 그대로 설정한다', () {
       final controller = RouteDraftController();
       controller.setOrigin(origin);
 
-      final result = controller.setDestination(origin);
+      controller.setDestination(origin);
 
-      expect(result, RouteDraftSetResult.rejectedSameOriginDestination);
-      expect(result.userMessage, isNotNull);
-      expect(result.userMessage, contains('같은 역'));
-      expect(result.userMessage, contains('다른 역'));
       expect(controller.draft.origin?.id, 'gangnam');
-      expect(controller.draft.destination, isNull);
-
-      // 안내 뒤에도 다른 역을 다시 골라 흐름을 이어갈 수 있다.
-      expect(
-        controller.setDestination(destination),
-        RouteDraftSetResult.applied,
-      );
-      expect(controller.draft.destination?.id, 'jamsil');
+      expect(controller.draft.destination?.id, 'gangnam');
     });
 
-    test('도착역을 먼저 고른 뒤 같은 역을 출발역으로 고르면 같은 안내로 거부한다', () {
+    test('도착역을 먼저 고른 뒤 같은 역을 출발역으로 고르면 그대로 설정한다', () {
       final controller = RouteDraftController();
       controller.setDestination(destination);
 
-      final result = controller.setOrigin(destination);
+      controller.setOrigin(destination);
 
-      expect(result, RouteDraftSetResult.rejectedSameOriginDestination);
-      expect(result.userMessage, isNotNull);
-      expect(result.userMessage, contains('같은 역'));
       expect(controller.draft.destination?.id, 'jamsil');
-      expect(controller.draft.origin, isNull);
-
-      // 안내 뒤에도 다른 역을 다시 골라 흐름을 이어갈 수 있다.
-      expect(controller.setOrigin(origin), RouteDraftSetResult.applied);
-      expect(controller.draft.origin?.id, 'gangnam');
+      expect(controller.draft.origin?.id, 'jamsil');
     });
 
     test('같은 슬롯에 같은 역 재지정(덮어쓰기)은 허용한다 (#1975)', () {

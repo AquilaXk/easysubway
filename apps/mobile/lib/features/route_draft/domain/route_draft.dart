@@ -10,30 +10,11 @@ abstract interface class RouteDraftPort implements Listenable {
 
   void clear();
 
-  RouteDraftSetResult setOrigin(RouteDraftStation station);
+  void setOrigin(RouteDraftStation station);
 
-  RouteDraftSetResult setDestination(RouteDraftStation station);
+  void setDestination(RouteDraftStation station);
 
-  RouteDraftSetResult setWaypoint(RouteDraftStation station);
-}
-
-/// 출발·도착·경유 칸에 역을 지정한 결과.
-/// 같은 역이 이미 다른 칸에 있으면 상태를 바꾸지 않고 거부 결과를 돌려준다.
-enum RouteDraftSetResult {
-  applied,
-  rejectedSameOriginDestination,
-  rejectedSameWaypoint;
-
-  bool get isApplied => this == RouteDraftSetResult.applied;
-
-  /// 거부된 경우 화면에 보여줄 사용자 안내 문구. 적용되면 null.
-  String? get userMessage => switch (this) {
-    RouteDraftSetResult.applied => null,
-    RouteDraftSetResult.rejectedSameOriginDestination =>
-      '출발역과 도착역에는 같은 역을 고를 수 없어요. 다른 역을 골라 주세요.',
-    RouteDraftSetResult.rejectedSameWaypoint =>
-      '경유역에는 출발역·도착역과 다른 역을 골라 주세요.',
-  };
+  void setWaypoint(RouteDraftStation station);
 }
 
 class RouteDraftStation {

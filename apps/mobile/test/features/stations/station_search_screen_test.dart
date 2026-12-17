@@ -813,10 +813,7 @@ void main() {
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
   });
 
-  testWidgets('출발역을 고른 뒤 같은 역을 도착역으로 고르면 안내하고 검색 화면을 유지한다', (
-    tester,
-  ) async {
-    final semanticsHandle = tester.ensureSemantics();
+  testWidgets('출발역을 고른 뒤 같은 역을 도착역으로 고르면 화면을 닫고 그대로 설정한다', (tester) async {
     final controller = RouteDraftController()
       ..setOrigin(
         const RouteDraftStation(id: 'station-sangnoksu', nameKo: '상록수'),
@@ -834,32 +831,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    const expectedMessage =
-        '출발역과 도착역에는 같은 역을 고를 수 없어요. 다른 역을 골라 주세요.';
-    expect(find.text(expectedMessage), findsOneWidget);
-    expect(find.byKey(const Key('stationSearchPickErrorIcon')), findsOneWidget);
-    expect(find.byKey(const Key('stationSearchScreen')), findsOneWidget);
     expect(controller.draft.origin?.id, 'station-sangnoksu');
-    expect(controller.draft.destination, isNull);
-    expect(
-      tester.getSemantics(find.byKey(const Key('stationSearchPickError'))),
-      isSemantics(label: expectedMessage, isLiveRegion: true),
-    );
-
-    // 안내 뒤 다른 역을 고르면 흐름이 이어지고 화면이 닫힌다.
-    await tester.tap(
-      find.byKey(const Key('stationSearchResult-station-sadang-seoul-2')),
-    );
-    await tester.pumpAndSettle();
-    expect(controller.draft.destination?.id, 'station-sadang');
+    expect(controller.draft.destination?.id, 'station-sangnoksu');
     expect(find.byKey(const Key('stationSearchScreen')), findsNothing);
-    semanticsHandle.dispose();
   });
 
-  testWidgets('도착역을 고른 뒤 같은 역을 출발역으로 고르면 안내하고 검색 화면을 유지한다', (
-    tester,
-  ) async {
-    final semanticsHandle = tester.ensureSemantics();
+  testWidgets('도착역을 고른 뒤 같은 역을 출발역으로 고르면 화면을 닫고 그대로 설정한다', (tester) async {
     final controller = RouteDraftController()
       ..setDestination(
         const RouteDraftStation(id: 'station-sadang', nameKo: '사당'),
@@ -877,25 +854,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    const expectedMessage =
-        '출발역과 도착역에는 같은 역을 고를 수 없어요. 다른 역을 골라 주세요.';
-    expect(find.text(expectedMessage), findsOneWidget);
-    expect(find.byKey(const Key('stationSearchScreen')), findsOneWidget);
     expect(controller.draft.destination?.id, 'station-sadang');
-    expect(controller.draft.origin, isNull);
-    expect(
-      tester.getSemantics(find.byKey(const Key('stationSearchPickError'))),
-      isSemantics(label: expectedMessage, isLiveRegion: true),
-    );
-
-    // 안내 뒤 다른 역을 고르면 흐름이 이어지고 화면이 닫힌다.
-    await tester.tap(
-      find.byKey(const Key('stationSearchResult-station-sangnoksu-seoul-4')),
-    );
-    await tester.pumpAndSettle();
-    expect(controller.draft.origin?.id, 'station-sangnoksu');
+    expect(controller.draft.origin?.id, 'station-sadang');
     expect(find.byKey(const Key('stationSearchScreen')), findsNothing);
-    semanticsHandle.dispose();
   });
 
   testWidgets('역 검색 후 결과를 선택하면 검색어 단편("1") 대신 역 정식 명칭을 최근 검색어로 기록한다', (

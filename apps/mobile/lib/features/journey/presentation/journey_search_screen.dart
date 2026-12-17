@@ -297,6 +297,59 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     );
   }
 
+  static const _sameOriginDestinationTitle = '출발지와 도착지가 동일합니다.';
+  static const _sameOriginDestinationDescription = '확인 후 다시 지정해주세요.';
+  static const _duplicateWaypointMessage = '경유역에는 출발역·도착역과 다른 역을 골라 주세요.';
+
+  ({String title, String? description})? _duplicateStationCopy() {
+    final origin = _draft.origin;
+    final destination = _draft.destination;
+    final waypoint = _draft.waypoint;
+    if (origin != null && destination != null && origin.id == destination.id) {
+      return (
+        title: _sameOriginDestinationTitle,
+        description: _sameOriginDestinationDescription,
+      );
+    }
+    if (waypoint != null &&
+        ((origin != null && waypoint.id == origin.id) ||
+            (destination != null && waypoint.id == destination.id))) {
+      return (title: _duplicateWaypointMessage, description: null);
+    }
+    return null;
+  }
+
+  Widget _duplicateStationEmptyBody(
+    ({String title, String? description}) copy,
+    List<Widget> setupChildren,
+  ) {
+    return SafeArea(
+      child: CustomScrollView(
+        controller: _scrollController,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: setupChildren,
+              ),
+            ),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: _JourneyDuplicateStationEmptyState(
+                title: copy.title,
+                description: copy.description,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = _controller.state;
@@ -309,140 +362,139 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         origin.id != destination.id &&
         (waypoint == null ||
             (waypoint.id != origin.id && waypoint.id != destination.id));
+    final duplicateCopy = _duplicateStationCopy();
     final controlsEnabled =
         valid &&
         state.status != JourneySearchStatus.searching &&
         !_isAlarmTransitioning;
-    final hasResult = state.status == JourneySearchStatus.success;
+    final hasResult =
+        duplicateCopy == null && state.status == JourneySearchStatus.success;
     final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 20;
     final submitEnabled = controlsEnabled && _searchCommand() != null;
     final gap = hasResult ? 6.0 : 8.0;
-    return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
-      appBar: EasySubwayFamilyAppBar(
-        backButtonKey: const Key('journeySearchBackButton'),
-        onBack: widget.onShellBackToHome,
-        title: const Text('경로 찾기'),
+    final setupChildren = <Widget>[
+      _routeInputCard(
+        context,
+        valid,
+        waypoint,
+        controlsEnabled: controlsEnabled,
+        compact: hasResult,
       ),
-      body: SafeArea(
+      SizedBox(height: gap),
+      // 결과 표시 상태(기본 글자 크기)에서는 출발 시각 바와 다시 찾기 버튼을 한 줄에 두고
+      // 상단 조건 영역을 접어 opentripplanner/otp-ui(MIT)처럼 결과 요약과 타임라인이
+      // 화면 위쪽부터 드러나게 한다.
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final inlineAction =
+              hasResult && !isScaledUp && constraints.maxWidth >= 340;
+          if (inlineAction) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _departureBar(
+                        enabled: controlsEnabled,
+                        snapshot: state.selectedSnapshot,
+                        compact: true,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      key: const Key('journey-search-submit-button'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(
+                          84,
+                          EasySubwayTouchTarget.iconOnly,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        backgroundColor: EasySubwayAccessibleColors.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            EasySubwayRadius.control,
+                          ),
+                        ),
+                      ),
+                      onPressed: submitEnabled ? _search : null,
+                      child: const Text(
+                        '경로 찾기',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: gap),
+                _walkingPaceControl(controlsEnabled, compact: true),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _departureBar(
+                enabled: controlsEnabled,
+                snapshot: hasResult ? state.selectedSnapshot : null,
+                compact: hasResult,
+              ),
+              SizedBox(height: gap),
+              _walkingPaceControl(controlsEnabled, compact: hasResult),
+              SizedBox(height: gap),
+              FilledButton(
+                key: const Key('journey-search-submit-button'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: EasySubwayAccessibleColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      EasySubwayRadius.control,
+                    ),
+                  ),
+                ),
+                onPressed: submitEnabled ? _search : null,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppSvgIcon.tabler(
+                      'route',
+                      size: 19,
+                      color: EasySubwayAccessibleColors.onPrimary,
+                    ),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '경로 찾기',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ];
+    final Widget body;
+    if (duplicateCopy != null) {
+      body = _duplicateStationEmptyBody(duplicateCopy, setupChildren);
+    } else {
+      body = SafeArea(
         child: SingleChildScrollView(
           controller: _scrollController,
           padding: EdgeInsets.fromLTRB(16, hasResult ? 8 : 16, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _routeInputCard(
-                context,
-                valid,
-                waypoint,
-                controlsEnabled: controlsEnabled,
-                compact: hasResult,
-              ),
-              SizedBox(height: gap),
-              // 결과 표시 상태(기본 글자 크기)에서는 출발 시각 바와 다시 찾기 버튼을 한 줄에 두고
-              // 상단 조건 영역을 접어 opentripplanner/otp-ui(MIT)처럼 결과 요약과 타임라인이
-              // 화면 위쪽부터 드러나게 한다.
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final inlineAction =
-                      hasResult && !isScaledUp && constraints.maxWidth >= 340;
-                  if (inlineAction) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _departureBar(
-                                enabled: controlsEnabled,
-                                snapshot: state.selectedSnapshot,
-                                compact: true,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            FilledButton(
-                              key: const Key('journey-search-submit-button'),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(
-                                  84,
-                                  EasySubwayTouchTarget.iconOnly,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                backgroundColor:
-                                    EasySubwayAccessibleColors.primary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    EasySubwayRadius.control,
-                                  ),
-                                ),
-                              ),
-                              onPressed: submitEnabled ? _search : null,
-                              child: const Text(
-                                '경로 찾기',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: EasySubwayFontWeight.emphasis,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: gap),
-                        _walkingPaceControl(controlsEnabled, compact: true),
-                      ],
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _departureBar(
-                        enabled: controlsEnabled,
-                        snapshot: hasResult ? state.selectedSnapshot : null,
-                        compact: hasResult,
-                      ),
-                      SizedBox(height: gap),
-                      _walkingPaceControl(controlsEnabled, compact: hasResult),
-                      SizedBox(height: gap),
-                      FilledButton(
-                        key: const Key('journey-search-submit-button'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          backgroundColor: EasySubwayAccessibleColors.primary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              EasySubwayRadius.control,
-                            ),
-                          ),
-                        ),
-                        onPressed: submitEnabled ? _search : null,
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AppSvgIcon.tabler(
-                              'route',
-                              size: 19,
-                              color: EasySubwayAccessibleColors.onPrimary,
-                            ),
-                            SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                '경로 찾기',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: EasySubwayFontWeight.emphasis,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+              ...setupChildren,
               if (state.status == JourneySearchStatus.searching)
                 const Center(child: CircularProgressIndicator()),
               if (_isAlarmTransitioning)
@@ -547,6 +599,77 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                   _selectedDetail(snapshot),
                 ],
               ],
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
+      appBar: EasySubwayFamilyAppBar(
+        backButtonKey: const Key('journeySearchBackButton'),
+        onBack: widget.onShellBackToHome,
+        title: const Text('경로 찾기'),
+      ),
+      body: body,
+    );
+  }
+}
+
+class _JourneyDuplicateStationEmptyState extends StatelessWidget {
+  const _JourneyDuplicateStationEmptyState({
+    required this.title,
+    required this.description,
+  });
+
+  final String title;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    final semanticLabel = description == null ? title : '$title $description';
+    return Semantics(
+      key: const Key('journeyDuplicateStationEmptyState'),
+      container: true,
+      liveRegion: true,
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AppSvgIcon.tabler(
+                'alert-circle',
+                key: Key('journeyDuplicateStationEmptyIcon'),
+                size: 56,
+                color: EasySubwayAccessibleColors.disclosure,
+              ),
+              const SizedBox(height: EasySubwaySpacing.md),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: EasySubwayAccessibleColors.contentPrimary,
+                  fontSize: 16,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  height: 1.35,
+                ),
+              ),
+              if (description case final description?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    description,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: EasySubwayAccessibleColors.contentSecondary,
+                      fontSize: 14,
+                      fontWeight: EasySubwayFontWeight.regular,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
