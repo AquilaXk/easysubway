@@ -792,92 +792,92 @@ void main() {
     },
   );
 
-  testWidgets(
-    '시간표 화면은 isOfflineFallback이 true일 때 오프라인 안내 배너를 렌더링하고 false일 때는 숨긴다',
-    (tester) async {
-      const line = StationSearchLine(
-        id: 'seoul-2',
-        name: '2호선',
-        color: '#00A84D',
-        stationCode: '222',
-      );
+  testWidgets('시간표 화면은 isOfflineFallback이 true여도 오프라인 안내 배너를 렌더링하지 않는다', (
+    tester,
+  ) async {
+    const line = StationSearchLine(
+      id: 'seoul-2',
+      name: '2호선',
+      color: '#00A84D',
+      stationCode: '222',
+    );
 
-      final offlineTimetable = const StationTimetable(
-        stationId: 'station-gangnam',
-        lineId: 'seoul-2',
-        dayType: StationTimetableDayType.weekday,
-        isOfflineFallback: true,
-        directions: [
-          StationTimetableDirection(
-            name: '외선순환',
-            departures: [
-              StationTimetableDeparture(directionName: '외선순환', seconds: 36000),
-            ],
-          ),
-        ],
-      );
-
-      final onlineTimetable = const StationTimetable(
-        stationId: 'station-gangnam',
-        lineId: 'seoul-2',
-        dayType: StationTimetableDayType.weekday,
-        isOfflineFallback: false,
-        directions: [
-          StationTimetableDirection(
-            name: '외선순환',
-            departures: [
-              StationTimetableDeparture(directionName: '외선순환', seconds: 36000),
-            ],
-          ),
-        ],
-      );
-
-      // 1. 오프라인 시간표일 때 배너 표시 확인
-      final offlineRepo = _FakeTimetableRepo({
-        StationTimetableDayType.weekday: offlineTimetable,
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StationTimetableScreen(
-            stationId: 'station-gangnam',
-            stationName: '강남',
-            lines: const [line],
-            repository: offlineRepo,
-          ),
+    final offlineTimetable = const StationTimetable(
+      stationId: 'station-gangnam',
+      lineId: 'seoul-2',
+      dayType: StationTimetableDayType.weekday,
+      isOfflineFallback: true,
+      directions: [
+        StationTimetableDirection(
+          name: '외선순환',
+          departures: [
+            StationTimetableDeparture(directionName: '외선순환', seconds: 36000),
+          ],
         ),
-      );
-      await tester.pumpAndSettle();
+      ],
+    );
 
-      expect(
-        find.byKey(const Key('stationTimetableOfflineBanner')),
-        findsOneWidget,
-      );
-      expect(find.text('기기에 저장된 시간표를 보고 있어요.'), findsOneWidget);
-
-      // 2. 온라인 정상 시간표일 때 배너 미노출 확인
-      final onlineRepo = _FakeTimetableRepo({
-        StationTimetableDayType.weekday: onlineTimetable,
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StationTimetableScreen(
-            stationId: 'station-gangnam',
-            stationName: '강남',
-            lines: const [line],
-            repository: onlineRepo,
-          ),
+    final onlineTimetable = const StationTimetable(
+      stationId: 'station-gangnam',
+      lineId: 'seoul-2',
+      dayType: StationTimetableDayType.weekday,
+      isOfflineFallback: false,
+      directions: [
+        StationTimetableDirection(
+          name: '외선순환',
+          departures: [
+            StationTimetableDeparture(directionName: '외선순환', seconds: 36000),
+          ],
         ),
-      );
-      await tester.pumpAndSettle();
+      ],
+    );
 
-      expect(
-        find.byKey(const Key('stationTimetableOfflineBanner')),
-        findsNothing,
-      );
-    },
-  );
+    // 1. 오프라인 시간표일 때도 배너 없이 시간표를 그대로 표시
+    final offlineRepo = _FakeTimetableRepo({
+      StationTimetableDayType.weekday: offlineTimetable,
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationTimetableScreen(
+          stationId: 'station-gangnam',
+          stationName: '강남',
+          lines: const [line],
+          repository: offlineRepo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('stationTimetableOfflineBanner')),
+      findsNothing,
+    );
+    expect(find.text('기기에 저장된 시간표를 보고 있어요.'), findsNothing);
+    expect(find.text('외선순환'), findsWidgets);
+
+    // 2. 온라인 정상 시간표일 때 배너 미노출 확인
+    final onlineRepo = _FakeTimetableRepo({
+      StationTimetableDayType.weekday: onlineTimetable,
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationTimetableScreen(
+          stationId: 'station-gangnam',
+          stationName: '강남',
+          lines: const [line],
+          repository: onlineRepo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('stationTimetableOfflineBanner')),
+      findsNothing,
+    );
+  });
 
   testWidgets(
     '실제 벽시계가 진행되는 환경에서 _tickerElapsed가 중복 가산되지 않고 자연 진행 시각만 정확히 반영된다',

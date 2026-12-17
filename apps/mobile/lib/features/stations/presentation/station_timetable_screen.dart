@@ -590,7 +590,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                 ),
               )
             else ...[
-              if (timetable.isOfflineFallback) _buildOfflineFallbackNotice(),
               _buildDirectionHeader(directions: visibleDirections),
               const Divider(
                 height: 1,
@@ -610,40 +609,6 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                 ),
               ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOfflineFallbackNotice() {
-    return Semantics(
-      container: true,
-      label: '기기에 저장된 시간표를 보고 있어요.',
-      child: Container(
-        key: const Key('stationTimetableOfflineBanner'),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        color: EasySubwayAccessibleColors.statusWarningSurface,
-        child: const Row(
-          children: [
-            AppSvgIcon.tabler(
-              'alert-triangle',
-              size: 16,
-              color: EasySubwayAccessibleColors.statusWarningContent,
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '기기에 저장된 시간표를 보고 있어요.',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.statusWarningContent,
-                  height: 1.3,
-                ),
-              ),
-            ),
           ],
         ),
       ),
