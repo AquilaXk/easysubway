@@ -349761,5 +349761,49 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "busan-transportation-accessibility",
+    "snapshotId": "busan-transportation-accessibility-e3ed53466d3075b0fbe42f6c692002eabf9847f4ce63d2fb9f25da188d820971-20261218",
+    "previousSnapshotId": "busan-transportation-accessibility-e65c0ad91d87afb746539d3eb7c7dc2177b6c409b5df8711bd84e78fab5b26df-20261213",
+    "capturedAt": "2026-12-17T16:45:01.100Z",
+    "retrievedAt": "2026-12-17T16:45:01.100Z",
+    "sourceUpdatedAt": null,
+    "provider": "부산교통공사",
+    "rowCount": 114,
+    "coverageCount": 114,
+    "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+    "contentSha256": "206d096b8fd033fff4e8a80c53d524635b332be47f55287b52c2b7cb2a792a9a",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261218/0e13b8f203eb84f42606b90542deb5c1653ca7952beb1e626448220718c2331f.json",
+    "rawObjectSha256": "0e13b8f203eb84f42606b90542deb5c1653ca7952beb1e626448220718c2331f",
+    "rawReceiptSha256": "a5639237559e236141b0f91ce92464510fcfa108fc2f732f7e75121e5ca352d1",
+    "byteSize": 126191,
+    "freshUntil": "2026-12-18T16:45:01.100Z",
+    "freshnessExpiresAt": "2027-03-17T16:45:01.100Z",
+    "rawRetentionExpiresAt": "2027-03-17T16:45:01.100Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "05e53229003663d98be4cc24813a376cd34bb9ddde004ffad08591086be5660f",
+    "redactedRequestFingerprint": "fd97e9a95ebe9e5338f3d4c089f0397997136812f62f45f7726c1f78193f1f6f",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "82dc0d5a7c726532e8aca86b31603c0edd3cd238a67b4067f4aab0ac59e27edf"
+    },
+    "diffSummary": {
+      "status": "NO_CHANGE",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
