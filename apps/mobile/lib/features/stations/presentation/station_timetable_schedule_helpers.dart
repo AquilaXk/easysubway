@@ -72,6 +72,34 @@ extension _StationTimetableScheduleHelpers on _StationTimetableScreenState {
     }
   }
 
+  /// 첫 진입 시 스크롤할 시간대. 현재 시간대에 출발이 있으면 그대로 쓰고,
+  /// 없으면 다음 출발 시간대를, 마지막 출발 뒤이면 마지막 시간대를 고른다.
+  int _resolveInitialHour(int currentHour, List<int> sortedHours) {
+    if (sortedHours.isEmpty) return currentHour;
+    final currentOrder = _subwayHourOrder(currentHour);
+    for (final hour in sortedHours) {
+      if (_subwayHourOrder(hour) >= currentOrder) return hour;
+    }
+    return sortedHours.last;
+  }
+
+  void _scrollToInitialHour(List<int> sortedHours, DateTime effectiveNow) {
+    if (!mounted) return;
+    final currentHour = journeySeoulWallTime(effectiveNow).hour;
+    final targetHour = _resolveInitialHour(currentHour, sortedHours);
+    if (targetHour != _selectedHour) {
+      _updateState(() => _selectedHour = targetHour);
+    }
+    final pillContext = _hourPillKeys[targetHour]?.currentContext;
+    if (pillContext != null) {
+      unawaited(Scrollable.ensureVisible(pillContext, alignment: 0.0));
+    }
+    final hourContext = _hourKeys[targetHour]?.currentContext;
+    if (hourContext != null) {
+      unawaited(Scrollable.ensureVisible(hourContext, alignment: 0.0));
+    }
+  }
+
   String _getDefaultTerminus(StationTimetableDirection direction) {
     final selected = _destinationFilters[direction.name];
     if (selected != null && selected.isNotEmpty) {

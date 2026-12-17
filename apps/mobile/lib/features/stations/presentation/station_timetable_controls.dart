@@ -219,6 +219,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     final label = hour == 24 ? '24시' : '$hour시';
     void onTap() => _scrollToHour(hour, sortedDepHours);
     return Padding(
+      key: _hourPillKeys.putIfAbsent(hour, GlobalKey.new),
       padding: const EdgeInsets.only(right: 8),
       child: Semantics(
         button: true,

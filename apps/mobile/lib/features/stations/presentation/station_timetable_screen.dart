@@ -63,6 +63,8 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   int _selectedHour = 5;
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _hourKeys = {};
+  final Map<int, GlobalKey> _hourPillKeys = {};
+  var _didScheduleInitialHourScroll = false;
   var _loading = false;
   var _requestId = 0;
   var _isNetworkError = false;
@@ -388,6 +390,21 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     } else {
       visibleDirections = timetable.directions;
     }
+    final renderedHours = _getSortedDeparturesHours(visibleDirections);
+
+    // 로딩·오류·빈 상태 프레임에서는 예약하지 않고 실제 시간표 콘텐츠가
+    // 렌더링되는 첫 프레임에서만 초기 스크롤을 한 번 예약한다.
+    if (!_loading &&
+        !_isNetworkError &&
+        !_isServerError &&
+        timetable != null &&
+        timetable.isAvailable &&
+        !_didScheduleInitialHourScroll) {
+      _didScheduleInitialHourScroll = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToInitialHour(renderedHours, effectiveNow);
+      });
+    }
 
     return Scaffold(
       backgroundColor: EasySubwayAccessibleColors.surface,
@@ -534,12 +551,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
             ),
             ?_buildServiceDayNote(timetable),
 
-            () {
-              final renderedHours = _getSortedDeparturesHours(
-                visibleDirections,
-              );
-              return _buildHourSelector(availableHours, renderedHours);
-            }(),
+            _buildHourSelector(availableHours, renderedHours),
             const Divider(
               height: 1,
               thickness: 1,
