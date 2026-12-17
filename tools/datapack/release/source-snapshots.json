@@ -394844,5 +394844,53 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "sourceId": "itx-cheongchun-source-timetable",
+    "snapshotId": "itx-cheongchun-source-timetable-20261217193012194",
+    "previousSnapshotId": "itx-cheongchun-source-timetable-20261213110952305",
+    "retrievedAt": "2026-12-17T19:30:12.194Z",
+    "sourceUpdatedAt": "2026-12-17T19:30:12.194Z",
+    "freshnessExpiresAt": "2026-12-20T15:00:00.000Z",
+    "fetchStatus": "SUCCESS",
+    "httpStatus": 200,
+    "rawObjectUri": "oci://easysubway-source-raw/source-raw/itx-cheongchun-source-timetable/20261217/9e4d7ba83294f60bb132879e0491ffa58d8d40f8e779c6891c1b66ba1e4aa3fd.json",
+    "rawSha256": "9e4d7ba83294f60bb132879e0491ffa58d8d40f8e779c6891c1b66ba1e4aa3fd",
+    "rawObjectSha256": "9e4d7ba83294f60bb132879e0491ffa58d8d40f8e779c6891c1b66ba1e4aa3fd",
+    "contentSha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
+    "rowCount": 1008,
+    "coverageCount": 972,
+    "schemaFingerprint": "64cd2e99dc8167cae3078c1a029281d867e2977acf5dc23e17f5c6e3efd9d568",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "redactedRequestFingerprint": "678c210f2421e30fb992d01a2643dcb32849a2b5cc1fc397414c8cd55951d9f8",
+    "diffSummary": {
+      "status": "CHANGED",
+      "rawHashChanged": true,
+      "schemaHashChanged": false,
+      "requestHashChanged": true,
+      "sourceUpdatedAtChanged": true,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    },
+    "rawReceipt": {
+      "receiptVersion": 1,
+      "sourceId": "itx-cheongchun-source-timetable",
+      "snapshotId": "itx-cheongchun-source-timetable-20261217193012194",
+      "capturedAt": "2026-12-17T19:30:12.194Z",
+      "storedAt": "2026-12-17T19:52:10.425Z",
+      "rawObjectUri": "oci://easysubway-source-raw/source-raw/itx-cheongchun-source-timetable/20261217/9e4d7ba83294f60bb132879e0491ffa58d8d40f8e779c6891c1b66ba1e4aa3fd.json",
+      "rawObjectSha256": "9e4d7ba83294f60bb132879e0491ffa58d8d40f8e779c6891c1b66ba1e4aa3fd",
+      "snapshotRawSha256": "9e4d7ba83294f60bb132879e0491ffa58d8d40f8e779c6891c1b66ba1e4aa3fd",
+      "snapshotFileSha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
+      "byteSize": 4874497,
+      "contentType": "application/json",
+      "storageMode": "OBJECT_STORAGE_PREAUTH",
+      "immutableWriteVerified": true,
+      "redactedRequestUrl": "https://apis.data.go.kr/B551457/run/v2/travelerTrainRunPlan2"
+    },
+    "snapshotStatus": "LOCKED"
   }
 ]

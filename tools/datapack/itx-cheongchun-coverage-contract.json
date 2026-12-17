@@ -348,7 +348,7 @@
   },
   "freshness": {
     "status": "MISSING",
-    "nextReviewAt": "2026-12-20T00:00:00+09:00",
+    "nextReviewAt": "2026-12-21T00:00:00+09:00",
     "eventTrigger": "Korail station row 시각 값 제공 또는 다른 공식 station-level timetable 발견"
   },
   "claimGate": {
@@ -365,24 +365,24 @@
   "sourceTimetableArtifact": {
     "status": "ADMITTED",
     "admissionEligible": true,
-    "artifactId": "itx-cheongchun-source-timetable-20261213110952305",
-    "artifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261213110952305.json",
-    "sha256": "3fab1836a34142bf90e1dd3bba7005810173038d3eb99cedc3c2940b7f2ddaa1",
-    "completenessEvidencePath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261213110952305-completeness-evidence.json",
-    "completenessEvidenceSha256": "0a3c05af3cdba5711e832656d095ef82e3a246f16cddb604b8f874451ac4f319",
+    "artifactId": "itx-cheongchun-source-timetable-20261217193012194",
+    "artifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json",
+    "sha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
+    "completenessEvidencePath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194-completeness-evidence.json",
+    "completenessEvidenceSha256": "fd5191262be49f91f9fdb1fa909d5aa30fa6d86b378178c3e2514eb2bf799363",
     "schemaVersion": 1,
-    "freshUntil": "2026-12-20T00:00:00+09:00",
+    "freshUntil": "2026-12-21T00:00:00+09:00",
     "policyVersion": "itx-snapshot-anomaly-v1",
     "promotion": {
       "mode": "CURRENT_CANDIDATE_GATE_PASSED",
-      "previousArtifactSha256": "a620ec5cc2d3c37f9907720e9d0d9a971f1aafbcde8dc19465826fd121617bc6",
-      "previousArtifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261208054347214.json",
+      "previousArtifactSha256": "3fab1836a34142bf90e1dd3bba7005810173038d3eb99cedc3c2940b7f2ddaa1",
+      "previousArtifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261213110952305.json",
       "gate": {
         "policyId": "itx-promotion-gate-v1",
-        "receiptPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261213110952305-promotion-gate.json",
-        "receiptSha256": "de545db1088d61c8bf846b343188d00b71d68b2a7f882cb2b820800d1a333b4f"
+        "receiptPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194-promotion-gate.json",
+        "receiptSha256": "98c400e34507fcde19a4ccd44339dfcdbef14ece72c1f41dc930d4d0eaa0e8a1"
       },
-      "gatedArtifactSha256": "3fab1836a34142bf90e1dd3bba7005810173038d3eb99cedc3c2940b7f2ddaa1",
+      "gatedArtifactSha256": "c9058ae21a52a28b704a29328ea0973f18a6b96b43c244c55b410df9302fb15b",
       "baselineArtifactPath": "tools/datapack/sources/itx-cheongchun-source-timetable-20261004151519524.json",
       "baselineArtifactSha256": "32ad533e0c5d66794b2626cf6616c826e446f0120de7e4989eb961ee59fe5189"
     }
