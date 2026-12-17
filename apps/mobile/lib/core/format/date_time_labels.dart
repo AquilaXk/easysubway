@@ -88,6 +88,20 @@ String kstSpokenClock(DateTime instant) {
   return '$half $hour시 ${_kst(instant).minute}분';
 }
 
+/// 실시간 수신 시각 문자열을 KST 12시간제 표시·낭독 라벨로 바꾼다.
+///
+/// 홈 주변역 패널과 역 상세 실시간 카드가 같은 규칙을 쓴다. 비어 있거나
+/// 해석할 수 없으면 null이라 호출자가 그 줄을 숨긴다.
+({String visible, String spoken})? formatRealtimeReceivedAt(
+  String rawReceivedAt,
+) {
+  final received = parseServerDateTime(rawReceivedAt.trim());
+  if (received == null) {
+    return null;
+  }
+  return (visible: kstClock(received), spoken: kstSpokenClock(received));
+}
+
 /// 목록 행 끝의 짧은 날짜. 올해는 `10. 24.`, 다른 해는 `2025. 12. 31.`이다.
 String formatShortDate(DateTime value, {required DateTime now}) {
   final local = value.toLocal();

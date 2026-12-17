@@ -12962,10 +12962,7 @@ void main() {
         expect(find.text('출처 공식 파일'), findsNothing);
         // 상시 안전 안내는 제거됐다(#1497).
         expect(find.text('이동 전 현장 안내와 역무원 안내를 확인해 주세요.'), findsNothing);
-        expect(
-          find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선, 마지막 확인 2일 전'),
-          findsOneWidget,
-        );
+        expect(find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선'), findsOneWidget);
         // 상용 지하철 서비스 IA: 지금 열차 → 역정보(교통약자 시설) → 출구정보 → 하단 액션바
         await tester.scrollUntilVisible(
           find.text('역정보'),
@@ -13059,21 +13056,16 @@ void main() {
         expect(find.text('상세 보기'), findsNothing);
         expect(find.widgetWithText(TextButton, '시설 제보'), findsWidgets);
 
-        // 안내 섹션: 마지막 확인 메타 + 역 안 이동(#2436).
-        await tester.scrollUntilVisible(
-          find.text('안내'),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('마지막 확인'), findsOneWidget);
-        expect(find.text('2일 전'), findsOneWidget);
+        // 빈 안내 섹션과 상시 마지막 확인은 그리지 않는다(B-02).
         await tester.scrollUntilVisible(
           find.text('역 안 이동'),
           120,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
+        expect(find.text('안내'), findsNothing);
+        expect(find.text('마지막 확인'), findsNothing);
+        expect(find.text('2일 전'), findsNothing);
         expect(find.text('역 안 이동'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('승강장'),
@@ -14297,7 +14289,7 @@ void main() {
         expect(mapLauncher.lookTargets.single.label, '상록수역 1번 출구');
         expect(mapLauncher.lookTargets.single.latitude, 37.3021);
         expect(mapLauncher.lookTargets.single.longitude, 126.8661);
-        expect(find.text('카카오맵을 열었습니다.'), findsOneWidget);
+        expect(find.text('지도 앱을 열었어요.'), findsOneWidget);
       } finally {
         semanticsHandle.dispose();
       }
@@ -14430,7 +14422,7 @@ void main() {
     expect(mapLauncher.lookTargets.single.label, '상록수역');
     expect(mapLauncher.lookTargets.single.latitude, 37.3024);
     expect(mapLauncher.lookTargets.single.longitude, 126.8662);
-    expect(find.text('카카오맵을 열었습니다.'), findsOneWidget);
+    expect(find.text('지도 앱을 열었어요.'), findsOneWidget);
   });
 
   testWidgets('역 상세는 역정보(시설정보, 편의시설, 교통약자 시설 2열 격자)를 노출한다', (tester) async {
@@ -14624,10 +14616,7 @@ void main() {
         settle: false,
       );
 
-      expect(
-        find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선, 마지막 확인 2일 전'),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '확인 중'), findsOneWidget);
 
       favoriteRepository.complete([

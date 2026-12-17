@@ -312,7 +312,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
                       ),
                       SizedBox(width: 4),
                       Text(
-                        '카카오맵에서 보기',
+                        '지도 앱에서 보기',
                         style: TextStyle(
                           color: EasySubwayAccessibleColors.text,
                           fontSize: 11,
@@ -328,8 +328,8 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
               Semantics(
                 button: true,
                 label: selectedTarget.usesStationFallback
-                    ? '${selectedExit.name} 카카오맵에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'
-                    : '${widget.station.displayName} ${selectedExit.name} 카카오맵에서 보기, 새 앱이 열립니다',
+                    ? '${selectedExit.name} 지도 앱에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'
+                    : '${widget.station.displayName} ${selectedExit.name} 지도 앱에서 보기, 새 앱이 열립니다',
                 onTap: widget.onOpenSelected,
                 child: ExcludeSemantics(
                   child: GestureDetector(

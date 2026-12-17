@@ -19,6 +19,7 @@ import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
 import '../data/server_station_timetable_repository.dart';
+import '../domain/station_direction_context.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
@@ -124,6 +125,7 @@ class StationDetailBody extends StatelessWidget {
         layoutSummaryItems: state.layoutSummaryItems,
         layoutSummarySemanticLabel: state.layoutSummarySemanticLabel,
         realtimeSnapshot: state.realtimeSnapshot,
+        realtimeDirectionContexts: state.realtimeDirectionContexts,
         onRetryRealtime: onRetryRealtime,
         onOpenFacilityReport: onOpenFacilityReport,
         favoriteController: favoriteController,
@@ -174,6 +176,7 @@ class _StationDetailContent extends StatelessWidget {
     required this.layoutSummaryItems,
     required this.layoutSummarySemanticLabel,
     required this.realtimeSnapshot,
+    required this.realtimeDirectionContexts,
     required this.onRetryRealtime,
     required this.onOpenFacilityReport,
     required this.favoriteController,
@@ -197,6 +200,7 @@ class _StationDetailContent extends StatelessWidget {
   final List<StationLayoutSummaryItem> layoutSummaryItems;
   final String layoutSummarySemanticLabel;
   final RealtimeSnapshot realtimeSnapshot;
+  final Map<String, StationDirectionContext> realtimeDirectionContexts;
   final VoidCallback onRetryRealtime;
   final Future<void> Function(FacilityReportTarget target) onOpenFacilityReport;
   final StationFavoriteToggleController? favoriteController;
@@ -235,6 +239,7 @@ class _StationDetailContent extends StatelessWidget {
           onRetry: onRetryRealtime,
           previousStation: previousStation?.nameKo,
           nextStation: nextStation?.nameKo,
+          lineDirectionContexts: realtimeDirectionContexts,
         ),
         const SizedBox(height: 20),
       ],
@@ -303,33 +308,18 @@ class _StationDetailContent extends StatelessWidget {
           ),
         const SizedBox(height: 16),
       ],
-      const _StationDetailSectionTitle(title: '안내'),
-      const SizedBox(height: 12),
-      if (detail.nameSub.isNotEmpty) ...[
+      if (detail.nameSub.trim().isNotEmpty) ...[
+        const _StationDetailSectionTitle(title: '안내'),
+        const SizedBox(height: 12),
         Text(
-          detail.nameSub,
+          detail.nameSub.trim(),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: EasySubwayAccessibleColors.secondaryText,
             height: 1.2,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
       ],
-      Text(
-        '마지막 확인',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: EasySubwayAccessibleColors.mutedText,
-          height: 1.2,
-        ),
-      ),
-      const SizedBox(height: 2),
-      Text(
-        stationVerifiedRelativeLabel(detail.lastVerifiedAt),
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: EasySubwayAccessibleColors.text,
-          height: 1.3,
-        ),
-      ),
       if (layoutSummaryItems.isNotEmpty) ...[
         const SizedBox(height: 16),
         const _StationDetailSectionTitle(title: '역 안 이동'),

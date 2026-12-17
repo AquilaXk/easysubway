@@ -113,6 +113,7 @@ void main() {
   ];
 
   Widget buildDetailBody({
+    StationDetail detail = testStation,
     List<StationExitInfo> exits = testExits,
     List<StationFacilityInfo> facilities = testFacilities,
     Future<void> Function(FacilityReportTarget)? onOpenFacilityReport,
@@ -123,7 +124,7 @@ void main() {
         body: StationDetailBody(
           state: StationDetailState(
             status: StationDetailStatus.success,
-            detail: testStation,
+            detail: detail,
             exits: exits,
             facilities: facilities,
           ),
@@ -166,6 +167,47 @@ void main() {
     expect(find.text('카카오맵에서 보기'), findsNothing);
     expect(find.text('출구까지 거리'), findsNothing);
     expect(find.text('도보 길안내'), findsNothing);
+  });
+
+  testWidgets('nameSub가 없으면 안내 섹션과 마지막 확인을 그리지 않고 nameSub가 있으면 안내 문장만 그린다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(buildDetailBody());
+    await tester.pumpAndSettle();
+
+    expect(find.text('안내'), findsNothing);
+    expect(find.text('마지막 확인'), findsNothing);
+
+    const detailWithGuide = StationDetail(
+      id: 'station-sangnoksu',
+      nameKo: '상록수',
+      nameEn: 'Sangnoksu',
+      nameSub: '환승 통로 공사 안내',
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      latitude: 37.302,
+      longitude: 126.865,
+      lines: [
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '450',
+        ),
+      ],
+    );
+    await tester.pumpWidget(buildDetailBody(detail: detailWithGuide));
+    await tester.pumpAndSettle();
+
+    expect(find.text('안내'), findsOneWidget);
+    expect(find.text('환승 통로 공사 안내'), findsOneWidget);
+    expect(find.text('마지막 확인'), findsNothing);
   });
 
   testWidgets('공식 하차문 정보가 없는 출구만 존재하는 역은 가짜 모듈로 산술 없이 하차문 섹션을 완전히 숨긴다', (

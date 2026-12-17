@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
+import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -117,6 +118,34 @@ void main() {
       expect(titleRect.top, greaterThanOrEqualTo(statusBarHeight));
     },
   );
+
+  testWidgets('StationDetailScreen은 노선도 저장소의 호선별 옆 역 문맥으로 방면 제목을 보완한다', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _SadangStationSearchRepository(),
+            networkMapRepository: _SadangNetworkMapRepository(),
+            realtimeRepository: _SadangRealtimeRepository(),
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('방배 방면'), findsOneWidget);
+    expect(find.text('낙성대 방면'), findsOneWidget);
+    expect(find.text('남태령 방면'), findsOneWidget);
+    expect(find.text('총신대입구(이수) 방면'), findsOneWidget);
+    expect(find.text('외선 방면'), findsNothing);
+    expect(find.text('내선 방면'), findsNothing);
+    expect(find.text('상행 방면'), findsNothing);
+    expect(find.text('하행 방면'), findsNothing);
+  });
 }
 
 class _FakeStationSearchRepository implements StationSearchRepository {
@@ -187,6 +216,216 @@ class _FakeRealtimeRepository implements RealtimeRepository {
       status: RealtimeSnapshotStatus.fresh,
       receivedAt: '12:00:00',
       arrivals: [],
+    );
+  }
+}
+
+class _SadangStationSearchRepository extends _FakeStationSearchRepository {
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    return const StationDetail(
+      id: 'station-sadang',
+      nameKo: '사당',
+      nameEn: 'Sadang',
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      latitude: 37.476,
+      longitude: 126.981,
+      lines: [
+        StationSearchLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          stationCode: '226',
+        ),
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '433',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<List<StationExitInfo>> listStationExits(String stationId) async =>
+      const [];
+}
+
+class _SadangRealtimeRepository implements RealtimeRepository {
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    final arrivals = switch (query.lineId) {
+      'seoul-2' => const [
+        RealtimeArrival(
+          lineId: 'seoul-2',
+          stationName: '사당',
+          destination: '성수',
+          direction: '외선',
+          trainNo: '2001',
+          message: '2분 후',
+          etaSeconds: 120,
+        ),
+        RealtimeArrival(
+          lineId: 'seoul-2',
+          stationName: '사당',
+          destination: '신도림',
+          direction: '내선',
+          trainNo: '2002',
+          message: '4분 후',
+          etaSeconds: 240,
+        ),
+      ],
+      _ => const [
+        RealtimeArrival(
+          lineId: 'seoul-4',
+          stationName: '사당',
+          destination: '오이도',
+          direction: '하행',
+          trainNo: '4003',
+          message: '6분 후',
+          etaSeconds: 360,
+        ),
+        RealtimeArrival(
+          lineId: 'seoul-4',
+          stationName: '사당',
+          destination: '불암산',
+          direction: '상행',
+          trainNo: '4004',
+          message: '8분 후',
+          etaSeconds: 480,
+        ),
+      ],
+    };
+    return RealtimeSnapshot(
+      status: RealtimeSnapshotStatus.fresh,
+      receivedAt: '2026-12-17T13:56:23.828208959Z',
+      arrivals: arrivals,
+    );
+  }
+}
+
+class _SadangNetworkMapRepository implements NetworkMapRepository {
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    NetworkMapStation station({
+      required String id,
+      required String nameKo,
+      required String lineId,
+      required int sequence,
+    }) {
+      return NetworkMapStation(
+        id: id,
+        nameKo: nameKo,
+        nameEn: nameKo,
+        region: '수도권',
+        lineId: lineId,
+        stationCode: '$sequence',
+        sequence: sequence,
+        position: const NetworkMapPosition(
+          x: 0,
+          y: 0,
+          labelDx: 0,
+          labelDy: 0,
+          upPath: '',
+          downPath: '',
+          sourceId: 'fixture',
+        ),
+      );
+    }
+
+    return NetworkMapData(
+      regions: const [NetworkMapRegion(name: '수도권')],
+      selectedRegion: '수도권',
+      lines: const [
+        NetworkMapLine(
+          id: 'seoul-2',
+          name: '수도권 2호선',
+          color: '#00A84D',
+          region: '수도권',
+        ),
+        NetworkMapLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          region: '수도권',
+        ),
+      ],
+      stations: [
+        station(
+          id: 'station-bangbae',
+          nameKo: '방배',
+          lineId: 'seoul-2',
+          sequence: 9,
+        ),
+        station(
+          id: 'station-sadang',
+          nameKo: '사당',
+          lineId: 'seoul-2',
+          sequence: 10,
+        ),
+        station(
+          id: 'station-nakseongdae',
+          nameKo: '낙성대',
+          lineId: 'seoul-2',
+          sequence: 11,
+        ),
+        station(
+          id: 'station-sadang',
+          nameKo: '사당',
+          lineId: 'seoul-4',
+          sequence: 20,
+        ),
+        station(
+          id: 'station-namtaeryeong',
+          nameKo: '남태령',
+          lineId: 'seoul-4',
+          sequence: 19,
+        ),
+        station(
+          id: 'station-chongsin',
+          nameKo: '총신대입구(이수)',
+          lineId: 'seoul-4',
+          sequence: 21,
+        ),
+      ],
+      edges: const [
+        NetworkMapEdge(
+          id: 'edge-2-prev',
+          lineId: 'seoul-2',
+          fromStationId: 'station-bangbae',
+          toStationId: 'station-sadang',
+          accessibilityStatus: 'AVAILABLE',
+          reliabilityScore: 100,
+        ),
+        NetworkMapEdge(
+          id: 'edge-2-next',
+          lineId: 'seoul-2',
+          fromStationId: 'station-sadang',
+          toStationId: 'station-nakseongdae',
+          accessibilityStatus: 'AVAILABLE',
+          reliabilityScore: 100,
+        ),
+        NetworkMapEdge(
+          id: 'edge-4-prev',
+          lineId: 'seoul-4',
+          fromStationId: 'station-namtaeryeong',
+          toStationId: 'station-sadang',
+          accessibilityStatus: 'AVAILABLE',
+          reliabilityScore: 100,
+        ),
+        NetworkMapEdge(
+          id: 'edge-4-next',
+          lineId: 'seoul-4',
+          fromStationId: 'station-sadang',
+          toStationId: 'station-chongsin',
+          accessibilityStatus: 'AVAILABLE',
+          reliabilityScore: 100,
+        ),
+      ],
+      positionSources: const [],
     );
   }
 }

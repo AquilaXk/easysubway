@@ -10,6 +10,7 @@ import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_target.dart';
+import '../../network_map/domain/network_map_models.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
@@ -28,6 +29,7 @@ Future<T?> showStationDetailSheet<T>({
   FavoriteStationRepository? favoriteRepository,
   WidgetBuilder? bottomAdBuilder,
   RealtimeRepository? realtimeRepository,
+  NetworkMapRepository? networkMapRepository,
   bool enableRealtimePolling = true,
   StationTimetableRepository? timetableRepository,
   bool? initiallyFavorite,
@@ -85,6 +87,7 @@ Future<T?> showStationDetailSheet<T>({
             favoriteRepository: favoriteRepository,
             bottomAdBuilder: bottomAdBuilder,
             realtimeRepository: realtimeRepository,
+            networkMapRepository: networkMapRepository,
             enableRealtimePolling: enableRealtimePolling,
             timetableRepository: timetableRepository,
             stationId: stationId,
@@ -110,6 +113,7 @@ class StationDetailScreen extends StatefulWidget {
     this.favoriteRepository,
     this.bottomAdBuilder,
     this.realtimeRepository,
+    this.networkMapRepository,
     this.enableRealtimePolling = true,
     this.timetableRepository,
     this.initiallyFavorite,
@@ -127,6 +131,7 @@ class StationDetailScreen extends StatefulWidget {
   final FavoriteStationRepository? favoriteRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RealtimeRepository? realtimeRepository;
+  final NetworkMapRepository? networkMapRepository;
   final bool enableRealtimePolling;
   final StationTimetableRepository? timetableRepository;
   final String stationId;
@@ -154,6 +159,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
     WidgetsBinding.instance.addObserver(this);
     _controller = StationDetailController(
       repository: widget.repository,
+      networkMapRepository: widget.networkMapRepository,
       realtimeRepository: widget.realtimeRepository,
       enableRealtimePolling: widget.enableRealtimePolling,
     );
@@ -300,6 +306,7 @@ class StationDetailExpandHost extends StatefulWidget {
     this.favoriteRepository,
     this.bottomAdBuilder,
     this.realtimeRepository,
+    this.networkMapRepository,
     this.timetableRepository,
     this.initiallyFavorite,
     this.facilityReportDraftTargetStore,
@@ -321,6 +328,7 @@ class StationDetailExpandHost extends StatefulWidget {
   final FavoriteStationRepository? favoriteRepository;
   final WidgetBuilder? bottomAdBuilder;
   final RealtimeRepository? realtimeRepository;
+  final NetworkMapRepository? networkMapRepository;
   final StationTimetableRepository? timetableRepository;
   final String stationId;
   final bool? initiallyFavorite;
@@ -351,6 +359,7 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
     super.initState();
     _controller = StationDetailController(
       repository: widget.repository,
+      networkMapRepository: widget.networkMapRepository,
       realtimeRepository: widget.realtimeRepository,
     );
     _bindFavorite(widget.stationId, widget.initiallyFavorite);

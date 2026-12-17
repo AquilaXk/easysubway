@@ -301,8 +301,7 @@ class StationDetail {
   String get displayName => formatKoreanStationName(nameKo);
 
   String get semanticLabel {
-    return '$displayName 자세한 안내, $lineLabel, '
-        '마지막 확인 ${stationVerifiedRelativeLabel(lastVerifiedAt)}';
+    return '$displayName 자세한 안내, $lineLabel';
   }
 }
 

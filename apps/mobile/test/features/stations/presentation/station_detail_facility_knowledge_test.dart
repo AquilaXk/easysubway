@@ -40,11 +40,12 @@ StationFacilityInfo _installed(String type, String name) {
   );
 }
 
-StationDetail _withAbsences(Set<String> absentTypes) {
+StationDetail _withAbsences(Set<String> absentTypes, {String nameSub = ''}) {
   return StationDetail(
     id: _geumnamno.id,
     nameKo: _geumnamno.nameKo,
     nameEn: _geumnamno.nameEn,
+    nameSub: nameSub,
     region: _geumnamno.region,
     dataQualityLevel: _geumnamno.dataQualityLevel,
     lastVerifiedAt: _geumnamno.lastVerifiedAt,
@@ -241,16 +242,22 @@ void main() {
   });
 
   testWidgets('화면에 그릴 칸이 없는 미설치 증거만 있는 역은 역정보 구역과 여백을 두지 않는다', (tester) async {
-    await _pumpDetail(tester, facilities: const []);
+    const guide = '대합실 공사 안내';
+    await _pumpDetail(
+      tester,
+      detail: _withAbsences(const {}, nameSub: guide),
+      facilities: const [],
+    );
     final noEvidenceTop = tester.getTopLeft(find.text('안내')).dy;
 
     await _pumpDetail(
       tester,
-      detail: _withAbsences(const {'ESCALATOR'}),
+      detail: _withAbsences(const {'ESCALATOR'}, nameSub: guide),
       facilities: const [],
     );
 
     expect(find.text('역정보'), findsNothing);
+    expect(find.text(guide), findsOneWidget);
     expect(tester.getTopLeft(find.text('안내')).dy, noEvidenceTop);
   });
 

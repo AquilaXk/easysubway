@@ -52,10 +52,10 @@ void main() {
 
     expect(launcher.lookTargets, hasLength(1));
     expect(launcher.lookTargets.single.label, '상록수역 2번 출구');
-    expect(find.text('카카오맵을 열었습니다.'), findsOneWidget);
+    expect(find.text('지도 앱을 열었어요.'), findsOneWidget);
   });
 
-  testWidgets('미리보기 탭은 현재 선택 출구를 기존 카카오맵 launcher로 연다', (tester) async {
+  testWidgets('미리보기 탭은 현재 선택 출구를 기존 지도 launcher로 연다', (tester) async {
     final launcher = _RecordingMapLauncher();
     await _pumpSection(tester, launcher: launcher);
 
@@ -66,7 +66,7 @@ void main() {
 
     expect(launcher.lookTargets, hasLength(1));
     expect(launcher.lookTargets.single.label, '상록수역 2번 출구');
-    expect(find.text('카카오맵을 열었습니다.'), findsOneWidget);
+    expect(find.text('지도 앱을 열었어요.'), findsOneWidget);
   });
 
   testWidgets('출구 목록이 바뀌면 새 목록의 첫 출구로 돌아간다', (tester) async {

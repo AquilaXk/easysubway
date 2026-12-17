@@ -100,4 +100,26 @@ void main() {
       );
     });
   });
+
+  group('formatRealtimeReceivedAt', () {
+    test('ISO 시각을 KST 12시간제 표시·낭독 라벨로 바꾼다', () {
+      final label = formatRealtimeReceivedAt('2026-12-17T13:56:23.828208959Z');
+
+      expect(label?.visible, '오후 10:56');
+      expect(label?.spoken, '오후 10시 56분');
+    });
+
+    test('offset 없는 서버 시각도 UTC로 해석해 KST로 표시한다', () {
+      final label = formatRealtimeReceivedAt('2026-12-17T04:05:00');
+
+      expect(label?.visible, '오후 1:05');
+      expect(label?.spoken, '오후 1시 5분');
+    });
+
+    for (final raw in const ['', '   ', '방금', 'not-a-date']) {
+      test('해석할 수 없거나 비어 있으면 null이다: "$raw"', () {
+        expect(formatRealtimeReceivedAt(raw), isNull);
+      });
+    }
+  });
 }

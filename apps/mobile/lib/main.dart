@@ -196,6 +196,7 @@ Future<void> main() async {
             bootstrap.dependencies.adRepository,
           ),
           realtimeRepository: bootstrap.dependencies.realtimeRepository,
+          networkMapRepository: bootstrap.dependencies.networkMapRepository,
           timetableRepository:
               bootstrap.dependencies.stationTimetableRepository,
           stationId: stationId,

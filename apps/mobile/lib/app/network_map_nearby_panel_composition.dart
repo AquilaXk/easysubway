@@ -154,15 +154,11 @@ VoidCallback? _refreshAction(
 
 /// 실시간을 받은 시각. 받은 실시간이 없거나 시각을 해석할 수 없으면 null이라 줄에서 빠진다.
 ({String visible, String spoken})? _receivedAtLabel(RealtimeSnapshot realtime) {
-  final received =
-      realtime.status == RealtimeSnapshotStatus.fresh ||
-          realtime.status == RealtimeSnapshotStatus.stale
-      ? parseServerDateTime(realtime.receivedAt.trim())
-      : null;
-  if (received == null) {
+  if (realtime.status != RealtimeSnapshotStatus.fresh &&
+      realtime.status != RealtimeSnapshotStatus.stale) {
     return null;
   }
-  return (visible: kstClock(received), spoken: kstSpokenClock(received));
+  return formatRealtimeReceivedAt(realtime.receivedAt);
 }
 
 Color _networkMapNearbySelectedLineColor(StationSearchLine? line) {

@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/facility_status.dart';
 import '../../../mobile_error_reporter.dart';
+import '../../network_map/domain/network_map_edge_topology.dart';
+import '../../network_map/domain/network_map_models.dart';
 import '../../realtime/realtime_repository.dart';
+import '../domain/station_direction_context.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
@@ -70,6 +73,7 @@ class StationDetailState {
     this.exits = const [],
     this.facilities = const [],
     this.realtimeSnapshot = const RealtimeSnapshot.unavailable(),
+    this.realtimeDirectionContexts = const <String, StationDirectionContext>{},
     this.message = '',
   });
 
@@ -79,6 +83,7 @@ class StationDetailState {
       exits = const [],
       facilities = const [],
       realtimeSnapshot = const RealtimeSnapshot.unavailable(),
+      realtimeDirectionContexts = const <String, StationDirectionContext>{},
       message = '';
 
   final StationDetailStatus status;
@@ -86,6 +91,9 @@ class StationDetailState {
   final List<StationExitInfo> exits;
   final List<StationFacilityInfo> facilities;
   final RealtimeSnapshot realtimeSnapshot;
+
+  /// 호선 id별 실시간 도착 방면 제목에 쓸 이전·다음 역 문맥.
+  final Map<String, StationDirectionContext> realtimeDirectionContexts;
   final String message;
 
   List<StationFacilityInfo> get prioritizedFacilities {
@@ -204,12 +212,14 @@ class StationDetailState {
 class StationDetailController extends ChangeNotifier {
   StationDetailController({
     required this.repository,
+    this.networkMapRepository,
     this.realtimeRepository,
     this.enableRealtimePolling = true,
     this.realtimePollingInterval = const Duration(seconds: 15),
   });
 
   final StationSearchRepository repository;
+  final NetworkMapRepository? networkMapRepository;
   final RealtimeRepository? realtimeRepository;
   final bool enableRealtimePolling;
   final Duration realtimePollingInterval;
@@ -249,7 +259,11 @@ class StationDetailController extends ChangeNotifier {
         realtimeSnapshot: const RealtimeSnapshot.loading(),
       );
       notifyListeners();
-      await _refreshRealtimeSnapshot(detail, generation);
+      await _refreshRealtimeSnapshot(
+        detail,
+        generation,
+        directionContextsFuture: _resolveRealtimeDirectionContexts(detail),
+      );
       if (_isCurrentLoad(generation) && enableRealtimePolling) {
         startRealtimePolling();
       }
@@ -290,6 +304,7 @@ class StationDetailController extends ChangeNotifier {
       exits: _state.exits,
       facilities: _state.facilities,
       realtimeSnapshot: const RealtimeSnapshot.loading(),
+      realtimeDirectionContexts: _state.realtimeDirectionContexts,
       message: _state.message,
     );
     notifyListeners();
@@ -339,6 +354,7 @@ class StationDetailController extends ChangeNotifier {
           exits: _state.exits,
           facilities: _state.facilities,
           realtimeSnapshot: realtimeSnapshot,
+          realtimeDirectionContexts: _state.realtimeDirectionContexts,
           message: _state.message,
         );
         notifyListeners();
@@ -352,9 +368,14 @@ class StationDetailController extends ChangeNotifier {
 
   Future<void> _refreshRealtimeSnapshot(
     StationDetail detail,
-    int generation,
-  ) async {
-    final realtimeSnapshot = await _loadRealtimeSnapshot(detail);
+    int generation, {
+    Future<Map<String, StationDirectionContext>>? directionContextsFuture,
+  }) async {
+    final realtimeFuture = _loadRealtimeSnapshot(detail);
+    final directionContexts = directionContextsFuture == null
+        ? _state.realtimeDirectionContexts
+        : await directionContextsFuture;
+    final realtimeSnapshot = await realtimeFuture;
     if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
       return;
     }
@@ -364,9 +385,45 @@ class StationDetailController extends ChangeNotifier {
       exits: _state.exits,
       facilities: _state.facilities,
       realtimeSnapshot: realtimeSnapshot,
+      realtimeDirectionContexts: directionContexts,
       message: _state.message,
     );
     notifyListeners();
+  }
+
+  /// 노선도 저장소의 역·간선 메타데이터로 호선별 이전·다음 역 문맥을 보완한다.
+  /// 문맥을 얻지 못하면 빈 맵을 돌려주고 화면은 행선지 기준 제목으로 대체한다.
+  Future<Map<String, StationDirectionContext>>
+  _resolveRealtimeDirectionContexts(StationDetail detail) async {
+    final repository = networkMapRepository;
+    if (repository == null || detail.lines.isEmpty) {
+      return const <String, StationDirectionContext>{};
+    }
+    try {
+      final region = detail.region.trim();
+      final mapData = await repository.getNetworkMap(
+        region: region.isEmpty ? null : region,
+      );
+      final contexts = <String, StationDirectionContext>{};
+      for (final line in detail.lines) {
+        final pair = networkMapAdjacentStationPair(
+          stations: mapData.stations,
+          edges: mapData.edges,
+          stationId: detail.id,
+          lineId: line.id,
+        );
+        final context = StationDirectionContext(
+          previousStation: pair.leftName,
+          nextStation: pair.rightName,
+        );
+        if (!context.isEmpty) {
+          contexts[line.id] = context;
+        }
+      }
+      return Map.unmodifiable(contexts);
+    } catch (_) {
+      return const <String, StationDirectionContext>{};
+    }
   }
 
   bool _isCurrentLoad(int generation) {

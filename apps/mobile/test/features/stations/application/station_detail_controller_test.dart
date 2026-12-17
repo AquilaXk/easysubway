@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
@@ -437,6 +438,201 @@ void main() {
       expect(snapshot.message, '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.');
     },
   );
+
+  test('StationDetailController는 노선도 저장소에서 호선별 이전·다음 역 문맥을 보완한다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+      StationSearchLine(
+        id: 'seoul-4',
+        name: '수도권 4호선',
+        color: '#00A5DE',
+        stationCode: '433',
+      ),
+    ]);
+    final mapRepo = _FakeNetworkMapRepository(data: _sadangNetworkMapData());
+    final controller = StationDetailController(
+      repository: searchRepo,
+      networkMapRepository: mapRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+
+    expect(mapRepo.requestedRegions, ['수도권']);
+    final contexts = controller.state.realtimeDirectionContexts;
+    expect(contexts['seoul-2']?.previousStation, '방배');
+    expect(contexts['seoul-2']?.nextStation, '낙성대');
+    expect(contexts['seoul-4']?.previousStation, '남태령');
+    expect(contexts['seoul-4']?.nextStation, '총신대입구(이수)');
+  });
+
+  test('StationDetailController는 노선도 문맥 조회가 실패해도 역 상세를 연다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+    ]);
+    final controller = StationDetailController(
+      repository: searchRepo,
+      networkMapRepository: _FailingNetworkMapRepository(),
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+
+    expect(controller.state.status, StationDetailStatus.success);
+    expect(controller.state.realtimeDirectionContexts, isEmpty);
+  });
+}
+
+NetworkMapData _sadangNetworkMapData() {
+  NetworkMapStation station({
+    required String id,
+    required String nameKo,
+    required String lineId,
+    required int sequence,
+  }) {
+    return NetworkMapStation(
+      id: id,
+      nameKo: nameKo,
+      nameEn: nameKo,
+      region: '수도권',
+      lineId: lineId,
+      stationCode: '$sequence',
+      sequence: sequence,
+      position: const NetworkMapPosition(
+        x: 0,
+        y: 0,
+        labelDx: 0,
+        labelDy: 0,
+        upPath: '',
+        downPath: '',
+        sourceId: 'fixture',
+      ),
+    );
+  }
+
+  return NetworkMapData(
+    regions: const [NetworkMapRegion(name: '수도권')],
+    selectedRegion: '수도권',
+    lines: const [
+      NetworkMapLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        region: '수도권',
+      ),
+      NetworkMapLine(
+        id: 'seoul-4',
+        name: '수도권 4호선',
+        color: '#00A5DE',
+        region: '수도권',
+      ),
+    ],
+    stations: [
+      station(
+        id: 'station-bangbae',
+        nameKo: '방배',
+        lineId: 'seoul-2',
+        sequence: 9,
+      ),
+      station(
+        id: 'station-sadang',
+        nameKo: '사당',
+        lineId: 'seoul-2',
+        sequence: 10,
+      ),
+      station(
+        id: 'station-nakseongdae',
+        nameKo: '낙성대',
+        lineId: 'seoul-2',
+        sequence: 11,
+      ),
+      station(
+        id: 'station-sadang',
+        nameKo: '사당',
+        lineId: 'seoul-4',
+        sequence: 20,
+      ),
+      station(
+        id: 'station-namtaeryeong',
+        nameKo: '남태령',
+        lineId: 'seoul-4',
+        sequence: 19,
+      ),
+      station(
+        id: 'station-chongsin',
+        nameKo: '총신대입구(이수)',
+        lineId: 'seoul-4',
+        sequence: 21,
+      ),
+    ],
+    edges: const [
+      NetworkMapEdge(
+        id: 'edge-2-prev',
+        lineId: 'seoul-2',
+        fromStationId: 'station-bangbae',
+        toStationId: 'station-sadang',
+        accessibilityStatus: 'AVAILABLE',
+        reliabilityScore: 100,
+      ),
+      NetworkMapEdge(
+        id: 'edge-2-next',
+        lineId: 'seoul-2',
+        fromStationId: 'station-sadang',
+        toStationId: 'station-nakseongdae',
+        accessibilityStatus: 'AVAILABLE',
+        reliabilityScore: 100,
+      ),
+      NetworkMapEdge(
+        id: 'edge-4-prev',
+        lineId: 'seoul-4',
+        fromStationId: 'station-namtaeryeong',
+        toStationId: 'station-sadang',
+        accessibilityStatus: 'AVAILABLE',
+        reliabilityScore: 100,
+      ),
+      NetworkMapEdge(
+        id: 'edge-4-next',
+        lineId: 'seoul-4',
+        fromStationId: 'station-sadang',
+        toStationId: 'station-chongsin',
+        accessibilityStatus: 'AVAILABLE',
+        reliabilityScore: 100,
+      ),
+    ],
+    positionSources: const [],
+  );
+}
+
+class _FakeNetworkMapRepository implements NetworkMapRepository {
+  _FakeNetworkMapRepository({required this.data});
+
+  final NetworkMapData data;
+  final requestedRegions = <String?>[];
+
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    requestedRegions.add(region);
+    return data;
+  }
+}
+
+class _FailingNetworkMapRepository implements NetworkMapRepository {
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    throw StateError('network map unavailable');
+  }
 }
 
 class _FakeSearchRepo implements StationSearchRepository {

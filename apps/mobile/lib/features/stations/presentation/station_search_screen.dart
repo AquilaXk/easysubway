@@ -11,6 +11,7 @@ import '../../../search_field.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_target.dart';
 import '../../../core/ui/region_menu.dart';
+import '../../network_map/domain/network_map_models.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_search_controller.dart';
@@ -44,6 +45,7 @@ class StationSearchScreen extends StatefulWidget {
     this.bottomAdBuilder,
     this.searchHistoryRepository,
     this.realtimeRepository,
+    this.networkMapRepository,
     this.timetableRepository,
     this.facilityReportDraftTargetStore,
     this.onOpenFacilityReport,
@@ -62,6 +64,7 @@ class StationSearchScreen extends StatefulWidget {
   final WidgetBuilder? bottomAdBuilder;
   final SearchHistoryRepository? searchHistoryRepository;
   final RealtimeRepository? realtimeRepository;
+  final NetworkMapRepository? networkMapRepository;
   final StationTimetableRepository? timetableRepository;
   final FacilityReportDraftTargetStore? facilityReportDraftTargetStore;
   final Future<void> Function(FacilityReportTarget target)?
@@ -536,6 +539,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
         favoriteRepository: widget.favoriteRepository,
         bottomAdBuilder: widget.bottomAdBuilder,
         realtimeRepository: widget.realtimeRepository,
+        networkMapRepository: widget.networkMapRepository,
         timetableRepository: widget.timetableRepository,
         stationId: result.id,
         facilityReportDraftTargetStore: widget.facilityReportDraftTargetStore,

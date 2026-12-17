@@ -187,7 +187,7 @@ class _StationExitSectionState extends State<StationExitSection> {
       return;
     }
     final message = switch (result) {
-      KakaoMapLaunchResult.app || KakaoMapLaunchResult.web => '카카오맵을 열었습니다.',
+      KakaoMapLaunchResult.app || KakaoMapLaunchResult.web => '지도 앱을 열었어요.',
       KakaoMapLaunchResult.copied => '좌표를 복사했습니다. 지도 앱에서 붙여넣어 주세요.',
       KakaoMapLaunchResult.failed => '지도 앱을 열지 못했어요. 잠시 후 다시 시도해 주세요.',
     };

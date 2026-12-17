@@ -196,7 +196,20 @@ void main() {
     expect(capturedOption!.zoomLevel, 16);
     expect(capturedOption!.viewName, isNull);
     expect(
-      find.bySemanticsLabel('1번 출구 카카오맵에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'),
+      find.bySemanticsLabel('1번 출구 지도 앱에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('미리보기와 접근성 라벨은 외부 지도 서비스 이름 대신 중립 문구를 쓴다', (tester) async {
+    await _pumpPreview(
+      tester,
+      nativeMapBuilder: _recordingMapBuilder(onBuild: (_) {}),
+    );
+
+    expect(find.text('지도 앱에서 보기'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('상록수역 1번 출구 지도 앱에서 보기, 새 앱이 열립니다'),
       findsOneWidget,
     );
   });
@@ -486,7 +499,7 @@ void main() {
       nativeMapBuilder: _recordingMapBuilder(onBuild: (_) {}),
     );
 
-    await tester.tap(find.bySemanticsLabel('상록수역 1번 출구 카카오맵에서 보기, 새 앱이 열립니다'));
+    await tester.tap(find.bySemanticsLabel('상록수역 1번 출구 지도 앱에서 보기, 새 앱이 열립니다'));
     await tester.pump();
 
     expect(openCount, 1);
@@ -510,7 +523,7 @@ void main() {
 
     expect(find.bySemanticsLabel('native map internal'), findsNothing);
     expect(
-      find.bySemanticsLabel('상록수역 1번 출구 카카오맵에서 보기, 새 앱이 열립니다'),
+      find.bySemanticsLabel('상록수역 1번 출구 지도 앱에서 보기, 새 앱이 열립니다'),
       findsOneWidget,
     );
   });
