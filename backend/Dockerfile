@@ -5,7 +5,7 @@ ARG TARGETARCH
 # 베이스 이미지에 포함된 미사용 Go 바이너리(pebble)를 제거해 Go stdlib 취약점 노출을 막는다.
 RUN export DEBIAN_FRONTEND=noninteractive && \
     apt-get update && \
-    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin libc-gconv-modules-extra locales && \
+    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin libc-gconv-modules-extra locales login login.defs passwd && \
     rm -f /usr/bin/pebble && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd --system --gid 10001 app && \
