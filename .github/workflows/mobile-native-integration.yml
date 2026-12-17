@@ -164,7 +164,7 @@ jobs:
   ios-native:
     name: iOS Journey native smoke
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       NATIVE_TARGETS: native_test core_screen_a11y_smoke_test core_screen_a11y_smoke_test:3.12

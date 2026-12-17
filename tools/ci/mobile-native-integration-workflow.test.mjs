@@ -77,7 +77,7 @@ test("native workflow runs one bounded Android and iOS simulator Journey smoke",
   assert.match(workflow, /\{"schemaVersion":1,"lane":"android-native","status":"PENDING"\}/u);
   assert.match(workflow, /^          name: mobile-native-android-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m);
 
-  assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n    timeout-minutes: 35\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
+  assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n    timeout-minutes: 40\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
   assert.equal((workflow.match(/flutter-version: "3\.44\.0"/gu) ?? []).length, 2);
   assert.equal((workflow.match(/flutter pub get --enforce-lockfile/gu) ?? []).length, 2);
   assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
@@ -750,8 +750,9 @@ test("only the first drive builds: later drives reuse the app binary and the sca
   assert.deepEqual(run.fontScales, ["1.0", "2.0"]);
   assert.ok(run.exists("flutter-drive-scale-1.0.log"));
   assert.ok(run.exists("flutter-drive-scale-2.0.log"));
-  // 빌드를 포함하는 첫 drive만 넉넉한 시간 제한을 받는다.
-  assert.deepEqual(run.timeouts, ["900s", "300s"]);
+  // 빌드를 포함하는 첫 drive만 넉넉한 시간 제한을 받는다. 성공한 iOS run의 첫 drive가
+  // 13~15분이라 15분 제한은 여유가 없어 20분으로 둔다.
+  assert.deepEqual(run.timeouts, ["1200s", "300s"]);
 });
 
 test("a run with one scale never needs a reusable binary", () => {

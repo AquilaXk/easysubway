@@ -40,7 +40,8 @@ set -uo pipefail
 
 # 첫 drive는 패키지 내려받기와 앱 빌드(Xcode·Gradle)를 포함하므로 시간 제한이 넉넉해야 한다. 산출물을 재사용하는
 # drive는 설치·실행·테스트만 하므로(CI 실측 1~2분) 제한을 짧게 둬, 앱 실행 뒤 멈춘 drive를 오래 붙들지 않는다.
-build_drive_timeout_seconds=900
+# 첫 drive는 성공한 iOS run도 13~15분이 걸려 15분 제한은 여유가 없었다(12-17 timeout 실패). 20분으로 둔다.
+build_drive_timeout_seconds=1200
 reuse_drive_timeout_seconds=300
 # shellcheck disable=SC2034 # 어댑터의 platform_drive가 쓴다.
 drive_timeout_seconds="${build_drive_timeout_seconds}"
