@@ -63,7 +63,7 @@
       },
       "itxCoverageContract": {
         "path": "tools/datapack/itx-cheongchun-coverage-contract.json",
-        "sha256": "b0cc45b6a5fbbf95ccb4d02f49eea5ff4535ff6da9a92cd25f84e3dfb01921da"
+        "sha256": "9eb66fc21047128a151018a0ddc8345cc3dd5367cff8d1bf23e879e00a09d672"
       },
       "incheonTimetables": {
         "line1": {
@@ -114,8 +114,8 @@
         }
       ]
     },
-    "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261213110952305.json",
-    "itxTopologyEvidenceSha256": "0bc87d7e26afb1730e0e134617c39f65c1732a656dac1b4b4753162cdb642247",
+    "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json",
+    "itxTopologyEvidenceSha256": "88e24c8a8ffc3341294d6ecea04a479f3874e8538de1c02aed51e2a5a0adbd84",
     "derivedDistanceDirections": [
       {
         "directionKey": "station-021157f2f07e:line-558d0bd8312d->seoul-4",
@@ -7852,27 +7852,27 @@
     ]
   },
   "releaseIdentity": {
-    "candidateId": "nationwide-candidate-20261217-seq207",
-    "publishedAt": "2026-12-17T08:50:04.875Z",
-    "releaseSequence": 207
+    "candidateId": "nationwide-candidate-20261217-seq208",
+    "publishedAt": "2026-12-17T22:23:45.314Z",
+    "releaseSequence": 208
   },
   "builderIdentity": {
-    "gitSha": "5eeed13f16c455a3b705bb202d5ef087a250b454",
+    "gitSha": "ac84dce563d03321da80be627d12fbf7c2d145f8",
     "version": "build-datapack.mjs@26"
   },
   "authority": {
-    "candidateId": "nationwide-candidate-20261217-seq207",
+    "candidateId": "nationwide-candidate-20261217-seq208",
     "scopeId": "nationwide_routing_android_v1",
-    "approvalId": "release-request-nationwide-candidate-20261217-seq207",
+    "approvalId": "release-request-nationwide-candidate-20261217-seq208",
     "requestedBy": "datapack-scheduled-refresh",
     "approvedBy": "datapack-release-gates"
   },
   "routeEdgeInput": {
     "path": "tools/datapack/release/nationwide-route-edge-input.json",
-    "sha256": "d25524b3bd485f7dd3850306eed97bd22220d7ccba69b4a145a5d256e1216867"
+    "sha256": "1f0a2ca3cc8e359529c2d2c8d02ea3637fb027a36560741f307c917486dca0d3"
   },
   "stationLineInput": {
     "path": "tools/datapack/release/nationwide-station-line-input.json",
-    "sha256": "34929914e7607fefd67b798443867aa6500f337ddd975d8ca8367b14b42c59b9"
+    "sha256": "23b59d623be22342f5088dc4fea472b722c8374ece6b033e1fb7abecab2ad8c6"
   }
 }
