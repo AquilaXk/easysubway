@@ -232,6 +232,9 @@ class _StationDetailStickyBottomBar extends StatelessWidget {
             nameKo: detail.nameKo,
           );
           routeDraftController?.setOrigin(station);
+          if (routeDraftController?.draft.hasSameOriginDestination ?? false) {
+            return;
+          }
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('${station.displayName}을 출발역으로 설정했습니다')),
           );
@@ -278,6 +281,9 @@ class _StationDetailStickyBottomBar extends StatelessWidget {
             nameKo: detail.nameKo,
           );
           routeDraftController?.setDestination(station);
+          if (routeDraftController?.draft.hasSameOriginDestination ?? false) {
+            return;
+          }
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('${station.displayName}을 도착역으로 설정했습니다')),
           );

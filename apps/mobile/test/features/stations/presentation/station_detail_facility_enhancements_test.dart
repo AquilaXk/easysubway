@@ -1,6 +1,7 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/route_draft/application/route_draft_controller.dart';
+import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -480,7 +481,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(buildDetailBody());
+    final controller = RouteDraftController();
+    await tester.pumpWidget(buildDetailBody(routeDraftController: controller));
     await tester.pumpAndSettle();
 
     // 출발 버튼 탭
@@ -492,29 +494,33 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
-    // 도착 버튼 탭
+    // 같은 역을 도착으로 설정하면 중복 안내 빈 상태가 보여 주므로 성공 스낵바를 띄우지 않는다.
     await tester.tap(
       find.byKey(const Key('stationDetailSetDestinationButton')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('상록수역을 도착역으로 설정했습니다'), findsOneWidget);
-
-    // 전체 시간표 버튼 탭
-    await tester.tap(
-      find.byKey(const Key('stationTimetableButton')),
-      warnIfMissed: false,
-    );
-    await tester.pumpAndSettle();
+    expect(find.text('상록수역을 도착역으로 설정했습니다'), findsNothing);
+    expect(controller.draft.origin?.id, 'station-sangnoksu');
+    expect(controller.draft.destination?.id, 'station-sangnoksu');
 
     // 첫차·막차 버튼 탭
     await tester.tap(
       find.byKey(const Key('stationDetailBottomFirstLastButton')),
-      warnIfMissed: false,
     );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // 전체 시간표 버튼 탭
+    await tester.tap(find.byKey(const Key('stationTimetableButton')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
   });
 
-  testWidgets('같은 역을 출발·도착으로 모두 고르면 두 순서 모두 그대로 설정한다', (tester) async {
+  testWidgets('같은 역을 출발·도착으로 모두 고르면 두 순서 모두 설정하되 중복 성공 스낵바는 띄우지 않는다', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -535,7 +541,7 @@ void main() {
       find.byKey(const Key('stationDetailSetDestinationButton')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('상록수역을 도착역으로 설정했습니다'), findsOneWidget);
+    expect(find.text('상록수역을 도착역으로 설정했습니다'), findsNothing);
     expect(originFirst.draft.origin?.id, 'station-sangnoksu');
     expect(originFirst.draft.destination?.id, 'station-sangnoksu');
     await tester.pump(const Duration(seconds: 4));
@@ -558,9 +564,29 @@ void main() {
 
     await tester.tap(find.byKey(const Key('stationDetailSetOriginButton')));
     await tester.pumpAndSettle();
-    expect(find.text('상록수역을 출발역으로 설정했습니다'), findsOneWidget);
+    expect(find.text('상록수역을 출발역으로 설정했습니다'), findsNothing);
     expect(destinationFirst.draft.destination?.id, 'station-sangnoksu');
     expect(destinationFirst.draft.origin?.id, 'station-sangnoksu');
+  });
+
+  testWidgets('출발역이 다른 역이면 도착역 설정 성공 스낵바를 그대로 띄운다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = RouteDraftController()
+      ..setOrigin(const RouteDraftStation(id: 'station-other', nameKo: '강남'));
+    await tester.pumpWidget(buildDetailBody(routeDraftController: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('stationDetailSetDestinationButton')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('상록수역을 도착역으로 설정했습니다'), findsOneWidget);
+    expect(controller.draft.origin?.id, 'station-other');
+    expect(controller.draft.destination?.id, 'station-sangnoksu');
   });
 
   testWidgets('휠체어 리프트 시설이 있을 때 전용 키로 리포트 버튼이 제공된다', (tester) async {

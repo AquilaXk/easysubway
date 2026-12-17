@@ -63,6 +63,13 @@ class RouteDraft {
 
   bool get isEmpty => origin == null && destination == null && waypoint == null;
 
+  /// 출발·도착이 모두 정해졌고 같은 역이면 결과 영역에 중복 빈 상태를 띄운다.
+  bool get hasSameOriginDestination {
+    final origin = this.origin;
+    final destination = this.destination;
+    return origin != null && destination != null && origin.id == destination.id;
+  }
+
   String get originLabel {
     final station = origin;
     return station == null ? '출발 미정' : '출발 ${station.displayName}';

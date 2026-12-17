@@ -41,6 +41,9 @@ class StationDetailRouteActions extends StatelessWidget {
           iconColor: EasySubwayAccessibleColors.interactionPrimary,
           onPressed: () {
             draftController.setOrigin(station);
+            if (draftController.draft.hasSameOriginDestination) {
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text('${station.displayName}을 출발역으로 설정했습니다')),
             );
@@ -56,6 +59,9 @@ class StationDetailRouteActions extends StatelessWidget {
           iconColor: EasySubwayAccessibleColors.statusDangerContent,
           onPressed: () {
             draftController.setDestination(station);
+            if (draftController.draft.hasSameOriginDestination) {
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text('${station.displayName}을 도착역으로 설정했습니다')),
             );
