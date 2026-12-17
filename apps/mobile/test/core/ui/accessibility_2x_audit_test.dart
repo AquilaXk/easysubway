@@ -23,6 +23,10 @@ import '../../support/full_tap_target_guideline.dart';
 import '../../support/ios_text_scale.dart';
 import '../../support/journey_result_fixture.dart';
 
+// 2026-08-12 06:00 KST. 화면은 now를 서울 시각으로 바꿔 쓰므로 UTC 순간으로 고정해
+// 실행 기기의 시간대(개발 기기 KST, CI UTC)와 무관하게 같은 시간대가 선택된다.
+final _timetableNow = DateTime.utc(2026, 8, 11, 21, 0);
+
 class _TestTimetableRepository implements StationTimetableRepository {
   @override
   Future<StationTimetable> loadStationTimetable({
@@ -148,7 +152,7 @@ void main() {
             ),
           ],
           repository: _TestTimetableRepository(),
-          now: DateTime(2026, 8, 12, 6, 0),
+          now: _timetableNow,
         ),
       );
 
@@ -236,7 +240,7 @@ void main() {
             ),
           ],
           repository: _TestTimetableRepository(),
-          now: DateTime(2026, 8, 12, 6, 0),
+          now: _timetableNow,
         ),
       ),
     );
