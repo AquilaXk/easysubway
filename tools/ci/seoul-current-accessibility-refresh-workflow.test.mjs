@@ -1,10 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { DEFAULT_REQUEST_TIMEOUT_MS, MAX_REQUEST_ATTEMPTS, RETRY_CAP_DELAY_MS } from "../datapack/collect-seoul-accessibility-evidence.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."); const workflowPath = path.join(root, ".github/workflows/seoul-current-accessibility-refresh.yml");
+const goldenUpdateScript = path.join(root, "tools/datapack/refresh-coverage-golden.mjs");
+const goldenParityTest = path.join(root, "tools/datapack/lib/official-source-coverage-modules.test.mjs");
+const BOT_ENV = {
+  CI: "true",
+  GITHUB_WORKFLOW: "seoul-current-accessibility-refresh.yml",
+  GITHUB_EVENT_NAME: "schedule",
+  GITHUB_REF: "refs/heads/main",
+  ALLOW_UPDATE_GOLDEN_IN_BOT: "1",
+};
+const OTHER_CI_ENV = {
+  CI: "true",
+  GITHUB_WORKFLOW: "data-ci.yml",
+  GITHUB_EVENT_NAME: "pull_request",
+  GITHUB_REF: "refs/pull/1/merge",
+};
+const cleanEnv = (overrides) => {
+  const env = { ...process.env };
+  for (const key of ["CI", "GITHUB_WORKFLOW", "GITHUB_EVENT_NAME", "GITHUB_REF", "ALLOW_UPDATE_GOLDEN_IN_BOT", "UPDATE_GOLDEN", "NODE_TEST_CONTEXT"]) delete env[key];
+  return { ...env, EASYSUBWAY_DATA_PACK_BASE_URL: "https://example.invalid", ...overrides };
+};
 test("Seoul refresh workflow is due-only, main-only, collector-retry, OCI registration pushing directly to main", () => {
   assert.ok(existsSync(workflowPath));
   const yml = readFileSync(workflowPath, "utf8");
@@ -103,4 +124,61 @@ test("Seoul refresh retries only inside the collector: attempt cap 3, no unbound
   const worstCaseRequestMs = MAX_REQUEST_ATTEMPTS * DEFAULT_REQUEST_TIMEOUT_MS + (MAX_REQUEST_ATTEMPTS - 1) * RETRY_CAP_DELAY_MS;
   const timeoutMs = Number(/timeout-minutes: (\d+)/.exec(yml)[1]) * 60_000;
   assert.ok(WORST_CASE_PAGES * worstCaseRequestMs < timeoutMs / 2, `${WORST_CASE_PAGES * worstCaseRequestMs} ms must stay under half of the ${timeoutMs} ms job timeout`);
+});
+
+test("Seoul refresh golden update step passes the explicit bot allowance without bypassing CI", () => {
+  const yml = readFileSync(workflowPath, "utf8");
+  const start = yml.indexOf("      - name: Refresh coverage golden hash\n");
+  assert.notEqual(start, -1);
+  const end = yml.indexOf("\n      - name: ", start + 1);
+  const step = yml.slice(start, end === -1 ? yml.length : end);
+  assert.match(step, /\n          ALLOW_UPDATE_GOLDEN_IN_BOT: "1"\n/);
+  assert.doesNotMatch(step, /\bCI:\s*"?false"?/);
+});
+
+test("golden update script rejects general CI but allows the Seoul refresh bot context", () => {
+  const rejected = spawnSync(process.execPath, [goldenUpdateScript, "--update"], {
+    cwd: root,
+    env: cleanEnv(OTHER_CI_ENV),
+    encoding: "utf8",
+  });
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /UPDATE_GOLDEN must not run in CI/);
+
+  for (const context of [
+    { ...BOT_ENV, ALLOW_UPDATE_GOLDEN_IN_BOT: undefined },
+    { ...BOT_ENV, GITHUB_WORKFLOW: "data-ci.yml" },
+    { ...BOT_ENV, GITHUB_EVENT_NAME: "pull_request" },
+    { ...BOT_ENV, GITHUB_REF: "refs/heads/feature" },
+  ]) {
+    const env = cleanEnv(context);
+    for (const [key, value] of Object.entries(context)) if (value === undefined) delete env[key];
+    const result = spawnSync(process.execPath, [goldenUpdateScript, "--update"], { cwd: root, env, encoding: "utf8" });
+    assert.equal(result.status, 1, JSON.stringify(context));
+    assert.match(result.stderr, /UPDATE_GOLDEN must not run in CI/);
+  }
+
+  const allowed = spawnSync(process.execPath, [goldenUpdateScript, "--update"], {
+    cwd: root,
+    env: cleanEnv(BOT_ENV),
+    encoding: "utf8",
+  });
+  assert.equal(allowed.status, 0, `${allowed.stdout}\n${allowed.stderr}`);
+  assert.match(allowed.stdout, /coverage golden unchanged|coverage golden updated/);
+});
+
+test("golden parity test rejects UPDATE_GOLDEN in general CI but allows the Seoul refresh bot context", () => {
+  const runParity = (env) =>
+    spawnSync(
+      process.execPath,
+      ["--test", "--test-name-pattern=분할 전 정본 SHA-256", goldenParityTest],
+      { cwd: root, env: cleanEnv({ ...env, UPDATE_GOLDEN: "1" }), encoding: "utf8" },
+    );
+
+  const rejected = runParity(OTHER_CI_ENV);
+  assert.notEqual(rejected.status, 0, `${rejected.stdout}\n${rejected.stderr}`);
+  assert.match(`${rejected.stdout}\n${rejected.stderr}`, /UPDATE_GOLDEN must not run in CI/);
+
+  const allowed = runParity(BOT_ENV);
+  assert.equal(allowed.status, 0, `${allowed.stdout}\n${allowed.stderr}`);
 });

@@ -86,12 +86,12 @@ jobs:
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
         env:
           EASYSUBWAY_DATA_PACK_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
+          ALLOW_UPDATE_GOLDEN_IN_BOT: "1"
         run: |
           set -euo pipefail
           # 서울 스냅샷 갱신은 buildFixture 출력 해시를 바꾼다. 정본 해시를
           # 골든 파일에 함께 갱신하지 않으면 다음 Data CI가 실패한다.
-          # (CI에서 UPDATE_GOLDEN을 켜는 것이 아니라, 봇이 자기 커밋에
-          # 골든 diff를 포함시키는 명시적 절차다.)
+          # CI 차단은 유지하고, 이 봇 워크플로 문맥에만 명시적 허용 신호를 넘긴다.
           node tools/datapack/refresh-coverage-golden.mjs --update
       - name: Commit and push Seoul accessibility refresh
         if: ${{ steps.decision.outputs.state == 'DUE' || steps.decision.outputs.state == 'EXPIRED' }}
