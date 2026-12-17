@@ -483,13 +483,15 @@ components:
     CreateReportRequest:
       type: object
       description: |
-        `stationId`·`facilityId`·`reportType`은 항상 필요합니다. `description`은 선택입니다.
+        `stationId`·`facilityId`·`reportType`·`description`은 항상 필요합니다.
+        `description`은 비워 둘 수 없으며 공백만 있는 값도 `400`으로 거부됩니다.
 
         익명 접수는 `clientSubmissionId`가 있어야 하고, 없으면 인증 자격 증명이 필요합니다.
       required:
         - stationId
         - facilityId
         - reportType
+        - description
       properties:
         stationId:
           type: string
@@ -503,7 +505,8 @@ components:
           $ref: "#/components/schemas/ReportType"
         description:
           type: string
-          description: 제보 내용. 선택 항목입니다.
+          description: 제보 내용. 비워 둘 수 없으며 공백만 있는 값은 거부됩니다.
+          minLength: 1
           maxLength: 1000
         clientSubmissionId:
           $ref: "#/components/schemas/ClientSubmissionId"

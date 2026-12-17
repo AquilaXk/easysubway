@@ -355,6 +355,44 @@ class FacilityReportControllerTest {
 	}
 
 	@Test
+	@DisplayName("제보 내용이 비어 있거나 공백만 있으면 공통 400 응답을 반환한다")
+	void createReportRejectsBlankDescription() throws Exception {
+		for (String descriptionJson : List.of("\"\"", "\"   \"", "null")) {
+			mockMvc.perform(post("/api/v1/reports")
+					.with(user("basic-user"))
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+						{
+						  "stationId": "station-sangnoksu",
+						  "facilityId": "facility-sangnoksu-elevator-1",
+						  "reportType": "BROKEN",
+						  "description": %s
+						}
+						""".formatted(descriptionJson)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.data").doesNotExist())
+				.andExpect(jsonPath("$.message").value("제보 내용을 입력해야 합니다."));
+		}
+
+		mockMvc.perform(post("/api/v1/reports")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "clientSubmissionId": "blank-description-receipt-1",
+					  "stationId": "station-sangnoksu",
+					  "facilityId": "facility-sangnoksu-elevator-1",
+					  "reportType": "BROKEN",
+					  "description": "   "
+					}
+					"""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.data").doesNotExist())
+			.andExpect(jsonPath("$.message").value("제보 내용을 입력해야 합니다."));
+	}
+
+	@Test
 	@DisplayName("알 수 없는 신고 유형은 공통 400 응답을 반환한다")
 	void createReportReturnsCommonErrorForInvalidReportType() throws Exception {
 		mockMvc.perform(post("/api/v1/reports")

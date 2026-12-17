@@ -27,7 +27,7 @@
       "repository": "AquilaXk/easysubway-backend",
       "sourcePath": "contracts/api/report-api.openapi.yaml",
       "sourceCommit": "a6f35cbda7a3098ceb30440773a15d1387f4977a",
-      "sha256": "1014a5442224dc178c46f5457f2e694924bd504af7f42e2344d43b0eaff8e5ca"
+      "sha256": "5b4a56edbbcdb48571e64f8b1be18d19edd2712cf3a6bc20f005e5b57540c39f"
     },
     {
       "hubPath": "contracts/api/train-api.openapi.yaml",

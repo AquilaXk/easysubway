@@ -31,6 +31,17 @@ class FacilityReportController extends ChangeNotifier {
       return;
     }
 
+    final normalizedDescription = description.trim();
+    if (normalizedDescription.isEmpty) {
+      _emitState(
+        const FacilityReportState(
+          status: FacilityReportViewStatus.failure,
+          message: facilityReportDescriptionRequiredMessage,
+        ),
+      );
+      return;
+    }
+
     _emitState(
       const FacilityReportState(
         status: FacilityReportViewStatus.loading,
@@ -44,7 +55,7 @@ class FacilityReportController extends ChangeNotifier {
           stationId: target.stationId,
           facilityId: target.facilityId,
           reportType: selectedType.reportType,
-          description: description,
+          description: normalizedDescription,
           photoFileName: photoAttachment?.fileName,
           photoContentType: photoAttachment?.contentType,
           photoDataBase64: photoAttachment?.dataBase64,

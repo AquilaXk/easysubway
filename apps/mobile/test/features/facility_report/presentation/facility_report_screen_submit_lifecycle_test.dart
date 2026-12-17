@@ -37,6 +37,52 @@ class _RecordingFacilityReportRepository implements FacilityReportRepository {
 }
 
 void main() {
+  testWidgets('설명이 비어 있거나 공백만 있으면 제출하지 않고 입력 안내를 보여준다', (tester) async {
+    final repository = _RecordingFacilityReportRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: repository,
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
+    await tester.pumpAndSettle();
+
+    expect(repository.submitted, isEmpty);
+    expect(find.text('제보 내용을 입력해 주세요.'), findsOneWidget);
+
+    final descriptionInput = find.byKey(
+      const Key('facilityReportDescriptionInput'),
+    );
+    await tester.enterText(descriptionInput, '   ');
+    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
+    await tester.pumpAndSettle();
+
+    expect(repository.submitted, isEmpty);
+    expect(find.text('제보 내용을 입력해 주세요.'), findsOneWidget);
+
+    await tester.enterText(descriptionInput, '  문이 열리지 않습니다.  ');
+    await tester.pump();
+    expect(find.text('제보 내용을 입력해 주세요.'), findsNothing);
+    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
+    await tester.pumpAndSettle();
+
+    expect(repository.submitted, hasLength(1));
+    expect(repository.submitted.single.description, '문이 열리지 않습니다.');
+  });
+
   testWidgets('업로드 확인 대화상자 대기 중 화면이 unmount된 뒤 확인이 완료되어도 예외 없이 제출을 중단한다', (
     tester,
   ) async {

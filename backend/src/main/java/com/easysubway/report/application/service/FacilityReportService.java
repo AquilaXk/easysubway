@@ -191,6 +191,7 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 
 	@Override
 	public FacilityReport createReport(CreateFacilityReportCommand command) {
+		requireDescription(command);
 		Optional<FacilityReport> existing = existingClientSubmission(command);
 		if (existing.isPresent()) {
 			return existing.get();
@@ -200,6 +201,7 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 
 	@Override
 	public CreatedFacilityReport createReportWithReceipt(CreateFacilityReportCommand command) {
+		requireDescription(command);
 		requireClientSubmissionId(command.clientSubmissionId());
 		FacilityReportReceiptTokens.IssuedReceiptToken receiptToken = receiptTokens().issue(command.clientSubmissionId());
 		Optional<FacilityReport> existing = findReportByClientSubmissionId(command.clientSubmissionId());
@@ -728,6 +730,12 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 				saved.status(),
 				exception
 			);
+		}
+	}
+
+	private void requireDescription(CreateFacilityReportCommand command) {
+		if (!hasText(command.description())) {
+			throw new InvalidFacilityReportException("제보 내용을 입력해야 합니다.");
 		}
 	}
 

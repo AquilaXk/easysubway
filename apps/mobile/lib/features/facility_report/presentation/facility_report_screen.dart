@@ -10,6 +10,7 @@ import '../../../mobile_error_reporter.dart';
 import '../application/facility_report_controller.dart';
 import '../application/facility_report_state.dart';
 import '../data/image_picker_facility_report_photo_picker.dart';
+import '../domain/facility_report_exception.dart';
 import '../domain/facility_report_location.dart';
 import '../domain/facility_report_photo.dart';
 import '../domain/facility_report_repository.dart';
@@ -74,6 +75,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   late FacilityReportTypeOption _selectedType;
   FacilityReportLocation? _attachedLocation;
   FacilityReportPhotoAttachment? _photoAttachment;
+  String _descriptionMessage = '';
   String _photoMessage = '';
   String _locationMessage = '';
   bool _isLoadingLocation = false;
@@ -185,13 +187,19 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                         minLines: 2,
                         maxLines: 5,
                         textInputAction: TextInputAction.newline,
+                        onChanged: (value) {
+                          if (_descriptionMessage.isNotEmpty &&
+                              value.trim().isNotEmpty) {
+                            setState(() => _descriptionMessage = '');
+                          }
+                        },
                         style: const TextStyle(
                           fontSize: 16,
                           color: EasySubwayAccessibleColors.text,
                           height: 1.4,
                         ),
                         decoration: const InputDecoration(
-                          hintText: '상황을 짧게 적어 주세요 (선택)',
+                          hintText: '상황을 짧게 적어 주세요',
                           hintStyle: TextStyle(
                             color: EasySubwayAccessibleColors.mutedText,
                             fontSize: 16,
@@ -220,6 +228,14 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                           ),
                         ),
                       ),
+                      if (_descriptionMessage.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        FacilityReportLocationMessage(
+                          key: const Key('facilityReportDescriptionMessage'),
+                          message: _descriptionMessage,
+                          isFailure: true,
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       Align(
                         alignment: Alignment.centerLeft,
@@ -503,6 +519,13 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       _locationMessage == _facilityReportLocationDisabledMessage;
 
   Future<void> _submit() async {
+    final description = _descriptionController.text.trim();
+    if (description.isEmpty) {
+      setState(() {
+        _descriptionMessage = facilityReportDescriptionRequiredMessage;
+      });
+      return;
+    }
     if (_photoAttachment != null || _attachedLocation != null) {
       final confirmed = await _confirmReportUpload();
       if (!mounted || !confirmed) {
@@ -519,7 +542,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       _controller.submit(
         target: widget.target,
         selectedType: _selectedType,
-        description: _descriptionController.text,
+        description: description,
         photoAttachment: _photoAttachment,
         latitude: _attachedLocation?.latitude,
         longitude: _attachedLocation?.longitude,

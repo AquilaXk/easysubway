@@ -200,6 +200,38 @@ class FacilityReportServiceTest {
 	}
 
 	@Test
+	@DisplayName("시설 신고는 제보 내용을 요구한다")
+	void createReportRequiresDescription() {
+		for (String description : List.of("", "   ", " \t\n")) {
+			assertThatThrownBy(() -> service.createReport(reportCommand("anonymous-user-1", description)))
+				.isInstanceOf(InvalidFacilityReportException.class)
+				.hasMessage("제보 내용을 입력해야 합니다.");
+		}
+		assertThatThrownBy(() -> service.createReport(reportCommand("anonymous-user-1", (String) null)))
+			.isInstanceOf(InvalidFacilityReportException.class)
+			.hasMessage("제보 내용을 입력해야 합니다.");
+		assertThatThrownBy(() -> service.createReportWithReceipt(new CreateFacilityReportCommand(
+			null,
+			"client-submission-blank-description",
+			"station-sangnoksu",
+			"facility-sangnoksu-elevator-1",
+			FacilityReportType.BROKEN,
+			"   ",
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null
+		)))
+			.isInstanceOf(InvalidFacilityReportException.class)
+			.hasMessage("제보 내용을 입력해야 합니다.");
+	}
+
+	@Test
 	@DisplayName("시설 신고는 사용자 식별자를 요구한다")
 	void createReportRequiresUserId() {
 		assertThatThrownBy(() -> service.createReport(new CreateFacilityReportCommand(
