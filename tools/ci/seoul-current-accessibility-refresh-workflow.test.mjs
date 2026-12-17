@@ -1,16 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { DEFAULT_REQUEST_TIMEOUT_MS, MAX_REQUEST_ATTEMPTS, RETRY_CAP_DELAY_MS } from "../datapack/collect-seoul-accessibility-evidence.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."); const workflowPath = path.join(root, ".github/workflows/seoul-current-accessibility-refresh.yml");
 const goldenUpdateScript = path.join(root, "tools/datapack/refresh-coverage-golden.mjs");
 const goldenParityTest = path.join(root, "tools/datapack/lib/official-source-coverage-modules.test.mjs");
+const goldenPath = path.join(root, "tools/datapack/testdata/official-source-coverage.sha256");
 const BOT_ENV = {
   CI: "true",
-  GITHUB_WORKFLOW: "seoul-current-accessibility-refresh.yml",
+  GITHUB_WORKFLOW: "Seoul Current Accessibility Refresh",
   GITHUB_EVENT_NAME: "schedule",
   GITHUB_REF: "refs/heads/main",
   ALLOW_UPDATE_GOLDEN_IN_BOT: "1",
@@ -26,6 +27,20 @@ const cleanEnv = (overrides) => {
   for (const key of ["CI", "GITHUB_WORKFLOW", "GITHUB_EVENT_NAME", "GITHUB_REF", "ALLOW_UPDATE_GOLDEN_IN_BOT", "UPDATE_GOLDEN", "NODE_TEST_CONTEXT"]) delete env[key];
   return { ...env, EASYSUBWAY_DATA_PACK_BASE_URL: "https://example.invalid", ...overrides };
 };
+const preserveGolden = (run) => {
+  const original = readFileSync(goldenPath);
+  try {
+    return run();
+  } finally {
+    if (!readFileSync(goldenPath).equals(original)) writeFileSync(goldenPath, original);
+  }
+};
+const BOT_CONTEXT_VIOLATIONS = [
+  { ...BOT_ENV, ALLOW_UPDATE_GOLDEN_IN_BOT: undefined },
+  { ...BOT_ENV, GITHUB_WORKFLOW: "seoul-current-accessibility-refresh.yml" },
+  { ...BOT_ENV, GITHUB_EVENT_NAME: "pull_request" },
+  { ...BOT_ENV, GITHUB_REF: "refs/heads/feature" },
+];
 test("Seoul refresh workflow is due-only, main-only, collector-retry, OCI registration pushing directly to main", () => {
   assert.ok(existsSync(workflowPath));
   const yml = readFileSync(workflowPath, "utf8");
@@ -136,6 +151,12 @@ test("Seoul refresh golden update step passes the explicit bot allowance without
   assert.doesNotMatch(step, /\bCI:\s*"?false"?/);
 });
 
+test("golden update expected workflow value matches the workflow's declared name", () => {
+  const yml = readFileSync(workflowPath, "utf8");
+  const declaredName = /^name:\s*(.+?)\s*$/m.exec(yml)?.[1]?.replace(/^["']|["']$/g, "");
+  assert.equal(declaredName, BOT_ENV.GITHUB_WORKFLOW);
+});
+
 test("golden update script rejects general CI but allows the Seoul refresh bot context", () => {
   const rejected = spawnSync(process.execPath, [goldenUpdateScript, "--update"], {
     cwd: root,
@@ -145,12 +166,7 @@ test("golden update script rejects general CI but allows the Seoul refresh bot c
   assert.equal(rejected.status, 1);
   assert.match(rejected.stderr, /UPDATE_GOLDEN must not run in CI/);
 
-  for (const context of [
-    { ...BOT_ENV, ALLOW_UPDATE_GOLDEN_IN_BOT: undefined },
-    { ...BOT_ENV, GITHUB_WORKFLOW: "data-ci.yml" },
-    { ...BOT_ENV, GITHUB_EVENT_NAME: "pull_request" },
-    { ...BOT_ENV, GITHUB_REF: "refs/heads/feature" },
-  ]) {
+  for (const context of BOT_CONTEXT_VIOLATIONS) {
     const env = cleanEnv(context);
     for (const [key, value] of Object.entries(context)) if (value === undefined) delete env[key];
     const result = spawnSync(process.execPath, [goldenUpdateScript, "--update"], { cwd: root, env, encoding: "utf8" });
@@ -158,11 +174,13 @@ test("golden update script rejects general CI but allows the Seoul refresh bot c
     assert.match(result.stderr, /UPDATE_GOLDEN must not run in CI/);
   }
 
-  const allowed = spawnSync(process.execPath, [goldenUpdateScript, "--update"], {
-    cwd: root,
-    env: cleanEnv(BOT_ENV),
-    encoding: "utf8",
-  });
+  const allowed = preserveGolden(() =>
+    spawnSync(process.execPath, [goldenUpdateScript, "--update"], {
+      cwd: root,
+      env: cleanEnv(BOT_ENV),
+      encoding: "utf8",
+    }),
+  );
   assert.equal(allowed.status, 0, `${allowed.stdout}\n${allowed.stderr}`);
   assert.match(allowed.stdout, /coverage golden unchanged|coverage golden updated/);
 });
@@ -174,11 +192,20 @@ test("golden parity test rejects UPDATE_GOLDEN in general CI but allows the Seou
       ["--test", "--test-name-pattern=분할 전 정본 SHA-256", goldenParityTest],
       { cwd: root, env: cleanEnv({ ...env, UPDATE_GOLDEN: "1" }), encoding: "utf8" },
     );
+  const expectRejected = (env) => {
+    const rejected = runParity(env);
+    assert.notEqual(rejected.status, 0, `${rejected.stdout}\n${rejected.stderr}`);
+    assert.match(`${rejected.stdout}\n${rejected.stderr}`, /UPDATE_GOLDEN must not run in CI/);
+  };
 
-  const rejected = runParity(OTHER_CI_ENV);
-  assert.notEqual(rejected.status, 0, `${rejected.stdout}\n${rejected.stderr}`);
-  assert.match(`${rejected.stdout}\n${rejected.stderr}`, /UPDATE_GOLDEN must not run in CI/);
+  expectRejected(OTHER_CI_ENV);
+  expectRejected({ ...OTHER_CI_ENV, ALLOW_UPDATE_GOLDEN_IN_BOT: "1" });
+  for (const context of BOT_CONTEXT_VIOLATIONS) {
+    const env = { ...context };
+    for (const [key, value] of Object.entries(env)) if (value === undefined) delete env[key];
+    expectRejected(env);
+  }
 
-  const allowed = runParity(BOT_ENV);
+  const allowed = preserveGolden(() => runParity(BOT_ENV));
   assert.equal(allowed.status, 0, `${allowed.stdout}\n${allowed.stderr}`);
 });

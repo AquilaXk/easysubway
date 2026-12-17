@@ -382,7 +382,7 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
   if (process.env.UPDATE_GOLDEN === "1") {
     const allowBotGoldenUpdate =
       process.env.ALLOW_UPDATE_GOLDEN_IN_BOT === "1" &&
-      process.env.GITHUB_WORKFLOW === "seoul-current-accessibility-refresh.yml" &&
+      process.env.GITHUB_WORKFLOW === "Seoul Current Accessibility Refresh" &&
       (process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "workflow_dispatch") &&
       process.env.GITHUB_REF === "refs/heads/main";
     if (process.env.CI === "true" && !allowBotGoldenUpdate) throw new Error("UPDATE_GOLDEN must not run in CI");
