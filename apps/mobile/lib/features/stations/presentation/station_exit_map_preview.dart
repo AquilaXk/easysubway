@@ -252,7 +252,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     }
 
     final option = KakaoMapOption(position: _initialPosition, zoomLevel: 16);
-    final builder = widget.nativeMapBuilder ?? _buildNativeMap;
+    final builder = widget.nativeMapBuilder ?? buildStationExitNativeMap;
     final mapGeneration = _generation;
     final selectedExit = widget.exits.firstWhere(
       (exit) => exit.id == widget.selectedExitId,
@@ -596,7 +596,8 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
   }
 }
 
-Widget _buildNativeMap({
+@visibleForTesting
+Widget buildStationExitNativeMap({
   required Key key,
   required KakaoMapOption option,
   required ValueChanged<KakaoMapController> onMapReady,
@@ -606,7 +607,9 @@ Widget _buildNativeMap({
     key: key,
     option: option,
     forceGesture: false,
-    forceHybridComposition: false,
+    // Android 가상 디스플레이 플랫폼 뷰의 해제·리사이즈 경쟁으로 생기는
+    // 네이티브 크래시를 피하려고 hybrid composition으로 호스팅한다.
+    forceHybridComposition: true,
     onMapReady: onMapReady,
     onMapError: onMapError,
   );

@@ -12,6 +12,21 @@ import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 import '../../../support/pump_until.dart';
 
 void main() {
+  test('Android native map은 가상 디스플레이 해제 경쟁을 피하도록 hybrid composition을 쓴다', () {
+    final map = buildStationExitNativeMap(
+      key: const ValueKey('stationExitNativeMap-test'),
+      option: const KakaoMapOption(
+        position: LatLng(37.302795, 126.866489),
+        zoomLevel: 16,
+      ),
+      onMapReady: (_) {},
+      onMapError: (_) {},
+    );
+
+    expect(map, isA<KakaoMap>());
+    expect((map as KakaoMap).forceHybridComposition, isTrue);
+  });
+
   test('좌표 쌍이 있는 출구만 API 순서대로 미리보기 point가 된다', () {
     final points = stationExitPreviewPoints([
       _exit(id: 'exit-2', number: '2', latitude: 37.2, longitude: 126.2),
