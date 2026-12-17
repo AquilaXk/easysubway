@@ -74,9 +74,11 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   assert.match(ignore, /CVE-2026-47884[\s\S]*?GHSA-pc63-qcmh-9cmg/);
   assert.match(ignore, /CVE-2026-47890[\s\S]*?GHSA-j9f9-w8pj-32f8/);
   assert.doesNotMatch(ignore, /KSV-0118/);
+  assert.doesNotMatch(ignore, /CVE-2026-9704[4-9]|CVE-2026-97053/);
 
   const dockerfile = read("backend/Dockerfile");
   assert.match(dockerfile, /--only-upgrade libc6 libc-bin libc-gconv-modules-extra locales/);
+  assert.match(dockerfile, /rm -f \/usr\/bin\/pebble/);
   assert.match(dockerfile, /rm -rf \/var\/lib\/apt\/lists\/\*/);
 });
 
