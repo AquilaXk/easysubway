@@ -9,9 +9,12 @@
 // 서울 갱신 봇 워크플로 문맥(schedule/workflow_dispatch, main, 명시적 허용
 // 신호)일 때만 예외로 허용한다. GitHub Actions의 GITHUB_WORKFLOW는 워크플로
 // 파일명이 아니라 워크플로 name 값이다.
-// 다른 갱신 봇(KRIC·광주·전국 후보·수도권 토폴로지)은 buildFixture 출력을
-// 바꾸지 않으므로 이 스크립트를 부르지 않는다. 그 경우에도 Data CI의
-// 골든 테스트가 오래된 해시를 실패로 잡아낸다.
+// 다른 갱신 봇(KRIC 시설·광주·전국 후보·수도권 토폴로지)은 buildFixture 출력을
+// 바꾸지 않으므로 이 스크립트를 부르지 않는다. 반면 수동 등록 도구
+// (register-kric-subway-timetable.mjs 등)는 capital-pilot 입력의
+// scheduleProvenance와 인벤토리 스냅샷 id를 바꿔 출력이 달라진다. 그 [Data]
+// 커밋을 만들 때는 같은 커밋에서 로컬에서 --update를 실행해 골든 diff를 넣는다.
+// 빠뜨리면 Data CI의 골든 테스트가 오래된 해시를 실패로 잡아낸다.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
