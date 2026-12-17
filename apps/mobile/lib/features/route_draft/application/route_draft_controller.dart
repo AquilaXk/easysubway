@@ -25,12 +25,14 @@ class RouteDraftController extends ChangeNotifier implements RouteDraftPort {
   }
 
   @override
-  void setOrigin(RouteDraftStation station) {
+  RouteDraftSetResult setOrigin(RouteDraftStation station) {
     // 같은 역이 다른 슬롯(도착·경유)에 이미 있으면 지정을 거부한다. 같은 슬롯
     // 재지정(덮어쓰기)은 허용한다.
-    if (station.id == _draft.destination?.id ||
-        station.id == _draft.waypoint?.id) {
-      return;
+    if (station.id == _draft.destination?.id) {
+      return RouteDraftSetResult.rejectedSameOriginDestination;
+    }
+    if (station.id == _draft.waypoint?.id) {
+      return RouteDraftSetResult.rejectedSameWaypoint;
     }
     _draft = RouteDraft(
       origin: station,
@@ -39,12 +41,16 @@ class RouteDraftController extends ChangeNotifier implements RouteDraftPort {
       lastModifiedAt: DateTime.now(),
     );
     notifyListeners();
+    return RouteDraftSetResult.applied;
   }
 
   @override
-  void setDestination(RouteDraftStation station) {
-    if (station.id == _draft.origin?.id || station.id == _draft.waypoint?.id) {
-      return;
+  RouteDraftSetResult setDestination(RouteDraftStation station) {
+    if (station.id == _draft.origin?.id) {
+      return RouteDraftSetResult.rejectedSameOriginDestination;
+    }
+    if (station.id == _draft.waypoint?.id) {
+      return RouteDraftSetResult.rejectedSameWaypoint;
     }
     _draft = RouteDraft(
       origin: _draft.origin,
@@ -53,13 +59,14 @@ class RouteDraftController extends ChangeNotifier implements RouteDraftPort {
       lastModifiedAt: DateTime.now(),
     );
     notifyListeners();
+    return RouteDraftSetResult.applied;
   }
 
   @override
-  void setWaypoint(RouteDraftStation station) {
+  RouteDraftSetResult setWaypoint(RouteDraftStation station) {
     if (station.id == _draft.origin?.id ||
         station.id == _draft.destination?.id) {
-      return;
+      return RouteDraftSetResult.rejectedSameWaypoint;
     }
     _waypointSlotOpen = true;
     _draft = RouteDraft(
@@ -69,6 +76,7 @@ class RouteDraftController extends ChangeNotifier implements RouteDraftPort {
       lastModifiedAt: DateTime.now(),
     );
     notifyListeners();
+    return RouteDraftSetResult.applied;
   }
 
   void clearOrigin() {

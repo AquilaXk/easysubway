@@ -18,25 +18,32 @@ class NetworkMapLookupToast extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.center,
-      child: Material(
-        key: const Key('networkMapNearbyLookupMessage'),
-        color: const Color(0xE62F3437),
-        elevation: 0,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          child: Text(
-            message,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.interactionOnPrimary,
-              fontSize: 15,
-              fontWeight: EasySubwayFontWeight.regular,
-              height: 1.2,
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: message,
+      child: ExcludeSemantics(
+        child: Align(
+          alignment: Alignment.center,
+          child: Material(
+            key: const Key('networkMapNearbyLookupMessage'),
+            color: const Color(0xE62F3437),
+            elevation: 0,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: EasySubwayAccessibleColors.interactionOnPrimary,
+                  fontSize: 15,
+                  fontWeight: EasySubwayFontWeight.regular,
+                  height: 1.2,
+                ),
+              ),
             ),
           ),
         ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
@@ -811,6 +813,91 @@ void main() {
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
   });
 
+  testWidgets('출발역을 고른 뒤 같은 역을 도착역으로 고르면 안내하고 검색 화면을 유지한다', (
+    tester,
+  ) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final controller = RouteDraftController()
+      ..setOrigin(
+        const RouteDraftStation(id: 'station-sangnoksu', nameKo: '상록수'),
+      );
+    await _openPickSearch(
+      tester,
+      controller: controller,
+      pickSlot: RouteDraftSlot.destination,
+    );
+    await tester.enterText(find.byKey(const Key('stationSearchInput')), '역');
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('stationSearchResult-station-sangnoksu-seoul-4')),
+    );
+    await tester.pumpAndSettle();
+
+    const expectedMessage =
+        '출발역과 도착역에는 같은 역을 고를 수 없어요. 다른 역을 골라 주세요.';
+    expect(find.text(expectedMessage), findsOneWidget);
+    expect(find.byKey(const Key('stationSearchPickErrorIcon')), findsOneWidget);
+    expect(find.byKey(const Key('stationSearchScreen')), findsOneWidget);
+    expect(controller.draft.origin?.id, 'station-sangnoksu');
+    expect(controller.draft.destination, isNull);
+    expect(
+      tester.getSemantics(find.byKey(const Key('stationSearchPickError'))),
+      isSemantics(label: expectedMessage, isLiveRegion: true),
+    );
+
+    // 안내 뒤 다른 역을 고르면 흐름이 이어지고 화면이 닫힌다.
+    await tester.tap(
+      find.byKey(const Key('stationSearchResult-station-sadang-seoul-2')),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.draft.destination?.id, 'station-sadang');
+    expect(find.byKey(const Key('stationSearchScreen')), findsNothing);
+    semanticsHandle.dispose();
+  });
+
+  testWidgets('도착역을 고른 뒤 같은 역을 출발역으로 고르면 안내하고 검색 화면을 유지한다', (
+    tester,
+  ) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final controller = RouteDraftController()
+      ..setDestination(
+        const RouteDraftStation(id: 'station-sadang', nameKo: '사당'),
+      );
+    await _openPickSearch(
+      tester,
+      controller: controller,
+      pickSlot: RouteDraftSlot.origin,
+    );
+    await tester.enterText(find.byKey(const Key('stationSearchInput')), '역');
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('stationSearchResult-station-sadang-seoul-2')),
+    );
+    await tester.pumpAndSettle();
+
+    const expectedMessage =
+        '출발역과 도착역에는 같은 역을 고를 수 없어요. 다른 역을 골라 주세요.';
+    expect(find.text(expectedMessage), findsOneWidget);
+    expect(find.byKey(const Key('stationSearchScreen')), findsOneWidget);
+    expect(controller.draft.destination?.id, 'station-sadang');
+    expect(controller.draft.origin, isNull);
+    expect(
+      tester.getSemantics(find.byKey(const Key('stationSearchPickError'))),
+      isSemantics(label: expectedMessage, isLiveRegion: true),
+    );
+
+    // 안내 뒤 다른 역을 고르면 흐름이 이어지고 화면이 닫힌다.
+    await tester.tap(
+      find.byKey(const Key('stationSearchResult-station-sangnoksu-seoul-4')),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.draft.origin?.id, 'station-sangnoksu');
+    expect(find.byKey(const Key('stationSearchScreen')), findsNothing);
+    semanticsHandle.dispose();
+  });
+
   testWidgets('역 검색 후 결과를 선택하면 검색어 단편("1") 대신 역 정식 명칭을 최근 검색어로 기록한다', (
     tester,
   ) async {
@@ -851,6 +938,68 @@ void main() {
     expect(searchHistoryRepository.recordedQueries, contains('상록수'));
     expect(searchHistoryRepository.recordedQueries, isNot(contains('1')));
   });
+}
+
+Future<void> _openPickSearch(
+  WidgetTester tester, {
+  required RouteDraftController controller,
+  required RouteDraftSlot pickSlot,
+}) async {
+  final repository = _EmptyStationSearchRepository(
+    queryResults: {
+      '역': [
+        _stationResult(),
+        const StationSearchResult(
+          id: 'station-sadang',
+          nameKo: '사당',
+          nameEn: 'Sadang',
+          region: '수도권',
+          dataQualityLevel: 'LEVEL_1',
+          lastVerifiedAt: '2026-06-13',
+          lines: [
+            StationSearchLine(
+              id: 'seoul-2',
+              name: '수도권 2호선',
+              color: '#00A84D',
+              stationCode: '226',
+            ),
+          ],
+        ),
+      ],
+    },
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: const Key('openPickSearch'),
+              onPressed: () {
+                unawaited(
+                  Navigator.of(context).push(
+                    MaterialPageRoute<RouteDraftStation>(
+                      builder: (_) => StationSearchScreen(
+                        repository: repository,
+                        reportRepository:
+                            const UnavailableFacilityReportRepository(),
+                        routeDraftController: controller,
+                        pickSlot: pickSlot,
+                        regionLabel: '수도권',
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('검색 열기'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.byKey(const Key('openPickSearch')));
+  await tester.pumpAndSettle();
 }
 
 class _EmptyStationSearchRepository implements StationSearchRepository {

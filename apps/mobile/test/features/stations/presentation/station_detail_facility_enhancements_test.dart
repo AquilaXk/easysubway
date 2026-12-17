@@ -1,5 +1,6 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
+import 'package:easysubway_mobile/features/route_draft/application/route_draft_controller.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -114,6 +115,7 @@ void main() {
     List<StationExitInfo> exits = testExits,
     List<StationFacilityInfo> facilities = testFacilities,
     Future<void> Function(FacilityReportTarget)? onOpenFacilityReport,
+    RouteDraftController? routeDraftController,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -127,6 +129,7 @@ void main() {
           onRetryRealtime: () {},
           onOpenFacilityReport: onOpenFacilityReport ?? (_) async {},
           mapLauncher: const UrlLauncherKakaoMapLauncher(),
+          routeDraftController: routeDraftController,
         ),
       ),
     );
@@ -509,6 +512,65 @@ void main() {
       warnIfMissed: false,
     );
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('같은 역을 출발·도착으로 모두 고르면 성공 대신 오류를 보여주고 두 순서 모두 거부한다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semanticsHandle = tester.ensureSemantics();
+    const errorMessage =
+        '출발역과 도착역에는 같은 역을 고를 수 없어요. 다른 역을 골라 주세요.';
+
+    final originFirst = RouteDraftController();
+    await tester.pumpWidget(
+      buildDetailBody(routeDraftController: originFirst),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('stationDetailSetOriginButton')));
+    await tester.pumpAndSettle();
+    expect(originFirst.draft.origin?.id, 'station-sangnoksu');
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('stationDetailSetDestinationButton')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(errorMessage), findsOneWidget);
+    expect(find.text('상록수역을 도착역으로 설정했습니다'), findsNothing);
+    expect(originFirst.draft.destination, isNull);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(errorMessage)),
+      isSemantics(label: errorMessage, isLiveRegion: true),
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    final destinationFirst = RouteDraftController();
+    await tester.pumpWidget(
+      buildDetailBody(routeDraftController: destinationFirst),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('stationDetailSetDestinationButton')),
+    );
+    await tester.pumpAndSettle();
+    expect(destinationFirst.draft.destination?.id, 'station-sangnoksu');
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('stationDetailSetOriginButton')));
+    await tester.pumpAndSettle();
+    expect(find.text(errorMessage), findsOneWidget);
+    expect(find.text('상록수역을 출발역으로 설정했습니다'), findsNothing);
+    expect(destinationFirst.draft.origin, isNull);
+    semanticsHandle.dispose();
   });
 
   testWidgets('휠체어 리프트 시설이 있을 때 전용 키로 리포트 버튼이 제공된다', (tester) async {

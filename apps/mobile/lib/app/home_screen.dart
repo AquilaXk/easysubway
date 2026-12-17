@@ -37,6 +37,7 @@ import '../features/onboarding/onboarding.dart';
 import '../features/realtime/realtime_repository.dart';
 import '../features/route_draft/application/route_draft_controller.dart';
 import '../features/route_draft/domain/route_draft.dart';
+import '../features/route_draft/presentation/route_draft_feedback.dart';
 import '../features/service_notice/data/notice_repository.dart';
 import '../features/service_notice/presentation/notice_controller.dart';
 import '../features/service_notice/presentation/service_notice_list_screen.dart';
@@ -678,18 +679,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               return;
             }
             _routeDraftController.clear();
-            _routeDraftController.setOrigin(
+            final originResult = _routeDraftController.setOrigin(
               RouteDraftStation(
                 id: favorite.originStationId,
                 nameKo: favorite.originStationName,
               ),
             );
-            _routeDraftController.setDestination(
+            final destinationResult = _routeDraftController.setDestination(
               RouteDraftStation(
                 id: favorite.destinationStationId,
                 nameKo: favorite.destinationStationName,
               ),
             );
+            final rejection =
+                originResult.userMessage ?? destinationResult.userMessage;
+            if (rejection != null) {
+              _routeDraftController.clear();
+              showRouteDraftFeedback(context, rejection);
+              return;
+            }
             Navigator.of(context).popUntil((route) => route.isFirst);
             openRouteTab(favorite.mobilityType);
           },

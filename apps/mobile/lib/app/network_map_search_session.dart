@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../accessible_design.dart';
 import '../features/route_draft/application/route_draft_controller.dart';
 import '../features/route_draft/domain/route_draft.dart';
+import '../features/route_draft/presentation/route_draft_feedback.dart';
 import '../features/stations/application/station_search_controller.dart';
 import '../features/stations/domain/station_repositories.dart';
 import '../features/stations/presentation/station_recent_search_section.dart';
@@ -192,13 +193,13 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
   void _searchRecentRouteSelected(RecentRouteSearchEntry entry) {
     final controller = widget.routeDraftController;
     controller.clear();
-    controller.setOrigin(
+    final originResult = controller.setOrigin(
       RouteDraftStation(
         id: entry.originStationId,
         nameKo: entry.originStationName,
       ),
     );
-    controller.setDestination(
+    final destinationResult = controller.setDestination(
       RouteDraftStation(
         id: entry.destinationStationId,
         nameKo: entry.destinationStationName,
@@ -206,13 +207,24 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
     );
     final waypointId = entry.waypointStationId;
     final waypointName = entry.waypointStationName;
+    RouteDraftSetResult? waypointResult;
     if (waypointId != null &&
         waypointId.isNotEmpty &&
         waypointName != null &&
         waypointName.isNotEmpty) {
-      controller.setWaypoint(
+      waypointResult = controller.setWaypoint(
         RouteDraftStation(id: waypointId, nameKo: waypointName),
       );
+    }
+    final rejection =
+        originResult.userMessage ??
+        destinationResult.userMessage ??
+        waypointResult?.userMessage;
+    if (rejection != null) {
+      controller.clear();
+      if (mounted) {
+        showRouteDraftFeedback(context, rejection);
+      }
     }
   }
 

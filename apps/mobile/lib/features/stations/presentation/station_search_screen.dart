@@ -10,9 +10,12 @@ import '../../../mobile_error_reporter.dart';
 import '../../../search_field.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_target.dart';
+import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/region_menu.dart';
+import '../../../design_tokens.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
+import '../../route_draft/presentation/route_draft_feedback.dart';
 import '../application/station_search_controller.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
@@ -105,6 +108,9 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
   /// 하이라이트용. 검색 완료 시점의 질의만 반영해 타이핑 재빌드를 막는다.
   String _highlightQuery = '';
 
+  /// 칸 채우기 모드에서 같은 역을 고른 경우의 안내 문구.
+  String? _pickErrorMessage;
+
   @override
   void initState() {
     super.initState();
@@ -156,6 +162,9 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       return;
     }
     _searchDebounce?.cancel();
+    if (_pickErrorMessage != null) {
+      setState(() => _pickErrorMessage = null);
+    }
     if (!_hasSearchQuery) {
       _highlightQuery = '';
       if (_controller.state.status != StationSearchStatus.idle) {
@@ -287,30 +296,38 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       body: Semantics(
         container: true,
         child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isLargeScreen = EasySubwayAdaptiveLayout.isLargeScreen(
-                constraints,
-                textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
-              );
-              // 검색어가 있으면 결과 목록을 좌·우·위 여백 없이 채운다.
-              // (_handleQueryChanged가 setState하므로 타이핑 직후 바로 반영)
-              final pagePadding = _hasSearchQuery
-                  ? EdgeInsets.zero
-                  : (isLargeScreen
-                        ? _stationSearchLargePagePadding
-                        : _stationSearchPagePadding);
-              return ListView(
-                padding: pagePadding,
-                children: [
-                  _StationSearchAdaptiveContent(
-                    isLargeScreen: isLargeScreen,
-                    recentSearchSection: recentSearchSection,
-                    resultSection: resultSection,
-                  ),
-                ],
-              );
-            },
+          child: Column(
+            children: [
+              if (_pickErrorMessage case final message?)
+                _StationSearchPickErrorBanner(message: message),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isLargeScreen = EasySubwayAdaptiveLayout.isLargeScreen(
+                      constraints,
+                      textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
+                    );
+                    // 검색어가 있으면 결과 목록을 좌·우·위 여백 없이 채운다.
+                    // (_handleQueryChanged가 setState하므로 타이핑 직후 바로 반영)
+                    final pagePadding = _hasSearchQuery
+                        ? EdgeInsets.zero
+                        : (isLargeScreen
+                              ? _stationSearchLargePagePadding
+                              : _stationSearchPagePadding);
+                    return ListView(
+                      padding: pagePadding,
+                      children: [
+                        _StationSearchAdaptiveContent(
+                          isLargeScreen: isLargeScreen,
+                          recentSearchSection: recentSearchSection,
+                          resultSection: resultSection,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -360,14 +377,14 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       return;
     }
     controller.clear();
-    controller.setOrigin(
+    final originResult = controller.setOrigin(
       _routeDraftStationFromRecent(
         id: entry.originStationId,
         nameKo: entry.originStationName,
         lines: entry.originLines,
       ),
     );
-    controller.setDestination(
+    final destinationResult = controller.setDestination(
       _routeDraftStationFromRecent(
         id: entry.destinationStationId,
         nameKo: entry.destinationStationName,
@@ -376,17 +393,29 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     );
     final waypointId = entry.waypointStationId;
     final waypointName = entry.waypointStationName;
+    RouteDraftSetResult? waypointResult;
     if (waypointId != null &&
         waypointId.isNotEmpty &&
         waypointName != null &&
         waypointName.isNotEmpty) {
-      controller.setWaypoint(
+      waypointResult = controller.setWaypoint(
         _routeDraftStationFromRecent(
           id: waypointId,
           nameKo: waypointName,
           lines: entry.waypointLines,
         ),
       );
+    }
+    final rejection =
+        originResult.userMessage ??
+        destinationResult.userMessage ??
+        waypointResult?.userMessage;
+    if (rejection != null) {
+      controller.clear();
+      if (mounted) {
+        showRouteDraftFeedback(context, rejection);
+      }
+      return;
     }
     unawaited(Navigator.of(context).maybePop());
   }
@@ -510,16 +539,19 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     if (slot == null) {
       return;
     }
-    unawaited(_recordSelectedStation(result, line));
     final station = _routeDraftStationFromSearch(result, line);
-    switch (slot) {
-      case RouteDraftSlot.origin:
-        widget.routeDraftController?.setOrigin(station);
-      case RouteDraftSlot.destination:
-        widget.routeDraftController?.setDestination(station);
-      case RouteDraftSlot.waypoint:
-        widget.routeDraftController?.setWaypoint(station);
+    final draftController = widget.routeDraftController;
+    final setResult = switch (slot) {
+      RouteDraftSlot.origin => draftController?.setOrigin(station),
+      RouteDraftSlot.destination => draftController?.setDestination(station),
+      RouteDraftSlot.waypoint => draftController?.setWaypoint(station),
+    };
+    final errorMessage = setResult?.userMessage;
+    if (errorMessage != null) {
+      setState(() => _pickErrorMessage = errorMessage);
+      return;
     }
+    unawaited(_recordSelectedStation(result, line));
     Navigator.of(context).pop(station);
   }
 
@@ -541,6 +573,66 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
         facilityReportDraftTargetStore: widget.facilityReportDraftTargetStore,
         routeDraftController: widget.routeDraftController,
         onOpenFacilityReport: widget.onOpenFacilityReport,
+      ),
+    );
+  }
+}
+
+class _StationSearchPickErrorBanner extends StatelessWidget {
+  const _StationSearchPickErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      key: const Key('stationSearchPickError'),
+      container: true,
+      liveRegion: true,
+      label: message,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Material(
+            color: EasySubwayAccessibleColors.statusDangerSurface,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(
+                Radius.circular(EasySubwayRadius.control),
+              ),
+              side: BorderSide(
+                color: EasySubwayAccessibleColors.statusDangerContent,
+                width: 1,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AppSvgIcon.tabler(
+                    'alert-circle',
+                    key: Key('stationSearchPickErrorIcon'),
+                    size: 18,
+                    color: EasySubwayAccessibleColors.statusDangerContent,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: const TextStyle(
+                        color: EasySubwayAccessibleColors.statusDangerContent,
+                        fontSize: 14,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
