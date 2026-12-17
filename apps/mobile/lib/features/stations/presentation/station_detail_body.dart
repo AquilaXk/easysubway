@@ -294,13 +294,9 @@ class _StationDetailContent extends StatelessWidget {
               facility: facility,
               station: detail,
               onReportTap: () => onOpenFacilityReport(
-                FacilityReportTarget(
-                  stationId: detail.id,
-                  stationName: detail.nameKo,
-                  facilityId: facility.id,
-                  facilityName: facility.name,
-                  facilityTypeLabel: facility.type,
-                  facilityStatusLabel: facility.status,
+                FacilityReportTarget.fromStationFacility(
+                  station: detail,
+                  facility: facility,
                 ),
               ),
             ),

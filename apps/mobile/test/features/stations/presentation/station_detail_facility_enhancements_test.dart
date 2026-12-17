@@ -455,10 +455,11 @@ void main() {
 
       expect(reportedTarget, isNotNull);
       expect(reportedTarget!.stationId, 'station-sangnoksu');
-      expect(reportedTarget!.stationName, '상록수');
+      expect(reportedTarget!.stationName, '상록수역');
       expect(reportedTarget!.facilityId, 'facility-ev-1');
       expect(reportedTarget!.facilityName, '1번 출구 엘리베이터');
-      expect(reportedTarget!.facilityTypeLabel, 'ELEVATOR');
+      expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
+      expect(reportedTarget!.facilityStatusLabel, '정상');
 
       // 장애인화장실 탭
       reportedTarget = null;

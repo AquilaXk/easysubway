@@ -33,6 +33,8 @@ const _facilityReportUploadDisclosureScope =
     '제보 내용은 접수 담당자에게 전달되며 앱 사용자에게 공개되지 않습니다.';
 const _facilityReportPagePadding = EdgeInsets.fromLTRB(16, 16, 16, 32);
 const _facilityReportContentPadding = EdgeInsets.zero;
+// 계약 `report-api.openapi.yaml`의 description maxLength와 맞춘다.
+const _facilityReportDescriptionMaxLength = 1000;
 
 class FacilityReportScreen extends StatefulWidget {
   const FacilityReportScreen({
@@ -71,11 +73,12 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   late final FacilityReportController _controller;
   late final ImagePickerFacilityReportPhotoPicker _defaultPhotoPicker;
   final TextEditingController _descriptionController = TextEditingController();
+  final FocusNode _descriptionFocusNode = FocusNode();
+  final GlobalKey _descriptionFieldContainerKey = GlobalKey();
   late final List<FacilityReportTypeOption> _reportTypeOptions;
   late FacilityReportTypeOption _selectedType;
   FacilityReportLocation? _attachedLocation;
   FacilityReportPhotoAttachment? _photoAttachment;
-  String _descriptionMessage = '';
   String _photoMessage = '';
   String _locationMessage = '';
   bool _isLoadingLocation = false;
@@ -116,6 +119,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     _controller.removeListener(_onReportStateChanged);
     _controller.dispose();
     _descriptionController.dispose();
+    _descriptionFocusNode.dispose();
     super.dispose();
   }
 
@@ -162,7 +166,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                 ],
               ),
               const SizedBox(height: EasySubwaySpacing.lg),
-              const FacilityReportSectionTitle(title: '내용'),
+              const FacilityReportSectionTitle(title: '내용 (필수)'),
               DecoratedBox(
                 decoration: const ShapeDecoration(
                   color: EasySubwayAccessibleColors.surfaceDefault,
@@ -180,63 +184,81 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextField(
-                        key: const Key('facilityReportDescriptionInput'),
-                        controller: _descriptionController,
-                        enabled: !isLoading && !hasSubmittedReport,
-                        minLines: 2,
-                        maxLines: 5,
-                        textInputAction: TextInputAction.newline,
-                        onChanged: (value) {
-                          if (_descriptionMessage.isNotEmpty &&
-                              value.trim().isNotEmpty) {
-                            setState(() => _descriptionMessage = '');
-                          }
-                        },
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: EasySubwayAccessibleColors.text,
-                          height: 1.4,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: '상황을 짧게 적어 주세요',
-                          hintStyle: TextStyle(
-                            color: EasySubwayAccessibleColors.mutedText,
+                      KeyedSubtree(
+                        key: _descriptionFieldContainerKey,
+                        child: TextField(
+                          key: const Key('facilityReportDescriptionInput'),
+                          controller: _descriptionController,
+                          focusNode: _descriptionFocusNode,
+                          enabled: !isLoading && !hasSubmittedReport,
+                          minLines: 2,
+                          maxLines: 5,
+                          maxLength: _facilityReportDescriptionMaxLength,
+                          textInputAction: TextInputAction.newline,
+                          style: const TextStyle(
                             fontSize: 16,
+                            color: EasySubwayAccessibleColors.text,
+                            height: 1.4,
                           ),
-                          filled: true,
-                          fillColor: EasySubwayAccessibleColors.surfaceScaffold,
-                          contentPadding: EdgeInsets.all(12),
-                          border: OutlineInputBorder(
-                            borderRadius: facilityReportCardRadius,
-                            borderSide: BorderSide(
-                              color: EasySubwayAccessibleColors.borderSubtle,
+                          decoration: const InputDecoration(
+                            hintText:
+                                '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
+                            hintMaxLines: 3,
+                            hintStyle: TextStyle(
+                              color: EasySubwayAccessibleColors.mutedText,
+                              fontSize: 16,
                             ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: facilityReportCardRadius,
-                            borderSide: BorderSide(
-                              color: EasySubwayAccessibleColors.borderSubtle,
+                            filled: true,
+                            fillColor: EasySubwayAccessibleColors.surfaceScaffold,
+                            contentPadding: EdgeInsets.all(12),
+                            border: OutlineInputBorder(
+                              borderRadius: facilityReportCardRadius,
+                              borderSide: BorderSide(
+                                color: EasySubwayAccessibleColors.borderSubtle,
+                              ),
                             ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: facilityReportCardRadius,
-                            borderSide: BorderSide(
-                              color: EasySubwayAccessibleColors.primary,
-                              width: 1.5,
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: facilityReportCardRadius,
+                              borderSide: BorderSide(
+                                color: EasySubwayAccessibleColors.borderSubtle,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: facilityReportCardRadius,
+                              borderSide: BorderSide(
+                                color: EasySubwayAccessibleColors.primary,
+                                width: 1.5,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      if (_descriptionMessage.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        FacilityReportLocationMessage(
-                          key: const Key('facilityReportDescriptionMessage'),
-                          message: _descriptionMessage,
-                          isFailure: true,
-                        ),
-                      ],
                       const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              '사진 (선택)',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: EasySubwayFontWeight.emphasis,
+                                color: EasySubwayAccessibleColors.contentSecondary,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${_photoAttachment == null ? 0 : 1}/1 (최대 1장)',
+                            key: const Key('facilityReportPhotoCount'),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: EasySubwayAccessibleColors.mutedText,
+                              height: 1.25,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: OutlinedButton.icon(
@@ -521,9 +543,11 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   Future<void> _submit() async {
     final description = _descriptionController.text.trim();
     if (description.isEmpty) {
-      setState(() {
-        _descriptionMessage = facilityReportDescriptionRequiredMessage;
-      });
+      await _showDescriptionRequiredDialog();
+      if (!mounted) {
+        return;
+      }
+      await _revealDescriptionInput();
       return;
     }
     if (_photoAttachment != null || _attachedLocation != null) {
@@ -548,6 +572,50 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
         longitude: _attachedLocation?.longitude,
       ),
     );
+  }
+
+  Future<void> _showDescriptionRequiredDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('facilityReportDescriptionRequiredDialog'),
+        icon: const AppSvgIcon.tabler(
+          'alert-circle',
+          size: 36,
+          color: EasySubwayAccessibleColors.red,
+        ),
+        content: const Text(
+          facilityReportDescriptionRequiredMessage,
+          key: Key('facilityReportDescriptionMessage'),
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const Key('facilityReportDescriptionRequiredConfirmButton'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('확인'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _revealDescriptionInput() async {
+    final fieldContext = _descriptionFieldContainerKey.currentContext;
+    if (!mounted || fieldContext == null) {
+      return;
+    }
+    await Scrollable.ensureVisible(
+      fieldContext,
+      alignment: 0.1,
+      duration: const Duration(milliseconds: 200),
+    );
+    if (mounted) {
+      _descriptionFocusNode.requestFocus();
+    }
   }
 
   Future<bool> _confirmReportUpload() async {

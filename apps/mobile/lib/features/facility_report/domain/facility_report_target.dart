@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+import '../../../core/format/station_name_format.dart';
+import '../../favorites/favorite_facility.dart';
+import '../../stations/domain/station_models.dart';
+
 class FacilityReportTarget {
   const FacilityReportTarget({
     required this.stationId,
@@ -9,6 +13,33 @@ class FacilityReportTarget {
     required this.facilityTypeLabel,
     required this.facilityStatusLabel,
   });
+
+  /// 역 상세 시설에서 제보 대상을 만들 때 원시 ENUM·시설명 대신 화면 표시값을 쓴다.
+  factory FacilityReportTarget.fromStationFacility({
+    required StationDetail station,
+    required StationFacilityInfo facility,
+  }) {
+    return FacilityReportTarget(
+      stationId: station.id,
+      stationName: formatKoreanStationName(station.nameKo),
+      facilityId: facility.id,
+      facilityName: facility.displayName,
+      facilityTypeLabel: facility.typeLabel,
+      facilityStatusLabel: facility.statusLabel,
+    );
+  }
+
+  /// 즐겨찾기 시설에서 제보 대상을 만들 때도 같은 표시값 규칙을 적용한다.
+  factory FacilityReportTarget.fromFavoriteFacility(FavoriteFacility favorite) {
+    return FacilityReportTarget(
+      stationId: favorite.stationId,
+      stationName: formatKoreanStationName(favorite.stationNameKo),
+      facilityId: favorite.facilityId,
+      facilityName: favorite.displayName,
+      facilityTypeLabel: favorite.typeLabel,
+      facilityStatusLabel: favorite.statusLabel,
+    );
+  }
 
   factory FacilityReportTarget.fromJson(Map<String, Object?> json) {
     return FacilityReportTarget(

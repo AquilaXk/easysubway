@@ -37,7 +37,12 @@ class _RecordingFacilityReportRepository implements FacilityReportRepository {
 }
 
 void main() {
-  testWidgets('설명이 비어 있거나 공백만 있으면 제출하지 않고 입력 안내를 보여준다', (tester) async {
+  testWidgets('설명이 비어 있거나 공백만 있으면 제보하지 않고 모달로 입력 안내를 보여준다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final repository = _RecordingFacilityReportRepository();
 
     await tester.pumpWidget(
@@ -57,21 +62,55 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
-    await tester.pumpAndSettle();
-
-    expect(repository.submitted, isEmpty);
-    expect(find.text('제보 내용을 입력해 주세요.'), findsOneWidget);
-
+    expect(find.text('내용 (필수)'), findsOneWidget);
     final descriptionInput = find.byKey(
       const Key('facilityReportDescriptionInput'),
     );
-    await tester.enterText(descriptionInput, '   ');
+    final descriptionField = tester.widget<TextField>(descriptionInput);
+    expect(descriptionField.maxLength, 1000);
+    expect(descriptionField.decoration?.hintText, contains('예:'));
+    expect(descriptionField.decoration?.hintText, contains('1000'));
+    expect(find.text('0/1000'), findsOneWidget);
+    expect(find.text('사진 (선택)'), findsOneWidget);
+    expect(find.text('0/1 (최대 1장)'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
     await tester.pumpAndSettle();
 
     expect(repository.submitted, isEmpty);
+    final requiredDialog = find.byKey(
+      const Key('facilityReportDescriptionRequiredDialog'),
+    );
+    expect(requiredDialog, findsOneWidget);
     expect(find.text('제보 내용을 입력해 주세요.'), findsOneWidget);
+    final messageRect = tester.getRect(
+      find.byKey(const Key('facilityReportDescriptionMessage')),
+    );
+    final submitRect = tester.getRect(
+      find.byKey(const Key('facilityReportSubmitButton')),
+    );
+    expect(messageRect.top, greaterThanOrEqualTo(0));
+    expect(messageRect.bottom, lessThanOrEqualTo(640));
+    expect(messageRect.bottom, lessThanOrEqualTo(submitRect.top));
+
+    final confirmButton = find.byKey(
+      const Key('facilityReportDescriptionRequiredConfirmButton'),
+    );
+    await tester.tap(confirmButton);
+    await tester.pumpAndSettle();
+    expect(requiredDialog, findsNothing);
+
+    await tester.enterText(descriptionInput, '   ');
+    await tester.pump();
+    expect(find.text('3/1000'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
+    await tester.pumpAndSettle();
+
+    expect(repository.submitted, isEmpty);
+    expect(requiredDialog, findsOneWidget);
+    expect(find.text('제보 내용을 입력해 주세요.'), findsOneWidget);
+    await tester.tap(confirmButton);
+    await tester.pumpAndSettle();
 
     await tester.enterText(descriptionInput, '  문이 열리지 않습니다.  ');
     await tester.pump();

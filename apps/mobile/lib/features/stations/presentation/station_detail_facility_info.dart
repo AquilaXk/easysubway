@@ -139,7 +139,12 @@ class _StationInfoSection extends StatelessWidget {
             isAvailable: isAvailable,
             onTap: installed == null
                 ? null
-                : () => onOpenFacilityReport(_reportTarget(station, installed)),
+                : () => onOpenFacilityReport(
+                    FacilityReportTarget.fromStationFacility(
+                      station: station,
+                      facility: installed,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -159,20 +164,6 @@ class _StationInfoSection extends StatelessWidget {
         ),
       ),
     ].where((group) => group.items.isNotEmpty).toList();
-  }
-
-  static FacilityReportTarget _reportTarget(
-    StationDetail station,
-    StationFacilityInfo facility,
-  ) {
-    return FacilityReportTarget(
-      stationId: station.id,
-      stationName: station.nameKo,
-      facilityId: facility.id,
-      facilityName: facility.name,
-      facilityTypeLabel: facility.type,
-      facilityStatusLabel: facility.status,
-    );
   }
 
   /// 유형마다 시설이 있는지, 없다고 확인됐는지, 모르는지를 읽어

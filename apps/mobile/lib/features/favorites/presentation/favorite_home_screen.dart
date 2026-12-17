@@ -359,14 +359,7 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
     FavoriteFacility favorite,
   ) async {
     await widget.onOpenFacilityReport(
-      FacilityReportTarget(
-        stationId: favorite.stationId,
-        stationName: favorite.stationNameKo,
-        facilityId: favorite.facilityId,
-        facilityName: favorite.name,
-        facilityTypeLabel: favorite.typeLabel,
-        facilityStatusLabel: favorite.statusLabel,
-      ),
+      FacilityReportTarget.fromFavoriteFacility(favorite),
     );
     await _reloadFavoritesAfterReturn();
   }
