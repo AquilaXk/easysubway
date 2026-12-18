@@ -8,12 +8,17 @@ import { fileURLToPath } from "node:url";
 
 import { LEDGER_WRITER_WORKFLOWS, REFRESH_CLAIM_PREFIXES } from "../ci/refresh-open-pr-age.mjs";
 import {
+  SOURCE_REVERIFICATION_COVERAGE_GOLDEN_OUTPUTS,
+  SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS,
   SOURCE_REVERIFICATION_RECIPE_IDS,
   SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS,
   isSourceReverificationAllowedPath,
+  isSourceReverificationInPlaceOutput,
 } from "../ci/source-reverification-paths.mjs";
 import { P7D_SOURCE_COVERAGE, REVERIFICATION_RECIPES, inventoryChangeViolations, inventoryScopeViolations, p7dSourceIds, recipeById } from "./source-reverification-recipes.mjs";
 import { RECIPE_STEPS } from "./run-source-reverification.mjs";
+import * as importOfficialSources from "./import-official-sources.mjs";
+import { sha256 } from "../lib/hash.mjs";
 import { collectBusanAccessibility } from "./collect-busan-accessibility.mjs";
 import { collectDaeguAccessibility } from "./collect-daegu-accessibility.mjs";
 import { loadAdmittedDaeguTopologySnapshots } from "./collect-daegu-datapack-sources.mjs";
@@ -151,7 +156,7 @@ test("새 workflow는 claim 접두어를 갖고 원장을 쓰는 workflow 직렬
   assert.ok(LEDGER_WRITER_WORKFLOWS.includes("source-reverification.yml"));
 });
 
-test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일, KRIC 4호선 파생 골든뿐이다", () => {
+test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일, 정본 fixture 입력을 바꾸는 recipe의 파생 골든뿐이다", () => {
   assert.deepEqual([...SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS], [
     "tools/datapack/source-inventory.json", "tools/datapack/release/source-snapshots.json",
     "tools/datapack/source-governance-policy.json",
@@ -166,14 +171,56 @@ test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일, K
     "tools/datapack/.capital-route-topology-registration-transaction.json", "/tmp/x.json", "",
   ]) assert.equal(isSourceReverificationAllowedPath(relative), false, relative);
   assert.equal(isSourceReverificationAllowedPath(undefined), false);
+  assert.deepEqual([...SOURCE_REVERIFICATION_COVERAGE_GOLDEN_OUTPUTS], ["tools/datapack/testdata/official-source-coverage.sha256"]);
+  assert.deepEqual([...SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS].sort(), ["kric-line4-timetable", "public-static-network-v2"]);
   for (const relative of [
     "tools/datapack/inputs/capital-pilot-production-source-input.json",
     "tools/datapack/release/capital-production-reviewed-pack.json",
-    "tools/datapack/testdata/official-source-coverage.sha256",
   ]) {
     assert.equal(isSourceReverificationAllowedPath(relative, "kric-line4-timetable"), true, relative);
+    assert.equal(isSourceReverificationAllowedPath(relative, "public-static-network-v2"), false, `${relative}: 다른 recipe`);
     assert.equal(isSourceReverificationAllowedPath(relative, "gwangju-topology"), false, `${relative}: 다른 recipe`);
     assert.equal(isSourceReverificationAllowedPath(relative), false, `${relative}: recipe 미지정`);
+  }
+  const golden = "tools/datapack/testdata/official-source-coverage.sha256";
+  for (const recipeId of SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS) {
+    assert.equal(isSourceReverificationAllowedPath(golden, recipeId), true, recipeId);
+    assert.equal(isSourceReverificationInPlaceOutput(golden, recipeId), true, recipeId);
+  }
+  for (const recipeId of ["gwangju-topology", "seoulmetro-station-line-info", null]) {
+    assert.equal(isSourceReverificationAllowedPath(golden, recipeId), false, String(recipeId));
+    assert.equal(isSourceReverificationInPlaceOutput(golden, recipeId), false, String(recipeId));
+  }
+  assert.equal(isSourceReverificationAllowedPath(golden), false);
+});
+
+test("정본 커버리지 fixture 입력을 바꾸는 recipe는 모두 골든 갱신 단계를 갖고 그 변화가 골든 해시로 드러난다", async () => {
+  const capitalInput = await readJson("tools/datapack/inputs/capital-pilot-production-source-input.json");
+  const inventory = await readJson("tools/datapack/source-inventory.json");
+  const selectedSourceIds = new Set(capitalInput.sourceIds);
+  const fixtureAffecting = REVERIFICATION_RECIPES
+    .filter((recipe) => Object.entries(recipe.inventoryChanges).some(([sourceId, fields]) =>
+      selectedSourceIds.has(sourceId) && fields.includes("observedDataUpdatedAt")))
+    .map(({ id }) => id)
+    .sort();
+  assert.deepEqual([...SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS].sort(), fixtureAffecting);
+  for (const recipeId of SOURCE_REVERIFICATION_COVERAGE_GOLDEN_RECIPE_IDS) {
+    const goldenSteps = RECIPE_STEPS[recipeId].filter(({ id }) => id === "coverage-golden");
+    assert.equal(goldenSteps.length, 1, recipeId);
+    assert.equal(goldenSteps[0].kind, "register", recipeId);
+  }
+  const golden = (await readFile(path.join(root, "tools/datapack/testdata/official-source-coverage.sha256"), "utf8")).trim();
+  const fixtureHash = (value) => sha256(Buffer.from(`${JSON.stringify(importOfficialSources.buildFixture(value, capitalInput), null, 2)}\n`));
+  assert.equal(fixtureHash(inventory), golden);
+  const movedSourceIds = {
+    "kric-line4-timetable": "kric-subway-timetable",
+    "public-static-network-v2": "molit-urban-rail-full-route",
+  };
+  for (const [recipeId, sourceId] of Object.entries(movedSourceIds)) {
+    const changed = structuredClone(inventory);
+    const source = changed.sources.find(({ id }) => id === sourceId);
+    source.observedDataUpdatedAt = source.observedDataUpdatedAt === "2026-12-17" ? "2026-12-18" : "2026-12-17";
+    assert.notEqual(fixtureHash(changed), golden, recipeId);
   }
 });
 

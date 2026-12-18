@@ -18,7 +18,7 @@
 //   SOURCE_SHA_DRIFT            원본 sha가 고정과 다르거나, 원장·증거 변화가 정책(tools/ci/source-ledger-change-policy.json)을 넘었다.
 //   SOURCE_COUNT_DELTA          행 수 변화가 정책 한도를 넘거나 커버리지가 줄었다.
 //   BINDING_MISMATCH            원장·증거의 필수 필드·직전 연결이 어긋났다.
-//   REVERIFICATION_OUTPUT_SCOPE recipe가 허용 경로(등록 결과 세 파일 + 새 snapshot 파일, KRIC 4호선 recipe는 일정 출처 입력·reviewed pack 포함) 밖을 바꿨다.
+//   REVERIFICATION_OUTPUT_SCOPE recipe가 허용 경로(등록 결과 세 파일 + 새 snapshot 파일, KRIC 4호선 recipe는 일정 출처 입력·reviewed pack, 정본 fixture 입력을 바꾸는 recipe는 커버리지 골든 포함) 밖을 바꿨다.
 //   REVERIFICATION_REPLAY_INVALID  재생 묶음의 manifest·파일이 recipe와 맞지 않거나 sha256이 다르다(#3036).
 //   REVERIFICATION_REPLAY_MISMATCH 재생 등록이 묶음에 적힌 snapshot·수집 시각과 다른 원장 head를 만들었다(#3036).
 //
@@ -411,6 +411,10 @@ const KRIC_STATION_TIMETABLE_STEPS = [
   }),
 ];
 
+const coverageGoldenStep = () => step("coverage-golden", "register", async (ctx) => {
+  await ctx.execute("refresh-coverage-golden.mjs", ["--update"]);
+});
+
 export const RECIPE_STEPS = Object.freeze({
   "kric-station-timetable": KRIC_STATION_TIMETABLE_STEPS,
   "kric-capital-timetable": [
@@ -530,9 +534,7 @@ export const RECIPE_STEPS = Object.freeze({
         "--collection", ctx.file("collection.json"), "--receipt", ctx.file("raw-receipt.json"), "--expected-head-sha", await ctx.head(),
       ]);
     }),
-    step("coverage-golden", "register", async (ctx) => {
-      await ctx.execute("refresh-coverage-golden.mjs", ["--update"]);
-    }),
+    coverageGoldenStep(),
   ],
   "public-static-network-v2": [
     step("register", "collect-register", async (ctx) => {
@@ -541,6 +543,7 @@ export const RECIPE_STEPS = Object.freeze({
         "--operation-root", ctx.file("operation"), "--expected-main-sha", await ctx.originMain(), "--expected-head-sha", await ctx.head(),
       ]);
     }, { fetchErrorPattern: /^PUBLIC_STATIC_NETWORK_V2_(?:FETCH|POSITIONS|MOLIT)_/u }),
+    coverageGoldenStep(),
   ],
 });
 

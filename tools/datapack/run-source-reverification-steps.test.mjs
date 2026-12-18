@@ -356,7 +356,7 @@ test("코레일 계획 시각표는 topology recipe 없이 단독으로 돌 수 
   await assert.rejects(record("korail-planned-timetable"), /did not leave its registration outputs/u);
 });
 
-test("서울교통공사 역·노선 정보와 KRIC 4호선 시간표와 공공 정적 노선망은 각각의 수집·등록 도구를 호출한다", async () => {
+test("서울교통공사 역·노선 정보와 KRIC 4호선 시간표와 공공 정적 노선망은 각각의 수집·등록 도구를 호출하고 fixture 입력을 바꾸는 recipe는 골든을 갱신한다", async () => {
   const seoul = await record("seoulmetro-station-line-info");
   assert.deepEqual(seoul.calls, [
     {
@@ -398,7 +398,7 @@ test("서울교통공사 역·노선 정보와 KRIC 4호선 시간표와 공공 
     script: "run-public-static-network-v2-operation.mjs",
     args: ["--operation-root", path.join(netV2.operationDir, "operation"), "--expected-main-sha", MAIN, "--expected-head-sha", HEAD],
     env: {},
-  }]);
+  }, { script: "refresh-coverage-golden.mjs", args: ["--update"], env: {} }]);
 });
 
 test("run-source-reverification.mjs의 정적 abs(ctx, ...) 리터럴과 recipe가 넘기는 저장소 입력 경로는 모두 디스크에 존재한다", async () => {

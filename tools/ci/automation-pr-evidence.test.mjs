@@ -314,6 +314,7 @@ test("CLI itx-promotion-body는 영수증·변경 경로 목록·커밋에서 �
 const RV_LEDGER = "tools/datapack/release/source-snapshots.json";
 const RV_INVENTORY = "tools/datapack/source-inventory.json";
 const RV_SNAPSHOT = `tools/datapack/sources/gwangju-transportation-route-topology-${"a".repeat(64)}.json`;
+const RV_GOLDEN = "tools/datapack/testdata/official-source-coverage.sha256";
 const RV_STEP = { id: "gwangju-topology", changed: true, paths: [RV_INVENTORY, RV_LEDGER, RV_SNAPSHOT] };
 const RV_SOURCE = { ...SOURCE, sourceId: "gwangju-transportation-route-topology", snapshotId: "gwangju-transportation-route-topology-1", previousSnapshotId: "gwangju-transportation-route-topology-0" };
 const reverification = (overrides = {}) => ({ stage: "source-reverification", runUrl: RUN_URL, baseSha: BASE, headSha: HEAD, policy: POLICY, sources: [RV_SOURCE], steps: [RV_STEP], candidate: null, ...overrides });
@@ -326,6 +327,11 @@ test("원천 재확인 블록은 정책·원천 행·recipe 단계를 담고 후
   assert.deepEqual(parsed.steps, [RV_STEP]);
   assert.equal(parsed.candidate, null);
   assert.doesNotThrow(() => automationPrEvidenceBlock(reverification({ steps: [RV_STEP, { id: "gwangju-accessibility", changed: true, paths: [RV_INVENTORY, RV_LEDGER] }] })));
+  for (const recipeId of ["kric-line4-timetable", "public-static-network-v2"]) {
+    assert.doesNotThrow(() => automationPrEvidenceBlock(reverification({
+      steps: [{ id: recipeId, changed: true, paths: [RV_INVENTORY, RV_LEDGER, RV_GOLDEN] }],
+    })), recipeId);
+  }
 });
 
 test("원천 재확인 블록은 알려진 recipe·허용 경로·바뀐 단계만 받는다", () => {

@@ -9,6 +9,7 @@ import { classifyRecipeFailure, defaultExecute, evaluateEvidenceChange, runSourc
 import { countTelemetryRequests } from "../ci/provider-call-ledger.mjs";
 import { reportReverificationFailures } from "../ci/source-reverification-failures.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "./source-reverification-recipes.mjs";
+import { RECIPE_STEPS } from "./run-source-reverification.mjs";
 
 // #984(#969 남은 단계 1): P7D 원천 재확인 controller. DUE로 판정된 recipe를 의존 순서로 실행하고 recipe마다 커밋한다.
 // 수집 실패는 SOURCE_FETCH_FAILED, 등록 실패는 SOURCE_REGISTRATION_FAILED, 원장·증거 변화가 정책을 넘으면 SOURCE_SHA_DRIFT·SOURCE_COUNT_DELTA로 멈춘다.
@@ -338,6 +339,44 @@ test("원장·증거 게이트와 출력 범위 위반도 그 recipe만 되돌�
   assert.deepEqual(result.failures.map(({ recipeId, code }) => [recipeId, code]), [["scoped", "REVERIFICATION_OUTPUT_SCOPE"], ["drifted", "SOURCE_SHA_DRIFT"]]);
   assert.equal(git(root, "status", "--porcelain"), "");
   assert.deepEqual(commitSubjects(root, 2), ["[Data] fine 재확인", "base"]);
+});
+
+// 정본 fixture 입력을 바꾸는 recipe는 골든 갱신까지 한 recipe 트랜잭션에서 실행하고 같은 커밋에 넣는다.
+test("공공 정적 노선망 v2 recipe는 정본 fixture 입력 변경과 커버리지 골든 갱신을 같은 커밋에 넣는다", async (t) => {
+  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const golden = "tools/datapack/testdata/official-source-coverage.sha256";
+  await mkdir(path.dirname(path.join(root, golden)), { recursive: true });
+  await writeFile(path.join(root, golden), `${"0".repeat(64)}\n`);
+  git(root, "add", golden);
+  git(root, "commit", "-q", "-m", "golden");
+  const base = git(root, "rev-parse", "HEAD");
+  git(root, "update-ref", "refs/remotes/origin/main", base);
+  const operationRoot = path.join(root, "..", `op-${path.basename(root)}`);
+  t.after(() => rm(operationRoot, { recursive: true, force: true }));
+  const calls = [];
+  const execute = async (script, args) => {
+    calls.push({ script, args });
+    if (script === "run-public-static-network-v2-operation.mjs") {
+      await writeFile(path.join(root, INVENTORY), `${JSON.stringify({ sources: [{ id: "molit-urban-rail-full-route", observedDataUpdatedAt: "2026-10-07" }] }, null, 2)}\n`);
+    } else if (script === "refresh-coverage-golden.mjs") {
+      await writeFile(path.join(root, golden), `${"f".repeat(64)}\n`);
+    } else {
+      assert.fail(`unexpected script: ${script}`);
+    }
+  };
+  const result = await runSourceReverification(options(root, {
+    operationRoot, recipes: REVERIFICATION_RECIPES, steps: RECIPE_STEPS, recipeIds: ["public-static-network-v2"], execute,
+  }));
+  assert.deepEqual(calls, [
+    {
+      script: "run-public-static-network-v2-operation.mjs",
+      args: ["--operation-root", path.join(operationRoot, "public-static-network-v2", "operation"), "--expected-main-sha", base, "--expected-head-sha", base],
+    },
+    { script: "refresh-coverage-golden.mjs", args: ["--update"] },
+  ]);
+  assert.deepEqual(result.steps, [{ id: "public-static-network-v2", changed: true, paths: [INVENTORY, golden] }]);
+  assert.equal(git(root, "show", "--name-only", "--format=", "HEAD").split("\n").sort().join("\n"), [INVENTORY, golden].sort().join("\n"));
+  assert.equal(commitSubjects(root, 2)[0], REVERIFICATION_RECIPES.find(({ id }) => id === "public-static-network-v2").message);
 });
 
 test("의존 묶음은 recipe 표의 dependsOn으로 정해진다(실제 표: topology와 그에 결속되는 recipe, 나머지는 독립)", () => {
