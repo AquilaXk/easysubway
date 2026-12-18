@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "bb2e34e9ebe4042fbb4664a473cd286ef98d91776a99c1eff995f22db6e370ee"
+      "sha256": "726346f988413dbab9fef0e8725549dfd2b5bf3684864ff09d17e0e777f6783e"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
