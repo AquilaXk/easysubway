@@ -3,7 +3,7 @@ import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_data_source_toggle.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_direction_columns.dart';
-import 'package:easysubway_mobile/features/network_map/presentation/nearby_station_line_bar.dart';
+import 'package:easysubway_mobile/core/ui/nearby_station_line_bar.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_line_badges.dart';

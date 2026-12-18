@@ -1,5 +1,5 @@
 import 'package:easysubway_mobile/accessible_design.dart';
-import 'package:easysubway_mobile/features/network_map/presentation/nearby_station_line_bar.dart';
+import 'package:easysubway_mobile/core/ui/nearby_station_line_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

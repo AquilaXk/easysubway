@@ -4,7 +4,7 @@ import 'package:easysubway_mobile/app/network_map_nearby_panel_composition.dart'
 import 'package:easysubway_mobile/features/network_map/application/network_map_nearby_panel_state.dart';
 import 'package:easysubway_mobile/features/network_map/domain/nearby_adjacent_stations.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_arrival_panel.dart';
-import 'package:easysubway_mobile/features/network_map/presentation/nearby_station_line_bar.dart';
+import 'package:easysubway_mobile/core/ui/nearby_station_line_bar.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_timetable_panel.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';

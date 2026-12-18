@@ -12,7 +12,7 @@ import '../../../core/ui/name_with_marks.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../facility_report/domain/facility_report_target.dart';
-import '../../network_map/presentation/nearby_station_line_bar.dart';
+import '../../../core/ui/nearby_station_line_bar.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
@@ -309,8 +309,7 @@ class _StationDetailContent extends StatelessWidget {
           lineDirectionContexts: realtimeDirectionContexts,
         ),
         const SizedBox(height: 20),
-      ] else if (showDirectionBar)
-        const SizedBox(height: 8),
+      ],
       StationDetailRouteActions(
         detail: detail,
         routeDraftController: routeDraftController,

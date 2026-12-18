@@ -162,6 +162,13 @@
       "terminalDisposition": "RETAIN_TYPED_CONTRACT"
     },
     {
+      "path": "apps/mobile/lib/features/network_map/domain/network_map_edge_topology.dart",
+      "ownerFeature": "network_map",
+      "classification": "PUBLIC_API",
+      "contractKind": "TYPED_DOMAIN",
+      "terminalDisposition": "RETAIN_TYPED_CONTRACT"
+    },
+    {
       "path": "apps/mobile/lib/features/network_map/domain/network_map_models.dart",
       "ownerFeature": "network_map",
       "classification": "PUBLIC_API",

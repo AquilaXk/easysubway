@@ -6,7 +6,7 @@ import '../features/network_map/application/network_map_nearby_panel_state.dart'
 import '../features/network_map/domain/nearby_adjacent_stations.dart';
 import '../features/network_map/presentation/nearby_arrival_panel.dart';
 import '../features/network_map/presentation/nearby_panel_control_row.dart';
-import '../features/network_map/presentation/nearby_station_line_bar.dart';
+import '../core/ui/nearby_station_line_bar.dart';
 import '../features/network_map/presentation/network_map_nearby_panel_content.dart';
 import '../features/network_map/presentation/nearby_timetable_panel.dart';
 import '../features/realtime/realtime_repository.dart';

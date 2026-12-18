@@ -3,7 +3,7 @@
   "artifactKind": "mobile-cross-feature-boundary-policy-v2",
   "repository": "AquilaXk/easysubway-mobile",
   "inventoryPath": "tools/ci/mobile-cross-feature-boundary-inventory.json",
-  "inventorySha256": "f8927e8e8e04b04d3d52a903696c4d545f8b474299776736424029a78cb98d14",
+  "inventorySha256": "94b5dfaebd6bc76d6d0753f93cffd783120881910cdaf73e20c4d3447836f696",
   "featurePrefix": "apps/mobile/lib/features/",
   "forbiddenTargetSegments": [
     "application",

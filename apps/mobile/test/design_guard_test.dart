@@ -286,7 +286,7 @@ void main() {
       // 대비용: 노선 마크 알약·원 위 흰 글자.
       'lib/core/ui/line_mark.dart': 1,
       // 대비용: 주변역 바 이전·다음역 이름, 노선색 면 위 14pt 흰 글자.
-      'lib/features/network_map/presentation/nearby_station_line_bar.dart': 1,
+      'lib/core/ui/nearby_station_line_bar.dart': 1,
       // 대비용: 역 시간표의 선택된 호선 칩, 노선색 면 위 흰 글자.
       'lib/features/stations/presentation/station_timetable_screen.dart': 1,
     }, rule: 'boldForContrast 허용 목록');
@@ -480,7 +480,7 @@ void main() {
       // 주변역 패널 현재역 캡슐(24) — 노선 바 위 흰 캡슐, 완전 원 아님.
       // 노선 바 양끝 반원은 LayoutBuilder 계산값이라 리터럴 매치 없음.
       // — 오너 결정 2026-07-16, #2200
-      'lib/features/network_map/presentation/nearby_station_line_bar.dart': 1,
+      'lib/core/ui/nearby_station_line_bar.dart': 1,
       // 홈 풍선형 운행 공지 배너(radius 14) 제거로 예외 삭제.
       // — 오너 결정 2026-07-16, #2200
     }, rule: '과한 라운딩(radius > 8)');
