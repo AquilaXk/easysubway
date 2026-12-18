@@ -244,6 +244,7 @@ jobs:
             tools/ci/public-sensitivity-workflows.test.mjs \
             tools/ci/require-successful-workflow-run.test.mjs \
             tools/ci/require-workflow-artifact.test.mjs \
+            tools/ci/rerun-unacquired-runner-jobs.test.mjs \
             tools/ci/supply-chain-sbom-provenance-binding.test.mjs \
             tools/ci/validate-store-privacy-env.test.mjs \
             tools/ci/lib/*.test.mjs \
