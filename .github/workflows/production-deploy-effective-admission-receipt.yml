@@ -43,10 +43,14 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEPLOY_REF: ${{ github.ref }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           receipt_path="${RUNNER_TEMP}/production-deploy-effective-admission-receipt.json"
-          node tools/platform/verify-production-deploy-effective-admission-receipt.mjs --repository "${{ github.repository }}" --ref "${{ github.ref }}" --workflow-sha "${{ github.sha }}" --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > "${receipt_path}"
+          node tools/platform/verify-production-deploy-effective-admission-receipt.mjs --repository "${REPOSITORY}" --ref "${DEPLOY_REF}" --workflow-sha "${WORKFLOW_SHA}" --run-url "${RUN_URL}" > "${receipt_path}"
           receipt_sha256="$(sha256sum "${receipt_path}" | cut -d ' ' -f 1)"
           cat "${receipt_path}" >> "${GITHUB_STEP_SUMMARY}"
           printf 'sha256: %s\n' "${receipt_sha256}" >> "${GITHUB_STEP_SUMMARY}"

@@ -412,7 +412,13 @@ test("schema and receipt workflow remain closed, least-privilege contracts", () 
   assert.match(workflow, /^    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:$/m);
   assert.match(workflow, /^      - name: Set up Node\.js\n        uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n        with:\n          node-version: 24$/m);
   assert.match(workflow, /^          GITHUB_TOKEN: \$\{\{ github\.token \}\}$/m);
-  assert.match(workflow, /node tools\/platform\/verify-production-deploy-effective-admission-receipt\.mjs --repository "\$\{\{ github\.repository \}\}" --ref "\$\{\{ github\.ref \}\}" --workflow-sha "\$\{\{ github\.sha \}\}" --run-url/);
+  assert.match(workflow, /^          REPOSITORY: \$\{\{ github\.repository \}\}$/m);
+  assert.match(workflow, /^          DEPLOY_REF: \$\{\{ github\.ref \}\}$/m);
+  assert.match(workflow, /^          WORKFLOW_SHA: \$\{\{ github\.sha \}\}$/m);
+  assert.match(workflow, /^          RUN_URL: \$\{\{ github\.server_url \}\}\/\$\{\{ github\.repository \}\}\/actions\/runs\/\$\{\{ github\.run_id \}\}$/m);
+  assert.match(workflow, /node tools\/platform\/verify-production-deploy-effective-admission-receipt\.mjs --repository "\$\{REPOSITORY\}" --ref "\$\{DEPLOY_REF\}" --workflow-sha "\$\{WORKFLOW_SHA\}" --run-url "\$\{RUN_URL\}" > "\$\{receipt_path\}"/);
+  assert.doesNotMatch(workflow, /--repository "\$\{\{/u);
+  assert.doesNotMatch(workflow, /verify-production-deploy-effective-admission-receipt\.mjs[^\n]*\$\{\{/u);
   assert.match(workflow, /receipt_path="\$\{RUNNER_TEMP\}\/production-deploy-effective-admission-receipt\.json"\n          node [^\n]+ > "\$\{receipt_path\}"\n          receipt_sha256="\$\(sha256sum "\$\{receipt_path\}" \| cut -d ' ' -f 1\)"\n          cat "\$\{receipt_path\}" >> "\$\{GITHUB_STEP_SUMMARY\}"/);
   assert.doesNotMatch(workflow, /inputs:|secrets:|permissions:\s*\{|docker compose|oci|publish|traffic|recovery/i);
 });
