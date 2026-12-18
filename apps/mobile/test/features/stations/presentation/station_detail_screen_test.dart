@@ -34,7 +34,7 @@ void main() {
     // Initial load
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stationDetailAppBar')), findsOneWidget);
-    expect(find.text('상록수역'), findsOneWidget);
+    expect(find.text('상록수'), findsOneWidget);
 
     // Lifecycle paused -> stop polling
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -106,16 +106,20 @@ void main() {
       final appBarRect = tester.getRect(
         find.byKey(const Key('stationDetailAppBar')),
       );
-      final backButtonRect = tester.getRect(
-        find.byKey(const Key('stationDetailBackButton')),
+      final closeButtonRect = tester.getRect(
+        find.byKey(const Key('stationDetailCloseButton')),
       );
-      final titleRect = tester.getRect(find.text('상록수역'));
+      final refreshButtonRect = tester.getRect(
+        find.byKey(const Key('stationDetailRefreshButton')),
+      );
+      final stationNameRect = tester.getRect(find.text('상록수'));
 
-      // AppBar 배경은 상태바 뒤(y=0)부터 시작하고, 툴바 버튼·제목은 상태바 아래에 배치돼야 한다.
+      // AppBar 배경은 상태바 뒤(y=0)부터 시작하고, 툴바 버튼·역명은 상태바 아래에 배치돼야 한다.
       expect(appBarRect.top, 0.0);
-      expect(appBarRect.height, greaterThanOrEqualTo(statusBarHeight + 60.0));
-      expect(backButtonRect.top, greaterThanOrEqualTo(statusBarHeight));
-      expect(titleRect.top, greaterThanOrEqualTo(statusBarHeight));
+      expect(appBarRect.height, greaterThanOrEqualTo(statusBarHeight + 56.0));
+      expect(closeButtonRect.top, greaterThanOrEqualTo(statusBarHeight));
+      expect(refreshButtonRect.top, greaterThanOrEqualTo(statusBarHeight));
+      expect(stationNameRect.top, greaterThanOrEqualTo(statusBarHeight));
     },
   );
 
@@ -137,14 +141,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('방배 방면'), findsOneWidget);
-    expect(find.text('낙성대 방면'), findsOneWidget);
-    expect(find.text('남태령 방면'), findsOneWidget);
-    expect(find.text('총신대입구(이수) 방면'), findsOneWidget);
+    expect(find.text('방배'), findsOneWidget);
+    expect(find.text('낙성대'), findsOneWidget);
+    expect(find.text('성수(외선)행'), findsOneWidget);
+    expect(find.text('신도림(내선)행'), findsOneWidget);
     expect(find.text('외선 방면'), findsNothing);
     expect(find.text('내선 방면'), findsNothing);
     expect(find.text('상행 방면'), findsNothing);
     expect(find.text('하행 방면'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+    await tester.pumpAndSettle();
+    expect(find.text('총신대입구(이수)'), findsOneWidget);
+    expect(find.text('남태령'), findsOneWidget);
+    expect(find.text('오이도행'), findsOneWidget);
+    expect(find.text('불암산행'), findsOneWidget);
   });
 }
 
@@ -358,37 +369,37 @@ class _SadangNetworkMapRepository implements NetworkMapRepository {
           id: 'station-bangbae',
           nameKo: '방배',
           lineId: 'seoul-2',
-          sequence: 9,
+          sequence: 20,
         ),
         station(
           id: 'station-sadang',
           nameKo: '사당',
           lineId: 'seoul-2',
-          sequence: 10,
+          sequence: 19,
         ),
         station(
           id: 'station-nakseongdae',
           nameKo: '낙성대',
           lineId: 'seoul-2',
-          sequence: 11,
+          sequence: 18,
         ),
         station(
           id: 'station-sadang',
           nameKo: '사당',
           lineId: 'seoul-4',
-          sequence: 20,
+          sequence: 28,
         ),
         station(
           id: 'station-namtaeryeong',
           nameKo: '남태령',
           lineId: 'seoul-4',
-          sequence: 19,
+          sequence: 29,
         ),
         station(
           id: 'station-chongsin',
           nameKo: '총신대입구(이수)',
           lineId: 'seoul-4',
-          sequence: 21,
+          sequence: 27,
         ),
       ],
       edges: const [

@@ -21,12 +21,12 @@ class _StationInfoSection extends StatelessWidget {
   ];
   static const _platformRules = [
     _TagRule(['단선'], '단선'),
-    _TagRule(['섬식'], '섬식'),
+    _TagRule(['섬식'], '중앙'),
     _TagRule(['상대식'], '양쪽'),
   ];
   static const _crossPlatformRules = [
-    _TagRule(['이동불가', '횡단불가'], '이동 불가'),
-    _TagRule(['횡단가능', '반대편연결', '반대편이동가능'], '연결됨'),
+    _TagRule(['이동불가', '횡단불가'], '이동 불가능'),
+    _TagRule(['횡단가능', '반대편연결', '반대편이동가능'], '이동 가능'),
   ];
   static const _explicitFacilityTypes = {
     'BICYCLE',
@@ -122,7 +122,10 @@ class _StationInfoSection extends StatelessWidget {
     for (final facility in facilities) {
       firstByType.putIfAbsent(facility.type, () => facility);
     }
+    // 참조 앱과 같은 순서로 시설정보 격자 → 교통약자 시설 → 편의시설을 둔다.
+    // 교통약자 시설은 접근성을 위해 시설정보 바로 뒤에 둔다.
     return [
+      _facilityInfoGroup(facilities),
       _StationInfoGroup(
         title: '교통약자 시설',
         items: _knownItems(
@@ -143,7 +146,6 @@ class _StationInfoSection extends StatelessWidget {
           ),
         ),
       ),
-      _facilityInfoGroup(facilities),
       _StationInfoGroup(
         title: '편의시설',
         items: _knownItems(
@@ -185,7 +187,9 @@ class _StationInfoSection extends StatelessWidget {
     }
     return [
       for (final facility in facilities)
-        if (!representedIds.contains(facility.id)) facility,
+        if (!representedIds.contains(facility.id) &&
+            facility.type != 'PLATFORM')
+          facility,
     ];
   }
 
@@ -269,13 +273,13 @@ class _StationInfoSection extends StatelessWidget {
     };
 
     final tags = [
-      ('train', '플랫폼', platformTag),
+      ('train', '승강장', platformTag),
       ('toilet-paper', '화장실', toiletTag),
-      ('door-exit', '내리는문', doorTag),
+      ('door-exit', '내리는 문', doorTag),
       ('arrows-left-right', '반대편', crossPlatformTag),
     ];
     return _StationInfoGroup(
-      title: '시설정보',
+      title: '',
       items: [
         for (final (iconName, label, tag) in tags)
           if (tag != null)
@@ -311,13 +315,13 @@ class _StationInfoSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      key: const Key('stationInfoSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '역정보'),
+        const _StationDetailSectionTitle(title: '시설정보'),
+        const SizedBox(height: EasySubwaySpacing.md),
         for (final (index, group) in groups.indexed) ...[
-          if (index == 0)
-            const SizedBox(height: EasySubwaySpacing.md)
-          else
+          if (index > 0)
             const Divider(
               height: EasySubwaySpacing.xl,
               color: EasySubwayAccessibleColors.borderSubtle,
@@ -424,17 +428,19 @@ class _FacilityTagItem extends StatelessWidget {
       excludeSemantics: true,
       child: Row(
         children: [
-          AppSvgIcon.tabler(
-            svgIconName,
-            size: 19,
-            color: EasySubwayAccessibleColors.secondaryText,
+          _FacilityIconCircle(
+            child: AppSvgIcon.tabler(
+              svgIconName,
+              size: 18,
+              color: EasySubwayAccessibleColors.text,
+            ),
           ),
           const SizedBox(width: EasySubwaySpacing.sm),
           Flexible(
             child: Text(
               '$label $tag',
               style: const TextStyle(
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: EasySubwayFontWeight.regular,
                 color: EasySubwayAccessibleColors.text,
               ),
@@ -442,6 +448,27 @@ class _FacilityTagItem extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FacilityIconCircle extends StatelessWidget {
+  const _FacilityIconCircle({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: const ShapeDecoration(
+        shape: CircleBorder(
+          side: BorderSide(color: EasySubwayAccessibleColors.secondaryText),
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -644,15 +671,16 @@ class _StationInfoGroup extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.text,
-            height: 1.25,
+        if (title.isNotEmpty)
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: EasySubwayFontWeight.emphasis,
+              color: EasySubwayAccessibleColors.text,
+              height: 1.25,
+            ),
           ),
-        ),
         if (stackSingleColumn)
           for (final item in items) ...[
             const SizedBox(height: EasySubwaySpacing.md),
@@ -705,16 +733,21 @@ class _FacilityAvailabilityLabel extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (isAvailable)
-              AppSvgIcon.tabler(svgIconName, size: 20, color: activeIconColor)
-            else
-              _DisabledIconWithSlash(
-                child: AppSvgIcon.tabler(
-                  svgIconName,
-                  size: 20,
-                  color: EasySubwayAccessibleColors.mutedText,
-                ),
-              ),
+            _FacilityIconCircle(
+              child: isAvailable
+                  ? AppSvgIcon.tabler(
+                      svgIconName,
+                      size: 18,
+                      color: activeIconColor,
+                    )
+                  : _DisabledIconWithSlash(
+                      child: AppSvgIcon.tabler(
+                        svgIconName,
+                        size: 18,
+                        color: EasySubwayAccessibleColors.mutedText,
+                      ),
+                    ),
+            ),
             const SizedBox(width: 8),
             Flexible(
               child: ExcludeSemantics(

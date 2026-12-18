@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:easysubway_mobile/app/network_map_nearby_panel_composition.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
-import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
 import 'package:easysubway_mobile/features/network_map/application/network_map_nearby_panel_state.dart';
 import 'package:easysubway_mobile/features/network_map/domain/nearby_adjacent_stations.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_station_line_bar.dart';
@@ -13,7 +12,6 @@ import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_detail_screen.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_line_badges.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_recent_search_section.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_search_body.dart';
@@ -42,61 +40,18 @@ const _airportRailroad = StationSearchLine(
 );
 const _hongdae = [_line2, _gyeonguiJungang, _airportRailroad];
 
-const _line5 = StationSearchLine(
-  id: 'seoul-5',
-  name: '수도권 5호선',
-  color: '#996CAC',
-  stationCode: '2625',
-);
-const _line6 = StationSearchLine(
-  id: 'seoul-6',
-  name: '수도권 6호선',
-  color: '#CD7C2F',
-  stationCode: '626',
-);
 const _suinBundang = StationSearchLine(
   id: 'suin-bundang',
   name: '수도권 수인분당선',
   color: '#F5A200',
   stationCode: 'K211',
 );
-const _shinbundang = StationSearchLine(
-  id: 'shinbundang',
-  name: '수도권 신분당선',
-  color: '#D4003B',
-  stationCode: 'D07',
-);
-
-/// 상단바에 놓이는 노선 묶음과 그 결과. 공덕은 실제 4개 호선이고, 나머지는
-/// 알약이 많아 가장 넓은 조합이다. `hidden`은 마크 하나 뒤에 붙는 +N이다.
-const _appBarFixtures =
-    <({String name, List<StationSearchLine> lines, int hidden})>[
-      (name: '2개 호선', lines: [_gyeonguiJungang, _airportRailroad], hidden: 0),
-      (name: '3개 호선', lines: _hongdae, hidden: 2),
-      (
-        name: '공덕 4개 호선',
-        lines: [_line5, _line6, _airportRailroad, _gyeonguiJungang],
-        hidden: 3,
-      ),
-      (
-        name: '알약 5개 호선',
-        lines: [
-          _gyeonguiJungang,
-          _airportRailroad,
-          _suinBundang,
-          _shinbundang,
-          _line2,
-        ],
-        hidden: 4,
-      ),
-    ];
 
 /// 높이나 이름 폭이 정해진 칸의 마크 한 변은 모두 1.3배에서 멈춘다. 상단바 등 20dp
 /// 마크는 26, 호선 탭 줄(48dp)의 32dp 마크는 41.6, 역 상세 머리 칸의 24dp 마크는
 /// 31.2다.
 final _fixedTabMarkSide = {1.0: 32.0, 1.3: 41.6, 1.5: 41.6, 2.0: 41.6};
 final _fixedHeadMarkSide = {1.0: 24.0, 1.3: 31.2, 1.5: 31.2, 2.0: 31.2};
-final _fixedChromeMarkSide = {1.0: 20.0, 1.3: 26.0, 1.5: 26.0, 2.0: 26.0};
 
 /// 높이가 늘 수 있는 행 안 20dp 마크의 글자 배율별 한 변과 글자 크기.
 /// 번들 PNG가 없는 원 마크 '5'와 알약 '수인분당'의 글자는 12·18·24, 11.6·17.4·23.2다.
@@ -164,111 +119,8 @@ void _expectNameReadable(RenderParagraph name, double scale) {
 }
 
 void main() {
-  group('상단바 마크는 호선이 많아도 상단바 밖으로 나가지 않는다', () {
-    for (final fixture in _appBarFixtures) {
-      for (final width in [300.0, 320.0, 360.0]) {
-        for (final scale in [1.0, 1.3, 1.5, 2.0]) {
-          testWidgets('${fixture.name} ${width}dp 글자 $scale배', (tester) async {
-            await _pump360(
-              tester,
-              StationDetailScreen(
-                repository: _StationRepository(fixture.lines),
-                reportRepository: const UnavailableFacilityReportRepository(),
-                stationId: 'station-hongdae',
-                enableRealtimePolling: false,
-              ),
-              scale,
-              width: width,
-            );
-
-            final appBar = tester.getRect(
-              find.byKey(const Key('stationDetailAppBar')),
-            );
-            expect(appBar.height, 60);
-            final marks = find.byWidgetPredicate(
-              (widget) =>
-                  widget.key is ValueKey<String> &&
-                  (widget.key! as ValueKey<String>).value.startsWith(
-                    'stationLineBadge',
-                  ),
-            );
-            final overflow = find.byKey(const Key('stationLineBadgeOverflow'));
-            final expectedOverflow = fixture.hidden > 0 ? 1 : 0;
-            expect(
-              marks.evaluate().length - expectedOverflow,
-              fixture.lines.length - fixture.hidden,
-              reason: '보이는 호선 마크 수',
-            );
-            expect(overflow, findsNWidgets(expectedOverflow));
-            if (fixture.hidden > 0) {
-              expect(find.text('+${fixture.hidden}'), findsOneWidget);
-            }
-            for (final mark in marks.evaluate()) {
-              final rect = tester.getRect(find.byWidget(mark.widget));
-              expect(
-                rect.height,
-                _fixedChromeMarkSide[scale],
-                reason: '상단바 마크는 1.3배에서 멈춘다',
-              );
-              expect(rect.top, greaterThanOrEqualTo(appBar.top));
-              expect(rect.bottom, lessThanOrEqualTo(appBar.bottom));
-              expect(rect.right, lessThanOrEqualTo(appBar.right));
-            }
-            final name = tester.getRect(
-              find.descendant(
-                of: find.byKey(const Key('stationDetailAppBar')),
-                matching: find.text(_name),
-              ),
-            );
-            for (final mark in marks.evaluate()) {
-              final rect = tester.getRect(find.byWidget(mark.widget));
-              expect(
-                rect.right,
-                lessThanOrEqualTo(name.left),
-                reason: '이름이 마크에 밀리지 않는다',
-              );
-            }
-            expect(tester.takeException(), isNull);
-          });
-        }
-      }
-    }
-  });
-
   for (final scale in [1.0, 1.5, 2.0]) {
     group('360dp 글자 $scale배에서 역 이름이 마크에 밀리지 않는다', () {
-      testWidgets('역 상세 상단바 제목', (tester) async {
-        await _pump360(
-          tester,
-          const StationDetailScreen(
-            repository: _StationRepository(_hongdae),
-            reportRepository: UnavailableFacilityReportRepository(),
-            stationId: 'station-hongdae',
-            enableRealtimePolling: false,
-          ),
-          scale,
-        );
-
-        final appBar = find.byKey(const Key('stationDetailAppBar'));
-        final name = _paragraph(
-          tester,
-          find.descendant(of: appBar, matching: find.text(_name)),
-        );
-        _expectNameReadable(name, scale);
-        // 큰 글자에서 말줄임이 생겨도 이름 글자 세 개는 보여야 한다.
-        final glyph = name.text.style!.fontSize! * scale;
-        expect(name.size.width, greaterThanOrEqualTo(3 * glyph));
-        final bar = tester.getRect(appBar);
-        for (final mark in tester.widgetList(
-          find.descendant(of: appBar, matching: find.byType(LineMark)),
-        )) {
-          final rect = tester.getRect(find.byWidget(mark));
-          expect(rect.top, greaterThanOrEqualTo(bar.top));
-          expect(rect.bottom, lessThanOrEqualTo(bar.bottom));
-        }
-        expect(tester.takeException(), isNull);
-      });
-
       testWidgets('최근 검색 행', (tester) async {
         await _pump360(
           tester,
@@ -804,46 +656,4 @@ void main() {
       }
     }
   });
-}
-
-class _StationRepository implements StationSearchRepository {
-  const _StationRepository(this.lines);
-
-  final List<StationSearchLine> lines;
-
-  @override
-  Future<StationDetail> getStationDetail(String stationId) async =>
-      StationDetail(
-        id: 'station-hongdae',
-        nameKo: '홍대입구',
-        nameEn: 'Hongik Univ.',
-        region: '수도권',
-        dataQualityLevel: 'LEVEL_1',
-        lastVerifiedAt: '2026-09-27',
-        latitude: 37.557,
-        longitude: 126.924,
-        lines: lines,
-      );
-
-  @override
-  Future<List<StationExitInfo>> listStationExits(String stationId) async =>
-      const [];
-
-  @override
-  Future<List<StationFacilityInfo>> listStationFacilities(
-    String stationId,
-  ) async => const [];
-
-  @override
-  Future<List<StationSearchResult>> searchStations(
-    String query, {
-    String? region,
-  }) async => const [];
-
-  @override
-  Future<List<StationSearchResult>> searchNearbyStations(
-    CurrentLocation location, {
-    int radiusMeters = 2000,
-    int limit = 10,
-  }) async => const [];
 }

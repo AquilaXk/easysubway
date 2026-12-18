@@ -30,6 +30,7 @@ class StationTimetableScreen extends StatefulWidget {
     this.nextStation,
     this.now,
     this.initialFilterFirstLast = false,
+    this.initialLineId,
     super.key,
   });
 
@@ -41,6 +42,9 @@ class StationTimetableScreen extends StatefulWidget {
   final String? nextStation;
   final DateTime? now;
   final bool initialFilterFirstLast;
+
+  /// 환승역에서 선택한 호선으로 시간표를 바로 연다.
+  final String? initialLineId;
 
   @override
   State<StationTimetableScreen> createState() => _StationTimetableScreenState();
@@ -82,7 +86,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _filterFirstLast = widget.initialFilterFirstLast;
-    _lineId = widget.lines.firstOrNull?.id;
+    _lineId = _initialLineId();
     final now = widget.now ?? clock.now();
     _initClockNow = now;
     _dayType = _todayTimetableDayType(now);
@@ -105,7 +109,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       }
       _destinationFilters.clear();
       _selectedDirectionFilter = null;
-      _lineId = widget.lines.firstOrNull?.id;
+      _lineId = _initialLineId();
       final now = widget.now ?? clock.now();
       _initClockNow = now;
       _dayType = _todayTimetableDayType(now);
@@ -115,6 +119,14 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         unawaited(_loadInitialAvailableLine(now));
       }
     }
+  }
+
+  String? _initialLineId() {
+    final requested = widget.initialLineId;
+    if (requested != null && widget.lines.any((line) => line.id == requested)) {
+      return requested;
+    }
+    return widget.lines.firstOrNull?.id;
   }
 
   void _startTicker() {

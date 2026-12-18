@@ -179,12 +179,12 @@ void main() {
       expect(boxedTag, findsNothing);
     });
 
-    testWidgets('역정보가 출구정보보다 위에 있다', (tester) async {
+    testWidgets('출구 정보가 시설정보보다 위에 있다', (tester) async {
       await _pump(tester);
 
       expect(
-        tester.getTopLeft(find.text('역정보')).dy,
-        lessThan(tester.getTopLeft(find.text('출구정보')).dy),
+        tester.getTopLeft(find.text('출구 정보')).dy,
+        lessThan(tester.getTopLeft(find.text('시설정보')).dy),
       );
     });
   });
@@ -411,7 +411,7 @@ void main() {
     testWidgets('연락처가 없으면 역무실 전화 섹션을 노출하지 않는다', (tester) async {
       await _pump(tester, detail: _station);
 
-      expect(find.text('역무실 전화'), findsNothing);
+      expect(find.text('주소 및 전화번호'), findsNothing);
       expect(
         find.byKey(const Key('stationOfficeContactSection')),
         findsNothing,
@@ -422,8 +422,8 @@ void main() {
       final launched = captureLaunchedUrls();
       await _pump(tester, detail: singleContactStation);
 
-      expect(find.text('역무실 전화'), findsOneWidget);
-      final button = find.text('역무실 전화 02-6110-3281');
+      expect(find.text('주소 및 전화번호'), findsOneWidget);
+      final button = find.text('02-6110-3281');
       expect(button, findsOneWidget);
 
       await tester.tap(button);
@@ -451,7 +451,7 @@ void main() {
             });
 
         await _pump(tester, detail: singleContactStation);
-        await tester.tap(find.text('역무실 전화 02-6110-3281'));
+        await tester.tap(find.text('02-6110-3281'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
@@ -465,7 +465,7 @@ void main() {
               throw PlatformException(code: 'LAUNCH_FAILED', message: 'failed');
             });
 
-        await tester.tap(find.text('역무실 전화 02-6110-3281'));
+        await tester.tap(find.text('02-6110-3281'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
@@ -528,7 +528,7 @@ void main() {
       await _pump(tester, detail: transferSingleContactStation);
 
       expect(find.text('수도권 3호선'), findsOneWidget);
-      expect(find.text('역무실 전화 02-6110-3421'), findsOneWidget);
+      expect(find.text('02-6110-3421'), findsOneWidget);
       expect(
         find.bySemanticsLabel('수도권 3호선, 역무실에 전화하기, 02 6110 3421'),
         findsOneWidget,
@@ -542,13 +542,13 @@ void main() {
       final launched = captureLaunchedUrls();
       await _pump(tester, detail: multiContactStation);
 
-      expect(find.text('역무실 전화'), findsOneWidget);
+      expect(find.text('주소 및 전화번호'), findsOneWidget);
       expect(find.text('수도권 3호선'), findsOneWidget);
-      expect(find.text('역무실 전화 02-6110-3311'), findsOneWidget);
+      expect(find.text('02-6110-3311'), findsOneWidget);
       expect(find.text('수도권 4호선'), findsOneWidget);
-      expect(find.text('역무실 전화 02-6110-4231'), findsOneWidget);
+      expect(find.text('02-6110-4231'), findsOneWidget);
 
-      await tester.tap(find.text('역무실 전화 02-6110-4231'));
+      await tester.tap(find.text('02-6110-4231'));
       await tester.pumpAndSettle();
 
       expect(launched, ['tel:02-6110-4231']);

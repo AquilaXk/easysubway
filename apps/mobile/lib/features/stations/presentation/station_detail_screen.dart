@@ -4,10 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
-import '../../../app/easy_subway_family_app_bar.dart';
 import '../../../core/external/kakao_map_launcher.dart';
-import '../../../core/ui/line_mark.dart';
-import '../../../core/ui/name_with_marks.dart';
+import '../../../core/ui/app_svg_icon.dart';
+import '../../../design_tokens.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_target.dart';
 import '../../network_map/domain/network_map_models.dart';
@@ -152,6 +151,29 @@ class _StationDetailScreenState extends State<StationDetailScreen>
     with WidgetsBindingObserver {
   late final StationDetailController _controller;
   StationFavoriteToggleController? _favoriteController;
+  String? _selectedLineId;
+
+  StationSearchLine? _selectedLine(StationDetailState state) {
+    final lines = state.detail?.lines ?? const <StationSearchLine>[];
+    if (lines.isEmpty) {
+      return null;
+    }
+    final selectedId = _selectedLineId;
+    if (selectedId == null) {
+      return lines.first;
+    }
+    return lines.firstWhere(
+      (line) => line.id == selectedId,
+      orElse: () => lines.first,
+    );
+  }
+
+  void _selectLine(String lineId) {
+    if (_selectedLineId == lineId) {
+      return;
+    }
+    setState(() => _selectedLineId = lineId);
+  }
 
   @override
   void initState() {
@@ -206,19 +228,52 @@ class _StationDetailScreenState extends State<StationDetailScreen>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
+        final state = _controller.state;
+        final selectedLine = _selectedLine(state);
         return Scaffold(
           backgroundColor: EasySubwayAccessibleColors.surface,
-          appBar: EasySubwayFamilyAppBar(
-            key: const Key('stationDetailAppBar'),
-            title: _StationDetailAppBarTitle(state: _controller.state),
-            backButtonKey: const Key('stationDetailBackButton'),
-            dividerKey: const Key('stationDetailHeaderDivider'),
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(57),
+            child: AppBar(
+              key: const Key('stationDetailAppBar'),
+              backgroundColor: EasySubwayAccessibleColors.surface,
+              foregroundColor: EasySubwayAccessibleColors.text,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              automaticallyImplyLeading: false,
+              titleSpacing: 0,
+              toolbarHeight: 56,
+              title: _StationDetailTopBar(
+                detail: state.detail,
+                selectedLine: selectedLine,
+                snapshot:
+                    state.realtimeLineSnapshots[selectedLine?.id] ??
+                    state.realtimeSnapshot,
+                onSelectLine: _selectLine,
+                onRefreshRealtime: state.status == StationDetailStatus.success
+                    ? _controller.retryRealtime
+                    : null,
+                onClose: () => Navigator.of(context).maybePop(),
+              ),
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(
+                  key: Key('stationDetailHeaderDivider'),
+                  height: 1,
+                  thickness: 1,
+                  color: EasySubwayAccessibleColors.line,
+                ),
+              ),
+            ),
           ),
           body: Semantics(
             container: true,
             child: SafeArea(
+              top: false,
               child: StationDetailBody(
-                state: _controller.state,
+                state: state,
+                selectedLine: selectedLine,
                 onRetryRealtime: _controller.retryRealtime,
                 onOpenFacilityReport:
                     widget.onOpenFacilityReport ??
@@ -230,7 +285,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
                 timetableRepository: widget.timetableRepository,
                 previousStation: widget.previousStation,
                 nextStation: widget.nextStation,
-                // AppBar가 호선·역명을 담당. 이전/다음역 chrome은 노선도 확장(PR-B)에서.
+                // 상단 호선 칩 줄과 방향 바가 문맥을 담당한다.
                 showContextChrome: false,
               ),
             ),
@@ -241,58 +296,115 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   }
 }
 
-class _StationDetailAppBarTitle extends StatelessWidget {
-  const _StationDetailAppBarTitle({required this.state});
+class _StationDetailTopBar extends StatelessWidget {
+  const _StationDetailTopBar({
+    required this.detail,
+    required this.selectedLine,
+    required this.snapshot,
+    required this.onSelectLine,
+    required this.onRefreshRealtime,
+    required this.onClose,
+  });
 
-  final StationDetailState state;
-
-  static const _maxMarkCount = 2;
+  final StationDetail? detail;
+  final StationSearchLine? selectedLine;
+  final RealtimeSnapshot snapshot;
+  final ValueChanged<String> onSelectLine;
+  final VoidCallback? onRefreshRealtime;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
-    final detail = state.detail;
-    if (state.status != StationDetailStatus.success || detail == null) {
-      return const Text('역 상세');
-    }
-
-    return Semantics(
-      // 본문 헤더를 없애므로 상세 요약 시맨틱을 AppBar 타이틀에 둔다.
-      label: detail.semanticLabel,
-      header: true,
-      child: ExcludeSemantics(child: _titleWithMarks(context, detail)),
-    );
-  }
-
-  Widget _titleWithMarks(BuildContext context, StationDetail detail) {
-    final highContrast = MediaQuery.highContrastOf(context);
-    final titleColor = highContrast
-        ? (Theme.of(context).appBarTheme.foregroundColor ??
-              EasySubwayAccessibleColors.highContrastText)
-        : EasySubwayAccessibleColors.onPrimary;
-    final name = Text(
-      detail.displayName,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-        color: titleColor,
-        fontWeight: EasySubwayFontWeight.emphasis,
-        height: 1.2,
-      ),
-    );
-    if (detail.lines.isEmpty) {
-      return name;
-    }
-    return NameWithMarks(
-      name: name,
-      marksFirst: true,
-      maxMarksFraction: nameFirstMarksMaxFraction,
-      marks: StationLineBadges(
-        lines: detail.lines,
-        size: lineMarkDefaultSize,
-        maxBadgeCount: _maxMarkCount,
-        runSpacing: 4,
-        maxTextScale: lineMarkFixedChromeMaxTextScale,
-      ),
+    final lines = detail?.lines ?? const <StationSearchLine>[];
+    final selectedId = selectedLine?.id;
+    final timetableMode = snapshot.status == RealtimeSnapshotStatus.unsupported;
+    final badgeLabel = timetableMode ? '시간표' : '실시간';
+    final badgeColor = timetableMode
+        ? EasySubwayAccessibleColors.secondaryText
+        : EasySubwayAccessibleColors.red;
+    final badgeBorder = timetableMode
+        ? EasySubwayAccessibleColors.line
+        : EasySubwayAccessibleColors.red;
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(left: 8),
+            child: Row(
+              children: [
+                for (final line in lines)
+                  StationLineBadgeTab(
+                    line: line,
+                    selected: line.id == selectedId,
+                    onTap: () => onSelectLine(line.id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (detail != null) ...[
+          Semantics(
+            container: true,
+            label: badgeLabel,
+            child: ExcludeSemantics(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: ShapeDecoration(
+                  color: EasySubwayAccessibleColors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      EasySubwayRadius.control,
+                    ),
+                    side: BorderSide(color: badgeBorder),
+                  ),
+                ),
+                child: Text(
+                  badgeLabel,
+                  style: TextStyle(
+                    color: badgeColor,
+                    fontSize: 12,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+        ],
+        IconButton(
+          key: const Key('stationDetailRefreshButton'),
+          tooltip: '새로고침',
+          onPressed: onRefreshRealtime,
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: EdgeInsets.zero,
+          ),
+          icon: const AppSvgIcon.tabler(
+            'refresh',
+            size: 22,
+            color: EasySubwayAccessibleColors.text,
+          ),
+        ),
+        IconButton(
+          key: const Key('stationDetailCloseButton'),
+          tooltip: '닫기',
+          onPressed: onClose,
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: EdgeInsets.zero,
+          ),
+          icon: const AppSvgIcon.tabler(
+            'x',
+            size: 24,
+            color: EasySubwayAccessibleColors.text,
+          ),
+        ),
+        const SizedBox(width: 4),
+      ],
     );
   }
 }

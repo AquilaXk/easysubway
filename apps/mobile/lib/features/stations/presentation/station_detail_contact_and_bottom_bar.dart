@@ -26,13 +26,14 @@ class _StationOfficeContactSection extends StatelessWidget {
       key: const Key('stationOfficeContactSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '역무실 전화'),
-        const SizedBox(height: EasySubwaySpacing.sm),
+        const _StationDetailSectionTitle(title: '주소 및 전화번호'),
+        const SizedBox(height: 10),
         for (var index = 0; index < contacts.length; index++) ...[
-          if (index > 0) const SizedBox(height: EasySubwaySpacing.sm),
+          if (index > 0) const SizedBox(height: EasySubwaySpacing.xs),
           _StationOfficeContactButton(
             contact: contacts[index],
             lineName: showLineName ? _lineNameFor(contacts[index]) : '',
+            showLabel: index == 0,
           ),
         ],
       ],
@@ -44,10 +45,12 @@ class _StationOfficeContactButton extends StatelessWidget {
   const _StationOfficeContactButton({
     required this.contact,
     required this.lineName,
+    required this.showLabel,
   });
 
   final StationContact contact;
   final String lineName;
+  final bool showLabel;
 
   Future<void> _callStationOffice(BuildContext context) async {
     final phone = contact.phone.trim();
@@ -85,55 +88,63 @@ class _StationOfficeContactButton extends StatelessWidget {
       label: semanticLabel,
       onTap: handleTap,
       excludeSemantics: true,
-      child: Material(
-        color: EasySubwayAccessibleColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          side: const BorderSide(
-            color: EasySubwayAccessibleColors.borderSubtle,
-          ),
-        ),
-        child: InkWell(
-          key: Key('stationOfficeCallButton-${contact.lineId}'),
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          onTap: handleTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 64,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: EasySubwaySpacing.md,
-                vertical: EasySubwaySpacing.sm,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: EasySubwaySpacing.sm,
-                  runSpacing: EasySubwaySpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (hasLineName)
-                      Text(
-                        lineName,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: EasySubwayFontWeight.regular,
-                          color: EasySubwayAccessibleColors.secondaryText,
-                        ),
-                      ),
-                    Text(
-                      '역무실 전화 ${contact.phone}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: EasySubwayFontWeight.emphasis,
-                        color: EasySubwayAccessibleColors.primary,
-                      ),
-                    ),
-                  ],
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                showLabel ? '전화번호' : '',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: EasySubwayFontWeight.regular,
+                  color: EasySubwayAccessibleColors.secondaryText,
                 ),
               ),
             ),
           ),
-        ),
+          Expanded(
+            child: InkWell(
+              key: Key('stationOfficeCallButton-${contact.lineId}'),
+              borderRadius: BorderRadius.zero,
+              onTap: handleTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: EasySubwaySpacing.sm,
+                    runSpacing: EasySubwaySpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        contact.phone,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: EasySubwayFontWeight.regular,
+                          color: EasySubwayAccessibleColors.primary,
+                          decoration: TextDecoration.underline,
+                          decorationColor: EasySubwayAccessibleColors.primary,
+                        ),
+                      ),
+                      if (hasLineName)
+                        Text(
+                          lineName,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: EasySubwayFontWeight.regular,
+                            color: EasySubwayAccessibleColors.secondaryText,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -158,8 +169,8 @@ class _StationExitInfoSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '출구정보'),
-        const SizedBox(height: 10),
+        const _StationDetailSectionTitle(title: '출구 정보'),
+        const SizedBox(height: 12),
         StationExitSection(
           key: ValueKey('stationExitSection-${station.id}'),
           station: station,

@@ -108,9 +108,8 @@ void main() {
       expect(_announced('$label 없음'), findsNothing, reason: label);
     }
     expect(find.text('편의시설'), findsNothing);
-    expect(find.text('시설정보'), findsNothing);
+    expect(find.text('시설정보'), findsOneWidget);
     expect(find.text('-'), findsNothing);
-    expect(find.text('역정보'), findsOneWidget);
     expect(_announced('엘리베이터 있음'), findsOneWidget);
   });
 
@@ -123,10 +122,10 @@ void main() {
     expect(_announced('엘리베이터 있음'), findsOneWidget);
   });
 
-  testWidgets('신고할 수 있는 시설 칸만 탭 동작을 가지고 역정보 묶음은 탭되지 않는다', (tester) async {
+  testWidgets('신고할 수 있는 시설 칸만 탭 동작을 가지고 시설정보 묶음은 탭되지 않는다', (tester) async {
     await _pumpDetail(tester, detail: _withAbsences(const {'WHEELCHAIR_LIFT'}));
 
-    final heading = tester.getSemantics(find.text('역정보'));
+    final heading = tester.getSemantics(find.text('시설정보'));
     final elevatorCell = tester.getSemantics(_announced('엘리베이터 있음'));
     final liftCell = tester.getSemantics(_announced('휠체어 리프트 없음'));
 
@@ -148,19 +147,19 @@ void main() {
   testWidgets('시설 행도 미설치 증거도 없는 유형은 칸을 그리지 않는다', (tester) async {
     await _pumpDetail(tester, facilities: const []);
 
-    expect(find.text('역정보'), findsNothing);
+    expect(find.text('시설정보'), findsNothing);
     expect(find.text('교통약자 시설'), findsNothing);
     expect(find.text('엘리베이터'), findsNothing);
     expect(find.text('휠체어 리프트'), findsNothing);
   });
 
-  testWidgets('확인된 칸이 하나도 없으면 역정보 제목까지 뺀다', (tester) async {
+  testWidgets('확인된 칸이 하나도 없으면 시설정보 제목까지 뺀다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
     );
 
-    expect(find.text('역정보'), findsNothing);
+    expect(find.text('시설정보'), findsNothing);
     expect(find.text('그 밖의 시설'), findsOneWidget);
     expect(
       find.byKey(const Key('stationFacilityCard-facility-geumnamno-ESCALATOR')),
@@ -245,7 +244,7 @@ void main() {
     expect(tester.getSemantics(_announced('휠체어 리프트 없음')).label, '휠체어 리프트 없음');
   });
 
-  testWidgets('화면에 그릴 칸이 없는 미설치 증거만 있는 역은 역정보 구역과 여백을 두지 않는다', (tester) async {
+  testWidgets('화면에 그릴 칸이 없는 미설치 증거만 있는 역은 시설정보 구역과 여백을 두지 않는다', (tester) async {
     const guide = '대합실 공사 안내';
     await _pumpDetail(
       tester,
@@ -260,7 +259,7 @@ void main() {
       facilities: const [],
     );
 
-    expect(find.text('역정보'), findsNothing);
+    expect(find.text('시설정보'), findsNothing);
     expect(find.text(guide), findsOneWidget);
     expect(tester.getTopLeft(find.text('안내')).dy, noEvidenceTop);
   });
@@ -493,7 +492,7 @@ void main() {
     }
   });
 
-  testWidgets('역정보 시설정보 태그 규칙(_TagRule)을 표 기반으로 검증한다', (tester) async {
+  testWidgets('시설정보 태그 규칙(_TagRule)을 표 기반으로 검증한다', (tester) async {
     const cases =
         <
           ({
@@ -520,8 +519,8 @@ void main() {
                 lastUpdatedAt: '2026-09-09',
               ),
             ],
-            expectedTags: ['플랫폼 단선', '내리는문 왼쪽', '반대편 이동 불가'],
-            unexpectedTags: ['플랫폼 섬식', '플랫폼 양쪽', '내리는문 오른쪽', '반대편 연결됨'],
+            expectedTags: ['승강장 단선', '내리는 문 왼쪽', '반대편 이동 불가능'],
+            unexpectedTags: ['승강장 중앙', '승강장 양쪽', '내리는 문 오른쪽', '반대편 이동 가능'],
           ),
           (
             name: '한 텍스트 안에서는 _TagRule 정의 순서대로 뒤 규칙이 앞 규칙을 덮어쓴다',
@@ -540,8 +539,8 @@ void main() {
                 lastUpdatedAt: '2026-09-09',
               ),
             ],
-            expectedTags: ['플랫폼 양쪽', '내리는문 오른쪽', '반대편 연결됨'],
-            unexpectedTags: ['플랫폼 단선', '플랫폼 섬식', '내리는문 왼쪽', '반대편 이동 불가'],
+            expectedTags: ['승강장 양쪽', '내리는 문 오른쪽', '반대편 이동 가능'],
+            unexpectedTags: ['승강장 단선', '승강장 중앙', '내리는 문 왼쪽', '반대편 이동 불가능'],
           ),
           (
             name: '명시적 PLATFORM 행이 비-PLATFORM 행의 부수 설명보다 우선한다',
@@ -573,8 +572,8 @@ void main() {
                 lastUpdatedAt: '2026-09-09',
               ),
             ],
-            expectedTags: ['플랫폼 섬식'],
-            unexpectedTags: ['플랫폼 양쪽'],
+            expectedTags: ['승강장 중앙'],
+            unexpectedTags: ['승강장 양쪽'],
           ),
           (
             name:

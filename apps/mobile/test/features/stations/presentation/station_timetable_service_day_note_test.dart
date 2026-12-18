@@ -122,7 +122,7 @@ void main() {
   });
 
   testWidgets(
-    '월요일 00:15 KST(UTC 일요일 15:15)에는 역 시간표 화면과 역 상세 요약 모두 일요일 운행일로 조회하고 서울 벽시계로 카운트다운한다',
+    '월요일 00:15 KST(UTC 일요일 15:15)에는 역 시간표 화면과 역 상세에서 연 시간표 모두 일요일 운행일로 조회하고 서울 벽시계로 카운트다운한다',
     (tester) async {
       final monday0015Kst = DateTime.utc(2026, 7, 5, 15, 15);
       final screenRepo = _SaturdayHolidayRepository();
@@ -188,9 +188,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('stationTimetableButton')));
+        await tester.pumpAndSettle();
       });
 
       expect(detailRepo.requestedDates, [DateTime.utc(2026, 7, 5)]);
+      expect(find.text('5분 뒤 도착'), findsOneWidget);
     },
   );
 

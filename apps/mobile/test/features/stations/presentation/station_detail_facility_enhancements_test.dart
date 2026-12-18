@@ -1,5 +1,6 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
+import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/route_draft/application/route_draft_controller.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
@@ -138,7 +139,7 @@ void main() {
     );
   }
 
-  testWidgets('출구정보(미니맵 확대, 출구 선택기, 주변 시설 문장, 가까운 하차문)가 렌더링되고 슬롭 버튼이 제거된다', (
+  testWidgets('출구 정보(미니맵 확대, 출구 선택기, 주변 시설 문장, 가까운 하차문)가 렌더링되고 슬롭 버튼이 제거된다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -149,7 +150,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody());
     await tester.pumpAndSettle();
 
-    expect(find.text('출구정보'), findsOneWidget);
+    expect(find.text('출구 정보'), findsOneWidget);
     expect(find.text('장소 정보'), findsNothing);
     expect(find.text('상록수역 공영주차장, 본오동 방면'), findsOneWidget);
     expect(find.text('출구와 가까운 하차문'), findsOneWidget);
@@ -235,7 +236,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody(exits: exitsWithoutDoorHint));
     await tester.pumpAndSettle();
 
-    expect(find.text('출구정보'), findsOneWidget);
+    expect(find.text('출구 정보'), findsOneWidget);
     expect(find.text('상록수역 공영주차장'), findsOneWidget);
     // 가짜 산술로 생성된 하차문 및 섹션 타이틀이 없어야 함
     expect(find.text('출구와 가까운 하차문'), findsNothing);
@@ -243,7 +244,7 @@ void main() {
     expect(find.textContaining('한대앞 방면'), findsNothing);
   });
 
-  testWidgets('역정보(시설정보, 편의시설, 교통약자 시설 2열 격자) 및 상단 액션 줄이 렌더링된다', (
+  testWidgets('시설정보(시설정보, 편의시설, 교통약자 시설 2열 격자) 및 상단 액션 줄이 렌더링된다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -254,12 +255,13 @@ void main() {
     await tester.pumpWidget(buildDetailBody());
     await tester.pumpAndSettle();
 
-    expect(find.text('역정보'), findsOneWidget);
     expect(find.text('시설정보'), findsOneWidget);
     expect(find.text('화장실 개찰구 안/밖'), findsOneWidget);
-    // 원천에 값이 없는 승강장 칸(플랫폼, 내리는문, 반대편)은 `-`로 채우지 않고 뺀다.
-    expect(find.textContaining('플랫폼'), findsNothing);
-    expect(find.textContaining('내리는문'), findsNothing);
+    // 원천에 값이 없는 승강장 칸(승강장, 내리는 문, 반대편)은 `-`로 채우지 않고 뺀다.
+    expect(find.textContaining('승강장 양쪽'), findsNothing);
+    expect(find.textContaining('승강장 중앙'), findsNothing);
+    expect(find.textContaining('승강장 단선'), findsNothing);
+    expect(find.textContaining('내리는 문'), findsNothing);
     expect(find.textContaining('반대편'), findsNothing);
     expect(find.text('-'), findsNothing);
 
@@ -273,11 +275,12 @@ void main() {
     expect(find.text('수유실'), findsWidgets);
     expect(find.text('휠체어 리프트'), findsNothing);
 
-    // 상단 액션 줄의 4종 버튼 검증
+    // 상단 액션 줄 4칸 버튼 검증
     expect(find.text('출발'), findsOneWidget);
     expect(find.text('도착'), findsOneWidget);
-    expect(find.text('전체 시간표'), findsOneWidget);
-    expect(find.text('첫차·막차'), findsOneWidget);
+    expect(find.text('시간표'), findsOneWidget);
+    expect(find.text('전체 시간표'), findsNothing);
+    expect(find.text('첫차·막차'), findsNothing);
   });
 
   testWidgets('공식 승강장 정보(내리는문, 플랫폼, 반대편 횡단)가 데이터에 명시된 경우 올바른 태그로 매핑된다', (
@@ -310,9 +313,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('플랫폼 양쪽'), findsOneWidget);
-    expect(find.text('내리는문 왼쪽'), findsOneWidget);
-    expect(find.text('반대편 연결됨'), findsOneWidget);
+    expect(find.text('승강장 양쪽'), findsOneWidget);
+    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
+    expect(find.text('반대편 이동 가능'), findsOneWidget);
   });
 
   testWidgets('공식 승강장 정보에 반대편 횡단 불가(공백 포함) 표기 시 이동 불가로 매핑된다', (tester) async {
@@ -341,8 +344,8 @@ void main() {
     await tester.pumpWidget(buildDetailBody(facilities: facilitiesWithNoCross));
     await tester.pumpAndSettle();
 
-    expect(find.text('내리는문 오른쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 불가'), findsOneWidget);
+    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
+    expect(find.text('반대편 이동 불가능'), findsOneWidget);
   });
 
   testWidgets('화장실 정보가 전혀 없으면 개찰구 밖을 날조하지 않고 화장실 칸을 뺀다', (tester) async {
@@ -372,7 +375,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('시설정보'), findsNothing);
+    expect(find.text('시설정보'), findsOneWidget);
     expect(find.textContaining('화장실 개찰구'), findsNothing);
     expect(find.text('-'), findsNothing);
   });
@@ -433,7 +436,7 @@ void main() {
     expect(find.text('화장실 개찰구 밖'), findsOneWidget);
   });
 
-  testWidgets('출구 DB가 비어있으면 출구정보를 숨기고 역정보와 상단 액션 줄만 렌더링된다', (tester) async {
+  testWidgets('출구 DB가 비어있으면 출구 정보를 숨기고 시설정보와 상단 액션 줄만 렌더링된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -447,10 +450,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('출구정보'), findsNothing);
-    expect(find.text('역정보'), findsOneWidget);
+    expect(find.text('출구 정보'), findsNothing);
     expect(find.text('시설정보'), findsOneWidget);
-    expect(find.text('전체 시간표'), findsOneWidget);
+    expect(find.text('시간표'), findsOneWidget);
   });
 
   testWidgets('출구와 시설 정보가 모두 비어있으면 해당 섹션들을 숨기고 상단 액션 줄만 안정적으로 노출된다', (
@@ -466,10 +468,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('출구정보'), findsNothing);
-    expect(find.text('역정보'), findsNothing);
+    expect(find.text('출구 정보'), findsNothing);
     expect(find.text('시설정보'), findsNothing);
-    expect(find.text('전체 시간표'), findsOneWidget);
+    expect(find.text('시간표'), findsOneWidget);
   });
 
   testWidgets('교통약자 시설 2x2 그리드 아이템 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (
@@ -568,15 +569,7 @@ void main() {
     expect(controller.draft.origin?.id, 'station-sangnoksu');
     expect(controller.draft.destination?.id, 'station-sangnoksu');
 
-    // 첫차·막차 버튼 탭
-    await tester.tap(
-      find.byKey(const Key('stationDetailBottomFirstLastButton')),
-    );
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-
-    // 전체 시간표 버튼 탭
+    // 시간표 버튼 탭
     await tester.tap(find.byKey(const Key('stationTimetableButton')));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
@@ -748,9 +741,7 @@ void main() {
     expect(closed, isTrue);
   });
 
-  testWidgets('편의시설(자전거보관소) 존재 시 활성 아이콘 렌더링 및 하단 첫차막차 버튼 탭 네비게이션 동작', (
-    tester,
-  ) async {
+  testWidgets('편의시설(자전거보관소) 존재 시 활성 아이콘을 렌더링하고 시간표 버튼으로 진입한다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -794,12 +785,9 @@ void main() {
       }
     }
 
-    // 하단 첫차막차 버튼 탭 (라인 1353)
-    final firstLastBtn = find.byKey(
-      const Key('stationDetailBottomFirstLastButton'),
-    );
-    expect(firstLastBtn, findsOneWidget);
-    await tester.tap(firstLastBtn);
+    final timetableButton = find.byKey(const Key('stationTimetableButton'));
+    expect(timetableButton, findsOneWidget);
+    await tester.tap(timetableButton);
     await tester.pumpAndSettle();
   });
 
@@ -949,7 +937,7 @@ void main() {
   );
 
   testWidgets(
-    'StationDetailBody는 선택 역(detail)이 바뀌면 첫차·막차 시간표 요약을 새 역으로 다시 조회한다',
+    'StationDetailBody는 역 상세에서 시간표를 미리 조회하지 않고 액션 줄 시간표 버튼으로 선택 호선 시간표를 연다',
     (tester) async {
       final timetableRepo = _StationAwareTimetableRepository();
       const otherStation = StationDetail(
@@ -984,6 +972,7 @@ void main() {
                     detail: currentStation,
                     exits: const [],
                     facilities: const [],
+                    realtimeSnapshot: const RealtimeSnapshot.unavailable(),
                   ),
                   onRetryRealtime: _noop,
                   onOpenFacilityReport: _noopFacility,
@@ -995,86 +984,90 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(timetableRepo.requestedStationIds, isEmpty);
 
+      await tester.tap(find.byKey(const Key('stationTimetableButton')));
+      await tester.pumpAndSettle();
       expect(timetableRepo.requestedStationIds, ['station-sangnoksu']);
-      expect(find.textContaining('반월 방면'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
 
       updateHost(() => currentStation = otherStation);
       await tester.pumpAndSettle();
-
+      await tester.tap(find.byKey(const Key('stationTimetableButton')));
+      await tester.pumpAndSettle();
       expect(timetableRepo.requestedStationIds, [
         'station-sangnoksu',
         'station-sadang',
       ]);
-      expect(find.textContaining('남태령 방면'), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'StationDetailBody를 아래로 스크롤했다가 되돌려도 첫차·막차 시간표 요약이 접히지 않고 재조회하지 않는다',
-    (tester) async {
-      tester.view.devicePixelRatio = 2.0;
-      tester.view.physicalSize = const Size(360, 640) * 2.0;
-      addTearDown(tester.view.reset);
+  testWidgets('StationDetailBody 맨위로 이동 버튼은 긴 역 상세를 최상단으로 되돌린다', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 2.0;
+    tester.view.physicalSize = const Size(360, 640) * 2.0;
+    addTearDown(tester.view.reset);
 
-      final timetableRepo = _StationAwareTimetableRepository();
-      final longFacilities = [
-        for (var i = 0; i < 8; i++)
-          StationFacilityInfo(
-            id: 'facility-keep-$i',
-            stationId: 'station-sangnoksu',
-            exitId: '',
-            type: 'TOILET',
-            name: '대합실 화장실 ${i + 1}',
-            floorFrom: 'B1',
-            floorTo: 'B1',
-            description: '개찰구 밖 대합실 ${i + 1}',
-            status: 'NORMAL',
-            dataConfidence: 'HIGH',
-            lastUpdatedAt: '2026-09-27',
-          ),
-      ];
+    final longFacilities = [
+      for (var i = 0; i < 8; i++)
+        StationFacilityInfo(
+          id: 'facility-keep-$i',
+          stationId: 'station-sangnoksu',
+          exitId: '',
+          type: 'TOILET',
+          name: '대합실 화장실 ${i + 1}',
+          floorFrom: 'B1',
+          floorTo: 'B1',
+          description: '개찰구 밖 대합실 ${i + 1}',
+          status: 'NORMAL',
+          dataConfidence: 'HIGH',
+          lastUpdatedAt: '2026-09-27',
+        ),
+    ];
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StationDetailBody(
-              state: StationDetailState(
-                status: StationDetailStatus.success,
-                detail: testStation,
-                exits: testExits,
-                facilities: longFacilities,
-              ),
-              onRetryRealtime: _noop,
-              onOpenFacilityReport: _noopFacility,
-              timetableRepository: timetableRepo,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailBody(
+            state: StationDetailState(
+              status: StationDetailStatus.success,
+              detail: testStation,
+              exits: testExits,
+              facilities: longFacilities,
             ),
+            onRetryRealtime: _noop,
+            onOpenFacilityReport: _noopFacility,
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(timetableRepo.requestedStationIds, ['station-sangnoksu']);
-      expect(find.text('반월 방면'), findsOneWidget);
-
-      final listState = tester.state<ScrollableState>(
-        find.descendant(
+    final scrollable = find
+        .descendant(
           of: find.byKey(const Key('stationDetailList')),
           matching: find.byType(Scrollable),
-        ),
-      );
-      listState.position.jumpTo(listState.position.maxScrollExtent);
-      await tester.pump();
-      expect(find.text('반월 방면'), findsNothing);
+        )
+        .first;
+    final listState = tester.state<ScrollableState>(scrollable);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('stationDetailScrollToTopButton')),
+      300,
+      scrollable: scrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(listState.position.pixels, greaterThan(0));
 
-      listState.position.jumpTo(0.0);
-      await tester.pump();
-
-      expect(find.text('반월 방면'), findsOneWidget);
-      expect(find.text('첫차'), findsOneWidget);
-      expect(timetableRepo.requestedStationIds, ['station-sangnoksu']);
-    },
-  );
+    await tester.ensureVisible(
+      find.byKey(const Key('stationDetailScrollToTopButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stationDetailScrollToTopButton')));
+    await tester.pumpAndSettle();
+    expect(listState.position.pixels, closeTo(0, 0.1));
+  });
 
   testWidgets('StationFacilityCard는 최근 확인을 포함한 시설 정보를 하나의 버튼으로 읽는다', (
     tester,

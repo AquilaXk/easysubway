@@ -80,7 +80,7 @@ class _StationExitSectionState extends State<StationExitSection> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: double.infinity,
-                      minHeight: 180,
+                      minHeight: 144,
                     ),
                     child: Builder(
                       builder: (context) {
@@ -104,8 +104,8 @@ class _StationExitSectionState extends State<StationExitSection> {
                 ),
               ),
               Positioned(
-                top: 2,
-                right: 2,
+                bottom: 8,
+                right: 8,
                 child: Semantics(
                   container: true,
                   button: true,

@@ -159,7 +159,7 @@ Future<void> _pumpBody(
 }
 
 void main() {
-  testWidgets('역 상세는 방향 문맥·액션 뒤 실시간·역정보·출구·역무실 전화·안내·그 밖의 시설·역 안 이동 순으로 읽힌다', (
+  testWidgets('역 상세는 방향 문맥·실시간·액션·출구·시설·주소·전화·안내·그 밖의 시설·역 안 이동 순으로 읽힌다', (
     tester,
   ) async {
     await _pumpBody(
@@ -181,28 +181,31 @@ void main() {
     expect(find.text('방배'), findsOneWidget);
     expect(find.text('낙성대'), findsOneWidget);
 
-    final actionBottom = tester
-        .getBottomLeft(find.byKey(const Key('stationDetailSetOriginButton')))
+    final directionTop = tester
+        .getTopLeft(find.byKey(const Key('stationDetailDirectionBar')))
         .dy;
-    final realtimeTitleTop = tester.getTopLeft(find.text('지금 열차')).dy;
-    expect(actionBottom, lessThanOrEqualTo(realtimeTitleTop));
-
-    final realtimeCardTop = tester
+    final realtimeTop = tester
         .getTopLeft(find.byType(StationRealtimeSummary))
         .dy;
-    final infoTop = tester.getTopLeft(find.text('역정보')).dy;
-    final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
-    final contactTop = tester.getTopLeft(find.text('역무실 전화')).dy;
+    final actionTop = tester
+        .getTopLeft(find.byKey(const Key('stationDetailActionRow')))
+        .dy;
+    final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
+    final infoTop = tester.getTopLeft(find.text('시설정보')).dy;
+    final contactTop = tester.getTopLeft(find.text('주소 및 전화번호')).dy;
     final guideTop = tester.getTopLeft(find.text('안내')).dy;
     final extraTop = tester.getTopLeft(find.text('그 밖의 시설')).dy;
     final layoutTop = tester.getTopLeft(find.text('역 안 이동')).dy;
-    expect(realtimeTitleTop, lessThan(realtimeCardTop));
-    expect(realtimeCardTop, lessThan(infoTop));
-    expect(infoTop, lessThan(exitTop));
-    expect(exitTop, lessThan(contactTop));
+    expect(directionTop, lessThan(realtimeTop));
+    expect(realtimeTop, lessThan(actionTop));
+    expect(actionTop, lessThan(exitTop));
+    expect(exitTop, lessThan(infoTop));
+    expect(infoTop, lessThan(contactTop));
     expect(contactTop, lessThan(guideTop));
     expect(guideTop, lessThan(extraTop));
     expect(extraTop, lessThan(layoutTop));
+    expect(find.text('지금 열차'), findsNothing);
+    expect(find.text('역정보'), findsNothing);
   });
 
   testWidgets('시설 그리드 항목을 누르면 시설 상세로 가고 시설 제보 버튼은 상세 화면에만 하나 둔다', (
@@ -280,7 +283,7 @@ void main() {
     ];
     await _pumpBody(tester, detail: _station, facilities: facilities);
 
-    final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
+    final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
     final extraTop = tester
         .getTopLeft(find.byKey(const Key('stationFacilityCard-ev-2')))
         .dy;
@@ -292,63 +295,59 @@ void main() {
     );
   });
 
-  testWidgets('시간표 오류 문구 아래에 넓은 빈 영역을 남기지 않는다', (tester) async {
+  testWidgets('시간표 요약 카드 대신 상단 액션 줄의 시간표 버튼으로 진입한다', (tester) async {
     await _pumpBody(
       tester,
       facilities: [_facility('ev-1')],
       timetableRepository: const _FailingTimetableRepository(),
     );
 
-    final errorText = find.text('시간표 정보를 불러오지 못했습니다.');
-    expect(errorText, findsOneWidget);
-    final errorBottom = tester.getBottomLeft(errorText).dy;
-    final infoTop = tester.getTopLeft(find.text('역정보')).dy;
-    expect(infoTop - errorBottom, lessThan(40));
+    expect(find.text('시간표 정보를 불러오지 못했습니다.'), findsNothing);
+    expect(find.byKey(const Key('stationTimetableButton')), findsOneWidget);
+    expect(find.text('시간표'), findsOneWidget);
   });
 
-  testWidgets('실시간 도착 카드는 두 방면일 때 좌우 카드로 나누고 도착 시간을 오른쪽 정렬로 자르지 않는다', (
+  testWidgets('실시간 도착은 두 방면일 때 좌우 두 열 사이 세로 구분선을 두고 인라인 글자로 표시한다', (
     tester,
   ) async {
     await _pumpRealtimeSummary(tester, snapshot: _twoDirectionSnapshot);
 
-    final leftHeader = tester.getRect(find.text('반월 방면'));
-    final rightHeader = tester.getRect(find.text('한대앞 방면'));
-    expect(leftHeader.top, closeTo(rightHeader.top, 0.5));
-    expect(leftHeader.right, lessThan(rightHeader.left));
-    expect(find.text('오후 10:56 기준'), findsOneWidget);
-
-    for (final eta in const ['2분 뒤 도착', '12분 뒤 도착']) {
-      final etaFinder = find.text(eta);
-      expect(etaFinder, findsOneWidget);
-      final etaText = tester.widget<Text>(etaFinder);
-      expect(etaText.textAlign, TextAlign.right);
-      final paragraph = tester.renderObject<RenderParagraph>(etaFinder);
+    final left = tester.getRect(find.text('사당행'));
+    final right = tester.getRect(find.text('오이도행'));
+    expect(left.top, closeTo(right.top, 0.5));
+    expect(left.right, lessThan(right.left));
+    expect(
+      find.byKey(const Key('stationRealtimeColumnDivider')),
+      findsOneWidget,
+    );
+    expect(find.text('오후 10:56 기준'), findsNothing);
+    expect(find.text('2분'), findsOneWidget);
+    expect(find.text('12분'), findsOneWidget);
+    expect(find.text('도착 정보'), findsNothing);
+    expect(find.textContaining('방면'), findsNothing);
+    for (final eta in const ['2분', '12분']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(eta));
       expect(paragraph.didExceedMaxLines, isFalse);
-      final etaRect = tester.getRect(etaFinder);
-      final rowRect = tester.getRect(
-        find.ancestor(of: etaFinder, matching: find.byType(Row)).first,
-      );
-      expect(etaRect.left, greaterThanOrEqualTo(rowRect.left));
-      expect(etaRect.right, lessThanOrEqualTo(rowRect.right));
     }
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('실시간 도착 카드는 큰 글자(1.3x)에서 단일 카드로 돌아간다', (tester) async {
+  testWidgets('실시간 도착은 큰 글자(1.3x)에서 두 열을 세로로 쌓는다', (tester) async {
     await _pumpRealtimeSummary(
       tester,
       snapshot: _twoDirectionSnapshot,
       textScale: 1.3,
     );
 
-    final leftHeader = tester.getRect(find.text('반월 방면'));
-    final rightHeader = tester.getRect(find.text('한대앞 방면'));
-    expect(leftHeader.left, closeTo(rightHeader.left, 0.5));
-    expect(leftHeader.bottom, lessThan(rightHeader.top));
+    expect(find.byKey(const Key('stationRealtimeColumnDivider')), findsNothing);
+    final first = tester.getRect(find.text('사당행'));
+    final second = tester.getRect(find.text('오이도행'));
+    expect(first.left, closeTo(second.left, 0.5));
+    expect(first.bottom, lessThan(second.top));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('실시간 도착 카드는 3방면 이상이면 단일 카드로 세로 배치한다', (tester) async {
+  testWidgets('실시간 도착은 3방면 이상이면 세로로 쌓는다', (tester) async {
     await _pumpRealtimeSummary(
       tester,
       snapshot: const RealtimeSnapshot(
@@ -385,20 +384,19 @@ void main() {
       ),
     );
 
-    final headers = [
-      for (final label in const ['반월 방면', '한대앞 방면', '사당 방면'])
+    expect(find.byKey(const Key('stationRealtimeColumnDivider')), findsNothing);
+    final rows = [
+      for (final label in const ['사당행', '오이도행', '성수행'])
         tester.getRect(find.text(label)),
     ];
-    expect(headers[0].left, closeTo(headers[1].left, 0.5));
-    expect(headers[1].left, closeTo(headers[2].left, 0.5));
-    expect(headers[0].bottom, lessThan(headers[1].top));
-    expect(headers[1].bottom, lessThan(headers[2].top));
+    expect(rows[0].left, closeTo(rows[1].left, 0.5));
+    expect(rows[1].left, closeTo(rows[2].left, 0.5));
+    expect(rows[0].bottom, lessThan(rows[1].top));
+    expect(rows[1].bottom, lessThan(rows[2].top));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('실시간 조회 실패에 도착 행이 2방면 들어와도 단일 카드와 다시 시도 버튼을 유지한다', (
-    tester,
-  ) async {
+  testWidgets('실시간 조회 실패에 도착 행이 있어도 다시 시도 버튼을 유지한다', (tester) async {
     var retried = false;
     await _pumpRealtimeSummary(
       tester,
@@ -411,11 +409,9 @@ void main() {
       },
     );
 
-    final leftHeader = tester.getRect(find.text('반월 방면'));
-    final rightHeader = tester.getRect(find.text('한대앞 방면'));
-    expect(leftHeader.left, closeTo(rightHeader.left, 0.5));
-    expect(leftHeader.bottom, lessThan(rightHeader.top));
     expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
+    expect(find.byKey(const Key('stationRealtimeColumnDivider')), findsNothing);
+    expect(find.text('사당행'), findsNothing);
     final retryButton = find.byKey(const Key('stationRealtimeRetryButton'));
     expect(retryButton, findsOneWidget);
     await tester.tap(retryButton);
@@ -423,7 +419,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('좁은 2열 카드에서 긴 도착 시간 문구도 자르거나 넘치지 않고 오른쪽 정렬한다', (tester) async {
+  testWidgets('좁은 2열에서도 긴 도착 시간 문구를 자르지 않는다', (tester) async {
     await _pumpRealtimeSummary(
       tester,
       size: const Size(320, 874),
@@ -452,20 +448,14 @@ void main() {
       ),
     );
 
-    final etaFinder = find.text('1시간 5분 뒤 도착');
+    final etaFinder = find.text('1시간 5분');
     expect(etaFinder, findsOneWidget);
     final etaText = tester.widget<Text>(etaFinder);
-    expect(etaText.textAlign, TextAlign.right);
     expect(etaText.maxLines, isNull);
     expect(etaText.overflow, isNull);
     final paragraph = tester.renderObject<RenderParagraph>(etaFinder);
     expect(paragraph.didExceedMaxLines, isFalse);
-    final etaRect = tester.getRect(etaFinder);
-    final rowRect = tester.getRect(
-      find.ancestor(of: etaFinder, matching: find.byType(Row)).first,
-    );
-    expect(etaRect.left, greaterThanOrEqualTo(rowRect.left));
-    expect(etaRect.right, lessThanOrEqualTo(rowRect.right));
+    expect(find.text('사당행'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

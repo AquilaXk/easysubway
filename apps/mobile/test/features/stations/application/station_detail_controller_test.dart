@@ -468,8 +468,8 @@ void main() {
     final contexts = controller.state.realtimeDirectionContexts;
     expect(contexts['seoul-2']?.previousStation, '방배');
     expect(contexts['seoul-2']?.nextStation, '낙성대');
-    expect(contexts['seoul-4']?.previousStation, '남태령');
-    expect(contexts['seoul-4']?.nextStation, '총신대입구(이수)');
+    expect(contexts['seoul-4']?.previousStation, '총신대입구(이수)');
+    expect(contexts['seoul-4']?.nextStation, '남태령');
   });
 
   test('StationDetailController는 노선도 문맥 조회가 실패해도 역 상세를 연다', () async {
@@ -541,40 +541,40 @@ NetworkMapData _sadangNetworkMapData() {
     ],
     stations: [
       station(
-        id: 'station-bangbae',
-        nameKo: '방배',
-        lineId: 'seoul-2',
-        sequence: 9,
-      ),
-      station(
-        id: 'station-sadang',
-        nameKo: '사당',
-        lineId: 'seoul-2',
-        sequence: 10,
-      ),
-      station(
         id: 'station-nakseongdae',
         nameKo: '낙성대',
         lineId: 'seoul-2',
-        sequence: 11,
+        sequence: 18,
+      ),
+      station(
+        id: 'station-sadang',
+        nameKo: '사당',
+        lineId: 'seoul-2',
+        sequence: 19,
+      ),
+      station(
+        id: 'station-bangbae',
+        nameKo: '방배',
+        lineId: 'seoul-2',
+        sequence: 20,
       ),
       station(
         id: 'station-sadang',
         nameKo: '사당',
         lineId: 'seoul-4',
-        sequence: 20,
-      ),
-      station(
-        id: 'station-namtaeryeong',
-        nameKo: '남태령',
-        lineId: 'seoul-4',
-        sequence: 19,
+        sequence: 28,
       ),
       station(
         id: 'station-chongsin',
         nameKo: '총신대입구(이수)',
         lineId: 'seoul-4',
-        sequence: 21,
+        sequence: 27,
+      ),
+      station(
+        id: 'station-namtaeryeong',
+        nameKo: '남태령',
+        lineId: 'seoul-4',
+        sequence: 29,
       ),
     ],
     edges: const [

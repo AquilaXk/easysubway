@@ -15,6 +15,10 @@ import '../domain/station_repositories.dart';
 const _favoriteStationStatusErrorMessage = '즐겨찾기를 확인하지 못했어요.';
 const _favoriteStationChangeErrorMessage = '즐겨찾기를 바꾸지 못했어요.';
 
+/// `station_lines.line_sequence`가 역번호 감소 방향으로 적재된 노선. 방향 바의
+/// 이전·다음 역이 역번호가 커지는 방향을 오른쪽에 두도록 좌우를 뒤집는다.
+const _reversedDirectionSequenceLineIds = {'seoul-2'};
+
 class StationLayoutSummaryItem {
   const StationLayoutSummaryItem({
     required this.svgIconName,
@@ -73,6 +77,7 @@ class StationDetailState {
     this.exits = const [],
     this.facilities = const [],
     this.realtimeSnapshot = const RealtimeSnapshot.unavailable(),
+    this.realtimeLineSnapshots = const <String, RealtimeSnapshot>{},
     this.realtimeDirectionContexts = const <String, StationDirectionContext>{},
     this.message = '',
   });
@@ -83,6 +88,7 @@ class StationDetailState {
       exits = const [],
       facilities = const [],
       realtimeSnapshot = const RealtimeSnapshot.unavailable(),
+      realtimeLineSnapshots = const <String, RealtimeSnapshot>{},
       realtimeDirectionContexts = const <String, StationDirectionContext>{},
       message = '';
 
@@ -91,6 +97,10 @@ class StationDetailState {
   final List<StationExitInfo> exits;
   final List<StationFacilityInfo> facilities;
   final RealtimeSnapshot realtimeSnapshot;
+
+  /// 호선 id별로 조회한 실시간 스냅샷. 환승역에서 호선 칩을 바꿀 때 그 호선의
+  /// 상태·도착 정보를 그대로 보여 준다.
+  final Map<String, RealtimeSnapshot> realtimeLineSnapshots;
 
   /// 호선 id별 실시간 도착 방면 제목에 쓸 이전·다음 역 문맥.
   final Map<String, StationDirectionContext> realtimeDirectionContexts;
@@ -304,6 +314,7 @@ class StationDetailController extends ChangeNotifier {
       exits: _state.exits,
       facilities: _state.facilities,
       realtimeSnapshot: const RealtimeSnapshot.loading(),
+      realtimeLineSnapshots: _state.realtimeLineSnapshots,
       realtimeDirectionContexts: _state.realtimeDirectionContexts,
       message: _state.message,
     );
@@ -342,18 +353,19 @@ class StationDetailController extends ChangeNotifier {
     }
     _isPollingFetchInFlight = true;
     try {
-      final realtimeSnapshot = await _loadRealtimeSnapshot(detail);
+      final realtime = await _loadRealtimeSnapshots(detail);
       if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
         return;
       }
-      if (realtimeSnapshot.status == RealtimeSnapshotStatus.fresh ||
-          realtimeSnapshot.status == RealtimeSnapshotStatus.stale) {
+      if (realtime.merged.status == RealtimeSnapshotStatus.fresh ||
+          realtime.merged.status == RealtimeSnapshotStatus.stale) {
         _state = StationDetailState(
           status: _state.status,
           detail: _state.detail,
           exits: _state.exits,
           facilities: _state.facilities,
-          realtimeSnapshot: realtimeSnapshot,
+          realtimeSnapshot: realtime.merged,
+          realtimeLineSnapshots: realtime.byLine,
           realtimeDirectionContexts: _state.realtimeDirectionContexts,
           message: _state.message,
         );
@@ -371,11 +383,11 @@ class StationDetailController extends ChangeNotifier {
     int generation, {
     Future<Map<String, StationDirectionContext>>? directionContextsFuture,
   }) async {
-    final realtimeFuture = _loadRealtimeSnapshot(detail);
+    final realtimeFuture = _loadRealtimeSnapshots(detail);
     final directionContexts = directionContextsFuture == null
         ? _state.realtimeDirectionContexts
         : await directionContextsFuture;
-    final realtimeSnapshot = await realtimeFuture;
+    final realtime = await realtimeFuture;
     if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
       return;
     }
@@ -384,7 +396,8 @@ class StationDetailController extends ChangeNotifier {
       detail: _state.detail,
       exits: _state.exits,
       facilities: _state.facilities,
-      realtimeSnapshot: realtimeSnapshot,
+      realtimeSnapshot: realtime.merged,
+      realtimeLineSnapshots: realtime.byLine,
       realtimeDirectionContexts: directionContexts,
       message: _state.message,
     );
@@ -412,9 +425,10 @@ class StationDetailController extends ChangeNotifier {
           stationId: detail.id,
           lineId: line.id,
         );
+        final reverse = _reversedDirectionSequenceLineIds.contains(line.id);
         final context = StationDirectionContext(
-          previousStation: pair.leftName,
-          nextStation: pair.rightName,
+          previousStation: reverse ? pair.rightName : pair.leftName,
+          nextStation: reverse ? pair.leftName : pair.rightName,
         );
         if (!context.isEmpty) {
           contexts[line.id] = context;
@@ -430,17 +444,24 @@ class StationDetailController extends ChangeNotifier {
     return !_isDisposed && generation == _loadGeneration;
   }
 
-  Future<RealtimeSnapshot> _loadRealtimeSnapshot(StationDetail detail) async {
+  Future<({RealtimeSnapshot merged, Map<String, RealtimeSnapshot> byLine})>
+  _loadRealtimeSnapshots(StationDetail detail) async {
     final repository = realtimeRepository;
     if (repository == null) {
-      return const RealtimeSnapshot.unavailable();
+      return (
+        merged: const RealtimeSnapshot.unavailable(),
+        byLine: const <String, RealtimeSnapshot>{},
+      );
     }
     if (detail.lines.isEmpty) {
-      return const RealtimeSnapshot(
-        status: RealtimeSnapshotStatus.unsupported,
-        message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
-        receivedAt: '',
-        arrivals: [],
+      return (
+        merged: const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.unsupported,
+          message: '이 역·노선은 실시간 도착 정보를 지원하지 않습니다. 시간표를 확인해 주세요.',
+          receivedAt: '',
+          arrivals: [],
+        ),
+        byLine: const <String, RealtimeSnapshot>{},
       );
     }
     // 환승역은 첫 호선이 제공기관 미지원일 수 있으므로 역에 속한 모든 호선을 조회해 합친다.
@@ -449,7 +470,14 @@ class StationDetailController extends ChangeNotifier {
         (line) => _loadLineRealtimeSnapshot(repository, detail, line),
       ),
     );
-    return _mergeLineRealtimeSnapshots(snapshots);
+    final byLine = <String, RealtimeSnapshot>{
+      for (var i = 0; i < detail.lines.length; i++)
+        detail.lines[i].id: snapshots[i],
+    };
+    return (
+      merged: _mergeLineRealtimeSnapshots(snapshots),
+      byLine: Map<String, RealtimeSnapshot>.unmodifiable(byLine),
+    );
   }
 
   Future<RealtimeSnapshot> _loadLineRealtimeSnapshot(

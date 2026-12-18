@@ -4,20 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
-import '../../../core/ui/route_role_dot.dart';
-import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 import 'station_timetable_screen.dart';
 
-const _stationDetailActionRadius = BorderRadius.all(
-  Radius.circular(EasySubwayRadius.control),
-);
-
-/// 역 상세 상단 액션 줄. 참조 앱처럼 출발·도착·전체 시간표·첫차·막차를 먼저 보여주고
-/// 저장 버튼이 있으면 같은 줄(좁은 폭·큰 글자에서는 다음 줄)에 둔다.
+/// 역 상세 액션 줄. 참조 앱처럼 얇은 테두리 박스 안 1행 4칸
+/// (`출발 | 도착 | 시간표 | ☆`)으로 두고 칸 사이에 구분선을 둔다.
+/// 저장은 별 아이콘만 보이고 스크린리더 라벨은 유지한다.
 class StationDetailRouteActions extends StatelessWidget {
   const StationDetailRouteActions({
     required this.detail,
@@ -26,6 +21,7 @@ class StationDetailRouteActions extends StatelessWidget {
     this.timetableRepository,
     this.previousStationName,
     this.nextStationName,
+    this.selectedLineId,
     super.key,
   });
 
@@ -35,86 +31,58 @@ class StationDetailRouteActions extends StatelessWidget {
   final StationTimetableRepository? timetableRepository;
   final String? previousStationName;
   final String? nextStationName;
+  final String? selectedLineId;
 
   @override
   Widget build(BuildContext context) {
-    final originButton = _StationRoutePointButton(
-      buttonKey: const Key('stationDetailSetOriginButton'),
-      label: '출발',
-      dotColor: EasySubwayRouteDotColors.origin,
-      onTap: () => _setOrigin(context),
-    );
-    final destinationButton = _StationRoutePointButton(
-      buttonKey: const Key('stationDetailSetDestinationButton'),
-      label: '도착',
-      dotColor: EasySubwayRouteDotColors.destination,
-      onTap: () => _setDestination(context),
-    );
-    final timetableButton = _StationActionOutlinedButton(
-      buttonKey: const Key('stationTimetableButton'),
-      svgIconName: 'calendar',
-      label: '전체 시간표',
-      onTap: () => _openTimetable(context),
-    );
-    final firstLastButton = _StationActionOutlinedButton(
-      buttonKey: const Key('stationDetailBottomFirstLastButton'),
-      svgIconName: 'train',
-      label: '첫차·막차',
-      onTap: () => _openTimetable(context, initialFilterFirstLast: true),
-    );
     final favorite = favoriteController;
-    final favoriteButton = favorite == null
-        ? null
-        : _StationFavoriteActionButton(detail: detail, controller: favorite);
+    final cells = <Widget>[
+      _StationActionCell(
+        buttonKey: const Key('stationDetailSetOriginButton'),
+        semanticsLabel: '출발역으로 설정',
+        onTap: () => _setOrigin(context),
+        child: const _StationActionLabel('출발'),
+      ),
+      _StationActionCell(
+        buttonKey: const Key('stationDetailSetDestinationButton'),
+        semanticsLabel: '도착역으로 설정',
+        onTap: () => _setDestination(context),
+        child: const _StationActionLabel('도착'),
+      ),
+      _StationActionCell(
+        buttonKey: const Key('stationTimetableButton'),
+        semanticsLabel: '시간표 보기',
+        onTap: () => _openTimetable(context),
+        child: const _StationActionLabel('시간표'),
+      ),
+      if (favorite != null)
+        _StationFavoriteCell(detail: detail, controller: favorite),
+    ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(14);
-        final useTwoRows =
-            textScale > 18 ||
-            constraints.maxWidth < (favoriteButton == null ? 340 : 380);
-        if (useTwoRows) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: originButton),
-                  const SizedBox(width: EasySubwaySpacing.sm),
-                  Expanded(child: destinationButton),
-                ],
-              ),
-              const SizedBox(height: EasySubwaySpacing.sm),
-              Row(
-                children: [
-                  Expanded(child: timetableButton),
-                  const SizedBox(width: EasySubwaySpacing.sm),
-                  Expanded(child: firstLastButton),
-                ],
-              ),
-              if (favoriteButton != null) ...[
-                const SizedBox(height: EasySubwaySpacing.sm),
-                favoriteButton,
-              ],
-            ],
-          );
-        }
-        return Row(
+    return Material(
+      key: const Key('stationDetailActionRow'),
+      color: EasySubwayAccessibleColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+        side: BorderSide(color: EasySubwayAccessibleColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(flex: 5, child: originButton),
-            const SizedBox(width: EasySubwaySpacing.sm),
-            Expanded(flex: 5, child: destinationButton),
-            const SizedBox(width: EasySubwaySpacing.sm),
-            if (favoriteButton != null) ...[
-              Expanded(flex: 6, child: favoriteButton),
-              const SizedBox(width: EasySubwaySpacing.sm),
+            for (var i = 0; i < cells.length; i++) ...[
+              if (i > 0)
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: EasySubwayAccessibleColors.line,
+                ),
+              Expanded(child: cells[i]),
             ],
-            Expanded(flex: 9, child: timetableButton),
-            const SizedBox(width: EasySubwaySpacing.sm),
-            Expanded(flex: 9, child: firstLastButton),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -140,10 +108,7 @@ class StationDetailRouteActions extends StatelessWidget {
     );
   }
 
-  void _openTimetable(
-    BuildContext context, {
-    bool initialFilterFirstLast = false,
-  }) {
+  void _openTimetable(BuildContext context) {
     unawaited(
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -154,7 +119,7 @@ class StationDetailRouteActions extends StatelessWidget {
             repository: timetableRepository,
             previousStation: previousStationName,
             nextStation: nextStationName,
-            initialFilterFirstLast: initialFilterFirstLast,
+            initialLineId: selectedLineId,
           ),
         ),
       ),
@@ -162,113 +127,55 @@ class StationDetailRouteActions extends StatelessWidget {
   }
 }
 
-class _StationRoutePointButton extends StatelessWidget {
-  const _StationRoutePointButton({
-    required this.buttonKey,
-    required this.label,
-    required this.dotColor,
-    required this.onTap,
-  });
+class _StationActionLabel extends StatelessWidget {
+  const _StationActionLabel(this.label);
 
-  final Key buttonKey;
   final String label;
-  final Color dotColor;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: EasySubwayAccessibleColors.surfaceBrandChrome,
-      shape: const RoundedRectangleBorder(
-        borderRadius: _stationDetailActionRadius,
-        side: BorderSide(
-          color: EasySubwayAccessibleColors.interactionSecondaryBorder,
-          width: 1,
-        ),
-      ),
-      child: InkWell(
-        key: buttonKey,
-        borderRadius: _stationDetailActionRadius,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              RouteRoleDot(color: dotColor),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayAccessibleColors.contentPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+    return Text(
+      label,
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: EasySubwayFontWeight.regular,
+        color: EasySubwayAccessibleColors.text,
+        height: 1.25,
       ),
     );
   }
 }
 
-class _StationActionOutlinedButton extends StatelessWidget {
-  const _StationActionOutlinedButton({
+class _StationActionCell extends StatelessWidget {
+  const _StationActionCell({
     required this.buttonKey,
-    required this.svgIconName,
-    required this.label,
+    required this.semanticsLabel,
     required this.onTap,
+    required this.child,
   });
 
   final Key buttonKey;
-  final String svgIconName;
-  final String label;
+  final String semanticsLabel;
   final VoidCallback onTap;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: EasySubwayAccessibleColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: _stationDetailActionRadius,
-        side: BorderSide(color: EasySubwayAccessibleColors.line),
-      ),
+    return Semantics(
+      container: true,
+      button: true,
+      label: semanticsLabel,
+      onTap: onTap,
+      excludeSemantics: true,
       child: InkWell(
         key: buttonKey,
-        borderRadius: _stationDetailActionRadius,
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          alignment: Alignment.center,
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 2,
-            children: [
-              AppSvgIcon.tabler(
-                svgIconName,
-                size: 15,
-                color: EasySubwayAccessibleColors.text,
-              ),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.text,
-                ),
-              ),
-            ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Center(child: child),
           ),
         ),
       ),
@@ -276,11 +183,8 @@ class _StationActionOutlinedButton extends StatelessWidget {
   }
 }
 
-class _StationFavoriteActionButton extends StatelessWidget {
-  const _StationFavoriteActionButton({
-    required this.detail,
-    required this.controller,
-  });
+class _StationFavoriteCell extends StatelessWidget {
+  const _StationFavoriteCell({required this.detail, required this.controller});
 
   final StationDetail detail;
   final StationFavoriteToggleController controller;
@@ -292,13 +196,6 @@ class _StationFavoriteActionButton extends StatelessWidget {
       builder: (context, _) {
         final state = controller.state;
         final isFavorite = state.isFavorite;
-        final label = switch (state.status) {
-          StationFavoriteToggleStatus.checking => '확인 중',
-          StationFavoriteToggleStatus.saving => '저장 중',
-          StationFavoriteToggleStatus.removing => '해제 중',
-          StationFavoriteToggleStatus.ready ||
-          StationFavoriteToggleStatus.failure => isFavorite ? '저장됨' : '저장',
-        };
         final actionLabel = state.status == StationFavoriteToggleStatus.checking
             ? '즐겨찾기 확인 중'
             : isFavorite
@@ -322,52 +219,28 @@ class _StationFavoriteActionButton extends StatelessWidget {
                     ..showSnackBar(SnackBar(content: Text(message)));
                 }
               };
-        final foreground = isFavorite
+        final iconColor = isFavorite
             ? EasySubwayAccessibleColors.statusWarningContent
             : EasySubwayAccessibleColors.contentSecondary;
         return Semantics(
           container: true,
-          label: '${detail.displayName} $actionLabel',
           button: true,
+          label: '${detail.displayName} $actionLabel',
           onTap: onPressed,
-          child: ExcludeSemantics(
-            child: OutlinedButton.icon(
-              key: const Key('stationFavoriteToggleButton'),
-              onPressed: onPressed,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                backgroundColor: isFavorite
-                    ? EasySubwayAccessibleColors.statusWarningSurface
-                    : EasySubwayAccessibleColors.surfaceSubtle,
-                foregroundColor: foreground,
-                side: BorderSide(
-                  color: isFavorite
-                      ? EasySubwayAccessibleColors.statusWarningContent
-                      : EasySubwayAccessibleColors.borderSubtle,
-                  width: 1,
-                ),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: _stationDetailActionRadius,
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: EasySubwayFontWeight.regular,
-                ),
-              ),
-              icon: AppSvgIcon.tabler(
-                isFavorite ? 'star-filled' : 'star',
-                size: 16,
-                color: isFavorite
-                    ? EasySubwayAccessibleColors.statusWarningContent
-                    : EasySubwayAccessibleColors.contentMuted,
-              ),
-              label: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: EasySubwayFontWeight.regular,
+          excludeSemantics: true,
+          child: InkWell(
+            key: const Key('stationFavoriteToggleButton'),
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Center(
+                  child: AppSvgIcon.tabler(
+                    isFavorite ? 'star-filled' : 'star',
+                    size: 22,
+                    color: iconColor,
+                  ),
                 ),
               ),
             ),

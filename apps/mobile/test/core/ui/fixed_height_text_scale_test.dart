@@ -197,9 +197,7 @@ Journey _badgeJourney() {
 
 void main() {
   group('후보 10곳 큰 글자(2.0배) 고정 높이 텍스트 잘림 측정', () {
-    testWidgets('6. station_detail_body: [출발] 버튼 Container(height: 48)', (
-      tester,
-    ) async {
+    testWidgets('6. station_detail_body: [출발] 액션 칸', (tester) async {
       _ignoreHorizontalOverflow();
       await pumpAtScale(tester, _buildDetailBody());
 
@@ -208,16 +206,13 @@ void main() {
         matching: find.text('출발'),
       );
       expect(originFinder, findsOneWidget);
-      final originBoxFinder = find
-          .ancestor(of: originFinder, matching: find.byType(Container))
-          .first;
-      final originBoxHeight = tester.getSize(originBoxFinder).height;
-      expectTextFits(tester, originFinder, boxHeight: originBoxHeight);
+      final cellHeight = tester
+          .getSize(find.byKey(const Key('stationDetailSetOriginButton')))
+          .height;
+      expectTextFits(tester, originFinder, boxHeight: cellHeight);
     });
 
-    testWidgets('7. station_detail_body: [도착] 버튼 Container(height: 48)', (
-      tester,
-    ) async {
+    testWidgets('7. station_detail_body: [도착] 액션 칸', (tester) async {
       _ignoreHorizontalOverflow();
       await pumpAtScale(tester, _buildDetailBody());
 
@@ -226,47 +221,25 @@ void main() {
         matching: find.text('도착'),
       );
       expect(destFinder, findsOneWidget);
-      final destBoxFinder = find
-          .ancestor(of: destFinder, matching: find.byType(Container))
-          .first;
-      final destBoxHeight = tester.getSize(destBoxFinder).height;
-      expectTextFits(tester, destFinder, boxHeight: destBoxHeight);
+      final cellHeight = tester
+          .getSize(find.byKey(const Key('stationDetailSetDestinationButton')))
+          .height;
+      expectTextFits(tester, destFinder, boxHeight: cellHeight);
     });
 
-    testWidgets('8. station_detail_body: [전체 시간표] 버튼 Container(height: 48)', (
-      tester,
-    ) async {
+    testWidgets('8. station_detail_body: [시간표] 액션 칸', (tester) async {
       _ignoreHorizontalOverflow();
       await pumpAtScale(tester, _buildDetailBody());
 
       final timetableFinder = find.descendant(
         of: find.byKey(const Key('stationTimetableButton')),
-        matching: find.text('전체 시간표'),
+        matching: find.text('시간표'),
       );
       expect(timetableFinder, findsOneWidget);
-      final timetableBoxFinder = find
-          .ancestor(of: timetableFinder, matching: find.byType(Container))
-          .first;
-      final timetableBoxHeight = tester.getSize(timetableBoxFinder).height;
-      expectTextFits(tester, timetableFinder, boxHeight: timetableBoxHeight);
-    });
-
-    testWidgets('9. station_detail_body: [첫차·막차] 버튼 Container(height: 48)', (
-      tester,
-    ) async {
-      _ignoreHorizontalOverflow();
-      await pumpAtScale(tester, _buildDetailBody());
-
-      final firstLastFinder = find.descendant(
-        of: find.byKey(const Key('stationDetailBottomFirstLastButton')),
-        matching: find.text('첫차·막차'),
-      );
-      expect(firstLastFinder, findsOneWidget);
-      final firstLastBoxFinder = find
-          .ancestor(of: firstLastFinder, matching: find.byType(Container))
-          .first;
-      final firstLastBoxHeight = tester.getSize(firstLastBoxFinder).height;
-      expectTextFits(tester, firstLastFinder, boxHeight: firstLastBoxHeight);
+      final cellHeight = tester
+          .getSize(find.byKey(const Key('stationTimetableButton')))
+          .height;
+      expectTextFits(tester, timetableFinder, boxHeight: cellHeight);
     });
 
     for (final scale in [1.0, 2.0]) {
@@ -337,46 +310,18 @@ void main() {
       });
     }
 
-    testWidgets('station_detail_body 하단 액션 버튼 1.0배 기준 높이가 정확히 48dp이다', (
+    testWidgets('station_detail_body 액션 칸 1.0배 기준 높이가 48dp 이상이다', (
       tester,
     ) async {
       await pumpAtScale(tester, _buildDetailBody(), scale: 1.0);
 
-      final originFinder = find.descendant(
-        of: find.byKey(const Key('stationDetailSetOriginButton')),
-        matching: find.text('출발'),
-      );
-      final originBox = find
-          .ancestor(of: originFinder, matching: find.byType(Container))
-          .first;
-      expect(tester.getSize(originBox).height, 48.0);
-
-      final destFinder = find.descendant(
-        of: find.byKey(const Key('stationDetailSetDestinationButton')),
-        matching: find.text('도착'),
-      );
-      final destBox = find
-          .ancestor(of: destFinder, matching: find.byType(Container))
-          .first;
-      expect(tester.getSize(destBox).height, 48.0);
-
-      final timetableFinder = find.descendant(
-        of: find.byKey(const Key('stationTimetableButton')),
-        matching: find.text('전체 시간표'),
-      );
-      final timetableBox = find
-          .ancestor(of: timetableFinder, matching: find.byType(Container))
-          .first;
-      expect(tester.getSize(timetableBox).height, 48.0);
-
-      final firstLastFinder = find.descendant(
-        of: find.byKey(const Key('stationDetailBottomFirstLastButton')),
-        matching: find.text('첫차·막차'),
-      );
-      final firstLastBox = find
-          .ancestor(of: firstLastFinder, matching: find.byType(Container))
-          .first;
-      expect(tester.getSize(firstLastBox).height, 48.0);
+      for (final key in const [
+        Key('stationDetailSetOriginButton'),
+        Key('stationDetailSetDestinationButton'),
+        Key('stationTimetableButton'),
+      ]) {
+        expect(tester.getSize(find.byKey(key)).height, 48.0);
+      }
     });
   });
 }

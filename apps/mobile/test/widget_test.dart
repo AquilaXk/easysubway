@@ -10382,7 +10382,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     favoriteRepository.error = StateError('favorite failed');
-    await tester.tap(find.byKey(const Key('stationDetailBackButton')));
+    await tester.tap(find.byKey(const Key('stationDetailCloseButton')));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -12331,7 +12331,7 @@ void main() {
     );
     expect(find.byKey(const Key('networkMapStationSheet')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('stationDetailBackButton')));
+    await tester.tap(find.byKey(const Key('stationDetailCloseButton')));
     await tester.pumpAndSettle();
 
     expect(find.byType(StationDetailScreen), findsNothing);
@@ -12971,14 +12971,7 @@ void main() {
         expect(repository.requestedDetailStationIds, ['station-sangnoksu']);
         expect(repository.requestedExitStationIds, ['station-sangnoksu']);
         expect(repository.requestedFacilityStationIds, ['station-sangnoksu']);
-        // 패밀리룩 AppBar: 호선 배지 + 역명. 지역명(수도권)은 AppBar에 두지 않는다.
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('stationDetailAppBar')),
-            matching: find.text('상록수역'),
-          ),
-          findsOneWidget,
-        );
+        // 상단 호선 칩 줄과 방향 바: 노선 칩·실시간 배지·새로고침·닫기. 지역명은 두지 않는다.
         expect(
           find.descendant(
             of: find.byKey(const Key('stationDetailAppBar')),
@@ -12993,25 +12986,46 @@ void main() {
           ),
           findsNothing,
         );
-        expect(find.text('지금 열차'), findsOneWidget);
+        expect(
+          find.byKey(const Key('stationDetailRefreshButton')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('stationDetailCloseButton')),
+          findsOneWidget,
+        );
         expect(find.text('출발'), findsOneWidget);
         expect(find.text('도착'), findsOneWidget);
-        expect(find.text('전체 시간표'), findsOneWidget);
-        expect(find.text('첫차·막차'), findsOneWidget);
+        expect(find.text('시간표'), findsOneWidget);
+        expect(find.text('전체 시간표'), findsNothing);
+        expect(find.text('첫차·막차'), findsNothing);
         // 상세 헤더는 데이터 품질 문구를 노출하지 않는다(간결화, 시맨틱 라벨에는 유지).
         expect(find.text('일부 정보는 확인 중이에요'), findsNothing);
         expect(find.text('출처 공식 파일'), findsNothing);
         // 상시 안전 안내는 제거됐다(#1497).
         expect(find.text('이동 전 현장 안내와 역무원 안내를 확인해 주세요.'), findsNothing);
         expect(find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선'), findsOneWidget);
-        // 상용 지하철 서비스 IA: 지금 열차 → 역정보(교통약자 시설) → 출구정보 → 하단 액션바
+        // 참조 앱 IA: 방향 바 → 실시간 → 액션 → 출구 정보 → 시설정보 → 하위 안내
         await tester.scrollUntilVisible(
-          find.text('역정보'),
+          find.text('출구 정보'),
           120,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('역정보'), findsOneWidget);
+        expect(find.text('출구 정보'), findsOneWidget);
+        expect(find.bySemanticsLabel('1번 출구, 출구 목록 열기'), findsOneWidget);
+        // 출구와 엘리베이터 연결은 원천 확인 근거가 없어 쓰지 않는다(#511).
+        expect(find.text('엘리베이터 연결'), findsNothing);
+        expect(find.text('계단 없는 이동 가능'), findsOneWidget);
+        expect(find.bySemanticsLabel('1번 출구, 계단 없는 이동 가능'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('시설정보'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('시설정보'), findsOneWidget);
         expect(find.text('교통약자 시설'), findsOneWidget);
         expect(
           find.byKey(
@@ -13021,18 +13035,6 @@ void main() {
           ),
           findsOneWidget,
         );
-        await tester.scrollUntilVisible(
-          find.text('출구정보'),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('출구정보'), findsOneWidget);
-        expect(find.bySemanticsLabel('1번 출구, 출구 목록 열기'), findsOneWidget);
-        // 출구와 엘리베이터 연결은 원천 확인 근거가 없어 쓰지 않는다(#511).
-        expect(find.text('엘리베이터 연결'), findsNothing);
-        expect(find.text('계단 없는 이동 가능'), findsOneWidget);
-        expect(find.bySemanticsLabel('1번 출구, 계단 없는 이동 가능'), findsOneWidget);
 
         // 그리드가 대표로 보여 주지 않은 시설만 아래 압축 목록에 둔다.
         expect(find.text('시설 제보'), findsNothing);
@@ -13239,7 +13241,7 @@ void main() {
     );
     expect(find.byKey(const Key('stationDetailPrimaryColumn')), findsOneWidget);
     expect(find.byKey(const Key('stationDetailDetailColumn')), findsOneWidget);
-    expect(find.text('상록수역'), findsOneWidget);
+    expect(find.text('상록수'), findsWidgets);
     expect(
       find.descendant(
         of: find.byType(AppBar),
@@ -13584,9 +13586,8 @@ void main() {
       expect(find.text('확인 필요 없음'), findsNothing);
       expect(find.bySemanticsLabel('다시 볼 시설 없음'), findsNothing);
       expect(find.text('1번 출구'), findsWidgets);
-      expect(find.text('출구정보'), findsOneWidget);
+      expect(find.text('출구 정보'), findsOneWidget);
       expect(find.text('시설정보'), findsNothing);
-      expect(find.text('역정보'), findsNothing);
       expect(
         find.byKey(
           const Key(
@@ -13632,17 +13633,16 @@ void main() {
         reportRepository: FakeFacilityReportRepository(),
       );
 
-      // 출구가 없으면 출구정보 섹션을 숨기고 역정보 섹션만 그린다.
+      // 출구가 없으면 출구 정보 섹션을 숨기고 시설정보 섹션만 그린다.
       expect(find.text('출구 안내를 준비 중이에요.'), findsNothing);
-      expect(find.text('출구정보'), findsNothing);
       expect(find.text('출구 정보'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('역정보'),
+        find.text('시설정보'),
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(find.text('역정보'), findsOneWidget);
+      expect(find.text('시설정보'), findsOneWidget);
       expect(find.text('교통약자 시설'), findsOneWidget);
       expect(
         find.byKey(
@@ -13947,10 +13947,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('상록수 방면'), findsOneWidget);
-      expect(find.text('첫차'), findsAtLeastNWidgets(1));
-      expect(find.text('막차'), findsAtLeastNWidgets(1));
-      expect(find.text('05:25'), findsAtLeastNWidgets(2));
       await tester.tap(find.byKey(const Key('stationTimetableButton')));
       await tester.pumpAndSettle();
 
@@ -14148,7 +14144,7 @@ void main() {
     });
   });
 
-  testWidgets('역 상세 시간표 summary는 empty·typed·generic failure를 명시적으로 표시한다', (
+  testWidgets('역 상세는 시간표를 미리 조회하지 않고 시간표 버튼을 누를 때 시간표 화면에서 조회한다', (
     tester,
   ) async {
     const line = StationSearchLine(
@@ -14157,108 +14153,34 @@ void main() {
       color: '#00A5DE',
       stationCode: '433',
     );
-    final empty = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(
-        id: 'station-sadang',
-        name: '사당',
-        lines: const [line],
-      ),
-      timetableLineId: 'seoul-4',
-      timetables: const {},
-    );
-    final typed = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(
-        id: 'station-sadang',
-        name: '사당',
-        lines: const [line],
-      ),
-      timetableLineId: 'seoul-4',
-      unavailableLineId: 'seoul-4',
-      timetables: const {},
-    );
-    final generic = FakeTimetableStationRepository(
-      stationDetail: _stationDetail(
-        id: 'station-sadang',
-        name: '사당',
-        lines: const [line],
-      ),
-      timetableLineId: 'seoul-4',
-      timetableError: StateError('server failed'),
-      timetables: const {},
-    );
-    final reportedErrors = <FlutterErrorDetails>[];
-
-    for (final repository in [empty, typed, generic]) {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-      await runWithMobileErrorReporter(reportedErrors.add, () async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: StationDetailScreen(
-              repository: repository,
-              timetableRepository: repository,
-              reportRepository: FakeFacilityReportRepository(),
-              stationId: 'station-sadang',
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-      });
-      expect(find.text('시간표 정보를 불러오지 못했습니다.'), findsOneWidget);
-    }
-    expect(reportedErrors, hasLength(1));
-  });
-
-  testWidgets('서버 시간표 실패는 다음 환승 노선을 재호출하지 않는다', (tester) async {
-    const lines = [
-      StationSearchLine(
-        id: 'seoul-2',
-        name: '수도권 2호선',
-        color: '#00A84D',
-        stationCode: '226',
-      ),
-      StationSearchLine(
-        id: 'seoul-4',
-        name: '수도권 4호선',
-        color: '#00A5DE',
-        stationCode: '433',
-      ),
-    ];
     final repository = FakeTimetableStationRepository(
       stationDetail: _stationDetail(
         id: 'station-sadang',
         name: '사당',
-        lines: lines,
+        lines: const [line],
       ),
       timetableLineId: 'seoul-4',
-      unavailableLineId: 'seoul-2',
-      timetables: {
-        StationTimetableDayType.weekday: _stationTimetable(
-          StationTimetableDayType.weekday,
-          stationId: 'station-sadang',
-          lineId: 'seoul-4',
-          directions: const [],
-        ),
-      },
+      timetables: const {},
     );
-    final reportedErrors = <FlutterErrorDetails>[];
 
-    await runWithMobileErrorReporter(reportedErrors.add, () async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StationDetailScreen(
-            repository: repository,
-            timetableRepository: repository,
-            reportRepository: FakeFacilityReportRepository(),
-            stationId: 'station-sadang',
-          ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationDetailScreen(
+          repository: repository,
+          timetableRepository: repository,
+          reportRepository: FakeFacilityReportRepository(),
+          stationId: 'station-sadang',
         ),
-      );
-      await tester.pumpAndSettle();
-    });
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.requestedLineIds, isEmpty);
+    expect(find.text('시간표 정보를 불러오지 못했습니다.'), findsNothing);
 
-    expect(repository.requestedLineIds, ['seoul-2']);
-    expect(reportedErrors, isEmpty);
+    await tester.tap(find.byKey(const Key('stationTimetableButton')));
+    await tester.pumpAndSettle();
+    expect(find.byType(StationTimetableScreen), findsOneWidget);
+    expect(repository.requestedLineIds, isNotEmpty);
   });
 
   testWidgets('역 상세는 좌표 있는 출구에만 카카오맵 버튼을 보여준다', (tester) async {
@@ -14319,7 +14241,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('stationExitSelector')), findsOneWidget);
-        expect(find.text('출구정보'), findsOneWidget);
+        expect(find.text('출구 정보'), findsOneWidget);
         expect(find.text('장소 정보'), findsNothing);
         expect(find.text('출구와 가까운 하차문'), findsOneWidget);
 
@@ -14515,12 +14437,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('역정보'), findsOneWidget);
     expect(find.text('시설정보'), findsOneWidget);
-    expect(find.text('플랫폼'), findsNothing);
     expect(find.text('-'), findsNothing);
     expect(find.text('화장실 개찰구 밖'), findsOneWidget);
-    expect(find.textContaining('내리는문'), findsNothing);
+    expect(find.textContaining('내리는 문'), findsNothing);
     expect(find.textContaining('반대편'), findsNothing);
 
     // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 묶음째 뺀다.
@@ -14530,7 +14450,7 @@ void main() {
     expect(find.text('엘리베이터'), findsWidgets);
   });
 
-  testWidgets('역 상세는 하단 고정 액션바 4종 버튼(출발, 도착, 전체 시간표, 첫차·막차)을 노출하고 시간표를 연다', (
+  testWidgets('역 상세는 1행 4칸 액션 줄(출발, 도착, 시간표, 즐겨찾기)을 노출하고 시간표를 연다', (
     tester,
   ) async {
     final stationRepository = FakeStationSearchRepository(
@@ -14550,8 +14470,9 @@ void main() {
 
     expect(find.text('출발'), findsOneWidget);
     expect(find.text('도착'), findsOneWidget);
-    expect(find.text('전체 시간표'), findsOneWidget);
-    expect(find.text('첫차·막차'), findsOneWidget);
+    expect(find.text('시간표'), findsOneWidget);
+    expect(find.text('전체 시간표'), findsNothing);
+    expect(find.text('첫차·막차'), findsNothing);
 
     await tester.tap(find.byKey(const Key('stationTimetableButton')));
     await tester.pumpAndSettle();
@@ -14600,7 +14521,10 @@ void main() {
         favoriteRepository: favoriteRepository,
       );
 
-      expect(find.widgetWithText(OutlinedButton, '저장'), findsOneWidget);
+      expect(
+        find.byKey(const Key('stationFavoriteToggleButton')),
+        findsOneWidget,
+      );
       expect(find.bySemanticsLabel('상록수역 즐겨찾기 저장'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('stationFavoriteToggleButton')));
@@ -14608,7 +14532,6 @@ void main() {
 
       expect(favoriteRepository.savedStationIds, ['station-sangnoksu']);
       expect(find.text('즐겨찾기에 저장했습니다.'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, '저장됨'), findsOneWidget);
       expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('stationFavoriteToggleButton')));
@@ -14616,7 +14539,7 @@ void main() {
 
       expect(favoriteRepository.removedStationIds, ['station-sangnoksu']);
       expect(find.text('즐겨찾기에서 해제했습니다.'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, '저장'), findsOneWidget);
+      expect(find.bySemanticsLabel('상록수역 즐겨찾기 저장'), findsOneWidget);
 
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
@@ -14642,7 +14565,10 @@ void main() {
       favoriteRepository: favoriteRepository,
     );
 
-    expect(find.widgetWithText(OutlinedButton, '저장됨'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationFavoriteToggleButton')),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsOneWidget);
   });
 
@@ -14663,14 +14589,14 @@ void main() {
       );
 
       expect(find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, '확인 중'), findsOneWidget);
+      expect(find.bySemanticsLabel('상록수역 즐겨찾기 확인 중'), findsOneWidget);
 
       favoriteRepository.complete([
         _favoriteStation(id: 'station-sangnoksu', name: '상록수'),
       ]);
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(OutlinedButton, '저장됨'), findsOneWidget);
+      expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsOneWidget);
     });
   });
 
@@ -14703,7 +14629,8 @@ void main() {
 
     // 재시도가 성공하면 도착 정보로 바뀌고 버튼은 사라진다.
     expect(realtimeRepository.callCount, 2);
-    expect(find.text('도착 정보'), findsOneWidget);
+    expect(find.text('사당행'), findsOneWidget);
+    expect(find.text('2분'), findsOneWidget);
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     expect(retryButton, findsNothing);
   });
@@ -14740,7 +14667,7 @@ void main() {
 
     expect(favoriteRepository.removedStationIds, ['station-sangnoksu']);
 
-    await tester.tap(find.byKey(const Key('stationDetailBackButton')));
+    await tester.tap(find.byKey(const Key('stationDetailCloseButton')));
     await tester.pumpAndSettle();
 
     expect(find.text('즐겨찾기한 항목이 없습니다.'), findsOneWidget);

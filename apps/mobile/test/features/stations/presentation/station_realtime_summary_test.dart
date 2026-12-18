@@ -10,14 +10,24 @@ void main() {
     WidgetTester tester,
     RealtimeSnapshot snapshot, {
     Map<String, StationDirectionContext> lineDirectionContexts = const {},
+    double textScale = 1.0,
+    double width = 402,
   }) {
     return tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: snapshot,
-            lineDirectionContexts: lineDirectionContexts,
-            onRetry: () {},
+        home: MediaQuery(
+          data: MediaQueryData(
+            size: Size(width, 874),
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: StationRealtimeSummary(
+                snapshot: snapshot,
+                lineDirectionContexts: lineDirectionContexts,
+                onRetry: () {},
+              ),
+            ),
           ),
         ),
       ),
@@ -49,7 +59,7 @@ void main() {
     expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
   });
 
-  testWidgets('인접역이 주어지면 방면 헤더가 인접역 방면으로 정규화되고 행선지가 표시된다', (tester) async {
+  testWidgets('방향별 도착은 제목·카드 없이 2열 텍스트로 행선지와 도착 시간을 인라인 표시한다', (tester) async {
     const arrivals = [
       RealtimeArrival(
         lineId: 'seoul-4',
@@ -73,137 +83,82 @@ void main() {
       ),
     ];
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: const RealtimeSnapshot(
-              status: RealtimeSnapshotStatus.fresh,
-              arrivals: arrivals,
-            ),
-            previousStation: '반월',
-            nextStation: '한대앞',
-            onRetry: () {},
-          ),
-        ),
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: arrivals,
       ),
     );
 
-    // 인접역 기준 방면 헤더 확인
-    expect(find.text('반월 방면'), findsOneWidget);
-    expect(find.text('한대앞 방면'), findsOneWidget);
-
-    // 열차 종착역 행선지 확인
     expect(find.text('사당행'), findsOneWidget);
+    expect(find.text('2분'), findsOneWidget);
     expect(find.text('오이도행'), findsOneWidget);
+    expect(find.text('12분'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationRealtimeColumnDivider')),
+      findsOneWidget,
+    );
+    expect(find.text('도착 정보'), findsNothing);
+    expect(find.textContaining('방면'), findsNothing);
+    expect(find.textContaining('뒤 도착'), findsNothing);
 
-    // 도착 시간 및 위치 확인 (임의 시각 전환 없이 분 뒤 도착으로 통일)
-    expect(find.text('2분 뒤 도착'), findsOneWidget);
-    expect(find.text('12분 뒤 도착'), findsOneWidget);
+    final timeText = tester.widget<Text>(find.text('2분'));
+    expect(timeText.style?.color, EasySubwayAccessibleColors.red);
   });
 
-  testWidgets('공공 API가 하행으로 내려준 사당행 열차가 상행으로 왜곡되지 않고 하행(한대앞 방면)으로 정확히 분류된다', (
-    tester,
-  ) async {
-    const arrivals = [
-      RealtimeArrival(
-        lineId: 'seoul-4',
-        stationName: '상록수',
-        destination: '사당',
-        direction: '하행',
-        trainNo: '4020',
-        message: '전역 도착',
-        positionMessage: '반월',
-        etaSeconds: 180,
-      ),
-    ];
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: const RealtimeSnapshot(
-              status: RealtimeSnapshotStatus.fresh,
-              arrivals: arrivals,
-            ),
-            previousStation: '반월',
-            nextStation: '한대앞',
-            onRetry: () {},
+  testWidgets('인접역 문맥이 있으면 같은 방향 도착을 한 열로 묶고 방면 제목은 표시하지 않는다', (tester) async {
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '성수',
+            direction: '외선',
+            trainNo: '2001',
+            message: '2분 후',
+            etaSeconds: 120,
           ),
-        ),
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '신도림',
+            direction: '내선',
+            trainNo: '2002',
+            message: '4분 후',
+            etaSeconds: 240,
+          ),
+        ],
       ),
+      lineDirectionContexts: const {
+        'seoul-2': StationDirectionContext(
+          previousStation: '방배',
+          nextStation: '낙성대',
+        ),
+      },
     );
 
-    // 하행 사당행 열차는 previousStation(반월 방면, 상행)이 아닌 nextStation(한대앞 방면, 하행)으로 매핑되어야 함
-    expect(find.text('한대앞 방면'), findsOneWidget);
-    expect(find.text('반월 방면'), findsNothing);
-    expect(find.text('사당행'), findsOneWidget);
-    expect(find.text('3분 뒤 도착'), findsOneWidget);
-  });
-
-  testWidgets('도착 임박(당역 도착, 진입)은 곧 도착 빨간 강조이고, 전역 도착은 빨간 위험이 아닌 전역 상태로 표시된다', (
-    tester,
-  ) async {
-    const arrivals = [
-      RealtimeArrival(
-        lineId: 'seoul-4',
-        stationName: '상록수',
-        destination: '오이도',
-        direction: '하행',
-        trainNo: '4010',
-        message: '당역 도착',
-        positionMessage: '상록수',
-        etaSeconds: 0,
-      ),
-      RealtimeArrival(
-        lineId: 'seoul-4',
-        stationName: '상록수',
-        destination: '사당',
-        direction: '상행',
-        trainNo: '4012',
-        message: '전역 도착',
-        positionMessage: '반월',
-        etaSeconds: 0,
-      ),
-    ];
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: const RealtimeSnapshot(
-              status: RealtimeSnapshotStatus.fresh,
-              arrivals: arrivals,
-            ),
-            previousStation: '반월',
-            nextStation: '한대앞',
-            onRetry: () {},
-          ),
-        ),
-      ),
+    expect(find.text('성수(외선)행'), findsOneWidget);
+    expect(find.text('신도림(내선)행'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationRealtimeColumnDivider')),
+      findsOneWidget,
     );
-
-    // 당역 도착 열차는 '곧 도착' 텍스트로 치환되고 빨간색 강조 (statusDanger)
-    expect(find.text('곧 도착'), findsOneWidget);
-    final soonText = tester.widget<Text>(find.text('곧 도착'));
-    expect(soonText.style?.color, EasySubwayColorPrimitives.statusDanger);
-
-    // 전역 도착 열차는 '전역 도착' 텍스트를 유지하고, 빨간색이 아닌 브랜드 컬러(primary)
-    expect(find.text('전역 도착'), findsOneWidget);
-    final prevStationText = tester.widget<Text>(find.text('전역 도착'));
-    expect(prevStationText.style?.color, EasySubwayAccessibleColors.primary);
+    final left = tester.getRect(find.text('성수(외선)행'));
+    final right = tester.getRect(find.text('신도림(내선)행'));
+    expect(left.left, lessThan(right.left));
+    expect(find.textContaining('방면'), findsNothing);
+    expect(find.text('외선 방면'), findsNothing);
+    expect(find.text('내선 방면'), findsNothing);
+    expect(find.text('상행 방면'), findsNothing);
+    expect(find.text('하행 방면'), findsNothing);
   });
 
-  testWidgets('다양한 ETA, 위치메시지, 인접역 및 방면 분기가 정확히 매핑된다', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    var retried = false;
+  testWidgets('도착 시간은 초 단위까지 표시하고 도착·전역 상태를 구분한다', (tester) async {
     const arrivals = [
-      // 1. eta < 60 -> 곧 도착
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
@@ -211,10 +166,8 @@ void main() {
         direction: '상행',
         trainNo: '4001',
         message: '',
-        positionMessage: '',
         etaSeconds: 30,
       ),
-      // 2. eta 150 -> 3분 뒤 도착 (isWarning)
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
@@ -222,10 +175,8 @@ void main() {
         direction: '하행',
         trainNo: '4002',
         message: '운행중',
-        positionMessage: '반월출발',
         etaSeconds: 150,
       ),
-      // 3. eta > 3600 (시간, 분)
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
@@ -233,10 +184,8 @@ void main() {
         direction: '내선',
         trainNo: '4003',
         message: '',
-        positionMessage: '',
-        etaSeconds: 3660, // 1시간 1분
+        etaSeconds: 3660,
       ),
-      // 4. eta > 3600 (정각 시간)
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
@@ -244,10 +193,8 @@ void main() {
         direction: '외선',
         trainNo: '4004',
         message: '',
-        positionMessage: '',
-        etaSeconds: 7200, // 2시간
+        etaSeconds: 7200,
       ),
-      // 5. destination/direction 없는 fallback -> 열차 도착
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
@@ -256,160 +203,124 @@ void main() {
         trainNo: '4005',
         message: '',
         positionMessage: '3역전',
-        etaSeconds: null,
       ),
-      // 6. rawDir 기반 매핑 (상행 -> prev, 하행 -> next)
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
-        destination: '진접행',
+        destination: '진접',
         direction: '상행',
         trainNo: '4006',
         message: '진입',
-        positionMessage: '상록수진입',
         etaSeconds: 0,
       ),
       RealtimeArrival(
         lineId: 'seoul-4',
         stationName: '상록수',
-        destination: '인천',
+        destination: '오이도',
         direction: '하행',
         trainNo: '4007',
-        message: '도착',
-        positionMessage: '상록수',
+        message: '전역 도착',
         etaSeconds: 0,
       ),
     ];
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: StationRealtimeSummary(
-              snapshot: const RealtimeSnapshot(
-                status: RealtimeSnapshotStatus.fresh,
-                arrivals: arrivals,
-              ),
-              previousStation: '반월',
-              nextStation: '한대앞',
-              onRetry: () => retried = true,
-            ),
-          ),
-        ),
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: arrivals,
       ),
     );
 
-    expect(find.text('반월 방면'), findsWidgets);
-    expect(find.text('한대앞 방면'), findsWidgets);
-    expect(find.text('열차 도착'), findsOneWidget);
-    expect(find.text('1시간 1분 뒤 도착'), findsOneWidget);
-    expect(find.text('2시간 뒤 도착'), findsOneWidget);
-    expect(find.text('반월출발 (운행중)'), findsOneWidget);
-    expect(retried, isFalse);
+    expect(find.text('곧 도착'), findsOneWidget);
+    expect(find.text('2분 30초'), findsOneWidget);
+    expect(find.text('1시간 1분'), findsOneWidget);
+    expect(find.text('2시간'), findsOneWidget);
+    expect(find.text('열차'), findsOneWidget);
+    expect(find.text('3역전'), findsOneWidget);
+    expect(find.text('도착'), findsOneWidget);
+    expect(find.text('전역 도착'), findsOneWidget);
+    expect(find.textContaining('뒤 도착'), findsNothing);
   });
 
-  testWidgets('인접역 없이 단독 방면 및 목적지 분기 테스트', (tester) async {
-    const arrivals = [
-      RealtimeArrival(
-        lineId: 'line-1',
-        stationName: '역',
-        destination: '수원행',
-        direction: '',
-        trainNo: '101',
-        message: '',
-        positionMessage: '',
-        etaSeconds: null,
-      ),
-      RealtimeArrival(
-        lineId: 'line-1',
-        stationName: '역',
-        destination: '',
-        direction: '소요산',
-        trainNo: '102',
-        message: '전역',
-        positionMessage: '',
-        etaSeconds: null,
-      ),
-      RealtimeArrival(
-        lineId: 'line-1',
-        stationName: '역',
-        destination: '',
-        direction: '상행',
-        trainNo: '103',
-        message: '전역',
-        positionMessage: '',
-        etaSeconds: null,
-      ),
-      RealtimeArrival(
-        lineId: 'line-1',
-        stationName: '역',
-        destination: '',
-        direction: '하행',
-        trainNo: '104',
-        message: '전역',
-        positionMessage: '',
-        etaSeconds: null,
-      ),
-    ];
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: const RealtimeSnapshot(
-              status: RealtimeSnapshotStatus.fresh,
-              arrivals: arrivals,
-            ),
-            onRetry: () {},
+  testWidgets('인접역 없이 목적지·방향 분기를 행선지로 정규화한다', (tester) async {
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'line-1',
+            stationName: '역',
+            destination: '수원행',
+            direction: '',
+            trainNo: '101',
+            message: '',
           ),
-        ),
+          RealtimeArrival(
+            lineId: 'line-1',
+            stationName: '역',
+            destination: '',
+            direction: '소요산',
+            trainNo: '102',
+            message: '전역',
+          ),
+          RealtimeArrival(
+            lineId: 'line-1',
+            stationName: '역',
+            destination: '',
+            direction: '상행',
+            trainNo: '103',
+            message: '전역',
+          ),
+          RealtimeArrival(
+            lineId: 'line-1',
+            stationName: '역',
+            destination: '',
+            direction: '하행',
+            trainNo: '104',
+            message: '전역',
+          ),
+        ],
       ),
     );
 
-    expect(find.text('수원행'), findsNWidgets(2));
-    expect(find.text('소요산 방면'), findsOneWidget);
+    expect(find.text('수원행'), findsOneWidget);
+    expect(find.text('소요산행'), findsOneWidget);
+    expect(find.text('열차'), findsNWidgets(2));
     expect(find.text('상행 방면'), findsNothing);
     expect(find.text('하행 방면'), findsNothing);
     expect(find.text('상행행'), findsNothing);
     expect(find.text('하행행'), findsNothing);
-    expect(find.text('열차 도착'), findsOneWidget);
   });
 
-  testWidgets('rawDir가 행으로 끝나더라도 방면이 중복되지 않고 정규화된다', (tester) async {
-    const arrivals = [
-      RealtimeArrival(
-        lineId: 'line-4',
-        stationName: '역',
-        destination: '',
-        direction: '사당행',
-        trainNo: '401',
-        message: '전역',
-        positionMessage: '',
-        etaSeconds: null,
-      ),
-    ];
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: const RealtimeSnapshot(
-              status: RealtimeSnapshotStatus.fresh,
-              arrivals: arrivals,
-            ),
-            onRetry: () {},
+  testWidgets('rawDir가 행으로 끝나도 행선지에 행이 중복되지 않는다', (tester) async {
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'line-4',
+            stationName: '역',
+            destination: '',
+            direction: '사당행',
+            trainNo: '401',
+            message: '전역',
           ),
-        ),
+        ],
       ),
     );
 
-    expect(find.text('사당 방면'), findsOneWidget);
+    expect(find.text('사당행'), findsOneWidget);
+    expect(find.text('사당행행'), findsNothing);
     expect(find.text('사당행 방면'), findsNothing);
   });
 
-  testWidgets('receivedAt ISO는 KST 기준 시각으로 표시하고 원시 값과 마지막 갱신 문구를 노출하지 않는다', (
+  testWidgets('receivedAt ISO는 시각을 화면에 노출하지 않고 스크린리더에만 KST 기준 시각을 읽는다', (
     tester,
   ) async {
+    final handle = tester.ensureSemantics();
     await pump(
       tester,
       const RealtimeSnapshot(
@@ -418,14 +329,15 @@ void main() {
       ),
     );
 
-    expect(find.text('오후 10:56 기준'), findsOneWidget);
+    expect(find.text('오후 10:56 기준'), findsNothing);
     expect(find.textContaining('마지막 갱신'), findsNothing);
     expect(find.textContaining('2026-12-17T'), findsNothing);
     expect(find.textContaining('13:56:23'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('오후 10시 56분 기준')), findsOneWidget);
+    handle.dispose();
   });
 
-  testWidgets('receivedAt이 비었거나 해석할 수 없으면 갱신 시각 줄을 숨긴다', (tester) async {
+  testWidgets('receivedAt이 비었거나 해석할 수 없으면 갱신 시각 안내를 숨긴다', (tester) async {
     await pump(
       tester,
       const RealtimeSnapshot(
@@ -446,32 +358,7 @@ void main() {
     expect(find.textContaining('방금'), findsNothing);
   });
 
-  testWidgets('도착 subtext는 ETA 배지와 겹치는 제공처 시간 문구를 빼고 위치만 남긴다', (tester) async {
-    await pump(
-      tester,
-      const RealtimeSnapshot(
-        status: RealtimeSnapshotStatus.fresh,
-        arrivals: [
-          RealtimeArrival(
-            lineId: 'seoul-2',
-            stationName: '사당',
-            destination: '성수',
-            direction: '외선',
-            trainNo: '2001',
-            message: '2분 후',
-            positionMessage: '낙성대',
-            etaSeconds: 120,
-          ),
-        ],
-      ),
-    );
-
-    expect(find.text('2분 뒤 도착'), findsOneWidget);
-    expect(find.text('낙성대'), findsOneWidget);
-    expect(find.textContaining('2분 후'), findsNothing);
-  });
-
-  testWidgets('전역·진입 같은 제공처 문구는 사용자 표기로 정규화하고 subtext에서 숨긴다', (tester) async {
+  testWidgets('제공처 상태 문구는 사용자 표기로 정규화한다', (tester) async {
     await pump(
       tester,
       const RealtimeSnapshot(
@@ -509,83 +396,78 @@ void main() {
       ),
     );
 
-    expect(find.text('곧 도착'), findsOneWidget);
+    expect(find.text('도착'), findsOneWidget);
     expect(find.text('전역'), findsOneWidget);
-    expect(find.text('3분 뒤 도착'), findsOneWidget);
+    expect(find.text('2분 30초'), findsOneWidget);
     expect(find.textContaining('당역 진입'), findsNothing);
     expect(find.textContaining('전역 출발'), findsNothing);
-    expect(find.text('사당'), findsOneWidget);
-    expect(find.text('반월출발'), findsOneWidget);
-    expect(find.text('중앙'), findsOneWidget);
+    expect(find.text('사당'), findsNothing);
+    expect(find.text('반월출발'), findsNothing);
+    expect(find.text('중앙'), findsNothing);
   });
 
-  testWidgets('호선별 인접역 문맥이 있으면 외선·내선·하행 대신 노선별 옆 역 방면으로 묶는다', (tester) async {
+  testWidgets('도착 행이 2열이어도 큰 글자(1.3x)에서는 세로로 쌓고 잘리지 않는다', (tester) async {
     await pump(
       tester,
       const RealtimeSnapshot(
         status: RealtimeSnapshotStatus.fresh,
         arrivals: [
           RealtimeArrival(
-            lineId: 'seoul-2',
-            stationName: '사당',
-            destination: '성수',
-            direction: '외선',
-            trainNo: '2001',
-            message: '2분 후',
+            lineId: 'seoul-4',
+            stationName: '상록수',
+            destination: '사당',
+            direction: '상행',
+            trainNo: '4012',
+            message: '전역 도착',
             etaSeconds: 120,
           ),
           RealtimeArrival(
-            lineId: 'seoul-2',
-            stationName: '사당',
-            destination: '신도림',
-            direction: '내선',
-            trainNo: '2002',
-            message: '4분 후',
-            etaSeconds: 240,
-          ),
-          RealtimeArrival(
             lineId: 'seoul-4',
-            stationName: '사당',
+            stationName: '상록수',
             destination: '오이도',
             direction: '하행',
-            trainNo: '4003',
-            message: '6분 후',
-            etaSeconds: 360,
-          ),
-          RealtimeArrival(
-            lineId: 'seoul-4',
-            stationName: '사당',
-            destination: '불암산',
-            direction: '상행',
-            trainNo: '4004',
-            message: '8분 후',
-            etaSeconds: 480,
+            trainNo: '4015',
+            message: '전역 출발',
+            etaSeconds: 720,
           ),
         ],
       ),
-      lineDirectionContexts: const {
-        'seoul-2': StationDirectionContext(
-          previousStation: '방배',
-          nextStation: '낙성대',
-        ),
-        'seoul-4': StationDirectionContext(
-          previousStation: '남태령',
-          nextStation: '총신대입구(이수)',
-        ),
-      },
+      textScale: 1.3,
     );
 
-    expect(find.text('방배 방면'), findsOneWidget);
-    expect(find.text('낙성대 방면'), findsOneWidget);
-    expect(find.text('남태령 방면'), findsOneWidget);
-    expect(find.text('총신대입구(이수) 방면'), findsOneWidget);
-    expect(find.text('외선 방면'), findsNothing);
-    expect(find.text('내선 방면'), findsNothing);
-    expect(find.text('상행 방면'), findsNothing);
-    expect(find.text('하행 방면'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeColumnDivider')), findsNothing);
+    final first = tester.getRect(find.text('사당행'));
+    final second = tester.getRect(find.text('오이도행'));
+    expect(first.left, closeTo(second.left, 0.5));
+    expect(first.bottom, lessThan(second.top));
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('인접역 문맥이 없는 외선·하행 도착은 행선지 또는 열차 도착으로만 묶는다', (tester) async {
+  testWidgets('실시간 조회 실패에 도착 행이 있어도 카드 없이 문구와 다시 시도를 유지한다', (tester) async {
+    var retried = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationRealtimeSummary(
+            snapshot: const RealtimeSnapshot(
+              status: RealtimeSnapshotStatus.unavailable,
+            ),
+            onRetry: () => retried = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
+    final retryButton = find.byKey(const Key('stationRealtimeRetryButton'));
+    expect(retryButton, findsOneWidget);
+    await tester.tap(retryButton);
+    expect(retried, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('긴 제공처 메시지는 2열에서도 줄바꿈으로 전체를 보여 준다', (tester) async {
+    const longMessage = '전역 출발 후 세 정거장을 지나 곧 도착 예정입니다';
     await pump(
       tester,
       const RealtimeSnapshot(
@@ -593,41 +475,23 @@ void main() {
         arrivals: [
           RealtimeArrival(
             lineId: 'seoul-2',
-            stationName: '역',
-            destination: '성수',
-            direction: '외선',
-            trainNo: '2001',
-            message: '2분 후',
-            etaSeconds: 120,
-          ),
-          RealtimeArrival(
-            lineId: 'seoul-4',
-            stationName: '역',
-            destination: '사당',
-            direction: '하행',
-            trainNo: '4002',
-            message: '4분 후',
-            etaSeconds: 240,
-          ),
-          RealtimeArrival(
-            lineId: 'line-1',
-            stationName: '역',
-            destination: '',
-            direction: '내선',
-            trainNo: '1003',
-            message: '6분 후',
-            etaSeconds: 360,
+            stationName: '강남',
+            destination: '신도림행',
+            direction: '교대 방면',
+            trainNo: '2107',
+            message: longMessage,
+            positionMessage: '교대 출발',
           ),
         ],
       ),
+      textScale: 1.3,
+      width: 320,
     );
 
-    expect(find.text('성수행'), findsNWidgets(2));
-    expect(find.text('사당행'), findsNWidgets(2));
-    expect(find.text('열차 도착'), findsOneWidget);
-    expect(find.text('외선 방면'), findsNothing);
-    expect(find.text('내선 방면'), findsNothing);
-    expect(find.text('상행 방면'), findsNothing);
-    expect(find.text('하행 방면'), findsNothing);
+    expect(find.text(longMessage), findsOneWidget);
+    final text = tester.widget<Text>(find.text(longMessage));
+    expect(text.maxLines, isNull);
+    expect(text.overflow, isNull);
+    expect(tester.takeException(), isNull);
   });
 }

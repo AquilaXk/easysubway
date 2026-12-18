@@ -318,65 +318,61 @@ void main() {
     }
   });
 
-  testWidgets('역 상세 하단 액션바는 2.0x 글자 확대 360dp 폭에서 overflow 없이 48dp 터치 영역을 지킨다', (
-    tester,
-  ) async {
-    await _pumpAt2x(
-      tester,
-      Scaffold(
-        body: StationDetailBody(
-          state: const StationDetailState(
-            status: StationDetailStatus.success,
-            detail: StationDetail(
-              id: 'station-seoul',
-              nameKo: '서울역',
-              nameEn: 'Seoul Station',
-              region: '수도권',
-              dataQualityLevel: 'LEVEL_1',
-              lastVerifiedAt: '2026-09-27',
-              latitude: 37.5547,
-              longitude: 126.9707,
-              lines: [
-                StationSearchLine(
-                  id: 'seoul-1',
-                  name: '수도권 1호선',
-                  color: '#0052A4',
-                  stationCode: '133',
-                ),
-              ],
+  testWidgets(
+    '역 상세 상단 액션 줄은 2.0x 글자 확대 360dp 폭에서 overflow 없이 48dp 터치 영역을 지킨다',
+    (tester) async {
+      await _pumpAt2x(
+        tester,
+        Scaffold(
+          body: StationDetailBody(
+            state: const StationDetailState(
+              status: StationDetailStatus.success,
+              detail: StationDetail(
+                id: 'station-seoul',
+                nameKo: '서울역',
+                nameEn: 'Seoul Station',
+                region: '수도권',
+                dataQualityLevel: 'LEVEL_1',
+                lastVerifiedAt: '2026-09-27',
+                latitude: 37.5547,
+                longitude: 126.9707,
+                lines: [
+                  StationSearchLine(
+                    id: 'seoul-1',
+                    name: '수도권 1호선',
+                    color: '#0052A4',
+                    stationCode: '133',
+                  ),
+                ],
+              ),
+              exits: [],
+              facilities: [],
             ),
-            exits: [],
-            facilities: [],
+            onRetryRealtime: () {},
+            onOpenFacilityReport: (_) async {},
+            mapLauncher: const UrlLauncherKakaoMapLauncher(),
           ),
-          onRetryRealtime: () {},
-          onOpenFacilityReport: (_) async {},
-          mapLauncher: const UrlLauncherKakaoMapLauncher(),
         ),
-      ),
-    );
-    expect(tester.takeException(), isNull);
+      );
+      expect(tester.takeException(), isNull);
 
-    _expectMinTouchTarget(
-      tester,
-      find.byKey(const Key('stationDetailSetOriginButton')),
-      '출발 버튼',
-    );
-    _expectMinTouchTarget(
-      tester,
-      find.byKey(const Key('stationDetailSetDestinationButton')),
-      '도착 버튼',
-    );
-    _expectMinTouchTarget(
-      tester,
-      find.byKey(const Key('stationTimetableButton')),
-      '전체 시간표 버튼',
-    );
-    _expectMinTouchTarget(
-      tester,
-      find.byKey(const Key('stationDetailBottomFirstLastButton')),
-      '첫차·막차 버튼',
-    );
-  });
+      _expectMinTouchTarget(
+        tester,
+        find.byKey(const Key('stationDetailSetOriginButton')),
+        '출발 버튼',
+      );
+      _expectMinTouchTarget(
+        tester,
+        find.byKey(const Key('stationDetailSetDestinationButton')),
+        '도착 버튼',
+      );
+      _expectMinTouchTarget(
+        tester,
+        find.byKey(const Key('stationTimetableButton')),
+        '시간표 버튼',
+      );
+    },
+  );
 
   testWidgets('노선도 검색창은 idle·검색 모드 모두 2.0x 글자 확대에서 overflow나 잘림이 없다', (
     tester,

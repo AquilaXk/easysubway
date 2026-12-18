@@ -287,7 +287,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
               ),
             ),
             Positioned(
-              right: 8,
+              left: 8,
               bottom: 8,
               child: IgnorePointer(
                 child: Container(

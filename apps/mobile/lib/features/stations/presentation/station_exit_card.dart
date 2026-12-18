@@ -23,9 +23,9 @@ class StationExitCard extends StatelessWidget {
     height: 1.4,
   );
   static const _bodyStyle = TextStyle(
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: EasySubwayFontWeight.regular,
-    color: EasySubwayAccessibleColors.secondaryText,
+    color: EasySubwayAccessibleColors.text,
     height: 1.5,
   );
   static const _titleStyle = TextStyle(
