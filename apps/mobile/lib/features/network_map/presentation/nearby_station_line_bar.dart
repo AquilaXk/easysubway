@@ -363,6 +363,8 @@ class _SideName extends StatelessWidget {
     return Semantics(
       button: true,
       label: '$semanticsPrefix $value',
+      onTap: tap,
+      excludeSemantics: true,
       child: InkWell(
         key: Key(
           isLeft

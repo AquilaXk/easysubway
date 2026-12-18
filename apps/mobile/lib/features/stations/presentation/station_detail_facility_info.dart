@@ -2,9 +2,9 @@ part of 'station_detail_body.dart';
 
 /// 상용 지하철 서비스와 같은 역정보 섹션.
 ///
-/// 1. 시설정보 2열 그리드 (플랫폼, 화장실, 내리는문, 반대편 연결)
-/// 2. 편의시설 2열 그리드 (자전거보관소, 환승주차장, 유실물센터, 물품보관소)
-/// 3. 교통약자 시설 2열 그리드 (장애인화장실, 엘리베이터, 수유실, 휠체어 리프트)
+/// 1. 시설정보 2열 그리드 (승강장, 화장실, 내리는 문, 반대편 연결)
+/// 2. 교통약자 시설 2열 그리드 (장애인화장실, 엘리베이터, 수유실, 휠체어 리프트)
+/// 3. 편의시설 2열 그리드 (자전거보관소, 환승주차장, 유실물센터, 물품보관소)
 ///
 /// 모든 묶음은 원천이 확인한 칸만 그린다. 모르는 값은 `-`나 없음으로 그리지 않고
 /// 칸을 빼며, 칸이 하나도 없는 묶음은 제목까지 뺀다.
@@ -116,6 +116,7 @@ class _StationInfoSection extends StatelessWidget {
     required List<StationFacilityInfo> facilities,
     required Future<void> Function(FacilityReportTarget target)
     onOpenFacilityReport,
+    StationPlatformInfo platformInfo = const StationPlatformInfo(),
   }) {
     final absentTypes = station.confirmedAbsentFacilityTypes;
     final firstByType = <String, StationFacilityInfo>{};
@@ -125,7 +126,7 @@ class _StationInfoSection extends StatelessWidget {
     // 참조 앱과 같은 순서로 시설정보 격자 → 교통약자 시설 → 편의시설을 둔다.
     // 교통약자 시설은 접근성을 위해 시설정보 바로 뒤에 둔다.
     return [
-      _facilityInfoGroup(facilities),
+      _facilityInfoGroup(facilities, platformInfo),
       _StationInfoGroup(
         title: '교통약자 시설',
         items: _knownItems(
@@ -226,6 +227,7 @@ class _StationInfoSection extends StatelessWidget {
 
   static _StationInfoGroup _facilityInfoGroup(
     List<StationFacilityInfo> facilities,
+    StationPlatformInfo platformInfo,
   ) {
     String? platformTag;
     String? doorTag;
@@ -265,6 +267,13 @@ class _StationInfoSection extends StatelessWidget {
       }
     }
 
+    // 정본 팩 `station_lines.platform_info` 값이 있으면 시설 설명 키워드보다
+    // 우선한다. 값이 없는 항목만 기존 시설 행 기반 판정으로 채운다.
+    platformTag = _platformTagFromInfo(platformInfo) ?? platformTag;
+    doorTag = _doorTagFromInfo(platformInfo) ?? doorTag;
+    crossPlatformTag =
+        _crossPlatformTagFromInfo(platformInfo) ?? crossPlatformTag;
+
     final toiletTag = switch (toiletGateMask) {
       _toiletBothBits => '개찰구 안/밖',
       _toiletInsideBit => '개찰구 안',
@@ -286,6 +295,35 @@ class _StationInfoSection extends StatelessWidget {
             _FacilityTagItem(svgIconName: iconName, label: label, tag: tag),
       ],
     );
+  }
+
+  static String? _platformTagFromInfo(StationPlatformInfo info) {
+    return switch (info.platformType.trim()) {
+      '상대식' || '양쪽' => '양쪽',
+      '섬식' || '중앙' => '중앙',
+      '단선' => '단선',
+      final value when value.isNotEmpty => _matchRules(
+        value.toLowerCase(),
+        _platformRules,
+      ),
+      _ => null,
+    };
+  }
+
+  static String? _doorTagFromInfo(StationPlatformInfo info) {
+    return switch (info.unloadDoor.trim().toUpperCase()) {
+      'LEFT' || '왼쪽' => '왼쪽',
+      'RIGHT' || '오른쪽' => '오른쪽',
+      _ => null,
+    };
+  }
+
+  static String? _crossPlatformTagFromInfo(StationPlatformInfo info) {
+    return switch (info.oppositeCrossing.trim().toUpperCase()) {
+      'Y' || 'YES' || 'TRUE' => '이동 가능',
+      'N' || 'NO' || 'FALSE' => '이동 불가능',
+      _ => null,
+    };
   }
 
   static String? _matchRules(String text, List<_TagRule> rules) {
@@ -421,7 +459,7 @@ class _FacilityTagItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 상용 지하철 서비스처럼 `플랫폼 중앙` 한 줄 글자로 쓴다. 값을 상자로 감싸지 않는다.
+    // 상용 지하철 서비스처럼 `승강장 중앙` 한 줄 글자로 쓴다. 값을 상자로 감싸지 않는다.
     return Semantics(
       container: true,
       label: '$label $tag',

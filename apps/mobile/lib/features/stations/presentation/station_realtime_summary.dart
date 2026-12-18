@@ -60,13 +60,6 @@ class StationRealtimeSummary extends StatelessWidget {
     final updatedSpokenLabel = updatedClock == null
         ? ''
         : '${updatedClock.spoken} 기준';
-    final semanticParts = [
-      '실시간 열차',
-      title,
-      summary,
-      if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
-      if (canRetry) '다시 시도할 수 있어요',
-    ];
     final groups = snapshot.arrivals.isEmpty
         ? const <_RealtimeGroup>[]
         : _groupRealtimeArrivals(
@@ -77,6 +70,18 @@ class StationRealtimeSummary extends StatelessWidget {
           );
 
     final showArrivals = isRealtimeResult && groups.isNotEmpty;
+    final semanticParts = [
+      '실시간 열차',
+      title,
+      if (showArrivals)
+        for (final group in groups)
+          for (final arrival in group.arrivals)
+            '${_realtimeDestinationLabel(arrival)} ${_realtimeTimeLabel(arrival)}'
+      else
+        summary,
+      if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
+      if (canRetry) '다시 시도할 수 있어요',
+    ];
     final useTwoColumns =
         showArrivals &&
         groups.length == 2 &&
@@ -187,81 +192,81 @@ class _RealtimeColumn extends StatelessWidget {
   }
 }
 
+String _realtimeDestinationLabel(RealtimeArrival arrival) {
+  final cleanDest = arrival.destination.trim();
+  final fallback = arrival.direction.trim().replaceAll('방면', '').trim();
+  var source = cleanDest.isNotEmpty ? cleanDest : fallback;
+  if (source.isEmpty || _isPureDirectionWord(source)) {
+    return '열차';
+  }
+  if (source.endsWith('행')) {
+    source = source.substring(0, source.length - 1);
+  }
+  final rawDirection = arrival.direction;
+  final circularSuffix = rawDirection.contains('외선')
+      ? '(외선)'
+      : (rawDirection.contains('내선') ? '(내선)' : null);
+  if (circularSuffix != null &&
+      !source.contains('외선') &&
+      !source.contains('내선')) {
+    source = '$source$circularSuffix';
+  }
+  return '$source행';
+}
+
+bool _isPureDirectionWord(String value) {
+  final trimmed = value.trim();
+  return trimmed == '상행' ||
+      trimmed == '하행' ||
+      trimmed == '내선' ||
+      trimmed == '외선';
+}
+
+String _realtimeTimeLabel(RealtimeArrival arrival) {
+  final eta = arrival.etaSeconds;
+  if (eta != null && eta > 0) {
+    if (eta < 60) {
+      return '곧 도착';
+    }
+    final hours = eta ~/ 3600;
+    final minutes = (eta % 3600) ~/ 60;
+    final seconds = eta % 60;
+    if (hours > 0) {
+      return minutes == 0 ? '$hours시간' : '$hours시간 $minutes분';
+    }
+    return seconds == 0 ? '$minutes분' : '$minutes분 $seconds초';
+  }
+  final message = arrival.message.trim();
+  final normalized = _normalizeProviderMessage(message);
+  final isProviderStatus =
+      normalized == '곧 도착' || _providerStatusMessagePattern.hasMatch(message);
+  if (normalized == '전역' || normalized == '전역 도착') {
+    return normalized;
+  }
+  if (normalized == '곧 도착' ||
+      (isProviderStatus &&
+          (message.contains('당역') ||
+              message.contains('진입') ||
+              message.contains('도착')))) {
+    return '도착';
+  }
+  if (eta != null && eta <= 0) {
+    return '도착';
+  }
+  if (normalized.isNotEmpty) {
+    return normalized;
+  }
+  final position = _normalizePositionMessage(arrival.positionMessage);
+  if (position.isNotEmpty) {
+    return position;
+  }
+  return '도착';
+}
+
 class _RealtimeArrivalLine extends StatelessWidget {
   const _RealtimeArrivalLine({required this.arrival});
 
   final RealtimeArrival arrival;
-
-  String get _destinationLabel {
-    final cleanDest = arrival.destination.trim();
-    final fallback = arrival.direction.trim().replaceAll('방면', '').trim();
-    var source = cleanDest.isNotEmpty ? cleanDest : fallback;
-    if (source.isEmpty || _isPureDirectionWord(source)) {
-      return '열차';
-    }
-    if (source.endsWith('행')) {
-      source = source.substring(0, source.length - 1);
-    }
-    final rawDirection = arrival.direction;
-    final circularSuffix = rawDirection.contains('외선')
-        ? '(외선)'
-        : (rawDirection.contains('내선') ? '(내선)' : null);
-    if (circularSuffix != null &&
-        !source.contains('외선') &&
-        !source.contains('내선')) {
-      source = '$source$circularSuffix';
-    }
-    return '$source행';
-  }
-
-  bool _isPureDirectionWord(String value) {
-    final trimmed = value.trim();
-    return trimmed == '상행' ||
-        trimmed == '하행' ||
-        trimmed == '내선' ||
-        trimmed == '외선';
-  }
-
-  String get _timeLabel {
-    final eta = arrival.etaSeconds;
-    if (eta != null && eta > 0) {
-      if (eta < 60) {
-        return '곧 도착';
-      }
-      final hours = eta ~/ 3600;
-      final minutes = (eta % 3600) ~/ 60;
-      final seconds = eta % 60;
-      if (hours > 0) {
-        return minutes == 0 ? '$hours시간' : '$hours시간 $minutes분';
-      }
-      return seconds == 0 ? '$minutes분' : '$minutes분 $seconds초';
-    }
-    final message = arrival.message.trim();
-    final normalized = _normalizeProviderMessage(message);
-    final isProviderStatus =
-        normalized == '곧 도착' || _providerStatusMessagePattern.hasMatch(message);
-    if (normalized == '전역' || normalized == '전역 도착') {
-      return normalized;
-    }
-    if (normalized == '곧 도착' ||
-        (isProviderStatus &&
-            (message.contains('당역') ||
-                message.contains('진입') ||
-                message.contains('도착')))) {
-      return '도착';
-    }
-    if (eta != null && eta <= 0) {
-      return '도착';
-    }
-    if (normalized.isNotEmpty) {
-      return normalized;
-    }
-    final position = _normalizePositionMessage(arrival.positionMessage);
-    if (position.isNotEmpty) {
-      return position;
-    }
-    return '도착';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -273,7 +278,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
         runSpacing: 2,
         children: [
           Text(
-            _destinationLabel,
+            _realtimeDestinationLabel(arrival),
             style: const TextStyle(
               color: EasySubwayAccessibleColors.text,
               fontSize: 16,
@@ -282,7 +287,7 @@ class _RealtimeArrivalLine extends StatelessWidget {
             ),
           ),
           Text(
-            _timeLabel,
+            _realtimeTimeLabel(arrival),
             style: const TextStyle(
               color: EasySubwayAccessibleColors.red,
               fontSize: 16,

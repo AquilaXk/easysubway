@@ -5,6 +5,7 @@ import 'package:easysubway_mobile/app/app_dependencies.dart';
 import 'package:easysubway_mobile/core/database/catalog/canonical_station_id.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
+import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -378,6 +379,44 @@ void main() {
     );
     expect(elevator.type, 'ELEVATOR');
     expect(elevator.lastUpdatedAt, '2026-06-19');
+  });
+
+  test('역 상세 호선은 정본 팩 station_lines.platform_info JSON을 해석한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final repository = DriftStationRepository(database: database);
+
+    final sadang = await repository.getStationDetail('station-sadang');
+    final line2 = sadang.lines.singleWhere((line) => line.id == 'seoul-2');
+    final line4 = sadang.lines.singleWhere((line) => line.id == 'seoul-4');
+
+    for (final line in [line2, line4]) {
+      expect(line.platformInfo.platformType, '섬식');
+      expect(line.platformInfo.unloadDoor, 'LEFT');
+      expect(line.platformInfo.oppositeCrossing, 'Y');
+    }
+
+    final sangnoksu = await repository.getStationDetail('station-sangnoksu');
+    final sangnoksu4 = sangnoksu.lines.singleWhere(
+      (line) => line.id == 'seoul-4',
+    );
+    expect(sangnoksu4.platformInfo.platformType, '섬식');
+    expect(sangnoksu4.platformInfo.unloadDoor, 'LEFT');
+    expect(sangnoksu4.platformInfo.oppositeCrossing, 'Y');
+  });
+
+  test('StationPlatformInfo는 잘못된 platform_info 값을 빈 값으로 둔다', () {
+    for (final raw in <Object?>['', '   ', '내선 / 외선', '{bad json', 42]) {
+      final info = StationPlatformInfo.fromRaw(raw);
+      expect(info.isEmpty, isTrue, reason: '$raw');
+    }
+    final parsed = StationPlatformInfo.fromRaw(
+      '{"oppositeCrossing":"N","platformType":"상대식","unloadDoor":"RIGHT"}',
+    );
+    expect(parsed.platformType, '상대식');
+    expect(parsed.unloadDoor, 'RIGHT');
+    expect(parsed.oppositeCrossing, 'N');
   });
 
   test('원천의 미설치 기록은 역 시설 목록에 넣지 않는다', () async {

@@ -467,9 +467,70 @@ void main() {
     expect(mapRepo.requestedRegions, ['수도권']);
     final contexts = controller.state.realtimeDirectionContexts;
     expect(contexts['seoul-2']?.previousStation, '방배');
+    expect(contexts['seoul-2']?.previousStationId, 'station-bangbae');
     expect(contexts['seoul-2']?.nextStation, '낙성대');
+    expect(contexts['seoul-2']?.nextStationId, 'station-nakseongdae');
     expect(contexts['seoul-4']?.previousStation, '총신대입구(이수)');
+    expect(contexts['seoul-4']?.previousStationId, 'station-chongsin');
     expect(contexts['seoul-4']?.nextStation, '남태령');
+    expect(contexts['seoul-4']?.nextStationId, 'station-namtaeryeong');
+  });
+
+  test('재시도 중 실시간 상태가 로딩으로 바뀌고 중복 재시도 요청은 무시한다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+    ]);
+    final realtimeRepo = _SequencedRealtimeRepo();
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.unavailable,
+    );
+    expect(controller.state.realtimeLineSnapshots, isNotEmpty);
+
+    final firstRetry = controller.retryRealtime();
+    final secondRetry = controller.retryRealtime();
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.loading,
+    );
+    expect(controller.state.realtimeLineSnapshots, isEmpty);
+    expect(realtimeRepo.callCount, 2);
+
+    realtimeRepo.pending.complete(
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '성수',
+            direction: '외선',
+            trainNo: '2001',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+    );
+    await Future.wait([firstRetry, secondRetry]);
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.fresh,
+    );
+    expect(realtimeRepo.callCount, 2);
   });
 
   test('StationDetailController는 노선도 문맥 조회가 실패해도 역 상세를 연다', () async {
@@ -613,6 +674,20 @@ NetworkMapData _sadangNetworkMapData() {
     ],
     positionSources: const [],
   );
+}
+
+class _SequencedRealtimeRepo implements RealtimeRepository {
+  int callCount = 0;
+  final pending = Completer<RealtimeSnapshot>();
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) {
+    callCount++;
+    if (callCount == 1) {
+      return Future.value(const RealtimeSnapshot.unavailable());
+    }
+    return pending.future;
+  }
 }
 
 class _FakeNetworkMapRepository implements NetworkMapRepository {

@@ -237,19 +237,40 @@ class _StationDetailContent extends StatelessWidget {
     final lineContext = primaryLine == null
         ? null
         : realtimeDirectionContexts[primaryLine.id];
+    // 선택 호선 문맥이 있으면 시트 호출부의 첫 호선 인접 역보다 우선한다.
+    final contextPreviousName = _trimmedText(lineContext?.previousStation);
+    final contextNextName = _trimmedText(lineContext?.nextStation);
     final directionPreviousName =
-        _trimmedText(previousStation?.nameKo) ??
-        _trimmedText(lineContext?.previousStation);
+        contextPreviousName ?? _trimmedText(previousStation?.nameKo);
     final directionNextName =
-        _trimmedText(nextStation?.nameKo) ??
-        _trimmedText(lineContext?.nextStation);
+        contextNextName ?? _trimmedText(nextStation?.nameKo);
+    StationDetailNeighbor? resolveNeighbor({
+      required String? contextName,
+      required String? contextId,
+      required StationDetailNeighbor? explicit,
+    }) {
+      if (contextName != null) {
+        final id = _trimmedText(contextId);
+        return id == null
+            ? null
+            : StationDetailNeighbor(stationId: id, nameKo: contextName);
+      }
+      return _trimmedText(explicit?.nameKo) == null ? null : explicit;
+    }
+
+    final directionPrevious = resolveNeighbor(
+      contextName: contextPreviousName,
+      contextId: lineContext?.previousStationId,
+      explicit: previousStation,
+    );
+    final directionNext = resolveNeighbor(
+      contextName: contextNextName,
+      contextId: lineContext?.nextStationId,
+      explicit: nextStation,
+    );
     final showDirectionBar = !showContextChrome && showRealtimeSection;
-    final timetablePreviousName =
-        _trimmedText(previousStation?.nameKo) ??
-        _trimmedText(lineContext?.previousStation);
-    final timetableNextName =
-        _trimmedText(nextStation?.nameKo) ??
-        _trimmedText(lineContext?.nextStation);
+    final timetablePreviousName = directionPreviousName;
+    final timetableNextName = directionNextName;
     final selectedSnapshot = primaryLine == null
         ? realtimeSnapshot
         : realtimeLineSnapshots[primaryLine.id] ??
@@ -271,8 +292,8 @@ class _StationDetailContent extends StatelessWidget {
         _StationDetailDirectionBar(
           detail: detail,
           line: primaryLine,
-          previousStation: previousStation,
-          nextStation: nextStation,
+          previousStation: directionPrevious,
+          nextStation: directionNext,
           previousName: directionPreviousName,
           nextName: directionNextName,
           onSelectNeighbor: onSelectNeighbor,
@@ -283,8 +304,8 @@ class _StationDetailContent extends StatelessWidget {
         StationRealtimeSummary(
           snapshot: selectedSnapshot,
           onRetry: onRetryRealtime,
-          previousStation: previousStation?.nameKo,
-          nextStation: nextStation?.nameKo,
+          previousStation: directionPreviousName,
+          nextStation: directionNextName,
           lineDirectionContexts: realtimeDirectionContexts,
         ),
         const SizedBox(height: 20),
@@ -306,6 +327,7 @@ class _StationDetailContent extends StatelessWidget {
       station: detail,
       facilities: facilities,
       onOpenFacilityReport: onOpenFacilityReport,
+      platformInfo: primaryLine?.platformInfo ?? const StationPlatformInfo(),
     );
     final extraFacilities = _StationInfoSection.extraFacilitiesOf(
       facilities: facilities,

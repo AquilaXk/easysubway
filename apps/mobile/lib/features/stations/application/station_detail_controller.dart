@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../domain/facility_status.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../network_map/domain/network_map_edge_topology.dart';
 import '../../network_map/domain/network_map_models.dart';
@@ -239,6 +240,7 @@ class StationDetailController extends ChangeNotifier {
   int _loadGeneration = 0;
   Timer? _realtimePollingTimer;
   bool _isPollingFetchInFlight = false;
+  bool _isRealtimeRefreshInFlight = false;
 
   StationDetailState get state => _state;
   bool get isRealtimePolling =>
@@ -304,9 +306,10 @@ class StationDetailController extends ChangeNotifier {
   // 현재 역 상세를 유지한 채 실시간만 로딩 상태로 되돌린 뒤 재조회한다.
   Future<void> retryRealtime() async {
     final detail = _state.detail;
-    if (_isDisposed || detail == null) {
+    if (_isDisposed || detail == null || _isRealtimeRefreshInFlight) {
       return;
     }
+    _isRealtimeRefreshInFlight = true;
     stopRealtimePolling();
     _state = StationDetailState(
       status: _state.status,
@@ -314,12 +317,16 @@ class StationDetailController extends ChangeNotifier {
       exits: _state.exits,
       facilities: _state.facilities,
       realtimeSnapshot: const RealtimeSnapshot.loading(),
-      realtimeLineSnapshots: _state.realtimeLineSnapshots,
+      realtimeLineSnapshots: const <String, RealtimeSnapshot>{},
       realtimeDirectionContexts: _state.realtimeDirectionContexts,
       message: _state.message,
     );
     notifyListeners();
-    await _refreshRealtimeSnapshot(detail, _loadGeneration);
+    try {
+      await _refreshRealtimeSnapshot(detail, _loadGeneration);
+    } finally {
+      _isRealtimeRefreshInFlight = false;
+    }
     if (!_isDisposed && enableRealtimePolling) {
       startRealtimePolling();
     }
@@ -429,13 +436,20 @@ class StationDetailController extends ChangeNotifier {
         final context = StationDirectionContext(
           previousStation: reverse ? pair.rightName : pair.leftName,
           nextStation: reverse ? pair.leftName : pair.rightName,
+          previousStationId: reverse ? pair.rightStationId : pair.leftStationId,
+          nextStationId: reverse ? pair.leftStationId : pair.rightStationId,
         );
         if (!context.isEmpty) {
           contexts[line.id] = context;
         }
       }
       return Map.unmodifiable(contexts);
-    } catch (_) {
+    } catch (error, stackTrace) {
+      appLog.w(
+        '역 상세 방향 문맥 조회에 실패해 방면 제목을 행선지 기준으로 표시합니다.',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return const <String, StationDirectionContext>{};
     }
   }

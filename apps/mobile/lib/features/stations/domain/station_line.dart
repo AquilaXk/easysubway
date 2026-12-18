@@ -1,4 +1,48 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+/// `station_lines.platform_info` JSON 원천 값. 정본 팩은 승강장 구조·내리는 문
+/// 방향·반대편 이동 가능 여부를 `platformType`·`unloadDoor`·`oppositeCrossing`으로
+/// 담는다. 값이 없거나 해석할 수 없으면 빈 값으로 두고 화면에서 칸을 뺀다.
+class StationPlatformInfo {
+  const StationPlatformInfo({
+    this.platformType = '',
+    this.unloadDoor = '',
+    this.oppositeCrossing = '',
+  });
+
+  factory StationPlatformInfo.fromRaw(Object? raw) {
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) {
+        return const StationPlatformInfo();
+      }
+      try {
+        return StationPlatformInfo.fromRaw(jsonDecode(trimmed));
+      } catch (_) {
+        return const StationPlatformInfo();
+      }
+    }
+    if (raw is Map) {
+      return StationPlatformInfo(
+        platformType: _trimmedValue(raw['platformType']),
+        unloadDoor: _trimmedValue(raw['unloadDoor']),
+        oppositeCrossing: _trimmedValue(raw['oppositeCrossing']),
+      );
+    }
+    return const StationPlatformInfo();
+  }
+
+  final String platformType;
+  final String unloadDoor;
+  final String oppositeCrossing;
+
+  bool get isEmpty =>
+      platformType.isEmpty && unloadDoor.isEmpty && oppositeCrossing.isEmpty;
+}
+
+String _trimmedValue(Object? value) => value is String ? value.trim() : '';
 
 class StationSearchLine {
   const StationSearchLine({
@@ -6,6 +50,7 @@ class StationSearchLine {
     required this.name,
     required this.color,
     required this.stationCode,
+    this.platformInfo = const StationPlatformInfo(),
   });
 
   factory StationSearchLine.fromJson(Map<String, Object?> json) {
@@ -14,6 +59,7 @@ class StationSearchLine {
       name: _requiredString(json, 'name'),
       color: _requiredString(json, 'color'),
       stationCode: _requiredString(json, 'stationCode'),
+      platformInfo: StationPlatformInfo.fromRaw(json['platformInfo']),
     );
   }
 
@@ -21,6 +67,7 @@ class StationSearchLine {
   final String name;
   final String color;
   final String stationCode;
+  final StationPlatformInfo platformInfo;
 
   String get badgeText => stationLineBadgeText(name);
 

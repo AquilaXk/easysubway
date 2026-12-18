@@ -16,12 +16,22 @@ const _line2 = StationSearchLine(
   name: '수도권 2호선',
   color: '#00A84D',
   stationCode: '226',
+  platformInfo: StationPlatformInfo(
+    platformType: '섬식',
+    unloadDoor: 'LEFT',
+    oppositeCrossing: 'Y',
+  ),
 );
 const _line4 = StationSearchLine(
   id: 'seoul-4',
   name: '수도권 4호선',
   color: '#00A5DE',
   stationCode: '433',
+  platformInfo: StationPlatformInfo(
+    platformType: '섬식',
+    unloadDoor: 'LEFT',
+    oppositeCrossing: 'Y',
+  ),
 );
 
 const _sadang = StationDetail(
@@ -70,20 +80,6 @@ const _elevator = StationFacilityInfo(
   lastUpdatedAt: '2026-09-27',
 );
 
-const _platform = StationFacilityInfo(
-  id: 'facility-platform-1',
-  stationId: 'station-sadang',
-  exitId: '',
-  type: 'PLATFORM',
-  name: '상대식 승강장',
-  floorFrom: 'B2',
-  floorTo: 'B2',
-  description: '상대식 승강장, 오른쪽 내리는 문, 반대편 횡단불가',
-  status: 'NORMAL',
-  dataConfidence: 'HIGH',
-  lastUpdatedAt: '2026-09-27',
-);
-
 const _snapshot = RealtimeSnapshot(
   status: RealtimeSnapshotStatus.fresh,
   receivedAt: '2026-12-18T05:14:00Z',
@@ -121,7 +117,7 @@ Future<void> _pumpBody(
   WidgetTester tester, {
   StationDetail detail = _sadang,
   List<StationExitInfo> exits = const [_exit],
-  List<StationFacilityInfo> facilities = const [_platform, _elevator],
+  List<StationFacilityInfo> facilities = const [_elevator],
   RealtimeSnapshot snapshot = _snapshot,
   StationFavoriteToggleController? favoriteController,
 }) async {
@@ -289,12 +285,78 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    // 참조 앱 문구와 시설 정보 순서
+    // 정본 팩 platform_info 값(섬식/LEFT/Y)과 시설 정보 순서
+    expect(find.text('승강장 중앙'), findsOneWidget);
+    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
+    expect(find.text('화장실'), findsNothing);
+    expect(find.text('반대편 이동 가능'), findsOneWidget);
+    expect(find.text('교통약자 시설'), findsOneWidget);
+  });
+
+  testWidgets('정본 팩 platformInfo 응답의 승강장·내리는 문·반대편을 시설정보에 채운다', (tester) async {
+    final detail = StationDetail.fromJson(const {
+      'id': 'station-sadang',
+      'nameKo': '사당',
+      'nameEn': 'Sadang',
+      'region': '수도권',
+      'dataQualityLevel': 'LEVEL_1',
+      'lastVerifiedAt': '2026-09-27',
+      'latitude': 37.4766,
+      'longitude': 126.9816,
+      'lines': [
+        {
+          'id': 'seoul-2',
+          'name': '수도권 2호선',
+          'color': '#00A84D',
+          'stationCode': '226',
+          'platformInfo':
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+        },
+      ],
+    });
+
+    await _pumpBody(
+      tester,
+      detail: detail,
+      exits: const [_exit],
+      facilities: const [_elevator],
+    );
+
+    expect(find.text('승강장 중앙'), findsOneWidget);
+    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
+    expect(find.text('반대편 이동 가능'), findsOneWidget);
+    expect(find.textContaining('화장실'), findsNothing);
+    expect(find.text('-'), findsNothing);
+  });
+
+  testWidgets('호선 칩을 바꾸면 시설정보 승강장·내리는 문·반대편도 선택 호선 값으로 바뀐다', (tester) async {
+    tester.view.physicalSize = const Size(800, 3200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationDetailScreen(
+          repository: _PlatformStationRepository(),
+          realtimeRepository: _PerLineRealtimeRepository(),
+          networkMapRepository: _AdaptiveNetworkMapRepository(),
+          stationId: 'station-sadang',
+          enableRealtimePolling: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('승강장 양쪽'), findsOneWidget);
     expect(find.text('내리는 문 오른쪽'), findsOneWidget);
-    expect(find.text('화장실'), findsNothing);
     expect(find.text('반대편 이동 불가능'), findsOneWidget);
-    expect(find.text('교통약자 시설'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('승강장 중앙'), findsOneWidget);
+    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
+    expect(find.text('반대편 이동 가능'), findsOneWidget);
+    expect(find.text('승강장 양쪽'), findsNothing);
   });
 
   testWidgets('실시간 오류는 카드 없이 문구와 다시 시도를 유지한다', (tester) async {
@@ -337,7 +399,63 @@ class _SadangStationRepository implements StationSearchRepository {
   @override
   Future<List<StationFacilityInfo>> listStationFacilities(
     String stationId,
-  ) async => const [_platform, _elevator];
+  ) async => const [_elevator];
+
+  @override
+  Future<List<StationSearchResult>> searchStations(
+    String query, {
+    String? region,
+  }) async => const [];
+
+  @override
+  Future<List<StationSearchResult>> searchNearbyStations(
+    CurrentLocation location, {
+    int radiusMeters = 2000,
+    int limit = 10,
+  }) async => const [];
+}
+
+class _PlatformStationRepository implements StationSearchRepository {
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    return StationDetail.fromJson(const {
+      'id': 'station-sadang',
+      'nameKo': '사당',
+      'nameEn': 'Sadang',
+      'region': '수도권',
+      'dataQualityLevel': 'LEVEL_1',
+      'lastVerifiedAt': '2026-09-27',
+      'latitude': 37.4766,
+      'longitude': 126.9816,
+      'lines': [
+        {
+          'id': 'seoul-2',
+          'name': '수도권 2호선',
+          'color': '#00A84D',
+          'stationCode': '226',
+          'platformInfo':
+              '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"10","safetyGap":"200","unloadDoor":"RIGHT"}',
+        },
+        {
+          'id': 'seoul-4',
+          'name': '수도권 4호선',
+          'color': '#00A5DE',
+          'stationCode': '433',
+          'platformInfo':
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+        },
+      ],
+    });
+  }
+
+  @override
+  Future<List<StationExitInfo>> listStationExits(String stationId) async =>
+      const [_exit];
+
+  @override
+  Future<List<StationFacilityInfo>> listStationFacilities(
+    String stationId,
+  ) async => const [_elevator];
 
   @override
   Future<List<StationSearchResult>> searchStations(

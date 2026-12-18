@@ -21,7 +21,7 @@ typedef StationExitMapPreviewBuilder =
 
 /// 상용 지하철 서비스와 같은 출구정보 섹션.
 ///
-/// 미니 지도(우측 상단 확대 버튼), 지도 아래 `◀ ① 번 출구 ▾ ▶` 선택기, 선택한
+/// 미니 지도(우하단 확대 버튼), 지도 아래 `◀ ① 번 출구 ▾ ▶` 선택기, 선택한
 /// 출구의 정보(주변 시설 문장, 가까운 하차문)를 차례로 둔다.
 class StationExitSection extends StatefulWidget {
   const StationExitSection({

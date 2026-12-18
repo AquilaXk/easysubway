@@ -6,8 +6,10 @@ import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
+import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -157,6 +159,274 @@ void main() {
     expect(find.text('오이도행'), findsOneWidget);
     expect(find.text('불암산행'), findsOneWidget);
   });
+
+  testWidgets('방향 바 이전·다음 역은 버튼 시맨틱을 갖고 탭하면 인접 역 상세를 연다', (tester) async {
+    final handle = tester.ensureSemantics();
+    final repository = _NeighborStationRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: repository,
+            networkMapRepository: _SadangNetworkMapRepository(),
+            realtimeRepository: _SadangRealtimeRepository(),
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final left = find.byKey(const Key('nearbyStationLineBarLeftName'));
+    final right = find.byKey(const Key('nearbyStationLineBarRightName'));
+    expect(left, findsOneWidget);
+    expect(right, findsOneWidget);
+    final leftSemantics = tester.getSemantics(left).getSemanticsData();
+    final rightSemantics = tester.getSemantics(right).getSemanticsData();
+    expect(leftSemantics.label, contains('이전역'));
+    expect(leftSemantics.label, contains('방배'));
+    expect(leftSemantics.flagsCollection.isButton, isTrue);
+    expect(leftSemantics.hasAction(SemanticsAction.tap), isTrue);
+    expect(rightSemantics.label, contains('다음역'));
+    expect(rightSemantics.label, contains('낙성대'));
+    expect(rightSemantics.flagsCollection.isButton, isTrue);
+    expect(rightSemantics.hasAction(SemanticsAction.tap), isTrue);
+
+    await tester.tap(left);
+    await tester.pumpAndSettle();
+    expect(repository.requestedStationIds.last, 'station-bangbae');
+    handle.dispose();
+  });
+
+  testWidgets('호선 칩을 바꾸면 방향 바 이전·다음 역 버튼도 선택 호선 기준으로 바뀐다', (tester) async {
+    final handle = tester.ensureSemantics();
+    final repository = _NeighborStationRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: repository,
+            networkMapRepository: _SadangNetworkMapRepository(),
+            realtimeRepository: _SadangRealtimeRepository(),
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+            // 시트 호출부가 첫 호선 인접 역을 넘겨도 선택 호선 문맥이 우선한다.
+            previousStation: const StationDetailNeighbor(
+              stationId: 'station-bangbae',
+              nameKo: '방배',
+            ),
+            nextStation: const StationDetailNeighbor(
+              stationId: 'station-nakseongdae',
+              nameKo: '낙성대',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+    await tester.pumpAndSettle();
+    final leftSemantics = tester
+        .getSemantics(find.byKey(const Key('nearbyStationLineBarLeftName')))
+        .getSemanticsData();
+    final rightSemantics = tester
+        .getSemantics(find.byKey(const Key('nearbyStationLineBarRightName')))
+        .getSemanticsData();
+    expect(leftSemantics.label, contains('총신대입구(이수)'));
+    expect(rightSemantics.label, contains('남태령'));
+    expect(find.text('방배'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('nearbyStationLineBarRightName')));
+    await tester.pumpAndSettle();
+    expect(repository.requestedStationIds.last, 'station-namtaeryeong');
+    handle.dispose();
+  });
+
+  testWidgets('재시도 중에는 오류 화면 대신 로딩을 보여 주고 중복 새로고침을 막는다', (tester) async {
+    final realtimeRepository = _RetryPendingRealtimeRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _FakeStationSearchRepository(),
+            realtimeRepository: realtimeRepository,
+            stationId: 'station-sangnoksu',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('stationRealtimeRetryButton')));
+    await tester.pump();
+
+    expect(find.text('실시간 정보 확인 중'), findsOneWidget);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    final refreshButton = tester.widget<IconButton>(
+      find.byKey(const Key('stationDetailRefreshButton')),
+    );
+    expect(refreshButton.onPressed, isNull);
+    expect(realtimeRepository.callCount, 2);
+
+    realtimeRepository.pending.complete(
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '2026-12-18T05:14:00Z',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '상록수',
+            destination: '성수',
+            direction: '외선',
+            trainNo: '2001',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('실시간 정보 확인 중'), findsNothing);
+    expect(find.text('성수(외선)행'), findsOneWidget);
+  });
+
+  testWidgets('상단 호선 칩 줄·배지·새로고침·닫기는 300/320/360dp·2.0x에서도 넘치지 않는다', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final width in const [300.0, 320.0, 360.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationDetailScreen(
+            repository: _SadangStationSearchRepository(),
+            realtimeRepository: _SadangRealtimeRepository(),
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('stationDetailAppBar')),
+        findsOneWidget,
+        reason: '$width',
+      );
+      expect(
+        find.byKey(const Key('stationLineBadgeTab-seoul-2')),
+        findsOneWidget,
+        reason: '$width',
+      );
+      expect(find.text('실시간'), findsOneWidget, reason: '$width');
+      expect(
+        find.byKey(const Key('stationDetailRefreshButton')),
+        findsOneWidget,
+        reason: '$width',
+      );
+      expect(
+        find.byKey(const Key('stationDetailCloseButton')),
+        findsOneWidget,
+        reason: '$width',
+      );
+      final closeRect = tester.getRect(
+        find.byKey(const Key('stationDetailCloseButton')),
+      );
+      expect(closeRect.right, lessThanOrEqualTo(width + 0.5));
+      expect(closeRect.width, greaterThanOrEqualTo(48));
+      expect(closeRect.height, greaterThanOrEqualTo(48));
+      final refreshRect = tester.getRect(
+        find.byKey(const Key('stationDetailRefreshButton')),
+      );
+      expect(refreshRect.width, greaterThanOrEqualTo(48));
+      expect(refreshRect.height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull, reason: '$width');
+    }
+  });
+}
+
+class _NeighborStationRepository extends _SadangStationSearchRepository {
+  final List<String> requestedStationIds = [];
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    requestedStationIds.add(stationId);
+    final name = switch (stationId) {
+      'station-sadang' => '사당',
+      'station-bangbae' => '방배',
+      'station-nakseongdae' => '낙성대',
+      'station-namtaeryeong' => '남태령',
+      'station-chongsin' => '총신대입구(이수)',
+      _ => '인접역',
+    };
+    final lines = stationId == 'station-sadang'
+        ? const [
+            StationSearchLine(
+              id: 'seoul-2',
+              name: '수도권 2호선',
+              color: '#00A84D',
+              stationCode: '226',
+            ),
+            StationSearchLine(
+              id: 'seoul-4',
+              name: '수도권 4호선',
+              color: '#00A5DE',
+              stationCode: '433',
+            ),
+          ]
+        : const [
+            StationSearchLine(
+              id: 'seoul-2',
+              name: '수도권 2호선',
+              color: '#00A84D',
+              stationCode: '225',
+            ),
+            StationSearchLine(
+              id: 'seoul-4',
+              name: '수도권 4호선',
+              color: '#00A5DE',
+              stationCode: '432',
+            ),
+          ];
+    return StationDetail(
+      id: stationId,
+      nameKo: name,
+      nameEn: stationId,
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      latitude: 37.476,
+      longitude: 126.981,
+      lines: lines,
+    );
+  }
+
+  @override
+  Future<List<StationExitInfo>> listStationExits(String stationId) async =>
+      const [];
+}
+
+class _RetryPendingRealtimeRepository implements RealtimeRepository {
+  int callCount = 0;
+  final pending = Completer<RealtimeSnapshot>();
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) {
+    callCount++;
+    if (callCount == 1) {
+      return Future.value(const RealtimeSnapshot.unavailable());
+    }
+    return pending.future;
+  }
 }
 
 class _FakeStationSearchRepository implements StationSearchRepository {

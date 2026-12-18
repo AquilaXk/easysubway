@@ -443,6 +443,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('실시간 도착 행의 행선지·도착 시간을 스크린리더 라벨에 순서대로 노출한다', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '2026-12-18T05:14:00Z',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '성수(외선)',
+            direction: '외선',
+            trainNo: '2026',
+            message: '전역 출발',
+            etaSeconds: 210,
+          ),
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '성수(외선)',
+            direction: '외선',
+            trainNo: '2027',
+            message: '전역 출발',
+            etaSeconds: 593,
+          ),
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '성수(내선)',
+            direction: '내선',
+            trainNo: '2028',
+            message: '전역 출발',
+            etaSeconds: 436,
+          ),
+        ],
+      ),
+    );
+
+    final label = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^실시간 열차')))
+        .getSemanticsData()
+        .label;
+    expect(label, contains('성수(외선)행 3분 30초'));
+    expect(label, contains('성수(외선)행 9분 53초'));
+    expect(label, contains('성수(내선)행 7분 16초'));
+    expect(label, contains('오후 2시 14분 기준'));
+    expect(label, isNot(contains('사당 전역 출발')));
+    expect(
+      label.indexOf('성수(외선)행 3분 30초'),
+      lessThan(label.indexOf('성수(외선)행 9분 53초')),
+    );
+    expect(
+      label.indexOf('성수(외선)행 9분 53초'),
+      lessThan(label.indexOf('성수(내선)행 7분 16초')),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('실시간 오류 상태 라벨은 다시 시도 안내를 유지한다', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(
+      tester,
+      const RealtimeSnapshot(status: RealtimeSnapshotStatus.unavailable),
+    );
+
+    final label = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('^실시간 열차')))
+        .getSemanticsData()
+        .label;
+    expect(label, contains('실시간 정보 확인 불가'));
+    expect(label, contains('다시 시도할 수 있어요'));
+    handle.dispose();
+  });
+
   testWidgets('실시간 조회 실패에 도착 행이 있어도 카드 없이 문구와 다시 시도를 유지한다', (tester) async {
     var retried = false;
     await tester.pumpWidget(

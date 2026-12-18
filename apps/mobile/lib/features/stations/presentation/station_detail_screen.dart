@@ -38,6 +38,7 @@ Future<T?> showStationDetailSheet<T>({
   KakaoMapLauncher mapLauncher = const UrlLauncherKakaoMapLauncher(),
   StationDetailNeighbor? previousStation,
   StationDetailNeighbor? nextStation,
+  ValueChanged<StationDetailNeighbor>? onSelectNeighbor,
 }) {
   // showModalBottomSheet(useSafeArea: false)는 내부 builder 컨텍스트에
   // MediaQuery.removePadding(removeTop: true)를 적용해 padding.top과 viewPadding.top을
@@ -97,6 +98,7 @@ Future<T?> showStationDetailSheet<T>({
             mapLauncher: mapLauncher,
             previousStation: previousStation,
             nextStation: nextStation,
+            onSelectNeighbor: onSelectNeighbor,
           ),
         ),
       );
@@ -122,6 +124,7 @@ class StationDetailScreen extends StatefulWidget {
     this.mapLauncher = const UrlLauncherKakaoMapLauncher(),
     this.previousStation,
     this.nextStation,
+    this.onSelectNeighbor,
     super.key,
   });
 
@@ -142,6 +145,7 @@ class StationDetailScreen extends StatefulWidget {
   final KakaoMapLauncher mapLauncher;
   final StationDetailNeighbor? previousStation;
   final StationDetailNeighbor? nextStation;
+  final ValueChanged<StationDetailNeighbor>? onSelectNeighbor;
 
   @override
   State<StationDetailScreen> createState() => _StationDetailScreenState();
@@ -152,6 +156,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   late final StationDetailController _controller;
   StationFavoriteToggleController? _favoriteController;
   String? _selectedLineId;
+  late String _currentStationId;
 
   StationSearchLine? _selectedLine(StationDetailState state) {
     final lines = state.detail?.lines ?? const <StationSearchLine>[];
@@ -179,26 +184,61 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _currentStationId = widget.stationId;
     _controller = StationDetailController(
       repository: widget.repository,
       networkMapRepository: widget.networkMapRepository,
       realtimeRepository: widget.realtimeRepository,
       enableRealtimePolling: widget.enableRealtimePolling,
     );
-    final favoriteRepository = widget.favoriteRepository;
-    if (favoriteRepository != null) {
-      final initiallyFavorite = widget.initiallyFavorite;
-      _favoriteController = StationFavoriteToggleController(
-        repository: favoriteRepository,
-        stationId: widget.stationId,
-        initiallyFavorite: initiallyFavorite ?? false,
-        initiallyChecking: initiallyFavorite == null,
-      );
-      if (initiallyFavorite == null) {
-        unawaited(_favoriteController!.load());
-      }
-    }
+    _bindFavorite(widget.stationId, widget.initiallyFavorite);
     unawaited(_controller.load(widget.stationId));
+  }
+
+  @override
+  void didUpdateWidget(covariant StationDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.stationId != widget.stationId &&
+        widget.stationId != _currentStationId) {
+      _currentStationId = widget.stationId;
+      _selectedLineId = null;
+      _bindFavorite(widget.stationId, widget.initiallyFavorite);
+      unawaited(_controller.load(widget.stationId));
+    }
+  }
+
+  void _bindFavorite(String stationId, bool? initiallyFavorite) {
+    final favoriteRepository = widget.favoriteRepository;
+    _favoriteController?.dispose();
+    _favoriteController = null;
+    if (favoriteRepository == null) {
+      return;
+    }
+    _favoriteController = StationFavoriteToggleController(
+      repository: favoriteRepository,
+      stationId: stationId,
+      initiallyFavorite: initiallyFavorite ?? false,
+      initiallyChecking: initiallyFavorite == null,
+    );
+    if (initiallyFavorite == null) {
+      unawaited(_favoriteController!.load());
+    }
+  }
+
+  void _selectNeighbor(StationDetailNeighbor neighbor) {
+    final external = widget.onSelectNeighbor;
+    if (external != null) {
+      external(neighbor);
+      return;
+    }
+    final nextStationId = neighbor.stationId.trim();
+    if (nextStationId.isEmpty || nextStationId == _currentStationId) {
+      return;
+    }
+    _currentStationId = nextStationId;
+    _selectedLineId = null;
+    _bindFavorite(nextStationId, null);
+    unawaited(_controller.load(nextStationId));
   }
 
   @override
@@ -230,6 +270,12 @@ class _StationDetailScreenState extends State<StationDetailScreen>
       builder: (context, _) {
         final state = _controller.state;
         final selectedLine = _selectedLine(state);
+        final topBarSnapshot =
+            state.realtimeLineSnapshots[selectedLine?.id] ??
+            state.realtimeSnapshot;
+        final canRefreshRealtime =
+            state.status == StationDetailStatus.success &&
+            topBarSnapshot.status != RealtimeSnapshotStatus.loading;
         return Scaffold(
           backgroundColor: EasySubwayAccessibleColors.surface,
           appBar: PreferredSize(
@@ -247,11 +293,9 @@ class _StationDetailScreenState extends State<StationDetailScreen>
               title: _StationDetailTopBar(
                 detail: state.detail,
                 selectedLine: selectedLine,
-                snapshot:
-                    state.realtimeLineSnapshots[selectedLine?.id] ??
-                    state.realtimeSnapshot,
+                snapshot: topBarSnapshot,
                 onSelectLine: _selectLine,
-                onRefreshRealtime: state.status == StationDetailStatus.success
+                onRefreshRealtime: canRefreshRealtime
                     ? _controller.retryRealtime
                     : null,
                 onClose: () => Navigator.of(context).maybePop(),
@@ -285,6 +329,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
                 timetableRepository: widget.timetableRepository,
                 previousStation: widget.previousStation,
                 nextStation: widget.nextStation,
+                onSelectNeighbor: _selectNeighbor,
                 // 상단 호선 칩 줄과 방향 바가 문맥을 담당한다.
                 showContextChrome: false,
               ),

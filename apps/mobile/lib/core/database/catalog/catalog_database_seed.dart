@@ -113,21 +113,27 @@ extension _CatalogDatabaseSeed on CatalogDatabase {
             lineId: 'seoul-4',
             stationCode: const Value('448'),
             lineSequence: 43,
-            platformInfo: const Value('당고개 방면 / 오이도 방면'),
+            platformInfo: const Value(
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+            ),
           ),
           StationLinesCompanion.insert(
             stationId: 'station-sadang',
             lineId: 'seoul-2',
             stationCode: const Value('226'),
             lineSequence: 26,
-            platformInfo: const Value('내선 / 외선'),
+            platformInfo: const Value(
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+            ),
           ),
           StationLinesCompanion.insert(
             stationId: 'station-sadang',
             lineId: 'seoul-4',
             stationCode: const Value('433'),
             lineSequence: 28,
-            platformInfo: const Value('당고개 방면 / 오이도 방면'),
+            platformInfo: const Value(
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+            ),
           ),
         ]);
         batch.insertAllOnConflictUpdate(fareZones, [

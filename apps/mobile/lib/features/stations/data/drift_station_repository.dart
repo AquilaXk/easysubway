@@ -538,7 +538,8 @@ class DriftStationRepository
             l.id AS line_id,
             l.name_ko AS line_name,
             l.color AS line_color,
-            sl.station_code
+            sl.station_code,
+            sl.platform_info
           FROM stations s
           LEFT JOIN station_lines sl ON sl.station_id = s.id
           LEFT JOIN lines l ON l.id = sl.line_id
@@ -579,6 +580,9 @@ class DriftStationRepository
             name: row.read<String>('line_name'),
             color: row.read<String>('line_color'),
             stationCode: row.read<String>('station_code'),
+            platformInfo: StationPlatformInfo.fromRaw(
+              row.read<String?>('platform_info'),
+            ),
           ),
         );
       }
