@@ -117,3 +117,18 @@ test('image preflight는 source-free non-root read-only runtime isolation을 실
     'application archive inspection must finish before container cleanup',
   );
 });
+
+test('image preflight pull_request paths cover backend and contract inputs without filtering main push', async () => {
+  const workflow = await readFile(workflowUrl, 'utf8');
+  const onSection = workflow.slice(0, workflow.indexOf('\njobs:'));
+  const pullRequest = onSection.slice(onSection.indexOf('  pull_request:\n'), onSection.indexOf('  push:\n'));
+  for (const pathFilter of [
+    '.github/workflows/backend-release-artifacts.yml',
+    '.trivyignore.yaml',
+    'backend/**',
+    'contracts/api/**',
+  ]) {
+    assert.ok(pullRequest.includes(`      - "${pathFilter}"\n`), pathFilter);
+  }
+  assert.match(onSection, /^  push:\n    branches:\n      - main\n  workflow_dispatch:$/m);
+});
