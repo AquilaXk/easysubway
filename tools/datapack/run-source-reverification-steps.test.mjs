@@ -373,7 +373,7 @@ test("서울교통공사 역·노선 정보와 KRIC 4호선 시간표와 공공 
   await assert.rejects(record("seoulmetro-station-line-info", { env: {} }), /the Seoul OpenAPI key is not set/u);
 
   const line4 = await record("kric-line4-timetable");
-  assert.equal(line4.calls.length, 3);
+  assert.equal(line4.calls.length, 4);
   assert.deepEqual(line4.calls[0], {
     script: "collect-kric-line4-timetables.mjs",
     args: [
@@ -390,6 +390,7 @@ test("서울교통공사 역·노선 정보와 KRIC 4호선 시간표와 공공 
     args: ["--collection", path.join(line4.operationDir, "collection.json"), "--receipt", path.join(line4.operationDir, "raw-receipt.json"), "--expected-head-sha", HEAD],
     env: {},
   });
+  assert.deepEqual(line4.calls[3], { script: "refresh-coverage-golden.mjs", args: ["--update"], env: {} });
   await assert.rejects(record("kric-line4-timetable", { env: {} }), /the KRIC service key is not set/u);
 
   const netV2 = await record("public-static-network-v2");

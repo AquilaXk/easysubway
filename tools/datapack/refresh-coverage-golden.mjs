@@ -4,9 +4,9 @@
 //   node tools/datapack/refresh-coverage-golden.mjs --update  # 골든 갱신
 //   node tools/datapack/refresh-coverage-golden.mjs           # 검사만
 //
-// 서울 접근성 스냅샷 갱신 봇이 자기 커밋에 골든 diff를 포함시키는 절차다.
+// 서울 접근성 스냅샷 갱신 봇과 원천 재확인(KRIC 4호선 시간표)이 자기 커밋에 골든 diff를 포함시키는 절차다.
 // CI에서 --update를 켜는 것은 금지한다. CI=true 환경에서는 거부하되,
-// 서울 갱신 봇 워크플로 문맥(schedule/workflow_dispatch, main, 명시적 허용
+// 갱신 봇 워크플로 문맥(schedule/workflow_dispatch, main, 명시적 허용
 // 신호)일 때만 예외로 허용한다. GitHub Actions의 GITHUB_WORKFLOW는 워크플로
 // 파일명이 아니라 워크플로 name 값이다.
 // 다른 갱신 봇(KRIC 시설·광주·전국 후보·수도권 토폴로지)은 buildFixture 출력을
@@ -28,7 +28,7 @@ const testNamePattern = "분할 전 정본 SHA-256";
 function isAllowedBotGoldenUpdate(env) {
   return (
     env.ALLOW_UPDATE_GOLDEN_IN_BOT === "1" &&
-    env.GITHUB_WORKFLOW === "Seoul Current Accessibility Refresh" &&
+    ["Seoul Current Accessibility Refresh", "Source Reverification"].includes(env.GITHUB_WORKFLOW) &&
     (env.GITHUB_EVENT_NAME === "schedule" || env.GITHUB_EVENT_NAME === "workflow_dispatch") &&
     env.GITHUB_REF === "refs/heads/main"
   );

@@ -530,6 +530,9 @@ export const RECIPE_STEPS = Object.freeze({
         "--collection", ctx.file("collection.json"), "--receipt", ctx.file("raw-receipt.json"), "--expected-head-sha", await ctx.head(),
       ]);
     }),
+    step("coverage-golden", "register", async (ctx) => {
+      await ctx.execute("refresh-coverage-golden.mjs", ["--update"]);
+    }),
   ],
   "public-static-network-v2": [
     step("register", "collect-register", async (ctx) => {

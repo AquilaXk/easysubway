@@ -375,14 +375,14 @@ test("리팩터링 후 import-official-sources와 report-coverage-gaps 출력 �
   );
   // 정본 해시는 코드가 아니라 골든 파일에 둔다. 스냅샷 갱신으로 출력이
   // 바뀌면 UPDATE_GOLDEN=1로만 다시 쓰고, 그 diff를 같은 커밋에 넣는다.
-  // CI에서는 켜지 않는다(CI=true면 거부한다). 서울 갱신 봇 워크플로 문맥과
+  // CI에서는 켜지 않는다(CI=true면 거부한다). 갱신 봇 워크플로 문맥과
   // 명시적 허용 신호가 모두 있을 때만 예외로 허용한다.
   const goldenPath = path.join(root, "tools/datapack/testdata/official-source-coverage.sha256");
   const actualHash = sha256(capitalFixtureBytes);
   if (process.env.UPDATE_GOLDEN === "1") {
     const allowBotGoldenUpdate =
       process.env.ALLOW_UPDATE_GOLDEN_IN_BOT === "1" &&
-      process.env.GITHUB_WORKFLOW === "Seoul Current Accessibility Refresh" &&
+      ["Seoul Current Accessibility Refresh", "Source Reverification"].includes(process.env.GITHUB_WORKFLOW) &&
       (process.env.GITHUB_EVENT_NAME === "schedule" || process.env.GITHUB_EVENT_NAME === "workflow_dispatch") &&
       process.env.GITHUB_REF === "refs/heads/main";
     if (process.env.CI === "true" && !allowBotGoldenUpdate) throw new Error("UPDATE_GOLDEN must not run in CI");

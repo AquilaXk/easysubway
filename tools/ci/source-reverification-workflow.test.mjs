@@ -114,7 +114,9 @@ test("controller는 RUN 판정일 때만 돌고 비밀은 이 step의 env로만 
   assert.equal(ifCondition(reverify), RUN);
   assert.equal(reverify.id, "reverify");
   assert.deepEqual(reverify.env, {
+    ALLOW_UPDATE_GOLDEN_IN_BOT: "1",
     DATA_GO_KR_SERVICE_KEY: "${{ steps.decision.outputs.replay_run_id == '' && secrets.DATA_GO_KR_SERVICE_KEY || '' }}",
+    EASYSUBWAY_DATA_PACK_BASE_URL: "${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}",
     EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "${{ secrets.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL }}",
     KRIC_SERVICE_KEY: "${{ steps.decision.outputs.replay_run_id == '' && secrets.KRIC_SERVICE_KEY || '' }}",
     SEOUL_OPENAPI_KEY: "${{ steps.decision.outputs.replay_run_id == '' && secrets.EASYSUBWAY_SEOUL_TOPIS_SERVICE_KEY || '' }}",

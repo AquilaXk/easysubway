@@ -151,7 +151,7 @@ test("새 workflow는 claim 접두어를 갖고 원장을 쓰는 workflow 직렬
   assert.ok(LEDGER_WRITER_WORKFLOWS.includes("source-reverification.yml"));
 });
 
-test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일뿐이다", () => {
+test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일, KRIC 4호선 파생 골든뿐이다", () => {
   assert.deepEqual([...SOURCE_REVERIFICATION_REGISTRATION_OUTPUTS], [
     "tools/datapack/source-inventory.json", "tools/datapack/release/source-snapshots.json",
     "tools/datapack/source-governance-policy.json",
@@ -169,6 +169,7 @@ test("허용 경로는 원천 등록 결과 세 파일과 새 snapshot 파일뿐
   for (const relative of [
     "tools/datapack/inputs/capital-pilot-production-source-input.json",
     "tools/datapack/release/capital-production-reviewed-pack.json",
+    "tools/datapack/testdata/official-source-coverage.sha256",
   ]) {
     assert.equal(isSourceReverificationAllowedPath(relative, "kric-line4-timetable"), true, relative);
     assert.equal(isSourceReverificationAllowedPath(relative, "gwangju-topology"), false, `${relative}: 다른 recipe`);
