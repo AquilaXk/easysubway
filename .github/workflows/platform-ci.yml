@@ -145,6 +145,7 @@ jobs:
           node --test tools/ci/observability-config-deploy-workflow.test.mjs
           node --test tools/ci/production-deploy-actor-gates.test.mjs
           node --test tools/ci/workflow-security-lint.test.mjs
+          node --test tools/ci/openapi-compat-workflow.test.mjs
           node --test tools/ci/guard-anti-cheat.test.mjs
           node tools/ci/guard-anti-cheat.mjs
           node --test tools/ops/data-source-raw-archive.test.mjs

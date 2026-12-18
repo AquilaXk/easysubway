@@ -1,0 +1,55 @@
+name: OpenAPI Compatibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/openapi-compat.yml"
+      - "contracts/api/journey-v3.openapi.yaml"
+      - "contracts/api/realtime-api.openapi.yaml"
+      - "contracts/api/report-api.openapi.yaml"
+      - "contracts/api/train-api.openapi.yaml"
+
+permissions: {}
+
+concurrency:
+  group: openapi-compat-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  breaking:
+    name: OpenAPI breaking (${{ matrix.spec }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        spec:
+          - journey-v3
+          - realtime-api
+          - report-api
+          - train-api
+    steps:
+      - name: Checkout base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Checkout head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+      - name: Detect breaking API changes
+        uses: oasdiff/oasdiff-action/breaking@3fe3c9d05cf99c7b9e85983096bba7cfada9d1d9 # v0.2.8
+        with:
+          base: base/contracts/api/${{ matrix.spec }}.openapi.yaml
+          revision: head/contracts/api/${{ matrix.spec }}.openapi.yaml
+          fail-on: ERR
+          allow-external-refs: "false"
+          review: "false"
+          github-token: ""
