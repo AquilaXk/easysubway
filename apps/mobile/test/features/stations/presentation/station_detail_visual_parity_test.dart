@@ -396,26 +396,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('실시간 조회 실패에 도착 행이 있어도 다시 시도 버튼을 유지한다', (tester) async {
-    var retried = false;
+  testWidgets('실시간 조회 실패에 기존 도착 행이 있으면 오류 블록 없이 도착 행을 유지한다', (tester) async {
     await _pumpRealtimeSummary(
       tester,
       snapshot: RealtimeSnapshot(
         status: RealtimeSnapshotStatus.unavailable,
         arrivals: _twoDirectionSnapshot.arrivals,
       ),
-      onRetry: () {
-        retried = true;
-      },
     );
 
-    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
-    expect(find.byKey(const Key('stationRealtimeColumnDivider')), findsNothing);
-    expect(find.text('사당행'), findsNothing);
-    final retryButton = find.byKey(const Key('stationRealtimeRetryButton'));
-    expect(retryButton, findsOneWidget);
-    await tester.tap(retryButton);
-    expect(retried, isTrue);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(
+      find.byKey(const Key('stationRealtimeColumnDivider')),
+      findsOneWidget,
+    );
+    expect(find.text('사당행'), findsOneWidget);
+    expect(find.text('오이도행'), findsOneWidget);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

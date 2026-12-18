@@ -14600,7 +14600,7 @@ void main() {
     });
   });
 
-  testWidgets('역 상세 실시간 확인 불가는 다시 시도로 도착 정보를 불러온다', (tester) async {
+  testWidgets('역 상세 실시간 확인 불가는 토스트로 안내하고 상단 새로고침으로 다시 불러온다', (tester) async {
     final realtimeRepository = _RetryRealtimeRepository();
     final stationRepository = FakeStationSearchRepository(
       stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
@@ -14618,16 +14618,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 첫 조회는 실패해 '실시간 정보 확인 불가'와 다시 시도 버튼을 보여준다.
-    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
+    // 첫 조회는 실패해 고정 오류 블록 없이 토스트만 보여준다.
+    expect(find.text('네트워크 연결 상태를 확인 후 다시 시도해주세요.'), findsOneWidget);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
     final retryButton = find.byKey(const Key('stationRealtimeRetryButton'));
-    expect(retryButton, findsOneWidget);
+    expect(retryButton, findsNothing);
     expect(realtimeRepository.callCount, 1);
 
-    await tester.tap(retryButton);
+    await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
     await tester.pumpAndSettle();
 
-    // 재시도가 성공하면 도착 정보로 바뀌고 버튼은 사라진다.
+    // 상단 새로고침이 성공하면 도착 정보로 바뀐다.
     expect(realtimeRepository.callCount, 2);
     expect(find.text('사당행'), findsOneWidget);
     expect(find.text('2분'), findsOneWidget);

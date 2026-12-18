@@ -359,8 +359,7 @@ void main() {
     expect(find.text('승강장 양쪽'), findsNothing);
   });
 
-  testWidgets('실시간 오류는 카드 없이 문구와 다시 시도를 유지한다', (tester) async {
-    var retried = false;
+  testWidgets('실시간 조회 실패는 고정 오류 블록과 다시 시도 버튼 없이 영역을 비운다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -371,7 +370,7 @@ void main() {
               realtimeSnapshot: RealtimeSnapshot.unavailable(),
               realtimeDirectionContexts: _directionContexts,
             ),
-            onRetryRealtime: () => retried = true,
+            onRetryRealtime: () {},
             onOpenFacilityReport: (_) async {},
           ),
         ),
@@ -380,11 +379,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('지금 열차'), findsNothing);
-    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
-    final retry = find.byKey(const Key('stationRealtimeRetryButton'));
-    expect(retry, findsOneWidget);
-    await tester.tap(retry);
-    expect(retried, isTrue);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    expect(find.textContaining('역 정보와 경로 검색'), findsNothing);
   });
 }
 

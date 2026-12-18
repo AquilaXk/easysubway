@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/error/error_feedback.dart';
 import '../../../core/external/kakao_map_launcher.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
@@ -18,6 +19,9 @@ import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 import 'station_detail_body.dart';
 import 'station_line_badges.dart';
+
+const _realtimeUnavailableToastMessage = '네트워크 연결 상태를 확인 후 다시 시도해주세요.';
+const _realtimeUnavailableToastDuration = Duration(seconds: 3);
 
 /// 검색·즐겨찾기용 거의 전체 높이 모달 시트. 본문은 [StationDetailScreen]/[StationDetailBody].
 Future<T?> showStationDetailSheet<T>({
@@ -157,6 +161,8 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   StationFavoriteToggleController? _favoriteController;
   String? _selectedLineId;
   late String _currentStationId;
+  int _lastRealtimeFailureCount = 0;
+  bool _realtimeToastScheduled = false;
 
   StationSearchLine? _selectedLine(StationDetailState state) {
     final lines = state.detail?.lines ?? const <StationSearchLine>[];
@@ -191,8 +197,32 @@ class _StationDetailScreenState extends State<StationDetailScreen>
       realtimeRepository: widget.realtimeRepository,
       enableRealtimePolling: widget.enableRealtimePolling,
     );
+    _controller.addListener(_handleControllerUpdate);
     _bindFavorite(widget.stationId, widget.initiallyFavorite);
     unawaited(_controller.load(widget.stationId));
+  }
+
+  void _handleControllerUpdate() {
+    final failureCount = _controller.realtimeFailureCount;
+    if (failureCount <= _lastRealtimeFailureCount) {
+      return;
+    }
+    _lastRealtimeFailureCount = failureCount;
+    if (_realtimeToastScheduled) {
+      return;
+    }
+    _realtimeToastScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _realtimeToastScheduled = false;
+      if (!mounted) {
+        return;
+      }
+      showAnnouncedErrorSnackBar(
+        context,
+        _realtimeUnavailableToastMessage,
+        duration: _realtimeUnavailableToastDuration,
+      );
+    });
   }
 
   @override
@@ -258,6 +288,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_handleControllerUpdate);
     _controller.dispose();
     _favoriteController?.dispose();
     super.dispose();

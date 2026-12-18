@@ -533,6 +533,61 @@ void main() {
     expect(realtimeRepo.callCount, 2);
   });
 
+  test('실시간 새로고침이 실패하면 기존 도착 데이터를 유지하고 실패 횟수를 올린다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '226',
+      ),
+    ]);
+    final realtimeRepo = _SequenceOutcomeRealtimeRepo([
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '12:00:00',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-2',
+            stationName: '사당',
+            destination: '성수',
+            direction: '외선',
+            trainNo: '2001',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+      const RealtimeSnapshot.unavailable(),
+    ]);
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-sadang');
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.fresh,
+    );
+    expect(controller.realtimeFailureCount, 0);
+
+    await controller.retryRealtime();
+
+    expect(
+      controller.state.realtimeSnapshot.status,
+      RealtimeSnapshotStatus.fresh,
+    );
+    expect(controller.state.realtimeSnapshot.arrivals, hasLength(1));
+    expect(
+      controller.state.realtimeLineSnapshots['seoul-2']?.arrivals,
+      hasLength(1),
+    );
+    expect(controller.realtimeFailureCount, 1);
+  });
+
   test('StationDetailController는 노선도 문맥 조회가 실패해도 역 상세를 연다', () async {
     final searchRepo = _TransferStationSearchRepo(const [
       StationSearchLine(
@@ -674,6 +729,22 @@ NetworkMapData _sadangNetworkMapData() {
     ],
     positionSources: const [],
   );
+}
+
+class _SequenceOutcomeRealtimeRepo implements RealtimeRepository {
+  _SequenceOutcomeRealtimeRepo(this.snapshots);
+
+  final List<RealtimeSnapshot> snapshots;
+  int callCount = 0;
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    final index = callCount < snapshots.length
+        ? callCount
+        : snapshots.length - 1;
+    callCount++;
+    return snapshots[index];
+  }
 }
 
 class _SequencedRealtimeRepo implements RealtimeRepository {

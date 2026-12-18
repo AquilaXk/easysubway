@@ -51,12 +51,13 @@ void main() {
     );
     expect(find.text('실시간 정보 확인 중'), findsOneWidget);
 
-    // unavailable: 조회 실패는 재시도 대상이라 별도 문구로 구분한다.
+    // unavailable: 조회 실패는 제목·오류 블록 없이 영역을 비운다.
     await pump(
       tester,
       const RealtimeSnapshot(status: RealtimeSnapshotStatus.unavailable),
     );
-    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byType(Text), findsNothing);
   });
 
   testWidgets('방향별 도착은 제목·카드 없이 2열 텍스트로 행선지와 도착 시간을 인라인 표시한다', (tester) async {
@@ -502,43 +503,53 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('실시간 오류 상태 라벨은 다시 시도 안내를 유지한다', (tester) async {
+  testWidgets('실시간 오류 상태는 오류 라벨과 다시 시도 안내를 남기지 않는다', (tester) async {
     final handle = tester.ensureSemantics();
     await pump(
       tester,
       const RealtimeSnapshot(status: RealtimeSnapshotStatus.unavailable),
     );
 
+    expect(find.bySemanticsLabel(RegExp('^실시간 열차')), findsNothing);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.textContaining('다시 시도할 수 있어요'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('실시간 조회 실패에 기존 도착 행이 있으면 오류 블록 없이 도착 행을 유지한다', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '상록수',
+            destination: '사당',
+            direction: '상행',
+            trainNo: '4012',
+            message: '전역 도착',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+    );
+
+    expect(find.text('사당행'), findsOneWidget);
+    expect(find.text('2분'), findsOneWidget);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
     final label = tester
         .getSemantics(find.bySemanticsLabel(RegExp('^실시간 열차')))
         .getSemanticsData()
         .label;
-    expect(label, contains('실시간 정보 확인 불가'));
-    expect(label, contains('다시 시도할 수 있어요'));
-    handle.dispose();
-  });
-
-  testWidgets('실시간 조회 실패에 도착 행이 있어도 카드 없이 문구와 다시 시도를 유지한다', (tester) async {
-    var retried = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StationRealtimeSummary(
-            snapshot: const RealtimeSnapshot(
-              status: RealtimeSnapshotStatus.unavailable,
-            ),
-            onRetry: () => retried = true,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
-    final retryButton = find.byKey(const Key('stationRealtimeRetryButton'));
-    expect(retryButton, findsOneWidget);
-    await tester.tap(retryButton);
-    expect(retried, isTrue);
+    expect(label, contains('사당행 2분'));
+    expect(label, isNot(contains('실시간 정보 확인 불가')));
+    expect(label, isNot(contains('다시 시도할 수 있어요')));
     expect(tester.takeException(), isNull);
+    handle.dispose();
   });
 
   testWidgets('긴 제공처 메시지는 2열에서도 줄바꿈으로 전체를 보여 준다', (tester) async {

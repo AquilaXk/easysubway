@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
-import '../../../core/ui/app_svg_icon.dart';
 import '../../realtime/realtime_repository.dart';
 import '../domain/station_direction_context.dart';
 
@@ -11,12 +10,12 @@ import '../domain/station_direction_context.dart';
 /// 참조 앱처럼 섹션 제목과 카드 없이 2열 텍스트로 보여 준다. 각 행은 행선지와
 /// 도착 상태(도착 시간·메시지)를 한 줄에 두고 도착 시간은 강조색으로 인라인
 /// 표시한다. 두 방면일 때만 좌우 열을 나누고 3방면 이상·큰 글자에서는 세로로
-/// 쌓는다. 오류·미표시 상태는 같은 문구를 카드 없이 보여 주고 재시도 버튼을
-/// 유지한다.
+/// 쌓는다. 실시간 조회 실패는 화면 고정 오류 블록을 두지 않고, 도착 데이터가
+/// 있으면 그대로 보여 주며 없으면 영역을 비운다.
 class StationRealtimeSummary extends StatelessWidget {
   const StationRealtimeSummary({
     required this.snapshot,
-    required this.onRetry,
+    this.onRetry,
     this.previousStation,
     this.nextStation,
     this.lineDirectionContexts = const <String, StationDirectionContext>{},
@@ -24,7 +23,7 @@ class StationRealtimeSummary extends StatelessWidget {
   });
 
   final RealtimeSnapshot snapshot;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
   final String? previousStation;
   final String? nextStation;
 
@@ -33,33 +32,17 @@ class StationRealtimeSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isUnavailable = snapshot.status == RealtimeSnapshotStatus.unavailable;
     final title = switch (snapshot.status) {
       RealtimeSnapshotStatus.fresh => '도착 정보',
       RealtimeSnapshotStatus.stale => '최근 도착 정보',
       RealtimeSnapshotStatus.unsupported => '시간표 기준',
-      RealtimeSnapshotStatus.unavailable => '실시간 정보 확인 불가',
+      RealtimeSnapshotStatus.unavailable => '',
       RealtimeSnapshotStatus.loading => '실시간 정보 확인 중',
     };
-    // 실시간 조회가 실패로 끝난 경우에만 다시 시도를 권한다. 미지원 노선은
-    // 재시도해도 결과가 같으므로 버튼을 노출하지 않는다.
-    final canRetry = snapshot.status == RealtimeSnapshotStatus.unavailable;
     final isRealtimeResult =
         snapshot.status == RealtimeSnapshotStatus.fresh ||
         snapshot.status == RealtimeSnapshotStatus.stale;
-    final rawSummary = isRealtimeResult
-        ? snapshot.summaryText
-        : snapshot.message;
-    final summary = rawSummary.trim().isEmpty
-        ? '역 정보와 경로 검색은 계속 이용할 수 있습니다.'
-        : rawSummary.trim();
-    final updatedClock =
-        snapshot.status == RealtimeSnapshotStatus.fresh ||
-            snapshot.status == RealtimeSnapshotStatus.stale
-        ? formatRealtimeReceivedAt(snapshot.receivedAt)
-        : null;
-    final updatedSpokenLabel = updatedClock == null
-        ? ''
-        : '${updatedClock.spoken} 기준';
     final groups = snapshot.arrivals.isEmpty
         ? const <_RealtimeGroup>[]
         : _groupRealtimeArrivals(
@@ -69,10 +52,26 @@ class StationRealtimeSummary extends StatelessWidget {
             lineDirectionContexts: lineDirectionContexts,
           );
 
-    final showArrivals = isRealtimeResult && groups.isNotEmpty;
+    final showArrivals =
+        (isRealtimeResult || isUnavailable) && groups.isNotEmpty;
+    if (isUnavailable && !showArrivals) {
+      return const SizedBox.shrink();
+    }
+    final rawSummary = isRealtimeResult
+        ? snapshot.summaryText
+        : snapshot.message;
+    final summary = rawSummary.trim().isEmpty
+        ? '역 정보와 경로 검색은 계속 이용할 수 있습니다.'
+        : rawSummary.trim();
+    final updatedClock = isRealtimeResult
+        ? formatRealtimeReceivedAt(snapshot.receivedAt)
+        : null;
+    final updatedSpokenLabel = updatedClock == null
+        ? ''
+        : '${updatedClock.spoken} 기준';
     final semanticParts = [
       '실시간 열차',
-      title,
+      if (title.isNotEmpty) title,
       if (showArrivals)
         for (final group in groups)
           for (final arrival in group.arrivals)
@@ -80,7 +79,6 @@ class StationRealtimeSummary extends StatelessWidget {
       else
         summary,
       if (updatedSpokenLabel.isNotEmpty) updatedSpokenLabel,
-      if (canRetry) '다시 시도할 수 있어요',
     ];
     final useTwoColumns =
         showArrivals &&
@@ -91,49 +89,28 @@ class StationRealtimeSummary extends StatelessWidget {
       return Semantics(
         container: true,
         label: semanticParts.join(', '),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      color: EasySubwayAccessibleColors.text,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    summary,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: EasySubwayAccessibleColors.secondaryText,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  color: EasySubwayAccessibleColors.text,
+                  height: 1.25,
+                ),
               ),
-            ),
-            if (canRetry) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('stationRealtimeRetryButton'),
-                onPressed: onRetry,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+              const SizedBox(height: 6),
+              Text(
+                summary,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: EasySubwayAccessibleColors.secondaryText,
+                  height: 1.35,
                 ),
-                icon: const AppSvgIcon.tabler(
-                  'refresh',
-                  size: 19,
-                  color: EasySubwayAccessibleColors.primary,
-                ),
-                label: const Text('다시 시도'),
               ),
             ],
-          ],
+          ),
         ),
       );
     }

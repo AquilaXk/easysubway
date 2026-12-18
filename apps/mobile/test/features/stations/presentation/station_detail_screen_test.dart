@@ -10,7 +10,10 @@ import 'package:easysubway_mobile/features/stations/presentation/station_detail_
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+const _realtimeUnavailableToastMessage = '네트워크 연결 상태를 확인 후 다시 시도해주세요.';
 
 void main() {
   testWidgets('StationDetailScreen은 앱 라이프사이클 변화 시 실시간 폴링을 중단 및 재개한다', (
@@ -260,8 +263,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('실시간 정보 확인 불가'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('stationRealtimeRetryButton')));
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
     await tester.pump();
 
     expect(find.text('실시간 정보 확인 중'), findsOneWidget);
@@ -293,6 +298,114 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('실시간 정보 확인 중'), findsNothing);
     expect(find.text('성수(외선)행'), findsOneWidget);
+  });
+
+  testWidgets('실시간 조회 실패는 고정 오류 블록 대신 3초 토스트를 보여 주고 스크린리더에 공지한다', (
+    tester,
+  ) async {
+    final announcements = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      SystemChannels.accessibility.name,
+      (message) async {
+        announcements.add(const StandardMessageCodec().decodeMessage(message));
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+        SystemChannels.accessibility.name,
+        null,
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _FakeStationSearchRepository(),
+            realtimeRepository: _AlwaysUnavailableRealtimeRepository(),
+            stationId: 'station-sangnoksu',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    expect(find.textContaining('역 정보와 경로 검색'), findsNothing);
+    final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snackBar.duration, const Duration(seconds: 3));
+    final announced = announcements
+        .whereType<Map<Object?, Object?>>()
+        .map((event) => event['data'])
+        .whereType<Map<Object?, Object?>>()
+        .any((data) => data['message'] == _realtimeUnavailableToastMessage);
+    expect(announced, isTrue);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text(_realtimeUnavailableToastMessage), findsNothing);
+  });
+
+  testWidgets('실시간 새로고침 실패는 기존 도착 정보를 유지하고 같은 토스트를 중복 없이 다시 보여 준다', (
+    tester,
+  ) async {
+    final realtimeRepository = _SequencedRealtimeRepository([
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: '2026-12-18T05:14:00Z',
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '상록수',
+            destination: '성수',
+            direction: '외선',
+            trainNo: '2001',
+            message: '2분 후',
+            etaSeconds: 120,
+          ),
+        ],
+      ),
+      const RealtimeSnapshot.unavailable(),
+      const RealtimeSnapshot.unavailable(),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _FakeStationSearchRepository(),
+            realtimeRepository: realtimeRepository,
+            stationId: 'station-sangnoksu',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('성수(외선)행'), findsOneWidget);
+    expect(find.text(_realtimeUnavailableToastMessage), findsNothing);
+
+    await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('성수(외선)행'), findsOneWidget);
+    expect(find.text('2분'), findsOneWidget);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(realtimeRepository.callCount, 2);
+
+    await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('성수(외선)행'), findsOneWidget);
+    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(realtimeRepository.callCount, 3);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('상단 호선 칩 줄·배지·새로고침·닫기는 300/320/360dp·2.0x에서도 넘치지 않는다', (
@@ -426,6 +539,29 @@ class _RetryPendingRealtimeRepository implements RealtimeRepository {
       return Future.value(const RealtimeSnapshot.unavailable());
     }
     return pending.future;
+  }
+}
+
+class _AlwaysUnavailableRealtimeRepository implements RealtimeRepository {
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    return const RealtimeSnapshot.unavailable();
+  }
+}
+
+class _SequencedRealtimeRepository implements RealtimeRepository {
+  _SequencedRealtimeRepository(this.snapshots);
+
+  final List<RealtimeSnapshot> snapshots;
+  int callCount = 0;
+
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    final index = callCount < snapshots.length
+        ? callCount
+        : snapshots.length - 1;
+    callCount++;
+    return snapshots[index];
   }
 }
 

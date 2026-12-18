@@ -30,6 +30,7 @@ void showAnnouncedErrorSnackBar(
   String message, {
   String? correlationId,
   SnackBarAction? action,
+  Duration duration = const Duration(seconds: 4),
 }) {
   unawaited(announceErrorMessage(message, context: context));
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -41,6 +42,7 @@ void showAnnouncedErrorSnackBar(
     ..showSnackBar(
       SnackBar(
         content: Text(message),
+        duration: duration,
         action:
             action ??
             (correlationId == null

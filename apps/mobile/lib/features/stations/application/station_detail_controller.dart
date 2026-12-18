@@ -241,8 +241,10 @@ class StationDetailController extends ChangeNotifier {
   Timer? _realtimePollingTimer;
   bool _isPollingFetchInFlight = false;
   bool _isRealtimeRefreshInFlight = false;
+  int _realtimeFailureCount = 0;
 
   StationDetailState get state => _state;
+  int get realtimeFailureCount => _realtimeFailureCount;
   bool get isRealtimePolling =>
       _realtimePollingTimer != null && _realtimePollingTimer!.isActive;
 
@@ -302,8 +304,8 @@ class StationDetailController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // 실시간 조회가 실패로 끝났을 때 사용자가 직접 다시 시도할 수 있게 한다.
-  // 현재 역 상세를 유지한 채 실시간만 로딩 상태로 되돌린 뒤 재조회한다.
+  // 상단 새로고침에서 실시간만 다시 조회한다. 현재 역 상세는 유지한 채
+  // 실시간을 로딩 상태로 되돌리고, 실패하면 직전 도착 데이터를 복원한다.
   Future<void> retryRealtime() async {
     final detail = _state.detail;
     if (_isDisposed || detail == null || _isRealtimeRefreshInFlight) {
@@ -311,6 +313,11 @@ class StationDetailController extends ChangeNotifier {
     }
     _isRealtimeRefreshInFlight = true;
     stopRealtimePolling();
+    final previous = _state;
+    final hasRetainedArrivals = _hasRealtimeArrivals(
+      previous.realtimeSnapshot,
+      previous.realtimeLineSnapshots,
+    );
     _state = StationDetailState(
       status: _state.status,
       detail: detail,
@@ -323,7 +330,16 @@ class StationDetailController extends ChangeNotifier {
     );
     notifyListeners();
     try {
-      await _refreshRealtimeSnapshot(detail, _loadGeneration);
+      await _refreshRealtimeSnapshot(
+        detail,
+        _loadGeneration,
+        retainedSnapshot: hasRetainedArrivals
+            ? previous.realtimeSnapshot
+            : null,
+        retainedLineSnapshots: hasRetainedArrivals
+            ? previous.realtimeLineSnapshots
+            : null,
+      );
     } finally {
       _isRealtimeRefreshInFlight = false;
     }
@@ -389,6 +405,8 @@ class StationDetailController extends ChangeNotifier {
     StationDetail detail,
     int generation, {
     Future<Map<String, StationDirectionContext>>? directionContextsFuture,
+    RealtimeSnapshot? retainedSnapshot,
+    Map<String, RealtimeSnapshot>? retainedLineSnapshots,
   }) async {
     final realtimeFuture = _loadRealtimeSnapshots(detail);
     final directionContexts = directionContextsFuture == null
@@ -398,17 +416,42 @@ class StationDetailController extends ChangeNotifier {
     if (!_isCurrentLoad(generation) || _state.detail?.id != detail.id) {
       return;
     }
+    final failed =
+        realtimeRepository != null &&
+        realtime.merged.status == RealtimeSnapshotStatus.unavailable;
+    final retained = retainedSnapshot;
+    final retainedLines =
+        retainedLineSnapshots ?? const <String, RealtimeSnapshot>{};
+    final preservedSnapshot =
+        failed &&
+            retained != null &&
+            _hasRealtimeArrivals(retained, retainedLines)
+        ? retained
+        : null;
+    if (failed) {
+      _realtimeFailureCount++;
+    }
     _state = StationDetailState(
       status: _state.status,
       detail: _state.detail,
       exits: _state.exits,
       facilities: _state.facilities,
-      realtimeSnapshot: realtime.merged,
-      realtimeLineSnapshots: realtime.byLine,
+      realtimeSnapshot: preservedSnapshot ?? realtime.merged,
+      realtimeLineSnapshots: preservedSnapshot == null
+          ? realtime.byLine
+          : Map<String, RealtimeSnapshot>.unmodifiable(retainedLines),
       realtimeDirectionContexts: directionContexts,
       message: _state.message,
     );
     notifyListeners();
+  }
+
+  bool _hasRealtimeArrivals(
+    RealtimeSnapshot snapshot,
+    Map<String, RealtimeSnapshot> byLine,
+  ) {
+    return snapshot.arrivals.isNotEmpty ||
+        byLine.values.any((snapshot) => snapshot.arrivals.isNotEmpty);
   }
 
   /// 노선도 저장소의 역·간선 메타데이터로 호선별 이전·다음 역 문맥을 보완한다.
