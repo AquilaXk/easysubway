@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
+import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_exit_section.dart';
 import 'package:flutter/material.dart';
@@ -53,6 +54,20 @@ void main() {
     expect(launcher.lookTargets, hasLength(1));
     expect(launcher.lookTargets.single.label, '상록수역 2번 출구');
     expect(find.text('지도 앱을 열었어요.'), findsOneWidget);
+  });
+
+  testWidgets('지도 확대 버튼은 44dp 보이는 원과 키운 지도 아이콘을 48dp 히트 영역 안에 둔다', (
+    tester,
+  ) async {
+    await _pumpSection(tester);
+
+    final circle = find.byKey(const Key('stationExitMapExpandCircle'));
+    expect(tester.getSize(circle), const Size(44, 44));
+    final icon = tester.widget<AppSvgIcon>(
+      find.descendant(of: circle, matching: find.byType(AppSvgIcon)),
+    );
+    expect(icon.assetPath, 'assets/icons/station_map_view.svg');
+    expect(icon.size, 24);
   });
 
   testWidgets('미리보기 탭은 현재 선택 출구를 기존 지도 launcher로 연다', (tester) async {

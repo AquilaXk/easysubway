@@ -236,11 +236,12 @@ class _StationFavoriteCell extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Center(
+                  // 참조 앱 별 가시 크기(53×51px)에 맞춘 25dp 상자.
                   child: AppSvgIcon(
                     isFavorite
                         ? 'assets/icons/station_star_filled.svg'
                         : 'assets/icons/station_star.svg',
-                    size: 22,
+                    size: 25,
                     color: iconColor,
                   ),
                 ),

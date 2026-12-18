@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_station_line_bar.dart';
@@ -163,6 +164,38 @@ void main() {
 
     expect(multiSize.height, 48);
     expect(multiSize.width, greaterThan(48)); // 가변 알약에 맞춰 확장
+
+    final singleIndicator = find.byKey(
+      const Key('stationLineBadgeIndicator-seoul-4'),
+    );
+    final multiIndicator = find.byKey(
+      const Key('stationLineBadgeIndicator-suin-bundang'),
+    );
+    expect(tester.getSize(singleIndicator), const Size(24, 1.5));
+    expect(tester.getSize(multiIndicator), const Size(44, 1.5));
+
+    final singleDecoration =
+        tester
+                .widget<DecoratedBox>(
+                  find.descendant(
+                    of: singleIndicator,
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .decoration
+            as ShapeDecoration;
+    final multiDecoration =
+        tester
+                .widget<DecoratedBox>(
+                  find.descendant(
+                    of: multiIndicator,
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .decoration
+            as ShapeDecoration;
+    expect(singleDecoration.color, EasySubwayAccessibleColors.secondaryText);
+    expect(multiDecoration.color, Colors.transparent);
   });
 
   test('stationLineBadgeText는 경전철 및 GTX를 포함한 전국 노선명을 정확히 추출한다', () {

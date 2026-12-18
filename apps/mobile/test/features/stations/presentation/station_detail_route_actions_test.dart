@@ -1,7 +1,10 @@
+import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/route_draft/application/route_draft_controller.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
+import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
+import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_route_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,15 +34,16 @@ void main() {
 
   Future<void> pumpRouteActions(
     WidgetTester tester,
-    RouteDraftController controller,
-  ) async {
+    RouteDraftController controller, {
+    StationFavoriteToggleController? favoriteController,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: StationDetailRouteActions(
             detail: testStation,
             routeDraftController: controller,
-            favoriteController: null,
+            favoriteController: favoriteController,
           ),
         ),
       ),
@@ -74,4 +78,56 @@ void main() {
     expect(controller.draft.destination?.id, 'station-sangnoksu');
     expect(controller.draft.hasSameOriginDestination, isTrue);
   });
+
+  testWidgets('즐겨찾기 별은 꺼짐·켜짐 모두 25dp로 렌더한다', (tester) async {
+    const repository = _EmptyFavoriteRepository();
+    for (final isFavorite in [false, true]) {
+      final favoriteController = StationFavoriteToggleController(
+        repository: repository,
+        stationId: 'station-sangnoksu',
+        initiallyFavorite: isFavorite,
+      );
+      addTearDown(favoriteController.dispose);
+      await pumpRouteActions(
+        tester,
+        RouteDraftController(),
+        favoriteController: favoriteController,
+      );
+
+      final icon = tester.widget<AppSvgIcon>(
+        find.descendant(
+          of: find.byKey(const Key('stationFavoriteToggleButton')),
+          matching: find.byType(AppSvgIcon),
+        ),
+      );
+      expect(icon.size, 25);
+      expect(
+        icon.assetPath,
+        isFavorite
+            ? 'assets/icons/station_star_filled.svg'
+            : 'assets/icons/station_star.svg',
+      );
+    }
+  });
+}
+
+class _EmptyFavoriteRepository implements FavoriteStationRepository {
+  const _EmptyFavoriteRepository();
+
+  @override
+  Future<List<FavoriteStation>> listFavoriteStations() async => const [];
+
+  @override
+  Future<FavoriteStation> saveFavoriteStation(
+    String stationId, {
+    String? lineId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> removeFavoriteStation(
+    String stationId, {
+    String? lineId,
+  }) async {}
 }

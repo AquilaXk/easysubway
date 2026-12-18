@@ -171,9 +171,11 @@ class StationLineBadgeTab extends StatelessWidget {
                   ),
                   Positioned(
                     bottom: 0,
+                    // 참조 앱 선택 밑줄 실측(62×4px)에 맞춘 24×1.5dp.
                     child: SizedBox(
-                      width: isSingleChar ? 22 : 44,
-                      height: 2,
+                      key: Key('stationLineBadgeIndicator-${line.id}'),
+                      width: isSingleChar ? 24 : 44,
+                      height: 1.5,
                       child: DecoratedBox(
                         decoration: ShapeDecoration(
                           color: selected

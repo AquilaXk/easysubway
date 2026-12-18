@@ -5924,6 +5924,12 @@ void main() {
       tester.getSize(find.byKey(const Key('stationLineBadgeTab-seoul-2'))),
       const Size(48, 48),
     );
+    expect(
+      tester.getSize(
+        find.byKey(const Key('stationLineBadgeIndicator-seoul-2')),
+      ),
+      const Size(24, 1.5),
+    );
     expect(realtimeRepository.queries.last.lineId, 'seoul-2');
 
     await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));

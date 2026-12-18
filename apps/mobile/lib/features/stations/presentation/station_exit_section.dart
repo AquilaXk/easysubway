@@ -133,9 +133,11 @@ class _StationExitSectionState extends State<StationExitSection> {
                               ),
                             ),
                             elevation: 1,
+                            // 참조 앱 확대 버튼 실측(115px≈44dp)에 맞춘 보이는 원.
                             child: SizedBox(
-                              width: EasySubwayTouchTarget.iconOnly,
-                              height: EasySubwayTouchTarget.iconOnly,
+                              key: Key('stationExitMapExpandCircle'),
+                              width: 44,
+                              height: 44,
                               child: Center(
                                 child: AppSvgIcon(
                                   'assets/icons/station_map_view.svg',
