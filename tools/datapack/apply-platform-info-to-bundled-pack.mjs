@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 번들 nationwide 팩의 station_lines.platform_info를 정본 팩 값으로 동기화한다.
-// 정본 팩 값은 바꾸지 않고 station_id·line_id가 같은 행에 그대로 옮긴다.
+// 번들 nationwide 팩의 station_lines.platform_info를 KRIC 공식 승강장·화장실
+// 스냅샷에서 만든 값으로 동기화한다. 정본 팩은 역·호선 식별자만 쓰고 규칙 생성
+// platform_info 값은 더 이상 번들에 옮기지 않는다.
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -9,11 +10,17 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { gzipBundledPack } from "./apply-accessibility-evidence-to-bundled-pack.mjs";
 import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
+import {
+  buildOfficialPlatformInfoMap,
+  formatOfficialPlatformInfo,
+} from "./lib/kric-official-platform-info.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const BUNDLED_CATALOG_USER_VERSION = 19;
 const DEFAULT_CANONICAL_PACK = "tools/datapack/release/nationwide-production-canonical-pack.json";
+const DEFAULT_ROSTERS = "tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json";
+const DEFAULT_SNAPSHOT = "tools/datapack/sources/kric-nationwide-platform-toilet-20261218.json";
 const DEFAULT_PACK = "apps/mobile/assets/datapacks/nationwide.sqlite.gz";
 const DEFAULT_INDEX = "apps/mobile/assets/datapacks/index.json";
 
@@ -26,13 +33,23 @@ function keyOf(stationId, lineId) {
   return `${stationId}:${lineId}`;
 }
 
-function readCanonicalPlatformInfo(document) {
+async function readOfficialPlatformInfo({
+  canonicalPath,
+  snapshotPath,
+  rostersPath,
+}) {
+  const [document, snapshot, rosters] = await Promise.all([
+    readFile(canonicalPath, "utf8").then((text) => JSON.parse(text)),
+    readFile(snapshotPath, "utf8").then((text) => JSON.parse(text)),
+    readFile(rostersPath, "utf8").then((text) => JSON.parse(text)),
+  ]);
   const pack = Array.isArray(document?.packs)
     ? document.packs.find(({ id }) => id === "nationwide")
     : null;
   if (!pack || !Array.isArray(pack.stationLines) || pack.stationLines.length === 0) {
     throw new Error("nationwide canonical pack stationLines are missing");
   }
+  const official = buildOfficialPlatformInfoMap({ pack, rosters, snapshot });
   const rows = new Map();
   for (const line of pack.stationLines) {
     const stationId = line?.stationId;
@@ -43,16 +60,13 @@ function readCanonicalPlatformInfo(document) {
     }
     const key = keyOf(stationId, lineId);
     if (rows.has(key)) throw new Error(`duplicate canonical stationLine: ${key}`);
-    const platformInfo = typeof line.platformInfo === "string" ? line.platformInfo : "";
-    if (platformInfo.trim() === "") throw new Error(`canonical platform_info is empty: ${key}`);
-    let parsed;
-    try {
-      parsed = JSON.parse(platformInfo);
-    } catch (error) {
-      throw new Error(`canonical platform_info is not valid JSON: ${key}`, { cause: error });
+    if (!official.has(key)) {
+      throw new Error(`official platform_info has no station line: ${key}`);
     }
+    const platformInfo = formatOfficialPlatformInfo(official.get(key));
+    const parsed = JSON.parse(platformInfo);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new Error(`canonical platform_info must be a JSON object: ${key}`);
+      throw new Error(`official platform_info must be a JSON object: ${key}`);
     }
     if (typeof line.stationCode !== "string" || !Number.isSafeInteger(line.lineSequence)) {
       throw new Error(`canonical stationLine station code or sequence is invalid: ${key}`);
@@ -174,8 +188,14 @@ async function main() {
   const packPath = path.resolve(root, option("--pack", DEFAULT_PACK));
   const indexPath = path.resolve(root, option("--index", DEFAULT_INDEX));
   const canonicalPath = path.resolve(root, option("--canonical", DEFAULT_CANONICAL_PACK));
+  const snapshotPath = path.resolve(root, option("--snapshot", DEFAULT_SNAPSHOT));
+  const rostersPath = path.resolve(root, option("--rosters", DEFAULT_ROSTERS));
   const check = process.argv.includes("--check");
-  const canonical = readCanonicalPlatformInfo(JSON.parse(await readFile(canonicalPath, "utf8")));
+  const canonical = await readOfficialPlatformInfo({
+    canonicalPath,
+    snapshotPath,
+    rostersPath,
+  });
   const directory = await mkdtemp(path.join(os.tmpdir(), `platform-info-pack-${randomUUID()}-`));
   try {
     const sqlitePath = path.join(directory, "nationwide.sqlite");

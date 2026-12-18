@@ -17,9 +17,10 @@ const _line2 = StationSearchLine(
   color: '#00A84D',
   stationCode: '226',
   platformInfo: StationPlatformInfo(
-    platformType: '섬식',
-    unloadDoor: 'LEFT',
-    oppositeCrossing: 'Y',
+    platformType: '상대식',
+    unloadDoor: 'RIGHT',
+    oppositeCrossing: 'N',
+    toiletGate: 'OUTSIDE',
   ),
 );
 const _line4 = StationSearchLine(
@@ -31,6 +32,7 @@ const _line4 = StationSearchLine(
     platformType: '섬식',
     unloadDoor: 'LEFT',
     oppositeCrossing: 'Y',
+    toiletGate: 'BOTH',
   ),
 );
 
@@ -285,15 +287,17 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    // 정본 팩 platform_info 값(섬식/LEFT/Y)과 시설 정보 순서
-    expect(find.text('승강장 중앙'), findsOneWidget);
-    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
-    expect(find.text('화장실'), findsNothing);
-    expect(find.text('반대편 이동 가능'), findsOneWidget);
+    // 공식 원천 platform_info 값(2호선 상대식/RIGHT/N, 화장실 밖)과 시설 정보 순서
+    expect(find.text('승강장 양쪽'), findsOneWidget);
+    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
+    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
+    expect(find.text('반대편 이동 불가능'), findsOneWidget);
     expect(find.text('교통약자 시설'), findsOneWidget);
   });
 
-  testWidgets('정본 팩 platformInfo 응답의 승강장·내리는 문·반대편을 시설정보에 채운다', (tester) async {
+  testWidgets('공식 platformInfo 응답의 승강장·내리는 문·반대편·화장실을 시설정보에 채운다', (
+    tester,
+  ) async {
     final detail = StationDetail.fromJson(const {
       'id': 'station-sadang',
       'nameKo': '사당',
@@ -310,7 +314,7 @@ void main() {
           'color': '#00A84D',
           'stationCode': '226',
           'platformInfo':
-              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+              '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"OUTSIDE"}',
         },
       ],
     });
@@ -322,10 +326,10 @@ void main() {
       facilities: const [_elevator],
     );
 
-    expect(find.text('승강장 중앙'), findsOneWidget);
-    expect(find.text('내리는 문 왼쪽'), findsOneWidget);
-    expect(find.text('반대편 이동 가능'), findsOneWidget);
-    expect(find.textContaining('화장실'), findsNothing);
+    expect(find.text('승강장 양쪽'), findsOneWidget);
+    expect(find.text('내리는 문 오른쪽'), findsOneWidget);
+    expect(find.text('반대편 이동 불가능'), findsOneWidget);
+    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
     expect(find.text('-'), findsNothing);
   });
 
@@ -349,6 +353,7 @@ void main() {
     expect(find.text('승강장 양쪽'), findsOneWidget);
     expect(find.text('내리는 문 오른쪽'), findsOneWidget);
     expect(find.text('반대편 이동 불가능'), findsOneWidget);
+    expect(find.text('화장실 개찰구 밖'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
     await tester.pumpAndSettle();
@@ -356,6 +361,7 @@ void main() {
     expect(find.text('승강장 중앙'), findsOneWidget);
     expect(find.text('내리는 문 왼쪽'), findsOneWidget);
     expect(find.text('반대편 이동 가능'), findsOneWidget);
+    expect(find.text('화장실 개찰구 안/밖'), findsOneWidget);
     expect(find.text('승강장 양쪽'), findsNothing);
   });
 
@@ -431,7 +437,7 @@ class _PlatformStationRepository implements StationSearchRepository {
           'color': '#00A84D',
           'stationCode': '226',
           'platformInfo':
-              '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"10","safetyGap":"200","unloadDoor":"RIGHT"}',
+              '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"OUTSIDE"}',
         },
         {
           'id': 'seoul-4',
@@ -439,7 +445,7 @@ class _PlatformStationRepository implements StationSearchRepository {
           'color': '#00A5DE',
           'stationCode': '433',
           'platformInfo':
-              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"LEFT","toiletGate":"BOTH"}',
         },
       ],
     });

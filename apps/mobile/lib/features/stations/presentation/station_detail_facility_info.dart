@@ -274,12 +274,14 @@ class _StationInfoSection extends StatelessWidget {
     crossPlatformTag =
         _crossPlatformTagFromInfo(platformInfo) ?? crossPlatformTag;
 
-    final toiletTag = switch (toiletGateMask) {
-      _toiletBothBits => '개찰구 안/밖',
-      _toiletInsideBit => '개찰구 안',
-      _toiletOutsideBit => '개찰구 밖',
-      _ => null,
-    };
+    final toiletTag =
+        _toiletTagFromInfo(platformInfo) ??
+        switch (toiletGateMask) {
+          _toiletBothBits => '개찰구 안/밖',
+          _toiletInsideBit => '개찰구 안',
+          _toiletOutsideBit => '개찰구 밖',
+          _ => null,
+        };
 
     final tags = [
       ('assets/icons/station_platform.svg', '승강장', platformTag),
@@ -334,6 +336,15 @@ class _StationInfoSection extends StatelessWidget {
     return switch (info.oppositeCrossing.trim().toUpperCase()) {
       'Y' || 'YES' || 'TRUE' => '이동 가능',
       'N' || 'NO' || 'FALSE' => '이동 불가능',
+      _ => null,
+    };
+  }
+
+  static String? _toiletTagFromInfo(StationPlatformInfo info) {
+    return switch (info.toiletGate.trim().toUpperCase()) {
+      'INSIDE' || 'IN' || '내' => '개찰구 안',
+      'OUTSIDE' || 'OUT' || '외' => '개찰구 밖',
+      'BOTH' || 'IN_OUT' || '내외' => '개찰구 안/밖',
       _ => null,
     };
   }

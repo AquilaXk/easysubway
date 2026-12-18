@@ -393,19 +393,23 @@ void main() {
     final line2 = sadang.lines.singleWhere((line) => line.id == 'seoul-2');
     final line4 = sadang.lines.singleWhere((line) => line.id == 'seoul-4');
 
-    for (final line in [line2, line4]) {
-      expect(line.platformInfo.platformType, '섬식');
-      expect(line.platformInfo.unloadDoor, 'LEFT');
-      expect(line.platformInfo.oppositeCrossing, 'Y');
-    }
+    expect(line2.platformInfo.platformType, '상대식');
+    expect(line2.platformInfo.unloadDoor, 'RIGHT');
+    expect(line2.platformInfo.oppositeCrossing, 'N');
+    expect(line2.platformInfo.toiletGate, 'OUTSIDE');
+    expect(line4.platformInfo.platformType, '섬식');
+    expect(line4.platformInfo.unloadDoor, 'LEFT');
+    expect(line4.platformInfo.oppositeCrossing, 'Y');
+    expect(line4.platformInfo.toiletGate, 'BOTH');
 
     final sangnoksu = await repository.getStationDetail('station-sangnoksu');
     final sangnoksu4 = sangnoksu.lines.singleWhere(
       (line) => line.id == 'seoul-4',
     );
-    expect(sangnoksu4.platformInfo.platformType, '섬식');
-    expect(sangnoksu4.platformInfo.unloadDoor, 'LEFT');
+    expect(sangnoksu4.platformInfo.platformType, '상대식');
+    expect(sangnoksu4.platformInfo.unloadDoor, 'RIGHT');
     expect(sangnoksu4.platformInfo.oppositeCrossing, 'Y');
+    expect(sangnoksu4.platformInfo.toiletGate, 'INSIDE');
   });
 
   test('번들 데이터팩 station_lines.platform_info에 사당·상록수 값이 들어 있다', () async {
@@ -424,20 +428,25 @@ void main() {
     final repository = DriftStationRepository(database: database);
 
     final sadang = await repository.getStationDetail('station-sadang');
-    for (final lineId in ['seoul-2', 'seoul-4']) {
-      final line = sadang.lines.singleWhere((entry) => entry.id == lineId);
-      expect(line.platformInfo.platformType, '섬식', reason: lineId);
-      expect(line.platformInfo.unloadDoor, 'LEFT', reason: lineId);
-      expect(line.platformInfo.oppositeCrossing, 'Y', reason: lineId);
-    }
+    final line2 = sadang.lines.singleWhere((entry) => entry.id == 'seoul-2');
+    expect(line2.platformInfo.platformType, '상대식');
+    expect(line2.platformInfo.unloadDoor, 'RIGHT');
+    expect(line2.platformInfo.oppositeCrossing, 'N');
+    expect(line2.platformInfo.toiletGate, 'OUTSIDE');
+    final line4 = sadang.lines.singleWhere((entry) => entry.id == 'seoul-4');
+    expect(line4.platformInfo.platformType, '섬식');
+    expect(line4.platformInfo.unloadDoor, 'LEFT');
+    expect(line4.platformInfo.oppositeCrossing, 'Y');
+    expect(line4.platformInfo.toiletGate, 'BOTH');
 
     final sangnoksu = await repository.getStationDetail('station-sangnoksu');
     final sangnoksu4 = sangnoksu.lines.singleWhere(
       (line) => line.id == 'seoul-4',
     );
-    expect(sangnoksu4.platformInfo.platformType, '섬식');
-    expect(sangnoksu4.platformInfo.unloadDoor, 'LEFT');
+    expect(sangnoksu4.platformInfo.platformType, '상대식');
+    expect(sangnoksu4.platformInfo.unloadDoor, 'RIGHT');
     expect(sangnoksu4.platformInfo.oppositeCrossing, 'Y');
+    expect(sangnoksu4.platformInfo.toiletGate, 'INSIDE');
   });
 
   test('StationPlatformInfo는 잘못된 platform_info 값을 빈 값으로 둔다', () {
@@ -446,11 +455,13 @@ void main() {
       expect(info.isEmpty, isTrue, reason: '$raw');
     }
     final parsed = StationPlatformInfo.fromRaw(
-      '{"oppositeCrossing":"N","platformType":"상대식","unloadDoor":"RIGHT"}',
+      '{"oppositeCrossing":"N","platformType":"상대식","unloadDoor":"RIGHT","toiletGate":"OUTSIDE"}',
     );
     expect(parsed.platformType, '상대식');
     expect(parsed.unloadDoor, 'RIGHT');
     expect(parsed.oppositeCrossing, 'N');
+    expect(parsed.toiletGate, 'OUTSIDE');
+    expect(parsed.isEmpty, isFalse);
   });
 
   test('원천의 미설치 기록은 역 시설 목록에 넣지 않는다', () async {

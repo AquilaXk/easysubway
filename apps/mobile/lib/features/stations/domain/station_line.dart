@@ -2,14 +2,16 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-/// `station_lines.platform_info` JSON 원천 값. 정본 팩은 승강장 구조·내리는 문
-/// 방향·반대편 이동 가능 여부를 `platformType`·`unloadDoor`·`oppositeCrossing`으로
-/// 담는다. 값이 없거나 해석할 수 없으면 빈 값으로 두고 화면에서 칸을 뺀다.
+/// `station_lines.platform_info` JSON 원천 값. 공식 원천은 승강장 구조·내리는 문
+/// 방향·반대편 이동 가능 여부를 `platformType`·`unloadDoor`·`oppositeCrossing`으로,
+/// 화장실 개찰구 위치를 `toiletGate`로 담는다. 값이 없거나 해석할 수 없으면 빈 값으로
+/// 두고 화면에서 칸을 뺀다.
 class StationPlatformInfo {
   const StationPlatformInfo({
     this.platformType = '',
     this.unloadDoor = '',
     this.oppositeCrossing = '',
+    this.toiletGate = '',
   });
 
   factory StationPlatformInfo.fromRaw(Object? raw) {
@@ -29,6 +31,7 @@ class StationPlatformInfo {
         platformType: _trimmedValue(raw['platformType']),
         unloadDoor: _trimmedValue(raw['unloadDoor']),
         oppositeCrossing: _trimmedValue(raw['oppositeCrossing']),
+        toiletGate: _trimmedValue(raw['toiletGate']),
       );
     }
     return const StationPlatformInfo();
@@ -37,9 +40,13 @@ class StationPlatformInfo {
   final String platformType;
   final String unloadDoor;
   final String oppositeCrossing;
+  final String toiletGate;
 
   bool get isEmpty =>
-      platformType.isEmpty && unloadDoor.isEmpty && oppositeCrossing.isEmpty;
+      platformType.isEmpty &&
+      unloadDoor.isEmpty &&
+      oppositeCrossing.isEmpty &&
+      toiletGate.isEmpty;
 }
 
 String _trimmedValue(Object? value) => value is String ? value.trim() : '';

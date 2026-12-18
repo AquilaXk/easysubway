@@ -114,7 +114,7 @@ extension _CatalogDatabaseSeed on CatalogDatabase {
             stationCode: const Value('448'),
             lineSequence: 43,
             platformInfo: const Value(
-              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+              '{"oppositeCrossing":"Y","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"INSIDE"}',
             ),
           ),
           StationLinesCompanion.insert(
@@ -123,7 +123,7 @@ extension _CatalogDatabaseSeed on CatalogDatabase {
             stationCode: const Value('226'),
             lineSequence: 26,
             platformInfo: const Value(
-              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+              '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"OUTSIDE"}',
             ),
           ),
           StationLinesCompanion.insert(
@@ -132,7 +132,7 @@ extension _CatalogDatabaseSeed on CatalogDatabase {
             stationCode: const Value('433'),
             lineSequence: 28,
             platformInfo: const Value(
-              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"10","safetyGap":"200","unloadDoor":"LEFT"}',
+              '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"LEFT","toiletGate":"BOTH"}',
             ),
           ),
         ]);
