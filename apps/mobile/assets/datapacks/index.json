@@ -9,9 +9,9 @@
     {
       "id": "nationwide",
       "asset": "assets/datapacks/nationwide.sqlite.gz",
-      "sha256": "b826763581f1bdd5226d8d530b331c49ba7fa9b70ddf555201b63f1a21b6dbea",
-      "sqliteSha256": "7f3a25870008705a1dc5851abedef7bf10f4a59efdf47a8afeb5626c00c30250",
-      "byteSize": 6407700
+      "sha256": "57e59db376d0e533f09351af1bb2b20090357a81a06d9b98ae2765459877cfab",
+      "sqliteSha256": "076f9f64757ad0943369cf6158961636424a2eac703f8b131281e8a73f318ac8",
+      "byteSize": 6408899
     }
   ]
 }

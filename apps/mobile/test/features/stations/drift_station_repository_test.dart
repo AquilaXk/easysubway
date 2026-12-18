@@ -396,11 +396,11 @@ void main() {
     expect(line2.platformInfo.platformType, '상대식');
     expect(line2.platformInfo.unloadDoor, 'RIGHT');
     expect(line2.platformInfo.oppositeCrossing, 'N');
-    expect(line2.platformInfo.toiletGate, 'OUTSIDE');
+    expect(line2.platformInfo.toiletGate, isEmpty);
     expect(line4.platformInfo.platformType, '섬식');
     expect(line4.platformInfo.unloadDoor, 'LEFT');
     expect(line4.platformInfo.oppositeCrossing, 'Y');
-    expect(line4.platformInfo.toiletGate, 'BOTH');
+    expect(line4.platformInfo.toiletGate, isEmpty);
 
     final sangnoksu = await repository.getStationDetail('station-sangnoksu');
     final sangnoksu4 = sangnoksu.lines.singleWhere(
@@ -409,7 +409,7 @@ void main() {
     expect(sangnoksu4.platformInfo.platformType, '상대식');
     expect(sangnoksu4.platformInfo.unloadDoor, 'RIGHT');
     expect(sangnoksu4.platformInfo.oppositeCrossing, 'Y');
-    expect(sangnoksu4.platformInfo.toiletGate, 'INSIDE');
+    expect(sangnoksu4.platformInfo.toiletGate, isEmpty);
   });
 
   test('번들 데이터팩 station_lines.platform_info에 사당·상록수 값이 들어 있다', () async {
@@ -432,12 +432,12 @@ void main() {
     expect(line2.platformInfo.platformType, '상대식');
     expect(line2.platformInfo.unloadDoor, 'RIGHT');
     expect(line2.platformInfo.oppositeCrossing, 'N');
-    expect(line2.platformInfo.toiletGate, 'OUTSIDE');
+    expect(line2.platformInfo.toiletGate, isEmpty);
     final line4 = sadang.lines.singleWhere((entry) => entry.id == 'seoul-4');
     expect(line4.platformInfo.platformType, '섬식');
     expect(line4.platformInfo.unloadDoor, 'LEFT');
     expect(line4.platformInfo.oppositeCrossing, 'Y');
-    expect(line4.platformInfo.toiletGate, 'BOTH');
+    expect(line4.platformInfo.toiletGate, isEmpty);
 
     final sangnoksu = await repository.getStationDetail('station-sangnoksu');
     final sangnoksu4 = sangnoksu.lines.singleWhere(
@@ -446,7 +446,7 @@ void main() {
     expect(sangnoksu4.platformInfo.platformType, '상대식');
     expect(sangnoksu4.platformInfo.unloadDoor, 'RIGHT');
     expect(sangnoksu4.platformInfo.oppositeCrossing, 'Y');
-    expect(sangnoksu4.platformInfo.toiletGate, 'INSIDE');
+    expect(sangnoksu4.platformInfo.toiletGate, isEmpty);
   });
 
   test('StationPlatformInfo는 잘못된 platform_info 값을 빈 값으로 둔다', () {

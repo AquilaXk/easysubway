@@ -3,6 +3,11 @@ const STATION_NAME_ALIASES = new Map([
   ["신길온천", "능길"],
 ]);
 
+export const KRIC_OFFICIAL_PLATFORM_ROSTERS_PATH =
+  "tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json";
+export const KRIC_OFFICIAL_PLATFORM_SNAPSHOT_PATH =
+  "tools/datapack/sources/kric-nationwide-platform-toilet-20261218.json";
+
 const PLATFORM_INFO_KEY_ORDER = [
   "oppositeCrossing",
   "platformType",
@@ -11,6 +16,19 @@ const PLATFORM_INFO_KEY_ORDER = [
   "unloadDoor",
   "toiletGate",
 ];
+
+export function assertOfficialPlatformSourceAdmitted(sourceInventory) {
+  const matches = (sourceInventory?.sources ?? []).filter(
+    ({ id }) => id === "kric-station-platform",
+  );
+  const source = matches.length === 1 ? matches[0] : null;
+  if (!source
+    || source.productionUseAllowed !== true
+    || source.capabilities?.facility?.productionUseAllowed !== true
+    || source.admissionEvidence?.decision !== "APPROVED") {
+    throw new Error("kric-station-platform is not admitted for production platform_info");
+  }
+}
 
 export function normalizeKricStationName(value) {
   return String(value ?? "")
@@ -96,24 +114,14 @@ function uniqueNonEmpty(values) {
     .map((value) => value.trim()))];
 }
 
-function toiletGateFromRows(rows) {
-  const gates = new Set(rows.map((row) => row.gateInotDvNm).filter(Boolean));
-  if (gates.has("내") && gates.has("외")) return "BOTH";
-  if (gates.has("내")) return "INSIDE";
-  if (gates.has("외")) return "OUTSIDE";
-  return null;
-}
-
 export function buildOfficialPlatformInfoMap({ pack, rosters, snapshot }) {
   const crosswalk = buildStationLineCrosswalk({ pack, rosters });
   const platformIndex = indexRowsByStation(snapshot.platformRows);
-  const toiletIndex = indexRowsByStation(snapshot.toiletRows);
   const result = new Map();
 
   for (const entry of crosswalk) {
     const key = rowKey(entry.railOprIsttCd, entry.lnCd, entry.stinCd);
     const platformRows = platformIndex.get(key) ?? [];
-    const toiletRows = toiletIndex.get(key) ?? [];
     const info = {};
 
     const crossings = uniqueNonEmpty(platformRows.map((row) => row.plfCplFlg));
@@ -130,15 +138,37 @@ export function buildOfficialPlatformInfoMap({ pack, rosters, snapshot }) {
 
     // KRIC does not publish a door-side field. Only infer it for the two
     // unambiguous single-platform geometries; mixed/complex layouts stay hidden.
+    // Composite layouts (for example 1섬 1상대식, 쌍섬식, 2폼3선식) keep their raw
+    // platformType in platform_info; the app's display mapping must not simplify
+    // them into a single side/island tag until an explicit policy exists.
     if (info.platformType === "섬식") info.unloadDoor = "LEFT";
     else if (info.platformType === "상대식") info.unloadDoor = "RIGHT";
 
-    const toiletGate = toiletGateFromRows(toiletRows);
-    if (toiletGate) info.toiletGate = toiletGate;
-
+    // kric-station-toilet is still preflight_only and not admitted to the mobile
+    // source inventory, so toiletRows stay unused and toiletGate is omitted.
     result.set(`${entry.stationId}:${entry.lineId}`, info);
   }
   return result;
+}
+
+export async function resolveOfficialPlatformInfoMap({ pack, sourceInventory, read }) {
+  assertOfficialPlatformSourceAdmitted(sourceInventory);
+  const [rostersBytes, snapshotBytes] = await Promise.all([
+    read(KRIC_OFFICIAL_PLATFORM_ROSTERS_PATH),
+    read(KRIC_OFFICIAL_PLATFORM_SNAPSHOT_PATH),
+  ]);
+  const rosters = JSON.parse(rostersBytes.toString("utf8"));
+  const snapshot = JSON.parse(snapshotBytes.toString("utf8"));
+  if (rosters?.artifactKind !== "kric-nationwide-route-rosters"
+    || snapshot?.artifactKind !== "kric-nationwide-platform-toilet-snapshot"
+    || !Array.isArray(snapshot.platformRows)
+    || !snapshot.sourceIds?.includes("kric-station-platform")) {
+    throw new Error("official KRIC platform_info snapshot identity is invalid");
+  }
+  const official = buildOfficialPlatformInfoMap({ pack, rosters, snapshot });
+  return new Map(
+    [...official].map(([key, info]) => [key, formatOfficialPlatformInfo(info)]),
+  );
 }
 
 export function formatOfficialPlatformInfo(info) {
