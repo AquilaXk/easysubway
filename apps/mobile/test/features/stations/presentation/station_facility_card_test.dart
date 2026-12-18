@@ -66,13 +66,21 @@ void main() {
       semanticsHandle.dispose();
     }
 
-    // 제보 버튼 상호작용
-    final reportButton = find.byKey(
-      const Key('facilityReportButton-facility-elevator-1'),
+    // 카드에는 제보 버튼을 두지 않고 상세 화면에만 하나 둔다.
+    expect(
+      find.byKey(const Key('facilityReportButton-facility-elevator-1')),
+      findsNothing,
     );
-    expect(reportButton, findsOneWidget);
-    await tester.tap(reportButton);
-    expect(reported, isTrue);
+    await tester.tap(
+      find.byKey(const Key('stationFacilityCard-facility-elevator-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(FacilityDetailScreen), findsOneWidget);
+    expect(
+      find.byKey(const Key('facilityDetailReportButton-facility-elevator-1')),
+      findsOneWidget,
+    );
+    expect(reported, isFalse);
   });
 
   testWidgets('StationFacilityCard은 에스컬레이터 및 주의 상태 뱃지를 올바르게 렌더링하고 상세로 진입한다', (

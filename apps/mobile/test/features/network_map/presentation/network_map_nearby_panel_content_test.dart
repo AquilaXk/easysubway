@@ -417,7 +417,7 @@ void main() {
       expect(find.text('역정보'), findsOneWidget);
       expect(find.text('교통약자 시설'), findsOneWidget);
       expect(find.text('출구정보'), findsOneWidget);
-      expect(find.text('시설 상세 및 고장 신고'), findsOneWidget);
+      expect(find.text('시설 상세 및 고장 신고'), findsNothing);
       expect(find.text('역 안 이동'), findsOneWidget);
     },
   );

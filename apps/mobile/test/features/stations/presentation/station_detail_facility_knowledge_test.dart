@@ -161,7 +161,11 @@ void main() {
     );
 
     expect(find.text('역정보'), findsNothing);
-    expect(find.text('시설 상세 및 고장 신고'), findsOneWidget);
+    expect(find.text('그 밖의 시설'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationFacilityCard-facility-geumnamno-ESCALATOR')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('시설 행이 없어도 미설치 증거가 있는 역은 없음 칸을 보인다', (tester) async {
@@ -480,7 +484,7 @@ void main() {
       if (c.expectedReportButtonId != null) {
         expect(
           find.byKey(
-            Key('stationFacilityReportButton-${c.expectedReportButtonId}'),
+            Key('stationFacilityDetailButton-${c.expectedReportButtonId}'),
           ),
           findsOneWidget,
           reason: c.name,

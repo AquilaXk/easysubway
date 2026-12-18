@@ -133,18 +133,13 @@ class _StationInfoSection extends StatelessWidget {
           (kind, installed, isAvailable) => _AccessibleFacilityItem(
             key: installed == null
                 ? null
-                : Key('stationFacilityReportButton-${installed.id}'),
+                : Key('stationFacilityDetailButton-${installed.id}'),
             svgIconName: kind.svgIconName,
             label: kind.label,
             isAvailable: isAvailable,
-            onTap: installed == null
-                ? null
-                : () => onOpenFacilityReport(
-                    FacilityReportTarget.fromStationFacility(
-                      station: station,
-                      facility: installed,
-                    ),
-                  ),
+            station: station,
+            facility: installed,
+            onOpenFacilityReport: onOpenFacilityReport,
           ),
         ),
       ),
@@ -156,14 +151,42 @@ class _StationInfoSection extends StatelessWidget {
           facilities,
           firstByType,
           absentTypes,
-          (kind, _, isAvailable) => _AmenityGridItem(
+          (kind, installed, isAvailable) => _AmenityGridItem(
+            key: installed == null
+                ? null
+                : Key('stationFacilityDetailButton-${installed.id}'),
             svgIconName: kind.svgIconName,
             label: kind.label,
             isAvailable: isAvailable,
+            station: station,
+            facility: installed,
+            onOpenFacilityReport: onOpenFacilityReport,
           ),
         ),
       ),
     ].where((group) => group.items.isNotEmpty).toList();
+  }
+
+  /// 요약 그리드가 대표 항목으로 보여 주지 않은 시설. 큰 카드를 반복하지 않고
+  /// 출구·안내 아래 압축 목록으로 이어 준다.
+  static List<StationFacilityInfo> extraFacilitiesOf({
+    required List<StationFacilityInfo> facilities,
+  }) {
+    final firstByType = <String, StationFacilityInfo>{};
+    for (final facility in facilities) {
+      firstByType.putIfAbsent(facility.type, () => facility);
+    }
+    final representedIds = <String>{};
+    for (final kind in [..._accessibleKinds, ..._amenityKinds]) {
+      final installed = kind.findInstalled(facilities, firstByType);
+      if (installed != null) {
+        representedIds.add(installed.id);
+      }
+    }
+    return [
+      for (final facility in facilities)
+        if (!representedIds.contains(facility.id)) facility,
+    ];
   }
 
   /// 유형마다 시설이 있는지, 없다고 확인됐는지, 모르는지를 읽어
@@ -290,15 +313,7 @@ class _StationInfoSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          '역정보',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.text,
-            letterSpacing: -0.3,
-          ),
-        ),
+        const _StationDetailSectionTitle(title: '역정보'),
         for (final (index, group) in groups.indexed) ...[
           if (index == 0)
             const SizedBox(height: EasySubwaySpacing.md)
@@ -431,28 +446,108 @@ class _FacilityTagItem extends StatelessWidget {
   }
 }
 
+void _openFacilityDetailFromGrid(
+  BuildContext context, {
+  required StationDetail station,
+  required StationFacilityInfo facility,
+  required Future<void> Function(FacilityReportTarget) onOpenFacilityReport,
+}) {
+  unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FacilityDetailScreen(
+          station: station,
+          facility: facility,
+          onReportTap: () {
+            unawaited(
+              onOpenFacilityReport(
+                FacilityReportTarget.fromStationFacility(
+                  station: station,
+                  facility: facility,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
 class _AmenityGridItem extends StatelessWidget {
   const _AmenityGridItem({
+    super.key,
     required this.svgIconName,
     required this.label,
     required this.isAvailable,
+    required this.station,
+    required this.facility,
+    required this.onOpenFacilityReport,
   });
 
   final String svgIconName;
   final String label;
   final bool isAvailable;
+  final StationDetail station;
+  final StationFacilityInfo? facility;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
 
   @override
   Widget build(BuildContext context) {
+    final installed = facility;
+    final tappable = isAvailable && installed != null;
+    final attentionTitle = installed?.needsAttention == true
+        ? installed!.statusTitle
+        : null;
+    final content = _FacilityAvailabilityLabel(
+      svgIconName: svgIconName,
+      label: label,
+      isAvailable: isAvailable,
+      attentionTitle: attentionTitle,
+      attentionColor:
+          installed?.statusPresentation.severity ==
+              FacilityStatusSeverity.blocked
+          ? EasySubwayAccessibleColors.red
+          : EasySubwayAccessibleColors.amber,
+    );
+    void openDetail() => _openFacilityDetailFromGrid(
+      context,
+      station: station,
+      facility: installed!,
+      onOpenFacilityReport: onOpenFacilityReport,
+    );
+
     return Semantics(
       container: true,
-      label: '$label ${isAvailable ? '있음' : '없음'}',
+      label:
+          '$label ${isAvailable ? '있음' : '없음'}'
+          '${attentionTitle == null ? '' : ', $attentionTitle'}',
+      button: tappable,
+      onTap: tappable ? openDetail : null,
       excludeSemantics: true,
-      child: _FacilityAvailabilityLabel(
-        svgIconName: svgIconName,
-        label: label,
-        isAvailable: isAvailable,
-      ),
+      child: tappable
+          ? InkWell(
+              onTap: openDetail,
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 2,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: content,
+                  ),
+                ),
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: content,
+            ),
     );
   }
 }
@@ -463,33 +558,56 @@ class _AccessibleFacilityItem extends StatelessWidget {
     required this.svgIconName,
     required this.label,
     required this.isAvailable,
-    this.onTap,
+    required this.station,
+    required this.facility,
+    required this.onOpenFacilityReport,
   });
 
   final String svgIconName;
   final String label;
   final bool isAvailable;
-  final VoidCallback? onTap;
+  final StationDetail station;
+  final StationFacilityInfo? facility;
+  final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
 
   @override
   Widget build(BuildContext context) {
+    final installed = facility;
+    final tappable = isAvailable && installed != null;
+    final attentionTitle = installed?.needsAttention == true
+        ? installed!.statusTitle
+        : null;
     final content = _FacilityAvailabilityLabel(
       svgIconName: svgIconName,
       label: label,
       isAvailable: isAvailable,
       activeIconColor: EasySubwayAccessibleColors.primary,
+      attentionTitle: attentionTitle,
+      attentionColor:
+          installed?.statusPresentation.severity ==
+              FacilityStatusSeverity.blocked
+          ? EasySubwayAccessibleColors.red
+          : EasySubwayAccessibleColors.amber,
+    );
+    void openDetail() => _openFacilityDetailFromGrid(
+      context,
+      station: station,
+      facility: installed!,
+      onOpenFacilityReport: onOpenFacilityReport,
     );
 
     return Semantics(
       container: true,
-      label: '$label ${isAvailable ? '있음' : '없음'}',
-      button: isAvailable && onTap != null,
-      onTap: isAvailable ? onTap : null,
+      label:
+          '$label ${isAvailable ? '있음' : '없음'}'
+          '${attentionTitle == null ? '' : ', $attentionTitle'}',
+      button: tappable,
+      onTap: tappable ? openDetail : null,
       excludeSemantics: true,
-      child: isAvailable && onTap != null
+      child: tappable
           ? InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(4),
+              onTap: openDetail,
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 child: Padding(
@@ -529,9 +647,10 @@ class _StationInfoGroup extends StatelessWidget {
         Text(
           title,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 17,
             fontWeight: EasySubwayFontWeight.emphasis,
             color: EasySubwayAccessibleColors.text,
+            height: 1.25,
           ),
         ),
         if (stackSingleColumn)
@@ -565,43 +684,69 @@ class _FacilityAvailabilityLabel extends StatelessWidget {
     required this.label,
     required this.isAvailable,
     this.activeIconColor = EasySubwayAccessibleColors.text,
+    this.attentionTitle,
+    this.attentionColor = EasySubwayAccessibleColors.red,
   });
 
   final String svgIconName;
   final String label;
   final bool isAvailable;
   final Color activeIconColor;
+  final String? attentionTitle;
+  final Color attentionColor;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final status = attentionTitle;
+    return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (isAvailable)
-          AppSvgIcon.tabler(svgIconName, size: 19, color: activeIconColor)
-        else
-          _DisabledIconWithSlash(
-            child: AppSvgIcon.tabler(
-              svgIconName,
-              size: 19,
-              color: EasySubwayAccessibleColors.mutedText,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isAvailable)
+              AppSvgIcon.tabler(svgIconName, size: 20, color: activeIconColor)
+            else
+              _DisabledIconWithSlash(
+                child: AppSvgIcon.tabler(
+                  svgIconName,
+                  size: 20,
+                  color: EasySubwayAccessibleColors.mutedText,
+                ),
+              ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: EasySubwayFontWeight.regular,
+                    color: isAvailable
+                        ? EasySubwayAccessibleColors.text
+                        : EasySubwayAccessibleColors.mutedText,
+                  ),
+                ),
+              ),
             ),
-          ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: ExcludeSemantics(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: EasySubwayFontWeight.regular,
-                color: isAvailable
-                    ? EasySubwayAccessibleColors.text
-                    : EasySubwayAccessibleColors.mutedText,
+          ],
+        ),
+        if (status != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 28, top: 2),
+            child: ExcludeSemantics(
+              child: Text(
+                status,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: EasySubwayFontWeight.regular,
+                  color: attentionColor,
+                  height: 1.25,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

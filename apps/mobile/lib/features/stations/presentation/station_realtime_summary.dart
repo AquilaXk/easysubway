@@ -71,6 +71,74 @@ class StationRealtimeSummary extends StatelessWidget {
             lineDirectionContexts: lineDirectionContexts,
           );
 
+    final useTwoColumns =
+        groups.length == 2 && MediaQuery.textScalerOf(context).scale(14) <= 18;
+    final titleRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const AppSvgIcon.tabler(
+          'clock',
+          color: EasySubwayAccessibleColors.primary,
+          size: 21,
+        ),
+        const SizedBox(width: EasySubwaySpacing.sm),
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: EasySubwayFontWeight.emphasis,
+              color: EasySubwayAccessibleColors.text,
+              height: 1.25,
+            ),
+          ),
+        ),
+      ],
+    );
+    final updatedText = updatedLabel.isEmpty
+        ? null
+        : Text(
+            updatedLabel,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: EasySubwayAccessibleColors.mutedText,
+              height: 1.3,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          );
+
+    if (useTwoColumns) {
+      return Semantics(
+        container: true,
+        label: semanticParts.join(', '),
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: titleRow,
+              ),
+              const SizedBox(height: EasySubwaySpacing.sm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _RealtimeDirectionCard(group: groups[0])),
+                  const SizedBox(width: EasySubwaySpacing.sm),
+                  Expanded(child: _RealtimeDirectionCard(group: groups[1])),
+                ],
+              ),
+              if (updatedText != null) ...[
+                const SizedBox(height: EasySubwaySpacing.sm),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: updatedText,
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return Semantics(
       container: true,
       label: semanticParts.join(', '),
@@ -91,28 +159,7 @@ class StationRealtimeSummary extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const AppSvgIcon.tabler(
-                        'clock',
-                        color: EasySubwayAccessibleColors.primary,
-                        size: 21,
-                      ),
-                      const SizedBox(width: EasySubwaySpacing.sm),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: EasySubwayFontWeight.emphasis,
-                                color: EasySubwayAccessibleColors.text,
-                                height: 1.25,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  titleRow,
                   if (groups.isNotEmpty) ...[
                     const SizedBox(height: EasySubwaySpacing.sm),
                     for (var g = 0; g < groups.length; g++) ...[
@@ -158,16 +205,9 @@ class StationRealtimeSummary extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (updatedLabel.isNotEmpty) ...[
+                  if (updatedText != null) ...[
                     const SizedBox(height: EasySubwaySpacing.sm),
-                    Text(
-                      updatedLabel,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: EasySubwayAccessibleColors.mutedText,
-                        height: 1.3,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+                    updatedText,
                   ],
                 ],
               ),
@@ -190,6 +230,63 @@ class StationRealtimeSummary extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RealtimeDirectionCard extends StatelessWidget {
+  const _RealtimeDirectionCard({required this.group});
+
+  final _RealtimeGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      decoration: const ShapeDecoration(
+        color: EasySubwayAccessibleColors.surfaceDefault,
+        shape: RoundedRectangleBorder(
+          borderRadius: _stationRealtimeSummaryRadius,
+          side: BorderSide(color: EasySubwayAccessibleColors.line),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  group.direction,
+                  style: const TextStyle(
+                    color: EasySubwayAccessibleColors.secondaryText,
+                    fontSize: 14,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+              const AppSvgIcon.tabler(
+                'chevron-right',
+                size: 16,
+                color: EasySubwayAccessibleColors.mutedText,
+              ),
+            ],
+          ),
+          const Divider(
+            height: EasySubwaySpacing.md,
+            color: EasySubwayAccessibleColors.borderSubtle,
+          ),
+          for (var i = 0; i < group.arrivals.length; i++) ...[
+            if (i > 0)
+              const Divider(
+                height: 1,
+                color: EasySubwayAccessibleColors.borderSubtle,
+              ),
+            _StationRealtimeRow(arrival: group.arrivals[i], compact: true),
+          ],
+        ],
       ),
     );
   }
@@ -361,8 +458,9 @@ String _buildStatusSubtext({
 }
 
 class _StationRealtimeRow extends StatelessWidget {
-  const _StationRealtimeRow({required this.arrival});
+  const _StationRealtimeRow({required this.arrival, this.compact = false});
   final RealtimeArrival arrival;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -457,6 +555,73 @@ class _StationRealtimeRow extends StatelessWidget {
       message: msg,
       etaText: etaText,
     );
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: AppSvgIcon.tabler(
+                'train',
+                size: 16,
+                color: isSoon
+                    ? EasySubwayColorPrimitives.statusDanger
+                    : (isWarning
+                          ? EasySubwayAccessibleColors.amber
+                          : EasySubwayAccessibleColors.primary),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    destination,
+                    style: const TextStyle(
+                      color: EasySubwayAccessibleColors.text,
+                      fontSize: 14,
+                      fontWeight: EasySubwayFontWeight.regular,
+                      height: 1.25,
+                    ),
+                  ),
+                  if (statusSubtext.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      statusSubtext,
+                      style: const TextStyle(
+                        color: EasySubwayAccessibleColors.secondaryText,
+                        fontSize: 12,
+                        fontWeight: EasySubwayFontWeight.regular,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              flex: 6,
+              child: Text(
+                etaText,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: badgeText,
+                  fontSize: 13,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  height: 1.25,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 20;
 
     final destinationBlock = Row(

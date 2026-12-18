@@ -160,6 +160,50 @@ class _NeighborStationButton extends StatelessWidget {
   }
 }
 
+class _StationDetailDirectionBar extends StatelessWidget {
+  const _StationDetailDirectionBar({
+    required this.detail,
+    required this.line,
+    required this.previousStation,
+    required this.nextStation,
+    required this.previousName,
+    required this.nextName,
+    required this.onSelectNeighbor,
+  });
+
+  final StationDetail detail;
+  final StationSearchLine? line;
+  final StationDetailNeighbor? previousStation;
+  final StationDetailNeighbor? nextStation;
+  final String? previousName;
+  final String? nextName;
+  final ValueChanged<StationDetailNeighbor>? onSelectNeighbor;
+
+  @override
+  Widget build(BuildContext context) {
+    final prev = previousStation;
+    final next = nextStation;
+    final onSelect = onSelectNeighbor;
+    return Padding(
+      key: const Key('stationDetailDirectionBar'),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: NearbyStationLineBar(
+        leftName: previousName,
+        rightName: nextName,
+        stationName: detail.nameKo,
+        badgeText: line?.badgeText ?? '',
+        lineColor: line?.badgeColor ?? EasySubwayAccessibleColors.primary,
+        onLeftNameTap: prev != null && onSelect != null
+            ? () => onSelect(prev)
+            : null,
+        onRightNameTap: next != null && onSelect != null
+            ? () => onSelect(next)
+            : null,
+      ),
+    );
+  }
+}
+
 class _StationDetailAdaptiveContent extends StatelessWidget {
   const _StationDetailAdaptiveContent({
     required this.primaryChildren,
@@ -214,16 +258,17 @@ class _StationDetailSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Semantics(
         header: true,
         child: Text(
           title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
             fontWeight: EasySubwayFontWeight.emphasis,
             color: EasySubwayAccessibleColors.text,
-            fontSize: 15,
-            letterSpacing: -0.2,
+            fontSize: 20,
+            letterSpacing: -0.3,
+            height: 1.25,
           ),
         ),
       ),

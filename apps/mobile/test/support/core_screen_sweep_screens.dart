@@ -357,14 +357,14 @@ final sweepScreens = <SweepScreen>[
   }, find.byKey(const Key('userDataDeletionResultScreen'))),
   SweepScreen('시설 상세', (context) async {
     await _openStationDetail(context);
-    // 큰 글자에서는 시설 카드가 화면 밖에 있어 지연 생성 목록을 스크롤해 연다.
-    final card = find.byKey(
-      const Key('stationFacilityCard-facility-elevator-1'),
+    // 큰 글자에서는 역정보 그리드 항목이 화면 밖에 있어 지연 생성 목록을 스크롤해 연다.
+    final item = find.byKey(
+      const Key('stationFacilityDetailButton-facility-elevator-1'),
     );
-    await scrollStationDetailTo(context.tester, card);
-    await context.tester.ensureVisible(card);
+    await scrollStationDetailTo(context.tester, item);
+    await context.tester.ensureVisible(item);
     await context.tester.pumpAndSettle();
-    await context.tester.tap(card);
+    await context.tester.tap(item);
     await context.tester.pumpAndSettle();
   }, find.byKey(const Key('facilityDetailAppBar'))),
   SweepScreen('오류 참조 번호 시트', (context) async {

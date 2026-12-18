@@ -751,7 +751,39 @@ String _facilityUserLocationLabel(String description) {
   label = label.replaceAll(_fieldVerificationMetaPattern, '');
   label = label.replaceAll(_adminVerifiedMetaPattern, '');
   label = label.replaceAll(_locationWhitespacePattern, ' ').trim();
-  return label;
+  return _normalizeFacilityLocationSpacing(label);
+}
+
+/// 원천 시설 설명에 붙어 있는 출구·방면 표기를 표시용으로만 띄어 쓴다.
+///
+/// 원천 문자열은 고치지 않고 화면에 그릴 때 `9,10번출구사이`를
+/// `9, 10번 출구 사이`, `총신대입구방면9-2`를 `총신대입구 방면 9-2`처럼
+/// 읽기 쉽게 정리한다.
+String _normalizeFacilityLocationSpacing(String label) {
+  var value = label;
+  value = value.replaceAllMapped(RegExp(r'\s*,\s*'), (match) => ', ');
+  value = value.replaceAllMapped(
+    RegExp(r'(\d+)\s*번\s*출구'),
+    (match) => '${match[1]}번 출구',
+  );
+  value = value.replaceAllMapped(RegExp(r'\)\s*(?=\S)'), (match) => ') ');
+  value = value.replaceAllMapped(
+    RegExp(r'(\S)\s*(방면|방향)'),
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    RegExp(r'(방면|방향)\s*(?=\d)'),
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    RegExp(r'(\S)\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구)'),
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    RegExp(r'(출구|계단)\s*(사이|앞|뒤|옆|쪽)'),
+    (match) => '${match[1]} ${match[2]}',
+  );
+  return value.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
 String _dataSourceLabel(String dataSourceType) {

@@ -125,10 +125,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final detailButton = find.byKey(
+        const Key('stationFacilityDetailButton-facility-sadang-elevator-1'),
+      );
+      expect(detailButton, findsOneWidget);
+      await tester.tap(detailButton);
+      await tester.pumpAndSettle();
       final reportButton = find.byKey(
-        const Key('stationFacilityReportButton-facility-sadang-elevator-1'),
+        const Key('facilityDetailReportButton-facility-sadang-elevator-1'),
       );
       expect(reportButton, findsOneWidget);
+      await tester.ensureVisible(reportButton);
+      await tester.pumpAndSettle();
       await tester.tap(reportButton);
       await tester.pumpAndSettle();
 

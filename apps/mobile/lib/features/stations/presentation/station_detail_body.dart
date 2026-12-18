@@ -11,14 +11,15 @@ import '../../../core/format/date_time_labels.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
-import '../../../core/ui/route_role_dot.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../facility_report/domain/facility_report_target.dart';
+import '../../network_map/presentation/nearby_station_line_bar.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
 import '../data/server_station_timetable_repository.dart';
+import '../domain/facility_status.dart';
 import '../domain/station_direction_context.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
@@ -26,6 +27,7 @@ import '../domain/station_repositories.dart';
 import 'station_detail_route_actions.dart';
 import 'station_exit_section.dart';
 import 'station_facility_card.dart';
+import 'station_facility_detail_screen.dart';
 import 'station_layout_summary.dart';
 import 'station_line_badges.dart';
 import 'station_realtime_summary.dart';
@@ -50,8 +52,13 @@ const _stationInfoOutsideGateKeywords = [
   '게이트 밖',
 ];
 
-const _stationDetailPagePadding = EdgeInsets.fromLTRB(20, 12, 20, 32);
-const _stationDetailLargePagePadding = EdgeInsets.fromLTRB(24, 16, 24, 40);
+const _stationDetailPagePadding = EdgeInsets.fromLTRB(20, 12, 20, 24);
+const _stationDetailLargePagePadding = EdgeInsets.fromLTRB(24, 16, 24, 32);
+
+String? _trimmedText(String? value) {
+  final trimmed = value?.trim();
+  return trimmed == null || trimmed.isEmpty ? null : trimmed;
+}
 
 /// 이전·다음 역 맥락(노선도 확장·시트 상단 chrome용).
 class StationDetailNeighbor {
@@ -219,21 +226,62 @@ class _StationDetailContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primaryLine = lineForChrome ?? _primaryStationLine(detail);
+    final lineContext = primaryLine == null
+        ? null
+        : realtimeDirectionContexts[primaryLine.id];
+    final directionPreviousName =
+        _trimmedText(previousStation?.nameKo) ??
+        _trimmedText(lineContext?.previousStation);
+    final directionNextName =
+        _trimmedText(nextStation?.nameKo) ??
+        _trimmedText(lineContext?.nextStation);
+    final showDirectionBar =
+        !showContextChrome &&
+        showRealtimeSection &&
+        (directionPreviousName != null || directionNextName != null);
+    final timetablePreviousName =
+        _trimmedText(previousStation?.nameKo) ??
+        _trimmedText(lineContext?.previousStation);
+    final timetableNextName =
+        _trimmedText(nextStation?.nameKo) ??
+        _trimmedText(lineContext?.nextStation);
+
     final primaryChildren = <Widget>[
       if (showContextChrome) ...[
         _StationDetailContextChrome(
           detail: detail,
-          line: lineForChrome ?? _primaryStationLine(detail),
+          line: primaryLine,
           onClose: onClose,
           previousStation: previousStation,
           nextStation: nextStation,
           onSelectNeighbor: onSelectNeighbor,
         ),
-        const SizedBox(height: 16),
-      ],
-      if (showRealtimeSection) ...[
-        const _StationDetailSectionTitle(title: '지금 열차'),
         const SizedBox(height: 12),
+      ] else if (showDirectionBar) ...[
+        _StationDetailDirectionBar(
+          detail: detail,
+          line: primaryLine,
+          previousStation: previousStation,
+          nextStation: nextStation,
+          previousName: directionPreviousName,
+          nextName: directionNextName,
+          onSelectNeighbor: onSelectNeighbor,
+        ),
+        const SizedBox(height: 12),
+      ],
+      StationDetailRouteActions(
+        detail: detail,
+        routeDraftController: routeDraftController,
+        favoriteController: favoriteController,
+        timetableRepository: timetableRepository,
+        previousStationName: timetablePreviousName,
+        nextStationName: timetableNextName,
+      ),
+      if (showRealtimeSection) ...[
+        const SizedBox(height: 20),
+        const _StationDetailSectionTitle(title: '지금 열차'),
+        const SizedBox(height: 8),
         StationRealtimeSummary(
           snapshot: realtimeSnapshot,
           onRetry: onRetryRealtime,
@@ -241,44 +289,33 @@ class _StationDetailContent extends StatelessWidget {
           nextStation: nextStation?.nameKo,
           lineDirectionContexts: realtimeDirectionContexts,
         ),
-        const SizedBox(height: 20),
-      ],
-      if (favoriteController != null) ...[
-        StationDetailRouteActions(
-          detail: detail,
-          routeDraftController: null,
-          favoriteController: favoriteController,
-        ),
-        const SizedBox(height: 16),
       ],
       if (timetableRepository != null) ...[
+        SizedBox(height: showRealtimeSection ? 8 : 16),
         _StationTimetableEntry(
           detail: detail,
           repository: timetableRepository,
-          previousStation: previousStation?.nameKo,
-          nextStation: nextStation?.nameKo,
+          previousStation: timetablePreviousName,
+          nextStation: timetableNextName,
         ),
-        const SizedBox(height: 16),
       ],
     ];
 
     final hasExits = exits.isNotEmpty;
-    final hasFacilities = facilities.isNotEmpty;
     final stationInfoGroups = _StationInfoSection.groupsOf(
       station: detail,
       facilities: facilities,
       onOpenFacilityReport: onOpenFacilityReport,
     );
+    final extraFacilities = _StationInfoSection.extraFacilitiesOf(
+      facilities: facilities,
+    );
 
-    // 상용 지하철 서비스처럼 역정보 다음에 출구정보를 둔다.
+    // 참조 앱처럼 실시간 → 역정보 요약 → 출구정보 → 하위 안내 순으로 둔다.
     final detailChildren = <Widget>[
       if (stationInfoGroups.isNotEmpty) ...[
         _StationInfoSection(groups: stationInfoGroups),
-        const SizedBox(height: 16),
-      ],
-      if (detail.contacts.isNotEmpty) ...[
-        _StationOfficeContactSection(detail: detail),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
       ],
       if (hasExits) ...[
         _StationExitInfoSection(
@@ -287,14 +324,30 @@ class _StationDetailContent extends StatelessWidget {
           mapLauncher: mapLauncher,
           mapPreviewBuilder: mapPreviewBuilder,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
       ],
-      if (hasFacilities) ...[
-        const _StationDetailSectionTitle(title: '시설 상세 및 고장 신고'),
+      if (detail.contacts.isNotEmpty) ...[
+        _StationOfficeContactSection(detail: detail),
+        const SizedBox(height: 20),
+      ],
+      if (detail.nameSub.trim().isNotEmpty) ...[
+        const _StationDetailSectionTitle(title: '안내'),
         const SizedBox(height: 8),
-        for (final facility in facilities)
+        Text(
+          detail.nameSub.trim(),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: EasySubwayAccessibleColors.secondaryText,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 20),
+      ],
+      if (extraFacilities.isNotEmpty) ...[
+        const _StationDetailSectionTitle(title: '그 밖의 시설'),
+        const SizedBox(height: 8),
+        for (final facility in extraFacilities)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 8),
             child: StationFacilityCard(
               facility: facility,
               station: detail,
@@ -306,22 +359,9 @@ class _StationDetailContent extends StatelessWidget {
               ),
             ),
           ),
-        const SizedBox(height: 16),
-      ],
-      if (detail.nameSub.trim().isNotEmpty) ...[
-        const _StationDetailSectionTitle(title: '안내'),
         const SizedBox(height: 12),
-        Text(
-          detail.nameSub.trim(),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: EasySubwayAccessibleColors.secondaryText,
-            height: 1.2,
-          ),
-        ),
-        const SizedBox(height: 16),
       ],
       if (layoutSummaryItems.isNotEmpty) ...[
-        const SizedBox(height: 16),
         const _StationDetailSectionTitle(title: '역 안 이동'),
         const SizedBox(height: 12),
         StationLayoutSummary(
@@ -329,56 +369,42 @@ class _StationDetailContent extends StatelessWidget {
           semanticLabel: layoutSummarySemanticLabel,
         ),
       ],
-      const SizedBox(height: 16),
       if (bottomAdBuilder case final builder?) ...[
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         builder(context),
       ],
     ];
 
-    return Column(
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final isLargeScreen = EasySubwayAdaptiveLayout.isLargeScreen(
-                constraints,
-                textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
-              );
-              return ListView(
-                key: const Key('stationDetailList'),
-                padding: isLargeScreen
-                    ? _stationDetailLargePagePadding
-                    : _stationDetailPagePadding,
-                children: isLargeScreen
-                    ? [
-                        _StationDetailAdaptiveContent(
-                          primaryChildren: primaryChildren,
-                          detailChildren: detailChildren,
-                        ),
-                      ]
-                    : [
-                        ...primaryChildren,
-                        const SizedBox(height: 16),
-                        Container(
-                          height: 8,
-                          color: EasySubwayAccessibleColors.surfaceSubtle,
-                        ),
-                        const SizedBox(height: 16),
-                        ...detailChildren,
-                      ],
-              );
-            },
-          ),
-        ),
-        _StationDetailStickyBottomBar(
-          detail: detail,
-          routeDraftController: routeDraftController,
-          timetableRepository: timetableRepository,
-          previousStation: previousStation,
-          nextStation: nextStation,
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isLargeScreen = EasySubwayAdaptiveLayout.isLargeScreen(
+          constraints,
+          textScaleFactor: MediaQuery.textScalerOf(context).scale(1),
+        );
+        return ListView(
+          key: const Key('stationDetailList'),
+          padding: isLargeScreen
+              ? _stationDetailLargePagePadding
+              : _stationDetailPagePadding,
+          children: isLargeScreen
+              ? [
+                  _StationDetailAdaptiveContent(
+                    primaryChildren: primaryChildren,
+                    detailChildren: detailChildren,
+                  ),
+                ]
+              : [
+                  ...primaryChildren,
+                  const SizedBox(height: 12),
+                  Container(
+                    height: 8,
+                    color: EasySubwayAccessibleColors.surfaceSubtle,
+                  ),
+                  const SizedBox(height: 12),
+                  ...detailChildren,
+                ],
+        );
+      },
     );
   }
 }
@@ -557,13 +583,12 @@ class _StationTimetableEntryState extends State<_StationTimetableEntry>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (timetable != null && timetable.isAvailable) ...[
+        if (timetable != null && timetable.isAvailable)
           Container(
-            margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: EasySubwayAccessibleColors.surfaceDefault,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(EasySubwayRadius.card),
               border: Border.all(
                 color: EasySubwayAccessibleColors.borderSubtle,
               ),
@@ -625,13 +650,7 @@ class _StationTimetableEntryState extends State<_StationTimetableEntry>
               ],
             ),
           ),
-          const SizedBox(height: 4),
-        ],
-        if (_unavailable)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text('시간표 정보를 불러오지 못했습니다.'),
-          ),
+        if (_unavailable) const Text('시간표 정보를 불러오지 못했습니다.'),
       ],
     );
   }

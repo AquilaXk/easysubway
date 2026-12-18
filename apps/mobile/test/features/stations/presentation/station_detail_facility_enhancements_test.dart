@@ -8,6 +8,7 @@ import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_facility_card.dart';
+import 'package:easysubway_mobile/features/stations/presentation/station_facility_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -469,54 +470,73 @@ void main() {
     expect(find.text('전체 시간표'), findsOneWidget);
   });
 
-  testWidgets(
-    '교통약자 시설 2x2 그리드 아이템 탭 시 onOpenFacilityReport 콜백이 올바른 타깃과 함께 호출된다',
-    (tester) async {
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('교통약자 시설 2x2 그리드 아이템 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      FacilityReportTarget? reportedTarget;
-      await tester.pumpWidget(
-        buildDetailBody(
-          onOpenFacilityReport: (target) async {
-            reportedTarget = target;
-          },
-        ),
-      );
-      await tester.pumpAndSettle();
+    FacilityReportTarget? reportedTarget;
+    await tester.pumpWidget(
+      buildDetailBody(
+        onOpenFacilityReport: (target) async {
+          reportedTarget = target;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // 엘리베이터 탭
-      final evButton = find.byKey(
-        const Key('stationFacilityReportButton-facility-ev-1'),
-      );
-      expect(evButton, findsOneWidget);
-      await tester.tap(evButton);
-      await tester.pumpAndSettle();
+    // 엘리베이터 탭 → 상세 화면 → 제보
+    final evButton = find.byKey(
+      const Key('stationFacilityDetailButton-facility-ev-1'),
+    );
+    expect(evButton, findsOneWidget);
+    expect(
+      find.byKey(const Key('stationFacilityReportButton-facility-ev-1')),
+      findsNothing,
+    );
+    await tester.tap(evButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(FacilityDetailScreen), findsOneWidget);
+    final evReport = find.byKey(
+      const Key('facilityDetailReportButton-facility-ev-1'),
+    );
+    await tester.ensureVisible(evReport);
+    await tester.pumpAndSettle();
+    await tester.tap(evReport);
+    await tester.pumpAndSettle();
 
-      expect(reportedTarget, isNotNull);
-      expect(reportedTarget!.stationId, 'station-sangnoksu');
-      expect(reportedTarget!.stationName, '상록수역');
-      expect(reportedTarget!.facilityId, 'facility-ev-1');
-      expect(reportedTarget!.facilityName, '1번 출구 엘리베이터');
-      expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
-      expect(reportedTarget!.facilityStatusLabel, '정상');
+    expect(reportedTarget, isNotNull);
+    expect(reportedTarget!.stationId, 'station-sangnoksu');
+    expect(reportedTarget!.stationName, '상록수역');
+    expect(reportedTarget!.facilityId, 'facility-ev-1');
+    expect(reportedTarget!.facilityName, '1번 출구 엘리베이터');
+    expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
+    expect(reportedTarget!.facilityStatusLabel, '정상');
 
-      // 장애인화장실 탭
-      reportedTarget = null;
-      final toiletButton = find.byKey(
-        const Key('stationFacilityReportButton-facility-toilet-2'),
-      );
-      expect(toiletButton, findsOneWidget);
-      await tester.tap(toiletButton);
-      await tester.pumpAndSettle();
+    // 장애인화장실 탭 → 상세 화면 → 제보
+    reportedTarget = null;
+    final toiletButton = find.byKey(
+      const Key('stationFacilityDetailButton-facility-toilet-2'),
+    );
+    expect(toiletButton, findsOneWidget);
+    await tester.tap(toiletButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(FacilityDetailScreen), findsOneWidget);
+    final toiletReport = find.byKey(
+      const Key('facilityDetailReportButton-facility-toilet-2'),
+    );
+    await tester.ensureVisible(toiletReport);
+    await tester.pumpAndSettle();
+    await tester.tap(toiletReport);
+    await tester.pumpAndSettle();
 
-      expect(reportedTarget, isNotNull);
-      expect(reportedTarget!.facilityId, 'facility-toilet-2');
-      expect(reportedTarget!.facilityName, '승강장 장애인 화장실');
-    },
-  );
+    expect(reportedTarget, isNotNull);
+    expect(reportedTarget!.facilityId, 'facility-toilet-2');
+    expect(reportedTarget!.facilityName, '승강장 장애인 화장실');
+  });
 
   testWidgets('하단 출발/도착 및 시간표 버튼 터치 시 스낵바 안내 및 콜백이 실행된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -632,7 +652,7 @@ void main() {
     expect(controller.draft.destination?.id, 'station-sangnoksu');
   });
 
-  testWidgets('휠체어 리프트 시설이 있을 때 전용 키로 리포트 버튼이 제공된다', (tester) async {
+  testWidgets('휠체어 리프트 시설이 있을 때 전용 키로 상세 진입 버튼이 제공된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -657,8 +677,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final liftButton = find.byKey(
+      const Key('stationFacilityDetailButton-facility-lift-1'),
+    );
+    expect(liftButton, findsOneWidget);
+    await tester.tap(liftButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(FacilityDetailScreen), findsOneWidget);
     expect(
-      find.byKey(const Key('stationFacilityReportButton-facility-lift-1')),
+      find.byKey(const Key('facilityDetailReportButton-facility-lift-1')),
       findsOneWidget,
     );
   });
@@ -1026,7 +1053,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(timetableRepo.requestedStationIds, ['station-sangnoksu']);
-      expect(find.textContaining('반월 방면'), findsOneWidget);
+      expect(find.text('반월 방면'), findsOneWidget);
 
       final listState = tester.state<ScrollableState>(
         find.descendant(
@@ -1036,18 +1063,18 @@ void main() {
       );
       listState.position.jumpTo(listState.position.maxScrollExtent);
       await tester.pump();
-      expect(find.textContaining('반월 방면'), findsNothing);
+      expect(find.text('반월 방면'), findsNothing);
 
       listState.position.jumpTo(0.0);
       await tester.pump();
 
-      expect(find.textContaining('반월 방면'), findsOneWidget);
+      expect(find.text('반월 방면'), findsOneWidget);
       expect(find.text('첫차'), findsOneWidget);
       expect(timetableRepo.requestedStationIds, ['station-sangnoksu']);
     },
   );
 
-  testWidgets('StationFacilityCard의 최근 확인 시각은 카드 전체와 분리된 Semantics 노드를 가진다', (
+  testWidgets('StationFacilityCard는 최근 확인을 포함한 시설 정보를 하나의 버튼으로 읽는다', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -1068,11 +1095,11 @@ void main() {
         ),
       );
 
-      final updatedTextFinder = find.text(facility.updatedLabel);
-      expect(updatedTextFinder, findsOneWidget);
-      final cardRect = tester.getRect(find.byType(StationFacilityCard));
-      final updatedRect = tester.getSemantics(updatedTextFinder).rect;
-      expect(updatedRect.height, lessThan(cardRect.height * 0.5));
+      final cardFinder = find.byType(StationFacilityCard);
+      expect(cardFinder, findsOneWidget);
+      final node = tester.getSemantics(cardFinder);
+      expect(node.label, contains(facility.updatedLabel));
+      expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
     } finally {
       semantics.dispose();
     }
