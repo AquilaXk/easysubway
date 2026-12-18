@@ -154,15 +154,14 @@ class _StationInfoSection extends StatelessWidget {
           facilities,
           firstByType,
           absentTypes,
-          (kind, installed, isAvailable) => _AmenityGridItem(
+          (kind, installed, _) => _AmenityGridItem(
             key: installed == null
                 ? null
                 : Key('stationFacilityDetailButton-${installed.id}'),
             svgIconName: kind.svgIconName,
             label: kind.label,
-            isAvailable: isAvailable,
             station: station,
-            facility: installed,
+            facility: installed!,
             onOpenFacilityReport: onOpenFacilityReport,
           ),
         ),
@@ -567,7 +566,6 @@ class _AmenityGridItem extends StatelessWidget {
     super.key,
     required this.svgIconName,
     required this.label,
-    required this.isAvailable,
     required this.station,
     required this.facility,
     required this.onOpenFacilityReport,
@@ -575,67 +573,53 @@ class _AmenityGridItem extends StatelessWidget {
 
   final String svgIconName;
   final String label;
-  final bool isAvailable;
   final StationDetail station;
-  final StationFacilityInfo? facility;
+  final StationFacilityInfo facility;
   final Future<void> Function(FacilityReportTarget) onOpenFacilityReport;
 
   @override
   Widget build(BuildContext context) {
-    final installed = facility;
-    final tappable = isAvailable && installed != null;
-    final attentionTitle = installed?.needsAttention == true
-        ? installed!.statusTitle
+    final attentionTitle = facility.needsAttention
+        ? facility.statusTitle
         : null;
     final content = _FacilityAvailabilityLabel(
       svgIconName: svgIconName,
       label: label,
-      isAvailable: isAvailable,
+      isAvailable: true,
       attentionTitle: attentionTitle,
       attentionColor:
-          installed?.statusPresentation.severity ==
-              FacilityStatusSeverity.blocked
+          facility.statusPresentation.severity == FacilityStatusSeverity.blocked
           ? EasySubwayAccessibleColors.red
           : EasySubwayAccessibleColors.amber,
     );
     void openDetail() => _openFacilityDetailFromGrid(
       context,
       station: station,
-      facility: installed!,
+      facility: facility,
       onOpenFacilityReport: onOpenFacilityReport,
     );
 
     return Semantics(
       container: true,
-      label:
-          '$label ${isAvailable ? '있음' : '없음'}'
-          '${attentionTitle == null ? '' : ', $attentionTitle'}',
-      button: tappable,
-      onTap: tappable ? openDetail : null,
+      label: '$label 있음${attentionTitle == null ? '' : ', $attentionTitle'}',
+      button: true,
+      onTap: openDetail,
       excludeSemantics: true,
-      child: tappable
-          ? InkWell(
-              onTap: openDetail,
-              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 4,
-                    horizontal: 2,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: 1,
-                    child: content,
-                  ),
-                ),
-              ),
-            )
-          : Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+      child: InkWell(
+        onTap: openDetail,
+        borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              widthFactor: 1,
               child: content,
             ),
+          ),
+        ),
+      ),
     );
   }
 }
