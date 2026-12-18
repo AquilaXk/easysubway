@@ -24,7 +24,7 @@ jobs:
   promote-candidate:
     name: Data Pack / Promote candidate
     # 허용되지 않은 행위자의 dispatch는 환경·runner를 잡기 전에 job 단계에서 건너뛴다. 아래 step은 같은 판정을 한 번 더 한다(재실행·ref 확인 포함).
-    if: github.triggering_actor == 'github-actions[bot]' || github.triggering_actor == 'AquilaXk'
+    if: github.triggering_actor == 'github-actions[bot]' || github.triggering_actor == 'AquilaXk' # zizmor: ignore[bot-conditions] workflow_dispatch에는 외부 제어 입력이 없고 첫 step이 triggering_actor·run_attempt·ref를 다시 검증한다
     runs-on: ubuntu-latest
     permissions:
       contents: read
