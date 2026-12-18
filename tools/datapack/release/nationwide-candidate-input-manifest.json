@@ -173,6 +173,16 @@
       "byteSize": 614094
     },
     {
+      "path": "tools/datapack/sources/kric-nationwide-platform-toilet-20261218.json",
+      "sha256": "855586dc7870fe48c2e48ffce27861bc7c986e32c0191fa4c687beb907a3966e",
+      "byteSize": 1500497
+    },
+    {
+      "path": "tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json",
+      "sha256": "41b7af10d39f719a730202ab28307b9b2bd4529ba59397b0cf74564d0b857c35",
+      "byteSize": 312992
+    },
+    {
       "path": "tools/datapack/sources/kric-nationwide-timetable-file-capital-dec3ef2fdb5318efd9cff47c6b012e88c80c34f7b4866106eabbed6e1e7bdd00.json",
       "sha256": "4c96c5b50d4f15d55a703928bb4e80ad3ed83d37a8785af2258ec18cab77c201",
       "byteSize": 16241401

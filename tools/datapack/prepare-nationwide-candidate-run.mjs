@@ -31,6 +31,7 @@ import {
   buildNationwideRouteEdgeInput,
   buildNationwideStationLineInput,
 } from "./lib/nationwide-candidate-evidence.mjs";
+import { resolveOfficialPlatformInfoMap } from "./lib/kric-official-platform-info.mjs";
 
 export { CAPITAL_TIMETABLE_REPORT_PATH, OFFICIAL_STOP_TIMES_PATH };
 export {
@@ -283,6 +284,10 @@ export async function prepareNationwideCandidate({
     await writeFile(path.join(repositoryRoot, CAR_DOOR_HINT_QUARANTINE_PATH), jsonBytes(carDoorHintQuarantine));
   }
 
+  const officialPlatformInfoMap = await resolveOfficialPlatformInfoMap({
+    pack: finalPack, sourceInventory, read,
+  });
+
   const {
     nationwidePackRelPath, officialStopTimes, nationwidePackBytes,
   } = finalizeNationwidePackAndExternalStopTimes({
@@ -291,7 +296,7 @@ export async function prepareNationwideCandidate({
     daejeonAccessibility, gwangjuAccessibility, molitTransferMeta,
     busanTransfer, measuredTransfer, kricEscalator, stationPathwayNodes, stationPathwayEdges,
     transferRules, outOfStationTransferLinks, rides, outOfStationEdges, platformInfoMap,
-    basePackBytes, fanIn, overridesBytes,
+    officialPlatformInfoMap, basePackBytes, fanIn, overridesBytes,
   });
   if (writeFiles) {
     await writeFile(path.join(repositoryRoot, OFFICIAL_STOP_TIMES_PATH), officialStopTimes.bytes);

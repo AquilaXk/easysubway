@@ -386,7 +386,7 @@ export function finalizeNationwidePackAndExternalStopTimes({
   daejeonAccessibility, gwangjuAccessibility, molitTransferMeta,
   busanTransfer, measuredTransfer, kricEscalator, stationPathwayNodes, stationPathwayEdges,
   transferRules, outOfStationTransferLinks, rides, outOfStationEdges, platformInfoMap,
-  basePackBytes, fanIn, overridesBytes,
+  officialPlatformInfoMap, basePackBytes, fanIn, overridesBytes,
 }) {
   const regionalSourcesToAdd = [
     {
@@ -445,7 +445,10 @@ export function finalizeNationwidePackAndExternalStopTimes({
       const getLookup = (k) => (platformInfoMap instanceof Map ? platformInfoMap.get(k) : platformInfoMap[k]);
       entry = getLookup(key) ?? getLookup(sl.stationId);
     }
-    const raw = entry || sl.platformInfo || defaultPlatformMap.get(key);
+    const official = officialPlatformInfoMap instanceof Map
+      ? officialPlatformInfoMap.get(key)
+      : officialPlatformInfoMap?.[key];
+    const raw = entry || official || sl.platformInfo || defaultPlatformMap.get(key);
     return { ...sl, platformInfo: formatPlatformInfo(raw) };
   });
 

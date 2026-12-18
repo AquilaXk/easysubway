@@ -1822,7 +1822,10 @@ test("#3036 결과 03 역-노선에 에스컬레이터 원천 증거를 쓰면 �
 
 test("대전(DJ/1, 22역)·광주(GJ/1, 20역) KRIC WHEELCHAIR_LIFT 존재(중앙로·양동시장)·부재(나머지 40역) 증거는 snapshot에 결속되어 GO이고, ELEVATOR·ESCALATOR 주장이나 변조는 NO_GO다", async (t) => {
   const inputs = await pinnedKricCoverageInputs(t);
-  const rosterSnapshot = JSON.parse(await readFile(path.join(import.meta.dirname, "sources/kric-nationwide-route-rosters-20261001T050420765Z.json"), "utf8"));
+  const rosterSnapshot = await candidatePinnedJson(
+    await candidatePinnedReader(),
+    "tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json",
+  );
   const allRosterStations = rosterSnapshot.rosters.flatMap((r) => r.stations);
   const djRows = allRosterStations.filter((r) => r.railOprIsttCd === "DJ" && r.lnCd === "1");
   const gjRows = allRosterStations.filter((r) => r.railOprIsttCd === "GJ" && r.lnCd === "1");

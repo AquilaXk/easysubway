@@ -678,6 +678,22 @@ test("prepareNationwideCandidate binds platform metadata onto stationLines", asy
     targetLine.platformInfo,
     JSON.stringify({ oppositeCrossing: "Y", platformType: "상대식", screenDoor: "10" })
   );
+  const officialLine = (stationId, lineId) => pack.stationLines.find(
+    (sl) => sl.stationId === stationId && sl.lineId === lineId
+  );
+  assert.strictEqual(
+    officialLine("station-sadang", "seoul-2").platformInfo,
+    JSON.stringify({ oppositeCrossing: "N", platformType: "상대식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "RIGHT" })
+  );
+  assert.strictEqual(
+    officialLine("station-sadang", "seoul-4").platformInfo,
+    JSON.stringify({ oppositeCrossing: "Y", platformType: "섬식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "LEFT" })
+  );
+  assert.strictEqual(
+    officialLine("station-sangnoksu", "seoul-4").platformInfo,
+    JSON.stringify({ oppositeCrossing: "Y", platformType: "상대식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "RIGHT" })
+  );
+  assert.equal(pack.stationLines.some((sl) => sl.platformInfo.includes("toiletGate")), false);
 
   // Assert that on-disk canonical pack was not mutated by test execution
   const rawAfter = await readFile(path.join(root, result.nationwidePackRelPath), "utf8");
@@ -3015,7 +3031,10 @@ test("#3036 첫 등록 전 에스컬레이터 항목은 전국 후보 팩을 바
 
 async function buildRegionalWheelchairLiftKricFixture() {
   const { snapshot, pack, stationId } = await pinnedCapitalKricInputs();
-  const rosterSnapshot = JSON.parse(await readFile(path.join(root, "tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json"), "utf8"));
+  const rosterSnapshot = await candidatePinnedJson(
+    pinnedRead,
+    "tools/datapack/sources/kric-nationwide-route-rosters-20261001T050420765Z.json",
+  );
   const allRosterStations = rosterSnapshot.rosters.flatMap((r) => r.stations);
   const djRows = allRosterStations.filter((r) => r.railOprIsttCd === "DJ" && r.lnCd === "1");
   const gjRows = allRosterStations.filter((r) => r.railOprIsttCd === "GJ" && r.lnCd === "1");
