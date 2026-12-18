@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "ac84dce563d03321da80be627d12fbf7c2d145f8",
+  "builderGitSha": "ddd1a141ee7660ebe90c87846a4fc4cf6363fa45",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "f23691287a3aa7501b1ea40336090692ceca00759821468a66d052d9507ebeda"
+    "value": "e56edc57b359ffbb357403e77c0bb6dba6efc8658412222930ef8b43243a63cb"
   },
   "sourceInventorySha256": {
-    "value": "d8455dba172cffa04e9726f91f20c1efc90c5d4f2237d30420d1c9b7668b24c2"
+    "value": "8465b0fe95a8cdbf7551b9ebb956dea5595ead327bfa61b3354560b8085894bb"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "c96ea061f99c174c5cce979b7fdc90d5f05a07d8ebe59f357f91fff2fa11ceaf"
+    "sha256": "0ca3a7644649360f5d39cdc90f075b3c76e1a3684ebfaa3eeddbce42e98e4d19"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261217-seq208"
+      "value": "nationwide-candidate-20261218-seq209"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261217-seq208"
+      "value": "release-request-nationwide-candidate-20261218-seq209"
     }
   },
   "perSourceEvidence": [
@@ -85,18 +85,6 @@
       "rawSha256": "03979671090a1298430e0ae247b925cd754f043a21a34407dac323d01e703f24",
       "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
       "perSourceSnapshotSetHash": "ce1336d85dfbda88a40011b99b191b92287d03ab5e46bca53a5a0c5203806a6c"
-    },
-    {
-      "sourceId": "kric-nationwide-timetable-file",
-      "snapshotId": "kric-nationwide-timetable-file-07f9c39dcda3f2ff8240458eb2e86c8caa4344dc9fdd0e6cdff70a821ec0ceab",
-      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "retainedScheduleAdmissionEvidence",
-          "sha256": "21d7449d10923cd83a22805bb7f1b20e86d90fbac7fa3b4020f6043acf3f9827"
-        }
-      ],
-      "perSourceSnapshotSetHash": "f5f065dedef23c0eb3eca07482809f5d66edaa6857bd2db27b50b352c1494667"
     },
     {
       "sourceId": "capital-route-topology",
@@ -355,6 +343,18 @@
       "rawSha256": "3b68dbce42393839dd08035567117586093563d254fe74d8b07cf6dabcf69b9b",
       "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
       "perSourceSnapshotSetHash": "2e5520d9b65a4c60c502f3eaf6a91b9e0976cd5877ee24449f6dfa7063b57826"
+    },
+    {
+      "sourceId": "kric-nationwide-timetable-file",
+      "snapshotId": "kric-nationwide-timetable-file-e219a2a9a4c2dc0c3830e3c2eb7856ee73749698af8cfa204a6d7b6b83cc044f",
+      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "retainedScheduleAdmissionEvidence",
+          "sha256": "fb854c2ec5ad9945c41c4cb36a669ef4e93318214e60f4561f60114f45b8fd77"
+        }
+      ],
+      "perSourceSnapshotSetHash": "2977041aa82427d1431bbc5e10c14d8dda5a7763d5f835a3374fe714659e952d"
     }
   ],
   "officialOdFareEvidence": {
