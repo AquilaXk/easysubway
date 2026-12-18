@@ -41,7 +41,7 @@
       "repository": "AquilaXk/easysubway-data",
       "sourcePath": "tools/datapack/source-candidates.json",
       "sourceCommit": "7746c7baaee720e83a8c0329607c4a315a442b92",
-      "sha256": "c9b620dd4339df4f52df2b9d751219b6649b6dd908dd07213dff738d3da692fa"
+      "sha256": "d2c189c1a98c86ad135f89eece6f3c1444d6c9ea6cc8078de460cb328172dcd7"
     },
     {
       "hubPath": "tools/datapack/source-governance-policy.json",

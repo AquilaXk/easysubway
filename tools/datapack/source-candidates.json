@@ -4818,9 +4818,40 @@
           "productionUseAllowed": false,
           "sampleEvidenceHash": "f2d81fef2d1bd7bed85a36f27adde74c5b7033282a7fca50d98358d862a0e61a",
           "adminReviewRecordHash": "b344fdfb56c209d80341515bf429bee230dc05cedf8437f64e239abdd95f5fe6"
+        },
+        "productionUseAdmission": {
+          "artifactKind": "source-production-use-admission",
+          "issue": 1397,
+          "decisionRef": "https://github.com/AquilaXk/easysubway-data/issues/1397",
+          "decision": "APPROVED",
+          "approvedBy": "AquilaXk",
+          "approvedAt": "2026-07-13T22:30:00+09:00",
+          "scope": "NATIONWIDE_STATION_PLATFORM_INFO",
+          "productionUseAllowed": true,
+          "consumer": "tools/datapack/lib/kric-official-platform-info.mjs",
+          "evidenceManifest": "tools/datapack/release/nationwide-candidate-input-manifest.json",
+          "rationale": "오너 admin review와 inventory admission evidence(issue 1397, 2026-07-13)에서 KRIC 역사별 승강장 정보(stPlf)의 공식 승강장 필드를 nationwide station_lines.platform_info에 적재하는 운영 사용이 승인됐다. 미승인 kric-station-toilet의 화장실 개찰구 정보는 이 승인 범위에 포함하지 않는다.",
+          "relationToExistingSources": "역·호선·역코드 결속은 kric-nationwide-route-rosters 스냅샷의 crosswalk만 쓰고 역명 기반 추정 조인은 하지 않는다. 카드 문 방향은 KRIC 원천에 없는 파생 값이므로 섬식=LEFT, 상대식=RIGHT인 단일 구조만 채우고 복합·미상 구조는 숨긴다.",
+          "fieldMapping": {
+            "plfCplFlg": "station_lines.platform_info.oppositeCrossing",
+            "plfTpNm": "station_lines.platform_info.platformType",
+            "scrCharExt": "station_lines.platform_info.screenDoor",
+            "sfFotExt": "station_lines.platform_info.safetyGap",
+            "plfTpNm(derived)": "station_lines.platform_info.unloadDoor (섬식=LEFT, 상대식=RIGHT, 그 외 생략)",
+            "railOprIsttCd+lnCd+stinCd": "route roster crosswalk로 station_lines.station_id·line_id 결속"
+          },
+          "license": {
+            "usePermissionRange": "공공누리 1유형",
+            "attribution": "출처: 국가철도공단 철도산업정보센터(KRIC) 역사별 승강장 정보(stPlf)",
+            "attributionLocation": "앱 데이터 출처 화면(source-inventory.json)과 이 admission 기록."
+          },
+          "quota": {
+            "selfImposedCallLimit": "NONE",
+            "collectionCadence": "공식 스냅샷 갱신 시 1회(역·노선·역코드 조합별 1회 호출)"
+          }
         }
       },
-      "nextAction": "source admin review와 inventory provenance 승격 완료(오너 승인 2026-07-13). #1701에서 coverage·품질·provider operation 승인 근거를 확인하기 전에는 productionUseAllowed=false를 유지한다",
+      "nextAction": "source admin review와 production use 승격 완료(오너 승인 2026-07-13, issue 1397). nationwide station_lines.platform_info에 공식 승강장 정보를 연결했고, 화장실 개찰구(toiletGate)는 kric-station-toilet 별도 승인 전까지 제외한다",
       "capabilities": {
         "schedule": {
           "status": "UNSUPPORTED",
@@ -4839,15 +4870,15 @@
           "unsupportedNotes": "candidate does not provide realtime arrival data for production live ETA"
         },
         "facility": {
-          "status": "CANDIDATE",
-          "productionUseAllowed": false,
-          "coverageStatus": "ADMISSION_EVIDENCE_REQUIRED",
-          "updateFrequency": "provider documented; production cadence not admitted",
-          "unsupportedNotes": "candidate facility coverage has validated live sample provenance but requires remaining admission evidence before production use"
+          "status": "SUPPORTED",
+          "productionUseAllowed": true,
+          "coverageStatus": "NATIONWIDE_STATION_PLATFORM_INFO",
+          "updateFrequency": "official snapshots refreshed from admitted KRIC platform data",
+          "unsupportedNotes": "production use is limited to nationwide station_lines.platform_info built from admitted KRIC stPlf snapshots"
         }
       },
       "productionInventoryReferenceId": "kric-station-platform",
-      "productionInventoryRelationship": "inventory_provenance_only_admin_reviewed_for_1397"
+      "productionInventoryRelationship": "same_dataset_inventory_entry_admitted_for_nationwide_station_platform_info_issue_1397"
     },
     {
       "id": "kric-station-timetable",
