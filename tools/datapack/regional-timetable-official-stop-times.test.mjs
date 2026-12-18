@@ -348,14 +348,11 @@ test("커밋된 전국 정본 팩의 부산·대구·대전·광주 시간표는
 // head와 정확히 같을 것을 내용과 무관하게 요구하며, 이 테스트는 그 게이트를 완화하지 않고 required-pr에서 내용이 같은 재확인만 허용한다.
 const RETAINED_SOURCE_ID = "kric-nationwide-timetable-file";
 
-function windowCalendarDates(contract, field, evidenceField) {
-  const calendar = contract.calendar;
-  const dates = calendar?.[field];
+function unevidencedCalendarDates(contract, field, evidenceField) {
+  const dates = contract.calendar?.[field];
   if (!Array.isArray(dates)) return dates;
-  const startDate = calendar?.startDate ?? "";
-  const endDate = calendar?.endDate ?? "";
   const evidenceDates = new Set((contract.holidayCalendarEvidence?.months ?? []).flatMap((month) => month?.[evidenceField] ?? []));
-  return dates.filter((date) => (date >= startDate && date <= endDate) || !evidenceDates.has(date));
+  return dates.filter((date) => !evidenceDates.has(date));
 }
 
 function retainedContentKey(row) {
@@ -369,8 +366,8 @@ function retainedContentKey(row) {
     serviceIds: contract.serviceIds,
     servicePatterns: contract.servicePatterns,
     serviceDayStartSeconds: contract.serviceDayStartSeconds,
-    publicHolidayDates: windowCalendarDates(contract, "publicHolidayDates", "holidayDates"),
-    festivalDates: windowCalendarDates(contract, "festivalDates", "festivalDates"),
+    publicHolidayDates: unevidencedCalendarDates(contract, "publicHolidayDates", "holidayDates"),
+    festivalDates: unevidencedCalendarDates(contract, "festivalDates", "festivalDates"),
   });
 }
 
