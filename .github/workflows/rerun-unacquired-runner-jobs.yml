@@ -14,7 +14,9 @@ concurrency:
 jobs:
   rerun:
     name: Rerun jobs not acquired by a runner
-    if: ${{ github.event.workflow_run.run_attempt == 1 && (github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure') }}
+    # 이 job은 workflow_run 문맥에서 쓰기 권한(actions: write)으로 저장소 코드를 실행한다. fork가 띄운 run은
+    # head_repository가 다르므로 job if에서 먼저 막는다(스크립트의 FOREIGN_HEAD_REPOSITORY 판정과 같은 경계).
+    if: ${{ github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.run_attempt == 1 && (github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -238,6 +238,7 @@ test("workflow watches mobile macOS workflows with minimal permissions on the de
     /uses: actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n          persist-credentials: false/,
   );
   assert.doesNotMatch(workflow, /contents: write|pull-requests: write|issues: write|secrets: inherit/);
+  assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
   assert.match(workflow, /github\.event\.workflow_run\.run_attempt == 1/);
   assert.match(workflow, /run: node tools\/ci\/rerun-unacquired-runner-jobs\.mjs/);
 });
