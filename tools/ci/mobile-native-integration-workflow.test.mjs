@@ -1057,6 +1057,16 @@ test("the shared entry point lists its sources in the workflow path filters of b
   }
 });
 
+test("native integration workflow path filters include every contract test input for both events", () => {
+  for (const glob of [
+    ".gitignore",
+    "apps/mobile/test/support/ios_text_scale.dart",
+    "tools/ci/fixtures/ios-drive/**",
+  ]) {
+    assert.equal(workflow.split("\n").filter((line) => line === `      - "${glob}"`).length, 2, glob);
+  }
+});
+
 test("core screen accessibility smoke reuses the sweep screen table and checks tap targets, labels, render exceptions, and the applied font scale", () => {
   assert.equal(
     (workflow.match(/"apps\/mobile\/integration_test\/core_screen_a11y_smoke_test\.dart"/gu) ?? []).length,
