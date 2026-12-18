@@ -10,6 +10,7 @@ export const DEFAULT_MAX_COMPRESSED_BYTES = 128 * 1024 * 1024;
 export const DEFAULT_MAX_OUTPUT_BYTES = 512 * 1024 * 1024;
 
 const minimumRows = {
+  station_lines: 1,
   station_exits: 1,
   data_quality_records: 1,
 };
@@ -164,6 +165,7 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
       }
     }
     for (const tableName of bundledAccessibilityTables) rowCounts[tableName] = tableCount(database, tableName);
+    assertPlatformInfoCompleteness(database, id);
     assertNoFixtureSourceInventory(database, id);
     return {
       id,
@@ -173,6 +175,41 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
     };
   } finally {
     database.close();
+  }
+}
+
+function assertPlatformInfoCompleteness(database, packId) {
+  const rows = database
+    .prepare(`
+      SELECT station_id AS stationId, line_id AS lineId, platform_info AS platformInfo
+      FROM station_lines
+      ORDER BY station_id, line_id
+    `)
+    .all();
+  if (rows.length === 0) {
+    throw new Error(`${packId} station_lines.platform_info has no rows`);
+  }
+  for (const row of rows) {
+    const raw = typeof row.platformInfo === "string" ? row.platformInfo.trim() : "";
+    if (raw === "") {
+      throw new Error(
+        `${packId} station_lines.platform_info is empty: ${row.stationId}:${row.lineId}`,
+      );
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(
+        `${packId} station_lines.platform_info is not valid JSON: ${row.stationId}:${row.lineId}`,
+        { cause: error },
+      );
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error(
+        `${packId} station_lines.platform_info must be a JSON object: ${row.stationId}:${row.lineId}`,
+      );
+    }
   }
 }
 

@@ -37,7 +37,15 @@ function createValidGzPack(sqlitePath) {
   db.close();
 }
 
-async function buildSqlitePack(directory) {
+const validPlatformInfo = JSON.stringify({
+  oppositeCrossing: "Y",
+  platformType: "섬식",
+  screenDoor: "10",
+  safetyGap: "200",
+  unloadDoor: "LEFT",
+});
+
+async function buildSqlitePack(directory, { platformInfo = validPlatformInfo } = {}) {
   const sqlitePath = path.join(directory, "source.sqlite");
   const database = new DatabaseSync(sqlitePath);
   try {
@@ -45,6 +53,7 @@ async function buildSqlitePack(directory) {
       CREATE TABLE catalog_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       INSERT INTO catalog_metadata VALUES ('artifactKind', 'production'), ('schemaVersion', '1');
       CREATE TABLE station_exits (id TEXT PRIMARY KEY, station_id TEXT NOT NULL, label TEXT NOT NULL);
+      CREATE TABLE station_lines (station_id TEXT NOT NULL, line_id TEXT NOT NULL, station_code TEXT NOT NULL, line_sequence INTEGER NOT NULL, platform_info TEXT NOT NULL);
       CREATE TABLE data_quality_records (id TEXT PRIMARY KEY, target_id TEXT NOT NULL, quality_level TEXT NOT NULL);
       CREATE TABLE facilities (id TEXT PRIMARY KEY, station_id TEXT NOT NULL, kind TEXT NOT NULL);
       CREATE TABLE station_facility_evidence (id TEXT PRIMARY KEY, station_id TEXT NOT NULL, facility_id TEXT NOT NULL);
@@ -59,6 +68,7 @@ async function buildSqlitePack(directory) {
       insertExit.run(`exit-${index}`, station, `${index % 9 + 1}번 출구`);
       insertFacility.run(`facility-${index}`, station, index % 3 === 0 ? "ELEVATOR" : "ESCALATOR");
     }
+    database.prepare("INSERT INTO station_lines VALUES (?, ?, ?, ?, ?)").run("station-0001", "seoul-2", "226", 19, platformInfo);
     database.exec(`
       INSERT INTO data_quality_records VALUES ('quality-1', 'station-0001', 'LEVEL_1');
       INSERT INTO station_facility_evidence VALUES ('evidence-1', 'station-0001', 'facility-1');
@@ -70,9 +80,9 @@ async function buildSqlitePack(directory) {
   return readFile(sqlitePath);
 }
 
-async function stageAudit(compress) {
+async function stageAudit(compress, options = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "easysubway-mobile-datapack-audit-test-"));
-  const sqliteBytes = await buildSqlitePack(root);
+  const sqliteBytes = await buildSqlitePack(root, options);
   const gzipBytes = compress(sqliteBytes);
   await mkdir(path.join(root, "assets/datapacks"), { recursive: true });
   await writeFile(path.join(root, "assets/datapacks/test.sqlite.gz"), gzipBytes);
@@ -126,6 +136,25 @@ for (const [name, options] of rejectedCases) {
       assert.ok(staged.gzipBytes.length > baseline.length * 1.05, "fixture must be inefficiently compressed");
       await assert.rejects(runAuditCli(staged), (error) => {
         assert.match(error.stderr, /compression/);
+        return true;
+      });
+    } finally {
+      await rm(staged.root, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [name, platformInfo] of [
+  ["빈 문자열", ""],
+  ["공백", "   "],
+  ["JSON 객체가 아닌 값", "[]"],
+  ["깨진 JSON", "{bad json"],
+]) {
+  test(`감사는 station_lines.platform_info가 ${name}인 번들 팩을 거부한다`, async () => {
+    const staged = await stageAudit((bytes) => gzipSync(bytes, { level: 9, mtime: 0 }), { platformInfo });
+    try {
+      await assert.rejects(runAuditCli(staged), (error) => {
+        assert.match(error.stderr, /station_lines\.platform_info/);
         return true;
       });
     } finally {

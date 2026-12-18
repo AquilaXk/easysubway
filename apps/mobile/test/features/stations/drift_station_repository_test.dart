@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart'
     show ApplyInterceptor, QueryExecutor, QueryInterceptor, Variable;
 import 'package:drift/native.dart';
@@ -395,6 +397,38 @@ void main() {
       expect(line.platformInfo.platformType, '섬식');
       expect(line.platformInfo.unloadDoor, 'LEFT');
       expect(line.platformInfo.oppositeCrossing, 'Y');
+    }
+
+    final sangnoksu = await repository.getStationDetail('station-sangnoksu');
+    final sangnoksu4 = sangnoksu.lines.singleWhere(
+      (line) => line.id == 'seoul-4',
+    );
+    expect(sangnoksu4.platformInfo.platformType, '섬식');
+    expect(sangnoksu4.platformInfo.unloadDoor, 'LEFT');
+    expect(sangnoksu4.platformInfo.oppositeCrossing, 'Y');
+  });
+
+  test('번들 데이터팩 station_lines.platform_info에 사당·상록수 값이 들어 있다', () async {
+    final directory = Directory.systemTemp.createTempSync(
+      'bundled-platform-info-',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/catalog.sqlite')
+      ..writeAsBytesSync(
+        gzip.decode(
+          File('assets/datapacks/nationwide.sqlite.gz').readAsBytesSync(),
+        ),
+      );
+    final database = CatalogDatabase.file(file);
+    addTearDown(database.close);
+    final repository = DriftStationRepository(database: database);
+
+    final sadang = await repository.getStationDetail('station-sadang');
+    for (final lineId in ['seoul-2', 'seoul-4']) {
+      final line = sadang.lines.singleWhere((entry) => entry.id == lineId);
+      expect(line.platformInfo.platformType, '섬식', reason: lineId);
+      expect(line.platformInfo.unloadDoor, 'LEFT', reason: lineId);
+      expect(line.platformInfo.oppositeCrossing, 'Y', reason: lineId);
     }
 
     final sangnoksu = await repository.getStationDetail('station-sangnoksu');
