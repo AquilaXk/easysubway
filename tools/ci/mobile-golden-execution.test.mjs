@@ -315,3 +315,25 @@ test("workflow pins comparison, mutation, evidence, and no baseline writes", () 
   assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
   assert.equal(workflow.includes("--update-goldens"), false);
 });
+
+test("workflow runs golden comparison only for mobile golden inputs", () => {
+  const workflow = readFileSync(
+    path.join(repositoryRoot, ".github/workflows/mobile-golden.yml"),
+    "utf8",
+  );
+  const onSection = workflow.slice(0, workflow.indexOf("\njobs:"));
+  for (const event of ["pull_request", "push"]) {
+    const block = onSection.match(new RegExp(`^  ${event}:\\n((?:    .*\\n?)*)`, "mu"))?.[1];
+    assert.ok(block, event);
+    for (const pathFilter of [
+      ".fvmrc",
+      ".github/workflows/mobile-golden.yml",
+      "apps/mobile/**",
+      "tools/ci/mobile-golden-execution.mjs",
+      "tools/ci/mobile-golden-parity.mjs",
+      "tools/ci/mobile-host-test-parity.mjs",
+    ]) {
+      assert.ok(block.includes(`      - "${pathFilter}"\n`), `${event}: ${pathFilter}`);
+    }
+  }
+});

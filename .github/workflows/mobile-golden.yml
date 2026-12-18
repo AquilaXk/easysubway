@@ -4,8 +4,26 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
+    paths:
+      - ".fvmrc"
+      - ".github/workflows/mobile-golden.yml"
+      - "apps/mobile/**"
+      - "tools/ci/mobile-golden-execution.mjs"
+      - "tools/ci/mobile-golden-execution.test.mjs"
+      - "tools/ci/mobile-golden-parity.mjs"
+      - "tools/ci/mobile-golden-parity.test.mjs"
+      - "tools/ci/mobile-host-test-parity.mjs"
   push:
     branches: [main]
+    paths:
+      - ".fvmrc"
+      - ".github/workflows/mobile-golden.yml"
+      - "apps/mobile/**"
+      - "tools/ci/mobile-golden-execution.mjs"
+      - "tools/ci/mobile-golden-execution.test.mjs"
+      - "tools/ci/mobile-golden-parity.mjs"
+      - "tools/ci/mobile-golden-parity.test.mjs"
+      - "tools/ci/mobile-host-test-parity.mjs"
 
 permissions: {}
 
