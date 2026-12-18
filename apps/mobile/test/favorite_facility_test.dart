@@ -61,6 +61,14 @@ void main() {
     expect(verified.verificationStatusLabel, '');
     expect(metadataOnlyDescription.locationLabel, '1F-B1');
   });
+
+  test('즐겨찾기 시설 위치 라벨은 역 상세 시설과 같은 표시 정리 규칙을 쓴다', () {
+    final favorite = _favoriteFacility(description: '(1F)1번출입구옆(B1)대합실');
+
+    expect(favorite.locationLabel, '(1F) 1번 출입구 옆 (B1) 대합실');
+    expect(favorite.description, '(1F)1번출입구옆(B1)대합실');
+    expect(favorite.semanticLabel, contains('(1F) 1번 출입구 옆 (B1) 대합실'));
+  });
 }
 
 class FakeFavoriteFacilityRepository implements FavoriteFacilityRepository {

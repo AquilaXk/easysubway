@@ -243,7 +243,9 @@ void main() {
     expect(find.textContaining('한대앞 방면'), findsNothing);
   });
 
-  testWidgets('역정보(시설정보, 편의시설, 교통약자 시설 2열 격자) 및 하단 액션바가 렌더링된다', (tester) async {
+  testWidgets('역정보(시설정보, 편의시설, 교통약자 시설 2열 격자) 및 상단 액션 줄이 렌더링된다', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -271,7 +273,7 @@ void main() {
     expect(find.text('수유실'), findsWidgets);
     expect(find.text('휠체어 리프트'), findsNothing);
 
-    // 하단 고정 액션바 4종 버튼 검증
+    // 상단 액션 줄의 4종 버튼 검증
     expect(find.text('출발'), findsOneWidget);
     expect(find.text('도착'), findsOneWidget);
     expect(find.text('전체 시간표'), findsOneWidget);
@@ -431,7 +433,7 @@ void main() {
     expect(find.text('화장실 개찰구 밖'), findsOneWidget);
   });
 
-  testWidgets('출구 DB가 비어있으면 출구정보를 숨기고 역정보와 하단 액션바만 렌더링된다', (tester) async {
+  testWidgets('출구 DB가 비어있으면 출구정보를 숨기고 역정보와 상단 액션 줄만 렌더링된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -451,7 +453,7 @@ void main() {
     expect(find.text('전체 시간표'), findsOneWidget);
   });
 
-  testWidgets('출구와 시설 정보가 모두 비어있으면 해당 섹션들을 숨기고 하단 액션바만 안정적으로 노출된다', (
+  testWidgets('출구와 시설 정보가 모두 비어있으면 해당 섹션들을 숨기고 상단 액션 줄만 안정적으로 노출된다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -1099,6 +1101,8 @@ void main() {
       expect(cardFinder, findsOneWidget);
       final node = tester.getSemantics(cardFinder);
       expect(node.label, contains(facility.updatedLabel));
+      expect(node.label, contains('시설 상세 보기'));
+      expect(node.label, isNot(contains('시설 제보')));
       expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
     } finally {
       semantics.dispose();

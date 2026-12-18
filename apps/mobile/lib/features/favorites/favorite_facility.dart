@@ -1,4 +1,5 @@
 import '../stations/domain/facility_status.dart';
+import '../stations/domain/station_models.dart';
 
 abstract class FavoriteFacilityRepository {
   Future<List<FavoriteFacility>> listFavoriteFacilities();
@@ -119,18 +120,11 @@ class FavoriteFacility {
 
   String get dataSourceLabel => _dataSourceLabel(dataSourceType);
 
-  String get locationLabel {
-    if (description.trim().isNotEmpty) {
-      final descriptionLabel = _facilityUserLocationLabel(description);
-      if (descriptionLabel.isNotEmpty) {
-        return descriptionLabel;
-      }
-    }
-    if (floorFrom.trim().isNotEmpty && floorTo.trim().isNotEmpty) {
-      return '$floorFrom-$floorTo';
-    }
-    return '역내 위치 안내 참조';
-  }
+  String get locationLabel => formatFacilityLocationLabel(
+    description: description,
+    floorFrom: floorFrom,
+    floorTo: floorTo,
+  );
 
   String get updatedLabel => '최근 확인 $lastUpdatedAt';
 
@@ -142,18 +136,6 @@ class FavoriteFacility {
 String _dataConfidenceLabel(String dataConfidence) => '';
 
 String _facilityVerificationStatusLabel(String fieldValidationStatus) => '';
-
-final _fieldVerificationTagPattern = RegExp(r'현장\s*(검[증]됨|검[증] 전|재확인\s*필요)');
-final _adminVerifiedTagPattern = RegExp(r'관리자\s*검[수]');
-final _multiWhitespacePattern = RegExp(r'\s+');
-
-String _facilityUserLocationLabel(String description) {
-  var label = description.trim();
-  label = label.replaceAll(_fieldVerificationTagPattern, '');
-  label = label.replaceAll(_adminVerifiedTagPattern, '');
-  label = label.replaceAll(_multiWhitespacePattern, ' ').trim();
-  return label;
-}
 
 String _dataSourceLabel(String dataSourceType) {
   return switch (dataSourceType) {

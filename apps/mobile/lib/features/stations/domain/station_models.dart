@@ -537,18 +537,11 @@ class StationFacilityInfo {
   String get verificationStatusLabel =>
       _fieldVerificationStatusLabel(fieldValidationStatus);
 
-  String get locationLabel {
-    if (description.trim().isNotEmpty) {
-      final descriptionLabel = _facilityUserLocationLabel(description);
-      if (descriptionLabel.isNotEmpty) {
-        return descriptionLabel;
-      }
-    }
-    if (floorFrom.trim().isNotEmpty && floorTo.trim().isNotEmpty) {
-      return '$floorFrom-$floorTo';
-    }
-    return '역내 위치 안내 참조';
-  }
+  String get locationLabel => formatFacilityLocationLabel(
+    description: description,
+    floorFrom: floorFrom,
+    floorTo: floorTo,
+  );
 
   String get updatedLabel =>
       '최근 확인 ${stationVerifiedRelativeLabel(lastUpdatedAt)}';
@@ -565,6 +558,12 @@ class StationFacilityInfo {
 
   String get semanticLabel {
     return '$displayName, $typeLabel, $statusTitle, $locationLabel, $updatedLabel, $nextActionLabel';
+  }
+
+  /// 시설 카드는 탭하면 상세 화면을 연다. 제보는 상세 화면의 버튼에서만
+  /// 제공하므로 카드 라벨의 다음 행동은 상태별 제보 문구가 아니라 상세 보기다.
+  String get cardSemanticLabel {
+    return '$displayName, $typeLabel, $statusTitle, $locationLabel, $updatedLabel, 시설 상세 보기';
   }
 }
 
@@ -735,6 +734,42 @@ final _countMetaPattern = RegExp(r'\(?\s*count\s*=\s*\d+\s*\)?');
 final _fieldVerificationMetaPattern = RegExp(r'현장\s*(검[증]됨|검[증] 전|재확인\s*필요)');
 final _adminVerifiedMetaPattern = RegExp(r'관리자\s*검[수]');
 final _locationWhitespacePattern = RegExp(r'\s+');
+final _locationCommaPattern = RegExp(r'\s*,\s*');
+final _locationExitNumberPattern = RegExp(r'(\d+)\s*번\s*(출입구|출구)');
+final _locationClosingParenPattern = RegExp(r'\)\s*(?=\S)');
+final _locationFloorParenPrefixPattern = RegExp(
+  r'(\S)\s*(?=\((?:B\d+|\d+(?:\.\d+)?F|\d+층|지하\s*\d+층|지상\s*\d+층)\))',
+);
+final _locationDirectionPrefixPattern = RegExp(r'(\S)\s*(방면|방향)');
+final _locationDirectionSuffixPattern = RegExp(r'(방면|방향)\s*(?=[가-힣0-9])');
+final _locationNounsPattern = RegExp(
+  r'(\S)\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구|출입구|출입문|표내는곳|맞이방)',
+);
+// 역명이 `앞`으로 끝나는 `한대앞 방면`·`동묘앞역`은 역명을 쪼개지 않는다.
+final _locationSideWordsPattern = RegExp(
+  r'(\S)\s*(사이|뒤|옆|근처|중간|앞(?!\s*(?:방면|방향|역)))',
+);
+final _locationAnchoredSuffixPattern = RegExp(r'(출입구|출구|계단)\s*(쪽|측)');
+final _locationAfterSaiPattern = RegExp(r'사이\s*(?![에은는의로다])(?=[가-힣])');
+
+/// 시설 위치 원천 설명을 표시용 사용자 문구로 정리한다.
+///
+/// 원천 `description` 값은 바꾸지 않고 화면에 그릴 때만 정리한다. 정리 결과가
+/// 비면 층 정보로, 층 정보도 없으면 안내 문구로 대체한다.
+String formatFacilityLocationLabel({
+  required String description,
+  required String floorFrom,
+  required String floorTo,
+}) {
+  final descriptionLabel = _facilityUserLocationLabel(description);
+  if (descriptionLabel.isNotEmpty) {
+    return descriptionLabel;
+  }
+  if (floorFrom.trim().isNotEmpty && floorTo.trim().isNotEmpty) {
+    return '$floorFrom-$floorTo';
+  }
+  return '역내 위치 안내 참조';
+}
 
 String _facilityUserLocationLabel(String description) {
   var label = description.trim();
@@ -754,36 +789,58 @@ String _facilityUserLocationLabel(String description) {
   return _normalizeFacilityLocationSpacing(label);
 }
 
-/// 원천 시설 설명에 붙어 있는 출구·방면 표기를 표시용으로만 띄어 쓴다.
+/// 원천 시설 설명에 붙어 있는 출구·출입구·방면·동선 표기를 표시용으로만 띄어 쓴다.
 ///
-/// 원천 문자열은 고치지 않고 화면에 그릴 때 `9,10번출구사이`를
-/// `9, 10번 출구 사이`, `총신대입구방면9-2`를 `총신대입구 방면 9-2`처럼
-/// 읽기 쉽게 정리한다.
+/// 전국 원천은 `9,10번출구사이`, `(1F)1번출입구옆(B1)대합실`,
+/// `(1F)1번/2번출입구사이엘리베이터`처럼 붙여 쓰는 경우가 많다. 원천 문자열은
+/// 고치지 않고 화면에 그릴 때 읽기 쉽게 정리하며, 앞 규칙이 만든 공백 위에 다른
+/// 규칙이 다시 적용되도록 안정될 때까지 반복한다.
 String _normalizeFacilityLocationSpacing(String label) {
+  var value = label.replaceAll(_locationWhitespacePattern, ' ').trim();
+  for (var pass = 0; pass < 4; pass++) {
+    final next = _applyFacilityLocationSpacing(value);
+    if (next == value) {
+      break;
+    }
+    value = next;
+  }
+  return value.replaceAll(_locationWhitespacePattern, ' ').trim();
+}
+
+String _applyFacilityLocationSpacing(String label) {
   var value = label;
-  value = value.replaceAllMapped(RegExp(r'\s*,\s*'), (match) => ', ');
+  value = value.replaceAllMapped(_locationCommaPattern, (match) => ', ');
   value = value.replaceAllMapped(
-    RegExp(r'(\d+)\s*번\s*출구'),
-    (match) => '${match[1]}번 출구',
+    _locationExitNumberPattern,
+    (match) => '${match[1]}번 ${match[2]}',
   );
-  value = value.replaceAllMapped(RegExp(r'\)\s*(?=\S)'), (match) => ') ');
+  value = value.replaceAllMapped(_locationClosingParenPattern, (match) => ') ');
   value = value.replaceAllMapped(
-    RegExp(r'(\S)\s*(방면|방향)'),
-    (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(
-    RegExp(r'(방면|방향)\s*(?=\d)'),
+    _locationFloorParenPrefixPattern,
     (match) => '${match[1]} ',
   );
   value = value.replaceAllMapped(
-    RegExp(r'(\S)\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구)'),
+    _locationDirectionPrefixPattern,
     (match) => '${match[1]} ${match[2]}',
   );
   value = value.replaceAllMapped(
-    RegExp(r'(출구|계단)\s*(사이|앞|뒤|옆|쪽)'),
+    _locationDirectionSuffixPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _locationNounsPattern,
     (match) => '${match[1]} ${match[2]}',
   );
-  return value.replaceAll(RegExp(r'\s+'), ' ').trim();
+  value = value.replaceAllMapped(
+    _locationSideWordsPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    _locationAnchoredSuffixPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(_locationAfterSaiPattern, (match) => '사이 ');
+  return value;
 }
 
 String _dataSourceLabel(String dataSourceType) {

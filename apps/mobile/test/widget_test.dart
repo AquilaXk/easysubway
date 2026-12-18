@@ -13046,7 +13046,7 @@ void main() {
         expect(find.text('1번 출구 앞'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
-            '1번 출구 엘리베이터, 엘리베이터, 정상 운행, 1번 출구 앞, 최근 확인 3일 전, 시설 제보',
+            '1번 출구 엘리베이터, 엘리베이터, 정상 운행, 1번 출구 앞, 최근 확인 3일 전, 시설 상세 보기',
           ),
           findsOneWidget,
         );
@@ -13077,7 +13077,7 @@ void main() {
         );
         expect(
           find.bySemanticsLabel(
-            '3번 출구 에스컬레이터, 에스컬레이터, 정상 운행, 3번 출구 앞, 최근 확인 5일 전, 자세히 보기',
+            '3번 출구 에스컬레이터, 에스컬레이터, 정상 운행, 3번 출구 앞, 최근 확인 5일 전, 시설 상세 보기',
           ),
           findsOneWidget,
         );

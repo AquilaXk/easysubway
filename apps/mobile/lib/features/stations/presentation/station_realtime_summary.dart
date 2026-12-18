@@ -71,8 +71,13 @@ class StationRealtimeSummary extends StatelessWidget {
             lineDirectionContexts: lineDirectionContexts,
           );
 
+    final isRealtimeResult =
+        snapshot.status == RealtimeSnapshotStatus.fresh ||
+        snapshot.status == RealtimeSnapshotStatus.stale;
     final useTwoColumns =
-        groups.length == 2 && MediaQuery.textScalerOf(context).scale(14) <= 18;
+        isRealtimeResult &&
+        groups.length == 2 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 18;
     final titleRow = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -606,6 +611,8 @@ class _StationRealtimeRow extends StatelessWidget {
             const SizedBox(width: 4),
             Expanded(
               flex: 6,
+              // 좁은 2열 폭에서도 도착 시간을 말줄임으로 자르지 않도록 줄 수를
+              // 제한하지 않고 오른쪽 정렬로 줄바꿈한다.
               child: Text(
                 etaText,
                 textAlign: TextAlign.right,

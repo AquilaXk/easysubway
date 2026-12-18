@@ -73,8 +73,9 @@ class StationDetailNeighbor {
 /// 전국 전역에 공통 적용되는 상용 지하철 서비스와 같은 역 상세 화면 본문.
 ///
 /// 특정 역에 하드코딩되지 않고 [StationDetail], [StationFacilityInfo], [StationExitInfo]
-/// 도메인 데이터에 기반하여 역정보(시설정보·편의시설·교통약자 시설), 출구정보,
-/// 하단 고정 액션바([출발], [도착], [전체 시간표], [첫차·막차])를 표준 규격으로 렌더링한다.
+/// 도메인 데이터에 기반하여 방향 문맥, 상단 액션 줄([출발], [도착], [전체 시간표],
+/// [첫차·막차]), 실시간 도착·시간표, 역정보(시설정보·편의시설·교통약자 시설),
+/// 출구정보, 역무실 전화·안내·그 밖의 시설·역 안 이동을 표준 규격으로 렌더링한다.
 class StationDetailBody extends StatelessWidget {
   const StationDetailBody({
     required this.state,

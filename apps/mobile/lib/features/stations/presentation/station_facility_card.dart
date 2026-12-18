@@ -61,7 +61,7 @@ class StationFacilityCard extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: facility.semanticLabel,
+      label: facility.cardSemanticLabel,
       button: true,
       child: Material(
         color: EasySubwayAccessibleColors.surface,

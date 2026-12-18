@@ -17,11 +17,11 @@ class _ElevatorStatusContract {
 final _contracts = <_ElevatorStatusContract>[
   _ElevatorStatusContract(
     'BROKEN',
-    RegExp(r'^1번 출구 엘리베이터, 엘리베이터, 이용할 수 없어요, 1번 출구, 최근 확인 .+, 대체 출구 보기$'),
+    RegExp(r'^1번 출구 엘리베이터, 엘리베이터, 이용할 수 없어요, 1번 출구, 최근 확인 .+, 시설 상세 보기$'),
   ),
   _ElevatorStatusContract(
     'NORMAL',
-    RegExp(r'^1번 출구 엘리베이터, 엘리베이터, 정상 운행, 1번 출구, 최근 확인 .+, 시설 제보$'),
+    RegExp(r'^1번 출구 엘리베이터, 엘리베이터, 정상 운행, 1번 출구, 최근 확인 .+, 시설 상세 보기$'),
   ),
 ];
 
