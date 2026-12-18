@@ -3483,6 +3483,37 @@ void main() {
     expect(routeDraftController.draft.destination?.nameKo, '잠실');
   });
 
+  testWidgets('홈 노선도 상단 오버레이 슬롯 검색은 실제 역 검색 화면을 슬롯 모드로 연다', (tester) async {
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        repository: FakeStationSearchRepository(),
+        reportRepository: FakeFacilityReportRepository(),
+        favoriteRepository: FakeFavoriteStationRepository(),
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(
+      tester.getCenter(
+        find.byKey(const Key('networkMapStation-sangnoksu-seoul-4')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapStationPopoverItem(tester, _popoverOriginLabel);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('networkMapRouteDraftPickDestination')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StationSearchScreen), findsOneWidget);
+    final screen = tester.widget<StationSearchScreen>(
+      find.byType(StationSearchScreen),
+    );
+    expect(screen.pickSlot, RouteDraftSlot.destination);
+  });
+
   testWidgets('#1948 상단바 경유 추가 진입점 탭은 출발/도착 사이에 경유 행을 넣고 지우면 추가 버튼이 복귀한다', (
     tester,
   ) async {

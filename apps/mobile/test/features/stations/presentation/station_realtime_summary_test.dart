@@ -407,6 +407,48 @@ void main() {
     expect(find.text('중앙'), findsNothing);
   });
 
+  testWidgets('제공처 출발 상태와 도착 예정 시각 0·진입 위치 표기를 사용자 문구로 정리한다', (tester) async {
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        arrivals: [
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '사당',
+            destination: '불암산',
+            direction: '상행',
+            trainNo: '4001',
+            message: '출발',
+          ),
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '사당',
+            destination: '오이도',
+            direction: '하행',
+            trainNo: '4002',
+            message: '',
+            etaSeconds: 0,
+          ),
+          RealtimeArrival(
+            lineId: 'seoul-4',
+            stationName: '사당',
+            destination: '안산',
+            direction: '하행',
+            trainNo: '4003',
+            message: '',
+            positionMessage: '2역전 진입',
+          ),
+        ],
+      ),
+    );
+
+    expect(find.text('출발'), findsOneWidget);
+    expect(find.text('도착'), findsOneWidget);
+    expect(find.text('2역전'), findsOneWidget);
+    expect(find.text('2역전 진입'), findsNothing);
+  });
+
   testWidgets('도착 행이 2열이어도 큰 글자(1.3x)에서는 세로로 쌓고 잘리지 않는다', (tester) async {
     await pump(
       tester,

@@ -465,6 +465,140 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$width');
     }
   });
+
+  testWidgets('역 id가 바뀌면 선택 호선을 초기화하고 새 역을 불러온다', (tester) async {
+    final repository = _NeighborStationRepository();
+    final realtimeRepository = _SadangRealtimeRepository();
+
+    Widget buildScreen(String stationId) {
+      return MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: repository,
+            realtimeRepository: realtimeRepository,
+            stationId: stationId,
+            enableRealtimePolling: false,
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildScreen('station-sadang'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(buildScreen('station-bangbae'));
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedStationIds.last, 'station-bangbae');
+    expect(find.text('방배'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationLineBadgeTab-seoul-2')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('onSelectNeighbor가 있으면 인접 역 탭은 외부 콜백만 호출한다', (tester) async {
+    final repository = _NeighborStationRepository();
+    final selected = <StationDetailNeighbor>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: repository,
+            networkMapRepository: _SadangNetworkMapRepository(),
+            realtimeRepository: _SadangRealtimeRepository(),
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+            onSelectNeighbor: selected.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('nearbyStationLineBarLeftName')));
+    await tester.pumpAndSettle();
+
+    expect(selected, hasLength(1));
+    expect(selected.single.stationId, 'station-bangbae');
+    expect(repository.requestedStationIds, ['station-sadang']);
+  });
+
+  testWidgets('선택 호선이 상세 응답에서 사라지면 첫 호선으로 되돌아간다', (tester) async {
+    final repository = _MutableLinesStationRepository();
+    final realtimeRepository = _SadangRealtimeRepository();
+
+    Widget buildScreen() {
+      return MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: repository,
+            realtimeRepository: realtimeRepository,
+            stationId: 'station-sadang',
+            enableRealtimePolling: false,
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+    await tester.pumpAndSettle();
+
+    repository.removeLine('seoul-4');
+    await tester.pumpWidget(buildScreen());
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('stationLineBadgeTab-seoul-4')), findsNothing);
+    expect(
+      find.byKey(const Key('stationLineBadgeTab-seoul-2')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _MutableLinesStationRepository extends _FakeStationSearchRepository {
+  final List<StationSearchLine> _lines = [
+    const StationSearchLine(
+      id: 'seoul-2',
+      name: '수도권 2호선',
+      color: '#00A84D',
+      stationCode: '226',
+    ),
+    const StationSearchLine(
+      id: 'seoul-4',
+      name: '수도권 4호선',
+      color: '#00A5DE',
+      stationCode: '433',
+    ),
+  ];
+
+  void removeLine(String lineId) {
+    _lines.removeWhere((line) => line.id == lineId);
+  }
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    return StationDetail(
+      id: 'station-sadang',
+      nameKo: '사당',
+      nameEn: 'Sadang',
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      latitude: 37.476,
+      longitude: 126.981,
+      lines: _lines,
+    );
+  }
+
+  @override
+  Future<List<StationExitInfo>> listStationExits(String stationId) async =>
+      const [];
 }
 
 class _NeighborStationRepository extends _SadangStationSearchRepository {

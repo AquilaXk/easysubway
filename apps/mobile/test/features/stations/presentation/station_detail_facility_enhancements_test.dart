@@ -120,6 +120,9 @@ void main() {
     List<StationFacilityInfo> facilities = testFacilities,
     Future<void> Function(FacilityReportTarget)? onOpenFacilityReport,
     RouteDraftController? routeDraftController,
+    RealtimeSnapshot realtimeSnapshot = const RealtimeSnapshot.loading(),
+    Map<String, RealtimeSnapshot> realtimeLineSnapshots = const {},
+    StationSearchLine? selectedLine,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -129,7 +132,10 @@ void main() {
             detail: detail,
             exits: exits,
             facilities: facilities,
+            realtimeSnapshot: realtimeSnapshot,
+            realtimeLineSnapshots: realtimeLineSnapshots,
           ),
+          selectedLine: selectedLine,
           onRetryRealtime: () {},
           onOpenFacilityReport: onOpenFacilityReport ?? (_) async {},
           mapLauncher: const UrlLauncherKakaoMapLauncher(),
@@ -346,6 +352,130 @@ void main() {
 
     expect(find.text('내리는 문 오른쪽'), findsOneWidget);
     expect(find.text('반대편 이동 불가능'), findsOneWidget);
+  });
+
+  testWidgets('공식 승강장 정보가 단축어가 아니면 시설 키워드 규칙으로 해석한다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const detailWithPlatformInfo = StationDetail(
+      id: 'station-sangnoksu',
+      nameKo: '상록수',
+      nameEn: 'Sangnoksu',
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      latitude: 37.302,
+      longitude: 126.865,
+      lines: [
+        StationSearchLine(
+          id: 'seoul-4',
+          name: '수도권 4호선',
+          color: '#00A5DE',
+          stationCode: '450',
+          platformInfo: StationPlatformInfo(platformType: '상대식 승강장'),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(buildDetailBody(detail: detailWithPlatformInfo));
+    await tester.pumpAndSettle();
+
+    expect(find.text('승강장 양쪽'), findsOneWidget);
+  });
+
+  testWidgets('호선이 없는 역은 실시간 요약에 통합 스냅샷을 그대로 보여 준다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const detailWithoutLines = StationDetail(
+      id: 'station-sangnoksu',
+      nameKo: '상록수',
+      nameEn: 'Sangnoksu',
+      region: '수도권',
+      dataQualityLevel: 'LEVEL_1',
+      lastVerifiedAt: '2026-09-27',
+      latitude: 37.302,
+      longitude: 126.865,
+      lines: [],
+    );
+
+    await tester.pumpWidget(
+      buildDetailBody(
+        detail: detailWithoutLines,
+        exits: const [],
+        facilities: const [],
+        realtimeSnapshot: const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-4',
+              stationName: '상록수',
+              destination: '사당',
+              direction: '상행',
+              trainNo: '4001',
+              message: '',
+              etaSeconds: 120,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('사당행'), findsOneWidget);
+    expect(find.text('2분'), findsOneWidget);
+  });
+
+  testWidgets('선택 호선과 통합 스냅샷 호선이 다르면 선택 호선 도착만 거른다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const selectedLine = StationSearchLine(
+      id: 'seoul-4',
+      name: '수도권 4호선',
+      color: '#00A5DE',
+      stationCode: '450',
+    );
+
+    await tester.pumpWidget(
+      buildDetailBody(
+        selectedLine: selectedLine,
+        realtimeSnapshot: const RealtimeSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          arrivals: [
+            RealtimeArrival(
+              lineId: 'seoul-2',
+              stationName: '상록수',
+              destination: '사당',
+              direction: '하행',
+              trainNo: '2001',
+              message: '',
+              etaSeconds: 120,
+            ),
+            RealtimeArrival(
+              lineId: 'seoul-4',
+              stationName: '상록수',
+              destination: '오이도',
+              direction: '하행',
+              trainNo: '4001',
+              message: '',
+              etaSeconds: 240,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('오이도행'), findsOneWidget);
+    expect(find.text('사당행'), findsNothing);
   });
 
   testWidgets('화장실 정보가 전혀 없으면 개찰구 밖을 날조하지 않고 화장실 칸을 뺀다', (tester) async {
@@ -1097,6 +1227,101 @@ void main() {
       expect(node.label, contains('시설 상세 보기'));
       expect(node.label, isNot(contains('시설 제보')));
       expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('그 밖의 시설 카드의 제보 버튼은 역·시설 제보 대상으로 연결된다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    FacilityReportTarget? reportedTarget;
+    await tester.pumpWidget(
+      buildDetailBody(
+        onOpenFacilityReport: (target) async {
+          reportedTarget = target;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('stationFacilityCard-facility-toilet-1'));
+    expect(card, findsOneWidget);
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(FacilityDetailScreen), findsOneWidget);
+
+    final report = find.byKey(
+      const Key('facilityDetailReportButton-facility-toilet-1'),
+    );
+    await tester.ensureVisible(report);
+    await tester.pumpAndSettle();
+    await tester.tap(report);
+    await tester.pumpAndSettle();
+
+    expect(reportedTarget, isNotNull);
+    expect(reportedTarget!.stationId, 'station-sangnoksu');
+    expect(reportedTarget!.facilityId, 'facility-toilet-1');
+  });
+
+  testWidgets('편의시설 주의 상태는 스크린리더 라벨에 함께 노출되고 탭하면 상세로 간다', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const brokenBike = StationFacilityInfo(
+      id: 'facility-bike-1',
+      stationId: 'station-sangnoksu',
+      exitId: '',
+      type: 'BICYCLE',
+      name: '자전거보관소',
+      floorFrom: '1F',
+      floorTo: '1F',
+      description: '1번 출구 앞',
+      status: 'BROKEN',
+      dataConfidence: 'HIGH',
+      lastUpdatedAt: '2026-09-27',
+    );
+    final semantics = tester.ensureSemantics();
+    FacilityReportTarget? reportedTarget;
+    try {
+      await tester.pumpWidget(
+        buildDetailBody(
+          facilities: const [brokenBike],
+          onOpenFacilityReport: (target) async {
+            reportedTarget = target;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('이용할 수 없어요'), findsWidgets);
+      expect(
+        find.bySemanticsLabel(RegExp('자전거보관소 있음, 이용할 수 없어요')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const Key('stationFacilityDetailButton-facility-bike-1')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FacilityDetailScreen), findsOneWidget);
+
+      final report = find.byKey(
+        const Key('facilityDetailReportButton-facility-bike-1'),
+      );
+      await tester.ensureVisible(report);
+      await tester.pumpAndSettle();
+      await tester.tap(report);
+      await tester.pumpAndSettle();
+      expect(reportedTarget, isNotNull);
+      expect(reportedTarget!.facilityId, 'facility-bike-1');
     } finally {
       semantics.dispose();
     }
