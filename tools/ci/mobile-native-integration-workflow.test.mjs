@@ -78,7 +78,8 @@ test("native workflow runs one bounded Android and iOS simulator Journey smoke",
   assert.match(workflow, /^          name: mobile-native-android-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m);
 
   assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n    timeout-minutes: 40\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
-  assert.equal((workflow.match(/flutter-version: "3\.44\.0"/gu) ?? []).length, 2);
+  assert.equal((workflow.match(/flutter-version-file: \.fvmrc/gu) ?? []).length, 2);
+  assert.doesNotMatch(workflow, /flutter-version:/u);
   assert.equal((workflow.match(/flutter pub get --enforce-lockfile/gu) ?? []).length, 2);
   assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
   assert.match(workflow, /^        run: bash \.\.\/\.\.\/tools\/ci\/ios-native-drive\.sh$/m);
@@ -1109,7 +1110,7 @@ test("native Journey smoke stays server-only and bounded to success, failure, an
 });
 
 // iOS lane: Xcode 빌드 캐시와 Flutter iOS 시뮬레이터 VM service 연결 수정(#3036).
-const flutterVersion = workflow.match(/flutter-version: "([\d.]+)"/u)?.[1];
+const flutterVersion = JSON.parse(readFileSync(new URL("../../.fvmrc", import.meta.url), "utf8")).flutter;
 const flutterPatchDir = new URL("./flutter-patches/", import.meta.url);
 const flutterPatchFile = `${flutterVersion}-ios-simulator-log-stream-ready.patch`;
 const flutterPatch = readFileSync(new URL(flutterPatchFile, flutterPatchDir), "utf8");

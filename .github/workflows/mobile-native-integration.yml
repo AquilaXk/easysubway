@@ -7,6 +7,7 @@ on:
       - ".github/workflows/mobile-native-integration.yml"
       - "apps/mobile/android/**"
       - "apps/mobile/ios/**"
+      - ".fvmrc"
       - "apps/mobile/integration_test/native_test.dart"
       - "apps/mobile/integration_test/core_screen_a11y_smoke_test.dart"
       - "apps/mobile/integration_test/native_smoke_test.dart"
@@ -44,6 +45,7 @@ on:
       - ".github/workflows/mobile-native-integration.yml"
       - "apps/mobile/android/**"
       - "apps/mobile/ios/**"
+      - ".fvmrc"
       - "apps/mobile/integration_test/native_test.dart"
       - "apps/mobile/integration_test/core_screen_a11y_smoke_test.dart"
       - "apps/mobile/integration_test/native_smoke_test.dart"
@@ -106,7 +108,7 @@ jobs:
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
-          flutter-version: "3.44.0"
+          flutter-version-file: .fvmrc
           cache: true
       - name: Install Flutter dependencies
         working-directory: apps/mobile
@@ -181,7 +183,7 @@ jobs:
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
-          flutter-version: "3.44.0"
+          flutter-version-file: .fvmrc
           cache: true
           # 패치한 SDK가 캐시에 저장되므로 키에 패치 해시를 넣는다. 패치가 바뀌면 이전 패치가 남은 SDK 대신 새 SDK를 받는다.
           cache-key: flutter-:os:-:channel:-:version:-:arch:-:hash:-patch-${{ hashFiles('tools/ci/flutter-patches/*.patch') }}
