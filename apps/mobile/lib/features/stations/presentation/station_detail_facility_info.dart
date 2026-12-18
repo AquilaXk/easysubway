@@ -282,17 +282,29 @@ class _StationInfoSection extends StatelessWidget {
     };
 
     final tags = [
-      ('train', '승강장', platformTag),
-      ('toilet-paper', '화장실', toiletTag),
-      ('door-exit', '내리는 문', doorTag),
-      ('arrows-left-right', '반대편', crossPlatformTag),
+      ('assets/icons/station_platform.svg', '승강장', platformTag),
+      ('assets/icons/station_restroom.svg', '화장실', toiletTag),
+      (
+        doorTag == '왼쪽'
+            ? 'assets/icons/station_door_left.svg'
+            : 'assets/icons/station_door_right.svg',
+        '내리는 문',
+        doorTag,
+      ),
+      (
+        crossPlatformTag == '이동 불가능'
+            ? 'assets/icons/station_opposite_blocked.svg'
+            : 'assets/icons/station_opposite.svg',
+        '반대편',
+        crossPlatformTag,
+      ),
     ];
     return _StationInfoGroup(
       title: '',
       items: [
-        for (final (iconName, label, tag) in tags)
+        for (final (assetPath, label, tag) in tags)
           if (tag != null)
-            _FacilityTagItem(svgIconName: iconName, label: label, tag: tag),
+            _FacilityTagItem(assetPath: assetPath, label: label, tag: tag),
       ],
     );
   }
@@ -448,12 +460,12 @@ class _TagRule {
 
 class _FacilityTagItem extends StatelessWidget {
   const _FacilityTagItem({
-    required this.svgIconName,
+    required this.assetPath,
     required this.label,
     required this.tag,
   });
 
-  final String svgIconName;
+  final String assetPath;
   final String label;
   final String tag;
 
@@ -467,13 +479,13 @@ class _FacilityTagItem extends StatelessWidget {
       child: Row(
         children: [
           _FacilityIconCircle(
-            child: AppSvgIcon.tabler(
-              svgIconName,
+            child: AppSvgIcon(
+              assetPath,
               size: 18,
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayAccessibleColors.secondaryText,
             ),
           ),
-          const SizedBox(width: EasySubwaySpacing.sm),
+          const SizedBox(width: EasySubwaySpacing.md),
           Flexible(
             child: Text(
               '$label $tag',
@@ -498,8 +510,8 @@ class _FacilityIconCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 32,
-      height: 32,
+      width: 26,
+      height: 26,
       alignment: Alignment.center,
       decoration: const ShapeDecoration(
         shape: CircleBorder(
@@ -786,7 +798,7 @@ class _FacilityAvailabilityLabel extends StatelessWidget {
                       ),
                     ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: EasySubwaySpacing.md),
             Flexible(
               child: ExcludeSemantics(
                 child: Text(

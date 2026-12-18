@@ -236,8 +236,10 @@ class _StationFavoriteCell extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Center(
-                  child: AppSvgIcon.tabler(
-                    isFavorite ? 'star-filled' : 'star',
+                  child: AppSvgIcon(
+                    isFavorite
+                        ? 'assets/icons/station_star_filled.svg'
+                        : 'assets/icons/station_star.svg',
                     size: 22,
                     color: iconColor,
                   ),

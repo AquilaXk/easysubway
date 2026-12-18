@@ -70,10 +70,10 @@ class _StationDetailContextChrome extends StatelessWidget {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
                 ),
-                icon: const AppSvgIcon.tabler(
-                  'x',
-                  size: 24,
-                  color: EasySubwayAccessibleColors.contentPrimary,
+                icon: const AppSvgIcon(
+                  'assets/icons/station_close.svg',
+                  size: 26,
+                  color: EasySubwayAccessibleColors.contentSecondary,
                 ),
               ),
           ],

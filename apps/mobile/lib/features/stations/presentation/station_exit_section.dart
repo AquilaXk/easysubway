@@ -134,13 +134,14 @@ class _StationExitSectionState extends State<StationExitSection> {
                             ),
                             elevation: 1,
                             child: SizedBox(
-                              width: 36,
-                              height: 36,
+                              width: EasySubwayTouchTarget.iconOnly,
+                              height: EasySubwayTouchTarget.iconOnly,
                               child: Center(
-                                child: AppSvgIcon.tabler(
-                                  'arrows-maximize',
-                                  size: 18,
-                                  color: EasySubwayAccessibleColors.text,
+                                child: AppSvgIcon(
+                                  'assets/icons/station_map_view.svg',
+                                  size: 24,
+                                  color:
+                                      EasySubwayAccessibleColors.secondaryText,
                                 ),
                               ),
                             ),
@@ -230,7 +231,13 @@ class _ExitSelector extends StatelessWidget {
             IconButton(
               tooltip: '이전 출구',
               onPressed: hasPrevious ? () => onSelect(selectedIndex - 1) : null,
-              icon: const AppSvgIcon.tabler('chevron-left', size: 20),
+              style: IconButton.styleFrom(
+                foregroundColor: EasySubwayAccessibleColors.secondaryText,
+              ),
+              icon: const AppSvgIcon(
+                'assets/icons/station_chevron_left.svg',
+                size: 24,
+              ),
             ),
             const VerticalDivider(
               width: 1,
@@ -269,9 +276,9 @@ class _ExitSelector extends StatelessWidget {
                         children: [
                           _ExitNumberBadge(number: exit.exitNumber),
                           const Text('번 출구', style: _labelStyle),
-                          const AppSvgIcon.tabler(
-                            'chevron-down',
-                            size: 18,
+                          const AppSvgIcon(
+                            'assets/icons/station_caret_down.svg',
+                            size: 10,
                             color: EasySubwayAccessibleColors.secondaryText,
                           ),
                         ],
@@ -288,7 +295,13 @@ class _ExitSelector extends StatelessWidget {
             IconButton(
               tooltip: '다음 출구',
               onPressed: hasNext ? () => onSelect(selectedIndex + 1) : null,
-              icon: const AppSvgIcon.tabler('chevron-right', size: 20),
+              style: IconButton.styleFrom(
+                foregroundColor: EasySubwayAccessibleColors.secondaryText,
+              ),
+              icon: const AppSvgIcon(
+                'assets/icons/station_chevron_right.svg',
+                size: 24,
+              ),
             ),
           ],
         ),
@@ -311,29 +324,40 @@ class _ExitNumberBadge extends StatelessWidget {
 
   final String number;
 
-  static const _diameter = 24.0;
+  static const _diameter = 16.0;
 
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(
       context,
     ).clamp(maxScaleFactor: lineMarkFixedChromeMaxTextScale);
+    final side = scaler.scale(_diameter);
     return Container(
-      width: scaler.scale(_diameter),
-      height: scaler.scale(_diameter),
+      width: side,
+      height: side,
+      padding: const EdgeInsets.all(0.8),
       decoration: const ShapeDecoration(
-        color: EasySubwayAccessibleColors.primary,
-        shape: CircleBorder(),
+        color: EasySubwayAccessibleColors.surface,
+        shape: CircleBorder(
+          side: BorderSide(color: EasySubwayAccessibleColors.contentPrimary),
+        ),
       ),
       alignment: Alignment.center,
-      child: Text(
-        number,
-        maxLines: 1,
-        textScaler: scaler,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: EasySubwayFontWeight.emphasis,
-          color: EasySubwayAccessibleColors.onPrimary,
+      child: Container(
+        decoration: const ShapeDecoration(
+          color: EasySubwayAccessibleColors.primary,
+          shape: CircleBorder(),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          number,
+          maxLines: 1,
+          textScaler: scaler,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: EasySubwayFontWeight.emphasis,
+            color: EasySubwayAccessibleColors.onPrimary,
+          ),
         ),
       ),
     );

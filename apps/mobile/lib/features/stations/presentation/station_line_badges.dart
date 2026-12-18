@@ -170,18 +170,18 @@ class StationLineBadgeTab extends StatelessWidget {
                     ),
                   ),
                   Positioned(
-                    bottom: 1,
+                    bottom: 0,
                     child: SizedBox(
-                      width: isSingleChar ? 32 : 44,
-                      height: 3,
+                      width: isSingleChar ? 22 : 44,
+                      height: 2,
                       child: DecoratedBox(
                         decoration: ShapeDecoration(
                           color: selected
-                              ? lineInkOnWhite(line.badgeColor)
+                              ? EasySubwayAccessibleColors.secondaryText
                               : Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              EasySubwayRadius.control,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(EasySubwayRadius.control),
                             ),
                           ),
                         ),

@@ -527,19 +527,25 @@ class _StationDetailScrollToTopButton extends StatelessWidget {
           key: const Key('stationDetailScrollToTopButton'),
           customBorder: const CircleBorder(),
           onTap: scrollToTop,
-          child: Container(
+          child: SizedBox(
             width: EasySubwayTouchTarget.iconOnly,
             height: EasySubwayTouchTarget.iconOnly,
-            decoration: const ShapeDecoration(
-              shape: CircleBorder(
-                side: BorderSide(color: EasySubwayAccessibleColors.line),
-              ),
-            ),
-            child: const Center(
-              child: AppSvgIcon.tabler(
-                'chevron-up',
-                size: 22,
-                color: EasySubwayAccessibleColors.secondaryText,
+            child: Center(
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: const ShapeDecoration(
+                  shape: CircleBorder(
+                    side: BorderSide(color: EasySubwayAccessibleColors.line),
+                  ),
+                ),
+                child: const Center(
+                  child: AppSvgIcon(
+                    'assets/icons/station_arrow_up.svg',
+                    size: 16,
+                    color: EasySubwayAccessibleColors.secondaryText,
+                  ),
+                ),
               ),
             ),
           ),

@@ -398,9 +398,12 @@ class _StationDetailTopBar extends StatelessWidget {
     final badgeColor = timetableMode
         ? EasySubwayAccessibleColors.secondaryText
         : EasySubwayAccessibleColors.red;
+    final badgeFill = timetableMode
+        ? EasySubwayAccessibleColors.surface
+        : EasySubwayAccessibleColors.statusDangerSurface;
     final badgeBorder = timetableMode
         ? EasySubwayAccessibleColors.line
-        : EasySubwayAccessibleColors.red;
+        : EasySubwayAccessibleColors.statusDangerSurface;
     return Row(
       children: [
         Expanded(
@@ -425,9 +428,9 @@ class _StationDetailTopBar extends StatelessWidget {
             label: badgeLabel,
             child: ExcludeSemantics(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 decoration: ShapeDecoration(
-                  color: EasySubwayAccessibleColors.surface,
+                  color: badgeFill,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
                       EasySubwayRadius.control,
@@ -458,10 +461,10 @@ class _StationDetailTopBar extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: EdgeInsets.zero,
           ),
-          icon: const AppSvgIcon.tabler(
-            'refresh',
-            size: 22,
-            color: EasySubwayAccessibleColors.text,
+          icon: const AppSvgIcon(
+            'assets/icons/station_refresh.svg',
+            size: 28,
+            color: EasySubwayAccessibleColors.secondaryText,
           ),
         ),
         IconButton(
@@ -473,10 +476,10 @@ class _StationDetailTopBar extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: EdgeInsets.zero,
           ),
-          icon: const AppSvgIcon.tabler(
-            'x',
-            size: 24,
-            color: EasySubwayAccessibleColors.text,
+          icon: const AppSvgIcon(
+            'assets/icons/station_close.svg',
+            size: 26,
+            color: EasySubwayAccessibleColors.secondaryText,
           ),
         ),
         const SizedBox(width: 4),
