@@ -688,6 +688,7 @@
     {"path":"tools/datapack/lib/kric-station-row-timetable-trips.test.mjs","semanticOwner":"data903","classes":["required-pr"],"durationMs":40},
     {"path":"tools/datapack/lib/kric-station-timetable-api-trips.test.mjs","semanticOwner":"data903","classes":["required-pr"],"durationMs":40},
     {"path":"tools/datapack/lib/kric-korail-timetable.test.mjs","semanticOwner":"data903","classes":["required-pr"],"durationMs":60},
+    {"path":"tools/datapack/lib/kric-official-platform-info.test.mjs","semanticOwner":"data10","classes":["required-pr"],"durationMs":50},
     {"path":"tools/datapack/lib/kric-station-lines-timetable.test.mjs","semanticOwner":"data903","classes":["required-pr"],"durationMs":60},
     {"path":"tools/datapack/lib/service-day-seconds.test.mjs","semanticOwner":"data918","classes":["required-pr"],"durationMs":10},
     {"path":"tools/datapack/lib/kric-retained-gwangju-projection.test.mjs","semanticOwner":"data913","classes":["required-pr"],"durationMs":60},
