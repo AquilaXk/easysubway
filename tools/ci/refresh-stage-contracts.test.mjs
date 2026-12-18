@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { CANONICAL_PACK_PATH, INPUT_PATH, INVENTORY_PATH, LEDGER_PATH, PACK_STAMP_KEYS, POLICY, RECORDED, REPLAY, REVIEWED_PACK_PATH, buildCapitalSnapshot, packSourcesOf, filenames, recordedTrees, replayMutations, runsOf, sourceInputOf } from "../datapack/test-fixtures/refresh-recorded-runs.mjs";
+import { CANONICAL_PACK_PATH, COVERAGE_GOLDEN_PATH, INPUT_PATH, INVENTORY_PATH, LEDGER_PATH, PACK_STAMP_KEYS, POLICY, RECORDED, REPLAY, REVIEWED_PACK_PATH, buildCapitalSnapshot, packSourcesOf, filenames, recordedTrees, replayMutations, runsOf, sourceInputOf } from "../datapack/test-fixtures/refresh-recorded-runs.mjs";
 import { projectIncheonAccessibilityFixtureRows } from "../datapack/materialize-incheon-accessibility.mjs";
 import { buildSnapshotDiff } from "../datapack/source-snapshot-policy.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -28,6 +28,7 @@ import {
 
 // #1012: 정기 갱신 4종의 자동 병합 정책 계약. 경로 allowlist·소유 항목·소유 필드의 ground truth는 기록된 실제 갱신 PR 헤드다.
 // fixture(refresh-recorded-runs.json)는 PR #937·#965·#1003·#1009·#1010·#1011의 base·head를 git show로 읽은 변경 파일 목록, 원장 행, inventory 항목의 바뀐 필드다.
+// #1009의 서울 경로 목록에는 워크플로가 커버리지 골든 해시를 함께 커밋하게 된 뒤의 단계 계약을 반영해 골든 파일을 더했다.
 // 이전 세대 PR(#644·#651·#667·#671·#708·#713)은 후보 spec·hash evidence를 같이 바꾸던 #862 결정 C 이전 산출물이라 기준으로 삼지 않는다.
 const GOVERNANCE_PATH = "tools/datapack/source-governance-policy.json";
 const SLA_PATH = "release/product-gates/datapack-freshness-sla.json";
@@ -85,6 +86,15 @@ test("소유 inventory 항목과 필드 표는 기록된 실제 실행이 바꾼
   const kricFields = ["observedDataUpdatedAt", "retrievedAt", "admissionEvidence", "accessibilityAdmissionEvidence"];
   assert.deepEqual(REFRESH_STAGES["kric-facility-refresh"].owned, { [KRIC_STANDARD]: kricFields, [KRIC_ESCALATOR]: kricFields });
   assert.deepEqual(REFRESH_STAGES["gwangju-timetable-refresh"].owned, { "kric-nationwide-timetable-file": ["retrievedAt", "retainedScheduleAdmissionEvidence"] });
+});
+
+test("서울 접근성 단계는 커버리지 골든 해시 갱신 경로를 정확히 한 번 포함해야 한다", () => {
+  const [run] = runsOf("seoul-accessibility-refresh");
+  assert.equal(refreshFileViolation(run.stage, run.files), null);
+  const withoutGolden = run.files.filter(({ filename }) => filename !== COVERAGE_GOLDEN_PATH);
+  assert.match(refreshFileViolation(run.stage, withoutGolden), /정확히 하나여야 하는 경로 종류가 아니다: tools\/datapack\/testdata\/official-source-coverage\.sha256/u);
+  assert.notEqual(refreshFileViolation(run.stage, [...run.files, { filename: COVERAGE_GOLDEN_PATH, status: "modified" }]), null);
+  assert.match(refreshFileViolation(run.stage, run.files.map((entry) => (entry.filename === COVERAGE_GOLDEN_PATH ? { ...entry, status: "added" } : entry))), /변경 종류\(added\)가 modified가 아니다/u);
 });
 
 test("단계별 경로 allowlist: .github·tools 코드·governance·SLA·후보 산출물은 어떤 단계도 허용하지 않는다", () => {

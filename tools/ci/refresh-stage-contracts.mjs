@@ -7,7 +7,7 @@
 //   수도권 topology   #965 #1003 (#936 #952도 같은 모양): 파일 7개, 원장은 바뀌지 않는다(등록은 병합 뒤 등록 workflow의 몫).
 //   광주 보관 시간표   #937 #1011 (#1004도 같다): 원장·inventory 두 파일.
 //   KRIC 시설         #1010: 원장·inventory·새 snapshot 파일.
-//   서울 접근성       #1009: 원장·inventory·입력 파일·새 snapshot 파일.
+//   서울 접근성       #1009: 원장·inventory·입력 파일·새 snapshot 파일(공식 원천 커버리지 골든 해시 갱신이 추가된 뒤로는 골든 파일까지 다섯 파일이다).
 // 이전 세대(#644 #651 #667 #671 #708 #713)는 후보 spec·hash evidence·release request까지 같이 바꾸던 결정 C 이전 산출물이라 기준이 아니다.
 // 원본 응답의 출처는 병합 뒤 등록 workflow가 OCI 원본으로 확인한다. 수도권 topology의 원본은 커밋된 snapshot 파일 바이트 자체이고(run-current-capital-route-topology-registration.mjs:
 // `rawSha256 = sha256(admission.topologyBytes)`를 게시하고 `sha256(raw) !== journal.rawSha256`·`receipt.rawObjectSha256 !== journal.rawSha256`를 대조한다), 이 단계가 증거 행에 싣는
@@ -43,6 +43,7 @@ import {
 const LEDGER_PATH = "tools/datapack/release/source-snapshots.json";
 const INVENTORY_PATH = "tools/datapack/source-inventory.json";
 const SEOUL_INPUT_PATH = "tools/datapack/inputs/capital-pilot-production-source-input.json";
+const COVERAGE_GOLDEN_PATH = "tools/datapack/testdata/official-source-coverage.sha256";
 const CANONICAL_PACK_PATH = "tools/datapack/release/capital-production-canonical-pack.json";
 const REVIEWED_PACK_PATH = "tools/datapack/release/capital-production-reviewed-pack.json";
 const SNAPSHOT_DIR = "tools/datapack/sources";
@@ -142,7 +143,7 @@ export const REFRESH_STAGES = Object.freeze({
     expectedSourceIds: Object.freeze(["seoul-metro-accessibility"]),
     sourceSelection: "ALL",
     owned: freezeFields({ "seoul-metro-accessibility": ["observedDataUpdatedAt", "retrievedAt", "accessibilityAdmissionEvidence"] }),
-    rules: Object.freeze([...LEDGER_RULES, exact(SEOUL_INPUT_PATH, "modified"), snapshotFamily("seoul-metro-accessibility", STAMP)]),
+    rules: Object.freeze([...LEDGER_RULES, exact(SEOUL_INPUT_PATH, "modified"), exact(COVERAGE_GOLDEN_PATH, "modified"), snapshotFamily("seoul-metro-accessibility", STAMP)]),
   }),
 });
 

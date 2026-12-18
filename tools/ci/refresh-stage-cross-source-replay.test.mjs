@@ -19,6 +19,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const LEDGER = "tools/datapack/release/source-snapshots.json";
 const INVENTORY = "tools/datapack/source-inventory.json";
 const INPUT = "tools/datapack/inputs/capital-pilot-production-source-input.json";
+const GOLDEN = "tools/datapack/testdata/official-source-coverage.sha256";
 const SUPPORT = ["tools/datapack/source-governance-policy.json", "release/product-gates/datapack-freshness-sla.json"];
 const KRIC = "kric-station-convenience-standard";
 const SEOUL = "seoul-metro-accessibility";
@@ -33,7 +34,7 @@ const detailsOf = (result) => result.violations.map(({ code, detail }) => `${cod
 /** 현재 저장소의 실제 파일에서 시작하는 트리(상대 경로 -> 본문). KRIC·서울 head snapshot 파일을 포함한다. */
 async function seedTree() {
   const tree = new Map();
-  for (const relative of [LEDGER, INVENTORY, INPUT, ...SUPPORT]) tree.set(relative, await readFile(path.join(ROOT, relative), "utf8"));
+  for (const relative of [LEDGER, INVENTORY, INPUT, GOLDEN, ...SUPPORT]) tree.set(relative, await readFile(path.join(ROOT, relative), "utf8"));
   const inventory = JSON.parse(tree.get(INVENTORY));
   for (const id of [KRIC, SEOUL]) {
     const snapshotPath = entry(inventory, id).accessibilityAdmissionEvidence.snapshotPath;
@@ -102,7 +103,7 @@ function applyKricRefresh(tree, { changeContent = false } = {}) {
   return { tree: next, paths: [snapshotPath, INVENTORY, LEDGER], snapshotId: snapshot.snapshotId };
 }
 
-/** 실제 생산자로 서울 정기 갱신을 한 번 돌린 뒤의 트리. 입력 파일을 포함한 네 파일이 바뀐다(seoul-accessibility-refresh 단계 규칙). */
+/** 실제 생산자로 서울 정기 갱신을 한 번 돌린 뒤의 트리. 입력 파일과 골든 해시를 포함한 다섯 파일이 바뀐다(seoul-accessibility-refresh 단계 규칙). */
 async function applySeoulRefresh(tree) {
   const root = await mkdtemp(path.join(os.tmpdir(), "refresh-cross-source-"));
   const observation = await mkdtemp(path.join(os.tmpdir(), "refresh-cross-source-observation-"));
@@ -138,7 +139,9 @@ async function applySeoulRefresh(tree) {
     });
     const next = new Map(tree);
     for (const { relative, bytes } of outputs) next.set(relative, bytes.toString("utf8"));
-    return { tree: next, paths: outputs.map(({ relative }) => relative), snapshotId: snapshot.snapshotId };
+    // 워크플로는 생산자 뒤 refresh-coverage-golden.mjs --update로 골든 해시를 함께 커밋한다(#1012).
+    next.set(GOLDEN, `${sha(`golden ${capturedAt}`)}  fixture\n`);
+    return { tree: next, paths: [...outputs.map(({ relative }) => relative), GOLDEN], snapshotId: snapshot.snapshotId };
   } finally {
     await Promise.all([rm(root, { recursive: true, force: true }), rm(observation, { recursive: true, force: true })]);
   }

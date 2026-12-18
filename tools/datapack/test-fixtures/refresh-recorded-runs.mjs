@@ -12,6 +12,7 @@ export const LEDGER_PATH = "tools/datapack/release/source-snapshots.json";
 export const INVENTORY_PATH = "tools/datapack/source-inventory.json";
 export const CANONICAL_PACK_PATH = "tools/datapack/release/capital-production-canonical-pack.json";
 export const INPUT_PATH = "tools/datapack/inputs/capital-pilot-production-source-input.json";
+export const COVERAGE_GOLDEN_PATH = "tools/datapack/testdata/official-source-coverage.sha256";
 
 export const runsOf = (stage) => RECORDED.filter((run) => run.stage === stage);
 export const filenames = (run) => run.files.map(({ filename }) => filename).sort((left, right) => (left < right ? -1 : Number(left > right)));
@@ -177,6 +178,10 @@ export function recordedTrees(run, { mutateInventory = () => {}, mutateLedger = 
   base.set(LEDGER_PATH, JSON.stringify(run.ledger?.base ?? [{ snapshotId: "unrelated", sourceId: "unrelated" }]));
   head.set(LEDGER_PATH, JSON.stringify(run.ledger ? ledgerHead : [{ snapshotId: "unrelated", sourceId: "unrelated" }]));
   if (snapshotText !== null) head.set(run.files.find(({ status }) => status === "added").filename, snapshotText);
+  if (run.stage === "seoul-accessibility-refresh") {
+    base.set(COVERAGE_GOLDEN_PATH, `${"0".repeat(64)}  fixture\n`);
+    head.set(COVERAGE_GOLDEN_PATH, `${"1".repeat(64)}  fixture\n`);
+  }
   if (run.sourceInputChanges) {
     const before = sourceInputOf(run, "before");
     const after = sourceInputOf(run, "after");
