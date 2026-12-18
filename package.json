@@ -25,6 +25,7 @@
     "check:governance": "node tools/release/build-system-release-governance-inventory.mjs --check",
     "check:all": "npm run check:contracts && npm run check:boundaries && npm run check:mirrors && npm run check:governance && node tools/repo/refresh-documentation-fragment.mjs --worktree --check",
     "check:fragment": "node tools/ci/check-documentation-fragment-sync.mjs --base origin/main",
+    "precheck": "node tools/ci/precheck.mjs",
     "refresh:fragment": "node tools/repo/refresh-documentation-fragment.mjs --worktree",
     "guard:anti-cheat": "node tools/ci/guard-anti-cheat.mjs",
     "guard:datapack-anti-cheat": "node tools/ci/guard-datapack-anti-cheat.mjs",

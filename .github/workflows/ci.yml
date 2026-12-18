@@ -237,6 +237,7 @@ jobs:
             tools/ci/easysubway-color-system.test.mjs \
             tools/ci/guard-anti-cheat.test.mjs \
             tools/ci/journey-n-minus-1-compatibility.test.mjs \
+            tools/ci/precheck.test.mjs \
             tools/ci/prepare-documentation-fragment-workspace.test.mjs \
             tools/ci/privacy-outcome-metrics-policy-gate.test.mjs \
             tools/ci/public-sensitivity-owner-receipt-caller.test.mjs \
