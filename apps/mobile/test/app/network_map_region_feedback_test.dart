@@ -241,16 +241,15 @@ class _InMemoryViewportRepository implements NetworkMapViewportRepository {
 }
 
 void main() {
-  testWidgets('오프라인 미내장 지역 선택 시 침묵 리셋하지 않고 스낵바 피드백을 제공한다', (tester) async {
+  testWidgets('데이터가 없는 지역은 지역 메뉴에 노출하지 않는다', (tester) async {
     final repository = _CapitalOnlyNetworkMapRepository();
-    final routeDraftController = RouteDraftController();
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: NetworkMapScreen(
             repository: repository,
-            routeDraftController: routeDraftController,
+            routeDraftController: RouteDraftController(),
             onOpenStationSearch: (_, _) {},
           ),
         ),
@@ -258,34 +257,60 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 현재 지역이 '수도권'임을 확인
     expect(find.text('수도권'), findsWidgets);
 
-    // 지역 드롭다운 열기
     await tester.tap(find.byKey(const Key('networkMapRegionDropdown')));
     await tester.pumpAndSettle();
 
-    // 드롭다운에 5대 대도시권(수도권, 광주, 대구, 대전, 부산)이 지원되어야 함
     expect(
-      find.byKey(const ValueKey('networkMapRegionMenuRow_부산')),
+      find.byKey(const ValueKey('networkMapRegionMenuRow_수도권')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('networkMapRegionMenuRow_부산')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('networkMapRegionMenuRow_대구')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('networkMapRegionMenuRow_광주')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('networkMapRegionMenuRow_대전')),
+      findsNothing,
+    );
+  });
 
-    // 미내장 지역 '부산' 탭
-    await tester.tap(find.byKey(const ValueKey('networkMapRegionMenuRow_부산')));
+  testWidgets('지원하지 않는 지역으로 전환하면 결과 중심 안내를 제공한다', (tester) async {
+    final repository = _CapitalOnlyNetworkMapRepository();
+    final regionBridge = NetworkMapRegionBridge();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapScreen(
+            repository: repository,
+            routeDraftController: RouteDraftController(),
+            regionBridge: regionBridge,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('수도권'), findsWidgets);
+
+    regionBridge.selectRegion('부산');
     // 스낵바는 4초만 보인다. 바탕 타일 굽기가 프레임을 요청하는 동안 pumpAndSettle은
     // 가짜 시계를 그만큼 밀어 스낵바가 사라진 뒤에 돌아오므로, 스낵바가 보이는 짧은
     // 시간만 돌린다.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 안내 스낵바가 표시되어야 함
-    expect(
-      find.text('부산 지역은 내장된 오프라인 데이터가 없어 수도권 노선도로 유지됩니다.'),
-      findsOneWidget,
-    );
-
-    // 노선도는 수도권으로 안전하게 유지됨
+    expect(find.text('이 지역은 아직 노선도를 제공하지 않아요.'), findsOneWidget);
     expect(find.text('수도권'), findsWidgets);
   });
 

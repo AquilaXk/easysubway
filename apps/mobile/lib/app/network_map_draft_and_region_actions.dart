@@ -1,19 +1,8 @@
 part of 'network_map_screen.dart';
 
-const _defaultMetropolitanRegions = <NetworkMapRegion>[
-  NetworkMapRegion(name: '수도권'),
-  NetworkMapRegion(name: '광주'),
-  NetworkMapRegion(name: '대구'),
-  NetworkMapRegion(name: '대전'),
-  NetworkMapRegion(name: '부산'),
-];
-
-List<NetworkMapRegion> _mergeWithDefaultRegions(
-  List<NetworkMapRegion> regions,
-) {
-  if (regions.isEmpty ||
-      (regions.length == 1 && regions.first.displayName == '수도권')) {
-    return _defaultMetropolitanRegions;
+List<NetworkMapRegion> _availableMapRegions(List<NetworkMapRegion> regions) {
+  if (regions.isEmpty) {
+    return const [NetworkMapRegion(name: '수도권')];
   }
   return regions;
 }
@@ -121,10 +110,9 @@ extension _NetworkMapDraftAndRegionActions on _NetworkMapScreenState {
   }
 
   void _cacheAvailableRegionLabels(List<NetworkMapRegion> regions) {
-    final merged = _mergeWithDefaultRegions(regions);
-    _availableRegionLabels = merged
-        .map((region) => region.displayName)
-        .toList(growable: false);
+    _availableRegionLabels = _availableMapRegions(
+      regions,
+    ).map((region) => region.displayName).toList(growable: false);
   }
 
   void _reload({String? region}) {

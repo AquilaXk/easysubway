@@ -549,13 +549,9 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     }
     if (isRequestedRegionUnavailable && !restoringSavedRegion && mounted) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '$requestedDisplayName 지역은 내장된 오프라인 데이터가 없어 수도권 노선도로 유지됩니다.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('이 지역은 아직 노선도를 제공하지 않아요.')));
     }
     // #2082/#2083 후속: 저장된(persisted) 지역이 있는 사용자는 세션 중
     // 지역 선택기를 조작하지 않는 한 _selectedRegion이 계속 null이라, 로드된
@@ -607,7 +603,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
               return _buildNetworkMapChrome(
-                regions: _mergeWithDefaultRegions(
+                regions: _availableMapRegions(
                   _latestMapData?.regions ?? const [],
                 ),
                 selectedRegion: _selectedRegion ?? '수도권',
@@ -617,7 +613,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
             }
             if (snapshot.hasError || !snapshot.hasData) {
               return _buildNetworkMapChrome(
-                regions: _mergeWithDefaultRegions(
+                regions: _availableMapRegions(
                   _latestMapData?.regions ?? const [],
                 ),
                 selectedRegion: _selectedRegion ?? '수도권',
@@ -638,7 +634,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
               _routeMapLineId,
             );
             return _buildNetworkMapChrome(
-              regions: _mergeWithDefaultRegions(data.regions),
+              regions: _availableMapRegions(data.regions),
               selectedRegion: data.selectedRegion,
               adjacentStations: _adjacentStationsFor(data),
               lineStrip: lineChoices.isEmpty
