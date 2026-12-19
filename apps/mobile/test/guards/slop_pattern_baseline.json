@@ -48,7 +48,6 @@
     },
     "box_decoration": {
       "lib/accessible_design.dart": 1,
-      "lib/app/home_screen.dart": 1,
       "lib/core/ui/line_mark.dart": 2,
       "lib/core/ui/selectable_option_row.dart": 1,
       "lib/features/ads/ad_slot.dart": 2,

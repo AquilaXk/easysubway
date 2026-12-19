@@ -18,6 +18,7 @@ class ServiceInfoScreen extends StatelessWidget {
   const ServiceInfoScreen({
     required this.accessInfo,
     required this.onOpenDataSourceAttribution,
+    this.bundledDataPackStale = false,
     this.supportsInAppBrowser,
     this.launchInAppBrowser,
     this.licenseEntriesLoader,
@@ -26,6 +27,7 @@ class ServiceInfoScreen extends StatelessWidget {
 
   final SupportAccessInfo accessInfo;
   final VoidCallback onOpenDataSourceAttribution;
+  final bool bundledDataPackStale;
   final SupportsInAppBrowser? supportsInAppBrowser;
   final LaunchInAppBrowser? launchInAppBrowser;
   final LicenseEntriesLoader? licenseEntriesLoader;
@@ -126,6 +128,19 @@ class ServiceInfoScreen extends StatelessWidget {
               sectionTitle: '약관 및 정책',
               children: rows,
             ),
+            if (bundledDataPackStale)
+              const Padding(
+                key: Key('serviceInfoFreshnessNotice'),
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Text(
+                  '최신 정보를 확인하려면 인터넷에 연결해 주세요.',
+                  style: TextStyle(
+                    color: EasySubwayAccessibleColors.secondaryText,
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

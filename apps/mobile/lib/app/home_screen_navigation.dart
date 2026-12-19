@@ -49,6 +49,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
         MaterialPageRoute<void>(
           builder: (serviceInfoContext) => ServiceInfoScreen(
             accessInfo: widget.supportAccessInfo,
+            bundledDataPackStale: widget.bundledDataPackStale,
             onOpenDataSourceAttribution: () {
               unawaited(
                 Navigator.of(serviceInfoContext).push(

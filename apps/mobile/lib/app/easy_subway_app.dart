@@ -442,9 +442,7 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
         userDataDeletionRepository: widget.userDataDeletionRepository,
         noticeRepository: widget.noticeRepository,
         recentRoutesFuture: widget.recentRoutesFuture,
-        bundledDataPackStaleLabel: _bundledDataPackStale
-            ? BundledDataPackFreshness.staleLabelKo
-            : null,
+        bundledDataPackStale: _bundledDataPackStale,
         onUserDataDeleted: _handleUserDataDeleted,
         onMobilityProfileChanged: _saveMobilityProfile,
         onViewPreferencesChanged: _saveViewPreferences,

@@ -55,6 +55,23 @@ void main() {
     expect(opened, [Uri.parse('https://easysubway.example/terms')]);
   });
 
+  testWidgets('데이터가 오래된 경우에도 서비스 정보에 사용자 안내 한 줄만 보여준다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ServiceInfoScreen(
+          accessInfo: accessInfo,
+          onOpenDataSourceAttribution: () {},
+          bundledDataPackStale: true,
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+    expect(find.text('최신 정보를 확인하려면 인터넷에 연결해 주세요.'), findsOneWidget);
+    expect(find.textContaining('저장된 데이터'), findsNothing);
+    expect(find.textContaining('갱신 필요'), findsNothing);
+  });
+
   testWidgets('문서 열기 실패는 외부 우회 없이 같은 오류를 표시한다', (tester) async {
     final reportedErrors = <FlutterErrorDetails>[];
     await runWithMobileErrorReporter(reportedErrors.add, () async {

@@ -856,9 +856,10 @@ void main() {
     expect(find.byKey(const Key('stationSearchButton')), findsOneWidget);
     expect(find.text('어떻게 걸으세요?'), findsNothing);
     expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsNothing);
+    expect(find.text('저장된 데이터 기준 · 갱신 필요'), findsNothing);
   });
 
-  testWidgets('만료된 bundled datapack은 홈에 stale 안내를 표시한다', (tester) async {
+  testWidgets('만료된 bundled datapack은 홈 배너 대신 서비스 정보에 안내한다', (tester) async {
     await tester.pumpWidget(
       buildEasySubwayTestApp(
         repository: FakeStationSearchRepository(),
@@ -878,24 +879,33 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsOneWidget);
-    expect(find.text('저장된 데이터 기준 · 갱신 필요'), findsOneWidget);
-    final sharedSafeArea = find
-        .ancestor(
-          of: find.byKey(const Key('bundledDataPackStaleBanner')),
-          matching: find.byType(SafeArea),
-        )
-        .first;
+    expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsNothing);
+    expect(find.text('저장된 데이터 기준 · 갱신 필요'), findsNothing);
     expect(
       find.descendant(
-        of: sharedSafeArea,
-        matching: find.byKey(const Key('networkMapScreen')),
+        of: find.byKey(const Key('networkMapScreen')),
+        matching: find.byKey(const Key('bundledDataPackStaleBanner')),
       ),
-      findsOneWidget,
+      findsNothing,
     );
+
+    await _openSettingsScreen(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settingsServiceInfoButton')),
+      120,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('settingsServiceInfoButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settingsServiceInfoButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
+    expect(find.text('최신 정보를 확인하려면 인터넷에 연결해 주세요.'), findsOneWidget);
   });
 
-  testWidgets('bundled datapack은 앱 실행 중 expiry 경계를 지나면 stale 안내를 표시한다', (
+  testWidgets('bundled datapack은 앱 실행 중 expiry 경계를 지나면 서비스 정보 안내로 반영된다', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -907,7 +917,7 @@ void main() {
         bundledDataPackFreshness: BundledDataPackFreshness(
           status: 'FRESH',
           freshnessExpiresAt: DateTime.now().toUtc().add(
-            const Duration(seconds: 5),
+            const Duration(minutes: 5),
           ),
           reasonCode: 'NONE',
           labelKo: '',
@@ -915,13 +925,43 @@ void main() {
         initialOnboardingState: _completedOnboardingState(),
       ),
     );
+    await tester.pumpAndSettle();
 
+    await _openSettingsScreen(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settingsServiceInfoButton')),
+      120,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('settingsServiceInfoButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settingsServiceInfoButton')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsNothing);
+    await tester.tap(find.byKey(const Key('serviceInfoBackButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settingsBackButton')));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(minutes: 5, seconds: 1));
     expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsNothing);
-    await tester.pump(const Duration(seconds: 6));
-    expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsOneWidget);
+
+    await _openSettingsScreen(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('settingsServiceInfoButton')),
+      120,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('settingsServiceInfoButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settingsServiceInfoButton')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('serviceInfoFreshnessNotice')), findsOneWidget);
   });
 
-  testWidgets('stale bundled datapack 안내는 경로 검색 탭에서도 유지된다', (tester) async {
+  testWidgets('만료된 bundled datapack은 경로 검색 탭에도 전역 배너를 띄우지 않는다', (tester) async {
     final stationRepository = FakeStationSearchRepository(
       queryResults: {
         '상록수': [_stationResult(id: 'station-sangnoksu', name: '상록수')],
@@ -948,7 +988,8 @@ void main() {
     await _openJourneySearchScreen(tester);
 
     expect(find.byType(JourneySearchScreen), findsOneWidget);
-    expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsOneWidget);
+    expect(find.byKey(const Key('bundledDataPackStaleBanner')), findsNothing);
+    expect(find.text('저장된 데이터 기준 · 갱신 필요'), findsNothing);
   });
 
   testWidgets('release 경로 탭은 Journey V3 화면만 연다', (tester) async {

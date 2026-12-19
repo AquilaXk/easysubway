@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import '../accessible_design.dart';
 import '../features/account/user_data_deletion.dart';
 import '../features/account/presentation/user_data_deletion_screen.dart';
 import '../features/ads/active_ad_banner.dart';
@@ -120,7 +119,7 @@ class HomeScreen extends StatefulWidget {
     this.viewPreferences = const OnboardingViewPreferences.defaults(),
     this.simpleViewEnabled = true,
     this.facilityReportDraftTargetStore,
-    this.bundledDataPackStaleLabel,
+    this.bundledDataPackStale = false,
     String? initialMobilityType,
     super.key,
   }) : initialMobilityType =
@@ -160,7 +159,7 @@ class HomeScreen extends StatefulWidget {
   final OnboardingViewPreferences viewPreferences;
   final bool simpleViewEnabled;
   final FacilityReportDraftTargetStore? facilityReportDraftTargetStore;
-  final String? bundledDataPackStaleLabel;
+  final bool bundledDataPackStale;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -494,7 +493,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final noticeController = _noticeController;
 
     Widget rootTab(Widget child) {
-      final staleLabel = widget.bundledDataPackStaleLabel;
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -512,48 +510,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }
           openHomeTab();
         },
-        child: staleLabel == null
-            ? child
-            : SafeArea(
-                bottom: false,
-                child: Column(
-                  children: [
-                    Material(
-                      color: EasySubwayAccessibleColors.surface,
-                      child: Semantics(
-                        container: true,
-                        liveRegion: true,
-                        label: staleLabel,
-                        child: Container(
-                          key: const Key('bundledDataPackStaleBanner'),
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 5,
-                          ),
-                          decoration: const BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: EasySubwayAccessibleColors.line,
-                              ),
-                            ),
-                          ),
-                          child: ExcludeSemantics(
-                            child: Text(
-                              staleLabel,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: EasySubwayAccessibleColors.text,
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(child: child),
-                  ],
-                ),
-              ),
+        child: child,
       );
     }
 
