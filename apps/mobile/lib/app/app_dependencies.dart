@@ -568,13 +568,7 @@ class _UnavailableNetworkMapRepository implements NetworkMapRepository {
   Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
     final selectedRegion = region ?? '수도권';
     return NetworkMapData(
-      regions: const [
-        NetworkMapRegion(name: '수도권'),
-        NetworkMapRegion(name: '부산'),
-        NetworkMapRegion(name: '광주'),
-        NetworkMapRegion(name: '대구'),
-        NetworkMapRegion(name: '대전'),
-      ],
+      regions: const [],
       selectedRegion: selectedRegion,
       lines: const [],
       stations: const [],

@@ -196,6 +196,20 @@ class _NationwideNetworkMapRepository
   ) async => const [];
 }
 
+class _NoMapDataNetworkMapRepository implements NetworkMapRepository {
+  @override
+  Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
+    return NetworkMapData(
+      regions: const [],
+      selectedRegion: region ?? '수도권',
+      lines: const [],
+      stations: const [],
+      edges: const [],
+      positionSources: const [],
+    );
+  }
+}
+
 class _FixedCapitalLocationProvider implements CurrentLocationProvider {
   @override
   Future<bool> needsLocationPermissionRequest() async => false;
@@ -282,6 +296,63 @@ void main() {
       find.byKey(const ValueKey('networkMapRegionMenuRow_대전')),
       findsNothing,
     );
+  });
+
+  testWidgets('보유 지역이 비어 있으면 지역 메뉴에 수도권 한 개만 노출한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapScreen(
+            repository: _NoMapDataNetworkMapRepository(),
+            routeDraftController: RouteDraftController(),
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('수도권'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('networkMapRegionDropdown')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('networkMapRegionMenuRow_수도권')),
+      findsOneWidget,
+    );
+    for (final region in const ['부산', '대구', '광주', '대전']) {
+      expect(
+        find.byKey(ValueKey('networkMapRegionMenuRow_$region')),
+        findsNothing,
+      );
+    }
+  });
+
+  testWidgets('보유 지역이 빈 상태에서 미지원 지역을 요청하면 수도권을 유지하고 안내한다', (tester) async {
+    final regionBridge = NetworkMapRegionBridge();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapScreen(
+            repository: _NoMapDataNetworkMapRepository(),
+            routeDraftController: RouteDraftController(),
+            regionBridge: regionBridge,
+            onOpenStationSearch: (_, _) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('수도권'), findsWidgets);
+
+    regionBridge.selectRegion('부산');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('이 지역은 아직 노선도를 제공하지 않아요.'), findsOneWidget);
+    expect(find.text('수도권'), findsWidgets);
   });
 
   testWidgets('지원하지 않는 지역으로 전환하면 결과 중심 안내를 제공한다', (tester) async {

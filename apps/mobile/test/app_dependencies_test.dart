@@ -520,6 +520,23 @@ void main() {
     },
   );
 
+  test('데이터가 없는 노선도 폴백 저장소는 보유 지역을 비워 수도권 기본 폴백에 맡긴다', () async {
+    final catalogDatabase = CatalogDatabase.memory();
+    addTearDown(catalogDatabase.close);
+
+    final dependencies = AppDependencies.resolve(
+      repository: DriftStationRepository(database: catalogDatabase),
+      reportRepository: const UnavailableFacilityReportRepository(),
+      apiBaseUri: () => Uri.parse('https://api.example.com'),
+      enablePushNotifications: false,
+    );
+
+    final map = await dependencies.networkMapRepository.getNetworkMap();
+    expect(map.regions, isEmpty);
+    expect(map.selectedRegion, '수도권');
+    expect(map.stations, isEmpty);
+  });
+
   test(
     'AppDependencies.resolve는 userDatabase가 있으면 삭제 저장소에 접수증 토큰 정리를 연결한다',
     () async {
