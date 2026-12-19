@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../../../accessible_design.dart';
 import '../../../app/accessibility_theme.dart';
 import '../../../core/ui/app_svg_icon.dart';
-import '../../../core/ui/subway_badge.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
@@ -512,25 +511,14 @@ class _MobilityHeroBlock extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        summaryName,
-                                        style: textTheme.titleMedium?.copyWith(
-                                          fontWeight:
-                                              EasySubwayFontWeight.emphasis,
-                                          color:
-                                              EasySubwayAccessibleColors.text,
-                                          fontSize: 16,
-                                          height: 1.2,
-                                        ),
-                                      ),
-                                      const SubwayBadge.primary(label: '맞춤 기준'),
-                                    ],
+                                  Text(
+                                    summaryName,
+                                    style: textTheme.titleMedium?.copyWith(
+                                      fontWeight: EasySubwayFontWeight.emphasis,
+                                      color: EasySubwayAccessibleColors.text,
+                                      fontSize: 16,
+                                      height: 1.2,
+                                    ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
@@ -567,7 +555,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 color: EasySubwayAccessibleColors.line,
               ),
               Text(
-                '보행 속도',
+                '걷는 속도',
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayAccessibleColors.secondaryText,
@@ -612,7 +600,7 @@ class _MobilityHeroBlock extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '이동 편의 (시설 제약)',
+                '이동 편의',
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayAccessibleColors.secondaryText,

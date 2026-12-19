@@ -59,6 +59,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('설정'), findsOneWidget);
+    expect(find.text('걷는 속도'), findsOneWidget);
+    expect(find.text('맞춤 기준'), findsNothing);
+    expect(find.text('보행 속도'), findsNothing);
     expect(find.byKey(const Key('walkingSpeedSegment-slow')), findsOneWidget);
     expect(
       find.byKey(const Key('walkingSpeedSegment-standard')),
@@ -101,6 +104,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('이동 편의'), findsOneWidget);
+    expect(find.text('이동 편의 (시설 제약)'), findsNothing);
     expect(find.byKey(const Key('facilitySegment-standard')), findsOneWidget);
     expect(find.byKey(const Key('facilitySegment-noStairs')), findsOneWidget);
     expect(find.byKey(const Key('facilitySegment-stepFree')), findsOneWidget);
