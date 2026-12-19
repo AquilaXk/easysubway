@@ -44,9 +44,9 @@ void main() {
       48.0,
     );
 
-    // pickSlot별 힌트가 placeholder(이자 TalkBack 라벨)로 렌더된다. #2083 오너
-    // 확정: 슬롯 검색 진입 placeholder는 슬롯명 단독.
-    expect(find.text('출발역'), findsOneWidget);
+    // 슬롯 검색 진입에서도 placeholder는 일반 역 검색과 같은 문구를 쓴다.
+    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.text('출발역'), findsNothing);
 
     // 입력 필드 탭 타깃(병합된 터치타겟 SizedBox)은 최소 탭 타깃(≥48)을 유지한다.
     final originInputTapTarget = find

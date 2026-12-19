@@ -90,10 +90,10 @@ void main() {
     semantics.dispose();
   });
 
-  test('semanticsLabel은 hintText와 같아야 한다', () {
+  test('semanticsLabel은 공용 placeholder와 다른 슬롯 맥락 라벨을 받을 수 있다', () {
     expect(
-      () => EasySubwaySearchField(hintText: _hint, semanticsLabel: '다른 문구'),
-      throwsAssertionError,
+      () => const EasySubwaySearchField(hintText: _hint, semanticsLabel: '출발역'),
+      returnsNormally,
     );
   });
 }

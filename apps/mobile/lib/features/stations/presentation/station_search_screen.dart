@@ -189,24 +189,25 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
 
   bool get _hasSearchQuery => _queryController.text.trim().isNotEmpty;
 
-  /// pickSlot 조합에 따른 입력 힌트. 큰 타이틀 화면을 없앤 대신, 입력 필드 자체의
-  /// 힌트/시맨틱에 "무엇을 고르는 중인지"를 인코딩해 TalkBack이 출발/도착/일반
-  /// 검색 의도를 그대로 전달하게 한다.
-  String get _searchInputHint => switch (widget.pickSlot) {
-    // #2083 오너 확정: 슬롯 검색 진입 placeholder는 슬롯명 단독.
+  /// 입력 필드 placeholder는 진입 경로(일반 검색·출발/도착/경유 슬롯)와 무관하게
+  /// 동일한 문구를 쓴다.
+  String get _searchInputHint => '역명 검색 · 즐겨찾기';
+
+  /// 큰 타이틀 화면을 없앤 대신, 입력 필드 자체의 시맨틱에 "무엇을 고르는 중인지"를
+  /// 인코딩해 TalkBack이 출발/도착/일반 검색 의도를 그대로 전달하게 한다.
+  String get _searchSemanticsLabel => switch (widget.pickSlot) {
     RouteDraftSlot.origin => '출발역',
     RouteDraftSlot.destination => '도착역',
     RouteDraftSlot.waypoint => '경유역',
-    null => '역명 검색 · 즐겨찾기',
+    null => _searchInputHint,
   };
 
   @override
   Widget build(BuildContext context) {
-    // #2083 홈 편집 모드와 동일한 공용 검색 필드를 쓴다. pickSlot별 힌트는
-    // hintText로 전달돼 placeholder이자 TalkBack 라벨 역할을 유지하고, 즉시
-    // (디바운스) 검색은 _queryController를, 지우기는 onClear를 통해 보존된다.
-    // 뒤로가기는 상단바 왼쪽의 26px 화살표 버튼으로 두고, 페이지 필드가 나머지
-    // 폭을 채운다.
+    // #2083 홈 편집 모드와 동일한 공용 검색 필드를 쓴다. placeholder 문구는
+    // 화면 진입 슬롯과 무관하게 유지하고, 즉시 (디바운스) 검색은 _queryController를,
+    // 지우기는 onClear를 통해 보존된다. 뒤로가기는 상단바 왼쪽의 26px 화살표
+    // 버튼으로 두고, 페이지 필드가 나머지 폭을 채운다.
     final searchInputField = EasySubwaySearchField(
       controller: _queryController,
       focusNode: _searchFocusNode,
@@ -215,7 +216,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       // 입력해 주세요" 슬롯 맥락이 입력 후 스크린리더에서 소실된다. floating label
       // 회귀(#1933) 없이 맥락을 유지하도록 동일 문구를 semantics 라벨로 전달해
       // 필드를 감싼다. 홈 검색은 이 파라미터를 쓰지 않아 라벨 이중 낭독이 없다.
-      semanticsLabel: _searchInputHint,
+      semanticsLabel: _searchSemanticsLabel,
       autofocus: true,
       onSubmitted: _submit,
       onClear: _queryController.clear,

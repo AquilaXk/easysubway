@@ -83,10 +83,7 @@ class EasySubwaySearchField extends StatelessWidget {
     this.semanticsLabel,
     this.pageStyle = false,
     super.key,
-  }) : assert(
-         semanticsLabel == null || semanticsLabel == hintText,
-         'semanticsLabel은 hint가 semantics에서 빠지므로 hintText와 같아야 한다',
-       );
+  });
 
   final TextEditingController? controller;
   final FocusNode? focusNode;
@@ -96,8 +93,8 @@ class EasySubwaySearchField extends StatelessWidget {
   final String hintText;
 
   /// 입력 후에도 스크린리더에 유지돼야 하는 슬롯 맥락 라벨. hint는 입력이 있으면
-  /// InputDecorator가 지우므로 "출발역/경유역/도착역 이름을 입력해 주세요" 같은
-  /// 맥락이 입력 후 소실된다(#2090). 이 값이 주어지면 필드 서브트리를
+  /// InputDecorator가 지우므로 "출발역/경유역/도착역" 같은 맥락이 입력 후
+  /// 소실된다(#2090). 이 값이 주어지면 필드 서브트리를
   /// [Semantics](label)로 감싸 입력 유무와 무관하게 맥락이 낭독되게 한다. 이때
   /// hint는 semantics에서 빠지므로(같은 문구가 두 번 읽히는 것을 막는다) 이 값은
   /// [hintText]와 같아야 한다. 홈 노선도 검색은 hint 자체가 라벨 역할을 해 이
