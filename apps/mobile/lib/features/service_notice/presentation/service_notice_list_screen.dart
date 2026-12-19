@@ -3,14 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
-import '../../../core/ui/app_svg_icon.dart';
-import '../../../design_tokens.dart';
 import '../data/notice_repository.dart';
 import '../domain/service_notice.dart';
 import 'notice_controller.dart';
 
 /// 좌측 메뉴 "공지사항"에서 여는 목록 화면. 활성 공지 전체(info·disruption)를
-/// 보여주고, 오프라인 강등이면 마지막 수신 시각을 함께 알린다.
+/// 보여준다. 오프라인 강등으로 저장된 공지를 보여줄 때도 별도 배지를 두지 않는다.
 class ServiceNoticeListScreen extends StatelessWidget {
   const ServiceNoticeListScreen({
     required this.controller,
@@ -52,7 +50,6 @@ class ServiceNoticeListScreen extends StatelessWidget {
         listenable: controller,
         builder: (context, _) {
           final notices = controller.notices;
-          final staleLabel = controller.staleLabel(now());
           final state = controller.result?.state;
           if (controller.loading && controller.result == null) {
             return const Center(
@@ -67,32 +64,23 @@ class ServiceNoticeListScreen extends StatelessWidget {
           if (notices.isEmpty) {
             return RefreshIndicator(
               onRefresh: controller.refresh,
-              child: _EmptyNotices(staleLabel: staleLabel),
+              child: const _EmptyNotices(),
             );
           }
-          // stale 바는 리스트 항목이 아니라 헤더로 둔다 — 항목 인덱스가 notices와
-          // 1:1이라 offset 산술이 사라진다.
           return RefreshIndicator(
             onRefresh: controller.refresh,
-            child: Column(
-              children: [
-                if (staleLabel != null) _StaleBar(label: staleLabel),
-                Expanded(
-                  child: ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: notices.length,
-                    separatorBuilder: (context, index) => const Divider(
-                      height: 1,
-                      indent: 20,
-                      endIndent: 20,
-                      color: EasySubwayAccessibleColors.line,
-                    ),
-                    itemBuilder: (context, index) =>
-                        _NoticeItem(notice: notices[index], now: now),
-                  ),
-                ),
-              ],
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: notices.length,
+              separatorBuilder: (context, index) => const Divider(
+                height: 1,
+                indent: 20,
+                endIndent: 20,
+                color: EasySubwayAccessibleColors.line,
+              ),
+              itemBuilder: (context, index) =>
+                  _NoticeItem(notice: notices[index], now: now),
             ),
           );
         },
@@ -117,45 +105,6 @@ class _UnavailableNotices extends StatelessWidget {
         subtitle: '잠시 후 다시 시도해 주세요.',
         actionLabel: '다시 시도',
         onAction: onRetry,
-      ),
-    );
-  }
-}
-
-class _StaleBar extends StatelessWidget {
-  const _StaleBar({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('serviceNoticeStaleBar'),
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: EasySubwayAccessibleColors.scaffoldSurface,
-        borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-      ),
-      child: Row(
-        children: [
-          const AppSvgIcon.tabler(
-            'cloud-off',
-            size: 18,
-            color: EasySubwayAccessibleColors.mutedText,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '오프라인 · $label',
-              style: const TextStyle(
-                color: EasySubwayAccessibleColors.mutedText,
-                fontSize: 13,
-                fontWeight: EasySubwayFontWeight.regular,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -241,17 +190,13 @@ class _NoticeItem extends StatelessWidget {
 }
 
 class _EmptyNotices extends StatelessWidget {
-  const _EmptyNotices({this.staleLabel});
-
-  final String? staleLabel;
+  const _EmptyNotices();
 
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        if (staleLabel != null)
-          SliverToBoxAdapter(child: _StaleBar(label: staleLabel!)),
         SliverFillRemaining(
           key: const Key('serviceNoticeEmptyFill'),
           hasScrollBody: false,

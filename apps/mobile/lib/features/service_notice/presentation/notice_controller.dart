@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../../../core/logging/app_logger.dart';
 import '../data/notice_repository.dart';
 import '../domain/service_notice.dart';
-import 'notice_time_label.dart';
 
 /// 운행 공지의 앱 시작·포그라운드 복귀 조회 상태를 들고, 노선도 홈 배너와
 /// "운행 공지" 목록 화면이 함께 구독하는 컨트롤러.
@@ -31,16 +30,6 @@ class NoticeController extends ChangeNotifier {
   bool get isStale => _result?.stale ?? false;
 
   DateTime? get asOf => _result?.asOf;
-
-  /// 오프라인 강등 시 마지막 수신 시각 라벨("N시간 전 기준"). 배너·목록이 공유하는
-  /// 단일 출처(신선하면 null).
-  String? staleLabel(DateTime now) {
-    final at = asOf;
-    if (!isStale || at == null) {
-      return null;
-    }
-    return formatNoticeAsOf(at, now);
-  }
 
   /// 배너로 승격할 첫 disruption. 이미 닫은 공지는 제외한다.
   ServiceNotice? get topDisruption {

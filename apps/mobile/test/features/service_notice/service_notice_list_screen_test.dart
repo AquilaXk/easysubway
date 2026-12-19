@@ -254,18 +254,38 @@ void main() {
     await refresh;
   });
 
-  testWidgets('오프라인(stale)이면 "N시간 전 기준" 라벨을 노출한다', (tester) async {
+  testWidgets('오프라인(stale)이어도 저장된 공지를 배지 없이 조용히 보여준다', (tester) async {
     final controller = await _seed(
       ActiveNoticesResult(
         notices: [_notice('n1')],
         stale: true,
-        asOf: DateTime(2026, 7, 6, 9, 0, 0),
+        asOf: DateTime(2026, 9, 6, 9, 0, 0),
       ),
     );
 
     await tester.pumpWidget(_host(controller));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('3시간 전 기준'), findsOneWidget);
+    expect(find.text('제목 n1'), findsOneWidget);
+    expect(find.byKey(const Key('serviceNoticeStaleBar')), findsNothing);
+    expect(find.textContaining('오프라인'), findsNothing);
+    expect(find.textContaining('기준'), findsNothing);
+  });
+
+  testWidgets('오프라인(stale) 빈 목록에도 신선도 배지를 두지 않는다', (tester) async {
+    final controller = await _seed(
+      ActiveNoticesResult(
+        notices: const [],
+        stale: true,
+        asOf: DateTime(2026, 9, 6, 9, 0, 0),
+      ),
+    );
+
+    await tester.pumpWidget(_host(controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('지금은 공지사항이 없어요'), findsOneWidget);
+    expect(find.byKey(const Key('serviceNoticeStaleBar')), findsNothing);
+    expect(find.textContaining('오프라인'), findsNothing);
   });
 }

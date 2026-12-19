@@ -175,25 +175,4 @@ void main() {
     await expectLater(pending, completes);
     expect(notifiedAfterDispose, isFalse);
   });
-
-  test('staleLabel은 stale일 때만 라벨을 낸다', () async {
-    final now = DateTime(2026, 7, 6, 12, 0, 0);
-    final fresh = _FakeRepository([
-      ActiveNoticesResult(notices: [notice('n1')], stale: false),
-    ]);
-    final freshController = NoticeController(repository: fresh);
-    await freshController.refresh();
-    expect(freshController.staleLabel(now), isNull);
-
-    final stale = _FakeRepository([
-      ActiveNoticesResult(
-        notices: [notice('n1')],
-        stale: true,
-        asOf: DateTime(2026, 7, 6, 9, 0, 0),
-      ),
-    ]);
-    final staleController = NoticeController(repository: stale);
-    await staleController.refresh();
-    expect(staleController.staleLabel(now), '3시간 전 기준');
-  });
 }
