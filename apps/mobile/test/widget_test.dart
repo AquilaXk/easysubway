@@ -88,6 +88,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'support/easy_subway_app_fixture.dart';
+import 'support/journey_result_fixture.dart';
 import 'support/network_map_visible_center.dart';
 
 import 'fake_secure_key_value_storage.dart';
@@ -14905,6 +14906,82 @@ void main() {
           .mobilityType,
       'WHEELCHAIR',
     );
+  });
+
+  testWidgets('설정에서 저장한 제외 노선과 환승 도보 속도가 길찾기 화면과 요청에 전달된다', (tester) async {
+    final stationRepository = FakeStationSearchRepository(
+      queryResults: {
+        '상록수': [_stationResult(id: 'station-sangnoksu', name: '상록수')],
+        '사당': [_stationResult(id: 'station-sadang', name: '사당')],
+      },
+    );
+    final journeyRepository = FixtureJourneyRepository(
+      now: DateTime.now().toUtc(),
+    );
+    final onboardingStore = MemoryOnboardingResultStore(
+      initialResult: _completedOnboardingState().result,
+    );
+    final dependencies = AppDependencies.resolve(
+      repository: stationRepository,
+      reportRepository: FakeFacilityReportRepository(),
+      favoriteRepository: FakeFavoriteStationRepository(),
+      networkMapRepository: stationRepository,
+      journeyRepository: journeyRepository,
+      journeyAttestor: const FixtureIntegrityAttestor(),
+      enablePushNotifications: false,
+    );
+
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        dependencies: dependencies,
+        onboardingStore: onboardingStore,
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _openSettingsScreen(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('journeyExcludedLinesButton')),
+      160,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journeyExcludedLinesButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('excludedLineToggle-airport')));
+    await tester.pumpAndSettle();
+    expect(onboardingStore.savedResult?.preferences.excludedLineIds, [
+      'airport',
+    ]);
+    await tester.tap(find.byKey(const Key('journeyExcludedLinesBackButton')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('transferWalkTimeButton')),
+      160,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('transferWalkTimeButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('transferWalkSpeed-6.0')));
+    await tester.pumpAndSettle();
+    expect(onboardingStore.savedResult?.preferences.transferWalkSpeedKmh, 6.0);
+    await tester.tap(find.byKey(const Key('transferWalkTimeBackButton')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('settingsBackButton')));
+    await tester.pumpAndSettle();
+    await _openJourneySearchScreen(tester);
+
+    final journeyScreen = tester.widget<JourneySearchScreen>(
+      find.byType(JourneySearchScreen),
+    );
+    expect(journeyScreen.excludedLineIds, {'airport'});
+    expect(journeyScreen.initialWalkingPace, WalkingPace.fast);
+
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+    expect(journeyRepository.requests.single.walkingPace, WalkingPace.fast);
   });
 
   testWidgets('시설 상세 needsInfo 상태 아이콘은 정보 역할색을 사용한다', (tester) async {

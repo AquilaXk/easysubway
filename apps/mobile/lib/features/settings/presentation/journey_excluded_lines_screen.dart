@@ -22,9 +22,11 @@ class JourneyExcludedLinesScreen extends StatefulWidget {
 
 class _JourneyExcludedLinesScreenState
     extends State<JourneyExcludedLinesScreen> {
+  static const _introText =
+      '길찾기 제외할 노선을 선택하세요. 선택된 노선은 길찾기 시 제외됩니다. '
+      '(단, 수도권에 한해 제공됩니다.)';
+
   late Set<String> _excluded;
-  final TextEditingController _queryController = TextEditingController();
-  String _query = '';
   bool _isSaving = false;
 
   @override
@@ -33,17 +35,26 @@ class _JourneyExcludedLinesScreenState
     _excluded = widget.excludedLineIds.toSet();
   }
 
-  @override
-  void dispose() {
-    _queryController.dispose();
-    super.dispose();
-  }
-
   List<String> _orderedSelection(Set<String> selection) {
-    return [
-      for (final option in journeyLineOptions)
-        if (selection.contains(option.key)) option.key,
-    ];
+    final ordered = <String>[];
+    void addIfSelected(String key) {
+      if (selection.contains(key) && !ordered.contains(key)) {
+        ordered.add(key);
+      }
+    }
+
+    for (final option in journeyExpressLineOptions) {
+      addIfSelected(option.key);
+    }
+    for (final key in journeyExcludedLocalLineKeys) {
+      addIfSelected(key);
+    }
+    for (final option in journeyLineOptions) {
+      addIfSelected(option.key);
+    }
+    final extras = selection.where((key) => !ordered.contains(key)).toList()
+      ..sort();
+    return [...ordered, ...extras];
   }
 
   Future<void> _toggle(String key) async {
@@ -71,18 +82,19 @@ class _JourneyExcludedLinesScreenState
     });
   }
 
+  List<JourneyLineOption> get _localOptions => [
+    for (final key in journeyExcludedLocalLineKeys)
+      ?journeyLineOptionForKey(key),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final query = _query.trim();
-    final options = [
-      for (final option in journeyLineOptions)
-        if (query.isEmpty || option.label.contains(query)) option,
-    ];
     return Scaffold(
       key: const Key('journeyExcludedLinesScreen'),
       backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
       appBar: AppBar(
         key: const Key('journeyExcludedLinesAppBar'),
+        centerTitle: true,
         title: const Text(
           '길찾기 제외 노선',
           style: TextStyle(
@@ -119,122 +131,172 @@ class _JourneyExcludedLinesScreenState
         ),
       ),
       body: SafeArea(
-        child: Column(
+        child: ListView(
+          padding: EdgeInsets.zero,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: TextField(
-                key: const Key('excludedLinesSearchField'),
-                controller: _queryController,
-                onChanged: (value) => setState(() => _query = value),
-                style: const TextStyle(
-                  color: EasySubwayAccessibleColors.text,
-                  fontSize: 17,
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Text(
+                _introText,
+                style: TextStyle(
+                  color: EasySubwayAccessibleColors.secondaryText,
+                  fontSize: 14,
+                  height: 1.5,
                 ),
-                decoration: const InputDecoration(
-                  hintText: '노선 검색',
-                  hintStyle: TextStyle(
-                    color: EasySubwayAccessibleColors.secondaryText,
+              ),
+            ),
+            const _ExcludedLineSectionHeader(label: '급행열차'),
+            ..._buildSectionRows(journeyExpressLineOptions),
+            const _ExcludedLineSectionHeader(label: '일반열차'),
+            ..._buildSectionRows(_localOptions),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildSectionRows(List<JourneyLineOption> options) {
+    return [
+      for (var index = 0; index < options.length; index++) ...[
+        if (index > 0)
+          const Divider(
+            height: 1,
+            thickness: 1,
+            color: EasySubwayAccessibleColors.line,
+          ),
+        _buildOptionRow(options[index]),
+      ],
+    ];
+  }
+
+  Widget _buildOptionRow(JourneyLineOption option) {
+    final selected = _excluded.contains(option.key);
+    return ColoredBox(
+      key: Key('excludedLine-${option.key}'),
+      color: EasySubwayAccessibleColors.surface,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: EasySubwayTouchTarget.general,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  option.label,
+                  style: TextStyle(
+                    color: EasySubwayAccessibleColors.text,
                     fontSize: 17,
+                    fontWeight: selected
+                        ? EasySubwayFontWeight.emphasis
+                        : EasySubwayFontWeight.regular,
                   ),
-                  prefixIcon: AppSvgIcon.tabler(
-                    'search',
-                    size: 22,
-                    color: EasySubwayAccessibleColors.secondaryText,
+                ),
+              ),
+              _ExcludeLineButton(
+                controlKey: Key('excludedLineToggle-${option.key}'),
+                label: option.label,
+                selected: selected,
+                onTap: () => _toggle(option.key),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExcludedLineSectionHeader extends StatelessWidget {
+  const _ExcludedLineSectionHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      color: EasySubwayAccessibleColors.scaffoldSurface,
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: EasySubwayAccessibleColors.mutedText,
+          fontSize: 13,
+          fontWeight: EasySubwayFontWeight.emphasis,
+        ),
+      ),
+    );
+  }
+}
+
+class _ExcludeLineButton extends StatelessWidget {
+  const _ExcludeLineButton({
+    required this.controlKey,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Key controlKey;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      key: controlKey,
+      button: true,
+      selected: selected,
+      label: '$label, 제외하기',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: Material(
+              color: selected
+                  ? EasySubwayAccessibleColors.primary
+                  : EasySubwayAccessibleColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+                side: BorderSide(
+                  color: selected
+                      ? EasySubwayAccessibleColors.primary
+                      : EasySubwayAccessibleColors.line,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: 34,
+                    minWidth: 64,
                   ),
-                  filled: true,
-                  fillColor: EasySubwayAccessibleColors.surface,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.all(
-                      Radius.circular(EasySubwayRadius.control),
-                    ),
-                    borderSide: BorderSide(
-                      color: EasySubwayAccessibleColors.line,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.all(
-                      Radius.circular(EasySubwayRadius.control),
-                    ),
-                    borderSide: BorderSide(
-                      color: EasySubwayAccessibleColors.primary,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        '제외하기',
+                        style: TextStyle(
+                          color: selected
+                              ? EasySubwayAccessibleColors.onPrimary
+                              : EasySubwayAccessibleColors.mutedText,
+                          fontSize: 13,
+                          fontWeight: EasySubwayFontWeight.regular,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-            Expanded(
-              child: options.isEmpty
-                  ? const Center(
-                      child: Text(
-                        '검색 결과가 없어요.',
-                        style: TextStyle(
-                          color: EasySubwayAccessibleColors.secondaryText,
-                          fontSize: 16,
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      itemCount: options.length,
-                      separatorBuilder: (_, _) => const Divider(
-                        height: 1,
-                        color: EasySubwayAccessibleColors.line,
-                      ),
-                      itemBuilder: (context, index) {
-                        final option = options[index];
-                        final selected = _excluded.contains(option.key);
-                        return Semantics(
-                          label: '${option.label}, ${selected ? '제외' : '포함'}',
-                          checked: selected,
-                          button: true,
-                          onTap: () => _toggle(option.key),
-                          child: ExcludeSemantics(
-                            child: InkWell(
-                              key: Key('excludedLine-${option.key}'),
-                              onTap: () => _toggle(option.key),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: EasySubwayTouchTarget.general,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        option.label,
-                                        style: TextStyle(
-                                          color:
-                                              EasySubwayAccessibleColors.text,
-                                          fontSize: 17,
-                                          fontWeight: selected
-                                              ? EasySubwayFontWeight.emphasis
-                                              : EasySubwayFontWeight.regular,
-                                        ),
-                                      ),
-                                    ),
-                                    Checkbox(
-                                      key: Key(
-                                        'excludedLineCheckbox-${option.key}',
-                                      ),
-                                      value: selected,
-                                      onChanged: (_) => _toggle(option.key),
-                                      activeColor:
-                                          EasySubwayAccessibleColors.primary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
+          ),
         ),
       ),
     );

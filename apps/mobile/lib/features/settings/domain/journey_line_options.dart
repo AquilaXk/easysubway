@@ -10,6 +10,7 @@ class JourneyLineOption {
   final List<String> aliases;
 }
 
+/// 활성 수도권 토폴로지의 일반 노선 카탈로그(22개).
 const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: '1',
@@ -19,42 +20,42 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: '2',
     label: '2호선',
-    aliases: ['2', 'line-2', 'seoul-2'],
+    aliases: ['2', 'line-2', 'seoul-2', 'line2'],
   ),
   JourneyLineOption(
     key: '3',
     label: '3호선',
-    aliases: ['3', 'line-3', 'line-41a8c75ec9d8'],
+    aliases: ['3', 'line-3', 'line-41a8c75ec9d8', 'line3'],
   ),
   JourneyLineOption(
     key: '4',
     label: '4호선',
-    aliases: ['4', 'line-4', 'seoul-4'],
+    aliases: ['4', 'line-4', 'seoul-4', 'line4'],
   ),
   JourneyLineOption(
     key: '5',
     label: '5호선',
-    aliases: ['5', 'line-5', 'line-80fc4d5350d4'],
+    aliases: ['5', 'line-5', 'line-80fc4d5350d4', 'line5'],
   ),
   JourneyLineOption(
     key: '6',
     label: '6호선',
-    aliases: ['6', 'line-6', 'line-3f41718e0833'],
+    aliases: ['6', 'line-6', 'line-3f41718e0833', 'line6'],
   ),
   JourneyLineOption(
     key: '7',
     label: '7호선',
-    aliases: ['7', 'line-7', 'line-15b3b8a93259'],
+    aliases: ['7', 'line-7', 'line-15b3b8a93259', 'line7'],
   ),
   JourneyLineOption(
     key: '8',
     label: '8호선',
-    aliases: ['8', 'line-8', 'line-2b2d9eaa53d0'],
+    aliases: ['8', 'line-8', 'line-2b2d9eaa53d0', 'line8'],
   ),
   JourneyLineOption(
     key: '9',
     label: '9호선',
-    aliases: ['9', 'line-9', 'line-f0e747248a31'],
+    aliases: ['9', 'line-9', 'line-f0e747248a31', 'line9'],
   ),
   JourneyLineOption(
     key: 'suin-bundang',
@@ -100,7 +101,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'shinbundang',
     label: '신분당선',
-    aliases: ['shinbundang', 'line-shinbundang'],
+    aliases: ['shinbundang', 'shin-bundang', 'line-shinbundang'],
   ),
   JourneyLineOption(
     key: 'sillim',
@@ -110,13 +111,7 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   JourneyLineOption(
     key: 'ui-sinseol',
     label: '우이신설선',
-    aliases: [
-      'ui-sinseol',
-      'ui',
-      'ui-sinseol',
-      'line-30886152e4f8',
-      'line-ui-sinseol',
-    ],
+    aliases: ['ui-sinseol', 'ui', 'line-30886152e4f8', 'line-ui-sinseol'],
   ),
   JourneyLineOption(
     key: 'everline',
@@ -140,11 +135,50 @@ const List<JourneyLineOption> journeyLineOptions = <JourneyLineOption>[
   ),
 ];
 
-/// 노선 ID/슬러그를 카탈로그의 표준 키로 바꾼다. 모르는 값은 정규화된 원문을 쓴다.
-String journeyLineCanonicalKey(String lineId) {
+/// 참조 화면의 급행열차 섹션에 노출하는 옵션.
+const List<JourneyLineOption> journeyExpressLineOptions = <JourneyLineOption>[
+  JourneyLineOption(
+    key: '1-express',
+    label: '1호선 급행',
+    aliases: ['1-express', 'line-1-express'],
+  ),
+  JourneyLineOption(
+    key: '9-express',
+    label: '9호선 급행',
+    aliases: ['9-express', 'line-9-express'],
+  ),
+];
+
+/// 참조 화면 일반열차 섹션의 노선 키(순서 포함).
+const List<String> journeyExcludedLocalLineKeys = <String>[
+  'gyeongui-jungang',
+  'gyeongchun',
+  'airport',
+  'shinbundang',
+  'gtxa',
+];
+
+const Set<String> _journeyExpressLineBaseKeys = <String>{'1', '9'};
+
+/// 카탈로그에 없는 응답 노선 ID를 조용히 지나치지 않기 위한 진단 오류.
+class UnmappedJourneyLineId implements Exception {
+  const UnmappedJourneyLineId(this.lineId);
+
+  final String lineId;
+
+  @override
+  String toString() => 'UnmappedJourneyLineId($lineId)';
+}
+
+/// 노선 ID/슬러그를 카탈로그의 표준 키로 바꾼다.
+///
+/// 카탈로그에 없는 값은 `null`을 반환해 호출부가 미매핑을 명시적으로
+/// 진단하게 한다. 정규화된 원문을 그대로 반환해 우연히 제외 매칭되는 경로를
+/// 만들지 않는다.
+String? journeyLineCanonicalKey(String lineId) {
   final trimmed = lineId.trim().toLowerCase();
   if (trimmed.isEmpty) {
-    return '';
+    return null;
   }
   for (final option in journeyLineOptions) {
     if (option.key == trimmed) {
@@ -164,14 +198,40 @@ String journeyLineCanonicalKey(String lineId) {
       }
     }
   }
-  return trimmed;
+  return null;
 }
 
-String? journeyLineLabelForKey(String key) {
+String? journeyLineLabelForKey(String key) =>
+    journeyLineOptionForKey(key)?.label;
+
+JourneyLineOption? journeyLineOptionForKey(String key) {
   for (final option in journeyLineOptions) {
     if (option.key == key) {
-      return option.label;
+      return option;
+    }
+  }
+  for (final option in journeyExpressLineOptions) {
+    if (option.key == key) {
+      return option;
     }
   }
   return null;
+}
+
+/// 표준 키와 급행 여부가 제외 선택에 해당하는지 판단한다.
+///
+/// 급행 옵션(`1-express`, `9-express`)은 해당 노선의 급행 leg에만 적용된다.
+/// 일반 노선 옵션(`1`, `9`)은 같은 노선의 일반·급행 leg 모두 제외한다.
+bool journeyLineIsExcluded({
+  required String canonicalKey,
+  required bool isExpress,
+  required Set<String> excludedLineIds,
+}) {
+  if (excludedLineIds.contains(canonicalKey)) {
+    return true;
+  }
+  if (!isExpress || !_journeyExpressLineBaseKeys.contains(canonicalKey)) {
+    return false;
+  }
+  return excludedLineIds.contains('$canonicalKey-express');
 }

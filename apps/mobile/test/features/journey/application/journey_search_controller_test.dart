@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easysubway_mobile/features/journey/application/journey_search_controller.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
+import 'package:easysubway_mobile/features/settings/domain/journey_line_options.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -811,9 +812,179 @@ void main() {
     expect(controller.state.status, JourneySearchStatus.failure);
     expect(controller.state.failure, JourneySearchFailure.allJourneysExcluded);
   });
+
+  test('활성 토폴로지 22개 노선의 해시 lineId도 카탈로그 키로 제외한다', () async {
+    const hashLineIds = <String, String>{
+      'line-472a81add377': '1',
+      'seoul-2': '2',
+      'line-41a8c75ec9d8': '3',
+      'seoul-4': '4',
+      'line-80fc4d5350d4': '5',
+      'line-3f41718e0833': '6',
+      'line-15b3b8a93259': '7',
+      'line-2b2d9eaa53d0': '8',
+      'line-f0e747248a31': '9',
+      'line-558d0bd8312d': 'suin-bundang',
+      'line-6e39be0cb6e2': 'gyeongui-jungang',
+      'line-54a7b980b7c3': 'gyeongchun',
+      'line-e9e9a5b520a4': 'airport',
+      'line-e4939a4b4713': 'gyeonggang',
+      'line-051552e50435': 'seohae',
+      'shinbundang': 'shinbundang',
+      'line-aefa08ccc0a9': 'sillim',
+      'line-30886152e4f8': 'ui-sinseol',
+      'line-828f04afc588': 'everline',
+      'line-5500c1600f71': 'gimpo-gold',
+      'line-8604048b6430': 'gtxa',
+      'line-62096860ab09': 'uijeongbu',
+    };
+    for (final entry in hashLineIds.entries) {
+      final repository = _Repository()
+        ..success = _success(
+          journeys: [_rideJourney('journey-${entry.value}', entry.key)],
+        );
+      final controller = JourneySearchController(
+        repository: repository,
+        attestor: _Attestor(),
+        now: () => DateTime.utc(2026, 8, 12),
+        excludedLineIds: {entry.value},
+      );
+
+      await controller.search(_command());
+
+      expect(
+        controller.state.failure,
+        JourneySearchFailure.allJourneysExcluded,
+        reason: '${entry.key} -> ${entry.value}',
+      );
+    }
+  });
+
+  test('급행 옵션은 express leg만 제외하고 일반 노선 옵션은 급행도 제외한다', () async {
+    final repository = _Repository()
+      ..success = _success(
+        journeys: [
+          _rideJourney(
+            'journey-express-1',
+            'line-472a81add377',
+            servicePattern: JourneyServicePattern.express,
+          ),
+          _rideJourney(
+            'journey-local-1',
+            'line-472a81add377',
+            servicePattern: JourneyServicePattern.local,
+          ),
+        ],
+      );
+    final controller = JourneySearchController(
+      repository: repository,
+      attestor: _Attestor(),
+      now: () => DateTime.utc(2026, 8, 12),
+      excludedLineIds: const {'1-express'},
+    );
+
+    await controller.search(_command());
+
+    expect(controller.state.status, JourneySearchStatus.success);
+    expect(
+      controller.state.response!.journeys.map((journey) => journey.journeyId),
+      ['journey-local-1'],
+    );
+
+    final repository2 = _Repository()
+      ..success = _success(
+        journeys: [
+          _rideJourney(
+            'journey-express-9',
+            'line-f0e747248a31',
+            servicePattern: JourneyServicePattern.express,
+          ),
+          _rideJourney(
+            'journey-express-1',
+            'line-472a81add377',
+            servicePattern: JourneyServicePattern.express,
+          ),
+        ],
+      );
+    final controller2 = JourneySearchController(
+      repository: repository2,
+      attestor: _Attestor(),
+      now: () => DateTime.utc(2026, 8, 12),
+      excludedLineIds: const {'1'},
+    );
+
+    await controller2.search(_command());
+
+    expect(controller2.state.status, JourneySearchStatus.success);
+    expect(
+      controller2.state.response!.journeys.map((journey) => journey.journeyId),
+      ['journey-express-9'],
+    );
+  });
+
+  test('카탈로그 밖 lineId는 조용히 무시하지 않고 비치명 진단으로 보고한다', () async {
+    final reported = <Object>[];
+    final repository = _Repository()
+      ..success = _success(
+        journeys: [_rideJourney('journey-incheon', 'line-98718184f016')],
+      );
+    final controller = JourneySearchController(
+      repository: repository,
+      attestor: _Attestor(),
+      now: () => DateTime.utc(2026, 8, 12),
+      reportNonFatalError: (error, _) => reported.add(error),
+      excludedLineIds: const {'2'},
+    );
+
+    await controller.search(_command());
+
+    expect(controller.state.status, JourneySearchStatus.success);
+    expect(
+      controller.state.response!.journeys.map((journey) => journey.journeyId),
+      ['journey-incheon'],
+    );
+    expect(reported, hasLength(1));
+    expect(reported.single, isA<UnmappedJourneyLineId>());
+    expect(
+      (reported.single as UnmappedJourneyLineId).lineId,
+      'line-98718184f016',
+    );
+  });
+
+  test('카탈로그 밖 ID를 저장값으로 직접 넣어도 원문 일치로 제외하지 않는다', () async {
+    final reported = <Object>[];
+    final repository = _Repository()
+      ..success = _success(
+        journeys: [_rideJourney('journey-incheon2', 'line-42b5805f3b5a')],
+      );
+    final controller = JourneySearchController(
+      repository: repository,
+      attestor: _Attestor(),
+      now: () => DateTime.utc(2026, 8, 12),
+      reportNonFatalError: (error, _) => reported.add(error),
+      excludedLineIds: const {'line-42b5805f3b5a'},
+    );
+
+    await controller.search(_command());
+
+    expect(controller.state.status, JourneySearchStatus.success);
+    expect(
+      controller.state.response!.journeys.map((journey) => journey.journeyId),
+      ['journey-incheon2'],
+    );
+    expect(reported, hasLength(1));
+    expect(
+      (reported.single as UnmappedJourneyLineId).lineId,
+      'line-42b5805f3b5a',
+    );
+  });
 }
 
-Journey _rideJourney(String id, String lineId) => Journey(
+Journey _rideJourney(
+  String id,
+  String lineId, {
+  JourneyServicePattern servicePattern = JourneyServicePattern.local,
+}) => Journey(
   journeyId: id,
   status: JourneyStatus.found,
   planSource: JourneyPlanSource.serverTimetableRaptor,
@@ -841,7 +1012,7 @@ Journey _rideJourney(String id, String lineId) => Journey(
       plannedArrivalTime: DateTime.utc(2026, 8, 12, 0, 5),
       realtimeDepartureTime: null,
       realtimeArrivalTime: null,
-      servicePattern: JourneyServicePattern.local,
+      servicePattern: servicePattern,
       stops: const <JourneyRideStop>[],
     ),
   ],

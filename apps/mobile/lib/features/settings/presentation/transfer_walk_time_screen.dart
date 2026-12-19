@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
-import '../../../core/ui/selectable_option_row.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 
 class TransferWalkTimeScreen extends StatefulWidget {
@@ -20,6 +19,15 @@ class TransferWalkTimeScreen extends StatefulWidget {
 }
 
 class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
+  static const _introText =
+      '내 걸음 속도에 맞는 환승 도보 시간을 선택해 주세요. '
+      '선택된 걸음을 반영하여 환승 도보 시간을 안내합니다.';
+  static const _paces = <WalkingPace>[
+    WalkingPace.fast,
+    WalkingPace.standard,
+    WalkingPace.slow,
+  ];
+
   late double _speedKmh;
   bool _isSaving = false;
 
@@ -57,6 +65,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
       backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
       appBar: AppBar(
         key: const Key('transferWalkTimeAppBar'),
+        centerTitle: true,
         title: const Text(
           '환승 도보 시간',
           style: TextStyle(
@@ -94,28 +103,104 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: EdgeInsets.zero,
           children: [
-            for (final pace in const [
-              WalkingPace.slow,
-              WalkingPace.standard,
-              WalkingPace.fast,
-            ])
-              Builder(
-                builder: (context) {
-                  final speed = walkingPaceSpeedKmh(pace);
-                  return AccessibleSelectableOptionRow(
-                    controlKey: Key('transferWalkSpeed-$speed'),
-                    svgIconName: walkingPaceSvgIcon(pace),
-                    title: walkingPaceSpeedLabel(pace),
-                    description: walkingPaceDisplayName(pace),
-                    showDescription: true,
-                    selected: _speedKmh == speed,
-                    onTap: () => _select(speed),
-                  );
-                },
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Text(
+                _introText,
+                style: TextStyle(
+                  color: EasySubwayAccessibleColors.secondaryText,
+                  fontSize: 14,
+                  height: 1.5,
+                ),
               ),
+            ),
+            for (var index = 0; index < _paces.length; index++) ...[
+              if (index > 0)
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: EasySubwayAccessibleColors.line,
+                ),
+              _buildPaceRow(_paces[index]),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaceRow(WalkingPace pace) {
+    final speed = walkingPaceSpeedKmh(pace);
+    final speedLabel = walkingPaceSpeedLabel(pace);
+    final displayName = walkingPaceDisplayName(pace);
+    final selected = _speedKmh == speed;
+    return Semantics(
+      key: Key('transferWalkSpeed-$speed'),
+      button: true,
+      selected: selected,
+      label: '$displayName, $speedLabel',
+      onTap: () => _select(speed),
+      child: ExcludeSemantics(
+        child: Material(
+          color: EasySubwayAccessibleColors.surface,
+          child: InkWell(
+            onTap: () => _select(speed),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: EasySubwayTouchTarget.general,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 2,
+                        children: [
+                          Text(
+                            displayName,
+                            style: TextStyle(
+                              color: selected
+                                  ? EasySubwayAccessibleColors.primary
+                                  : EasySubwayAccessibleColors.text,
+                              fontSize: 17,
+                              fontWeight: selected
+                                  ? EasySubwayFontWeight.emphasis
+                                  : EasySubwayFontWeight.regular,
+                            ),
+                          ),
+                          Text(
+                            speedLabel,
+                            style: const TextStyle(
+                              color: EasySubwayAccessibleColors.mutedText,
+                              fontSize: 15,
+                              fontWeight: EasySubwayFontWeight.regular,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (selected)
+                      const AppSvgIcon.tabler(
+                        'check',
+                        size: 22,
+                        color: EasySubwayAccessibleColors.primary,
+                      )
+                    else
+                      const SizedBox(width: 22),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

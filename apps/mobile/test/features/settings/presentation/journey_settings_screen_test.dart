@@ -1,16 +1,18 @@
-import 'package:easysubway_mobile/core/ui/selectable_option_row.dart';
+import 'dart:ui' show Tristate;
+
 import 'package:easysubway_mobile/features/settings/presentation/journey_excluded_lines_screen.dart';
 import 'package:easysubway_mobile/features/settings/presentation/transfer_walk_time_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('제외 노선 화면은 노선을 토글하고 검색으로 목록을 거른다', (tester) async {
+  testWidgets('제외 노선 화면은 참조 앱의 안내·섹션·순서·급행 옵션을 노출한다', (tester) async {
+    final semantics = tester.ensureSemantics();
     final changes = <List<String>>[];
     await tester.pumpWidget(
       MaterialApp(
         home: JourneyExcludedLinesScreen(
-          excludedLineIds: const ['1'],
+          excludedLineIds: const ['1-express'],
           onChanged: (ids) async {
             changes.add(ids);
             return true;
@@ -20,37 +22,79 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1호선'), findsOneWidget);
-    expect(find.text('2호선'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const Key('excludedLinesSearchField')), findsNothing);
     expect(
-      tester
-          .widget<Checkbox>(find.byKey(const Key('excludedLineCheckbox-1')))
-          .value,
-      isTrue,
+      find.text('길찾기 제외할 노선을 선택하세요. 선택된 노선은 길찾기 시 제외됩니다. (단, 수도권에 한해 제공됩니다.)'),
+      findsOneWidget,
+    );
+    expect(find.text('급행열차'), findsOneWidget);
+    expect(find.text('일반열차'), findsOneWidget);
+
+    const expectedLabels = [
+      '1호선 급행',
+      '9호선 급행',
+      '경의중앙선',
+      '경춘선',
+      '공항철도',
+      '신분당선',
+      'GTX-A',
+    ];
+    for (final label in expectedLabels) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('제외하기'), findsNWidgets(expectedLabels.length));
+
+    for (var index = 1; index < expectedLabels.length; index++) {
+      final previous = tester.getTopLeft(find.text(expectedLabels[index - 1]));
+      final current = tester.getTopLeft(find.text(expectedLabels[index]));
+      expect(
+        previous.dy,
+        lessThan(current.dy),
+        reason: '${expectedLabels[index - 1]} -> ${expectedLabels[index]}',
+      );
+    }
+    expect(
+      tester.getTopLeft(find.text('급행열차')).dy,
+      lessThan(tester.getTopLeft(find.text('1호선 급행')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('9호선 급행')).dy,
+      lessThan(tester.getTopLeft(find.text('일반열차')).dy),
     );
 
-    await tester.tap(find.byKey(const Key('excludedLine-2')));
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('excludedLineToggle-1-express')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('excludedLineToggle-9-express')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
+    );
+
+    await tester.tap(find.byKey(const Key('excludedLineToggle-airport')));
     await tester.pumpAndSettle();
     expect(changes, [
-      const ['1', '2'],
+      const ['1-express', 'airport'],
     ]);
     expect(
       tester
-          .widget<Checkbox>(find.byKey(const Key('excludedLineCheckbox-2')))
-          .value,
-      isTrue,
+          .getSemantics(find.byKey(const Key('excludedLineToggle-airport')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
     );
-
-    await tester.enterText(
-      find.byKey(const Key('excludedLinesSearchField')),
-      '신분당',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('신분당선'), findsOneWidget);
-    expect(find.text('2호선'), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('제외 노선 저장 실패 시 선택을 되돌린다', (tester) async {
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       MaterialApp(
         home: JourneyExcludedLinesScreen(
@@ -61,17 +105,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('excludedLine-2')));
+    await tester.tap(find.byKey(const Key('excludedLineToggle-airport')));
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<Checkbox>(find.byKey(const Key('excludedLineCheckbox-2')))
-          .value,
-      isFalse,
+          .getSemantics(find.byKey(const Key('excludedLineToggle-airport')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
     );
+    semantics.dispose();
   });
 
-  testWidgets('환승 도보 시간 화면은 3.5/4.5/6.0km/h 3종을 노출하고 저장한다', (tester) async {
+  testWidgets('환승 도보 시간 화면은 안내문과 빠른·보통·느린 순서로 3종을 노출하고 저장한다', (tester) async {
+    final semantics = tester.ensureSemantics();
     final changes = <double>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -86,19 +133,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('3.5km/h'), findsOneWidget);
-    expect(find.text('4.5km/h'), findsOneWidget);
+    expect(
+      find.text('내 걸음 속도에 맞는 환승 도보 시간을 선택해 주세요. 선택된 걸음을 반영하여 환승 도보 시간을 안내합니다.'),
+      findsOneWidget,
+    );
+    expect(find.text('빠른 걸음'), findsOneWidget);
+    expect(find.text('보통 걸음'), findsOneWidget);
+    expect(find.text('느린 걸음'), findsOneWidget);
     expect(find.text('6.0km/h'), findsOneWidget);
+    expect(find.text('4.5km/h'), findsOneWidget);
+    expect(find.text('3.5km/h'), findsOneWidget);
+
+    final fastRect = tester.getTopLeft(find.text('빠른 걸음'));
+    final standardRect = tester.getTopLeft(find.text('보통 걸음'));
+    final slowRect = tester.getTopLeft(find.text('느린 걸음'));
+    expect(fastRect.dy, lessThan(standardRect.dy));
+    expect(standardRect.dy, lessThan(slowRect.dy));
+
     expect(
       tester
-          .widget<AccessibleSelectableOptionRow>(
-            find.ancestor(
-              of: find.text('4.5km/h'),
-              matching: find.byType(AccessibleSelectableOptionRow),
-            ),
-          )
-          .selected,
-      isTrue,
+          .getSemantics(find.byKey(const Key('transferWalkSpeed-4.5')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('transferWalkSpeed-6.0')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
     );
 
     await tester.tap(find.byKey(const Key('transferWalkSpeed-3.5')));
@@ -106,18 +170,16 @@ void main() {
     expect(changes, [3.5]);
     expect(
       tester
-          .widget<AccessibleSelectableOptionRow>(
-            find.ancestor(
-              of: find.text('3.5km/h'),
-              matching: find.byType(AccessibleSelectableOptionRow),
-            ),
-          )
-          .selected,
-      isTrue,
+          .getSemantics(find.byKey(const Key('transferWalkSpeed-3.5')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
     );
+    semantics.dispose();
   });
 
   testWidgets('환승 도보 시간 저장 실패 시 이전 속도를 유지한다', (tester) async {
+    final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       MaterialApp(
         home: TransferWalkTimeScreen(
@@ -132,14 +194,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<AccessibleSelectableOptionRow>(
-            find.ancestor(
-              of: find.text('4.5km/h'),
-              matching: find.byType(AccessibleSelectableOptionRow),
-            ),
-          )
-          .selected,
-      isTrue,
+          .getSemantics(find.byKey(const Key('transferWalkSpeed-4.5')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
     );
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('transferWalkSpeed-6.0')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
+    );
+    semantics.dispose();
   });
 }

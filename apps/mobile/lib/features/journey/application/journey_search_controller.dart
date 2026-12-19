@@ -424,14 +424,35 @@ class JourneySearchController extends ChangeNotifier {
     if (_excludedLineIds.isEmpty) {
       return response;
     }
+    final unmappedLineIds = <String>{};
+    bool isExcluded(Journey journey) {
+      for (final leg in journey.legs.whereType<JourneyRideLeg>()) {
+        final canonicalKey = journeyLineCanonicalKey(leg.lineId);
+        if (canonicalKey == null) {
+          unmappedLineIds.add(leg.lineId);
+          continue;
+        }
+        if (journeyLineIsExcluded(
+          canonicalKey: canonicalKey,
+          isExpress: leg.servicePattern == JourneyServicePattern.express,
+          excludedLineIds: _excludedLineIds,
+        )) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     final journeys = [
       for (final journey in response.journeys)
-        if (!journey.legs.whereType<JourneyRideLeg>().any(
-          (leg) =>
-              _excludedLineIds.contains(journeyLineCanonicalKey(leg.lineId)),
-        ))
-          journey,
+        if (!isExcluded(journey)) journey,
     ];
+    for (final lineId in unmappedLineIds) {
+      _reportNonFatalErrorFireAndContain(
+        UnmappedJourneyLineId(lineId),
+        StackTrace.current,
+      );
+    }
     if (journeys.length == response.journeys.length) {
       return response;
     }

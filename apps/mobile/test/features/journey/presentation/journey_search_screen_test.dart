@@ -715,6 +715,22 @@ void main() {
     },
   );
 
+  testWidgets('모든 후보가 제외 노선을 이용하면 전용 실패 문구를 화면에 표시한다', (tester) async {
+    final repository = _Repository()
+      ..customJourneys = [_journey('journey-1', DateTime.utc(2026, 8, 12))];
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      excludedLineIds: const {'2'},
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('journey-failure-message')), findsOneWidget);
+    expect(find.text('제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.'), findsOneWidget);
+  });
+
   testWidgets('failure는 안전한 retry만 노출하고 명시 retry가 새 search를 실행한다', (
     tester,
   ) async {
@@ -2408,6 +2424,7 @@ Future<void> _pumpScreen(
   bool hasUnlimitedTransitPass = false,
   TransferGuideRepository? transferGuideRepository,
   WalkingPace? initialWalkingPace,
+  Set<String> excludedLineIds = const <String>{},
 }) {
   return tester.pumpWidget(
     MaterialApp(
@@ -2417,6 +2434,7 @@ Future<void> _pumpScreen(
         draft: draft ?? _completeDraft(),
         mobilityType: mobilityType,
         initialWalkingPace: initialWalkingPace,
+        excludedLineIds: excludedLineIds,
         onShellBackToHome: () {},
         onSwapOriginDestination: onSwapOriginDestination,
         onClearWaypoint: onClearWaypoint,
