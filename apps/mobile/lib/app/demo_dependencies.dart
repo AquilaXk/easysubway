@@ -109,6 +109,15 @@ class DemoFavoriteRouteRepository implements FavoriteRouteRepository {
   }
 
   @override
+  Future<String> saveFavoriteRoute({
+    required String originStationId,
+    required String destinationStationId,
+    required String mobilityType,
+  }) async {
+    return 'saved:$originStationId:$destinationStationId:$mobilityType';
+  }
+
+  @override
   Future<void> removeFavoriteRoute(String favoriteRouteId) async {}
 }
 

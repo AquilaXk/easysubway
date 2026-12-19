@@ -587,6 +587,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           initialWalkingPace: _walkingPace,
           onShellBackToHome: closeRouteTab,
           getOffAlarmController: widget.getOffAlarmController,
+          favoriteRouteRepository: favoriteRouteRepository,
           stationNameResolver: journeyAlarmStationNameResolver(repository),
           transferGuideRepository: widget.transferGuideRepository,
           onOpenStation: (stationId) => unawaited(

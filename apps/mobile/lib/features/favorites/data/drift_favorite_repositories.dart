@@ -760,6 +760,33 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
   }
 
   @override
+  Future<String> saveFavoriteRoute({
+    required String originStationId,
+    required String destinationStationId,
+    required String mobilityType,
+  }) async {
+    final origin = originStationId.trim();
+    final destination = destinationStationId.trim();
+    final mobility = mobilityType.trim();
+    if (origin.isEmpty || destination.isEmpty || mobility.isEmpty) {
+      throw const FavoriteRouteException('경로를 저장하지 못했어요.');
+    }
+    final routeId = 'saved:$origin:$destination:$mobility';
+    await userDatabase
+        .into(userDatabase.favoriteRoutes)
+        .insertOnConflictUpdate(
+          user_db.FavoriteRoutesCompanion.insert(
+            routeId: routeId,
+            originStationId: origin,
+            destinationStationId: destination,
+            mobilityProfile: mobility,
+            addedAt: DateTime.now().toUtc(),
+          ),
+        );
+    return routeId;
+  }
+
+  @override
   Future<void> removeFavoriteRoute(String favoriteRouteId) async {
     final routeId = favoriteRouteId.trim();
     await userDatabase.transaction(() async {

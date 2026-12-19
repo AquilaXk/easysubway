@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../favorites/domain/favorite_route.dart';
 import '../../get_off_alarm/get_off_alarm_port.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
@@ -43,6 +44,7 @@ class JourneySearchScreen extends StatefulWidget {
     this.initialWalkingPace,
     this.shareInvoker,
     this.getOffAlarmController,
+    this.favoriteRouteRepository,
     this.stationNameResolver,
     this.getOffAlarmNow,
     this.journeyNow,
@@ -72,6 +74,7 @@ class JourneySearchScreen extends StatefulWidget {
   final ValueChanged<String>? onOpenStationTimetable;
   final JourneyShareInvoker? shareInvoker;
   final GetOffAlarmPort? getOffAlarmController;
+  final FavoriteRouteRepository? favoriteRouteRepository;
   final JourneyStationNameResolver? stationNameResolver;
   final DateTime Function()? getOffAlarmNow;
   final DateTime Function()? journeyNow;
@@ -93,6 +96,10 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   bool _isAlarmTransitioning = false;
   String? _alarmTransitionError;
   WalkingPace _walkingPace = WalkingPace.standard;
+  bool _showRouteInputAfterResult = false;
+  bool _isSavingRoute = false;
+  bool _routeSaved = false;
+  String? _savedFavoriteRouteId;
   JourneyDepartureChoice _departure = const JourneyDepartNow();
   JourneyCriterion? _criterion;
   final ScrollController _scrollController = ScrollController();
@@ -122,6 +129,83 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       reportNonFatalError: recordNonFatalError,
     )..addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_syncSavedRouteState());
+  }
+
+  Future<void> _syncSavedRouteState() async {
+    final repository = widget.favoriteRouteRepository;
+    final origin = _draft.origin;
+    final destination = _draft.destination;
+    if (repository == null || origin == null || destination == null) return;
+    try {
+      final routes = await repository.listFavoriteRoutes();
+      final match = routes
+          .where(
+            (route) =>
+                route.originStationId == origin.id &&
+                route.destinationStationId == destination.id &&
+                route.mobilityType == widget.mobilityType,
+          )
+          .firstOrNull;
+      if (!mounted) return;
+      setState(() {
+        _routeSaved = match != null;
+        _savedFavoriteRouteId = match?.favoriteRouteId;
+      });
+    } catch (error, stackTrace) {
+      unawaited(recordNonFatalError(error, stackTrace));
+    }
+  }
+
+  Future<void> _toggleSaveRoute() async {
+    final repository = widget.favoriteRouteRepository;
+    final origin = _draft.origin;
+    final destination = _draft.destination;
+    if (repository == null ||
+        origin == null ||
+        destination == null ||
+        _isSavingRoute) {
+      return;
+    }
+    setState(() => _isSavingRoute = true);
+    try {
+      if (_routeSaved && _savedFavoriteRouteId != null) {
+        await repository.removeFavoriteRoute(_savedFavoriteRouteId!);
+        if (!mounted) return;
+        setState(() {
+          _routeSaved = false;
+          _savedFavoriteRouteId = null;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('경로 저장을 해제했어요.')));
+      } else {
+        final routeId = await repository.saveFavoriteRoute(
+          originStationId: origin.id,
+          destinationStationId: destination.id,
+          mobilityType: widget.mobilityType,
+        );
+        if (!mounted) return;
+        setState(() {
+          _routeSaved = true;
+          _savedFavoriteRouteId = routeId;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('경로를 저장했어요.')));
+      }
+    } catch (error, stackTrace) {
+      unawaited(recordNonFatalError(error, stackTrace));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('경로를 저장하지 못했어요.')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSavingRoute = false);
+      }
+    }
   }
 
   @override
@@ -383,13 +467,16 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     final submitEnabled = controlsEnabled && _searchCommand() != null;
     final gap = hasResult ? 6.0 : 8.0;
     final setupChildren = <Widget>[
-      _routeInputCard(
-        context,
-        valid,
-        waypoint,
-        controlsEnabled: controlsEnabled,
-        compact: hasResult,
-      ),
+      if (hasResult && !_showRouteInputAfterResult)
+        _resultRouteHeader()
+      else
+        _routeInputCard(
+          context,
+          valid,
+          waypoint,
+          controlsEnabled: controlsEnabled,
+          compact: hasResult,
+        ),
       SizedBox(height: gap),
       // 결과 표시 상태(기본 글자 크기)에서는 출발 시각 바와 다시 찾기 버튼을 한 줄에 두고
       // 상단 조건 영역을 접어 opentripplanner/otp-ui(MIT)처럼 결과 요약과 타임라인이
@@ -616,6 +703,19 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         backButtonKey: const Key('journeySearchBackButton'),
         onBack: widget.onShellBackToHome,
         title: const Text('경로 찾기'),
+        actions: [
+          if (hasResult && widget.favoriteRouteRepository != null)
+            IconButton(
+              key: const Key('journey-save-route-button'),
+              tooltip: _routeSaved ? '경로 저장 해제' : '경로 저장',
+              onPressed: _isSavingRoute ? null : _toggleSaveRoute,
+              icon: AppSvgIcon.tabler(
+                _routeSaved ? 'star-filled' : 'star',
+                size: 26,
+                color: EasySubwayAccessibleColors.onPrimary,
+              ),
+            ),
+        ],
       ),
       body: body,
     );

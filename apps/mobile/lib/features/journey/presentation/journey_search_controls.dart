@@ -355,6 +355,79 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     }
   }
 
+  Widget _resultRouteHeader() {
+    final originName = _draft.origin?.displayName ?? '출발역';
+    final destinationName = _draft.destination?.displayName ?? '도착역';
+    return Container(
+      key: const Key('journey-result-route-header'),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: const ShapeDecoration(
+        color: EasySubwayAccessibleColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(EasySubwayRadius.card),
+          ),
+          side: BorderSide(color: EasySubwayAccessibleColors.line),
+        ),
+      ),
+      child: Row(
+        children: [
+          const RouteRoleDot(color: EasySubwayRouteDotColors.origin),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              originName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                color: EasySubwayAccessibleColors.text,
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: AppSvgIcon.tabler(
+              'chevron-right',
+              size: 16,
+              color: EasySubwayAccessibleColors.contentMuted,
+            ),
+          ),
+          const RouteRoleDot(color: EasySubwayRouteDotColors.destination),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              destinationName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                color: EasySubwayAccessibleColors.text,
+              ),
+            ),
+          ),
+          TextButton.icon(
+            key: const Key('journey-result-edit-route-button'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(56, EasySubwayTouchTarget.general),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            onPressed: () =>
+                _updateState(() => _showRouteInputAfterResult = true),
+            icon: const AppSvgIcon.tabler(
+              'edit',
+              size: 18,
+              color: EasySubwayAccessibleColors.interactionPrimary,
+            ),
+            label: const Text('변경'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _routeInputCard(
     BuildContext context,
     bool valid,

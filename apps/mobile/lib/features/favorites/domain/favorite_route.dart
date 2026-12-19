@@ -3,6 +3,12 @@ import '../../mobility_profile/mobility_preset_labels.dart';
 abstract class FavoriteRouteRepository {
   Future<List<FavoriteRoute>> listFavoriteRoutes();
 
+  Future<String> saveFavoriteRoute({
+    required String originStationId,
+    required String destinationStationId,
+    required String mobilityType,
+  });
+
   Future<void> removeFavoriteRoute(String favoriteRouteId);
 }
 

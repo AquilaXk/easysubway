@@ -1125,6 +1125,15 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
     await tester.pumpAndSettle();
     expect(repository.requests, hasLength(1));
+    // 결과 화면에서는 입력 카드가 접혀 경로 요약과 변경 버튼만 남는다.
+    expect(find.byKey(const Key('journey-route-input-card')), findsNothing);
+    expect(
+      find.byKey(const Key('journey-result-route-header')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('journey-route-input-card')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('journeyRouteSwapButton')));
     await tester.pumpAndSettle();
@@ -2016,6 +2025,7 @@ Future<void> _pumpScreen(
         attestor: const FixtureIntegrityAttestor(),
         draft: draft ?? _completeDraft(),
         mobilityType: mobilityType,
+        initialWalkingPace: initialWalkingPace,
         onShellBackToHome: () {},
         onSwapOriginDestination: onSwapOriginDestination,
         onClearWaypoint: onClearWaypoint,

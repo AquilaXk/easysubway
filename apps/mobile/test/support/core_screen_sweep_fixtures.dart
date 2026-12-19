@@ -245,6 +245,15 @@ class SweepFavoriteStationRepository implements FavoriteStationRepository {
 class SweepFavoriteRouteRepository implements FavoriteRouteRepository {
   const SweepFavoriteRouteRepository();
 
+  @override
+  Future<String> saveFavoriteRoute({
+    required String originStationId,
+    required String destinationStationId,
+    required String mobilityType,
+  }) async {
+    return 'saved:$originStationId:$destinationStationId:$mobilityType';
+  }
+
   static const _routes = [
     FavoriteRoute(
       userId: 'sweep-user',
