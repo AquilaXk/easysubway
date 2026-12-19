@@ -127,11 +127,16 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final semanticLabel = switch (label) {
+      '첫·막차' => '첫·막차만 보기',
+      '급행' => '급행만 보기',
+      _ => label,
+    };
     return Semantics(
       key: Key('stationTimetableFilter-$label'),
       button: true,
       toggled: isSelected,
-      label: '$label 필터',
+      label: semanticLabel,
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(

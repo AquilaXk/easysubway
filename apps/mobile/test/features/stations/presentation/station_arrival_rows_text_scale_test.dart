@@ -65,9 +65,9 @@ void main() {
     await pumpRealtime(tester, shortArrival);
 
     final destination = tester.getRect(find.text('성수행'));
-    final status = tester.getRect(find.text('도착'));
+    final status = tester.getRect(find.text('곧 도착'));
     expect(
-      tester.renderObject<RenderParagraph>(find.text('도착')).didExceedMaxLines,
+      tester.renderObject<RenderParagraph>(find.text('곧 도착')).didExceedMaxLines,
       isFalse,
     );
     expect(destination.top, lessThan(status.bottom));

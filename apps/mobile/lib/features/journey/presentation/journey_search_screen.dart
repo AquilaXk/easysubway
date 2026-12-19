@@ -689,20 +689,20 @@ class _JourneyIdleGuideSection extends StatelessWidget {
         mobilityPresetFromRepresentativeMobilityType(mobilityType) ??
         MobilityPreset.standard;
     final profileTitle = switch (preset) {
-      MobilityPreset.standard => '일반 경로 기준',
+      MobilityPreset.standard => '일반 경로',
       MobilityPreset.slow => '느린 걸음 맞춤 경로',
       MobilityPreset.noStairs => '계단 없는 이동 경로 우선',
       MobilityPreset.stepFree => '휠체어 이용 동선 우선',
     };
     final profileDescription = switch (preset) {
-      MobilityPreset.standard => '최단 시간과 최소 환승 후보를 함께 비교합니다.',
+      MobilityPreset.standard => '가장 빠른 길과 환승이 적은 길을 함께 찾아드려요.',
       MobilityPreset.slow => '환승과 이동 보행 시간을 여유 있게 계산합니다.',
       MobilityPreset.noStairs => '승강기와 경사로 동선을 우선해 경로를 찾습니다.',
       MobilityPreset.stepFree => '승강기·경사로·틈 정보를 우선 안내합니다.',
     };
 
     return SubwayTileGroup(
-      header: '선택된 이동 조건',
+      header: '이동 조건',
       children: [
         SubwayTile(
           leadingIconName: mobilityPresetSvgIcon(preset),
@@ -714,7 +714,7 @@ class _JourneyIdleGuideSection extends StatelessWidget {
         const SubwayTile(
           leadingIconName: 'clock',
           leadingColor: EasySubwayAccessibleColors.contentSecondary,
-          title: '출발 시각 · 막차 전환',
+          title: '출발 시각',
           subtitle: '지금 출발, 예약 시각, 막차 기준을 바로 바꿀 수 있어요.',
         ),
       ],

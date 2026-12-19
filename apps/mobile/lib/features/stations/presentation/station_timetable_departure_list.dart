@@ -340,8 +340,7 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                         departure.seconds,
                         effectiveNow,
                       );
-                      final isImminent =
-                          countdown == '곧 도착' || countdown == '진입';
+                      final isImminent = countdown == '곧 도착';
                       final isWarning =
                           !isImminent &&
                           (countdown == '1분 뒤 도착' ||

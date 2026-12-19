@@ -313,7 +313,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('출발 시각 설정'), findsOneWidget);
-      expect(find.text('출발 시각'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('journey-departure-sheet')),
+          matching: find.text('출발 시각'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('막차'), findsWidgets);
       expect(find.text('도착 시각'), findsNothing);
       expect(find.text('첫차'), findsNothing);

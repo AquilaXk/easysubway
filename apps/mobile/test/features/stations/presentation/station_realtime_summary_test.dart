@@ -233,13 +233,13 @@ void main() {
       ),
     );
 
-    expect(find.text('곧 도착'), findsOneWidget);
+    expect(find.text('곧 도착'), findsNWidgets(2));
     expect(find.text('2분 30초'), findsOneWidget);
     expect(find.text('1시간 1분'), findsOneWidget);
     expect(find.text('2시간'), findsOneWidget);
     expect(find.text('열차'), findsOneWidget);
     expect(find.text('3역전'), findsOneWidget);
-    expect(find.text('도착'), findsOneWidget);
+    expect(find.text('도착'), findsNothing);
     expect(find.text('전역 도착'), findsOneWidget);
     expect(find.textContaining('뒤 도착'), findsNothing);
   });
@@ -397,7 +397,7 @@ void main() {
       ),
     );
 
-    expect(find.text('도착'), findsOneWidget);
+    expect(find.text('곧 도착'), findsOneWidget);
     expect(find.text('전역'), findsOneWidget);
     expect(find.text('2분 30초'), findsOneWidget);
     expect(find.textContaining('당역 진입'), findsNothing);

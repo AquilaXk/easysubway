@@ -225,7 +225,7 @@ String _realtimeTimeLabel(RealtimeArrival arrival) {
           (message.contains('당역') ||
               message.contains('진입') ||
               message.contains('도착')))) {
-    return '도착';
+    return '곧 도착';
   }
   if (eta != null && eta <= 0) {
     return '도착';
