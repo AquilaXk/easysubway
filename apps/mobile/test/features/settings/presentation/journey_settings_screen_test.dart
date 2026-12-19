@@ -100,6 +100,20 @@ void main() {
           .isSelected,
       Tristate.isTrue,
     );
+
+    await tester.tap(find.byKey(const Key('excludedLineToggle-1-express')));
+    await tester.pumpAndSettle();
+    expect(changes, [
+      const ['1-express', 'airport'],
+      const ['airport'],
+    ]);
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('excludedLineToggle-1-express')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
+    );
     semantics.dispose();
   });
 
@@ -185,6 +199,32 @@ void main() {
           .isSelected,
       Tristate.isTrue,
     );
+    semantics.dispose();
+  });
+
+  testWidgets('환승 도보 시간 화면은 스크린리더 탭 동작으로도 속도를 저장한다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final changes = <double>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TransferWalkTimeScreen(
+          initialSpeedKmh: 4.5,
+          onChanged: (speed) async {
+            changes.add(speed);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fastNode = tester.getSemantics(
+      find.byKey(const Key('transferWalkSpeed-3.5')),
+    );
+    expect(fastNode.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    fastNode.owner!.performAction(fastNode.id, SemanticsAction.tap);
+    await tester.pumpAndSettle();
+    expect(changes, [3.5]);
     semantics.dispose();
   });
 

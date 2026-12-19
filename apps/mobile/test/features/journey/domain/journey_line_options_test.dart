@@ -86,6 +86,12 @@ void main() {
     expect(journeyLineCanonicalKey('line-42b5805f3b5a'), isNull);
     expect(journeyLineCanonicalKey('unknown-line'), isNull);
     expect(journeyLineCanonicalKey('   '), isNull);
+    expect(journeyLineCanonicalKey('01'), '1');
+    expect(journeyLineCanonicalKey('99'), isNull);
+    expect(
+      const UnmappedJourneyLineId('line-98718184f016').toString(),
+      'UnmappedJourneyLineId(line-98718184f016)',
+    );
   });
 
   test('급행 옵션은 급행 leg에만 적용되고 일반 노선 선택은 급행도 제외한다', () {

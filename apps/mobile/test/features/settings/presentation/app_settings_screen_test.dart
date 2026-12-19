@@ -1,7 +1,10 @@
+import 'dart:ui' show Tristate;
+
 import 'package:easysubway_mobile/features/mobility_profile/mobility_preset_labels.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding_preferences.dart';
 import 'package:easysubway_mobile/features/settings/presentation/app_settings_screen.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -317,5 +320,72 @@ void main() {
     );
     expect(noStairsRect.bottom, lessThanOrEqualTo(stepFreeRect.top));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('환승 도보 속도가 저장된 설정에서 보행 속도를 바꾸면 함께 저장한다', (tester) async {
+    final changes = <OnboardingViewPreferences>[];
+    await tester.pumpWidget(
+      buildTestHost(
+        currentPreset: MobilityPreset.standard,
+        initialWalkingPace: WalkingPace.standard,
+        viewPreferences: const OnboardingViewPreferences(
+          largeTextEnabled: false,
+          highContrastEnabled: false,
+          simpleViewEnabled: true,
+          transferWalkSpeedKmh: 4.5,
+        ),
+        onViewPreferencesChanged: (preferences) async {
+          changes.add(preferences);
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('walkingSpeedSegment-fast')));
+    await tester.pumpAndSettle();
+
+    expect(changes, isNotEmpty);
+    expect(
+      changes.last.transferWalkSpeedKmh,
+      walkingPaceSpeedKmh(WalkingPace.fast),
+    );
+  });
+
+  testWidgets('길찾기 옵션 저장 예외 시 이전 값으로 되돌리고 스낵바를 보여준다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final reportedErrors = <FlutterErrorDetails>[];
+
+    await runWithMobileErrorReporter(reportedErrors.add, () async {
+      await tester.pumpWidget(
+        buildTestHost(
+          onViewPreferencesChanged: (_) async {
+            throw StateError('save failed');
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('journeyExcludedLinesButton')),
+        160,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('journeyExcludedLinesButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('excludedLineToggle-airport')));
+      await tester.pumpAndSettle();
+    });
+
+    expect(reportedErrors, hasLength(1));
+    expect(reportedErrors.single.exception, isA<StateError>());
+    expect(find.text('설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.'), findsOneWidget);
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('excludedLineToggle-airport')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
+    );
+    semantics.dispose();
   });
 }

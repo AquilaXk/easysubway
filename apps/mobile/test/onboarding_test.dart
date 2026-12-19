@@ -23,6 +23,33 @@ void main() {
     expect(preferences.simpleViewEnabled, isTrue);
   });
 
+  test('온보딩 보기 설정은 제외 노선과 환승 도보 속도를 저장하고 복원한다', () {
+    const preferences = OnboardingViewPreferences(
+      largeTextEnabled: false,
+      highContrastEnabled: true,
+      simpleViewEnabled: true,
+      excludedLineIds: ['1', 'airport'],
+      transferWalkSpeedKmh: 4.5,
+    );
+
+    final json = preferences.toJson();
+    expect(json['excludedLineIds'], ['1', 'airport']);
+    expect(json['transferWalkSpeedKmh'], 4.5);
+
+    final decoded = OnboardingViewPreferences.fromJson({
+      ...json,
+      'excludedLineIds': <Object?>['1', '', '  ', 7, null, 'airport'],
+    });
+    expect(decoded.excludedLineIds, ['1', 'airport']);
+    expect(decoded.transferWalkSpeedKmh, 4.5);
+
+    final invalidSpeed = OnboardingViewPreferences.fromJson({
+      ...json,
+      'transferWalkSpeedKmh': 5.0,
+    });
+    expect(invalidSpeed.transferWalkSpeedKmh, isNull);
+  });
+
   test('온보딩 저장소는 secure storage 복원 실패 시 저장값을 지운다', () async {
     final storage = FakeSecureKeyValueStorage(
       readError: StateError('restored Android KeyStore value is invalid'),

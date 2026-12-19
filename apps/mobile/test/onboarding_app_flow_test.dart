@@ -202,6 +202,27 @@ void main() {
     expect(Theme.of(homeContext).colorScheme.primary, const Color(0xFF1A1D1E));
   });
 
+  testWidgets('앱은 저장된 환승 도보 속도로 홈을 시작한다', (tester) async {
+    final onboardingStore = MemoryOnboardingResultStore(
+      initialResult: const OnboardingResult(
+        preset: MobilityPreset.standard,
+        preferences: OnboardingViewPreferences(
+          largeTextEnabled: false,
+          highContrastEnabled: false,
+          simpleViewEnabled: true,
+          transferWalkSpeedKmh: 6.0,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(_testApp(onboardingStore: onboardingStore));
+    await tester.pumpAndSettle();
+
+    final home = tester.widget<HomeScreen>(find.byType(HomeScreen));
+    expect(home.viewPreferences.transferWalkSpeedKmh, 6.0);
+    expect(find.byKey(const Key('stationSearchButton')), findsOneWidget);
+  });
+
   testWidgets('앱은 온보딩 저장소를 읽지 못하면 다시 설정을 고르게 한다', (tester) async {
     final reportedErrors = <FlutterErrorDetails>[];
 
@@ -260,6 +281,7 @@ void main() {
           largeTextEnabled: false,
           highContrastEnabled: true,
           simpleViewEnabled: true,
+          excludedLineIds: ['airport'],
         ),
       );
       final viewExpectation = expectLater(viewSave, throwsStateError);
