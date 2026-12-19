@@ -1,4 +1,4 @@
-import 'package:easysubway_mobile/features/settings/domain/journey_line_options.dart';
+import 'package:easysubway_mobile/features/journey/domain/journey_line_options.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:easysubway_mobile/features/journey/application/journey_search_controller.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
-import 'package:easysubway_mobile/features/settings/domain/journey_line_options.dart';
+import 'package:easysubway_mobile/features/journey/domain/journey_line_options.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter_test/flutter_test.dart';
 

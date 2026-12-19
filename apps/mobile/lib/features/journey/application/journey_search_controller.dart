@@ -6,7 +6,7 @@ import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../journey_session_provider.dart';
 import '../domain/journey_profile_models.dart';
 import '../domain/journey_repository.dart';
-import '../../settings/domain/journey_line_options.dart';
+import '../domain/journey_line_options.dart';
 
 export '../domain/journey_profile_models.dart';
 export '../journey_session_provider.dart'

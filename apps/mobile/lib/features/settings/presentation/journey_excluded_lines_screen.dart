@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
-import '../domain/journey_line_options.dart';
+import '../../journey/domain/journey_line_options.dart';
 
 class JourneyExcludedLinesScreen extends StatefulWidget {
   const JourneyExcludedLinesScreen({
