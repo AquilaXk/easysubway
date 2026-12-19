@@ -117,55 +117,6 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     await _controller.search(command);
   }
 
-  Widget _walkingPaceControl(bool enabled, {bool compact = false}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '걷는 속도',
-          style: TextStyle(
-            fontSize: compact ? 12 : 14,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.text,
-          ),
-        ),
-        SizedBox(height: compact ? 4 : 8),
-        SubwaySegmentedTabs<WalkingPace>(
-          minHeight: compact ? EasySubwayTouchTarget.iconOnly : 60,
-          options: [
-            for (final pace in WalkingPace.values)
-              SubwaySegmentOption<WalkingPace>(
-                value: pace,
-                label: walkingPaceDisplayName(pace),
-                iconName: walkingPaceSvgIcon(pace),
-                itemKey: Key('walking-pace-${pace.name}'),
-              ),
-          ],
-          selectedValue: _walkingPace,
-          onChanged: !enabled
-              ? null
-              : (pace) {
-                  if (pace == _walkingPace) return;
-                  unawaited(_selectWalkingPace(pace));
-                },
-        ),
-      ],
-    );
-  }
-
-  Future<void> _selectWalkingPace(WalkingPace pace) async {
-    if (pace == _walkingPace || _isAlarmTransitioning) return;
-    final alarmController = widget.getOffAlarmController;
-    if (alarmController != null &&
-        alarmController.state.enabled &&
-        !await _disableAlarmBeforeTransition(alarmController)) {
-      return;
-    }
-    if (!mounted) return;
-    _updateState(() => _walkingPace = pace);
-    await _search();
-  }
-
   Future<bool> _prepareForTemporalChange() async {
     final alarmController = widget.getOffAlarmController;
     return alarmController == null ||

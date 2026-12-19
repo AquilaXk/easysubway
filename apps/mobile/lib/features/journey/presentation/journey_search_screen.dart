@@ -11,7 +11,6 @@ import '../../mobility_profile/mobility_profile_policy.dart';
 import '../../../app/easy_subway_family_app_bar.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/route_role_dot.dart';
-import '../../../core/ui/subway_segmented_tabs.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../application/journey_search_controller.dart';
 import '../domain/journey_repository.dart';
@@ -129,6 +128,10 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.draft != widget.draft) {
       _draft = widget.draft;
+    }
+    if (oldWidget.initialWalkingPace != widget.initialWalkingPace &&
+        widget.initialWalkingPace != null) {
+      _walkingPace = widget.initialWalkingPace!;
     }
   }
 
@@ -428,8 +431,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                     ),
                   ],
                 ),
-                SizedBox(height: gap),
-                _walkingPaceControl(controlsEnabled, compact: true),
               ],
             );
           }
@@ -441,8 +442,6 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 snapshot: hasResult ? state.selectedSnapshot : null,
                 compact: hasResult,
               ),
-              SizedBox(height: gap),
-              _walkingPaceControl(controlsEnabled, compact: hasResult),
               SizedBox(height: gap),
               FilledButton(
                 key: const Key('journey-search-submit-button'),

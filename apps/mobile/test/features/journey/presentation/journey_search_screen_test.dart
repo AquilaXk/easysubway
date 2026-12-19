@@ -151,41 +151,27 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('걷는 속도는 표준으로 시작하고 선택마다 exact pace로 다시 검색한다', (tester) async {
-    final semantics = tester.ensureSemantics();
+  testWidgets('걷는 속도는 설정으로 통합되어 경로 찾기에는 선택 UI가 없고 설정 값을 사용한다', (tester) async {
     final repository = _Repository();
-    await _pumpScreen(tester, repository: repository);
-
-    expect(find.text('느린 걸음'), findsOneWidget);
-    expect(find.text('보통 걸음'), findsOneWidget);
-    expect(find.text('빠른 걸음'), findsOneWidget);
-    final standard = find.byKey(const Key('walking-pace-standard'));
-    expect(
-      tester.getSemantics(standard).flagsCollection.isSelected,
-      Tristate.isTrue,
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      initialWalkingPace: WalkingPace.slow,
     );
-    for (final pace in <String>['slow', 'standard', 'fast']) {
-      expect(
-        tester.getSize(find.byKey(Key('walking-pace-$pace'))).height,
-        greaterThanOrEqualTo(60),
-      );
-    }
+
+    expect(find.text('걷는 속도'), findsNothing);
+    expect(find.byKey(const Key('walking-pace-slow')), findsNothing);
+    expect(find.byKey(const Key('walking-pace-standard')), findsNothing);
+    expect(find.byKey(const Key('walking-pace-fast')), findsNothing);
 
     await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
     await tester.pumpAndSettle();
-    expect(repository.requests.single.walkingPace, WalkingPace.standard);
-
-    await tester.tap(find.byKey(const Key('walking-pace-slow')));
-    await tester.pumpAndSettle();
-    expect(repository.requests.last.walkingPace, WalkingPace.slow);
-    expect(repository.requests.last.mobilityProfile, MobilityProfile.standard);
-    expect(repository.requests.last.constraintMode, ConstraintMode.none);
-
-    await tester.tap(find.byKey(const Key('walking-pace-fast')));
-    await tester.pumpAndSettle();
-    expect(repository.requests.last.walkingPace, WalkingPace.fast);
-    expect(repository.requests, hasLength(3));
-    semantics.dispose();
+    expect(repository.requests.single.walkingPace, WalkingPace.slow);
+    expect(
+      repository.requests.single.mobilityProfile,
+      MobilityProfile.standard,
+    );
+    expect(repository.requests.single.constraintMode, ConstraintMode.none);
   });
 
   testWidgets('출발 시각 시트는 exact SCHEDULED requestedAt으로 다시 찾고 기존 알림을 먼저 끈다', (
@@ -457,20 +443,7 @@ void main() {
     expect(find.byKey(const Key('selected-journey-journey-1')), findsOneWidget);
     expect(find.text('기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.'), findsOneWidget);
 
-    final requestsBeforePace = repository.requests.length;
-    alarm.notifier.cancelErrorOnce = StateError('cancel failed');
-    final slowPace = find.byKey(const Key('walking-pace-slow'));
-    await tester.ensureVisible(slowPace);
-    await tester.tap(slowPace);
-    await tester.pumpAndSettle();
-    expect(repository.requests, hasLength(requestsBeforePace));
-    expect(
-      tester
-          .getSemantics(find.byKey(const Key('walking-pace-standard')))
-          .flagsCollection
-          .isSelected,
-      Tristate.isTrue,
-    );
+    expect(find.byKey(const Key('walking-pace-slow')), findsNothing);
 
     final currentCandidate = find.byKey(
       const Key('journey-criterion-fewestTransfers'),
@@ -1413,7 +1386,7 @@ void main() {
 
       // 같은 journeyId, 같은 leg 위치인데 다음 탑승의 둘째 정차역이 다르다.
       repository.specLastStop = 'st-ogeum';
-      await tester.tap(find.byKey(const Key('walking-pace-slow')));
+      await tester.tap(find.byKey(const Key('journey-search-submit-button')));
       await tester.pumpAndSettle();
 
       expect(guides.requested, [gyodaeKey, otherKey]);
@@ -1712,45 +1685,35 @@ void main() {
     expect(shared.last, '용산역 → 춘천역\n40분 · 환승 없음 · 09:41 도착 · 계단 없는 경로');
   });
 
-  testWidgets(
-    '경로 찾기 앱바는 Tabler arrow-left를 쓰고 느린 걸음은 clock 아이콘으로 휠체어 안내와 구분된다',
-    (tester) async {
-      await _pumpScreen(
-        tester,
-        repository: _Repository(),
-        mobilityType: 'WHEELCHAIR',
-      );
+  testWidgets('경로 찾기 앱바는 Tabler arrow-left를 쓰고 휠체어 안내는 wheelchair 아이콘으로 구분된다', (
+    tester,
+  ) async {
+    await _pumpScreen(
+      tester,
+      repository: _Repository(),
+      mobilityType: 'WHEELCHAIR',
+    );
 
-      final backFinder = find.byKey(const Key('journeySearchBackButton'));
-      expect(backFinder, findsOneWidget);
-      expect(find.byType(BackButton), findsNothing);
-      final backSvg = tester.widget<AppSvgIcon>(
-        find.descendant(of: backFinder, matching: find.byType(AppSvgIcon)),
-      );
-      expect(backSvg.assetPath, 'assets/icons/tabler/arrow-left.svg');
+    final backFinder = find.byKey(const Key('journeySearchBackButton'));
+    expect(backFinder, findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
+    final backSvg = tester.widget<AppSvgIcon>(
+      find.descendant(of: backFinder, matching: find.byType(AppSvgIcon)),
+    );
+    expect(backSvg.assetPath, 'assets/icons/tabler/arrow-left.svg');
 
-      final slowTabSvg = tester.widget<AppSvgIcon>(
-        find.descendant(
-          of: find.byKey(const Key('walking-pace-slow')),
-          matching: find.byType(AppSvgIcon),
-        ),
-      );
-      expect(slowTabSvg.assetPath, 'assets/icons/tabler/clock.svg');
-
-      final guideTitle = find.text('휠체어 이용 동선 우선');
-      await tester.ensureVisible(guideTitle);
-      final guideSvg = tester.widget<AppSvgIcon>(
-        find
-            .descendant(
-              of: find.ancestor(of: guideTitle, matching: find.byType(Row)),
-              matching: find.byType(AppSvgIcon),
-            )
-            .first,
-      );
-      expect(guideSvg.assetPath, 'assets/icons/tabler/wheelchair.svg');
-      expect(slowTabSvg.assetPath, isNot(guideSvg.assetPath));
-    },
-  );
+    final guideTitle = find.text('휠체어 이용 동선 우선');
+    await tester.ensureVisible(guideTitle);
+    final guideSvg = tester.widget<AppSvgIcon>(
+      find
+          .descendant(
+            of: find.ancestor(of: guideTitle, matching: find.byType(Row)),
+            matching: find.byType(AppSvgIcon),
+          )
+          .first,
+    );
+    expect(guideSvg.assetPath, 'assets/icons/tabler/wheelchair.svg');
+  });
 
   testWidgets('2.0x 글자 확대 390dp 폭에서 기준 탭 줄바꿈·시간 토큰 묶음·도보 2줄 이하를 유지한다', (
     tester,
@@ -2039,6 +2002,7 @@ Future<void> _pumpScreen(
   DateTime Function()? journeyNow,
   bool hasUnlimitedTransitPass = false,
   TransferGuideRepository? transferGuideRepository,
+  WalkingPace? initialWalkingPace,
 }) {
   return tester.pumpWidget(
     MaterialApp(

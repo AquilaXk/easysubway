@@ -288,11 +288,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
 
-      _expectMinTouchTarget(
-        tester,
-        find.byKey(const Key('walking-pace-slow')),
-        '느린 걸음 칩',
-      );
+      expect(find.byKey(const Key('walking-pace-slow')), findsNothing);
       _expectMinTouchTarget(
         tester,
         find.byKey(const Key('journey-departure-bar-time')),
