@@ -442333,5 +442333,49 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "busan-transportation-timetable",
+    "snapshotId": "busan-transportation-timetable-20261220",
+    "previousSnapshotId": "busan-transportation-timetable-20261219",
+    "capturedAt": "2026-12-19T23:15:30.118Z",
+    "retrievedAt": "2026-12-19T23:15:30.118Z",
+    "sourceUpdatedAt": null,
+    "provider": "부산교통공사",
+    "rowCount": 106828,
+    "coverageCount": 3733,
+    "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
+    "contentSha256": "bcf0961dfa122f5bd78259dbd250a9fb9537ec316437a48259c4d25281ab9f8b",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261220/c671305b9e95e5438cb397442f449072fda7dc6a225d211ca74bca54d3b226d6.json",
+    "rawObjectSha256": "c671305b9e95e5438cb397442f449072fda7dc6a225d211ca74bca54d3b226d6",
+    "rawReceiptSha256": "c6f6f540f8277310a486990e0069f8516425b4b625013f2b95cccb5242dc5f66",
+    "byteSize": 33794168,
+    "freshUntil": "2026-12-20T23:15:30.118Z",
+    "freshnessExpiresAt": "2027-01-18T23:15:30.118Z",
+    "rawRetentionExpiresAt": "2027-03-19T23:15:30.118Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "10b23935c461efb4fe3ac83c20bf5767592d75cb25ac5c6afbf5c76f97b6c3a4",
+    "redactedRequestFingerprint": "c884becfcefc0b39c5e607b657f770e0085ff4e1489183cd92df896e3142eab7",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "da99648cbd80d9263482ae707dfcf6cd11c19c50461bf60cbad85183ff45dec1"
+    },
+    "diffSummary": {
+      "status": "NO_CHANGE",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": false,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
