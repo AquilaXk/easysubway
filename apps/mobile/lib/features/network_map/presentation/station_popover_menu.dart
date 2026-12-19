@@ -34,6 +34,12 @@ const double _compactHorizontalMaxTextScale = 1.2;
 const double _stackedMaxExpandedWidth = 304.0;
 const double _compactStackedMaxWidth = 252.0;
 const double _compactHorizontalMaxWidth = 300.0;
+const double _compactStripHorizontalPadding = 4.0;
+const double _compactStripItemSpacing = 3.0;
+const int _compactRoleFlex = 9;
+const int _compactRealtimeFlex = 10;
+const int _compactTimetableFlex = 14;
+const int _compactDetailFlex = 8;
 
 class _RoleTileSpec {
   const _RoleTileSpec({
@@ -347,10 +353,10 @@ class StationPopoverMenu extends StatelessWidget {
     required VoidCallback? timetable,
     required VoidCallback? detail,
   }) {
-    final items = <Widget>[
+    final items = <({int flex, Widget child})>[
       for (final spec in _roleSpecs)
-        Expanded(
-          flex: 9,
+        (
+          flex: _compactRoleFlex,
           child: _buildRoleTile(
             spec,
             highContrast: highContrast,
@@ -360,8 +366,8 @@ class StationPopoverMenu extends StatelessWidget {
           ),
         ),
       if (realtime != null)
-        Expanded(
-          flex: 10,
+        (
+          flex: _compactRealtimeFlex,
           child: _buildCompactActionTile(
             iconName: 'clock',
             label: '실시간',
@@ -371,8 +377,8 @@ class StationPopoverMenu extends StatelessWidget {
           ),
         ),
       if (timetable != null)
-        Expanded(
-          flex: 14,
+        (
+          flex: _compactTimetableFlex,
           child: _buildCompactActionTile(
             iconName: 'calendar',
             label: '전체 시간표',
@@ -382,8 +388,8 @@ class StationPopoverMenu extends StatelessWidget {
           ),
         ),
       if (detail != null)
-        Expanded(
-          flex: 8,
+        (
+          flex: _compactDetailFlex,
           child: _buildCompactActionTile(
             iconName: 'info-circle',
             label: '상세',
@@ -394,18 +400,62 @@ class StationPopoverMenu extends StatelessWidget {
           ),
         ),
     ];
+    final spacingWidth =
+        math.max(0, items.length - 1) * _compactStripItemSpacing;
+    final availableItemWidth = math.max(
+      0.0,
+      width - _compactStripHorizontalPadding * 2 - spacingWidth,
+    );
+    final minItemWidth = EasySubwayTouchTarget.iconOnly;
+    final itemWidths = List<double>.filled(items.length, minItemWidth);
+    if (availableItemWidth >= items.length * minItemWidth) {
+      final locked = List<bool>.filled(items.length, false);
+      var remainingWidth = availableItemWidth;
+      var remainingFlex = items.fold<int>(0, (sum, item) => sum + item.flex);
+      while (true) {
+        var newlyLocked = false;
+        for (var i = 0; i < items.length; i++) {
+          if (locked[i]) {
+            continue;
+          }
+          final proportionalWidth =
+              remainingWidth * items[i].flex / remainingFlex;
+          if (proportionalWidth < minItemWidth - 0.001) {
+            locked[i] = true;
+            remainingWidth -= minItemWidth;
+            remainingFlex -= items[i].flex;
+            newlyLocked = true;
+          }
+        }
+        if (!newlyLocked) {
+          break;
+        }
+      }
+      for (var i = 0; i < items.length; i++) {
+        if (!locked[i]) {
+          itemWidths[i] = remainingWidth * items[i].flex / remainingFlex;
+        }
+      }
+    }
 
-    return IntrinsicHeight(
+    final row = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: 3),
-            items[i],
+            if (i > 0) const SizedBox(width: _compactStripItemSpacing),
+            SizedBox(width: itemWidths[i], child: items[i].child),
           ],
         ],
       ),
     );
+    if (availableItemWidth + 0.001 < items.length * minItemWidth) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: row,
+      );
+    }
+    return row;
   }
 
   Widget _buildRoleTile(

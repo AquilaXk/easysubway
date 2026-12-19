@@ -61,6 +61,19 @@ Future<_Calls> _pump(
   return calls;
 }
 
+void _expectButtonsAtLeast48dp(WidgetTester tester, Iterable<String> labels) {
+  for (final label in labels) {
+    final tile = find.ancestor(
+      of: find.text(label),
+      matching: find.byType(InkWell),
+    );
+    expect(tile, findsOneWidget, reason: '$label 버튼을 찾지 못했다');
+    final rect = tester.getRect(tile);
+    expect(rect.width, greaterThanOrEqualTo(48.0), reason: '$label 버튼 폭');
+    expect(rect.height, greaterThanOrEqualTo(48.0), reason: '$label 버튼 높이');
+  }
+}
+
 void main() {
   testWidgets('윗줄은 출발·경유·도착, 아랫줄은 실시간·전체 시간표다', (tester) async {
     await _pump(tester);
@@ -140,7 +153,203 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('상세 보기'));
     expect(calls.detail, 1);
+    _expectButtonsAtLeast48dp(tester, const [
+      '출발',
+      '경유',
+      '도착',
+      '실시간',
+      '전체 시간표',
+      '상세',
+    ]);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  test('배치별 말풍선 폭은 상세 버튼을 포함한 모든 버튼의 48dp 폭을 담는다', () {
+    const sixButtonWidth = 6 * 48.0 + 5 * 3.0 + 8.0;
+
+    final stacked = stationPopoverLayoutMetrics(
+      maxWidth: 366,
+      textScale: 1.0,
+      hasStationName: true,
+      hasRealtime: true,
+      hasTimetable: true,
+      hasDetail: true,
+    );
+    expect(stacked.mode, StationPopoverLayoutMode.stacked);
+    expect(stacked.width, 232);
+
+    final compactStacked = stationPopoverLayoutMetrics(
+      maxWidth: 366,
+      maxHeight: 130,
+      textScale: 2.0,
+      hasStationName: true,
+      hasRealtime: true,
+      hasTimetable: true,
+      hasDetail: true,
+    );
+    expect(compactStacked.mode, StationPopoverLayoutMode.compactStacked);
+    expect(compactStacked.width, 252);
+
+    final compactHorizontalWithoutDetail = stationPopoverLayoutMetrics(
+      maxWidth: 366,
+      maxHeight: 110,
+      textScale: 2.0,
+      hasStationName: true,
+      hasRealtime: true,
+      hasTimetable: true,
+    );
+    expect(
+      compactHorizontalWithoutDetail.mode,
+      StationPopoverLayoutMode.compactHorizontal,
+    );
+    expect(compactHorizontalWithoutDetail.width, 300);
+
+    final compactHorizontal = stationPopoverLayoutMetrics(
+      maxWidth: 366,
+      maxHeight: 110,
+      textScale: 2.0,
+      hasStationName: true,
+      hasRealtime: true,
+      hasTimetable: true,
+      hasDetail: true,
+    );
+    expect(compactHorizontal.mode, StationPopoverLayoutMode.compactHorizontal);
+    expect(compactHorizontal.width, sixButtonWidth);
+
+    final ultraCompact = stationPopoverLayoutMetrics(
+      maxWidth: 366,
+      maxHeight: 80,
+      textScale: 2.0,
+      hasStationName: true,
+      hasRealtime: true,
+      hasTimetable: true,
+      hasDetail: true,
+    );
+    expect(ultraCompact.mode, StationPopoverLayoutMode.ultraCompact);
+    expect(ultraCompact.width, sixButtonWidth);
+  });
+
+  testWidgets('2.0배 세로 제약에서도 상세 포함 compactStacked 버튼 폭이 48dp 이상이다', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final calls = await _pump(
+      tester,
+      width: 252,
+      maxHeight: 130,
+      textScale: 2.0,
+      withDetail: true,
+    );
+
+    final size = tester.getSize(find.byType(StationPopoverMenu));
+    expect(size.width, 252);
+    expect(size.height, lessThanOrEqualTo(130));
+    _expectButtonsAtLeast48dp(tester, const [
+      '출발',
+      '경유',
+      '도착',
+      '실시간',
+      '전체 시간표',
+      '상세',
+    ]);
+    await tester.tap(find.bySemanticsLabel('상세 보기'));
+    expect(calls.detail, 1);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  testWidgets('2.0배 큰 글씨·좁은 세로 공간에서 상세를 포함해도 1행 버튼 폭이 48dp 이상이다', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final calls = await _pump(
+      tester,
+      width: 311,
+      maxHeight: 110,
+      textScale: 2.0,
+      withDetail: true,
+      selected: const {RouteDraftSlot.origin},
+    );
+
+    final size = tester.getSize(find.byType(StationPopoverMenu));
+    expect(size.width, 311);
+    expect(size.height, lessThanOrEqualTo(110));
+    _expectButtonsAtLeast48dp(tester, const [
+      '출발 해제',
+      '경유',
+      '도착',
+      '실시간',
+      '전체 시간표',
+      '상세',
+    ]);
+    await tester.tap(find.bySemanticsLabel('상세 보기'));
+    expect(calls.detail, 1);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  testWidgets('상세 포함 1행 배치가 300dp 폭이면 최소 폭을 유지하고 가로 스크롤로 수용한다', (tester) async {
+    final handle = tester.ensureSemantics();
+    final calls = await _pump(
+      tester,
+      width: 300,
+      maxHeight: 100,
+      textScale: 2.0,
+      withDetail: true,
+    );
+
+    final size = tester.getSize(find.byType(StationPopoverMenu));
+    expect(size.width, 300);
+    expect(size.height, lessThanOrEqualTo(100));
+    _expectButtonsAtLeast48dp(tester, const [
+      '출발',
+      '경유',
+      '도착',
+      '실시간',
+      '전체 시간표',
+      '상세',
+    ]);
+    await tester.tap(find.bySemanticsLabel('상세 보기'));
+    expect(calls.detail, 1);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  testWidgets('2.0배 큰 글씨·극소 세로 공간 ultraCompact에서도 상세 버튼 폭이 48dp 이상이다', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final calls = await _pump(
+      tester,
+      width: 311,
+      maxHeight: 80,
+      textScale: 2.0,
+      withDetail: true,
+    );
+
+    final size = tester.getSize(find.byType(StationPopoverMenu));
+    expect(size.width, 311);
+    expect(size.height, lessThanOrEqualTo(80));
+    _expectButtonsAtLeast48dp(tester, const [
+      '출발',
+      '경유',
+      '도착',
+      '실시간',
+      '전체 시간표',
+      '상세',
+    ]);
+    await tester.tap(find.bySemanticsLabel('상세 보기'));
+    expect(calls.detail, 1);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     expect(tester.takeException(), isNull);
     handle.dispose();
   });

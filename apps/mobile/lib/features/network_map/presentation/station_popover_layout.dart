@@ -74,6 +74,21 @@ double _measureTwoLineHeight({
   return h;
 }
 
+int _compactHorizontalItemCount({
+  required bool hasRealtime,
+  required bool hasTimetable,
+  required bool hasDetail,
+}) =>
+    _roleSpecs.length +
+    (hasRealtime ? 1 : 0) +
+    (hasTimetable ? 1 : 0) +
+    (hasDetail ? 1 : 0);
+
+double _compactHorizontalMinWidth(int itemCount) =>
+    itemCount * EasySubwayTouchTarget.iconOnly +
+    math.max(0, itemCount - 1) * _compactStripItemSpacing +
+    _compactStripHorizontalPadding * 2;
+
 /// 팝오버의 가용 폭·높이·글자 배율·표시 구성에 따른 정확한 크기와 레이아웃 모드를 계산한다.
 /// 배치 정책([stationPopoverPlacement])과 위젯([StationPopoverMenu])이 같은 계산식을 공유한다.
 StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
@@ -218,8 +233,18 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
     1.0,
     _compactHorizontalMaxTextScale,
   );
+  final compactMinWidth = _compactHorizontalMinWidth(
+    _compactHorizontalItemCount(
+      hasRealtime: hasRealtime,
+      hasTimetable: hasTimetable,
+      hasDetail: hasDetail,
+    ),
+  );
   final compactWidth = hasStationActions
-      ? math.min(safeMaxWidth, _compactHorizontalMaxWidth)
+      ? math.min(
+          safeMaxWidth,
+          math.max(_compactHorizontalMaxWidth, compactMinWidth),
+        )
       : stackedWidth;
 
   final compactHeaderTextH = hasStationName
