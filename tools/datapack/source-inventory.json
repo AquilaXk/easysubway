@@ -541,11 +541,11 @@
         "issue": 2407,
         "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-7e9ae3636e4cc72ac1a4f73bf8c517c46436af57275309a5a1916bf65d143c44",
+        "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-f9d871205f5e10a711ac5cfb2001ebe7a8fefc4b14f3beac96e67fee1b917f59",
         "lineIds": [
           "line-5b8d9b05e7e6"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 35,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -747,11 +747,11 @@
         "issue": 2407,
         "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-296d89fad4cb7cd8f9ee127850dad0724fa52ca122d5ae22ccecc7f550da4dcb",
+        "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-be4d4028a1c86275a4404a0d644643068cd9f0ed325eb9a5416bc4172fc87293",
         "lineIds": [
           "line-e2938a4cc492"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 29,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -953,11 +953,11 @@
         "issue": 2407,
         "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-3476b7198bc1ac599d12ce64257cc1a8f788b7fc3a0c3128fd4b50a53569147e",
+        "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-1152aeb29e7c9bfcb8af42fde64f3a5c816950b2d568183d206237e0fe26a6b6",
         "lineIds": [
           "line-0ffaa95b1b5d"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 30,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -1399,11 +1399,11 @@
         "issue": 2346,
         "materializer": "tools/datapack/materialize-daejeon-route-topology.mjs",
         "verificationTest": "tools/datapack/materialize-daejeon-route-topology.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daejeon-membership-fcb867696ae56538213930ae937656c0e9eada0efbb67433a142201e886f072f",
+        "snapshotId": "molit-urban-rail-full-route-daejeon-membership-fcc2fa66f582065bac2f9c8f2dc1caad96801708611a8ed7520979971d36e59d",
         "lineIds": [
           "line-7051a9c2525c"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 22,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -2024,7 +2024,7 @@
         "lineIds": [
           "line-e57a361e8892"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 20,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -5879,9 +5879,9 @@
     {
       "id": "molit-urban-rail-full-route",
       "membershipCoverageEvidence": {
-        "snapshotId": "molit-urban-rail-full-route-current-20261218T204903658Z",
+        "snapshotId": "molit-urban-rail-full-route-current-20261219T232148149Z",
         "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-        "normalizedObservationSha256": "b95ee3fb0fe5c2d1d04a07f794d55b5ecc5031dfd4eef77e1181975b4e858d39",
+        "normalizedObservationSha256": "0550aae7c16db1d1cf1f669246b1142f7038461c2ade99f35bb4194917cabdb9",
         "lineOperatorScopes": [
           {
             "regionId": "busan",
@@ -6147,8 +6147,8 @@
       },
       "requiredForProductionPack": true,
       "updateFrequency": "annual",
-      "observedDataUpdatedAt": "2026-12-18",
-      "retrievedAt": "2026-12-18",
+      "observedDataUpdatedAt": "2026-12-19",
+      "retrievedAt": "2026-12-19",
       "license": {
         "type": "PUBLIC_DATA_FREE_USE",
         "name": "공공데이터포털 이용허락범위 제한 없음",
@@ -6195,7 +6195,7 @@
         "issue": 1397,
         "candidateId": "molit-urban-rail-full-route",
         "sourceId": "molit-urban-rail-full-route",
-        "snapshotId": "molit-urban-rail-full-route-current-20261218T204903658Z",
+        "snapshotId": "molit-urban-rail-full-route-current-20261219T232148149Z",
         "decision": "APPROVED",
         "approvedBy": "aquilaXk10",
         "approvedAt": "2026-07-12T00:00:00+09:00",
@@ -6297,11 +6297,11 @@
         "issue": 2407,
         "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-7e9ae3636e4cc72ac1a4f73bf8c517c46436af57275309a5a1916bf65d143c44",
+        "snapshotId": "molit-urban-rail-full-route-daegu-line1-membership-f9d871205f5e10a711ac5cfb2001ebe7a8fefc4b14f3beac96e67fee1b917f59",
         "lineIds": [
           "line-5b8d9b05e7e6"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 35,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -6385,11 +6385,11 @@
         "issue": 2407,
         "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-296d89fad4cb7cd8f9ee127850dad0724fa52ca122d5ae22ccecc7f550da4dcb",
+        "snapshotId": "molit-urban-rail-full-route-daegu-line2-membership-be4d4028a1c86275a4404a0d644643068cd9f0ed325eb9a5416bc4172fc87293",
         "lineIds": [
           "line-e2938a4cc492"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 29,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -6473,11 +6473,11 @@
         "issue": 2407,
         "materializer": "tools/datapack/materialize-daegu-timetable.mjs",
         "verificationTest": "tools/datapack/materialize-daegu-timetable.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-3476b7198bc1ac599d12ce64257cc1a8f788b7fc3a0c3128fd4b50a53569147e",
+        "snapshotId": "molit-urban-rail-full-route-daegu-line3-membership-1152aeb29e7c9bfcb8af42fde64f3a5c816950b2d568183d206237e0fe26a6b6",
         "lineIds": [
           "line-0ffaa95b1b5d"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 30,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -6561,11 +6561,11 @@
         "issue": 2346,
         "materializer": "tools/datapack/materialize-daejeon-route-topology.mjs",
         "verificationTest": "tools/datapack/materialize-daejeon-route-topology.test.mjs",
-        "snapshotId": "molit-urban-rail-full-route-daejeon-membership-fcb867696ae56538213930ae937656c0e9eada0efbb67433a142201e886f072f",
+        "snapshotId": "molit-urban-rail-full-route-daejeon-membership-fcc2fa66f582065bac2f9c8f2dc1caad96801708611a8ed7520979971d36e59d",
         "lineIds": [
           "line-7051a9c2525c"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 22,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -6653,7 +6653,7 @@
         "lineIds": [
           "line-e57a361e8892"
         ],
-        "verifiedAt": "2026-12-18T20:49:03.658Z",
+        "verifiedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 20,
         "membershipSourceId": "molit-urban-rail-full-route",
         "membershipSourceRawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
@@ -7207,7 +7207,7 @@
       "productionUseAllowed": true,
       "updateFrequency": "on-change",
       "observedDataUpdatedAt": "2025-08-14",
-      "retrievedAt": "2026-12-18",
+      "retrievedAt": "2026-12-19",
       "license": {
         "type": "PUBLIC_DATA_FREE_USE",
         "name": "공공데이터포털 이용허락범위 제한 없음",
@@ -7263,7 +7263,7 @@
         "snapshotId": "seoul-metro-route-map-positions-20260724",
         "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-20260724.json",
         "snapshotSha256": "9632acc47f76e735d40dc3346cf7b2298c7c921b61693d1f2f1cac940162633a",
-        "capturedAt": "2026-12-18T20:49:03.658Z",
+        "capturedAt": "2026-12-19T23:21:48.149Z",
         "stationCount": 274,
         "datasetId": "15099316",
         "rawSha256": "713d6a7353748f1f29b974cd70df9b7a24b3600b6aeb60a58ed7bfa6975e02ed",
@@ -7289,7 +7289,7 @@
           "8": 18
         },
         "observedDataUpdatedAt": "2025-08-14",
-        "freshUntil": "2027-03-18T20:49:03.658Z",
+        "freshUntil": "2027-03-19T23:21:48.149Z",
         "topologySourceId": "capital-route-topology",
         "currentTopologyAdmission": {
           "schemaVersion": 1,
@@ -7298,7 +7298,7 @@
           "status": "ADMITTED",
           "topologySnapshotId": "capital-route-topology-20261219",
           "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-          "positionSnapshotSha256": "554984034c437835e875db4be1b05db18d24ffe7a22b72ec35c31d16abbff789",
+          "positionSnapshotSha256": "830ef1031db46ae523a7d5a9435c2ffc700f418980eab9e9f2f0c8361c82acd7",
           "reviewedAt": "2026-12-19T12:49:58.046Z",
           "freshUntil": "2026-12-26T12:49:58.046Z",
           "topologyLineages": [
@@ -7356,25 +7356,25 @@
           "schemaVersion": 2,
           "artifactKind": "seoul-public-route-map-layout-admission",
           "status": "ADMITTED",
-          "positionSnapshotId": "seoul-metro-route-map-positions-current-20261218T204903658Z",
-          "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261218T204903658Z.json",
-          "snapshotSha256": "554984034c437835e875db4be1b05db18d24ffe7a22b72ec35c31d16abbff789",
+          "positionSnapshotId": "seoul-metro-route-map-positions-current-20261219T232148149Z",
+          "snapshotPath": "tools/datapack/sources/seoul-metro-route-map-positions-current-20261219T232148149Z.json",
+          "snapshotSha256": "830ef1031db46ae523a7d5a9435c2ffc700f418980eab9e9f2f0c8361c82acd7",
           "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
           "contentSha256": "7367364695eba41bc69b4a45b11014164f1c80c23071b80120e11747cbe67404",
           "layoutAlgorithmVersion": "seoul-public-latlon-line-order-layout-v2",
-          "topologySnapshotId": "capital-route-topology-20261218",
-          "topologySnapshotSha256": "4cb77098eacc76df20aa3156e597a94d0648056da9cf471b12c31683e872cbdd",
-          "topologySnapshotIdentity": "capital-route-topology-20261218:4cb77098eacc76df20aa3156e597a94d0648056da9cf471b12c31683e872cbdd",
+          "topologySnapshotId": "capital-route-topology-20261219",
+          "topologySnapshotSha256": "91187ec79fd7da28fb0762ea1a44164ef2319742a492c7e0414d25458d40c5d2",
+          "topologySnapshotIdentity": "capital-route-topology-20261219:91187ec79fd7da28fb0762ea1a44164ef2319742a492c7e0414d25458d40c5d2",
           "lineOrderSha256": "d1c8bd4538d3e9726d6fe4fc77e9325058cf3e8264326ab682086197c8592b14",
           "aliasLedgerVersion": "seoul-public-line-order-aliases-v1",
           "aliasLedgerSha256": "1130148cee95b50d30e1965aec401b2b43cc5cdf92afe5b1891cbeb8c316d33f",
           "rawPositionsSha256": "d9daca2fec5e16eb796ef3e6ac32dff13fda13bed79999a4b8c3d79002fc9f13",
           "layoutPositionsSha256": "2c595403a453ebcfdd3cd287ebe0bd7638fa42316656ed2941745f10767abf4d",
           "layoutTracksSha256": "69768f6dade4de858fab30e2823afbc42a9c70bba295c8e1be5f44943441f72a",
-          "semanticInputSha256": "c4c90adcb91839ec8360eebbbc2d91251df17718ad5a74a0be5ce1b7e40319ae",
+          "semanticInputSha256": "931f85118b97cb8cbc3d6a36bdf961b6a3ab6db22f7a2158609ed6d66e59c4e2",
           "semanticOutputSha256": "b3f984f2e10325f7fa8b6c357ebf7cb4c29936d21694c9d9478290af0c0d3a79",
           "outputSchemaSha256": "58b25a596700a55a301e30b68369653c1667dc2142500419fde05456ec6bcb74",
-          "layoutArtifactSha256": "09aeb412af57c2a8f20de14228bb84f5a0d7d88839a6f300d2b3ec544e73f52c"
+          "layoutArtifactSha256": "e68c412104459a65f44b10edcd9c39fe795451bc3d49326540e663bbe1086b9d"
         }
       },
       "admissionEvidence": {
@@ -7382,7 +7382,7 @@
         "issue": 447,
         "candidateId": "seoul-metro-route-map-positions",
         "sourceId": "seoul-metro-route-map-positions",
-        "snapshotId": "seoul-metro-route-map-positions-current-20261218T204903658Z",
+        "snapshotId": "seoul-metro-route-map-positions-current-20261219T232148149Z",
         "decision": "APPROVED",
         "sampleEvidenceHash": "fb04a674e9e1ccf7491e1a20ac87cb79604edbbe31517d712fc290f919ee6398",
         "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
