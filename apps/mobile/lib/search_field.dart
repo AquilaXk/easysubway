@@ -30,7 +30,7 @@ const easySubwaySearchFieldBorderWidth = 1.0;
 const easySubwaySearchFieldBorderColor =
     EasySubwayAccessibleColors.interactionSecondaryBorder;
 
-/// 페이지 검색 필드([EasySubwaySearchField.onBack])의 시각 박스 높이(48).
+/// 페이지 검색 필드([EasySubwaySearchField.pageStyle])의 시각 박스 높이(48).
 const easySubwayPageSearchFieldHeight = 48.0;
 
 /// 페이지 검색 상단바와 결과 목록 사이 구분선 높이(1).
@@ -61,7 +61,7 @@ const easySubwaySearchFieldInputStyle = TextStyle(
 );
 
 /// 홈 편집 모드와 역 검색 화면이 공유하는 편집 가능한 검색 입력 필드. 바깥
-/// 터치타겟(56)은 확보하되, 안쪽 시각 박스는 고정 높이(홈 40px, [onBack]이 있는
+/// 터치타겟(56)은 확보하되, 안쪽 시각 박스는 고정 높이(홈 40px, [pageStyle]
 /// 페이지 필드 48px)·패딩(12)·테두리·아이콘 배치를 공유 상수로 재사용한다.
 /// TextField 자체는 border/배경 없이 텍스트 편집만 담당하고, 시각적
 /// 테두리·배경·아이콘은 시각 껍데기 Container가 그린다.
