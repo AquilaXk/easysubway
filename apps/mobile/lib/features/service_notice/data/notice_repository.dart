@@ -11,7 +11,7 @@ enum NoticeResultState {
 }
 
 /// 활성 공지 조회 결과. [stale]이면 오프라인/오류로 마지막 수신본을 준 것이고,
-/// [asOf]는 그 데이터의 수신 시각("N시간 전 기준" 라벨용)이다.
+/// [asOf]는 그 데이터의 수신 시각이다.
 class ActiveNoticesResult {
   const ActiveNoticesResult({
     required this.notices,
@@ -111,7 +111,7 @@ class NoticeCacheEntry {
   final DateTime fetchedAt;
 }
 
-/// 공지 캐시 저장소(앱 재시작 후 오프라인 staleness용).
+/// 공지 캐시 저장소(앱 재시작 후 오프라인 신선도 판정용).
 abstract class NoticeCacheStore {
   Future<NoticeCacheEntry?> load();
 

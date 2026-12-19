@@ -10,7 +10,7 @@ import 'notice_repository.dart';
 ///
 /// 새 테이블·마이그레이션을 추가하지 않고 기존 자산을 재사용한다
 /// (network_map viewport·하차 알림 상태 저장과 동일 패턴). 앱 재시작 후에도
-/// 오프라인 "N시간 전 기준" 라벨을 위해 수신 시각을 함께 저장한다.
+/// 오프라인 캐시의 신선도를 판정할 수 있도록 수신 시각을 함께 저장한다.
 class DriftNoticeCacheStore implements NoticeCacheStore {
   DriftNoticeCacheStore({required this.userDatabase});
 

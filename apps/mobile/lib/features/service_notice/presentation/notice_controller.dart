@@ -27,8 +27,10 @@ class NoticeController extends ChangeNotifier {
 
   List<ServiceNotice> get notices => _result?.notices ?? const [];
 
+  /// 저장소·테스트 계층에서 마지막 조회가 저장본인지 확인할 때 쓴다.
   bool get isStale => _result?.stale ?? false;
 
+  /// 마지막 조회 결과의 수신 시각. 화면에는 별도 신선도 라벨을 두지 않는다.
   DateTime? get asOf => _result?.asOf;
 
   /// 배너로 승격할 첫 disruption. 이미 닫은 공지는 제외한다.
