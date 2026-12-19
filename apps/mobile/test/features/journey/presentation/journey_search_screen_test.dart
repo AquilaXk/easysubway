@@ -883,8 +883,13 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
       await tester.pumpAndSettle();
 
-      // 기본 선택(최단시간 journey-2)의 승차 단계는 모르는 노선 ID를 그대로 보여 준다.
-      expect(find.text('line-private 시청역', findRichText: true), findsOneWidget);
+      // 기본 선택(최단시간 journey-2)의 승차 단계는 모르는 노선 ID를 원시 값 대신
+      // '노선'으로 대체한다.
+      expect(find.text('노선 시청역', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('line-private', findRichText: true),
+        findsNothing,
+      );
       expect(find.textContaining('2호선', findRichText: true), findsNothing);
 
       await tester.tap(

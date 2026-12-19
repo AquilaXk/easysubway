@@ -944,12 +944,12 @@ void main() {
     });
   });
 
-  test('노선명은 알려진 노선 ID만 이름으로 바꾸고 모르는 ID는 그대로 둔다', () {
+  test('노선명은 알려진 노선 ID만 이름으로 바꾸고 모르는 ID는 노선으로 대체한다', () {
     expect(journeyLineName('line-2'), '2호선');
     expect(journeyLineName('seoul-9'), '9호선');
     expect(journeyLineName('gyeonggang'), '경강선');
     expect(journeyLineName('korail-gyeongui-jungang'), '경의중앙선');
-    expect(journeyLineName('line-private'), 'line-private');
+    expect(journeyLineName('line-private'), '노선');
   });
 
   // #441: 계단 없는 대안 상태(backend #471 JourneyStairFreeAlternative) 안내.

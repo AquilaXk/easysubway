@@ -98,6 +98,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   final ScrollController _scrollController = ScrollController();
 
   final Map<String, String> _resolvedStationNames = {};
+  final Set<String> _requestedStationNames = {};
   final Set<String> _expandedRideKeys = {};
   final Set<TransferGuideKey> _expandedTransferGuideKeys = {};
 
@@ -161,18 +162,24 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
           JourneyExitLeg(:final fromStationId) => [fromStationId],
         };
         for (final stationId in stationIds) {
-          if (!_resolvedStationNames.containsKey(stationId)) {
-            _resolvedStationNames[stationId] = stationId;
-            unawaited(
-              resolver(stationId)
-                  .then((name) {
-                    if (mounted && _resolvedStationNames[stationId] != name) {
-                      setState(() => _resolvedStationNames[stationId] = name);
-                    }
-                  })
-                  .catchError((_) {}),
-            );
+          if (_resolvedStationNames.containsKey(stationId) ||
+              !_requestedStationNames.add(stationId)) {
+            continue;
           }
+          unawaited(
+            resolver(stationId)
+                .then((name) {
+                  if (mounted && _resolvedStationNames[stationId] != name) {
+                    setState(() => _resolvedStationNames[stationId] = name);
+                  }
+                })
+                .catchError((Object error, StackTrace stackTrace) {
+                  // 이름을 확인하지 못하면 원시 ID를 노출하지 않고 '역' 폴백을
+                  // 유지한다. 다음 검색에서 다시 시도할 수 있게 요청 기록은 지운다.
+                  _requestedStationNames.remove(stationId);
+                  unawaited(recordNonFatalError(error, stackTrace));
+                }),
+          );
         }
       }
     }
@@ -204,7 +211,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   }
 
   String _stationName(String stationId) =>
-      _resolvedStationNames[stationId] ?? stationId;
+      _resolvedStationNames[stationId] ?? '역';
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
