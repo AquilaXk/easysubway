@@ -106,7 +106,9 @@ void main() {
     expect(find.byKey(const Key('heroStationSearchInputBox')), findsOneWidget);
   });
 
-  testWidgets('역 검색 상단바는 흰 배경이고 뒤로가기가 필드 안에, 지우기는 채운 원 아이콘이다', (tester) async {
+  testWidgets('역 검색 상단바는 디자인 토큰 배경이고 뒤로가기가 필드 밖 왼쪽에, 지우기는 채운 원 아이콘이다', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: StationSearchScreen(
@@ -121,7 +123,7 @@ void main() {
     final appBar = tester.widget<Material>(
       find.byKey(const Key('stationSearchAppBar')),
     );
-    expect(appBar.color, EasySubwayAccessibleColors.surface);
+    expect(appBar.color, EasySubwayAccessibleColors.topBarSurface);
 
     final fieldRect = tester.getRect(
       find.byKey(const Key('heroStationSearchInputBox')),
@@ -129,7 +131,20 @@ void main() {
     final backRect = tester.getRect(
       find.byKey(const Key('stationSearchBackButton')),
     );
-    expect(fieldRect.contains(backRect.center), isTrue);
+    expect(fieldRect.contains(backRect.center), isFalse);
+    expect(backRect.right, lessThanOrEqualTo(fieldRect.left));
+    final backIcon = tester.widget<AppSvgIcon>(
+      find.descendant(
+        of: find.byKey(const Key('stationSearchBackButton')),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is AppSvgIcon &&
+              w.assetPath == 'assets/icons/tabler/arrow-left.svg',
+        ),
+      ),
+    );
+    expect(backIcon.size, 26);
+    expect(backIcon.color, EasySubwayAccessibleColors.onPrimary);
 
     final circleClearIcon = find.byWidgetPredicate(
       (widget) =>

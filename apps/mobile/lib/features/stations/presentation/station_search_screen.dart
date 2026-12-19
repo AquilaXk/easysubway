@@ -219,8 +219,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       autofocus: true,
       onSubmitted: _submit,
       onClear: _queryController.clear,
-      onBack: () => Navigator.of(context).maybePop(),
-      backButtonKey: const Key('stationSearchBackButton'),
+      pageStyle: true,
     );
     final scaler = MediaQuery.textScalerOf(context);
     final scaledFieldHeight = math.max(
@@ -272,19 +271,21 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       backgroundColor: EasySubwayAccessibleColors.surface,
       appBar: PreferredSize(
         preferredSize: Size.fromHeight(
-          topPadding + topBarHeight + easySubwaySearchBarSeparatorHeight,
+          topPadding + topBarHeight + easySubwaySearchBarDividerHeight,
         ),
         child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.dark,
+          value: SystemUiOverlayStyle.light,
           child: Material(
             key: const Key('stationSearchAppBar'),
-            color: EasySubwayAccessibleColors.surface,
+            color: EasySubwayAccessibleColors.topBarSurface,
             elevation: 0,
             child: EasySubwaySearchBar(
               field: searchInputField,
               contentHeight: topBarHeight,
               contentKey: const Key('stationSearchTopBarContent'),
               separatorKey: const Key('stationSearchHeaderDivider'),
+              onBack: () => Navigator.of(context).maybePop(),
+              backButtonKey: const Key('stationSearchBackButton'),
             ),
           ),
         ),

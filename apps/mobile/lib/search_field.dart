@@ -33,8 +33,8 @@ const easySubwaySearchFieldBorderColor =
 /// 페이지 검색 필드([EasySubwaySearchField.onBack])의 시각 박스 높이(48).
 const easySubwayPageSearchFieldHeight = 48.0;
 
-/// 페이지 검색 상단바와 결과 목록 사이 옅은 띠의 높이(8).
-const easySubwaySearchBarSeparatorHeight = 8.0;
+/// 페이지 검색 상단바와 결과 목록 사이 구분선 높이(1).
+const easySubwaySearchBarDividerHeight = 1.0;
 
 /// 검색/지우기 아이콘 시각 크기(22).
 const easySubwaySearchFieldIconSize = 22.0;
@@ -81,8 +81,7 @@ class EasySubwaySearchField extends StatelessWidget {
     this.onSubmitted,
     this.onClear,
     this.semanticsLabel,
-    this.onBack,
-    this.backButtonKey,
+    this.pageStyle = false,
     super.key,
   }) : assert(
          semanticsLabel == null || semanticsLabel == hintText,
@@ -108,11 +107,10 @@ class EasySubwaySearchField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
 
-  /// 주어지면 필드를 흰 상단바용 페이지 검색 모양으로 그린다. 뒤로가기 버튼이
-  /// 필드 안 왼쪽 끝에 놓이고, 지우기 아이콘은 채운 원이며, 높이는
-  /// [easySubwayPageSearchFieldHeight], 외곽선은 옅은 회색이다.
-  final VoidCallback? onBack;
-  final Key? backButtonKey;
+  /// 페이지 검색용 모양이면 시각 박스 높이를 [easySubwayPageSearchFieldHeight]로
+  /// 두고, 지우기 아이콘을 채운 원으로 그린다. 뒤로가기 버튼은 상단바
+  /// [EasySubwaySearchBar.onBack]이 필드 밖 왼쪽에 배치한다.
+  final bool pageStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +133,7 @@ class EasySubwaySearchField extends StatelessWidget {
     // 박스 중앙에 놓아, 절대값 비대칭 패딩(구 21/9) 없이 동일 정합을 얻는다.
     // 비대칭 패딩은 FlutterTest 테스트 폰트 기준으로 맞춰 실기기 폰트에서는
     // 편향됐다(#2082 실기기 QA). 시각 박스 높이: 기본 40, 배율에 비례해 확대.
-    final isPageField = onBack != null;
+    final isPageField = pageStyle;
     final baseVisualHeight = isPageField
         ? easySubwayPageSearchFieldHeight
         : easySubwaySearchFieldVisualHeight;
@@ -183,30 +181,11 @@ class EasySubwaySearchField extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  if (isPageField)
-                    IconButton(
-                      key: backButtonKey,
-                      tooltip: '뒤로',
-                      onPressed: onBack,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(
-                          EasySubwayTouchTarget.iconOnly,
-                        ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        padding: EdgeInsets.zero,
-                      ),
-                      icon: const AppSvgIcon.tabler(
-                        'chevron-left',
-                        size: easySubwaySearchFieldIconSize,
-                        color: EasySubwayAccessibleColors.text,
-                      ),
-                    )
-                  else
-                    const AppSvgIcon.tabler(
-                      'search',
-                      size: easySubwaySearchFieldIconSize,
-                      color: EasySubwayAccessibleColors.iconMuted,
-                    ),
+                  const AppSvgIcon.tabler(
+                    'search',
+                    size: easySubwaySearchFieldIconSize,
+                    color: EasySubwayAccessibleColors.iconMuted,
+                  ),
                   const SizedBox(width: easySubwaySearchFieldIconGap),
                   Expanded(
                     // 바깥(56·배율확대)이 터치타겟 높이를 차지하고, 그 안 Center가
@@ -364,14 +343,19 @@ class EasySubwaySearchField extends StatelessWidget {
   }
 }
 
-/// 역 검색 화면과 노선도 홈 검색 모드가 같이 쓰는 흰 상단바 내용. 외곽선 검색
-/// 필드 아래에 결과 목록과 나누는 옅은 띠를 붙인다.
+/// 역 검색 화면과 노선도 홈 검색 모드가 같이 쓰는 상단바 내용.
+///
+/// 상단바 배경은 디자인 토큰 [EasySubwayAccessibleColors.topBarSurface]이고,
+/// 뒤로가기는 필드 밖 왼쪽에 흰색 26px `arrow-left` 아이콘으로 둔다. 아래에는
+/// 결과 목록·지도와 나누는 1px [EasySubwayHeaderDivider]가 붙는다.
 class EasySubwaySearchBar extends StatelessWidget {
   const EasySubwaySearchBar({
     required this.field,
     required this.contentHeight,
     this.contentKey,
     this.separatorKey,
+    this.onBack,
+    this.backButtonKey,
     super.key,
   });
 
@@ -379,32 +363,59 @@ class EasySubwaySearchBar extends StatelessWidget {
   final double contentHeight;
   final Key? contentKey;
   final Key? separatorKey;
+  final VoidCallback? onBack;
+  final Key? backButtonKey;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SafeArea(
-          bottom: false,
-          child: SizedBox(
-            key: contentKey,
-            height: contentHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-              child: field,
+    return ColoredBox(
+      color: EasySubwayAccessibleColors.topBarSurface,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SafeArea(
+            bottom: false,
+            child: SizedBox(
+              key: contentKey,
+              height: contentHeight,
+              child: Row(
+                children: [
+                  if (onBack != null)
+                    IconButton(
+                      key: backButtonKey,
+                      tooltip: '뒤로',
+                      onPressed: onBack,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(
+                          EasySubwayTouchTarget.general,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: const AppSvgIcon.tabler(
+                        'arrow-left',
+                        size: 26,
+                        color: EasySubwayAccessibleColors.onPrimary,
+                      ),
+                    ),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: onBack == null ? 15 : 0,
+                        right: 15,
+                        top: 6,
+                        bottom: 6,
+                      ),
+                      child: field,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        ColoredBox(
-          key: separatorKey,
-          color: EasySubwayAccessibleColors.surfaceSubtle,
-          child: const SizedBox(
-            width: double.infinity,
-            height: easySubwaySearchBarSeparatorHeight,
-          ),
-        ),
-      ],
+          EasySubwayHeaderDivider(key: separatorKey),
+        ],
+      ),
     );
   }
 }

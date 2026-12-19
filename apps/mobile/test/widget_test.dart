@@ -2394,18 +2394,19 @@ void main() {
     expect(activeField.style?.height, isNull);
     expect(activeField.style?.fontWeight, EasySubwayFontWeight.regular);
 
-    // 검색 모드의 뒤로가기는 흰 상단바 검색 필드 안에서 22 크기 셰브런이다.
+    // 검색 모드의 뒤로가기는 디자인 토큰 상단바 위에서 26 크기 화살표다.
     final backIcon = tester.widget<AppSvgIcon>(
       find.descendant(
         of: find.byKey(const Key('networkMapSearchBackButton')),
         matching: find.byWidgetPredicate(
           (w) =>
               w is AppSvgIcon &&
-              w.assetPath == 'assets/icons/tabler/chevron-left.svg',
+              w.assetPath == 'assets/icons/tabler/arrow-left.svg',
         ),
       ),
     );
-    expect(backIcon.size, easySubwaySearchFieldIconSize);
+    expect(backIcon.size, 26);
+    expect(backIcon.color, EasySubwayAccessibleColors.onPrimary);
   });
 
   testWidgets('노선도 검색 중 타이핑은 지도 chrome을 재빌드하지 않는다', (tester) async {
@@ -12748,7 +12749,10 @@ void main() {
       final stationSearchAppBar = tester.widget<Material>(
         find.byKey(const Key('stationSearchAppBar')),
       );
-      expect(stationSearchAppBar.color, EasySubwayAccessibleColors.surface);
+      expect(
+        stationSearchAppBar.color,
+        EasySubwayAccessibleColors.topBarSurface,
+      );
       expect(
         tester
             .getSize(find.byKey(const Key('stationSearchTopBarContent')))

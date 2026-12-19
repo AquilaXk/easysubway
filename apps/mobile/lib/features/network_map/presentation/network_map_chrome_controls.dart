@@ -138,9 +138,9 @@ class _NetworkMapChromeState extends State<NetworkMapChrome> {
     // 지도를 상단바 아래로 약간 겹쳐 그리면, 구분선·짧은 드롭이 흰 배경이 아니라
     // 노선 색 위에 앉아 닿는 부위가 하얗게 끊기지 않는다.
     const mapUnderTopBarPx = 10.0;
-    // 검색 모드는 흰 상단바와 옅은 띠 바로 아래에서 결과 목록이 시작한다.
+    // 검색 모드는 상단바와 1px 구분선 바로 아래에서 결과 목록이 시작한다.
     final mapTop = inSearchMode
-        ? topPadding + searchTopBarHeight + easySubwaySearchBarSeparatorHeight
+        ? topPadding + searchTopBarHeight + easySubwaySearchBarDividerHeight
         : topPadding + easySubwayTopBarContentHeight - mapUnderTopBarPx;
     // 지도는 mapTop에서 시작하지만 오버레이는 측정 높이만큼 그 위를 덮는다. 그 차이가
     // 지도 본문에서 가려지는 높이다.
@@ -305,10 +305,10 @@ class NetworkMapTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (searchMode) {
       return AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        value: SystemUiOverlayStyle.light,
         child: Material(
           key: const Key('networkMapTopBar'),
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayAccessibleColors.topBarSurface,
           elevation: 0,
           child: EasySubwaySearchBar(
             field: EasySubwaySearchField(
@@ -318,11 +318,12 @@ class NetworkMapTopBar extends StatelessWidget {
               autofocus: true,
               onSubmitted: onSearchSubmitted,
               onClear: onSearchClear,
-              onBack: onSearchBack,
-              backButtonKey: const Key('networkMapSearchBackButton'),
+              pageStyle: true,
             ),
             contentHeight: _scaledSearchTopBarHeight(context),
             separatorKey: const Key('networkMapTopBarDivider'),
+            onBack: onSearchBack,
+            backButtonKey: const Key('networkMapSearchBackButton'),
           ),
         ),
       );

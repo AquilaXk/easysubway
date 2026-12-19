@@ -332,15 +332,16 @@ void main() {
         matching: find.byWidgetPredicate(
           (w) =>
               w is AppSvgIcon &&
-              w.assetPath == 'assets/icons/tabler/chevron-left.svg',
+              w.assetPath == 'assets/icons/tabler/arrow-left.svg',
         ),
       ),
     );
-    expect(backIcon.color, EasySubwayAccessibleColors.text);
+    expect(backIcon.color, EasySubwayAccessibleColors.onPrimary);
+    expect(backIcon.size, 26);
     expect(find.byType(EasySubwaySearchField), findsOneWidget);
     expect(
       tester.widget<Material>(find.byKey(const Key('networkMapTopBar'))).color,
-      EasySubwayAccessibleColors.surface,
+      EasySubwayAccessibleColors.topBarSurface,
     );
 
     await tester.tap(find.byKey(const Key('networkMapSearchBackButton')));
@@ -390,7 +391,7 @@ void main() {
   });
 
   testWidgets(
-    'top-bar searchMode는 흰 상단바에 맞춰 SystemUiOverlayStyle.dark 상태바를 지정한다',
+    'top-bar searchMode는 디자인 토큰 상단바에 맞춰 SystemUiOverlayStyle.light 상태바를 지정한다',
     (tester) async {
       await tester.pumpWidget(
         _host(
@@ -430,8 +431,8 @@ void main() {
             ),
           )
           .map((region) => region.value);
-      expect(overlayStyles, contains(SystemUiOverlayStyle.dark));
-      expect(overlayStyles, isNot(contains(SystemUiOverlayStyle.light)));
+      expect(overlayStyles, contains(SystemUiOverlayStyle.light));
+      expect(overlayStyles, isNot(contains(SystemUiOverlayStyle.dark)));
     },
   );
 
@@ -474,7 +475,7 @@ void main() {
     await tester.pumpWidget(_host(shell(searchMode: true)));
     expect(
       topOf(const Key('mapTopSearchBody')),
-      statusBarInset + easySubwayTopBarContentHeight + 8,
+      statusBarInset + easySubwayTopBarContentHeight + 1,
     );
   });
 
