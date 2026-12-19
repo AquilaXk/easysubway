@@ -138,7 +138,6 @@ extension _HomeScreenNavigation on _HomeScreenState {
                       widget.facilityReportDraftTargetStore,
                   routeDraftController: _routeDraftController,
                   onOpenFacilityReport: openFacilityReport,
-                  initiallyFavorite: true,
                 ),
               );
             },

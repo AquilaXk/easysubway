@@ -2599,11 +2599,12 @@ void main() {
     final stationRepository = FakeStationSearchRepository(
       stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
     );
+    final favoriteRepository = FakeFavoriteStationRepository();
     await tester.pumpWidget(
       buildEasySubwayTestApp(
         repository: stationRepository,
         reportRepository: FakeFacilityReportRepository(),
-        favoriteRepository: FakeFavoriteStationRepository(),
+        favoriteRepository: favoriteRepository,
         favoriteFacilityRepository: FakeFavoriteFacilityRepository(
           favorites: [_favoriteFacility(status: 'UNDER_CONSTRUCTION')],
         ),
@@ -2639,6 +2640,92 @@ void main() {
       stationRepository.requestedDetailStationIds,
       contains('station-sangnoksu'),
     );
+    expect(favoriteRepository.listCount, greaterThan(0));
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 저장'), findsOneWidget);
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('stationFavoriteToggleButton')));
+    await tester.pumpAndSettle();
+    expect(favoriteRepository.savedStationIds, ['station-sangnoksu']);
+    expect(favoriteRepository.removedStationIds, isEmpty);
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsOneWidget);
+    semanticsHandle.dispose();
+  });
+
+  testWidgets('알림함 시설 알림에서 연 역 상세는 저장된 역 즐겨찾기를 해제로 표시한다', (tester) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final stationRepository = FakeStationSearchRepository(
+      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+    );
+    final favoriteRepository = FakeFavoriteStationRepository(
+      favorites: [_favoriteStation(id: 'station-sangnoksu', name: '상록수')],
+    );
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        repository: stationRepository,
+        reportRepository: FakeFacilityReportRepository(),
+        favoriteRepository: favoriteRepository,
+        favoriteFacilityRepository: FakeFavoriteFacilityRepository(
+          favorites: [_favoriteFacility(status: 'UNDER_CONSTRUCTION')],
+        ),
+        notificationRepository: FakeNotificationSettingsRepository(),
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('networkMapMenuButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('networkMapMenuNotificationsButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('상록수역 1번 출구 엘리베이터'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('stationDetailSheet')), findsOneWidget);
+    expect(favoriteRepository.listCount, greaterThan(0));
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsOneWidget);
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 저장'), findsNothing);
+    semanticsHandle.dispose();
+  });
+
+  testWidgets('알림함 시설 알림에서 연 역 상세는 즐겨찾기 조회 실패 시 저장 상태를 오표시하지 않는다', (
+    tester,
+  ) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final stationRepository = FakeStationSearchRepository(
+      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+    );
+    final favoriteRepository = FakeFavoriteStationRepository()
+      ..error = const FavoriteStationException('즐겨찾기 상태를 확인하지 못했어요.');
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        repository: stationRepository,
+        reportRepository: FakeFacilityReportRepository(),
+        favoriteRepository: favoriteRepository,
+        favoriteFacilityRepository: FakeFavoriteFacilityRepository(
+          favorites: [_favoriteFacility(status: 'UNDER_CONSTRUCTION')],
+        ),
+        notificationRepository: FakeNotificationSettingsRepository(),
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('networkMapMenuButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('networkMapMenuNotificationsButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('상록수역 1번 출구 엘리베이터'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('stationDetailSheet')), findsOneWidget);
+    expect(favoriteRepository.listCount, greaterThan(0));
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 해제'), findsNothing);
+    expect(find.bySemanticsLabel('상록수역 즐겨찾기 저장'), findsOneWidget);
     semanticsHandle.dispose();
   });
 
