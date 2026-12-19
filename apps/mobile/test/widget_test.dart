@@ -3248,15 +3248,14 @@ void main() {
       find.byKey(const Key('networkMapRouteDraftDestinationRow')),
       findsOneWidget,
     );
-    // 스왑(⇅)은 없고, 지역은 왼쪽 잠김 표시로만 남는다.
-    expect(find.byKey(const Key('networkMapRouteDraftSwap')), findsNothing);
+    // 좌측은 출발/도착 스왑 버튼이고, 지역 라벨은 노출하지 않는다.
     expect(
-      find.byKey(const Key('networkMapRouteDraftRegionLabel')),
+      find.byKey(const Key('networkMapRouteDraftSwapButton')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const Key('networkMapRouteDraftBackButton')),
-      findsOneWidget,
+      find.byKey(const Key('networkMapRouteDraftRegionLabel')),
+      findsNothing,
     );
     // 채워진 출발 칸은 노선 마크 없이 역명만 보여 준다(#509).
     expect(
@@ -3519,8 +3518,13 @@ void main() {
       findsOneWidget,
     );
 
-    // 스왑(⇅)은 draft 바에서 제거됐다. 재배열은 드래그로만 한다.
-    expect(find.byKey(const Key('networkMapRouteDraftSwap')), findsNothing);
+    // 좌측 스왑 버튼으로 출발/도착을 맞바꾼다.
+    await tester.tap(find.byKey(const Key('networkMapRouteDraftSwapButton')));
+    await tester.pumpAndSettle();
+    expect(routeDraftController.draft.origin?.nameKo, '잠실');
+    expect(routeDraftController.draft.destination?.nameKo, '강남');
+    await tester.tap(find.byKey(const Key('networkMapRouteDraftSwapButton')));
+    await tester.pumpAndSettle();
     expect(routeDraftController.draft.origin?.nameKo, '강남');
     expect(routeDraftController.draft.destination?.nameKo, '잠실');
   });

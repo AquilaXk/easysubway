@@ -264,6 +264,7 @@ class NetworkMapTopBar extends StatelessWidget {
     required this.routeDraft,
     required this.isWaypointRowVisible,
     required this.onClearDraft,
+    this.onSwapOriginDestination,
     required this.onOpenWaypointSlot,
     required this.onClearOrigin,
     required this.onClearDestination,
@@ -291,6 +292,7 @@ class NetworkMapTopBar extends StatelessWidget {
   final RouteDraft Function() routeDraft;
   final bool Function() isWaypointRowVisible;
   final VoidCallback onClearDraft;
+  final VoidCallback? onSwapOriginDestination;
   final VoidCallback onOpenWaypointSlot;
   final VoidCallback onClearOrigin;
   final VoidCallback onClearDestination;
@@ -354,8 +356,8 @@ class NetworkMapTopBar extends StatelessWidget {
                     key: const Key('networkMapRouteDraftOverlay'),
                     draft: draft,
                     showWaypointRow: isWaypointRowVisible(),
-                    regionLabel: routeMapDisplayRegionName(selectedRegion),
                     onClearDraft: onClearDraft,
+                    onSwapOriginDestination: onSwapOriginDestination,
                     onOpenWaypointSlot: onOpenWaypointSlot,
                     onClearOrigin: onClearOrigin,
                     onClearDestination: onClearDestination,
@@ -550,8 +552,8 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
   const NetworkMapTopBarRouteDraft({
     required this.draft,
     required this.showWaypointRow,
-    required this.regionLabel,
     required this.onClearDraft,
+    this.onSwapOriginDestination,
     required this.onOpenWaypointSlot,
     required this.onClearOrigin,
     required this.onClearDestination,
@@ -571,8 +573,8 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
 
   final RouteDraft draft;
   final bool showWaypointRow;
-  final String regionLabel;
   final VoidCallback onClearDraft;
+  final VoidCallback? onSwapOriginDestination;
   final VoidCallback onOpenWaypointSlot;
   final VoidCallback onClearOrigin;
   final VoidCallback onClearDestination;
@@ -621,10 +623,10 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
     final fieldRows = <Widget>[
       _draftChromeRow(
         leading: _draftIconButton(
-          key: const Key('networkMapRouteDraftBackButton'),
-          tooltip: '경로 입력 지우기',
-          svgIconName: 'arrow-left',
-          onPressed: onClearDraft,
+          key: const Key('networkMapRouteDraftSwapButton'),
+          tooltip: '출발역, 도착역 전환',
+          svgIconName: 'arrows-up-down',
+          onPressed: onSwapOriginDestination,
         ),
         field: originField,
       ),
@@ -663,22 +665,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
         8,
         _chromeVerticalInset,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(mainAxisSize: MainAxisSize.min, children: fieldRows),
-          ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: _draftRowHeight),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: _draftLockedRegionLabel(regionLabel),
-            ),
-          ),
-        ],
-      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: fieldRows),
     );
   }
 
@@ -704,28 +691,6 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
           svgIconName,
           size: 24,
           color: EasySubwayAccessibleColors.interactionOnPrimary,
-        ),
-      ),
-    );
-  }
-
-  static Widget _draftLockedRegionLabel(String regionLabel) {
-    return Semantics(
-      label: '지역: $regionLabel, 변경할 수 없음',
-      child: ExcludeSemantics(
-        child: ConstrainedBox(
-          key: const Key('networkMapRouteDraftRegionLabel'),
-          constraints: const BoxConstraints(maxWidth: 88),
-          child: Text(
-            regionLabel,
-            softWrap: true,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.interactionOnPrimary,
-              fontSize: 17,
-              fontWeight: EasySubwayFontWeight.regular,
-            ),
-          ),
         ),
       ),
     );

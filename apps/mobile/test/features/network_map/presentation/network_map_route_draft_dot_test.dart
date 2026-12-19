@@ -51,7 +51,6 @@ Future<void> _pumpDraft(
             lastModifiedAt: null,
           ),
           showWaypointRow: false,
-          regionLabel: '수도권',
           onClearDraft: () {},
           onOpenWaypointSlot: () {},
           onClearOrigin: () {},

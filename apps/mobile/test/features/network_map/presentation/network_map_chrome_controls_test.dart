@@ -643,10 +643,10 @@ void main() {
     }
   });
 
-  testWidgets('top-bar route draft는 one-sided chrome·callback·잠긴 지역을 보존한다', (
+  testWidgets('top-bar route draft는 좌측 스왑·callback을 보존하고 지역 라벨을 노출하지 않는다', (
     tester,
   ) async {
-    var backCount = 0;
+    var swapCount = 0;
     var addCount = 0;
     var clearOriginCount = 0;
     var pickDestinationCount = 0;
@@ -669,8 +669,8 @@ void main() {
               lastModifiedAt: null,
             ),
             showWaypointRow: false,
-            regionLabel: '수도권',
-            onClearDraft: () => backCount += 1,
+            onClearDraft: _noop,
+            onSwapOriginDestination: () => swapCount += 1,
             onOpenWaypointSlot: () => addCount += 1,
             onClearOrigin: () => clearOriginCount += 1,
             onClearDestination: _noop,
@@ -716,20 +716,25 @@ void main() {
     );
     expect(find.text('출발역'), findsNothing);
 
-    final draftBackIcon = tester.widget<AppSvgIcon>(
+    final draftSwapIcon = tester.widget<AppSvgIcon>(
       find.descendant(
-        of: find.byKey(const Key('networkMapRouteDraftBackButton')),
+        of: find.byKey(const Key('networkMapRouteDraftSwapButton')),
         matching: find.byWidgetPredicate(
           (w) =>
               w is AppSvgIcon &&
-              w.assetPath == 'assets/icons/tabler/arrow-left.svg',
+              w.assetPath == 'assets/icons/tabler/arrows-up-down.svg',
         ),
       ),
     );
     expect(
-      draftBackIcon.color,
+      draftSwapIcon.color,
       EasySubwayAccessibleColors.interactionOnPrimary,
     );
+    expect(
+      find.byKey(const Key('networkMapRouteDraftRegionLabel')),
+      findsNothing,
+    );
+    expect(find.text('수도권'), findsNothing);
     final draftAddIcon = tester.widget<AppSvgIcon>(
       find.descendant(
         of: find.byKey(const Key('networkMapRouteDraftAddWaypoint')),
@@ -740,26 +745,17 @@ void main() {
       ),
     );
     expect(draftAddIcon.color, EasySubwayAccessibleColors.interactionOnPrimary);
-    final draftRegionText = tester.widget<Text>(
-      find.descendant(
-        of: find.byKey(const Key('networkMapRouteDraftRegionLabel')),
-        matching: find.text('수도권'),
-      ),
-    );
-    expect(
-      draftRegionText.style?.color,
-      EasySubwayAccessibleColors.interactionOnPrimary,
-    );
 
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('지역: 수도권, 변경할 수 없음'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('networkMapRouteDraftBackButton')));
+    expect(find.bySemanticsLabel('지역: 수도권, 변경할 수 없음'), findsNothing);
+    expect(find.byTooltip('출발역, 도착역 전환'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('networkMapRouteDraftSwapButton')));
     await tester.tap(find.byKey(const Key('networkMapRouteDraftAddWaypoint')));
     await tester.tap(find.byKey(const Key('networkMapRouteDraftClearOrigin')));
     await tester.tap(
       find.byKey(const Key('networkMapRouteDraftPickDestination')),
     );
-    expect(backCount, 1);
+    expect(swapCount, 1);
     expect(addCount, 1);
     expect(clearOriginCount, 1);
     expect(pickDestinationCount, 1);
@@ -785,7 +781,6 @@ void main() {
               lastModifiedAt: null,
             ),
             showWaypointRow: true,
-            regionLabel: '수도권',
             onClearDraft: _noop,
             onOpenWaypointSlot: _noop,
             onClearOrigin: _noop,
@@ -918,7 +913,6 @@ void main() {
                 lastModifiedAt: null,
               ),
               showWaypointRow: false,
-              regionLabel: '수도권',
               onClearDraft: _noop,
               onOpenWaypointSlot: _noop,
               onClearOrigin: _noop,
@@ -958,14 +952,10 @@ void main() {
       greaterThanOrEqualTo(originTextRect.bottom + 3.5),
     );
 
-    final regionTextFinder = find.descendant(
-      of: find.byKey(const Key('networkMapRouteDraftRegionLabel')),
-      matching: find.text('수도권'),
+    expect(
+      find.byKey(const Key('networkMapRouteDraftRegionLabel')),
+      findsNothing,
     );
-    final regionTextWidget = tester.widget<Text>(regionTextFinder);
-    expect(regionTextWidget.maxLines, isNull);
-    expect(regionTextWidget.overflow, isNull);
-    expect(tester.getRect(regionTextFinder).height, greaterThanOrEqualTo(40));
 
     final gesture = await tester.startGesture(tester.getCenter(originRow));
     await tester.pump(const Duration(milliseconds: 600));
@@ -1003,7 +993,6 @@ void main() {
               lastModifiedAt: null,
             ),
             showWaypointRow: false,
-            regionLabel: '수도권',
             onClearDraft: _noop,
             onOpenWaypointSlot: _noop,
             onClearOrigin: _noop,
