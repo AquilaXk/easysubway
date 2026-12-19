@@ -647,6 +647,161 @@ void main() {
     expect(find.byKey(const Key('stationSearchInput')), findsOneWidget);
   });
 
+  testWidgets('최근 검색 목록 위에 즐겨찾기 역을 별 아이콘으로 함께 보여주고 현재 지역만 남긴다', (tester) async {
+    final favoriteRepository = _MemoryFavoriteStationRepository([
+      const FavoriteStation(
+        userId: 'anonymous-user-1',
+        stationId: 'station-sangnoksu',
+        lineId: 'seoul-4',
+        nameKo: '상록수',
+        nameEn: 'Sangnoksu',
+        region: '수도권',
+        dataQualityLevel: 'LEVEL_1',
+        lastVerifiedAt: '2026-06-13',
+        lines: [
+          StationSearchLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            color: '#00A5DE',
+            stationCode: '448',
+          ),
+        ],
+        addedAt: '2026-06-13T10:00:00',
+      ),
+      const FavoriteStation(
+        userId: 'anonymous-user-1',
+        stationId: 'station-seomyeon',
+        lineId: 'busan-1',
+        nameKo: '서면',
+        nameEn: 'Seomyeon',
+        region: '부산권',
+        dataQualityLevel: 'LEVEL_1',
+        lastVerifiedAt: '2026-06-13',
+        lines: [
+          StationSearchLine(
+            id: 'busan-1',
+            name: '부산 1호선',
+            color: '#F6593A',
+            stationCode: '119',
+          ),
+        ],
+        addedAt: '2026-06-13T10:00:00',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationSearchScreen(
+          repository: _EmptyStationSearchRepository(),
+          reportRepository: const UnavailableFacilityReportRepository(),
+          favoriteRepository: favoriteRepository,
+          regionLabel: '수도권',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final favoriteRow = find.byKey(
+      const Key('stationRecentFavorite-station-sangnoksu-seoul-4'),
+    );
+    expect(favoriteRow, findsOneWidget);
+    expect(find.text('상록수역'), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationRecentFavorite-station-seomyeon-busan-1')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: favoriteRow,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AppSvgIcon &&
+              widget.assetPath == 'assets/icons/tabler/star-filled.svg',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('stationRecentSearchEmptyState')),
+      findsNothing,
+    );
+    expect(find.bySemanticsLabel('즐겨찾기 역, 상록수역, 수도권 4호선 선택'), findsOneWidget);
+  });
+
+  testWidgets('즐겨찾기 역을 탭하면 저장된 호선으로 출발역 슬롯을 채운다', (tester) async {
+    final favoriteRepository = _MemoryFavoriteStationRepository([
+      const FavoriteStation(
+        userId: 'anonymous-user-1',
+        stationId: 'station-sangnoksu',
+        lineId: 'seoul-4',
+        nameKo: '상록수',
+        nameEn: 'Sangnoksu',
+        region: '수도권',
+        dataQualityLevel: 'LEVEL_1',
+        lastVerifiedAt: '2026-06-13',
+        lines: [
+          StationSearchLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            color: '#00A5DE',
+            stationCode: '448',
+          ),
+          StationSearchLine(
+            id: 'seoul-2',
+            name: '수도권 2호선',
+            color: '#00A84D',
+            stationCode: '226',
+          ),
+        ],
+        addedAt: '2026-06-13T10:00:00',
+      ),
+    ]);
+    final controller = RouteDraftController();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                key: const Key('openFavoritePickSearch'),
+                onPressed: () {
+                  unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<RouteDraftStation>(
+                        builder: (_) => StationSearchScreen(
+                          repository: _EmptyStationSearchRepository(),
+                          reportRepository:
+                              const UnavailableFacilityReportRepository(),
+                          favoriteRepository: favoriteRepository,
+                          routeDraftController: controller,
+                          pickSlot: RouteDraftSlot.origin,
+                          regionLabel: '수도권',
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('검색 열기'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('openFavoritePickSearch')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('stationRecentFavorite-station-sangnoksu-seoul-4')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.draft.origin?.id, 'station-sangnoksu');
+    expect(controller.draft.origin?.lineId, 'seoul-4');
+    expect(find.byKey(const Key('stationSearchScreen')), findsNothing);
+  });
+
   testWidgets('역 검색 최근 목록은 현재 지역 항목만 보여준다', (tester) async {
     final searchHistoryRepository = _MemorySearchHistoryRepository(const []);
     await searchHistoryRepository.recordSearch('상록수', region: '수도권');
@@ -996,6 +1151,25 @@ class _EmptyStationSearchRepository implements StationSearchRepository {
     requestedQueries.add(query);
     return queryResults[query] ?? [];
   }
+}
+
+class _MemoryFavoriteStationRepository implements FavoriteStationRepository {
+  _MemoryFavoriteStationRepository(this.favorites);
+
+  final List<FavoriteStation> favorites;
+
+  @override
+  Future<List<FavoriteStation>> listFavoriteStations() async => favorites;
+
+  @override
+  Future<FavoriteStation> saveFavoriteStation(
+    String stationId, {
+    String? lineId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> removeFavoriteStation(String stationId, {String? lineId}) =>
+      throw UnimplementedError();
 }
 
 class _MemorySearchHistoryRepository implements SearchHistoryRepository {

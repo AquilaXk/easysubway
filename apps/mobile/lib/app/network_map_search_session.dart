@@ -6,6 +6,7 @@ import '../accessible_design.dart';
 import '../features/route_draft/application/route_draft_controller.dart';
 import '../features/route_draft/domain/route_draft.dart';
 import '../features/stations/application/station_search_controller.dart';
+import '../features/stations/domain/station_models.dart';
 import '../features/stations/domain/station_repositories.dart';
 import '../features/stations/presentation/station_recent_search_section.dart';
 import '../features/stations/presentation/station_search_body.dart';
@@ -23,6 +24,7 @@ class NetworkMapSearchSession extends StatefulWidget {
     required this.searchQueryController,
     required this.stationSearchRepository,
     required this.searchHistoryRepository,
+    this.favoriteRepository,
     required this.routeDraftController,
     required this.regionLabel,
   });
@@ -31,6 +33,7 @@ class NetworkMapSearchSession extends StatefulWidget {
   final TextEditingController searchQueryController;
   final StationSearchRepository stationSearchRepository;
   final SearchHistoryRepository? searchHistoryRepository;
+  final FavoriteStationRepository? favoriteRepository;
   final RouteDraftController routeDraftController;
   final String regionLabel;
 
@@ -43,6 +46,7 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
   late final StationSearchController _searchController;
   Timer? _searchDebounce;
   List<RecentSearchEntry> _searchRecentEntries = const [];
+  List<FavoriteStation> _searchFavoriteStations = const [];
   bool _searchRecentEntriesReady = false;
 
   /// 최근↔결과 레이아웃만 전환. 글자마다 결과 목록을 다시 그리지 않는다.
@@ -150,32 +154,57 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
   }
 
   Future<void> _loadSearchRecentEntries() async {
-    final repository = widget.searchHistoryRepository;
-    if (repository == null) {
-      if (mounted) {
-        setState(() => _searchRecentEntriesReady = true);
-      } else {
-        _searchRecentEntriesReady = true;
+    final historyRepository = widget.searchHistoryRepository;
+    final favoriteRepository = widget.favoriteRepository;
+    List<RecentSearchEntry>? loadedEntries;
+    List<FavoriteStation>? loadedFavorites;
+    if (historyRepository == null) {
+      loadedEntries = const [];
+    } else {
+      try {
+        loadedEntries = await historyRepository.listRecentEntries(
+          region: widget.regionLabel,
+        );
+      } catch (error, stackTrace) {
+        reportMobileError(error, stackTrace, context: '최근 검색 조회 중 예외가 발생했습니다.');
       }
+    }
+    if (favoriteRepository == null) {
+      loadedFavorites = const [];
+    } else {
+      try {
+        final favorites = await favoriteRepository.listFavoriteStations();
+        loadedFavorites = [
+          for (final favorite in favorites)
+            if (stationBelongsToRegion(favorite.region, widget.regionLabel))
+              favorite,
+        ];
+      } catch (error, stackTrace) {
+        reportMobileError(error, stackTrace, context: '즐겨찾기 조회 중 예외가 발생했습니다.');
+      }
+    }
+    if (!mounted) {
+      _searchRecentEntriesReady = true;
       return;
     }
-    try {
-      final entries = await repository.listRecentEntries(
-        region: widget.regionLabel,
-      );
-      if (!mounted) {
-        return;
+    final nextEntries = loadedEntries;
+    final nextFavorites = loadedFavorites;
+    setState(() {
+      if (nextEntries != null) {
+        _searchRecentEntries = nextEntries;
       }
-      setState(() {
-        _searchRecentEntries = entries;
-        _searchRecentEntriesReady = true;
-      });
-    } catch (error, stackTrace) {
-      reportMobileError(error, stackTrace, context: '최근 검색 조회 중 예외가 발생했습니다.');
-      if (mounted) {
-        setState(() => _searchRecentEntriesReady = true);
+      if (nextFavorites != null) {
+        _searchFavoriteStations = nextFavorites;
       }
-    }
+      _searchRecentEntriesReady = true;
+    });
+  }
+
+  void _searchFavoriteSelected(FavoriteStation favorite) {
+    widget.onResultFocus(
+      stationSearchResultFromFavorite(favorite),
+      favoriteStationSelectedLine(favorite),
+    );
   }
 
   void _searchRecentStationSelected(RecentStationSearchEntry entry) {
@@ -310,6 +339,8 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
                   if (showRecent && _searchRecentEntriesReady)
                     StationRecentSearchSection(
                       entries: _searchRecentEntries,
+                      favorites: _searchFavoriteStations,
+                      onFavoriteSelected: _searchFavoriteSelected,
                       enabled: !isSearching,
                       onStationSelected: _searchRecentStationSelected,
                       onRouteSelected: _searchRecentRouteSelected,

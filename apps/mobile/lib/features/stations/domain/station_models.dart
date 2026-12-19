@@ -146,6 +146,30 @@ bool stationBelongsToRegion(String stationRegion, String filterRegion) {
       normalizeStationRegion(filterRegion);
 }
 
+/// 즐겨찾기 역을 검색 결과와 같은 모양으로 다룰 때 쓰는 변환.
+StationSearchResult stationSearchResultFromFavorite(FavoriteStation favorite) {
+  return StationSearchResult(
+    id: favorite.stationId,
+    nameKo: favorite.nameKo,
+    nameEn: favorite.nameEn,
+    region: favorite.region,
+    dataQualityLevel: favorite.dataQualityLevel,
+    dataSourceType: favorite.dataSourceType,
+    lastVerifiedAt: favorite.lastVerifiedAt,
+    lines: favorite.lines,
+  );
+}
+
+/// 즐겨찾기에 저장된 호선이 있으면 그 호선을, 없으면 첫 호선을 고른다.
+StationSearchLine? favoriteStationSelectedLine(FavoriteStation favorite) {
+  final lineId = favorite.lineId.trim();
+  if (lineId.isEmpty) {
+    return favorite.lines.firstOrNull;
+  }
+  return favorite.lines.where((line) => line.id == lineId).firstOrNull ??
+      favorite.lines.firstOrNull;
+}
+
 String normalizeStationRegion(String region) {
   final trimmed = region.trim();
   return switch (trimmed) {

@@ -98,6 +98,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
   final TextEditingController _queryController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   List<RecentSearchEntry> _recentEntries = const [];
+  List<FavoriteStation> _favoriteStations = const [];
   bool _recentEntriesReady = false;
   Timer? _searchDebounce;
   late String _regionLabel;
@@ -241,6 +242,8 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
         }
         return StationRecentSearchSection(
           entries: _recentEntries,
+          favorites: _favoriteStations,
+          onFavoriteSelected: _openFavoriteStation,
           enabled: !isSearching,
           onStationSelected: _searchRecentEntry,
           onRouteSelected: _selectRecentRoute,
@@ -338,6 +341,16 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     // 불필요한 재조회를 하지 않는다.
     if (recordHistory) {
       await _loadRecentEntries();
+    }
+  }
+
+  void _openFavoriteStation(FavoriteStation favorite) {
+    final result = stationSearchResultFromFavorite(favorite);
+    final line = favoriteStationSelectedLine(favorite);
+    if (widget.pickSlot != null) {
+      _pickStation(result, line);
+    } else {
+      _openStationDetail(result, line);
     }
   }
 
@@ -455,30 +468,49 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
   }
 
   Future<void> _loadRecentEntries() async {
-    final repository = widget.searchHistoryRepository;
-    if (repository == null) {
-      if (mounted) {
-        setState(() => _recentEntriesReady = true);
-      } else {
-        _recentEntriesReady = true;
+    final historyRepository = widget.searchHistoryRepository;
+    final favoriteRepository = widget.favoriteRepository;
+    List<RecentSearchEntry>? loadedEntries;
+    List<FavoriteStation>? loadedFavorites;
+    if (historyRepository == null) {
+      loadedEntries = const [];
+    } else {
+      try {
+        loadedEntries = await historyRepository.listRecentEntries(
+          region: _regionLabel,
+        );
+      } catch (error, stackTrace) {
+        reportMobileError(error, stackTrace, context: '최근 검색 조회 중 예외가 발생했습니다.');
       }
+    }
+    if (favoriteRepository == null) {
+      loadedFavorites = const [];
+    } else {
+      try {
+        final favorites = await favoriteRepository.listFavoriteStations();
+        loadedFavorites = [
+          for (final favorite in favorites)
+            if (stationBelongsToRegion(favorite.region, _regionLabel)) favorite,
+        ];
+      } catch (error, stackTrace) {
+        reportMobileError(error, stackTrace, context: '즐겨찾기 조회 중 예외가 발생했습니다.');
+      }
+    }
+    if (!mounted) {
+      _recentEntriesReady = true;
       return;
     }
-    try {
-      final entries = await repository.listRecentEntries(region: _regionLabel);
-      if (!mounted) {
-        return;
+    final nextEntries = loadedEntries;
+    final nextFavorites = loadedFavorites;
+    setState(() {
+      if (nextEntries != null) {
+        _recentEntries = nextEntries;
       }
-      setState(() {
-        _recentEntries = entries;
-        _recentEntriesReady = true;
-      });
-    } catch (error, stackTrace) {
-      reportMobileError(error, stackTrace, context: '최근 검색 조회 중 예외가 발생했습니다.');
-      if (mounted) {
-        setState(() => _recentEntriesReady = true);
+      if (nextFavorites != null) {
+        _favoriteStations = nextFavorites;
       }
-    }
+      _recentEntriesReady = true;
+    });
   }
 
   Future<void> _recordSelectedStation(

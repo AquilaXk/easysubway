@@ -115,6 +115,71 @@ void main() {
     expect(history.listRegions, ['수도권', '부산']);
   });
 
+  testWidgets('즐겨찾기 역을 최근 목록 위에 별표로 보여주고 탭하면 저장된 호선으로 지도를 연다', (tester) async {
+    final queryController = TextEditingController();
+    final routeDraftController = RouteDraftController();
+    final history = _SearchHistoryRepository(entries: [_recentStation]);
+    final favorites = _FavoriteStationRepository([
+      _favoriteStation,
+      const FavoriteStation(
+        userId: 'anonymous-user-1',
+        stationId: 'station-seomyeon',
+        lineId: 'busan-1',
+        nameKo: '서면',
+        nameEn: 'Seomyeon',
+        region: '부산권',
+        dataQualityLevel: 'LEVEL_1',
+        lastVerifiedAt: '2026-06-13',
+        lines: [
+          StationSearchLine(
+            id: 'busan-1',
+            name: '부산 1호선',
+            color: '#F6593A',
+            stationCode: '119',
+          ),
+        ],
+        addedAt: '2026-06-13T10:00:00',
+      ),
+    ]);
+    final focused = <({StationSearchResult result, StationSearchLine? line})>[];
+    addTearDown(queryController.dispose);
+    addTearDown(routeDraftController.dispose);
+
+    await tester.pumpWidget(
+      _session(
+        queryController: queryController,
+        routeDraftController: routeDraftController,
+        stationRepository: _RecordingStationSearchRepository(),
+        historyRepository: history,
+        favoriteRepository: favorites,
+        onResultFocus: (result, line) =>
+            focused.add((result: result, line: line)),
+      ),
+    );
+    await tester.pump();
+
+    final favoriteRow = find.byKey(
+      const Key('stationRecentFavorite-station-favorite-line-1'),
+    );
+    expect(favoriteRow, findsOneWidget);
+    expect(
+      find.byKey(const Key('stationRecentFavorite-station-seomyeon-busan-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('stationRecentSearchQuery-서울')),
+      findsOneWidget,
+    );
+
+    await tester.tap(favoriteRow);
+    await tester.pump();
+
+    expect(focused, hasLength(1));
+    expect(focused.single.result.id, 'station-favorite');
+    expect(focused.single.result.nameKo, '즐겨찾는역');
+    expect(focused.single.line?.id, 'line-1');
+  });
+
   testWidgets('recent station과 waypoint route selection을 app session에서 처리한다', (
     tester,
   ) async {
@@ -453,16 +518,20 @@ Widget _session({
   required RouteDraftController routeDraftController,
   required StationSearchRepository stationRepository,
   SearchHistoryRepository? historyRepository,
+  FavoriteStationRepository? favoriteRepository,
+  void Function(StationSearchResult result, StationSearchLine? line)?
+  onResultFocus,
   String regionLabel = '수도권',
 }) {
   return MaterialApp(
     home: Scaffold(
       body: NetworkMapSearchSession(
         key: key,
-        onResultFocus: (_, _) {},
+        onResultFocus: onResultFocus ?? (_, _) {},
         searchQueryController: queryController,
         stationSearchRepository: stationRepository,
         searchHistoryRepository: historyRepository,
+        favoriteRepository: favoriteRepository,
         routeDraftController: routeDraftController,
         regionLabel: regionLabel,
       ),
@@ -475,6 +544,19 @@ const _line = StationSearchLine(
   name: '수도권 1호선',
   color: '#0052A4',
   stationCode: '101',
+);
+
+const _favoriteStation = FavoriteStation(
+  userId: 'anonymous-user-1',
+  stationId: 'station-favorite',
+  lineId: 'line-1',
+  nameKo: '즐겨찾는역',
+  nameEn: 'Favorite',
+  region: '수도권',
+  dataQualityLevel: 'LEVEL_1',
+  lastVerifiedAt: '2026-06-13',
+  lines: [_line],
+  addedAt: '2026-06-13T10:00:00',
 );
 
 final _recentStation = RecentStationSearchEntry(
@@ -504,6 +586,25 @@ const _searchResult = StationSearchResult(
   lastVerifiedAt: '2026-08-13T00:00:00Z',
   lines: [_line],
 );
+
+class _FavoriteStationRepository implements FavoriteStationRepository {
+  _FavoriteStationRepository(this.favorites);
+
+  final List<FavoriteStation> favorites;
+
+  @override
+  Future<List<FavoriteStation>> listFavoriteStations() async => favorites;
+
+  @override
+  Future<FavoriteStation> saveFavoriteStation(
+    String stationId, {
+    String? lineId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> removeFavoriteStation(String stationId, {String? lineId}) =>
+      throw UnimplementedError();
+}
 
 class _SearchHistoryRepository implements SearchHistoryRepository {
   _SearchHistoryRepository({

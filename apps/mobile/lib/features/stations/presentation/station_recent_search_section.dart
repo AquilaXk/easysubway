@@ -8,6 +8,7 @@ import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
 import '../../../design_tokens.dart';
 import '../domain/station_line.dart';
+import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 import 'station_line_badges.dart';
 
@@ -45,6 +46,8 @@ class StationRecentSearchSection extends StatelessWidget {
   const StationRecentSearchSection({
     super.key,
     required this.entries,
+    this.favorites = const [],
+    this.onFavoriteSelected,
     required this.enabled,
     required this.onStationSelected,
     required this.onRouteSelected,
@@ -53,6 +56,8 @@ class StationRecentSearchSection extends StatelessWidget {
   });
 
   final List<RecentSearchEntry> entries;
+  final List<FavoriteStation> favorites;
+  final ValueChanged<FavoriteStation>? onFavoriteSelected;
   final bool enabled;
   final ValueChanged<RecentStationSearchEntry> onStationSelected;
   final ValueChanged<RecentRouteSearchEntry> onRouteSelected;
@@ -68,6 +73,7 @@ class StationRecentSearchSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasEntries = entries.isNotEmpty;
+    final hasFavorites = favorites.isNotEmpty;
     final now = clock.now();
     return Column(
       key: const Key('stationRecentSearchSection'),
@@ -76,9 +82,17 @@ class StationRecentSearchSection extends StatelessWidget {
         // 내역이 없을 때는 헤더(최근 검색 / 모두 지우기)를 숨긴다.
         if (hasEntries)
           _RecentSearchHeader(enabled: enabled, onClearAll: onClearAll),
-        if (!hasEntries)
+        if (!hasEntries && !hasFavorites)
           const _RecentSearchEmptyState()
-        else
+        else ...[
+          for (final favorite in favorites) ...[
+            _divider,
+            _FavoriteStationItem(
+              favorite: favorite,
+              enabled: enabled,
+              onSelected: onFavoriteSelected,
+            ),
+          ],
           for (final entry in entries) ...[
             _divider,
             _RecentSearchItem(
@@ -90,7 +104,94 @@ class StationRecentSearchSection extends StatelessWidget {
               onRemove: onRemove,
             ),
           ],
+        ],
       ],
+    );
+  }
+}
+
+class _FavoriteStationItem extends StatelessWidget {
+  const _FavoriteStationItem({
+    required this.favorite,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final FavoriteStation favorite;
+  final bool enabled;
+  final ValueChanged<FavoriteStation>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSelected = this.onSelected;
+    final isEnabled = enabled && onSelected != null;
+    final name = _withStationSuffix(favorite.nameKo);
+    final lineId = favorite.lineId.trim();
+    final lines = lineId.isEmpty
+        ? favorite.lines
+        : favorite.lines
+              .where((line) => line.id == lineId)
+              .toList(growable: false);
+    final displayLines = lines.isEmpty ? favorite.lines : lines;
+    final lineNames = displayLines.map((line) => line.name).join(', ');
+    final semanticsLabel = lineNames.isEmpty
+        ? '즐겨찾기 역, $name 선택'
+        : '즐겨찾기 역, $name, $lineNames 선택';
+    final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontWeight: EasySubwayFontWeight.regular,
+      color: EasySubwayAccessibleColors.text,
+      height: 1.25,
+    );
+    final marks = displayLines.isEmpty
+        ? const AppSvgIcon.tabler(
+            'train',
+            size: 18,
+            color: EasySubwayAccessibleColors.iconMuted,
+          )
+        : StationLineBadges(
+            lines: displayLines,
+            size: lineMarkDefaultSize,
+            maxBadgeCount: 3,
+            runSpacing: 4,
+          );
+    final item = InkWell(
+      key: Key(
+        'stationRecentFavorite-${favorite.stationId}-${favorite.lineId}',
+      ),
+      onTap: isEnabled ? () => onSelected(favorite) : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: EasySubwayTouchTarget.iconOnly,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: EasySubwaySpacing.xs),
+          child: Row(
+            children: [
+              const AppSvgIcon.tabler(
+                'star-filled',
+                size: 18,
+                color: EasySubwayAccessibleColors.interactionPrimary,
+              ),
+              const SizedBox(width: EasySubwaySpacing.sm),
+              Expanded(
+                child: NameWithMarks(
+                  name: Text(name, style: titleStyle),
+                  marks: marks,
+                  marksFirst: true,
+                  gap: EasySubwaySpacing.sm,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      label: semanticsLabel,
+      button: true,
+      enabled: isEnabled,
+      onTap: isEnabled ? () => onSelected(favorite) : null,
+      child: ExcludeSemantics(child: item),
     );
   }
 }
