@@ -205,12 +205,20 @@ void main() {
     await tester.pumpAndSettle();
 
     // High contrast toggle
+    await tester.ensureVisible(
+      find.byKey(const Key('highContrastSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('highContrastSettingsButton')), findsOneWidget);
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pumpAndSettle();
     expect(viewPrefChanged, isTrue);
 
     // Simple view toggle
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('simpleViewSettingsButton')), findsOneWidget);
     await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
     await tester.pumpAndSettle();

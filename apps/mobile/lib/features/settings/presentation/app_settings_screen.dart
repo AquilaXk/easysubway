@@ -13,6 +13,8 @@ import '../../notifications/notification_settings.dart';
 import '../../onboarding/onboarding_preferences.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 import '../../mobility_profile/mobility_profile_policy.dart';
+import 'journey_excluded_lines_screen.dart';
+import 'transfer_walk_time_screen.dart';
 
 const _settingsPagePadding = EdgeInsets.only(bottom: 24);
 
@@ -128,6 +130,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       _walkingPace = pace;
     });
     widget.onWalkingPaceChanged?.call(pace);
+    if (_viewPreferences.transferWalkSpeedKmh != null) {
+      unawaited(
+        _updateViewPreferences(
+          _viewPreferences.copyWith(
+            transferWalkSpeedKmh: walkingPaceSpeedKmh(pace),
+          ),
+        ),
+      );
+    }
     final nextPreset = presetFromDimensions(pace, _facilityConstraint);
     await _applyPresetChange(nextPreset, rollbackPace: previousPace);
   }
@@ -344,11 +355,104 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   ),
                 ],
               ),
+              _AppSettingsSection(
+                key: const Key('settingsSection-journey'),
+                title: '길찾기 설정',
+                children: [
+                  _AppSettingsActionTile(
+                    key: const Key('journeyExcludedLinesButton'),
+                    svgIconName: 'route',
+                    title: '길찾기 제외 노선',
+                    onTap: () {
+                      unawaited(
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => JourneyExcludedLinesScreen(
+                              excludedLineIds: _viewPreferences.excludedLineIds,
+                              onChanged: _applyExcludedLines,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _AppSettingsActionTile(
+                    key: const Key('transferWalkTimeButton'),
+                    svgIconName: 'walk',
+                    title: '환승 도보 시간',
+                    onTap: () {
+                      unawaited(
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => TransferWalkTimeScreen(
+                              initialSpeedKmh:
+                                  _viewPreferences.transferWalkSpeedKmh ?? 4.5,
+                              onChanged: _applyTransferWalkSpeed,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<bool> _applyExcludedLines(List<String> excludedLineIds) async {
+    return _applyOptimisticViewPreferences(
+      _viewPreferences.copyWith(excludedLineIds: excludedLineIds),
+    );
+  }
+
+  Future<bool> _applyTransferWalkSpeed(double speedKmh) async {
+    final success = await _applyOptimisticViewPreferences(
+      _viewPreferences.copyWith(transferWalkSpeedKmh: speedKmh),
+    );
+    if (success) {
+      final pace = walkingPaceFromSpeedKmh(speedKmh);
+      if (mounted) {
+        setState(() {
+          _walkingPace = pace;
+        });
+      }
+      widget.onWalkingPaceChanged?.call(pace);
+    }
+    return success;
+  }
+
+  Future<bool> _applyOptimisticViewPreferences(
+    OnboardingViewPreferences preferences,
+  ) async {
+    final previous = _viewPreferences;
+    setState(() {
+      _viewPreferences = preferences;
+    });
+    try {
+      await widget.onViewPreferencesChanged(preferences);
+      return true;
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '설정 화면 길찾기 옵션 저장 중 예외가 발생했습니다.',
+      );
+      if (mounted && _isSameViewPreferences(_viewPreferences, preferences)) {
+        setState(() {
+          _viewPreferences = previous;
+        });
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.')),
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> _updateViewPreferences(
@@ -949,5 +1053,19 @@ bool _isSameViewPreferences(
   OnboardingViewPreferences right,
 ) {
   return left.highContrastEnabled == right.highContrastEnabled &&
-      left.simpleViewEnabled == right.simpleViewEnabled;
+      left.simpleViewEnabled == right.simpleViewEnabled &&
+      _isSameStringList(left.excludedLineIds, right.excludedLineIds) &&
+      left.transferWalkSpeedKmh == right.transferWalkSpeedKmh;
+}
+
+bool _isSameStringList(List<String> left, List<String> right) {
+  if (left.length != right.length) {
+    return false;
+  }
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) {
+      return false;
+    }
+  }
+  return true;
 }

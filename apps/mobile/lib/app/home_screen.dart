@@ -208,7 +208,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           widget.initialMobilityType,
         ) ??
         MobilityPreset.standard;
-    _walkingPace = walkingPaceFromPreset(initialPreset);
+    final savedTransferWalkSpeed = widget.viewPreferences.transferWalkSpeedKmh;
+    _walkingPace = savedTransferWalkSpeed == null
+        ? walkingPaceFromPreset(initialPreset)
+        : walkingPaceFromSpeedKmh(savedTransferWalkSpeed);
     _routeDraftController = RouteDraftController();
     _routeDraftController.addListener(_handleRouteDraftChanged);
     final facilitiesFuture = _loadNotificationFacilities();
@@ -585,6 +588,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onClearWaypoint: _routeDraftController.clearWaypoint,
           mobilityType: _routeTabMobilityType ?? initialMobilityType,
           initialWalkingPace: _walkingPace,
+          excludedLineIds: widget.viewPreferences.excludedLineIds.toSet(),
           onShellBackToHome: closeRouteTab,
           getOffAlarmController: widget.getOffAlarmController,
           favoriteRouteRepository: favoriteRouteRepository,

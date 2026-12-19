@@ -6,6 +6,7 @@ import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../journey_session_provider.dart';
 import '../domain/journey_profile_models.dart';
 import '../domain/journey_repository.dart';
+import '../../settings/domain/journey_line_options.dart';
 
 export '../domain/journey_profile_models.dart';
 export '../journey_session_provider.dart'
@@ -26,6 +27,11 @@ enum JourneySearchFailure {
   requestRejected,
   unavailable,
   protocol,
+  allJourneysExcluded,
+}
+
+class _AllJourneysExcludedFailure implements Exception {
+  const _AllJourneysExcludedFailure();
 }
 
 @immutable
@@ -205,7 +211,9 @@ class JourneySearchController extends ChangeNotifier {
     JourneySessionProvider? sessionProvider,
     JourneyExpiryTimerFactory? expiryTimerFactory,
     JourneyNonFatalErrorReporter? reportNonFatalError,
-  }) : _now = now ?? DateTime.now,
+    Set<String> excludedLineIds = const <String>{},
+  }) : _excludedLineIds = {...excludedLineIds},
+       _now = now ?? DateTime.now,
        _requestIdGenerator = requestIdGenerator ?? _secureUlid,
        _expiryTimerFactory = expiryTimerFactory ?? Timer.new,
        _reportNonFatalError = reportNonFatalError ?? _ignoreNonFatalError,
@@ -228,6 +236,7 @@ class JourneySearchController extends ChangeNotifier {
   final JourneySessionProvider _sessionProvider;
   final bool _ownsSessionProvider;
 
+  Set<String> _excludedLineIds;
   JourneySearchState _state = const JourneySearchState.idle();
   Future<void>? _inFlight;
   JourneySearchCommand? _inFlightCommand;
@@ -237,6 +246,10 @@ class JourneySearchController extends ChangeNotifier {
   Timer? _responseExpiryTimer;
 
   JourneySearchState get state => _state;
+
+  void updateExcludedLineIds(Set<String> excludedLineIds) {
+    _excludedLineIds = {...excludedLineIds};
+  }
 
   Future<void> search(JourneySearchCommand command) {
     if (_disposed) return Future<void>.value();
@@ -366,19 +379,30 @@ class JourneySearchController extends ChangeNotifier {
             cause: FormatException('Journey response is expired'),
           );
         }
+        final filteredResponse = _filterExcludedLines(response);
+        if (filteredResponse == null) {
+          throw const _AllJourneysExcludedFailure();
+        }
         // 기본 선택은 서버 순서의 첫 후보다(#423).
         _state = JourneySearchState.success(
-          response,
+          filteredResponse,
           selectedSnapshot: JourneySelectedSnapshot.fromResponse(
-            response,
-            response.journeys.first,
+            filteredResponse,
+            filteredResponse.journeys.first,
           ),
         );
-        _scheduleResponseExpiry(response, generation, observedAt);
+        _scheduleResponseExpiry(filteredResponse, generation, observedAt);
         _safeNotify();
       }
     } catch (error, stackTrace) {
       if (!_isCurrent(generation)) return;
+      if (error is _AllJourneysExcludedFailure) {
+        _state = const JourneySearchState.failure(
+          JourneySearchFailure.allJourneysExcluded,
+        );
+        _safeNotify();
+        return;
+      }
       if (_isSessionAuthenticationFailure(error)) {
         _sessionProvider.invalidate();
       }
@@ -394,6 +418,41 @@ class JourneySearchController extends ChangeNotifier {
         _inFlightCommand = null;
       }
     }
+  }
+
+  JourneySearchSuccess? _filterExcludedLines(JourneySearchSuccess response) {
+    if (_excludedLineIds.isEmpty) {
+      return response;
+    }
+    final journeys = [
+      for (final journey in response.journeys)
+        if (!journey.legs.whereType<JourneyRideLeg>().any(
+          (leg) =>
+              _excludedLineIds.contains(journeyLineCanonicalKey(leg.lineId)),
+        ))
+          journey,
+    ];
+    if (journeys.length == response.journeys.length) {
+      return response;
+    }
+    if (journeys.isEmpty) {
+      return null;
+    }
+    return JourneySearchSuccess(
+      contractVersion: response.contractVersion,
+      requestId: response.requestId,
+      queryId: response.queryId,
+      calculatedAt: response.calculatedAt,
+      validUntil: response.validUntil,
+      effectiveDepartureTime: response.effectiveDepartureTime,
+      serviceDate: response.serviceDate,
+      serviceTimezone: response.serviceTimezone,
+      serviceDayCutoff: response.serviceDayCutoff,
+      sourceIdentity: response.sourceIdentity,
+      requestPolicy: response.requestPolicy,
+      journeys: journeys,
+      stairFreeAlternative: response.stairFreeAlternative,
+    );
   }
 
   void _scheduleResponseExpiry(

@@ -766,7 +766,90 @@ void main() {
     expect(controller.state.selectedJourneyId, 'journey-2');
     expect(controller.state.selectedSnapshot, isNot(same(snapshot)));
   });
+
+  test('제외 노선을 사용하는 경로 후보는 결과에서 제거하고 남은 후보를 선택한다', () async {
+    final repository = _Repository()
+      ..success = _success(
+        journeys: [
+          _rideJourney('journey-line-2', 'line-2'),
+          _rideJourney('journey-line-1', 'line-1'),
+        ],
+      );
+    final controller = JourneySearchController(
+      repository: repository,
+      attestor: _Attestor(),
+      now: () => DateTime.utc(2026, 8, 12),
+      requestIdGenerator: () => '01J9VV0K000000000000000000',
+      excludedLineIds: const {'2'},
+    );
+
+    await controller.search(_command());
+
+    expect(controller.state.status, JourneySearchStatus.success);
+    expect(
+      controller.state.response!.journeys.map((journey) => journey.journeyId),
+      ['journey-line-1'],
+    );
+    expect(controller.state.selectedJourneyId, 'journey-line-1');
+  });
+
+  test('모든 후보가 제외 노선을 사용하면 allJourneysExcluded 실패로 전이한다', () async {
+    final repository = _Repository()
+      ..success = _success(
+        journeys: [_rideJourney('journey-line-2', 'seoul-2')],
+      );
+    final controller = JourneySearchController(
+      repository: repository,
+      attestor: _Attestor(),
+      now: () => DateTime.utc(2026, 8, 12),
+      requestIdGenerator: () => '01J9VV0K000000000000000000',
+      excludedLineIds: const {'2'},
+    );
+
+    await controller.search(_command());
+
+    expect(controller.state.status, JourneySearchStatus.failure);
+    expect(controller.state.failure, JourneySearchFailure.allJourneysExcluded);
+  });
 }
+
+Journey _rideJourney(String id, String lineId) => Journey(
+  journeyId: id,
+  status: JourneyStatus.found,
+  planSource: JourneyPlanSource.serverTimetableRaptor,
+  plannedDepartureTime: DateTime.utc(2026, 8, 12),
+  plannedArrivalTime: DateTime.utc(2026, 8, 12, 0, 5),
+  realtimeDepartureTime: null,
+  realtimeArrivalTime: null,
+  durationSeconds: 300,
+  transferCount: 0,
+  walkingDistanceMeters: 0,
+  timeSource: JourneyTimeSource.timetable,
+  accessibility: const JourneyAccessibility(
+    result: JourneyAccessibilityResult.verified,
+    stairFree: false,
+    reasonCodes: <String>[],
+  ),
+  legs: <JourneyLeg>[
+    JourneyRideLeg(
+      lineId: lineId,
+      tripId: 'trip',
+      directionStationId: 'destination',
+      fromStationId: 'origin',
+      toStationId: 'destination',
+      plannedDepartureTime: DateTime.utc(2026, 8, 12),
+      plannedArrivalTime: DateTime.utc(2026, 8, 12, 0, 5),
+      realtimeDepartureTime: null,
+      realtimeArrivalTime: null,
+      servicePattern: JourneyServicePattern.local,
+      stops: const <JourneyRideStop>[],
+    ),
+  ],
+  fare: const JourneyFare(
+    status: JourneyFareStatus.unavailable,
+    sourceSnapshotIds: <String>[],
+  ),
+);
 
 JourneySearchCommand _command() => const JourneySearchCommand(
   originStationId: 'origin',
@@ -783,6 +866,7 @@ JourneySearchCommand _command() => const JourneySearchCommand(
 JourneySearchSuccess _success({
   String queryId = 'query',
   DateTime? validUntil,
+  List<Journey>? journeys,
 }) => JourneySearchSuccess(
   contractVersion: JourneyContractVersion.journeySearchV3,
   requestId: '01J9VV0K000000000000000000',
@@ -812,7 +896,7 @@ JourneySearchSuccess _success({
     maxTransfers: 1,
     alternativeCount: 1,
   ),
-  journeys: <Journey>[_journey('journey-2'), _journey('journey-1')],
+  journeys: journeys ?? <Journey>[_journey('journey-2'), _journey('journey-1')],
 );
 
 Journey _journey(String id) => Journey(

@@ -206,6 +206,29 @@ String walkingPaceSpeedLabel(WalkingPace pace) {
   }
 }
 
+/// 환승 도보 속도(km/h) → 보행 속도.
+WalkingPace walkingPaceFromSpeedKmh(double speedKmh) {
+  if (speedKmh <= 3.5) {
+    return WalkingPace.slow;
+  }
+  if (speedKmh >= 6.0) {
+    return WalkingPace.fast;
+  }
+  return WalkingPace.standard;
+}
+
+/// 보행 속도 → 환승 도보 속도(km/h).
+double walkingPaceSpeedKmh(WalkingPace pace) {
+  switch (pace) {
+    case WalkingPace.slow:
+      return 3.5;
+    case WalkingPace.standard:
+      return 4.5;
+    case WalkingPace.fast:
+      return 6.0;
+  }
+}
+
 /// 보행 속도 Tabler SVG 아이콘 이름.
 String walkingPaceSvgIcon(WalkingPace pace) {
   switch (pace) {

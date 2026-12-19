@@ -271,6 +271,16 @@ bool _isSameViewPreferences(
   OnboardingViewPreferences left,
   OnboardingViewPreferences right,
 ) {
-  return left.highContrastEnabled == right.highContrastEnabled &&
-      left.simpleViewEnabled == right.simpleViewEnabled;
+  if (left.highContrastEnabled != right.highContrastEnabled ||
+      left.simpleViewEnabled != right.simpleViewEnabled ||
+      left.transferWalkSpeedKmh != right.transferWalkSpeedKmh ||
+      left.excludedLineIds.length != right.excludedLineIds.length) {
+    return false;
+  }
+  for (var index = 0; index < left.excludedLineIds.length; index++) {
+    if (left.excludedLineIds[index] != right.excludedLineIds[index]) {
+      return false;
+    }
+  }
+  return true;
 }

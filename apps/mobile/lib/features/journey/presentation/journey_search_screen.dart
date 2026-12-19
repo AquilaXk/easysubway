@@ -42,6 +42,7 @@ class JourneySearchScreen extends StatefulWidget {
     required this.mobilityType,
     required this.onShellBackToHome,
     this.initialWalkingPace,
+    this.excludedLineIds = const <String>{},
     this.shareInvoker,
     this.getOffAlarmController,
     this.favoriteRouteRepository,
@@ -63,6 +64,7 @@ class JourneySearchScreen extends StatefulWidget {
   final RouteDraft draft;
   final String mobilityType;
   final WalkingPace? initialWalkingPace;
+  final Set<String> excludedLineIds;
   final VoidCallback onShellBackToHome;
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback? onClearWaypoint;
@@ -128,6 +130,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       sessionProvider: widget.sessionProvider,
       now: widget.journeyNow,
       reportNonFatalError: recordNonFatalError,
+      excludedLineIds: widget.excludedLineIds,
     )..addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_syncSavedRouteState());
@@ -247,6 +250,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     if (oldWidget.initialWalkingPace != widget.initialWalkingPace &&
         widget.initialWalkingPace != null) {
       _walkingPace = widget.initialWalkingPace!;
+    }
+    if (oldWidget.excludedLineIds != widget.excludedLineIds) {
+      _controller.updateExcludedLineIds(widget.excludedLineIds);
     }
     if (draftChanged ||
         oldWidget.favoriteRouteRepository != widget.favoriteRouteRepository ||
@@ -380,7 +386,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       JourneySearchStatus.success: () =>
           '경로 ${state.response!.journeys.length}개를 찾았어요.',
       JourneySearchStatus.failure: () {
-        final copy = journeyFailureCopy(state.rejection?.disposition);
+        final copy = _failureCopyFor(state);
         return [copy.message, ?copy.detail].join(' ');
       },
     }[state.status]?.call();
@@ -396,6 +402,13 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   }
 
   void _updateState(VoidCallback fn) => setState(fn);
+
+  JourneyFailureCopy _failureCopyFor(JourneySearchState state) {
+    if (state.failure == JourneySearchFailure.allJourneysExcluded) {
+      return journeyAllJourneysExcludedFailureCopy;
+    }
+    return journeyFailureCopy(state.rejection?.disposition);
+  }
 
   Widget _criterionTabs(JourneySearchState state) {
     final response = state.response!;
@@ -648,7 +661,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
               Builder(
                 builder: (context) {
                   final disposition = state.rejection?.disposition;
-                  final copy = journeyFailureCopy(disposition);
+                  final copy = _failureCopyFor(state);
                   if (copy.offersStandardRoutes) {
                     return Padding(
                       padding: const EdgeInsets.only(top: 8),

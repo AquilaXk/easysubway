@@ -622,6 +622,10 @@ class JourneyFailureCopy {
 const _accessibilityConstraintUnsatisfiedResourceKey =
     'journeyErrorAccessibilityConstraintUnsatisfied';
 
+const journeyAllJourneysExcludedFailureCopy = JourneyFailureCopy._(
+  message: '제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.',
+);
+
 JourneyFailureCopy journeyFailureCopy(JourneyErrorDisposition? disposition) {
   if (disposition == null) {
     return const JourneyFailureCopy._(message: '경로를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
