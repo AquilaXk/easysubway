@@ -19,6 +19,19 @@ class ServiceNoticeListScreen extends StatelessWidget {
   final NoticeController controller;
   final DateTime Function() now;
 
+  Future<void> _refresh(BuildContext context) async {
+    await controller.refresh();
+    if (!context.mounted ||
+        controller.result?.state != NoticeResultState.staleData) {
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('최신 공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -63,12 +76,12 @@ class ServiceNoticeListScreen extends StatelessWidget {
           }
           if (notices.isEmpty) {
             return RefreshIndicator(
-              onRefresh: controller.refresh,
+              onRefresh: () => _refresh(context),
               child: const _EmptyNotices(),
             );
           }
           return RefreshIndicator(
-            onRefresh: controller.refresh,
+            onRefresh: () => _refresh(context),
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.symmetric(vertical: 8),

@@ -288,4 +288,56 @@ void main() {
     expect(find.byKey(const Key('serviceNoticeStaleBar')), findsNothing);
     expect(find.textContaining('오프라인'), findsNothing);
   });
+
+  testWidgets('새로고침이 실패해 저장된 공지를 유지하면 사용자에게 결과를 알린다', (tester) async {
+    final repository = _QueuedRepository([
+      Future.value(ActiveNoticesResult.fresh([_notice('n1')])),
+      Future.value(
+        ActiveNoticesResult(
+          notices: [_notice('n1')],
+          stale: true,
+          asOf: DateTime(2026, 9, 6, 9, 0, 0),
+        ),
+      ),
+    ]);
+    final controller = NoticeController(repository: repository);
+    await controller.refresh();
+    await tester.pumpWidget(_host(controller));
+    await tester.pumpAndSettle();
+
+    unawaited(
+      tester.state<RefreshIndicatorState>(find.byType(RefreshIndicator)).show(),
+    );
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('최신 공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('제목 n1'), findsOneWidget);
+    expect(find.textContaining('오프라인'), findsNothing);
+    expect(find.textContaining('기준'), findsNothing);
+  });
+
+  testWidgets('새로고침이 성공하면 결과 안내를 띄우지 않는다', (tester) async {
+    final repository = _QueuedRepository([
+      Future.value(ActiveNoticesResult.fresh([_notice('n1')])),
+      Future.value(ActiveNoticesResult.fresh([_notice('n2')])),
+    ]);
+    final controller = NoticeController(repository: repository);
+    await controller.refresh();
+    await tester.pumpWidget(_host(controller));
+    await tester.pumpAndSettle();
+
+    unawaited(
+      tester.state<RefreshIndicatorState>(find.byType(RefreshIndicator)).show(),
+    );
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('제목 n2'), findsOneWidget);
+    expect(find.text('최신 공지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'), findsNothing);
+  });
 }
