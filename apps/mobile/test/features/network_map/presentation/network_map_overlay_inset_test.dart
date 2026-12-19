@@ -125,7 +125,6 @@ Widget _home({
                 ? _threeRowDraft(waypointStationId)
                 : const RouteDraft.empty(),
             isWaypointRowVisible: () => threeRows,
-            onClearDraft: () {},
             onOpenWaypointSlot: () {},
             onClearOrigin: () {},
             onClearDestination: () {},

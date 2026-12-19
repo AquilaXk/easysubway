@@ -51,7 +51,6 @@ Future<void> _pumpDraft(
             lastModifiedAt: null,
           ),
           showWaypointRow: false,
-          onClearDraft: () {},
           onOpenWaypointSlot: () {},
           onClearOrigin: () {},
           onClearDestination: () {},

@@ -212,10 +212,10 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       controller: _queryController,
       focusNode: _searchFocusNode,
       hintText: _searchInputHint,
-      // #2090: hint는 입력이 있으면 InputDecorator가 지워 "출발/도착/경유역 이름을
-      // 입력해 주세요" 슬롯 맥락이 입력 후 스크린리더에서 소실된다. floating label
-      // 회귀(#1933) 없이 맥락을 유지하도록 동일 문구를 semantics 라벨로 전달해
-      // 필드를 감싼다. 홈 검색은 이 파라미터를 쓰지 않아 라벨 이중 낭독이 없다.
+      // #2090: hint는 입력이 있으면 InputDecorator가 지워 "출발/도착/경유역" 슬롯 맥락이
+      // 입력 후 스크린리더에서 소실된다. floating label 회귀(#1933) 없이 맥락을 유지하도록
+      // 슬롯별 semantics 라벨을 전달해 필드를 감싼다. 홈 검색은 이 파라미터를 쓰지 않아
+      // 라벨 이중 낭독이 없다.
       semanticsLabel: _searchSemanticsLabel,
       autofocus: true,
       onSubmitted: _submit,

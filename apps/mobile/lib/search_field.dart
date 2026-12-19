@@ -88,17 +88,17 @@ class EasySubwaySearchField extends StatelessWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
 
-  /// placeholder이자 TalkBack 라벨. 호출부가 화면 맥락(출발/도착/경유 등)에
-  /// 맞는 문구를 지정한다.
+  /// 입력 필드의 placeholder 문구. [semanticsLabel]이 없으면 스크린리더
+  /// 라벨로도 쓰인다.
   final String hintText;
 
-  /// 입력 후에도 스크린리더에 유지돼야 하는 슬롯 맥락 라벨. hint는 입력이 있으면
-  /// InputDecorator가 지우므로 "출발역/경유역/도착역" 같은 맥락이 입력 후
+  /// 입력 후에도 스크린리더에 유지돼야 하는 슬롯 맥락 라벨. [hintText]는 입력이
+  /// 있으면 InputDecorator가 지우므로 "출발역/도착역/경유역" 같은 맥락이 입력 후
   /// 소실된다(#2090). 이 값이 주어지면 필드 서브트리를
   /// [Semantics](label)로 감싸 입력 유무와 무관하게 맥락이 낭독되게 한다. 이때
   /// hint는 semantics에서 빠지므로(같은 문구가 두 번 읽히는 것을 막는다) 이 값은
-  /// [hintText]와 같아야 한다. 홈 노선도 검색은 hint 자체가 라벨 역할을 해 이
-  /// 파라미터를 쓰지 않는다.
+  /// placeholder인 [hintText]와 달라도 된다. 홈 노선도 검색처럼 슬롯 맥락이 없으면
+  /// 생략하며 hint 자체가 라벨 역할을 한다.
   final String? semanticsLabel;
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;

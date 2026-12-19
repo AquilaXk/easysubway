@@ -824,7 +824,6 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
         routeDraft: () => widget.routeDraftController.draft,
         isWaypointRowVisible: () =>
             widget.routeDraftController.isWaypointRowVisible,
-        onClearDraft: widget.routeDraftController.clear,
         onSwapOriginDestination:
             widget.routeDraftController.swapOriginDestination,
         onOpenWaypointSlot: widget.routeDraftController.openWaypointSlot,

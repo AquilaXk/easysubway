@@ -263,7 +263,6 @@ class NetworkMapTopBar extends StatelessWidget {
     required this.routeDraftListenable,
     required this.routeDraft,
     required this.isWaypointRowVisible,
-    required this.onClearDraft,
     this.onSwapOriginDestination,
     required this.onOpenWaypointSlot,
     required this.onClearOrigin,
@@ -291,7 +290,6 @@ class NetworkMapTopBar extends StatelessWidget {
   final Listenable routeDraftListenable;
   final RouteDraft Function() routeDraft;
   final bool Function() isWaypointRowVisible;
-  final VoidCallback onClearDraft;
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback onOpenWaypointSlot;
   final VoidCallback onClearOrigin;
@@ -356,7 +354,6 @@ class NetworkMapTopBar extends StatelessWidget {
                     key: const Key('networkMapRouteDraftOverlay'),
                     draft: draft,
                     showWaypointRow: isWaypointRowVisible(),
-                    onClearDraft: onClearDraft,
                     onSwapOriginDestination: onSwapOriginDestination,
                     onOpenWaypointSlot: onOpenWaypointSlot,
                     onClearOrigin: onClearOrigin,
@@ -552,7 +549,6 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
   const NetworkMapTopBarRouteDraft({
     required this.draft,
     required this.showWaypointRow,
-    required this.onClearDraft,
     this.onSwapOriginDestination,
     required this.onOpenWaypointSlot,
     required this.onClearOrigin,
@@ -573,7 +569,6 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
 
   final RouteDraft draft;
   final bool showWaypointRow;
-  final VoidCallback onClearDraft;
   final VoidCallback? onSwapOriginDestination;
   final VoidCallback onOpenWaypointSlot;
   final VoidCallback onClearOrigin;
