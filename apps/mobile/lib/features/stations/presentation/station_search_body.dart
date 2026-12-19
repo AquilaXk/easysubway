@@ -61,13 +61,14 @@ class StationSearchBody extends StatelessWidget {
   }
 
   Widget _buildResults({required bool announceCount}) {
+    final rows = _resultRows(state.results);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (announceCount)
           Semantics(
             container: true,
-            label: '검색 결과 ${state.results.length}개',
+            label: '검색 결과 ${rows.length}개',
             liveRegion: true,
             child: const SizedBox(width: 1, height: 1),
           ),
@@ -77,7 +78,7 @@ class StationSearchBody extends StatelessWidget {
             liveRegion: true,
             child: const SizedBox(width: 1, height: 1),
           ),
-        for (final row in _resultRows(state.results))
+        for (final row in rows)
           _StationSearchResultLineRow(
             key: Key(
               'stationSearchResult-${row.result.id}-${row.line?.id ?? 'none'}',

@@ -11984,7 +11984,7 @@ void main() {
       // 기본 레벨(LEVEL_1) 품질 필러는 목록에서 감춘다(#1477). 시맨틱에는 유지.
       expect(find.text('일부 정보는 확인 중이에요'), findsNothing);
       expect(find.text('출처 확인 필요'), findsNothing);
-      expect(find.bySemanticsLabel('검색 결과 1개'), findsOneWidget);
+      expect(find.bySemanticsLabel('검색 결과 2개'), findsOneWidget);
       // 호선별 행은 각각 독립 선택 시맨틱·즐겨찾기 키를 갖는다.
       expect(find.bySemanticsLabel('상록수역, 수도권 4호선, 선택'), findsOneWidget);
       expect(find.bySemanticsLabel('상록수역, 경의중앙선, 선택'), findsOneWidget);
