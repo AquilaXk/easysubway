@@ -2576,6 +2576,66 @@ void main() {
       find.bySemanticsLabel(RegExp('가기 전 살펴보기, .*공식 안내, 역무원 도움 요청')),
       findsOneWidget,
     );
+    final rejectedRow = find
+        .ancestor(of: find.text('반려됨'), matching: find.byType(Ink))
+        .first;
+    expect(
+      tester.widget<Text>(find.text('반려됨')).style?.color,
+      EasySubwayAccessibleColors.red,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: rejectedRow,
+              matching: find.text('제보 번호 ES-REJECTED'),
+            ),
+          )
+          .style
+          ?.color,
+      EasySubwayAccessibleColors.red,
+    );
+    expect(
+      tester
+          .widget<AppSvgIcon>(
+            find.descendant(
+              of: rejectedRow,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is AppSvgIcon &&
+                    w.assetPath == 'assets/icons/tabler/circle-x.svg',
+              ),
+            ),
+          )
+          .color,
+      EasySubwayAccessibleColors.red,
+    );
+    final duplicateRow = find
+        .ancestor(of: find.text('중복 제보'), matching: find.byType(Ink))
+        .first;
+    expect(
+      tester.widget<Text>(find.text('중복 제보')).style?.color,
+      EasySubwayAccessibleColors.mutedText,
+    );
+    expect(
+      tester
+          .widget<AppSvgIcon>(
+            find.descendant(
+              of: duplicateRow,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is AppSvgIcon &&
+                    w.assetPath == 'assets/icons/tabler/circle-x.svg',
+              ),
+            ),
+          )
+          .color,
+      EasySubwayAccessibleColors.mutedText,
+    );
+    expect(
+      tester.widget<Text>(reportTitle).style?.color,
+      EasySubwayAccessibleColors.mintDark,
+    );
     expectNoForbiddenUserCopy(tester);
 
     await tester.tap(reportRow);

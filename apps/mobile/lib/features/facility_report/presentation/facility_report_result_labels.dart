@@ -1,5 +1,19 @@
+import 'package:flutter/material.dart';
+
+import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
 import '../domain/facility_report_result.dart';
+
+Color facilityReportStatusColor(String status) {
+  return switch (status) {
+    'SUBMITTED' => EasySubwayAccessibleColors.statusInfoContent,
+    'UNDER_REVIEW' => EasySubwayAccessibleColors.amber,
+    'ACCEPTED' || 'RESOLVED' => EasySubwayAccessibleColors.mintDark,
+    'REJECTED' => EasySubwayAccessibleColors.red,
+    'DUPLICATE' => EasySubwayAccessibleColors.mutedText,
+    _ => EasySubwayAccessibleColors.mutedText,
+  };
+}
 
 extension FacilityReportResultLabels on FacilityReportResult {
   /// 접수 시각 표현. 시각을 해석할 수 없으면 null이라 호출자가 그 부분만 생략한다.

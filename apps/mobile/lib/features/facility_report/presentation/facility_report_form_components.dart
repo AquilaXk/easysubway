@@ -18,17 +18,6 @@ const facilityReportCardRadius = BorderRadius.all(
 
 const _facilityReportFailureNextAction = '내용을 확인한 뒤 네트워크 상태를 보고 다시 보내 주세요.';
 
-Color facilityReportStatusColor(String status) {
-  return switch (status) {
-    'SUBMITTED' => EasySubwayAccessibleColors.statusInfoContent,
-    'UNDER_REVIEW' => EasySubwayAccessibleColors.amber,
-    'ACCEPTED' || 'RESOLVED' => EasySubwayAccessibleColors.mintDark,
-    'REJECTED' => EasySubwayAccessibleColors.red,
-    'DUPLICATE' => EasySubwayAccessibleColors.mutedText,
-    _ => EasySubwayAccessibleColors.mutedText,
-  };
-}
-
 class FacilityReportStatusPanel extends StatelessWidget {
   const FacilityReportStatusPanel({
     required this.result,

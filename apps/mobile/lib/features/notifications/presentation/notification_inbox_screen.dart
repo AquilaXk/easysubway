@@ -12,6 +12,7 @@ import '../../../core/format/date_time_labels.dart';
 import '../notification_settings.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_result.dart';
+import '../../facility_report/presentation/facility_report_result_labels.dart';
 
 typedef OpenFacilityReport = void Function(FacilityReportResult report);
 typedef OpenNotificationFacility = void Function(FavoriteFacility facility);
@@ -357,8 +358,8 @@ class _NotificationInboxItem {
     FacilityReportResult report, {
     required DateTime now,
   }) {
-    final statusLabel = _reportStatusLabel(report.status);
-    final receiptCode = _reportReceiptCode(report.publicReceiptCode);
+    final statusLabel = report.statusLabel;
+    final receiptCode = report.displayReceiptCode;
     return _NotificationInboxItem(
       svgIconName: _reportSvgIcon(report.status),
       title: statusLabel,
@@ -440,7 +441,12 @@ class _NotificationInboxRow extends StatelessWidget {
       onTap = null;
     }
 
-    final accent = _facilitySeverityAccent(item.severity);
+    final accent = item.report == null
+        ? _facilitySeverityAccent(item.severity)
+        : _reportStatusAccent(item.report!.status);
+    final titleColor = item.report == null
+        ? EasySubwayAccessibleColors.text
+        : accent.iconColor;
     final row = Ink(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
@@ -469,8 +475,8 @@ class _NotificationInboxRow extends StatelessWidget {
                     Expanded(
                       child: Text(
                         item.title,
-                        style: const TextStyle(
-                          color: EasySubwayAccessibleColors.text,
+                        style: TextStyle(
+                          color: titleColor,
                           fontSize: 15,
                           fontWeight: EasySubwayFontWeight.regular,
                           height: 1.25,
@@ -544,27 +550,10 @@ class _NotificationInboxRow extends StatelessWidget {
   }
 }
 
-String _reportStatusLabel(String status) {
-  return switch (status) {
-    'SUBMITTED' => '접수됨',
-    'UNDER_REVIEW' => '확인 중',
-    'ACCEPTED' => '반영됨',
-    'REJECTED' => '반려됨',
-    'DUPLICATE' => '중복 제보',
-    'RESOLVED' => '확인 완료',
-    _ => '접수 상태를 불러오지 못했어요',
-  };
-}
-
 /// 접수 시각을 "10월 1일 09:00 접수"로 읽는다. 시각을 해석할 수 없으면 생략한다.
 String? _reportReceivedLabel(String createdAt, DateTime now) {
   final label = tryFormatServerDateTime(createdAt, now: now);
   return label == null ? null : '$label 접수';
-}
-
-String _reportReceiptCode(String? publicReceiptCode) {
-  final code = publicReceiptCode?.trim();
-  return code == null || code.isEmpty ? '발급 전' : code;
 }
 
 class _FacilitySeverityAccent {
@@ -577,6 +566,14 @@ class _FacilitySeverityAccent {
   final Color backgroundColor;
   final Color borderColor;
   final Color iconColor;
+}
+
+_FacilitySeverityAccent _reportStatusAccent(String status) {
+  return _FacilitySeverityAccent(
+    backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+    borderColor: EasySubwayAccessibleColors.line,
+    iconColor: facilityReportStatusColor(status),
+  );
 }
 
 _FacilitySeverityAccent _facilitySeverityAccent(
