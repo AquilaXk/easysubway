@@ -587,17 +587,17 @@ void main() {
 
       final summary = find.byKey(const Key('journey-summary'));
       expect(
-        find.descendant(
-          of: summary,
-          matching: find.textContaining('오전 5:11 - 오전 7:28'),
-        ),
+        find.descendant(of: summary, matching: find.text('출발 오전 5:11')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: summary, matching: find.text('2,850원')),
+        find.descendant(of: summary, matching: find.text('도착 오전 7:28')),
         findsOneWidget,
       );
-      expect(find.textContaining('카드'), findsNothing);
+      expect(
+        find.descendant(of: summary, matching: find.text('카드 2,850원')),
+        findsOneWidget,
+      );
       expect(find.textContaining('도보 185m'), findsNothing);
     });
 
@@ -611,7 +611,11 @@ void main() {
         findsNothing,
       );
       expect(
-        find.descendant(of: summary, matching: find.text('오전 5:11 - 오전 7:28')),
+        find.descendant(of: summary, matching: find.text('출발 오전 5:11')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: summary, matching: find.text('도착 오전 7:28')),
         findsOneWidget,
       );
     });
@@ -724,8 +728,12 @@ void main() {
       final realtime = find.byKey(const Key('journey-ride-realtime-0'));
       await tester.ensureVisible(realtime);
       await tester.tap(realtime);
-      await tester.tap(find.byKey(const Key('journey-ride-timetable-0')));
-      await tester.tap(find.byKey(const Key('journey-ride-heading-0')));
+      final timetable = find.byKey(const Key('journey-ride-timetable-0'));
+      await tester.ensureVisible(timetable);
+      await tester.tap(timetable);
+      final heading = find.byKey(const Key('journey-ride-heading-0'));
+      await tester.ensureVisible(heading);
+      await tester.tap(heading);
       await tester.pumpAndSettle();
 
       expect(opened, ['st-soyosan', 'st-soyosan']);
@@ -759,7 +767,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byKey(const Key('journey-departure-bar-time')));
+    final departureTime = find.byKey(const Key('journey-departure-bar-time'));
+    await tester.ensureVisible(departureTime);
+    await tester.tap(departureTime);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

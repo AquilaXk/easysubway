@@ -134,6 +134,28 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                   showStairStatus: journeyShowsStairStatus(
                     snapshot.requestPolicy,
                   ),
+                  trailing: widget.favoriteRouteRepository == null
+                      ? null
+                      : IconButton(
+                          key: const Key('journey-save-route-button'),
+                          tooltip: _routeSaved ? '경로 저장 해제' : '경로 저장',
+                          onPressed: _isSavingRoute ? null : _toggleSaveRoute,
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(
+                              EasySubwayTouchTarget.general,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: AppSvgIcon.tabler(
+                            _routeSaved ? 'star-filled' : 'star',
+                            size: 26,
+                            color: _routeSaved
+                                ? EasySubwayAccessibleColors.interactionPrimary
+                                : EasySubwayAccessibleColors.contentMuted,
+                          ),
+                        ),
+                  onDepartureTap: () => unawaited(_openDepartureSheet()),
                 ),
                 const SizedBox(height: EasySubwaySpacing.lg),
                 JourneySegmentBar(

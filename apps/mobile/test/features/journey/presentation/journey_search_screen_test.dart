@@ -83,7 +83,8 @@ void main() {
     // 후보는 서버 순서의 가로 탭이고, 첫 후보가 기본 선택된다.
     expect(tester.getTopLeft(first).dx, lessThan(tester.getTopLeft(second).dx));
     expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
-    expect(find.text('오전 9:00 - 오전 9:05'), findsOneWidget);
+    expect(find.text('출발 오전 9:00'), findsOneWidget);
+    expect(find.text('도착 오전 9:05'), findsOneWidget);
     expect(
       tester.getSemantics(first).flagsCollection.isSelected,
       Tristate.isTrue,
@@ -1578,8 +1579,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('오전 9:00 - 오전 9:35'), findsOneWidget);
-    expect(find.text('1,550원'), findsOneWidget);
+    expect(find.text('출발 오전 9:00'), findsOneWidget);
+    expect(find.text('도착 오전 9:35'), findsOneWidget);
+    expect(find.text('카드 1,550원'), findsOneWidget);
     expect(find.text('빠른 환승: 3-2'), findsOneWidget);
     expect(find.textContaining('계단'), findsNothing);
 
@@ -1601,7 +1603,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('오전 9:01 - 오전 9:41'), findsOneWidget);
+    expect(find.text('출발 오전 9:01'), findsOneWidget);
+    expect(find.text('도착 오전 9:41'), findsOneWidget);
     // 운임이 없으면 운임 칸만 빠진다.
     expect(
       find.descendant(
@@ -1857,7 +1860,9 @@ void main() {
     expect(find.bySemanticsLabel('최소환승'), findsOneWidget);
     expect(find.bySemanticsLabel('막차'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('35분 소요, 오전 9시 0분 출발, 오전 9시 35분 도착, 환승 1회, 1,550원'),
+      find.bySemanticsLabel(
+        '35분 소요, 오전 9시 0분 출발, 오전 9시 35분 도착, 환승 1회, 카드 1,550원',
+      ),
       findsOneWidget,
     );
     expect(
@@ -1884,7 +1889,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('40분 소요, 오전 9시 1분 출발, 오전 9시 41분 도착, 환승 없음'),
+      find.bySemanticsLabel('40분 소요, 오전 9시 1분 출발, 오전 9시 41분 도착, 환승없음'),
       findsOneWidget,
     );
     semantics.dispose();
@@ -2002,7 +2007,7 @@ void main() {
     await tester.ensureVisible(shareButton);
     await tester.tap(shareButton);
     await tester.pump();
-    expect(shared.last, '용산역 → 춘천역\n35분 · 환승 1회 · 1,550원 · 09:35 도착');
+    expect(shared.last, '용산역 → 춘천역\n35분 · 환승 1회 · 카드 1,550원 · 09:35 도착');
 
     final expressTab = find.byKey(
       const Key('journey-criterion-fewestTransfers'),
@@ -2013,7 +2018,7 @@ void main() {
     await tester.ensureVisible(shareButton);
     await tester.tap(shareButton);
     await tester.pump();
-    expect(shared.last, '용산역 → 춘천역\n40분 · 환승 없음 · 09:41 도착');
+    expect(shared.last, '용산역 → 춘천역\n40분 · 환승없음 · 09:41 도착');
   });
 
   testWidgets('계단 없는 경로를 요청한 사용자의 공유 문구에는 계단 정보를 쉬운 말로 넣는다', (tester) async {
@@ -2034,7 +2039,7 @@ void main() {
     await tester.ensureVisible(shareButton);
     await tester.tap(shareButton);
     await tester.pump();
-    expect(shared.last, '용산역 → 춘천역\n35분 · 환승 1회 · 1,550원 · 09:35 도착');
+    expect(shared.last, '용산역 → 춘천역\n35분 · 환승 1회 · 카드 1,550원 · 09:35 도착');
 
     final expressTab = find.byKey(
       const Key('journey-criterion-fewestTransfers'),
@@ -2045,7 +2050,7 @@ void main() {
     await tester.ensureVisible(shareButton);
     await tester.tap(shareButton);
     await tester.pump();
-    expect(shared.last, '용산역 → 춘천역\n40분 · 환승 없음 · 09:41 도착 · 계단 없는 경로');
+    expect(shared.last, '용산역 → 춘천역\n40분 · 환승없음 · 09:41 도착 · 계단 없는 경로');
   });
 
   testWidgets('경로 찾기 앱바는 Tabler arrow-left를 쓰고 휠체어 안내는 wheelchair 아이콘으로 구분된다', (
@@ -2206,19 +2211,18 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(390));
     }
 
-    // 요약 시간 "오전 9:00 - 오전 9:35"가 "오전"만 줄 끝에 남지 않도록 묶이고,
+    // 요약 시간 칸은 출발·도착 시각을 나눠 보여 주고,
     // 운임 구분선("|")이 운임과 같은 줄에 붙는다.
-    expect(find.text('오전\u00A09:00\u00A0-'), findsOneWidget);
-    expect(find.text('오전\u00A09:35'), findsOneWidget);
+    expect(find.text('출발 오전 9:00'), findsOneWidget);
+    expect(find.text('도착 오전 9:35'), findsOneWidget);
     final summaryFinder = find.byKey(const Key('journey-summary'));
     final fareFinder = find.descendant(
       of: summaryFinder,
-      matching: find.text('1,550원'),
+      matching: find.text('카드 1,550원'),
     );
-    final fareDividerFinder = find.descendant(
-      of: summaryFinder,
-      matching: find.byType(VerticalDivider),
-    );
+    final fareDividerFinder = find
+        .descendant(of: summaryFinder, matching: find.byType(VerticalDivider))
+        .first;
     expect(fareFinder, findsOneWidget);
     expect(fareDividerFinder, findsOneWidget);
     final fareRect = tester.getRect(fareFinder);
@@ -2285,6 +2289,43 @@ void main() {
           .abs(),
       lessThanOrEqualTo(0.5),
     );
+  });
+
+  testWidgets('결과 화면의 경로 헤더와 기준 탭은 스크롤해도 고정되고 상단 전환 버튼을 제공한다', (tester) async {
+    final repository = _Repository()
+      ..journeyIds = <String>['journey-spec', 'journey-spec-express'];
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      stationNameResolver: _specStationName,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    final headerFinder = find.byKey(const Key('journey-result-route-header'));
+    final tabFinder = find.byKey(const Key('journey-criterion-fastest'));
+    final headerTopBefore = tester.getRect(headerFinder).top;
+    final tabTopBefore = tester.getRect(tabFinder).top;
+
+    final scrollView = find.byType(SingleChildScrollView);
+    final actionTopBefore = tester
+        .getRect(find.byKey(const Key('journey-search-submit-button')))
+        .top;
+    await tester.drag(scrollView, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(const Key('journey-search-submit-button'))).top,
+      lessThan(actionTopBefore),
+    );
+
+    expect(tester.getRect(headerFinder).top, headerTopBefore);
+    expect(tester.getRect(tabFinder).top, tabTopBefore);
+
+    await tester.tap(find.byKey(const Key('journey-result-swap-button')));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(2));
+    expect(repository.requests.last.originStationId, 'station-destination');
+    expect(repository.requests.last.destinationStationId, 'station-origin');
   });
 }
 

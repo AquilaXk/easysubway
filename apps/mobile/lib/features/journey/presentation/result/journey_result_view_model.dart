@@ -654,13 +654,13 @@ String journeyDurationLabel(int minutes) => journeyDurationParts(
 ).map((part) => '${part.$1}${part.$2}').join(' ');
 
 String journeyTransferLabel(int transferCount) =>
-    transferCount == 0 ? '환승 없음' : '환승 $transferCount회';
+    transferCount == 0 ? '환승없음' : '환승 $transferCount회';
 
 /// 성인 카드 운임(`2,850원`). 서버가 운임을 제공하지 않으면 null이다.
 String? journeyFareLabel(JourneyFare fare) {
   final won = fare.adultCardWon;
   if (fare.status != JourneyFareStatus.available || won == null) return null;
-  return '${_groupThousands(won)}원';
+  return '카드 ${_groupThousands(won)}원';
 }
 
 final _lineIdPrefixPattern = RegExp(r'^line-|^seoul-|^korail-');

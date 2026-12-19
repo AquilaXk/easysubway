@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/rendering.dart';
 
 import '../../../../accessible_design.dart';
+import '../../../../core/format/date_time_labels.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../core/ui/subway_badge.dart';
@@ -190,6 +191,8 @@ class JourneyResultSummaryView extends StatelessWidget {
   const JourneyResultSummaryView({
     required this.summary,
     required this.showStairStatus,
+    this.trailing,
+    this.onDepartureTap,
     super.key,
   });
 
@@ -198,6 +201,17 @@ class JourneyResultSummaryView extends StatelessWidget {
   /// false면 계단 없는 경로 표시를 하지 않는다(#441 QA).
   final bool showStairStatus;
 
+  /// 요약 첫 줄 오른쪽(경로 저장 별표 등).
+  final Widget? trailing;
+
+  /// 출발 시각 칸을 눌렀을 때. null이면 표시만 한다.
+  final VoidCallback? onDepartureTap;
+
+  static const _label = TextStyle(
+    fontSize: 13,
+    fontWeight: EasySubwayFontWeight.regular,
+    color: EasySubwayAccessibleColors.secondaryText,
+  );
   static const _number = TextStyle(
     fontSize: 36,
     height: 1.2,
@@ -210,8 +224,18 @@ class JourneyResultSummaryView extends StatelessWidget {
     fontWeight: EasySubwayFontWeight.regular,
     color: EasySubwayAccessibleColors.text,
   );
+  static const _meta = TextStyle(
+    fontSize: 17,
+    color: EasySubwayAccessibleColors.secondaryText,
+  );
   static const _line = TextStyle(
     fontSize: 18,
+    color: EasySubwayAccessibleColors.text,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const _time = TextStyle(
+    fontSize: 15,
+    fontWeight: EasySubwayFontWeight.emphasis,
     color: EasySubwayAccessibleColors.text,
     fontFeatures: [FontFeature.tabularFigures()],
   );
@@ -220,10 +244,25 @@ class JourneyResultSummaryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final fare = summary.fareLabel;
     final showStairFree = showStairStatus && summary.isStairFree;
+    final departure = '출발 ${kstClock(summary.departure)}';
+    final arrival = '도착 ${kstClock(summary.arrival)}';
     return Column(
       key: const Key('journey-summary'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Text('소요시간', style: _label),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+        const SizedBox(height: 2),
         Semantics(
           label: [
             summary.semanticsLabel,
@@ -233,63 +272,44 @@ class JourneyResultSummaryView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      for (final (index, (number, unit))
-                          in summary.durationParts.indexed) ...[
-                        if (index > 0) const TextSpan(text: ' ', style: _unit),
-                        TextSpan(text: number, style: _number),
-                        TextSpan(text: unit, style: _unit),
-                      ],
-                    ],
-                  ),
-                ),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final baseStyle = DefaultTextStyle.of(
-                      context,
-                    ).style.merge(_line);
-                    final scaler = MediaQuery.textScalerOf(context);
-                    final fitsSingleLine = _fitsSummarySingleLine(
-                      summary.timesLabel,
-                      baseStyle,
-                      scaler,
-                      constraints.maxWidth,
-                    );
-                    final timeWidgets = fitsSingleLine
-                        ? <Widget>[Text(summary.timesLabel, style: _line)]
-                        : <Widget>[
-                            for (final token in _nonBreakingSummaryTimeTokens(
-                              summary.timesLabel,
-                            ))
-                              Text(token, style: _line),
-                          ];
-                    return Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: EasySubwaySpacing.sm,
-                      runSpacing: EasySubwaySpacing.xs,
-                      children: [
-                        ...timeWidgets,
-                        if (fare != null)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const SizedBox(
-                                height: 16,
-                                child: VerticalDivider(
-                                  width: 1,
-                                  color: EasySubwayAccessibleColors.line,
-                                ),
-                              ),
-                              const SizedBox(width: EasySubwaySpacing.sm),
-                              Flexible(child: Text(fare, style: _line)),
-                            ],
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: EasySubwaySpacing.sm,
+                  runSpacing: EasySubwaySpacing.xs,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          for (final (index, (number, unit))
+                              in summary.durationParts.indexed) ...[
+                            if (index > 0)
+                              const TextSpan(text: ' ', style: _unit),
+                            TextSpan(text: number, style: _number),
+                            TextSpan(text: unit, style: _unit),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Text(summary.transferLabel, style: _meta),
+                    if (fare != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(
+                            height: 16,
+                            child: VerticalDivider(
+                              width: 1,
+                              color: EasySubwayAccessibleColors.line,
+                            ),
                           ),
-                      ],
-                    );
-                  },
+                          const SizedBox(width: EasySubwaySpacing.sm),
+                          Flexible(child: Text(fare, style: _line)),
+                        ],
+                      ),
+                  ],
                 ),
+                const SizedBox(height: EasySubwaySpacing.md),
+                _timeRow(departure, arrival),
               ],
             ),
           ),
@@ -304,6 +324,73 @@ class JourneyResultSummaryView extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _timeRow(String departure, String arrival) {
+    final departureCell = _timeCell(departure, onTap: onDepartureTap);
+    final arrivalCell = _timeCell(arrival, onTap: null);
+    return Container(
+      key: const Key('journey-summary-time-row'),
+      decoration: ShapeDecoration(
+        color: EasySubwayAccessibleColors.surface,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+        ),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: departureCell),
+            const VerticalDivider(
+              width: 1,
+              color: EasySubwayAccessibleColors.line,
+            ),
+            Expanded(child: arrivalCell),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timeCell(String label, {VoidCallback? onTap}) {
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: EasySubwayTouchTarget.iconOnly,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _time,
+              ),
+            ),
+            const SizedBox(width: 2),
+            const AppSvgIcon.tabler(
+              'chevron-down',
+              size: 16,
+              color: EasySubwayAccessibleColors.secondaryText,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return content;
+    return Semantics(
+      button: true,
+      label: '$label, 출발 시각 변경',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 
@@ -325,17 +412,6 @@ class JourneyResultSummaryView extends StatelessWidget {
     final width = painter.width;
     painter.dispose();
     return width <= maxWidth + 0.5;
-  }
-
-  static List<String> _nonBreakingSummaryTimeTokens(String timesLabel) {
-    final parts = timesLabel.split(' - ');
-    if (parts.length == 2) {
-      return [
-        '${parts[0].replaceAll(' ', '\u00A0')}\u00A0-',
-        parts[1].replaceAll(' ', '\u00A0'),
-      ];
-    }
-    return [timesLabel.replaceAll(' ', '\u00A0')];
   }
 }
 

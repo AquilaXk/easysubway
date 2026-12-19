@@ -257,9 +257,9 @@ void main() {
 
     expect(viewModel.summary.durationMinutes, 16);
     expect(viewModel.summary.durationLabel, '16분');
-    expect(viewModel.summary.transferLabel, '환승 없음');
+    expect(viewModel.summary.transferLabel, '환승없음');
     expect(viewModel.summary.timesLabel, '오전 8:12 - 오전 8:28');
-    expect(viewModel.summary.fareLabel, '1,550원');
+    expect(viewModel.summary.fareLabel, '카드 1,550원');
     expect(
       viewModel.segmentsSemanticsLabel,
       '구간: 도보 2분, 2호선 강남 08:15 출발 12분, 도보 1분',
@@ -355,7 +355,7 @@ void main() {
     expect(viewModel.summary.timesLabel, '오전 8:12 - 오전 8:47');
     expect(
       viewModel.summary.semanticsLabel,
-      '35분 소요, 오전 8시 12분 출발, 오전 8시 47분 도착, 환승 1회, 1,550원',
+      '35분 소요, 오전 8시 12분 출발, 오전 8시 47분 도착, 환승 1회, 카드 1,550원',
     );
     expect(viewModel.summary.isStairFree, isFalse);
 
@@ -412,7 +412,7 @@ void main() {
   });
 
   test('(4) 운임: AVAILABLE 1550이면 카드 1,550원, 그 밖에는 null이다', () {
-    expect(_viewModel(_transferJourney()).summary.fareLabel, '1,550원');
+    expect(_viewModel(_transferJourney()).summary.fareLabel, '카드 1,550원');
 
     final unavailable = _viewModel(
       _transferJourney(fare: _unavailableFare),
@@ -455,7 +455,7 @@ void main() {
         ),
       ),
     ).summary;
-    expect(large.fareLabel, '12,050원');
+    expect(large.fareLabel, '카드 12,050원');
   });
 
   Journey tabCandidate(
@@ -747,7 +747,7 @@ void main() {
     expect(viewModel.summary.isStairFree, isTrue);
     expect(
       viewModel.summary.semanticsLabel,
-      '35분 소요, 오전 8시 13분 출발, 오전 8시 49분 도착, 환승 없음, 1,550원',
+      '35분 소요, 오전 8시 13분 출발, 오전 8시 49분 도착, 환승없음, 카드 1,550원',
     );
     expect(
       (viewModel.timeline.first as JourneyDepartureNode).departureTime,
@@ -823,7 +823,7 @@ void main() {
       expect(midnight.timesLabel, '오전 12:36 - 오전 1:05');
       expect(
         midnight.semanticsLabel,
-        '29분 소요, 오전 12시 36분 출발, 오전 1시 5분 도착, 환승 없음, 1,550원',
+        '29분 소요, 오전 12시 36분 출발, 오전 1시 5분 도착, 환승없음, 카드 1,550원',
       );
 
       final noon = _viewModel(
