@@ -98,8 +98,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   WalkingPace _walkingPace = WalkingPace.standard;
   bool _showRouteInputAfterResult = false;
   bool _isSavingRoute = false;
-  bool _routeSaved = false;
-  String? _savedFavoriteRouteId;
+  final Map<String, String> _savedFavoriteRouteIds = <String, String>{};
+  int _savedRouteSyncGeneration = 0;
+  Object? _collapsedResultResponse;
   JourneyDepartureChoice _departure = const JourneyDepartNow();
   JourneyCriterion? _criterion;
   final ScrollController _scrollController = ScrollController();
@@ -132,27 +133,50 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     unawaited(_syncSavedRouteState());
   }
 
-  Future<void> _syncSavedRouteState() async {
-    final repository = widget.favoriteRouteRepository;
+  String _favoriteRouteKey(
+    String originStationId,
+    String destinationStationId,
+    String mobilityType,
+  ) => '$originStationId\u0000$destinationStationId\u0000$mobilityType';
+
+  String? get _savedFavoriteRouteId {
     final origin = _draft.origin;
     final destination = _draft.destination;
-    if (repository == null || origin == null || destination == null) return;
+    if (origin == null || destination == null) return null;
+    return _savedFavoriteRouteIds[_favoriteRouteKey(
+      origin.id,
+      destination.id,
+      widget.mobilityType,
+    )];
+  }
+
+  bool get _routeSaved => _savedFavoriteRouteId != null;
+
+  Future<void> _syncSavedRouteState() async {
+    final repository = widget.favoriteRouteRepository;
+    final generation = ++_savedRouteSyncGeneration;
+    if (repository == null) {
+      _savedFavoriteRouteIds.clear();
+      return;
+    }
     try {
       final routes = await repository.listFavoriteRoutes();
-      final match = routes
-          .where(
-            (route) =>
-                route.originStationId == origin.id &&
-                route.destinationStationId == destination.id &&
-                route.mobilityType == widget.mobilityType,
-          )
-          .firstOrNull;
-      if (!mounted) return;
+      if (!mounted || generation != _savedRouteSyncGeneration) return;
       setState(() {
-        _routeSaved = match != null;
-        _savedFavoriteRouteId = match?.favoriteRouteId;
+        _savedFavoriteRouteIds.clear();
+        for (final route in routes) {
+          _savedFavoriteRouteIds.putIfAbsent(
+            _favoriteRouteKey(
+              route.originStationId,
+              route.destinationStationId,
+              route.mobilityType,
+            ),
+            () => route.favoriteRouteId,
+          );
+        }
       });
     } catch (error, stackTrace) {
+      if (generation != _savedRouteSyncGeneration) return;
       unawaited(recordNonFatalError(error, stackTrace));
     }
   }
@@ -167,14 +191,22 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         _isSavingRoute) {
       return;
     }
+    final routeKey = _favoriteRouteKey(
+      origin.id,
+      destination.id,
+      widget.mobilityType,
+    );
+    final existingRouteId = _savedFavoriteRouteIds[routeKey];
+    _savedRouteSyncGeneration++;
     setState(() => _isSavingRoute = true);
     try {
-      if (_routeSaved && _savedFavoriteRouteId != null) {
-        await repository.removeFavoriteRoute(_savedFavoriteRouteId!);
+      if (existingRouteId != null) {
+        await repository.removeFavoriteRoute(existingRouteId);
         if (!mounted) return;
         setState(() {
-          _routeSaved = false;
-          _savedFavoriteRouteId = null;
+          if (_savedFavoriteRouteIds[routeKey] == existingRouteId) {
+            _savedFavoriteRouteIds.remove(routeKey);
+          }
         });
         ScaffoldMessenger.of(
           context,
@@ -186,10 +218,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
           mobilityType: widget.mobilityType,
         );
         if (!mounted) return;
-        setState(() {
-          _routeSaved = true;
-          _savedFavoriteRouteId = routeId;
-        });
+        setState(() => _savedFavoriteRouteIds[routeKey] = routeId);
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('경로를 저장했어요.')));
@@ -211,12 +240,18 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   @override
   void didUpdateWidget(covariant JourneySearchScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.draft != widget.draft) {
+    final draftChanged = oldWidget.draft != widget.draft;
+    if (draftChanged) {
       _draft = widget.draft;
     }
     if (oldWidget.initialWalkingPace != widget.initialWalkingPace &&
         widget.initialWalkingPace != null) {
       _walkingPace = widget.initialWalkingPace!;
+    }
+    if (draftChanged ||
+        oldWidget.favoriteRouteRepository != widget.favoriteRouteRepository ||
+        oldWidget.mobilityType != widget.mobilityType) {
+      unawaited(_syncSavedRouteState());
     }
   }
 
@@ -323,7 +358,15 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       _resolveStationNames(response);
       _loadTransferGuides(response);
     }
-    setState(() {});
+    setState(() {
+      if (state.status != JourneySearchStatus.success ||
+          !identical(state.response, _collapsedResultResponse)) {
+        _showRouteInputAfterResult = false;
+      }
+      if (state.status == JourneySearchStatus.success) {
+        _collapsedResultResponse = state.response;
+      }
+    });
     if (_lastAnnouncedStatus != JourneySearchStatus.success &&
         state.status == JourneySearchStatus.success &&
         _scrollController.hasClients &&

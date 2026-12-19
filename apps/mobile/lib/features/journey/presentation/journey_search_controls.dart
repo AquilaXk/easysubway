@@ -328,6 +328,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         lastModifiedAt: (widget.journeyNow ?? DateTime.now)(),
       );
     });
+    unawaited(_syncSavedRouteState());
     widget.onSwapOriginDestination?.call();
     if (wasSuccess) {
       await _search();
@@ -347,6 +348,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         lastModifiedAt: (widget.journeyNow ?? DateTime.now)(),
       );
     });
+    unawaited(_syncSavedRouteState());
     widget.onClearWaypoint?.call();
     if (wasSuccess) {
       await _search();
