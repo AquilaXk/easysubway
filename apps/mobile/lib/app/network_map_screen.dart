@@ -660,6 +660,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
                     realtimeActionFor: _popoverRealtimeAction,
                     timetableActionFor: (station) =>
                         _popoverTimetableAction(station, data),
+                    detailActionFor: _popoverDetailAction,
                     originStationId:
                         widget.routeDraftController.draft.origin?.id,
                     waypointStationId:

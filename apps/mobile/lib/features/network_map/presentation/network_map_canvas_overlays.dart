@@ -85,6 +85,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
         );
         final realtime = widget.realtimeActionFor?.call(selectedStation);
         final timetable = widget.timetableActionFor?.call(selectedStation);
+        final detail = widget.detailActionFor?.call(selectedStation);
         final hasStationName = selectedStation.displayName.trim().isNotEmpty;
         final textScale = MediaQuery.textScalerOf(context).scale(1.0);
         final baseTextStyle = DefaultTextStyle.of(context).style;
@@ -104,6 +105,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           hasStationName: hasStationName,
           hasRealtime: realtime != null,
           hasTimetable: timetable != null,
+          hasDetail: detail != null,
           baseTextStyle: baseTextStyle,
         );
         final left = placement.left;
@@ -165,6 +167,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             onClose: _dismissSelection,
             onRealtime: _dismissingAfter(realtime),
             onTimetable: _dismissingAfter(timetable),
+            onDetail: _dismissingAfter(detail),
           ),
         );
       },

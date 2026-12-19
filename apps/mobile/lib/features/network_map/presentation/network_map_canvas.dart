@@ -67,6 +67,7 @@ class NetworkMapCanvas extends StatefulWidget {
     required this.onStationTapped,
     this.realtimeActionFor,
     this.timetableActionFor,
+    this.detailActionFor,
     this.originStationId,
     this.waypointStationId,
     this.destinationStationId,
@@ -112,6 +113,9 @@ class NetworkMapCanvas extends StatefulWidget {
   /// 그리지 않는다.
   final StationPopoverActionFor? realtimeActionFor;
   final StationPopoverActionFor? timetableActionFor;
+
+  /// 역 말풍선의 상세 진입. null이면 그 칸을 그리지 않는다.
+  final StationPopoverActionFor? detailActionFor;
 
   /// 노선 줄·노선 선택 시트에서 고른 노선. 요청이 바뀔 때마다 카메라가 그 노선
   /// 역이 모두 보이게 옮기고, 바탕을 흐린 채 그 노선을 진하게 그린다.

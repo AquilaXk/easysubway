@@ -12336,7 +12336,7 @@ void main() {
     expect(find.bySemanticsLabel('상록수역, 출발 지정됨'), findsNothing);
   });
 
-  testWidgets('#2109 역 말풍선에 역명 라벨과 상세 진입이 없다', (tester) async {
+  testWidgets('#2109 역 말풍선은 역명 라벨 없이 상세 진입을 제공한다', (tester) async {
     final repository = FakeStationSearchRepository(
       queryResults: {
         '상록수': [_stationResult(id: 'station-sangnoksu', name: '상록수')],
@@ -12371,6 +12371,17 @@ void main() {
     expect(find.byKey(const Key('networkMapStationSheet')), findsOneWidget);
     expect(find.byType(StationDetailScreen), findsNothing);
     expect(find.bySemanticsLabel('상록수역 상세 보기'), findsNothing);
+    expect(find.bySemanticsLabel('상세 보기'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('상세 보기'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StationDetailScreen), findsNothing);
+    expect(
+      find.byKey(const Key('networkMapNearbyStationPanelExpanded')),
+      findsOneWidget,
+    );
+    expect(find.byType(StationDetailBody), findsOneWidget);
   });
 
   testWidgets('메뉴 역 검색 결과 탭은 상세를 열고 뒤로가면 검색 목록으로 돌아온다', (tester) async {

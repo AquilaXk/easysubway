@@ -258,6 +258,26 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
     );
   }
 
+  /// 역 말풍선의 상세. 하단 패널의 같은 역을 상세로 펼친다.
+  VoidCallback? _popoverDetailAction(NetworkMapStation popoverStation) {
+    if (_effectiveStationSearchRepository == null) {
+      return null;
+    }
+    return () => unawaited(_openStationDetailFromPopover(popoverStation));
+  }
+
+  Future<void> _openStationDetailFromPopover(NetworkMapStation station) async {
+    if (_nearbyPanelShowsStation(station.id)) {
+      _openNearbyStationDetail();
+      return;
+    }
+    await _handleCanvasStationTapped(station);
+    if (!mounted || !_nearbyPanelShowsStation(station.id)) {
+      return;
+    }
+    _openNearbyStationDetail();
+  }
+
   /// 역 말풍선의 실시간. 하단 패널을 실시간으로 바꾸고 역 상세로 펼친다.
   void _openNearbyRealtime() {
     if (_nearbyDataSource != NetworkMapNearbyPanelDataSource.realtime) {

@@ -147,6 +147,7 @@ StationPopoverPlacement stationPopoverPlacement({
   bool hasStationName = true,
   bool hasRealtime = true,
   bool hasTimetable = true,
+  bool hasDetail = false,
   TextStyle? baseTextStyle,
 }) {
   const margin = kStationPopoverViewportMargin;
@@ -171,6 +172,7 @@ StationPopoverPlacement stationPopoverPlacement({
     hasStationName: hasStationName,
     hasRealtime: hasRealtime,
     hasTimetable: hasTimetable,
+    hasDetail: hasDetail,
     baseTextStyle: baseTextStyle,
   );
   final menuWidth = metrics.width;

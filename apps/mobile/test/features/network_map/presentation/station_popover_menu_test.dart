@@ -13,6 +13,7 @@ class _Calls {
   var closes = 0;
   var realtime = 0;
   var timetable = 0;
+  var detail = 0;
 }
 
 Future<_Calls> _pump(
@@ -25,6 +26,7 @@ Future<_Calls> _pump(
   Set<RouteDraftSlot> disabled = const {},
   String? stationName = '충무로역',
   bool withStationActions = true,
+  bool withDetail = false,
 }) async {
   final calls = _Calls();
   await tester.pumpWidget(
@@ -49,6 +51,7 @@ Future<_Calls> _pump(
               onTimetable: withStationActions
                   ? () => calls.timetable += 1
                   : null,
+              onDetail: withDetail ? () => calls.detail += 1 : null,
             ),
           ),
         ),
@@ -117,6 +120,29 @@ void main() {
     ]);
     expect(calls.realtime, 1);
     expect(calls.timetable, 1);
+  });
+
+  testWidgets('상세 동작을 넘기면 아랫줄에 상세 칸을 추가하고 상세 보기 라벨로 부른다', (tester) async {
+    final handle = tester.ensureSemantics();
+    final calls = await _pump(tester, withDetail: true);
+
+    expect(find.text('실시간'), findsOneWidget);
+    expect(find.text('전체 시간표'), findsOneWidget);
+    expect(find.text('상세'), findsOneWidget);
+    expect(find.bySemanticsLabel('상세 보기'), findsOneWidget);
+    final realtimeCenter = tester.getCenter(find.text('실시간'));
+    final timetableCenter = tester.getCenter(find.text('전체 시간표'));
+    final detailCenter = tester.getCenter(find.text('상세'));
+    expect(timetableCenter.dy, closeTo(realtimeCenter.dy, 0.5));
+    expect(detailCenter.dy, closeTo(realtimeCenter.dy, 0.5));
+    expect(realtimeCenter.dx, lessThan(timetableCenter.dx));
+    expect(timetableCenter.dx, lessThan(detailCenter.dx));
+
+    await tester.tap(find.bySemanticsLabel('상세 보기'));
+    expect(calls.detail, 1);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    expect(tester.takeException(), isNull);
+    handle.dispose();
   });
 
   testWidgets('이미 정한 칸은 해제로 쓰고, 누르면 같은 슬롯을 보낸다', (tester) async {

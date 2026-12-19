@@ -83,13 +83,14 @@ StationPopoverLayoutMetrics stationPopoverLayoutMetrics({
   bool hasStationName = true,
   bool hasRealtime = true,
   bool hasTimetable = true,
+  bool hasDetail = false,
   TextStyle? baseTextStyle,
 }) {
   final safeMaxWidth = math.max(0.0, maxWidth);
   final clampedInputScale = textScale.isFinite && textScale > 0
       ? textScale
       : 1.0;
-  final hasStationActions = hasRealtime || hasTimetable;
+  final hasStationActions = hasRealtime || hasTimetable || hasDetail;
 
   final stackedScale = clampedInputScale.clamp(1.0, _stackedMaxTextScale);
   final stackedTargetWidth = clampedInputScale <= 1.0

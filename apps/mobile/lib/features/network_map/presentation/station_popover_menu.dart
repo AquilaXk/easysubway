@@ -110,6 +110,7 @@ class StationPopoverMenu extends StatelessWidget {
     required this.onClose,
     this.onRealtime,
     this.onTimetable,
+    this.onDetail,
     this.stationName,
     this.maxHeight,
     this.arrowCenterX,
@@ -123,6 +124,7 @@ class StationPopoverMenu extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback? onRealtime;
   final VoidCallback? onTimetable;
+  final VoidCallback? onDetail;
   final String? stationName;
   final double? maxHeight;
   final double? arrowCenterX;
@@ -151,7 +153,9 @@ class StationPopoverMenu extends StatelessWidget {
     final hasStationName = name.isNotEmpty;
     final realtime = onRealtime;
     final timetable = onTimetable;
-    final hasStationActions = realtime != null || timetable != null;
+    final detail = onDetail;
+    final hasStationActions =
+        realtime != null || timetable != null || detail != null;
     final highContrast = MediaQuery.highContrastOf(context);
     final rawTextScale = MediaQuery.textScalerOf(context).scale(1.0);
     final baseTextStyle = DefaultTextStyle.of(context).style;
@@ -162,6 +166,7 @@ class StationPopoverMenu extends StatelessWidget {
       hasStationName: hasStationName,
       hasRealtime: realtime != null,
       hasTimetable: timetable != null,
+      hasDetail: detail != null,
       baseTextStyle: baseTextStyle,
     );
     final mode = metrics.mode;
@@ -221,6 +226,7 @@ class StationPopoverMenu extends StatelessWidget {
             _buildStationActionRow(
               realtime: realtime,
               timetable: timetable,
+              detail: detail,
               dividerColor: dividerColor,
               primaryInk: primaryInk,
               highContrast: highContrast,
@@ -244,6 +250,7 @@ class StationPopoverMenu extends StatelessWidget {
               primaryInk: primaryInk,
               realtime: realtime,
               timetable: timetable,
+              detail: detail,
             ),
           ),
         ],
@@ -338,6 +345,7 @@ class StationPopoverMenu extends StatelessWidget {
     required Color primaryInk,
     required VoidCallback? realtime,
     required VoidCallback? timetable,
+    required VoidCallback? detail,
   }) {
     final items = <Widget>[
       for (final spec in _roleSpecs)
@@ -369,6 +377,18 @@ class StationPopoverMenu extends StatelessWidget {
             iconName: 'calendar',
             label: '전체 시간표',
             onTap: timetable,
+            highContrast: highContrast,
+            primaryInk: primaryInk,
+          ),
+        ),
+      if (detail != null)
+        Expanded(
+          flex: 8,
+          child: _buildCompactActionTile(
+            iconName: 'info-circle',
+            label: '상세',
+            semanticsLabel: '상세 보기',
+            onTap: detail,
             highContrast: highContrast,
             primaryInk: primaryInk,
           ),
@@ -474,6 +494,7 @@ class StationPopoverMenu extends StatelessWidget {
   Widget _buildCompactActionTile({
     required String iconName,
     required String label,
+    String? semanticsLabel,
     required VoidCallback onTap,
     required bool highContrast,
     required Color primaryInk,
@@ -488,7 +509,7 @@ class StationPopoverMenu extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: true,
-      label: label,
+      label: semanticsLabel ?? label,
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -541,52 +562,76 @@ class StationPopoverMenu extends StatelessWidget {
   Widget _buildStationActionRow({
     required VoidCallback? realtime,
     required VoidCallback? timetable,
+    required VoidCallback? detail,
     required Color dividerColor,
     required Color primaryInk,
     required bool highContrast,
   }) {
+    final hasDetail = detail != null;
+    final actions = <Widget>[];
+    void addAction({required int flex, required Widget child}) {
+      if (actions.isNotEmpty) {
+        actions.add(
+          VerticalDivider(
+            width: 1,
+            thickness: 1,
+            indent: 10,
+            endIndent: 10,
+            color: dividerColor,
+          ),
+        );
+      }
+      actions.add(Expanded(flex: flex, child: child));
+    }
+
+    if (realtime != null) {
+      addAction(
+        flex: hasDetail ? 9 : 1,
+        child: _buildStationAction(
+          iconName: 'clock',
+          label: '실시간',
+          onTap: realtime,
+          primaryInk: primaryInk,
+          highContrast: highContrast,
+        ),
+      );
+    }
+    if (timetable != null) {
+      addAction(
+        flex: hasDetail ? 13 : 1,
+        child: _buildStationAction(
+          iconName: 'calendar',
+          label: '전체 시간표',
+          onTap: timetable,
+          primaryInk: primaryInk,
+          highContrast: highContrast,
+        ),
+      );
+    }
+    if (detail != null) {
+      addAction(
+        flex: 8,
+        child: _buildStationAction(
+          iconName: 'info-circle',
+          label: '상세',
+          semanticsLabel: '상세 보기',
+          onTap: detail,
+          primaryInk: primaryInk,
+          highContrast: highContrast,
+        ),
+      );
+    }
+
     return ColoredBox(
       color: EasySubwayAccessibleColors.surfaceDefault,
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            if (realtime != null)
-              Expanded(
-                child: _buildStationAction(
-                  iconName: 'clock',
-                  label: '실시간',
-                  onTap: realtime,
-                  primaryInk: primaryInk,
-                  highContrast: highContrast,
-                ),
-              ),
-            if (realtime != null && timetable != null)
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                indent: 10,
-                endIndent: 10,
-                color: dividerColor,
-              ),
-            if (timetable != null)
-              Expanded(
-                child: _buildStationAction(
-                  iconName: 'calendar',
-                  label: '전체 시간표',
-                  onTap: timetable,
-                  primaryInk: primaryInk,
-                  highContrast: highContrast,
-                ),
-              ),
-          ],
-        ),
-      ),
+      child: IntrinsicHeight(child: Row(children: actions)),
     );
   }
 
   Widget _buildStationAction({
     required String iconName,
     required String label,
+    String? semanticsLabel,
     required VoidCallback onTap,
     required Color primaryInk,
     required bool highContrast,
@@ -594,7 +639,7 @@ class StationPopoverMenu extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: true,
-      label: label,
+      label: semanticsLabel ?? label,
       onTap: onTap,
       excludeSemantics: true,
       child: Material(

@@ -348,6 +348,7 @@ extension _NetworkMapCanvasCamera on _NetworkMapCanvasState {
       hasStationName: alignedStation.displayName.trim().isNotEmpty,
       hasRealtime: widget.realtimeActionFor?.call(alignedStation) != null,
       hasTimetable: widget.timetableActionFor?.call(alignedStation) != null,
+      hasDetail: widget.detailActionFor?.call(alignedStation) != null,
       baseTextStyle: DefaultTextStyle.of(context).style,
     );
     final menuRect = placement.revealBounds;
