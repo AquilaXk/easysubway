@@ -44,6 +44,34 @@ void main() {
     );
   }
 
+  testWidgets('길찾기 설정 아래에 이동 조건과 제외 노선·환승 도보 시간을 묶는다', (tester) async {
+    await tester.pumpWidget(buildTestHost());
+    await tester.pumpAndSettle();
+
+    final header = find.byKey(const Key('settingsSectionHeader-길찾기 설정'));
+    final hero = find.byKey(const Key('settingsHeroBlock-mobility'));
+    final journey = find.byKey(const Key('settingsSection-journey'));
+    final reading = find.byKey(const Key('settingsSectionHeader-화면 및 접근성'));
+
+    expect(header, findsOneWidget);
+    expect(find.byKey(const Key('settingsSectionHeader-이동 조건')), findsNothing);
+    expect(find.text('이동 조건'), findsOneWidget);
+    expect(
+      find.descendant(of: journey, matching: find.text('길찾기 제외 노선')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: journey, matching: find.text('환승 도보 시간')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(header).dy < tester.getTopLeft(hero).dy &&
+          tester.getTopLeft(hero).dy < tester.getTopLeft(journey).dy &&
+          tester.getTopLeft(journey).dy < tester.getTopLeft(reading).dy,
+      isTrue,
+    );
+  });
+
   testWidgets('설정 화면은 보행 속도 3종 버튼을 노출하고 탭 시 선택 및 콜백을 호출한다', (tester) async {
     final changedPaces = <WalkingPace>[];
     final changedPresets = <MobilityPreset>[];

@@ -242,10 +242,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           child: ListView(
             padding: _settingsPagePadding,
             children: [
-              const _AppSettingsSectionHeader(
-                key: Key('settingsSectionHeader-이동 조건'),
-                title: '이동 조건',
-              ),
+              const _AppSettingsSectionHeader(title: '길찾기 설정'),
               _MobilityHeroBlock(
                 preset: _preset,
                 walkingPace: _walkingPace,
@@ -259,6 +256,56 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 onOpenMobilityProfile: () {
                   unawaited(_handleOpenMobilityProfile());
                 },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  EasySubwaySpacing.lg,
+                  EasySubwaySpacing.md,
+                  EasySubwaySpacing.lg,
+                  0,
+                ),
+                child: SubwayTileGroup(
+                  key: const Key('settingsSection-journey'),
+                  children: [
+                    _AppSettingsActionTile(
+                      key: const Key('journeyExcludedLinesButton'),
+                      svgIconName: 'route',
+                      title: '길찾기 제외 노선',
+                      onTap: () {
+                        unawaited(
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => JourneyExcludedLinesScreen(
+                                excludedLineIds:
+                                    _viewPreferences.excludedLineIds,
+                                onChanged: _applyExcludedLines,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    _AppSettingsActionTile(
+                      key: const Key('transferWalkTimeButton'),
+                      svgIconName: 'walk',
+                      title: '환승 도보 시간',
+                      onTap: () {
+                        unawaited(
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => TransferWalkTimeScreen(
+                                initialSpeedKmh:
+                                    _viewPreferences.transferWalkSpeedKmh ??
+                                    4.5,
+                                onChanged: _applyTransferWalkSpeed,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
               _AppSettingsSection(
                 key: const Key('settingsSection-reading'),
@@ -352,47 +399,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     svgIconName: 'edit',
                     title: '문의하기',
                     onTap: widget.onOpenInquiry,
-                  ),
-                ],
-              ),
-              _AppSettingsSection(
-                key: const Key('settingsSection-journey'),
-                title: '길찾기 설정',
-                children: [
-                  _AppSettingsActionTile(
-                    key: const Key('journeyExcludedLinesButton'),
-                    svgIconName: 'route',
-                    title: '길찾기 제외 노선',
-                    onTap: () {
-                      unawaited(
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => JourneyExcludedLinesScreen(
-                              excludedLineIds: _viewPreferences.excludedLineIds,
-                              onChanged: _applyExcludedLines,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _AppSettingsActionTile(
-                    key: const Key('transferWalkTimeButton'),
-                    svgIconName: 'walk',
-                    title: '환승 도보 시간',
-                    onTap: () {
-                      unawaited(
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => TransferWalkTimeScreen(
-                              initialSpeedKmh:
-                                  _viewPreferences.transferWalkSpeedKmh ?? 4.5,
-                              onChanged: _applyTransferWalkSpeed,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
                   ),
                 ],
               ),
@@ -491,7 +497,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 const _sectionHeaderBottomGap = 6.0;
 
 class _AppSettingsSectionHeader extends StatelessWidget {
-  const _AppSettingsSectionHeader({required this.title, super.key});
+  const _AppSettingsSectionHeader({required this.title});
 
   final String title;
 
@@ -568,6 +574,15 @@ class _MobilityHeroBlock extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                '이동 조건',
+                style: textTheme.labelLarge?.copyWith(
+                  fontWeight: EasySubwayFontWeight.regular,
+                  color: EasySubwayAccessibleColors.secondaryText,
+                  fontSize: 11.5,
+                ),
+              ),
+              const SizedBox(height: 4),
               Semantics(
                 button: true,
                 label: summaryName,

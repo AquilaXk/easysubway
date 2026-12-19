@@ -1794,8 +1794,9 @@ void main() {
         find.byKey(const Key('notificationInboxErrorState')),
         findsNothing,
       );
-      expect(find.text('제보 반영됨'), findsOneWidget);
+      expect(find.text('반영됨'), findsOneWidget);
       expect(find.text('제보 번호 ES-1009'), findsOneWidget);
+      expect(find.text('제보 알림 1건'), findsOneWidget);
     });
   });
 
@@ -2521,10 +2522,11 @@ void main() {
     expect(find.text('상록수역 1번 출구 엘리베이터'), findsOneWidget);
     expect(find.text('가기 전 살펴보기 · 엘리베이터 공사 중'), findsOneWidget);
     expect(find.text('역무원 도움 요청'), findsOneWidget);
-    expect(find.text('제보 반려됨'), findsOneWidget);
-    expect(find.text('제보 중복 제보'), findsOneWidget);
-    expect(find.text('제보 확인 완료'), findsOneWidget);
-    final reportTitle = find.text('제보 반영됨');
+    expect(find.text('반려됨'), findsOneWidget);
+    expect(find.text('중복 제보'), findsOneWidget);
+    expect(find.text('확인 완료'), findsOneWidget);
+    expect(find.text('시설 알림 1건, 제보 알림 4건'), findsOneWidget);
+    final reportTitle = find.text('반영됨');
     final reportRow = find.ancestor(
       of: reportTitle,
       matching: find.byType(InkWell),
@@ -2590,6 +2592,54 @@ void main() {
       find.byKey(const Key('notificationSettingsSaveButton')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('알림함 시설 알림 행을 탭하면 관련 역 상세를 연다', (tester) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final stationRepository = FakeStationSearchRepository(
+      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
+    );
+    await tester.pumpWidget(
+      buildEasySubwayTestApp(
+        repository: stationRepository,
+        reportRepository: FakeFacilityReportRepository(),
+        favoriteRepository: FakeFavoriteStationRepository(),
+        favoriteFacilityRepository: FakeFavoriteFacilityRepository(
+          favorites: [_favoriteFacility(status: 'UNDER_CONSTRUCTION')],
+        ),
+        notificationRepository: FakeNotificationSettingsRepository(),
+        initialOnboardingState: _completedOnboardingState(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('networkMapMenuButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('networkMapMenuNotificationsButton')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('시설 알림 1건'), findsOneWidget);
+    expect(find.byKey(const Key('notificationInboxSummary')), findsOneWidget);
+    final facilityRow = find.text('상록수역 1번 출구 엘리베이터');
+    expect(
+      tester
+          .getSemantics(facilityRow)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isTrue,
+    );
+
+    await tester.tap(facilityRow);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('stationDetailSheet')), findsOneWidget);
+    expect(
+      stationRepository.requestedDetailStationIds,
+      contains('station-sangnoksu'),
+    );
+    semanticsHandle.dispose();
   });
 
   testWidgets('홈 노선도 버튼은 v3 노선도 화면을 연다', (tester) async {
@@ -9258,7 +9308,7 @@ void main() {
       final contentDividers = settingsSectionDividers
           .where((divider) => divider.color == EasySubwayAccessibleColors.line)
           .toList();
-      expect(contentDividers, hasLength(3));
+      expect(contentDividers, hasLength(4));
       expect(
         contentDividers,
         everyElement(predicate<Divider>((divider) => divider.key == null)),
@@ -9272,6 +9322,11 @@ void main() {
       expect(find.text('화면·접근성 설정'), findsNothing);
       expect(find.text('이동 조건'), findsOneWidget);
       expect(find.text('화면 및 접근성'), findsOneWidget);
+      expect(find.text('길찾기 설정'), findsOneWidget);
+      expect(
+        find.byKey(const Key('settingsSectionHeader-길찾기 설정')),
+        findsOneWidget,
+      );
       expect(find.text('경로 찾기'), findsNothing);
       // '저장된 안내'(인터넷 없이 이용·데이터 출처) 섹션은 제거됐다(#1570).
       expect(find.text('저장된 안내'), findsNothing);
@@ -9742,6 +9797,10 @@ void main() {
     await _openSettingsScreen(tester);
     expect(find.byKey(const Key('largeTextSettingsButton')), findsNothing);
     expect(find.text('큰 글자'), findsNothing);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
@@ -9783,6 +9842,10 @@ void main() {
     await _openSettingsScreen(tester);
     expect(find.byKey(const Key('largeTextSettingsButton')), findsNothing);
     expect(find.text('큰 글자'), findsNothing);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     expect(
       find.bySemanticsLabel(RegExp('고대비, 켜짐, .*두 번 탭해 끄기')),
       findsOneWidget,
@@ -9824,6 +9887,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openSettingsScreen(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pumpAndSettle();
 
@@ -9997,6 +10064,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openSettingsScreen(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
@@ -10060,6 +10131,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openSettingsScreen(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
@@ -10123,6 +10198,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openSettingsScreen(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
@@ -10188,6 +10267,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openSettingsScreen(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('simpleViewSettingsButton')));
@@ -10240,10 +10323,19 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openSettingsScreen(tester);
+    await tester.ensureVisible(
+      find.byKey(const Key('simpleViewSettingsButton')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
     await tester.pump();
     expect(onboardingStore.saveCount, 1);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('mobilityProfileButton')),
+      -160,
+    );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('mobilityProfileButton')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('mobilityPresetRow-stepFree')));

@@ -14,6 +14,7 @@ import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_result.dart';
 
 typedef OpenFacilityReport = void Function(FacilityReportResult report);
+typedef OpenNotificationFacility = void Function(FavoriteFacility facility);
 
 class NotificationInboxScreen extends StatefulWidget {
   const NotificationInboxScreen({
@@ -22,6 +23,7 @@ class NotificationInboxScreen extends StatefulWidget {
     required this.notificationRepository,
     required this.notificationPermissionProvider,
     required this.onOpenReport,
+    this.onOpenFacility,
     this.now = DateTime.now,
     super.key,
   });
@@ -31,6 +33,7 @@ class NotificationInboxScreen extends StatefulWidget {
   final NotificationSettingsRepository? notificationRepository;
   final NotificationPermissionProvider? notificationPermissionProvider;
   final OpenFacilityReport onOpenReport;
+  final OpenNotificationFacility? onOpenFacility;
   final DateTime Function() now;
 
   @override
@@ -106,7 +109,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                   items.isEmpty)
                 const _NotificationInboxEmptyState()
               else ...[
-                if (items.isNotEmpty) _NotificationInboxChips(items: items),
+                if (items.isNotEmpty) _NotificationInboxSummary(items: items),
                 ..._sectionRows(
                   _facilities,
                   errorKey: const Key('notificationInboxFacilityErrorRow'),
@@ -140,7 +143,11 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
       _SectionLoading() => const [],
       _SectionLoaded(:final items) => [
         for (final item in items)
-          _NotificationInboxRow(item: item, onOpenReport: widget.onOpenReport),
+          _NotificationInboxRow(
+            item: item,
+            onOpenReport: widget.onOpenReport,
+            onOpenFacility: widget.onOpenFacility,
+          ),
       ],
       _SectionFailed() => [
         HomeStateCard(
@@ -314,6 +321,7 @@ class _NotificationInboxItem {
     required this.semanticLabel,
     required this.kind,
     this.report,
+    this.facility,
     this.severity = FacilityStatusSeverity.normal,
     this.actionLabel = '',
   });
@@ -339,6 +347,7 @@ class _NotificationInboxItem {
           '${facility.severityLabel} · ${facility.typeLabel} ${facility.statusLabel}',
       semanticLabel: semanticParts.join(', '),
       kind: '시설',
+      facility: facility,
       severity: facility.statusPresentation.severity,
       actionLabel: facility.nextActionLabel,
     );
@@ -351,8 +360,8 @@ class _NotificationInboxItem {
     final statusLabel = _reportStatusLabel(report.status);
     final receiptCode = _reportReceiptCode(report.publicReceiptCode);
     return _NotificationInboxItem(
-      svgIconName: 'alert-triangle',
-      title: '제보 $statusLabel',
+      svgIconName: _reportSvgIcon(report.status),
+      title: statusLabel,
       subtitle: '제보 번호 $receiptCode',
       // 제보 번호가 아직 없는 제보끼리 구분되도록 접수 시각을 스크린리더 라벨에만 더한다.
       semanticLabel: [
@@ -371,12 +380,13 @@ class _NotificationInboxItem {
   final String semanticLabel;
   final String kind;
   final FacilityReportResult? report;
+  final FavoriteFacility? facility;
   final FacilityStatusSeverity severity;
   final String actionLabel;
 }
 
-class _NotificationInboxChips extends StatelessWidget {
-  const _NotificationInboxChips({required this.items});
+class _NotificationInboxSummary extends StatelessWidget {
+  const _NotificationInboxSummary({required this.items});
 
   final List<_NotificationInboxItem> items;
 
@@ -385,14 +395,17 @@ class _NotificationInboxChips extends StatelessWidget {
     final facilityCount = items.where((item) => item.kind == '시설').length;
     final reportCount = items.length - facilityCount;
     final parts = <String>[
-      '전체 ${items.length}',
-      if (facilityCount > 0) '시설 $facilityCount',
-      if (reportCount > 0) '제보 $reportCount',
+      if (facilityCount > 0) '시설 알림 $facilityCount건',
+      if (reportCount > 0) '제보 알림 $reportCount건',
     ];
+    if (parts.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 4, top: 4),
       child: Text(
-        parts.join('  ·  '),
+        parts.join(', '),
+        key: const Key('notificationInboxSummary'),
         style: const TextStyle(
           color: EasySubwayAccessibleColors.mutedText,
           fontSize: 13,
@@ -404,19 +417,27 @@ class _NotificationInboxChips extends StatelessWidget {
 }
 
 class _NotificationInboxRow extends StatelessWidget {
-  const _NotificationInboxRow({required this.item, required this.onOpenReport});
+  const _NotificationInboxRow({
+    required this.item,
+    required this.onOpenReport,
+    required this.onOpenFacility,
+  });
 
   final _NotificationInboxItem item;
   final OpenFacilityReport onOpenReport;
+  final OpenNotificationFacility? onOpenFacility;
 
   @override
   Widget build(BuildContext context) {
-    void open() {
-      final report = item.report;
-      if (report == null) {
-        return;
-      }
-      onOpenReport(report);
+    final report = item.report;
+    final facility = item.facility;
+    final VoidCallback? onTap;
+    if (report != null) {
+      onTap = () => onOpenReport(report);
+    } else if (facility != null && onOpenFacility != null) {
+      onTap = () => onOpenFacility!(facility);
+    } else {
+      onTap = null;
     }
 
     final accent = _facilitySeverityAccent(item.severity);
@@ -492,10 +513,21 @@ class _NotificationInboxRow extends StatelessWidget {
               ],
             ),
           ),
+          if (onTap != null) ...[
+            const SizedBox(width: 8),
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: AppSvgIcon.tabler(
+                'chevron-right',
+                size: 20,
+                color: EasySubwayAccessibleColors.disclosure,
+              ),
+            ),
+          ],
         ],
       ),
     );
-    if (item.report == null) {
+    if (onTap == null) {
       return Semantics(
         label: item.semanticLabel,
         child: ExcludeSemantics(child: row),
@@ -504,9 +536,9 @@ class _NotificationInboxRow extends StatelessWidget {
     return Semantics(
       button: true,
       label: item.semanticLabel,
-      onTap: open,
+      onTap: onTap,
       child: ExcludeSemantics(
-        child: InkWell(onTap: open, child: row),
+        child: InkWell(onTap: onTap, child: row),
       ),
     );
   }
@@ -581,6 +613,17 @@ String _facilitySvgIcon(String type) {
     'WHEELCHAIR_LIFT' => 'accessible',
     'RAMP' => 'wheelchair',
     'ACCESSIBLE_TOILET' || 'TOILET' => 'toilet-paper',
+    'NURSING_ROOM' => 'baby-carriage',
+    'CUSTOMER_CENTER' || 'STATION_OFFICE' => 'headset',
+    _ => 'info-circle',
+  };
+}
+
+String _reportSvgIcon(String status) {
+  return switch (status) {
+    'SUBMITTED' || 'UNDER_REVIEW' => 'clock',
+    'ACCEPTED' || 'RESOLVED' => 'circle-check',
+    'REJECTED' || 'DUPLICATE' => 'circle-x',
     _ => 'alert-triangle',
   };
 }

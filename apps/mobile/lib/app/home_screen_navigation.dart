@@ -120,6 +120,28 @@ extension _HomeScreenNavigation on _HomeScreenState {
                 ),
               );
             },
+            onOpenFacility: (facility) {
+              unawaited(
+                showStationDetailSheet<void>(
+                  context: context,
+                  repository: widget.repository,
+                  reportRepository: widget.reportRepository,
+                  favoriteRepository: widget.favoriteRepository,
+                  bottomAdBuilder: _stationDetailBottomAdBuilder(
+                    widget.adRepository,
+                  ),
+                  realtimeRepository: widget.realtimeRepository,
+                  networkMapRepository: widget.networkMapRepository,
+                  timetableRepository: widget.timetableRepository,
+                  stationId: facility.stationId,
+                  facilityReportDraftTargetStore:
+                      widget.facilityReportDraftTargetStore,
+                  routeDraftController: _routeDraftController,
+                  onOpenFacilityReport: openFacilityReport,
+                  initiallyFavorite: true,
+                ),
+              );
+            },
           ),
         ),
       ),
