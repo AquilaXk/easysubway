@@ -9290,8 +9290,8 @@
       "requiredForProductionPack": true,
       "productionUseAllowed": true,
       "updateFrequency": "provider-documented-on-change",
-      "observedDataUpdatedAt": "2026-12-18",
-      "retrievedAt": "2026-12-18",
+      "observedDataUpdatedAt": "2026-12-19",
+      "retrievedAt": "2026-12-19",
       "license": {
         "type": "KOGL-1",
         "name": "공공누리 1유형",
@@ -9335,10 +9335,10 @@
         "issue": 903,
         "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
         "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-        "snapshotId": "kric-subway-timetable-station-lines-20261218",
-        "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261218.json",
-        "capturedAt": "2026-12-18T16:24:08.988Z",
-        "freshUntil": "2027-01-17T16:26:16.491Z",
+        "snapshotId": "kric-subway-timetable-station-lines-20261219",
+        "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
+        "capturedAt": "2026-12-19T18:39:31.281Z",
+        "freshUntil": "2027-01-18T18:41:16.832Z",
         "lineIds": [
           "line-8604048b6430",
           "line-828f04afc588",
@@ -9348,9 +9348,9 @@
         ],
         "tripCount": 3956,
         "stopTimeCount": 50754,
-        "rawSha256": "22c02c4d18eefee0171519a1dcf8850fb6d00e2d822ca6b0162aad3b9a3e58d4",
+        "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
         "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-        "contentSha256": "47f11d230f1d3456281a2440bf6eb37c6031ecdc21bbc0b253cab571fd97e55c"
+        "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
       },
       "admissionEvidence": {
         "candidateId": "kric-subway-timetable-station-lines",
