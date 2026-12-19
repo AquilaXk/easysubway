@@ -543,6 +543,36 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('두 배치 모두 전환 라벨에 조사를 맞춘다', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(hostToggle(isRealtime: true));
+      expect(find.bySemanticsLabel('시간표로 전환'), findsOneWidget);
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+
+      await tester.pumpWidget(hostToggle(isRealtime: false));
+      expect(find.bySemanticsLabel('실시간으로 전환'), findsOneWidget);
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: hostToggle(isRealtime: true),
+        ),
+      );
+      expect(find.bySemanticsLabel('시간표로 전환'), findsOneWidget);
+      expect(find.bySemanticsLabel('실시간 선택됨'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: hostToggle(isRealtime: false),
+        ),
+      );
+      expect(find.bySemanticsLabel('실시간으로 전환'), findsOneWidget);
+      expect(find.bySemanticsLabel('시간표 선택됨'), findsOneWidget);
+      handle.dispose();
+    });
+
     testWidgets('비선택 세그먼트 탭은 onToggle, 선택 세그먼트 탭은 no-op이다', (tester) async {
       var calls = 0;
       await tester.pumpWidget(
