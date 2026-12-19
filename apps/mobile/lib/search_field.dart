@@ -279,7 +279,7 @@ class EasySubwaySearchField extends StatelessWidget {
                         // 시각 박스 밖으로 넘치되 바깥 56px 터치타겟 안에
                         // 머물러 시각 박스 높이를 밀어 올리지 않는다.
                         return IconButton(
-                          tooltip: '검색어 지우기',
+                          tooltip: '텍스트 지우기',
                           onPressed: onClear ?? editController.clear,
                           style: IconButton.styleFrom(
                             minimumSize: const Size.square(48),

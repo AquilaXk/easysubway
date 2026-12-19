@@ -26,7 +26,11 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
   final bool showClearWhenEmpty;
 
   String get _roleLabel => slot.displayLabel;
-  String get _valuePlaceholder => '${slot.displayLabel} 입력';
+  String get _valuePlaceholder => switch (kind) {
+    _RouteDraftFieldKind.origin => '출발',
+    _RouteDraftFieldKind.waypoint => '경유',
+    _RouteDraftFieldKind.destination => '도착',
+  };
   String get _searchLabel => '${slot.displayLabel} 검색';
 
   String get _rowKey => switch (kind) {

@@ -197,7 +197,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     RouteDraftSlot.origin => '출발역',
     RouteDraftSlot.destination => '도착역',
     RouteDraftSlot.waypoint => '경유역',
-    null => '역 이름을 입력해 주세요',
+    null => '역명 검색 · 즐겨찾기',
   };
 
   @override

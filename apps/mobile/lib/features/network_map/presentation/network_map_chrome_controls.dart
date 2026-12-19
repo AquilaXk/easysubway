@@ -314,7 +314,7 @@ class NetworkMapTopBar extends StatelessWidget {
             field: EasySubwaySearchField(
               controller: searchQueryController,
               focusNode: searchFocusNode,
-              hintText: '역 이름을 입력해 주세요',
+              hintText: '역명 검색 · 즐겨찾기',
               autofocus: true,
               onSubmitted: onSearchSubmitted,
               onClear: onSearchClear,

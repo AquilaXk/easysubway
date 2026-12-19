@@ -104,7 +104,7 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '지하철역 검색',
+      label: '역명 검색 · 즐겨찾기',
       onTap: onTap,
       child: ExcludeSemantics(
         // 입력 필드처럼 보이되 탭 시 어떤 ink 하이라이트/사각형도 뜨지 않게
@@ -163,7 +163,7 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                               ),
                               Expanded(
                                 child: Text(
-                                  '지하철역 검색',
+                                  '역명 검색 · 즐겨찾기',
                                   maxLines: isScaledUp ? 2 : 1,
                                   softWrap: isScaledUp,
                                   overflow: isScaledUp

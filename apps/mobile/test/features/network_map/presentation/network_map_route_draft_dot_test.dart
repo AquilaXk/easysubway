@@ -145,7 +145,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(_destinationRow),
-        matching: find.text('도착역 입력'),
+        matching: find.text('도착'),
       ),
       findsOneWidget,
     );
@@ -164,7 +164,7 @@ void main() {
       find.bySemanticsLabel('출발역 2호선 $_stationName, 출발역 검색'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('도착역, 도착역 입력, 도착역 검색'), findsOneWidget);
+    expect(find.bySemanticsLabel('도착역, 도착, 도착역 검색'), findsOneWidget);
     semantics.dispose();
   });
 

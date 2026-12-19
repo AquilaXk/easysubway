@@ -1423,7 +1423,7 @@ void main() {
       expect(find.text('즐겨찾기 시설'), findsNothing);
       expect(find.textContaining('빠른 길보다'), findsNothing);
       expect(find.text('이동 조건: 천천히 이동 〉'), findsNothing);
-      expect(find.bySemanticsLabel('지하철역 검색'), findsOneWidget);
+      expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
       expect(find.textContaining('휠체어'), findsNothing);
 
       final stationButtonSize = tester.getSize(
@@ -2195,9 +2195,9 @@ void main() {
       activeSearchDecoration.color,
       EasySubwayAccessibleColors.searchFieldSurface,
     );
-    expect(find.text('역 이름을 입력해 주세요'), findsOneWidget);
+    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
 
-    // hint는 부유 라벨이 아니라 박스 내부에 렌더돼야 한다(idle의 '지하철역 검색'
+    // hint는 부유 라벨이 아니라 박스 내부에 렌더돼야 한다(idle의 '역명 검색 · 즐겨찾기'
     // 텍스트처럼 박스 안 중앙 부근). 박스 상단 테두리 위로 떠오르는 부유 라벨
     // 회귀를 막는 것이 핵심 계약이다. #2082 실기기 재작업으로 중앙 정렬을
     // 고유 높이 필드 + Center 위젯으로 얻으면서, FlutterTest 테스트 폰트에서는 hint
@@ -2207,7 +2207,7 @@ void main() {
     final activeBoxRect = tester.getRect(
       find.byKey(const Key('heroStationSearchInputBox')),
     );
-    final hintCenterDy = tester.getCenter(find.text('역 이름을 입력해 주세요')).dy;
+    final hintCenterDy = tester.getCenter(find.text('역명 검색 · 즐겨찾기')).dy;
     expect(hintCenterDy, greaterThan(activeBoxRect.top));
     expect(hintCenterDy, lessThan(activeBoxRect.bottom));
 
@@ -2344,7 +2344,7 @@ void main() {
     final hintText = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const Key('heroStationSearchButton')),
-        matching: find.text('지하철역 검색'),
+        matching: find.text('역명 검색 · 즐겨찾기'),
       ),
     );
     expect(hintText.style?.fontSize, 17);
@@ -3221,8 +3221,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 역할 점(#509) + 값 영역 플레이스홀더(도착역 입력).
-    expect(find.text('도착역 입력'), findsOneWidget);
+    // 역할 점(#509) + 값 영역 플레이스홀더(도착).
+    expect(find.text('도착'), findsOneWidget);
     for (final row in [
       'networkMapRouteDraftOriginRow',
       'networkMapRouteDraftDestinationRow',
@@ -3619,7 +3619,7 @@ void main() {
       find.byKey(const Key('networkMapRouteDraftAddWaypoint')),
       findsNothing,
     );
-    expect(find.text('경유역 입력'), findsOneWidget);
+    expect(find.text('경유'), findsOneWidget);
 
     // 경유 칸 탭 → 그때 검색으로 채워진다.
     await tester.tap(find.byKey(const Key('networkMapRouteDraftPickWaypoint')));
@@ -3860,7 +3860,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('networkMapRouteDraftOriginRow')),
-        matching: find.text('출발역 입력'),
+        matching: find.text('출발'),
       ),
       findsOneWidget,
     );
@@ -11916,10 +11916,10 @@ void main() {
       final searchInput = tester.widget<TextField>(
         find.byKey(const Key('stationSearchInput')),
       );
-      expect(searchInput.decoration?.hintText, '역 이름을 입력해 주세요');
+      expect(searchInput.decoration?.hintText, '역명 검색 · 즐겨찾기');
       expect(searchInput.decoration?.hintText, isNot('예: 상록수'));
       expect(find.text('역 이름을 입력해 주세요.'), findsNothing);
-      expect(find.bySemanticsLabel('역 이름을 입력해 주세요'), findsOneWidget);
+      expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
       expect(find.bySemanticsLabel('역 이름 입력'), findsNothing);
       // #1933 placeholder는 부유 라벨이 아니라 박스 내부 수직 중앙의
       // hintText다. floatingLabelBehavior를 지정하면 실기기에서 hint가
@@ -11934,9 +11934,7 @@ void main() {
       final searchBoxRect = tester.getRect(
         find.byKey(const Key('heroStationSearchInputBox')),
       );
-      final searchHintCenterDy = tester
-          .getCenter(find.text('역 이름을 입력해 주세요'))
-          .dy;
+      final searchHintCenterDy = tester.getCenter(find.text('역명 검색 · 즐겨찾기')).dy;
       expect(searchHintCenterDy, greaterThan(searchBoxRect.top));
       expect(searchHintCenterDy, lessThan(searchBoxRect.bottom));
       expect(find.byKey(const Key('stationSearchSubmitButton')), findsNothing);

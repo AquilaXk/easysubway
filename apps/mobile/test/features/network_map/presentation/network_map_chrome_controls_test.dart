@@ -122,7 +122,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('지하철역 검색'), findsOneWidget);
+    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
 
     final container = tester.widget<Container>(surface);
     expect(
@@ -144,7 +144,7 @@ void main() {
     );
 
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('지하철역 검색'), findsOneWidget);
+    expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
     await tester.tap(button);
     expect(tapCount, 1);
     semantics.dispose();
@@ -171,9 +171,9 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('지하철역 검색'), findsNothing);
+    expect(find.text('역명 검색 · 즐겨찾기'), findsNothing);
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('지하철역 검색'), findsOneWidget);
+    expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
     semantics.dispose();
   });
 
