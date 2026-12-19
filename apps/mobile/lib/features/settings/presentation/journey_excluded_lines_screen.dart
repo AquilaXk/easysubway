@@ -183,14 +183,17 @@ class _JourneyExcludedLinesScreenState
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  option.label,
-                  style: TextStyle(
-                    color: EasySubwayAccessibleColors.text,
-                    fontSize: 17,
-                    fontWeight: selected
-                        ? EasySubwayFontWeight.emphasis
-                        : EasySubwayFontWeight.regular,
+                child: Semantics(
+                  container: true,
+                  child: Text(
+                    option.label,
+                    style: TextStyle(
+                      color: EasySubwayAccessibleColors.text,
+                      fontSize: 17,
+                      fontWeight: selected
+                          ? EasySubwayFontWeight.emphasis
+                          : EasySubwayFontWeight.regular,
+                    ),
                   ),
                 ),
               ),
@@ -249,6 +252,7 @@ class _ExcludeLineButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       key: controlKey,
+      container: true,
       button: true,
       selected: selected,
       label: '$label, 제외하기',

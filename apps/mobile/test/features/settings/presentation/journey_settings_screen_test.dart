@@ -1,4 +1,4 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:easysubway_mobile/features/settings/presentation/journey_excluded_lines_screen.dart';
 import 'package:easysubway_mobile/features/settings/presentation/transfer_walk_time_screen.dart';
@@ -63,6 +63,16 @@ void main() {
       lessThan(tester.getTopLeft(find.text('일반열차')).dy),
     );
 
+    final airportLabelSemantics = tester.getSemantics(find.text('공항철도'));
+    final airportToggleSemantics = tester.getSemantics(
+      find.byKey(const Key('excludedLineToggle-airport')),
+    );
+    expect(airportLabelSemantics.id, isNot(airportToggleSemantics.id));
+    expect(airportToggleSemantics.label, '공항철도, 제외하기');
+    expect(
+      airportToggleSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
+      isTrue,
+    );
     expect(
       tester
           .getSemantics(find.byKey(const Key('excludedLineToggle-1-express')))
