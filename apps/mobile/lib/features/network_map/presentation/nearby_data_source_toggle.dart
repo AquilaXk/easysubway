@@ -186,12 +186,23 @@ class NearbyDataSourceToggle extends StatelessWidget {
     return total;
   }
 
+  static String _semanticsLabel(String label, {required bool selected}) {
+    if (selected) {
+      return '$label 선택됨';
+    }
+    return switch (label) {
+      '실시간' => '실시간으로 전환',
+      '시간표' => '시간표로 전환',
+      _ => '$label로 전환',
+    };
+  }
+
   Widget _buildHitTarget({required String label, required bool selected}) {
     return Semantics(
       button: true,
       enabled: enabled,
       selected: selected,
-      label: selected ? '$label 선택됨' : '$label으로 전환',
+      label: _semanticsLabel(label, selected: selected),
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: enabled && !selected ? onToggle : null,
@@ -210,7 +221,7 @@ class NearbyDataSourceToggle extends StatelessWidget {
       button: true,
       enabled: enabled,
       selected: selected,
-      label: selected ? '$label 선택됨' : '$label으로 전환',
+      label: _semanticsLabel(label, selected: selected),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled && !selected ? onToggle : null,
