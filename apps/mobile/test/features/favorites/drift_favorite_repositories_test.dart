@@ -1179,6 +1179,85 @@ void main() {
     );
   });
 
+  test('경로 즐겨찾기는 저장 ID로 upsert하고 잘못된 입력을 거부하며 해제한다', () async {
+    final catalogDatabase = CatalogDatabase.memory();
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(catalogDatabase.close);
+    addTearDown(userDatabase.close);
+    await catalogDatabase.seedBaselineIfEmpty();
+    final repository = DriftFavoriteRouteRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+    );
+
+    final firstId = await repository.saveFavoriteRoute(
+      originStationId: ' station-sangnoksu ',
+      destinationStationId: ' station-sadang ',
+      mobilityType: ' SENIOR ',
+    );
+    expect(firstId, 'saved:station-sangnoksu:station-sadang:SENIOR');
+    await repository.saveFavoriteRoute(
+      originStationId: 'station-sangnoksu',
+      destinationStationId: 'station-sadang',
+      mobilityType: 'SENIOR',
+    );
+    final savedRows = await userDatabase
+        .customSelect('SELECT route_id FROM favorite_routes')
+        .get();
+    expect(savedRows.map((row) => row.read<String>('route_id')).toList(), [
+      firstId,
+    ]);
+
+    final wheelchairId = await repository.saveFavoriteRoute(
+      originStationId: 'station-sangnoksu',
+      destinationStationId: 'station-sadang',
+      mobilityType: 'WHEELCHAIR',
+    );
+    final favorites = await repository.listFavoriteRoutes();
+    expect(
+      favorites.map((route) => route.favoriteRouteId),
+      containsAll(<String>[firstId, wheelchairId]),
+    );
+    expect(
+      favorites.map((route) => route.mobilityType),
+      containsAll(<String>['SENIOR', 'WHEELCHAIR']),
+    );
+
+    await expectLater(
+      repository.saveFavoriteRoute(
+        originStationId: ' ',
+        destinationStationId: 'station-sadang',
+        mobilityType: 'SENIOR',
+      ),
+      throwsA(isA<FavoriteRouteException>()),
+    );
+    await expectLater(
+      repository.saveFavoriteRoute(
+        originStationId: 'station-sangnoksu',
+        destinationStationId: '',
+        mobilityType: 'SENIOR',
+      ),
+      throwsA(isA<FavoriteRouteException>()),
+    );
+    await expectLater(
+      repository.saveFavoriteRoute(
+        originStationId: 'station-sangnoksu',
+        destinationStationId: 'station-sadang',
+        mobilityType: ' ',
+      ),
+      throwsA(isA<FavoriteRouteException>()),
+    );
+
+    await repository.removeFavoriteRoute(firstId);
+    final remaining = await repository.listFavoriteRoutes();
+    expect(remaining, hasLength(1));
+    expect(remaining.single.favoriteRouteId, wheelchairId);
+    expect(remaining.single.originStationId, 'station-sangnoksu');
+    expect(remaining.single.destinationStationId, 'station-sadang');
+    expect(remaining.single.mobilityType, 'WHEELCHAIR');
+    expect(remaining.single.needsResearch, isTrue);
+  });
+
   test('즐겨찾기 목록 조회는 N+1 없이 청크 IN 배치 조회로 동작한다', () async {
     final catalogRecorder = _FavoriteSqlCounterInterceptor();
     final userRecorder = _FavoriteSqlCounterInterceptor();

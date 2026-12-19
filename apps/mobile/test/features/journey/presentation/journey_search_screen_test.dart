@@ -8,6 +8,7 @@ import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_notifier.
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_schedule_mode.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_scheduler.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_subscription.dart';
+import 'package:easysubway_mobile/features/favorites/domain/favorite_route.dart';
 import 'package:easysubway_mobile/app/home_screen.dart';
 import 'package:easysubway_mobile/features/journey/application/journey_search_controller.dart';
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
@@ -1141,12 +1142,360 @@ void main() {
     expect(repository.requests, hasLength(2));
     expect(repository.requests.last.originStationId, 'station-destination');
     expect(repository.requests.last.destinationStationId, 'station-origin');
+    expect(find.byKey(const Key('journey-route-input-card')), findsNothing);
+    expect(
+      find.byKey(const Key('journey-result-route-header')),
+      findsOneWidget,
+    );
 
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('journeyWaypointClearButton')));
     await tester.pumpAndSettle();
     expect(clearWaypointCount, 2);
     expect(repository.requests, hasLength(3));
     expect(find.byKey(const Key('journey-route-dot-waypoint')), findsNothing);
+  });
+
+  testWidgets('결과 화면 별표로 경로를 저장·해제하고 스낵바를 보여 준다', (tester) async {
+    final repository = _Repository();
+    final favoriteRepository = _FavoriteRouteRepository();
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      favoriteRouteRepository: favoriteRepository,
+    );
+    expect(find.byKey(const Key('journey-save-route-button')), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    final saveButton = find.byKey(const Key('journey-save-route-button'));
+    expect(saveButton, findsOneWidget);
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+    expect(_saveRouteIcon(tester).assetPath, 'assets/icons/tabler/star.svg');
+
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(favoriteRepository.savedRoutes, [
+      'station-origin:station-destination:STANDARD',
+    ]);
+    expect(favoriteRepository.favorites, hasLength(1));
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+    expect(
+      _saveRouteIcon(tester).assetPath,
+      'assets/icons/tabler/star-filled.svg',
+    );
+    expect(find.text('경로를 저장했어요.'), findsOneWidget);
+
+    ScaffoldMessenger.of(tester.element(saveButton)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(favoriteRepository.removedRouteIds, [
+      'saved:station-origin:station-destination:STANDARD',
+    ]);
+    expect(favoriteRepository.favorites, isEmpty);
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+    expect(_saveRouteIcon(tester).assetPath, 'assets/icons/tabler/star.svg');
+    expect(find.text('경로 저장을 해제했어요.'), findsOneWidget);
+  });
+
+  testWidgets('이미 저장된 경로로 진입하면 별이 채워지고 해제는 해당 ID를 지운다', (tester) async {
+    final favoriteRepository = _FavoriteRouteRepository(
+      favorites: [_favoriteRoute(routeId: 'route-ab')],
+    );
+    await _pumpScreen(
+      tester,
+      repository: _Repository(),
+      favoriteRouteRepository: favoriteRepository,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    final saveButton = find.byKey(const Key('journey-save-route-button'));
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+    expect(
+      _saveRouteIcon(tester).assetPath,
+      'assets/icons/tabler/star-filled.svg',
+    );
+
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(favoriteRepository.savedRoutes, isEmpty);
+    expect(favoriteRepository.removedRouteIds, ['route-ab']);
+    expect(favoriteRepository.favorites, isEmpty);
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+    expect(_saveRouteIcon(tester).assetPath, 'assets/icons/tabler/star.svg');
+    expect(find.text('경로 저장을 해제했어요.'), findsOneWidget);
+  });
+
+  testWidgets('스왑 후 저장 상태는 현재 경로 기준으로 바뀌고 이전 즐겨찾기를 지우지 않는다', (tester) async {
+    final favoriteRepository = _FavoriteRouteRepository(
+      favorites: [_favoriteRoute(routeId: 'route-ab')],
+    );
+    await _pumpScreen(
+      tester,
+      repository: _Repository(),
+      favoriteRouteRepository: favoriteRepository,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+    final saveButton = find.byKey(const Key('journey-save-route-button'));
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journeyRouteSwapButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('journey-route-input-card')), findsNothing);
+    expect(
+      find.byKey(const Key('journey-result-route-header')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+    expect(_saveRouteIcon(tester).assetPath, 'assets/icons/tabler/star.svg');
+
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(favoriteRepository.savedRoutes, [
+      'station-destination:station-origin:STANDARD',
+    ]);
+    expect(favoriteRepository.removedRouteIds, isEmpty);
+    expect(
+      favoriteRepository.favorites.map((route) => route.favoriteRouteId),
+      containsAll(<String>[
+        'route-ab',
+        'saved:station-destination:station-origin:STANDARD',
+      ]),
+    );
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(favoriteRepository.removedRouteIds, [
+      'saved:station-destination:station-origin:STANDARD',
+    ]);
+    expect(favoriteRepository.favorites.map((route) => route.favoriteRouteId), [
+      'route-ab',
+    ]);
+  });
+
+  testWidgets('반대 방향 경로가 이미 저장된 상태로 스왑하면 별이 채워지고 중복 저장하지 않는다', (tester) async {
+    final favoriteRepository = _FavoriteRouteRepository(
+      favorites: [
+        _favoriteRoute(
+          routeId: 'route-ba',
+          originStationId: 'station-destination',
+          destinationStationId: 'station-origin',
+        ),
+      ],
+    );
+    await _pumpScreen(
+      tester,
+      repository: _Repository(),
+      favoriteRouteRepository: favoriteRepository,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journeyRouteSwapButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+    expect(
+      _saveRouteIcon(tester).assetPath,
+      'assets/icons/tabler/star-filled.svg',
+    );
+
+    await tester.tap(find.byKey(const Key('journey-save-route-button')));
+    await tester.pumpAndSettle();
+    expect(favoriteRepository.savedRoutes, isEmpty);
+    expect(favoriteRepository.removedRouteIds, ['route-ba']);
+    expect(favoriteRepository.favorites, isEmpty);
+  });
+
+  testWidgets('부모 draft가 바뀌면 현재 입력 기준으로 저장 상태를 다시 동기화한다', (tester) async {
+    final repository = _Repository();
+    final draft = ValueNotifier<RouteDraft>(_completeDraft());
+    addTearDown(draft.dispose);
+    final favoriteRepository = _FavoriteRouteRepository(
+      favorites: [_favoriteRoute(routeId: 'route-ab')],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<RouteDraft>(
+          valueListenable: draft,
+          builder: (context, value, child) => JourneySearchScreen(
+            repository: repository,
+            attestor: const FixtureIntegrityAttestor(),
+            draft: value,
+            mobilityType: 'STANDARD',
+            onShellBackToHome: () {},
+            favoriteRouteRepository: favoriteRepository,
+            journeyNow: () => DateTime.utc(2026, 8, 12),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+
+    draft.value = RouteDraft(
+      origin: _station('station-destination', '춘천'),
+      destination: _station('station-origin', '용산'),
+      lastModifiedAt: DateTime.utc(2026, 8, 13),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+    expect(_saveRouteIcon(tester).assetPath, 'assets/icons/tabler/star.svg');
+
+    favoriteRepository.favorites = [
+      ...favoriteRepository.favorites,
+      _favoriteRoute(
+        routeId: 'route-ba',
+        originStationId: 'station-destination',
+        destinationStationId: 'station-origin',
+      ),
+    ];
+    draft.value = RouteDraft(
+      origin: _station('station-destination', '춘천'),
+      destination: _station('station-origin', '용산'),
+      lastModifiedAt: DateTime.utc(2026, 8, 14),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('journey-save-route-button')));
+    await tester.pumpAndSettle();
+    expect(favoriteRepository.removedRouteIds, ['route-ba']);
+    expect(favoriteRepository.savedRoutes, isEmpty);
+    expect(favoriteRepository.favorites.map((route) => route.favoriteRouteId), [
+      'route-ab',
+    ]);
+  });
+
+  testWidgets('경로 저장·해제 실패는 실패 스낵바를 보여 주고 상태를 보존한다', (tester) async {
+    final crashlytics = _RecordingCrashlytics();
+    replaceCrashlyticsGatewayForTest(crashlytics);
+    addTearDown(resetCrashlyticsGateway);
+    final favoriteRepository = _FavoriteRouteRepository()
+      ..saveError = StateError('save failed');
+    await _pumpScreen(
+      tester,
+      repository: _Repository(),
+      favoriteRouteRepository: favoriteRepository,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+    final saveButton = find.byKey(const Key('journey-save-route-button'));
+
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(find.text('경로를 저장하지 못했어요.'), findsOneWidget);
+    expect(find.byTooltip('경로 저장'), findsOneWidget);
+    expect(_saveRouteIcon(tester).assetPath, 'assets/icons/tabler/star.svg');
+    expect(favoriteRepository.favorites, isEmpty);
+    expect(crashlytics.errors, hasLength(1));
+    expect(crashlytics.fatalFlags, <bool>[false]);
+
+    ScaffoldMessenger.of(tester.element(saveButton)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    favoriteRepository.saveError = null;
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+
+    ScaffoldMessenger.of(tester.element(saveButton)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    favoriteRepository.removeError = StateError('remove failed');
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(find.text('경로를 저장하지 못했어요.'), findsOneWidget);
+    expect(find.byTooltip('경로 저장 해제'), findsOneWidget);
+    expect(
+      _saveRouteIcon(tester).assetPath,
+      'assets/icons/tabler/star-filled.svg',
+    );
+    expect(favoriteRepository.favorites, hasLength(1));
+    expect(crashlytics.errors, hasLength(2));
+    expect(crashlytics.fatalFlags, everyElement(isFalse));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('변경으로 연 입력 카드는 새 검색 결과가 오면 다시 접힌다', (tester) async {
+    final repository = _Repository();
+    await _pumpScreen(tester, repository: repository);
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+    final inputCard = find.byKey(const Key('journey-route-input-card'));
+    final header = find.byKey(const Key('journey-result-route-header'));
+    expect(header, findsOneWidget);
+    expect(inputCard, findsNothing);
+
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    expect(inputCard, findsOneWidget);
+    expect(header, findsNothing);
+
+    await tester.tap(find.byKey(const Key('journey-search-submit-button')));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(2));
+    expect(header, findsOneWidget);
+    expect(inputCard, findsNothing);
+  });
+
+  testWidgets('역명 조회 실패는 원시 ID 대신 역 폴백을 쓰고 다음 검색에서 다시 시도한다', (tester) async {
+    final crashlytics = _RecordingCrashlytics();
+    replaceCrashlyticsGatewayForTest(crashlytics);
+    addTearDown(resetCrashlyticsGateway);
+    final repository = _Repository()..journeyIds = <String>['journey-spec'];
+    final attempts = <String, int>{};
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      stationNameResolver: (stationId) async {
+        final attempt = (attempts[stationId] ?? 0) + 1;
+        attempts[stationId] = attempt;
+        if (attempt == 1) throw StateError('station lookup failed');
+        return _specStationName(stationId);
+      },
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('st-'), findsNothing);
+    expect(find.text('강남역'), findsNothing);
+    expect(find.text('역'), findsWidgets);
+    expect(attempts, isNotEmpty);
+    expect(attempts.values, everyElement(1));
+    expect(crashlytics.errors, hasLength(attempts.length));
+    expect(crashlytics.fatalFlags, everyElement(isFalse));
+
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journey-search-submit-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2호선 강남역', findRichText: true), findsOneWidget);
+    expect(find.textContaining('st-'), findsNothing);
+    expect(find.text('역역'), findsNothing);
+    for (final stationId in attempts.keys) {
+      expect(attempts[stationId], 2, reason: stationId);
+    }
+    expect(crashlytics.errors, hasLength(attempts.length));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('journey search는 다중 구간 환승 경로에서 계단 없는 경로 표시, 경강선 노선명을 지원한다', (
@@ -2011,6 +2360,7 @@ Future<void> _pumpScreen(
   VoidCallback? onClearWaypoint,
   JourneyShareInvoker? shareInvoker,
   GetOffAlarmController? getOffAlarmController,
+  FavoriteRouteRepository? favoriteRouteRepository,
   Future<String> Function(String stationId)? stationNameResolver,
   DateTime Function()? getOffAlarmNow,
   DateTime Function()? journeyNow,
@@ -2031,6 +2381,7 @@ Future<void> _pumpScreen(
         onClearWaypoint: onClearWaypoint,
         shareInvoker: shareInvoker,
         getOffAlarmController: getOffAlarmController,
+        favoriteRouteRepository: favoriteRouteRepository,
         stationNameResolver: stationNameResolver,
         getOffAlarmNow: getOffAlarmNow,
         journeyNow: journeyNow ?? () => DateTime.utc(2026, 8, 12),
@@ -2040,6 +2391,13 @@ Future<void> _pumpScreen(
     ),
   );
 }
+
+AppSvgIcon _saveRouteIcon(WidgetTester tester) => tester.widget<AppSvgIcon>(
+  find.descendant(
+    of: find.byKey(const Key('journey-save-route-button')),
+    matching: find.byType(AppSvgIcon),
+  ),
+);
 
 RouteDraft _completeDraft({RouteDraftStation? waypoint}) => RouteDraft(
   origin: _station('station-origin', '용산'),
@@ -2074,6 +2432,84 @@ class _TransferGuideRepository implements TransferGuideRepository {
   @override
   Future<List<TransferGuideSource>> loadSources() async => const [];
 }
+
+class _FavoriteRouteRepository implements FavoriteRouteRepository {
+  _FavoriteRouteRepository({List<FavoriteRoute> favorites = const []})
+    : favorites = List.of(favorites);
+
+  List<FavoriteRoute> favorites;
+  final List<String> savedRoutes = <String>[];
+  final List<String> removedRouteIds = <String>[];
+  Object? saveError;
+  Object? removeError;
+  Object? listError;
+  int listCount = 0;
+
+  @override
+  Future<List<FavoriteRoute>> listFavoriteRoutes() async {
+    listCount++;
+    final error = listError;
+    if (error != null) throw error;
+    return List.of(favorites);
+  }
+
+  @override
+  Future<String> saveFavoriteRoute({
+    required String originStationId,
+    required String destinationStationId,
+    required String mobilityType,
+  }) async {
+    savedRoutes.add('$originStationId:$destinationStationId:$mobilityType');
+    final error = saveError;
+    if (error != null) throw error;
+    final routeId =
+        'saved:$originStationId:$destinationStationId:$mobilityType';
+    if (favorites.every((route) => route.favoriteRouteId != routeId)) {
+      favorites = [
+        ...favorites,
+        _favoriteRoute(
+          routeId: routeId,
+          originStationId: originStationId,
+          destinationStationId: destinationStationId,
+          mobilityType: mobilityType,
+        ),
+      ];
+    }
+    return routeId;
+  }
+
+  @override
+  Future<void> removeFavoriteRoute(String favoriteRouteId) async {
+    removedRouteIds.add(favoriteRouteId);
+    final error = removeError;
+    if (error != null) throw error;
+    favorites = favorites
+        .where((route) => route.favoriteRouteId != favoriteRouteId)
+        .toList(growable: false);
+  }
+}
+
+FavoriteRoute _favoriteRoute({
+  required String routeId,
+  String originStationId = 'station-origin',
+  String destinationStationId = 'station-destination',
+  String mobilityType = 'STANDARD',
+}) => FavoriteRoute(
+  userId: 'test-user',
+  favoriteRouteId: routeId,
+  routeSearchId: routeId,
+  originStationId: originStationId,
+  originStationName: '출발역',
+  destinationStationId: destinationStationId,
+  destinationStationName: '도착역',
+  mobilityType: mobilityType,
+  status: 'FOUND',
+  lineId: 'line-2',
+  lineName: '수도권 2호선',
+  score: 90,
+  routeCreatedAt: '2026-08-12T00:00:00.000Z',
+  addedAt: '2026-08-12T00:00:00.000Z',
+);
 
 class _Repository implements JourneyRepository {
   int sessionRequests = 0;
