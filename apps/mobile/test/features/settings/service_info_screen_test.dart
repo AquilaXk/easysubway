@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:easysubway_mobile/core/app_info/app_version_info.dart';
 import 'package:easysubway_mobile/features/settings/presentation/service_info_screen.dart';
 import 'package:easysubway_mobile/features/settings/presentation/open_source_licenses_screen.dart';
 import 'package:easysubway_mobile/features/support/support_access.dart';
@@ -53,6 +54,49 @@ void main() {
     await tester.tap(find.text('서비스 이용약관'));
     await tester.pumpAndSettle();
     expect(opened, [Uri.parse('https://easysubway.example/terms')]);
+  });
+
+  testWidgets('서비스 정보 하단에 앱 버전과 빌드 번호를 표시한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ServiceInfoScreen(
+          accessInfo: accessInfo,
+          onOpenDataSourceAttribution: () {},
+          appVersionLoader: () async =>
+              const AppVersionInfo(version: '1.0.5', buildNumber: '10006'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final version = find.byKey(const Key('serviceInfoAppVersion'));
+    await tester.scrollUntilVisible(version, 120);
+    expect(find.text('앱 버전 1.0.5 · 빌드 10006'), findsOneWidget);
+    expect(
+      tester.getTopLeft(version).dy,
+      greaterThan(
+        tester.getTopLeft(find.byKey(const Key('openSourceLicensesItem'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('버전을 읽지 못해도 서비스 정보는 그대로 동작한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ServiceInfoScreen(
+          accessInfo: accessInfo,
+          onOpenDataSourceAttribution: () {},
+          appVersionLoader: () async => throw StateError('package info failed'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('serviceInfoAppVersion')), findsNothing);
+    expect(find.text('서비스 이용약관'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('데이터가 오래된 경우에도 서비스 정보에 사용자 안내 한 줄만 보여준다', (tester) async {

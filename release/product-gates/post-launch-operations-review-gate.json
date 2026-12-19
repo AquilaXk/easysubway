@@ -82,7 +82,7 @@
           "refreshOn": "fixed-release-procedure-change",
           "files": [
             {"path": "apps/mobile/release/signed-release-artifact-gate.json", "sha256": "0eb494b39bd205225e35e02d63d3eab53f7e0a9d3f6565c63b0294a8b681c595"},
-            {"path": "apps/mobile/pubspec.yaml", "sha256": "702ee0d4abbc5ec3434a5f7dd4f34be43b725c98c5efedef72f40849d12a8499"},
+            {"path": "apps/mobile/pubspec.yaml", "sha256": "e0fed3af940e46e0863c2353dbc73b3bdf7cc9bba1842d945141c9bdaec2047b"},
             {"path": ".github/workflows/release-artifacts.yml", "sha256": "4a172289a0fea1f4276da750e3dec00ea1e3f9b39d41906240ee3a063427ca0d"},
             {"path": ".github/workflows/datapack-release.yml", "sha256": "d09c350a1be46ad2c3af11affe81fd238349efa1463b706b27cc05f4af9c50b1"},
             {"path": "tools/ci/validate-store-privacy-env.mjs", "sha256": "2e1781f02071639107bec9730fe1ae58b5ab6ca008351f72c79dff293af801cd"},

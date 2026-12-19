@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/app_info/app_version_info.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
@@ -22,6 +23,7 @@ class ServiceInfoScreen extends StatelessWidget {
     this.supportsInAppBrowser,
     this.launchInAppBrowser,
     this.licenseEntriesLoader,
+    this.appVersionLoader,
     super.key,
   });
 
@@ -31,6 +33,7 @@ class ServiceInfoScreen extends StatelessWidget {
   final SupportsInAppBrowser? supportsInAppBrowser;
   final LaunchInAppBrowser? launchInAppBrowser;
   final LicenseEntriesLoader? licenseEntriesLoader;
+  final AppVersionLoader? appVersionLoader;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +144,7 @@ class ServiceInfoScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            _AppVersionFooter(loader: appVersionLoader),
           ],
         ),
       ),
@@ -181,6 +185,60 @@ class ServiceInfoScreen extends StatelessWidget {
           const SnackBar(content: Text('문서를 열 수 없어요. 잠시 후 다시 시도해 주세요.')),
         );
     }
+  }
+}
+
+class _AppVersionFooter extends StatefulWidget {
+  const _AppVersionFooter({this.loader});
+
+  final AppVersionLoader? loader;
+
+  @override
+  State<_AppVersionFooter> createState() => _AppVersionFooterState();
+}
+
+class _AppVersionFooterState extends State<_AppVersionFooter> {
+  late final Future<AppVersionInfo?> _versionFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _versionFuture = _load();
+  }
+
+  Future<AppVersionInfo?> _load() async {
+    try {
+      return await (widget.loader ?? loadAppVersionInfo)();
+    } catch (_) {
+      // 버전을 못 읽어도 서비스 정보의 약관·안내는 그대로 사용할 수 있어야 한다.
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<AppVersionInfo?>(
+      future: _versionFuture,
+      builder: (context, snapshot) {
+        final label = snapshot.data?.displayLabel ?? '';
+        if (label.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          key: const Key('serviceInfoAppVersion'),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: EasySubwayAccessibleColors.mutedText,
+              fontSize: 13,
+              fontWeight: EasySubwayFontWeight.regular,
+              height: 1.35,
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
