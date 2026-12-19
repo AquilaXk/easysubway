@@ -442110,5 +442110,52 @@
       "rowDelta": 0,
       "coverageDelta": 0
     }
+  },
+  {
+    "schemaVersion": 1,
+    "artifactKind": "official-source-snapshot",
+    "sourceId": "korail-metropolitan-planned-timetable",
+    "snapshotId": "korail-metropolitan-planned-timetable-e3ceb2b32a9b11415db3617eef844a913ab2037bf8860db91d2a26eb2d9b3872",
+    "previousSnapshotId": "korail-metropolitan-planned-timetable-a8947b6c6f02daf8d235065477e31a2db89c275092d4b2742fa31dca18a0e6df",
+    "capturedAt": "2026-12-19T23:12:19.695Z",
+    "retrievedAt": "2026-12-19T23:12:19.695Z",
+    "sourceUpdatedAt": null,
+    "serviceEffectiveAt": "2026-08-31T15:00:00.000Z",
+    "serviceEffectiveUntil": null,
+    "provider": "한국철도공사",
+    "rowCount": 1488,
+    "coverageCount": 194,
+    "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
+    "contentSha256": "e3ceb2b32a9b11415db3617eef844a913ab2037bf8860db91d2a26eb2d9b3872",
+    "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/korail-metropolitan-timetable-file/20261003/c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e.xlsx",
+    "rawObjectSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
+    "rawReceiptSha256": "0efbe182e990c3506fd50d33fcea51d1dffb247e134958d949bf9b96e7af0d1a",
+    "byteSize": 51799,
+    "freshUntil": "2027-01-18T23:12:19.695Z",
+    "freshnessExpiresAt": "2027-01-18T23:12:19.695Z",
+    "rawRetentionExpiresAt": "2027-03-19T23:12:19.695Z",
+    "governancePolicyVersion": "2026-08-29",
+    "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+    "schemaFingerprint": "7efdcf5965f67c84e84957995f359bbcf6f390a7f407e7581ad31d8a08ecef72",
+    "redactedRequestFingerprint": "cb645f377211528d8bee7eda41da6dcd8cb35ed71d411c96e0cbdf78c0620e91",
+    "snapshotStatus": "LOCKED",
+    "schemaStatus": "PASS",
+    "licenseStatus": "PASS",
+    "fetchStatus": "SUCCESS",
+    "redistributionAllowed": true,
+    "credentialRedacted": true,
+    "admissionEvidence": {
+      "licenseEvidenceHash": "5ba64bc87bdc3fa867ffd53894ef2637260ca233a30bdef71e855b2401526d04"
+    },
+    "reverifiedUnchangedAt": "2026-12-19T23:12:19.695Z",
+    "diffSummary": {
+      "status": "CHANGED",
+      "rawHashChanged": false,
+      "schemaHashChanged": false,
+      "requestHashChanged": true,
+      "sourceUpdatedAtChanged": false,
+      "rowDelta": 0,
+      "coverageDelta": 0
+    }
   }
 ]
