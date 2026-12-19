@@ -8,7 +8,6 @@ import '../../../design_tokens.dart';
 import '../domain/facility_report_exception.dart';
 import '../domain/facility_report_repository.dart';
 import '../domain/facility_report_result.dart';
-import 'facility_report_form_components.dart';
 import 'facility_report_result_labels.dart';
 
 class MyFacilityReportListScreen extends StatefulWidget {
