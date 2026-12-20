@@ -26,7 +26,6 @@ const PROVIDER_OPERATIONS = Object.freeze([
 const SUPPORTED_TRAIN_TYPES = Object.freeze([
   "KTX",
   "KTX_SANCHEON",
-  "SRT",
   "ITX_MAUM",
   "ITX_SAEMAEUL",
   "SAEMAEUL",
@@ -45,7 +44,7 @@ const REQUIRED_CI_JOBS = Object.freeze([
 const TRAIN_TYPE_BY_NORMALIZED_NAME = new Map([
   ["KTX", "KTX"],
   ["KTX산천", "KTX_SANCHEON"],
-  ["SRT", "SRT"],
+  ["SRT", "KTX_SANCHEON"],
   ["ITX마음", "ITX_MAUM"],
   ["ITX새마을", "ITX_SAEMAEUL"],
   ["ITX청춘", "ITX_CHEONGCHUN"],

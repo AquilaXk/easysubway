@@ -2,11 +2,26 @@ import 'package:easysubway_mobile/features/train_search/domain/train_search_scop
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('filter와 stale deep link는 ITX-청춘을 노출하지 않는다', () {
+  test('filter와 stale deep link는 ITX-청춘과 폐지된 SRT를 노출하지 않는다', () {
     expect(TrainSearchTrainType.parse('ITX_CHEONGCHUN'), isNull);
+    expect(TrainSearchTrainType.parse('SRT'), isNull);
     expect(
       TrainSearchTrainType.values.map((value) => value.apiValue),
       isNot(contains('ITX_CHEONGCHUN')),
+    );
+    expect(
+      TrainSearchTrainType.values.map((value) => value.apiValue),
+      isNot(contains('SRT')),
+    );
+    expect(
+      TrainSearchTrainType.values.every(
+        (value) => !value.labelKo.toUpperCase().contains('SRT'),
+      ),
+      isTrue,
+    );
+    expect(
+      TrainSearchTrainType.parseProviderValue('SRT'),
+      TrainSearchTrainType.ktxSancheon,
     );
   });
 

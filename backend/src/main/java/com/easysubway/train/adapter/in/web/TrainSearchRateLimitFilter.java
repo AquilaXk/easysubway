@@ -2,6 +2,7 @@ package com.easysubway.train.adapter.in.web;
 
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.common.web.ClientIpHashResolver;
+import com.easysubway.train.domain.TrainSearchScopePolicy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -110,7 +111,9 @@ final class TrainSearchRateLimitFilter extends OncePerRequestFilter {
 	}
 
 	private int searchCost(HttpServletRequest request) {
-		int cost = hasText(request.getParameter("trainType")) ? 1 : 8;
+		int cost = hasText(request.getParameter("trainType"))
+			? 1
+			: TrainSearchScopePolicy.supportedTrainTypes().size();
 		return hasText(request.getParameter("returnDate")) ? cost * 2 : cost;
 	}
 

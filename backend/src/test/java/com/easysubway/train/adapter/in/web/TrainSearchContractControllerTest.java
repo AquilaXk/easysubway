@@ -182,7 +182,7 @@ class TrainSearchContractControllerTest {
 				OffsetDateTime.parse("2026-07-19T09:00:00+09:00"),
 				result().outbound(),
 				List.of(),
-				List.of("SRT")
+				List.of("KTX_SANCHEON")
 			),
 			Instant.parse("2026-07-19T00:05:00Z")
 		));
@@ -195,7 +195,7 @@ class TrainSearchContractControllerTest {
 			.andExpect(header().string("Cache-Control", "no-store"))
 			.andExpect(jsonPath("$.success").value(true))
 			.andExpect(jsonPath("$.data.outbound[0].trainNumber").value("101"))
-			.andExpect(jsonPath("$.data.unavailableTrainTypes[0]").value("SRT"));
+			.andExpect(jsonPath("$.data.unavailableTrainTypes[0]").value("KTX_SANCHEON"));
 	}
 
 	@Test

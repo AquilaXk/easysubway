@@ -24,11 +24,11 @@
     },
     {
       "path": "contracts/bundles/data-contracts-v1.0.0.json",
-      "sha256": "747cb4573288a3ca7d59613f1459d580d0ab597157d54ab023043de740d58d57"
+      "sha256": "f35c67c8493d2f8f8a9151952422cc47b179c8f8a6ce5e2a2da31d69a33e88f4"
     },
     {
       "path": "contracts/bundles/data-contracts-v1.1.0.json",
-      "sha256": "c19b08e46be2981b85c18ac16e1cf13a38b1d5c9db56bb7dc1369116d944855f"
+      "sha256": "70fe4941a04a42ea4a563868e2d394ba18851bbad2fc4928809b8d3da01f9c5e"
     },
     {
       "path": "contracts/bundles/generic-mobile-consumer-bundle-v1.json",

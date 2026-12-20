@@ -41,10 +41,10 @@ class TrainSearchRateLimitFilterTest {
 	}
 
 	@Test
-	void chargesOneTwoEightOrSixteenTokensFromSearchShape() throws Exception {
+	void chargesOneTwoSevenOrFourteenTokensFromSearchShape() throws Exception {
 		var filter = new TrainSearchRateLimitFilter(
 			new ObjectMapper(),
-			new TrainSearchRateLimiter(24, 10, fixedClock()),
+			new TrainSearchRateLimiter(23, 10, fixedClock()),
 			ClientIpHashResolver.fromTrustedProxies("", "test-hmac-secret")
 		);
 

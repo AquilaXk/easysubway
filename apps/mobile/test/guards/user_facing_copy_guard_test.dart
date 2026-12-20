@@ -44,6 +44,8 @@ const _bannedTerms = <String>[
   '자동으로 적용', '자동 적용', '적용됩니다', '적용돼요',
   '자동으로 반영', '자동 반영', '반영됩니다', '반영돼요',
   '변경 시 자동', '할 수 있어요',
+  // 폐지된 고속철도 브랜드(2026-09-01 코레일 통합 → KTX-산천)
+  'SRT',
 ];
 
 /// 화면에 보이지 않는 문자열만 예외로 둔다(파일 경로 접미사, 리터럴 전문, 사유).
@@ -395,5 +397,46 @@ final f = Tooltip(message: 'asset', child: x);
     }
     expect(checked, greaterThan(50));
     expect(problems, isEmpty);
+  });
+
+  test('폐지된 SRT 문자열·예매 링크·앱 스킴이 사용자 코드와 매니페스트에 없다', () {
+    final srtPattern = RegExp(
+      r'\bsrt\b|srt://|srail\.kr',
+      caseSensitive: false,
+    );
+    const legacyMapperSuffix =
+        'lib/features/train_search/domain/train_search_scope_policy.dart';
+    final violations = <String>[];
+
+    for (final file in _libSources()) {
+      for (final literal in _extractStringLiterals(file.readAsStringSync())) {
+        if (!srtPattern.hasMatch(literal.text)) continue;
+        // 원천/구 서버가 레거시 'SRT'를 내려줄 때 KTX-산천으로 매핑하는 단일 경계만 허용.
+        if (file.path.endsWith(legacyMapperSuffix) && literal.text == 'SRT') {
+          continue;
+        }
+        violations.add('${file.path}:${literal.line} -> "${literal.text}"');
+      }
+    }
+
+    final androidManifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    if (RegExp(r'android:scheme="srt"', caseSensitive: false)
+        .hasMatch(androidManifest)) {
+      violations.add('android/app/src/main/AndroidManifest.xml -> scheme=srt');
+    }
+
+    final iosPlist = File('ios/Runner/Info.plist').readAsStringSync();
+    if (RegExp(r'<string>\s*srt\s*</string>', caseSensitive: false)
+        .hasMatch(iosPlist)) {
+      violations.add('ios/Runner/Info.plist -> LSApplicationQueriesSchemes srt');
+    }
+
+    expect(
+      violations,
+      isEmpty,
+      reason: 'SRT는 2026-09-01 폐지됐다. KTX-산천 및 코레일+ 기준으로 표기해야 한다.',
+    );
   });
 }

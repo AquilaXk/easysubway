@@ -18,19 +18,15 @@ part 'train_search_input_sections.dart';
 part 'train_search_result_sections.dart';
 part 'train_timetable_modal_content.dart';
 
-Color _trainOperatorBadgeColor(TrainSearchTrainType trainType) =>
-    trainType == TrainSearchTrainType.srt
-    ? const Color(0xFF8B1538)
-    : const Color(0xFF003893);
+Color _trainOperatorBadgeColor(TrainSearchTrainType _) =>
+    const Color(0xFF003893);
 
 Color _trainModalPrimaryColor(
-  TrainSearchTrainType trainType, {
+  TrainSearchTrainType _, {
   required bool highContrast,
-}) => trainType == TrainSearchTrainType.srt
-    ? const Color(0xFF8B1538)
-    : (highContrast
-          ? EasySubwayAccessibleColors.highContrastPrimary
-          : EasySubwayAccessibleColors.interactionOnBrand);
+}) => highContrast
+    ? EasySubwayAccessibleColors.highContrastPrimary
+    : EasySubwayAccessibleColors.interactionOnBrand;
 
 enum _StationSlot { departure, arrival }
 

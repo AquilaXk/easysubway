@@ -1,7 +1,6 @@
 enum TrainSearchTrainType {
   ktx('KTX'),
   ktxSancheon('KTX_SANCHEON'),
-  srt('SRT'),
   itxMaum('ITX_MAUM'),
   itxSaemaeul('ITX_SAEMAEUL'),
   saemaeul('SAEMAEUL'),
@@ -19,6 +18,14 @@ enum TrainSearchTrainType {
     }
     return null;
   }
+
+  /// Maps legacy upstream provider/server "SRT" responses (abolished 2026-09-01)
+  /// to [ktxSancheon] so former SRT trains remain visible as KTX-산천.
+  static TrainSearchTrainType? parseProviderValue(String value) {
+    final normalized = value.trim().toUpperCase();
+    if (normalized == 'SRT') return TrainSearchTrainType.ktxSancheon;
+    return parse(normalized);
+  }
 }
 
 abstract final class TrainSearchScopePolicy {
@@ -34,7 +41,6 @@ extension TrainSearchTrainTypeLabel on TrainSearchTrainType {
   String get labelKo => switch (this) {
     TrainSearchTrainType.ktx => 'KTX',
     TrainSearchTrainType.ktxSancheon => 'KTX-산천',
-    TrainSearchTrainType.srt => 'SRT',
     TrainSearchTrainType.itxMaum => 'ITX-마음',
     TrainSearchTrainType.itxSaemaeul => 'ITX-새마을',
     TrainSearchTrainType.saemaeul => '새마을호',

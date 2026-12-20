@@ -461,7 +461,7 @@ void main() {
         observedAt: result.observedAt,
         outbound: result.outbound,
         inbound: const [],
-        unavailableTrainTypes: const [TrainSearchTrainType.srt],
+        unavailableTrainTypes: const [TrainSearchTrainType.ktxSancheon],
       ),
     );
     await tester.pumpWidget(
@@ -481,7 +481,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('일부 열차종(SRT)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'),
+      find.text('일부 열차종(KTX-산천)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'),
       findsOneWidget,
     );
     expect(find.text('KTX 101'), findsOneWidget);
@@ -493,7 +493,7 @@ void main() {
         observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
         outbound: const [],
         inbound: const [],
-        unavailableTrainTypes: const [TrainSearchTrainType.srt],
+        unavailableTrainTypes: const [TrainSearchTrainType.ktxSancheon],
       ),
     );
     await tester.pumpWidget(
@@ -513,7 +513,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('일부 열차종(SRT)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'),
+      find.text('일부 열차종(KTX-산천)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'),
       findsOneWidget,
     );
     expect(find.byKey(const Key('trainSearchEmpty')), findsOneWidget);
@@ -678,7 +678,7 @@ void main() {
         ),
         TrainJourney(
           trainNumber: '665',
-          trainType: TrainSearchTrainType.srt,
+          trainType: TrainSearchTrainType.ktxSancheon,
           departureStationId: 'NAT010000',
           departureStationName: '수서',
           departureAt: DateTime.parse('2026-07-20T09:30:00+09:00'),
@@ -706,7 +706,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('SRT 665'), findsOneWidget);
+    expect(find.text('KTX-산천 665'), findsOneWidget);
+    expect(find.textContaining('SRT'), findsNothing);
 
     final scrollable = find
         .descendant(
@@ -724,15 +725,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('SRT 665'), findsNothing);
+    expect(find.text('KTX-산천 665'), findsNothing);
 
-    // SRT 탭 선택
-    final srtChip = find.widgetWithText(InkWell, 'SRT');
-    await tester.tap(srtChip);
+    // KTX-산천 탭 선택
+    final sancheonChip = find.widgetWithText(InkWell, 'KTX-산천');
+    await tester.tap(sancheonChip);
     await tester.pumpAndSettle();
 
     expect(find.text('KTX 101'), findsNothing);
-    expect(find.text('SRT 665'), findsOneWidget);
+    expect(find.text('KTX-산천 665'), findsOneWidget);
 
     // 전체 탭 선택
     final allChip = find.widgetWithText(InkWell, '전체');
@@ -740,7 +741,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('SRT 665'), findsOneWidget);
+    expect(find.text('KTX-산천 665'), findsOneWidget);
   });
 
   testWidgets('Screen 2 날짜 이동 화살표를 탭하면 다음 날로 검색일이 이동한다', (tester) async {
@@ -1211,7 +1212,9 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('SRT 열차 카드 코레일톡/외부앱 연결이 정상 동작한다', (tester) async {
+  testWidgets('수서 출발 KTX-산천 열차 카드도 코레일+ 연동으로 열리며 화면에 SRT를 노출하지 않는다', (
+    tester,
+  ) async {
     final launchedUrls = <Uri>[];
     final repo = _FakeTrainSearchRepository(
       result: TrainSearchResult(
@@ -1219,7 +1222,7 @@ void main() {
         outbound: [
           TrainJourney(
             trainNumber: '301',
-            trainType: TrainSearchTrainType.srt,
+            trainType: TrainSearchTrainType.ktxSancheon,
             departureStationId: 'NAT010000',
             departureStationName: '수서',
             departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
@@ -1247,6 +1250,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 열차종류 선택 시트에 SRT가 없어야 한다
+    await tester.tap(find.byKey(const Key('trainSearchTrainTypeField')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SRT'), findsNothing);
+    expect(find.byKey(const Key('trainSearchTrainTypeOption-SRT')), findsNothing);
+    await tester.tap(find.byKey(const Key('trainSearchTrainTypeCloseButton')));
+    await tester.pumpAndSettle();
+
     // 역 선택 및 조회
     await _selectStations(tester);
     await _tapSubmit(tester);
@@ -1262,11 +1273,16 @@ void main() {
     await tester.ensureVisible(card);
     await tester.pumpAndSettle();
 
-    // 코레일톡 버튼 탭
+    expect(find.text('KTX-산천 301'), findsOneWidget);
+    expect(find.textContaining('SRT'), findsNothing);
+
+    // 코레일+ 버튼 탭 — srt://가 아니라 korailtalk://으로 열린다
     await tester.tap(find.byKey(const Key('trainSearchKorailTalkButton-301')));
     await tester.pumpAndSettle();
 
-    expect(launchedUrls.first.scheme, 'srt');
+    expect(launchedUrls.first.scheme, 'korailtalk');
+    expect(launchedUrls.any((uri) => uri.scheme == 'srt'), isFalse);
+    expect(launchedUrls.any((uri) => uri.host.contains('srail')), isFalse);
   });
 
   testWidgets('왕복 모드에서 다음 날 이동 시 도착일이 출발일 이전이 되면 동기화된다', (tester) async {

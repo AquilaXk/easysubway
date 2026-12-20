@@ -891,7 +891,7 @@ class SweepTrainSearchRepository implements TrainSearchRepository {
         ),
         TrainJourney(
           trainNumber: '301',
-          trainType: TrainSearchTrainType.srt,
+          trainType: TrainSearchTrainType.ktxSancheon,
           departureStationId: 'NAT010000',
           departureStationName: '서울',
           departureAt: day.add(const Duration(hours: 10, minutes: 15)),

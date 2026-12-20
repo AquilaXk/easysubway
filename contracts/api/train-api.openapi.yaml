@@ -146,7 +146,7 @@ components:
         minimum: 1
   responses:
     UnsupportedTrainType:
-      description: ITX_CHEONGCHUN, stale deep link, or unknown train type
+      description: ITX_CHEONGCHUN, abolished SRT, stale deep link, or unknown train type
       headers:
         Cache-Control:
           $ref: "#/components/headers/NoStore"
@@ -231,7 +231,6 @@ components:
       enum:
         - KTX
         - KTX_SANCHEON
-        - SRT
         - ITX_MAUM
         - ITX_SAEMAEUL
         - SAEMAEUL

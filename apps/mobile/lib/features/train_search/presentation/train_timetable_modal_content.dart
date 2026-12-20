@@ -256,7 +256,7 @@ class _TrainTimetableModalContentState
             builder: (context) {
               final intermediateName = switch (journey.departureStationName) {
                 '오송' => '공주',
-                '수서' => '지제',
+                '수서' => '평택지제',
                 '서울' when journey.arrivalStationName == '대전' => '천안아산',
                 '서울' => '대전',
                 _ => '천안아산',

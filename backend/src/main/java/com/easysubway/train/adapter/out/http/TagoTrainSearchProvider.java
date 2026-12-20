@@ -54,10 +54,12 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 	private static final DateTimeFormatter PROVIDER_TIME = DateTimeFormatter.ofPattern("uuuuMMddHHmmss")
 		.withResolverStyle(ResolverStyle.STRICT);
 	private static final DateTimeFormatter PROVIDER_DATE = DateTimeFormatter.ofPattern("uuuuMMdd");
+	// SRT was abolished on 2026-09-01 and merged into Korail KTX-산천.
+	// Legacy TAGO rows/grades labelled "SRT" are normalized to KTX_SANCHEON.
 	private static final Map<String, String> TRAIN_TYPES = Map.ofEntries(
 		Map.entry("KTX", "KTX"),
 		Map.entry("KTX산천", "KTX_SANCHEON"),
-		Map.entry("SRT", "SRT"),
+		Map.entry("SRT", "KTX_SANCHEON"),
 		Map.entry("ITX마음", "ITX_MAUM"),
 		Map.entry("ITX새마을", "ITX_SAEMAEUL"),
 		Map.entry("ITX청춘", "ITX_CHEONGCHUN"),
@@ -170,7 +172,7 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 		List<TrainType> trainTypes = gradesByTrainType.entrySet().stream()
 			.map(entry -> new TrainType(
 				entry.getKey(),
-				entry.getValue().stream().map(ProviderTrainGrade::name).min(Comparator.naturalOrder()).orElseThrow(),
+				canonicalTrainTypeDisplayName(entry.getKey(), entry.getValue()),
 				entry.getValue().stream().map(ProviderTrainGrade::code).distinct().sorted().toList()
 			))
 			.sorted(Comparator.comparing(TrainType::code))
@@ -591,6 +593,14 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 
 	private String encode(String value) {
 		return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+	}
+
+	private String canonicalTrainTypeDisplayName(String code, List<ProviderTrainGrade> grades) {
+		return grades.stream()
+			.map(ProviderTrainGrade::name)
+			.map(name -> "KTX_SANCHEON".equals(code) && "SRT".equalsIgnoreCase(name.trim()) ? "KTX-산천" : name)
+			.min(Comparator.naturalOrder())
+			.orElseThrow();
 	}
 
 	private record ProviderTrainGrade(String name, String code) {}

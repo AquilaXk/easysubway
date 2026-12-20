@@ -67,7 +67,7 @@ export const options = {
   },
 };
 
-const trainTypes = ["KTX", "KTX_SANCHEON", "SRT", "ITX_MAUM"];
+const trainTypes = ["KTX", "KTX_SANCHEON", "ITX_MAUM", "ITX_SAEMAEUL"];
 
 function shiftedDate(value, days) {
   const date = new Date(`${value}T00:00:00Z`);

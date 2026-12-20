@@ -82,7 +82,7 @@ class TagoTrainSearchProviderTest {
 		});
 		try {
 			var provider = provider(server, "test-key");
-			var query = legQuery(LocalDate.parse("2026-07-20"), "SRT", "17");
+			var query = legQuery(LocalDate.parse("2026-07-20"), "KTX_SANCHEON", "17");
 
 			assertThat(provider.search(query)).isEmpty();
 			assertThat(provider.parseJourneys(JSON.readTree("""
@@ -137,13 +137,15 @@ class TagoTrainSearchProviderTest {
 			assertThat(catalog.trainTypes()).extracting(type -> type.code())
 				.containsExactly(
 					"ITX_MAUM", "ITX_SAEMAEUL", "KTX", "KTX_SANCHEON",
-					"MUGUNGHWA", "NURIRO", "SAEMAEUL", "SRT"
+					"MUGUNGHWA", "NURIRO", "SAEMAEUL"
 				);
 			assertThat(catalog.trainTypes())
 				.filteredOn(type -> "KTX_SANCHEON".equals(type.code()))
 				.singleElement()
-				.extracting(type -> type.providerCodes())
-				.isEqualTo(java.util.List.of("01", "10"));
+				.satisfies(type -> {
+					assertThat(type.name()).doesNotContainIgnoringCase("SRT");
+					assertThat(type.providerCodes()).containsExactly("01", "02", "10");
+				});
 			assertThat(requests.get("GetCtyCodeList")).doesNotContainKeys("pageNo", "numOfRows");
 			assertThat(requests.get("GetVhcleKndList")).doesNotContainKeys("pageNo", "numOfRows");
 			assertThat(requests.get("GetCtyAcctoTrainSttnList"))
@@ -904,6 +906,79 @@ class TagoTrainSearchProviderTest {
 			assertThatThrownBy(() -> provider(server, "test-key").search(query))
 				.isInstanceOf(ProviderFailure.class)
 				.hasMessage("TRAIN_SEARCH_NO_VALID_ROWS");
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void loadsCatalogWhenProviderHasAlreadyRemovedSrtGrade() throws Exception {
+		var server = server(exchange -> {
+			String operation = exchange.getRequestURI().getPath().substring(1);
+			switch (operation) {
+				case "GetCtyCodeList" -> respond(exchange, catalogResponse("""
+					[{"citycode":"11","cityname":"서울"}]
+					"""));
+				case "GetVhcleKndList" -> respond(exchange, catalogResponse("""
+					[
+					  {"vehiclekndid":"00","vehiclekndnm":"KTX"},
+					  {"vehiclekndid":"07","vehiclekndnm":"KTX-산천"},
+					  {"vehiclekndid":"03","vehiclekndnm":"ITX-마음"},
+					  {"vehiclekndid":"04","vehiclekndnm":"ITX-새마을"},
+					  {"vehiclekndid":"05","vehiclekndnm":"새마을호"},
+					  {"vehiclekndid":"06","vehiclekndnm":"무궁화호"},
+					  {"vehiclekndid":"08","vehiclekndnm":"누리로"}
+					]
+					"""));
+				case "GetCtyAcctoTrainSttnList" -> respond(exchange, paginatedResponse("""
+					[
+					  {"nodeid":"NAT010000","nodename":"수서"},
+					  {"nodeid":"NAT011668","nodename":"동탄"},
+					  {"nodeid":"NAT011669","nodename":"평택지제"}
+					]
+					""", 3));
+				default -> respond(exchange, 404, "{}");
+			}
+		});
+		try {
+			var catalog = provider(server, "test-key").catalog();
+
+			assertThat(catalog.trainTypes()).extracting(type -> type.code())
+				.containsExactly(
+					"ITX_MAUM", "ITX_SAEMAEUL", "KTX", "KTX_SANCHEON",
+					"MUGUNGHWA", "NURIRO", "SAEMAEUL"
+				);
+			assertThat(catalog.stations()).extracting(station -> station.name())
+				.containsExactly("동탄", "수서", "평택지제");
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void mapsLegacySrtJourneysFromFormerSrtStationsToKtxSancheon() throws Exception {
+		var server = server(exchange -> {
+			if (respondEmptyForNextDay(exchange)) return;
+			respond(exchange, paginatedResponse("""
+				[
+				  {"trainno":"301","traingradename":"SRT","depplandtime":"20260720090000","arrplandtime":"20260720091700","depplacename":"수서","arrplacename":"동탄","adultcharge":"7400"}
+				]
+				""", 1));
+		});
+		try {
+			var query = new LegQuery(
+				"NAT010000", "NAT011668", LocalDate.parse("2026-07-20"),
+				"KTX_SANCHEON", java.util.List.of("17"), "수서", "동탄"
+			);
+
+			var journeys = provider(server, "test-key").search(query);
+
+			assertThat(journeys).singleElement().satisfies(journey -> {
+				assertThat(journey.trainType()).isEqualTo("KTX_SANCHEON");
+				assertThat(journey.trainNumber()).isEqualTo("301");
+				assertThat(journey.departureStationName()).isEqualTo("수서");
+				assertThat(journey.arrivalStationName()).isEqualTo("동탄");
+			});
 		} finally {
 			server.stop(0);
 		}

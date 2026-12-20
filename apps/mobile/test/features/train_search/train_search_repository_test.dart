@@ -149,7 +149,7 @@ void main() {
           'observedAt': '2026-07-19T12:00:00Z',
           'outbound': [_journey()],
           'inbound': <Object?>[],
-          'unavailableTrainTypes': ['SRT'],
+          'unavailableTrainTypes': ['KTX_SANCHEON'],
         }),
       ),
     ]);
@@ -157,7 +157,34 @@ void main() {
     final result = await ApiTrainSearchRepository(api).search(_criteria());
 
     expect(result.outbound.single.trainNumber, '101');
-    expect(result.unavailableTrainTypes, [TrainSearchTrainType.srt]);
+    expect(result.unavailableTrainTypes, [TrainSearchTrainType.ktxSancheon]);
+  });
+
+  test('원천/서버가 레거시 SRT를 내려줘도 표시 계층에서 KTX-산천으로 매핑한다', () async {
+    final api = _FakeApiClient([
+      _response(
+        200,
+        _success({
+          'observedAt': '2026-07-19T12:00:00Z',
+          'outbound': [
+            _journey(
+              trainNumber: '301',
+              trainType: 'SRT',
+              departureName: '수서',
+              arrivalName: '동탄',
+            ),
+          ],
+          'inbound': <Object?>[],
+          'unavailableTrainTypes': ['SRT'],
+        }),
+      ),
+    ]);
+
+    final result = await ApiTrainSearchRepository(api).search(_criteria());
+
+    expect(result.outbound.single.trainType, TrainSearchTrainType.ktxSancheon);
+    expect(result.outbound.single.trainType.labelKo, 'KTX-산천');
+    expect(result.unavailableTrainTypes, [TrainSearchTrainType.ktxSancheon]);
   });
 
   for (final row in <Map<String, Object?>>[

@@ -655,10 +655,38 @@ public class TrainSearchService {
 			throw failure("TRAIN_SEARCH_UNAVAILABLE");
 		}
 		try {
-			return objectMapper.readValue(cached.payloadJson(), Catalog.class);
+			return normalizeCatalogTrainTypes(objectMapper.readValue(cached.payloadJson(), Catalog.class));
 		} catch (JsonProcessingException exception) {
 			throw failure("TRAIN_SEARCH_UNAVAILABLE", exception);
 		}
+	}
+
+	private Catalog normalizeCatalogTrainTypes(Catalog catalog) {
+		// Pre-abolition cached catalogs may still store legacy "SRT" as a separate TrainType.
+		// Merge its provider grade codes into KTX_SANCHEON and retain only currently supported types.
+		boolean hasUnsupported = catalog.trainTypes().stream()
+			.anyMatch(type -> !TrainSearchScopePolicy.supportedTrainTypes().contains(type.code()));
+		if (!hasUnsupported) {
+			return catalog;
+		}
+		List<String> legacySrtCodes = catalog.trainTypes().stream()
+			.filter(type -> "SRT".equalsIgnoreCase(type.code()))
+			.flatMap(type -> type.providerCodes().stream())
+			.toList();
+		List<TrainType> normalized = TrainSearchScopePolicy.retainSupported(catalog.trainTypes(), TrainType::code)
+			.stream()
+			.map(type -> {
+				if (!"KTX_SANCHEON".equals(type.code()) || legacySrtCodes.isEmpty()) {
+					return type;
+				}
+				List<String> mergedCodes = java.util.stream.Stream.concat(
+					type.providerCodes().stream(),
+					legacySrtCodes.stream()
+				).distinct().sorted().toList();
+				return new TrainType(type.code(), type.name(), mergedCodes);
+			})
+			.toList();
+		return new Catalog(catalog.observedAt(), catalog.stations(), normalized);
 	}
 
 	private CachedLeg validLeg(String requestedKey, CachedLeg cached) {

@@ -38,12 +38,30 @@ class TrainSearchScopePolicyTest {
 	}
 
 	@Test
-	@DisplayName("지원 열차종 allowlist는 대전 KTX를 유지하고 ITX-청춘을 포함하지 않는다")
-	void supportedTypesKeepDaejeonKtxWithoutItxCheongchun() {
+	@DisplayName("지원 열차종 allowlist는 대전 KTX를 유지하고 ITX-청춘과 폐지된 SRT를 포함하지 않는다")
+	void supportedTypesKeepDaejeonKtxWithoutItxCheongchunOrSrt() {
 		assertThat(TrainSearchScopePolicy.supportedTrainTypes())
-			.contains("KTX")
-			.doesNotContain("ITX_CHEONGCHUN");
+			.contains("KTX", "KTX_SANCHEON")
+			.doesNotContain("ITX_CHEONGCHUN", "SRT");
 		assertThat(TrainSearchScopePolicy.requireSupported(" KTX ")).isEqualTo("KTX");
+		assertThat(TrainSearchScopePolicy.requireSupported("KTX_SANCHEON")).isEqualTo("KTX_SANCHEON");
+	}
+
+	@Test
+	@DisplayName("폐지된 SRT 요청은 station filter와 search query 모두 같은 error code로 거부한다")
+	void stationAndSearchRequestsRejectAbolishedSrt() {
+		for (String requestSurface : List.of("stations", "search")) {
+			assertThatThrownBy(() -> TrainSearchScopePolicy.requireSupported("SRT"))
+				.as(requestSurface)
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessage("TRAIN_SEARCH_UNSUPPORTED_TRAIN_TYPE: 지원하지 않는 열차종입니다.");
+		}
+		List<ProviderRow> rows = List.of(
+			new ProviderRow("수서", "부산", "SRT"),
+			new ProviderRow("수서", "부산", "KTX_SANCHEON")
+		);
+		assertThat(TrainSearchScopePolicy.retainSupported(rows, ProviderRow::trainType))
+			.containsExactly(new ProviderRow("수서", "부산", "KTX_SANCHEON"));
 	}
 
 	@Test

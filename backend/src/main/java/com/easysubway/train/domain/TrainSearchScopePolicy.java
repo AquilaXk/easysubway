@@ -18,7 +18,6 @@ public final class TrainSearchScopePolicy {
 	private static final Set<String> SUPPORTED_TRAIN_TYPES = Set.of(
 		"KTX",
 		"KTX_SANCHEON",
-		"SRT",
 		"ITX_MAUM",
 		"ITX_SAEMAEUL",
 		"SAEMAEUL",

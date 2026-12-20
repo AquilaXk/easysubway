@@ -377,7 +377,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         '$departureTime 출발, $arrivalTime 도착, '
         '${journey.durationMinutes}분 소요, 성인 1인 $fare';
 
-    // Train badge color matching Screen 2 (SRT burgundy, KTX blue)
+    // Train badge color (Korail blue)
     final badgeColor = _trainOperatorBadgeColor(journey.trainType);
     final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
 
@@ -582,13 +582,8 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
   }
 
   Future<bool> _openKorailTalk(TrainJourney journey) async {
-    final isSrt = journey.trainType == TrainSearchTrainType.srt;
-    final appSchemes = isSrt
-        ? [Uri.parse('srt://'), Uri.parse('korailtalk://')]
-        : [Uri.parse('korailtalk://'), Uri.parse('korail://')];
-    final webUrl = Uri.parse(
-      isSrt ? 'https://etk.srail.kr' : 'https://m.korail.com',
-    );
+    final appSchemes = [Uri.parse('korailtalk://'), Uri.parse('korail://')];
+    final webUrl = Uri.parse('https://m.korail.com');
 
     final launcher = widget.onLaunchUrl ?? defaultTrainLaunchUrl;
 

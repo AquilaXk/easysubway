@@ -8,14 +8,13 @@
   "supportedTrainTypes": [
     "KTX",
     "KTX_SANCHEON",
-    "SRT",
     "ITX_MAUM",
     "ITX_SAEMAEUL",
     "SAEMAEUL",
     "MUGUNGHWA",
     "NURIRO"
   ],
-  "excludedTrainTypes": ["ITX_CHEONGCHUN"],
+  "excludedTrainTypes": ["ITX_CHEONGCHUN", "SRT"],
   "rejectionContract": {
     "endpoints": ["/api/v1/trains/stations", "/api/v1/trains/search"],
     "httpStatus": 400,

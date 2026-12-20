@@ -197,7 +197,7 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
     final types = <TrainSearchTrainType>{};
     for (final row in value) {
       if (row is! String) throw const FormatException();
-      final trainType = TrainSearchTrainType.parse(row);
+      final trainType = TrainSearchTrainType.parseProviderValue(row);
       if (trainType == null) throw const FormatException();
       types.add(trainType);
     }
@@ -210,7 +210,7 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
     for (final row in value) {
       if (row is! Map<String, Object?>) throw const FormatException();
       final rawTrainType = _requiredString(row, 'trainType');
-      final trainType = TrainSearchTrainType.parse(rawTrainType);
+      final trainType = TrainSearchTrainType.parseProviderValue(rawTrainType);
       if (trainType == null) continue;
       journeys.add(_parseJourney(row, trainType));
     }
