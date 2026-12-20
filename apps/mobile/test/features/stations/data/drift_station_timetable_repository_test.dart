@@ -1,8 +1,27 @@
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_timetable_repository.dart';
 import 'package:easysubway_mobile/features/stations/data/server_station_timetable_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _RecordingQueryInterceptor extends QueryInterceptor {
+  _RecordingQueryInterceptor(this.statements);
+
+  final List<String> statements;
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) {
+    statements.add(statement);
+    return super.runSelect(executor, statement, args);
+  }
+}
 
 void main() {
   group('DriftStationTimetableRepository', () {
@@ -501,6 +520,93 @@ void main() {
               'TIMETABLE_NOT_COVERED',
             ),
           ),
+        );
+      },
+    );
+  });
+
+  group('Drift station SQLite query efficiency', () {
+    test(
+      'loadStationTimetableForDate는 요일 판별(is_holiday_override) 쿼리를 중복 실행하지 않는다',
+      () async {
+        final statements = <String>[];
+        final trackedDb = CatalogDatabase(
+          NativeDatabase.memory().interceptWith(
+            _RecordingQueryInterceptor(statements),
+          ),
+        );
+        addTearDown(trackedDb.close);
+        await trackedDb.seedBaselineIfEmpty();
+        await trackedDb.customStatement('''
+          INSERT INTO service_calendars (service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday, start_date, end_date)
+          VALUES ('cal-sat', 0, 0, 0, 0, 0, 1, 0, '20260101', '20261231')
+        ''');
+        await trackedDb.customStatement('''
+          INSERT INTO transit_routes (id, line_id, direction_name)
+          VALUES ('route-sat', 'seoul-4', '오이도 방면')
+        ''');
+        await trackedDb.customStatement('''
+          INSERT INTO transit_trips (id, route_id, service_id, service_class, service_pattern)
+          VALUES ('trip-sat-1', 'route-sat', 'cal-sat', 'SUBWAY', 'LOCAL')
+        ''');
+        await trackedDb.customStatement('''
+          INSERT INTO transit_stop_times (trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds, pickup_type, drop_off_type)
+          VALUES ('trip-sat-1', 1, 'station-sangnoksu', 'seoul-4', 36000, 36000, 0, 0)
+        ''');
+        statements.clear();
+
+        final trackedRepo = DriftStationTimetableRepository(
+          database: trackedDb,
+        );
+        final timetable = await trackedRepo.loadStationTimetableForDate(
+          stationId: 'station-sangnoksu',
+          lineId: 'seoul-4',
+          date: DateTime.utc(2026, 9, 26), // 토요일
+        );
+        expect(timetable.dayType, StationTimetableDayType.saturday);
+        final holidayProbeCount = statements
+            .where((sql) => sql.contains('is_holiday_override'))
+            .length;
+        expect(holidayProbeCount, 1);
+      },
+    );
+
+    test(
+      'DriftStationRepository.getNetworkMap 노선 조회는 route_map_positions 지역 인덱스를 탄다',
+      () async {
+        final statements = <String>[];
+        final trackedDb = CatalogDatabase(
+          NativeDatabase.memory().interceptWith(
+            _RecordingQueryInterceptor(statements),
+          ),
+        );
+        addTearDown(trackedDb.close);
+        await trackedDb.seedBaselineIfEmpty();
+        statements.clear();
+
+        final stationRepo = DriftStationRepository(database: trackedDb);
+        await stationRepo.getNetworkMap(region: '수도권');
+
+        final lineQuery = statements.firstWhere(
+          (sql) =>
+              sql.contains('SELECT DISTINCT l.id') &&
+              sql.contains('route_map_positions rmp'),
+        );
+        final planRows = await trackedDb
+            .customSelect(
+              'EXPLAIN QUERY PLAN $lineQuery',
+              variables: [Variable.withString('수도권')],
+            )
+            .get();
+        final details = planRows
+            .map((row) => row.read<String>('detail'))
+            .toList();
+        expect(
+          details.any(
+            (detail) => detail.contains('idx_route_map_positions_region_line'),
+          ),
+          isTrue,
+          reason: 'Expected region index search, got plan: $details',
         );
       },
     );

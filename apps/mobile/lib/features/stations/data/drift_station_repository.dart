@@ -126,22 +126,16 @@ class DriftStationRepository
         .customSelect(
           '''
           SELECT DISTINCT l.id, l.name_ko, l.color, COALESCE(rmp.region, s.region, '') AS region
-          FROM lines l
-          JOIN station_lines sl ON sl.line_id = l.id
+          FROM route_map_positions rmp
+          JOIN station_lines sl
+            ON sl.station_id = rmp.station_id
+           AND sl.line_id = rmp.line_id
+          JOIN lines l ON l.id = sl.line_id
           JOIN stations s ON s.id = sl.station_id
-          JOIN route_map_positions rmp
-            ON rmp.station_id = sl.station_id
-           AND rmp.line_id = sl.line_id
-          WHERE (
-            rmp.region = ?
-            OR (rmp.region IS NULL AND COALESCE(s.region, '') = ?)
-          )
+          WHERE rmp.region = ?
           ORDER BY l.name_ko
           ''',
-          variables: [
-            Variable.withString(selectedRegion),
-            Variable.withString(selectedRegion),
-          ],
+          variables: [Variable.withString(selectedRegion)],
         )
         .get();
     final lines = lineRows

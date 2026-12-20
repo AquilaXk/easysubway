@@ -37,42 +37,47 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     int? minDepartureSeconds,
   }) async {
     var targetDate = referenceDate;
+    StationTimetableDayType? resolvedTargetDayType;
     final seoulRef = journeySeoulWallTime(referenceDate);
     if (minDepartureSeconds == null &&
-        dayType == StationTimetableDayType.weekday &&
-        (seoulRef.weekday > DateTime.friday ||
-            await _resolveDayTypeForDate(referenceDate) ==
-                StationTimetableDayType.sundayHoliday)) {
-      final feedEndDate = await database.transitFeedEndDate();
-      var foundWeekday = false;
-      for (var offset = 1; offset <= _maxWeekdayHolidayProbes * 2; offset++) {
-        final candidate = DateTime.utc(
-          seoulRef.year,
-          seoulRef.month,
-          seoulRef.day + offset,
-        );
-        if (candidate.weekday > DateTime.friday) {
-          continue;
-        }
-        final candidateKey = _formatDateKey(candidate);
-        if (feedEndDate != null && candidateKey.compareTo(feedEndDate) > 0) {
-          break;
-        }
-        final candidateRef = DateTime.utc(
-          candidate.year,
-          candidate.month,
-          candidate.day,
-          3,
-        );
-        if (await _resolveDayTypeForDate(candidateRef) ==
-            StationTimetableDayType.weekday) {
-          targetDate = candidateRef;
-          foundWeekday = true;
-          break;
-        }
+        dayType == StationTimetableDayType.weekday) {
+      if (seoulRef.weekday <= DateTime.friday) {
+        resolvedTargetDayType = await _resolveDayTypeForDate(referenceDate);
       }
-      if (!foundWeekday && seoulRef.weekday > DateTime.friday) {
-        throw const StationTimetableUnavailable('TIMETABLE_NOT_COVERED');
+      if (seoulRef.weekday > DateTime.friday ||
+          resolvedTargetDayType == StationTimetableDayType.sundayHoliday) {
+        final feedEndDate = await database.transitFeedEndDate();
+        var foundWeekday = false;
+        for (var offset = 1; offset <= _maxWeekdayHolidayProbes * 2; offset++) {
+          final candidate = DateTime.utc(
+            seoulRef.year,
+            seoulRef.month,
+            seoulRef.day + offset,
+          );
+          if (candidate.weekday > DateTime.friday) {
+            continue;
+          }
+          final candidateKey = _formatDateKey(candidate);
+          if (feedEndDate != null && candidateKey.compareTo(feedEndDate) > 0) {
+            break;
+          }
+          final candidateRef = DateTime.utc(
+            candidate.year,
+            candidate.month,
+            candidate.day,
+            3,
+          );
+          final candidateDayType = await _resolveDayTypeForDate(candidateRef);
+          if (candidateDayType == StationTimetableDayType.weekday) {
+            targetDate = candidateRef;
+            resolvedTargetDayType = candidateDayType;
+            foundWeekday = true;
+            break;
+          }
+        }
+        if (!foundWeekday && seoulRef.weekday > DateTime.friday) {
+          throw const StationTimetableUnavailable('TIMETABLE_NOT_COVERED');
+        }
       }
     }
     return _loadStationTimetableExact(
@@ -81,6 +86,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
       dayType: dayType,
       referenceDate: targetDate,
       minDepartureSeconds: minDepartureSeconds,
+      resolvedDateDayType: resolvedTargetDayType,
     );
   }
 
@@ -90,6 +96,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     required StationTimetableDayType dayType,
     required DateTime referenceDate,
     int? minDepartureSeconds,
+    StationTimetableDayType? resolvedDateDayType,
   }) async {
     final dayKey = _dayKeyFor(dayType);
     final seoulRef = journeySeoulWallTime(referenceDate);
@@ -99,7 +106,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
       throw const StationTimetableUnavailable('TIMETABLE_NOT_COVERED');
     }
     final resolvedDateDayKey = _dayKeyFor(
-      await _resolveDayTypeForDate(referenceDate),
+      resolvedDateDayType ?? await _resolveDayTypeForDate(referenceDate),
     );
 
     final hasMinDeparture =
@@ -275,6 +282,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
       dayType: dayType,
       referenceDate: date,
       minDepartureSeconds: minDepartureSeconds,
+      resolvedDateDayType: dayType,
     );
   }
 
