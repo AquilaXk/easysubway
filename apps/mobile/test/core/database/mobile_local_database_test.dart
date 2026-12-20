@@ -281,16 +281,14 @@ void main() {
     },
   );
 
-  test(
-    'catalog DB migration은 v18 데이터를 보존하고 v19 열과 인덱스를 추가한다',
-    () async {
-      final directory = await Directory.systemTemp.createTemp(
-        'easysubway-catalog-v18-',
-      );
-      addTearDown(() => directory.delete(recursive: true));
-      final file = File('${directory.path}/catalog.sqlite');
-      final legacy = sqlite.sqlite3.open(file.path);
-      legacy.execute('''
+  test('catalog DB migration은 v18 데이터를 보존하고 v19 열과 인덱스를 추가한다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-catalog-v18-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/catalog.sqlite');
+    final legacy = sqlite.sqlite3.open(file.path);
+    legacy.execute('''
         CREATE TABLE station_lines (
           station_id TEXT NOT NULL,
           line_id TEXT NOT NULL,
@@ -299,52 +297,51 @@ void main() {
           PRIMARY KEY (station_id, line_id)
         )
       ''');
-      legacy.execute('''
+    legacy.execute('''
         CREATE TABLE transit_trips (
           id TEXT NOT NULL PRIMARY KEY,
           service_class TEXT NOT NULL DEFAULT 'SUBWAY'
         )
       ''');
-      legacy.execute(
-        'CREATE TABLE station_exits (id TEXT NOT NULL PRIMARY KEY, station_id TEXT NOT NULL)',
-      );
-      legacy.execute(
-        'CREATE TABLE data_quality_records (id TEXT NOT NULL PRIMARY KEY, target_id TEXT NOT NULL, target_type TEXT NOT NULL)',
-      );
-      legacy.execute(
-        "INSERT INTO station_lines VALUES ('station-sadang', 'seoul-2', '226', 1)",
-      );
-      legacy.execute("INSERT INTO transit_trips VALUES ('trip-v18', 'SUBWAY')");
-      legacy.execute('PRAGMA user_version = 18');
-      legacy.close();
+    legacy.execute(
+      'CREATE TABLE station_exits (id TEXT NOT NULL PRIMARY KEY, station_id TEXT NOT NULL)',
+    );
+    legacy.execute(
+      'CREATE TABLE data_quality_records (id TEXT NOT NULL PRIMARY KEY, target_id TEXT NOT NULL, target_type TEXT NOT NULL)',
+    );
+    legacy.execute(
+      "INSERT INTO station_lines VALUES ('station-sadang', 'seoul-2', '226', 1)",
+    );
+    legacy.execute("INSERT INTO transit_trips VALUES ('trip-v18', 'SUBWAY')");
+    legacy.execute('PRAGMA user_version = 18');
+    legacy.close();
 
-      final database = CatalogDatabase.file(file);
-      addTearDown(database.close);
-      final stationLine = await database
-          .customSelect(
-            "SELECT station_id, platform_info FROM station_lines WHERE station_id = 'station-sadang'",
-          )
-          .getSingle();
-      final trip = await database
-          .customSelect(
-            "SELECT id, train_no FROM transit_trips WHERE id = 'trip-v18'",
-          )
-          .getSingle();
-      final indexes = await database
-          .customSelect(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_station_exits_station', 'idx_data_quality_records_target')",
-          )
-          .get();
+    final database = CatalogDatabase.file(file);
+    addTearDown(database.close);
+    final stationLine = await database
+        .customSelect(
+          "SELECT station_id, platform_info FROM station_lines WHERE station_id = 'station-sadang'",
+        )
+        .getSingle();
+    final trip = await database
+        .customSelect(
+          "SELECT id, train_no FROM transit_trips WHERE id = 'trip-v18'",
+        )
+        .getSingle();
+    final indexes = await database
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_station_exits_station', 'idx_data_quality_records_target')",
+        )
+        .get();
 
-      expect(catalogDatabaseSchemaVersion, 19);
-      expect(stationLine.read<String>('platform_info'), '');
-      expect(trip.read<String?>('train_no'), null);
-      expect(
-        indexes.map((row) => row.read<String>('name')).toSet(),
-        {'idx_station_exits_station', 'idx_data_quality_records_target'},
-      );
-    },
-  );
+    expect(catalogDatabaseSchemaVersion, 19);
+    expect(stationLine.read<String>('platform_info'), '');
+    expect(trip.read<String?>('train_no'), null);
+    expect(indexes.map((row) => row.read<String>('name')).toSet(), {
+      'idx_station_exits_station',
+      'idx_data_quality_records_target',
+    });
+  });
 
   test('내장 baseline 데이터팩은 schemaVersion과 상록수/사당 기본 데이터를 제공한다', () async {
     final directory = await Directory.systemTemp.createTemp(
