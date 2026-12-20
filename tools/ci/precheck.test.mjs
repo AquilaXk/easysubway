@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   checkChangedMobileLineCoverage,
   createChecks,
+  defaultRunCommand,
   resolveDartExecutable,
   resolveFlutterExecutable,
   runPrecheck,
@@ -77,6 +78,11 @@ test("precheck runs every check and reports which check failed with its output",
         ],
         cwd: repositoryRoot,
       },
+      {
+        executable: "node",
+        args: ["tools/repo/refresh-documentation-fragment.mjs", "--worktree", "--check"],
+        cwd: repositoryRoot,
+      },
       { executable: "node", args: ["tools/ci/mobile-golden-parity.mjs"], cwd: repositoryRoot },
       {
         executable: "dart",
@@ -96,6 +102,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["basemap-provenance", true],
     ["test-ownership", false],
     ["backend-ci-gradle-contracts", true],
+    ["documentation-fragment-sync", true],
     ["coverage-ratchet", true],
     ["golden-parity", true],
     ["mobile-dart-format", true],
@@ -112,10 +119,11 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /data test ownership validation failed with 1 issue\(s\)/);
   assert.match(text, /UNOWNED_TRACKED_TEST/);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
+  assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/9 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/10 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -150,13 +158,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/9 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/10 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all nine checks pass", () => {
+test("precheck succeeds only when all ten checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -183,12 +191,13 @@ test("precheck succeeds only when all nine checks pass", () => {
     "basemap-provenance",
     "test-ownership",
     "backend-ci-gradle-contracts",
+    "documentation-fragment-sync",
     "coverage-ratchet",
     "golden-parity",
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 9 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 10 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -228,7 +237,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/9 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/10 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 
@@ -542,6 +551,164 @@ test("checkChangedMobileLineCoverage handles ++ body lines, user git diff config
       ["coverage-ratchet"],
     );
     assert.match(lines.join("\n"), /FAIL coverage-ratchet: changed mobile Dart line coverage failed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("precheck documentation-fragment-sync catches uncommitted, committed workflow drift, and catalog drift", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "precheck-doc-fragment-"));
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+  const refreshScript = path.join(repositoryRoot, "tools/repo/refresh-documentation-fragment.mjs");
+
+  try {
+    git(["init", "-b", "main"]);
+    mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
+    mkdirSync(path.join(dir, "contracts/documentation"), { recursive: true });
+    mkdirSync(path.join(dir, "tools/ci"), { recursive: true });
+    copyFileSync(
+      path.join(repositoryRoot, "tools/ci/mobile-coverage-policy.json"),
+      path.join(dir, "tools/ci/mobile-coverage-policy.json"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "tools/ci/mobile-coverage-baseline.json"),
+      path.join(dir, "tools/ci/mobile-coverage-baseline.json"),
+    );
+
+    const workflowPath = path.join(dir, ".github/workflows/backend-ci.yml");
+    writeFileSync(workflowPath, "name: Backend CI\non: push\n");
+    git(["add", ".github/workflows/backend-ci.yml", "tools/ci/mobile-coverage-policy.json", "tools/ci/mobile-coverage-baseline.json"]);
+    git(["commit", "-m", "initial workflow"]);
+
+    const headSha = git(["rev-parse", "HEAD"]).trim();
+    const workflowBlob = git(["hash-object", ".github/workflows/backend-ci.yml"]).trim();
+    const observedAt = "2026-12-20T00:00:00.000Z";
+    const identity = `git:${headSha}:.github/workflows/backend-ci.yml:${workflowBlob}`;
+
+    const fragmentPath = path.join(dir, "contracts/documentation/documentation-fragment.json");
+    writeFileSync(
+      fragmentPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          repository: "AquilaXk/easysubway",
+          sourceSha: headSha,
+          status: "ACTIVE",
+          lastVerifiedAt: observedAt,
+          resources: [
+            {
+              resource: "AquilaXk/easysubway:.github/workflows/backend-ci.yml",
+              sourceSurface: "TRACKED",
+              canonicalIdentity: identity,
+              lastVerifiedIdentity: identity,
+              lastVerifiedAt: observedAt,
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    const fragmentBlob = git(["hash-object", "contracts/documentation/documentation-fragment.json"]).trim();
+    const catalogPath = path.join(dir, "contracts/documentation/documentation-system-catalog.json");
+    writeFileSync(
+      catalogPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          repositories: [
+            {
+              repository: "AquilaXk/easysubway",
+              status: "ACTIVE",
+              fragment: {
+                path: "contracts/documentation/documentation-fragment.json",
+                blobSha: fragmentBlob,
+                lastVerifiedAt: observedAt,
+              },
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    git(["add", "contracts/documentation/documentation-fragment.json", "contracts/documentation/documentation-system-catalog.json"]);
+    git(["commit", "-m", "add synced fragment and catalog"]);
+
+    const runFragmentPrecheck = () => {
+      const { lines, output } = collectOutput();
+      const result = runPrecheck({
+        checks: createChecks({
+          repositoryRoot: dir,
+          nodePath: process.execPath,
+          flutterPath: "flutter",
+          dartPath: "dart",
+          checkChangedMobileCoverage: false,
+          runCommand: (executable, args, options) => {
+            if (args[0] === "tools/repo/refresh-documentation-fragment.mjs") {
+              return defaultRunCommand(executable, [refreshScript, ...args.slice(1)], options);
+            }
+            return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+          },
+        }),
+        output,
+      });
+      return { result, text: lines.join("\n") };
+    };
+
+    // 1) Initial clean state passes
+    const initial = runFragmentPrecheck();
+    assert.equal(initial.result.ok, true);
+    assert.match(initial.text, /^PASS documentation-fragment-sync$/m);
+
+    // 2) Uncommitted workflow edit fails closed before commit
+    writeFileSync(workflowPath, "name: Backend CI\non: [push, pull_request]\n");
+    const uncommitted = runFragmentPrecheck();
+    assert.equal(uncommitted.result.ok, false);
+    assert.deepEqual(
+      uncommitted.result.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+      ["documentation-fragment-sync"],
+    );
+    assert.match(uncommitted.text, /has uncommitted working tree changes/);
+
+    // 3) Committed workflow edit without fragment refresh fails closed with blob drift
+    git(["add", ".github/workflows/backend-ci.yml"]);
+    git(["commit", "-m", "edit workflow without fragment refresh"]);
+    const drifted = runFragmentPrecheck();
+    assert.equal(drifted.result.ok, false);
+    assert.deepEqual(
+      drifted.result.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+      ["documentation-fragment-sync"],
+    );
+    assert.match(drifted.text, /DRIFT DETECTED/);
+    assert.match(drifted.text, /\.github\/workflows\/backend-ci\.yml: blob changed/);
+
+    // 4) Refresh fragment + catalog, then tamper catalog -> fails closed on catalog drift
+    execFileSync(process.execPath, [refreshScript, "--worktree"], { cwd: dir, encoding: "utf8" });
+    const syncedCatalogText = readFileSync(catalogPath, "utf8");
+    const staleCatalog = JSON.parse(syncedCatalogText);
+    staleCatalog.repositories[0].fragment.blobSha = "0".repeat(40);
+    writeFileSync(catalogPath, JSON.stringify(staleCatalog, null, 2) + "\n");
+    const catalogDrift = runFragmentPrecheck();
+    assert.equal(catalogDrift.result.ok, false);
+    assert.match(catalogDrift.text, /catalog blobSha/);
+
+    // 5) Restore synced catalog -> passes
+    writeFileSync(catalogPath, syncedCatalogText);
+    const synced = runFragmentPrecheck();
+    assert.equal(synced.result.ok, true);
+    assert.match(synced.text, /^PASS documentation-fragment-sync$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

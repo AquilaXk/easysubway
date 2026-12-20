@@ -522,6 +522,12 @@ export function createChecks({
       ],
       ...shared,
     }),
+    nodeCommandCheck({
+      name: "documentation-fragment-sync",
+      script: "tools/repo/refresh-documentation-fragment.mjs",
+      args: ["--worktree", "--check"],
+      ...shared,
+    }),
     coverageRatchetCheck(repositoryRoot, {
       checkChangedMobileCoverage,
       env,
