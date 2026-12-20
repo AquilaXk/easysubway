@@ -60,6 +60,6 @@ public record RealtimeArrivalResult(
 		if ("EMPTY_PROVIDER_RESULT".equals(code)) {
 			return cause;
 		}
-		return cause + " 역 정보와 경로 검색은 계속 이용할 수 있습니다.";
+		return cause + " 역 정보와 경로 검색은 계속 제공합니다.";
 	}
 }

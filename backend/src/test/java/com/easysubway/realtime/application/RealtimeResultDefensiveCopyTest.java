@@ -63,7 +63,7 @@ class RealtimeResultDefensiveCopyTest {
 			.isEqualTo("지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.");
 		for (String message : new String[] {timeout.message(), quota.message(), error.message()}) {
 			assertThat(message)
-				.contains("역 정보와 경로 검색은 계속 이용")
+				.contains("역 정보와 경로 검색은 계속 제공")
 				.doesNotContain("PROVIDER_")
 				.doesNotContain("MAPPING_")
 				.doesNotContain("_EXCEEDED");
