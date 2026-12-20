@@ -469,7 +469,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        '노선도와 역 정보는 계속 이용할 수 있어요',
+                        '노선도와 역 정보는 계속 제공합니다',
                         style: textTheme.bodyLarge?.copyWith(
                           color: EasySubwayAccessibleColors.text,
                           height: 1.35,

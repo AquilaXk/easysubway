@@ -431,10 +431,10 @@ abstract final class JourneyV3LocalizedCatalog {
       correctiveActionRequired: true,
       primaryAction: JourneyV3AppAction.close,
       title: '앱을 최신 버전으로 업데이트해 주세요',
-      guidance: '스토어에서 최신 버전으로 업데이트하면 길찾기를 계속 이용할 수 있어요.',
+      guidance: '스토어에서 최신 버전으로 업데이트한 뒤 길찾기를 이용해 주세요.',
       actionLabel: '닫기',
       semanticsLabel:
-          '앱을 최신 버전으로 업데이트해 주세요. 스토어에서 최신 버전으로 업데이트하면 길찾기를 계속 이용할 수 있어요.',
+          '앱을 최신 버전으로 업데이트해 주세요. 스토어에서 최신 버전으로 업데이트한 뒤 길찾기를 이용해 주세요.',
     ),
     'UNKNOWN_FAILURE': JourneyV3LocalizedErrorEntry(
       code: 'UNKNOWN_FAILURE',

@@ -289,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(
         SemanticsService.sendAnnouncement(
           View.of(context),
-          '출발과 도착이 정해져 경로 결과를 보여드려요.',
+          '출발과 도착이 정해져 경로 결과를 표시합니다.',
           Directionality.of(context),
         ),
       );

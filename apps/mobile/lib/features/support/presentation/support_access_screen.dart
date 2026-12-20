@@ -95,7 +95,7 @@ class SupportAccessScreen extends StatelessWidget {
           key: const Key('supportGuideInquiryItem'),
           iconName: 'send',
           title: '문의하기',
-          subtitle: '이용 중 불편한 점이나 의견을 보낼 수 있어요',
+          subtitle: '이용 중 불편한 점과 의견 접수',
           onTap: onOpenInquiry!,
         ),
       if (onOpenServiceInfo != null)
@@ -103,7 +103,7 @@ class SupportAccessScreen extends StatelessWidget {
           key: const Key('supportGuideServiceInfoItem'),
           iconName: 'info-circle',
           title: '서비스 정보',
-          subtitle: '앱 버전과 이용약관, 안내를 볼 수 있어요',
+          subtitle: '앱 버전, 이용약관, 안내',
           onTap: onOpenServiceInfo!,
         ),
     ];
@@ -165,17 +165,17 @@ class SupportAccessScreen extends StatelessWidget {
                 _SupportGuideTile(
                   iconName: 'map',
                   title: '노선도와 역 둘러보기',
-                  subtitle: '노선도에서 역을 누르면 실시간 도착, 시간표, 출구 위치를 바로 확인할 수 있어요.',
+                  subtitle: '노선도에서 역을 눌러 실시간 도착, 시간표, 출구 위치 확인',
                 ),
                 _SupportGuideTile(
                   iconName: 'route',
                   title: '이동 조건 맞춤 길찾기',
-                  subtitle: '출발역과 도착역을 고르고 계단 없이 또는 휠체어 이용 조건으로 경로를 찾을 수 있어요.',
+                  subtitle: '출발역과 도착역, 계단 없이 또는 휠체어 이용 조건으로 경로 검색',
                 ),
                 _SupportGuideTile(
                   iconName: 'alert-circle',
                   title: '고장 시설 제보하기',
-                  subtitle: '고장 난 엘리베이터나 리프트를 발견하면 역 화면에서 사진과 함께 알려줄 수 있어요.',
+                  subtitle: '고장 난 엘리베이터나 리프트를 역 화면에서 사진과 함께 제보',
                 ),
               ],
             ),

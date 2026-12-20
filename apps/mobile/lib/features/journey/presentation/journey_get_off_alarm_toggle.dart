@@ -202,8 +202,8 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
               _busy
                   ? '알림을 준비하고 있어요.'
                   : enabled
-                  ? '선택한 경로의 환승·도착 전에 알려드려요.'
-                  : '환승·도착 전에 알림을 받아요.',
+                  ? '선택한 경로의 환승·도착 전에 알립니다.'
+                  : '환승·도착 전에 알림을 받습니다.',
             ),
             value: enabled,
             onChanged: _busy ? null : _toggle,

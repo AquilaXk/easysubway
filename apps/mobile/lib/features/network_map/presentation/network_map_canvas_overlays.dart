@@ -46,7 +46,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
   ) {
     return Semantics(
       label: '노선도',
-      hint: '역을 누르면 출발, 도착, 역 정보를 볼 수 있어요',
+      hint: '역을 눌러 출발, 도착, 역 정보를 선택합니다',
       child: Listener(
         onPointerCancel: (_) => _endScaleGesture(),
         child: GestureDetector(

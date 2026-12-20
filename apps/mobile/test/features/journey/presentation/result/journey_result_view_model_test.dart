@@ -1023,7 +1023,7 @@ void main() {
     final copy = journeyFailureCopy(disposition);
 
     expect(copy.message, '계단 없이 갈 수 있는 경로를 찾지 못했어요.');
-    expect(copy.detail, '일반 경로를 볼까요? 환승할 때 계단이 있는지 함께 알려 드려요.');
+    expect(copy.detail, '일반 경로도 함께 찾습니다. 환승 구간의 계단 여부를 표시합니다.');
     expect(copy.offersStandardRoutes, isTrue);
     expect(copy.message, isNot(contains('검증')));
   });

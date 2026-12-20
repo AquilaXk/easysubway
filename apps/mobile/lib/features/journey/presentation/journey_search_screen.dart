@@ -886,7 +886,7 @@ class _JourneyIdleGuideSection extends StatelessWidget {
       MobilityPreset.stepFree => '휠체어 이용 동선 우선',
     };
     final profileDescription = switch (preset) {
-      MobilityPreset.standard => '가장 빠른 길과 환승이 적은 길을 함께 찾아드려요.',
+      MobilityPreset.standard => '가장 빠른 길과 환승이 적은 길을 함께 찾습니다.',
       MobilityPreset.slow => '환승과 이동 보행 시간을 여유 있게 계산합니다.',
       MobilityPreset.noStairs => '승강기와 경사로 동선을 우선해 경로를 찾습니다.',
       MobilityPreset.stepFree => '승강기·경사로·틈 정보를 우선 안내합니다.',
@@ -906,7 +906,7 @@ class _JourneyIdleGuideSection extends StatelessWidget {
           leadingIconName: 'clock',
           leadingColor: EasySubwayAccessibleColors.contentSecondary,
           title: '출발 시각',
-          subtitle: '지금 출발, 예약 시각, 막차 기준을 바로 바꿀 수 있어요.',
+          subtitle: '지금 출발, 예약 시각, 막차 기준을 선택합니다.',
         ),
       ],
     );
