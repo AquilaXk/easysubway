@@ -35,6 +35,9 @@ const _bannedTerms = <String>[
   '볼 수 있어요', '알 수 있어요', '확인할 수 있습니다', '이용할 수 있습니다',
   '사용할 수 있습니다', '받아요', '알려드려요', '있을 수 있어요', '안내해요',
   '계산해요', '좋아요', '바탕으로 해요', '찾아줘요',
+  // 빈 상태 설명 부제 패턴(2026-12-20 QA): 빈 상태는 단일 사실 문구만 노출한다.
+  '여기에 표시됩니다', '여기에 표시돼요', '여기에 나타납니다', '여기에 보여요',
+  '여기에 쌓여요', '여기에서 확인', '여기에서 보',
 ];
 
 /// 화면에 보이지 않는 문자열만 예외로 둔다(파일 경로 접미사, 리터럴 전문, 사유).
@@ -296,6 +299,15 @@ final f = Tooltip(message: 'asset', child: x);
     test('한글이 없는 식별자 문자열은 검사하지 않는다', () {
       expect(_bannedTermsIn('STEP_FREE'), isEmpty);
       expect(_bannedTermsIn('assets/datapacks/source-inventory.json'), isEmpty);
+    });
+
+    test('빈 상태 설명 부제 패턴은 금지어로 잡는다', () {
+      expect(_bannedTermsIn('즐겨찾기 시설과 제보 상태가 바뀌면 알림이 여기에 표시됩니다.'), [
+        '여기에 표시됩니다',
+      ]);
+      expect(_bannedTermsIn('운행 장애나 안내가 생기면 여기에 표시돼요'), ['여기에 표시돼요']);
+      expect(_bannedTermsIn('새 알림이 없습니다'), isEmpty);
+      expect(_bannedTermsIn('지금은 공지사항이 없어요'), isEmpty);
     });
   });
 
