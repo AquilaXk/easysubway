@@ -10,7 +10,7 @@ part 'catalog_database.g.dart';
 part 'catalog_database_rescue.dart';
 part 'catalog_database_seed.dart';
 
-const catalogDatabaseSchemaVersion = 18;
+const catalogDatabaseSchemaVersion = 19;
 
 /// `transit_feed_info.feed_end_date`의 `YYYYMMDD` 형식 판정.
 ///
@@ -32,6 +32,9 @@ const rawSqlCatalogTableNames = <String>{
   'route_map_positions',
   'route_map_line_tracks',
   'transit_feed_info',
+  'station_contacts',
+  'transfer_guide_sources',
+  'transfer_guide_steps',
 };
 
 /// 팩에 없어도 앱이 빈 테이블로 만들어 여는 카탈로그 테이블.
@@ -71,12 +74,18 @@ const rescuableCatalogTableNames = <String>{
 
 /// 없어도 팩을 거부하지 않지만 빈 테이블로 만들어서도 안 되는 카탈로그 테이블.
 ///
-/// `transit_feed_info`가 유일하다. 빈 테이블을 만들면 시간표 쿼리가 붙이는 유효기간 필터가
-/// 어떤 기준일에도 참이 될 수 없어 시간표가 전부 사라지므로 구제 대상이 될 수 없다. 반대로
-/// 결측을 이유로 팩 전체를 거부하면 과잉 대응이다 — 결측 시 필터를 생략하는 쿼리 가드
-/// 대칭화는 [hasTransitFeedValidityWindow]로 이미 지원한다. 그래서 "만들지도 않고
-/// 막지도 않는" 제3의 분류로 둔다.
-const absenceTolerantCatalogTableNames = <String>{'transit_feed_info'};
+/// - `transit_feed_info`: 빈 테이블을 만들면 시간표 쿼리가 붙이는 유효기간 필터가
+///   어떤 기준일에도 참이 될 수 없어 시간표가 전부 사라지므로 구제 대상이 될 수 없다.
+///   결측 시 필터를 생략하는 쿼리 가드 대칭화는 [hasTransitFeedValidityWindow]로 지원한다.
+/// - `station_contacts`, `transfer_guide_sources`, `transfer_guide_steps`:
+///   v19 원천 테이블로, 앱은 `_hasTable(...)` 가드로 없을 때 빈 목록을 반환한다.
+///   구번들/구팩에서 결측이어도 차단하거나 빈 테이블을 덮어쓰지 않는다.
+const absenceTolerantCatalogTableNames = <String>{
+  'transit_feed_info',
+  'station_contacts',
+  'transfer_guide_sources',
+  'transfer_guide_steps',
+};
 
 /// 수도권 통합요금 기본거리(10km) 초과분 요금 단계(#1911).
 ///
@@ -263,6 +272,24 @@ class CatalogDatabase extends _$CatalogDatabase {
             "TEXT NOT NULL DEFAULT 'SUBWAY'",
           );
           await migrator.createTable(routeServiceArtifactEvidence);
+        }
+        if (from < 19) {
+          await _addColumnIfTableExists(
+            'station_lines',
+            'platform_info',
+            "TEXT NOT NULL DEFAULT ''",
+          );
+          await _addColumnIfTableExists('transit_trips', 'train_no', 'TEXT');
+          await _createIndexIfTableExists(
+            'station_exits',
+            'CREATE INDEX IF NOT EXISTS idx_station_exits_station '
+                'ON station_exits(station_id)',
+          );
+          await _createIndexIfTableExists(
+            'data_quality_records',
+            'CREATE INDEX IF NOT EXISTS idx_data_quality_records_target '
+                'ON data_quality_records(target_id, target_type)',
+          );
         }
       },
       beforeOpen: (_) async {
@@ -742,6 +769,20 @@ class CatalogDatabase extends _$CatalogDatabase {
       return;
     }
     await _addColumnIfMissing(tableName, columnName, definition);
+  }
+
+  Future<void> _createIndexIfTableExists(
+    String tableName,
+    String statement,
+  ) async {
+    final table = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      variables: [Variable<String>(tableName)],
+    ).getSingleOrNull();
+    if (table == null) {
+      return;
+    }
+    await customStatement(statement);
   }
 }
 

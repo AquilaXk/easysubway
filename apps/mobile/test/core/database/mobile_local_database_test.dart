@@ -197,7 +197,7 @@ void main() {
           .customSelect('SELECT id FROM station_car_door_hints')
           .getSingle();
 
-      expect(catalogDatabaseSchemaVersion, 18);
+      expect(catalogDatabaseSchemaVersion, 19);
       expect(fareCount.read<int>('count'), 0);
       expect(hint.read<String>('id'), 'kept-hint');
     },
@@ -229,7 +229,7 @@ void main() {
           .customSelect('SELECT value FROM preserved_rows')
           .getSingle();
 
-      expect(catalogDatabaseSchemaVersion, 18);
+      expect(catalogDatabaseSchemaVersion, 19);
       expect(fareCount.read<int>('count'), 0);
       expect(hintCount.read<int>('count'), 0);
       expect(preserved.read<String>('value'), 'kept');
@@ -274,10 +274,75 @@ void main() {
           )
           .getSingle();
 
-      expect(catalogDatabaseSchemaVersion, 18);
+      expect(catalogDatabaseSchemaVersion, 19);
       expect(trip.read<String>('service_class'), 'SUBWAY');
       expect(edge.read<String>('service_class'), 'SUBWAY');
       expect(evidenceCount.read<int>('count'), 0);
+    },
+  );
+
+  test(
+    'catalog DB migration은 v18 데이터를 보존하고 v19 열과 인덱스를 추가한다',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'easysubway-catalog-v18-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/catalog.sqlite');
+      final legacy = sqlite.sqlite3.open(file.path);
+      legacy.execute('''
+        CREATE TABLE station_lines (
+          station_id TEXT NOT NULL,
+          line_id TEXT NOT NULL,
+          station_code TEXT NOT NULL DEFAULT '',
+          line_sequence INTEGER NOT NULL,
+          PRIMARY KEY (station_id, line_id)
+        )
+      ''');
+      legacy.execute('''
+        CREATE TABLE transit_trips (
+          id TEXT NOT NULL PRIMARY KEY,
+          service_class TEXT NOT NULL DEFAULT 'SUBWAY'
+        )
+      ''');
+      legacy.execute(
+        'CREATE TABLE station_exits (id TEXT NOT NULL PRIMARY KEY, station_id TEXT NOT NULL)',
+      );
+      legacy.execute(
+        'CREATE TABLE data_quality_records (id TEXT NOT NULL PRIMARY KEY, target_id TEXT NOT NULL, target_type TEXT NOT NULL)',
+      );
+      legacy.execute(
+        "INSERT INTO station_lines VALUES ('station-sadang', 'seoul-2', '226', 1)",
+      );
+      legacy.execute("INSERT INTO transit_trips VALUES ('trip-v18', 'SUBWAY')");
+      legacy.execute('PRAGMA user_version = 18');
+      legacy.close();
+
+      final database = CatalogDatabase.file(file);
+      addTearDown(database.close);
+      final stationLine = await database
+          .customSelect(
+            "SELECT station_id, platform_info FROM station_lines WHERE station_id = 'station-sadang'",
+          )
+          .getSingle();
+      final trip = await database
+          .customSelect(
+            "SELECT id, train_no FROM transit_trips WHERE id = 'trip-v18'",
+          )
+          .getSingle();
+      final indexes = await database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_station_exits_station', 'idx_data_quality_records_target')",
+          )
+          .get();
+
+      expect(catalogDatabaseSchemaVersion, 19);
+      expect(stationLine.read<String>('platform_info'), '');
+      expect(trip.read<String?>('train_no'), null);
+      expect(
+        indexes.map((row) => row.read<String>('name')).toSet(),
+        {'idx_station_exits_station', 'idx_data_quality_records_target'},
+      );
     },
   );
 

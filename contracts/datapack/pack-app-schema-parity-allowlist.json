@@ -1,5 +1,25 @@
 {
   "schemaVersion": 1,
   "artifactKind": "pack-app-schema-parity-allowlist",
-  "packs": []
+  "packs": [
+    {
+      "packId": "nationwide",
+      "assetPath": "apps/mobile/assets/datapacks/nationwide.sqlite.gz",
+      "missingTables": [],
+      "missingIndexes": [
+        {
+          "name": "idx_data_quality_records_target",
+          "disposition": "PACK_REBUILD_PENDING",
+          "issue": "#2527",
+          "reason": "2026-12-14 스키마에 추가된 인덱스이며 2026-09-24 번들 팩 재빌드 시 반영 후 이 예외를 제거한다."
+        },
+        {
+          "name": "idx_station_exits_station",
+          "disposition": "PACK_REBUILD_PENDING",
+          "issue": "#2527",
+          "reason": "2026-12-14 스키마에 추가된 인덱스이며 2026-09-24 번들 팩 재빌드 시 반영 후 이 예외를 제거한다."
+        }
+      ]
+    }
+  ]
 }

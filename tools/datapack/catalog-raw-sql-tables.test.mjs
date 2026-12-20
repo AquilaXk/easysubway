@@ -65,6 +65,9 @@ test("raw SQL table catalog는 Hub issue reference와 기존 same-repo issue ref
     route_map_positions: "Hub Issue #2527",
     route_map_line_tracks: "Hub Issue #2527",
     transit_feed_info: "Hub Issue #2530",
+    station_contacts: "#838",
+    transfer_guide_sources: "#957",
+    transfer_guide_steps: "#957",
   });
 
   const transitFeedInfoReason = catalog.tables.find(({ name }) => name === "transit_feed_info").reason;
@@ -88,6 +91,9 @@ test("raw SQL table catalog는 Hub issue reference와 기존 same-repo issue ref
       "core/database/catalog/station_timetable_query.dart",
       "features/home_widget/next_train_widget_repository.dart",
     ],
+    station_contacts: ["features/stations/data/drift_station_details.dart"],
+    transfer_guide_sources: ["features/journey/data/drift_transfer_guide_repository.dart"],
+    transfer_guide_steps: ["features/journey/data/drift_transfer_guide_repository.dart"],
   };
   const assertReadSitesMatchCatalogProjection = (value) => assert.deepEqual(
     Object.fromEntries(value.tables.map(({ name, readSites }) => [name, readSites])),

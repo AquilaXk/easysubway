@@ -350,17 +350,23 @@ export function evaluatePackAppSchemaParity({
   appSchemaVersion,
   driftTables,
   rawSqlTables = [],
+  absenceTolerantTables = [],
   schemaIndexes,
   rescuableTables,
   allowlistEntry,
 }) {
   const packTableSet = new Set(packTables);
   const packIndexSet = new Set(packIndexes);
+  const absenceTolerantSet = new Set(absenceTolerantTables);
   // 기준집합은 drift 선언 ∪ raw SQL 필수 테이블이다. drift 선언만 보면 노선도·시간표가
   // raw SQL로만 읽는 테이블의 결측이 판정 밖으로 새어 나간다.
+  // 단, 앱이 _hasTable 가드로 결측을 명시 허용한 ABSENCE_TOLERATED 테이블은 구팩 결측을 허용한다.
   const requiredTables = [...new Set([...driftTables, ...rawSqlTables])].sort(codepointCompare);
+  const toleratedMissingTables = requiredTables
+    .filter((name) => absenceTolerantSet.has(name) && !packTableSet.has(name))
+    .sort(codepointCompare);
   const missingTables = requiredTables
-    .filter((name) => !packTableSet.has(name))
+    .filter((name) => !absenceTolerantSet.has(name) && !packTableSet.has(name))
     .sort(codepointCompare);
   const missingIndexes = [...schemaIndexes.keys()]
     .filter((name) => !packIndexSet.has(name))
@@ -456,6 +462,7 @@ export function evaluatePackAppSchemaParity({
     rawSqlTableCount: rawSqlTables.length,
     requiredTableCount: requiredTables.length,
     schemaIndexCount: schemaIndexes.size,
+    toleratedMissingTables,
     missingTables,
     missingIndexes,
     unallowedMissingTables,
@@ -586,6 +593,10 @@ export async function checkPackAppSchemaParity({
     catalogDatabaseSource,
     "rawSqlCatalogTableNames",
   );
+  const absenceTolerantTables = parseDartStringSetConstant(
+    catalogDatabaseSource,
+    "absenceTolerantCatalogTableNames",
+  );
   const schemaIndexes = parsePackSchemaIndexes(await readData(PACK_SCHEMA_PATH));
   const catalogPackId = parseCatalogPackId(await readMobile(CATALOG_OPENER_PATH));
   const index = JSON.parse(await readMobile(DATAPACK_INDEX_PATH));
@@ -618,6 +629,14 @@ export async function checkPackAppSchemaParity({
       .filter((entry) => entry.disposition !== "APP_RESCUE" && rescuableTables.has(String(entry.name)))
       .map((entry) =>
         `${RAW_SQL_TABLES_PATH}: '${entry.name}'은 ${entry.disposition}인데 앱이 구제 대상으로 선언했다`),
+    ...(rawSqlContract.tables ?? [])
+      .filter((entry) => entry.disposition === "ABSENCE_TOLERATED" && !absenceTolerantTables.has(String(entry.name)))
+      .map((entry) =>
+        `${CATALOG_DATABASE_PATH}: '${entry.name}'이 ABSENCE_TOLERATED인데 absenceTolerantCatalogTableNames에 없다`),
+    ...(rawSqlContract.tables ?? [])
+      .filter((entry) => entry.disposition !== "ABSENCE_TOLERATED" && absenceTolerantTables.has(String(entry.name)))
+      .map((entry) =>
+        `${RAW_SQL_TABLES_PATH}: '${entry.name}'은 ${entry.disposition}인데 앱이 absenceTolerantCatalogTableNames로 선언했다`),
   ];
 
   const packs = Array.isArray(index.packs) ? index.packs : [];
@@ -654,6 +673,7 @@ export async function checkPackAppSchemaParity({
         appSchemaVersion,
         driftTables,
         rawSqlTables: [...declaredRawSqlTables].sort(codepointCompare),
+        absenceTolerantTables: [...absenceTolerantTables].sort(codepointCompare),
         schemaIndexes,
         rescuableTables,
         allowlistEntry: entriesByPackId.get(String(pack.id)),

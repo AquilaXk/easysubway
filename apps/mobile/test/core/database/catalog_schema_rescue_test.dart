@@ -185,9 +185,11 @@ void main() {
     final tables = await _tableNames(database);
 
     expect(plan.isBlocked, isFalse);
-    expect(plan.toleratedMissingTables, {'transit_feed_info'});
+    expect(plan.toleratedMissingTables, absenceTolerantCatalogTableNames);
     // 빈 테이블을 만들면 시간표 EXISTS 필터가 항상 거짓이 되므로 만들지 않는다(#2530).
-    expect(tables, isNot(contains('transit_feed_info')));
+    for (final table in absenceTolerantCatalogTableNames) {
+      expect(tables, isNot(contains(table)));
+    }
   });
 
   test('노선도 테이블 결측은 구제하고 다른 도메인 데이터는 그대로 둔다', () async {
@@ -327,11 +329,11 @@ void main() {
     final tables = await _tableNames(database);
 
     expect(opener.openedBundledDataPack, isTrue);
-    // drift 선언 33 + raw SQL 3. 이 수가 바뀌었다면 숫자만 고치지 말고 함께 갱신할 대상을
+    // drift 선언 33 + raw SQL 6. 이 수가 바뀌었다면 숫자만 고치지 말고 함께 갱신할 대상을
     // 확인하라 — contracts/datapack/pack-app-schema-parity-allowlist.json,
     // contracts/datapack/catalog-raw-sql-tables.json, rescuableCatalogTableNames,
     // 그리고 새 테이블이 팩에 없다면 팩 재빌드까지다.
-    expect(required.length, 36);
+    expect(required.length, 39);
     expect(
       tables,
       containsAll(required.difference(absenceTolerantCatalogTableNames)),

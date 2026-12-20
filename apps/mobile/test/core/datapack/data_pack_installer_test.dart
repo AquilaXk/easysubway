@@ -208,6 +208,39 @@ void main() {
     );
   });
 
+  test('installer는 catalog-schema.sql v19(PRAGMA user_version = 19) pack을 수락한다', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'easysubway-datapack-v19-user-version-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final sqliteBytes = await _legacySchema1CatalogSqliteBytes(
+      directory,
+      userVersion: 19,
+    );
+    final compressedBytes = gzip.encode(sqliteBytes);
+    final sqliteHash = sha256.convert(sqliteBytes).toString();
+    final installer = DataPackInstaller(
+      catalogDirectory: Directory('${directory.path}/catalog'),
+      userDatabase: userDatabase,
+    );
+
+    final result = await installer.install(
+      pack: _pack(
+        version: '211',
+        sha256: sha256.convert(compressedBytes).toString(),
+        sqliteSha256: sqliteHash,
+        sizeBytes: compressedBytes.length,
+      ),
+      compressedBytes: compressedBytes,
+    );
+
+    expect(result.status, DataPackInstallStatus.installed);
+    expect(result.pointer?.version, '211');
+    expect(result.pointer?.sha256, sqliteHash);
+  });
+
   test('installer는 앱 catalog schema보다 높은 user_version pack을 거부한다', () async {
     final directory = await Directory.systemTemp.createTemp(
       'easysubway-datapack-future-user-version-',

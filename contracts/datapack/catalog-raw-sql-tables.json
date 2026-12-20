@@ -27,16 +27,39 @@
         "features/home_widget/next_train_widget_repository.dart"
       ],
       "reason": "빈 테이블을 만들면 시간표 쿼리의 EXISTS (SELECT 1 FROM transit_feed_info ...) 필터가 항상 거짓이 되어 시간표가 전부 사라지므로 구제 대상이 될 수 없다. 반대로 결측을 이유로 팩 전체를 거부하면 과잉 대응이며, 결측 시 필터를 생략하는 쿼리 가드 대칭화는 Hub Issue #2530이 맡는다. 만들지도 막지도 않는다."
+    },
+    {
+      "name": "station_contacts",
+      "disposition": "ABSENCE_TOLERATED",
+      "issue": "#838",
+      "readSites": [
+        "features/stations/data/drift_station_details.dart"
+      ],
+      "reason": "v19 카탈로그에 추가된 역무실 대표 연락처 테이블이다. 앱은 _hasTable('station_contacts') 가드로 없을 때 빈 목록을 반환하므로 구팩 결측 시 차단하거나 빈 테이블로 덮어쓰지 않는다."
+    },
+    {
+      "name": "transfer_guide_sources",
+      "disposition": "ABSENCE_TOLERATED",
+      "issue": "#957",
+      "readSites": [
+        "features/journey/data/drift_transfer_guide_repository.dart"
+      ],
+      "reason": "v19 카탈로그에 추가된 국토교통부 환승 이동경로 출처 테이블이다. 앱은 _hasTable('transfer_guide_sources') 가드로 없을 때 빈 목록을 반환하므로 구팩 결측 시 차단하거나 빈 테이블로 덮어쓰지 않는다."
+    },
+    {
+      "name": "transfer_guide_steps",
+      "disposition": "ABSENCE_TOLERATED",
+      "issue": "#957",
+      "readSites": [
+        "features/journey/data/drift_transfer_guide_repository.dart"
+      ],
+      "reason": "v19 카탈로그에 추가된 국토교통부 환승 이동경로 단계 테이블이다. 앱은 _hasTable('transfer_guide_steps') 가드로 없을 때 빈 목록을 반환하므로 구팩 결측 시 차단하거나 빈 테이블로 덮어쓰지 않는다."
     }
   ],
   "ignoredTokens": [
     {
       "token": "sqlite_master",
       "reason": "SQLite 내부 카탈로그. 데이터팩이 담는 테이블이 아니다."
-    },
-    {
-      "token": "sqlite_schema",
-      "reason": "sqlite_master의 별칭. 데이터팩이 담는 테이블이 아니다."
     },
     {
       "token": "in",
