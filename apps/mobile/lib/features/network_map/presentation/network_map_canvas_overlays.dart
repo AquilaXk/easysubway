@@ -43,6 +43,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
   Widget _buildGestureSurface(
     MapCameraState camera,
     NetworkMapStationHitGeometry hitGeometry,
+    NetworkMapGeometry geometry,
   ) {
     return Semantics(
       label: '노선도',
@@ -65,6 +66,16 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           onScaleUpdate: _updateCameraForGesture,
           onScaleEnd: (_) => _endScaleGesture(),
           onTapUp: (details) {
+            if (_trySelectRealtimeTrainAt(
+              details.localPosition,
+              camera,
+              geometry,
+            )) {
+              return;
+            }
+            if (_selectedTrainId != null) {
+              _updateCanvasState(() => _selectedTrainId = null);
+            }
             _openNearestStation(details.localPosition, hitGeometry, camera);
           },
         ),
@@ -260,6 +271,226 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     _structuredLineBadgeLabelCache = {
       for (final line in data.lines) line.id: routeMapLineBadgeLabel(line.name),
     };
+    _realtimeTrainProjectorCache = RealtimeTrainProjector.fromMapData(
+      data: data,
+      structuredMap: structured,
+      lineColors: _structuredLineColorsCache!,
+    );
+  }
+
+  void _scheduleRealtimeTrainContextSync(
+    MapCameraState camera,
+    NetworkMapGeometry geometry,
+    NetworkMapData data,
+  ) {
+    final controller = _realtimeTrainController;
+    final projector = _realtimeTrainProjectorCache;
+    if (controller == null || projector == null) {
+      return;
+    }
+    final designScale = _structuredDesignScaleCache ?? 1.0;
+    final visibleByZoom = shouldShowRealtimeTrains(
+      camera: camera,
+      designScale: designScale,
+    );
+    final visibleRawRect = camera.visibleSourceRect
+        .shift(geometry.origin)
+        .inflate(80 / camera.scale);
+    final visibleLines = visibleByZoom && projector.hasCoverage
+        ? projector.visibleCoveredLines(visibleRawRect)
+        : const <RealtimeCoveredLine>[];
+    final priorityLineId = widget.focusedLine?.lineId;
+    final syncKey =
+        '${identityHashCode(projector)}:$visibleByZoom:$priorityLineId:'
+        '${visibleLines.map((line) => line.lineId).join(",")}';
+    if (_lastRealtimeSyncKey == syncKey) {
+      return;
+    }
+    _lastRealtimeSyncKey = syncKey;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _realtimeTrainController != controller) {
+        return;
+      }
+      controller.updateContext(
+        projector: projector,
+        visibleByZoom: visibleByZoom,
+        visibleLines: visibleLines,
+        priorityLineId: priorityLineId,
+      );
+      if (!visibleByZoom && _selectedTrainId != null) {
+        _updateCanvasState(() => _selectedTrainId = null);
+      }
+    });
+  }
+
+  bool _trySelectRealtimeTrainAt(
+    Offset viewportPoint,
+    MapCameraState camera,
+    NetworkMapGeometry geometry,
+  ) {
+    final controller = _realtimeTrainController;
+    final designScale = _structuredDesignScaleCache ?? 1.0;
+    if (controller == null ||
+        !shouldShowRealtimeTrains(camera: camera, designScale: designScale)) {
+      return false;
+    }
+    final markerSize = realtimeTrainMarkerSize(
+      camera: camera,
+      designScale: designScale,
+    );
+    final visible = cullRealtimeTrainsForViewport(
+      trains: controller.evaluateAt(1.0),
+      camera: camera,
+      sourceOrigin: geometry.origin,
+      markerSize: markerSize,
+    );
+    final hit = hitTestRealtimeTrainMarker(
+      viewportPoint: viewportPoint,
+      visibleMarkers: visible,
+      markerSize: markerSize,
+    );
+    if (hit == null) {
+      return false;
+    }
+    _selectRealtimeTrain(hit.train.id);
+    return true;
+  }
+
+  void _selectRealtimeTrain(String trainId) {
+    _updateCanvasState(() {
+      _selectedStation = null;
+      _selectedTrainId = trainId;
+    });
+    widget.onSelectionDismissed();
+  }
+
+  List<Widget> _buildRealtimeTrainHitTargets(
+    MapCameraState camera,
+    NetworkMapGeometry geometry,
+  ) {
+    final controller = _realtimeTrainController;
+    final designScale = _structuredDesignScaleCache ?? 1.0;
+    if (controller == null ||
+        !shouldShowRealtimeTrains(camera: camera, designScale: designScale)) {
+      return const [];
+    }
+    final markerSize = realtimeTrainMarkerSize(
+      camera: camera,
+      designScale: designScale,
+    );
+    return [
+      Positioned.fill(
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final visible = cullRealtimeTrainsForViewport(
+              trains: controller.evaluateAt(1.0),
+              camera: camera,
+              sourceOrigin: geometry.origin,
+              markerSize: markerSize,
+            );
+            if (visible.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            final hitWidth = math.max(
+              EasySubwayTouchTarget.iconOnly,
+              markerSize.width,
+            );
+            final hitHeight = math.max(
+              EasySubwayTouchTarget.iconOnly,
+              markerSize.height,
+            );
+            return Stack(
+              children: [
+                for (final marker in visible)
+                  Positioned(
+                    left: marker.screenCenter.dx - hitWidth * 0.5,
+                    top: marker.screenCenter.dy - hitHeight * 0.5,
+                    width: hitWidth,
+                    height: hitHeight,
+                    child: Semantics(
+                      button: true,
+                      label:
+                          '${marker.train.lineName} ${marker.train.trainNo}열차 ${marker.train.statusSummary}',
+                      child: GestureDetector(
+                        key: Key('realtimeTrainHitTarget-${marker.train.id}'),
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () => _selectRealtimeTrain(marker.train.id),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  Widget? _buildRealtimeTrainPopoverOverlay(
+    MapCameraState camera,
+    NetworkMapGeometry geometry,
+    BoxConstraints constraints,
+  ) {
+    final controller = _realtimeTrainController;
+    final selectedId = _selectedTrainId;
+    final designScale = _structuredDesignScaleCache ?? 1.0;
+    if (controller == null ||
+        selectedId == null ||
+        !shouldShowRealtimeTrains(camera: camera, designScale: designScale)) {
+      return null;
+    }
+    return Positioned.fill(
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          ProjectedRealtimeTrain? train;
+          for (final candidate in controller.evaluateAt(1.0)) {
+            if (candidate.id == selectedId) {
+              train = candidate;
+              break;
+            }
+          }
+          if (train == null) {
+            return const SizedBox.shrink();
+          }
+          final anchor = camera.sourceToViewportPoint(
+            train.sourcePosition - geometry.origin,
+          );
+          const cardWidth = 188.0;
+          const cardHeight = 104.0;
+          const margin = 12.0;
+          final maxLeft = math.max(
+            margin,
+            constraints.maxWidth - cardWidth - margin,
+          );
+          final left = (anchor.dx - cardWidth * 0.5).clamp(margin, maxLeft);
+          final preferredTop = anchor.dy - cardHeight - 16.0;
+          final minTop = _obscuredTop + margin;
+          final maxTop = math.max(
+            minTop,
+            constraints.maxHeight - _obscuredBottom - cardHeight - margin,
+          );
+          final top = preferredTop >= minTop
+              ? preferredTop.clamp(minTop, maxTop)
+              : (anchor.dy + 18.0).clamp(minTop, maxTop);
+          return Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                width: cardWidth,
+                child: RealtimeTrainPopover(
+                  train: train,
+                  onClose: () =>
+                      _updateCanvasState(() => _selectedTrainId = null),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   /// 역 말풍선 꼬리 팁이 닿을 앵커의 source 좌표(#2068 QA). 노드 바닥에서

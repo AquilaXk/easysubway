@@ -533,7 +533,8 @@ RealtimeRepository _defaultRealtimeRepository({
   return _LazyDefaultRealtimeRepository(baseUri, createApiClient);
 }
 
-class _LazyDefaultRealtimeRepository implements RealtimeRepository {
+class _LazyDefaultRealtimeRepository
+    implements RealtimeRepository, RealtimeTrainPositionRepository {
   _LazyDefaultRealtimeRepository(this._baseUri, this._createApiClient);
 
   final Uri? Function() _baseUri;
@@ -545,13 +546,24 @@ class _LazyDefaultRealtimeRepository implements RealtimeRepository {
     return _resolveDelegate().arrivals(query);
   }
 
+  @override
+  Future<RealtimeTrainPositionSnapshot> trainPositions(
+    RealtimeTrainPositionQuery query,
+  ) {
+    final delegate = _resolveDelegate();
+    if (delegate case final RealtimeTrainPositionRepository positionRepo) {
+      return positionRepo.trainPositions(query);
+    }
+    return Future.value(const RealtimeTrainPositionSnapshot.unavailable());
+  }
+
   RealtimeRepository _resolveDelegate() {
     final cachedDelegate = _delegate;
     if (cachedDelegate != null) {
       return cachedDelegate;
     }
     final resolvedBaseUri = _baseUri();
-    final resolvedDelegate = resolvedBaseUri == null
+    final RealtimeRepository resolvedDelegate = resolvedBaseUri == null
         ? const UnavailableRealtimeRepository()
         : RealtimeApiRepository(
             baseUri: resolvedBaseUri,

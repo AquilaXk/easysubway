@@ -9,7 +9,9 @@ import 'package:flutter/scheduler.dart';
 import '../../../accessible_design.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
+import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
+import '../application/realtime_train_controller.dart';
 import '../data/network_map_attribution_cache.dart';
 import '../data/network_map_owner_labels_cache.dart';
 import '../data/network_map_owner_nodes_cache.dart';
@@ -17,6 +19,8 @@ import '../domain/map_camera.dart';
 import '../domain/network_map_models.dart';
 import '../domain/network_map_station_aligner.dart';
 import '../domain/network_map_station_selection.dart';
+import '../domain/realtime_train_coverage.dart';
+import '../domain/realtime_train_projector.dart';
 import '../domain/route_map_design_space.dart';
 import '../domain/route_map_line_overlay_index.dart'
     show routeMapBasemapRegionId;
@@ -28,6 +32,7 @@ import 'network_map_draft_pin.dart';
 import 'network_map_geometry.dart';
 import 'network_map_overlay_inset.dart';
 import 'network_map_unavailable_states.dart';
+import 'realtime_train_overlay.dart';
 import 'route_map_basemap_assets.dart';
 import 'route_map_basemap_view.dart';
 import 'route_map_owner_label_bounds.dart';
@@ -73,6 +78,7 @@ class NetworkMapCanvas extends StatefulWidget {
     this.destinationStationId,
     this.focusedLine,
     this.basemapAssets,
+    this.realtimeTrainPositionRepository,
   });
 
   final NetworkMapData data;
@@ -123,6 +129,9 @@ class NetworkMapCanvas extends StatefulWidget {
 
   /// 바탕 .vec 자산 로더. null이면 [RouteMapBasemapAssets.shared]를 사용한다.
   final RouteMapBasemapAssets? basemapAssets;
+
+  /// 실시간 열차 위치 저장소. null이면 열차 오버레이 조회를 생략한다.
+  final RealtimeTrainPositionRepository? realtimeTrainPositionRepository;
 
   @override
   State<NetworkMapCanvas> createState() => _NetworkMapCanvasState();
@@ -203,6 +212,12 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   // 같은 키로 무효화한다. designScale은 렌더러 모드 판정과 동일 값이어야 한다.
   double? _structuredDesignScaleCache;
   Map<String, RouteMapTransferGroup>? _structuredTransferGroupCache;
+  RealtimeTrainProjector? _realtimeTrainProjectorCache;
+  RealtimeTrainController? _realtimeTrainController;
+  String? _selectedTrainId;
+  bool _appResumed = true;
+  bool _routeVisible = true;
+  String? _lastRealtimeSyncKey;
   NetworkMapStation? _selectedStation;
   // region → attribution 표시 문자열(#1951). manifest 로드 전에는 null로 두고
   // attribution을 표시하지 않는다(로드 실패 시에도 동일하게 조용히 미표기).
@@ -277,6 +292,10 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _appResumed =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _initRealtimeTrainController();
     // #1643 성능 QA: 노선도가 떠 있는 동안 프레임 build/raster 시간을 logcat에
     // 기록한다. 구조화 canvas는 Flutter 자체 렌더 파이프라인이라 dumpsys gfxinfo로
     // 프레임이 잡히지 않으므로 FrameTiming으로 계측한다. release에는 넣지 않는다.
@@ -361,13 +380,38 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
       SchedulerBinding.instance.removeTimingsCallback(_logRouteMapFrameTimings);
     }
     WidgetsBinding.instance.removeObserver(this);
+    _realtimeTrainController?.dispose();
+    _realtimeTrainController = null;
     _pendingCamera = null;
     super.dispose();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    _realtimeTrainController?.setActive(_appResumed && _routeVisible);
+  }
+
+  void _initRealtimeTrainController() {
+    _realtimeTrainController?.dispose();
+    _realtimeTrainController = null;
+    _lastRealtimeSyncKey = null;
+    final repo = widget.realtimeTrainPositionRepository;
+    if (repo == null) {
+      return;
+    }
+    _realtimeTrainController = RealtimeTrainController(repository: repo)
+      ..setActive(_appResumed && _routeVisible);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final routeVisible = TickerMode.valuesOf(context).enabled;
+    if (_routeVisible != routeVisible) {
+      _routeVisible = routeVisible;
+      _realtimeTrainController?.setActive(_appResumed && _routeVisible);
+    }
     final previousTop = _obscuredTop;
     final previousBottom = _obscuredBottom;
     _topInset = NetworkMapObscuredTop.of(context);
@@ -400,12 +444,19 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   @override
   void didUpdateWidget(covariant NetworkMapCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.realtimeTrainPositionRepository !=
+        oldWidget.realtimeTrainPositionRepository) {
+      _initRealtimeTrainController();
+      _selectedTrainId = null;
+    }
     if (widget.data.selectedRegion != oldWidget.data.selectedRegion ||
         widget.basemapAssets != oldWidget.basemapAssets) {
       _basemapFailureMessage = null;
+      _selectedTrainId = null;
     }
     if (widget.selectionClearRevision != oldWidget.selectionClearRevision) {
       _selectedStation = null;
+      _selectedTrainId = null;
     }
     final designated = _newlyDesignatedPinStationIds(oldWidget);
     if (designated.isNotEmpty) {
@@ -451,6 +502,8 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
           if (data.stations.isEmpty) {
             return const OriginalRouteMapUnavailable();
           }
+          _ensureStructuredRouteMap(data);
+          _scheduleRealtimeTrainContextSync(camera, geometry, data);
           final selectedStation = _selectedStationIn(data);
           return Stack(
             children: [
@@ -461,13 +514,33 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
                   data,
                 ),
               ),
-              Positioned.fill(child: _buildGestureSurface(camera, hitGeometry)),
+              if (_realtimeTrainController case final trainController?)
+                Positioned.fill(
+                  child: RealtimeTrainOverlayLayer(
+                    controller: trainController,
+                    camera: camera,
+                    designScale: _structuredDesignScaleCache ?? 1.0,
+                    sourceOrigin: geometry.origin,
+                    selectedTrainId: _selectedTrainId,
+                  ),
+                ),
+              Positioned.fill(
+                child: _buildGestureSurface(camera, hitGeometry, geometry),
+              ),
               if (!_gestureActive)
                 ..._buildStationHitTargets(camera, hitGeometry),
+              if (!_gestureActive)
+                ..._buildRealtimeTrainHitTargets(camera, geometry),
               ..._buildDraftPinOverlays(camera, data, geometry),
               if (!_gestureActive && selectedStation != null)
                 _buildStationPopoverOverlay(
                   selectedStation,
+                  camera,
+                  geometry,
+                  constraints,
+                ),
+              if (!_gestureActive && _selectedTrainId != null)
+                ?_buildRealtimeTrainPopoverOverlay(
                   camera,
                   geometry,
                   constraints,
@@ -652,13 +725,17 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   /// 경우 부모 선택 상태도 비우도록 알린다(그렇지 않으면 prop이 다시 띄운다).
   void _clearSelectionAndNotify() {
     _selectedStation = null;
+    _selectedTrainId = null;
     widget.onSelectionDismissed();
   }
 
   void _dismissSelection() => setState(_clearSelectionAndNotify);
 
   void _selectStation(NetworkMapStation station) {
-    setState(() => _selectedStation = station);
+    setState(() {
+      _selectedStation = station;
+      _selectedTrainId = null;
+    });
     // #2200: 캔버스 역 탭은 역 말풍선과 함께 하단 역 정보 패널도 열도록 부모에
     // 통지한다(부모가 역을 StationSearchResult로 해석해 패널을 연다).
     widget.onStationTapped(station);

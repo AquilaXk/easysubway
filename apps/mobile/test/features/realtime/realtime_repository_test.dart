@@ -182,4 +182,94 @@ void main() {
     expect(q1 == qDiffName, isFalse);
     expect(q1 == qDiffProvider, isFalse);
   });
+
+  test('realtime API 저장소는 fresh 열차 위치 응답을 파싱하고 누락 항목은 버린다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      expect(request.uri.path, '/api/v1/realtime/train-positions');
+      expect(request.uri.queryParameters['lineId'], 'seoul-4');
+      expect(request.uri.queryParameters['providerLineId'], '1004');
+      expect(request.uri.queryParameters['lineName'], '4호선');
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'status': 'FRESH',
+              'receivedAt': '2026-12-20T09:00:01Z',
+              'sourceNotice': '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
+              'trainPositions': [
+                {
+                  'lineId': '1004',
+                  'stationName': '상록수',
+                  'trainNo': '4123',
+                  'trainStatus': '1',
+                  'direction': '0',
+                  'destination': '당고개',
+                  'providerReceivedAt': '2026-12-20T09:00:00Z',
+                },
+                {
+                  'lineId': '1004',
+                  'stationName': '상록수',
+                  'trainNo': '',
+                  'trainStatus': '1',
+                  'direction': '0',
+                  'destination': '당고개',
+                },
+              ],
+            },
+          }),
+        );
+      await request.response.close();
+    });
+    final repository = RealtimeApiRepository(
+      baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+
+    final snapshot = await repository.trainPositions(
+      const RealtimeTrainPositionQuery(
+        lineId: 'seoul-4',
+        providerLineId: '1004',
+        lineName: '4호선',
+      ),
+    );
+
+    expect(snapshot.status, RealtimeSnapshotStatus.fresh);
+    expect(snapshot.sourceNotice, contains('운행 정보 기준'));
+    expect(snapshot.trainPositions, hasLength(1));
+    expect(snapshot.trainPositions.single.trainNo, '4123');
+    expect(snapshot.trainPositions.single.stationName, '상록수');
+    expect(snapshot.trainPositions.single.trainStatus, '1');
+    expect(snapshot.trainPositions.single.destination, '당고개');
+  });
+
+  test('RealtimeTrainPositionQuery 동등성과 Unavailable 저장소 동작', () async {
+    const q1 = RealtimeTrainPositionQuery(
+      lineId: 'seoul-4',
+      providerLineId: '1004',
+      lineName: '4호선',
+    );
+    const q2 = RealtimeTrainPositionQuery(
+      lineId: 'seoul-4',
+      providerLineId: '1004',
+      lineName: '4호선',
+    );
+    const q3 = RealtimeTrainPositionQuery(
+      lineId: 'seoul-2',
+      providerLineId: '1002',
+      lineName: '2호선',
+    );
+
+    expect(q1, equals(q2));
+    expect(q1.hashCode, equals(q2.hashCode));
+    expect(q1 == q3, isFalse);
+
+    const unavailable = UnavailableRealtimeRepository();
+    final snapshot = await unavailable.trainPositions(q1);
+    expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+    expect(snapshot.trainPositions, isEmpty);
+  });
 }

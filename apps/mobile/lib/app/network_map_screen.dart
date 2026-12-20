@@ -680,6 +680,12 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
                             lineId: selectedLine.lineId,
                             revision: _routeMapLineFocusRevision,
                           ),
+                    realtimeTrainPositionRepository:
+                        widget.realtimeRepository
+                            is RealtimeTrainPositionRepository
+                        ? widget.realtimeRepository!
+                              as RealtimeTrainPositionRepository
+                        : null,
                     onViewportChanged: (viewport) {
                       _saveRecentViewport(data.selectedRegion, viewport);
                     },
