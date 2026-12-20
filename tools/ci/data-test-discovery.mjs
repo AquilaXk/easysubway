@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sha256 } from "../lib/hash.mjs";
+import { validateDataCiPathsCoverage } from './lib/data-ci-paths-coverage.mjs';
 import {
   MAX_WORKERS_LIMIT,
   PARTITION_TARGET_MS,
@@ -728,17 +729,31 @@ export function verifyRepository({
   executionProfile = null,
   fixtureClass = null,
 }) {
-  return validateOwnership(
-    repositoryInputs({
+  const inputs = repositoryInputs({
+    repoRoot,
+    manifestPath,
+    requireDurations,
+    durationClass,
+    requireFixtureStates,
+    executionProfile,
+    fixtureClass,
+  });
+  const ownership = validateOwnership(inputs);
+  const requiredWorkflowFile = inputs.manifest.workflows?.['required-pr']?.file;
+  if (requiredWorkflowFile && typeof inputs.workflowSources?.[requiredWorkflowFile] === 'string') {
+    const coverage = validateDataCiPathsCoverage({
       repoRoot,
-      manifestPath,
-      requireDurations,
-      durationClass,
-      requireFixtureStates,
-      executionProfile,
-      fixtureClass,
-    }),
-  );
+      workflowFile: requiredWorkflowFile,
+      workflowSource: inputs.workflowSources[requiredWorkflowFile],
+      manifest: inputs.manifest,
+      trackedEntries: inputs.trackedEntries,
+      sources: inputs.sources,
+    });
+    if (!coverage.ok) {
+      throw new OwnershipValidationError(coverage.issues);
+    }
+  }
+  return ownership;
 }
 
 export function selectExecutionTests(tests, className, executionProfile, defaultProfile) {
