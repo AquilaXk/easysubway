@@ -452,4 +452,29 @@ final f = Tooltip(message: 'asset', child: x);
       reason: 'train_search_scope_policy.dart의 레거시 SRT 매핑 리터럴은 정확히 1건이어야 한다.',
     );
   });
+
+  test('기차 예매 코드는 미접속 레거시 도메인(m.korail.com)과 가짜 좌석·운임 문구를 쓰지 않는다', () {
+    final forbiddenPatterns = <String, RegExp>{
+      'm.korail.com': RegExp(r'm\.korail\.com', caseSensitive: false),
+      '일반 예매가능': RegExp(r'일반 예매가능'),
+    };
+    final violations = <String>[];
+    for (final file in _libSources()) {
+      if (!file.path.contains('features/train_search/')) continue;
+      for (final literal in _extractStringLiterals(file.readAsStringSync())) {
+        for (final entry in forbiddenPatterns.entries) {
+          if (entry.value.hasMatch(literal.text)) {
+            violations.add(
+              '${file.path}:${literal.line} (${entry.key}) -> "${literal.text}"',
+            );
+          }
+        }
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason: '기차 예매는 공식 www.korail.com 경로를 쓰고, 원천에 없는 좌석 가용 여부는 표시하지 않는다.',
+    );
+  });
 }

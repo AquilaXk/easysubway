@@ -288,16 +288,23 @@ final sweepScreens = <SweepScreen>[
     _openTrainSearchResults,
     find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
   ),
-  SweepScreen(
-    '기차 조회(상세 모달)',
-    _openTrainTimetableModal,
-    find.text('기차 시간표 · 운임'),
-  ),
-  SweepScreen('기차 조회(운임 탭)', (context) async {
-    await _openTrainTimetableModal(context);
-    await context.tester.tap(find.text('운임요금'));
-    await context.tester.pumpAndSettle();
-  }, find.text('일반실 (어른)')),
+  SweepScreen('기차 조회(상세 모달)', _openTrainTimetableModal, find.text('열차 상세')),
+  SweepScreen('기차 조회(열차종류 시트)', (context) async {
+    await _openMenuEntry(context, 'networkMapMenuTrainSearchButton');
+    await scrollAndTapEntry(
+      context.tester,
+      find.byKey(const Key('trainSearchTrainTypeField')),
+      scrollable: verticalScrollableIn(const Key('trainSearchScrollView')),
+    );
+  }, find.text('열차종류 선택')),
+  SweepScreen('기차 조회(출발 시각 시트)', (context) async {
+    await _openMenuEntry(context, 'networkMapMenuTrainSearchButton');
+    await scrollAndTapEntry(
+      context.tester,
+      find.byKey(const Key('trainSearchDepartureTimeField')),
+      scrollable: verticalScrollableIn(const Key('trainSearchScrollView')),
+    );
+  }, find.text('출발 시각 선택')),
   SweepScreen(
     '제보 작성',
     _openFacilityReport,

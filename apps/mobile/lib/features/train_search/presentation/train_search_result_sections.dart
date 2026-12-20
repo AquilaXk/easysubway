@@ -24,17 +24,19 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           key: const Key('trainSearchError'),
           padding: const EdgeInsets.all(20),
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surface,
+            color: EasySubwayAccessibleColors.surfaceDefault,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              side: const BorderSide(color: EasySubwayAccessibleColors.red),
+              side: const BorderSide(
+                color: EasySubwayAccessibleColors.statusDangerContent,
+              ),
             ),
           ),
           child: Column(
             children: [
               const AppSvgIcon.tabler(
                 'alert-circle',
-                color: EasySubwayAccessibleColors.red,
+                color: EasySubwayAccessibleColors.statusDangerContent,
                 size: 28,
               ),
               const SizedBox(height: 8),
@@ -42,7 +44,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 error,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayAccessibleColors.contentPrimary,
                   fontWeight: EasySubwayFontWeight.regular,
                 ),
               ),
@@ -86,12 +88,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           ],
           const Center(
             child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: EdgeInsets.symmetric(vertical: 28),
               child: Text(
                 '선택한 조건에 운행 열차가 없습니다.',
                 key: Key('trainSearchEmpty'),
                 style: TextStyle(
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  fontSize: 14,
+                  color: EasySubwayAccessibleColors.contentSecondary,
                   fontWeight: EasySubwayFontWeight.regular,
                 ),
               ),
@@ -128,17 +131,19 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: ShapeDecoration(
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayAccessibleColors.surfaceDefault,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-            side: const BorderSide(color: EasySubwayAccessibleColors.line),
+            side: const BorderSide(
+              color: EasySubwayAccessibleColors.borderSubtle,
+            ),
           ),
         ),
         child: Text(
           '일부 열차종($labels)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.',
           style: const TextStyle(
-            fontSize: 14,
-            color: EasySubwayAccessibleColors.text,
+            fontSize: 13,
+            color: EasySubwayAccessibleColors.contentPrimary,
             fontWeight: EasySubwayFontWeight.regular,
           ),
         ),
@@ -151,52 +156,111 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     List<TrainJourney> journeys, {
     required bool isOutbound,
   }) {
-    final departureName = _departure?.name ?? '';
-    final arrivalName = _arrival?.name ?? '';
+    final highContrast = MediaQuery.highContrastOf(context);
+    final borderColor = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.borderSubtle;
+    final fromName = isOutbound
+        ? (_departure?.name ?? '')
+        : (_arrival?.name ?? '');
+    final toName = isOutbound
+        ? (_arrival?.name ?? '')
+        : (_departure?.name ?? '');
+    final legDate = isOutbound
+        ? _departureDate
+        : (_returnDate ?? _departureDate);
+    final selectedFilter = isOutbound
+        ? _outboundFilterType
+        : _inboundFilterType;
+    final canGoPrev = isOutbound ? _canGoPreviousDay : _canGoPreviousReturnDay;
+    final onPrevDay = isOutbound ? _goToPreviousDay : _goToPreviousReturnDay;
+    final onNextDay = isOutbound ? _goToNextDay : _goToNextReturnDay;
+    final prevKey = isOutbound
+        ? const Key('trainSearchPrevDayButton')
+        : const Key('trainSearchReturnPrevDayButton');
+    final nextKey = isOutbound
+        ? const Key('trainSearchNextDayButton')
+        : const Key('trainSearchReturnNextDayButton');
+    final prevLabel = _resultIsRoundTrip
+        ? (isOutbound ? '가는 날 이전 날짜' : '오는 날 이전 날짜')
+        : '이전 날짜';
+    final nextLabel = _resultIsRoundTrip
+        ? (isOutbound ? '가는 날 다음 날짜' : '오는 날 다음 날짜')
+        : '다음 날짜';
 
-    final filteredJourneys = _resultsFilterType == null
-        ? journeys
-        : journeys.where((j) => j.trainType == _resultsFilterType).toList();
+    var filteredJourneys = journeys;
+    if (isOutbound && _departureMinHour != null) {
+      filteredJourneys = filteredJourneys
+          .where((j) => _serviceDayHour(j.departureAt) >= _departureMinHour!)
+          .toList();
+    }
+    if (selectedFilter != null) {
+      filteredJourneys = filteredJourneys
+          .where((j) => j.trainType == selectedFilter)
+          .toList();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Screen 2 Header: Origin → Destination & Date navigator
+        // 결과 헤더: 구간·편수 + 날짜 이동 + 열차종 필터
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surface,
+            color: EasySubwayAccessibleColors.surfaceDefault,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              side: const BorderSide(color: EasySubwayAccessibleColors.line),
+              side: BorderSide(
+                color: borderColor,
+                width: highContrast ? 1.5 : 1,
+              ),
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      '$departureName → $arrivalName',
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      '$fromName → $toName',
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: EasySubwayFontWeight.emphasis,
-                        color: EasySubwayAccessibleColors.text,
+                        color: EasySubwayAccessibleColors.contentPrimary,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: EasySubwayFontWeight.regular,
-                      color: EasySubwayAccessibleColors.interactionOnBrand,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: EasySubwayFontWeight.emphasis,
+                            color: _trainEmphasisColor(
+                              highContrast: highContrast,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${filteredJourneys.length}편',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: EasySubwayFontWeight.regular,
+                            color: EasySubwayAccessibleColors.contentSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               Row(
@@ -204,12 +268,15 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 children: [
                   Semantics(
                     button: true,
-                    enabled: _canGoPreviousDay,
-                    label: '이전 날짜',
+                    enabled: canGoPrev,
+                    label: prevLabel,
                     child: ExcludeSemantics(
                       child: InkWell(
-                        key: const Key('trainSearchPrevDayButton'),
-                        onTap: _canGoPreviousDay ? _goToPreviousDay : null,
+                        key: prevKey,
+                        onTap: canGoPrev ? onPrevDay : null,
+                        splashColor: Colors.transparent,
+                        highlightColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
                         borderRadius: BorderRadius.circular(
                           EasySubwayRadius.control,
                         ),
@@ -220,9 +287,10 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                             child: AppSvgIcon.tabler(
                               'chevron-left',
                               size: 20,
-                              color: _canGoPreviousDay
-                                  ? EasySubwayAccessibleColors.secondaryText
-                                  : EasySubwayAccessibleColors.line,
+                              color: canGoPrev
+                                  ? EasySubwayAccessibleColors.contentPrimary
+                                  : EasySubwayAccessibleColors
+                                        .decorativeDivider,
                             ),
                           ),
                         ),
@@ -234,13 +302,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        _formatDate(_departureDate),
+                        _formatDateWithWeekday(legDate),
                         maxLines: 1,
                         softWrap: false,
                         style: const TextStyle(
                           fontSize: 15,
-                          fontWeight: EasySubwayFontWeight.regular,
-                          color: EasySubwayAccessibleColors.secondaryText,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                          color: EasySubwayAccessibleColors.contentPrimary,
                         ),
                       ),
                     ),
@@ -248,11 +316,14 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                   const SizedBox(width: 4),
                   Semantics(
                     button: true,
-                    label: '다음 날짜',
+                    label: nextLabel,
                     child: ExcludeSemantics(
                       child: InkWell(
-                        key: const Key('trainSearchNextDayButton'),
-                        onTap: _goToNextDay,
+                        key: nextKey,
+                        onTap: onNextDay,
+                        splashColor: Colors.transparent,
+                        highlightColor: Colors.transparent,
+                        splashFactory: NoSplash.splashFactory,
                         borderRadius: BorderRadius.circular(
                           EasySubwayRadius.control,
                         ),
@@ -263,7 +334,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                             child: AppSvgIcon.tabler(
                               'chevron-right',
                               size: 20,
-                              color: EasySubwayAccessibleColors.secondaryText,
+                              color: EasySubwayAccessibleColors.contentPrimary,
                             ),
                           ),
                         ),
@@ -273,25 +344,35 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 ],
               ),
               const SizedBox(height: 10),
-
-              // Train Type Filter Tabs (Screen 2 1:1)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
                     _trainTypeFilterChip(
                       label: '전체',
-                      isSelected: _resultsFilterType == null,
-                      onTap: () =>
-                          _updateState(() => _resultsFilterType = null),
+                      isSelected: selectedFilter == null,
+                      highContrast: highContrast,
+                      onTap: () => _updateState(() {
+                        if (isOutbound) {
+                          _outboundFilterType = null;
+                        } else {
+                          _inboundFilterType = null;
+                        }
+                      }),
                     ),
                     for (final type in TrainSearchTrainType.values) ...[
                       const SizedBox(width: 6),
                       _trainTypeFilterChip(
                         label: type.labelKo,
-                        isSelected: _resultsFilterType == type,
-                        onTap: () =>
-                            _updateState(() => _resultsFilterType = type),
+                        isSelected: selectedFilter == type,
+                        highContrast: highContrast,
+                        onTap: () => _updateState(() {
+                          if (isOutbound) {
+                            _outboundFilterType = type;
+                          } else {
+                            _inboundFilterType = type;
+                          }
+                        }),
                       ),
                     ],
                   ],
@@ -303,12 +384,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         const SizedBox(height: 10),
         if (filteredJourneys.isEmpty)
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 24),
+            padding: const EdgeInsets.symmetric(vertical: 28),
             alignment: Alignment.center,
             child: const Text(
               '운행 열차가 없습니다.',
               style: TextStyle(
-                color: EasySubwayAccessibleColors.secondaryText,
+                fontSize: 14,
+                color: EasySubwayAccessibleColors.contentSecondary,
                 fontWeight: EasySubwayFontWeight.regular,
               ),
             ),
@@ -323,177 +405,23 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
   Widget _trainTypeFilterChip({
     required String label,
     required bool isSelected,
+    required bool highContrast,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minWidth: EasySubwayTouchTarget.iconOnly,
-          minHeight: EasySubwayTouchTarget.iconOnly,
-        ),
-        child: Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: ShapeDecoration(
-            color: isSelected
-                ? EasySubwayAccessibleColors.interactionOnBrand
-                : EasySubwayAccessibleColors.surfaceScaffold,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              side: BorderSide(
-                color: isSelected
-                    ? EasySubwayAccessibleColors.interactionOnBrand
-                    : EasySubwayAccessibleColors.line,
-              ),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isSelected
-                  ? EasySubwayFontWeight.emphasis
-                  : EasySubwayFontWeight.regular,
-              color: isSelected
-                  ? EasySubwayAccessibleColors.surface
-                  : EasySubwayAccessibleColors.secondaryText,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _journeyCard(TrainJourney journey, {required bool isOutbound}) {
-    final fare = '${_formatNumber(journey.adultFareWon)}원';
-    final departureTime = _formatTime(journey.departureAt);
-    final arrivalTime = _formatArrivalTime(journey);
-    final semanticsLabel =
-        '${journey.departureStationName} 출발, '
-        '${journey.arrivalStationName} 도착, '
-        '${journey.trainType.labelKo} ${journey.trainNumber}, '
-        '$departureTime 출발, $arrivalTime 도착, '
-        '${journey.durationMinutes}분 소요, 성인 1인 $fare';
-
-    // Train badge color (Korail blue)
-    final badgeColor = _trainOperatorBadgeColor(journey.trainType);
-    final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
-
-    final trainSummaryColumn = Semantics(
+    final selectedFill = _trainEmphasisColor(highContrast: highContrast);
+    final unselectedBorder = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.borderSubtle;
+    return Semantics(
       button: true,
-      container: true,
-      label: semanticsLabel,
-      onTap: () => _showTrainTimetableModal(context, journey),
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top train badge (interactive -> opens Screen 3)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: ShapeDecoration(
-                color: badgeColor,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      '${journey.trainType.labelKo} ${journey.trainNumber}',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: EasySubwayAccessibleColors.surface,
-                        fontSize: 13,
-                        fontWeight: EasySubwayFontWeight.regular,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const AppSvgIcon.tabler(
-                    'chevron-right',
-                    size: 14,
-                    color: EasySubwayAccessibleColors.surface,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (isScaledUp)
-              Wrap(
-                spacing: 4,
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '$departureTime → $arrivalTime',
-                    style: const TextStyle(
-                      color: EasySubwayAccessibleColors.text,
-                      fontSize: 18,
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  Text(
-                    '· ${journey.durationMinutes}분',
-                    style: const TextStyle(
-                      color: EasySubwayAccessibleColors.text,
-                      fontSize: 18,
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ],
-              )
-            else
-              Text(
-                '$departureTime → $arrivalTime · ${journey.durationMinutes}분',
-                style: const TextStyle(
-                  color: EasySubwayAccessibleColors.text,
-                  fontSize: 18,
-                  fontWeight: EasySubwayFontWeight.emphasis,
-                  letterSpacing: -0.5,
-                ),
-              ),
-            const SizedBox(height: 6),
-            // Seat Status & Fare
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                const SubwayBadge.good(
-                  label: '일반 예매가능',
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                ),
-                Text(
-                  fare,
-                  style: const TextStyle(
-                    color: EasySubwayAccessibleColors.text,
-                    fontSize: 15,
-                    fontWeight: EasySubwayFontWeight.regular,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-
-    final korailAction = Semantics(
-      button: true,
-      container: true,
-      label: '${journey.trainType.labelKo} ${journey.trainNumber}, 코레일+ 열기',
-      onTap: () => _openKorailTalk(journey),
+      selected: isSelected,
+      label: label,
       child: ExcludeSemantics(
         child: InkWell(
-          key: Key('trainSearchKorailTalkButton-${journey.trainNumber}'),
-          onTap: () => _openKorailTalk(journey),
+          onTap: onTap,
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
           child: ConstrainedBox(
             constraints: const BoxConstraints(
@@ -502,33 +430,239 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             ),
             child: Container(
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surfaceBrandChrome,
+                color: isSelected
+                    ? selectedFill
+                    : EasySubwayAccessibleColors.surfaceSubtle,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                  side: const BorderSide(
-                    color:
-                        EasySubwayAccessibleColors.interactionSecondaryBorder,
+                  side: BorderSide(
+                    color: isSelected ? selectedFill : unselectedBorder,
+                    width: highContrast ? 1.5 : 1,
                   ),
                 ),
               ),
-              child: const Row(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected
+                      ? EasySubwayFontWeight.emphasis
+                      : EasySubwayFontWeight.regular,
+                  color: isSelected
+                      ? EasySubwayAccessibleColors.onPrimary
+                      : EasySubwayAccessibleColors.contentSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _trainTypeBadge(
+    TrainJourney journey, {
+    required bool highContrast,
+    bool showChevron = false,
+  }) {
+    final highSpeed = _isHighSpeedTrain(journey.trainType);
+    final bgColor = highSpeed
+        ? _trainEmphasisColor(highContrast: highContrast)
+        : (highContrast
+              ? EasySubwayAccessibleColors.surfaceDefault
+              : EasySubwayAccessibleColors.surfaceBrandChrome);
+    final fgColor = highSpeed
+        ? EasySubwayAccessibleColors.onPrimary
+        : (highContrast
+              ? EasySubwayAccessibleColors.highContrastText
+              : EasySubwayAccessibleColors.interactionOnBrand);
+    final borderSide = highSpeed
+        ? BorderSide.none
+        : BorderSide(
+            color: highContrast
+                ? EasySubwayAccessibleColors.highContrastText
+                : EasySubwayAccessibleColors.interactionSecondaryBorder,
+            width: highContrast ? 1.5 : 1,
+          );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: ShapeDecoration(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+          side: borderSide,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              '${journey.trainType.labelKo} ${journey.trainNumber}',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: fgColor,
+                fontSize: 12,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                height: 1.2,
+              ),
+            ),
+          ),
+          if (showChevron) ...[
+            const SizedBox(width: 2),
+            AppSvgIcon.tabler('chevron-right', size: 13, color: fgColor),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _journeyCard(TrainJourney journey, {required bool isOutbound}) {
+    final highContrast = MediaQuery.highContrastOf(context);
+    final borderColor = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.borderSubtle;
+    final fare = _formatFare(journey.adultFareWon);
+    final fareSemantics = journey.adultFareWon > 0
+        ? '성인 1인 $fare'
+        : '운임 코레일 확인';
+    final departureTime = _formatTime(journey.departureAt);
+    final arrivalTime = _formatArrivalTime(journey);
+    final durationLabel = _formatDuration(journey.durationMinutes);
+    final legPrefix = isOutbound ? 'outbound' : 'inbound';
+    final semanticsLabel =
+        '${journey.departureStationName} 출발, '
+        '${journey.arrivalStationName} 도착, '
+        '${journey.trainType.labelKo} ${journey.trainNumber}, '
+        '$departureTime 출발, $arrivalTime 도착, '
+        '$durationLabel 소요, $fareSemantics';
+    final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
+
+    final trainSummaryColumn = Semantics(
+      button: true,
+      container: true,
+      label: semanticsLabel,
+      onTap: () =>
+          _showTrainTimetableModal(context, journey, isOutbound: isOutbound),
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                _trainTypeBadge(
+                  journey,
+                  highContrast: highContrast,
+                  showChevron: true,
+                ),
+                Text(
+                  durationLabel,
+                  style: const TextStyle(
+                    color: EasySubwayAccessibleColors.contentSecondary,
+                    fontSize: 13,
+                    fontWeight: EasySubwayFontWeight.regular,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '$departureTime → $arrivalTime',
+              style: const TextStyle(
+                color: EasySubwayAccessibleColors.contentPrimary,
+                fontSize: 19,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${journey.departureStationName} → ${journey.arrivalStationName}',
+              style: const TextStyle(
+                color: EasySubwayAccessibleColors.contentSecondary,
+                fontSize: 13,
+                fontWeight: EasySubwayFontWeight.regular,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final bookingBorderColor = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.interactionSecondaryBorder;
+    final bookingFgColor = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.interactionOnBrand;
+
+    final fareText = Text(
+      fare,
+      style: const TextStyle(
+        color: EasySubwayAccessibleColors.contentPrimary,
+        fontSize: 16,
+        fontWeight: EasySubwayFontWeight.emphasis,
+      ),
+    );
+
+    final bookingButton = Semantics(
+      button: true,
+      container: true,
+      label:
+          '${journey.trainType.labelKo} ${journey.trainNumber}, 코레일 예매 페이지 열기',
+      onTap: () => _openKorailBooking(journey),
+      child: ExcludeSemantics(
+        child: InkWell(
+          key: Key(
+            'trainSearchBookingButton-$legPrefix-${journey.trainNumber}',
+          ),
+          onTap: () => _openKorailBooking(journey),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: 72,
+              minHeight: EasySubwayTouchTarget.iconOnly,
+            ),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: ShapeDecoration(
+                color: highContrast
+                    ? EasySubwayAccessibleColors.surfaceDefault
+                    : EasySubwayAccessibleColors.surfaceBrandChrome,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+                  side: BorderSide(
+                    color: bookingBorderColor,
+                    width: highContrast ? 1.5 : 1,
+                  ),
+                ),
+              ),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Text(
+                    '예매',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: EasySubwayFontWeight.emphasis,
+                      color: bookingFgColor,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   AppSvgIcon.tabler(
                     'external-link',
                     size: 14,
-                    color: EasySubwayAccessibleColors.interactionOnBrand,
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    '코레일+',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      color: EasySubwayAccessibleColors.interactionOnBrand,
-                    ),
+                    color: bookingFgColor,
                   ),
                 ],
               ),
@@ -539,23 +673,28 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     );
 
     return Container(
-      key: Key(
-        'trainSearchJourneyCard-${isOutbound ? 'outbound' : 'inbound'}-${journey.trainNumber}',
-      ),
+      key: Key('trainSearchJourneyCard-$legPrefix-${journey.trainNumber}'),
       margin: const EdgeInsets.only(bottom: 10),
       decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayAccessibleColors.surfaceDefault,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(color: borderColor, width: highContrast ? 1.5 : 1),
         ),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           excludeFromSemantics: true,
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          splashFactory: NoSplash.splashFactory,
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          onTap: () => _showTrainTimetableModal(context, journey),
+          onTap: () => _showTrainTimetableModal(
+            context,
+            journey,
+            isOutbound: isOutbound,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: isScaledUp
@@ -563,16 +702,32 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       trainSummaryColumn,
-                      const SizedBox(height: 10),
-                      korailAction,
+                      const SizedBox(height: 12),
+                      Divider(height: 1, thickness: 1, color: borderColor),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [fareText, bookingButton],
+                      ),
                     ],
                   )
                 : Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(child: trainSummaryColumn),
-                      const SizedBox(width: 8),
-                      korailAction,
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          fareText,
+                          const SizedBox(height: 8),
+                          bookingButton,
+                        ],
+                      ),
                     ],
                   ),
           ),
@@ -581,32 +736,31 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     );
   }
 
-  Future<bool> _openKorailTalk(TrainJourney journey) async {
-    final appSchemes = [Uri.parse('korailtalk://'), Uri.parse('korail://')];
-    final webUrl = Uri.parse('https://m.korail.com');
-
+  Future<bool> _openKorailBooking(TrainJourney journey) async {
+    final bookingUri = KorailBookingLink.buildUri(journey);
     final launcher = widget.onLaunchUrl ?? defaultTrainLaunchUrl;
-
-    for (final scheme in appSchemes) {
-      if (await launcher(scheme)) {
-        return true;
-      }
-    }
-    final ok = await launcher(webUrl);
+    final ok = await launcher(bookingUri);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('코레일+ 또는 예매 페이지를 열 수 없습니다.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('코레일 예매 페이지를 열 수 없습니다.')));
     }
     return ok;
   }
 
-  void _showTrainTimetableModal(BuildContext context, TrainJourney journey) {
+  void _showTrainTimetableModal(
+    BuildContext context,
+    TrainJourney journey, {
+    required bool isOutbound,
+  }) {
+    final legDate = isOutbound
+        ? _departureDate
+        : (_returnDate ?? _departureDate);
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: EasySubwayAccessibleColors.surface,
+        backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(EasySubwayRadius.control),
@@ -614,13 +768,14 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         ),
         builder: (modalContext) => _TrainTimetableModalContent(
           journey: journey,
-          date: _departureDate,
           departureTime: _formatTime(journey.departureAt),
           arrivalTime: _formatArrivalTime(journey),
-          fare: '${_formatNumber(journey.adultFareWon)}원',
-          weekday: _weekdayKo(_departureDate),
-          dateFormatted: _formatDate(_departureDate),
-          onOpenKorailTalk: _openKorailTalk,
+          durationLabel: _formatDuration(journey.durationMinutes),
+          fareLabel: journey.adultFareWon > 0
+              ? '${_formatNumber(journey.adultFareWon)}원'
+              : '코레일에서 확인',
+          dateFormatted: _formatDateWithWeekday(legDate),
+          onOpenBooking: _openKorailBooking,
         ),
       ),
     );

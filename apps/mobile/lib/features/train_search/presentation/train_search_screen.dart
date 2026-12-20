@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
@@ -11,6 +10,7 @@ import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
 import '../../../core/ui/subway_segmented_tabs.dart';
 import '../../../design_tokens.dart';
+import '../domain/train_booking_link.dart';
 import '../domain/train_search_models.dart';
 import '../domain/train_search_scope_policy.dart';
 
@@ -18,13 +18,15 @@ part 'train_search_input_sections.dart';
 part 'train_search_result_sections.dart';
 part 'train_timetable_modal_content.dart';
 
-Color _trainOperatorBadgeColor(TrainSearchTrainType _) =>
-    const Color(0xFF003893);
+bool _isHighSpeedTrain(TrainSearchTrainType type) =>
+    type == TrainSearchTrainType.ktx ||
+    type == TrainSearchTrainType.ktxSancheon;
 
-Color _trainModalPrimaryColor(
-  TrainSearchTrainType _, {
-  required bool highContrast,
-}) => highContrast
+Color _trainActionColor({required bool highContrast}) => highContrast
+    ? EasySubwayAccessibleColors.highContrastPrimary
+    : EasySubwayAccessibleColors.interactionPrimary;
+
+Color _trainEmphasisColor({required bool highContrast}) => highContrast
     ? EasySubwayAccessibleColors.highContrastPrimary
     : EasySubwayAccessibleColors.interactionOnBrand;
 
@@ -61,8 +63,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   int _searchRequestToken = 0;
   late DateTime _departureDate;
   DateTime? _returnDate;
+  int? _departureMinHour;
   TrainSearchTrainType? _trainType;
-  TrainSearchTrainType? _resultsFilterType;
+  TrainSearchTrainType? _outboundFilterType;
+  TrainSearchTrainType? _inboundFilterType;
   bool _roundTrip = false;
   bool _loading = false;
   TrainSearchResult? _result;
@@ -86,9 +90,11 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
-    final brandActionColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastPrimary
-        : EasySubwayAccessibleColors.primary;
+    final brandActionColor = _trainActionColor(highContrast: highContrast);
+    final borderColor = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.borderSubtle;
+
     return Scaffold(
       backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
       appBar: easySubwayPageAppBar(
@@ -99,296 +105,134 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       body: SafeArea(
         child: ListView(
           key: const Key('trainSearchScrollView'),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            // Main Station Selection Card
+            SubwaySegmentedTabs<bool>(
+              key: const Key('trainSearchTripType'),
+              options: const [
+                SubwaySegmentOption<bool>(
+                  value: false,
+                  label: '편도',
+                  itemKey: Key('trainSearchTripType-oneWay'),
+                ),
+                SubwaySegmentOption<bool>(
+                  value: true,
+                  label: '왕복',
+                  itemKey: Key('trainSearchTripType-roundTrip'),
+                ),
+              ],
+              selectedValue: _roundTrip,
+              onChanged: _loading
+                  ? null
+                  : (roundTrip) {
+                      if (_roundTrip == roundTrip) return;
+                      setState(() {
+                        _roundTrip = roundTrip;
+                        _returnDate = _roundTrip ? _departureDate : null;
+                        _clearResult();
+                      });
+                    },
+            ),
+            const SizedBox(height: 12),
+
+            // 통합 조회 조건 카드: 출발·도착 선택 + 일정·시각·열차종류
             DecoratedBox(
               decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surface,
+                color: EasySubwayAccessibleColors.surfaceDefault,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                  side: const BorderSide(
-                    color: EasySubwayAccessibleColors.line,
-                  ),
-                ),
-              ),
-              child: Stack(
-                alignment: Alignment.centerRight,
-                children: [
-                  Column(
-                    children: [
-                      // Departure Row
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 56, 12),
-                        child: _stationRow(
-                          slot: _StationSlot.departure,
-                          controller: _departureController,
-                          label: '출발',
-                          key: const Key('trainSearchDepartureField'),
-                          isDeparture: true,
-                        ),
-                      ),
-                      const Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: EasySubwayAccessibleColors.line,
-                        indent: 16,
-                        endIndent: 56,
-                      ),
-                      // Arrival Row
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 56, 14),
-                        child: _stationRow(
-                          slot: _StationSlot.arrival,
-                          controller: _arrivalController,
-                          label: '도착',
-                          key: const Key('trainSearchArrivalField'),
-                          isDeparture: false,
-                        ),
-                      ),
-                    ],
-                  ),
-                  // Center Swap Button
-                  Positioned(
-                    right: 12,
-                    child: Semantics(
-                      button: true,
-                      label: '출발역과 도착역 맞바꾸기',
-                      child: Material(
-                        color: EasySubwayAccessibleColors.surfaceDefault,
-                        shape: const CircleBorder(),
-                        elevation: 0,
-                        child: InkWell(
-                          key: const Key('trainSearchSwapButton'),
-                          customBorder: const CircleBorder(),
-                          splashColor: Colors.transparent,
-                          highlightColor: Colors.transparent,
-                          onTap: _loading ? null : _swapStations,
-                          child: Tooltip(
-                            message: '출발역과 도착역 맞바꾸기',
-                            child: DecoratedBox(
-                              decoration: const ShapeDecoration(
-                                shape: CircleBorder(
-                                  side: BorderSide(
-                                    color:
-                                        EasySubwayAccessibleColors.borderSubtle,
-                                    width: 1,
-                                  ),
-                                ),
-                              ),
-                              child: SizedBox(
-                                width: EasySubwayTouchTarget.iconOnly,
-                                height: EasySubwayTouchTarget.iconOnly,
-                                child: Center(
-                                  child: SvgPicture.asset(
-                                    'assets/icons/transfer.svg',
-                                    width: 20,
-                                    height: 20,
-                                    colorFilter: ColorFilter.mode(
-                                      highContrast
-                                          ? EasySubwayAccessibleColors
-                                                .highContrastText
-                                          : EasySubwayAccessibleColors
-                                                .interactionOnBrand,
-                                      BlendMode.srcIn,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _suggestionList(_StationSlot.departure),
-            _suggestionList(_StationSlot.arrival),
-
-            const SizedBox(height: 14),
-
-            // Schedule Section
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                  side: const BorderSide(
-                    color: EasySubwayAccessibleColors.line,
+                  side: BorderSide(
+                    color: borderColor,
+                    width: highContrast ? 1.5 : 1,
                   ),
                 ),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        const Text(
-                          '일정 선택',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: EasySubwayFontWeight.emphasis,
-                            color: EasySubwayAccessibleColors.text,
-                          ),
-                        ),
-                        // Roundtrip Toggle / Segment
-                        Semantics(
-                          label: '여정 종류',
-                          child: InkWell(
-                            key: const Key('trainSearchTripType'),
-                            onTap: _loading
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _roundTrip = !_roundTrip;
-                                      _returnDate = _roundTrip
-                                          ? _departureDate
-                                          : null;
-                                      _clearResult();
-                                    });
-                                  },
-                            borderRadius: BorderRadius.circular(
-                              EasySubwayRadius.control,
-                            ),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: EasySubwayTouchTarget.iconOnly,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 6,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    AppSvgIcon.tabler(
-                                      _roundTrip ? 'square-check' : 'square',
-                                      size: 22,
-                                      color: _roundTrip
-                                          ? brandActionColor
-                                          : EasySubwayAccessibleColors
-                                                .mutedText,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Text(
-                                      '왕복',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight:
-                                            EasySubwayFontWeight.regular,
-                                        color: EasySubwayAccessibleColors
-                                            .secondaryText,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  _stationPairSection(highContrast: highContrast),
+                  _suggestionList(_StationSlot.departure),
+                  _suggestionList(_StationSlot.arrival),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: borderColor,
+                    indent: 16,
+                    endIndent: 16,
                   ),
-                  const SizedBox(height: 14),
-
-                  // Going Day Button
                   _scheduleSelectionRow(
                     key: const Key('trainSearchDepartureDateButton'),
-                    icon: SvgPicture.asset(
-                      'assets/icons/calendar.svg',
-                      width: 22,
-                      height: 22,
-                      colorFilter: ColorFilter.mode(
-                        brandActionColor,
-                        BlendMode.srcIn,
-                      ),
-                    ),
+                    iconName: 'calendar',
                     label: '가는 날',
                     value: _formatDateWithWeekday(_departureDate),
+                    highContrast: highContrast,
                     onTap: () => _pickDate(returnDate: false),
                   ),
                   if (_roundTrip) ...[
-                    const SizedBox(height: 10),
+                    _insetDivider(borderColor),
                     _scheduleSelectionRow(
                       key: const Key('trainSearchReturnDateButton'),
-                      icon: SvgPicture.asset(
-                        'assets/icons/calendar.svg',
-                        width: 22,
-                        height: 22,
-                        colorFilter: ColorFilter.mode(
-                          brandActionColor,
-                          BlendMode.srcIn,
-                        ),
-                      ),
+                      iconName: 'calendar',
                       label: '오는 날',
                       value: _formatDateWithWeekday(
                         _returnDate ?? _departureDate,
                       ),
+                      highContrast: highContrast,
                       onTap: () => _pickDate(returnDate: true),
                     ),
                   ],
-
-                  const SizedBox(height: 10),
-
-                  // Train Type Row
+                  _insetDivider(borderColor),
+                  _scheduleSelectionRow(
+                    key: const Key('trainSearchDepartureTimeField'),
+                    iconName: 'clock',
+                    label: '출발 시각',
+                    value: _formatMinHour(_departureMinHour),
+                    highContrast: highContrast,
+                    onTap: _pickDepartureTime,
+                  ),
+                  _insetDivider(borderColor),
                   _scheduleSelectionRow(
                     key: const Key('trainSearchTrainTypeField'),
-                    icon: SvgPicture.asset(
-                      'assets/icons/train.svg',
-                      width: 28,
-                      height: 28,
-                      colorFilter: ColorFilter.mode(
-                        brandActionColor,
-                        BlendMode.srcIn,
-                      ),
-                    ),
+                    iconName: 'train',
                     label: '열차종류',
                     value: _trainType?.labelKo ?? '전체 열차',
+                    highContrast: highContrast,
                     onTap: _pickTrainType,
                   ),
+                ],
+              ),
+            ),
 
-                  const SizedBox(height: 18),
+            const SizedBox(height: 14),
 
-                  // Wide Blue Submit CTA Button
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: double.infinity,
-                      minHeight: 54,
-                    ),
-                    child: FilledButton(
-                      key: const Key('trainSearchSubmitButton'),
-                      onPressed: _loading ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: brandActionColor,
-                        foregroundColor: EasySubwayAccessibleColors.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            EasySubwayRadius.control,
-                          ),
-                        ),
-                        elevation: 0,
-                      ),
-                      child: const Text(
-                        '시간표 조회',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: EasySubwayFontWeight.emphasis,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
+            // 열차 조회 기본 CTA
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: double.infinity,
+                minHeight: 54,
+              ),
+              child: FilledButton(
+                key: const Key('trainSearchSubmitButton'),
+                onPressed: _loading ? null : _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: brandActionColor,
+                  foregroundColor: EasySubwayAccessibleColors.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      EasySubwayRadius.control,
                     ),
                   ),
-                ],
+                  elevation: 0,
+                ),
+                child: const Text(
+                  '열차 조회',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    color: EasySubwayAccessibleColors.onPrimary,
+                    letterSpacing: -0.2,
+                  ),
+                ),
               ),
             ),
 
@@ -400,12 +244,18 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     );
   }
 
+  Widget _insetDivider(Color color) =>
+      Divider(height: 1, thickness: 1, color: color, indent: 16, endIndent: 16);
+
   void _updateState(VoidCallback fn) => setState(fn);
 
   String _weekdayKo(DateTime date) {
     const days = ['월', '화', '수', '목', '금', '토', '일'];
     return days[date.weekday - 1];
   }
+
+  String _formatMinHour(int? hour) =>
+      hour == null ? '전체 시간' : '${hour.toString().padLeft(2, '0')}:00 이후';
 
   Future<void> _loadStations(
     _StationSlot slot,
@@ -516,6 +366,82 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   String _formatDateWithWeekday(DateTime value) =>
       '${_formatDate(value)} (${_weekdayKo(value)})';
 
+  Future<void> _pickDepartureTime() async {
+    _stationDebounce?.cancel();
+    FocusScope.of(context).unfocus();
+    final result = await showModalBottomSheet<({bool chosen, int? hour})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(EasySubwayRadius.control),
+        ),
+      ),
+      builder: (modalContext) {
+        final highContrast = MediaQuery.highContrastOf(modalContext);
+        final selectedColor = _trainEmphasisColor(highContrast: highContrast);
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(modalContext).height * 0.65,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _sheetHeader(
+                    title: '출발 시각 선택',
+                    closeKey: const Key('trainSearchDepartureTimeCloseButton'),
+                    onClose: () => Navigator.of(modalContext).pop(),
+                  ),
+                  const Divider(
+                    height: 1,
+                    color: EasySubwayAccessibleColors.borderSubtle,
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        _sheetOptionRow(
+                          key: const Key('trainSearchDepartureTimeOption-ALL'),
+                          label: '전체 시간',
+                          selected: _departureMinHour == null,
+                          selectedColor: selectedColor,
+                          onTap: () => Navigator.of(
+                            modalContext,
+                          ).pop((chosen: true, hour: null)),
+                        ),
+                        for (var hour = 0; hour < 24; hour++)
+                          _sheetOptionRow(
+                            key: Key(
+                              'trainSearchDepartureTimeOption-${hour.toString().padLeft(2, '0')}',
+                            ),
+                            label: '${hour.toString().padLeft(2, '0')}:00 이후',
+                            selected: _departureMinHour == hour,
+                            selectedColor: selectedColor,
+                            onTap: () => Navigator.of(
+                              modalContext,
+                            ).pop((chosen: true, hour: hour)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || result == null || !result.chosen) return;
+    setState(() {
+      _departureMinHour = result.hour;
+    });
+  }
+
   Future<void> _pickTrainType() async {
     _stationDebounce?.cancel();
     FocusScope.of(context).unfocus();
@@ -523,115 +449,57 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         await showModalBottomSheet<({bool chosen, TrainSearchTrainType? type})>(
           context: context,
           isScrollControlled: true,
-          backgroundColor: EasySubwayAccessibleColors.surface,
+          backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(EasySubwayRadius.control),
             ),
           ),
-          builder: (context) {
+          builder: (modalContext) {
+            final highContrast = MediaQuery.highContrastOf(modalContext);
+            final selectedColor = _trainEmphasisColor(
+              highContrast: highContrast,
+            );
             return SafeArea(
               child: Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 16),
+                padding: const EdgeInsets.only(top: 8, bottom: 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            '열차종류 선택',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: EasySubwayFontWeight.emphasis,
-                              color: EasySubwayAccessibleColors.text,
-                            ),
-                          ),
-                          IconButton(
-                            key: const Key('trainSearchTrainTypeCloseButton'),
-                            icon: const AppSvgIcon.tabler(
-                              'x',
-                              size: 22,
-                              color: EasySubwayAccessibleColors.contentPrimary,
-                            ),
-                            onPressed: () => Navigator.of(context).pop(),
-                            tooltip: '닫기',
-                          ),
-                        ],
-                      ),
+                    _sheetHeader(
+                      title: '열차종류 선택',
+                      closeKey: const Key('trainSearchTrainTypeCloseButton'),
+                      onClose: () => Navigator.of(modalContext).pop(),
                     ),
                     const Divider(
                       height: 1,
-                      color: EasySubwayAccessibleColors.line,
+                      color: EasySubwayAccessibleColors.borderSubtle,
                     ),
                     Flexible(
                       child: SingleChildScrollView(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ListTile(
+                            _sheetOptionRow(
                               key: const Key('trainSearchTrainTypeOption-ALL'),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 2,
-                              ),
-                              title: Text(
-                                '전체 열차',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: _trainType == null
-                                      ? EasySubwayFontWeight.emphasis
-                                      : EasySubwayFontWeight.regular,
-                                  color: _trainType == null
-                                      ? EasySubwayAccessibleColors.primary
-                                      : EasySubwayAccessibleColors.text,
-                                ),
-                              ),
-                              trailing: _trainType == null
-                                  ? const AppSvgIcon.tabler(
-                                      'check',
-                                      size: 20,
-                                      color: EasySubwayAccessibleColors.primary,
-                                    )
-                                  : null,
+                              label: '전체 열차',
+                              selected: _trainType == null,
+                              selectedColor: selectedColor,
                               onTap: () => Navigator.of(
-                                context,
+                                modalContext,
                               ).pop((chosen: true, type: null)),
                             ),
                             for (final type in TrainSearchTrainType.values)
-                              ListTile(
+                              _sheetOptionRow(
                                 key: Key(
                                   'trainSearchTrainTypeOption-${type.apiValue}',
                                 ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 2,
-                                ),
-                                title: Text(
-                                  type.labelKo,
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: _trainType == type
-                                        ? EasySubwayFontWeight.emphasis
-                                        : EasySubwayFontWeight.regular,
-                                    color: _trainType == type
-                                        ? EasySubwayAccessibleColors.primary
-                                        : EasySubwayAccessibleColors.text,
-                                  ),
-                                ),
-                                trailing: _trainType == type
-                                    ? const AppSvgIcon.tabler(
-                                        'check',
-                                        size: 20,
-                                        color:
-                                            EasySubwayAccessibleColors.primary,
-                                      )
-                                    : null,
+                                label: type.labelKo,
+                                selected: _trainType == type,
+                                selectedColor: selectedColor,
                                 onTap: () => Navigator.of(
-                                  context,
+                                  modalContext,
                                 ).pop((chosen: true, type: type)),
                               ),
                           ],
@@ -651,7 +519,94 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     });
   }
 
+  Widget _sheetHeader({
+    required String title,
+    required Key closeKey,
+    required VoidCallback onClose,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                color: EasySubwayAccessibleColors.contentPrimary,
+              ),
+            ),
+          ),
+          IconButton(
+            key: closeKey,
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: EdgeInsets.zero,
+            ),
+            icon: const AppSvgIcon.tabler(
+              'x',
+              size: 22,
+              color: EasySubwayAccessibleColors.contentPrimary,
+            ),
+            onPressed: onClose,
+            tooltip: '닫기',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sheetOptionRow({
+    required Key key,
+    required String label,
+    required bool selected,
+    required Color selectedColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      splashFactory: NoSplash.splashFactory,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: EasySubwayTouchTarget.general,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: selected
+                        ? EasySubwayFontWeight.emphasis
+                        : EasySubwayFontWeight.regular,
+                    color: selected
+                        ? selectedColor
+                        : EasySubwayAccessibleColors.contentPrimary,
+                  ),
+                ),
+              ),
+              if (selected)
+                AppSvgIcon.tabler('check', size: 20, color: selectedColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   bool get _canGoPreviousDay => _departureDate.isAfter(_currentServiceDay());
+
+  bool get _canGoPreviousReturnDay =>
+      (_returnDate ?? _departureDate).isAfter(_departureDate);
 
   void _goToPreviousDay() {
     if (!_canGoPreviousDay) return;
@@ -673,11 +628,31 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     unawaited(_submit());
   }
 
+  void _goToPreviousReturnDay() {
+    if (!_canGoPreviousReturnDay) return;
+    setState(() {
+      _returnDate = (_returnDate ?? _departureDate).subtract(
+        const Duration(days: 1),
+      );
+    });
+    unawaited(_submit());
+  }
+
+  void _goToNextReturnDay() {
+    setState(() {
+      _returnDate = (_returnDate ?? _departureDate).add(
+        const Duration(days: 1),
+      );
+    });
+    unawaited(_submit());
+  }
+
   Future<void> _submit() async {
     if (_loading) return;
     final departure = _departure;
     final arrival = _arrival;
     if (departure == null || arrival == null) {
+      setState(() => _error = '출발역과 도착역을 선택해 주세요.');
       return;
     }
     if (departure.id == arrival.id) {
@@ -720,7 +695,8 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         _loading = false;
         _result = result;
         _resultIsRoundTrip = isRoundTrip;
-        _resultsFilterType = null;
+        _outboundFilterType = null;
+        _inboundFilterType = null;
       });
     } on TrainSearchException catch (error) {
       if (!mounted || requestToken != _searchRequestToken) return;
@@ -728,7 +704,8 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         _loading = false;
         _result = null;
         _resultIsRoundTrip = false;
-        _resultsFilterType = null;
+        _outboundFilterType = null;
+        _inboundFilterType = null;
         _error = error.message;
       });
     }
@@ -738,7 +715,8 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     _searchRequestToken++;
     _result = null;
     _resultIsRoundTrip = false;
-    _resultsFilterType = null;
+    _outboundFilterType = null;
+    _inboundFilterType = null;
     _error = null;
   }
 
@@ -779,6 +757,21 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       _ => '$dayOffset일 후 ',
     };
     return '$prefix${_formatTime(journey.arrivalAt)}';
+  }
+
+  String _formatDuration(int minutes) {
+    final hours = minutes ~/ 60;
+    final remain = minutes % 60;
+    if (hours == 0) return '$remain분';
+    if (remain == 0) return '$hours시간';
+    return '$hours시간 $remain분';
+  }
+
+  String _formatFare(int won) => won > 0 ? '${_formatNumber(won)}원' : '운임 확인';
+
+  int _serviceDayHour(DateTime value) {
+    final korea = _koreaTime(value);
+    return korea.hour < 3 ? korea.hour + 24 : korea.hour;
   }
 
   DateTime _koreaTime(DateTime value) =>
