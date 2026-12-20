@@ -344,8 +344,12 @@ run_native_drive() {
   dart format --output=none --set-exit-if-changed "${sources[@]}" || fail "${NATIVE_TARGETS}" format
   flutter analyze "${sources[@]}" || fail "${NATIVE_TARGETS}" analyze
 
-  # 첫 drive가 이 산출물을 만든다. 미리 지워 두면 재사용 시점의 산출물이 이번 실행의 것임이 보장된다.
-  rm -rf "${app_binary}"
+  if [ "${REUSE_APP_BINARY:-0}" = "1" ]; then
+    reuse_built_app "${NATIVE_TARGETS}"
+  else
+    # 첫 drive가 이 산출물을 만든다. 미리 지워 두면 재사용 시점의 산출물이 이번 실행의 것임이 보장된다.
+    rm -rf "${app_binary}"
+  fi
   for index in "${!scales[@]}"; do
     started="${SECONDS}"
     drive_scale "${scales[index]}"

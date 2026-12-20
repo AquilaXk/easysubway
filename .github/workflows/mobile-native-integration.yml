@@ -96,11 +96,19 @@ concurrency:
 
 jobs:
   android-native:
-    name: Android Journey native smoke
+    name: Android Journey native smoke (API ${{ matrix.api-level }})
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 35
+            targets: native_test core_screen_a11y_smoke_test core_screen_a11y_smoke_test:2.0
+          - api-level: 28
+            targets: native_test core_screen_a11y_smoke_test
     env:
-      NATIVE_TARGETS: native_test core_screen_a11y_smoke_test core_screen_a11y_smoke_test:2.0
+      NATIVE_TARGETS: ${{ matrix.targets }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -141,6 +149,7 @@ jobs:
         working-directory: apps/mobile
         run: flutter pub get --enforce-lockfile
       - name: Verify native workflow contract
+        if: matrix.api-level == 35
         run: node --test tools/ci/mobile-native-integration-workflow.test.mjs
       - name: Prepare Android native evidence
         shell: bash
@@ -149,6 +158,7 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/mobile-native-android"
           printf '%s\n' '{"schemaVersion":1,"lane":"android-native","status":"PENDING"}' > "${RUNNER_TEMP}/mobile-native-android/receipt.json"
           : > "${RUNNER_TEMP}/mobile-native-android/adb-crash.log"
+          : > "${RUNNER_TEMP}/mobile-native-android/adb-logcat.log"
       - name: Enable KVM
         shell: bash
         run: |
@@ -159,7 +169,7 @@ jobs:
         id: smoke
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           profile: pixel_7
@@ -181,12 +191,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808
         with:
-          name: mobile-native-android-${{ github.run_id }}-${{ github.run_attempt }}
+          name: mobile-native-android-api${{ matrix.api-level }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/mobile-native-android/receipt.json
             ${{ runner.temp }}/mobile-native-android/flutter-drive-*.log
             ${{ runner.temp }}/mobile-native-android/results-scale-*.json
             ${{ runner.temp }}/mobile-native-android/adb-crash.log
+            ${{ runner.temp }}/mobile-native-android/adb-logcat.log
+            ${{ runner.temp }}/mobile-native-android/failure-screen.png
           if-no-files-found: error
           retention-days: 5
 
@@ -248,6 +260,7 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/mobile-native-ios"
           printf '%s\n' '{"schemaVersion":1,"lane":"ios-native","status":"PENDING"}' > "${RUNNER_TEMP}/mobile-native-ios/receipt.json"
           : > "${RUNNER_TEMP}/mobile-native-ios/simulator.log"
+          : > "${RUNNER_TEMP}/mobile-native-ios/ios-crash.log"
       - name: Run iOS simulator native smoke
         id: smoke
         working-directory: apps/mobile
@@ -259,6 +272,36 @@ jobs:
           receipt="${RUNNER_TEMP}/mobile-native-ios/receipt.json"
           if grep -q '"status":"PENDING"' "${receipt}"; then
             printf '%s\n' '{"schemaVersion":1,"lane":"ios-native","status":"FAIL","target":"simulator","step":"boot"}' > "${receipt}"
+          fi
+      - name: Prepare iOS legacy native evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/mobile-native-ios-legacy"
+          printf '%s\n' '{"schemaVersion":1,"lane":"ios-native-legacy","status":"PENDING"}' > "${RUNNER_TEMP}/mobile-native-ios-legacy/receipt.json"
+          : > "${RUNNER_TEMP}/mobile-native-ios-legacy/simulator.log"
+          : > "${RUNNER_TEMP}/mobile-native-ios-legacy/ios-crash.log"
+      # macos-15 러너에 사전 설치된 iOS 시뮬레이터 중 배포 타깃(15.0)에 가장 가까운 구버전(iOS 18.5)에서
+      # 앞서 빌드한 Runner.app을 재사용해 네이티브·접근성 스모크를 추가 검증한다(러너 추가 없음).
+      - name: Run iOS legacy runtime native smoke
+        id: smoke-legacy
+        working-directory: apps/mobile
+        env:
+          NATIVE_LANE: ios-native-legacy
+          NATIVE_TARGETS: native_test core_screen_a11y_smoke_test
+          EVIDENCE_DIR: ${{ runner.temp }}/mobile-native-ios-legacy
+          REUSE_APP_BINARY: "1"
+          IOS_SHUTDOWN_SIMULATOR: iPhone 17 Pro
+          IOS_SIMULATOR_RUNTIME_MAJOR: "18"
+          IOS_SIMULATOR_DEVICE_NAME: iPhone 16 Pro
+        run: bash ../../tools/ci/ios-native-drive.sh
+      - name: Record iOS legacy script failure
+        if: failure() && steps.smoke-legacy.conclusion == 'failure'
+        shell: bash
+        run: |
+          receipt="${RUNNER_TEMP}/mobile-native-ios-legacy/receipt.json"
+          if grep -q '"status":"PENDING"' "${receipt}"; then
+            printf '%s\n' '{"schemaVersion":1,"lane":"ios-native-legacy","status":"FAIL","target":"simulator","step":"boot"}' > "${receipt}"
           fi
       - name: Report Xcode build cache
         if: ${{ !cancelled() }}
@@ -293,5 +336,13 @@ jobs:
             ${{ runner.temp }}/mobile-native-ios/flutter-drive-*.log
             ${{ runner.temp }}/mobile-native-ios/results-scale-*.json
             ${{ runner.temp }}/mobile-native-ios/simulator.log
+            ${{ runner.temp }}/mobile-native-ios/ios-crash.log
+            ${{ runner.temp }}/mobile-native-ios/failure-screen.png
+            ${{ runner.temp }}/mobile-native-ios-legacy/receipt.json
+            ${{ runner.temp }}/mobile-native-ios-legacy/flutter-drive-*.log
+            ${{ runner.temp }}/mobile-native-ios-legacy/results-scale-*.json
+            ${{ runner.temp }}/mobile-native-ios-legacy/simulator.log
+            ${{ runner.temp }}/mobile-native-ios-legacy/ios-crash.log
+            ${{ runner.temp }}/mobile-native-ios-legacy/failure-screen.png
           if-no-files-found: error
           retention-days: 5

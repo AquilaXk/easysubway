@@ -36,7 +36,7 @@ test("release boundary guard still catches store and signing words but lets rest
   }
 });
 
-test("native workflow runs one bounded Android and iOS simulator Journey smoke", () => {
+test("native workflow runs bounded Android API matrix and iOS primary+legacy simulator Journey smoke", () => {
   assert.match(workflow, /^name: Mobile Native Integration$/m);
   assert.match(workflow, /^  pull_request:\n    branches: \[main\]\n    paths:/m);
   assert.match(workflow, /^  push:\n    branches: \[main\]\n    paths:/m);
@@ -54,9 +54,12 @@ test("native workflow runs one bounded Android and iOS simulator Journey smoke",
     2,
   );
 
-  assert.match(workflow, /^  android-native:\n    name: Android Journey native smoke\n    runs-on: ubuntu-latest\n    timeout-minutes: 35$/m);
+  assert.match(
+    workflow,
+    /^  android-native:\n    name: Android Journey native smoke \(API \$\{\{ matrix\.api-level \}\}\)\n    runs-on: ubuntu-latest\n    timeout-minutes: 35\n    strategy:\n      fail-fast: false\n      matrix:\n        include:\n          - api-level: 35\n            targets: native_test core_screen_a11y_smoke_test core_screen_a11y_smoke_test:2\.0\n          - api-level: 28\n            targets: native_test core_screen_a11y_smoke_test\n    env:\n      NATIVE_TARGETS: \$\{\{ matrix\.targets \}\}$/m,
+  );
   assert.match(workflow, /reactivecircus\/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d/iu);
-  assert.match(workflow, /^          api-level: 35$/m);
+  assert.match(workflow, /^          api-level: \$\{\{ matrix\.api-level \}\}$/m);
   assert.match(workflow, /^          target: google_apis$/m);
   assert.match(workflow, /^          arch: x86_64$/m);
   assert.match(workflow, /^          emulator-port: 5554$/m);
@@ -75,18 +78,35 @@ test("native workflow runs one bounded Android and iOS simulator Journey smoke",
     /\bflutter test\b/u,
   );
   assert.match(workflow, /\{"schemaVersion":1,"lane":"android-native","status":"PENDING"\}/u);
-  assert.match(workflow, /^          name: mobile-native-android-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m);
+  assert.match(
+    workflow,
+    /^          name: mobile-native-android-api\$\{\{ matrix\.api-level \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m,
+  );
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/adb-crash\.log$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/adb-logcat\.log$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/failure-screen\.png$/m);
 
   assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n    timeout-minutes: 40\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
   assert.equal((workflow.match(/flutter-version-file: \.fvmrc/gu) ?? []).length, 2);
   assert.doesNotMatch(workflow, /flutter-version:/u);
   assert.equal((workflow.match(/flutter pub get --enforce-lockfile/gu) ?? []).length, 2);
   assert.doesNotMatch(workflow, /flutter pub get(?! --enforce-lockfile)/u);
-  assert.match(workflow, /^        run: bash \.\.\/\.\.\/tools\/ci\/ios-native-drive\.sh$/m);
+  assert.equal((workflow.match(/^        run: bash \.\.\/\.\.\/tools\/ci\/ios-native-drive\.sh$/gmu) ?? []).length, 2);
   assert.match(workflow, /\{"schemaVersion":1,"lane":"ios-native","status":"PENDING"\}/u);
+  assert.match(workflow, /\{"schemaVersion":1,"lane":"ios-native-legacy","status":"PENDING"\}/u);
   assert.match(workflow, /"lane":"ios-native","status":"FAIL","target":"simulator","step":"boot"/u);
+  assert.match(workflow, /"lane":"ios-native-legacy","status":"FAIL","target":"simulator","step":"boot"/u);
+  assert.match(workflow, /^          REUSE_APP_BINARY: "1"$/m);
+  assert.match(workflow, /^          IOS_SHUTDOWN_SIMULATOR: iPhone 17 Pro$/m);
+  assert.match(workflow, /^          IOS_SIMULATOR_RUNTIME_MAJOR: "18"$/m);
+  assert.match(workflow, /^          IOS_SIMULATOR_DEVICE_NAME: iPhone 16 Pro$/m);
   assert.match(workflow, /^          name: mobile-native-ios-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/m);
   assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-ios\/flutter-drive-\*\.log$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-ios\/ios-crash\.log$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-ios\/failure-screen\.png$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-ios-legacy\/receipt\.json$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-ios-legacy\/ios-crash\.log$/m);
+  assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-ios-legacy\/failure-screen\.png$/m);
   assert.equal(
     (workflow.match(/uses: actions\/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808/gu) ?? []).length,
     2,
@@ -100,16 +120,39 @@ test("native workflow runs one bounded Android and iOS simulator Journey smoke",
 const androidJob = workflow.slice(0, workflow.indexOf("  ios-native:"));
 const iosJob = workflow.slice(workflow.indexOf("  ios-native:"));
 const jobTargets = (job) => job.match(/^      NATIVE_TARGETS: (.+)$/mu)?.[1].split(" ") ?? [];
+const androidMatrixTargets = [...androidJob.matchAll(/^            targets: (.+)$/gmu)].map((match) => match[1].split(" "));
+const iosStepTargets = [...iosJob.matchAll(/^          NATIVE_TARGETS: (.+)$/gmu)].map((match) => match[1].split(" "));
 
-for (const [lane, job, adapter, script, expectedTargets] of [
-  ["Android", androidJob, androidDriveScript, "android-native-drive.sh", ["native_test", "core_screen_a11y_smoke_test", "core_screen_a11y_smoke_test:2.0"]],
-  ["iOS", iosJob, iosDriveScript, "ios-native-drive.sh", ["native_test", "core_screen_a11y_smoke_test", "core_screen_a11y_smoke_test:3.12"]],
+for (const [lane, job, adapter, script, targetLists, expectedTargetLists] of [
+  [
+    "Android",
+    androidJob,
+    androidDriveScript,
+    "android-native-drive.sh",
+    androidMatrixTargets,
+    [
+      ["native_test", "core_screen_a11y_smoke_test", "core_screen_a11y_smoke_test:2.0"],
+      ["native_test", "core_screen_a11y_smoke_test"],
+    ],
+  ],
+  [
+    "iOS",
+    iosJob,
+    iosDriveScript,
+    "ios-native-drive.sh",
+    [jobTargets(iosJob), ...iosStepTargets],
+    [
+      ["native_test", "core_screen_a11y_smoke_test", "core_screen_a11y_smoke_test:3.12"],
+      ["native_test", "core_screen_a11y_smoke_test"],
+    ],
+  ],
 ]) {
   test(`${lane} drive script wiring: targets exist, the adapter only calls the shared flow, nothing swallows failures`, () => {
-    const targets = jobTargets(job);
-    assert.deepEqual(targets, expectedTargets);
-    for (const target of targets) {
-      assert.ok(existsSync(new URL(`../../apps/mobile/integration_test/${target.split(":")[0]}.dart`, import.meta.url)));
+    assert.deepEqual(targetLists, expectedTargetLists);
+    for (const targets of targetLists) {
+      for (const target of targets) {
+        assert.ok(existsSync(new URL(`../../apps/mobile/integration_test/${target.split(":")[0]}.dart`, import.meta.url)));
+      }
     }
     assert.doesNotMatch(adapter, /native_test|core_screen_a11y_smoke_test|write_receipt/u);
     assert.equal(adapter.trimEnd().split("\n").at(-1), "run_native_drive");
@@ -151,13 +194,29 @@ const fixture = (name) => readFileSync(path.join(fixtureDir, name), "utf8");
 // drives[].results: host driver가 남긴 구조화 결과(reportData). 있으면 FLUTTER_TEST_OUTPUTS_DIR/integration_response_data.json으로 쓴다.
 // binary: "built"는 --use-application-binary 없이 호출된 drive(첫 drive)가 app_binary를 만든 것으로 친다.
 //   "stale"은 실행 전에 이미 있던 산출물만 있고 drive는 만들지 않는다. "none"은 아무것도 없다.
-function runDriveScript({ platform = "android", drives = [], boot = ["1"], waitFails = false, targets = "native_test", binary = "built", env = {} }) {
+function runDriveScript({
+  platform = "android",
+  drives = [],
+  boot = ["1"],
+  waitFails = false,
+  targets = "native_test",
+  binary = "built",
+  simctlDevices = null,
+  diagnosticReports = {},
+  env = {},
+}) {
   const root = mkdtempSync(path.join(tmpdir(), `${platform}-drive-`));
   const bin = path.join(root, "bin");
-  const evidence = path.join(root, `mobile-native-${platform}`);
+  const evidence = env.EVIDENCE_DIR ?? path.join(root, `mobile-native-${platform}`);
   const appBinary = path.join(root, "app-binary");
+  const diagnosticDir = path.join(root, "diagnostic-reports");
   mkdirSync(bin);
-  mkdirSync(evidence);
+  mkdirSync(evidence, { recursive: true });
+  mkdirSync(diagnosticDir, { recursive: true });
+  for (const [name, content] of Object.entries(diagnosticReports)) {
+    writeFileSync(path.join(diagnosticDir, name), content);
+  }
+  if (simctlDevices) writeFileSync(path.join(root, "simctl-devices.json"), JSON.stringify(simctlDevices));
   if (binary === "stale") writeFileSync(appBinary, "");
   const stub = (name, body) => {
     writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
@@ -176,6 +235,9 @@ function runDriveScript({ platform = "android", drives = [], boot = ["1"], waitF
         [
           `echo "adb $*" >> "${root}/calls"`,
           `[ "$3" = wait-for-device ] && ${waitFails ? "exit 1" : "exit 0"}`,
+          `[ "$3" = logcat ] && [ "$5" = -b ] && [ "$6" = crash ] && { echo "ANDROID CRASH LOG"; exit 0; }`,
+          `[ "$3" = logcat ] && { echo "ANDROID LOGCAT TAIL"; exit 0; }`,
+          `[ "$3" = exec-out ] && [ "$4" = screencap ] && { printf 'PNGDATA'; exit 0; }`,
           `[ "$3" = shell ] && [ "$4" = settings ] && { n=$(grep -c '^font_scale ' "${root}/calls"); echo "font_scale $8" >> "${root}/calls"; if [ "$n" -lt "$FONT_SCALE_FAILS" ]; then echo "$FONT_SCALE_FAIL_LOG" >&2; exit 1; fi; exit 0; }`,
           '[ "$3" = shell ] && [ "$4" = getprop ] || exit 0',
           `n=$(grep -c '^getprop$' "${root}/calls" 2>/dev/null)`,
@@ -191,10 +253,12 @@ function runDriveScript({ platform = "android", drives = [], boot = ["1"], waitF
         [
           `echo "xcrun $*" >> "${root}/calls"`,
           'case "$2" in',
+          `  list) if [ "$3" = devices ] && [ -f "${root}/simctl-devices.json" ]; then cat "${root}/simctl-devices.json"; elif [ "$3" = runtimes ]; then echo "== Runtimes ==\niOS 26.2"; else echo '{"devices":{}}'; fi ;;`,
           `  bootstatus) n=$(grep -c '^bootstatus$' "${root}/calls" 2>/dev/null); echo bootstatus >> "${root}/calls"; n=$((n + 1)); line=$(sed -n "\${n}p" "${root}/boot"); [ -n "$line" ] || line=$(tail -n 1 "${root}/boot"); case "$line" in 1) true ;; already-booted) printf "An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):\\nUnable to boot device in current state: Booted\\n" >&2; exit 149 ;; already-booted-timeout) printf "Unable to boot device in current state: Booted\\n" >&2; exit 142 ;; *) exit 1 ;; esac ;;`,
           `  ui) if [ -n "$5" ]; then echo "content_size $5" >> "${root}/calls"; [ "$CONTENT_SIZE_STUCK" = 1 ] || echo "$5" > "${root}/content-size"; else cat "${root}/content-size" 2>/dev/null; fi ;;`,
           `  shutdown) echo shutdown >> "${root}/calls" ;;`,
           '  spawn) echo "SIMULATOR LOG" ;;',
+          '  io) if [ "$4" = screenshot ]; then printf "IOSPNG" > "$5"; fi ;;',
           "esac",
         ].join("\n"),
       ),
@@ -227,6 +291,7 @@ function runDriveScript({ platform = "android", drives = [], boot = ["1"], waitF
       FONT_SCALE_FAILS: "0",
       FONT_SCALE_FAIL_LOG: "",
       CONTENT_SIZE_STUCK: "0",
+      IOS_DIAGNOSTIC_REPORTS_DIR: diagnosticDir,
       ...env,
     },
     encoding: "utf8",
@@ -236,6 +301,8 @@ function runDriveScript({ platform = "android", drives = [], boot = ["1"], waitF
   return {
     status: result.status,
     stdout: result.stdout,
+    stderr: result.stderr,
+    calls,
     receipt: JSON.parse(read("receipt.json")),
     appBinary,
     fontScales: calls.filter((line) => line.startsWith("font_scale ")).map((line) => line.slice("font_scale ".length)),
@@ -995,8 +1062,8 @@ test("the shared entry point groups every lane target by name, builds once, and 
   assert.match(entryPoint, /resultGroup\('native_test', native_journey\.main\)/u);
   assert.match(entryPoint, /resultGroup\('core_screen_a11y_smoke_test', core_screen_a11y_smoke\.main\)/u);
   assert.match(entryPoint, /isLargeTextScale\(systemTextScale\)/u);
-  for (const job of [androidJob, iosJob]) {
-    for (const target of jobTargets(job)) {
+  for (const targets of [...androidMatrixTargets, jobTargets(iosJob), ...iosStepTargets]) {
+    for (const target of targets) {
       assert.ok(groupNames.includes(target.split(":")[0]), target);
     }
   }
@@ -1041,7 +1108,7 @@ test("target suites use testWidgets only, because the integration binding cannot
 });
 
 test("the shared entry point lists its sources in the workflow path filters of both events and uploads the structured results", () => {
-  for (const lane of ["android", "ios"]) {
+  for (const lane of ["android", "ios", "ios-legacy"]) {
     assert.equal(
       workflow.split("\n").filter((line) => line === `            \${{ runner.temp }}/mobile-native-${lane}/results-scale-*.json`).length,
       1,
@@ -1301,4 +1368,136 @@ test("apply-flutter-patch fails closed when the rebuilt snapshot does not carry 
 test("apply-flutter-patch cannot be told to ignore a failure", () => {
   assert.match(applyPatchScript, /^set -euo pipefail$/mu);
   assert.doesNotMatch(applyPatchScript, /\|\| true|continue-on-error|2>\s*\/dev\/null \|\|/u);
+});
+
+test("Android failure collects device-scoped crash log, logcat tail, and screenshot; clean run leaves no failure screenshot", () => {
+  const failed = runDriveScript({ drives: [{ log: fixture("assertion-failure.txt") }] });
+  assert.equal(failed.status, 1);
+  assert.equal(failed.read("adb-crash.log"), "ANDROID CRASH LOG\n");
+  assert.equal(failed.read("adb-logcat.log"), "ANDROID LOGCAT TAIL\n");
+  assert.equal(failed.read("failure-screen.png"), "PNGDATA");
+  assert.ok(failed.calls.includes("adb -s emulator-5554 logcat -d -b crash"));
+  assert.ok(failed.calls.includes("adb -s emulator-5554 logcat -d -t 500"));
+  assert.ok(failed.calls.includes("adb -s emulator-5554 exec-out screencap -p"));
+
+  const passed = runDriveScript({ drives: [passDrive()] });
+  assert.equal(passed.status, 0);
+  assert.equal(passed.exists("failure-screen.png"), false);
+});
+
+test("REUSE_APP_BINARY=1 reuses the prebuilt binary on the first drive with reuse timeout and fails closed when missing", () => {
+  const reused = runDriveScript({
+    binary: "stale",
+    drives: [passDrive()],
+    env: { REUSE_APP_BINARY: "1" },
+  });
+  assert.equal(reused.status, 0);
+  assert.equal(reused.driveCalls, 1);
+  assert.ok(reused.driveArgs[0].includes(`--use-application-binary=${reused.appBinary}`));
+  assert.deepEqual(reused.timeouts, ["300s"]);
+
+  const missing = runDriveScript({
+    binary: "none",
+    drives: [passDrive()],
+    env: { REUSE_APP_BINARY: "1" },
+  });
+  assert.equal(missing.status, 1);
+  assert.deepEqual(missing.receipt, failedReceipt({ target: "native_test", step: "build" }, { native_test: "NOT_RUN" }));
+  assert.equal(missing.driveCalls, 0);
+});
+
+const legacySimctlDevices = {
+  devices: {
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+      { name: "iPhone 17 Pro", udid: "UDID-26-2-17PRO", isAvailable: true },
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-6": [
+      { name: "iPhone 16 Pro", udid: "UDID-18-6-16PRO", isAvailable: true },
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+      { name: "iPhone 16", udid: "UDID-18-5-16", isAvailable: true },
+      { name: "iPhone 16 Pro", udid: "UDID-18-5-16PRO", isAvailable: true },
+    ],
+  },
+};
+
+test("iOS legacy runtime mode picks the oldest matching iOS 18.x runtime, shuts down the primary simulator, and reuses Runner.app", () => {
+  const legacyEvidence = path.join(mkdtempSync(path.join(tmpdir(), "ios-legacy-")), "mobile-native-ios-legacy");
+  const run = runIos({
+    binary: "stale",
+    targets: "native_test core_screen_a11y_smoke_test",
+    drives: [iosPass({ groups: bothGroups })],
+    simctlDevices: legacySimctlDevices,
+    env: {
+      NATIVE_LANE: "ios-native-legacy",
+      EVIDENCE_DIR: legacyEvidence,
+      REUSE_APP_BINARY: "1",
+      IOS_SHUTDOWN_SIMULATOR: "iPhone 17 Pro",
+      IOS_SIMULATOR_RUNTIME_MAJOR: "18",
+      IOS_SIMULATOR_DEVICE_NAME: "iPhone 16 Pro",
+    },
+  });
+  assert.equal(run.status, 0);
+  assert.deepEqual(
+    run.receipt,
+    { schemaVersion: 1, lane: "ios-native-legacy", status: "PASS", results: { native_test: "PASS", core_screen_a11y_smoke_test: "PASS" } },
+  );
+  assert.equal(run.shutdowns, 1);
+  assert.ok(run.calls.includes("xcrun simctl shutdown iPhone 17 Pro"));
+  assert.deepEqual(run.bootstatusArgs, ["UDID-18-5-16PRO -b", "UDID-18-5-16PRO -b"]);
+  assert.equal(run.driveCalls, 1);
+  assert.ok(run.driveArgs[0].includes(`--use-application-binary=${run.appBinary}`));
+  assert.ok(run.driveArgs[0].includes("-d UDID-18-5-16PRO"));
+  assert.match(run.stdout, /iOS 구버전 시뮬레이터 선택: com\.apple\.CoreSimulator\.SimRuntime\.iOS-18-5 \/ iPhone 16 Pro \(UDID-18-5-16PRO\)/u);
+});
+
+test("iOS legacy runtime mode fails closed with runtime_not_found when no iOS 18.x runtime exists", () => {
+  const run = runIos({
+    binary: "stale",
+    targets: "native_test core_screen_a11y_smoke_test",
+    drives: [iosPass({ groups: bothGroups })],
+    simctlDevices: {
+      devices: {
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+          { name: "iPhone 17 Pro", udid: "UDID-26-2-17PRO", isAvailable: true },
+        ],
+      },
+    },
+    env: {
+      NATIVE_LANE: "ios-native-legacy",
+      REUSE_APP_BINARY: "1",
+      IOS_SIMULATOR_RUNTIME_MAJOR: "18",
+    },
+  });
+  assert.equal(run.status, 1);
+  assert.deepEqual(
+    run.receipt,
+    {
+      schemaVersion: 1,
+      lane: "ios-native-legacy",
+      status: "FAIL",
+      target: "native_test core_screen_a11y_smoke_test",
+      step: "boot",
+      reason: "runtime_not_found",
+      results: { native_test: "NOT_RUN", core_screen_a11y_smoke_test: "NOT_RUN" },
+    },
+  );
+  assert.equal(run.driveCalls, 0);
+  assert.match(run.read("simulator.log"), /== Runtimes ==/u);
+});
+
+test("iOS failure collects simulator log, failure screenshot, and recent Runner crash reports", () => {
+  const run = runIos({
+    drives: [{ log: "something unknown\n" }],
+    diagnosticReports: {
+      "Runner-2026-12-20-001.ips": "CRASH REPORT BODY\n",
+      "OtherApp-2026-12-20-001.ips": "IGNORED OTHER APP\n",
+    },
+  });
+  assert.equal(run.status, 1);
+  assert.equal(run.read("simulator.log"), "SIMULATOR LOG\n");
+  assert.equal(run.read("failure-screen.png"), "IOSPNG");
+  assert.match(run.read("ios-crash.log"), /=== Runner-2026-12-20-001\.ips ===/u);
+  assert.match(run.read("ios-crash.log"), /CRASH REPORT BODY/u);
+  assert.doesNotMatch(run.read("ios-crash.log"), /IGNORED OTHER APP/u);
 });

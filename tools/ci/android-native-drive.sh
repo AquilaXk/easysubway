@@ -3,8 +3,8 @@
 # 여기에는 adb로 기기를 다루는 부분만 둔다. 글꼴 배율은 `adb shell settings put system font_scale`로 설정한다.
 # apps/mobile을 작업 디렉터리로 호출한다.
 # shellcheck disable=SC2034 # lane은 공통 흐름이 영수증에 쓴다.
-lane="android-native"
-evidence="${RUNNER_TEMP:?RUNNER_TEMP가 필요합니다}/mobile-native-android"
+lane="${NATIVE_LANE:-android-native}"
+evidence="${EVIDENCE_DIR:-${RUNNER_TEMP:?RUNNER_TEMP가 필요합니다}/mobile-native-android}"
 # shellcheck source=native-drive-common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/native-drive-common.sh"
 
@@ -39,7 +39,10 @@ platform_drive() {
 }
 
 platform_collect_failure_log() {
-  adb logcat -d -b crash > "${evidence}/adb-crash.log" 2>&1 || true
+  adb -s "${device}" logcat -d -b crash > "${evidence}/adb-crash.log" 2>&1 || true
+  adb -s "${device}" logcat -d -t 500 > "${evidence}/adb-logcat.log" 2>&1 || true
+  adb -s "${device}" exec-out screencap -p > "${evidence}/failure-screen.png" 2>/dev/null || rm -f "${evidence}/failure-screen.png"
+  [ -s "${evidence}/failure-screen.png" ] || rm -f "${evidence}/failure-screen.png"
 }
 
 platform_recover() {
