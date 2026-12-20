@@ -89,6 +89,14 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
+        args: [
+          "--test",
+          "tools/ops/validate-production-readiness-evidence.test.mjs",
+        ],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
         args: ["tools/repo/refresh-documentation-fragment.mjs", "--worktree", "--check"],
         cwd: repositoryRoot,
       },
@@ -112,6 +120,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["test-ownership", false],
     ["backend-ci-gradle-contracts", true],
     ["mobile-ci-gradle-contracts", true],
+    ["release-governance-contracts", true],
     ["documentation-fragment-sync", true],
     ["coverage-ratchet", true],
     ["golden-parity", true],
@@ -129,11 +138,12 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /data test ownership validation failed with 1 issue\(s\)/);
   assert.match(text, /UNOWNED_TRACKED_TEST/);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
+  assert.match(text, /^PASS release-governance-contracts$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/11 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/12 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -168,13 +178,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/11 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/12 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all eleven checks pass", () => {
+test("precheck succeeds only when all twelve checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -202,13 +212,14 @@ test("precheck succeeds only when all eleven checks pass", () => {
     "test-ownership",
     "backend-ci-gradle-contracts",
     "mobile-ci-gradle-contracts",
+    "release-governance-contracts",
     "documentation-fragment-sync",
     "coverage-ratchet",
     "golden-parity",
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 11 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 12 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -248,7 +259,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/11 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/12 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 
@@ -723,4 +734,58 @@ test("precheck documentation-fragment-sync catches uncommitted, committed workfl
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("precheck release-governance-contracts runs production readiness hash bindings and fails closed on drift", () => {
+  const { lines: passLines, output: passOutput } = collectOutput();
+  const livePass = runPrecheck({
+    checks: createChecks({
+      repositoryRoot,
+      nodePath: process.execPath,
+      flutterPath: "flutter",
+      dartPath: "dart",
+      checkChangedMobileCoverage: false,
+      runCommand: (executable, args, options) => {
+        if (args.includes("tools/ops/validate-production-readiness-evidence.test.mjs")) {
+          return defaultRunCommand(executable, args, options);
+        }
+        return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+      },
+    }),
+    output: passOutput,
+  });
+  assert.equal(livePass.ok, true);
+  assert.match(passLines.join("\n"), /^PASS release-governance-contracts$/m);
+
+  const { lines: failLines, output: failOutput } = collectOutput();
+  const drifted = runPrecheck({
+    checks: createChecks({
+      repositoryRoot,
+      nodePath: "node",
+      flutterPath: "flutter",
+      dartPath: "dart",
+      checkChangedMobileCoverage: false,
+      runCommand: (executable, args) => {
+        if (args.includes("tools/ops/validate-production-readiness-evidence.test.mjs")) {
+          return {
+            ok: false,
+            exitCode: 1,
+            signal: null,
+            stdout: "",
+            stderr: "AssertionError [ERR_ASSERTION]: fixed-release-procedure-change: .github/workflows/release-artifacts.yml",
+            error: null,
+          };
+        }
+        return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+      },
+    }),
+    output: failOutput,
+  });
+  assert.equal(drifted.ok, false);
+  assert.deepEqual(
+    drifted.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+    ["release-governance-contracts"],
+  );
+  assert.match(failLines.join("\n"), /^FAIL release-governance-contracts:/m);
+  assert.match(failLines.join("\n"), /fixed-release-procedure-change: \.github\/workflows\/release-artifacts\.yml/);
 });

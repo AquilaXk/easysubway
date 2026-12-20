@@ -212,6 +212,18 @@ test("Platform CI keeps Terraform static analysis inventory-driven and isolated"
   assert.equal((workflow.match(/set \+e/g) ?? []).length, 6);
   assert.match(workflow, /name: terraform-static-analysis-\$\{\{ github\.sha \}\}/);
   assert.match(workflow, /name: Enforce Terraform static analysis verdict/);
+  for (const stepName of [
+    "Pull pinned Terraform static-analysis scanner images",
+    "Scan Terraform roots with pinned TFLint",
+    "Scan Terraform roots with pinned Checkov",
+    "Normalize current Terraform scanner reports",
+    "Enforce Terraform static analysis verdict",
+  ]) {
+    const escapedName = stepName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stepBlock = workflow.match(new RegExp(`      - name: ${escapedName}\\n([\\s\\S]*?)(?=\\n      - name: |\\n  [a-z]|$)`))?.[1];
+    assert.ok(stepBlock, `missing Terraform static analysis step: ${stepName}`);
+    assert.match(stepBlock, /^        if: always\(\)$/m, `${stepName} must declare if: always() so partial scan cascades cannot happen`);
+  }
   for (const forbidden of ["continue-on-error", "--skip-check", "--soft-fail", "--init", "--force", "trivy", "terraform-linters/tflint:latest", "bridgecrew/checkov:latest", "exit 0"]) assert.equal(workflow.includes(forbidden), false, `${forbidden} must remain forbidden`);
 });
 

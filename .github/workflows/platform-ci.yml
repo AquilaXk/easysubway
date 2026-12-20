@@ -230,6 +230,9 @@ jobs:
 
       - name: Scan Terraform roots with pinned TFLint
         id: tflint
+        # Checkov·Normalize·Enforce와 같은 if: always()를 달아 앞 스텝 실패 시
+        # TFLint 기록만 빠져 analyze/enforce가 연쇄 실패하지 않게 한다.
+        if: always()
         shell: bash
         run: |
           set -euo pipefail

@@ -532,6 +532,14 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "release-governance-contracts",
+      script: "--test",
+      args: [
+        "tools/ops/validate-production-readiness-evidence.test.mjs",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
