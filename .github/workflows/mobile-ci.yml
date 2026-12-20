@@ -104,16 +104,6 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
-      - name: Check documentation fragment preflight sync
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "${EVENT_NAME}" = "pull_request" ]; then
-            node tools/ci/check-documentation-fragment-sync.mjs --base "${BASE_REF}"
-          else
-            node tools/ci/check-documentation-fragment-sync.mjs --check-all
-          fi
       - name: Set up ORAS
         uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63
         with:
@@ -278,12 +268,9 @@ jobs:
         run: |
           node --test \
             tools/ci/audit-mobile-datapack-assets.test.mjs \
-            tools/ci/check-documentation-fragment-sync.test.mjs \
             tools/ci/check-google-play-api-access.test.mjs \
-            tools/ci/check-map-attribution.test.mjs \
             tools/ci/filter-mobile-lcov.test.mjs \
             tools/ci/flutter-sdk-pin.test.mjs \
-            tools/ci/guard-anti-cheat.test.mjs \
             tools/ci/mobile-cross-feature-boundary-ratchet.test.mjs \
             tools/ci/mobile-coverage-ratchet.test.mjs \
             tools/ci/lib/google-play-auth.test.mjs \
@@ -296,7 +283,6 @@ jobs:
             tools/ci/mobile-native-integration-workflow.test.mjs \
             tools/ci/mobile-sonarcloud-workflow.test.mjs \
             tools/ci/mobile-root-import-ratchet.test.mjs \
-            tools/ci/public-sensitivity-owner-receipt-caller.test.mjs \
             tools/mobile/analyze-route-map-android-evidence.test.mjs \
             tools/mobile/check-android-aab-16kb-page-size.test.mjs \
             tools/mobile/datapack-contract.test.mjs \
@@ -309,7 +295,6 @@ jobs:
             tools/mobile/status-voice-inventory.test.mjs \
             tools/mobile/verify-map-catalog-aab.test.mjs \
             tools/release/hash-android-bundle-payload.test.mjs
-          node tools/ci/guard-anti-cheat.mjs
           node tools/ci/mobile-cross-feature-boundary-ratchet.mjs
           node tools/ci/check-map-attribution.mjs
           node tools/ci/audit-mobile-datapack-assets.mjs \

@@ -26,7 +26,6 @@ function stepNames(job) {
 const MOBILE_CONTRACT_STEPS = [
   "Checkout",
   "Set up Node",
-  "Check documentation fragment preflight sync",
   "Set up ORAS",
   "Pull locked Journey V3 contract bundle",
   "Stage locked Journey V3 contract",

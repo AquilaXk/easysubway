@@ -272,7 +272,7 @@ test("trusted changed-path workflow has the closed event, execution, and artifac
   const manual = readFileSync(new URL("../../.github/workflows/mobile-changed-path-classifier-manual.yml", import.meta.url), "utf8");
   assert.match(workflow, /^name: Changed Path Classification$/mu);
   assert.match(workflow, /pull_request_target:\n\s+branches: \[main\]\n\s+types: \[opened, synchronize, reopened, edited\]/u);
-  assert.match(workflow, /push:\n\s+branches: \[main\]/u);
+  assert.doesNotMatch(workflow.slice(0, workflow.indexOf("\njobs:")), /^\s*push:/mu);
   assert.doesNotMatch(workflow, /^\s*workflow_dispatch:/mu);
   assert.match(workflow, /^permissions:\n\s+contents: read$/mu);
   assert.equal((workflow.match(/actions\/checkout@/gu) ?? []).length, 1);
@@ -298,7 +298,7 @@ test("trusted changed-path workflow has the closed event, execution, and artifac
   assert.match(manual, /if \[\[ "\$GITHUB_REF" != "refs\/heads\/main" \]\]; then[^]*exit 1[^]*if \[\[ "\$MANUAL_HEAD_SHA" != "\$GITHUB_SHA" \]\]; then[^]*exit 1/u);
   assert.match(manual, /node tools\/ci\/mobile-changed-path-classifier\.mjs run \\\n\s+--event workflow_dispatch \\\n\s+--base-sha "\$MANUAL_BASE_SHA" \\\n\s+--head-sha "\$MANUAL_HEAD_SHA"[^]*--pull-request-number none/u);
   assert.match(manual, /mobile-changed-path-classification\.json[^]*mobile-changed-path-classification-summary\.md[^]*mobile-changed-path-classification\.sha256[^]*if-no-files-found: error/u);
-  assert.equal(createHash("sha256").update(workflow).digest("hex"), "0f38a900efc31b5d957617bd568074b4690dc548876a6d31d29f621e21a5cdda");
+  assert.equal(createHash("sha256").update(workflow).digest("hex"), "f47525d802e3ff192d665a10abe7fd52f64771b0a3764ea1b0e86be0b95a5b12");
   assert.equal(createHash("sha256").update(manual).digest("hex"), "13581dcd9cc3d55b5800844b2b86effd60f005b9d5d04af7bf77aae30ac7d968");
 });
 

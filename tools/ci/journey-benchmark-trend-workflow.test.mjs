@@ -13,13 +13,13 @@ const gateSource = read('../../backend/src/test/java/com/easysubway/route/applic
 const stepNames = stepNamesOf(workflow);
 const SETUP_STEPS = ['Set up backend build environment'];
 
-test('Backend #516 runs on main push, nightly schedule and manual dispatch only', () => {
+test('Backend #516 runs on nightly schedule and manual dispatch only', () => {
   const triggers = /^on:\n([\s\S]*?)(?=^[a-z])/m.exec(withoutComments(workflow))[1];
-  assert.match(triggers, /^  push:\n    branches:\n      - main\n/m);
+  assert.doesNotMatch(triggers, /^  push:/m);
   assert.match(triggers, /^  schedule:\n    - cron: "\d{1,2} \d{1,2} \* \* \*"\n/m);
   assert.equal((triggers.match(/cron:/g) || []).length, 1, 'exactly one nightly schedule');
   assert.match(triggers, /^  workflow_dispatch:\n/m);
-  assert.deepEqual([...triggers.matchAll(/^  ([a-z_]+):/gm)].map(([, name]) => name), ['push', 'schedule', 'workflow_dispatch']);
+  assert.deepEqual([...triggers.matchAll(/^  ([a-z_]+):/gm)].map(([, name]) => name), ['schedule', 'workflow_dispatch']);
 });
 
 test('Backend #516 uses a GitHub-hosted runner and never the production self-hosted runner', () => {

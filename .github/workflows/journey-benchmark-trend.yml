@@ -1,9 +1,6 @@
 name: Journey Engine Benchmark Trend
 
 on:
-  push:
-    branches:
-      - main
   schedule:
     # 매일 03:23 KST. 정각을 피해 예약 실행 지연을 줄인다.
     - cron: "23 18 * * *"

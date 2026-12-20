@@ -28,6 +28,24 @@ on:
       - "tools/release/validate-promotion-request.*"
   push:
     branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "contracts/datapack/**"
+      - "contracts/bundles/data-contracts-*.json"
+      - "contracts.lock.json"
+      - "release/product-gates/**"
+      - "tools/datapack/**"
+      - "tools/route-map/**"
+      - "tools/routes/**"
+      - "tools/lib/**"
+      - "tools/ci/**"
+      - "tools/release/validate-promotion-request.*"
+      - "apps/mobile/assets/datapacks/**"
+      - "apps/mobile/assets/basemap/**"
+      - "apps/mobile/assets/maps/**"
+      - "apps/mobile/pubspec.yaml"
+      - "apps/mobile/test/features/network_map/presentation/route_map_basemap_label_paint_order_test.dart"
+      - "backend/src/main/resources/timetable/**"
 
 # 같은 PR에 새 head가 올라오면 이전 head의 검증은 쓸모가 없으므로 PR 실행만 취소한다.
 # main push와 dispatch는 실행마다 고유 그룹이라 서로 취소하지 않는다(병합 후 전체 검증 보존).
@@ -180,16 +198,6 @@ jobs:
           target_sha256="$(sha256sum "${target_capital_gzip}" | awk '{print $1}')"
           [[ "${target_sha256}" == "${expected_target_sha256}" ]]
 
-      - name: Lint workflows
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 워크플로를 실제 YAML 파서로 읽는 유일한 게이트다. run 블록의 block scalar가
-          # 깨져 스크립트 일부가 YAML 구조로 새어 나가는 파손은 텍스트 기반 계약 테스트로는
-          # 잡히지 않는다. 이미지는 다른 pin과 같은 규칙으로 digest 고정한다.
-          docker run --rm -v "${GITHUB_WORKSPACE}:/repo:ro" -w /repo \
-            rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-
       - name: Validate source inventory against pinned Hub contracts
         # Data Pack Release는 contracts.lock.json으로 고정한 Hub 번들의 신선도 정책으로 governance 결속을
         # 판정한다. data 사본에만 등록한 원천이 main release에서야 드러나지 않도록 같은 stage와 같은 인자로
@@ -205,9 +213,6 @@ jobs:
             --scope "${EASYSUBWAY_DATAPACK_SCOPE_POLICY}" \
             --governance-policy tools/datapack/source-governance-policy.json \
             --freshness-policy "${EASYSUBWAY_DATAPACK_FRESHNESS_POLICY}"
-
-      - name: Run Anti-Cheat Guard
-        run: node tools/ci/guard-anti-cheat.mjs
 
       - name: Verify tests left the working tree clean
         shell: bash
@@ -612,28 +617,6 @@ jobs:
           CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
           ROUTE_MAP_CHROME_NO_SANDBOX: "1"
         run: node tools/ci/data-test-discovery.mjs run --class required-pr --default-profile --max-workers 4 --shard-count 4 --shard-index 4
-
-      - name: Validate solo repository hygiene
-        shell: bash
-        run: |
-          set -euo pipefail
-          tracked_agent="$(git ls-files -- \
-            AGENTS.md GEMINI.md TODO.md \
-            '*/AGENTS.md' '*/GEMINI.md' '*/TODO.md' \
-            '.coderabbit*' '*/.coderabbit*' \
-            .github/dependabot.yml \
-            '.codex/*' '*/.codex/*' \
-            '.gemini/*' '*/.gemini/*' \
-            '.agents/*' '*/.agents/*')"
-          if [[ -n "${tracked_agent}" ]]; then
-            echo "unexpected local agent or bot config files tracked:" >&2
-            echo "${tracked_agent}" >&2
-            exit 1
-          fi
-          if git grep -inE "(\b(codex|coderabbit|copilot|anthropic|claude|gemini|co-authored-by|chatgpt)\b|\.codex|\.coderabbit|\.gemini|\.agents)" -- ':!.gitignore' ':!.github/workflows/ci.yml' ':!.github/workflows/data-ci.yml' ':!.github/workflows/backend-ci.yml' ':!.github/workflows/mobile-ci.yml' ':!.github/workflows/platform-ci.yml' ':!backend/src/main/resources/db/migration/*/V42__admin_audit_events_actor_index.sql' ':!CLAUDE.md' ':!.claude/**'; then
-            echo "unexpected AI or bot reference in tracked files" >&2
-            exit 1
-          fi
 
       - name: Verify tests left the working tree clean
         shell: bash

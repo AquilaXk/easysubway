@@ -54,7 +54,10 @@ test('Backend #416 scope runs first on full history and heavy jobs depend on it'
   }
   const contracts = job('backend-contracts');
   assert.doesNotMatch(contracts, /\n    (?:if|needs):/);
-  for (const name of ['Lint workflows', 'Check documentation fragment preflight sync', 'Test backend-owned Node contracts', 'Check migration DDL compatibility', 'Test admin QA contracts']) step(contracts, name);
+  for (const name of ['Test backend-owned Node contracts', 'Check migration DDL compatibility']) step(contracts, name);
+  for (const duplicate of ['Lint workflows', 'Check documentation fragment preflight sync', 'Test admin QA contracts']) {
+    assert.equal(steps(contracts).some(({ name }) => name === duplicate), false, `duplicate step ${duplicate} belongs to ci.yml or platform-ci.yml`);
+  }
   assert.match(step(contracts, 'Test backend-owned Node contracts'), /mkdir -p backend\/build\n          node --test backend\/tools\/\*\.test\.mjs\n          node --test tools\/ci\/backend-\*\.test\.mjs tools\/ci\/journey-\*\.test\.mjs[^\n]*\n          node --test tools\/routes\/[^\n]*\n          node --test tools\/realtime\/\*\.test\.mjs/);
 });
 

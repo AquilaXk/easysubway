@@ -1,8 +1,10 @@
 name: Documentation Inventory Audit
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # 매주 일요일 04:37 KST(토요일 19:37 UTC). 커밋별 fragment 동기화는 CI가 상시 검증한다.
+    - cron: "37 19 * * 6"
+  workflow_dispatch:
 
 permissions: {}
 

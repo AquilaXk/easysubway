@@ -77,24 +77,6 @@ jobs:
 
           bash tools/ci/detect-changed-paths.sh changed-files.txt
 
-  dependency-vulnerability-scan:
-    name: Repository Dependency Vulnerability Scan
-    needs: changes
-    if: ${{ needs.changes.outputs.docs_only != 'true' }}
-    permissions:
-      actions: read
-      security-events: write
-      contents: read
-    # OSV export-results gate: google/osv-scanner-action#129 / fix PR #130
-    # Unified OSV scanner pin matching backend-ci.yml, journey-mutation-trend.yml, osv-scheduled.yml, mobile-ci.yml
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@9a96bc4d2b09685b6142bcfe25a3dc17cb2d7347
-    with:
-      export-results: false
-      upload-sarif: true
-      fail-on-vuln: true
-      scan-args: |-
-        --lockfile=tools/qa/package-lock.json
-
   pr-title:
     name: PR Title
     runs-on: ubuntu-latest
@@ -132,13 +114,27 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Release Gate Consistency / Check documentation fragment preflight sync
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            node tools/ci/check-documentation-fragment-sync.mjs --base "${BASE_REF}"
+          else
+            node tools/ci/check-documentation-fragment-sync.mjs --check-all
+          fi
+
       - name: Release Gate Consistency / Run release gate contract tests
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         run: |
           node --test tools/ci/check-contracts.test.mjs
           node --test tools/ci/check-admin-vendor-integrity.test.mjs
+          node --test tools/ci/check-documentation-fragment-sync.test.mjs
           node --test tools/ci/check-map-attribution.test.mjs
+          node --test tools/ci/guard-anti-cheat.test.mjs
+          node --test tools/ci/public-sensitivity-owner-receipt-caller.test.mjs
           node tools/release/build-system-release-governance-inventory.mjs --check
           node tools/ci/guard-anti-cheat.mjs
           node tools/ci/journey-n-minus-1-compatibility.mjs
@@ -169,9 +165,7 @@ jobs:
       - name: Admin QA Gates / Run static QA gates
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
-        run: |
-          node --test tools/ci/check-admin-vendor-integrity.test.mjs
-          npm test --prefix tools/qa
+        run: npm test --prefix tools/qa
 
   repository-contracts:
     name: Repository CI
@@ -222,26 +216,17 @@ jobs:
             tools/ci/accessibility-field-verification-sla-gate.test.mjs \
             tools/ci/api-catalog-provider-endpoint.test.mjs \
             tools/ci/apply-main-ruleset-required-checks.test.mjs \
-            tools/ci/audit-mobile-datapack-assets.test.mjs \
             tools/ci/cd-workflow-contract.test.mjs \
-            tools/ci/check-admin-vendor-integrity.test.mjs \
             tools/ci/check-boundaries.test.mjs \
-            tools/ci/check-contracts.test.mjs \
-            tools/ci/check-documentation-fragment-sync.test.mjs \
-            tools/ci/check-google-play-api-access.test.mjs \
-            tools/ci/check-map-attribution.test.mjs \
             tools/ci/clean-checkout-reproducibility-owner-contract.test.mjs \
             tools/ci/custody-and-recovery-drill-gate.test.mjs \
             tools/ci/datapack-callback-reconciliation-evidence-workflow.test.mjs \
             tools/ci/documentation-inventory.test.mjs \
             tools/ci/easysubway-color-system.test.mjs \
-            tools/ci/guard-anti-cheat.test.mjs \
             tools/ci/guard-bot-golden-sync.test.mjs \
-            tools/ci/journey-n-minus-1-compatibility.test.mjs \
             tools/ci/precheck.test.mjs \
             tools/ci/prepare-documentation-fragment-workspace.test.mjs \
             tools/ci/privacy-outcome-metrics-policy-gate.test.mjs \
-            tools/ci/public-sensitivity-owner-receipt-caller.test.mjs \
             tools/ci/public-sensitivity-workflows.test.mjs \
             tools/ci/require-successful-workflow-run.test.mjs \
             tools/ci/require-workflow-artifact.test.mjs \
@@ -249,7 +234,6 @@ jobs:
             tools/ci/supply-chain-sbom-provenance-binding.test.mjs \
             tools/ci/validate-store-privacy-env.test.mjs \
             tools/ci/lib/*.test.mjs \
-            tools/ops/*.test.mjs \
             tools/release/*.test.mjs \
             tools/repo/*.test.mjs \
             tools/lib/*.test.mjs \
@@ -332,27 +316,6 @@ jobs:
 
 
 
-      - name: Repository CI / Lint GitHub Actions workflows
-        if: ${{ needs.changes.outputs.ci == 'true' }}
-        shell: bash
-        env:
-          # #2396: job 수준 env에서 runner context를 쓰는 등 context availability·표현식·스키마
-          # 오류를 PR 단계에서 사전 차단한다. 커스텀 self-hosted 러너 라벨은 .github/actionlint.yaml에 등록.
-          ACTIONLINT_VERSION: "1.7.12"
-          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-          # 사전 존재하는 info/style 수준 shellcheck 잡음은 게이트 대상에서 제외하고
-          # warning 이상(실제 셸 결함)만 실패시킨다.
-          SHELLCHECK_OPTS: --severity=warning
-        run: |
-          set -euo pipefail
-          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
-          workdir="$(mktemp -d)"
-          curl --proto '=https' --tlsv1.2 -fsSL "${url}" -o "${workdir}/${tarball}"
-          echo "${ACTIONLINT_SHA256}  ${workdir}/${tarball}" | sha256sum --check --status
-          tar -xzf "${workdir}/${tarball}" -C "${workdir}" actionlint
-          "${workdir}/actionlint" -color
-
       - name: Repository CI / Validate tracked Markdown policy
         if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.ci == 'true' }}
         shell: bash
@@ -365,18 +328,6 @@ jobs:
             exit 1
           fi
 
-      - name: Repository CI / Validate local agent docs are not tracked
-        if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.ci == 'true' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          unexpected_agent_files="$(git ls-files AGENTS.md CLAUDE.md GEMINI.md CURSOR.md COPILOT.md TODO.md .coderabbit.yaml docs .evidence .claude .cursor .aider .windsurf .ai .codex .gemini .agents ':(glob)**/.codex/**' ':(glob)**/.coderabbit*')"
-          if [[ -n "${unexpected_agent_files}" ]]; then
-            echo "Unexpected tracked local agent file:"
-            echo "${unexpected_agent_files}"
-            exit 1
-          fi
-
   notify-slack-ci-failure:
     name: Slack / CI failure
     runs-on: ubuntu-latest
@@ -386,7 +337,6 @@ jobs:
       - release-gate-consistency
       - repository-contracts
       - admin-qa-gates
-      - dependency-vulnerability-scan
     if: >-
       ${{
         always() &&

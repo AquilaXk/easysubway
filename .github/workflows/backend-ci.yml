@@ -329,49 +329,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Lint workflows
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 워크플로를 실제 YAML 파서로 읽는 유일한 게이트다. run 블록의 block scalar가
-          # 깨져 스크립트 일부가 YAML 구조로 새어 나가는 파손은 텍스트 기반 계약 테스트로는
-          # 잡히지 않는다. 이미지는 다른 base image와 같은 규칙으로 digest 고정한다.
-          docker run --rm -v "${GITHUB_WORKSPACE}:/repo:ro" -w /repo \
-            rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
 
-      - name: Check documentation fragment preflight sync
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "${EVENT_NAME}" = "pull_request" ]; then
-            node tools/ci/check-documentation-fragment-sync.mjs --base "${BASE_REF}"
-          else
-            node tools/ci/check-documentation-fragment-sync.mjs --check-all
-          fi
-
       - name: Test backend-owned Node contracts
         run: |
           mkdir -p backend/build
           node --test backend/tools/*.test.mjs
-          node --test tools/ci/backend-*.test.mjs tools/ci/journey-*.test.mjs tools/ci/check-admin-vendor-integrity.test.mjs tools/ci/check-documentation-fragment-sync.test.mjs tools/ci/check-migration-ddl-compat.test.mjs tools/ci/egovframe-control-plane-gate.test.mjs tools/ci/guard-anti-cheat.test.mjs tools/ci/public-sensitivity-owner-receipt-caller.test.mjs
+          node --test tools/ci/backend-*.test.mjs tools/ci/journey-*.test.mjs tools/ci/check-migration-ddl-compat.test.mjs tools/ci/egovframe-control-plane-gate.test.mjs
           node --test tools/routes/build-realtime-provider-coverage-report.test.mjs tools/routes/evaluate-eta-accuracy.test.mjs tools/routes/route-algorithm-v2-adr.test.mjs
           node --test tools/realtime/*.test.mjs
           node tools/ci/check-admin-vendor-integrity.mjs
-          node tools/ci/guard-anti-cheat.mjs
 
       - name: Check migration DDL compatibility
         run: node tools/ci/check-migration-ddl-compat.mjs
-
-      - name: Test admin QA contracts
-        run: |
-          npm ci --prefix tools/qa --ignore-scripts
-          npm test --prefix tools/qa
 
   backend-test:
     name: Backend CI test shard ${{ matrix.shard }}

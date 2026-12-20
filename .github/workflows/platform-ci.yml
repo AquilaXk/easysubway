@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if forbidden_paths="$(git ls-files | grep -E '(^|/)(AGENTS|CLAUDE|CLAUDE\.local|GEMINI|CURSOR|COPILOT|TODO)\.md$|(^|/)\.(agents|claude|codex|cursor|gemini|aider|windsurf|ai|playwright-mcp)(/|$)|(^|/)\.coderabbit\.ya?ml$|(^|/)\.github/dependabot\.ya?ml$')"; then
+          if forbidden_paths="$(git ls-files | grep -E '(^|/)(AGENTS|CLAUDE|CLAUDE\.local|GEMINI|CURSOR|COPILOT|TODO)\.md$|(^|/)\.(agents|claude|codex|cursor|gemini|aider|windsurf|ai|evidence|playwright-mcp)(/|$)|^docs(/|$)|(^|/)\.coderabbit[^/]*$|(^|/)\.github/dependabot\.ya?ml$')"; then
             printf 'forbidden agent/repo-hygiene files are tracked:\n%s\n' "${forbidden_paths}" >&2
             exit 1
           else
@@ -40,7 +40,7 @@ jobs:
               exit "${ls_rc}"
             fi
           fi
-          if ai_matches="$(git grep -inE '\b(claude|codex|coderabbit|copilot|anthropic|co-authored-by|chatgpt|gemini)\b' -- ':!.gitignore' ':!.github/workflows/ci.yml' ':!.github/workflows/data-ci.yml' ':!.github/workflows/platform-ci.yml' ':!.github/workflows/backend-ci.yml' ':!.github/workflows/mobile-ci.yml' ':!backend/src/main/resources/db/migration/*/V42__admin_audit_events_actor_index.sql')"; then
+          if ai_matches="$(git grep -inE '(\b(claude|codex|coderabbit|copilot|anthropic|co-authored-by|chatgpt|gemini)\b|\.codex|\.coderabbit|\.gemini|\.agents)' -- ':!.gitignore' ':!.github/workflows/ci.yml' ':!.github/workflows/data-ci.yml' ':!.github/workflows/platform-ci.yml' ':!.github/workflows/backend-ci.yml' ':!.github/workflows/mobile-ci.yml' ':!backend/src/main/resources/db/migration/*/V42__admin_audit_events_actor_index.sql')"; then
             printf 'forbidden AI trace found in tracked files:\n%s\n' "${ai_matches}" >&2
             exit 1
           else
@@ -80,20 +80,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Check documentation fragment preflight sync
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          if [[ -n "${BASE_REF}" ]]; then
-            node tools/ci/check-documentation-fragment-sync.mjs --base "origin/${BASE_REF}"
-          else
-            node tools/ci/check-documentation-fragment-sync.mjs --check-all
-          fi
-
       - name: Test platform contracts
         run: |
-          node --test tools/ci/check-documentation-fragment-sync.test.mjs
-          node --test tools/ci/public-sensitivity-owner-receipt-caller.test.mjs
           node --test tools/platform/no-mutable-contract-source.test.mjs
           node --test tools/platform/prepare-deployment-env.test.mjs
           node --test tools/platform/docker-compose-security.test.mjs
@@ -134,7 +122,6 @@ jobs:
           node --test tools/platform/nginx-host-rate-limit.test.mjs
           node --test tools/platform/deploy-lib.test.mjs
           node --test tools/ops/source-reachability-probe.test.mjs
-          node --test tools/lib/read-regular-file.test.mjs
           node --test tools/ops/facility-report-photo-restore-check.test.mjs
           node --test tools/platform/deploy-observability-config.test.mjs
           node --test tools/platform/deploy-observability-config-series.test.mjs
@@ -146,13 +133,14 @@ jobs:
           node --test tools/ci/production-deploy-actor-gates.test.mjs
           node --test tools/ci/workflow-security-lint.test.mjs
           node --test tools/ci/openapi-compat-workflow.test.mjs
-          node --test tools/ci/guard-anti-cheat.test.mjs
-          node tools/ci/guard-anti-cheat.mjs
           node --test tools/ops/data-source-raw-archive.test.mjs
           node --test tools/ops/facility-report-photo-backup.test.mjs
           node --test tools/ops/postgres-backup.test.mjs
           node --test tools/ops/postgres-restore-rehearsal.test.mjs
+          node --test tools/ops/prepare-timetable-rollback-candidate.test.mjs
+          node --test tools/ops/probe-tago-train-provider.test.mjs
           node --test tools/ops/prune-sensitive-backups.test.mjs
+          node --test tools/ops/validate-production-readiness-evidence.test.mjs
           node --test tools/ops/verify-production-timetable-snapshot.test.mjs
           node --test tools/platform/acquire-platform-contract-bundle.test.mjs
           node --test tools/platform/finops-quota-retention-budget.test.mjs

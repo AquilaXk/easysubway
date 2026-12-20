@@ -1,8 +1,9 @@
 name: Clean checkout reproducibility audit
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # 매주 일요일 04:19 KST(토요일 19:19 UTC). 정각을 피해 정기 감사를 실행한다.
+    - cron: "19 19 * * 6"
   workflow_dispatch:
 
 permissions: {}

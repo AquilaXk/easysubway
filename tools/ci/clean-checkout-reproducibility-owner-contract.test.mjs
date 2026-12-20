@@ -90,7 +90,8 @@ test("Audit workflow produces the same-head owner receipt before auditing withou
   assert.notEqual(receiptStep, -1);
   assert.ok(receiptStep < auditStep, "receipt must be produced before the audit reads it");
   const receiptBlock = text.slice(receiptStep, auditStep);
-  assert.match(text, /on:\n  push:\n    branches: \[main\]/);
+  assert.match(text, /on:\n  schedule:\n(?:\s+#[^\n]*\n)*    - cron: "\d{1,2} \d{1,2} \* \* \d"\n  workflow_dispatch:/);
+  assert.doesNotMatch(text.slice(0, text.indexOf("\njobs:")), /^\s*push:/m);
   assert.match(text, /permissions:\n      contents: read\n      issues: read\n      actions: write\n/);
   assert.match(receiptBlock, /CALLER="clean-checkout-reproducibility-owner-receipt-caller\.yml"/);
   assert.match(receiptBlock, /gh workflow run "\$\{CALLER\}" --ref "\$\{DEFAULT_BRANCH\}"/);

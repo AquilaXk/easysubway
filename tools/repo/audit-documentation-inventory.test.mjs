@@ -662,6 +662,10 @@ test("documentation inventory audit rejects unsafe Git provider inputs", async (
 
 test("documentation inventory audit workflow uses canonical public Git provider", () => {
   const workflow = readFileSync(".github/workflows/documentation-inventory-audit.yml", "utf8");
+  const onSection = workflow.slice(0, workflow.indexOf("\njobs:"));
+  assert.match(onSection, /^  schedule:\n(?:\s+#[^\n]*\n)*    - cron: "\d{1,2} \d{1,2} \* \* \d"$/m);
+  assert.match(onSection, /^  workflow_dispatch:$/m);
+  assert.doesNotMatch(onSection, /^\s*push:/m);
   assert.doesNotMatch(workflow, /^\s*(?:GH_TOKEN|GITHUB_TOKEN)\s*:/m);
   assert.doesNotMatch(workflow, /\$\{\{\s*secrets\./);
   assert.match(workflow, /--repository-root "\$\{RUNNER_TEMP\}\/documentation-inventory-repositories-\$\{GITHUB_RUN_ID\}-\$\{GITHUB_RUN_ATTEMPT\}"/);
