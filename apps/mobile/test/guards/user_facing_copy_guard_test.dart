@@ -476,5 +476,14 @@ final f = Tooltip(message: 'asset', child: x);
       isEmpty,
       reason: '기차 예매는 공식 www.korail.com 경로를 쓰고, 원천에 없는 좌석 가용 여부는 표시하지 않는다.',
     );
+
+    final androidManifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    expect(
+      RegExp(r'android:scheme="https"').hasMatch(androidManifest),
+      isTrue,
+      reason: 'Android 11+ 외부 https 예매 페이지 실행을 위해 queries에 https 스킴을 선언해야 한다.',
+    );
   });
 }

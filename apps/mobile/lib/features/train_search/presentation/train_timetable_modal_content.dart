@@ -17,7 +17,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
   final String durationLabel;
   final String fareLabel;
   final String dateFormatted;
-  final ValueChanged<TrainJourney>? onOpenBooking;
+  final Future<void> Function(TrainJourney)? onOpenBooking;
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +244,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                   ),
                   child: FilledButton.icon(
                     key: const Key('trainModalBookingButton'),
-                    onPressed: () => onOpenBooking!(journey),
+                    onPressed: () => unawaited(onOpenBooking!(journey)),
                     icon: const AppSvgIcon.tabler('external-link', size: 18),
                     label: const Text(
                       '코레일에서 예매',

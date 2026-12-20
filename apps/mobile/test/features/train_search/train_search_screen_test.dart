@@ -1544,6 +1544,284 @@ void main() {
     }
   });
 
+  testWidgets('출발 시각 필터는 같은 날 새벽 00시대 열차는 제외하고 다음 날 심야 00시대 열차만 유지한다', (
+    tester,
+  ) async {
+    final result = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-20T00:00:00+09:00'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '001',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T00:30:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T02:20:00+09:00'),
+          durationMinutes: 110,
+          adultFareWon: 10800,
+        ),
+        TrainJourney(
+          trainNumber: '115',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T14:30:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T15:32:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '999',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-21T00:15:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-21T02:10:00+09:00'),
+          durationMinutes: 115,
+          adultFareWon: 10800,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: result),
+          now: () => DateTime.utc(2026, 7, 20, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    // 01:00 이후 선택: 같은 날 00:30은 제외, 14:30과 다음 날 00:15는 유지
+    await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('trainSearchDepartureTimeOption-01')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('무궁화호 001'), findsNothing);
+    expect(find.text('KTX 115'), findsOneWidget);
+    expect(find.text('무궁화호 999'), findsOneWidget);
+
+    // 14:00 이후 선택: 같은 날 00:30 제외, 14:30과 다음 날 00:15 유지
+    await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+    await tester.pumpAndSettle();
+    final hour14 = find.byKey(const Key('trainSearchDepartureTimeOption-14'));
+    await tester.scrollUntilVisible(
+      hour14,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(hour14);
+    await tester.pumpAndSettle();
+
+    expect(find.text('무궁화호 001'), findsNothing);
+    expect(find.text('KTX 115'), findsOneWidget);
+    expect(find.text('무궁화호 999'), findsOneWidget);
+
+    // 심야 열차 상세 시트는 실제 출발일(2026.07.21)을 표시한다
+    final lateCard = find.byKey(
+      const Key('trainSearchJourneyCard-outbound-999'),
+    );
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(lateCard, 200, scrollable: scrollable);
+    await tester.ensureVisible(lateCard);
+    await tester.pumpAndSettle();
+    await tester.tap(lateCard);
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026.07.21 (화)'), findsOneWidget);
+  });
+
+  testWidgets('왕복 결과에서는 가는 열차와 오는 열차의 필터 칩·예매 버튼 스크린리더 라벨이 구분된다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final roundTripResult = TrainSearchResult(
+        observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+        outbound: _result().outbound,
+        inbound: [
+          TrainJourney(
+            trainNumber: '101',
+            trainType: TrainSearchTrainType.ktx,
+            departureStationId: 'NAT011668',
+            departureStationName: '대전',
+            departureAt: DateTime.parse('2026-07-20T14:00:00+09:00'),
+            arrivalStationId: 'NAT010000',
+            arrivalStationName: '서울',
+            arrivalAt: DateTime.parse('2026-07-20T15:02:00+09:00'),
+            durationMinutes: 62,
+            adultFareWon: 23700,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainSearchScreen(
+            repository: _FakeTrainSearchRepository(result: roundTripResult),
+            now: () => DateTime.utc(2026, 7, 19, 3),
+          ),
+        ),
+      );
+      await _selectStations(tester);
+      await tester.tap(find.text('왕복'));
+      await tester.pump();
+      await _tapSubmit(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('가는 열차 KTX'), findsOneWidget);
+      expect(find.bySemanticsLabel('오는 열차 KTX'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('가는 열차, KTX 101, 09:00 출발, 코레일 예매 페이지 열기'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('오는 열차, KTX 101, 14:00 출발, 코레일 예매 페이지 열기'),
+        findsOneWidget,
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('상세 시트에서 예매 실행이 실패하면 시트를 닫고 실패 스낵바를 표시한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+          onLaunchUrl: (_) async => false,
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('trainSearchJourneyCard-outbound-101'));
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(card, 200, scrollable: scrollable);
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('trainModalSheet')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('trainModalBookingButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('trainModalSheet')), findsNothing);
+    expect(find.text('코레일 예매 페이지를 열 수 없습니다.'), findsOneWidget);
+  });
+
+  testWidgets('같은 구간에 동일 열차번호가 중복돼도 충돌 없이 모두 표시한다', (tester) async {
+    final duplicateNumberResult = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '101',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '101',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T11:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T12:55:00+09:00'),
+          durationMinutes: 115,
+          adultFareWon: 10800,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: duplicateNumberResult),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('KTX 101'), findsOneWidget);
+    expect(find.text('무궁화호 101'), findsOneWidget);
+  });
+
+  testWidgets('역 입력창에서 키보드 검색 액션 제출 시 즉시 역을 조회하고 일치 역을 선택한다', (tester) async {
+    final repository = _FakeTrainSearchRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: repository,
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+
+    final departureField = find.byKey(const Key('trainSearchDepartureField'));
+    await tester.enterText(departureField, '서울');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+
+    expect(repository.stationCalls, 1);
+    expect(
+      find.byKey(const Key('trainSearchStationSuggestion-departure-NAT010000')),
+      findsOneWidget,
+    );
+
+    // 제안 목록이 열린 상태에서 키보드 검색을 누르면 정확히 일치하는 역을 선택한다
+    final arrivalField = find.byKey(const Key('trainSearchArrivalField'));
+    await tester.enterText(arrivalField, '대전');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('trainSearchStationSuggestion-arrival-NAT011668')),
+      findsOneWidget,
+    );
+
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(
+      find.byKey(const Key('trainSearchStationSuggestion-arrival-NAT011668')),
+      findsNothing,
+    );
+  });
+
   test(
     'defaultTrainLaunchUrl은 canLaunchUrl 예외 발생 시 안전하게 false를 반환한다',
     () async {

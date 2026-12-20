@@ -193,6 +193,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               ),
             ),
             onChanged: (value) => _handleStationQueryChanged(slot, value),
+            onSubmitted: (value) => _handleStationSubmitted(slot, value),
           ),
         ),
       ],
@@ -261,6 +262,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               ),
             ),
             onChanged: (value) => _handleStationQueryChanged(slot, value),
+            onSubmitted: (value) => _handleStationSubmitted(slot, value),
           ),
         ),
       ],
@@ -288,6 +290,22 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     );
   }
 
+  void _handleStationSubmitted(_StationSlot slot, String value) {
+    final normalized = value.trim();
+    if (normalized.runes.length < 2) return;
+    if (_suggestionSlot == slot) {
+      for (final station in _suggestions) {
+        if (station.name == normalized) {
+          _selectStation(slot, station);
+          return;
+        }
+      }
+    }
+    _stationDebounce?.cancel();
+    final requestToken = ++_stationRequestToken;
+    unawaited(_loadStations(slot, normalized, requestToken));
+  }
+
   Widget _suggestionList(_StationSlot slot) {
     if (_suggestionSlot != slot) {
       return const SizedBox.shrink();
@@ -295,103 +313,114 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     if (_suggestionError case final String error) {
       return Semantics(
         liveRegion: true,
-        child: Container(
+        child: Column(
           key: Key('trainSearchStationError-${slot.name}'),
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          decoration: const BoxDecoration(
-            border: Border(
-              top: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Divider(
+              height: 1,
+              thickness: 1,
+              color: EasySubwayAccessibleColors.borderSubtle,
             ),
-          ),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Text(
-                error,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: EasySubwayAccessibleColors.statusDangerContent,
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    error,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: EasySubwayAccessibleColors.statusDangerContent,
+                    ),
+                  ),
+                  TextButton(
+                    key: Key('trainSearchStationRetry-${slot.name}'),
+                    onPressed: () => _retryStationSearch(slot),
+                    child: const Text('역 다시 조회'),
+                  ),
+                ],
               ),
-              TextButton(
-                key: Key('trainSearchStationRetry-${slot.name}'),
-                onPressed: () => _retryStationSearch(slot),
-                child: const Text('역 다시 조회'),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
     if (_suggestions.isEmpty) return const SizedBox.shrink();
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: EasySubwayAccessibleColors.surfaceSubtle,
-        border: Border(
-          top: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(
+          height: 1,
+          thickness: 1,
+          color: EasySubwayAccessibleColors.borderSubtle,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < _suggestions.length; i++) ...[
-            if (i > 0)
-              const Divider(
-                height: 1,
-                thickness: 1,
-                indent: 16,
-                endIndent: 16,
-                color: EasySubwayAccessibleColors.borderSubtle,
-              ),
-            InkWell(
-              key: Key(
-                'trainSearchStationSuggestion-${slot.name}-${_suggestions[i].id}',
-              ),
-              splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              onTap: () => _selectStation(slot, _suggestions[i]),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: EasySubwayTouchTarget.iconOnly,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+        ColoredBox(
+          color: EasySubwayAccessibleColors.surfaceSubtle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < _suggestions.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: EasySubwayAccessibleColors.borderSubtle,
                   ),
-                  child: Row(
-                    children: [
-                      const AppSvgIcon.tabler(
-                        'map-pin',
-                        size: 18,
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                InkWell(
+                  key: Key(
+                    'trainSearchStationSuggestion-${slot.name}-${_suggestions[i].id}',
+                  ),
+                  splashColor: Colors.transparent,
+                  highlightColor: Colors.transparent,
+                  splashFactory: NoSplash.splashFactory,
+                  onTap: () => _selectStation(slot, _suggestions[i]),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: EasySubwayTouchTarget.iconOnly,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _suggestions[i].name,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: EasySubwayFontWeight.regular,
-                            color: EasySubwayAccessibleColors.contentPrimary,
+                      child: Row(
+                        children: [
+                          const AppSvgIcon.tabler(
+                            'map-pin',
+                            size: 18,
+                            color: EasySubwayAccessibleColors.contentSecondary,
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _suggestions[i].name,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: EasySubwayFontWeight.regular,
+                                color:
+                                    EasySubwayAccessibleColors.contentPrimary,
+                              ),
+                            ),
+                          ),
+                          const AppSvgIcon.tabler(
+                            'chevron-right',
+                            size: 16,
+                            color: EasySubwayAccessibleColors.contentMuted,
+                          ),
+                        ],
                       ),
-                      const AppSvgIcon.tabler(
-                        'chevron-right',
-                        size: 16,
-                        color: EasySubwayAccessibleColors.contentMuted,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

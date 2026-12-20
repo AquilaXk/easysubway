@@ -190,8 +190,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
 
     var filteredJourneys = journeys;
     if (isOutbound && _departureMinHour != null) {
+      final baseKstDay = _legBaseKstDay(journeys, legDate);
       filteredJourneys = filteredJourneys
-          .where((j) => _serviceDayHour(j.departureAt) >= _departureMinHour!)
+          .where(
+            (j) =>
+                _effectiveDepartureHour(j.departureAt, baseKstDay) >=
+                _departureMinHour!,
+          )
           .toList();
     }
     if (selectedFilter != null) {
@@ -350,6 +355,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                   children: [
                     _trainTypeFilterChip(
                       label: '전체',
+                      semanticsLabel: _resultIsRoundTrip ? '$title 전체' : '전체',
                       isSelected: selectedFilter == null,
                       highContrast: highContrast,
                       onTap: () => _updateState(() {
@@ -364,6 +370,9 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                       const SizedBox(width: 6),
                       _trainTypeFilterChip(
                         label: type.labelKo,
+                        semanticsLabel: _resultIsRoundTrip
+                            ? '$title ${type.labelKo}'
+                            : type.labelKo,
                         isSelected: selectedFilter == type,
                         highContrast: highContrast,
                         onTap: () => _updateState(() {
@@ -396,14 +405,45 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             ),
           )
         else
-          for (final journey in filteredJourneys)
-            _journeyCard(journey, isOutbound: isOutbound),
+          ..._buildJourneyCards(
+            filteredJourneys,
+            sectionTitle: title,
+            isOutbound: isOutbound,
+          ),
       ],
     );
   }
 
+  List<Widget> _buildJourneyCards(
+    List<TrainJourney> journeys, {
+    required String sectionTitle,
+    required bool isOutbound,
+  }) {
+    final seenTrainNumbers = <String, int>{};
+    return [
+      for (final journey in journeys)
+        () {
+          final seenCount = seenTrainNumbers.update(
+            journey.trainNumber,
+            (value) => value + 1,
+            ifAbsent: () => 1,
+          );
+          final keySuffix = seenCount == 1
+              ? journey.trainNumber
+              : '${journey.trainNumber}-${journey.trainType.apiValue}-${journey.departureAt.millisecondsSinceEpoch}';
+          return _journeyCard(
+            journey,
+            sectionTitle: sectionTitle,
+            isOutbound: isOutbound,
+            keySuffix: keySuffix,
+          );
+        }(),
+    ];
+  }
+
   Widget _trainTypeFilterChip({
     required String label,
+    required String semanticsLabel,
     required bool isSelected,
     required bool highContrast,
     required VoidCallback onTap,
@@ -415,7 +455,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: label,
+      label: semanticsLabel,
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
@@ -520,7 +560,12 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     );
   }
 
-  Widget _journeyCard(TrainJourney journey, {required bool isOutbound}) {
+  Widget _journeyCard(
+    TrainJourney journey, {
+    required String sectionTitle,
+    required bool isOutbound,
+    required String keySuffix,
+  }) {
     final highContrast = MediaQuery.highContrastOf(context);
     final borderColor = highContrast
         ? EasySubwayAccessibleColors.highContrastText
@@ -611,17 +656,17 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
       ),
     );
 
+    final bookingPrefix = _resultIsRoundTrip ? '$sectionTitle, ' : '';
     final bookingButton = Semantics(
       button: true,
       container: true,
       label:
-          '${journey.trainType.labelKo} ${journey.trainNumber}, 코레일 예매 페이지 열기',
+          '$bookingPrefix${journey.trainType.labelKo} ${journey.trainNumber}, '
+          '$departureTime 출발, 코레일 예매 페이지 열기',
       onTap: () => _openKorailBooking(journey),
       child: ExcludeSemantics(
         child: InkWell(
-          key: Key(
-            'trainSearchBookingButton-$legPrefix-${journey.trainNumber}',
-          ),
+          key: Key('trainSearchBookingButton-$legPrefix-$keySuffix'),
           onTap: () => _openKorailBooking(journey),
           splashColor: Colors.transparent,
           highlightColor: Colors.transparent,
@@ -673,7 +718,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     );
 
     return Container(
-      key: Key('trainSearchJourneyCard-$legPrefix-${journey.trainNumber}'),
+      key: Key('trainSearchJourneyCard-$legPrefix-$keySuffix'),
       margin: const EdgeInsets.only(bottom: 10),
       decoration: ShapeDecoration(
         color: EasySubwayAccessibleColors.surfaceDefault,
@@ -753,9 +798,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     TrainJourney journey, {
     required bool isOutbound,
   }) {
-    final legDate = isOutbound
-        ? _departureDate
-        : (_returnDate ?? _departureDate);
+    final actualDepartureDate = _dateOnly(_koreaTime(journey.departureAt));
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -774,8 +817,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           fareLabel: journey.adultFareWon > 0
               ? '${_formatNumber(journey.adultFareWon)}원'
               : '코레일에서 확인',
-          dateFormatted: _formatDateWithWeekday(legDate),
-          onOpenBooking: _openKorailBooking,
+          dateFormatted: _formatDateWithWeekday(actualDepartureDate),
+          onOpenBooking: (selected) async {
+            final ok = await _openKorailBooking(selected);
+            if (!ok && modalContext.mounted) {
+              Navigator.of(modalContext).pop();
+            }
+          },
         ),
       ),
     );

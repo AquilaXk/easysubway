@@ -769,9 +769,32 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
 
   String _formatFare(int won) => won > 0 ? '${_formatNumber(won)}원' : '운임 확인';
 
-  int _serviceDayHour(DateTime value) {
+  DateTime _legBaseKstDay(List<TrainJourney> journeys, DateTime legDate) {
+    DateTime? earliestDay;
+    for (final journey in journeys) {
+      final korea = _koreaTime(journey.departureAt);
+      final day = DateTime.utc(korea.year, korea.month, korea.day);
+      if (earliestDay == null || day.isBefore(earliestDay)) {
+        earliestDay = day;
+      }
+    }
+    if (earliestDay != null) {
+      final hasDaytimeOnEarliest = journeys.any((journey) {
+        final korea = _koreaTime(journey.departureAt);
+        final day = DateTime.utc(korea.year, korea.month, korea.day);
+        return day == earliestDay && korea.hour >= 3;
+      });
+      if (hasDaytimeOnEarliest) return earliestDay;
+    }
+    return DateTime.utc(legDate.year, legDate.month, legDate.day);
+  }
+
+  int _effectiveDepartureHour(DateTime value, DateTime baseKstDay) {
     final korea = _koreaTime(value);
-    return korea.hour < 3 ? korea.hour + 24 : korea.hour;
+    final journeyDay = DateTime.utc(korea.year, korea.month, korea.day);
+    final dayOffset = journeyDay.difference(baseKstDay).inDays;
+    final normalizedOffset = dayOffset > 0 ? dayOffset : 0;
+    return normalizedOffset * 24 + korea.hour;
   }
 
   DateTime _koreaTime(DateTime value) =>
