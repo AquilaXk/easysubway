@@ -18,6 +18,8 @@ part 'train_search_input_sections.dart';
 part 'train_search_result_sections.dart';
 part 'train_timetable_modal_content.dart';
 
+const _tabularFigures = <FontFeature>[FontFeature.tabularFigures()];
+
 bool _isHighSpeedTrain(TrainSearchTrainType type) =>
     type == TrainSearchTrainType.ktx ||
     type == TrainSearchTrainType.ktxSancheon;
@@ -153,7 +155,19 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   _stationPairSection(highContrast: highContrast),
                   _suggestionList(_StationSlot.departure),
                   _suggestionList(_StationSlot.arrival),
-                  _insetDivider(borderColor),
+                  Divider(height: 1, thickness: 1, color: borderColor),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    child: Text(
+                      '일정 및 열차',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        color: EasySubwayAccessibleColors.contentPrimary,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                  ),
                   _scheduleSelectionRow(
                     key: const Key('trainSearchDepartureDateButton'),
                     iconName: 'calendar',
@@ -193,6 +207,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     highContrast: highContrast,
                     onTap: _pickTrainType,
                   ),
+                  const SizedBox(height: 4),
                 ],
               ),
             ),

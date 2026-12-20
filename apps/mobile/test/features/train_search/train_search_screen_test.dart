@@ -149,11 +149,40 @@ void main() {
     );
 
     expect(repository.searchCalls, 1);
-    expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('23,700원'), findsOneWidget);
-    expect(find.text('서울 → 대전'), findsNWidgets(2));
-    expect(find.text('09:00 → 10:02'), findsOneWidget);
-    expect(find.text('1시간 2분'), findsOneWidget);
+    final card = find.byKey(const Key('trainSearchJourneyCard-outbound-101'));
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('KTX')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('101')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('서울(09:00)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('대전(10:02)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('소요시간 1시간 2분')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('어른 일반실')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('23,700원')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('예매하기')),
+      findsOneWidget,
+    );
     expect(find.text('일반 예매가능'), findsNothing);
     expect(find.text('NAT010000'), findsNothing);
     expect(
@@ -282,7 +311,18 @@ void main() {
 
     expect(find.text('오는 열차'), findsOneWidget);
     expect(find.text('1편'), findsWidgets);
-    expect(find.text('대전 → 서울'), findsWidgets);
+    final inboundCard = find.byKey(
+      const Key('trainSearchJourneyCard-inbound-102'),
+    );
+    expect(inboundCard, findsOneWidget);
+    expect(
+      find.descendant(of: inboundCard, matching: find.text('대전(14:00)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: inboundCard, matching: find.text('서울(15:02)')),
+      findsOneWidget,
+    );
 
     await tester.tap(inboundNextBtn);
     await tester.pumpAndSettle();
@@ -399,9 +439,18 @@ void main() {
     await _tapSubmit(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('KTX 101'), findsNothing);
-    expect(find.text('KTX 115'), findsOneWidget);
-    expect(find.text('무궁화호 999'), findsOneWidget);
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-115')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-999')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('자정을 넘는 열차는 다음 날 도착을 화면과 semantics에 표시한다', (tester) async {
@@ -435,8 +484,9 @@ void main() {
     await _tapSubmit(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('23:30 → 다음 날 00:30'), findsOneWidget);
-    expect(find.text('1시간'), findsOneWidget);
+    expect(find.text('서울(23:30)'), findsOneWidget);
+    expect(find.text('대전(다음 날 00:30)'), findsOneWidget);
+    expect(find.text('소요시간 1시간'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -483,7 +533,7 @@ void main() {
 
     expect(find.text('운임 확인'), findsOneWidget);
     expect(find.text('0원'), findsNothing);
-    expect(find.text('45분'), findsOneWidget);
+    expect(find.text('소요시간 45분'), findsOneWidget);
 
     final card = find.byKey(const Key('trainSearchJourneyCard-outbound-405'));
     final scrollable = find
@@ -660,7 +710,10 @@ void main() {
 
     expect(find.byKey(const Key('trainSearchError')), findsOneWidget);
     expect(find.text('기차 검색을 일시적으로 사용할 수 없습니다.'), findsOneWidget);
-    expect(find.text('KTX 101'), findsNothing);
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+      findsNothing,
+    );
   });
 
   testWidgets('검색 결과가 없으면 empty 상태를 명시한다', (tester) async {
@@ -716,7 +769,10 @@ void main() {
       find.text('일부 열차종(KTX-산천)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.'),
       findsOneWidget,
     );
-    expect(find.text('KTX 101'), findsOneWidget);
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('일부 열차종 실패와 빈 결과가 겹치면 제외 안내와 empty 상태를 함께 표시한다', (tester) async {
@@ -872,8 +928,14 @@ void main() {
       find.descendant(of: modal, matching: find.text('도착역')),
       findsOneWidget,
     );
-    expect(find.text('소요 1시간 2분'), findsOneWidget);
-    expect(find.text('어른 일반실'), findsOneWidget);
+    expect(
+      find.descendant(of: modal, matching: find.text('소요시간 1시간 2분')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: modal, matching: find.text('어른 일반실')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: modal, matching: find.text('23,700원')),
       findsOneWidget,
@@ -931,8 +993,14 @@ void main() {
     await _tapSubmit(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('KTX-산천 665'), findsOneWidget);
+    final card101 = find.byKey(
+      const Key('trainSearchJourneyCard-outbound-101'),
+    );
+    final card665 = find.byKey(
+      const Key('trainSearchJourneyCard-outbound-665'),
+    );
+    expect(card101, findsOneWidget);
+    expect(card665, findsOneWidget);
     expect(find.textContaining('SRT'), findsNothing);
 
     final scrollable = find
@@ -941,7 +1009,7 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    final ktxChip = find.widgetWithText(InkWell, 'KTX');
+    final ktxChip = find.widgetWithText(InkWell, 'KTX').first;
     await tester.scrollUntilVisible(ktxChip, 200, scrollable: scrollable);
     await tester.ensureVisible(ktxChip);
     await tester.pumpAndSettle();
@@ -949,22 +1017,22 @@ void main() {
     await tester.tap(ktxChip);
     await tester.pumpAndSettle();
 
-    expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('KTX-산천 665'), findsNothing);
+    expect(card101, findsOneWidget);
+    expect(card665, findsNothing);
 
-    final sancheonChip = find.widgetWithText(InkWell, 'KTX-산천');
+    final sancheonChip = find.widgetWithText(InkWell, 'KTX-산천').first;
     await tester.tap(sancheonChip);
     await tester.pumpAndSettle();
 
-    expect(find.text('KTX 101'), findsNothing);
-    expect(find.text('KTX-산천 665'), findsOneWidget);
+    expect(card101, findsNothing);
+    expect(card665, findsOneWidget);
 
     final allChip = find.widgetWithText(InkWell, '전체');
     await tester.tap(allChip);
     await tester.pumpAndSettle();
 
-    expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('KTX-산천 665'), findsOneWidget);
+    expect(card101, findsOneWidget);
+    expect(card665, findsOneWidget);
   });
 
   testWidgets('결과 헤더의 날짜 이동 화살표를 탭하면 다음·이전 날로 검색일이 이동한다', (tester) async {
@@ -1134,7 +1202,7 @@ void main() {
     await tester.ensureVisible(bookingButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('예매'), findsOneWidget);
+    expect(find.text('예매하기'), findsOneWidget);
     await tester.tap(bookingButton);
     await tester.pumpAndSettle();
 
@@ -1345,7 +1413,14 @@ void main() {
     await tester.ensureVisible(card);
     await tester.pumpAndSettle();
 
-    expect(find.text('KTX-산천 301'), findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('KTX-산천')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('301')),
+      findsOneWidget,
+    );
     expect(find.textContaining('SRT'), findsNothing);
 
     await tester.tap(
@@ -1609,9 +1684,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('무궁화호 001'), findsNothing);
-    expect(find.text('KTX 115'), findsOneWidget);
-    expect(find.text('무궁화호 999'), findsOneWidget);
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-001')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-115')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-999')),
+      findsOneWidget,
+    );
 
     // 14:00 이후 선택: 같은 날 00:30 제외, 14:30과 다음 날 00:15 유지
     await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
@@ -1625,9 +1709,18 @@ void main() {
     await tester.tap(hour14);
     await tester.pumpAndSettle();
 
-    expect(find.text('무궁화호 001'), findsNothing);
-    expect(find.text('KTX 115'), findsOneWidget);
-    expect(find.text('무궁화호 999'), findsOneWidget);
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-001')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-115')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-999')),
+      findsOneWidget,
+    );
 
     // 심야 열차 상세 시트는 실제 출발일(2026.07.21)을 표시한다
     final lateCard = find.byKey(
@@ -1779,8 +1872,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('KTX 101'), findsOneWidget);
-    expect(find.text('무궁화호 101'), findsOneWidget);
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+      findsOneWidget,
+    );
+    expect(find.text('101'), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+        matching: find.text('KTX'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel(RegExp('무궁화호 101')), findsWidgets);
   });
 
   testWidgets('역 입력창에서 키보드 검색 액션 제출 시 즉시 역을 조회하고 일치 역을 선택한다', (tester) async {
@@ -1874,8 +1978,14 @@ void main() {
       final ktxChipNode = tester.getSemantics(find.bySemanticsLabel('KTX'));
       ktxChipNode.owner!.performAction(ktxChipNode.id, SemanticsAction.tap);
       await tester.pumpAndSettle();
-      expect(find.text('KTX 101'), findsOneWidget);
-      expect(find.text('KTX-산천 665'), findsNothing);
+      expect(
+        find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('trainSearchJourneyCard-outbound-665')),
+        findsNothing,
+      );
     } finally {
       semantics.dispose();
     }
@@ -1964,6 +2074,120 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('조회 폼·열차 카드·상세 시트의 글자 위계와 참조 기준 SVG 아이콘을 유지한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    bool hasTablerIcon(String name, {Finder? within}) {
+      final base = find.byWidgetPredicate(
+        (w) =>
+            w is AppSvgIcon && w.assetPath == 'assets/icons/tabler/$name.svg',
+      );
+      final target = within == null
+          ? base
+          : find.descendant(of: within, matching: base);
+      return target.evaluate().isNotEmpty;
+    }
+
+    // 조회 폼 SVG 및 섹션 헤더 확인
+    expect(find.text('일정 및 열차'), findsOneWidget);
+    expect(hasTablerIcon('send'), isTrue);
+    expect(hasTablerIcon('map-pin'), isTrue);
+    expect(hasTablerIcon('arrows-exchange'), isTrue);
+    expect(hasTablerIcon('calendar'), isTrue);
+    expect(hasTablerIcon('clock'), isTrue);
+    expect(hasTablerIcon('train'), isTrue);
+
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('trainSearchJourneyCard-outbound-101'));
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(card, 200, scrollable: scrollable);
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+
+    // 열차 카드 글자 크기 위계: 출발역(시각) > 운임 > 열차번호 > 소요시간 > 푸터 라벨
+    final focalSize = tester
+        .widget<Text>(
+          find.descendant(of: card, matching: find.text('서울(09:00)')),
+        )
+        .style!
+        .fontSize!;
+    final fareSize = tester
+        .widget<Text>(find.descendant(of: card, matching: find.text('23,700원')))
+        .style!
+        .fontSize!;
+    final trainNoSize = tester
+        .widget<Text>(find.descendant(of: card, matching: find.text('101')))
+        .style!
+        .fontSize!;
+    final durationSize = tester
+        .widget<Text>(
+          find.descendant(of: card, matching: find.text('소요시간 1시간 2분')),
+        )
+        .style!
+        .fontSize!;
+    final captionSize = tester
+        .widget<Text>(find.descendant(of: card, matching: find.text('어른 일반실')))
+        .style!
+        .fontSize!;
+
+    expect(focalSize, greaterThan(fareSize));
+    expect(fareSize, greaterThan(trainNoSize));
+    expect(trainNoSize, greaterThan(durationSize));
+    expect(durationSize, greaterThan(captionSize));
+
+    expect(hasTablerIcon('train', within: card), isTrue);
+    expect(hasTablerIcon('arrow-right', within: card), isTrue);
+    expect(hasTablerIcon('clock', within: card), isTrue);
+    expect(hasTablerIcon('external-link', within: card), isTrue);
+
+    // 상세 시트 3단 헤더 위계 및 SVG 확인
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    final modal = find.byKey(const Key('trainModalSheet'));
+    expect(modal, findsOneWidget);
+    final modalTrainSize = tester
+        .widget<Text>(
+          find.descendant(of: modal, matching: find.text('KTX 101')),
+        )
+        .style!
+        .fontSize!;
+    final modalTimeSize = tester
+        .widget<Text>(find.descendant(of: modal, matching: find.text('09:00')))
+        .style!
+        .fontSize!;
+    final modalMetaSize = tester
+        .widget<Text>(
+          find.descendant(of: modal, matching: find.text('소요시간 1시간 2분')),
+        )
+        .style!
+        .fontSize!;
+    expect(modalTrainSize, greaterThan(modalTimeSize));
+    expect(modalTimeSize, greaterThan(modalMetaSize));
+    expect(hasTablerIcon('send', within: modal), isTrue);
+    expect(hasTablerIcon('map-pin', within: modal), isTrue);
+    expect(hasTablerIcon('arrow-right', within: modal), isTrue);
+    expect(hasTablerIcon('train', within: modal), isTrue);
+    expect(hasTablerIcon('clock', within: modal), isTrue);
+    expect(hasTablerIcon('external-link', within: modal), isTrue);
   });
 
   test(

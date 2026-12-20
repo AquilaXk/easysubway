@@ -47,7 +47,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
                       '열차 상세',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: 16,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: EasySubwayAccessibleColors.contentPrimary,
                       ),
@@ -72,55 +72,94 @@ class _TrainTimetableModalContent extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
 
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
-                        child: Column(
-                          children: [
-                            Text(
-                              dateFormatted,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: EasySubwayFontWeight.regular,
+                      // 3단 헤더 위계: 날짜 → 구간(출발 → 도착) → 열차종·번호
+                      Column(
+                        children: [
+                          Text(
+                            dateFormatted,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: EasySubwayFontWeight.regular,
+                              color:
+                                  EasySubwayAccessibleColors.contentSecondary,
+                              fontFeatures: _tabularFigures,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Text(
+                                journey.departureStationName,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: EasySubwayFontWeight.emphasis,
+                                  color:
+                                      EasySubwayAccessibleColors.contentPrimary,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const AppSvgIcon.tabler(
+                                'arrow-right',
+                                size: 17,
                                 color:
                                     EasySubwayAccessibleColors.contentSecondary,
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${journey.trainType.labelKo} ${journey.trainNumber}',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: EasySubwayFontWeight.emphasis,
-                                color:
-                                    EasySubwayAccessibleColors.contentPrimary,
-                                letterSpacing: -0.4,
+                              Text(
+                                journey.arrivalStationName,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: EasySubwayFontWeight.emphasis,
+                                  color:
+                                      EasySubwayAccessibleColors.contentPrimary,
+                                  letterSpacing: -0.3,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              AppSvgIcon.tabler(
+                                'train',
+                                size: 18,
+                                color: primaryColor,
+                              ),
+                              Text(
+                                '${journey.trainType.labelKo} ${journey.trainNumber}',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: EasySubwayFontWeight.emphasis,
+                                  color: primaryColor,
+                                  letterSpacing: -0.4,
+                                  fontFeatures: _tabularFigures,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 16),
+                      Divider(height: 1, thickness: 1, color: borderColor),
 
-                      // 출발·도착 시각 요약
-                      Container(
-                        decoration: ShapeDecoration(
-                          color: EasySubwayAccessibleColors.surfaceDefault,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              EasySubwayRadius.control,
-                            ),
-                            side: BorderSide(
-                              color: borderColor,
-                              width: highContrast ? 1.5 : 1,
-                            ),
-                          ),
-                        ),
+                      // 출발·도착 타임라인
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Column(
                           children: [
                             _stopRow(
@@ -128,34 +167,43 @@ class _TrainTimetableModalContent extends StatelessWidget {
                               timeLabel: departureTime,
                               isOrigin: true,
                               themeColor: primaryColor,
+                              highContrast: highContrast,
                             ),
                             Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
+                                horizontal: 4,
                               ),
                               child: Row(
                                 children: [
-                                  const SizedBox(
-                                    width: 14,
+                                  SizedBox(
+                                    width: 24,
                                     child: Center(
                                       child: SizedBox(
                                         width: 2,
                                         height: 24,
-                                        child: ColoredBox(
-                                          color: EasySubwayAccessibleColors
-                                              .borderSubtle,
-                                        ),
+                                        child: ColoredBox(color: borderColor),
                                       ),
                                     ),
                                   ),
                                   const SizedBox(width: 10),
-                                  Text(
-                                    '소요 $durationLabel',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: EasySubwayFontWeight.regular,
-                                      color: EasySubwayAccessibleColors
-                                          .contentSecondary,
+                                  const AppSvgIcon.tabler(
+                                    'clock',
+                                    size: 14,
+                                    color:
+                                        EasySubwayAccessibleColors.contentMuted,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      '소요시간 $durationLabel',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight:
+                                            EasySubwayFontWeight.regular,
+                                        color: EasySubwayAccessibleColors
+                                            .contentSecondary,
+                                        fontFeatures: _tabularFigures,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -166,29 +214,18 @@ class _TrainTimetableModalContent extends StatelessWidget {
                               timeLabel: arrivalTime,
                               isOrigin: false,
                               themeColor: primaryColor,
+                              highContrast: highContrast,
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      Divider(height: 1, thickness: 1, color: borderColor),
 
                       // 어른 일반실 운임
-                      Container(
+                      Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
+                          horizontal: 4,
                           vertical: 14,
-                        ),
-                        decoration: ShapeDecoration(
-                          color: EasySubwayAccessibleColors.surfaceDefault,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              EasySubwayRadius.control,
-                            ),
-                            side: BorderSide(
-                              color: borderColor,
-                              width: highContrast ? 1.5 : 1,
-                            ),
-                          ),
                         ),
                         child: Wrap(
                           alignment: WrapAlignment.spaceBetween,
@@ -208,8 +245,9 @@ class _TrainTimetableModalContent extends StatelessWidget {
                             Text(
                               fareLabel,
                               style: TextStyle(
-                                fontSize: 16,
+                                fontSize: 17,
                                 fontWeight: EasySubwayFontWeight.emphasis,
+                                fontFeatures: _tabularFigures,
                                 color: highContrast
                                     ? EasySubwayAccessibleColors
                                           .highContrastText
@@ -224,7 +262,8 @@ class _TrainTimetableModalContent extends StatelessWidget {
                 ),
               ),
               if (onOpenBooking != null) ...[
-                const SizedBox(height: 14),
+                Divider(height: 1, thickness: 1, color: borderColor),
+                const SizedBox(height: 12),
                 const Text(
                   '코레일 공식 예매 페이지로 이동합니다.',
                   textAlign: TextAlign.center,
@@ -280,22 +319,19 @@ class _TrainTimetableModalContent extends StatelessWidget {
     required String timeLabel,
     required bool isOrigin,
     required Color themeColor,
+    required bool highContrast,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
       child: Row(
         children: [
           SizedBox(
-            width: 14,
-            height: 20,
+            width: 24,
             child: Center(
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: ShapeDecoration(
-                  shape: const CircleBorder(),
-                  color: themeColor,
-                ),
+              child: AppSvgIcon.tabler(
+                isOrigin ? 'send' : 'map-pin',
+                size: 16,
+                color: themeColor,
               ),
             ),
           ),
@@ -314,24 +350,30 @@ class _TrainTimetableModalContent extends StatelessWidget {
                     color: EasySubwayAccessibleColors.contentPrimary,
                   ),
                 ),
-                if (isOrigin)
-                  const SubwayBadge(
-                    label: '출발역',
-                    backgroundColor:
-                        EasySubwayAccessibleColors.surfaceBrandChrome,
-                    foregroundColor:
-                        EasySubwayAccessibleColors.interactionOnBrand,
-                    borderColor:
-                        EasySubwayAccessibleColors.interactionSecondaryBorder,
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    fontSize: 12,
-                  )
-                else
-                  const SubwayBadge.danger(
-                    label: '도착역',
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    fontSize: 12,
+                SubwayBadge(
+                  label: isOrigin ? '출발역' : '도착역',
+                  backgroundColor: isOrigin
+                      ? EasySubwayAccessibleColors.surfaceBrandChrome
+                      : EasySubwayAccessibleColors.surfaceSubtle,
+                  foregroundColor: isOrigin
+                      ? (highContrast
+                            ? EasySubwayAccessibleColors.highContrastText
+                            : EasySubwayAccessibleColors.interactionOnBrand)
+                      : (highContrast
+                            ? EasySubwayAccessibleColors.highContrastText
+                            : EasySubwayAccessibleColors.contentSecondary),
+                  borderColor: highContrast
+                      ? EasySubwayAccessibleColors.highContrastText
+                      : (isOrigin
+                            ? EasySubwayAccessibleColors
+                                  .interactionSecondaryBorder
+                            : EasySubwayAccessibleColors.borderSubtle),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
                   ),
+                  fontSize: 12,
+                ),
               ],
             ),
           ),
@@ -339,9 +381,10 @@ class _TrainTimetableModalContent extends StatelessWidget {
           Text(
             timeLabel,
             style: const TextStyle(
-              fontSize: 16,
+              fontSize: 17,
               fontWeight: EasySubwayFontWeight.emphasis,
               color: EasySubwayAccessibleColors.contentPrimary,
+              fontFeatures: _tabularFigures,
             ),
           ),
         ],

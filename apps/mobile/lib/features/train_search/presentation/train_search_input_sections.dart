@@ -55,13 +55,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
 
     if (stackStations) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _stationInputField(
               slot: _StationSlot.departure,
               controller: _departureController,
+              iconName: 'send',
               label: '출발',
               hint: '출발역 입력',
               fieldKey: const Key('trainSearchDepartureField'),
@@ -87,6 +88,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             _stationInputField(
               slot: _StationSlot.arrival,
               controller: _arrivalController,
+              iconName: 'map-pin',
               label: '도착',
               hint: '도착역 입력',
               fieldKey: const Key('trainSearchArrivalField'),
@@ -99,7 +101,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -107,6 +109,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             child: _stationInputField(
               slot: _StationSlot.departure,
               controller: _departureController,
+              iconName: 'send',
               label: '출발',
               hint: '출발역',
               fieldKey: const Key('trainSearchDepartureField'),
@@ -122,6 +125,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             child: _stationInputField(
               slot: _StationSlot.arrival,
               controller: _arrivalController,
+              iconName: 'map-pin',
               label: '도착',
               hint: '도착역',
               fieldKey: const Key('trainSearchArrivalField'),
@@ -137,6 +141,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
   Widget _stationInputField({
     required _StationSlot slot,
     required TextEditingController controller,
+    required String iconName,
     required String label,
     required String hint,
     required Key fieldKey,
@@ -146,19 +151,29 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     final borderColor = highContrast
         ? EasySubwayAccessibleColors.highContrastText
         : EasySubwayAccessibleColors.borderSubtle;
+    final labelIconColor = _trainActionColor(highContrast: highContrast);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          label,
-          textAlign: compact ? TextAlign.center : null,
-          style: TextStyle(
-            fontSize: compact ? 13 : 14,
-            fontWeight: EasySubwayFontWeight.regular,
-            color: EasySubwayAccessibleColors.contentSecondary,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSvgIcon.tabler(iconName, size: 15, color: labelIconColor),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  color: EasySubwayAccessibleColors.contentPrimary,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ],
         ),
-        SizedBox(height: compact ? 6 : 4),
+        const SizedBox(height: 8),
         DecoratedBox(
           decoration: ShapeDecoration(
             color: EasySubwayAccessibleColors.surfaceSubtle,
@@ -180,11 +195,12 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               fontSize: compact ? 19 : 18,
               fontWeight: EasySubwayFontWeight.emphasis,
               color: EasySubwayAccessibleColors.contentPrimary,
+              letterSpacing: -0.3,
             ),
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: const TextStyle(
-                fontSize: 17,
+                fontSize: 16,
                 fontWeight: EasySubwayFontWeight.regular,
                 color: EasySubwayAccessibleColors.contentMuted,
               ),
@@ -369,13 +385,9 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     required bool highContrast,
     required VoidCallback onTap,
   }) {
-    final stackField = MediaQuery.textScalerOf(context).scale(16) > 22;
-    final iconColor = _trainActionColor(highContrast: highContrast);
-    const chevron = AppSvgIcon.tabler(
-      'chevron-right',
-      color: EasySubwayAccessibleColors.contentMuted,
-      size: 18,
-    );
+    final iconColor = highContrast
+        ? EasySubwayAccessibleColors.highContrastText
+        : EasySubwayAccessibleColors.contentSecondary;
 
     return Semantics(
       button: true,
@@ -389,76 +401,45 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
         splashFactory: NoSplash.splashFactory,
         child: ExcludeSemantics(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: stackField
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            AppSvgIcon.tabler(
-                              iconName,
-                              size: 20,
-                              color: iconColor,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                label,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: EasySubwayFontWeight.regular,
-                                  color: EasySubwayAccessibleColors
-                                      .contentSecondary,
-                                ),
-                              ),
-                            ),
-                            chevron,
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: EasySubwayFontWeight.emphasis,
+                      color: EasySubwayAccessibleColors.contentSecondary,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
                           value,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 17,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: EasySubwayAccessibleColors.contentPrimary,
+                            letterSpacing: -0.2,
+                            fontFeatures: _tabularFigures,
+                            height: 1.3,
                           ),
                         ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        AppSvgIcon.tabler(iconName, size: 20, color: iconColor),
-                        const SizedBox(width: 10),
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: EasySubwayFontWeight.regular,
-                            color: EasySubwayAccessibleColors.contentSecondary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            value,
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: EasySubwayFontWeight.emphasis,
-                              color: EasySubwayAccessibleColors.contentPrimary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        chevron,
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 12),
+                      AppSvgIcon.tabler(iconName, size: 20, color: iconColor),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
