@@ -17,7 +17,7 @@ test("정본 build contract의 parsed object와 폐쇄 schema가 일치한다", 
   assert.deepEqual(schema.const, contract);
   assert.equal(
     sha256(Buffer.from(canonicalJson(contract), "utf8")),
-    "ddcf00b4abfda9d99e3192ee5d679b65878797eaef9591dbbfd300b23034f613",
+    "fcac03da05c4943dc13d84e63b763c9b79ef0feec7730176f2c4c12ffeecc63c",
   );
   assert.deepEqual(Object.keys(contract), [
     "schemaVersion", "artifactKind", "maxTotalDecompressedBytes", "maxTotalDecompressedBytesDescription",
@@ -45,7 +45,7 @@ test("정본 build contract의 parsed object와 폐쇄 schema가 일치한다", 
     basemapManifestPath: "tools/route-map/basemap-build-manifest.json",
     mapId: "seoul",
     sourcePath: "tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg",
-    sourceSha256: "821b636eac0f3b04c5baa995d39ae938d7648d04f7c32802fbef22e60537bf08",
+    sourceSha256: "95e6e25b191150ef960d75d66589a06848d9509785bd17dedf3da6507e17bac2",
   });
   assert.deepEqual(contract.compressionProfile, {
     format: "zstd",

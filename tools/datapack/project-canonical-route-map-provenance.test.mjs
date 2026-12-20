@@ -15,7 +15,7 @@ const BUSAN_RECEIPT = {
   x: 6597,
   y: 4425,
   stationIds: ["station-080c154ce646", "station-61f6dbfb5d4b"],
-  sourceSha256: "8bd04aa7e94c8e6cd5c1a2dd83fda605e7d892bc66078db57ba8291cee80cdb0",
+  sourceSha256: "de56c8764886672028484a203f686678f10d3031db3df206a237d3742d9dcc16",
   reason: "동일 tracked Busan v3 SVG source coordinate의 owner-approved two-station overlap",
   reviewedAt: "2026-08-15T00:00:00.000Z",
   reviewedBy: "Owner",

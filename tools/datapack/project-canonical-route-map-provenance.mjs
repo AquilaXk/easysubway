@@ -21,11 +21,11 @@ const DORASAN_PROJECTED = Object.freeze({
 });
 const DORASAN_LABEL_DELTA = Object.freeze({ x: -43.231, y: 9.693 });
 const OWNER_SOURCES = Object.freeze([
-  ["tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg", "821b636eac0f3b04c5baa995d39ae938d7648d04f7c32802fbef22e60537bf08"],
-  ["tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg", "8bd04aa7e94c8e6cd5c1a2dd83fda605e7d892bc66078db57ba8291cee80cdb0"],
-  ["tools/route-map/route-map-defs/svg-sources/easy-subway-daegu-v3.svg", "bb39c9283121106bedffe7824b75d4c94909c00da3172db269990baa760c40eb"],
-  ["tools/route-map/route-map-defs/svg-sources/easy-subway-daejeon-v3.svg", "f0b1c04e6f5ee390738414702e9a4b60fd6e77ddcc775eb08b66e740af5839b8"],
-  ["tools/route-map/route-map-defs/svg-sources/easy-subway-gwangju-v3.svg", "3cb836387f9be56398a9a8d09ea85c3af142140182daddca24a1a7385645d7a7"],
+  ["tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg", "95e6e25b191150ef960d75d66589a06848d9509785bd17dedf3da6507e17bac2"],
+  ["tools/route-map/route-map-defs/svg-sources/easy-subway-busan-v3.svg", "de56c8764886672028484a203f686678f10d3031db3df206a237d3742d9dcc16"],
+  ["tools/route-map/route-map-defs/svg-sources/easy-subway-daegu-v3.svg", "0d4c4116fd8c7ff14d5ccbf1851971fa7aff02b4cacca264b8f5ef1a80f6b04e"],
+  ["tools/route-map/route-map-defs/svg-sources/easy-subway-daejeon-v3.svg", "c85ef1878ef5edeaf4d940a283d38543095ac2ae41de7d064d904f32f9fa95a1"],
+  ["tools/route-map/route-map-defs/svg-sources/easy-subway-gwangju-v3.svg", "65023cb2b2a7050bdfba021c6ab57fb115a26cf696ceb5a6570cfd01324cbf37"],
 ]);
 const BUSAN_RECEIPT = Object.freeze({
   region: "부산권",
@@ -33,7 +33,7 @@ const BUSAN_RECEIPT = Object.freeze({
   x: 6597,
   y: 4425,
   stationIds: ["station-080c154ce646", "station-61f6dbfb5d4b"],
-  sourceSha256: "8bd04aa7e94c8e6cd5c1a2dd83fda605e7d892bc66078db57ba8291cee80cdb0",
+  sourceSha256: "de56c8764886672028484a203f686678f10d3031db3df206a237d3742d9dcc16",
   reason: "동일 tracked Busan v3 SVG source coordinate의 owner-approved two-station overlap",
   reviewedAt: "2026-08-15T00:00:00.000Z",
   reviewedBy: "Owner",

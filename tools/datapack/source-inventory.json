@@ -2885,9 +2885,9 @@
         "admissionKind": "official-file-latlon",
         "materializer": "tools/datapack/materialize-kric-capital-light-rail-route-map-positions.mjs",
         "verificationTest": "tools/datapack/materialize-kric-capital-light-rail-route-map-positions.test.mjs",
-        "snapshotId": "kric-everline-route-map-positions-ac71a346f351d059fb3563b0baef920d9d294015028d15be98bb36184f040aa9",
-        "snapshotPath": "tools/datapack/sources/kric-everline-route-map-positions-ac71a346f351d059fb3563b0baef920d9d294015028d15be98bb36184f040aa9.json",
-        "snapshotSha256": "ac71a346f351d059fb3563b0baef920d9d294015028d15be98bb36184f040aa9",
+        "snapshotId": "kric-everline-route-map-positions-16f649af137d3652e8d769e2ac4e9c397d732489105b64d30b70e08d361083d2",
+        "snapshotPath": "tools/datapack/sources/kric-everline-route-map-positions-16f649af137d3652e8d769e2ac4e9c397d732489105b64d30b70e08d361083d2.json",
+        "snapshotSha256": "16f649af137d3652e8d769e2ac4e9c397d732489105b64d30b70e08d361083d2",
         "capturedAt": "2026-07-25T06:00:00.000Z",
         "stationCount": 15,
         "rawStationCount": 15,
@@ -2906,12 +2906,12 @@
         },
         "observedDataUpdatedAt": "2024-10-15",
         "topologySourceId": "capital-route-topology",
-        "topologySnapshotId": "capital-route-topology-20260904",
+        "topologySnapshotId": "capital-route-topology-20261219",
         "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
         "topologyLineages": [
           {
             "sourceId": "capital-route-topology",
-            "snapshotId": "capital-route-topology-20260904",
+            "snapshotId": "capital-route-topology-20261219",
             "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
             "lineId": "line-828f04afc588"
           }
@@ -2924,7 +2924,7 @@
           "status": "ADMITTED",
           "topologySnapshotId": "capital-route-topology-20261219",
           "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-          "positionSnapshotSha256": "ac71a346f351d059fb3563b0baef920d9d294015028d15be98bb36184f040aa9",
+          "positionSnapshotSha256": "16f649af137d3652e8d769e2ac4e9c397d732489105b64d30b70e08d361083d2",
           "reviewedAt": "2026-12-19T12:49:58.046Z",
           "freshUntil": "2026-12-26T12:49:58.046Z",
           "topologyLineages": [
@@ -2936,7 +2936,7 @@
             }
           ]
         },
-        "schematicGeometrySha256": "fde0d2878949a9cce42261a783ddcfd5bfc112efa6c0670bb2e4f1be28d4d44a"
+        "schematicGeometrySha256": "4168ddad1f3b09657bf42f2c6039b9ea30f5ec56fc9e59cd6076b068dde3412d"
       }
     },
     {
@@ -5586,9 +5586,9 @@
         "admissionKind": "official-file-latlon",
         "materializer": "tools/datapack/materialize-kric-capital-light-rail-route-map-positions.mjs",
         "verificationTest": "tools/datapack/materialize-kric-capital-light-rail-route-map-positions.test.mjs",
-        "snapshotId": "kric-ui-sinseol-route-map-positions-ea86b8629935d416de0e54bd1993cedeafbc61f6e825f97d69e56abbcebf4dbf",
-        "snapshotPath": "tools/datapack/sources/kric-ui-sinseol-route-map-positions-ea86b8629935d416de0e54bd1993cedeafbc61f6e825f97d69e56abbcebf4dbf.json",
-        "snapshotSha256": "ea86b8629935d416de0e54bd1993cedeafbc61f6e825f97d69e56abbcebf4dbf",
+        "snapshotId": "kric-ui-sinseol-route-map-positions-acfb53daf20ddf4a395f6e2d5b8a49798710f0eb8f0bf6663aaa7465e6a7e26a",
+        "snapshotPath": "tools/datapack/sources/kric-ui-sinseol-route-map-positions-acfb53daf20ddf4a395f6e2d5b8a49798710f0eb8f0bf6663aaa7465e6a7e26a.json",
+        "snapshotSha256": "acfb53daf20ddf4a395f6e2d5b8a49798710f0eb8f0bf6663aaa7465e6a7e26a",
         "capturedAt": "2026-07-25T06:00:00.000Z",
         "stationCount": 13,
         "rawStationCount": 13,
@@ -5608,12 +5608,12 @@
         },
         "observedDataUpdatedAt": "2024-10-15",
         "topologySourceId": "capital-route-topology",
-        "topologySnapshotId": "capital-route-topology-20260904",
+        "topologySnapshotId": "capital-route-topology-20261219",
         "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
         "topologyLineages": [
           {
             "sourceId": "capital-route-topology",
-            "snapshotId": "capital-route-topology-20260904",
+            "snapshotId": "capital-route-topology-20261219",
             "contentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
             "lineId": "line-30886152e4f8"
           }
@@ -5626,7 +5626,7 @@
           "status": "ADMITTED",
           "topologySnapshotId": "capital-route-topology-20261219",
           "topologyContentSha256": "a2218c9072fc89ea12ea167da767db7598dc3af7f6d93d340d9f906b48410c2d",
-          "positionSnapshotSha256": "ea86b8629935d416de0e54bd1993cedeafbc61f6e825f97d69e56abbcebf4dbf",
+          "positionSnapshotSha256": "acfb53daf20ddf4a395f6e2d5b8a49798710f0eb8f0bf6663aaa7465e6a7e26a",
           "reviewedAt": "2026-12-19T12:49:58.046Z",
           "freshUntil": "2026-12-26T12:49:58.046Z",
           "topologyLineages": [
@@ -5638,7 +5638,7 @@
             }
           ]
         },
-        "schematicGeometrySha256": "fde0d2878949a9cce42261a783ddcfd5bfc112efa6c0670bb2e4f1be28d4d44a"
+        "schematicGeometrySha256": "4168ddad1f3b09657bf42f2c6039b9ea30f5ec56fc9e59cd6076b068dde3412d"
       }
     },
     {

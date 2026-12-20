@@ -23,7 +23,7 @@
     "basemapManifestPath": "tools/route-map/basemap-build-manifest.json",
     "mapId": "seoul",
     "sourcePath": "tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg",
-    "sourceSha256": "821b636eac0f3b04c5baa995d39ae938d7648d04f7c32802fbef22e60537bf08"
+    "sourceSha256": "95e6e25b191150ef960d75d66589a06848d9509785bd17dedf3da6507e17bac2"
   },
   "compressionProfile": {
     "format": "zstd",

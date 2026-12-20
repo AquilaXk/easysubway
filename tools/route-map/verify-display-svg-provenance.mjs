@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { sha256 } from "../lib/hash.mjs";
-import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const sourceDir = "tools/route-map/route-map-defs/svg-sources";
@@ -62,9 +61,7 @@ export function verifyDisplaySvgProvenance(
     assert.equal(map.displaySvg, `${bundleDir}/${map.id}.svg`, `${map.id}: displaySvg path`);
 
     const source = readFileSync(path.join(repositoryRoot, map.source));
-    const displaySvgPath = map.displaySvg.startsWith("apps/mobile/")
-      ? resolveMobileFixtureOrLegacyPath(repositoryRoot, map.displaySvg.slice("apps/mobile/".length))
-      : path.join(repositoryRoot, map.displaySvg);
+    const displaySvgPath = path.join(repositoryRoot, map.displaySvg);
     const bundle = readFileSync(displaySvgPath);
     assert.equal(sha256(source), map.sourceSvgSha256, `${map.id}: sourceSvgSha256`);
     assert.equal(sha256(bundle), map.displaySvgSha256, `${map.id}: displaySvgSha256`);

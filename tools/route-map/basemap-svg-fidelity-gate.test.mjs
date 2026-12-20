@@ -34,13 +34,12 @@ import {
   resolveStationNameLabelLayerId,
   PAINT_ORDER_STROKE_COPY_ATTR,
 } from "./compile-basemap-vec.mjs";
-import { resolveMobileFixtureOrLegacyPath } from "../datapack/lib/mobile-fixture-root.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const sourcesDir = path.join(import.meta.dirname, "route-map-defs/svg-sources");
-const labelsSidecarPath = resolveMobileFixtureOrLegacyPath(
+const labelsSidecarPath = path.join(
   root,
-  "assets/datapacks/metro_map_pack/basemap/labels.json",
+  "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
 );
 
 const REGIONS = [
