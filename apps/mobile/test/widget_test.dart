@@ -15213,9 +15213,9 @@ void main() {
     );
     expect(journeyScreen.excludedLineIds, {'airport'});
     expect(journeyScreen.initialWalkingPace, WalkingPace.fast);
+    expect(journeyScreen.autoSearchOnReady, isTrue);
 
-    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('journey-summary')), findsOneWidget);
     expect(journeyRepository.requests.single.walkingPace, WalkingPace.fast);
   });
 

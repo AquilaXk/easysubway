@@ -10,11 +10,13 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       return Container(
         key: const Key('out-of-station-badge-pass-override'),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: EasySubwayAccessibleColors.statusInfoSurface,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: EasySubwayAccessibleColors.statusInfoContent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            side: const BorderSide(
+              color: EasySubwayAccessibleColors.statusInfoContent,
+            ),
           ),
         ),
         child: const Text(
@@ -57,10 +59,12 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     return Container(
       key: key,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: borderColor),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+          side: BorderSide(color: borderColor),
+        ),
       ),
       child: Text(
         label,
@@ -81,10 +85,12 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       child: ExcludeSemantics(
         child: Container(
           key: const Key('reboarding-fare-notice'),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: ShapeDecoration(
             color: EasySubwayAccessibleColors.surfaceSubtle,
-            borderRadius: BorderRadius.circular(4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            ),
           ),
           child: const Text(
             JourneyTransferNode.reboardingFareLabel,
@@ -113,134 +119,147 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       key: const Key('selected-journey-detail'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DecoratedBox(
-          decoration: const ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceDefault,
-            shape: RoundedRectangleBorder(
-              side: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
-              borderRadius: BorderRadius.all(
-                Radius.circular(EasySubwayRadius.card),
-              ),
-            ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            EasySubwaySpacing.lg,
+            EasySubwaySpacing.lg,
+            EasySubwaySpacing.lg,
+            EasySubwaySpacing.lg,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(EasySubwaySpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                JourneyResultSummaryView(
-                  key: Key('selected-journey-${journey.journeyId}'),
-                  summary: viewModel.summary,
-                  showStairStatus: journeyShowsStairStatus(
-                    snapshot.requestPolicy,
-                  ),
-                  trailing: widget.favoriteRouteRepository == null
-                      ? null
-                      : IconButton(
-                          key: const Key('journey-save-route-button'),
-                          tooltip: _routeSaved ? '경로 저장 해제' : '경로 저장',
-                          onPressed: _isSavingRoute ? null : _toggleSaveRoute,
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(
-                              EasySubwayTouchTarget.general,
-                            ),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              JourneyResultSummaryView(
+                key: Key('selected-journey-${journey.journeyId}'),
+                summary: viewModel.summary,
+                showStairStatus: journeyShowsStairStatus(
+                  snapshot.requestPolicy,
+                ),
+                trailing: widget.favoriteRouteRepository == null
+                    ? null
+                    : IconButton(
+                        key: const Key('journey-save-route-button'),
+                        tooltip: _routeSaved ? '경로 저장 해제' : '경로 저장',
+                        onPressed: _isSavingRoute ? null : _toggleSaveRoute,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(
+                            EasySubwayTouchTarget.general,
                           ),
-                          icon: AppSvgIcon.tabler(
-                            _routeSaved ? 'star-filled' : 'star',
-                            size: 26,
-                            color: _routeSaved
-                                ? EasySubwayAccessibleColors.interactionPrimary
-                                : EasySubwayAccessibleColors.contentMuted,
-                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: EdgeInsets.zero,
                         ),
-                  onDepartureTap: () => unawaited(_openDepartureSheet()),
+                        icon: AppSvgIcon.tabler(
+                          _routeSaved ? 'star-filled' : 'star',
+                          size: 26,
+                          color: _routeSaved
+                              ? EasySubwayAccessibleColors.interactionPrimary
+                              : EasySubwayAccessibleColors.contentMuted,
+                        ),
+                      ),
+                onDepartureTap: () => unawaited(_openDepartureSheet()),
+              ),
+              const SizedBox(height: EasySubwaySpacing.lg),
+              JourneySegmentBar(
+                segments: viewModel.segments,
+                semanticsLabel: viewModel.segmentsSemanticsLabel,
+              ),
+            ],
+          ),
+        ),
+        if (viewModel.basisLabel case final basis?)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: EasySubwaySpacing.lg,
+            ),
+            child: JourneyBasisRow(label: basis),
+          )
+        else
+          const Divider(
+            height: 1,
+            thickness: 1,
+            color: EasySubwayAccessibleColors.line,
+          ),
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isScaledUp
+                ? EasySubwaySpacing.md
+                : EasySubwaySpacing.lg,
+            vertical: EasySubwaySpacing.sm,
+          ),
+          child: JourneyTimeline(
+            nodes: viewModel.timeline,
+            isRideExpanded: (legIndex) =>
+                _expandedRideKeys.contains('${journey.journeyId}:$legIndex'),
+            onToggleRide: (legIndex) => _updateState(() {
+              final key = '${journey.journeyId}:$legIndex';
+              if (!_expandedRideKeys.remove(key)) {
+                _expandedRideKeys.add(key);
+              }
+            }),
+            boardingExtras: (node) => _buildPlatformGapGuidance(
+              isBoarding: true,
+              gaps: node.boardingPlatformGaps,
+              stationName: node.boardingStationName,
+            ),
+            alightingExtras: (node) => _buildPlatformGapGuidance(
+              isBoarding: false,
+              gaps: node.alightingPlatformGaps,
+              stationName: node.alightingStationName,
+            ),
+            transferExtras: (node) => _transferExtras(
+              node,
+              transferGuideKeyAt(journey, node.legIndex),
+            ),
+            onOpenStation: widget.onOpenStation,
+            onOpenStationTimetable: widget.onOpenStationTimetable,
+          ),
+        ),
+        const Divider(
+          height: 1,
+          thickness: 1,
+          color: EasySubwayAccessibleColors.line,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            EasySubwaySpacing.lg,
+            EasySubwaySpacing.sm,
+            EasySubwaySpacing.lg,
+            EasySubwaySpacing.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.getOffAlarmController case final alarmController?) ...[
+                JourneyGetOffAlarmToggle(
+                  snapshot: snapshot,
+                  controller: alarmController,
+                  stationNameResolver: widget.stationNameResolver!,
+                  now: widget.getOffAlarmNow ?? DateTime.now,
                 ),
-                const SizedBox(height: EasySubwaySpacing.lg),
-                JourneySegmentBar(
-                  segments: viewModel.segments,
-                  semanticsLabel: viewModel.segmentsSemanticsLabel,
-                ),
-                if (viewModel.basisLabel case final basis?) ...[
-                  const SizedBox(height: EasySubwaySpacing.md),
-                  JourneyBasisRow(label: basis),
-                ],
+                const SizedBox(height: EasySubwaySpacing.sm),
               ],
-            ),
-          ),
-        ),
-        const SizedBox(height: EasySubwaySpacing.md),
-        DecoratedBox(
-          decoration: const ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceDefault,
-            shape: RoundedRectangleBorder(
-              side: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
-              borderRadius: BorderRadius.all(
-                Radius.circular(EasySubwayRadius.card),
+              Builder(
+                builder: (buttonContext) => OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        EasySubwayRadius.control,
+                      ),
+                    ),
+                  ),
+                  onPressed: _isSharing
+                      ? null
+                      : () => _share(buttonContext, snapshot),
+                  icon: const AppSvgIcon.tabler(
+                    'share',
+                    size: 18,
+                    color: EasySubwayAccessibleColors.interactionPrimary,
+                  ),
+                  label: const Text('공유'),
+                ),
               ),
-            ),
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isScaledUp
-                  ? EasySubwaySpacing.sm
-                  : EasySubwaySpacing.md,
-              vertical: EasySubwaySpacing.md,
-            ),
-            child: JourneyTimeline(
-              nodes: viewModel.timeline,
-              isRideExpanded: (legIndex) =>
-                  _expandedRideKeys.contains('${journey.journeyId}:$legIndex'),
-              onToggleRide: (legIndex) => _updateState(() {
-                final key = '${journey.journeyId}:$legIndex';
-                if (!_expandedRideKeys.remove(key)) {
-                  _expandedRideKeys.add(key);
-                }
-              }),
-              boardingExtras: (node) => _buildPlatformGapGuidance(
-                isBoarding: true,
-                gaps: node.boardingPlatformGaps,
-                stationName: node.boardingStationName,
-              ),
-              alightingExtras: (node) => _buildPlatformGapGuidance(
-                isBoarding: false,
-                gaps: node.alightingPlatformGaps,
-                stationName: node.alightingStationName,
-              ),
-              transferExtras: (node) => _transferExtras(
-                node,
-                transferGuideKeyAt(journey, node.legIndex),
-              ),
-              onOpenStation: widget.onOpenStation,
-              onOpenStationTimetable: widget.onOpenStationTimetable,
-            ),
-          ),
-        ),
-        if (widget.getOffAlarmController case final alarmController?) ...[
-          const SizedBox(height: 8),
-          JourneyGetOffAlarmToggle(
-            snapshot: snapshot,
-            controller: alarmController,
-            stationNameResolver: widget.stationNameResolver!,
-            now: widget.getOffAlarmNow ?? DateTime.now,
-          ),
-        ],
-        const SizedBox(height: 8),
-        Builder(
-          builder: (buttonContext) => OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            onPressed: _isSharing
-                ? null
-                : () => _share(buttonContext, snapshot),
-            icon: const AppSvgIcon.tabler(
-              'share',
-              size: 18,
-              color: EasySubwayAccessibleColors.interactionPrimary,
-            ),
-            label: const Text('공유'),
+            ],
           ),
         ),
       ],
@@ -379,17 +398,21 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               margin: const EdgeInsets.symmetric(vertical: 2),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: EasySubwayAccessibleColors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: EasySubwayAccessibleColors.line),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+                  side: const BorderSide(
+                    color: EasySubwayAccessibleColors.line,
+                  ),
+                ),
               ),
               child: Row(
                 children: [
@@ -429,7 +452,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
         isScrollControlled: true,
         backgroundColor: EasySubwayAccessibleColors.surface,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(EasySubwayRadius.sheet),
+          ),
         ),
         builder: (sheetContext) {
           return SafeArea(

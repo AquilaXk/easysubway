@@ -460,6 +460,8 @@ void main() {
 
     final requestsBefore = repository.requests.length;
     alarm.notifier.cancelErrorOnce = StateError('cancel failed');
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
     final searchButton = find.widgetWithText(FilledButton, '경로 찾기');
     await tester.ensureVisible(searchButton);
     await tester.tap(searchButton);
@@ -1768,6 +1770,10 @@ void main() {
 
       // 같은 journeyId, 같은 leg 위치인데 다음 탑승의 둘째 정차역이 다르다.
       repository.specLastStop = 'st-ogeum';
+      await tester.tap(
+        find.byKey(const Key('journey-result-edit-route-button')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('journey-search-submit-button')));
       await tester.pumpAndSettle();
 
@@ -2074,7 +2080,7 @@ void main() {
   ) async {
     await _pumpScreen(
       tester,
-      repository: _Repository(),
+      repository: _Repository()..journeyIds = <String>['journey-multileg'],
       mobilityType: 'WHEELCHAIR',
     );
 
@@ -2085,18 +2091,23 @@ void main() {
       find.descendant(of: backFinder, matching: find.byType(AppSvgIcon)),
     );
     expect(backSvg.assetPath, 'assets/icons/tabler/arrow-left.svg');
+    // 대기 화면의 설명형 슬롭 안내 카드는 노출하지 않는다.
+    expect(find.text('이동 조건'), findsNothing);
+    expect(find.text('휠체어 이용 동선 우선'), findsNothing);
 
-    final guideTitle = find.text('휠체어 이용 동선 우선');
-    await tester.ensureVisible(guideTitle);
-    final guideSvg = tester.widget<AppSvgIcon>(
-      find
-          .descendant(
-            of: find.ancestor(of: guideTitle, matching: find.byType(Row)),
-            matching: find.byType(AppSvgIcon),
-          )
-          .first,
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    final summary = find.byKey(const Key('journey-summary'));
+    final badgeSvg = tester.widget<AppSvgIcon>(
+      find.descendant(
+        of: summary,
+        matching: find.byWidgetPredicate(
+          (w) => w is AppSvgIcon && w.assetPath.endsWith('/wheelchair.svg'),
+        ),
+      ),
     );
-    expect(guideSvg.assetPath, 'assets/icons/tabler/wheelchair.svg');
+    expect(badgeSvg.assetPath, 'assets/icons/tabler/wheelchair.svg');
   });
 
   testWidgets('2.0x 글자 확대 390dp 폭에서 기준 탭 줄바꿈·시간 토큰 묶음·도보 2줄 이하를 유지한다', (
@@ -2307,7 +2318,9 @@ void main() {
     );
   });
 
-  testWidgets('결과 화면의 경로 헤더와 기준 탭은 스크롤해도 고정되고 상단 전환 버튼을 제공한다', (tester) async {
+  testWidgets('결과 화면의 경로 헤더·출발 시각 바·기준 탭은 스크롤해도 고정되고 상단 전환 버튼을 제공한다', (
+    tester,
+  ) async {
     final repository = _Repository()
       ..journeyIds = <String>['journey-spec', 'journey-spec-express'];
     await _pumpScreen(
@@ -2319,22 +2332,28 @@ void main() {
     await tester.pumpAndSettle();
 
     final headerFinder = find.byKey(const Key('journey-result-route-header'));
+    final departureBarFinder = find.byKey(
+      const Key('journey-departure-bar-time'),
+    );
     final tabFinder = find.byKey(const Key('journey-criterion-fastest'));
+    final summaryFinder = find.byKey(const Key('journey-summary'));
     final headerTopBefore = tester.getRect(headerFinder).top;
+    final departureBarTopBefore = tester.getRect(departureBarFinder).top;
     final tabTopBefore = tester.getRect(tabFinder).top;
+    final summaryTopBefore = tester.getRect(summaryFinder).top;
+
+    // 결과 화면에서는 중복 '경로 찾기' 버튼이 없고, 경로 헤더 → 출발 시각 바 → 기준 탭 순으로 고정된다.
+    expect(find.byKey(const Key('journey-search-submit-button')), findsNothing);
+    expect(headerTopBefore, lessThan(departureBarTopBefore));
+    expect(departureBarTopBefore, lessThan(tabTopBefore));
 
     final scrollView = find.byType(SingleChildScrollView);
-    final actionTopBefore = tester
-        .getRect(find.byKey(const Key('journey-search-submit-button')))
-        .top;
     await tester.drag(scrollView, const Offset(0, -150));
     await tester.pumpAndSettle();
-    expect(
-      tester.getRect(find.byKey(const Key('journey-search-submit-button'))).top,
-      lessThan(actionTopBefore),
-    );
+    expect(tester.getRect(summaryFinder).top, lessThan(summaryTopBefore));
 
     expect(tester.getRect(headerFinder).top, headerTopBefore);
+    expect(tester.getRect(departureBarFinder).top, departureBarTopBefore);
     expect(tester.getRect(tabFinder).top, tabTopBefore);
 
     await tester.tap(find.byKey(const Key('journey-result-swap-button')));
@@ -2343,6 +2362,96 @@ void main() {
     expect(repository.requests.last.originStationId, 'station-destination');
     expect(repository.requests.last.destinationStationId, 'station-origin');
   });
+
+  testWidgets(
+    'autoSearchOnReady는 진입·draft 변경 시 자동 검색하고, 중복·미완성 역에서는 요청하지 않는다',
+    (tester) async {
+      final repository = _Repository();
+      final draft = ValueNotifier<RouteDraft>(_completeDraft());
+      addTearDown(draft.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<RouteDraft>(
+            valueListenable: draft,
+            builder: (context, value, child) => JourneySearchScreen(
+              repository: repository,
+              attestor: const FixtureIntegrityAttestor(),
+              draft: value,
+              mobilityType: 'STANDARD',
+              autoSearchOnReady: true,
+              onShellBackToHome: () {},
+              journeyNow: () => DateTime.utc(2026, 8, 12),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.requests, hasLength(1));
+      expect(find.byKey(const Key('journey-summary')), findsOneWidget);
+
+      // 같은 역으로 바뀌면 중복 요청을 보내지 않고 빈 상태를 보여 준다.
+      draft.value = _sameStationDraft();
+      await tester.pumpAndSettle();
+      expect(repository.requests, hasLength(1));
+      expect(
+        find.byKey(const Key('journeyDuplicateStationEmptyState')),
+        findsOneWidget,
+      );
+
+      // 새 유효 경로로 바뀌면 자동으로 다시 검색한다.
+      draft.value = RouteDraft(
+        origin: _station('station-destination', '춘천'),
+        destination: _station('station-origin', '용산'),
+        lastModifiedAt: DateTime.utc(2026, 8, 12, 0, 5),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.requests, hasLength(2));
+      expect(repository.requests.last.originStationId, 'station-destination');
+      expect(repository.requests.last.destinationStationId, 'station-origin');
+    },
+  );
+
+  testWidgets(
+    '요약 시간 행은 출발 칸만 드롭다운 화살표와 버튼 시맨틱스를 제공하고, 막차 탭은 Tabler 시계 SVG를 쓴다',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpScreen(tester, repository: _Repository());
+        await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+        await tester.pumpAndSettle();
+
+        final timeRow = find.byKey(const Key('journey-summary-time-row'));
+        final chevrons = find.descendant(
+          of: timeRow,
+          matching: find.byWidgetPredicate(
+            (w) => w is AppSvgIcon && w.assetPath.endsWith('/chevron-down.svg'),
+          ),
+        );
+        // 출발 시각 칸 1곳만 드롭다운 화살표가 있고, 누를 수 없는 도착 시각 칸에는 없다.
+        expect(chevrons, findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('^출발 .+, 출발 시각 변경\$')),
+          findsOneWidget,
+        );
+
+        final lastTrainTab = find.byKey(const Key('journey-last-train-tab'));
+        expect(
+          find.descendant(
+            of: lastTrainTab,
+            matching: find.byWidgetPredicate(
+              (w) => w is AppSvgIcon && w.assetPath.endsWith('/clock.svg'),
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(Icon), findsNothing);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }
 
 /// 경로 하나만 돌려주는 서버 응답으로 새 화면을 열고 찾는다.

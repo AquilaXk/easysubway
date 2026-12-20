@@ -12,7 +12,6 @@ import '../../mobility_profile/mobility_profile_policy.dart';
 import '../../../app/easy_subway_family_app_bar.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/route_role_dot.dart';
-import '../../../core/ui/subway_tile_group.dart';
 import '../application/journey_search_controller.dart';
 import '../domain/journey_repository.dart';
 import '../domain/transfer_guide.dart';
@@ -51,6 +50,7 @@ class JourneySearchScreen extends StatefulWidget {
     this.journeyNow,
     this.hasUnlimitedTransitPass = false,
     this.transferGuideRepository,
+    this.autoSearchOnReady = false,
     this.onSwapOriginDestination,
     this.onClearWaypoint,
     this.onOpenStation,
@@ -85,6 +85,9 @@ class JourneySearchScreen extends StatefulWidget {
   /// 환승 이동 안내 단계(국토교통부 원문)를 읽는다. null이면 단계를 그리지 않는다.
   final TransferGuideRepository? transferGuideRepository;
 
+  /// 출발·도착역이 유효하면 진입·변경 시 자동으로 경로를 조회한다.
+  final bool autoSearchOnReady;
+
   @override
   State<JourneySearchScreen> createState() => _JourneySearchScreenState();
 }
@@ -117,6 +120,38 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   final Map<TransferGuideKey, List<String>> _transferGuideSteps = {};
   final Set<TransferGuideKey> _requestedTransferGuideKeys = {};
 
+  String? _lastAutoSearchedSignature;
+
+  String? _autoSearchSignature() {
+    final origin = _draft.origin;
+    final destination = _draft.destination;
+    final waypoint = _draft.waypoint;
+    if (origin == null ||
+        destination == null ||
+        origin.id == destination.id ||
+        (waypoint != null &&
+            (waypoint.id == origin.id || waypoint.id == destination.id))) {
+      return null;
+    }
+    return '${origin.id}\u0000${waypoint?.id ?? ''}\u0000${destination.id}';
+  }
+
+  void _scheduleAutoSearchIfNeeded() {
+    if (!widget.autoSearchOnReady) return;
+    final signature = _autoSearchSignature();
+    if (signature == null) {
+      _lastAutoSearchedSignature = null;
+      return;
+    }
+    if (signature == _lastAutoSearchedSignature) return;
+    _lastAutoSearchedSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_autoSearchSignature() != signature) return;
+      unawaited(_search());
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -134,6 +169,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     )..addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_syncSavedRouteState());
+    _scheduleAutoSearchIfNeeded();
   }
 
   String _favoriteRouteKey(
@@ -258,6 +294,10 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         oldWidget.favoriteRouteRepository != widget.favoriteRouteRepository ||
         oldWidget.mobilityType != widget.mobilityType) {
       unawaited(_syncSavedRouteState());
+    }
+    if (draftChanged ||
+        oldWidget.autoSearchOnReady != widget.autoSearchOnReady) {
+      _scheduleAutoSearchIfNeeded();
     }
   }
 
@@ -520,115 +560,74 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
             controlsEnabled: controlsEnabled,
             compact: hasResult,
           );
-    // 결과 표시 상태(기본 글자 크기)에서는 출발 시각 바와 다시 찾기 버튼을 한 줄에 두고
-    // 상단 조건 영역을 접어 결과 요약과 타임라인이 화면 위쪽부터 드러나게 한다.
-    final actionControls = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(height: gap),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final inlineAction =
-                hasResult && !isScaledUp && constraints.maxWidth >= 340;
-            if (inlineAction) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _departureBar(
-                          enabled: controlsEnabled,
-                          snapshot: state.selectedSnapshot,
-                          compact: true,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        key: const Key('journey-search-submit-button'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(
-                            84,
-                            EasySubwayTouchTarget.iconOnly,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: EasySubwayAccessibleColors.primary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              EasySubwayRadius.control,
-                            ),
-                          ),
-                        ),
-                        onPressed: submitEnabled ? _search : null,
-                        child: const Text(
-                          '경로 찾기',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: EasySubwayFontWeight.emphasis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _departureBar(
-                  enabled: controlsEnabled,
-                  snapshot: hasResult ? state.selectedSnapshot : null,
-                  compact: hasResult,
-                ),
-                SizedBox(height: gap),
-                FilledButton(
-                  key: const Key('journey-search-submit-button'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: EasySubwayAccessibleColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        EasySubwayRadius.control,
-                      ),
+    // 결과 표시 상태에서는 시각 변경·다음열차·막차·스왑이 즉시 재검색하므로 중복 제출 버튼을 두지 않고
+    // 출발 시각 바를 가로 전체 폭으로 펼쳐 참조 앱(상단 경로 → 출발 시각 바 → 기준 탭)과 맞춘다.
+    final actionControls = collapsedResult
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: gap),
+              _departureBar(
+                enabled: controlsEnabled,
+                snapshot: state.selectedSnapshot,
+                compact: true,
+              ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: gap),
+              _departureBar(
+                enabled: controlsEnabled,
+                snapshot: hasResult ? state.selectedSnapshot : null,
+                compact: hasResult,
+              ),
+              SizedBox(height: gap),
+              FilledButton(
+                key: const Key('journey-search-submit-button'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: EasySubwayAccessibleColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      EasySubwayRadius.control,
                     ),
                   ),
-                  onPressed: submitEnabled ? _search : null,
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppSvgIcon.tabler(
-                        'route',
-                        size: 19,
-                        color: EasySubwayAccessibleColors.onPrimary,
-                      ),
-                      SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '경로 찾기',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: EasySubwayFontWeight.emphasis,
-                          ),
+                ),
+                onPressed: submitEnabled ? _search : null,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppSvgIcon.tabler(
+                      'route',
+                      size: 19,
+                      color: EasySubwayAccessibleColors.onPrimary,
+                    ),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '경로 찾기',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: EasySubwayFontWeight.emphasis,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            );
-          },
-        ),
-      ],
-    );
+              ),
+            ],
+          );
+    final pinActionControls = !collapsedResult || !isScaledUp;
     final header = Padding(
       padding: EdgeInsets.fromLTRB(16, hasResult ? 8 : 16, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           routeField,
-          if (!collapsedResult) actionControls,
+          if (pinActionControls) actionControls,
           if (hasResult) ...[const SizedBox(height: 8), _criterionTabs(state)],
         ],
       ),
@@ -639,111 +638,120 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     } else {
       scrollBody = SingleChildScrollView(
         controller: _scrollController,
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        padding: EdgeInsets.only(bottom: hasResult ? 0 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (collapsedResult) actionControls,
+            if (!pinActionControls)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: actionControls,
+              ),
             if (state.status == JourneySearchStatus.searching)
-              const Center(child: CircularProgressIndicator()),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
             if (_isAlarmTransitioning)
-              const Center(child: CircularProgressIndicator()),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              ),
             if (_alarmTransitionError case final error?)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  error,
-                  key: const Key('journey-alarm-transition-error'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    key: const Key('journey-alarm-transition-error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
               ),
             if (state.status == JourneySearchStatus.failure) ...[
-              Builder(
-                builder: (context) {
-                  final disposition = state.rejection?.disposition;
-                  final copy = _failureCopyFor(state);
-                  if (copy.offersStandardRoutes) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: JourneyStepFreeUnavailablePanel(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Builder(
+                  builder: (context) {
+                    final disposition = state.rejection?.disposition;
+                    final copy = _failureCopyFor(state);
+                    if (copy.offersStandardRoutes) {
+                      return JourneyStepFreeUnavailablePanel(
                         copy: copy,
                         onShowStandardRoutes: _isAlarmTransitioning
                             ? null
                             : () => unawaited(_showStandardRoutes()),
                         onReselectStations: widget.onShellBackToHome,
-                      ),
+                      );
+                    }
+                    final canRetry =
+                        disposition == null ||
+                        disposition.retryDisposition != 'FORBIDDEN';
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          copy.message,
+                          key: const Key('journey-failure-message'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: EasySubwayFontWeight.emphasis,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (canRetry)
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  EasySubwayRadius.control,
+                                ),
+                              ),
+                            ),
+                            onPressed: _isAlarmTransitioning ? null : _retry,
+                            child: const Text('다시 시도'),
+                          )
+                        else
+                          OutlinedButton(
+                            key: const Key('journey-failure-action-button'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  EasySubwayRadius.control,
+                                ),
+                              ),
+                            ),
+                            onPressed: widget.onShellBackToHome,
+                            child: const Text('출발·도착역 다시 선택'),
+                          ),
+                      ],
                     );
-                  }
-                  final canRetry =
-                      disposition == null ||
-                      disposition.retryDisposition != 'FORBIDDEN';
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 8),
-                      Text(
-                        copy.message,
-                        key: const Key('journey-failure-message'),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: EasySubwayFontWeight.emphasis,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (canRetry)
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          onPressed: _isAlarmTransitioning ? null : _retry,
-                          child: const Text('다시 시도'),
-                        )
-                      else
-                        OutlinedButton(
-                          key: const Key('journey-failure-action-button'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          onPressed: widget.onShellBackToHome,
-                          child: const Text('출발·도착역 다시 선택'),
-                        ),
-                    ],
-                  );
-                },
+                  },
+                ),
               ),
             ],
-            if (state.status == JourneySearchStatus.idle &&
-                !_isAlarmTransitioning) ...[
-              const SizedBox(height: 18),
-              _JourneyIdleGuideSection(mobilityType: widget.mobilityType),
-            ],
             if (state.status == JourneySearchStatus.success) ...[
-              const SizedBox(height: 8),
               if (journeyStairStatusNotices(
                     state.response!.stairFreeAlternative,
                   )
                   case final notices
                   when notices.isNotEmpty &&
-                      journeyShowsStairStatus(
-                        state.response!.requestPolicy,
-                      )) ...[
-                JourneyStairStatusNotices(
-                  key: const Key('journey-stair-status-notices'),
-                  notices: notices,
+                      journeyShowsStairStatus(state.response!.requestPolicy))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: JourneyStairStatusNotices(
+                    key: const Key('journey-stair-status-notices'),
+                    notices: notices,
+                  ),
                 ),
-                const SizedBox(height: 6),
-              ],
-              if (state.selectedSnapshot case final snapshot?) ...[
-                const SizedBox(height: 2),
+              if (state.selectedSnapshot case final snapshot?)
                 _selectedDetail(snapshot),
-              ],
             ],
           ],
         ),
@@ -759,7 +767,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       ),
     );
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
+      backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
       appBar: EasySubwayFamilyAppBar(
         backButtonKey: const Key('journeySearchBackButton'),
         onBack: widget.onShellBackToHome,
@@ -865,50 +873,6 @@ class _JourneyDuplicateStationEmptyState extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _JourneyIdleGuideSection extends StatelessWidget {
-  const _JourneyIdleGuideSection({required this.mobilityType});
-
-  final String mobilityType;
-
-  @override
-  Widget build(BuildContext context) {
-    final preset =
-        mobilityPresetFromRepresentativeMobilityType(mobilityType) ??
-        MobilityPreset.standard;
-    final profileTitle = switch (preset) {
-      MobilityPreset.standard => '일반 경로',
-      MobilityPreset.slow => '느린 걸음 맞춤 경로',
-      MobilityPreset.noStairs => '계단 없는 이동 경로 우선',
-      MobilityPreset.stepFree => '휠체어 이용 동선 우선',
-    };
-    final profileDescription = switch (preset) {
-      MobilityPreset.standard => '가장 빠른 길과 환승이 적은 길을 함께 찾습니다.',
-      MobilityPreset.slow => '환승과 이동 보행 시간을 여유 있게 계산합니다.',
-      MobilityPreset.noStairs => '승강기와 경사로 동선을 우선해 경로를 찾습니다.',
-      MobilityPreset.stepFree => '승강기·경사로·틈 정보를 우선 안내합니다.',
-    };
-
-    return SubwayTileGroup(
-      header: '이동 조건',
-      children: [
-        SubwayTile(
-          leadingIconName: mobilityPresetSvgIcon(preset),
-          leadingColor: EasySubwayAccessibleColors.interactionPrimary,
-          leadingSurfaceColor: EasySubwayAccessibleColors.surfaceBrandChrome,
-          title: profileTitle,
-          subtitle: profileDescription,
-        ),
-        const SubwayTile(
-          leadingIconName: 'clock',
-          leadingColor: EasySubwayAccessibleColors.contentSecondary,
-          title: '출발 시각',
-          subtitle: '지금 출발, 예약 시각, 막차 기준을 선택합니다.',
-        ),
-      ],
     );
   }
 }

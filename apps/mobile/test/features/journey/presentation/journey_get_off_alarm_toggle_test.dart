@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/data/get_off_alarm_state_repository.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/exact_alarm_permission.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_controller.dart';
@@ -43,11 +44,28 @@ void main() {
     );
 
     expect(tester.getSize(find.byType(SwitchListTile)).height, greaterThan(48));
+    // 설명조 부제는 표시하지 않고, Tabler bell SVG로 알림 행을 구분한다.
+    expect(find.textContaining('알림을 받습니다'), findsNothing);
+    expect(find.textContaining('알립니다'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is AppSvgIcon && w.assetPath.endsWith('/bell.svg'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byType(Switch));
     for (var index = 0; index < 6; index++) {
       await tester.pump();
     }
     await tester.pumpAndSettle();
+
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is AppSvgIcon && w.assetPath.endsWith('/bell-ringing.svg'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('알립니다'), findsNothing);
 
     expect(resolved, ['transfer', 'destination']);
     expect(find.byKey(const Key('journey-get-off-alarm-error')), findsNothing);

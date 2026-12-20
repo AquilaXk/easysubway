@@ -20,9 +20,6 @@
       "lib/core/ui/nearby_station_line_bar.dart": 2,
       "lib/core/ui/region_menu.dart": 4,
       "lib/features/ads/active_ad_banner.dart": 1,
-      "lib/features/journey/presentation/journey_search_detail_sections.dart": 6,
-      "lib/features/journey/presentation/journey_search_screen.dart": 2,
-      "lib/features/journey/presentation/result/journey_result_widgets.dart": 4,
       "lib/features/mobility_profile/mobility_preset_picker.dart": 1,
       "lib/features/network_map/presentation/network_map_chrome_controls.dart": 1,
       "lib/features/network_map/presentation/network_map_chrome_overlays.dart": 1,
@@ -52,9 +49,6 @@
       "lib/core/ui/selectable_option_row.dart": 1,
       "lib/features/ads/ad_slot.dart": 2,
       "lib/features/facility_report/presentation/my_facility_reports_screens.dart": 2,
-      "lib/features/journey/presentation/journey_departure_sheet.dart": 1,
-      "lib/features/journey/presentation/journey_search_detail_sections.dart": 4,
-      "lib/features/journey/presentation/result/journey_result_widgets.dart": 4,
       "lib/features/network_map/presentation/network_map_canvas.dart": 1,
       "lib/features/network_map/presentation/network_map_chrome_overlays.dart": 1,
       "lib/features/network_map/presentation/network_map_draft_pin.dart": 2,
@@ -75,8 +69,6 @@
       "lib/features/stations/presentation/station_timetable_screen.dart": 1,
       "lib/search_field.dart": 1
     },
-    "icon": {
-      "lib/features/journey/presentation/result/journey_result_widgets.dart": 3
-    }
+    "icon": {}
   }
 }

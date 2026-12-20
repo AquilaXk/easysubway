@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../accessible_design.dart';
+import '../../../core/ui/app_svg_icon.dart';
 import '../../get_off_alarm/get_off_alarm_port.dart';
 import '../../get_off_alarm/get_off_alarm_scheduler.dart';
 import '../../get_off_alarm/get_off_alarm_subscription.dart';
@@ -197,14 +199,15 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
           child: SwitchListTile(
             key: const Key('journey-get-off-alarm-toggle'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('하차 알림'),
-            subtitle: Text(
-              _busy
-                  ? '알림을 준비하고 있어요.'
-                  : enabled
-                  ? '선택한 경로의 환승·도착 전에 알립니다.'
-                  : '환승·도착 전에 알림을 받습니다.',
+            secondary: AppSvgIcon.tabler(
+              enabled ? 'bell-ringing' : 'bell',
+              size: 22,
+              color: enabled
+                  ? EasySubwayAccessibleColors.interactionPrimary
+                  : EasySubwayAccessibleColors.contentSecondary,
             ),
+            title: const Text('하차 알림'),
+            subtitle: _busy ? const Text('알림을 준비하고 있어요.') : null,
             value: enabled,
             onChanged: _busy ? null : _toggle,
           ),

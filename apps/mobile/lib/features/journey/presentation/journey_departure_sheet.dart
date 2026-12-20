@@ -192,10 +192,12 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                   top: itemExtent * (_visibleWheelItems ~/ 2),
                   height: itemExtent,
                   child: const DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: EasySubwayAccessibleColors.surfaceSubtle,
-                      borderRadius: BorderRadius.all(
-                        Radius.circular(EasySubwayRadius.card),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(
+                          Radius.circular(EasySubwayRadius.card),
+                        ),
                       ),
                     ),
                   ),

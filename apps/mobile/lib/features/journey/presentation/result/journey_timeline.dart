@@ -194,8 +194,8 @@ class JourneyTimeline extends StatelessWidget {
     final displayWalk =
         _fitsTimelineSingleLine(walkLabel, baseStyle, scaler, textMaxWidth)
         ? Text(walkLabel, style: _secondaryStyle)
-        : Wrap(
-            spacing: 4,
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final token in _splitWalkTokens(walkLabel))
                 Text(token, style: _secondaryStyle),
@@ -341,6 +341,7 @@ class JourneyTimeline extends StatelessWidget {
         railWidth: railWidth,
         railGap: railGap,
         rail: _RailSpec(above: ride, below: ride),
+        showDivider: true,
         topPadding: EasySubwaySpacing.xs,
         bottomPadding: EasySubwaySpacing.xs,
         content: _stopsToggle(node, expanded, contentWidth: contentWidth),
@@ -365,6 +366,7 @@ class JourneyTimeline extends StatelessWidget {
             time: node.arrivalTime,
           ),
         ),
+        showDivider: true,
         topPadding: stationTapTop,
         content: _alightingContent(node),
       ),

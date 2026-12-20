@@ -584,6 +584,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           attestor: widget.journeyAttestor,
           sessionProvider: widget.journeySessionProvider,
           draft: _routeDraftController.draft,
+          autoSearchOnReady: true,
           onSwapOriginDestination: _routeDraftController.swapOriginDestination,
           onClearWaypoint: _routeDraftController.clearWaypoint,
           mobilityType: _routeTabMobilityType ?? initialMobilityType,

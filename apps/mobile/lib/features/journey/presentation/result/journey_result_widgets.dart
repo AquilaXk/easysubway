@@ -41,8 +41,8 @@ class JourneyCriterionTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(
+      decoration: const ShapeDecoration(
+        shape: Border(
           bottom: BorderSide(color: EasySubwayAccessibleColors.line),
         ),
       ),
@@ -52,7 +52,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
           final lastTrainTab = _tab(
             key: const Key('journey-last-train-tab'),
             label: '막차',
-            icon: Icons.schedule,
+            svgIconName: 'clock',
             selected: lastTrainSelected,
             onTap: onLastTrain,
           );
@@ -116,7 +116,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
     required String label,
     required bool selected,
     required VoidCallback? onTap,
-    IconData? icon,
+    String? svgIconName,
   }) {
     final color = selected
         ? EasySubwayAccessibleColors.text
@@ -131,8 +131,8 @@ class JourneyCriterionTabBar extends StatelessWidget {
         key: key,
         onTap: onTap,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(
+          decoration: ShapeDecoration(
+            shape: Border(
               bottom: BorderSide(
                 color: selected
                     ? EasySubwayAccessibleColors.text
@@ -156,8 +156,8 @@ class JourneyCriterionTabBar extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 20, color: color),
+                    if (svgIconName != null) ...[
+                      AppSvgIcon.tabler(svgIconName, size: 18, color: color),
                       const SizedBox(width: EasySubwaySpacing.xs),
                     ],
                     Flexible(
@@ -253,67 +253,70 @@ class JourneyResultSummaryView extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Text('소요시간', style: _label),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('소요시간', style: _label),
+                  const SizedBox(height: 2),
+                  Semantics(
+                    label: [
+                      summary.semanticsLabel,
+                      if (showStairFree) journeyStairFreeCategoryLabel,
+                    ].join(', '),
+                    child: ExcludeSemantics(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.end,
+                        spacing: EasySubwaySpacing.sm,
+                        runSpacing: EasySubwaySpacing.xs,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                for (final (index, (number, unit))
+                                    in summary.durationParts.indexed) ...[
+                                  if (index > 0)
+                                    const TextSpan(text: ' ', style: _unit),
+                                  TextSpan(text: number, style: _number),
+                                  TextSpan(text: unit, style: _unit),
+                                ],
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(summary.transferLabel, style: _meta),
+                          ),
+                          if (fare != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(
+                                    height: 16,
+                                    child: VerticalDivider(
+                                      width: 1,
+                                      color: EasySubwayAccessibleColors.line,
+                                    ),
+                                  ),
+                                  const SizedBox(width: EasySubwaySpacing.sm),
+                                  Flexible(child: Text(fare, style: _line)),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             ?trailing,
           ],
         ),
-        const SizedBox(height: 2),
-        Semantics(
-          label: [
-            summary.semanticsLabel,
-            if (showStairFree) journeyStairFreeCategoryLabel,
-          ].join(', '),
-          child: ExcludeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: EasySubwaySpacing.sm,
-                  runSpacing: EasySubwaySpacing.xs,
-                  children: [
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          for (final (index, (number, unit))
-                              in summary.durationParts.indexed) ...[
-                            if (index > 0)
-                              const TextSpan(text: ' ', style: _unit),
-                            TextSpan(text: number, style: _number),
-                            TextSpan(text: unit, style: _unit),
-                          ],
-                        ],
-                      ),
-                    ),
-                    Text(summary.transferLabel, style: _meta),
-                    if (fare != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
-                            height: 16,
-                            child: VerticalDivider(
-                              width: 1,
-                              color: EasySubwayAccessibleColors.line,
-                            ),
-                          ),
-                          const SizedBox(width: EasySubwaySpacing.sm),
-                          Flexible(child: Text(fare, style: _line)),
-                        ],
-                      ),
-                  ],
-                ),
-                const SizedBox(height: EasySubwaySpacing.md),
-                _timeRow(departure, arrival),
-              ],
-            ),
-          ),
-        ),
+        const SizedBox(height: EasySubwaySpacing.md),
+        _timeRow(departure, arrival),
         if (showStairFree) ...[
           const SizedBox(height: 8),
           const ExcludeSemantics(
@@ -374,17 +377,19 @@ class JourneyResultSummaryView extends StatelessWidget {
                 style: _time,
               ),
             ),
-            const SizedBox(width: 2),
-            const AppSvgIcon.tabler(
-              'chevron-down',
-              size: 16,
-              color: EasySubwayAccessibleColors.secondaryText,
-            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 2),
+              const AppSvgIcon.tabler(
+                'chevron-down',
+                size: 16,
+                color: EasySubwayAccessibleColors.secondaryText,
+              ),
+            ],
           ],
         ),
       ),
     );
-    if (onTap == null) return content;
+    if (onTap == null) return ExcludeSemantics(child: content);
     return Semantics(
       button: true,
       label: '$label, 출발 시각 변경',
@@ -503,9 +508,11 @@ class JourneySegmentBar extends StatelessWidget {
         const SizedBox(height: _barVerticalGap),
         Container(
           height: barHeight,
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(barHeight / 2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(barHeight / 2),
+            ),
           ),
           child: Row(
             children: [
@@ -854,9 +861,11 @@ class JourneyStairStatusNotices extends StatelessWidget {
         child: Container(
           key: Key('journey-stair-status-${notice.kind.name}'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: EasySubwayAccessibleColors.statusWarningSurface,
-            borderRadius: BorderRadius.circular(8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -946,7 +955,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
             minimumSize: const Size.fromHeight(48),
             backgroundColor: EasySubwayAccessibleColors.primary,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             ),
           ),
           onPressed: onShowStandardRoutes,
@@ -958,7 +967,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             ),
           ),
           onPressed: onReselectStations,
@@ -1001,7 +1010,7 @@ class JourneyTransferGuideSteps extends StatelessWidget {
           child: InkWell(
             key: Key('journey-transfer-guide-toggle-$legIndex'),
             onTap: onToggle,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Row(
@@ -1018,8 +1027,8 @@ class JourneyTransferGuideSteps extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
+                  AppSvgIcon.tabler(
+                    expanded ? 'chevron-up' : 'chevron-down',
                     size: 18,
                     color: EasySubwayAccessibleColors.secondaryText,
                   ),
