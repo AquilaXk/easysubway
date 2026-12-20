@@ -15,12 +15,9 @@ const minimumRows = {
   data_quality_records: 1,
 };
 const bundledAccessibilityTables = ["facilities", "station_facility_evidence"];
-const unapprovedToiletFacilityTypes = new Set([
-  "TOILET",
-  "ACCESSIBLE_TOILET",
-  "DISABLED_TOILET",
-  "RESTROOM",
-]);
+const approvedToiletGateValues = new Set(["INSIDE", "OUTSIDE", "BOTH"]);
+const approvedToiletFacilityTypes = new Set(["TOILET", "ACCESSIBLE_TOILET"]);
+const disallowedToiletFacilityTypes = new Set(["DISABLED_TOILET", "RESTROOM"]);
 // 번들 gz는 APK와 최초 설치 자산 읽기량을 정한다. Z_RLE 같은 전략은 SQLite에서 약 6배 커진다(#453).
 const maxCompressedRatioVsDefaultLevel9 = 1.05;
 
@@ -60,15 +57,75 @@ async function resolveSafeAssetPath(root, assetRelPath, packId) {
   return resolved;
 }
 
+function hasKoglType1Attribution(license) {
+  return license?.type === "KOGL-1"
+    && license.commercialUseAllowed === true
+    && license.redistributionAllowed === true
+    && typeof license.name === "string"
+    && license.name.includes("공공누리")
+    && typeof license.attribution === "string"
+    && license.attribution.includes("공공누리")
+    && license.attribution.includes("출처");
+}
+
+function resolveToiletSourceApproval(sourceInventory) {
+  const sources = Array.isArray(sourceInventory?.sources) ? sourceInventory.sources : [];
+  const stationToiletMatches = sources.filter(({ id }) => id === "kric-station-toilet");
+  const stationToilet = stationToiletMatches.length === 1 ? stationToiletMatches[0] : null;
+  const hasApprovedKoglToiletGate = Boolean(
+    stationToilet
+    && stationToilet.productionUseAllowed === true
+    && stationToilet.capabilities?.facility?.productionUseAllowed === true
+    && stationToilet.admissionEvidence?.decision === "APPROVED"
+    && hasKoglType1Attribution(stationToilet.license),
+  );
+  const disabledToiletMatches = sources.filter(({ id }) => id === "kric-disabled-toilet");
+  const disabledToilet = disabledToiletMatches.length === 1 ? disabledToiletMatches[0] : null;
+  const hasApprovedDisabledToilet = Boolean(
+    disabledToilet
+    && disabledToilet.productionUseAllowed !== false
+    && disabledToilet.capabilities?.facility?.productionUseAllowed === true
+    && disabledToilet.license?.commercialUseAllowed === true
+    && disabledToilet.license?.redistributionAllowed === true
+    && typeof disabledToilet.license?.attribution === "string"
+    && disabledToilet.license.attribution.trim() !== "",
+  );
+  return {
+    hasApprovedKoglToiletGate,
+    hasApprovedToiletFacility: hasApprovedKoglToiletGate || hasApprovedDisabledToilet,
+  };
+}
+
+async function loadOptionalSourceInventory(indexPath, sourceInventoryPath) {
+  const explicit = sourceInventoryPath !== undefined && sourceInventoryPath !== null;
+  const targetPath = explicit
+    ? sourceInventoryPath
+    : path.join(path.dirname(indexPath), "source-inventory.json");
+  let entry;
+  try {
+    entry = await lstat(targetPath);
+  } catch (error) {
+    if (!explicit && error?.code === "ENOENT") return null;
+    throw error;
+  }
+  if (entry.isSymbolicLink() || !entry.isFile()) {
+    throw new Error(`source inventory must be a regular file without symlinks: ${targetPath}`);
+  }
+  return JSON.parse(await readFile(targetPath, "utf8"));
+}
+
 export async function runAudit({
   indexPath,
   root,
+  sourceInventoryPath = null,
   maxCompressedBytes = DEFAULT_MAX_COMPRESSED_BYTES,
   maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
   failOnExpired = false,
   now = new Date(),
 }) {
   const index = JSON.parse(await readFile(indexPath, "utf8"));
+  const sourceInventory = await loadOptionalSourceInventory(indexPath, sourceInventoryPath);
+  const toiletApproval = resolveToiletSourceApproval(sourceInventory);
   const freshnessExpiresAt =
     typeof index.freshnessExpiresAt === "string" && index.freshnessExpiresAt.trim() !== ""
       ? index.freshnessExpiresAt.trim()
@@ -119,7 +176,7 @@ export async function runAudit({
       }
       const sqlitePath = path.join(temporaryDir, `${id}.sqlite`);
       await writeFile(sqlitePath, sqliteBytes);
-      packs.push(auditPack(sqlitePath, pack, compressedBytes, sqliteBytes));
+      packs.push(auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval));
     }
     for (const tableName of bundledAccessibilityTables) {
       const count = packs.reduce((sum, pack) => sum + pack.rowCounts[tableName], 0);
@@ -130,6 +187,7 @@ export async function runAudit({
       auditedAt: now.toISOString(),
       freshnessExpiresAt,
       isExpired,
+      toiletApproval,
       packs,
     };
   } finally {
@@ -157,7 +215,7 @@ function assertNoFixtureManifestMetadata(pack, packId) {
   }
 }
 
-function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
+function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes, toiletApproval) {
   const id = requiredString(pack.id, "pack.id");
   if (pack.sha256 && pack.sha256 !== sha256(compressedBytes)) {
     throw new Error(`${id} compressed checksum mismatch`);
@@ -189,8 +247,8 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
       }
     }
     for (const tableName of bundledAccessibilityTables) rowCounts[tableName] = tableCount(database, tableName);
-    assertPlatformInfoCompleteness(database, id);
-    assertNoUnapprovedToiletData(database, id);
+    assertPlatformInfoCompleteness(database, id, toiletApproval);
+    assertToiletFacilityDataApproved(database, id, toiletApproval);
     assertNoFixtureSourceInventory(database, id);
     return {
       id,
@@ -203,7 +261,7 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
   }
 }
 
-function assertPlatformInfoCompleteness(database, packId) {
+function assertPlatformInfoCompleteness(database, packId, toiletApproval) {
   const rows = database
     .prepare(`
       SELECT station_id AS stationId, line_id AS lineId, platform_info AS platformInfo
@@ -236,9 +294,20 @@ function assertPlatformInfoCompleteness(database, packId) {
       );
     }
     for (const key of Object.keys(parsed)) {
-      if (/toilet/i.test(key)) {
+      if (!/toilet/i.test(key)) continue;
+      if (key !== "toiletGate") {
         throw new Error(
           `${packId} station_lines.platform_info contains unapproved toilet field '${key}': ${row.stationId}:${row.lineId}`,
+        );
+      }
+      if (typeof parsed[key] !== "string" || !approvedToiletGateValues.has(parsed[key])) {
+        throw new Error(
+          `${packId} station_lines.platform_info contains invalid toiletGate value '${String(parsed[key])}': ${row.stationId}:${row.lineId}`,
+        );
+      }
+      if (!toiletApproval.hasApprovedKoglToiletGate) {
+        throw new Error(
+          `${packId} station_lines.platform_info contains unapproved toilet field 'toiletGate' without KOGL-1 production approval: ${row.stationId}:${row.lineId}`,
         );
       }
     }
@@ -256,7 +325,7 @@ function tableHasColumn(database, tableName, columnName) {
     .some((column) => column.name === columnName);
 }
 
-function assertNoUnapprovedToiletData(database, packId) {
+function assertToiletFacilityDataApproved(database, packId, toiletApproval) {
   for (const [tableName, columnName] of [
     ["facilities", "type"],
     ["station_facility_evidence", "facility_type"],
@@ -266,9 +335,14 @@ function assertNoUnapprovedToiletData(database, packId) {
       .prepare(`SELECT DISTINCT UPPER(TRIM(COALESCE(${columnName}, ''))) AS kind FROM ${tableName}`)
       .all();
     for (const row of rows) {
-      if (unapprovedToiletFacilityTypes.has(row.kind)) {
+      if (disallowedToiletFacilityTypes.has(row.kind)) {
         throw new Error(
-          `${packId} ${tableName} contains unapproved toilet data: ${row.kind}`,
+          `${packId} ${tableName} contains non-canonical toilet facility type: ${row.kind}`,
+        );
+      }
+      if (approvedToiletFacilityTypes.has(row.kind) && !toiletApproval.hasApprovedToiletFacility) {
+        throw new Error(
+          `${packId} ${tableName} contains unapproved toilet data without production approval: ${row.kind}`,
         );
       }
     }
@@ -347,6 +421,7 @@ if (path.resolve(process.argv[1] ?? "") === path.resolve(import.meta.filename)) 
   const report = await runAudit({
     indexPath: path.resolve(requiredArg(args, "index")),
     root: path.resolve(requiredArg(args, "root")),
+    sourceInventoryPath: args["source-inventory"] ? path.resolve(args["source-inventory"]) : null,
     maxCompressedBytes: parsePositiveIntOption(
       args["max-compressed-bytes"],
       "--max-compressed-bytes",

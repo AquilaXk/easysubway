@@ -17,6 +17,17 @@ const PLATFORM_INFO_KEY_ORDER = [
   "toiletGate",
 ];
 
+export function hasKoglType1Attribution(license) {
+  return license?.type === "KOGL-1"
+    && license.commercialUseAllowed === true
+    && license.redistributionAllowed === true
+    && typeof license.name === "string"
+    && license.name.includes("공공누리")
+    && typeof license.attribution === "string"
+    && license.attribution.includes("공공누리")
+    && license.attribution.includes("출처");
+}
+
 export function assertOfficialPlatformSourceAdmitted(sourceInventory) {
   const matches = (sourceInventory?.sources ?? []).filter(
     ({ id }) => id === "kric-station-platform",
@@ -27,6 +38,28 @@ export function assertOfficialPlatformSourceAdmitted(sourceInventory) {
     || source.capabilities?.facility?.productionUseAllowed !== true
     || source.admissionEvidence?.decision !== "APPROVED") {
     throw new Error("kric-station-platform is not admitted for production platform_info");
+  }
+}
+
+export function isOfficialToiletSourceAdmitted(sourceInventory) {
+  const matches = (sourceInventory?.sources ?? []).filter(
+    ({ id }) => id === "kric-station-toilet",
+  );
+  const source = matches.length === 1 ? matches[0] : null;
+  return Boolean(
+    source
+    && source.productionUseAllowed === true
+    && source.capabilities?.facility?.productionUseAllowed === true
+    && source.admissionEvidence?.decision === "APPROVED"
+    && hasKoglType1Attribution(source.license),
+  );
+}
+
+export function assertOfficialToiletSourceAdmitted(sourceInventory) {
+  if (!isOfficialToiletSourceAdmitted(sourceInventory)) {
+    throw new Error(
+      "kric-station-toilet is not admitted for production toiletGate with KOGL-1 attribution",
+    );
   }
 }
 
@@ -114,9 +147,18 @@ function uniqueNonEmpty(values) {
     .map((value) => value.trim()))];
 }
 
-export function buildOfficialPlatformInfoMap({ pack, rosters, snapshot }) {
+function toiletGateFromRows(rows) {
+  const gates = new Set(rows.map((row) => row.gateInotDvNm).filter(Boolean));
+  if (gates.has("내") && gates.has("외")) return "BOTH";
+  if (gates.has("내")) return "INSIDE";
+  if (gates.has("외")) return "OUTSIDE";
+  return null;
+}
+
+export function buildOfficialPlatformInfoMap({ pack, rosters, snapshot, includeToiletGate = false }) {
   const crosswalk = buildStationLineCrosswalk({ pack, rosters });
   const platformIndex = indexRowsByStation(snapshot.platformRows);
+  const toiletIndex = includeToiletGate ? indexRowsByStation(snapshot.toiletRows) : null;
   const result = new Map();
 
   for (const entry of crosswalk) {
@@ -144,8 +186,11 @@ export function buildOfficialPlatformInfoMap({ pack, rosters, snapshot }) {
     if (info.platformType === "섬식") info.unloadDoor = "LEFT";
     else if (info.platformType === "상대식") info.unloadDoor = "RIGHT";
 
-    // kric-station-toilet is still preflight_only and not admitted to the mobile
-    // source inventory, so toiletRows stay unused and toiletGate is omitted.
+    if (includeToiletGate) {
+      const toiletGate = toiletGateFromRows(toiletIndex.get(key) ?? []);
+      if (toiletGate) info.toiletGate = toiletGate;
+    }
+
     result.set(`${entry.stationId}:${entry.lineId}`, info);
   }
   return result;
@@ -153,6 +198,7 @@ export function buildOfficialPlatformInfoMap({ pack, rosters, snapshot }) {
 
 export async function resolveOfficialPlatformInfoMap({ pack, sourceInventory, read }) {
   assertOfficialPlatformSourceAdmitted(sourceInventory);
+  const includeToiletGate = isOfficialToiletSourceAdmitted(sourceInventory);
   const [rostersBytes, snapshotBytes] = await Promise.all([
     read(KRIC_OFFICIAL_PLATFORM_ROSTERS_PATH),
     read(KRIC_OFFICIAL_PLATFORM_SNAPSHOT_PATH),
@@ -162,10 +208,11 @@ export async function resolveOfficialPlatformInfoMap({ pack, sourceInventory, re
   if (rosters?.artifactKind !== "kric-nationwide-route-rosters"
     || snapshot?.artifactKind !== "kric-nationwide-platform-toilet-snapshot"
     || !Array.isArray(snapshot.platformRows)
-    || !snapshot.sourceIds?.includes("kric-station-platform")) {
+    || !snapshot.sourceIds?.includes("kric-station-platform")
+    || (includeToiletGate && (!Array.isArray(snapshot.toiletRows) || !snapshot.sourceIds?.includes("kric-station-toilet")))) {
     throw new Error("official KRIC platform_info snapshot identity is invalid");
   }
-  const official = buildOfficialPlatformInfoMap({ pack, rosters, snapshot });
+  const official = buildOfficialPlatformInfoMap({ pack, rosters, snapshot, includeToiletGate });
   return new Map(
     [...official].map(([key, info]) => [key, formatOfficialPlatformInfo(info)]),
   );

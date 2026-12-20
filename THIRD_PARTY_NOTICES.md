@@ -260,3 +260,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - **Upstream**: https://github.com/gaetschwartz/swift_travel
 - **License**: MIT License
+
+---
+
+## Public Open Data Notices (공공누리 제1유형 / KOGL Type 1)
+
+This product uses Korean public open datasets published under the Korea Open Government License Type 1 (공공누리 제1유형: 출처표시, 상업적 이용 가능, 변경 가능).
+
+- **국가철도공단 철도산업정보센터(KRIC) 역사별 승강장 정보(`stPlf`) 및 역사별 화장실 현황(`stationToilet`)**
+  - 본 저작물은 국가철도공단 철도산업정보센터(KRIC)에서 작성하여 공공누리 제1유형(출처표시)으로 개방한 '역사별 승강장 정보(stPlf)' 및 '역사별 화장실 현황(stationToilet)' 자료를 이용하였으며, 해당 저작물은 철도산업정보센터(https://data.kric.go.kr)에서 무료로 다운받으실 수 있습니다.
+  - Full dataset attribution and source metadata are maintained in `tools/datapack/source-inventory.json`, `apps/mobile/assets/datapacks/source-inventory.json`, and displayed in the in-app **데이터 및 지도 출처** screen.

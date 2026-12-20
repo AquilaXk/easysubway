@@ -237,21 +237,30 @@ test("mobile-ci.yml과 ci.yml은 floating Node 버전 대신 .nvmrc를 쓴다", 
   }
 });
 
-test("감사는 미승인 화장실 데이터(toiletGate·facilities·evidence)가 섞인 번들 팩을 거부한다", async () => {
-  const withToiletGate = await stageAudit((bytes) => gzipSync(bytes, { level: 9, mtime: 0 }), {
-    platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: "내" }),
-  });
-  try {
-    await assert.rejects(
-      () => runAuditDirect({ indexPath: withToiletGate.indexPath, root: withToiletGate.root }),
-      /unapproved toilet/i,
-    );
-  } finally {
-    await rm(withToiletGate.root, { recursive: true, force: true });
-  }
+const approvedKoglToiletInventory = {
+  sources: [
+    {
+      id: "kric-station-toilet",
+      productionUseAllowed: true,
+      capabilities: { facility: { productionUseAllowed: true } },
+      admissionEvidence: { decision: "APPROVED" },
+      license: {
+        type: "KOGL-1",
+        name: "공공누리 1유형",
+        attribution: "국가철도공단 철도산업정보센터, 공공누리 제1유형(출처표시)",
+        commercialUseAllowed: true,
+        redistributionAllowed: true,
+      },
+    },
+  ],
+};
 
-  const dir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-"));
-  sandboxes.push(dir);
+function createToiletAuditPack(dir, {
+  platformInfo = '{"platformType":"섬식","toiletGate":"INSIDE"}',
+  facilityType = "ELEVATOR",
+  evidenceType = "ELEVATOR",
+  sourceInventory = null,
+} = {}) {
   const assetsDir = path.join(dir, "assets/datapacks");
   mkdirSync(assetsDir, { recursive: true });
   const sqliteFile = path.join(dir, "toilet.sqlite");
@@ -262,14 +271,14 @@ test("감사는 미승인 화장실 데이터(toiletGate·facilities·evidence)�
     CREATE TABLE station_exits(id TEXT PRIMARY KEY);
     INSERT INTO station_exits VALUES ('exit-1');
     CREATE TABLE station_lines(station_id TEXT, line_id TEXT, platform_info TEXT);
-    INSERT INTO station_lines VALUES ('station-1', 'seoul-2', '{"platformType":"섬식"}');
     CREATE TABLE data_quality_records(id TEXT PRIMARY KEY);
     INSERT INTO data_quality_records VALUES ('q-1');
     CREATE TABLE facilities(id TEXT PRIMARY KEY, station_id TEXT, type TEXT);
-    INSERT INTO facilities VALUES ('f-1', 'station-1', 'ACCESSIBLE_TOILET');
     CREATE TABLE station_facility_evidence(station_id TEXT, line_id TEXT, facility_type TEXT);
-    INSERT INTO station_facility_evidence VALUES ('station-1', 'seoul-2', 'ELEVATOR');
   `);
+  db.prepare("INSERT INTO station_lines VALUES (?, ?, ?)").run("station-1", "seoul-2", platformInfo);
+  db.prepare("INSERT INTO facilities VALUES (?, ?, ?)").run("f-1", "station-1", facilityType);
+  db.prepare("INSERT INTO station_facility_evidence VALUES (?, ?, ?)").run("station-1", "seoul-2", evidenceType);
   db.close();
   const sqliteBytes = readFileSync(sqliteFile);
   const gzBytes = gzipSync(sqliteBytes, { level: 9, mtime: 0 });
@@ -277,7 +286,7 @@ test("감사는 미승인 화장실 데이터(toiletGate·facilities·evidence)�
   const indexPath = path.join(assetsDir, "index.json");
   writeFileSync(indexPath, JSON.stringify({
     schemaVersion: 1,
-    freshnessExpiresAt: "2026-10-09T03:16:08.098Z",
+    freshnessExpiresAt: "2027-01-01T00:00:00.000Z",
     packs: [{
       id: "toilet",
       asset: "assets/datapacks/toilet.sqlite.gz",
@@ -285,10 +294,116 @@ test("감사는 미승인 화장실 데이터(toiletGate·facilities·evidence)�
       sqliteSha256: sha256(sqliteBytes),
     }],
   }));
+  if (sourceInventory !== null) {
+    writeFileSync(path.join(assetsDir, "source-inventory.json"), JSON.stringify(sourceInventory));
+  }
+  return { root: dir, indexPath };
+}
 
+test("감사는 공공누리 1유형 승인 화장실 데이터(정규화 toiletGate·TOILET·ACCESSIBLE_TOILET)를 통과시킨다", async () => {
+  for (const gate of ["INSIDE", "OUTSIDE", "BOTH"]) {
+    const dir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-ok-"));
+    sandboxes.push(dir);
+    const { root, indexPath } = createToiletAuditPack(dir, {
+      platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: gate }),
+      facilityType: "ACCESSIBLE_TOILET",
+      evidenceType: "TOILET",
+      sourceInventory: approvedKoglToiletInventory,
+    });
+    const report = await runAuditDirect({ indexPath, root });
+    assert.equal(report.toiletApproval.hasApprovedKoglToiletGate, true);
+    assert.equal(report.toiletApproval.hasApprovedToiletFacility, true);
+  }
+});
+
+test("감사는 미승인·출처 누락·비정규화 화장실 데이터(toiletGate·facilities·evidence)를 거부한다", async () => {
+  // 1) source-inventory 누락 시 toiletGate 및 화장실 시설 행 거부 (fail-closed)
+  const missingInvDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-noinv-"));
+  sandboxes.push(missingInvDir);
+  const missingInv = createToiletAuditPack(missingInvDir, {
+    platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: "OUTSIDE" }),
+  });
   await assert.rejects(
-    () => runAuditDirect({ indexPath, root: dir }),
-    /unapproved toilet/i,
+    () => runAuditDirect(missingInv),
+    /unapproved toilet.*KOGL-1/i,
+  );
+
+  // 2) productionUseAllowed=false 시 거부
+  const unapprovedInv = structuredClone(approvedKoglToiletInventory);
+  unapprovedInv.sources[0].productionUseAllowed = false;
+  const unapprovedDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-unapp-"));
+  sandboxes.push(unapprovedDir);
+  const unapprovedPack = createToiletAuditPack(unapprovedDir, {
+    platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: "INSIDE" }),
+    sourceInventory: unapprovedInv,
+  });
+  await assert.rejects(
+    () => runAuditDirect(unapprovedPack),
+    /unapproved toilet.*KOGL-1/i,
+  );
+
+  // 3) 공공누리 1유형 출처 표기 누락 시 거부
+  const missingKoglInv = structuredClone(approvedKoglToiletInventory);
+  missingKoglInv.sources[0].license.attribution = "저작권표시";
+  const missingKoglDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-nokogl-"));
+  sandboxes.push(missingKoglDir);
+  const missingKoglPack = createToiletAuditPack(missingKoglDir, {
+    platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: "BOTH" }),
+    sourceInventory: missingKoglInv,
+  });
+  await assert.rejects(
+    () => runAuditDirect(missingKoglPack),
+    /unapproved toilet.*KOGL-1/i,
+  );
+
+  // 4) 승인 상태여도 비정규화 toiletGate 값('내')이나 미허용 키('disabledToilet')는 거부
+  const rawGateDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-raw-"));
+  sandboxes.push(rawGateDir);
+  const rawGatePack = createToiletAuditPack(rawGateDir, {
+    platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: "내" }),
+    sourceInventory: approvedKoglToiletInventory,
+  });
+  await assert.rejects(
+    () => runAuditDirect(rawGatePack),
+    /invalid toiletGate/i,
+  );
+
+  const extraKeyDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-key-"));
+  sandboxes.push(extraKeyDir);
+  const extraKeyPack = createToiletAuditPack(extraKeyDir, {
+    platformInfo: JSON.stringify({ platformType: "섬식", disabledToilet: "Y" }),
+    sourceInventory: approvedKoglToiletInventory,
+  });
+  await assert.rejects(
+    () => runAuditDirect(extraKeyPack),
+    /unapproved toilet field 'disabledToilet'/i,
+  );
+
+  // 5) 승인 상태여도 비표준 시설 코드(RESTROOM·DISABLED_TOILET) 거부
+  for (const badKind of ["RESTROOM", "DISABLED_TOILET"]) {
+    const badFacDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-badkind-"));
+    sandboxes.push(badFacDir);
+    const badFacPack = createToiletAuditPack(badFacDir, {
+      platformInfo: JSON.stringify({ platformType: "섬식" }),
+      facilityType: badKind,
+      sourceInventory: approvedKoglToiletInventory,
+    });
+    await assert.rejects(
+      () => runAuditDirect(badFacPack),
+      /non-canonical toilet facility type/i,
+    );
+  }
+
+  // 6) 미승인 상태에서 facilities / station_facility_evidence 화장실 행 거부
+  const unappEvDir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-ev-"));
+  sandboxes.push(unappEvDir);
+  const unappEvPack = createToiletAuditPack(unappEvDir, {
+    platformInfo: JSON.stringify({ platformType: "섬식" }),
+    evidenceType: "ACCESSIBLE_TOILET",
+  });
+  await assert.rejects(
+    () => runAuditDirect(unappEvPack),
+    /unapproved toilet data/i,
   );
 });
 

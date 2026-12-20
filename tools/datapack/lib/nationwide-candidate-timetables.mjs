@@ -12,6 +12,7 @@ import {
   materializeIncheonTimetable,
 } from "../materialize-incheon-timetable.mjs";
 import { buildNationwidePlatformInfoMap } from "./nationwide-platform-resolver.mjs";
+import { isOfficialToiletSourceAdmitted } from "./kric-official-platform-info.mjs";
 import {
   holidayCalendarViolations,
   integrateRegionalTimetables,
@@ -394,6 +395,13 @@ export function finalizeNationwidePackAndExternalStopTimes({
       updatedAt: requiredInstant(exactInventorySource(sourceInventory, "kric-station-platform").observedDataUpdatedAt,
         "kric-station-platform observedDataUpdatedAt"),
     },
+    ...(isOfficialToiletSourceAdmitted(sourceInventory)
+      ? [{
+          id: "kric-station-toilet",
+          updatedAt: requiredInstant(exactInventorySource(sourceInventory, "kric-station-toilet").observedDataUpdatedAt,
+            "kric-station-toilet observedDataUpdatedAt"),
+        }]
+      : []),
     { id: "busan-transportation-accessibility", updatedAt: busanAccessibility.capturedAt },
     { id: "busan-transportation-timetable", updatedAt: policyBasisAt({ policy: freshnessPolicy, sourceId: "busan-transportation-timetable", record: busanTimetable }) },
     { id: "daegu-transportation-accessibility", updatedAt: daeguAccessibility.capturedAt },

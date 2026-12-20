@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  assertOfficialToiletSourceAdmitted,
   buildOfficialPlatformInfoMap,
   buildStationLineCrosswalk,
   formatOfficialPlatformInfo,
+  isOfficialToiletSourceAdmitted,
   resolveOfficialPlatformInfoMap,
 } from "./kric-official-platform-info.mjs";
 
@@ -68,22 +70,40 @@ test("buildStationLineCrosswalk matches station names and renamed aliases", () =
   assert.deepEqual(crosswalk.map((entry) => entry.stinCd), ["226", "433", "448", "999"]);
 });
 
-test("buildOfficialPlatformInfoMap uses official platform values and omits unapproved toiletGate", () => {
-  const info = buildOfficialPlatformInfoMap({ pack, rosters, snapshot });
+test("buildOfficialPlatformInfoMap omits toiletGate by default and includes normalized toiletGate when admitted", () => {
+  const withoutToilet = buildOfficialPlatformInfoMap({ pack, rosters, snapshot });
 
   assert.equal(
-    formatOfficialPlatformInfo(info.get("station-sadang:seoul-2")),
+    formatOfficialPlatformInfo(withoutToilet.get("station-sadang:seoul-2")),
     '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT"}',
   );
   assert.equal(
-    formatOfficialPlatformInfo(info.get("station-sadang:seoul-4")),
+    formatOfficialPlatformInfo(withoutToilet.get("station-sadang:seoul-4")),
     '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"LEFT"}',
   );
   assert.equal(
-    formatOfficialPlatformInfo(info.get("station-sangnoksu:seoul-4")),
+    formatOfficialPlatformInfo(withoutToilet.get("station-sangnoksu:seoul-4")),
     '{"oppositeCrossing":"Y","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT"}',
   );
-  assert.equal(formatOfficialPlatformInfo(info.get("station-sadang:seoul-2")).includes("toiletGate"), false);
+  assert.equal(formatOfficialPlatformInfo(withoutToilet.get("station-sadang:seoul-2")).includes("toiletGate"), false);
+
+  const withToilet = buildOfficialPlatformInfoMap({ pack, rosters, snapshot, includeToiletGate: true });
+  assert.equal(
+    formatOfficialPlatformInfo(withToilet.get("station-sadang:seoul-2")),
+    '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"OUTSIDE"}',
+  );
+  assert.equal(
+    formatOfficialPlatformInfo(withToilet.get("station-sadang:seoul-4")),
+    '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"LEFT","toiletGate":"BOTH"}',
+  );
+  assert.equal(
+    formatOfficialPlatformInfo(withToilet.get("station-sangnoksu:seoul-4")),
+    '{"oppositeCrossing":"Y","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"INSIDE"}',
+  );
+  assert.equal(
+    formatOfficialPlatformInfo(withToilet.get("station-unknown:seoul-4")),
+    '{"oppositeCrossing":"Y"}',
+  );
 });
 
 test("buildOfficialPlatformInfoMap hides unknown and mixed official fields", () => {
@@ -95,8 +115,22 @@ test("formatOfficialPlatformInfo returns an empty object when no field is confir
   assert.equal(formatOfficialPlatformInfo({}), "{}");
 });
 
-test("resolveOfficialPlatformInfoMap requires admitted platform source and ignores toilet rows", async () => {
-  const admittedInventory = {
+const admittedKoglToiletSource = {
+  id: "kric-station-toilet",
+  productionUseAllowed: true,
+  capabilities: { facility: { productionUseAllowed: true } },
+  admissionEvidence: { decision: "APPROVED" },
+  license: {
+    type: "KOGL-1",
+    name: "공공누리 1유형",
+    attribution: "국가철도공단 철도산업정보센터, 공공누리 제1유형(출처표시)",
+    commercialUseAllowed: true,
+    redistributionAllowed: true,
+  },
+};
+
+test("resolveOfficialPlatformInfoMap includes toiletGate only when kric-station-toilet is admitted with KOGL-1 attribution", async () => {
+  const platformOnlyInventory = {
     sources: [{
       id: "kric-station-platform",
       productionUseAllowed: true,
@@ -104,20 +138,55 @@ test("resolveOfficialPlatformInfoMap requires admitted platform source and ignor
       admissionEvidence: { decision: "APPROVED" },
     }],
   };
+  const admittedInventory = {
+    sources: [...platformOnlyInventory.sources, structuredClone(admittedKoglToiletSource)],
+  };
   const read = async (relative) => Buffer.from(JSON.stringify(
     relative.endsWith("route-rosters-20261001T050420765Z.json")
       ? { ...rosters, artifactKind: "kric-nationwide-route-rosters" }
-      : { ...snapshot, artifactKind: "kric-nationwide-platform-toilet-snapshot", sourceIds: ["kric-station-platform"] },
+      : {
+          ...snapshot,
+          artifactKind: "kric-nationwide-platform-toilet-snapshot",
+          sourceIds: ["kric-station-platform", "kric-station-toilet"],
+        },
   ));
-  const resolved = await resolveOfficialPlatformInfoMap({ pack, sourceInventory: admittedInventory, read });
+
+  const resolvedWithToilet = await resolveOfficialPlatformInfoMap({ pack, sourceInventory: admittedInventory, read });
   assert.equal(
-    resolved.get("station-sadang:seoul-2"),
+    resolvedWithToilet.get("station-sadang:seoul-2"),
+    '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"OUTSIDE"}',
+  );
+  assert.equal(
+    resolvedWithToilet.get("station-sadang:seoul-4"),
+    '{"oppositeCrossing":"Y","platformType":"섬식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"LEFT","toiletGate":"BOTH"}',
+  );
+  assert.equal(
+    resolvedWithToilet.get("station-sangnoksu:seoul-4"),
+    '{"oppositeCrossing":"Y","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT","toiletGate":"INSIDE"}',
+  );
+
+  // Without admitted toilet source, toiletGate stays omitted (fail-closed)
+  const resolvedWithoutToilet = await resolveOfficialPlatformInfoMap({ pack, sourceInventory: platformOnlyInventory, read });
+  assert.equal(
+    resolvedWithoutToilet.get("station-sadang:seoul-2"),
     '{"oppositeCrossing":"N","platformType":"상대식","screenDoor":"Y","safetyGap":"Y","unloadDoor":"RIGHT"}',
   );
-  const unapprovedInventory = structuredClone(admittedInventory);
-  unapprovedInventory.sources[0].productionUseAllowed = false;
+
+  // Without KOGL-1 attribution or with productionUseAllowed=false, toilet source is not admitted
+  const noAttribution = structuredClone(admittedInventory);
+  noAttribution.sources[1].license.attribution = "저작권표시";
+  assert.equal(isOfficialToiletSourceAdmitted(noAttribution), false);
+  assert.throws(() => assertOfficialToiletSourceAdmitted(noAttribution), /KOGL-1/);
+
+  const unapprovedToilet = structuredClone(admittedInventory);
+  unapprovedToilet.sources[1].productionUseAllowed = false;
+  assert.equal(isOfficialToiletSourceAdmitted(unapprovedToilet), false);
+  assert.throws(() => assertOfficialToiletSourceAdmitted(unapprovedToilet), /not admitted/);
+
+  const unapprovedPlatform = structuredClone(admittedInventory);
+  unapprovedPlatform.sources[0].productionUseAllowed = false;
   await assert.rejects(
-    resolveOfficialPlatformInfoMap({ pack, sourceInventory: unapprovedInventory, read }),
+    resolveOfficialPlatformInfoMap({ pack, sourceInventory: unapprovedPlatform, read }),
     /not admitted for production platform_info/,
   );
 });

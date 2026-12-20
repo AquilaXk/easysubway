@@ -4830,7 +4830,7 @@
           "productionUseAllowed": true,
           "consumer": "tools/datapack/lib/kric-official-platform-info.mjs",
           "evidenceManifest": "tools/datapack/release/nationwide-candidate-input-manifest.json",
-          "rationale": "오너 admin review와 inventory admission evidence(issue 1397, 2026-07-13)에서 KRIC 역사별 승강장 정보(stPlf)의 공식 승강장 필드를 nationwide station_lines.platform_info에 적재하는 운영 사용이 승인됐다. 미승인 kric-station-toilet의 화장실 개찰구 정보는 이 승인 범위에 포함하지 않는다.",
+          "rationale": "오너 admin review와 inventory admission evidence(issue 1397, 2026-07-13)에서 KRIC 역사별 승강장 정보(stPlf)의 공식 승강장 필드를 nationwide station_lines.platform_info에 적재하는 운영 사용이 승인됐다. 화장실 개찰구 정보(toiletGate)는 별도 승인된 kric-station-toilet(QA 승인 2026-12-20, 공공누리 1유형 출처표시)에서 적재한다.",
           "relationToExistingSources": "역·호선·역코드 결속은 kric-nationwide-route-rosters 스냅샷의 crosswalk만 쓰고 역명 기반 추정 조인은 하지 않는다. 카드 문 방향은 KRIC 원천에 없는 파생 값이므로 섬식=LEFT, 상대식=RIGHT인 단일 구조만 채우고 복합·미상 구조는 숨긴다.",
           "fieldMapping": {
             "plfCplFlg": "station_lines.platform_info.oppositeCrossing",
@@ -4851,7 +4851,7 @@
           }
         }
       },
-      "nextAction": "source admin review와 production use 승격 완료(오너 승인 2026-07-13, issue 1397). nationwide station_lines.platform_info에 공식 승강장 정보를 연결했고, 화장실 개찰구(toiletGate)는 kric-station-toilet 별도 승인 전까지 제외한다",
+      "nextAction": "source admin review와 production use 승격 완료(오너 승인 2026-07-13, issue 1397). nationwide station_lines.platform_info에 공식 승강장 정보를 연결했고, 화장실 개찰구(toiletGate)는 별도 승인된 kric-station-toilet에서 적재한다",
       "capabilities": {
         "schedule": {
           "status": "UNSUPPORTED",
@@ -8430,15 +8430,15 @@
         "secretPolicy": "env-only-redacted-output"
       },
       "licenseEvidenceStatus": "confirmed_attribution",
-      "sampleEvidenceStatus": "sample_url_documented_key_required",
-      "admissionStatus": "preflight_only",
+      "sampleEvidenceStatus": "validated_live_sample",
+      "admissionStatus": "admitted_to_production_inventory",
       "serviceKeyHandling": "offline_import_secret_only",
       "mobileEmbeddingAllowed": false,
       "evidence": {
         "detailPageUrl": "https://data.kric.go.kr/rips/M_01_02/detail.do?id=186&service=convenientInfo&operation=stationToilet&page=3",
-        "retrievedAt": "2026-09-30",
+        "retrievedAt": "2026-12-18",
         "endpoint": "https://openapi.kric.go.kr/openapi/convenientInfo/stationToilet",
-        "usePermissionRange": "저작권표시",
+        "usePermissionRange": "공공누리 1유형",
         "sampleUrl": "https://openapi.kric.go.kr/openapi/convenientInfo/stationToilet?serviceKey=[서비스키값]&format=xml&railOprIsttCd=S1&lnCd=3&stinCd=322",
         "formats": [
           "JSON",
@@ -8457,16 +8457,65 @@
           "stinFlor",
           "toltNum"
         ],
-        "liveSampleNote": "2026-09-30T01:23Z KRIC_SERVICE_KEY로 railOprIsttCd=S1, lnCd=2, stinCd=222, format=json을 호출해 HTTP 응답 header.resultCode=41(승인 대기중 입니다.)을 확인했다. QA 활용신청은 완료됐고 KRIC 승인 전이라 응답 행과 필드 실측은 없다. 출력 필드는 상세 페이지 문서 기준이다.",
-        "missingEvidence": [
-          "approvedKeyLiveSample",
-          "sampleResponse",
-          "licenseCommercialRedistributionEvidence",
-          "providerTermsOrQuotaApproval"
+        "liveSampleRetrievedAt": "2026-12-18T13:05:43.546Z",
+        "liveSampleFormat": "json",
+        "liveSampleRowCount": 2399,
+        "liveSampleRawSha256": "c32eedade2382de4b906d5b9a6dc8dcf72b33fcf39b975a86d2bf2d0cae9093d",
+        "liveSampleSchemaFingerprint": "6e13bde6366b7d54369ed9874d39a414072d8c464b85e71f01fa77f2310eea33",
+        "liveSampleEvidenceHash": "0d43dfccd2c4decc765c5ab859c0cf6eb58a023c86a54745efc882ce89e81cc7",
+        "liveSampleFields": [
+          "diapExchNum",
+          "dtlLoc",
+          "exitNo",
+          "gateInotDvNm",
+          "grndDvNm",
+          "lnCd",
+          "mlFmlDvNm",
+          "railOprIsttCd",
+          "stinCd",
+          "stinFlor",
+          "toltNum"
         ],
-        "listPageUrl": "https://data.kric.go.kr/rips/M_01_02/intro.do?page=3"
+        "liveSampleNote": "2026-12-18T13:05:43.546Z KRIC_SERVICE_KEY 환경 변수 경로로 전국 1,102개 역-노선 조합을 호출해 credentialRedacted=true, format=json, rowCount=2399(내 508, 외 1891) sanitized 스냅샷(tools/datapack/sources/kric-nationwide-platform-toilet-20261218.json)을 수집·검증했다. raw credential은 저장소·아티팩트·모바일 팩에 포함하지 않는다.",
+        "missingEvidence": [],
+        "listPageUrl": "https://data.kric.go.kr/rips/M_01_02/intro.do?page=3",
+        "adminReview": {
+          "artifactKind": "source-admission-admin-review-summary",
+          "decision": "APPROVED",
+          "approvedBy": "AquilaXk",
+          "approvedAt": "2026-12-20T21:58:00+09:00",
+          "scope": "NATIONWIDE_STATION_TOILET_GATE",
+          "productionUseAllowed": true,
+          "sampleEvidenceHash": "0d43dfccd2c4decc765c5ab859c0cf6eb58a023c86a54745efc882ce89e81cc7",
+          "adminReviewRecordHash": "a02b39f03ba417b62afe5fb4ee2d55400267e758e9768ab73a4e1dde1c1b4a83"
+        },
+        "productionUseAdmission": {
+          "artifactKind": "source-production-use-admission",
+          "decision": "APPROVED",
+          "approvedBy": "AquilaXk",
+          "approvedAt": "2026-12-20T21:58:00+09:00",
+          "scope": "NATIONWIDE_STATION_TOILET_GATE",
+          "productionUseAllowed": true,
+          "consumer": "tools/datapack/lib/kric-official-platform-info.mjs",
+          "evidenceManifest": "tools/datapack/release/nationwide-candidate-input-manifest.json",
+          "rationale": "QA 승인(2026-12-20 21:57~21:58 KST)으로 KRIC 역사별 화장실 현황(stationToilet)의 개찰구 내·외 위치(gateInotDvNm)를 nationwide station_lines.platform_info.toiletGate에 적재하는 운영 사용을 승인했다. 공공누리 1유형 출처 표시를 데이터팩·앱·공지 문서에 반영한다.",
+          "relationToExistingSources": "역·호선·역코드 결속은 kric-nationwide-route-rosters 스냅샷의 crosswalk만 쓰고 역명 기반 추정 조인은 하지 않는다. gateInotDvNm 값만 INSIDE/OUTSIDE/BOTH로 정규화하며 응답이 없는 역은 생략한다.",
+          "fieldMapping": {
+            "gateInotDvNm": "station_lines.platform_info.toiletGate (내=INSIDE, 외=OUTSIDE, 내·외 공존=BOTH, 그 외 생략)",
+            "railOprIsttCd+lnCd+stinCd": "route roster crosswalk로 station_lines.station_id·line_id 결속"
+          },
+          "license": {
+            "usePermissionRange": "공공누리 1유형",
+            "attribution": "국가철도공단 철도산업정보센터, 공공누리 제1유형(출처표시)",
+            "attributionLocation": "앱 데이터 출처 화면(apps/mobile/assets/datapacks/source-inventory.json), 데이터팩 sourceInventory(tools/datapack/source-inventory.json), THIRD_PARTY_NOTICES.md 및 이 admission 기록."
+          },
+          "quota": {
+            "selfImposedCallLimit": "NONE",
+            "collectionCadence": "공식 스냅샷 갱신 시 1회(역·노선·역코드 조합별 1회 호출)"
+          }
+        }
       },
-      "nextAction": "KRIC 승인(resultCode 41 해소) 뒤 승인 키로 대표 역 실호출 sample을 수집해 행 수·필드를 검증하고 후속 수집 이슈에서 게이트 안팎·남녀·기저귀교환대 필드의 수집기를 구현한다",
+      "nextAction": "QA 운영 사용 승인 완료(2026-12-20 21:58 KST, 공공누리 1유형 출처표시 포함). nationwide station_lines.platform_info.toiletGate에 공식 화장실 개찰구 위치를 연결했다",
       "capabilities": {
         "schedule": {
           "status": "UNSUPPORTED",
@@ -8485,13 +8534,15 @@
           "unsupportedNotes": "candidate does not provide realtime arrival data for production live ETA"
         },
         "facility": {
-          "status": "CANDIDATE",
-          "productionUseAllowed": false,
-          "coverageStatus": "SAMPLE_EVIDENCE_REQUIRED",
-          "updateFrequency": "provider documented; production cadence not admitted",
-          "unsupportedNotes": "candidate facility coverage requires approved-key live sample evidence and inventory admission before production use"
+          "status": "SUPPORTED",
+          "productionUseAllowed": true,
+          "coverageStatus": "NATIONWIDE_STATION_TOILET_GATE",
+          "updateFrequency": "official snapshots refreshed from admitted KRIC stationToilet data",
+          "unsupportedNotes": "production use is limited to nationwide station_lines.platform_info.toiletGate built from admitted KRIC stationToilet snapshots"
         }
-      }
+      },
+      "productionInventoryReferenceId": "kric-station-toilet",
+      "productionInventoryRelationship": "same_dataset_inventory_entry_admitted_for_nationwide_station_toilet_gate_20261220"
     },
     {
       "id": "kric-station-disabled-toilet",

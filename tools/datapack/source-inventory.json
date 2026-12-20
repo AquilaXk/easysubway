@@ -4881,6 +4881,120 @@
       }
     },
     {
+      "id": "kric-station-toilet",
+      "displayName": "역사별 화장실 현황",
+      "userDisplayName": "국가철도공단 역사별 화장실 현황",
+      "owner": "국가철도공단",
+      "provider": "국가철도공단",
+      "providerDepartment": "철도산업정보센터",
+      "sourceSystem": "KRIC OpenAPI",
+      "datasetUrl": "https://data.kric.go.kr/rips/M_01_02/detail.do?id=186&service=convenientInfo&operation=stationToilet&page=3",
+      "datasetKind": "open-api",
+      "coverage": "전국 도시철도 역사별 화장실 개찰구 안팎 위치 정보",
+      "coverageScope": {
+        "regionIds": [
+          "capital",
+          "busan",
+          "daegu",
+          "gwangju",
+          "daejeon"
+        ],
+        "operatorIds": [
+          "seoul-metro",
+          "korail",
+          "incheon-transit",
+          "busan-transportation",
+          "daegu-transportation",
+          "gwangju-metropolitan-rapid-transit",
+          "daejeon-transportation"
+        ],
+        "sourceDomains": [
+          "accessibility_facilities"
+        ]
+      },
+      "requiredForProductionPack": false,
+      "productionUseAllowed": true,
+      "updateFrequency": "official OpenAPI provider admission",
+      "observedDataUpdatedAt": "2026-12-18",
+      "retrievedAt": "2026-12-18",
+      "license": {
+        "type": "KOGL-1",
+        "name": "공공누리 1유형",
+        "attribution": "국가철도공단 철도산업정보센터, 공공누리 제1유형(출처표시)",
+        "commercialUseAllowed": true,
+        "derivativeWorkAllowed": true,
+        "redistributionAllowed": true,
+        "evidenceUrl": "https://data.kric.go.kr/rips/M_01_02/detail.do?id=186&service=convenientInfo&operation=stationToilet&page=3"
+      },
+      "fieldsProvided": [
+        "diapExchNum",
+        "dtlLoc",
+        "exitNo",
+        "gateInotDvNm",
+        "grndDvNm",
+        "lnCd",
+        "mlFmlDvNm",
+        "railOprIsttCd",
+        "stinCd",
+        "stinFlor",
+        "toltNum"
+      ],
+      "capabilities": {
+        "schedule": {
+          "status": "UNSUPPORTED",
+          "productionUseAllowed": false,
+          "coverageStatus": "NOT_PROVIDED_BY_SOURCE",
+          "updateFrequency": "provider documented; production cadence not admitted",
+          "unsupportedNotes": "source is not admitted as production scheduled timetable data"
+        },
+        "realtime": {
+          "status": "UNSUPPORTED",
+          "productionUseAllowed": false,
+          "liveEtaEligible": false,
+          "rateLimitStatus": "NOT_APPLICABLE",
+          "coverageStatus": "NOT_PROVIDED_BY_SOURCE",
+          "updateFrequency": "provider documented; production cadence not admitted",
+          "unsupportedNotes": "source is not admitted as production realtime arrival data"
+        },
+        "facility": {
+          "status": "SUPPORTED",
+          "productionUseAllowed": true,
+          "coverageStatus": "KRIC_NATIONWIDE_TOILET_GATE",
+          "updateFrequency": "official OpenAPI provider admission",
+          "unsupportedNotes": "KRIC 공식 OpenAPI 역사별 화장실 개찰구 위치 정식 승격 (QA 승인 2026-12-20)"
+        }
+      },
+      "admissionEvidence": {
+        "artifactKind": "source-admission-pipeline-evidence-summary",
+        "candidateId": "kric-station-toilet",
+        "sourceId": "kric-station-toilet",
+        "snapshotId": "kric-station-toilet-20261218",
+        "decision": "APPROVED",
+        "approvedBy": "AquilaXk",
+        "approvedAt": "2026-12-20T21:58:00+09:00",
+        "sampleEvidenceHash": "0d43dfccd2c4decc765c5ab859c0cf6eb58a023c86a54745efc882ce89e81cc7",
+        "rawSha256": "c32eedade2382de4b906d5b9a6dc8dcf72b33fcf39b975a86d2bf2d0cae9093d",
+        "schemaFingerprint": "6e13bde6366b7d54369ed9874d39a414072d8c464b85e71f01fa77f2310eea33",
+        "sourceSnapshotSetHash": "807ca3614de11c9142aac187f1487c6a23d4c6a3fe7620774e93bc1d8ee34da1",
+        "adminReviewRecordHash": "a02b39f03ba417b62afe5fb4ee2d55400267e758e9768ab73a4e1dde1c1b4a83",
+        "licenseEvidenceHash": "27178bab7f1286192749cb3828306e4133b6feb90eb9f11d5c1748d2bae7d40d",
+        "aliasLedgerHash": "9a74e31d64e53f38ab575d6a7731f72138523dd34f1f6756dbed8573e3bdeabc",
+        "operatorMappingLedgerHash": "35875abc304e8aaa49cfab7b3c389cc45abde3dda82834634c80ea0f863704cf",
+        "facilityEvidenceLedgerHash": "b3ffc88b4a9ce3515340366885beaace718c70058608567513f378e198935981",
+        "routeEvidenceLedgerHash": "da884d0ff0138e009587753ec541997c29da57370e056dd8d3f6ad2687ad9fa9",
+        "overrideHash": "ee5364319442d0bb4590d83e149631635c65ab59f1f3254fdbf196e04ec0f3cd",
+        "admissionDurationSeconds": 0,
+        "quotaEvidence": {
+          "defaultDailyLimit": "unlimited",
+          "portal": "KRIC 레일포털",
+          "productionUseAllowed": true,
+          "unlockStatus": "unlocked"
+        },
+        "productionUseNoteKo": "QA 운영 사용 승인 완료(2026-12-20 21:58 KST, 공공누리 1유형 출처표시). nationwide station_lines.platform_info.toiletGate에 공식 연결.",
+        "sourceInventorySha256": "d3945560fafbbe5ae8385d79800c65bc9bcd79b39a47c6143b5288ae509b644e"
+      }
+    },
+    {
       "id": "kric-station-transfer-info",
       "displayName": "역사별 환승정보",
       "userDisplayName": "역사별 환승정보",

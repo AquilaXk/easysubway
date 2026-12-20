@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// 번들 nationwide 팩의 station_lines.platform_info를 KRIC 공식 승강장
+// 번들 nationwide 팩의 station_lines.platform_info를 KRIC 공식 승강장·화장실
 // 스냅샷에서 만든 값으로 동기화한다. 정본 팩은 역·호선 식별자만 쓰고 규칙 생성
-// platform_info 값은 더 이상 번들에 옮기지 않는다. 미승인 kric-station-toilet의
-// toiletGate는 승인 전까지 쓰지 않는다.
+// platform_info 값은 더 이상 번들에 옮기지 않는다. kric-station-toilet이 운영
+// 사용 승인(공공누리 1유형 출처표시 포함)된 경우에만 toiletGate를 함께 반영한다.
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -15,6 +15,7 @@ import {
   assertOfficialPlatformSourceAdmitted,
   buildOfficialPlatformInfoMap,
   formatOfficialPlatformInfo,
+  isOfficialToiletSourceAdmitted,
 } from "./lib/kric-official-platform-info.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -55,7 +56,8 @@ async function readOfficialPlatformInfo({
   if (!pack || !Array.isArray(pack.stationLines) || pack.stationLines.length === 0) {
     throw new Error("nationwide canonical pack stationLines are missing");
   }
-  const official = buildOfficialPlatformInfoMap({ pack, rosters, snapshot });
+  const includeToiletGate = isOfficialToiletSourceAdmitted(sourceInventory);
+  const official = buildOfficialPlatformInfoMap({ pack, rosters, snapshot, includeToiletGate });
   const rows = new Map();
   for (const line of pack.stationLines) {
     const stationId = line?.stationId;

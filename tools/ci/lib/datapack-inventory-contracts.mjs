@@ -61,9 +61,13 @@ export function validateSourceInventory(inventory, valuePath, errors) {
     if (source.productionUseAllowed === true && requiresRouteMap && source.routeMapAdmissionEvidence == null) {
       errors.push(`${path}.routeMapAdmissionEvidence: route_map_positions production 승인은 routeMapAdmissionEvidence가 필요하다`);
     }
+    const approvedPipelineAccessibilitySourceIds = new Set([
+      "kric-station-platform",
+      "kric-station-toilet",
+    ]);
     if (source.productionUseAllowed === true && requiresAccessibility
       && !legacyAccessibilityEvidence && !registeredAccessibilityEvidence
-      && !(approvedPipelineAdmissionEvidence && source.id === "kric-station-platform")) {
+      && !(approvedPipelineAdmissionEvidence && approvedPipelineAccessibilitySourceIds.has(source.id))) {
       errors.push(`${path}.accessibilityAdmissionEvidence: accessibility_facilities production 승인은 admission evidence가 필요하다`);
     }
     if (source.productionUseAllowed === true && !requiresTopology && !requiresSchedule && !requiresMembership
