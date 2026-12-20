@@ -551,12 +551,16 @@ sed \
 kc apply -f "${WORKDIR}/60-backup-cronjobs.yaml" >/dev/null
 
 if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
+	ALERTMANAGER_CONFIG_SRC="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml"
+	if [[ -f "${HOME_APP_DIR}/alertmanager.yml" ]]; then
+		ALERTMANAGER_CONFIG_SRC="${HOME_APP_DIR}/alertmanager.yml"
+	fi
 	kc create configmap prometheus-config \
 		--from-file=prometheus.yml="${K8S_DIR}/prometheus.yml" \
 		--from-file=alerts.yml="${K8S_DIR}/alerts.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc create configmap alertmanager-config \
-		--from-file=alertmanager.yml="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" \
+		--from-file=alertmanager.yml="${ALERTMANAGER_CONFIG_SRC}" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	kc create configmap alertmanager-templates \
 		--from-file=email.tmpl="${REPO_DIR}/infra/alertmanager/templates/email.tmpl" \
@@ -572,7 +576,7 @@ if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 		--from-file=loki.yml="${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" \
 		--dry-run=client -o yaml | kc apply -f - >/dev/null
 	PROMETHEUS_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
-	ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+	ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${ALERTMANAGER_CONFIG_SRC}" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 	LOKI_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/loki/loki.yml" | awk '{print $1}')"
 	GRAFANA_DATASOURCES_SHA256="$(sha256sum "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 	ALLOY_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/alloy.river" | awk '{print $1}')"

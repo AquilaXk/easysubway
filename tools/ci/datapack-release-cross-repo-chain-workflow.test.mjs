@@ -26,6 +26,7 @@ const FAILURE_GUARD = "    if: ${{ "
   + "&& github.event.workflow_run.path == '.github/workflows/datapack-release.yml' "
   + "&& (github.event.workflow_run.display_title == 'Data Pack Release (release-candidate)' || github.event.workflow_run.display_title == 'Data Pack Release (production-publish)') }}";
 const CHAIN_GUARD = "    if: ${{ needs.identify.outputs.rc == 'true' }}";
+const NOTIFY_GUARD = "    if: ${{ always() && needs.identify.outputs.rc == 'true' && needs.chain.result == 'failure' }}";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 
@@ -93,10 +94,14 @@ test("the chain reacts only to a main workflow_dispatch Data Pack Release run of
   assert.match(yml, /\npermissions: \{\}\n/u);
   assert.match(jobBlock("identify"), /\n    permissions:\n      actions: read\n      contents: read\n/u);
   // App 토큰 경로 앞의 유일한 장벽이므로 guard 전체를 정확히 고정한다(&&를 ||로 바꾸는 변이가 잡혀야 한다).
-  assert.deepEqual(yml.split("\n").filter((line) => line.startsWith("    if: ")), [RC_GUARD, CHAIN_GUARD, FAILURE_GUARD]);
+  assert.deepEqual(yml.split("\n").filter((line) => line.startsWith("    if: ")), [RC_GUARD, CHAIN_GUARD, NOTIFY_GUARD, FAILURE_GUARD]);
   assert.match(jobBlock("identify"), new RegExp(`\\n${RC_GUARD.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\n`, "u"));
   assert.match(jobBlock("chain"), /\n    needs: identify\n/u);
   assert.match(jobBlock("chain"), new RegExp(`\\n${CHAIN_GUARD.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\n`, "u"));
+  assert.match(jobBlock("notify-chain-failure"), /\n    needs: \[identify, chain\]\n/u);
+  assert.match(jobBlock("notify-chain-failure"), /\n    permissions: \{\}\n/u);
+  assert.match(jobBlock("notify-chain-failure"), /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/u);
+  assert.match(jobBlock("notify-chain-failure"), /uses: slackapi\/slack-github-action@[0-9a-f]{40}/u);
   assert.doesNotMatch(yml, /ref: \$\{\{ github\.event\.workflow_run/u);
   assert.doesNotMatch(yml, /continue-on-error/u);
   // 행위자는 forgeable한 컨텍스트 값이 아니라 API로 다시 읽은 기록으로만 판정한다(SonarCloud githubactions:S8232).
@@ -153,6 +158,8 @@ test("a failed release-candidate or production-publish run is reported in the wo
   const job = jobBlock("report-release-failure");
   assert.match(job, /\n    permissions:\n      contents: read\n/u);
   assert.match(job, /FAILED_RUN_ID: \$\{\{ github\.event\.workflow_run\.id \}\}/u);
+  assert.match(job, /SLACK_RELEASE_WEBHOOK_URL: \$\{\{ secrets\.SLACK_RELEASE_WEBHOOK_URL \}\}/u);
+  assert.match(job, /uses: slackapi\/slack-github-action@[0-9a-f]{40}/u);
   assert.ok(job.includes('--workflow datapack-release-cross-repo-chain.yml --repository "${GITHUB_REPOSITORY}" --run-id "${FAILED_RUN_ID}"'));
 });
 

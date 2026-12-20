@@ -158,6 +158,10 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /TimetableSnapshotFreshnessExpiringT6h/);
   assert.match(k3sAlerts, /TimetableSnapshotNotFresh/);
   assert.match(k3sAlerts, /easysubway_timetable_snapshot_fresh/);
+  assert.match(k3sAlerts, /AlertmanagerFailedReload/);
+  assert.match(k3sAlerts, /AlertmanagerFailedToSendAlerts/);
+  assert.equal(existsSync(fileURLToPath(new URL(`${K8S}/alerts.test.yml`, root))), true);
+  assert.match(read(".github/workflows/platform-ci.yml"), /test rules \/etc\/prometheus\/alerts\.test\.yml/);
   assert.match(k3sAlerts, /MinioDriveUsageWarning/);
   assert.match(k3sAlerts, /MinioDriveUsageCritical/);
   assert.match(k3sAlerts, /MinioDatapackBucketUsageWarning/);
@@ -1429,6 +1433,77 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
   assert.equal(badDir.status, 2);
   assert.match(badDir.stderr, /invalid HOME_APP_DIR/);
 
+  // Alertmanager 수신자 검사 함수가 null-only·주석·빈 리스트와 실제 외부 수신자 구성을 정확히 구분한다.
+  const amFnMatch = script.match(/inspect_alertmanager_receiver_status\(\) \{[\s\S]*?\n\}/);
+  assert.ok(amFnMatch, "inspect_alertmanager_receiver_status function missing");
+  assert.match(script, /HOME_APP_DIR\}\/alertmanager\.yml/);
+  assert.match(script, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER/);
+  assert.match(read("tools/deploy/homeserver-k8s-deploy.sh"), /HOME_APP_DIR\}\/alertmanager\.yml/);
+
+  const amDir = mkdtempSync(join(tmpdir(), "k3s-am-check-"));
+  try {
+    const runAmInspect = (cfgPath) =>
+      spawnSync("bash", ["-euo", "pipefail", "-c", `${amFnMatch[0]}\ninspect_alertmanager_receiver_status "$1"`, "_", cfgPath], {
+        encoding: "utf8",
+      });
+
+    // 저장소 기본 alertmanager.local.yml은 operations-null 단독이라 null_only로 분류된다.
+    const localRun = runAmInspect(fileURLToPath(new URL("infra/alertmanager/alertmanager.local.yml", root)));
+    assert.equal(localRun.status, 0, localRun.stderr);
+    assert.equal(localRun.stdout.trim(), "null_only");
+
+    // 주석 처리되었거나 빈 리스트(email_configs: [])만 있는 수신자도 null_only다.
+    const emptyCfg = join(amDir, "empty.yml");
+    writeFileSync(emptyCfg, [
+      "route:",
+      "  receiver: ops",
+      "receivers:",
+      "  - name: ops",
+      "    # slack_configs:",
+      "    email_configs: []",
+      "",
+    ].join("\n"));
+    assert.equal(runAmInspect(emptyCfg).stdout.trim(), "null_only");
+
+    // root route가 null이고 하위 경로에만 외부 수신자가 있어도 기본 누락 경로가 남으므로 null_only다.
+    const rootNullCfg = join(amDir, "root-null.yml");
+    writeFileSync(rootNullCfg, [
+      "route:",
+      "  receiver: operations-null",
+      "  routes:",
+      "    - receiver: ops-slack",
+      "receivers:",
+      "  - name: operations-null",
+      "  - name: ops-slack",
+      "    slack_configs:",
+      "      - api_url: https://hooks.example.test/services/unit",
+      "",
+    ].join("\n"));
+    assert.equal(runAmInspect(rootNullCfg).stdout.trim(), "null_only");
+
+    // root route 수신자에 실제 외부 채널이 설정되면 configured로 판정한다.
+    const realCfg = join(amDir, "real.yml");
+    writeFileSync(realCfg, [
+      "route:",
+      "  receiver: operations-email",
+      "  routes:",
+      "    - receiver: null",
+      "      matchers:",
+      "        - alertname = InfoInhibitor",
+      "receivers:",
+      "  - name: operations-email",
+      "    email_configs:",
+      "      - to: ops@example.test",
+      "  - name: null",
+      "",
+    ].join("\n"));
+    const realRun = runAmInspect(realCfg);
+    assert.equal(realRun.status, 0, realRun.stderr);
+    assert.equal(realRun.stdout.trim(), "configured");
+  } finally {
+    rmSync(amDir, { recursive: true, force: true });
+  }
+
   // Python Prometheus 라이브 검증 블록을 정상·누락 job·오류 rule 3경우로 직접 실행한다.
   const pyMatch = script.match(/python3 -[\s\S]*?<<'PY'\n([\s\S]*?)\nPY/);
   assert.ok(pyMatch, "prometheus live verification python block missing");
@@ -1442,13 +1517,14 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
       status: "success",
       data: { groups: [{ name: "easysubway-observability", rules: [{ name: "AquilaBackendReadinessProbeFailed", health: "ok" }] }] },
     }));
-    const commonArgs = ["-c", pyMatch[1], "b".repeat(40), "1".repeat(64), "2".repeat(64), "3".repeat(64), "4".repeat(64), "5".repeat(64), configPath, rulesPath];
+    const commonArgs = ["-c", pyMatch[1], "b".repeat(40), "1".repeat(64), "2".repeat(64), "3".repeat(64), "4".repeat(64), "5".repeat(64), configPath, rulesPath, "host-override", "configured"];
     const okRun = spawnSync("python3", commonArgs, { encoding: "utf8" });
     assert.equal(okRun.status, 0, okRun.stderr);
     const receipt = JSON.parse(okRun.stdout);
     assert.equal(receipt.schemaVersion, "HOMESERVER_K3S_OBSERVABILITY_DEPLOY_RECEIPT_V1");
     assert.equal(receipt.prometheusVerification.ready, true);
     assert.equal(receipt.prometheusVerification.verifiedJobs.length, 9);
+    assert.deepEqual(receipt.alertmanagerVerification, { configOrigin: "host-override", receiverStatus: "configured" });
 
     // job 누락 시 실패
     writeFileSync(configPath, JSON.stringify({ status: "success", data: { yaml: "scrape_configs: []\n" } }));

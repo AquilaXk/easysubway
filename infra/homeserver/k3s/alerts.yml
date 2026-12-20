@@ -82,6 +82,37 @@ groups:
           impact_ko: "활성 서버 경로 번들이 만료되었거나 degraded 기동으로 미적재되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
           action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_fresh가 1로 회복되는지 확인하세요."
 
+      - alert: AlertmanagerFailedReload
+        expr: max_over_time(alertmanager_config_last_reload_successful{job="alertmanager_metrics"}[5m]) == 0
+        for: 10m
+        labels:
+          severity: critical
+          service: aquila-alertmanager
+        annotations:
+          summary: Alertmanager configuration reload has failed
+          description: Alertmanager failed to reload its configuration for 10m. Alert routing may be broken or stale.
+          title_ko: "Alertmanager 설정 리로드 실패"
+          impact_ko: "경보 라우팅 설정이 반영되지 않아 장애 알림이 누락될 수 있습니다."
+          action_ko: "k3s alertmanager 로그와 alertmanager-config ConfigMap 구문을 확인하세요."
+
+      - alert: AlertmanagerFailedToSendAlerts
+        expr: |
+          (
+            sum by (integration) (rate(alertmanager_notifications_failed_total{job="alertmanager_metrics"}[15m]))
+            /
+            sum by (integration) (rate(alertmanager_notifications_total{job="alertmanager_metrics"}[15m]))
+          ) > 0.01
+        for: 5m
+        labels:
+          severity: warning
+          service: aquila-alertmanager
+        annotations:
+          summary: Alertmanager is failing to deliver notifications
+          description: "Alertmanager failed to send more than 1% of notifications for integration {{ $labels.integration }} over 15m."
+          title_ko: "Alertmanager 알림 전송 실패"
+          impact_ko: "발화한 Prometheus 경보가 외부 수신 채널로 전달되지 않고 있습니다."
+          action_ko: "alertmanager 로그와 SMTP·웹훅 자격 증명 및 네트워크 egress를 확인하세요."
+
       - alert: Backend5xxBurnRateCritical
         expr: |
           (

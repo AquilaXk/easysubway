@@ -1,0 +1,153 @@
+# promtool test rules infra/homeserver/k3s/alerts.test.yml
+# 홈서버 k3s 운행표 신선도(T-24h·T-6h·비신선/degraded) 및 Alertmanager 자기감시 경보 규칙을 검증한다.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: T-24h warning fires without critical
+    input_series:
+      - series: 'easysubway_timetable_snapshot_remaining_seconds'
+        values: '43200x10'
+      - series: 'easysubway_timetable_snapshot_fresh'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT24h
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-timetable-snapshot
+            exp_annotations:
+              summary: Active route bundle timetable freshUntil expires within 24 hours
+              description: The active server route bundle timetable freshUntil deadline is less than 24h away. Once expired, Journey route search and station timetable search fail closed with HTTP 503.
+              title_ko: "운행표 snapshot 만료 24시간 전"
+              impact_ko: "활성 서버 경로 번들의 시간표 신선도가 만료되면 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
+              action_ko: "만료 전에 새 서버 경로 번들을 발행하고 k3s 운영 환경에 활성화하세요."
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT6h
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TimetableSnapshotNotFresh
+        exp_alerts: []
+
+  - interval: 1m
+    name: T-6h critical fires and suppresses T-24h warning
+    input_series:
+      - series: 'easysubway_timetable_snapshot_remaining_seconds'
+        values: '10800x10'
+      - series: 'easysubway_timetable_snapshot_fresh'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT6h
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-timetable-snapshot
+            exp_annotations:
+              summary: Active route bundle timetable freshUntil expires within 6 hours
+              description: The active server route bundle timetable freshUntil deadline is less than 6h away or already expired.
+              title_ko: "운행표 snapshot 만료 6시간 전"
+              impact_ko: "활성 서버 경로 번들의 시간표 신선도 만료가 임박했거나 이미 만료되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
+              action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_remaining_seconds가 양수로 회복되는지 확인하세요."
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT24h
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TimetableSnapshotNotFresh
+        exp_alerts: []
+
+  - interval: 1m
+    name: degraded startup with NaN remaining seconds still fires TimetableSnapshotNotFresh
+    input_series:
+      - series: 'easysubway_timetable_snapshot_remaining_seconds'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+      - series: 'easysubway_timetable_snapshot_fresh'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TimetableSnapshotNotFresh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-timetable-snapshot
+            exp_annotations:
+              summary: Active route bundle timetable snapshot is stale or absent
+              description: easysubway_timetable_snapshot_fresh has been below 1 for 5m because the active route bundle is expired or absent after degraded startup. Journey route search and station timetable search fail closed with HTTP 503 even when remaining_seconds is NaN.
+              title_ko: "운행표 snapshot 비신선·미적재 상태"
+              impact_ko: "활성 서버 경로 번들이 만료되었거나 degraded 기동으로 미적재되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
+              action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_fresh가 1로 회복되는지 확인하세요."
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT6h
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT24h
+        exp_alerts: []
+
+  - interval: 1m
+    name: AlertmanagerFailedReload fires when config reload fails for 10m
+    input_series:
+      - series: 'alertmanager_config_last_reload_successful{job="alertmanager_metrics",instance="alertmanager:9093"}'
+        values: '0x16'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AlertmanagerFailedReload
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-alertmanager
+              job: alertmanager_metrics
+              instance: alertmanager:9093
+            exp_annotations:
+              summary: Alertmanager configuration reload has failed
+              description: Alertmanager failed to reload its configuration for 10m. Alert routing may be broken or stale.
+              title_ko: "Alertmanager 설정 리로드 실패"
+              impact_ko: "경보 라우팅 설정이 반영되지 않아 장애 알림이 누락될 수 있습니다."
+              action_ko: "k3s alertmanager 로그와 alertmanager-config ConfigMap 구문을 확인하세요."
+
+  - interval: 1m
+    name: AlertmanagerFailedReload stays silent when reload succeeds
+    input_series:
+      - series: 'alertmanager_config_last_reload_successful{job="alertmanager_metrics",instance="alertmanager:9093"}'
+        values: '1x16'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AlertmanagerFailedReload
+        exp_alerts: []
+
+  - interval: 1m
+    name: AlertmanagerFailedToSendAlerts fires when delivery failure ratio exceeds 1 percent
+    input_series:
+      - series: 'alertmanager_notifications_total{job="alertmanager_metrics",instance="alertmanager:9093",integration="email"}'
+        values: '0+10x25'
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager_metrics",instance="alertmanager:9093",integration="email",reason="serverError"}'
+        values: '0+2x25'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: AlertmanagerFailedToSendAlerts
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: aquila-alertmanager
+              integration: email
+            exp_annotations:
+              summary: Alertmanager is failing to deliver notifications
+              description: "Alertmanager failed to send more than 1% of notifications for integration email over 15m."
+              title_ko: "Alertmanager 알림 전송 실패"
+              impact_ko: "발화한 Prometheus 경보가 외부 수신 채널로 전달되지 않고 있습니다."
+              action_ko: "alertmanager 로그와 SMTP·웹훅 자격 증명 및 네트워크 egress를 확인하세요."
+
+  - interval: 1m
+    name: AlertmanagerFailedToSendAlerts stays silent with zero failed deliveries
+    input_series:
+      - series: 'alertmanager_notifications_total{job="alertmanager_metrics",instance="alertmanager:9093",integration="email"}'
+        values: '0+10x25'
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager_metrics",instance="alertmanager:9093",integration="email",reason="serverError"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: AlertmanagerFailedToSendAlerts
+        exp_alerts: []

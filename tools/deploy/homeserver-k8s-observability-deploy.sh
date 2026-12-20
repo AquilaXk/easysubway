@@ -115,13 +115,90 @@ dump_workload_diagnostics() {
 }
 
 # 1. NetworkPolicy 및 6종 관측 ConfigMap 적용
+# 호스트에 운영용 ${HOME_APP_DIR}/alertmanager.yml이 있으면 우선 사용하고, 없으면 저장소 기본(alertmanager.local.yml)을 사용한다.
+ALERTMANAGER_CONFIG_SRC="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml"
+ALERTMANAGER_CONFIG_ORIGIN="repo-local-default"
+if [[ -f "${HOME_APP_DIR}/alertmanager.yml" ]]; then
+	ALERTMANAGER_CONFIG_SRC="${HOME_APP_DIR}/alertmanager.yml"
+	ALERTMANAGER_CONFIG_ORIGIN="host-override"
+fi
+
+inspect_alertmanager_receiver_status() {
+	python3 -c '
+import re, sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_text(encoding="utf-8")
+lines = []
+for line in raw.splitlines():
+    stripped = line.split("#", 1)[0].rstrip()
+    if stripped.strip():
+        lines.append(stripped)
+
+integration_re = re.compile(
+    r"^\s+(?:email|webhook|slack|pagerduty|opsgenie|wechat|victorops|pushover|sns|telegram|discord|webex|msteams|msteamsv2|jira|rocketchat)_configs\s*:(.*)$"
+)
+section = None
+root_receiver = ""
+receivers = {}
+current_receiver = None
+
+for idx, line in enumerate(lines):
+    indent = len(line) - len(line.lstrip(" "))
+    text = line.strip()
+    if indent == 0:
+        if text == "route:":
+            section = "route"
+        elif text == "receivers:":
+            section = "receivers"
+        else:
+            section = None
+        current_receiver = None
+        continue
+    if section == "route":
+        if text.startswith("routes:"):
+            section = "route_children"
+        elif text.startswith("receiver:") and not root_receiver:
+            root_receiver = text.split(":", 1)[1].strip().strip("\x27\"")
+    elif section == "receivers":
+        m_name = re.match(r"^\s*-\s*name\s*:\s*(.+)$", line)
+        if m_name:
+            current_receiver = m_name.group(1).strip().strip("\x27\"")
+            receivers.setdefault(current_receiver, False)
+            continue
+        m_cfg = integration_re.match(line)
+        if m_cfg and current_receiver is not None:
+            rest = m_cfg.group(1).strip()
+            if rest and rest != "[]":
+                receivers[current_receiver] = True
+            elif not rest and idx + 1 < len(lines):
+                next_line = lines[idx + 1]
+                next_indent = len(next_line) - len(next_line.lstrip(" "))
+                if next_indent > indent and next_line.lstrip(" ").startswith("-"):
+                    receivers[current_receiver] = True
+
+configured = any(receivers.values()) and receivers.get(root_receiver, False)
+print("configured" if configured else "null_only")
+' "$1"
+}
+
+ALERTMANAGER_RECEIVER_STATUS="$(inspect_alertmanager_receiver_status "${ALERTMANAGER_CONFIG_SRC}")"
+if [[ "${ALERTMANAGER_RECEIVER_STATUS}" != "configured" ]]; then
+	printf 'WARNING: alertmanager config (%s) has no external notification receiver (%s); Prometheus alerts will be dropped\n' \
+		"${ALERTMANAGER_CONFIG_ORIGIN}" "${ALERTMANAGER_RECEIVER_STATUS}" >&2
+	if [[ "${EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER:-false}" == "true" ]]; then
+		printf 'ERROR: EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true blocks deploying a null-only Alertmanager config\n' >&2
+		exit 1
+	fi
+fi
+
 kc apply -f "${K8S_DIR}/50-network-policy.yaml" >/dev/null
 kc create configmap prometheus-config \
 	--from-file=prometheus.yml="${K8S_DIR}/prometheus.yml" \
 	--from-file=alerts.yml="${K8S_DIR}/alerts.yml" \
 	--dry-run=client -o yaml | kc apply -f - >/dev/null
 kc create configmap alertmanager-config \
-	--from-file=alertmanager.yml="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" \
+	--from-file=alertmanager.yml="${ALERTMANAGER_CONFIG_SRC}" \
 	--dry-run=client -o yaml | kc apply -f - >/dev/null
 kc create configmap alertmanager-templates \
 	--from-file=email.tmpl="${REPO_DIR}/infra/alertmanager/templates/email.tmpl" \
@@ -139,7 +216,7 @@ kc create configmap grafana-datasources \
 
 # 2. 5종 설정 해시 주석 치환 및 70-observability.yaml 적용
 PROMETHEUS_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/prometheus.yml" "${K8S_DIR}/alerts.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
-ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/alertmanager/alertmanager.local.yml" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
+ALERTMANAGER_CONFIG_SHA256="$(sha256sum "${ALERTMANAGER_CONFIG_SRC}" "${REPO_DIR}/infra/alertmanager/templates/email.tmpl" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 LOKI_CONFIG_SHA256="$(sha256sum "${REPO_DIR}/infra/loki/loki.yml" | awk '{print $1}')"
 GRAFANA_DATASOURCES_SHA256="$(sha256sum "${REPO_DIR}/infra/grafana/provisioning/datasources/prometheus.yml" "${REPO_DIR}/infra/grafana/provisioning/datasources/loki.yml" | awk '{print $1}' | sha256sum | awk '{print $1}')"
 ALLOY_CONFIG_SHA256="$(sha256sum "${K8S_DIR}/alloy.river" | awk '{print $1}')"
@@ -185,7 +262,9 @@ python3 - "${DEPLOY_SHA}" \
 	"${GRAFANA_DATASOURCES_SHA256}" \
 	"${ALLOY_CONFIG_SHA256}" \
 	"${WORKDIR}/prom-config.json" \
-	"${WORKDIR}/prom-rules.json" <<'PY'
+	"${WORKDIR}/prom-rules.json" \
+	"${ALERTMANAGER_CONFIG_ORIGIN}" \
+	"${ALERTMANAGER_RECEIVER_STATUS}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -200,6 +279,8 @@ from pathlib import Path
     config_path,
     rules_path,
 ) = sys.argv[1:9]
+am_origin = sys.argv[9] if len(sys.argv) > 9 else "repo-local-default"
+am_receiver_status = sys.argv[10] if len(sys.argv) > 10 else "null_only"
 
 config_payload = json.loads(Path(config_path).read_text(encoding="utf-8"))
 rules_payload = json.loads(Path(rules_path).read_text(encoding="utf-8"))
@@ -259,6 +340,10 @@ receipt = {
         "verifiedJobs": expected_jobs,
         "ruleGroups": len(groups),
         "rules": rule_count,
+    },
+    "alertmanagerVerification": {
+        "configOrigin": am_origin,
+        "receiverStatus": am_receiver_status,
     },
 }
 print(json.dumps(receipt, indent=2))

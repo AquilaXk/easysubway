@@ -78,6 +78,41 @@ tests:
         alertname: TimetableSnapshotFreshnessExpiringT6h
         exp_alerts: []
 
+  # degraded 기동 등으로 remaining_seconds=NaN이어도 fresh=0이면 TimetableSnapshotNotFresh가 발화한다.
+  - interval: 1m
+    name: degraded startup with NaN remaining seconds fires TimetableSnapshotNotFresh
+    input_series:
+      - series: 'easysubway_timetable_snapshot_remaining_seconds'
+        values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+      - series: 'easysubway_timetable_snapshot_fresh'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TimetableSnapshotNotFresh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: aquila-timetable-snapshot
+            exp_annotations:
+              summary: Active route bundle timetable snapshot is stale or absent
+              description: easysubway_timetable_snapshot_fresh has been below 1 for 5m because the active route bundle is expired or absent after degraded startup. Journey route search and station timetable search fail closed with HTTP 503 even when remaining_seconds is NaN.
+              title_ko: "운행표 snapshot 비신선·미적재 상태"
+              impact_ko: "활성 서버 경로 번들이 만료되었거나 degraded 기동으로 미적재되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
+              action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_fresh가 1로 회복되는지 확인하세요."
+      - eval_time: 6m
+        alertname: TimetableSnapshotFreshnessExpiringT6h
+        exp_alerts: []
+
+  - interval: 1m
+    name: fresh snapshot stays silent for TimetableSnapshotNotFresh
+    input_series:
+      - series: 'easysubway_timetable_snapshot_fresh'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TimetableSnapshotNotFresh
+        exp_alerts: []
+
   # dead-man's switch: backend_app_metrics scrape가 5분 이상 멈추면(up=0) 무음 상태를 감지해 발화한다.
   - interval: 1m
     name: backend app metrics scrape down fires dead-mans switch
