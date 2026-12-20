@@ -19,13 +19,13 @@
     "manifestSha256": "d636509743a3bd04b8764f48ba651539adef0d8324a7a6373cdbd19dbfd70ccf",
     "observationSha256": "d2c1fc0af1610c6bf607ce3063738e7c3bf68eb68bc46bf28724c3ab6af69497",
     "rawSnapshotSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
-    "sourceCandidateSha256": "d2c189c1a98c86ad135f89eece6f3c1444d6c9ea6cc8078de460cb328172dcd7",
+    "sourceCandidateSha256": "ce6c3d3ecec21cc70ec45dfdb8d2afa274e29364224dfabe0ca38050bf8ae05e",
     "kricProviderCatalogSha256": "18ef12fce6a42f63e39f6804e62654f27c2dc199485fc5e6e49c77a02acbb837"
   },
   "transferTopology": {
-    "canonicalPackSha256": "0e30b2fbda57e90be30a70855f56a74a288166234c3a1f1d91039c902bfebb83",
-    "metricsArtifactSha256": "ad1310a28e2941645431ae4f4bfd21921da273de56da3981477dff07f1321079",
-    "applicabilityArtifactSha256": "a6c3d3991331234fc744736238b8b57d45d477e39135281b1e8d2a3da63dc7a6",
+    "canonicalPackSha256": "96746a281b0de6d1703e3755c765e17b5620f2bc69e8e9a28cf09cd1ea80d845",
+    "metricsArtifactSha256": "c5da517a1cc1220e6ea159e8dbe9b01b7e5ea44d82f6f74cff70d2e993a274be",
+    "applicabilityArtifactSha256": "614923e700123b2f8d6d319f64905ecf51a08e891fe556aac123ca9d7015c8db",
     "stationLineCount": 698,
     "stationCount": 567,
     "physicalPairCount": 102,
@@ -36,5 +36,5 @@
     "notApplicableStationLineCount": 538,
     "durationRole": "REFERENCE_ONLY"
   },
-  "snapshotSha256": "4812dc720bb214e4903b98ca05af8d26a9bf0af52768bf1a7e63371a7ab0d92d"
+  "snapshotSha256": "563a0a96bad39f9ec30c9b26b201c85d27862ef6bc5880e0267f57bb97497376"
 }
