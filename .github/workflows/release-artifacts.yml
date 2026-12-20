@@ -271,11 +271,31 @@ jobs:
           node-version: "24"
 
       - name: Android Release Artifact / Set up Java
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            .fvmrc
+            apps/mobile/pubspec.lock
+            apps/mobile/android/settings.gradle.kts
+            apps/mobile/android/build.gradle.kts
+            apps/mobile/android/app/build.gradle.kts
+            apps/mobile/android/app/gradle.lockfile
+            apps/mobile/android/gradle.properties
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+            apps/mobile/packages/play_integrity_channel/android/build.gradle
+            tools/ci/gradle/mobile-ci.init.gradle
+          cache-read-only: true
+
+      - name: Android Release Artifact / Configure Gradle Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "${init_dir}"
+          cp tools/ci/gradle/mobile-ci.init.gradle "${init_dir}/mobile-ci.init.gradle"
 
       - name: Android Release Artifact / Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
@@ -499,11 +519,31 @@ jobs:
           node-version: "24"
 
       - name: Android Production RC Artifact / Set up Java
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            .fvmrc
+            apps/mobile/pubspec.lock
+            apps/mobile/android/settings.gradle.kts
+            apps/mobile/android/build.gradle.kts
+            apps/mobile/android/app/build.gradle.kts
+            apps/mobile/android/app/gradle.lockfile
+            apps/mobile/android/gradle.properties
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+            apps/mobile/packages/play_integrity_channel/android/build.gradle
+            tools/ci/gradle/mobile-ci.init.gradle
+          cache-read-only: true
+
+      - name: Android Production RC Artifact / Configure Gradle Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "${init_dir}"
+          cp tools/ci/gradle/mobile-ci.init.gradle "${init_dir}/mobile-ci.init.gradle"
 
       - name: Android Production RC Artifact / Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
@@ -1418,11 +1458,31 @@ jobs:
             --github-output "${GITHUB_OUTPUT}"
 
       - name: Tag Signing / Set up Java
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            .fvmrc
+            apps/mobile/pubspec.lock
+            apps/mobile/android/settings.gradle.kts
+            apps/mobile/android/build.gradle.kts
+            apps/mobile/android/app/build.gradle.kts
+            apps/mobile/android/app/gradle.lockfile
+            apps/mobile/android/gradle.properties
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+            apps/mobile/packages/play_integrity_channel/android/build.gradle
+            tools/ci/gradle/mobile-ci.init.gradle
+          cache-read-only: true
+
+      - name: Tag Signing / Configure Gradle Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "${init_dir}"
+          cp tools/ci/gradle/mobile-ci.init.gradle "${init_dir}/mobile-ci.init.gradle"
 
       - name: Tag Signing / Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2

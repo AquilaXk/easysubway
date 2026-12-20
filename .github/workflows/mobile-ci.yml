@@ -279,6 +279,7 @@ jobs:
             tools/ci/mobile-ci-scope.test.mjs \
             tools/ci/mobile-golden-execution.test.mjs \
             tools/ci/mobile-golden-parity.test.mjs \
+            tools/ci/mobile-gradle-ci.test.mjs \
             tools/ci/mobile-host-test-parity.test.mjs \
             tools/ci/mobile-native-integration-workflow.test.mjs \
             tools/ci/mobile-sonarcloud-workflow.test.mjs \
@@ -570,11 +571,29 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Java
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            .fvmrc
+            apps/mobile/pubspec.lock
+            apps/mobile/android/settings.gradle.kts
+            apps/mobile/android/build.gradle.kts
+            apps/mobile/android/app/build.gradle.kts
+            apps/mobile/android/app/gradle.lockfile
+            apps/mobile/android/gradle.properties
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+            apps/mobile/packages/play_integrity_channel/android/build.gradle
+            tools/ci/gradle/mobile-ci.init.gradle
+      - name: Configure Gradle Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "${init_dir}"
+          cp tools/ci/gradle/mobile-ci.init.gradle "${init_dir}/mobile-ci.init.gradle"
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:

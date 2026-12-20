@@ -66,6 +66,7 @@ const MOBILE_HOST_TEST_STEPS = [
 const ANDROID_BUILD_STEPS = [
   "Checkout",
   "Set up Java",
+  "Configure Gradle Maven Central mirror",
   "Set up Flutter",
   "Install Flutter dependencies",
   "Build debug APK",
@@ -76,7 +77,14 @@ const ANDROID_BUILD_STEPS = [
 
 // 개선 전 단일 Mobile CI job과 Android CI job이 실행하던 검증 단계. 설정 단계(Checkout 등)를
 // 제외한 각 검증 단계는 분할 뒤에도 정확히 한 lane에서 한 번 실행돼야 한다.
-const SETUP_STEPS = new Set(["Checkout", "Set up Node", "Set up Java", "Set up Flutter", "Install Flutter dependencies"]);
+const SETUP_STEPS = new Set([
+  "Checkout",
+  "Set up Node",
+  "Set up Java",
+  "Configure Gradle Maven Central mirror",
+  "Set up Flutter",
+  "Install Flutter dependencies",
+]);
 const ORIGINAL_GATE_STEPS = [
   ...MOBILE_CONTRACT_STEPS,
   ...MOBILE_HOST_TEST_STEPS,

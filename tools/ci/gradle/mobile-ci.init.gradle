@@ -1,0 +1,102 @@
+// Mobile CI 전용 Gradle init script. 로컬 기본 빌드는 바꾸지 않는다.
+//
+// Flutter CLI(flutter build apk/appbundle, flutter drive)는 내부적으로 ./gradlew를 호출하며
+// 별도의 --init-script 플래그를 노출하지 않는다. CI 워크플로가 이 파일을
+// ${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/에 배치하면 root build뿐 아니라
+// includeBuild("$flutterSdkPath/packages/flutter_tools/gradle") 및 플러그인 서브프로젝트까지
+// GitHub Actions 공유 러너 IP의 repo.maven.apache.org HTTP 429를 피해 공식 GCS 미러를 먼저 조회한다.
+import org.gradle.api.artifacts.dsl.RepositoryHandler
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.initialization.resolve.RepositoriesMode
+
+final String googleMirrorName = 'GoogleMavenCentralMirror'
+final URI googleMirrorUri = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+
+def isMavenCentralOrPluginPortal = { repo ->
+    if (!(repo instanceof MavenArtifactRepository)) {
+        return false
+    }
+    def urlText = repo.url?.toString()
+    if (urlText == null) {
+        return false
+    }
+    return urlText.startsWith('https://repo.maven.apache.org/maven2') ||
+        urlText.startsWith('https://repo1.maven.org/maven2') ||
+        urlText.startsWith('https://plugins.gradle.org/m2')
+}
+
+def excludeThirdPartyGroups = { content ->
+    // Kakao Maven·Flutter 엔진·로컬 Flutter Gradle 플러그인은 Maven Central에 없으므로 미러·중앙 저장소 조회에서 제외한다.
+    content.excludeGroupByRegex 'com\\.kakao\\..*'
+    content.excludeGroup 'io.flutter'
+    content.excludeGroup 'dev.flutter'
+}
+
+def ensureMirrorBeforeMavenCentral = { RepositoryHandler repos ->
+    def targetIndex = -1
+    for (int i = 0; i < repos.size(); i++) {
+        def repo = repos.get(i)
+        if (isMavenCentralOrPluginPortal(repo)) {
+            if (targetIndex < 0) {
+                targetIndex = i
+            }
+            repo.content(excludeThirdPartyGroups)
+        }
+    }
+    def existing = repos.findByName(googleMirrorName)
+    if (existing != null) {
+        def existingIndex = repos.indexOf(existing)
+        if (targetIndex < 0 || existingIndex < targetIndex) {
+            return
+        }
+        repos.remove(existing)
+        repos.add(targetIndex, existing)
+        return
+    }
+    def mirror = repos.maven {
+        name = googleMirrorName
+        url = googleMirrorUri
+        content(excludeThirdPartyGroups)
+    }
+    if (targetIndex >= 0) {
+        repos.remove(mirror)
+        repos.add(targetIndex, mirror)
+    }
+}
+
+boolean allowProjectRepos = true
+
+// beforeSettings는 settings.gradle(.kts)의 plugins {} 블록과 includeBuild 평가보다 먼저 실행된다.
+// settingsEvaluated는 settings plugin(dev.flutter.flutter-plugin-loader) 해결 이후에 실행되므로 너무 늦다.
+gradle.beforeSettings { settings ->
+    def pluginRepos = settings.pluginManagement.repositories
+    pluginRepos.google()
+    ensureMirrorBeforeMavenCentral(pluginRepos)
+    pluginRepos.gradlePluginPortal()
+
+    def depRepos = settings.dependencyResolutionManagement.repositories
+    depRepos.google()
+    ensureMirrorBeforeMavenCentral(depRepos)
+}
+
+// flutter_tools/gradle은 RepositoriesMode.FAIL_ON_PROJECT_REPOS를 선언한다.
+// 이 모드에서 project.repositories에 저장소를 추가하면 Gradle이 즉시 실패하므로 settings 평가 후 허용 여부를 판정한다.
+gradle.settingsEvaluated { settings ->
+    allowProjectRepos = settings.dependencyResolutionManagement.repositoriesMode.get() != RepositoriesMode.FAIL_ON_PROJECT_REPOS
+}
+
+gradle.beforeProject { project ->
+    if (project.buildscript.repositories.findByName('Google') == null) {
+        project.buildscript.repositories.google()
+    }
+    ensureMirrorBeforeMavenCentral(project.buildscript.repositories)
+    if (allowProjectRepos) {
+        ensureMirrorBeforeMavenCentral(project.repositories)
+    }
+}
+
+gradle.afterProject { project ->
+    if (allowProjectRepos) {
+        ensureMirrorBeforeMavenCentral(project.repositories)
+    }
+}

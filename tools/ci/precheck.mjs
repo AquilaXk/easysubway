@@ -523,6 +523,15 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "mobile-ci-gradle-contracts",
+      script: "--test",
+      args: [
+        "tools/ci/mobile-gradle-ci.test.mjs",
+        "tools/ci/mobile-ci-parallel-lanes.test.mjs",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
