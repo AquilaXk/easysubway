@@ -15,8 +15,8 @@ function collectOutput() {
 
 test("precheck runs every check and reports which check failed with its output", () => {
   const calls = [];
-  const runCommand = (nodePath, args) => {
-    calls.push([nodePath, ...args]);
+  const runCommand = (executable, args, options) => {
+    calls.push({ executable, args, cwd: options.cwd });
     if (args.includes("tools/ci/data-test-discovery.mjs")) {
       return {
         ok: false,
@@ -31,26 +31,50 @@ test("precheck runs every check and reports which check failed with its output",
   };
   const { lines, output } = collectOutput();
   const result = runPrecheck({
-    checks: createChecks({ repositoryRoot, nodePath: "node", runCommand }),
+    checks: createChecks({ repositoryRoot, nodePath: "node", flutterPath: "flutter", runCommand }),
     output,
   });
   assert.equal(result.ok, false);
   assert.deepEqual(
     calls,
     [
-      ["node", "tools/ci/check-boundaries.mjs"],
-      ["node", "tools/ci/data-test-discovery.mjs", "verify"],
-      ["node", "tools/ci/mobile-golden-parity.mjs"],
+      { executable: "node", args: ["tools/ci/check-boundaries.mjs"], cwd: repositoryRoot },
+      {
+        executable: "node",
+        args: ["tools/ci/mobile-cross-feature-boundary-ratchet.mjs"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
+        args: ["tools/ci/lib/basemap-provenance-guard.mjs"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
+        args: ["tools/ci/data-test-discovery.mjs", "verify"],
+        cwd: repositoryRoot,
+      },
+      { executable: "node", args: ["tools/ci/mobile-golden-parity.mjs"], cwd: repositoryRoot },
+      {
+        executable: "flutter",
+        args: ["test", "test/guards/slop_pattern_guard_test.dart"],
+        cwd: path.join(repositoryRoot, "apps/mobile"),
+      },
     ],
   );
   assert.deepEqual(result.results.map((entry) => [entry.name, entry.ok]), [
     ["boundaries", true],
+    ["mobile-cross-feature-boundary", true],
+    ["basemap-provenance", true],
     ["test-ownership", false],
     ["coverage-ratchet", true],
     ["golden-parity", true],
+    ["mobile-slop-baseline", true],
   ]);
   const text = lines.join("\n");
   assert.match(text, /^PASS boundaries$/m);
+  assert.match(text, /^PASS mobile-cross-feature-boundary$/m);
+  assert.match(text, /^PASS basemap-provenance$/m);
   assert.match(
     text,
     /^FAIL test-ownership: node tools\/ci\/data-test-discovery\.mjs verify exited with status 1$/m,
@@ -58,7 +82,8 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /data test ownership validation failed with 1 issue\(s\)/);
   assert.match(text, /UNOWNED_TRACKED_TEST/);
   assert.match(text, /^PASS golden-parity$/m);
-  assert.match(text, /^FAILED 1\/4 prechecks: test-ownership$/m);
+  assert.match(text, /^PASS mobile-slop-baseline$/m);
+  assert.match(text, /^FAILED 1\/7 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -77,7 +102,12 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     });
     const { lines, output } = collectOutput();
     const result = runPrecheck({
-      checks: createChecks({ repositoryRoot: directory, nodePath: "node", runCommand }),
+      checks: createChecks({
+        repositoryRoot: directory,
+        nodePath: "node",
+        flutterPath: "flutter",
+        runCommand,
+      }),
       output,
     });
     assert.equal(result.ok, false);
@@ -87,13 +117,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/4 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/7 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all four checks pass", () => {
+test("precheck succeeds only when all seven checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -104,17 +134,54 @@ test("precheck succeeds only when all four checks pass", () => {
   });
   const { lines, output } = collectOutput();
   const result = runPrecheck({
-    checks: createChecks({ repositoryRoot, nodePath: "node", runCommand }),
+    checks: createChecks({ repositoryRoot, nodePath: "node", flutterPath: "flutter", runCommand }),
     output,
   });
   assert.equal(result.ok, true);
   assert.deepEqual(result.results.map((entry) => entry.name), [
     "boundaries",
+    "mobile-cross-feature-boundary",
+    "basemap-provenance",
     "test-ownership",
     "coverage-ratchet",
     "golden-parity",
+    "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 4 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 7 prechecks$/m);
+});
+
+test("precheck fails closed when basemap-provenance, cross-feature boundary, or slop baseline fails", () => {
+  const runCommand = (executable, args) => {
+    if (
+      args.includes("tools/ci/mobile-cross-feature-boundary-ratchet.mjs") ||
+      args.includes("tools/ci/lib/basemap-provenance-guard.mjs") ||
+      executable === "flutter"
+    ) {
+      return {
+        ok: false,
+        exitCode: 1,
+        signal: null,
+        stdout: "",
+        stderr: "guard violation",
+        error: null,
+      };
+    }
+    return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+  };
+  const { lines, output } = collectOutput();
+  const result = runPrecheck({
+    checks: createChecks({ repositoryRoot, nodePath: "node", flutterPath: "flutter", runCommand }),
+    output,
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(
+    result.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+    ["mobile-cross-feature-boundary", "basemap-provenance", "mobile-slop-baseline"],
+  );
+  assert.match(
+    lines.join("\n"),
+    /^FAILED 3\/7 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-slop-baseline$/m,
+  );
 });
 
 test("precheck reports command launch failures instead of treating them as passes", () => {
@@ -128,7 +195,7 @@ test("precheck reports command launch failures instead of treating them as passe
   });
   const { lines, output } = collectOutput();
   const result = runPrecheck({
-    checks: createChecks({ repositoryRoot, nodePath: "node", runCommand }),
+    checks: createChecks({ repositoryRoot, nodePath: "node", flutterPath: "flutter", runCommand }),
     output,
   });
   assert.equal(result.ok, false);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -9,8 +9,16 @@ import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
 
-export function defaultRunCommand(nodePath, args, options) {
-  const result = spawnSync(nodePath, args, { ...options, maxBuffer: MAX_BUFFER });
+export function resolveFlutterExecutable(env = process.env) {
+  if (env.FLUTTER_ROOT) {
+    const candidate = path.join(env.FLUTTER_ROOT, "bin", "flutter");
+    if (existsSync(candidate)) return candidate;
+  }
+  return "flutter";
+}
+
+export function defaultRunCommand(executable, args, options) {
+  const result = spawnSync(executable, args, { ...options, maxBuffer: MAX_BUFFER });
   return {
     ok: result.status === 0,
     exitCode: result.status,
@@ -21,14 +29,20 @@ export function defaultRunCommand(nodePath, args, options) {
   };
 }
 
-function commandCheck({ name, script, args = [], repositoryRoot, nodePath, runCommand }) {
-  const command = [script, ...args];
+function commandCheck({
+  name,
+  executable,
+  args = [],
+  cwd,
+  commandLabel,
+  runCommand,
+}) {
   return {
     name,
-    command: [nodePath, ...command],
+    command: [executable, ...args],
     run() {
-      const result = runCommand(nodePath, command, {
-        cwd: repositoryRoot,
+      const result = runCommand(executable, args, {
+        cwd,
         encoding: "utf8",
         env: process.env,
       });
@@ -37,13 +51,25 @@ function commandCheck({ name, script, args = [], repositoryRoot, nodePath, runCo
         ? `signal ${result.signal}`
         : `status ${result.exitCode ?? "unknown"}`;
       const lines = [
-        `node ${command.join(" ")} exited with ${exit}${result.error ? ` (${result.error})` : ""}`,
+        `${commandLabel} exited with ${exit}${result.error ? ` (${result.error})` : ""}`,
       ];
       if (result.stdout.trim()) lines.push("stdout:", result.stdout.trimEnd());
       if (result.stderr.trim()) lines.push("stderr:", result.stderr.trimEnd());
       return { ok: false, detail: lines.join("\n") };
     },
   };
+}
+
+function nodeCommandCheck({ name, script, args = [], repositoryRoot, nodePath, runCommand }) {
+  const command = [script, ...args];
+  return commandCheck({
+    name,
+    executable: nodePath,
+    args: command,
+    cwd: repositoryRoot,
+    commandLabel: `node ${command.join(" ")}`,
+    runCommand,
+  });
 }
 
 function coverageRatchetCheck(repositoryRoot) {
@@ -76,22 +102,41 @@ function coverageRatchetCheck(repositoryRoot) {
 export function createChecks({
   repositoryRoot = REPOSITORY_ROOT,
   nodePath = process.execPath,
+  flutterPath = resolveFlutterExecutable(),
   runCommand = defaultRunCommand,
 } = {}) {
   const shared = { repositoryRoot, nodePath, runCommand };
   return [
-    commandCheck({ name: "boundaries", script: "tools/ci/check-boundaries.mjs", ...shared }),
-    commandCheck({
+    nodeCommandCheck({ name: "boundaries", script: "tools/ci/check-boundaries.mjs", ...shared }),
+    nodeCommandCheck({
+      name: "mobile-cross-feature-boundary",
+      script: "tools/ci/mobile-cross-feature-boundary-ratchet.mjs",
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "basemap-provenance",
+      script: "tools/ci/lib/basemap-provenance-guard.mjs",
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "test-ownership",
       script: "tools/ci/data-test-discovery.mjs",
       args: ["verify"],
       ...shared,
     }),
     coverageRatchetCheck(repositoryRoot),
-    commandCheck({
+    nodeCommandCheck({
       name: "golden-parity",
       script: "tools/ci/mobile-golden-parity.mjs",
       ...shared,
+    }),
+    commandCheck({
+      name: "mobile-slop-baseline",
+      executable: flutterPath,
+      args: ["test", "test/guards/slop_pattern_guard_test.dart"],
+      cwd: path.join(repositoryRoot, "apps/mobile"),
+      commandLabel: "flutter test test/guards/slop_pattern_guard_test.dart",
+      runCommand,
     }),
   ];
 }

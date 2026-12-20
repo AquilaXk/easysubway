@@ -197,12 +197,26 @@ export function verifyGeometryProvenanceManifest(expected, actual) {
   }
 }
 
-function main() {
+const PINNED_CAPITAL_FIXTURE_PACK =
+  ".external/mobile-fixture/apps/mobile/assets/datapacks/capital.sqlite.gz";
+
+export function assertPinnedFixturePackForGeneration(pack, { allowUnpinnedPack = false } = {}) {
+  if (!allowUnpinnedPack && pack !== PINNED_CAPITAL_FIXTURE_PACK) {
+    throw new Error(
+      `geometry-provenance-manifest.json must be generated against pinned fixture pack ${PINNED_CAPITAL_FIXTURE_PACK} (resolved ${pack}); stage .external/mobile-fixture first or pass --allow-unpinned-pack explicitly`,
+    );
+  }
+}
+
+function main(argv = process.argv.slice(2)) {
+  const allowUnpinnedPack = argv.includes("--allow-unpinned-pack");
+  const pack = resolveBundledRouteMapPackPath();
+  assertPinnedFixturePackForGeneration(pack, { allowUnpinnedPack });
   const output = path.join(
     repoRoot,
     "tools/route-map/geometry-provenance-manifest.json",
   );
-  const manifest = generateGeometryProvenanceManifest();
+  const manifest = generateGeometryProvenanceManifest({ pack });
   if (existsSync(output)) {
     verifySourceElementKeyRotation(JSON.parse(readFileSync(output, "utf8")), manifest);
   }
