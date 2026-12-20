@@ -593,72 +593,149 @@ jobs:
         run: |
           set -euo pipefail
           # 실측 근거: Backend CI 21~30분 실행을 포괄하는 45분(2700초) 대기 상한.
-          deadline="$((SECONDS + 2700))"
+          wait_timeout_seconds="${CI_WAIT_TIMEOUT_SECONDS:-2700}"
+          poll_interval_seconds="${CI_POLL_INTERVAL_SECONDS:-20}"
+          deadline="$((SECONDS + wait_timeout_seconds))"
           backend_ci_run_id=""
           security_scan_run_id=""
           superseded="false"
           observed_main_head=""
+          consecutive_api_errors=0
+          last_api_error=""
+
+          fetch_main_head() {
+            local head_sha
+            if ! head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"; then
+              return 1
+            fi
+            if [[ ! "${head_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "unexpected main HEAD response: ${head_sha}" >&2
+              return 1
+            fi
+            printf '%s\n' "${head_sha}"
+          }
 
           check_workflow_status() {
             local workflow_file="$1"
             local runs_json
-            runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_file}/runs?branch=main&head_sha=${GITHUB_SHA}&per_page=20")"
-            local success_id
-            success_id="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and .conclusion == "success")][0].id // empty' <<< "${runs_json}")"
-            if [[ -n "${success_id}" ]]; then
-              printf 'SUCCESS:%s\n' "${success_id}"
+            if ! runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_file}/runs?branch=main&head_sha=${GITHUB_SHA}&per_page=20")"; then
+              printf 'API_ERROR:gh_api_failed\n'
               return 0
             fi
-            local active_count
-            active_count="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' <<< "${runs_json}")"
-            if [[ "${active_count}" -gt 0 ]]; then
-              printf 'PENDING:\n'
+            if [[ -z "${runs_json}" ]]; then
+              printf 'API_ERROR:empty_response\n'
               return 0
             fi
-            local failed_conclusion
-            failed_conclusion="$(jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and .status == "completed")][0].conclusion // empty' <<< "${runs_json}")"
-            if [[ -n "${failed_conclusion}" ]]; then
-              printf 'FAILED:%s\n' "${failed_conclusion}"
+            local status_line
+            if ! status_line="$(jq -r --arg sha "${GITHUB_SHA}" '
+              if (type == "object" and (.workflow_runs | type) == "array") then
+                [.workflow_runs[] | select(type == "object" and .head_sha == $sha)] as $runs
+                | ([$runs[] | select(.conclusion == "success" and .id != null)][0].id // null) as $success_id
+                | if $success_id != null then
+                    "SUCCESS:\($success_id)"
+                  elif ([$runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")] | length) > 0 then
+                    "PENDING:"
+                  else
+                    ([$runs[] | select(.status == "completed")][0].conclusion // "") as $failed
+                    | if ($failed | length) > 0 then "FAILED:\($failed)" else "PENDING:" end
+                  end
+              else
+                error("workflow_runs array missing")
+              end
+            ' <<< "${runs_json}")"; then
+              printf 'API_ERROR:invalid_response\n'
               return 0
             fi
-            printf 'PENDING:\n'
+            if [[ -z "${status_line}" ]]; then
+              printf 'API_ERROR:empty_response\n'
+              return 0
+            fi
+            printf '%s\n' "${status_line}"
           }
 
           while true; do
-            observed_main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
-            if [[ "${observed_main_head}" != "${GITHUB_SHA}" ]]; then
-              superseded="true"
-              echo "::notice title=Skip :main promotion::main HEAD moved to ${observed_main_head}; preserving immutable sha-${GITHUB_SHA} tag without waiting or downgrading :main."
-              break
+            iteration_api_error=""
+
+            if candidate_main_head="$(fetch_main_head)"; then
+              observed_main_head="${candidate_main_head}"
+            else
+              iteration_api_error="main HEAD lookup failed"
+              echo "::warning::transient GitHub API error while querying main HEAD; retrying within deadline."
             fi
-            if [[ -z "${backend_ci_run_id}" ]]; then
-              backend_state="$(check_workflow_status "backend-ci.yml")"
-              case "${backend_state}" in
-                SUCCESS:*) backend_ci_run_id="${backend_state#SUCCESS:}" ;;
-                FAILED:*)
-                  echo "promotion blocked: backend-ci.yml failed for ${GITHUB_SHA} (${backend_state#FAILED:})" >&2
-                  exit 1
-                  ;;
-              esac
+
+            if [[ -z "${iteration_api_error}" ]]; then
+              if [[ "${observed_main_head}" != "${GITHUB_SHA}" ]]; then
+                superseded="true"
+                echo "::notice title=Skip :main promotion::main HEAD moved to ${observed_main_head}; preserving immutable sha-${GITHUB_SHA} tag without waiting or downgrading :main."
+                break
+              fi
+
+              if [[ -z "${backend_ci_run_id}" ]]; then
+                if ! backend_state="$(check_workflow_status "backend-ci.yml")"; then
+                  backend_state="API_ERROR:command_failed"
+                fi
+                case "${backend_state}" in
+                  SUCCESS:*) backend_ci_run_id="${backend_state#SUCCESS:}" ;;
+                  PENDING:) ;;
+                  FAILED:*)
+                    echo "promotion blocked: backend-ci.yml failed for ${GITHUB_SHA} (${backend_state#FAILED:})" >&2
+                    exit 1
+                    ;;
+                  API_ERROR:*)
+                    iteration_api_error="backend-ci.yml status query failed (${backend_state#API_ERROR:})"
+                    echo "::warning::transient GitHub API error while querying backend-ci.yml (${backend_state#API_ERROR:}); retrying within deadline."
+                    ;;
+                  *)
+                    iteration_api_error="backend-ci.yml unexpected status output"
+                    echo "::warning::unexpected status output while querying backend-ci.yml; retrying within deadline."
+                    ;;
+                esac
+              fi
+
+              if [[ -z "${security_scan_run_id}" ]]; then
+                if ! security_state="$(check_workflow_status "security-scan.yml")"; then
+                  security_state="API_ERROR:command_failed"
+                fi
+                case "${security_state}" in
+                  SUCCESS:*) security_scan_run_id="${security_state#SUCCESS:}" ;;
+                  PENDING:) ;;
+                  FAILED:*)
+                    echo "promotion blocked: security-scan.yml failed for ${GITHUB_SHA} (${security_state#FAILED:})" >&2
+                    exit 1
+                    ;;
+                  API_ERROR:*)
+                    iteration_api_error="${iteration_api_error:+${iteration_api_error}; }security-scan.yml status query failed (${security_state#API_ERROR:})"
+                    echo "::warning::transient GitHub API error while querying security-scan.yml (${security_state#API_ERROR:}); retrying within deadline."
+                    ;;
+                  *)
+                    iteration_api_error="${iteration_api_error:+${iteration_api_error}; }security-scan.yml unexpected status output"
+                    echo "::warning::unexpected status output while querying security-scan.yml; retrying within deadline."
+                    ;;
+                esac
+              fi
+
+              if [[ -n "${backend_ci_run_id}" && -n "${security_scan_run_id}" ]]; then
+                break
+              fi
             fi
-            if [[ -z "${security_scan_run_id}" ]]; then
-              security_state="$(check_workflow_status "security-scan.yml")"
-              case "${security_state}" in
-                SUCCESS:*) security_scan_run_id="${security_state#SUCCESS:}" ;;
-                FAILED:*)
-                  echo "promotion blocked: security-scan.yml failed for ${GITHUB_SHA} (${security_state#FAILED:})" >&2
-                  exit 1
-                  ;;
-              esac
+
+            if [[ -n "${iteration_api_error}" ]]; then
+              consecutive_api_errors="$((consecutive_api_errors + 1))"
+              last_api_error="${iteration_api_error}"
+            else
+              consecutive_api_errors=0
+              last_api_error=""
             fi
-            if [[ -n "${backend_ci_run_id}" && -n "${security_scan_run_id}" ]]; then
-              break
-            fi
+
             if (( SECONDS >= deadline )); then
-              echo "timed out waiting for required CI (backend-ci.yml=${backend_ci_run_id:-pending}, security-scan.yml=${security_scan_run_id:-pending}) for ${GITHUB_SHA}" >&2
+              if (( consecutive_api_errors > 0 )); then
+                echo "timed out waiting for required CI after ${consecutive_api_errors} consecutive GitHub API error(s) (backend-ci.yml=${backend_ci_run_id:-pending}, security-scan.yml=${security_scan_run_id:-pending}, last_error=${last_api_error}) for ${GITHUB_SHA}" >&2
+              else
+                echo "timed out waiting for required CI (backend-ci.yml=${backend_ci_run_id:-pending}, security-scan.yml=${security_scan_run_id:-pending}) for ${GITHUB_SHA}" >&2
+              fi
               exit 1
             fi
-            sleep 20
+            sleep "${poll_interval_seconds}"
           done
 
           {
@@ -686,7 +763,22 @@ jobs:
             echo "main_head=${PREV_MAIN_HEAD}" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
-          main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          max_attempts="${HEAD_CHECK_MAX_ATTEMPTS:-4}"
+          poll_interval_seconds="${CI_POLL_INTERVAL_SECONDS:-20}"
+          main_head=""
+          for (( attempt = 1; attempt <= max_attempts; attempt += 1 )); do
+            if candidate_main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')" \
+              && [[ "${candidate_main_head}" =~ ^[0-9a-f]{40}$ ]]; then
+              main_head="${candidate_main_head}"
+              break
+            fi
+            if (( attempt == max_attempts )); then
+              echo "failed to query main HEAD after ${max_attempts} attempt(s) for ${GITHUB_SHA}" >&2
+              exit 1
+            fi
+            echo "::warning::transient GitHub API error while verifying main HEAD (attempt ${attempt}/${max_attempts}); retrying."
+            sleep "${poll_interval_seconds}"
+          done
           if [[ "${main_head}" != "${GITHUB_SHA}" ]]; then
             echo "::notice title=Skip :main promotion::main HEAD moved to ${main_head}; preserving immutable sha-${GITHUB_SHA} tag without downgrading :main."
             echo "should_promote=false" >> "${GITHUB_OUTPUT}"
