@@ -23,6 +23,10 @@ const Duration kRealtimeTrainStaleTtl = Duration(seconds: 90);
 /// 한 폴링 사이클에서 동시에 조회하는 최대 노선 수(도심 환승 밀집 구간 쿼터 보호).
 const int kRealtimeTrainMaxLinesPerCycle = 6;
 
+/// 가시 노선이 [kRealtimeTrainMaxLinesPerCycle]을 넘을 때 미조회 잔여 노선을 이어서
+/// 가져오는 후속 배치 대기 시간(동시 버스트 억제 + 2·4·9호선 기아 방지).
+const Duration kRealtimeTrainOverflowBatchDelay = Duration(milliseconds: 1200);
+
 /// 이전 관측 위치에서 새 관측 위치로 보간 전환하기 위한 열차 항목.
 class RealtimeTrainTransition {
   const RealtimeTrainTransition({
@@ -75,6 +79,7 @@ class RealtimeTrainController extends ChangeNotifier {
     this.viewportDebounce = kRealtimeTrainViewportDebounce,
     this.staleTtl = kRealtimeTrainStaleTtl,
     this.maxLinesPerCycle = kRealtimeTrainMaxLinesPerCycle,
+    this.overflowBatchDelay = kRealtimeTrainOverflowBatchDelay,
     Clock? clockOverride,
   }) : _clock = clockOverride ?? clock;
 
@@ -84,11 +89,13 @@ class RealtimeTrainController extends ChangeNotifier {
   final Duration viewportDebounce;
   final Duration staleTtl;
   final int maxLinesPerCycle;
+  final Duration overflowBatchDelay;
   final Clock _clock;
 
   RealtimeTrainProjector? _projector;
   bool _active = true;
   bool _visibleByZoom = false;
+  String? _priorityLineId;
   List<RealtimeCoveredLine> _visibleLines = const [];
 
   final Map<String, _LineCacheEntry> _lineCache = <String, _LineCacheEntry>{};
@@ -102,6 +109,7 @@ class RealtimeTrainController extends ChangeNotifier {
   bool _hasMovementInLatestTransition = false;
   Timer? _pollTimer;
   Timer? _debounceTimer;
+  Timer? _overflowTimer;
   bool _disposed = false;
   int _projectorGeneration = 0;
 
@@ -142,21 +150,24 @@ class RealtimeTrainController extends ChangeNotifier {
       return;
     }
     final projectorChanged = !identical(_projector, projector);
+    var needsTransitionRebuild = false;
     if (projectorChanged) {
       final regionChanged =
-          _projector?.selectedRegion != projector.selectedRegion;
+          _projector != null &&
+          _projector!.selectedRegion != projector.selectedRegion;
       _projector = projector;
       _projectorGeneration++;
       if (regionChanged) {
         _lineCache.clear();
         _lastAttemptAt.clear();
         _lastRenderedState.clear();
-        _rebuildTransitions(notify: true);
+        needsTransitionRebuild = true;
       }
     }
 
     final zoomBecameVisible = !_visibleByZoom && visibleByZoom;
     _visibleByZoom = visibleByZoom;
+    _priorityLineId = priorityLineId;
 
     final nextLineIds = _prioritizedLines(visibleLines, priorityLineId);
     final linesChanged = !_sameLineList(_visibleLines, nextLineIds);
@@ -164,10 +175,13 @@ class RealtimeTrainController extends ChangeNotifier {
 
     if (!_visibleByZoom || !projector.hasCoverage || _visibleLines.isEmpty) {
       _stopTimers();
+      if (needsTransitionRebuild) {
+        _rebuildTransitions(notify: true);
+      }
       return;
     }
 
-    if (linesChanged) {
+    if (needsTransitionRebuild || (linesChanged && _lineCache.isNotEmpty)) {
       _rebuildTransitions(notify: true);
     }
 
@@ -197,11 +211,8 @@ class RealtimeTrainController extends ChangeNotifier {
     final now = _clock.now();
     _evictStaleEntries(now);
 
-    final targets = <RealtimeCoveredLine>[];
+    final eligible = <RealtimeCoveredLine>[];
     for (final line in _visibleLines) {
-      if (targets.length >= maxLinesPerCycle) {
-        break;
-      }
       if (_inFlightLines.contains(line.lineId)) {
         continue;
       }
@@ -211,22 +222,57 @@ class RealtimeTrainController extends ChangeNotifier {
           continue;
         }
       }
-      targets.add(line);
+      eligible.add(line);
     }
-    if (targets.isEmpty) {
+    if (eligible.isEmpty) {
       return;
     }
+
+    // 선택 노선 -> 미조회 노선 -> 가장 오래 전에 조회한 노선(LRU) 순으로 정렬해
+    // 가시 노선이 maxLinesPerCycle을 초과해도 특정 노선(예: seoul-2·seoul-4)이
+    // 영구 기아에 빠지지 않도록 보장한다.
+    eligible.sort((a, b) {
+      final aPriority = a.lineId == _priorityLineId ? 0 : 1;
+      final bPriority = b.lineId == _priorityLineId ? 0 : 1;
+      if (aPriority != bPriority) return aPriority.compareTo(bPriority);
+      final aLast = _lastAttemptAt[a.lineId];
+      final bLast = _lastAttemptAt[b.lineId];
+      if (aLast == null && bLast != null) return -1;
+      if (aLast != null && bLast == null) return 1;
+      if (aLast != null && bLast != null) {
+        final timeCmp = aLast.compareTo(bLast);
+        if (timeCmp != 0) return timeCmp;
+      }
+      return a.lineId.compareTo(b.lineId);
+    });
+
+    final targets = eligible.take(maxLinesPerCycle).toList(growable: false);
+    final hasRemainingUnseen = eligible
+        .skip(maxLinesPerCycle)
+        .any((line) => _lastAttemptAt[line.lineId] == null);
 
     final generation = _projectorGeneration;
-    await Future.wait([
+    final changedFlags = await Future.wait([
       for (final line in targets) _fetchLine(line, generation),
     ]);
+    if (!_disposed &&
+        generation == _projectorGeneration &&
+        changedFlags.any((changed) => changed)) {
+      _rebuildTransitions(notify: true);
+    }
+    if (hasRemainingUnseen &&
+        !_disposed &&
+        _active &&
+        _visibleByZoom &&
+        generation == _projectorGeneration) {
+      _scheduleOverflowBatchFetch();
+    }
   }
 
-  Future<void> _fetchLine(RealtimeCoveredLine line, int generation) async {
+  Future<bool> _fetchLine(RealtimeCoveredLine line, int generation) async {
     final projector = _projector;
     if (_disposed || projector == null || generation != _projectorGeneration) {
-      return;
+      return false;
     }
     _inFlightLines.add(line.lineId);
     _lastAttemptAt[line.lineId] = _clock.now();
@@ -239,7 +285,7 @@ class RealtimeTrainController extends ChangeNotifier {
         ),
       );
       if (_disposed || generation != _projectorGeneration) {
-        return;
+        return false;
       }
       if (snapshot.status == RealtimeSnapshotStatus.fresh ||
           snapshot.status == RealtimeSnapshotStatus.stale) {
@@ -251,14 +297,14 @@ class RealtimeTrainController extends ChangeNotifier {
           fetchedAt: _clock.now(),
           trains: projected,
         );
-        _rebuildTransitions(notify: true);
+        return true;
       } else if (snapshot.status == RealtimeSnapshotStatus.unsupported) {
-        if (_lineCache.remove(line.lineId) != null) {
-          _rebuildTransitions(notify: true);
-        }
+        return _lineCache.remove(line.lineId) != null;
       }
+      return false;
     } catch (_) {
       // 네트워크 일시 실패는 앱 흐름을 막지 않고 90초 내 직전 정상 상태를 유지한다.
+      return false;
     } finally {
       _inFlightLines.remove(line.lineId);
     }
@@ -296,11 +342,26 @@ class RealtimeTrainController extends ChangeNotifier {
     });
   }
 
+  void _scheduleOverflowBatchFetch() {
+    if (_overflowTimer?.isActive ?? false) {
+      return;
+    }
+    _overflowTimer = Timer(overflowBatchDelay, () {
+      _overflowTimer = null;
+      if (_disposed || !_active || !_visibleByZoom) {
+        return;
+      }
+      unawaited(refreshNow());
+    });
+  }
+
   void _stopTimers() {
     _pollTimer?.cancel();
     _pollTimer = null;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _overflowTimer?.cancel();
+    _overflowTimer = null;
   }
 
   void _evictStaleEntries(DateTime now) {

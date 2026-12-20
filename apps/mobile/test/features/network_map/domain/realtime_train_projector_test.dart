@@ -356,6 +356,652 @@ void main() {
       );
     });
 
+    test('같은 역·같은 방향 열차 2대가 겹치면 선로 진행 방향으로 분리된다', () {
+      final data = _sampleLine4Data();
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+
+      final projected = projector.projectLine(
+        canonicalLineId: 'seoul-4',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '남태령',
+            ),
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4202',
+              trainStatus: '1',
+              direction: '1',
+              destination: '남태령',
+            ),
+          ],
+        ),
+      );
+
+      expect(projected, hasLength(2));
+      expect(
+        (projected[0].sourcePosition - projected[1].sourcePosition).distance,
+        greaterThan(10.0),
+      );
+    });
+
+    test('2호선 순환 본선은 내선(시계=seq 감소)·외선(반시계=seq 증가)을 지키고 지선으로 새지 않는다', () {
+      // 시계(내선): 시청(1) <- 충정로(2) <- 사당(3) <- 건대(4) <- 성수(5) <- 뚝섬(6) <- 시청(1)
+      // 지선: 성수(5) - 용답(6)
+      final line2Data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: 'seoul-2',
+            name: '수도권 2호선',
+            color: '#00A84D',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 's1',
+            nameKo: '시청',
+            lineId: 'seoul-2',
+            sequence: 1,
+            x: 100,
+            y: 100,
+          ),
+          _station(
+            id: 's2',
+            nameKo: '충정로',
+            lineId: 'seoul-2',
+            sequence: 2,
+            x: 100,
+            y: 200,
+          ),
+          _station(
+            id: 's3',
+            nameKo: '사당',
+            lineId: 'seoul-2',
+            sequence: 3,
+            x: 200,
+            y: 250,
+          ),
+          _station(
+            id: 's4',
+            nameKo: '건대입구',
+            lineId: 'seoul-2',
+            sequence: 4,
+            x: 300,
+            y: 200,
+          ),
+          _station(
+            id: 's5',
+            nameKo: '성수',
+            lineId: 'seoul-2',
+            sequence: 5,
+            x: 300,
+            y: 100,
+          ),
+          _station(
+            id: 's6',
+            nameKo: '뚝섬',
+            lineId: 'seoul-2',
+            sequence: 6,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'sb1',
+            nameKo: '용답',
+            lineId: 'seoul-2',
+            sequence: 6,
+            x: 350,
+            y: 50,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'e1',
+            lineId: 'seoul-2',
+            fromStationId: 's1',
+            toStationId: 's2',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e2',
+            lineId: 'seoul-2',
+            fromStationId: 's2',
+            toStationId: 's3',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e3',
+            lineId: 'seoul-2',
+            fromStationId: 's3',
+            toStationId: 's4',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e4',
+            lineId: 'seoul-2',
+            fromStationId: 's4',
+            toStationId: 's5',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e5',
+            lineId: 'seoul-2',
+            fromStationId: 's5',
+            toStationId: 's6',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e6',
+            lineId: 'seoul-2',
+            fromStationId: 's6',
+            toStationId: 's1',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'eb1',
+            lineId: 'seoul-2',
+            fromStationId: 's5',
+            toStationId: 'sb1',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: line2Data,
+        structuredMap: line2Data.toStructuredRouteMap(),
+        lineColors: const {'seoul-2': Color(0xFF00A84D)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: 'seoul-2',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 건대입구(4) 내선(0, 시계) 출발 -> 사당(3) 방면(왼쪽 아래)이어야 한다(성수종착이라도 BFS로 성수(5)로 역주행 금지).
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '건대입구',
+              trainNo: '2002',
+              trainStatus: '2',
+              direction: '0',
+              destination: '성수종착',
+            ),
+            // 성수(5) 외선(1, 반시계) 출발 -> 본선 뚝섬(6, x=200, y=100) 방면이어야 하며 용답(x=350, y=50)으로 빠지면 안 된다.
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '성수',
+              trainNo: '2001',
+              trainStatus: '2',
+              direction: '1',
+              destination: '성수종착',
+            ),
+            // 제공기관 별칭 '성수지선' 역명 해석 확인
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '성수지선',
+              trainNo: '1652',
+              trainStatus: '1',
+              direction: '1',
+              destination: '용답',
+            ),
+          ],
+        ),
+      );
+
+      final byNo = {for (final t in trains) t.trainNo: t};
+      expect(byNo.keys, containsAll(['2002', '2001', '1652']));
+      // 2002(건대입구 300,200 -> 사당 200,250): x < 300, y > 200
+      expect(byNo['2002']!.sourcePosition.dx, lessThan(300));
+      expect(byNo['2002']!.sourcePosition.dy, greaterThan(200));
+      expect(byNo['2002']!.destinationLabel, '성수행 · 내선');
+      // 2001(성수 300,100 -> 뚝섬 200,100): x < 300, y == 100 (용답 x=350 쪽 아님)
+      expect(byNo['2001']!.sourcePosition.dx, lessThan(300));
+      expect(byNo['2001']!.sourcePosition.dy, closeTo(100, 0.5));
+      expect(byNo['1652']!.stationId, 's5');
+    });
+
+    test('6호선 응암순환은 단방향 루프를 따르고 7호선 구역명·연장 시퀀스 리셋을 정확히 처리한다', () {
+      // 6호선: 응암(1) -> 역촌(2) -> 불광(3) -> 독바위(4) -> 연신내(5) -> 구산(6) -> 응암(1), 응암(1) - 새절(7) - 봉화산(8)
+      final line6Data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: 'line-3f41718e0833',
+            name: '수도권 6호선',
+            color: '#CD7C2F',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'l6-1',
+            nameKo: '응암',
+            lineId: 'line-3f41718e0833',
+            sequence: 1,
+            x: 100,
+            y: 200,
+          ),
+          _station(
+            id: 'l6-2',
+            nameKo: '역촌',
+            lineId: 'line-3f41718e0833',
+            sequence: 2,
+            x: 150,
+            y: 150,
+          ),
+          _station(
+            id: 'l6-3',
+            nameKo: '불광',
+            lineId: 'line-3f41718e0833',
+            sequence: 3,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'l6-4',
+            nameKo: '독바위',
+            lineId: 'line-3f41718e0833',
+            sequence: 4,
+            x: 200,
+            y: 50,
+          ),
+          _station(
+            id: 'l6-5',
+            nameKo: '연신내',
+            lineId: 'line-3f41718e0833',
+            sequence: 5,
+            x: 100,
+            y: 50,
+          ),
+          _station(
+            id: 'l6-6',
+            nameKo: '구산',
+            lineId: 'line-3f41718e0833',
+            sequence: 6,
+            x: 80,
+            y: 120,
+          ),
+          _station(
+            id: 'l6-7',
+            nameKo: '새절',
+            lineId: 'line-3f41718e0833',
+            sequence: 7,
+            x: 100,
+            y: 300,
+          ),
+          _station(
+            id: 'l6-8',
+            nameKo: '봉화산',
+            lineId: 'line-3f41718e0833',
+            sequence: 8,
+            x: 100,
+            y: 400,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'e12',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-1',
+            toStationId: 'l6-2',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e23',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-2',
+            toStationId: 'l6-3',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e34',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-3',
+            toStationId: 'l6-4',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e45',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-4',
+            toStationId: 'l6-5',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e56',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-5',
+            toStationId: 'l6-6',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e61',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-6',
+            toStationId: 'l6-1',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e17',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-1',
+            toStationId: 'l6-7',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e78',
+            lineId: 'line-3f41718e0833',
+            fromStationId: 'l6-7',
+            toStationId: 'l6-8',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final line6Projector = RealtimeTrainProjector.fromMapData(
+        data: line6Data,
+        structuredMap: line6Data.toStructuredRouteMap(),
+        lineColors: const {'line-3f41718e0833': Color(0xFFCD7C2F)},
+      );
+
+      final l6Trains = line6Projector.projectLine(
+        canonicalLineId: 'line-3f41718e0833',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 불광(200,100) 봉화산행 출발 -> 단방향 독바위(200,50, y < 100) 방면이어야 한다(역촌으로 역주행 금지).
+            RealtimeTrainPosition(
+              lineId: '1006',
+              stationName: '불광',
+              trainNo: '6101',
+              trainStatus: '2',
+              direction: '1',
+              destination: '봉화산',
+            ),
+            // 응암(100,200) 응암순환(상선) 출발 -> 역촌(150,150, x > 100, y < 200) 방면.
+            RealtimeTrainPosition(
+              lineId: '1006',
+              stationName: '응암',
+              trainNo: '6102',
+              trainStatus: '2',
+              direction: '0',
+              destination: '응암순환(상선)',
+            ),
+          ],
+        ),
+      );
+      final l6ByNo = {for (final t in l6Trains) t.trainNo: t};
+      expect(l6ByNo['6101']!.sourcePosition.dy, lessThan(100));
+      expect(l6ByNo['6102']!.sourcePosition.dx, greaterThan(100));
+      expect(l6ByNo['6102']!.sourcePosition.dy, lessThan(200));
+      expect(l6ByNo['6102']!.destinationLabel, '응암순환 · 상행');
+
+      // 7호선: 장암(1) - 자양(20) - 온수(42) - 까치울(1) - 부천종합운동장(2)
+      final line7Data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: 'line-15b3b8a93259',
+            name: '수도권 7호선',
+            color: '#747F00',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'l7-jangam',
+            nameKo: '장암',
+            lineId: 'line-15b3b8a93259',
+            sequence: 1,
+            x: 100,
+            y: 100,
+          ),
+          _station(
+            id: 'l7-jayang',
+            nameKo: '자양',
+            lineId: 'line-15b3b8a93259',
+            sequence: 20,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'l7-onsu',
+            nameKo: '온수',
+            lineId: 'line-15b3b8a93259',
+            sequence: 42,
+            x: 300,
+            y: 100,
+          ),
+          _station(
+            id: 'l7-kkachiul',
+            nameKo: '까치울',
+            lineId: 'line-15b3b8a93259',
+            sequence: 1,
+            x: 400,
+            y: 100,
+          ),
+          _station(
+            id: 'l7-bucheon',
+            nameKo: '부천종합운동장',
+            lineId: 'line-15b3b8a93259',
+            sequence: 2,
+            x: 500,
+            y: 100,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'e71',
+            lineId: 'line-15b3b8a93259',
+            fromStationId: 'l7-jangam',
+            toStationId: 'l7-jayang',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e72',
+            lineId: 'line-15b3b8a93259',
+            fromStationId: 'l7-jayang',
+            toStationId: 'l7-onsu',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e73',
+            lineId: 'line-15b3b8a93259',
+            fromStationId: 'l7-onsu',
+            toStationId: 'l7-kkachiul',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e74',
+            lineId: 'line-15b3b8a93259',
+            fromStationId: 'l7-kkachiul',
+            toStationId: 'l7-bucheon',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+      final line7Projector = RealtimeTrainProjector.fromMapData(
+        data: line7Data,
+        structuredMap: line7Data.toStructuredRouteMap(),
+        lineColors: const {'line-15b3b8a93259': Color(0xFF747F00)},
+      );
+      final l7Trains = line7Projector.projectLine(
+        canonicalLineId: 'line-15b3b8a93259',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 구역명 '뚝섬유원지' -> '자양' 해석
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '뚝섬유원지',
+              trainNo: '7247',
+              trainStatus: '1',
+              direction: '1',
+              destination: '온수',
+            ),
+            // 온수(seq=42) 하행(1) 출발(행선지가 온수 자체라 위상 순서 폴백) -> 까치울(x=400, +X) 방면
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '온수',
+              trainNo: '7231',
+              trainStatus: '2',
+              direction: '1',
+              destination: '온수',
+            ),
+          ],
+        ),
+      );
+      final l7ByNo = {for (final t in l7Trains) t.trainNo: t};
+      expect(l7ByNo['7247']?.stationId, 'l7-jayang');
+      expect(l7ByNo['7231']!.sourcePosition.dx, greaterThan(300));
+    });
+
+    test('stationId:lineId 복합 엣지 ID를 해석해 GTX-A 분리 구간이 연결되지 않는다', () {
+      const gtxLineId = 'line-8604048b6430';
+      final gtxData = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: gtxLineId,
+            name: '수도권 GTX-A',
+            color: '#9A6292',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'st-suseo',
+            nameKo: '수서',
+            lineId: gtxLineId,
+            sequence: 1,
+            x: 2700,
+            y: 2100,
+          ),
+          _station(
+            id: 'st-dongtan',
+            nameKo: '동탄',
+            lineId: gtxLineId,
+            sequence: 4,
+            x: 2200,
+            y: 2450,
+          ),
+          _station(
+            id: 'st-seoul',
+            nameKo: '서울역',
+            lineId: gtxLineId,
+            sequence: 5,
+            x: 1650,
+            y: 1330,
+          ),
+          _station(
+            id: 'st-yeonsinnae',
+            nameKo: '연신내',
+            lineId: gtxLineId,
+            sequence: 6,
+            x: 1160,
+            y: 670,
+          ),
+        ],
+        edges: const [
+          // DriftStationRepository가 내려주는 `stationId:lineId` 복합 키 형식
+          NetworkMapEdge(
+            id: 'e-south',
+            lineId: gtxLineId,
+            fromStationId: 'st-suseo:$gtxLineId',
+            toStationId: 'st-dongtan:$gtxLineId',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-north',
+            lineId: gtxLineId,
+            fromStationId: 'st-seoul:$gtxLineId',
+            toStationId: 'st-yeonsinnae:$gtxLineId',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: gtxData,
+        structuredMap: gtxData.toStructuredRouteMap(),
+        lineColors: const {gtxLineId: Color(0xFF9A6292)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: gtxLineId,
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 서울역(1650,1330)에서 서울역 종착 출발 보고: 동탄(y=2450) 쪽으로 절대 튀면 안 된다.
+            RealtimeTrainPosition(
+              lineId: '1032',
+              stationName: '서울역',
+              trainNo: '1213',
+              trainStatus: '2',
+              direction: '1',
+              destination: '서울역',
+            ),
+            // 서울역에서 운정중앙(상행) 출발 보고: 연신내(x=1160, y=670) 북서쪽 선로로 이동.
+            RealtimeTrainPosition(
+              lineId: '1032',
+              stationName: '서울역',
+              trainNo: '1214',
+              trainStatus: '2',
+              direction: '0',
+              destination: '연신내',
+            ),
+          ],
+        ),
+      );
+      final byNo = {for (final t in trains) t.trainNo: t};
+      expect(byNo['1213']!.sourcePosition, const Offset(1650, 1330));
+      expect(byNo['1214']!.sourcePosition.dy, lessThan(1330));
+      expect(byNo['1214']!.sourcePosition.dx, lessThan(1650));
+    });
+
     test('lerpAngleRadians는 ±pi 경계를 최단 회전 경로로 보간한다', () {
       final mid = lerpAngleRadians(math.pi * 0.9, -math.pi * 0.9, 0.5);
       expect(mid.abs(), closeTo(math.pi, 0.01));

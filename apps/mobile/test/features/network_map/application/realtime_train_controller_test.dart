@@ -263,4 +263,97 @@ void main() {
     controller.setActive(true);
     expect(controller.isPolling, isTrue);
   });
+
+  test(
+    '가시 노선이 maxLinesPerCycle을 넘어도 LRU·후속 배치로 뒤쪽 노선(seoul-4 등)이 기아에 빠지지 않는다',
+    () async {
+      var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+      final repo = _FakeTrainPositionRepository(
+        (q) async => RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: q.providerLineId ?? '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+            ),
+          ],
+        ),
+      );
+      final controller = RealtimeTrainController(
+        repository: repo,
+        pollInterval: const Duration(minutes: 5),
+        lineCooldown: const Duration(seconds: 12),
+        maxLinesPerCycle: 2,
+        overflowBatchDelay: const Duration(milliseconds: 20),
+        clockOverride: Clock(() => now),
+      );
+      addTearDown(controller.dispose);
+
+      final line1 = realtimeCoveredLineById('line-472a81add377')!;
+      final line3 = realtimeCoveredLineById('line-41a8c75ec9d8')!;
+      final line4Covered = realtimeCoveredLineById('seoul-4')!;
+
+      controller.updateContext(
+        projector: _buildProjector(),
+        visibleByZoom: true,
+        visibleLines: [line1, line3, line4Covered],
+      );
+      await Future<void>.delayed(Duration.zero);
+      // 첫 배치(maxLinesPerCycle=2)에서는 2개 노선만 먼저 조회.
+      expect(repo.calls, hasLength(2));
+
+      // 후속 배치 지연(20ms) 후 미조회 잔여 노선(seoul-4)을 자동으로 이어서 조회한다.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(repo.calls.map((c) => c.lineId), contains('seoul-4'));
+      expect(controller.evaluateAt(1.0), hasLength(1));
+
+      // 15초 후(쿨다운 초과) refreshNow는 가장 오래 전에 조회한 노선(line1, line3)부터 LRU 순환한다.
+      repo.calls.clear();
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(repo.calls, hasLength(2));
+    },
+  );
+
+  test('한 사이클 동시 다중 노선 응답은 단일 전환 세대로 묶어 보간 애니메이션 중단을 막는다', () async {
+    final repo = _FakeTrainPositionRepository(
+      (q) async => RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        trainPositions: [
+          RealtimeTrainPosition(
+            lineId: q.providerLineId ?? '1004',
+            stationName: '상록수',
+            trainNo: '4201',
+            trainStatus: '1',
+            direction: '1',
+            destination: '한대앞',
+          ),
+        ],
+      ),
+    );
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      maxLinesPerCycle: 6,
+    );
+    addTearDown(controller.dispose);
+
+    final line1 = realtimeCoveredLineById('line-472a81add377')!;
+    final line4Covered = realtimeCoveredLineById('seoul-4')!;
+
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line1, line4Covered],
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    // linesChanged 1회 + 배치 완료 1회 = 최대 2회(노선 수만큼 매번 재빌드하지 않음).
+    expect(notifications, lessThanOrEqualTo(2));
+  });
 }

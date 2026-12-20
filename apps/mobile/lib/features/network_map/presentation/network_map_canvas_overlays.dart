@@ -457,9 +457,15 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           final anchor = camera.sourceToViewportPoint(
             train.sourcePosition - geometry.origin,
           );
-          const cardWidth = 188.0;
-          const cardHeight = 104.0;
+          final textScale = MediaQuery.textScalerOf(
+            context,
+          ).scale(1.0).clamp(1.0, 1.6);
           const margin = 12.0;
+          final cardWidth = math.min(
+            constraints.maxWidth - margin * 2,
+            188.0 * textScale,
+          );
+          final cardHeight = 104.0 * textScale;
           final maxLeft = math.max(
             margin,
             constraints.maxWidth - cardWidth - margin,

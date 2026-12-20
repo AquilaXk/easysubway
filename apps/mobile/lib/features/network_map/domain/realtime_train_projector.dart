@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' show Color, Offset, Rect, Size;
 
+import '../../../accessible_design.dart';
 import '../../realtime/realtime_repository.dart';
 import 'map_camera.dart';
 import 'network_map_models.dart';
@@ -29,8 +30,22 @@ const Size kRealtimeTrainMarkerMaxSize = Size(44.0, 18.5);
 /// 선형 확장되는 상한 역 간격(dp).
 const double kRealtimeTrainMaxScaleStationSpacingDp = 120.0;
 
-/// `station_lines.line_sequence`가 역번호 감소 방향으로 적재된 노선.
-const Set<String> _kReversedDirectionSequenceLineIds = {'seoul-2'};
+/// 제공기관 `updnLine=0(상행)`이 `station_lines.line_sequence` 증가 방향과 일치하는 노선.
+/// (일반 노선과 2호선 본선은 `0(상행·내선)`=sequence 감소, `1(하행·외선)`=sequence 증가.)
+const Set<String> _kReversedDirectionSequenceLineIds = {'line-30886152e4f8'};
+
+/// 6호선 응암순환 단방향 루프 노선 ID.
+const String _kLine6OneWayLoopId = 'line-3f41718e0833';
+
+/// GTX-A 노선 ID(북부 서울역~운정중앙 구간은 상행이 운정중앙 방면).
+const String _kGtxALineId = 'line-8604048b6430';
+
+/// 제공기관 실운영 역명·행선지 관용 표기를 노선도 역명으로 정규화하는 노선별 별칭.
+const Map<String, Map<String, String>> _kProviderStationAliasesByLine = {
+  'seoul-2': {'성수지선': '성수', '성수종착': '성수', '신도림지선': '신도림'},
+  'line-15b3b8a93259': {'뚝섬유원지': '자양'},
+  'line-3f41718e0833': {'응암순환': '응암'},
+};
 
 /// 현재 카메라 배율에서 인접 역 간 중앙값 화면 거리(dp).
 double realtimeTrainStationSpacingDp({
@@ -178,6 +193,29 @@ class ProjectedRealtimeTrain {
   String get directionLabel =>
       direction.koreanLabel(isCircularLine: isCircularLine);
 
+  /// 팝오버·접근성 안내용 행선지 문자열('성수종착' -> '성수행', '응암순환(상선)' -> '응암순환').
+  String get destinationLabel {
+    final trimmed = destination.trim();
+    if (trimmed.isEmpty) {
+      return directionLabel;
+    }
+    var display = trimmed;
+    if (display.endsWith('종착') && display.length > 2) {
+      display = display.substring(0, display.length - 2);
+    }
+    if (display.contains('순환')) {
+      final paren = display.indexOf('(');
+      if (paren > 0) {
+        display = display.substring(0, paren);
+      }
+      return '$display · $directionLabel';
+    }
+    if (display.endsWith('지선') || display.endsWith('행')) {
+      return '$display · $directionLabel';
+    }
+    return '$display행 · $directionLabel';
+  }
+
   String get statusSummary {
     final stationLabel = stationName.endsWith('역')
         ? stationName
@@ -322,6 +360,8 @@ class _LineIndex {
     required this.stationByBaseName,
     required this.stationBySubName,
     required this.adjacency,
+    required this.cycleStationIds,
+    required this.topoOrder,
     required this.polylines,
     required this.bounds,
   });
@@ -337,6 +377,8 @@ class _LineIndex {
   final Map<String, NetworkMapStation> stationByBaseName;
   final Map<String, NetworkMapStation> stationBySubName;
   final Map<String, List<String>> adjacency;
+  final Set<String> cycleStationIds;
+  final Map<String, int> topoOrder;
   final List<_MeasuredPolyline> polylines;
   final Rect bounds;
 
@@ -346,6 +388,27 @@ class _LineIndex {
     if (key.isEmpty) {
       return null;
     }
+    final direct = _lookupNormalizedStation(key);
+    if (direct != null) {
+      return direct;
+    }
+    final aliases = _kProviderStationAliasesByLine[lineId];
+    if (aliases != null) {
+      final baseKey = _stripParen(key);
+      final aliased = aliases[key] ?? aliases[baseKey];
+      if (aliased != null) {
+        final resolved = _lookupNormalizedStation(
+          _normalizeStationKey(aliased),
+        );
+        if (resolved != null) {
+          return resolved;
+        }
+      }
+    }
+    return null;
+  }
+
+  NetworkMapStation? _lookupNormalizedStation(String key) {
     final exact = stationByExactName[key];
     if (exact != null) {
       return exact;
@@ -380,8 +443,45 @@ class _LineIndex {
       return (prev: null, next: null);
     }
 
-    // 1) 행선지 역이 같은 노선에 해석되면 BFS 최단 경로 첫 홉으로 진행 방향 확정(분기·지선 대응).
+    // 1) 6호선 응암순환 단방향 루프 전용 처리(응암->역촌->불광->독바위->연신내->구산->응암->새절).
+    if (lineId == _kLine6OneWayLoopId && cycleStationIds.contains(station.id)) {
+      return _resolveLine6OneWayLoopNeighbors(
+        station,
+        neighbors: neighbors,
+        direction: direction,
+        destination: destination,
+      );
+    }
+
     final destStation = resolveStation(destination);
+
+    // 2) 2호선 순환 본선(43역)은 무방향 BFS를 쓰면 원의 짧은 쪽으로 역주행하므로,
+    //    지선 행선지가 아닌 한 내선(시계=sequence 감소)/외선(반시계=sequence 증가) 규약을 따른다.
+    if (isCircular && cycleStationIds.contains(station.id)) {
+      final destOnBranch =
+          destStation != null && !cycleStationIds.contains(destStation.id);
+      if (destOnBranch) {
+        final towardDest = _firstHopToward(station.id, destStation.id);
+        if (towardDest != null) {
+          final next = stationsById[towardDest];
+          final prev = _pickOppositeNeighbor(station, neighbors, next);
+          return (prev: prev, next: next);
+        }
+      }
+      final loopNeighbors = [
+        for (final n in neighbors)
+          if (cycleStationIds.contains(n.id)) n,
+      ];
+      if (loopNeighbors.isNotEmpty) {
+        return _resolveCircularLoopNeighbors(
+          station,
+          loopNeighbors: loopNeighbors,
+          direction: direction,
+        );
+      }
+    }
+
+    // 3) 일반·분기·지선 노선: 행선지 역이 같은 노선에 해석되면 BFS 최단 경로 첫 홉으로 진행 방향 확정.
     if (destStation != null && destStation.id != station.id) {
       final towardDest = _firstHopToward(station.id, destStation.id);
       if (towardDest != null) {
@@ -391,29 +491,23 @@ class _LineIndex {
       }
     }
 
-    // 2) 행선지로 결정할 수 없으면 sequence + 노선 방향 규약으로 판정.
-    final reverse = _kReversedDirectionSequenceLineIds.contains(lineId);
-    // 일반 노선: 상행(up)=sequence 감소, 하행(down)=sequence 증가.
-    // 2호선(reverse=true): sequence가 반대로 적재돼 있어 부호를 뒤집는다.
-    final wantHigherSequence =
+    // 4) 행선지로 결정할 수 없으면 위상 순서(topoOrder, 없으면 sequence) + 노선 방향 규약으로 판정.
+    final reverse =
+        _kReversedDirectionSequenceLineIds.contains(lineId) ||
+        (lineId == _kGtxALineId && station.sequence >= 5);
+    final wantHigherOrder =
         (direction == RealtimeTrainDirection.down) ^ reverse;
 
+    final stationOrder = topoOrder[station.id] ?? station.sequence;
     NetworkMapStation? next;
     NetworkMapStation? prev;
     for (final candidate in neighbors) {
-      final delta = candidate.sequence - station.sequence;
+      final candidateOrder = topoOrder[candidate.id] ?? candidate.sequence;
+      final delta = candidateOrder - stationOrder;
       if (delta == 0) {
         continue;
       }
-      if (isCircular && delta.abs() > stationsBySequence.length ~/ 2) {
-        // 순환선 경계(마지막 sequence ↔ 첫 sequence) 부호 보정.
-        final wrappedHigher = delta < 0;
-        if (wrappedHigher == wantHigherSequence) {
-          next ??= candidate;
-        } else {
-          prev ??= candidate;
-        }
-      } else if ((delta > 0) == wantHigherSequence) {
+      if ((delta > 0) == wantHigherOrder) {
         next ??= candidate;
       } else {
         prev ??= candidate;
@@ -422,6 +516,79 @@ class _LineIndex {
     if (next == null && neighbors.length == 1) {
       // 종착역에서는 유일한 이웃이 반대편(prev)이다.
       prev ??= neighbors.first;
+    }
+    return (prev: prev, next: next);
+  }
+
+  ({NetworkMapStation? prev, NetworkMapStation? next})
+  _resolveCircularLoopNeighbors(
+    NetworkMapStation station, {
+    required List<NetworkMapStation> loopNeighbors,
+    required RealtimeTrainDirection direction,
+  }) {
+    // 2호선 본선: 시청(1)->충정로(2)->...->사당(19)->성수(34)->을지로입구(43)->시청(1).
+    // 외선(down, 반시계) = sequence 증가, 내선(up, 시계) = sequence 감소.
+    final wantHigherSequence = direction == RealtimeTrainDirection.down;
+    final wrapThreshold = math.max(2, cycleStationIds.length ~/ 2);
+    NetworkMapStation? next;
+    NetworkMapStation? prev;
+    for (final candidate in loopNeighbors) {
+      final delta = candidate.sequence - station.sequence;
+      if (delta == 0) continue;
+      final isHigher = delta.abs() > wrapThreshold ? delta < 0 : delta > 0;
+      if (isHigher == wantHigherSequence) {
+        next ??= candidate;
+      } else {
+        prev ??= candidate;
+      }
+    }
+    return (prev: prev, next: next);
+  }
+
+  ({NetworkMapStation? prev, NetworkMapStation? next})
+  _resolveLine6OneWayLoopNeighbors(
+    NetworkMapStation station, {
+    required List<NetworkMapStation> neighbors,
+    required RealtimeTrainDirection direction,
+    required String destination,
+  }) {
+    final loopNeighbors = [
+      for (final n in neighbors)
+        if (cycleStationIds.contains(n.id)) n,
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+    final outsideNeighbors = [
+      for (final n in neighbors)
+        if (!cycleStationIds.contains(n.id)) n,
+    ];
+
+    if (outsideNeighbors.isNotEmpty) {
+      // 응암(분기역): 상행·응암순환은 루프 진입(새절->응암->역촌), 하행은 루프 탈출(구산->응암->새절).
+      final enterLoop =
+          direction == RealtimeTrainDirection.up ||
+          destination.contains('응암순환');
+      final stem = outsideNeighbors.first;
+      final entryNeighbor = loopNeighbors.isNotEmpty
+          ? loopNeighbors.first
+          : null;
+      final exitNeighbor = loopNeighbors.isNotEmpty ? loopNeighbors.last : null;
+      return enterLoop
+          ? (prev: stem, next: entryNeighbor)
+          : (prev: exitNeighbor, next: stem);
+    }
+
+    // 역촌(2)->불광(3)->독바위(4)->연신내(5)->구산(6)->응암(1) 단방향 순환.
+    final wrapThreshold = math.max(2, cycleStationIds.length ~/ 2);
+    NetworkMapStation? next;
+    NetworkMapStation? prev;
+    for (final candidate in loopNeighbors) {
+      final delta = candidate.sequence - station.sequence;
+      if (delta == 0) continue;
+      final isForward = delta.abs() > wrapThreshold ? delta < 0 : delta > 0;
+      if (isForward) {
+        next ??= candidate;
+      } else {
+        prev ??= candidate;
+      }
     }
     return (prev: prev, next: next);
   }
@@ -620,15 +787,25 @@ class RealtimeTrainProjector {
       }
 
       // 인접 그래프 구축(edges 우선, 없으면 sequence 순서로 보강).
+      // DriftStationRepository._networkMapRideEdges는 `stationId:lineId` 복합 노드 ID를
+      // 담아 내려주므로 bare stationId와 복합 ID를 모두 해석한다.
       final adjacencySet = <String, Set<String>>{};
       for (final edge in edgesByLine[lineId] ?? const <NetworkMapEdge>[]) {
-        if (!stationsById.containsKey(edge.fromStationId) ||
-            !stationsById.containsKey(edge.toStationId) ||
-            edge.fromStationId == edge.toStationId) {
+        final fromId = _resolveEdgeStationId(
+          edge.fromStationId,
+          lineId,
+          stationsById,
+        );
+        final toId = _resolveEdgeStationId(
+          edge.toStationId,
+          lineId,
+          stationsById,
+        );
+        if (fromId == null || toId == null || fromId == toId) {
           continue;
         }
-        (adjacencySet[edge.fromStationId] ??= <String>{}).add(edge.toStationId);
-        (adjacencySet[edge.toStationId] ??= <String>{}).add(edge.fromStationId);
+        (adjacencySet[fromId] ??= <String>{}).add(toId);
+        (adjacencySet[toId] ??= <String>{}).add(fromId);
       }
       if (adjacencySet.isEmpty && stations.length >= 2) {
         for (var i = 1; i < stations.length; i += 1) {
@@ -646,11 +823,17 @@ class RealtimeTrainProjector {
 
       final covered = realtimeCoveredLineById(lineId)!;
       final isCircular = lineId == 'seoul-2';
+      final cycleStationIds = _computeCycleStationIds(adjacency);
+      final topoOrder = _computeTopologicalOrder(
+        stations: stations,
+        adjacency: adjacency,
+      );
       lineIndices[lineId] = _LineIndex(
         lineId: lineId,
         lineName: lineNameById[lineId] ?? covered.providerLineName,
         lineBadgeLabel: covered.badgeShortLabel,
-        lineColor: lineColors[lineId] ?? const Color(0xFF8D8D8D),
+        lineColor:
+            lineColors[lineId] ?? EasySubwayAccessibleColors.contentMuted,
         isCircular: isCircular,
         stationsById: stationsById,
         stationsBySequence: stations,
@@ -658,6 +841,8 @@ class RealtimeTrainProjector {
         stationByBaseName: byBase,
         stationBySubName: bySub,
         adjacency: adjacency,
+        cycleStationIds: cycleStationIds,
+        topoOrder: topoOrder,
         polylines: polylinesByLineId[lineId] ?? const [],
         bounds: Rect.fromLTRB(minX, minY, maxX, maxY),
       );
@@ -814,7 +999,9 @@ class RealtimeTrainProjector {
     }
   }
 
-  /// 같은 역·구간에서 상/하행 열차가 겹치면 진행 방향 기준 오른편 선로로 소폭 분리한다.
+  /// 같은 역·구간에서 겹친 열차를 분리한다.
+  /// - 상/하행 반대 방향 열차는 진행 방향 오른편 선로로 좌우 분리한다.
+  /// - 동일 방향 열차 2대 이상이 겹치면 선로 접선 방향으로 앞뒤 간격을 벌린다.
   List<ProjectedRealtimeTrain> _separateOverlappingTrains(
     List<ProjectedRealtimeTrain> trains,
   ) {
@@ -823,34 +1010,164 @@ class RealtimeTrainProjector {
     }
     const overlapDistanceSq = 16.0 * 16.0;
     const rightLaneShiftSource = 5.5;
+    const sameDirectionStaggerSource = 14.0;
     final adjusted = List<ProjectedRealtimeTrain>.of(trains);
-    final shifted = List<bool>.filled(trains.length, false);
+    final visited = List<bool>.filled(trains.length, false);
+
     for (var i = 0; i < trains.length; i += 1) {
-      for (var j = i + 1; j < trains.length; j += 1) {
-        final d = trains[i].sourcePosition - trains[j].sourcePosition;
-        if (d.distanceSquared > overlapDistanceSq) continue;
-        shifted[i] = true;
-        shifted[j] = true;
+      if (visited[i]) continue;
+      final cluster = <int>[i];
+      visited[i] = true;
+      var cursor = 0;
+      while (cursor < cluster.length) {
+        final current = cluster[cursor++];
+        for (var j = 0; j < trains.length; j += 1) {
+          if (visited[j]) continue;
+          final d = trains[current].sourcePosition - trains[j].sourcePosition;
+          if (d.distanceSquared <= overlapDistanceSq) {
+            visited[j] = true;
+            cluster.add(j);
+          }
+        }
       }
-    }
-    for (var i = 0; i < trains.length; i += 1) {
-      if (!shifted[i]) continue;
-      final t = trains[i];
-      // +X 오른쪽, +Y 아래쪽 좌표계에서 진행 벡터 (cos θ, sin θ)의 오른편 법선은 (-sin θ, cos θ).
-      final rightNormal = Offset(
-        -math.sin(t.headingRadians),
-        math.cos(t.headingRadians),
-      );
-      adjusted[i] = t.copyWith(
-        sourcePosition: t.sourcePosition + rightNormal * rightLaneShiftSource,
-      );
+      if (cluster.length < 2) continue;
+
+      // 동일 방향 그룹(진행각 차이 60도 이내)으로 묶는다.
+      final buckets = <List<int>>[];
+      for (final idx in cluster) {
+        final h = trains[idx].headingRadians;
+        List<int>? targetBucket;
+        for (final bucket in buckets) {
+          if (math.cos(h - trains[bucket.first].headingRadians) > 0.5) {
+            targetBucket = bucket;
+            break;
+          }
+        }
+        if (targetBucket != null) {
+          targetBucket.add(idx);
+        } else {
+          buckets.add([idx]);
+        }
+      }
+      final hasDistinctDirections = buckets.length >= 2;
+
+      for (final bucket in buckets) {
+        bucket.sort((a, b) => trains[a].trainNo.compareTo(trains[b].trainNo));
+        final count = bucket.length;
+        for (var slot = 0; slot < count; slot += 1) {
+          final idx = bucket[slot];
+          final t = trains[idx];
+          var delta = Offset.zero;
+          if (hasDistinctDirections) {
+            // +X 오른쪽, +Y 아래쪽 좌표계에서 진행 벡터 (cos θ, sin θ)의 오른편 법선은 (-sin θ, cos θ).
+            delta +=
+                Offset(
+                  -math.sin(t.headingRadians),
+                  math.cos(t.headingRadians),
+                ) *
+                rightLaneShiftSource;
+          }
+          if (count >= 2) {
+            final centered = slot - (count - 1) * 0.5;
+            delta +=
+                Offset(math.cos(t.headingRadians), math.sin(t.headingRadians)) *
+                (centered * sameDirectionStaggerSource);
+          }
+          adjusted[idx] = t.copyWith(sourcePosition: t.sourcePosition + delta);
+        }
+      }
     }
     return List<ProjectedRealtimeTrain>.unmodifiable(adjusted);
   }
 }
 
+/// 2-core 가지치기로 노선 그래프의 순환 루프(2호선 본선·6호선 응암순환) 소속 역 집합을 추출한다.
+Set<String> _computeCycleStationIds(Map<String, List<String>> adjacency) {
+  if (adjacency.length < 3) {
+    return const {};
+  }
+  final degree = <String, int>{
+    for (final entry in adjacency.entries) entry.key: entry.value.length,
+  };
+  final queue = Queue<String>();
+  for (final entry in degree.entries) {
+    if (entry.value <= 1) {
+      queue.add(entry.key);
+    }
+  }
+  final pruned = <String>{};
+  while (queue.isNotEmpty) {
+    final id = queue.removeFirst();
+    if (!pruned.add(id)) continue;
+    for (final neighbor in adjacency[id] ?? const <String>[]) {
+      if (pruned.contains(neighbor)) continue;
+      final nextDeg = (degree[neighbor] ?? 0) - 1;
+      degree[neighbor] = nextDeg;
+      if (nextDeg <= 1) {
+        queue.add(neighbor);
+      }
+    }
+  }
+  return {
+    for (final id in adjacency.keys)
+      if (!pruned.contains(id)) id,
+  };
+}
+
+/// 연결 요소별로 최소 sequence 종착역(차수 1 우선)에서 BFS 위상 깊이를 계산한다.
+/// 7호선 온수(42)-까치울(1)처럼 연장 구간에서 sequence가 리셋되는 노선에서도 단조 순서를 유지한다.
+Map<String, int> _computeTopologicalOrder({
+  required List<NetworkMapStation> stations,
+  required Map<String, List<String>> adjacency,
+}) {
+  final order = <String, int>{};
+  final candidates = List<NetworkMapStation>.of(stations)
+    ..sort((a, b) {
+      final aLeaf = (adjacency[a.id]?.length ?? 0) <= 1 ? 0 : 1;
+      final bLeaf = (adjacency[b.id]?.length ?? 0) <= 1 ? 0 : 1;
+      if (aLeaf != bLeaf) return aLeaf.compareTo(bLeaf);
+      final seqCmp = a.sequence.compareTo(b.sequence);
+      if (seqCmp != 0) return seqCmp;
+      return a.stationCode.compareTo(b.stationCode);
+    });
+
+  for (final root in candidates) {
+    if (order.containsKey(root.id)) continue;
+    final queue = Queue<String>()..add(root.id);
+    order[root.id] = 0;
+    while (queue.isNotEmpty) {
+      final current = queue.removeFirst();
+      final depth = order[current]!;
+      for (final next in adjacency[current] ?? const <String>[]) {
+        if (order.containsKey(next)) continue;
+        order[next] = depth + 1;
+        queue.add(next);
+      }
+    }
+  }
+  return order;
+}
+
 Offset _offsetOf(NetworkMapStation station) =>
     Offset(station.position.x.toDouble(), station.position.y.toDouble());
+
+String? _resolveEdgeStationId(
+  String endpoint,
+  String lineId,
+  Map<String, NetworkMapStation> stationsById,
+) {
+  if (stationsById.containsKey(endpoint)) {
+    return endpoint;
+  }
+  final suffix = ':$lineId';
+  if (endpoint.endsWith(suffix)) {
+    final stripped = endpoint.substring(0, endpoint.length - suffix.length);
+    if (stationsById.containsKey(stripped)) {
+      return stripped;
+    }
+  }
+  return null;
+}
 
 String _normalizeStationKey(String raw) {
   var value = raw.trim().replaceAll(RegExp(r'\s+'), '');

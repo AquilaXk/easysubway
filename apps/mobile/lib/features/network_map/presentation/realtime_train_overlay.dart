@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../application/realtime_train_controller.dart';
 import '../domain/map_camera.dart';
@@ -184,7 +185,7 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
           style: TextStyle(
             color: EasySubwayColorPrimitives.neutralWhite,
             fontSize: effectiveSize,
-            fontWeight: EasySubwayFontWeight.markGlyph,
+            fontWeight: EasySubwayFontWeight.emphasis,
             height: 1.0,
           ),
         ),
@@ -266,8 +267,9 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
   final String? selectedTrainId;
 
   static final Paint _shadowPaint = Paint()
-    ..color = const Color(0x38000000)
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
+    ..style = PaintingStyle.fill
+    ..color = EasySubwayFanMenuColors.pinClearShadow
+    ..isAntiAlias = true;
 
   static final Paint _bodyFillPaint = Paint()
     ..style = PaintingStyle.fill
@@ -429,9 +431,7 @@ class RealtimeTrainPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final destinationText = train.destination.isEmpty
-        ? train.directionLabel
-        : '${train.destination}행 · ${train.directionLabel}';
+    final destinationText = train.destinationLabel;
     return Semantics(
       container: true,
       label:
@@ -439,8 +439,11 @@ class RealtimeTrainPopover extends StatelessWidget {
       child: Material(
         key: Key('realtimeTrainPopover-${train.id}'),
         color: EasySubwayPopoverColors.surface,
-        elevation: 6,
-        borderRadius: BorderRadius.circular(EasySubwayRadius.card),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(EasySubwayRadius.card),
+          side: const BorderSide(color: EasySubwayPopoverColors.actionSurface),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           child: Column(
@@ -450,24 +453,27 @@ class RealtimeTrainPopover extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
+                  SizedBox(
                     width: 20,
                     height: 20,
-                    decoration: BoxDecoration(
-                      color: train.lineColor,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: Text(
-                          train.lineBadgeLabel,
-                          style: const TextStyle(
-                            color: EasySubwayColorPrimitives.neutralWhite,
-                            fontSize: 10,
-                            fontWeight: EasySubwayFontWeight.markGlyph,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: train.lineColor,
+                        shape: const CircleBorder(),
+                      ),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Text(
+                              train.lineBadgeLabel,
+                              style: const TextStyle(
+                                color: EasySubwayColorPrimitives.neutralWhite,
+                                fontSize: 10,
+                                fontWeight: EasySubwayFontWeight.emphasis,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -497,7 +503,11 @@ class RealtimeTrainPopover extends StatelessWidget {
                       tooltip: '닫기',
                       color: EasySubwayPopoverColors.onSurface,
                       onPressed: onClose,
-                      icon: const Icon(Icons.close),
+                      icon: const AppSvgIcon.tabler(
+                        'x',
+                        size: 16,
+                        color: EasySubwayPopoverColors.onSurface,
+                      ),
                     ),
                   ),
                 ],
