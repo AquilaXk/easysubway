@@ -218,7 +218,7 @@ jobs:
   notify-chain-failure:
     name: Notify Slack on chain failure
     needs: [identify, chain]
-    if: ${{ always() && needs.identify.outputs.rc == 'true' && needs.chain.result == 'failure' }}
+    if: ${{ always() && (needs.identify.result == 'failure' || needs.identify.result == 'cancelled' || (needs.identify.outputs.rc == 'true' && (needs.chain.result == 'failure' || needs.chain.result == 'cancelled'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -242,8 +242,9 @@ jobs:
                   type: mrkdwn
                   text: |
                     *EasySubway Data Pack Release Chain Failed*
-                    • rc run: `${{ needs.identify.outputs.run_id }}`
-                    • head sha: `${{ needs.identify.outputs.head_sha }}`
+                    • identify: `${{ needs.identify.result }}` / chain: `${{ needs.chain.result }}`
+                    • rc run: `${{ needs.identify.outputs.run_id || 'unknown' }}`
+                    • head sha: `${{ needs.identify.outputs.head_sha || 'unknown' }}`
                     • repo: `${{ github.repository }}`
                     • run: <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|GitHub Actions 열기>
 

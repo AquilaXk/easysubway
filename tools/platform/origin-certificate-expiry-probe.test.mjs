@@ -134,9 +134,16 @@ test("CI는 이 계약을 한 번 실행하고 compose와 같은 이미지로 bl
 });
 
 // 배포 게이트가 같은 집합을 돌린다는 점(하위 디렉터리 제외)은 deploy-observability-config.test.mjs의 PREVIEW 시험이 확인한다.
-test("CI는 promtool로 infra/prometheus 바로 아래의 *.test.yml 전부를 glob 하나로 시험한다 (#270)", () => {
+test("CI는 promtool로 infra/prometheus와 infra/homeserver/k3s의 *.test.yml 전부를 각각 glob 하나로 시험한다 (#270)", () => {
   const promtoolLines = read(".github/workflows/platform-ci.yml").split("\n").filter((line) => /promtool .*test rules /u.test(line));
-  assert.equal(promtoolLines.length, 1, "CI의 promtool test rules 단계는 하나다");
-  const words = promtoolLines[0].trim().split(/\s+/u);
-  assert.deepEqual(words.slice(words.indexOf("rules") + 1), ["infra/prometheus/*.test.yml"], "시험 파일을 나열하지 않고 glob 하나만 넘긴다");
+  assert.equal(promtoolLines.length, 2, "CI의 promtool test rules 단계는 compose·k3s 각 하나씩 둘이다");
+  const targets = promtoolLines.map((line) => {
+    const words = line.trim().split(/\s+/u);
+    return words.slice(words.indexOf("rules") + 1);
+  });
+  assert.deepEqual(
+    targets,
+    [["infra/prometheus/*.test.yml"], ["infra/homeserver/k3s/*.test.yml"]],
+    "시험 파일을 나열하지 않고 compose·k3s 각각 glob 하나만 넘긴다",
+  );
 });

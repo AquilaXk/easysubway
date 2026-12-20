@@ -552,8 +552,153 @@ kc apply -f "${WORKDIR}/60-backup-cronjobs.yaml" >/dev/null
 
 if [[ "${OBSERVABILITY_ENABLED}" == "true" ]]; then
 	ALERTMANAGER_CONFIG_SRC="${REPO_DIR}/infra/alertmanager/alertmanager.local.yml"
+	ALERTMANAGER_CONFIG_ORIGIN="repo-local-default"
 	if [[ -f "${HOME_APP_DIR}/alertmanager.yml" ]]; then
 		ALERTMANAGER_CONFIG_SRC="${HOME_APP_DIR}/alertmanager.yml"
+		ALERTMANAGER_CONFIG_ORIGIN="host-override"
+	fi
+	inspect_alertmanager_receiver_status() {
+		python3 -c '
+import re, sys
+from pathlib import Path
+
+def strip_comment(line):
+    quote = None
+    escaped = False
+    for i, ch in enumerate(line):
+        if quote == "\"":
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == "\"":
+                quote = None
+        elif quote == "\x27":
+            if ch == "\x27":
+                quote = None
+        else:
+            if ch in ("\x27", "\""):
+                quote = ch
+            elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+                return line[:i].rstrip()
+    return line.rstrip()
+
+def unquote(val):
+    val = val.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("\x27", "\""):
+        return val[1:-1]
+    return val
+
+def non_empty_flow_list(rest):
+    val = rest.strip()
+    if not val or val in ("[]", "null", "~"):
+        return False
+    if val.startswith("[") and val.endswith("]"):
+        return bool(re.sub(r"[\s,{}\[\]]+", "", val[1:-1]))
+    return True
+
+raw = Path(sys.argv[1]).read_text(encoding="utf-8")
+lines = []
+for raw_line in raw.splitlines():
+    cleaned = strip_comment(raw_line)
+    if cleaned.strip():
+        lines.append((len(cleaned) - len(cleaned.lstrip(" ")), cleaned.strip()))
+
+integration_re = re.compile(
+    r"^(?:email|webhook|slack|pagerduty|opsgenie|wechat|victorops|pushover|sns|telegram|discord|webex|msteams|msteamsv2|jira|rocketchat)_configs\s*:(.*)$"
+)
+section = None
+route_child_indent = None
+route_skip_indent = None
+root_receiver = ""
+recv_list_indent = None
+receivers = {}
+item_name = None
+item_has_cfg = False
+item_field_indent = None
+
+def flush_item():
+    global item_name, item_has_cfg, item_field_indent
+    if item_name is not None:
+        receivers[item_name] = receivers.get(item_name, False) or item_has_cfg
+    item_name = None
+    item_has_cfg = False
+    item_field_indent = None
+
+def handle_receiver_kv(kv_text, kv_indent, idx):
+    global item_name, item_has_cfg, item_field_indent
+    if item_field_indent is None:
+        item_field_indent = kv_indent
+    elif kv_indent != item_field_indent:
+        return
+    m_name = re.match(r"^name\s*:\s*(.+)$", kv_text)
+    if m_name:
+        item_name = unquote(m_name.group(1))
+        return
+    m_cfg = integration_re.match(kv_text)
+    if not m_cfg:
+        return
+    rest = m_cfg.group(1).strip()
+    if rest:
+        if non_empty_flow_list(rest):
+            item_has_cfg = True
+    elif idx + 1 < len(lines):
+        next_indent, next_text = lines[idx + 1]
+        is_top_level = next_indent == 0 and not next_text.startswith("-")
+        is_next_recv = recv_list_indent is not None and next_indent == recv_list_indent and bool(re.match(r"^-(?:\s|$)", next_text))
+        if not is_top_level and not is_next_recv and next_indent >= kv_indent and re.match(r"^-(?:\s|$)", next_text):
+            if next_text[1:].strip() != "{}":
+                item_has_cfg = True
+
+for idx, (indent, text) in enumerate(lines):
+    if indent == 0 and not (section == "receivers" and re.match(r"^-(?:\s|$)", text)):
+        flush_item()
+        route_child_indent = None
+        route_skip_indent = None
+        recv_list_indent = None
+        if re.match(r"^route\s*:$", text):
+            section = "route"
+        elif re.match(r"^receivers\s*:$", text):
+            section = "receivers"
+        else:
+            section = None
+        continue
+    if section == "route":
+        if route_child_indent is None:
+            route_child_indent = indent
+        if route_skip_indent is not None:
+            if indent > route_skip_indent or (indent == route_skip_indent and re.match(r"^-(?:\s|$)", text)):
+                continue
+            route_skip_indent = None
+        if indent == route_child_indent:
+            if re.match(r"^routes\s*:", text):
+                route_skip_indent = indent
+            elif re.match(r"^receiver\s*:", text):
+                root_receiver = unquote(text.split(":", 1)[1])
+    elif section == "receivers":
+        if (recv_list_indent is None or indent == recv_list_indent) and re.match(r"^-(?:\s|$)", text):
+            flush_item()
+            recv_list_indent = indent
+            after_dash = text[1:].lstrip(" ")
+            if after_dash:
+                kv_indent = indent + (len(text) - len(after_dash))
+                handle_receiver_kv(after_dash, kv_indent, idx)
+        elif recv_list_indent is not None and indent > recv_list_indent:
+            handle_receiver_kv(text, indent, idx)
+
+flush_item()
+configured = bool(root_receiver) and receivers.get(root_receiver, False)
+print("configured" if configured else "null_only")
+' "$1"
+	}
+	ALERTMANAGER_RECEIVER_STATUS="$(inspect_alertmanager_receiver_status "${ALERTMANAGER_CONFIG_SRC}")"
+	if [[ "${ALERTMANAGER_RECEIVER_STATUS}" != "configured" ]]; then
+		printf 'WARNING: alertmanager config (%s) has no external notification receiver (%s); Prometheus alerts will be dropped\n' \
+			"${ALERTMANAGER_CONFIG_ORIGIN}" "${ALERTMANAGER_RECEIVER_STATUS}" >&2
+		if [[ "${EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER:-false}" == "true" ]]; then
+			printf 'ERROR: EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER=true blocks deploying a null-only Alertmanager config\n' >&2
+			exit 1
+		fi
 	fi
 	kc create configmap prometheus-config \
 		--from-file=prometheus.yml="${K8S_DIR}/prometheus.yml" \

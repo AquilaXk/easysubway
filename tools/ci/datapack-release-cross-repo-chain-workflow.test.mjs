@@ -26,7 +26,7 @@ const FAILURE_GUARD = "    if: ${{ "
   + "&& github.event.workflow_run.path == '.github/workflows/datapack-release.yml' "
   + "&& (github.event.workflow_run.display_title == 'Data Pack Release (release-candidate)' || github.event.workflow_run.display_title == 'Data Pack Release (production-publish)') }}";
 const CHAIN_GUARD = "    if: ${{ needs.identify.outputs.rc == 'true' }}";
-const NOTIFY_GUARD = "    if: ${{ always() && needs.identify.outputs.rc == 'true' && needs.chain.result == 'failure' }}";
+const NOTIFY_GUARD = "    if: ${{ always() && (needs.identify.result == 'failure' || needs.identify.result == 'cancelled' || (needs.identify.outputs.rc == 'true' && (needs.chain.result == 'failure' || needs.chain.result == 'cancelled'))) }}";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 

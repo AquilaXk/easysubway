@@ -161,7 +161,7 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   assert.match(k3sAlerts, /AlertmanagerFailedReload/);
   assert.match(k3sAlerts, /AlertmanagerFailedToSendAlerts/);
   assert.equal(existsSync(fileURLToPath(new URL(`${K8S}/alerts.test.yml`, root))), true);
-  assert.match(read(".github/workflows/platform-ci.yml"), /test rules \/etc\/prometheus\/alerts\.test\.yml/);
+  assert.match(read(".github/workflows/platform-ci.yml"), /test rules infra\/homeserver\/k3s\/\*\.test\.yml/);
   assert.match(k3sAlerts, /MinioDriveUsageWarning/);
   assert.match(k3sAlerts, /MinioDriveUsageCritical/);
   assert.match(k3sAlerts, /MinioDatapackBucketUsageWarning/);
@@ -1433,73 +1433,120 @@ test("k3s 관측성 전용 배포 스크립트는 입력 검증·단독 잠금·
   assert.equal(badDir.status, 2);
   assert.match(badDir.stderr, /invalid HOME_APP_DIR/);
 
-  // Alertmanager 수신자 검사 함수가 null-only·주석·빈 리스트와 실제 외부 수신자 구성을 정확히 구분한다.
+  // Alertmanager 수신자 검사 함수가 null-only·주석·빈 리스트·키 순서·0들여쓰기·인용 #·실제 외부 수신자 구성을 정확히 구분한다.
+  const deployScript = read("tools/deploy/homeserver-k8s-deploy.sh");
   const amFnMatch = script.match(/inspect_alertmanager_receiver_status\(\) \{[\s\S]*?\n\}/);
-  assert.ok(amFnMatch, "inspect_alertmanager_receiver_status function missing");
+  const deployAmFnMatch = deployScript.match(/inspect_alertmanager_receiver_status\(\) \{[\s\S]*?\n\t\}/);
+  assert.ok(amFnMatch, "inspect_alertmanager_receiver_status function missing in observability script");
+  assert.ok(deployAmFnMatch, "inspect_alertmanager_receiver_status function missing in deploy script");
   assert.match(script, /HOME_APP_DIR\}\/alertmanager\.yml/);
   assert.match(script, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER/);
-  assert.match(read("tools/deploy/homeserver-k8s-deploy.sh"), /HOME_APP_DIR\}\/alertmanager\.yml/);
+  assert.match(deployScript, /HOME_APP_DIR\}\/alertmanager\.yml/);
+  assert.match(deployScript, /EASYSUBWAY_REQUIRE_ALERTMANAGER_RECEIVER/);
 
   const amDir = mkdtempSync(join(tmpdir(), "k3s-am-check-"));
   try {
-    const runAmInspect = (cfgPath) =>
-      spawnSync("bash", ["-euo", "pipefail", "-c", `${amFnMatch[0]}\ninspect_alertmanager_receiver_status "$1"`, "_", cfgPath], {
+    const runAmInspect = (fnBody, cfgPath) =>
+      spawnSync("bash", ["-euo", "pipefail", "-c", `${fnBody}\ninspect_alertmanager_receiver_status "$1"`, "_", cfgPath], {
         encoding: "utf8",
       });
+    const assertBoth = (cfgPath, expected, label) => {
+      for (const [scriptLabel, fnBody] of [["observability", amFnMatch[0]], ["deploy", deployAmFnMatch[0]]]) {
+        const res = runAmInspect(fnBody, cfgPath);
+        assert.equal(res.status, 0, `${scriptLabel}:${label}: ${res.stderr}`);
+        assert.equal(res.stdout.trim(), expected, `${scriptLabel}:${label}`);
+      }
+    };
 
     // 저장소 기본 alertmanager.local.yml은 operations-null 단독이라 null_only로 분류된다.
-    const localRun = runAmInspect(fileURLToPath(new URL("infra/alertmanager/alertmanager.local.yml", root)));
-    assert.equal(localRun.status, 0, localRun.stderr);
-    assert.equal(localRun.stdout.trim(), "null_only");
+    assertBoth(fileURLToPath(new URL("infra/alertmanager/alertmanager.local.yml", root)), "null_only", "local-default");
 
-    // 주석 처리되었거나 빈 리스트(email_configs: [])만 있는 수신자도 null_only다.
-    const emptyCfg = join(amDir, "empty.yml");
-    writeFileSync(emptyCfg, [
-      "route:",
-      "  receiver: ops",
-      "receivers:",
-      "  - name: ops",
-      "    # slack_configs:",
-      "    email_configs: []",
-      "",
-    ].join("\n"));
-    assert.equal(runAmInspect(emptyCfg).stdout.trim(), "null_only");
-
-    // root route가 null이고 하위 경로에만 외부 수신자가 있어도 기본 누락 경로가 남으므로 null_only다.
-    const rootNullCfg = join(amDir, "root-null.yml");
-    writeFileSync(rootNullCfg, [
-      "route:",
-      "  receiver: operations-null",
-      "  routes:",
-      "    - receiver: ops-slack",
-      "receivers:",
-      "  - name: operations-null",
-      "  - name: ops-slack",
-      "    slack_configs:",
-      "      - api_url: https://hooks.example.test/services/unit",
-      "",
-    ].join("\n"));
-    assert.equal(runAmInspect(rootNullCfg).stdout.trim(), "null_only");
-
-    // root route 수신자에 실제 외부 채널이 설정되면 configured로 판정한다.
-    const realCfg = join(amDir, "real.yml");
-    writeFileSync(realCfg, [
-      "route:",
-      "  receiver: operations-email",
-      "  routes:",
-      "    - receiver: null",
-      "      matchers:",
-      "        - alertname = InfoInhibitor",
-      "receivers:",
-      "  - name: operations-email",
-      "    email_configs:",
-      "      - to: ops@example.test",
-      "  - name: null",
-      "",
-    ].join("\n"));
-    const realRun = runAmInspect(realCfg);
-    assert.equal(realRun.status, 0, realRun.stderr);
-    assert.equal(realRun.stdout.trim(), "configured");
+    const fixtures = [
+      ["empty.yml", "null_only", [
+        "route:",
+        "  receiver: ops",
+        "receivers:",
+        "  - name: ops",
+        "    # slack_configs:",
+        "    email_configs: []",
+      ]],
+      ["empty-flow-obj.yml", "null_only", [
+        "route:",
+        "  receiver: ops",
+        "receivers:",
+        "  - name: ops",
+        "    email_configs: [{}]",
+      ]],
+      ["root-null.yml", "null_only", [
+        "route:",
+        "  receiver: operations-null",
+        "  routes:",
+        "    - receiver: ops-slack",
+        "receivers:",
+        "  - name: operations-null",
+        "  - name: ops-slack",
+        "    slack_configs:",
+        "      - api_url: https://hooks.example.test/services/unit",
+      ]],
+      ["multiline-dash-root-null.yml", "null_only", [
+        "route:",
+        "  receiver: operations-null",
+        "receivers:",
+        "  - name: operations-null",
+        "  -",
+        "    name: ops-slack",
+        "    slack_configs:",
+        "      - api_url: https://hooks.example.test/services/unit",
+      ]],
+      ["real.yml", "configured", [
+        "route:",
+        "  receiver: operations-email",
+        "  routes:",
+        "    - receiver: null",
+        "      matchers:",
+        "        - alertname = InfoInhibitor",
+        "receivers:",
+        "  - name: operations-email",
+        "    email_configs:",
+        "      - to: ops@example.test",
+        "  - name: null",
+      ]],
+      ["route-receiver-after-routes.yml", "configured", [
+        "route:",
+        "  group_by: ['alertname']",
+        "  routes:",
+        "  - receiver: null",
+        "    matchers:",
+        "    - alertname = InfoInhibitor",
+        "  receiver: operations-slack",
+        "receivers:",
+        "- name: operations-slack",
+        "  slack_configs:",
+        "  - api_url: https://hooks.example.test/services/unit",
+        "- name: null",
+      ]],
+      ["configs-before-name.yml", "configured", [
+        "route:",
+        "  receiver: \"ops#primary\"",
+        "receivers:",
+        "  - slack_configs:",
+        "      - api_url: https://hooks.example.test/services/unit",
+        "        channel: \"#ops-alerts\"",
+        "    name: \"ops#primary\"",
+      ]],
+      ["flow-configured.yml", "configured", [
+        "route:",
+        "  receiver: ops",
+        "receivers:",
+        "  - name: ops",
+        "    slack_configs: [{api_url: https://hooks.example.test/services/unit}]",
+      ]],
+    ];
+    for (const [name, expected, contentLines] of fixtures) {
+      const cfgPath = join(amDir, name);
+      writeFileSync(cfgPath, `${contentLines.join("\n")}\n`);
+      assertBoth(cfgPath, expected, name);
+    }
   } finally {
     rmSync(amDir, { recursive: true, force: true });
   }
