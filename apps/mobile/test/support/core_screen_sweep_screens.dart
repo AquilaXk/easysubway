@@ -160,7 +160,7 @@ final sweepScreens = <SweepScreen>[
     '경로 결과(승강장 간격 시트)',
     (context) async {
       await _openJourney(context, search: true);
-      await _tapEntry(context.tester, find.text('틈이 좁은 문 3-2'));
+      await scrollAndTapEntry(context.tester, find.text('틈이 좁은 문 3-2'));
     },
     find.byKey(const Key('platform-gap-bottomsheet-boundary')),
   ),
@@ -305,10 +305,10 @@ final sweepScreens = <SweepScreen>[
   ),
   SweepScreen('제보 상세', (context) async {
     await _openSettingsEntry(context, const Key('myReportsSettingsButton'));
-    await _tapEntry(
+    await scrollAndTapEntry(
       context.tester,
       find.byKey(const Key('myReport-report-1')),
-      scrollable: _scrollableIn(const Key('myReportsScreen')),
+      scrollable: verticalScrollableIn(const Key('myReportsScreen')),
     );
   }, find.byKey(const Key('myReportDetailScreen'))),
   SweepScreen('지역 메뉴', (context) async {
@@ -361,14 +361,11 @@ final sweepScreens = <SweepScreen>[
   SweepScreen('시설 상세', (context) async {
     await _openStationDetail(context);
     // 큰 글자에서는 역정보 그리드 항목이 화면 밖에 있어 지연 생성 목록을 스크롤해 연다.
-    final item = find.byKey(
-      const Key('stationFacilityDetailButton-facility-elevator-1'),
+    await scrollAndTapEntry(
+      context.tester,
+      find.byKey(const Key('stationFacilityDetailButton-facility-elevator-1')),
+      scrollable: verticalScrollableIn(const Key('stationDetailSheet')),
     );
-    await scrollStationDetailTo(context.tester, item);
-    await context.tester.ensureVisible(item);
-    await context.tester.pumpAndSettle();
-    await context.tester.tap(item);
-    await context.tester.pumpAndSettle();
   }, find.byKey(const Key('facilityDetailAppBar'))),
   SweepScreen('오류 참조 번호 시트', (context) async {
     unawaited(
@@ -536,10 +533,10 @@ Future<void> _pumpUntilGone(WidgetTester tester, Finder finder) async {
 
 Future<void> _openUserDataDeletion(SweepScreenContext context) async {
   await _openSettingsEntry(context, const Key('settingsSupportPrivacyButton'));
-  await _tapEntry(
+  await scrollAndTapEntry(
     context.tester,
     find.byKey(const Key('dataDeletionAccessItem')),
-    scrollable: _scrollableIn(const Key('supportAccessScreen')),
+    scrollable: verticalScrollableIn(const Key('supportAccessScreen')),
   );
 }
 
@@ -576,8 +573,16 @@ Future<void> _openStationSearchResults(SweepScreenContext context) async {
   await context.tester.pumpAndSettle(const Duration(seconds: 1));
 }
 
-Finder _scrollableIn(Key containerKey) => find
-    .descendant(of: find.byKey(containerKey), matching: find.byType(Scrollable))
+/// [containerKey] 안의 첫 번째 세로 스크롤(`AxisDirection.down`)을 찾는다.
+/// 상단 가로 호선 칩 바 등 가로 `Scrollable`을 잘못 잡지 않도록 축을 한정한다.
+Finder verticalScrollableIn(Key containerKey) => find
+    .descendant(
+      of: find.byKey(containerKey),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    )
     .first;
 
 /// 역 상세 시트의 지연 생성 목록을 스크롤해 [target]을 화면에 올린다.
@@ -588,16 +593,17 @@ Future<void> scrollStationDetailTo(
 }) => tester.scrollUntilVisible(
   target,
   delta,
-  scrollable: _scrollableIn(const Key('stationDetailSheet')),
+  scrollable: verticalScrollableIn(const Key('stationDetailSheet')),
 );
 
 /// 역 상세의 하단 `전체 시간표` 버튼으로 시간표 화면을 연다.
 Future<void> _openStationTimetable(SweepScreenContext context) async {
   await _openStationDetail(context);
-  final button = find.byKey(const Key('stationTimetableButton'));
-  await scrollStationDetailTo(context.tester, button, delta: 250);
-  await context.tester.tap(button);
-  await context.tester.pumpAndSettle();
+  await scrollAndTapEntry(
+    context.tester,
+    find.byKey(const Key('stationTimetableButton')),
+    scrollable: verticalScrollableIn(const Key('stationDetailSheet')),
+  );
 }
 
 Future<void> _openSettings(SweepScreenContext context) =>
@@ -608,27 +614,60 @@ const _settingsServiceInfoKey = Key('settingsServiceInfoButton');
 /// 설정 화면의 항목 하나를 눌러 그 화면을 연다.
 Future<void> _openSettingsEntry(SweepScreenContext context, Key entry) async {
   await _openSettings(context);
-  await _tapEntry(
+  await scrollAndTapEntry(
     context.tester,
     find.byKey(entry),
-    scrollable: _scrollableIn(const Key('settingsScreen')),
+    scrollable: verticalScrollableIn(const Key('settingsScreen')),
   );
+}
+
+/// [scrollable]을 한 방향으로 조금씩 움직여 지연 생성 목록에서 [entry]가 트리에
+/// 마운트될 때까지 찾는다. 끝단에 닿아 스크롤 위치가 더 변하지 않으면 즉시 멈춘다.
+Future<bool> _scrollDirectionUntilMounted(
+  WidgetTester tester,
+  Finder entry,
+  Finder scrollable,
+  double delta, {
+  int maxScrolls = 50,
+}) async {
+  final state = tester.state<ScrollableState>(scrollable);
+  for (var i = 0; i < maxScrolls && entry.evaluate().isEmpty; i++) {
+    final before = state.position.pixels;
+    await tester.drag(scrollable, Offset(0, -delta));
+    await tester.pumpAndSettle();
+    if (entry.evaluate().isNotEmpty) {
+      return true;
+    }
+    if ((state.position.pixels - before).abs() < 0.5) {
+      break;
+    }
+  }
+  return entry.evaluate().isNotEmpty;
 }
 
 /// 목록 항목을 화면 안으로 스크롤한 뒤 누른다. 실기의 짧은 화면에서는 지연 생성
 /// 목록(`ListView`)의 `cacheExtent` 밖에 있는 항목이 아직 빌드되지 않아
-/// `ensureVisible`만으로 찾을 수 없으므로, [scrollable]이 주어지면 먼저
-/// `scrollUntilVisible`로 항목을 트리에 올린 뒤 화면 안으로 맞춘다.
-Future<void> _tapEntry(
+/// `ensureVisible`만으로 찾을 수 없으므로, [scrollable]이 주어지면 아래·위 순서로
+/// 스크롤해 항목을 먼저 트리에 올린 뒤 화면 안으로 맞춰 누른다.
+Future<void> scrollAndTapEntry(
   WidgetTester tester,
   Finder entry, {
   Finder? scrollable,
   // ListView 기본 cacheExtent(250.0dp) 이하 보폭으로 이동해 짧은 화면에서도 항목을 건너뛰지 않는다.
   double delta = 250,
 }) async {
-  if (scrollable != null) {
-    await tester.scrollUntilVisible(entry, delta, scrollable: scrollable);
-    await tester.pumpAndSettle();
+  if (scrollable != null && entry.evaluate().isEmpty) {
+    final state = tester.state<ScrollableState>(scrollable);
+    final initialPixels = state.position.pixels;
+    final foundDown = await _scrollDirectionUntilMounted(
+      tester,
+      entry,
+      scrollable,
+      delta,
+    );
+    if (!foundDown && initialPixels > state.position.minScrollExtent) {
+      await _scrollDirectionUntilMounted(tester, entry, scrollable, -delta);
+    }
   }
   await tester.ensureVisible(entry);
   await tester.pumpAndSettle();
@@ -642,20 +681,20 @@ Future<void> _openServiceInfoEntry(
   Key entry,
 ) async {
   await _openSettingsEntry(context, _settingsServiceInfoKey);
-  await _tapEntry(
+  await scrollAndTapEntry(
     context.tester,
     find.byKey(entry),
-    scrollable: _scrollableIn(const Key('serviceInfoScreen')),
+    scrollable: verticalScrollableIn(const Key('serviceInfoScreen')),
   );
 }
 
 /// 좌측 메뉴의 항목 하나를 눌러 그 화면을 연다.
 Future<void> _openMenuEntry(SweepScreenContext context, String entryKey) async {
   await _openMenu(context);
-  await _tapEntry(
+  await scrollAndTapEntry(
     context.tester,
     find.byKey(Key(entryKey)),
-    scrollable: _scrollableIn(const Key('networkMapMenuPanel')),
+    scrollable: verticalScrollableIn(const Key('networkMapMenuPanel')),
   );
 }
 
@@ -667,39 +706,45 @@ Future<void> _openMenu(SweepScreenContext context) async {
 Future<void> _openTrainSearchResults(SweepScreenContext context) async {
   await _openMenuEntry(context, 'networkMapMenuTrainSearchButton');
   final tester = context.tester;
+  final trainScrollable = verticalScrollableIn(
+    const Key('trainSearchScrollView'),
+  );
   await tester.enterText(
     find.byKey(const Key('trainSearchDepartureField')),
     '서울',
   );
   await tester.pump(const Duration(milliseconds: 350));
-  await _tapEntry(
+  await scrollAndTapEntry(
     tester,
     find.byKey(const Key('trainSearchStationSuggestion-departure-NAT010000')),
+    scrollable: trainScrollable,
   );
   await tester.enterText(
     find.byKey(const Key('trainSearchArrivalField')),
     '대전',
   );
   await tester.pump(const Duration(milliseconds: 350));
-  await _tapEntry(
+  await scrollAndTapEntry(
     tester,
     find.byKey(const Key('trainSearchStationSuggestion-arrival-NAT011668')),
+    scrollable: trainScrollable,
   );
-  await _tapEntry(tester, find.byKey(const Key('trainSearchSubmitButton')));
+  await scrollAndTapEntry(
+    tester,
+    find.byKey(const Key('trainSearchSubmitButton')),
+    scrollable: trainScrollable,
+  );
   final card = find.byKey(const Key('trainSearchJourneyCard-outbound-101'));
-  await tester.scrollUntilVisible(
-    card,
-    200,
-    scrollable: _scrollableIn(const Key('trainSearchScrollView')),
-  );
+  await tester.scrollUntilVisible(card, 200, scrollable: trainScrollable);
   await tester.pumpAndSettle();
 }
 
 Future<void> _openTrainTimetableModal(SweepScreenContext context) async {
   await _openTrainSearchResults(context);
-  await _tapEntry(
+  await scrollAndTapEntry(
     context.tester,
     find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+    scrollable: verticalScrollableIn(const Key('trainSearchScrollView')),
   );
 }
 

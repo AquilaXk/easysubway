@@ -13,6 +13,7 @@ import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_timetable_screen.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -486,25 +487,8 @@ void main() {
       '경로 결과·상세',
       '알림함',
     ];
-    const settingsSubscreenNames = <String>[
-      '보행 프로필 선택',
-      '알림 설정',
-      '내 제보',
-      '제보 상세',
-      '서비스 정보',
-      '오픈소스 라이선스',
-      '도움말',
-      '문의',
-      '사용자 정보 삭제',
-      '사용자 정보 삭제 확인 창',
-      '사용자 정보 삭제 완료',
-    ];
     final coreScreens = [
       for (final name in coreScreenNames)
-        sweepScreens.singleWhere((entry) => entry.name == name),
-    ];
-    final settingsSubscreens = [
-      for (final name in settingsSubscreenNames)
         sweepScreens.singleWhere((entry) => entry.name == name),
     ];
     const deviceProfiles = [
@@ -563,7 +547,7 @@ void main() {
         tester.platformDispatcher.clearTextScaleFactorTestValue();
       });
 
-      try {
+      Future<void> checkScreen() async {
         final navigatorKey = GlobalKey<NavigatorState>();
         const theme = SweepTheme.standard;
         await tester.pumpWidget(
@@ -577,7 +561,11 @@ void main() {
             dataPackUpdateStateRepository: screen.dataPackUpdateStateRepository,
           ),
         );
-        await tester.pumpAndSettle();
+        if (screen.onboardingStore == null) {
+          await tester.pumpAndSettle();
+        } else {
+          await tester.pump();
+        }
         await screen.open(
           SweepScreenContext(
             tester: tester,
@@ -603,6 +591,28 @@ void main() {
         await expectLater(tester, meetsGuideline(fullGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         expect(tester.takeException(), isNull);
+      }
+
+      try {
+        if (screen.inboxLoad != SweepInboxLoad.normal) {
+          final reportedErrors = <FlutterErrorDetails>[];
+          final originalOnError = FlutterError.onError;
+          FlutterError.onError = reportedErrors.add;
+          try {
+            await runWithMobileErrorReporter(reportedErrors.add, checkScreen);
+          } finally {
+            FlutterError.onError = originalOnError;
+          }
+          expect(reportedErrors, isNotEmpty);
+          expect(
+            reportedErrors.where(
+              (details) => details.exceptionAsString().contains('overflowed'),
+            ),
+            isEmpty,
+          );
+        } else {
+          await checkScreen();
+        }
       } finally {
         semantics.dispose();
       }
@@ -628,9 +638,9 @@ void main() {
         );
       }
 
-      for (final screen in settingsSubscreens) {
+      for (final screen in sweepScreens) {
         testWidgets(
-          '${profile.name} 1.0x - ${screen.name}: 설정 ListView 스크롤로 열리고 탭 영역·라벨·overflow 기준을 통과한다',
+          '${profile.name} 1.0x - ${screen.name}: 실기 뷰포트에서 열리고 탭 영역·라벨·overflow 기준을 통과한다',
           variant: TargetPlatformVariant.only(profile.platform),
           (tester) => runProfileSweep(
             tester,
@@ -647,5 +657,64 @@ void main() {
         );
       }
     }
+
+    testWidgets(
+      'verticalScrollableIn은 앞선 가로 Scrollable을 건너뛰고 scrollAndTapEntry는 아래·위 지연 항목을 모두 누른다',
+      (tester) async {
+        final tapped = <int>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              key: const Key('mixedScrollContainer'),
+              body: Column(
+                children: [
+                  SizedBox(
+                    height: 56,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (var i = 0; i < 8; i++)
+                          SizedBox(width: 100, child: Text('칩 $i')),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: 30,
+                      itemBuilder: (context, index) => SizedBox(
+                        height: 80,
+                        child: TextButton(
+                          key: Key('lazyRow-$index'),
+                          onPressed: () => tapped.add(index),
+                          child: Text('항목 $index'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final verticalScrollable = verticalScrollableIn(
+          const Key('mixedScrollContainer'),
+        );
+        expect(find.byKey(const Key('lazyRow-29')), findsNothing);
+        await scrollAndTapEntry(
+          tester,
+          find.byKey(const Key('lazyRow-29')),
+          scrollable: verticalScrollable,
+        );
+        expect(tapped, [29]);
+        // 최하단까지 스크롤하면 0번 항목은 위쪽 cacheExtent 밖으로 언마운트된다.
+        expect(find.byKey(const Key('lazyRow-0')), findsNothing);
+        await scrollAndTapEntry(
+          tester,
+          find.byKey(const Key('lazyRow-0')),
+          scrollable: verticalScrollable,
+        );
+        expect(tapped, [29, 0]);
+      },
+    );
   });
 }
