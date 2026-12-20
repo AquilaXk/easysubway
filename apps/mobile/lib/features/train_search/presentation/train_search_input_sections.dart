@@ -26,6 +26,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
           onTap: _loading ? null : _swapStations,
           child: Tooltip(
             message: '출발역과 도착역 맞바꾸기',
+            excludeFromSemantics: true,
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 shape: CircleBorder(
@@ -366,8 +367,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     required String label,
     required String value,
     required bool highContrast,
-    required VoidCallback? onTap,
-    String? semanticsLabel,
+    required VoidCallback onTap,
   }) {
     final stackField = MediaQuery.textScalerOf(context).scale(16) > 22;
     final iconColor = _trainActionColor(highContrast: highContrast);
@@ -379,84 +379,87 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
 
     return Semantics(
       button: true,
-      label: semanticsLabel ?? '$label $value',
+      enabled: !_loading,
+      label: '$label $value',
       child: InkWell(
         key: key,
         onTap: _loading ? null : onTap,
         splashColor: Colors.transparent,
         highlightColor: Colors.transparent,
         splashFactory: NoSplash.splashFactory,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: stackField
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          AppSvgIcon.tabler(
-                            iconName,
-                            size: 20,
-                            color: iconColor,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              label,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: EasySubwayFontWeight.regular,
-                                color:
-                                    EasySubwayAccessibleColors.contentSecondary,
+        child: ExcludeSemantics(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: stackField
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            AppSvgIcon.tabler(
+                              iconName,
+                              size: 20,
+                              color: iconColor,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                label,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: EasySubwayFontWeight.regular,
+                                  color: EasySubwayAccessibleColors
+                                      .contentSecondary,
+                                ),
                               ),
                             ),
-                          ),
-                          chevron,
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        value,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: EasySubwayFontWeight.emphasis,
-                          color: EasySubwayAccessibleColors.contentPrimary,
+                            chevron,
+                          ],
                         ),
-                      ),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      AppSvgIcon.tabler(iconName, size: 20, color: iconColor),
-                      const SizedBox(width: 10),
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: EasySubwayFontWeight.regular,
-                          color: EasySubwayAccessibleColors.contentSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
+                        const SizedBox(height: 6),
+                        Text(
                           value,
-                          textAlign: TextAlign.right,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: EasySubwayAccessibleColors.contentPrimary,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      chevron,
-                    ],
-                  ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        AppSvgIcon.tabler(iconName, size: 20, color: iconColor),
+                        const SizedBox(width: 10),
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: EasySubwayFontWeight.regular,
+                            color: EasySubwayAccessibleColors.contentSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            value,
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: EasySubwayFontWeight.emphasis,
+                              color: EasySubwayAccessibleColors.contentPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        chevron,
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

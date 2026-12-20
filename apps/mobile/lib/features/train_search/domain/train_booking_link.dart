@@ -41,6 +41,8 @@ abstract final class KorailBookingLink {
   static bool isOfficialBookingUri(Uri uri) =>
       uri.scheme == officialScheme &&
       uri.host == officialHost &&
+      !uri.hasPort &&
+      uri.userInfo.isEmpty &&
       uri.path == officialSearchPath;
 
   static String trainTypeCode(TrainSearchTrainType type) => switch (type) {

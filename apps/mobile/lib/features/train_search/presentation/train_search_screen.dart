@@ -331,16 +331,22 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     _stationDebounce?.cancel();
     FocusScope.of(context).unfocus();
     final serviceDay = _currentServiceDay();
-    final initialDate = returnDate
+    final lastDate = _maxServiceDay(serviceDay);
+    final rawFirstDate = returnDate && _departureDate.isAfter(serviceDay)
+        ? _departureDate
+        : serviceDay;
+    final firstDate = rawFirstDate.isAfter(lastDate) ? lastDate : rawFirstDate;
+    final rawInitialDate = returnDate
         ? (_returnDate ?? _departureDate)
         : _departureDate;
+    final initialDate = rawInitialDate.isBefore(firstDate)
+        ? firstDate
+        : (rawInitialDate.isAfter(lastDate) ? lastDate : rawInitialDate);
     final selected = await showDatePicker(
       context: context,
-      initialDate: initialDate.isBefore(serviceDay) ? serviceDay : initialDate,
-      firstDate: returnDate && _departureDate.isAfter(serviceDay)
-          ? _departureDate
-          : serviceDay,
-      lastDate: DateTime(serviceDay.year + 1, serviceDay.month, serviceDay.day),
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
       initialEntryMode: DatePickerEntryMode.calendarOnly,
     );
     if (selected == null || !mounted) return;
@@ -597,10 +603,20 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     );
   }
 
+  DateTime _maxServiceDay([DateTime? serviceDay]) {
+    final base = serviceDay ?? _currentServiceDay();
+    return DateTime(base.year + 1, base.month, base.day);
+  }
+
   bool get _canGoPreviousDay => _departureDate.isAfter(_currentServiceDay());
+
+  bool get _canGoNextDay => _departureDate.isBefore(_maxServiceDay());
 
   bool get _canGoPreviousReturnDay =>
       (_returnDate ?? _departureDate).isAfter(_departureDate);
+
+  bool get _canGoNextReturnDay =>
+      (_returnDate ?? _departureDate).isBefore(_maxServiceDay());
 
   void _goToPreviousDay() {
     if (!_canGoPreviousDay) return;
@@ -611,6 +627,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   }
 
   void _goToNextDay() {
+    if (!_canGoNextDay) return;
     setState(() {
       _departureDate = _departureDate.add(const Duration(days: 1));
       if (_roundTrip &&
@@ -633,6 +650,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   }
 
   void _goToNextReturnDay() {
+    if (!_canGoNextReturnDay) return;
     setState(() {
       _returnDate = (_returnDate ?? _departureDate).add(
         const Duration(days: 1),

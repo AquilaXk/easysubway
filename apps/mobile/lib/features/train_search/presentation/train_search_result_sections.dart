@@ -173,6 +173,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         ? _outboundFilterType
         : _inboundFilterType;
     final canGoPrev = isOutbound ? _canGoPreviousDay : _canGoPreviousReturnDay;
+    final canGoNext = isOutbound ? _canGoNextDay : _canGoNextReturnDay;
     final onPrevDay = isOutbound ? _goToPreviousDay : _goToPreviousReturnDay;
     final onNextDay = isOutbound ? _goToNextDay : _goToNextReturnDay;
     final prevKey = isOutbound
@@ -275,6 +276,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     button: true,
                     enabled: canGoPrev,
                     label: prevLabel,
+                    onTap: canGoPrev ? onPrevDay : null,
                     child: ExcludeSemantics(
                       child: InkWell(
                         key: prevKey,
@@ -321,25 +323,30 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                   const SizedBox(width: 4),
                   Semantics(
                     button: true,
+                    enabled: canGoNext,
                     label: nextLabel,
+                    onTap: canGoNext ? onNextDay : null,
                     child: ExcludeSemantics(
                       child: InkWell(
                         key: nextKey,
-                        onTap: onNextDay,
+                        onTap: canGoNext ? onNextDay : null,
                         splashColor: Colors.transparent,
                         highlightColor: Colors.transparent,
                         splashFactory: NoSplash.splashFactory,
                         borderRadius: BorderRadius.circular(
                           EasySubwayRadius.control,
                         ),
-                        child: const SizedBox(
+                        child: SizedBox(
                           width: EasySubwayTouchTarget.iconOnly,
                           height: EasySubwayTouchTarget.iconOnly,
                           child: Center(
                             child: AppSvgIcon.tabler(
                               'chevron-right',
                               size: 20,
-                              color: EasySubwayAccessibleColors.contentPrimary,
+                              color: canGoNext
+                                  ? EasySubwayAccessibleColors.contentPrimary
+                                  : EasySubwayAccessibleColors
+                                        .decorativeDivider,
                             ),
                           ),
                         ),
@@ -456,6 +463,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
       button: true,
       selected: isSelected,
       label: semanticsLabel,
+      onTap: onTap,
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
@@ -502,11 +510,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     );
   }
 
-  Widget _trainTypeBadge(
-    TrainJourney journey, {
-    required bool highContrast,
-    bool showChevron = false,
-  }) {
+  Widget _trainTypeBadge(TrainJourney journey, {required bool highContrast}) {
     final highSpeed = _isHighSpeedTrain(journey.trainType);
     final bgColor = highSpeed
         ? _trainEmphasisColor(highContrast: highContrast)
@@ -551,10 +555,8 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
               ),
             ),
           ),
-          if (showChevron) ...[
-            const SizedBox(width: 2),
-            AppSvgIcon.tabler('chevron-right', size: 13, color: fgColor),
-          ],
+          const SizedBox(width: 2),
+          AppSvgIcon.tabler('chevron-right', size: 13, color: fgColor),
         ],
       ),
     );
@@ -600,11 +602,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
               spacing: 8,
               runSpacing: 4,
               children: [
-                _trainTypeBadge(
-                  journey,
-                  highContrast: highContrast,
-                  showChevron: true,
-                ),
+                _trainTypeBadge(journey, highContrast: highContrast),
                 Text(
                   durationLabel,
                   style: const TextStyle(

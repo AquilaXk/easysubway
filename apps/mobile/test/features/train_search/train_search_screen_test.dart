@@ -1822,6 +1822,150 @@ void main() {
     );
   });
 
+  testWidgets('결과 헤더의 날짜 이동 버튼과 열차종 필터 칩은 스크린리더 Semantics tap 액션으로도 동작한다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final multiResult = TrainSearchResult(
+        observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+        outbound: [
+          ..._result().outbound,
+          TrainJourney(
+            trainNumber: '665',
+            trainType: TrainSearchTrainType.ktxSancheon,
+            departureStationId: 'NAT010000',
+            departureStationName: '서울',
+            departureAt: DateTime.parse('2026-07-20T09:30:00+09:00'),
+            arrivalStationId: 'NAT011668',
+            arrivalStationName: '대전',
+            arrivalAt: DateTime.parse('2026-07-20T10:32:00+09:00'),
+            durationMinutes: 62,
+            adultFareWon: 20100,
+          ),
+        ],
+        inbound: const [],
+      );
+      final repository = _FakeTrainSearchRepository(result: multiResult);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainSearchScreen(
+            repository: repository,
+            now: () => DateTime.utc(2026, 7, 19, 3),
+          ),
+        ),
+      );
+      await _selectStations(tester);
+      await _tapSubmit(tester);
+      await tester.pumpAndSettle();
+
+      final nextNode = tester.getSemantics(find.bySemanticsLabel('다음 날짜'));
+      nextNode.owner!.performAction(nextNode.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(repository.searchCalls, 2);
+      expect(repository.lastCriteria!.departureDate, DateTime(2026, 7, 20));
+
+      final prevNode = tester.getSemantics(find.bySemanticsLabel('이전 날짜'));
+      prevNode.owner!.performAction(prevNode.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(repository.searchCalls, 3);
+      expect(repository.lastCriteria!.departureDate, DateTime(2026, 7, 19));
+
+      final ktxChipNode = tester.getSemantics(find.bySemanticsLabel('KTX'));
+      ktxChipNode.owner!.performAction(ktxChipNode.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.text('KTX 101'), findsOneWidget);
+      expect(find.text('KTX-산천 665'), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('일정 선택 행과 맞바꾸기 버튼은 스크린리더 라벨을 중복 낭독하지 않는다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainSearchScreen(
+            repository: _FakeTrainSearchRepository(),
+            now: () => DateTime.utc(2026, 7, 19, 3),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dateNode = tester.getSemantics(
+        find.byKey(const Key('trainSearchDepartureDateButton')),
+      );
+      expect(dateNode.label, '가는 날 2026.07.19 (일)');
+      expect(
+        dateNode.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+
+      final swapNode = tester.getSemantics(
+        find.byKey(const Key('trainSearchSwapButton')),
+      );
+      expect(swapNode.label, '출발역과 도착역 맞바꾸기');
+      expect(swapNode.tooltip, isEmpty);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('최대 조회 가능일(1년 후)에서 다음 날짜 이동은 막히고 날짜 피커를 다시 열어도 크래시하지 않는다', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 7, 19, 3);
+    final repository = _FakeTrainSearchRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(repository: repository, now: () => now),
+      ),
+    );
+    await _selectStations(tester);
+
+    // 시계가 1년 전으로 당겨진 것과 동일한 경계(가는 날 == lastDate)를 만든다.
+    now = DateTime.utc(2025, 7, 19, 3);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final nextBtn = find.byKey(const Key('trainSearchNextDayButton'));
+    await tester.scrollUntilVisible(nextBtn, 200, scrollable: scrollable);
+    await tester.ensureVisible(nextBtn);
+    await tester.pumpAndSettle();
+
+    await tester.tap(nextBtn);
+    await tester.pumpAndSettle();
+
+    // 최대 조회일 이후로 넘어가지 않아야 하며, 날짜 피커를 열어도 AssertionError가 나지 않아야 한다.
+    expect(repository.searchCalls, 1);
+
+    final departureDateBtn = find.byKey(
+      const Key('trainSearchDepartureDateButton'),
+    );
+    await tester.scrollUntilVisible(
+      departureDateBtn,
+      -200,
+      scrollable: scrollable,
+    );
+    await tester.ensureVisible(departureDateBtn);
+    await tester.pumpAndSettle();
+
+    // 시계가 더 이전으로 바뀌어 현재 선택일이 lastDate를 넘겨도 날짜 피커가 안전하게 열려야 한다.
+    now = DateTime.utc(2025, 7, 1, 3);
+    await tester.tap(departureDateBtn);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'defaultTrainLaunchUrl은 canLaunchUrl 예외 발생 시 안전하게 false를 반환한다',
     () async {

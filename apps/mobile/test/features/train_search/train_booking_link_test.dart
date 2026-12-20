@@ -103,5 +103,17 @@ void main() {
       ),
       isFalse,
     );
+    expect(
+      KorailBookingLink.isOfficialBookingUri(
+        Uri.parse('https://evil@www.korail.com/ticket/search/general'),
+      ),
+      isFalse,
+    );
+    expect(
+      KorailBookingLink.isOfficialBookingUri(
+        Uri.parse('https://www.korail.com:8443/ticket/search/general'),
+      ),
+      isFalse,
+    );
   });
 }
