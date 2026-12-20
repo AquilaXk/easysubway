@@ -241,23 +241,19 @@ class JourneyTimeline extends StatelessWidget {
 
   static Widget _walkRichText(String text) {
     final match = _walkMinutePattern.firstMatch(text);
-    if (match == null) {
-      return Text(text, style: _secondaryStyle);
-    }
+    final start = match?.start ?? text.length;
+    final end = match?.end ?? text.length;
     return Text.rich(
       TextSpan(
+        style: _secondaryStyle,
         children: [
-          if (match.start > 0)
+          if (start > 0) TextSpan(text: text.substring(0, start)),
+          if (end > start)
             TextSpan(
-              text: text.substring(0, match.start),
-              style: _secondaryStyle,
+              text: text.substring(start, end),
+              style: _emphasisBodyStyle,
             ),
-          TextSpan(
-            text: text.substring(match.start, match.end),
-            style: _emphasisBodyStyle,
-          ),
-          if (match.end < text.length)
-            TextSpan(text: text.substring(match.end), style: _secondaryStyle),
+          if (end < text.length) TextSpan(text: text.substring(end)),
         ],
       ),
     );

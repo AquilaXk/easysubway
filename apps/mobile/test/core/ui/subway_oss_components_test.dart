@@ -19,6 +19,7 @@ import 'package:easysubway_mobile/features/stations/application/station_detail_c
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/generated/journey_v3/journey_v3_contract.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -1270,4 +1271,180 @@ void main() {
       reason: 'Missing vendored Tabler SVG assets: $missing',
     );
   });
+
+  testWidgets(
+    'JourneySegmentBar 도보 intrinsic 측정과 JourneyTimeline 비유한 폭·줄바꿈 도보 강조가 동작한다',
+    (tester) async {
+      final now = DateTime.utc(2026, 11, 27, 5, 0);
+      final vm = JourneyResultViewModel.fromJourney(
+        Journey(
+          journeyId: 'j-transfer-walk',
+          status: JourneyStatus.found,
+          planSource: JourneyPlanSource.serverTimetableRaptor,
+          plannedDepartureTime: now,
+          plannedArrivalTime: now.add(const Duration(minutes: 20)),
+          realtimeDepartureTime: null,
+          realtimeArrivalTime: null,
+          durationSeconds: 1200,
+          transferCount: 1,
+          walkingDistanceMeters: 250,
+          fare: const JourneyFare(
+            status: JourneyFareStatus.available,
+            adultCardWon: 1550,
+            sourceSnapshotIds: [],
+          ),
+          timeSource: JourneyTimeSource.timetable,
+          accessibility: const JourneyAccessibility(
+            result: JourneyAccessibilityResult.verified,
+            stairFree: true,
+            reasonCodes: [],
+          ),
+          legs: [
+            JourneyRideLeg(
+              lineId: '9',
+              tripId: 't-9',
+              directionStationId: 'station-dongjak',
+              fromStationId: 'station-noryangjin',
+              toStationId: 'station-dongjak',
+              plannedDepartureTime: now,
+              plannedArrivalTime: now.add(const Duration(minutes: 5)),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.local,
+              stops: [
+                JourneyRideStop(
+                  stationId: 'station-noryangjin',
+                  plannedArrivalTime: null,
+                  plannedDepartureTime: now,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+                JourneyRideStop(
+                  stationId: 'station-dongjak',
+                  plannedArrivalTime: now.add(const Duration(minutes: 5)),
+                  plannedDepartureTime: null,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+              ],
+            ),
+            const JourneyTransferLeg(
+              fromStationId: 'station-dongjak',
+              toStationId: 'station-dongjak',
+              durationSeconds: 240,
+            ),
+            JourneyRideLeg(
+              lineId: '4',
+              tripId: 't-4',
+              directionStationId: 'station-sadang',
+              fromStationId: 'station-dongjak',
+              toStationId: 'station-sadang',
+              plannedDepartureTime: now.add(const Duration(minutes: 10)),
+              plannedArrivalTime: now.add(const Duration(minutes: 20)),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.local,
+              stops: [
+                JourneyRideStop(
+                  stationId: 'station-dongjak',
+                  plannedArrivalTime: null,
+                  plannedDepartureTime: now.add(const Duration(minutes: 10)),
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+                JourneyRideStop(
+                  stationId: 'station-sadang',
+                  plannedArrivalTime: now.add(const Duration(minutes: 20)),
+                  plannedDepartureTime: null,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+              ],
+            ),
+          ],
+        ),
+        stationName: (id) => switch (id) {
+          'station-noryangjin' => '노량진',
+          'station-dongjak' => '동작',
+          'station-sadang' => '사당',
+          _ => id,
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: JourneySegmentBar(
+                semanticsLabel: vm.segmentsSemanticsLabel,
+                segments: vm.segments,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final walkFinder = find.ancestor(
+        of: find.descendant(
+          of: find.byKey(const Key('journey-segment-walk-1')),
+          matching: find.byType(Text),
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is SingleChildRenderObjectWidget,
+        ),
+      );
+      final walkBox = tester.renderObject<RenderShiftedBox>(walkFinder.first);
+      expect(walkBox.getMinIntrinsicWidth(18), 10);
+      expect(walkBox.getMaxIntrinsicWidth(18), 10);
+      expect(walkBox.getMinIntrinsicHeight(40), greaterThan(0));
+      expect(walkBox.getMaxIntrinsicHeight(40), greaterThan(0));
+
+      // 비유한 가로 제약에서 빈 타임라인이 예외 없이 렌더된다.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: JourneyTimeline(
+                nodes: const [],
+                isRideExpanded: (_) => false,
+                onToggleRide: (_) {},
+                boardingExtras: (_) => const SizedBox.shrink(),
+                alightingExtras: (_) => const SizedBox.shrink(),
+                transferExtras: (_) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('journey-timeline')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // 좁은 폭 + 2.0배 글자에서 환승 도보 문구가 토큰 단위로 줄바꿈되어도 예외 없이 렌더된다.
+      final transferNode = vm.timeline.whereType<JourneyTransferNode>().single;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: Scaffold(
+              body: SizedBox(
+                width: 140,
+                child: JourneyTimeline(
+                  nodes: [transferNode],
+                  isRideExpanded: (_) => false,
+                  onToggleRide: (_) {},
+                  boardingExtras: (_) => const SizedBox.shrink(),
+                  alightingExtras: (_) => const SizedBox.shrink(),
+                  transferExtras: (_) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('journey-timeline')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

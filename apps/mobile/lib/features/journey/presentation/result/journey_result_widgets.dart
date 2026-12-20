@@ -354,13 +354,10 @@ class JourneyResultSummaryView extends StatelessWidget {
 
   static List<String> _nonBreakingSummaryTimeTokens(String timesLabel) {
     final parts = timesLabel.split(' - ');
-    if (parts.length == 2) {
-      return [
-        '${parts[0].replaceAll(' ', '\u00A0')}\u00A0-',
-        parts[1].replaceAll(' ', '\u00A0'),
-      ];
-    }
-    return [timesLabel.replaceAll(' ', '\u00A0')];
+    return [
+      for (var i = 0; i < parts.length; i++)
+        '${parts[i].replaceAll(' ', '\u00A0')}${i + 1 < parts.length ? '\u00A0-' : ''}',
+    ];
   }
 }
 
@@ -525,7 +522,6 @@ class _WalkSegmentBar extends StatelessWidget {
       child: minutesLabel == null
           ? const SizedBox(width: JourneySegmentBar._walkMinWidth)
           : _FitOrHideWalkLabel(
-              minWidth: JourneySegmentBar._walkMinWidth,
               child: Text(
                 minutesLabel!,
                 maxLines: 1,
@@ -539,34 +535,18 @@ class _WalkSegmentBar extends StatelessWidget {
 }
 
 class _FitOrHideWalkLabel extends SingleChildRenderObjectWidget {
-  const _FitOrHideWalkLabel({required this.minWidth, required super.child});
-
-  final double minWidth;
+  const _FitOrHideWalkLabel({required super.child});
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFitOrHideWalkLabel(minWidth);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderFitOrHideWalkLabel renderObject,
-  ) {
-    renderObject.minWidth = minWidth;
-  }
+      _RenderFitOrHideWalkLabel();
 }
 
 class _RenderFitOrHideWalkLabel extends RenderShiftedBox {
-  _RenderFitOrHideWalkLabel(this._minWidth) : super(null);
+  _RenderFitOrHideWalkLabel() : super(null);
 
-  double _minWidth;
+  static const double _minWidth = JourneySegmentBar._walkMinWidth;
   bool _fits = false;
-
-  set minWidth(double value) {
-    if (_minWidth == value) return;
-    _minWidth = value;
-    markNeedsLayout();
-  }
 
   @override
   double computeMinIntrinsicWidth(double height) => _minWidth;
@@ -588,17 +568,18 @@ class _RenderFitOrHideWalkLabel extends RenderShiftedBox {
       Size(_minWidth, constraints.hasBoundedHeight ? constraints.maxHeight : 0),
     );
     final label = child;
-    if (label == null) {
-      _fits = false;
-      return;
+    if (label != null) {
+      label.layout(
+        BoxConstraints(maxHeight: size.height),
+        parentUsesSize: true,
+      );
+      final childData = label.parentData! as BoxParentData;
+      childData.offset = Offset(
+        (size.width - label.size.width) / 2,
+        (size.height - label.size.height) / 2,
+      );
+      _fits = label.size.width + 6.0 <= size.width;
     }
-    label.layout(BoxConstraints(maxHeight: size.height), parentUsesSize: true);
-    final childData = label.parentData! as BoxParentData;
-    childData.offset = Offset(
-      (size.width - label.size.width) / 2,
-      (size.height - label.size.height) / 2,
-    );
-    _fits = label.size.width + 6.0 <= size.width;
   }
 
   @override

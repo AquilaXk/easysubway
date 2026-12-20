@@ -5,6 +5,7 @@ import 'package:easysubway_mobile/features/get_off_alarm/data/get_off_alarm_stat
 import 'package:easysubway_mobile/features/get_off_alarm/exact_alarm_permission.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_controller.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_notifier.dart';
+import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_port.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_schedule_mode.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_scheduler.dart';
 import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_subscription.dart';
@@ -2510,6 +2511,110 @@ void main() {
     },
   );
 
+  testWidgets('하차 알림 해제가 실패하면 자동 검색·출발/도착 스왑·경유역 삭제의 검색 signature를 초기화한다', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    final alarmPort = _ToggleFailAlarmPort()
+      ..setEnabled(true)
+      ..failDisable = true;
+    addTearDown(alarmPort.dispose);
+
+    var reenableOnSwap = false;
+    var reenableOnClearWaypoint = false;
+    final autoSearch = ValueNotifier<bool>(false);
+    addTearDown(autoSearch.dispose);
+    final draft = ValueNotifier<RouteDraft>(
+      RouteDraft(
+        origin: _station('station-origin', '용산'),
+        waypoint: _station('station-waypoint', '가평'),
+        destination: _station('station-destination', '춘천'),
+        lastModifiedAt: DateTime.utc(2026, 8, 12),
+      ),
+    );
+    addTearDown(draft.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: autoSearch,
+          builder: (context, autoSearchEnabled, child) =>
+              ValueListenableBuilder<RouteDraft>(
+                valueListenable: draft,
+                builder: (context, value, child) => JourneySearchScreen(
+                  repository: repository,
+                  attestor: const FixtureIntegrityAttestor(),
+                  draft: value,
+                  mobilityType: 'STANDARD',
+                  autoSearchOnReady: autoSearchEnabled,
+                  getOffAlarmController: alarmPort,
+                  stationNameResolver: (stationId) async => '$stationId 이름',
+                  onSwapOriginDestination: () {
+                    if (reenableOnSwap) {
+                      alarmPort
+                        ..setEnabled(true)
+                        ..failDisable = true;
+                    }
+                  },
+                  onClearWaypoint: () {
+                    if (reenableOnClearWaypoint) {
+                      alarmPort
+                        ..setEnabled(true)
+                        ..failDisable = true;
+                    }
+                  },
+                  onShellBackToHome: () {},
+                  journeyNow: () => DateTime.utc(2026, 8, 12),
+                ),
+              ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.requests, isEmpty);
+
+    // 같은 draft에서 autoSearchOnReady만 true로 켜면 자동 검색이 시도된다.
+    autoSearch.value = true;
+    await tester.pumpAndSettle();
+
+    // 초기 자동 검색에서 _runSearch가 false를 반환하면 요청 없이 signature가 풀린다.
+    expect(repository.requests, isEmpty);
+    expect(find.text('기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.'), findsOneWidget);
+
+    // 알림 해제 실패가 해소된 뒤 draft를 갱신하면 자동 검색이 정상 실행된다.
+    alarmPort
+      ..setEnabled(false)
+      ..failDisable = false;
+    draft.value = RouteDraft(
+      origin: _station('station-origin', '용산'),
+      waypoint: _station('station-waypoint', '가평'),
+      destination: _station('station-destination', '춘천'),
+      lastModifiedAt: DateTime.utc(2026, 8, 12, 0, 1),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(1));
+
+    // 스왑 콜백 직후 알림 해제가 실패하면 스왑 검색이 false로 끝나고 signature를 비운다.
+    reenableOnSwap = true;
+    await tester.tap(find.byKey(const Key('journey-result-swap-button')));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(1));
+    expect(find.text('기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.'), findsOneWidget);
+
+    // 경유역 삭제 콜백 직후 알림 해제가 실패하면 검색이 false로 끝나고 signature를 비운다.
+    reenableOnSwap = false;
+    alarmPort
+      ..setEnabled(false)
+      ..failDisable = false;
+    reenableOnClearWaypoint = true;
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journeyWaypointClearButton')));
+    await tester.pumpAndSettle();
+    expect(repository.requests, hasLength(1));
+    expect(find.text('기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.'), findsOneWidget);
+  });
+
   testWidgets('요약은 중복 출발시각 상자 없이 시간 범위 한 줄을 표시하고, 막차 탭과 풀블리드 구분선을 지킨다', (
     tester,
   ) async {
@@ -3593,4 +3698,41 @@ class _StationRepository implements StationSearchRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ToggleFailAlarmPort extends ChangeNotifier implements GetOffAlarmPort {
+  GetOffAlarmState _state = GetOffAlarmState.off;
+  bool failDisable = false;
+
+  @override
+  GetOffAlarmState get state => _state;
+
+  void setEnabled(bool enabled) {
+    _state = enabled
+        ? const GetOffAlarmState(enabled: true, activeRouteId: 'test-route')
+        : GetOffAlarmState.off;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> disable() async {
+    if (failDisable) {
+      throw StateError('disable failed');
+    }
+    setEnabled(false);
+  }
+
+  @override
+  Future<void> disableJourneyIfActive(
+    JourneyAlarmSubscriptionIdentity identity,
+  ) async {}
+
+  @override
+  Future<void> enableJourney({
+    required JourneyAlarmSubscriptionIdentity identity,
+    required List<GetOffAlarmStop> stops,
+    required bool transferAlarmEnabled,
+  }) async {
+    setEnabled(true);
+  }
 }
