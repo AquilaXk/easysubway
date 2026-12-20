@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
+import { GH_EXECUTABLE_CANDIDATES } from "../lib/gh-executable.mjs";
 import { validateSchema } from "../ci/lib/json-schema-lite.mjs";
 import { auditPublicSensitivity, collectActionsArtifacts, collectArtifactCatalog, collectPublicMetadata, createReport, responseByteLimit, runAuditCli, scanArtifactArchive, validateReceipt, validateReport, validateScope } from "./audit-public-sensitivity.mjs";
 
@@ -335,6 +338,26 @@ test("D20.1 responseByteLimit grants 16MiB for recursive git trees while preserv
   assert.equal(responseByteLimit(`repos/${REPOSITORIES[0]}/git/trees/${SHA}?recursive=1`), 16 * 1024 * 1024);
   assert.equal(responseByteLimit(`repos/${REPOSITORIES[0]}/issues?state=all`), 2 * 1024 * 1024);
   assert.equal(responseByteLimit(`repos/${REPOSITORIES[0]}/actions/artifacts/1/zip`, true), 16 * 1024 * 1024);
+});
+
+test("D20.1 default boundedGh fails closed without spawning gh when GH_TOKEN is missing and records single-repo incomplete identity", async () => {
+  const spawnCalls = [];
+  const realExistsSync = fs.existsSync;
+  const previousToken = process.env.GH_TOKEN;
+  delete process.env.GH_TOKEN;
+  mock.method(childProcess, "spawn", (...args) => { spawnCalls.push(args); throw new Error("spawn must not be called"); });
+  mock.method(fs, "existsSync", (candidate) => candidate === GH_EXECUTABLE_CANDIDATES[0] || realExistsSync(candidate));
+  syncBuiltinESMExports();
+  try {
+    const result = await auditPublicSensitivity({ scope: scope(), receipts: [], observedAt: OBSERVED_AT });
+    assert.deepEqual(spawnCalls, []);
+    assert.ok(result.incomplete.some(({ code, affectedIdentity }) => code === "RECEIPT_SET_INCOMPLETE" && affectedIdentity === "AquilaXk/easysubway"));
+    assert.ok(result.incomplete.some(({ code, affectedIdentity }) => code === "PROVIDER_UNAVAILABLE" && affectedIdentity === "AquilaXk/easysubway"));
+  } finally {
+    if (previousToken === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = previousToken;
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 });
 
 function zip(entries) {

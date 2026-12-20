@@ -124,7 +124,7 @@ test("fan-in rejects a stale coordinator head before provider reads and still wr
   assert.equal(JSON.parse(await readFile(join(root, "out/report.json"), "utf8")).status, "AUDIT_INCOMPLETE");
 });
 
-test("fan-in success passes only the five A-bound receipts to the existing auditor", async () => {
+test("fan-in success passes only the single-repository A-bound receipt to the existing auditor", async () => {
   const root = await mkdtemp(join(tmpdir(), "d20-success-")); await mkdir(join(root, "out"));
   await writeFile(join(root, "scope.json"), await readFile("contracts/documentation/public-sensitivity-audit-scope.json", "utf8"));
   const inputs = REPOSITORIES.map((repository) => ({ repository, gitSha: SHA, locator: `https://github.com/${repository}/actions/runs/8/artifacts/10` }));
@@ -183,5 +183,5 @@ function zip(name, text) {
   return Buffer.concat([local, central, end]);
 }
 function crc32(bytes) { let crc = 0xffffffff; for (const byte of bytes) { crc ^= byte; for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1)); } return (crc ^ 0xffffffff) >>> 0; }
-function code(repository) { return repository === "AquilaXk/easysubway" ? "hub" : repository.slice("AquilaXk/easysubway-".length); }
+function code(repository) { return repository === "AquilaXk/easysubway" ? "hub" : "invalid"; }
 function createDigest(bytes) { return createHash("sha256").update(bytes).digest("hex"); }

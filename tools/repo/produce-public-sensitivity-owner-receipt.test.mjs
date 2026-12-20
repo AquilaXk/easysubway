@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
-import test from "node:test";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import test, { mock } from "node:test";
 
+import { GH_EXECUTABLE_CANDIDATES } from "../lib/gh-executable.mjs";
 import { produceOwnerEvidence, produceOwnerReceipt } from "./produce-public-sensitivity-owner-receipt.mjs";
 
 const REPOSITORY = "AquilaXk/easysubway";
@@ -110,8 +114,37 @@ test("location enumeration accepts the native location shape without invented nu
   assert.equal(evidence.openAlertCount, 1);
 });
 
-test("producer rejects non-monorepo repositories", async () => {
+test("producer rejects non-monorepo repositories in both evidence and receipt modes", async () => {
+  const validEvidence = await produceOwnerEvidence({ repository: REPOSITORY, gitSha: SHA, observedAt: OBSERVED_AT, execGh: gh(), execAlerts: alerts() });
+  const transport = artifact(9, { created_at: "2026-08-09T00:00:00.001Z" });
   for (const legacyRepository of ["AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"]) {
     await assert.rejects(() => produceOwnerEvidence({ repository: legacyRepository, gitSha: SHA, observedAt: OBSERVED_AT, execGh: gh(), execAlerts: alerts() }), /INVALID_INPUT/);
+    await assert.rejects(() => produceOwnerReceipt({ repository: legacyRepository, gitSha: SHA, observedAt: OBSERVED_AT, evidenceLocator: `https://github.com/${legacyRepository}/actions/runs/7/artifacts/9`, evidence: validEvidence, expectedEvidenceDigest: transport.digest.slice("sha256:".length), evidenceArtifact: transport, execGh: gh() }), /INVALID_INPUT/);
+  }
+});
+
+test("producer default providers fail closed without spawning gh when tokens are missing", async () => {
+  const spawnCalls = [];
+  const realExistsSync = fs.existsSync;
+  const previousGhToken = process.env.GH_TOKEN;
+  const previousAlertToken = process.env.D20_SECRET_SCANNING_ALERTS_READ_TOKEN;
+  delete process.env.GH_TOKEN;
+  delete process.env.D20_SECRET_SCANNING_ALERTS_READ_TOKEN;
+  mock.method(childProcess, "spawn", (...args) => { spawnCalls.push(args); throw new Error("spawn must not be called"); });
+  mock.method(fs, "existsSync", (candidate) => candidate === GH_EXECUTABLE_CANDIDATES[0] || realExistsSync(candidate));
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(() => produceOwnerEvidence({ repository: REPOSITORY, gitSha: SHA, observedAt: OBSERVED_AT }), /ALERT_CAPABILITY_UNAVAILABLE/);
+    const evidence = await produceOwnerEvidence({ repository: REPOSITORY, gitSha: SHA, observedAt: OBSERVED_AT, execGh: gh(), execAlerts: alerts() });
+    const transport = artifact(9, { created_at: "2026-08-09T00:00:00.001Z" });
+    const archive = zip("evidence.json", JSON.stringify(evidence));
+    transport.digest = `sha256:${createHash("sha256").update(archive).digest("hex")}`;
+    await assert.rejects(() => produceOwnerReceipt({ repository: REPOSITORY, gitSha: SHA, observedAt: OBSERVED_AT, evidenceLocator: LOCATOR, evidence, expectedEvidenceDigest: transport.digest.slice("sha256:".length), evidenceArtifact: transport }), /EVIDENCE_TRANSPORT_INVALID/);
+    assert.deepEqual(spawnCalls, []);
+  } finally {
+    if (previousGhToken === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = previousGhToken;
+    if (previousAlertToken === undefined) delete process.env.D20_SECRET_SCANNING_ALERTS_READ_TOKEN; else process.env.D20_SECRET_SCANNING_ALERTS_READ_TOKEN = previousAlertToken;
+    mock.restoreAll();
+    syncBuiltinESMExports();
   }
 });

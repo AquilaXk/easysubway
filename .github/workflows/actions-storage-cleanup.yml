@@ -13,7 +13,7 @@ permissions: {}
 jobs:
   cleanup-pr-caches:
     name: Delete closed PR caches
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -46,6 +46,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error title=GHCR cleanup::GH_TOKEN is missing."
+            exit 1
+          fi
+
           # Keep the 10 newest versions for rollback headroom (issue #1686); the
           # digest of the previous deploy is what rollback pulls, so retention
           # must comfortably exceed the depth we might roll back to.
@@ -58,7 +63,7 @@ jobs:
           if ! versions="$(gh api \
             "/users/${OWNER}/packages/container/${PACKAGE}/versions?per_page=100" \
             --jq 'sort_by(.created_at) | reverse | .[].id' 2>"${versions_err}")"; then
-            echo "::error title=GHCR cleanup::versions 조회 실패: $(tr '\n' ' ' <"${versions_err}")"
+            echo "::error title=GHCR cleanup::versions 조회 실패: $(tr '\r\n' '  ' <"${versions_err}")"
             exit 1
           fi
           if [ -z "${versions}" ]; then
@@ -66,10 +71,28 @@ jobs:
             exit 0
           fi
 
-          failed=0
-          index=0
+          # Validate all version IDs before deleting anything so malformed API
+          # output cannot shift the newest-10 retention boundary or forge paths.
+          total_versions=0
+          valid_versions=()
           while read -r version_id; do
             [ -n "${version_id}" ] || continue
+            if [[ ! "${version_id}" =~ ^[0-9]+$ ]]; then
+              echo "::error title=GHCR cleanup::invalid ${PACKAGE} version id: ${version_id}"
+              exit 1
+            fi
+            valid_versions+=("${version_id}")
+            total_versions=$((total_versions + 1))
+          done <<< "${versions}"
+
+          if [ "${total_versions}" -eq 0 ]; then
+            echo "::notice title=GHCR cleanup::no ${PACKAGE} versions to prune."
+            exit 0
+          fi
+
+          failed=0
+          index=0
+          for version_id in "${valid_versions[@]}"; do
             index=$((index + 1))
             if [ "${index}" -le 10 ]; then
               continue
@@ -77,16 +100,20 @@ jobs:
             echo "deleting ${PACKAGE} version ${version_id}"
             : > "${delete_err}"
             if ! gh api -X DELETE \
-              "/users/${OWNER}/packages/container/${PACKAGE}/versions/${version_id}" 2>"${delete_err}"; then
-              err_text="$(tr '\n' ' ' <"${delete_err}")"
-              if grep -Fq "HTTP 404" "${delete_err}"; then
+              "/users/${OWNER}/packages/container/${PACKAGE}/versions/${version_id}" </dev/null 2>"${delete_err}"; then
+              err_text="$(tr '\r\n' '  ' <"${delete_err}")"
+              if grep -Eq 'HTTP 404([^0-9]|$)' "${delete_err}"; then
                 echo "::notice title=GHCR cleanup::${PACKAGE} version ${version_id} already deleted (${err_text})"
               else
                 echo "::error title=GHCR cleanup::failed to delete ${PACKAGE} version ${version_id}: ${err_text}"
                 failed=$((failed + 1))
               fi
             fi
-          done <<< "${versions}"
+          done
+
+          if [ "${total_versions}" -ge 100 ]; then
+            echo "::notice title=GHCR cleanup::fetched ${total_versions} versions (per_page=100 cap reached); older versions may remain for the next run."
+          fi
 
           if [ "${failed}" -gt 0 ]; then
             echo "::error title=GHCR cleanup::${failed} version deletion(s) failed."

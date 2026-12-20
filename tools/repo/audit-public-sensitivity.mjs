@@ -125,7 +125,7 @@ export async function auditPublicSensitivity({ scope, receipts, observedAt, exec
   const incomplete = []; const candidates = []; const inputs = []; let scannedSurfaces = 0; let scannedArtifacts = 0;
   const receiptMap = new Map();
   for (const receipt of Array.isArray(receipts) ? receipts : []) { if (receiptMap.has(receipt?.repository)) incomplete.push(incompleteEntry("receipt", "DUPLICATE_RECEIPT", receipt?.repository ?? "unknown")); receiptMap.set(receipt?.repository, receipt); }
-  if (receiptMap.size !== REPOSITORIES.length) incomplete.push(incompleteEntry("receipt", "RECEIPT_SET_INCOMPLETE", "five-repositories"));
+  if (receiptMap.size !== REPOSITORIES.length) incomplete.push(incompleteEntry("receipt", "RECEIPT_SET_INCOMPLETE", REPOSITORIES.join(",")));
   for (const repository of REPOSITORIES) {
     let first; let last; let metadata = { items: [], incomplete: [] }; let artifactBegin = { catalog: [], watermark: digestBytes(""), incomplete: [] }; let artifactEnd = artifactBegin;
     let finalMetadata;
@@ -338,11 +338,14 @@ function sorted(items) { return [...items].sort((left, right) => codepointCompar
 function dedupe(items) { return [...new Map(items.map((item) => [JSON.stringify(item), item])).values()].sort((left, right) => codepointCompare(JSON.stringify(left), JSON.stringify(right))); }
 function sortedUnique(items) { return Array.isArray(items) && items.every((item, index) => index === 0 || JSON.stringify(items[index - 1]) < JSON.stringify(item)); }
 
+function safeToken(value) { return typeof value === "string" && value.length > 0 && value.length <= 4096 && !/[\0-\x1f\x7f]/.test(value); }
+
 async function boundedGh({ method, endpoint, binary = false }) {
   if (method !== "GET" || !/^repos\/AquilaXk\/easysubway(?:\/|$)/.test(endpoint)) throw new Error("invalid provider request");
+  const token = process.env.GH_TOKEN;
   const ghExecutable = resolveGhExecutable();
-  if (ghExecutable == null) throw new Error("provider unavailable");
-  return new Promise((resolvePromise, reject) => { const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let length = 0; const limit = responseByteLimit(endpoint, binary); const timer = setTimeout(() => child.kill(), 30_000); child.stdout.on("data", (chunk) => { chunks.push(chunk); length += chunk.length; if (length > limit) child.kill(); }); child.on("error", reject); child.on("close", (code) => { clearTimeout(timer); if (code !== 0 || length > limit) reject(new Error("provider unavailable")); else { const output = Buffer.concat(chunks); try { resolvePromise(binary ? output : JSON.parse(output.toString("utf8"))); } catch { reject(new Error("malformed response")); } } }); });
+  if (ghExecutable == null || !safeToken(token)) throw new Error("provider unavailable");
+  return new Promise((resolvePromise, reject) => { const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let length = 0; const limit = responseByteLimit(endpoint, binary); const timer = setTimeout(() => child.kill(), 30_000); child.stdout.on("data", (chunk) => { chunks.push(chunk); length += chunk.length; if (length > limit) child.kill(); }); child.on("error", reject); child.on("close", (code) => { clearTimeout(timer); if (code !== 0 || length > limit) reject(new Error("provider unavailable")); else { const output = Buffer.concat(chunks); try { resolvePromise(binary ? output : JSON.parse(output.toString("utf8"))); } catch { reject(new Error("malformed response")); } } }); });
 }
 
 async function readContracts() {
