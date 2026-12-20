@@ -28,6 +28,7 @@
     "precheck": "node tools/ci/precheck.mjs",
     "refresh:fragment": "node tools/repo/refresh-documentation-fragment.mjs --worktree",
     "guard:anti-cheat": "node tools/ci/guard-anti-cheat.mjs",
+    "guard:bot-golden": "node tools/ci/guard-bot-golden-sync.mjs --current-only",
     "guard:datapack-anti-cheat": "node tools/ci/guard-datapack-anti-cheat.mjs",
     "mobile:a11y:device": "bash tools/mobile/run-a11y-device-smoke.sh",
     "candidate:refresh-nationwide": "node tools/datapack/refresh-nationwide-candidate.mjs"

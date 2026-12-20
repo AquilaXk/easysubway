@@ -236,6 +236,7 @@ jobs:
             tools/ci/documentation-inventory.test.mjs \
             tools/ci/easysubway-color-system.test.mjs \
             tools/ci/guard-anti-cheat.test.mjs \
+            tools/ci/guard-bot-golden-sync.test.mjs \
             tools/ci/journey-n-minus-1-compatibility.test.mjs \
             tools/ci/precheck.test.mjs \
             tools/ci/prepare-documentation-fragment-workspace.test.mjs \
@@ -301,6 +302,24 @@ jobs:
       - name: Repository CI / Check directory boundaries
         if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.mobile == 'true' || needs.changes.outputs.datapack == 'true' }}
         run: node tools/ci/check-boundaries.mjs
+
+      - name: Repository CI / Guard bot data golden sync
+        if: ${{ needs.changes.outputs.repository == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.datapack == 'true' || needs.changes.outputs.mobile == 'true' }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          zero_sha="0000000000000000000000000000000000000000"
+          if [[ "${EVENT_NAME}" == "pull_request" && -n "${PR_BASE_SHA}" ]]; then
+            node tools/ci/guard-bot-golden-sync.mjs --base-ref "${PR_BASE_SHA}" --head-ref HEAD
+          elif [[ "${EVENT_NAME}" == "push" && -n "${BEFORE_SHA}" && "${BEFORE_SHA}" != "${zero_sha}" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${BEFORE_SHA}" HEAD 2>/dev/null; then
+            node tools/ci/guard-bot-golden-sync.mjs --base-ref "${BEFORE_SHA}" --head-ref HEAD
+          else
+            node tools/ci/guard-bot-golden-sync.mjs --current-only
+          fi
 
 
 
