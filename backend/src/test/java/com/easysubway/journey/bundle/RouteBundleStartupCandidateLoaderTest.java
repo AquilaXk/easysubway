@@ -495,6 +495,63 @@ class RouteBundleStartupCandidateLoaderTest {
 		org.junit.jupiter.api.Assertions.assertEquals(1, registry.activeSnapshot().generation());
 	}
 
+	@Test
+	@DisplayName("실제 assembler가 만료 창 밖(IllegalArgumentException)으로 거부해도 allowDegradedStartup=true면 degraded로 기동하고 false면 예외를 전파한다")
+	void allowDegradedStartupHandlesAssemblerOutOfWindowIllegalArgumentException() {
+		var fetched = mock(RouteBundlePublicationObjectFetcher.FetchedPublicationObjects.class);
+		var verified = mock(RouteBundleObjectAdmission.VerifiedPublicationObjectAdmission.class);
+		var descriptorSignature = mock(RouteBundleCurrentKeyVerifier.VerifiedPublicationDescriptorSignature.class);
+		var descriptor = mock(RouteBundlePublicationDescriptor.class);
+		var release = mock(RouteBundlePublicationDescriptor.ReleaseEvidence.class);
+		var identity = mock(RouteBundleIdentity.class);
+		var evidence = mock(RouteBundleAdmissionEvidence.class);
+		when(verified.verifiedDescriptorSignature()).thenReturn(descriptorSignature);
+		when(descriptorSignature.descriptor()).thenReturn(descriptor);
+		when(descriptor.identity()).thenReturn(identity);
+		when(descriptor.admissionEvidence()).thenReturn(evidence);
+		when(descriptor.descriptorSha256()).thenReturn("a".repeat(64));
+		when(descriptor.release()).thenReturn(release);
+		when(release.publicationReceiptSha256()).thenReturn("b".repeat(64));
+		when(descriptor.objects()).thenReturn(List.of(
+			new RouteBundlePublicationDescriptor.PublishedObject("payload/accessibility.sqlite.zst", "k1", 1, "1".repeat(64)),
+			new RouteBundlePublicationDescriptor.PublishedObject("payload/fare.sqlite.zst", "k2", 1, "2".repeat(64)),
+			new RouteBundlePublicationDescriptor.PublishedObject("payload/timetable.sqlite.zst", "k3", 1, "3".repeat(64)),
+			new RouteBundlePublicationDescriptor.PublishedObject("payload/topology.sqlite.zst", "k4", 1, "4".repeat(64))));
+		when(identity.activeFromInstant()).thenReturn(NOW.minusSeconds(3600));
+		when(identity.freshUntilInstant()).thenReturn(NOW.minusSeconds(1));
+
+		var realAssembler = new RouteBundleCandidateAssembler(input -> mock(RouteBundleRuntimeView.class));
+		var degradedProps = new RouteBundleStartupProperties(
+			Base64.getEncoder().encodeToString(DESCRIPTOR),
+			ACTIVATION_ID,
+			"https://objects.example.com",
+			"launch-2026",
+			PUBLIC_KEY_PEM,
+			null,
+			null,
+			true,
+			true);
+		var registry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		var degradedLoader = new RouteBundleStartupCandidateLoader(
+			degradedProps, successfulFetcher(fetched), successfulAdmission(verified), realAssembler, registry,
+			Clock.fixed(NOW, ZoneOffset.UTC));
+
+		// allowDegradedStartup=true: CrashLoopBackOff 없이 기동하고 active는 비어 503 Fail-Closed를 유지한다.
+		degradedLoader.bootstrapOnStartup();
+		degradedLoader.retryBootstrapIfPending();
+		var unavailable = assertThrows(RouteBundleActivationException.class, registry::activeSnapshot);
+		org.junit.jupiter.api.Assertions.assertEquals(
+			RouteBundleActivationException.Reason.BUNDLE_UNAVAILABLE, unavailable.reason());
+
+		// allowDegradedStartup=false: 동일 만료 번들은 IllegalArgumentException을 그대로 전파한다.
+		var strictLoader = loader(
+			successfulFetcher(fetched), successfulAdmission(verified), realAssembler,
+			new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC)));
+		var thrown = assertThrows(IllegalArgumentException.class, strictLoader::bootstrapOnStartup);
+		org.junit.jupiter.api.Assertions.assertEquals(
+			"candidate verification time is outside the bundle window", thrown.getMessage());
+	}
+
 	private static RouteBundleStartupCandidateLoader loader(
 		RouteBundlePublicationObjectFetcher fetcher,
 		RouteBundleStartupCandidateLoader.PublicationAdmission admission,

@@ -595,3 +595,88 @@ test("CLI는 --reason 또는 RUNNER_TEMP의 가드 사유 파일을 읽고, 형�
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("체인 실패 보고는 RUNNER_TEMP/chain-state.json의 실제 anomaly.code를 드러내고 publish 전 실패에서는 rollback.manifestMismatch 오보를 내지 않는다", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "refresh-chain-state-"));
+  try {
+    const chainStateFile = path.join(dir, "chain-state.json");
+    const summaryPath = path.join(dir, "step-summary.md");
+    const annotations = [];
+
+    // 1) publish 완료 전 CHAIN_MAIN_MOVED 실패: anomaly.code가 주석·요약에 드러나고 rollback.manifestMismatch는 나오지 않는다.
+    await writeFile(chainStateFile, JSON.stringify({
+      schemaVersion: 1,
+      rc: { runId: 50629042377, sha: "c".repeat(40) },
+      anomaly: {
+        stage: "publish",
+        code: "CHAIN_MAIN_MOVED",
+        detail: `data main is no longer the release candidate commit ${"c".repeat(40)}`,
+      },
+    }));
+    const prePublish = await reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042377"],
+      env: { RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: summaryPath },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    });
+    assert.match(prePublish.summary, /- 체인 실패 단계: `publish`/u);
+    assert.match(prePublish.summary, /- 체인 이상 코드: `CHAIN_MAIN_MOVED`/u);
+    assert.match(prePublish.summary, /data main is no longer the release candidate commit/u);
+    assert.equal(prePublish.summary.includes(CHAIN_ROLLBACK_NOTE), false);
+    assert.match(prePublish.annotation, /단계=publish 코드=CHAIN_MAIN_MOVED/u);
+    assert.doesNotMatch(prePublish.annotation, /rollback\.manifestMismatch/u);
+
+    // 2) publish 이후 deploy 실패: anomaly.code와 rollback.manifestMismatch 안내가 모두 포함된다.
+    await writeFile(chainStateFile, JSON.stringify({
+      schemaVersion: 1,
+      publish: { runId: 7100, releaseSequence: 213 },
+      anomaly: {
+        stage: "deploy",
+        code: "DEPLOY_FAILED",
+        detail: "home server deploy run 7200 concluded failure at /Users/secret/work",
+      },
+    }));
+    const postPublish = await reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042378"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    });
+    assert.match(postPublish.summary, /- 체인 실패 단계: `deploy`/u);
+    assert.match(postPublish.summary, /- 체인 이상 코드: `DEPLOY_FAILED`/u);
+    assert.ok(postPublish.summary.includes(CHAIN_ROLLBACK_NOTE));
+    assert.match(postPublish.annotation, /단계=deploy 코드=DEPLOY_FAILED/u);
+    assert.match(postPublish.annotation, /rollback\.manifestMismatch 확인 필요/u);
+    assert.doesNotMatch(postPublish.summary, /\/Users\/secret/u);
+    assert.doesNotMatch(postPublish.annotation, /\/Users\/secret/u);
+
+    // 3) 잘못된 JSON 또는 허용 범위 밖 anomaly.code / 크기 초과는 Fail-Closed로 거부한다.
+    const beforeAnnotations = annotations.length;
+    await writeFile(chainStateFile, "not json");
+    await assert.rejects(reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042379"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    }), /REFRESH_FAILURE_REPORT_CHAIN_STATE/u);
+
+    await writeFile(chainStateFile, JSON.stringify({ anomaly: { stage: "publish", code: "bad-code" } }));
+    await assert.rejects(reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042380"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    }), /REFRESH_FAILURE_REPORT_CHAIN_STATE/u);
+
+    await writeFile(chainStateFile, JSON.stringify({ anomaly: { stage: "publish", code: "CHAIN_MAIN_MOVED", detail: "x".repeat(300_000) } }));
+    await assert.rejects(reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042381"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    }), /REFRESH_FAILURE_REPORT_CHAIN_STATE/u);
+    assert.equal(annotations.length, beforeAnnotations);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.springframework.boot.actuate.health.AbstractHealthIndicator;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.actuate.health.Status;
@@ -27,28 +28,27 @@ class ProductionPersistenceReadinessConfiguration {
 		DataSource dataSource,
 		LoadTransitMasterPort loadTransitMasterPort
 	) {
-		return () -> {
-			Map<String, Object> details = new LinkedHashMap<>();
-			boolean databaseReady = databaseReady(dataSource);
-			boolean masterDataReady = masterDataReady(loadTransitMasterPort);
-			boolean masterDataWritable = masterDataWritable(loadTransitMasterPort);
+		return new AbstractHealthIndicator("Production persistence readiness check failed") {
+			@Override
+			protected void doHealthCheck(Health.Builder builder) {
+				Map<String, Object> details = new LinkedHashMap<>();
+				boolean databaseReady = databaseReady(dataSource);
+				boolean masterDataReady = masterDataReady(loadTransitMasterPort);
+				boolean masterDataWritable = masterDataReady && masterDataWritable(loadTransitMasterPort);
 
-			details.put("database", databaseReady ? READY : DOWN);
-			details.put("masterData", masterDataReady ? (masterDataWritable ? READY : READ_ONLY) : EMPTY);
+				details.put("database", databaseReady ? READY : DOWN);
+				details.put("masterData", masterDataReady ? (masterDataWritable ? READY : READ_ONLY) : EMPTY);
 
-			boolean ready = databaseReady && masterDataReady;
-			return health(ready).withDetails(details).build();
+				boolean ready = databaseReady && masterDataReady;
+				builder.status(ready ? Status.UP : Status.DOWN).withDetails(details);
+			}
 		};
-	}
-
-	private Health.Builder health(boolean ready) {
-		return ready ? Health.up() : Health.status(Status.DOWN);
 	}
 
 	private boolean databaseReady(DataSource dataSource) {
 		try (var connection = dataSource.getConnection()) {
 			return connection.isValid(2);
-		} catch (SQLException exception) {
+		} catch (SQLException | RuntimeException exception) {
 			return false;
 		}
 	}
@@ -65,7 +65,11 @@ class ProductionPersistenceReadinessConfiguration {
 
 	private boolean masterDataWritable(LoadTransitMasterPort loadTransitMasterPort) {
 		if (loadTransitMasterPort instanceof MasterDataCapabilityPort capabilityPort) {
-			return capabilityPort.masterDataCapability().writable();
+			try {
+				return capabilityPort.masterDataCapability().writable();
+			} catch (RuntimeException exception) {
+				return false;
+			}
 		}
 		return true;
 	}

@@ -231,7 +231,8 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 
 	@Override
 	public MasterDataCapability masterDataCapability() {
-		Optional<ActiveRouteBundleSnapshot> activeBundle = activeBundleSnapshot();
+		BundleLookup bundleLookup = lookupActiveBundle();
+		Optional<ActiveRouteBundleSnapshot> activeBundle = bundleLookup.snapshot();
 		String artifactVersion = activeBundle
 			.map(snapshot -> snapshot.identity().bundleId())
 			.orElse("static-seed+overrides");
@@ -239,6 +240,16 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 			jdbcTemplate.query("SELECT 1 FROM transit_master_overrides LIMIT 1", rs -> Boolean.TRUE);
 			jdbcTemplate.query("SELECT 1 FROM transit_master_override_audits LIMIT 1", rs -> Boolean.TRUE);
 			jdbcTemplate.query("SELECT 1 FROM transit_master_override_locks LIMIT 1", rs -> Boolean.TRUE);
+			if (bundleLookup.stale()) {
+				return new MasterDataCapability(
+					MasterDataCapabilityStatus.STALE,
+					true,
+					true,
+					artifactVersion,
+					"bundle-stale",
+					null
+				);
+			}
 			return new MasterDataCapability(
 				MasterDataCapabilityStatus.UP,
 				true,
@@ -517,19 +528,31 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 		), entityType, entityId);
 	}
 
-	private Optional<ActiveRouteBundleSnapshot> activeBundleSnapshot() {
+	private record BundleLookup(Optional<ActiveRouteBundleSnapshot> snapshot, boolean stale) {
+		private static final BundleLookup UNAVAILABLE = new BundleLookup(Optional.empty(), false);
+		private static final BundleLookup STALE = new BundleLookup(Optional.empty(), true);
+	}
+
+	private BundleLookup lookupActiveBundle() {
 		RouteBundleActivationRegistry registry = routeBundleActivationRegistrySupplier.get();
 		if (registry == null) {
-			return Optional.empty();
+			return BundleLookup.UNAVAILABLE;
 		}
 		try {
-			return Optional.of(registry.activeSnapshot());
+			return new BundleLookup(Optional.of(registry.activeSnapshot()), false);
 		} catch (RouteBundleActivationException exception) {
-			if (exception.reason() == RouteBundleActivationException.Reason.BUNDLE_UNAVAILABLE) {
-				return Optional.empty();
+			// 미적재(BUNDLE_UNAVAILABLE)·만료(BUNDLE_STALE)·미래(BUNDLE_FUTURE) 번들은
+			// 마스터 조회에 섞지 않고 static seed + PostgreSQL override로만 응대한다.
+			// Journey V3와 역 시간표의 Fail-Closed 503은 각 어댑터가 registry.activeSnapshot()을 직접 호출해 강제한다.
+			if (exception.reason() == RouteBundleActivationException.Reason.BUNDLE_STALE) {
+				return BundleLookup.STALE;
 			}
-			throw new TransitDataAccessException("활성 경로 번들이 만료되어 마스터 데이터를 읽을 수 없습니다.", exception);
+			return BundleLookup.UNAVAILABLE;
 		}
+	}
+
+	private Optional<ActiveRouteBundleSnapshot> activeBundleSnapshot() {
+		return lookupActiveBundle().snapshot();
 	}
 
 	private static StationExit toStationExit(RouteBundleFacilityCatalog.BundleStationExit bundleExit) {

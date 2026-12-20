@@ -156,6 +156,8 @@ test("k3s 모든 컨테이너는 ephemeral-storage·non-root·drop ALL·프로�
   const k3sAlerts = read(`${K8S}/alerts.yml`);
   assert.match(k3sAlerts, /AquilaBackendReadinessProbeFailed/);
   assert.match(k3sAlerts, /TimetableSnapshotFreshnessExpiringT6h/);
+  assert.match(k3sAlerts, /TimetableSnapshotNotFresh/);
+  assert.match(k3sAlerts, /easysubway_timetable_snapshot_fresh/);
   assert.match(k3sAlerts, /MinioDriveUsageWarning/);
   assert.match(k3sAlerts, /MinioDriveUsageCritical/);
   assert.match(k3sAlerts, /MinioDatapackBucketUsageWarning/);

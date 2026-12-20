@@ -693,8 +693,8 @@ class JdbcTransitMasterOverrideRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("미적재 번들은 시드로 폴백하고 만료된 번들은 Fail-Closed로 TransitDataAccessException을 던진다")
-	void unreadyBundleFallsBackToSeedAndStaleBundleFailsClosed() {
+	@DisplayName("미적재·만료 번들은 번들 오버레이를 제외하고 시드+override로 폴백하며, 만료 시 capability 상태만 STALE로 보고한다")
+	void unreadyAndStaleBundleDropBundleOverlayAndKeepMasterDataAvailable() {
 		Instant t0 = Instant.parse("2026-08-12T00:00:00Z");
 		var clock = new MutableClock(t0);
 		var registry = new RouteBundleActivationRegistry(clock);
@@ -705,27 +705,70 @@ class JdbcTransitMasterOverrideRepositoryTest {
 			() -> registry
 		);
 
+		assertThat(repository.masterDataCapability().status()).isEqualTo(MasterDataCapabilityStatus.UP);
 		assertThat(repository.masterDataCapability().artifactVersion()).isEqualTo("static-seed+overrides");
 		assertThat(repository.loadStations()).isNotEmpty();
 		assertThat(repository.loadStationExits()).isNotEmpty();
 		assertThat(repository.loadAccessibilityFacilities()).isNotEmpty();
 
 		String manifestSha = LoadScenarioBundles.manifestSha256("b");
-		registry.stage(
-			LoadScenarioBundles.candidate(
-				"b",
-				new BundleCatalogRuntime(Set.of("station-sangnoksu"), List.of(), List.of()),
-				t0
-			),
-			0
+		var catalog = new BundleCatalogRuntime(
+			Set.of("station-sangnoksu", "station-stale-bundle-only"),
+			List.of(new RouteBundleFacilityCatalog.BundleFacility(
+				"facility-stale-bundle-only",
+				"station-stale-bundle-only",
+				null,
+				"ELEVATOR",
+				"만료 번들 전용 엘리베이터",
+				"B1",
+				"1F",
+				"",
+				"NORMAL",
+				"OPERATIONAL",
+				"OFFICIAL_FILE",
+				0L,
+				90
+			)),
+			List.of(new RouteBundleFacilityCatalog.BundleStationExit(
+				"exit-stale-bundle-only",
+				"station-stale-bundle-only",
+				"1",
+				"만료 번들 전용 출구",
+				null,
+				null,
+				false,
+				"OFFICIAL_FILE"
+			))
 		);
+		registry.stage(LoadScenarioBundles.candidate("b", catalog, t0), 0);
 		registry.activate(manifestSha, 0);
+		assertThat(repository.loadStation("station-stale-bundle-only")).isPresent();
+
 		clock.set(t0.plus(Duration.ofDays(30)));
 
-		assertThatThrownBy(repository::masterDataCapability).isInstanceOf(TransitDataAccessException.class);
-		assertThatThrownBy(repository::loadStations).isInstanceOf(TransitDataAccessException.class);
-		assertThatThrownBy(repository::loadStationExits).isInstanceOf(TransitDataAccessException.class);
-		assertThatThrownBy(repository::loadAccessibilityFacilities).isInstanceOf(TransitDataAccessException.class);
+		// Journey V3 / 역 시간표가 직접 읽는 registry.activeSnapshot()은 여전히 BUNDLE_STALE로 Fail-Closed 된다.
+		assertThatThrownBy(registry::activeSnapshot)
+			.isInstanceOf(com.easysubway.journey.bundle.RouteBundleActivationException.class);
+
+		// 마스터 데이터 저장소는 만료 번들 항목을 노출하지 않고 static seed + PostgreSQL override로 계속 응대한다.
+		var staleCapability = repository.masterDataCapability();
+		assertThat(staleCapability.status()).isEqualTo(MasterDataCapabilityStatus.STALE);
+		assertThat(staleCapability.readable()).isTrue();
+		assertThat(staleCapability.writable()).isTrue();
+		assertThat(staleCapability.artifactVersion()).isEqualTo("static-seed+overrides");
+		assertThat(staleCapability.sha256()).isEqualTo("bundle-stale");
+		assertThat(staleCapability.loadedAt()).isNull();
+
+		assertThat(repository.loadStation("station-stale-bundle-only")).isEmpty();
+		assertThat(repository.loadStations())
+			.isNotEmpty()
+			.noneMatch(station -> station.id().equals("station-stale-bundle-only"));
+		assertThat(repository.loadStationExits())
+			.isNotEmpty()
+			.noneMatch(exit -> exit.id().equals("exit-stale-bundle-only"));
+		assertThat(repository.loadAccessibilityFacilities())
+			.isNotEmpty()
+			.noneMatch(facility -> facility.id().equals("facility-stale-bundle-only"));
 	}
 
 	private record BundleCatalogRuntime(

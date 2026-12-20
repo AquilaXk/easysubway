@@ -100,7 +100,8 @@ public final class RouteBundleStartupCandidateLoader {
 			} catch (RouteBundlePublicationObjectFetcher.AcquisitionException
 				| RouteBundleInspectionException
 				| RouteBundleHandoffException
-				| RouteBundleActivationException exception) {
+				| RouteBundleActivationException
+				| IllegalArgumentException exception) {
 				if (!properties.allowDegradedStartup()) {
 					throw exception;
 				}

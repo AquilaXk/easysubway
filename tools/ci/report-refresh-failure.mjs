@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
@@ -91,6 +92,9 @@ function instant(value, code) {
 // 사람이 기대값을 고쳐야 풀리는 recipe 실패의 표지(#1122). 상태 블록 안에 두고, 이슈가 열려 있는 동안 쌓이기만 한다. 판정이 이 표지의 recipe를 건너뛴다.
 const FAILURE_RECIPE_ID = /^[a-z][a-z0-9-]{0,63}$/u;
 const FAILURE_CODE = /^[A-Z][A-Z0-9_]{1,63}$/u;
+const CHAIN_STAGE = /^[a-z][a-z0-9-]{0,31}$/u;
+const MAX_CHAIN_STATE_BYTES = 262_144;
+const MAX_CHAIN_DETAIL_LENGTH = 240;
 const BLOCK_MARKER = /^<!-- reverification-blocked:([a-z][a-z0-9-]{0,63}):([A-Z][A-Z0-9_]{1,63}) -->$/gmu;
 const blockMarker = ({ recipeId, code }) => `<!-- reverification-blocked:${recipeId}:${code} -->`;
 // 원천별 마지막 실패 시각 표지(#3036). 시각은 보고기가 쓴 ISO 순간(밀리초 포함)만 받는다.
@@ -353,6 +357,7 @@ function parseArgs(argv) {
     ["--overdue", "overdueList"],
     ["--source-id", "sourceId"],
     ["--reason", "reason"],
+    ["--chain-state", "chainStatePath"],
   ]);
   const values = {};
   if (!Array.isArray(argv) || argv.length % 2 !== 0) fail("ARGUMENTS");
@@ -467,6 +472,80 @@ function validatedFailures(failures) {
   return failures;
 }
 
+function sanitizeChainDetail(detail) {
+  if (detail === undefined || detail === null || detail === "") return "";
+  if (typeof detail !== "string") fail("CHAIN_STATE", "anomaly.detail must be a string");
+  const normalized = redactLocalPaths(detail.replace(/[\u0000-\u001f\u007f-\u009f\s]+/gu, " ").trim());
+  return normalized.length > MAX_CHAIN_DETAIL_LENGTH
+    ? `${normalized.slice(0, MAX_CHAIN_DETAIL_LENGTH - 1)}…`
+    : normalized;
+}
+
+function validatedChainState(chainStateInput) {
+  if (chainStateInput === undefined || chainStateInput === null) return null;
+  if (typeof chainStateInput !== "object" || Array.isArray(chainStateInput)) {
+    fail("CHAIN_STATE", "chain state must be an object");
+  }
+  const hasPublish = chainStateInput.publish !== undefined && chainStateInput.publish !== null;
+  const manifestMismatchFlag = chainStateInput.rollback?.manifestMismatch === true;
+  if (chainStateInput.anomaly === undefined || chainStateInput.anomaly === null) {
+    return hasPublish || manifestMismatchFlag ? { anomaly: null, rollbackRisk: true } : null;
+  }
+  const { anomaly } = chainStateInput;
+  if (typeof anomaly !== "object" || Array.isArray(anomaly)) {
+    fail("CHAIN_STATE", "anomaly must be an object");
+  }
+  if (typeof anomaly.stage !== "string" || !CHAIN_STAGE.test(anomaly.stage)) {
+    fail("CHAIN_STATE", "anomaly.stage must be a stage identifier");
+  }
+  if (typeof anomaly.code !== "string" || !FAILURE_CODE.test(anomaly.code)) {
+    fail("CHAIN_STATE", "anomaly.code must be an anomaly code");
+  }
+  const detail = sanitizeChainDetail(anomaly.detail);
+  const rollbackRisk = hasPublish
+    || manifestMismatchFlag
+    || anomaly.stage === "deploy"
+    || anomaly.stage === "verify";
+  return {
+    anomaly: { stage: anomaly.stage, code: anomaly.code, detail },
+    rollbackRisk,
+  };
+}
+
+function chainStateFilePath(chainStatePath, env, workflowFile) {
+  if (chainStatePath !== undefined && chainStatePath !== "") return chainStatePath;
+  if (
+    Object.hasOwn(CHAIN_WORKFLOWS, workflowFile)
+    && typeof env?.RUNNER_TEMP === "string"
+    && path.isAbsolute(env.RUNNER_TEMP)
+  ) {
+    return path.join(env.RUNNER_TEMP, "chain-state.json");
+  }
+  return null;
+}
+
+async function readChainState({ chainStatePath, env, workflowFile, readText }) {
+  const file = chainStateFilePath(chainStatePath, env, workflowFile);
+  if (file === null) return null;
+  let text;
+  try {
+    text = await readText(file);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+  if (Buffer.byteLength(text, "utf8") > MAX_CHAIN_STATE_BYTES) {
+    fail("CHAIN_STATE", "file exceeds size limit");
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return fail("CHAIN_STATE", "not JSON");
+  }
+  return validatedChainState(parsed);
+}
+
 export function planRefreshFailureSummary({
   repository,
   workflowFile,
@@ -477,12 +556,15 @@ export function planRefreshFailureSummary({
   overdue: overdueInput = [],
   sourceId: sourceIdInput,
   reason: reasonInput,
+  chainState: chainStateInput,
 }) {
   const input = validated({ repository, workflowFile, runId });
   const orphan = validatedOrphan(orphanInput);
   const sourceId = validatedSourceId(sourceIdInput);
   const reason = validatedReason(reasonInput);
   const failures = validatedFailures(failuresInput);
+  const isChainWorkflow = Object.hasOwn(CHAIN_WORKFLOWS, input.workflowFile);
+  const chainState = isChainWorkflow ? validatedChainState(chainStateInput) : null;
   const overdue = Array.isArray(overdueInput) ? overdueInput : fail("OVERDUE", "overdue must be an array");
   if (overdue.some((recipeId) => !FAILURE_RECIPE_ID.test(recipeId))) fail("OVERDUE", "recipe ids must be identifiers");
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) fail("CLOCK");
@@ -496,6 +578,8 @@ export function planRefreshFailureSummary({
   const failureItems = failures.map(({ recipeId, code }) => `\`${recipeId}\` (${code})`);
   const sanitizedOrphan = orphan ? { ...orphan, reason: redactLocalPaths(orphan.reason) } : null;
   const sanitizedReason = reason === undefined ? undefined : redactLocalPaths(reason);
+  const chainAnomaly = chainState?.anomaly ?? null;
+  const includeChainRollbackNote = isChainWorkflow && (chainState === null || chainState.rollbackRisk);
 
   const summaryLines = [
     heading,
@@ -508,7 +592,14 @@ export function planRefreshFailureSummary({
     ...reasonLines(sanitizedReason),
     ...(failureItems.length > 0 ? [`- 실패 recipe: ${failureItems.join(", ")}`] : []),
     ...(mergedBlocks([], failures).length > 0 ? ["- 공급처 기대 관측 변경(SOURCE_EXPECTATION_CHANGED)이 포함되어 수동 기대값 점검이 필요하다."] : []),
-    ...chainNote(input.workflowFile),
+    ...(chainAnomaly
+      ? [
+        `- 체인 실패 단계: ${inlineCode(chainAnomaly.stage)}`,
+        `- 체인 이상 코드: ${inlineCode(chainAnomaly.code)}`,
+        ...(chainAnomaly.detail ? [`- 체인 이상 상세: ${chainAnomaly.detail}`] : []),
+      ]
+      : []),
+    ...(includeChainRollbackNote ? [CHAIN_ROLLBACK_NOTE] : []),
     "- 이전 데이터로 대체하지 않았다.",
     "- GitHub 이슈 자동 생성은 중단되었다(단독 운영).",
   ];
@@ -520,7 +611,12 @@ export function planRefreshFailureSummary({
     ...(overdue.length > 0 ? [`연체=${overdue.join(",")}`] : []),
     ...(failures.length > 0 ? [`실패=${failures.map(({ recipeId, code }) => `${recipeId}:${code}`).join(",")}`] : []),
     ...(sanitizedOrphan ? [`branch=${sanitizedOrphan.branch} conclusion=${sanitizedOrphan.conclusion} ${sanitizedOrphan.reason}`] : []),
-    ...(Object.hasOwn(CHAIN_WORKFLOWS, input.workflowFile) ? ["rollback.manifestMismatch 확인 필요"] : []),
+    ...(chainAnomaly
+      ? [chainAnomaly.detail
+        ? `단계=${chainAnomaly.stage} 코드=${chainAnomaly.code} (${chainAnomaly.detail})`
+        : `단계=${chainAnomaly.stage} 코드=${chainAnomaly.code}`]
+      : []),
+    ...(includeChainRollbackNote ? ["rollback.manifestMismatch 확인 필요"] : []),
     input.runUrl,
   ];
   const annotation = `::error title=${escapeAnnotationValue(title)}::${escapeAnnotationValue(redactLocalPaths(annotationParts.join(" | ")))}`;
@@ -548,12 +644,13 @@ export async function reportRefreshFailure({
   emitAnnotation = (line) => process.stderr.write(`${line}\n`),
 } = {}) {
   void runGh;
-  const { failuresPath, overdueList, sourceId, reason: reasonArg, ...args } = parseArgs(argv);
+  const { failuresPath, overdueList, sourceId, reason: reasonArg, chainStatePath, ...args } = parseArgs(argv);
   const input = validated(args);
   const overdue = parseOverdue(overdueList);
   const reason = await resolveFailureReason({ reasonArg, env, runId: input.runId, readText });
   const failures = await readFailures(failuresPath, readText);
-  const plan = planRefreshFailureSummary({ ...input, now: now(), orphan, failures, overdue, sourceId, reason });
+  const chainState = await readChainState({ chainStatePath, env, workflowFile: input.workflowFile, readText });
+  const plan = planRefreshFailureSummary({ ...input, now: now(), orphan, failures, overdue, sourceId, reason, chainState });
   emitAnnotation(plan.annotation);
   if (typeof env.GITHUB_STEP_SUMMARY === "string" && env.GITHUB_STEP_SUMMARY.trim() !== "") {
     await appendText(env.GITHUB_STEP_SUMMARY, `${plan.summary}\n`);

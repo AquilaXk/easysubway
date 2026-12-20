@@ -69,6 +69,19 @@ groups:
           impact_ko: "활성 서버 경로 번들의 시간표 신선도 만료가 임박했거나 이미 만료되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
           action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_remaining_seconds가 양수로 회복되는지 확인하세요."
 
+      - alert: TimetableSnapshotNotFresh
+        expr: min(easysubway_timetable_snapshot_fresh) < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: aquila-timetable-snapshot
+        annotations:
+          summary: Active route bundle timetable snapshot is stale or absent
+          description: easysubway_timetable_snapshot_fresh has been below 1 for 5m because the active route bundle is expired or absent after degraded startup. Journey route search and station timetable search fail closed with HTTP 503 even when remaining_seconds is NaN.
+          title_ko: "운행표 snapshot 비신선·미적재 상태"
+          impact_ko: "활성 서버 경로 번들이 만료되었거나 degraded 기동으로 미적재되어 Journey 경로 탐색과 역 시간표 조회가 503으로 거부됩니다."
+          action_ko: "즉시 새 서버 경로 번들을 발행·활성화하고 easysubway_timetable_snapshot_fresh가 1로 회복되는지 확인하세요."
+
       - alert: Backend5xxBurnRateCritical
         expr: |
           (
