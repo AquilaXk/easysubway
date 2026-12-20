@@ -8427,6 +8427,12 @@
           "stinCd"
         ],
         "responseEnvelope": "JSON array | XML root.body.items.item",
+        "runner": {
+          "command": "node tools/datapack/collect-kric-platform-toilet-snapshot.mjs",
+          "requiredEnv": [
+            "KRIC_SERVICE_KEY"
+          ]
+        },
         "secretPolicy": "env-only-redacted-output"
       },
       "licenseEvidenceStatus": "confirmed_attribution",
