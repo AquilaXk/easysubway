@@ -57,11 +57,20 @@ test('findAffectedTests returns empty array when changedFiles is empty', () => {
 
 test('parsePorcelainStatusLine extracts destination path for renames and handles normal entries', () => {
   assert.deepEqual(parsePorcelainStatusLine(' M tools/ci/precheck.mjs'), ['tools/ci/precheck.mjs']);
+  assert.deepEqual(parsePorcelainStatusLine(' M tools/ci/precheck.mjs\r'), ['tools/ci/precheck.mjs']);
   assert.deepEqual(
     parsePorcelainStatusLine('R  tools/ci/old-name.mjs -> tools/ci/new-name.mjs'),
     ['tools/ci/old-name.mjs', 'tools/ci/new-name.mjs'],
   );
+  assert.deepEqual(
+    parsePorcelainStatusLine('R  "tools/ci/a -> b.mjs" -> "tools/ci/c.mjs"'),
+    ['tools/ci/a -> b.mjs', 'tools/ci/c.mjs'],
+  );
   assert.deepEqual(parsePorcelainStatusLine('?? "tools/ci/quoted name.mjs"'), ['tools/ci/quoted name.mjs']);
+  assert.deepEqual(
+    parsePorcelainStatusLine('?? "docs/\\355\\225\\234\\352\\270\\200.md"'),
+    ['docs/한글.md'],
+  );
   assert.deepEqual(parsePorcelainStatusLine(''), []);
 });
 

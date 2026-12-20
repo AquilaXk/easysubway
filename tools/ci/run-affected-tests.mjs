@@ -46,24 +46,93 @@ export function parseArgs(argv = process.argv.slice(2)) {
   return options;
 }
 
+const GIT_SINGLE_CHAR_ESCAPES = new Map([
+  ['\\', 0x5c],
+  ['"', 0x22],
+  ['a', 0x07],
+  ['b', 0x08],
+  ['f', 0x0c],
+  ['n', 0x0a],
+  ['r', 0x0d],
+  ['t', 0x09],
+  ['v', 0x0b],
+]);
+
 function unquoteGitPath(rawPath) {
-  const trimmed = rawPath.trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\');
+  const trimmed = rawPath.replace(/\r$/, '');
+  if (!(trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"'))) {
+    return trimmed;
   }
-  return trimmed;
+  const inner = trimmed.slice(1, -1);
+  const bytes = [];
+  for (let i = 0; i < inner.length; i += 1) {
+    const codePoint = inner.codePointAt(i);
+    const ch = String.fromCodePoint(codePoint);
+    if (ch !== '\\' || i + 1 >= inner.length) {
+      for (const byte of Buffer.from(ch, 'utf8')) {
+        bytes.push(byte);
+      }
+      if (codePoint > 0xffff) i += 1;
+      continue;
+    }
+    const next = inner[i + 1];
+    if (
+      i + 3 < inner.length &&
+      next >= '0' && next <= '3' &&
+      inner[i + 2] >= '0' && inner[i + 2] <= '7' &&
+      inner[i + 3] >= '0' && inner[i + 3] <= '7'
+    ) {
+      bytes.push(parseInt(inner.slice(i + 1, i + 4), 8));
+      i += 3;
+      continue;
+    }
+    const escapedByte = GIT_SINGLE_CHAR_ESCAPES.get(next);
+    if (escapedByte !== undefined) {
+      bytes.push(escapedByte);
+      i += 1;
+      continue;
+    }
+    for (const byte of Buffer.from(next, 'utf8')) {
+      bytes.push(byte);
+    }
+    i += 1;
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+function splitPorcelainRenamePayload(payload) {
+  let inQuotes = false;
+  for (let i = 0; i < payload.length; i += 1) {
+    const ch = payload[i];
+    if (inQuotes && ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (!inQuotes && payload.startsWith(' -> ', i)) {
+      return [payload.slice(0, i), payload.slice(i + 4)];
+    }
+  }
+  return null;
 }
 
 export function parsePorcelainStatusLine(line) {
-  if (!line || !line.trim()) return [];
-  const statusCode = line.slice(0, 2);
-  const payload = line.slice(3).trim();
-  if (!payload) return [];
-  if ((statusCode.includes('R') || statusCode.includes('C')) && payload.includes(' -> ')) {
-    const [fromPath, toPath] = payload.split(' -> ');
-    return [fromPath, toPath]
-      .map((entry) => path.posix.normalize(unquoteGitPath(entry).replaceAll('\\', '/')))
-      .filter(Boolean);
+  if (!line) return [];
+  const cleaned = line.replace(/\r$/, '');
+  if (!cleaned.trim()) return [];
+  const statusCode = cleaned.slice(0, 2);
+  const payload = cleaned.slice(3);
+  if (!payload.trim()) return [];
+  if (statusCode.includes('R') || statusCode.includes('C')) {
+    const pair = splitPorcelainRenamePayload(payload);
+    if (pair) {
+      return pair
+        .map((entry) => path.posix.normalize(unquoteGitPath(entry).replaceAll('\\', '/')))
+        .filter(Boolean);
+    }
   }
   return [path.posix.normalize(unquoteGitPath(payload).replaceAll('\\', '/'))];
 }
@@ -73,7 +142,7 @@ export function getChangedFiles(base = 'origin/main', repoRoot = REPO_ROOT) {
 
   // 1. Uncommitted working tree & staged changes
   try {
-    const statusOutput = execFileSync(GIT_BIN, ['status', '--porcelain'], {
+    const statusOutput = execFileSync(GIT_BIN, ['-c', 'core.quotepath=false', 'status', '--porcelain'], {
       cwd: repoRoot,
       encoding: 'utf8',
     });
@@ -88,24 +157,26 @@ export function getChangedFiles(base = 'origin/main', repoRoot = REPO_ROOT) {
 
   // 2. Committed changes compared to base ref
   try {
-    const diffOutput = execFileSync(GIT_BIN, ['diff', '--name-only', `${base}...HEAD`], {
+    const diffOutput = execFileSync(GIT_BIN, ['-c', 'core.quotepath=false', 'diff', '--name-only', `${base}...HEAD`], {
       cwd: repoRoot,
       encoding: 'utf8',
     });
     for (const line of diffOutput.split('\n')) {
-      if (!line.trim()) continue;
-      changed.add(path.posix.normalize(line.trim().replaceAll('\\', '/')));
+      const cleaned = line.replace(/\r$/, '');
+      if (!cleaned.trim()) continue;
+      changed.add(path.posix.normalize(unquoteGitPath(cleaned).replaceAll('\\', '/')));
     }
   } catch {
     // Fall back to direct diff against base
     try {
-      const diffOutput2 = execFileSync(GIT_BIN, ['diff', '--name-only', base], {
+      const diffOutput2 = execFileSync(GIT_BIN, ['-c', 'core.quotepath=false', 'diff', '--name-only', base], {
         cwd: repoRoot,
         encoding: 'utf8',
       });
       for (const line of diffOutput2.split('\n')) {
-        if (!line.trim()) continue;
-        changed.add(path.posix.normalize(line.trim().replaceAll('\\', '/')));
+        const cleaned = line.replace(/\r$/, '');
+        if (!cleaned.trim()) continue;
+        changed.add(path.posix.normalize(unquoteGitPath(cleaned).replaceAll('\\', '/')));
       }
     } catch {
       // Base ref may not exist locally; keep working tree changes only
