@@ -14,7 +14,7 @@ class _TrainTimetableModalContent extends StatelessWidget {
   final TrainJourney journey;
   final String departureTime;
   final String arrivalTime;
-  final String durationLabel;
+  final String? durationLabel;
   final String fareLabel;
   final String dateFormatted;
   final Future<void> Function(TrainJourney)? onOpenBooking;
@@ -185,27 +185,30 @@ class _TrainTimetableModalContent extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 10),
-                                  const AppSvgIcon.tabler(
-                                    'clock',
-                                    size: 14,
-                                    color:
-                                        EasySubwayAccessibleColors.contentMuted,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      '소요시간 $durationLabel',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight:
-                                            EasySubwayFontWeight.regular,
-                                        color: EasySubwayAccessibleColors
-                                            .contentSecondary,
-                                        fontFeatures: _tabularFigures,
+                                  if (durationLabel
+                                      case final String label) ...[
+                                    const SizedBox(width: 10),
+                                    const AppSvgIcon.tabler(
+                                      'clock',
+                                      size: 14,
+                                      color: EasySubwayAccessibleColors
+                                          .contentMuted,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        label,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight:
+                                              EasySubwayFontWeight.regular,
+                                          color: EasySubwayAccessibleColors
+                                              .contentSecondary,
+                                          fontFeatures: _tabularFigures,
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),

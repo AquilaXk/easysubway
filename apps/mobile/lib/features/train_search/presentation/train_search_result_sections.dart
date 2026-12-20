@@ -729,14 +729,22 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         : '운임 코레일 확인';
     final departureTime = _formatTime(journey.departureAt);
     final arrivalTime = _formatArrivalTime(journey);
-    final durationLabel = _formatDuration(journey.durationMinutes);
+    final durationLabel = TrainDurationFormatter.formatLabel(
+      journey.durationMinutes,
+    );
+    final durationSemantics = TrainDurationFormatter.formatSemantics(
+      journey.durationMinutes,
+    );
     final legPrefix = isOutbound ? 'outbound' : 'inbound';
-    final semanticsLabel =
-        '${journey.departureStationName} 출발, '
-        '${journey.arrivalStationName} 도착, '
-        '${journey.trainType.labelKo} ${journey.trainNumber}, '
-        '$departureTime 출발, $arrivalTime 도착, '
-        '$durationLabel 소요, $fareSemantics';
+    final semanticsLabel = [
+      '${journey.departureStationName} 출발',
+      '${journey.arrivalStationName} 도착',
+      '${journey.trainType.labelKo} ${journey.trainNumber}',
+      '$departureTime 출발',
+      '$arrivalTime 도착',
+      ?durationSemantics,
+      fareSemantics,
+    ].join(', ');
     final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
 
     const focalRouteStyle = TextStyle(
@@ -842,29 +850,32 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppSvgIcon.tabler(
-                        'clock',
-                        size: 14,
-                        color: EasySubwayAccessibleColors.contentMuted,
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          '소요시간 $durationLabel',
-                          style: const TextStyle(
-                            color: EasySubwayAccessibleColors.contentSecondary,
-                            fontSize: 13,
-                            fontWeight: EasySubwayFontWeight.regular,
-                            fontFeatures: _tabularFigures,
+                  if (durationLabel != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const AppSvgIcon.tabler(
+                          'clock',
+                          size: 14,
+                          color: EasySubwayAccessibleColors.contentMuted,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            durationLabel,
+                            style: const TextStyle(
+                              color:
+                                  EasySubwayAccessibleColors.contentSecondary,
+                              fontSize: 13,
+                              fontWeight: EasySubwayFontWeight.regular,
+                              fontFeatures: _tabularFigures,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1078,7 +1089,9 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           journey: journey,
           departureTime: _formatTime(journey.departureAt),
           arrivalTime: _formatArrivalTime(journey),
-          durationLabel: _formatDuration(journey.durationMinutes),
+          durationLabel: TrainDurationFormatter.formatLabel(
+            journey.durationMinutes,
+          ),
           fareLabel: journey.adultFareWon > 0
               ? '${_formatNumber(journey.adultFareWon)}원'
               : '코레일에서 확인',

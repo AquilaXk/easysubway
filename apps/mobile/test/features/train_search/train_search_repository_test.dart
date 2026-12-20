@@ -44,6 +44,8 @@ Map<String, Object?> _journey({
   Object adultFareWon = 23700,
   Object departureAt = '2026-07-20T09:00:00+09:00',
   Object arrivalAt = '2026-07-20T10:02:00+09:00',
+  Object? durationMinutes = 62,
+  bool includeDurationMinutes = true,
 }) => {
   'trainNumber': trainNumber,
   'trainType': trainType,
@@ -53,7 +55,7 @@ Map<String, Object?> _journey({
   'arrivalStationId': 'NAT011668',
   'arrivalStationName': arrivalName,
   'arrivalAt': arrivalAt,
-  'durationMinutes': 62,
+  if (includeDurationMinutes) 'durationMinutes': durationMinutes,
   'adultFareWon': adultFareWon,
 };
 
@@ -191,8 +193,13 @@ void main() {
     _journey(adultFareWon: -1),
     _journey(departureAt: 'not-a-date'),
     _journey(arrivalAt: '2026-07-20T08:59:00+09:00'),
+    _journey(durationMinutes: 0),
+    _journey(durationMinutes: -10),
+    _journey(durationMinutes: null),
+    _journey(durationMinutes: '2:01'),
+    _journey(includeDurationMinutes: false),
   ]) {
-    test('잘못된 시간·운임 row는 응답 전체를 거부한다', () async {
+    test('잘못된 시간·소요시간·운임 row는 응답 전체를 거부한다', () async {
       final api = _FakeApiClient([
         _response(
           200,

@@ -2267,7 +2267,253 @@ void main() {
     expect(find.byKey(const Key('trainModalSheet')), findsOneWidget);
     expect(find.text('울산(통도사)'), findsWidgets);
     expect(find.text('다음 날 00:30'), findsOneWidget);
+    expect(find.text('소요시간 2시간 15분'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('열차 카드와 상세 시트가 소요시간 경계값(59분·60분·61분·정각·2시간 10분)을 한국어 형식으로 표기한다', (
+    tester,
+  ) async {
+    final boundaryResult = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '501',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T08:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T08:59:00+09:00'),
+          durationMinutes: 59,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '502',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:00:00+09:00'),
+          durationMinutes: 60,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '503',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T10:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T11:01:00+09:00'),
+          durationMinutes: 61,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '504',
+          trainType: TrainSearchTrainType.itxSaemaeul,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T11:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T13:00:00+09:00'),
+          durationMinutes: 120,
+          adultFareWon: 16000,
+        ),
+        TrainJourney(
+          trainNumber: '505',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T12:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T14:01:00+09:00'),
+          durationMinutes: 121,
+          adultFareWon: 10800,
+        ),
+        TrainJourney(
+          trainNumber: '506',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T13:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T15:10:00+09:00'),
+          durationMinutes: 130,
+          adultFareWon: 10800,
+        ),
+      ],
+      inbound: const [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: boundaryResult),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+    final expected = <(String, String, String, String)>[
+      ('501', '소요시간 59분', '서울(08:00)', '대전(08:59)'),
+      ('502', '소요시간 1시간', '서울(09:00)', '대전(10:00)'),
+      ('503', '소요시간 1시간 1분', '서울(10:00)', '대전(11:01)'),
+      ('504', '소요시간 2시간', '서울(11:00)', '대전(13:00)'),
+      ('505', '소요시간 2시간 1분', '서울(12:00)', '대전(14:01)'),
+      ('506', '소요시간 2시간 10분', '서울(13:00)', '대전(15:10)'),
+    ];
+
+    for (final (trainNo, durationText, depText, arrText) in expected) {
+      final card = find.byKey(Key('trainSearchJourneyCard-outbound-$trainNo'));
+      await tester.scrollUntilVisible(card, 200, scrollable: scrollable);
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: card, matching: find.text(durationText)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text(depText)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card, matching: find.text(arrText)),
+        findsOneWidget,
+      );
+    }
+
+    // 시:분 콜론 형식으로 소요시간을 노출하지 않는다
+    expect(find.text('2:01'), findsNothing);
+    expect(find.text('02:01'), findsNothing);
+    expect(find.text('2:10'), findsNothing);
+    expect(find.text('02:10'), findsNothing);
+
+    // 상세 시트에서도 동일한 표기와 출발·도착 시각 유지 확인
+    final card506 = find.byKey(
+      const Key('trainSearchJourneyCard-outbound-506'),
+    );
+    await tester.tap(card506);
+    await tester.pumpAndSettle();
+
+    final modal = find.byKey(const Key('trainModalSheet'));
+    expect(modal, findsOneWidget);
+    expect(
+      find.descendant(of: modal, matching: find.text('소요시간 2시간 10분')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: modal, matching: find.text('13:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: modal, matching: find.text('15:10')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('소요시간이 0분 이하이면 카드·상세 시트 모두 추정 표기 없이 생략한다(fail-closed)', (
+    tester,
+  ) async {
+    final invalidDurationResult = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '600',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T11:10:00+09:00'),
+          durationMinutes: 0,
+          adultFareWon: 23700,
+        ),
+      ],
+      inbound: const [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: invalidDurationResult),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('trainSearchJourneyCard-outbound-600'));
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(card, 200, scrollable: scrollable);
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: card, matching: find.textContaining('소요시간')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('서울(09:00)')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.text('대전(11:10)')),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label ==
+                '서울 출발, 대전 도착, KTX 600, 09:00 출발, 11:10 도착, 성인 1인 23,700원',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    final modal = find.byKey(const Key('trainModalSheet'));
+    expect(modal, findsOneWidget);
+    expect(
+      find.descendant(of: modal, matching: find.textContaining('소요시간')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: modal, matching: find.text('09:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: modal, matching: find.text('11:10')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('결과 헤더의 날짜·캘린더를 탭하면 날짜 피커가 열리고 날짜 변경 시 자동 재조회한다', (tester) async {

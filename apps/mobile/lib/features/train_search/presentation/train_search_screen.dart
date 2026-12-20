@@ -11,6 +11,7 @@ import '../../../core/ui/subway_badge.dart';
 import '../../../core/ui/subway_segmented_tabs.dart';
 import '../../../design_tokens.dart';
 import '../domain/train_booking_link.dart';
+import '../domain/train_duration_formatter.dart';
 import '../domain/train_search_models.dart';
 import '../domain/train_search_scope_policy.dart';
 
@@ -792,14 +793,6 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       _ => '$dayOffset일 후 ',
     };
     return '$prefix${_formatTime(journey.arrivalAt)}';
-  }
-
-  String _formatDuration(int minutes) {
-    final hours = minutes ~/ 60;
-    final remain = minutes % 60;
-    if (hours == 0) return '$remain분';
-    if (remain == 0) return '$hours시간';
-    return '$hours시간 $remain분';
   }
 
   String _formatFare(int won) => won > 0 ? '${_formatNumber(won)}원' : '운임 확인';
