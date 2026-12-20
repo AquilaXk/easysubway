@@ -20,12 +20,60 @@ export async function createGatedPromotionRoot({ policyOverride = null } = {}) {
     await writeFile(path.join(dir, relativePath), bytes);
     return bytes;
   };
-  const sourceBytes = await copy(reference.artifactPath);
-  const completenessBytes = await copy(reference.completenessEvidencePath);
+  let sourceBytes = await copy(reference.artifactPath);
+  let completenessBytes = await copy(reference.completenessEvidencePath);
   const policyBytes = await copy("tools/datapack/itx-promotion-gate-policy.json");
   const policy = parseItxPromotionGatePolicy(JSON.parse(policyBytes));
   const source = JSON.parse(sourceBytes);
   const completeness = JSON.parse(completenessBytes);
+  const stamp = reference.artifactId.slice("itx-cheongchun-source-timetable-".length);
+  const versionedTopologyPath = `tools/datapack/itx-cheongchun-topology-evidence-${stamp}.json`;
+  const topologyBytes = await readFile(path.join(repositoryRoot, "tools/datapack/itx-cheongchun-topology-evidence.json"));
+  const topologyEvidence = JSON.parse(topologyBytes);
+
+  // 현재 승인 원천이 소유자 승인 개정(CHANGE_REVIEW_REQUIRED)이면, 후보=직전=기준선 무변동 게이트 픽스처를 만들기 위해 임시 사본만 SUPPORTED로 정규화한다.
+  if (Object.hasOwn(completeness, "failureStage")
+    || Object.hasOwn(completeness, "failureReasonCode")
+    || completeness.admissionStatus !== "SUPPORTED"
+    || source.promotionStatus !== "SUPPORTED") {
+    delete completeness.failureStage;
+    delete completeness.failureReasonCode;
+    completeness.admissionStatus = "SUPPORTED";
+    if (completeness.sourceTimetableArtifact) completeness.sourceTimetableArtifact.status = "SUPPORTED";
+    if (completeness.snapshotDiff) {
+      completeness.snapshotDiff.status = "SUPPORTED";
+      for (const day of completeness.snapshotDiff.serviceDays ?? []) {
+        day.blocked = false;
+        for (const summary of Object.values(day.sets ?? {})) {
+          summary.added = [];
+          summary.removed = [];
+        }
+      }
+    }
+    delete completeness.evidenceHash;
+    completeness.evidenceHash = sha256(JSON.stringify(completeness));
+    completenessBytes = Buffer.from(`${JSON.stringify(completeness, null, 2)}\n`);
+    await writeFile(path.join(dir, reference.completenessEvidencePath), completenessBytes);
+
+    source.promotionStatus = "SUPPORTED";
+    source.completenessEvidenceSha256 = sha256(completenessBytes);
+    source.snapshotDiff = structuredClone(completeness.snapshotDiff);
+    delete source.evidenceHash;
+    source.evidenceHash = sha256(JSON.stringify(source));
+    sourceBytes = Buffer.from(`${JSON.stringify(source, null, 2)}\n`);
+    await writeFile(path.join(dir, reference.artifactPath), sourceBytes);
+
+    reference.completenessEvidenceSha256 = source.completenessEvidenceSha256;
+    reference.sha256 = sha256(sourceBytes);
+    if (topologyEvidence?.sourceArtifact) {
+      topologyEvidence.sourceArtifact.sha256 = reference.sha256;
+      topologyEvidence.sourceArtifact.completenessEvidenceSha256 = reference.completenessEvidenceSha256;
+    }
+  }
+  const writtenTopologyBytes = Buffer.from(`${JSON.stringify(topologyEvidence, null, 2)}\n`);
+  await mkdir(path.join(dir, "tools/datapack"), { recursive: true });
+  await writeFile(path.join(dir, "tools/datapack/itx-cheongchun-topology-evidence.json"), writtenTopologyBytes);
+  await writeFile(path.join(dir, versionedTopologyPath), writtenTopologyBytes);
   const receipt = evaluateItxPromotionGate({
     policy: policyOverride ?? policy,
     candidate: source,

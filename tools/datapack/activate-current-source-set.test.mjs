@@ -975,9 +975,9 @@ test("approved ITX bootstrap은 게이트 승격이면 저장소 루트의 영�
     const reference = fixture.reference;
     const [baseSpec, sourceBytes, completenessBytes, topologyEvidenceBytes] = await Promise.all([
       readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8").then(JSON.parse),
-      readFile(path.join(root, reference.artifactPath)),
-      readFile(path.join(root, reference.completenessEvidencePath)),
-      readFile(path.join(root, "tools/datapack/itx-cheongchun-topology-evidence.json")),
+      readFile(path.join(fixture.root, reference.artifactPath)),
+      readFile(path.join(fixture.root, reference.completenessEvidencePath)),
+      readFile(path.join(fixture.root, "tools/datapack/itx-cheongchun-topology-evidence.json")),
     ]);
     const input = {
       baseSpec, coverageContractBytes, sourceBytes, completenessBytes, topologyEvidenceBytes,

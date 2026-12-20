@@ -20,6 +20,8 @@ import {
   ITX_PROMOTION_MODE_GATE_PASSED,
   ITX_PROMOTION_MODE_OWNER_APPROVED,
   ITX_SNAPSHOT_LEDGER_RELATIVE_PATH,
+  appendItxPromotionLedgerRow,
+  buildItxPromotionLedgerRow,
   hasCurrentItxPromotionIdentity,
   isCurrentItxPromotionMode,
   itxPromotionReceiptPath,
@@ -660,5 +662,292 @@ test("resolvePromotionBasisAndReceipt는 게이트 통과 시 스냅샷 원장 �
     assert.equal(result.promotionBasis.gate.receiptSha256, sha256(result.gateReceiptBytes));
   } finally {
     await fixture.cleanup();
+  }
+});
+
+async function setupOwnerApprovedBridgeScenario({ ownerHopCount = 1 } = {}) {
+  const dir = await mkdtemp(path.join(tmpdir(), "itx-owner-bridge-"));
+  const sourceDir = path.join(dir, "tools/datapack/sources");
+  await mkdir(sourceDir, { recursive: true });
+  await mkdir(path.join(dir, "tools/datapack/release"), { recursive: true });
+  await writeFile(path.join(dir, "tools/datapack/itx-promotion-gate-policy.json"), JSON.stringify(POLICY, null, 2));
+
+  const writeSnapshot = async (artifactId, observedAt, freshUntil, previousSha256 = null) => {
+    const snap = {
+      ...snapshot(artifactId),
+      observedAt,
+      freshUntil,
+      snapshotDiff: {
+        policyVersion: "itx-snapshot-anomaly-v1",
+        threshold: "ZERO_TOLERANCE",
+        status: previousSha256 === null ? "SUPPORTED" : "CHANGE_REVIEW_REQUIRED",
+        previousArtifactSha256: previousSha256,
+        serviceDays: [],
+      },
+    };
+    const completeness = {
+      validationMode: "ADMISSION",
+      validationStatus: "SUPPORTED",
+      observedAt,
+      selectedServiceDates: snap.selectedServiceDates,
+      sourceTimetableArtifact: { artifactId },
+      serviceDays: snap.sourceLineage.map(({ dayCd, rosterEvidenceHash, timetableEvidenceHash }) => ({
+        dayCd, status: "SUPPORTED", expectedOdCount: 6, completedOdCount: 6, failedOdCount: 0,
+        roster: { evidenceHash: rosterEvidenceHash }, timetable: { evidenceHash: timetableEvidenceHash },
+      })),
+    };
+    const completenessBytes = Buffer.from(`${JSON.stringify(completeness, null, 2)}\n`);
+    snap.completenessEvidenceSha256 = sha256(completenessBytes);
+    const bytes = Buffer.from(`${JSON.stringify(snap, null, 2)}\n`);
+    await writeFile(path.join(sourceDir, `${artifactId}.json`), bytes);
+    await writeFile(path.join(sourceDir, `${artifactId}-completeness-evidence.json`), completenessBytes);
+    return { snap, bytes, sha: sha256(bytes), completeness, completenessBytes };
+  };
+
+  const gateA = await writeSnapshot(
+    "itx-cheongchun-source-timetable-20261217193012194",
+    "2026-12-17T19:30:12.194Z",
+    "2026-12-21T00:00:00+09:00",
+    null,
+  );
+  const captureFor = (snap, tag) => ({
+    artifactKind: "provider-response-capture",
+    observedAt: snap.observedAt,
+    selectedServiceDates: snap.selectedServiceDates,
+    contentSha256: sha256(`capture-content-${tag}`),
+    records: [{ index: 0, outcome: { kind: "RESPONSE", response: { status: 200 } } }],
+  });
+  const receiptA = evaluateItxPromotionGate({
+    policy: POLICY,
+    candidate: gateA.snap,
+    candidateSha256: gateA.sha,
+    completeness: gateA.completeness,
+    completenessSha256: sha256(gateA.completenessBytes),
+    previous: gateA.snap,
+    previousSha256: gateA.sha,
+    baseline: gateA.snap,
+    baselineSha256: gateA.sha,
+    capture: captureFor(gateA.snap, "A"),
+    captureSha256: sha256("raw-A"),
+    replay: { ...gateA.completeness, validationMode: "REPLAY", evidenceHash: sha256("replay-A") },
+  });
+  const rowA = buildItxPromotionLedgerRow({
+    snapshots: [],
+    candidate: gateA.snap,
+    candidateSha256: gateA.sha,
+    receipt: receiptA,
+    rawByteSize: 512,
+  });
+
+  const ownerHops = [];
+  let prev = gateA;
+  for (let hop = 1; hop <= ownerHopCount; hop += 1) {
+    const day = 19 + hop;
+    const nextOwner = await writeSnapshot(
+      `itx-cheongchun-source-timetable-202612${day}184248623`,
+      `2026-12-${day}T18:42:48.623Z`,
+      `2026-12-${day + 7}T00:00:00+09:00`,
+      prev.sha,
+    );
+    ownerHops.push(nextOwner);
+    prev = nextOwner;
+  }
+
+  const ownerHead = prev;
+  const gateC = await writeSnapshot(
+    "itx-cheongchun-source-timetable-20261225184248623",
+    "2026-12-25T18:42:48.623Z",
+    "2026-12-31T00:00:00+09:00",
+    ownerHead.sha,
+  );
+  const receiptC = evaluateItxPromotionGate({
+    policy: POLICY,
+    candidate: gateC.snap,
+    candidateSha256: gateC.sha,
+    completeness: gateC.completeness,
+    completenessSha256: sha256(gateC.completenessBytes),
+    previous: ownerHead.snap,
+    previousSha256: ownerHead.sha,
+    baseline: ownerHead.snap,
+    baselineSha256: ownerHead.sha,
+    capture: captureFor(gateC.snap, "C"),
+    captureSha256: sha256("raw-C"),
+    replay: { ...gateC.completeness, validationMode: "REPLAY", evidenceHash: sha256("replay-C") },
+  });
+  assert.equal(receiptC.status, "PASS");
+  const receiptCBytes = itxPromotionGateReceiptBytes(receiptC);
+  await writeFile(path.join(dir, itxPromotionReceiptPath(gateC.snap.artifactId)), receiptCBytes);
+
+  const referenceC = {
+    artifactId: gateC.snap.artifactId,
+    artifactPath: `tools/datapack/sources/${gateC.snap.artifactId}.json`,
+    sha256: gateC.sha,
+    completenessEvidencePath: `tools/datapack/sources/${gateC.snap.artifactId}-completeness-evidence.json`,
+    completenessEvidenceSha256: sha256(gateC.completenessBytes),
+    freshUntil: gateC.snap.freshUntil,
+    promotion: {
+      mode: ITX_PROMOTION_MODE_GATE_PASSED,
+      previousArtifactPath: `tools/datapack/sources/${ownerHead.snap.artifactId}.json`,
+      previousArtifactSha256: ownerHead.sha,
+      baselineArtifactPath: `tools/datapack/sources/${ownerHead.snap.artifactId}.json`,
+      baselineArtifactSha256: ownerHead.sha,
+      gatedArtifactSha256: gateC.sha,
+      gate: {
+        policyId: "itx-promotion-gate-v1",
+        receiptPath: itxPromotionReceiptPath(gateC.snap.artifactId),
+        receiptSha256: sha256(receiptCBytes),
+      },
+    },
+  };
+
+  return { dir, gateA, rowA, ownerHops, ownerHead, gateC, receiptC, referenceC, writeSnapshot, captureFor };
+}
+
+test("소유자 승인 승격(원장 미기록) 이후 다음 자동 게이트 승격은 직전 원천 해시 체인이 원장 head와 이어질 때 원장 계보를 연결·재검증한다 (1-hop & multi-hop)", async () => {
+  for (const ownerHopCount of [1, 2]) {
+    const scenario = await setupOwnerApprovedBridgeScenario({ ownerHopCount });
+    try {
+      const nextLedger = appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: scenario.receiptC,
+        rawByteSize: 512,
+        previousSource: scenario.ownerHead.snap,
+        repositoryRoot: scenario.dir,
+      });
+      assert.equal(nextLedger.length, 2);
+      assert.equal(nextLedger[1].previousSnapshotId, scenario.rowA.snapshotId);
+      assert.equal(nextLedger[1].snapshotId, scenario.gateC.snap.artifactId);
+      await writeFile(
+        path.join(scenario.dir, ITX_SNAPSHOT_LEDGER_RELATIVE_PATH),
+        `${JSON.stringify(nextLedger, null, 2)}\n`,
+      );
+      const verified = verifyItxGatePromotion({ reference: scenario.referenceC, repositoryRoot: scenario.dir });
+      assert.equal(verified.status, "PASS");
+
+      // 다리 연결 이후 다음 게이트 승격(C -> D)은 다시 원장 head(C)에 직접 결속된다.
+      const gateD = await scenario.writeSnapshot(
+        "itx-cheongchun-source-timetable-20261228184248623",
+        "2026-12-28T18:42:48.623Z",
+        "2027-01-04T00:00:00+09:00",
+        scenario.gateC.sha,
+      );
+      const receiptD = evaluateItxPromotionGate({
+        policy: POLICY,
+        candidate: gateD.snap,
+        candidateSha256: gateD.sha,
+        completeness: gateD.completeness,
+        completenessSha256: sha256(gateD.completenessBytes),
+        previous: scenario.gateC.snap,
+        previousSha256: scenario.gateC.sha,
+        baseline: scenario.ownerHead.snap,
+        baselineSha256: scenario.ownerHead.sha,
+        capture: scenario.captureFor(gateD.snap, "D"),
+        captureSha256: sha256("raw-D"),
+        replay: { ...gateD.completeness, validationMode: "REPLAY", evidenceHash: sha256("replay-D") },
+      });
+      const chainD = appendItxPromotionLedgerRow({
+        snapshots: nextLedger,
+        candidate: gateD.snap,
+        candidateSha256: gateD.sha,
+        receipt: receiptD,
+        rawByteSize: 512,
+        previousSource: scenario.gateC.snap,
+        repositoryRoot: scenario.dir,
+      });
+      assert.equal(chainD.length, 3);
+      assert.equal(chainD[2].previousSnapshotId, scenario.gateC.snap.artifactId);
+    } finally {
+      await rm(scenario.dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("소유자 승인 계보 다리는 해시 체인 단절·기준선 불일치·이미 등록된 원천·역전 시각을 fail-closed로 거부한다", async () => {
+  const scenario = await setupOwnerApprovedBridgeScenario({ ownerHopCount: 1 });
+  try {
+    // 1. previousSource 누락
+    assert.throws(
+      () => appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: scenario.receiptC,
+        rawByteSize: 512,
+      }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
+
+    // 2. 직전 소유자 승인 원천의 previousArtifactSha256이 원장 head와 불일치
+    const brokenChainOwner = structuredClone(scenario.ownerHead.snap);
+    brokenChainOwner.snapshotDiff.previousArtifactSha256 = "f".repeat(64);
+    assert.throws(
+      () => appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: scenario.receiptC,
+        rawByteSize: 512,
+        previousSource: brokenChainOwner,
+        repositoryRoot: scenario.dir,
+      }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
+
+    // 3. baseline !== previous (게이트 승격 직후가 아닌 임의의 건너뛰기 시도)
+    const mismatchedBaselineReceipt = structuredClone(scenario.receiptC);
+    mismatchedBaselineReceipt.baseline = { artifactId: scenario.gateA.snap.artifactId, sha256: scenario.gateA.sha };
+    assert.throws(
+      () => appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: mismatchedBaselineReceipt,
+        rawByteSize: 512,
+        previousSource: scenario.ownerHead.snap,
+        repositoryRoot: scenario.dir,
+      }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
+
+    // 4. 역전된 observedAt
+    const backdatedOwner = structuredClone(scenario.ownerHead.snap);
+    backdatedOwner.observedAt = scenario.rowA.retrievedAt;
+    assert.throws(
+      () => appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: scenario.receiptC,
+        rawByteSize: 512,
+        previousSource: backdatedOwner,
+        repositoryRoot: scenario.dir,
+      }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
+
+    // 5. verifyItxGatePromotion 시 원장 head의 contentSha256이 변조된 경우 거부
+    const validLedger = appendItxPromotionLedgerRow({
+      snapshots: [scenario.rowA],
+      candidate: scenario.gateC.snap,
+      candidateSha256: scenario.gateC.sha,
+      receipt: scenario.receiptC,
+      rawByteSize: 512,
+      previousSource: scenario.ownerHead.snap,
+      repositoryRoot: scenario.dir,
+    });
+    const tamperedLedger = structuredClone(validLedger);
+    tamperedLedger[0].contentSha256 = "e".repeat(64);
+    await writeFile(
+      path.join(scenario.dir, ITX_SNAPSHOT_LEDGER_RELATIVE_PATH),
+      `${JSON.stringify(tamperedLedger, null, 2)}\n`,
+    );
+    assert.throws(
+      () => verifyItxGatePromotion({ reference: scenario.referenceC, repositoryRoot: scenario.dir }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
+  } finally {
+    await rm(scenario.dir, { recursive: true, force: true });
   }
 });

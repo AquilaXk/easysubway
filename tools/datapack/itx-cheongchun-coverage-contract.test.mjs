@@ -10,7 +10,13 @@ import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { resolveMobileFixtureOrLegacyPath } from "./lib/mobile-fixture-root.mjs";
 
-import { hasCurrentItxPromotionIdentity, isCurrentItxPromotionMode, verifyCurrentItxPromotion } from "./lib/itx-promotion-authority.mjs";
+import {
+  ITX_PROMOTION_MODE_GATE_PASSED,
+  ITX_PROMOTION_MODE_OWNER_APPROVED,
+  hasCurrentItxPromotionIdentity,
+  isCurrentItxPromotionMode,
+  verifyCurrentItxPromotion,
+} from "./lib/itx-promotion-authority.mjs";
 import { resolveItxStationCatalogEvidenceTarget } from "./lib/itx-release-evidence-target.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -187,6 +193,60 @@ test("ITX-청춘 admission contract는 날짜·OD matrix·양방향 completeness
   });
 });
 
+const SNAPSHOT_DIFF_SET_NAMES = Object.freeze([
+  "stationSet",
+  "odSet",
+  "trainSet",
+  "stopSequenceSet",
+  "timetableTupleSet",
+]);
+
+function assertSnapshotDiffMatchesPromotionMode({ promotionMode, artifact, completeness }) {
+  const diffByDay = new Map(artifact.snapshotDiff.serviceDays.map((day) => [day.dayCd, day]));
+  const expectedDayCds = Object.keys(artifact.selectedServiceDates).sort();
+  assert.deepEqual(artifact.normalizedSnapshotSets.map(({ dayCd }) => dayCd).sort(), expectedDayCds);
+  assert.deepEqual([...diffByDay.keys()].sort(), expectedDayCds);
+  assert.equal(artifact.promotionStatus, artifact.snapshotDiff.status);
+  if (completeness !== undefined) {
+    assert.equal(completeness.admissionStatus, artifact.promotionStatus);
+    assert.equal(completeness.sourceTimetableArtifact?.status, artifact.promotionStatus);
+  }
+  let anyDayBlocked = false;
+  for (const { dayCd, sets } of artifact.normalizedSnapshotSets) {
+    const diff = diffByDay.get(dayCd);
+    const hasSetDelta = SNAPSHOT_DIFF_SET_NAMES.some(
+      (name) => diff.sets[name].added.length > 0 || diff.sets[name].removed.length > 0,
+    );
+    if (promotionMode === ITX_PROMOTION_MODE_GATE_PASSED) {
+      assert.equal(diff.blocked, false, `게이트 승격 요일 ${dayCd}는 차단되지 않아야 함`);
+      assert.equal(hasSetDelta, false, `게이트 승격 요일 ${dayCd}에 예상 밖 집합 변경이 있음`);
+    } else if (promotionMode === ITX_PROMOTION_MODE_OWNER_APPROVED) {
+      assert.equal(diff.blocked, hasSetDelta, `소유자 승인 요일 ${dayCd} blocked 플래그와 집합 변경 일치`);
+    } else {
+      assert.fail(`알 수 없는 ITX 승격 모드: ${promotionMode}`);
+    }
+    if (diff.blocked) anyDayBlocked = true;
+    for (const name of SNAPSHOT_DIFF_SET_NAMES) {
+      const values = sets[name].map((value) => JSON.stringify(value)).sort().map(JSON.parse);
+      assert.equal(diff.sets[name].count, values.length);
+      assert.equal(
+        diff.sets[name].sha256,
+        createHash("sha256").update(JSON.stringify(values)).digest("hex"),
+      );
+    }
+  }
+  if (promotionMode === ITX_PROMOTION_MODE_GATE_PASSED) {
+    assert.equal(artifact.promotionStatus, "SUPPORTED");
+    assert.equal(artifact.snapshotDiff.status, "SUPPORTED");
+  } else {
+    const expectedStatus = artifact.snapshotDiff.previousArtifactSha256 === null
+      ? "BOOTSTRAP_REVIEW_REQUIRED"
+      : anyDayBlocked ? "CHANGE_REVIEW_REQUIRED" : "SUPPORTED";
+    assert.equal(artifact.promotionStatus, expectedStatus);
+    assert.equal(artifact.snapshotDiff.status, expectedStatus);
+  }
+}
+
 test("ITX-청춘 current source artifact는 승격 근거(승인 또는 게이트)와 admission bytes를 그대로 보존한다", async () => {
   const reference = contract.sourceTimetableArtifact;
   assert.equal(reference.status, "ADMITTED");
@@ -227,29 +287,13 @@ test("ITX-청춘 current source artifact는 승격 근거(승인 또는 게이�
   assert.deepEqual(completeness.selectedServiceDates, artifact.selectedServiceDates);
   assert.equal(artifact.artifactId, reference.artifactId);
   assert.equal(artifact.artifactKind, "itx-cheongchun-source-timetable");
-  // 승인 원천(#938)과 게이트 승격 모두 직전 원천 대비 차단된 요일이 없어야 SUPPORTED다.
-  assert.equal(artifact.promotionStatus, "SUPPORTED");
-  assert.equal(artifact.snapshotDiff.status, "SUPPORTED");
+  // 게이트 승격은 전 요일 무변동(SUPPORTED)이어야 하고, 소유자 승인 승격은 실제 시간표 개정(CHANGE_REVIEW_REQUIRED)을 허용하되 요일별 blocked·집합 변경 정합을 강제한다.
   assert.equal(artifact.snapshotDiff.previousArtifactSha256, reference.promotion.previousArtifactSha256);
-  const diffByDay = new Map(artifact.snapshotDiff.serviceDays.map((day) => [day.dayCd, day]));
-  const expectedDayCds = Object.keys(artifact.selectedServiceDates).sort();
-  assert.deepEqual(artifact.normalizedSnapshotSets.map(({ dayCd }) => dayCd).sort(), expectedDayCds);
-  assert.deepEqual([...diffByDay.keys()].sort(), expectedDayCds);
-  const setNames = ["stationSet", "odSet", "trainSet", "stopSequenceSet", "timetableTupleSet"];
-  // 평일(8)·토(7)·일(9) 모두 차단되지 않았다.
-  const expectedBlockedByDay = { "7": false, "8": false, "9": false };
-  for (const { dayCd, sets } of artifact.normalizedSnapshotSets) {
-    const diff = diffByDay.get(dayCd);
-    assert.equal(diff.blocked, expectedBlockedByDay[dayCd]);
-    for (const name of setNames) {
-      const values = sets[name].map((value) => JSON.stringify(value)).sort().map(JSON.parse);
-      assert.equal(diff.sets[name].count, values.length);
-      assert.equal(
-        diff.sets[name].sha256,
-        createHash("sha256").update(JSON.stringify(values)).digest("hex"),
-      );
-    }
-  }
+  assertSnapshotDiffMatchesPromotionMode({
+    promotionMode: reference.promotion.mode,
+    artifact,
+    completeness,
+  });
   assert.equal(artifact.credentialRedacted, true);
   // 운행일은 요일 구분(8 평일·7 토·9 일)과 일치하고 신선도 경계는 마지막 운행일 다음 날 00:00(Asia/Seoul)이다.
   const weekdayOf = (serviceDate) => new Date(Date.UTC(+serviceDate.slice(0, 4), +serviceDate.slice(4, 6) - 1, +serviceDate.slice(6, 8))).getUTCDay();
@@ -277,6 +321,99 @@ test("ITX-청춘 current source artifact는 승격 근거(승인 또는 게이�
     completenessBytes.toString("utf8"),
     /serviceKey(?:=|["']?\s*:)|KRIC_SERVICE_KEY|DATA_GO_KR_SERVICE_KEY/i,
   );
+});
+
+test("ITX-청춘 승격 모드별 snapshotDiff 검증은 소유자 승인 개정(CHANGE_REVIEW_REQUIRED)을 허용하되 게이트 승격과 불일치 상태는 거부한다", () => {
+  const makeSets = () => ({
+    stationSet: ["station-a"],
+    odSet: [["7", "NAT-a", "NAT-b"]],
+    trainSet: ["2057"],
+    stopSequenceSet: [["7", "2057", "up", ["station-a"]]],
+    timetableTupleSet: [["7", "2057", "station-a", 30000, 30060]],
+  });
+  const makeDiffSets = (sets, changed = false) => Object.fromEntries(
+    SNAPSHOT_DIFF_SET_NAMES.map((name) => {
+      const values = sets[name].map((value) => JSON.stringify(value)).sort().map(JSON.parse);
+      return [name, {
+        count: values.length,
+        added: changed && name === "stopSequenceSet" ? [values[0]] : [],
+        removed: changed && name === "stopSequenceSet" ? [["7", "2057", "up", ["station-old"]]] : [],
+        sha256: createHash("sha256").update(JSON.stringify(values)).digest("hex"),
+      }];
+    }),
+  );
+  const buildArtifact = ({ promotionStatus, diffStatus, blockedDays, changedDays }) => {
+    const dayCds = ["7", "8", "9"];
+    const normalizedSnapshotSets = dayCds.map((dayCd) => ({ dayCd, sets: makeSets() }));
+    return {
+      selectedServiceDates: { "7": "20261226", "8": "20261221", "9": "20261227" },
+      promotionStatus,
+      normalizedSnapshotSets,
+      snapshotDiff: {
+        status: diffStatus,
+        previousArtifactSha256: "a".repeat(64),
+        serviceDays: normalizedSnapshotSets.map(({ dayCd, sets }) => ({
+          dayCd,
+          blocked: blockedDays.includes(dayCd),
+          sets: makeDiffSets(sets, changedDays.includes(dayCd)),
+        })),
+      },
+    };
+  };
+
+  const changedWeekend = buildArtifact({
+    promotionStatus: "CHANGE_REVIEW_REQUIRED",
+    diffStatus: "CHANGE_REVIEW_REQUIRED",
+    blockedDays: ["7", "9"],
+    changedDays: ["7", "9"],
+  });
+  const changedCompleteness = {
+    admissionStatus: "CHANGE_REVIEW_REQUIRED",
+    sourceTimetableArtifact: { status: "CHANGE_REVIEW_REQUIRED" },
+  };
+  assert.doesNotThrow(() => assertSnapshotDiffMatchesPromotionMode({
+    promotionMode: ITX_PROMOTION_MODE_OWNER_APPROVED,
+    artifact: changedWeekend,
+    completeness: changedCompleteness,
+  }));
+  assert.throws(() => assertSnapshotDiffMatchesPromotionMode({
+    promotionMode: ITX_PROMOTION_MODE_GATE_PASSED,
+    artifact: changedWeekend,
+    completeness: changedCompleteness,
+  }));
+
+  const mismatchedBlockedFlag = buildArtifact({
+    promotionStatus: "CHANGE_REVIEW_REQUIRED",
+    diffStatus: "CHANGE_REVIEW_REQUIRED",
+    blockedDays: ["7"],
+    changedDays: ["7", "9"],
+  });
+  assert.throws(() => assertSnapshotDiffMatchesPromotionMode({
+    promotionMode: ITX_PROMOTION_MODE_OWNER_APPROVED,
+    artifact: mismatchedBlockedFlag,
+    completeness: changedCompleteness,
+  }));
+
+  const unchanged = buildArtifact({
+    promotionStatus: "SUPPORTED",
+    diffStatus: "SUPPORTED",
+    blockedDays: [],
+    changedDays: [],
+  });
+  const unchangedCompleteness = {
+    admissionStatus: "SUPPORTED",
+    sourceTimetableArtifact: { status: "SUPPORTED" },
+  };
+  assert.doesNotThrow(() => assertSnapshotDiffMatchesPromotionMode({
+    promotionMode: ITX_PROMOTION_MODE_GATE_PASSED,
+    artifact: unchanged,
+    completeness: unchangedCompleteness,
+  }));
+  assert.doesNotThrow(() => assertSnapshotDiffMatchesPromotionMode({
+    promotionMode: ITX_PROMOTION_MODE_OWNER_APPROVED,
+    artifact: unchanged,
+    completeness: unchangedCompleteness,
+  }));
 });
 
 test("ITX-청춘 admission evidence는 historical 관측과 current pack identities를 credential 없이 고정한다", () => {

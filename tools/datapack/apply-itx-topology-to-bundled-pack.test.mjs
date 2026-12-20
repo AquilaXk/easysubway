@@ -41,7 +41,6 @@ const OWNER_APPROVED_CURRENT_TOPOLOGY = Object.freeze({
   stationMembershipCount: currentEvidence.topology.stationMembershipCount,
   servedStationCount: currentEvidence.topology.servedStationCount,
   edgeCount: currentEvidence.topology.edgeCount,
-  unpairedEdgeCount: 0,
 });
 
 const stationCatalogPackIdentity = Object.freeze({
@@ -142,8 +141,9 @@ function withBuildNow(callback, value = buildNow) {
 }
 
 function currentTopologyAdmission(documents) {
+  // UNCHANGED_AUTO_STATION_SET 시뮬레이션: 주말 전용 정차역(예: 동계 백양리)이 포함된 승인 원천에서도
+  // 현재 운행역 집합이 이전 승인 원천의 전체 운행역 집합과 동일한 정상 계승 경로를 구성한다.
   const stationSequences = documents.source.stationSequences
-    .filter(({ dayCd }) => dayCd === "8")
     .map(({ directionId, stops }) => ({ directionId, stops }));
   const reconstructionSummary = {
     trainCount: stationSequences.length,
@@ -1100,15 +1100,28 @@ test("OWNER-approved current source topology는 실제 directed stop pattern을 
   const { reference, source } = await trackedLegacyDocuments();
   const topology = deriveTopology(source);
   const directedPairs = new Set(topology.edges.map(({ fromNodeId, toNodeId }) => `${fromNodeId}->${toNodeId}`));
+  const expectedDirectedPairs = new Set();
+  for (const sequence of source.stationSequences) {
+    for (let index = 1; index < sequence.stops.length; index += 1) {
+      const previous = sequence.stops[index - 1];
+      const current = sequence.stops[index];
+      expectedDirectedPairs.add(`${previous.stationId}:${previous.lineId}:EXPRESS->${current.stationId}:${current.lineId}:EXPRESS`);
+    }
+  }
   const unpairedCount = [...directedPairs].filter((key) => {
     const [from, to] = key.split("->");
     return !directedPairs.has(`${to}->${from}`);
+  }).length;
+  const expectedUnpairedCount = [...expectedDirectedPairs].filter((key) => {
+    const [from, to] = key.split("->");
+    return !expectedDirectedPairs.has(`${to}->${from}`);
   }).length;
   assert.equal(reference.sha256, OWNER_APPROVED_CURRENT_TOPOLOGY.artifactSha256);
   assert.equal(topology.sha256, OWNER_APPROVED_CURRENT_TOPOLOGY.topologySha256);
   assert.equal(topology.stations.length, OWNER_APPROVED_CURRENT_TOPOLOGY.stationMembershipCount);
   assert.equal(topology.edges.length, OWNER_APPROVED_CURRENT_TOPOLOGY.edgeCount);
-  assert.equal(unpairedCount, OWNER_APPROVED_CURRENT_TOPOLOGY.unpairedEdgeCount);
+  assert.deepEqual([...directedPairs].sort(), [...expectedDirectedPairs].sort());
+  assert.equal(unpairedCount, expectedUnpairedCount);
   assert.equal(topology.servedStations.length, OWNER_APPROVED_CURRENT_TOPOLOGY.servedStationCount);
 });
 
@@ -1122,39 +1135,71 @@ test("topology 증거의 역·운행역·방향 간선 수는 원천 stationSequ
   }
   const servedKeys = new Set();
   const directedEdges = new Set();
+  const incoming = new Map();
+  const outgoing = new Map();
   for (const sequence of source.stationSequences) {
     sequence.stops.forEach((stop, index) => {
-      servedKeys.add(`${stop.stationId}:${stop.lineId}`);
+      const key = `${stop.stationId}:${stop.lineId}`;
+      servedKeys.add(key);
       if (index === 0) return;
       const previous = sequence.stops[index - 1];
-      directedEdges.add(`${previous.stationId}:${previous.lineId}>${stop.stationId}:${stop.lineId}`);
+      const prevKey = `${previous.stationId}:${previous.lineId}`;
+      directedEdges.add(`${prevKey}>${key}`);
+      outgoing.set(prevKey, (outgoing.get(prevKey) ?? 0) + 1);
+      incoming.set(key, (incoming.get(key) ?? 0) + 1);
     });
   }
   assert.equal(currentEvidence.topology.stationMembershipCount, rosterKeys.size);
   assert.equal(currentEvidence.topology.servedStationCount, servedKeys.size);
   assert.equal(currentEvidence.topology.edgeCount, directedEdges.size);
-  // 운행역은 모두 로스터 역의 부분집합이고, 모든 방향 간선은 반대 방향 간선과 짝을 이룬다.
+  // 운행역은 모두 로스터 역의 부분집합이고, 자기 루프가 없으며, 상·하행 비대칭 통과 정차(예: 동계 주말 백양리)가 있더라도
+  // 모든 운행역은 진입·진출 방향 간선을 모두 가지며 전체 방향 그래프가 단일 강연결 성분을 이룬다.
   assert.ok([...servedKeys].every((key) => rosterKeys.has(key)));
   assert.ok([...directedEdges].every((edge) => {
     const [from, to] = edge.split(">");
-    return directedEdges.has(`${to}>${from}`);
+    return from !== to && servedKeys.has(from) && servedKeys.has(to);
   }));
+  assert.ok([...servedKeys].every((key) => (incoming.get(key) ?? 0) > 0 && (outgoing.get(key) ?? 0) > 0));
+  const adjacency = new Map([...servedKeys].map((key) => [key, []]));
+  const reverseAdjacency = new Map([...servedKeys].map((key) => [key, []]));
+  for (const edge of directedEdges) {
+    const [from, to] = edge.split(">");
+    adjacency.get(from).push(to);
+    reverseAdjacency.get(to).push(from);
+  }
+  const reachable = (graph, start) => {
+    const visited = new Set([start]);
+    const queue = [start];
+    while (queue.length > 0) {
+      for (const next of graph.get(queue.shift())) {
+        if (!visited.has(next)) { visited.add(next); queue.push(next); }
+      }
+    }
+    return visited.size;
+  };
+  const [origin] = servedKeys;
+  assert.equal(reachable(adjacency, origin), servedKeys.size);
+  assert.equal(reachable(reverseAdjacency, origin), servedKeys.size);
 });
 
 test("production canonical fixture는 OWNER-approved current directed edge를 exact 투영한다", async () => {
   const readPinned = await candidatePinnedReader({ root });
-  const [{ source }, fixture] = await Promise.all([
-    trackedLegacyDocuments(),
+  const [pinnedContract, fixture] = await Promise.all([
+    candidatePinnedJson(readPinned, "tools/datapack/itx-cheongchun-coverage-contract.json"),
     candidatePinnedJson(readPinned, "tools/datapack/release/capital-production-canonical-pack.json"),
   ]);
-  const expected = deriveTopology(source).edges
+  const pinnedRef = pinnedContract.sourceTimetableArtifact;
+  const pinnedSourceBytes = await readFile(path.join(root, pinnedRef.artifactPath));
+  assert.equal(sha256(pinnedSourceBytes), pinnedRef.sha256);
+  const pinnedSource = JSON.parse(pinnedSourceBytes);
+  const expected = deriveTopology(pinnedSource).edges
     .map(({ fromNodeId, toNodeId }) => `${fromNodeId}->${toNodeId}`)
     .sort();
   const actual = fixture.packs.find(({ id }) => id === "capital").networkEdges
     .filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN")
     .map(({ fromNodeId, toNodeId }) => `${fromNodeId}->${toNodeId}`)
     .sort();
-  assert.equal(actual.length, OWNER_APPROVED_CURRENT_TOPOLOGY.edgeCount);
+  assert.equal(actual.length, expected.length);
   assert.deepEqual(actual, expected);
 });
 

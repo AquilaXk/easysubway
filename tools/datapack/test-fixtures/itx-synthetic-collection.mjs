@@ -42,21 +42,22 @@ export async function synthesizeNextItxCollection({ repositoryRoot, outputDirect
     if (day.timetable) day.timetable.observedAt = observedAt;
   }
   next.sourceTimetableArtifact.artifactId = artifactId;
-  next.snapshotDiff.previousArtifactSha256 = reference.sha256;
   if (topologyChange !== null) {
-    // 운행역이 바뀐 수집은 자동 게이트가 막고(역·정차 순서 한도 0) 사람 승인 경로로만 승격된다. 변경 요약(snapshotDiff)과 상태를 실제 판정 함수로 다시 계산한다.
-    const changedStop = applyTopologyChange(next, topologyChange);
-    const previousSource = JSON.parse(await readFile(path.join(repositoryRoot, reference.artifactPath), "utf8"));
-    next.snapshotDiff = evaluateItxSnapshotAnomaly({ serviceDays: next.serviceDays, previousArtifact: previousSource });
-    // 직전 원천의 식별은 contract가 가리키는 원천 파일 sha256이다(원천 파일에는 자기 sha가 없다).
-    next.snapshotDiff.previousArtifactSha256 = reference.sha256;
-    next.admissionStatus = next.snapshotDiff.status;
-    next.sourceTimetableArtifact.status = next.snapshotDiff.status;
-    if (next.snapshotDiff.status === "CHANGE_REVIEW_REQUIRED") {
-      next.failureStage = "SNAPSHOT_DIFF";
-      next.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED";
-    }
-    topologyChangeSummary = changedStop;
+    // 운행역이 바뀐 수집은 자동 게이트가 막고(역·정차 순서 한도 0) 사람 승인 경로로만 승격된다.
+    topologyChangeSummary = applyTopologyChange(next, topologyChange);
+  }
+  // 현재 승인 원천이 소유자 승인 개정(CHANGE_REVIEW_REQUIRED)이었더라도 다음 합성 수집의 diff·상태는 직전 원천 기준으로 다시 계산한다.
+  const previousSource = JSON.parse(await readFile(path.join(repositoryRoot, reference.artifactPath), "utf8"));
+  next.snapshotDiff = evaluateItxSnapshotAnomaly({ serviceDays: next.serviceDays, previousArtifact: previousSource });
+  next.snapshotDiff.previousArtifactSha256 = reference.sha256;
+  next.admissionStatus = next.snapshotDiff.status;
+  next.sourceTimetableArtifact.status = next.snapshotDiff.status;
+  if (next.snapshotDiff.status === "CHANGE_REVIEW_REQUIRED") {
+    next.failureStage = "SNAPSHOT_DIFF";
+    next.failureReasonCode = "SNAPSHOT_ANOMALY_BLOCKED";
+  } else {
+    delete next.failureStage;
+    delete next.failureReasonCode;
   }
   delete next.evidenceHash;
   next.evidenceHash = sha256(JSON.stringify(next));

@@ -1232,18 +1232,18 @@ test("tracked current source topology evidence는 expired overlay 없이 exact a
     readFile(path.join(root, "tools/datapack/itx-cheongchun-coverage-contract.json"), "utf8").then(JSON.parse),
     readFile(path.join(root, "tools/datapack/release/capital-production-canonical-pack.json"), "utf8").then(JSON.parse),
   ]);
+  const pinnedItxEvidence = JSON.parse(await readFile(
+    path.join(root, buildSpec.itxTopologyEvidencePath),
+    "utf8",
+  ));
   assert.equal(Object.hasOwn(buildSpec.networkEdgeEvidence, "itxCurrentTopologyAdmission"), false);
   const topology = await validateTrackedItxTopologyEvidence(await bindBuildSpecToCurrentItx(buildSpec, root), fixture);
   const expectedItxEdgeCount = topology.evidence.topology.edgeCount;
   // 승인 승격이면 승인 URL이 근거이고, 게이트 승격이면 커밋된 영수증이 근거다(작업 트리 영수증을 다시 계산한다).
-  if (contract.sourceTimetableArtifact.promotion.mode === "CURRENT_CANDIDATE_OWNER_APPROVED") {
-    contract.sourceTimetableArtifact.promotion.approvalUrl =
-      "https://github.com/AquilaXk/easysubway-data/issues/636#issuecomment-123";
-  }
   assert.equal(
     fixture.packs.find(({ id }) => id === "capital").networkEdges
       .filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length,
-    expectedItxEdgeCount,
+    pinnedItxEvidence.topology.edgeCount,
   );
   const previousBuildNow = process.env.EASYSUBWAY_DATAPACK_BUILD_NOW;
   // 승격마다 바뀌는 시각이라 literal 대신 현재 승인 원천의 수집 시각에서 도출한다: 관측 직후부터 신선도 경계 전까지만 유효하다.
@@ -1300,9 +1300,13 @@ test("tracked current source admission은 게이트 승격을 커밋된 영수�
     readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8").then(JSON.parse),
     readFile(path.join(root, "tools/datapack/release/capital-production-canonical-pack.json"), "utf8").then(JSON.parse),
   ]);
-  const topology = await validateTrackedItxTopologyEvidence(await bindBuildSpecToCurrentItx(buildSpec, root), fixture);
   const previousBuildNow = process.env.EASYSUBWAY_DATAPACK_BUILD_NOW;
   const gated = await createGatedPromotionRoot();
+  const topology = await validateTrackedItxTopologyEvidence(
+    await bindBuildSpecToCurrentItx(buildSpec, gated.root),
+    fixture,
+    gated.root,
+  );
   process.env.EASYSUBWAY_DATAPACK_BUILD_NOW = new Date(itxObservedAtMillis(gated.contract) + 1_000).toISOString();
   context.after(async () => {
     await gated.cleanup();

@@ -202,6 +202,8 @@ export async function resolvePromotionBasisAndReceipt({
       rawByteSize: captureBytes.length,
       storedAt,
       rawObjectUri,
+      previousSource,
+      repositoryRoot,
     });
     const ledgerBytes = Buffer.from(`${JSON.stringify(nextSnapshots, null, 2)}\n`, "utf8");
     const gateReceiptBytes = itxPromotionGateReceiptBytes(receipt);

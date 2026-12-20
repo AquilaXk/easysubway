@@ -13,6 +13,10 @@ import {
   parseItxPromotionGatePolicy,
   runItxPromotionGateCli,
 } from "./itx-promotion-gate.mjs";
+import {
+  ITX_PROMOTION_MODE_OWNER_APPROVED,
+  hasCurrentItxPromotionIdentity,
+} from "./lib/itx-promotion-authority.mjs";
 import { createProviderResponseRecorder, providerResponseCaptureBytes } from "./provider-response-capture.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -529,10 +533,25 @@ async function historicalSources() {
   return sources.slice(0, POLICY.measuredBasis.snapshots);
 }
 
-test("측정 근거 이후의 snapshot은 모두 게이트 승격이고 영수증이 같이 커밋돼 있다", async () => {
+test("측정 근거 이후의 snapshot은 게이트 승격이면 PASS 영수증이 같이 커밋돼 있고, 소유자 승인 개정(CHANGE_REVIEW_REQUIRED)이면 위조 게이트 영수증이 없다", async () => {
+  const contract = JSON.parse(await readFile(new URL("./itx-cheongchun-coverage-contract.json", import.meta.url), "utf8"));
+  const currentRef = contract.sourceTimetableArtifact;
   const later = (await allSources()).slice(POLICY.measuredBasis.snapshots);
   for (const source of later) {
-    const receipt = JSON.parse(await readFile(new URL(`${source.artifactId}-promotion-gate.json`, SOURCES), "utf8"));
+    const isCurrentOwnerApproved = currentRef?.artifactId === source.artifactId
+      && currentRef?.promotion?.mode === ITX_PROMOTION_MODE_OWNER_APPROVED;
+    const isOwnerApprovedChange = source.promotionStatus === "CHANGE_REVIEW_REQUIRED" || isCurrentOwnerApproved;
+    const receiptUrl = new URL(`${source.artifactId}-promotion-gate.json`, SOURCES);
+    if (isOwnerApprovedChange) {
+      await assert.rejects(readFile(receiptUrl, "utf8"), { code: "ENOENT" }, `${source.artifactId}는 소유자 승인 원천이라 게이트 영수증이 없어야 함`);
+      const completenessBytes = await readFile(new URL(`${source.artifactId}-completeness-evidence.json`, SOURCES));
+      assert.equal(sha256(completenessBytes), source.completenessEvidenceSha256);
+      if (isCurrentOwnerApproved) {
+        assert.equal(hasCurrentItxPromotionIdentity(currentRef), true);
+      }
+      continue;
+    }
+    const receipt = JSON.parse(await readFile(receiptUrl, "utf8"));
     assert.equal(receipt.artifactKind, "itx-promotion-gate-receipt");
     assert.equal(receipt.status, "PASS");
     assert.equal(receipt.candidate.artifactId, source.artifactId);
@@ -699,9 +718,15 @@ async function executableFixture({ mutate }) {
   const reference = contract.sourceTimetableArtifact;
   const current = JSON.parse(await readFile(new URL(`../../${reference.artifactPath}`, import.meta.url), "utf8"));
   const completeness = JSON.parse(await readFile(new URL(`../../${reference.completenessEvidencePath}`, import.meta.url), "utf8"));
+  // 현재 승인 원천이 소유자 승인(CHANGE_REVIEW_REQUIRED)이어도 직전 원천과 동일한 다음 수집은 무변동(SUPPORTED)이다.
+  delete completeness.failureStage;
+  delete completeness.failureReasonCode;
+  completeness.admissionStatus = "SUPPORTED";
+  if (completeness.sourceTimetableArtifact) completeness.sourceTimetableArtifact.status = "SUPPORTED";
   const candidate = structuredClone(current);
+  candidate.promotionStatus = "SUPPORTED";
+  if (candidate.snapshotDiff) candidate.snapshotDiff.status = "SUPPORTED";
   mutate(candidate);
-  const candidateBytes = Buffer.from(`${JSON.stringify(candidate, null, 2)}\n`);
   const completenessBytes = Buffer.from(`${JSON.stringify(completeness, null, 2)}\n`);
   candidate.completenessEvidenceSha256 = sha256(completenessBytes);
   const reboundBytes = Buffer.from(`${JSON.stringify(candidate, null, 2)}\n`);

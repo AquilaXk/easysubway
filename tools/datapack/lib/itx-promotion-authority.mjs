@@ -3,7 +3,7 @@
 // - CURRENT_CANDIDATE_GATE_PASSED: 자동 이상 판정 게이트(itx-promotion-gate-v1)가 통과시킨 후보. 승인 코멘트가 없다.
 //   근거는 원천 파일 옆에 커밋된 게이트 영수증이다. 영수증의 지표 check는 두 원천 파일에서 다시 계산해 대조할 수 있다.
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { codepointCompare } from "../../lib/codepoint-compare.mjs";
@@ -32,6 +32,8 @@ export function parseItxOwnerApprovalUrl(approvalUrl) {
 }
 const SHA256 = /^[0-9a-f]{64}$/u;
 const SOURCE_PATH = /^tools\/datapack\/sources\/itx-cheongchun-source-timetable-\d{17}\.json$/u;
+const SOURCE_FILE_NAME = /^itx-cheongchun-source-timetable-(\d{17})\.json$/u;
+const MAX_OWNER_APPROVED_BRIDGE_HOPS = 16;
 const ITX_RAW_STORAGE_BUCKET_URI = "oci://easysubway-source-raw";
 const ITX_PROVIDER_REDACTED_URL = "https://apis.data.go.kr/B551457/run/v2/travelerTrainRunPlan2";
 const ITX_SCHEMA_FINGERPRINT = createHash("sha256").update("itx-cheongchun-source-timetable-snapshot:v1").digest("hex");
@@ -151,6 +153,108 @@ export function itxCandidateLedgerCounts(candidate) {
   return { rowCount, coverageCount };
 }
 
+function stampOfItxArtifactId(artifactId) {
+  if (typeof artifactId !== "string") return null;
+  const match = /^itx-cheongchun-source-timetable-(\d{17})$/u.exec(artifactId);
+  return match ? match[1] : null;
+}
+
+function parseIsoInstantMs(value) {
+  if (typeof value !== "string") return Number.NaN;
+  return Date.parse(value);
+}
+
+function verifyOwnerApprovedHashChain({ previousSource, previousHeadRow, repositoryRoot }) {
+  const directPreviousSha = previousSource?.snapshotDiff?.previousArtifactSha256 ?? null;
+  if (directPreviousSha === previousHeadRow.contentSha256) return true;
+  if (typeof repositoryRoot !== "string" || repositoryRoot === "" || !SHA256.test(directPreviousSha ?? "")) {
+    return false;
+  }
+  const headStamp = stampOfItxArtifactId(previousHeadRow.snapshotId);
+  const previousStamp = stampOfItxArtifactId(previousSource?.artifactId);
+  if (headStamp === null || previousStamp === null || previousStamp <= headStamp) return false;
+  let entries;
+  try {
+    entries = readdirSync(path.join(repositoryRoot, "tools", "datapack", "sources"));
+  } catch {
+    return false;
+  }
+  const intermediateFiles = entries
+    .map((name) => {
+      const match = SOURCE_FILE_NAME.exec(name);
+      return match ? { name, stamp: match[1] } : null;
+    })
+    .filter((entry) => entry !== null && entry.stamp > headStamp && entry.stamp < previousStamp)
+    .sort((left, right) => codepointCompare(right.stamp, left.stamp));
+
+  let targetSha = directPreviousSha;
+  let upperObservedMs = parseIsoInstantMs(previousSource.observedAt);
+  const headRetrievedMs = parseIsoInstantMs(previousHeadRow.retrievedAt);
+  if (!Number.isFinite(upperObservedMs) || !Number.isFinite(headRetrievedMs)) return false;
+
+  let hops = 1;
+  let searchIndex = 0;
+  while (hops < MAX_OWNER_APPROVED_BRIDGE_HOPS) {
+    let matched = null;
+    while (searchIndex < intermediateFiles.length) {
+      const candidateEntry = intermediateFiles[searchIndex];
+      searchIndex += 1;
+      let bytes;
+      try {
+        bytes = readTrackedFile(repositoryRoot, `tools/datapack/sources/${candidateEntry.name}`);
+      } catch {
+        continue;
+      }
+      if (sha256Of(bytes) !== targetSha) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(bytes);
+      } catch {
+        return false;
+      }
+      const observedMs = parseIsoInstantMs(parsed?.observedAt);
+      if (!Number.isFinite(observedMs) || observedMs >= upperObservedMs || observedMs <= headRetrievedMs) {
+        return false;
+      }
+      matched = parsed;
+      upperObservedMs = observedMs;
+      break;
+    }
+    if (matched === null) return false;
+    const nextSha = matched?.snapshotDiff?.previousArtifactSha256 ?? null;
+    if (nextSha === previousHeadRow.contentSha256) return true;
+    if (!SHA256.test(nextSha ?? "")) return false;
+    targetSha = nextSha;
+    hops += 1;
+  }
+  return false;
+}
+
+function verifyLedgerPreviousBinding({ byId, previousHeadRow, receipt, previousSource, repositoryRoot }) {
+  if (!previousHeadRow) throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
+  if (previousHeadRow.snapshotId === receipt?.previous?.artifactId) {
+    if (previousHeadRow.contentSha256 !== receipt?.previous?.sha256) {
+      throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
+    }
+    return;
+  }
+  // 직전 승격이 소유자 승인(CURRENT_CANDIDATE_OWNER_APPROVED)이면 원장에 행이 없다.
+  // 첫 게이트 승격의 기준선이 직전 원천과 같고, 직전 원천의 snapshotDiff 해시 체인이 원장 head와 이어질 때만 계보 다리를 허용한다.
+  if (byId.has(receipt?.previous?.artifactId)
+    || receipt?.baseline?.artifactId !== receipt?.previous?.artifactId
+    || receipt?.baseline?.sha256 !== receipt?.previous?.sha256
+    || previousSource?.artifactId !== receipt?.previous?.artifactId) {
+    throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
+  }
+  const previousObservedMs = parseIsoInstantMs(previousSource?.observedAt);
+  const headRetrievedMs = parseIsoInstantMs(previousHeadRow.retrievedAt);
+  if (!Number.isFinite(previousObservedMs) || !Number.isFinite(headRetrievedMs)
+    || previousObservedMs <= headRetrievedMs
+    || !verifyOwnerApprovedHashChain({ previousSource, previousHeadRow, repositoryRoot })) {
+    throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
+  }
+}
+
 export function buildItxPromotionLedgerRow({
   snapshots = [],
   candidate,
@@ -159,6 +263,8 @@ export function buildItxPromotionLedgerRow({
   rawByteSize,
   storedAt = candidate?.observedAt,
   rawObjectUri = null,
+  previousSource = null,
+  repositoryRoot = null,
 }) {
   if (!Array.isArray(snapshots) || !SHA256.test(candidateSha256 ?? "")
     || !SHA256.test(receipt?.source?.rawCaptureSha256 ?? "")
@@ -170,10 +276,14 @@ export function buildItxPromotionLedgerRow({
   const lineage = snapshots.length > 0 ? validateLineage(snapshots) : { headsBySource: {} };
   const previousHeadId = lineage.headsBySource[ITX_SOURCE_ID] ?? null;
   const previousRow = previousHeadId === null ? null : byId.get(previousHeadId);
-  if (previousHeadId !== null && (!previousRow
-    || previousRow.snapshotId !== receipt?.previous?.artifactId
-    || previousRow.contentSha256 !== receipt?.previous?.sha256)) {
-    throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
+  if (previousHeadId !== null) {
+    verifyLedgerPreviousBinding({
+      byId,
+      previousHeadRow: previousRow,
+      receipt,
+      previousSource,
+      repositoryRoot,
+    });
   }
   const rawCaptureSha256 = receipt.source.rawCaptureSha256;
   const resolvedUri = requiredCredentialFreeObjectUri(rawObjectUri ?? expectedItxRawObjectUri(candidate?.observedAt, rawCaptureSha256));
@@ -230,7 +340,7 @@ export function appendItxPromotionLedgerRow(options) {
   return [...(options?.snapshots ?? []), nextRow];
 }
 
-function verifyItxRawCaptureLedgerBinding({ repositoryRoot, reference, receipt, candidate }) {
+function verifyItxRawCaptureLedgerBinding({ repositoryRoot, reference, receipt, candidate, previousSource = null }) {
   let snapshots;
   try {
     snapshots = JSON.parse(readTrackedFile(repositoryRoot, ITX_SNAPSHOT_LEDGER_RELATIVE_PATH));
@@ -281,7 +391,6 @@ function verifyItxRawCaptureLedgerBinding({ repositoryRoot, reference, receipt, 
     || ledgerRow.coverageCount !== coverageCount
     || ledgerRow.redactedRequestFingerprint !== receipt.source.captureContentSha256
     || ledgerRow.rawObjectUri !== expectedUri
-    || !(ledgerRow.previousSnapshotId === null || ledgerRow.previousSnapshotId === receipt.previous.artifactId)
     || rawReceipt?.sourceId !== ITX_SOURCE_ID
     || rawReceipt?.snapshotId !== reference.artifactId
     || rawReceipt?.capturedAt !== receipt.candidate.observedAt
@@ -293,6 +402,15 @@ function verifyItxRawCaptureLedgerBinding({ repositoryRoot, reference, receipt, 
     || !Number.isSafeInteger(rawReceipt?.byteSize)
     || rawReceipt.byteSize <= 0) {
     throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
+  }
+  if (ledgerRow.previousSnapshotId !== null) {
+    verifyLedgerPreviousBinding({
+      byId: ledgerById,
+      previousHeadRow: ledgerById.get(ledgerRow.previousSnapshotId),
+      receipt,
+      previousSource,
+      repositoryRoot,
+    });
   }
 }
 
@@ -340,13 +458,14 @@ export function verifyItxGatePromotion({ reference, repositoryRoot }) {
     throw new Error("ITX_PROMOTION_SOURCE_SHA256_MISMATCH");
   }
   const candidate = JSON.parse(candidateBytes);
+  const previous = JSON.parse(previousBytes);
   const recomputed = [
     ...evaluateItxPromotionMetricChecks({
       policy,
       candidate,
-      previous: JSON.parse(previousBytes),
+      previous,
       previousSha256: previousArtifactSha256,
-      baseline: JSON.parse(baselineBytes),
+      baseline: baselineArtifactSha256 === previousArtifactSha256 ? previous : JSON.parse(baselineBytes),
       baselineSha256: baselineArtifactSha256,
     }),
     ...evaluateItxPromotionCommittedChecks({
@@ -366,7 +485,7 @@ export function verifyItxGatePromotion({ reference, repositoryRoot }) {
     || !SHA256.test(receipt.source?.replayEvidenceHash ?? "")) {
     throw new Error("ITX_PROMOTION_RECEIPT_RAW_CHECK_INVALID");
   }
-  verifyItxRawCaptureLedgerBinding({ repositoryRoot, reference, receipt, candidate });
+  verifyItxRawCaptureLedgerBinding({ repositoryRoot, reference, receipt, candidate, previousSource: previous });
   return receipt;
 }
 
