@@ -82,10 +82,6 @@
       "reason": "예외 메시지 'Invalid minimum table rows.' 문장이 잡히는 오탐이다."
     },
     {
-      "token": "customer",
-      "reason": "에셋 저작자 표기 문장 'illustration from Customer Relation Vectors'가 잡히는 오탐이다."
-    },
-    {
       "token": "svg",
       "reason": "에셋 라이선스 표기 문장 'converted from SVG to PNG'가 잡히는 오탐이다."
     },
