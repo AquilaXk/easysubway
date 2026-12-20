@@ -407,12 +407,14 @@ final f = Tooltip(message: 'asset', child: x);
     const legacyMapperSuffix =
         'lib/features/train_search/domain/train_search_scope_policy.dart';
     final violations = <String>[];
+    var legacyMapperHits = 0;
 
     for (final file in _libSources()) {
       for (final literal in _extractStringLiterals(file.readAsStringSync())) {
         if (!srtPattern.hasMatch(literal.text)) continue;
         // 원천/구 서버가 레거시 'SRT'를 내려줄 때 KTX-산천으로 매핑하는 단일 경계만 허용.
         if (file.path.endsWith(legacyMapperSuffix) && literal.text == 'SRT') {
+          legacyMapperHits++;
           continue;
         }
         violations.add('${file.path}:${literal.line} -> "${literal.text}"');
@@ -422,21 +424,32 @@ final f = Tooltip(message: 'asset', child: x);
     final androidManifest = File(
       'android/app/src/main/AndroidManifest.xml',
     ).readAsStringSync();
-    if (RegExp(r'android:scheme="srt"', caseSensitive: false)
-        .hasMatch(androidManifest)) {
+    if (RegExp(
+      r'android:scheme="srt"',
+      caseSensitive: false,
+    ).hasMatch(androidManifest)) {
       violations.add('android/app/src/main/AndroidManifest.xml -> scheme=srt');
     }
 
     final iosPlist = File('ios/Runner/Info.plist').readAsStringSync();
-    if (RegExp(r'<string>\s*srt\s*</string>', caseSensitive: false)
-        .hasMatch(iosPlist)) {
-      violations.add('ios/Runner/Info.plist -> LSApplicationQueriesSchemes srt');
+    if (RegExp(
+      r'<string>\s*srt\s*</string>',
+      caseSensitive: false,
+    ).hasMatch(iosPlist)) {
+      violations.add(
+        'ios/Runner/Info.plist -> LSApplicationQueriesSchemes srt',
+      );
     }
 
     expect(
       violations,
       isEmpty,
       reason: 'SRT는 2026-09-01 폐지됐다. KTX-산천 및 코레일+ 기준으로 표기해야 한다.',
+    );
+    expect(
+      legacyMapperHits,
+      1,
+      reason: 'train_search_scope_policy.dart의 레거시 SRT 매핑 리터럴은 정확히 1건이어야 한다.',
     );
   });
 }

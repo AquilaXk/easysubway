@@ -203,7 +203,6 @@ void main() {
       'lib/core/ui/region_menu.dart': {'0x99000000'},
       'lib/app/accessibility_theme.dart': {'Colors.white'},
       'lib/features/train_search/presentation/train_search_screen.dart': {
-        '0xFF8B1538',
         '0xFF003893',
       },
     };
