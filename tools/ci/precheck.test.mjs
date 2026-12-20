@@ -405,6 +405,130 @@ test("checkChangedMobileLineCoverage detects untracked new Dart files and ignore
     const missingNew = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
     assert.equal(missingNew.ok, false);
     assert.match(missingNew.detail, /missing LCOV record for changed file\(s\): apps\/mobile\/lib\/features\/sample\/brand_new\.dart/);
+    assert.doesNotMatch(missingNew.detail, /10000 bp < floor 10000 bp/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("checkChangedMobileLineCoverage handles ++ body lines, user git diff configs, non-ASCII untracked files, and explicit base ref fail-closed", () => {
+  const { dir, git } = createTempCoverageRepo();
+  const policy = JSON.parse(
+    execFileSync("cat", [path.join(repositoryRoot, "tools/ci/mobile-coverage-policy.json")], {
+      encoding: "utf8",
+    }),
+  );
+  try {
+    const demoPath = path.join(dir, "apps/mobile/lib/features/sample/demo.dart");
+    writeFileSync(
+      demoPath,
+      "int a() => 1;\n\n\n\n\n\n\n\n\n\nint b() => 2;\n",
+    );
+    git(["add", "apps/mobile/lib/features/sample/demo.dart"]);
+    git(["commit", "-m", "baseline multi-hunk"]);
+    git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+    mkdirSync(path.join(dir, "apps/mobile/coverage"), { recursive: true });
+    const lcovPath = path.join(dir, "apps/mobile/coverage/lcov.info");
+
+    // 1) Multiline string containing "++ " (which renders as "+++ " in unified diff)
+    // must not terminate or hijack currentFile parsing for subsequent hunks.
+    writeFileSync(
+      demoPath,
+      "const s = '''\n++ fake header\n++ b/apps/mobile/lib/features/sample/other.dart\n''';\nint a() => 1;\n\n\n\n\n\n\n\n\n\nint b() {\n  return 2;\n}\n",
+    );
+    writeFileSync(
+      lcovPath,
+      "SF:lib/features/sample/demo.dart\nDA:1,1\nDA:5,1\nDA:15,0\nDA:16,0\nend_of_record\n",
+    );
+    const future = new Date(Date.now() + 5_000);
+    utimesSync(lcovPath, future, future);
+    const multilineRes = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(multilineRes.ok, false);
+    assert.match(multilineRes.detail, /apps\/mobile\/lib\/features\/sample\/demo\.dart: 15, 16/);
+
+    // 2) Custom user git config (diff.noprefix, diff.mnemonicPrefix, color.diff=always)
+    // must not bypass changed-line detection.
+    git(["config", "diff.noprefix", "true"]);
+    git(["config", "diff.mnemonicPrefix", "true"]);
+    git(["config", "color.diff", "always"]);
+    const styledRes = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(styledRes.ok, false);
+    assert.match(styledRes.detail, /apps\/mobile\/lib\/features\/sample\/demo\.dart: 15, 16/);
+    git(["config", "--unset", "diff.noprefix"]);
+    git(["config", "--unset", "diff.mnemonicPrefix"]);
+    git(["config", "--unset", "color.diff"]);
+
+    // 3) Explicit PRECHECK_COVERAGE_BASE_REF must fail closed when unresolvable.
+    const badBase = checkChangedMobileLineCoverage({
+      repositoryRoot: dir,
+      policy,
+      env: { PRECHECK_COVERAGE_BASE_REF: "refs/heads/does-not-exist" },
+    });
+    assert.equal(badBase.ok, false);
+    assert.match(badBase.detail, /explicit PRECHECK_COVERAGE_BASE_REF/);
+
+    // 4) Non-ASCII untracked Dart file must not be dropped by git path quoting.
+    writeFileSync(demoPath, "int a() => 1;\n\n\n\n\n\n\n\n\n\nint b() => 2;\n");
+    const nonAsciiPath = path.join(dir, "apps/mobile/lib/features/sample/역_helper.dart");
+    writeFileSync(nonAsciiPath, "int stationCount() => 3;\n");
+    utimesSync(lcovPath, new Date(Date.now() + 10_000), new Date(Date.now() + 10_000));
+    const nonAsciiRes = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(nonAsciiRes.ok, false);
+    assert.match(
+      nonAsciiRes.detail,
+      /missing LCOV record for changed file\(s\): apps\/mobile\/lib\/features\/sample\/역_helper\.dart/,
+    );
+    assert.doesNotMatch(nonAsciiRes.detail, /10000 bp < floor 10000 bp/);
+
+    // 5) Tracked Dart file with spaces in filename (git appends trailing tab on +++ header).
+    rmSync(nonAsciiPath);
+    const spaceFile = path.join(dir, "apps/mobile/lib/features/sample/space file.dart");
+    writeFileSync(spaceFile, "int x() => 1;\n");
+    git(["add", "apps/mobile/lib/features/sample/space file.dart"]);
+    git(["commit", "-m", "add spaced file"]);
+    git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    writeFileSync(spaceFile, "int x() {\n  return 2;\n}\n");
+    writeFileSync(
+      lcovPath,
+      "SF:lib/features/sample/space file.dart\nDA:1,1\nDA:2,0\nend_of_record\n",
+    );
+    utimesSync(lcovPath, new Date(Date.now() + 15_000), new Date(Date.now() + 15_000));
+    const spaceRes = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(spaceRes.ok, false);
+    assert.match(spaceRes.detail, /apps\/mobile\/lib\/features\/sample\/space file\.dart: 2/);
+
+    // 6) End-to-end createChecks + runPrecheck surfaces changed-line coverage failure.
+    const fakeRunCommand = (executable, args, options) => {
+      if (executable === "git") {
+        const stdout = execFileSync("git", args, {
+          cwd: options.cwd,
+          encoding: "utf8",
+          env: options.env,
+        });
+        return { ok: true, exitCode: 0, signal: null, stdout, stderr: "", error: null };
+      }
+      return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+    };
+    const { lines, output } = collectOutput();
+    const precheckResult = runPrecheck({
+      checks: createChecks({
+        repositoryRoot: dir,
+        nodePath: "node",
+        flutterPath: "flutter",
+        dartPath: "dart",
+        runCommand: fakeRunCommand,
+        checkChangedMobileCoverage: true,
+        env: {},
+      }),
+      output,
+    });
+    assert.equal(precheckResult.ok, false);
+    assert.deepEqual(
+      precheckResult.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+      ["coverage-ratchet"],
+    );
+    assert.match(lines.join("\n"), /FAIL coverage-ratchet: changed mobile Dart line coverage failed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

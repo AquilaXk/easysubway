@@ -98,14 +98,38 @@ function runGit(repositoryRoot, args, runCommand = defaultRunCommand) {
 }
 
 function resolveCoverageBaseSha(repositoryRoot, env, runCommand) {
-  const candidates = [];
-  if (typeof env.PRECHECK_COVERAGE_BASE_REF === "string" && env.PRECHECK_COVERAGE_BASE_REF.trim()) {
-    candidates.push(env.PRECHECK_COVERAGE_BASE_REF.trim());
+  const explicitRef =
+    typeof env.PRECHECK_COVERAGE_BASE_REF === "string"
+      ? env.PRECHECK_COVERAGE_BASE_REF.trim()
+      : "";
+  if (explicitRef) {
+    const verify = runGit(
+      repositoryRoot,
+      ["rev-parse", "--verify", `${explicitRef}^{commit}`],
+      runCommand,
+    );
+    if (!verify.ok) {
+      return {
+        error: `explicit PRECHECK_COVERAGE_BASE_REF "${explicitRef}" could not be resolved: ${verify.stderr.trim() || verify.error || "invalid git commit ref"}`,
+      };
+    }
+    const sha = verify.stdout.trim();
+    if (explicitRef === "HEAD") return { ref: explicitRef, sha };
+    const mergeBase = runGit(repositoryRoot, ["merge-base", "HEAD", sha], runCommand);
+    if (mergeBase.ok && mergeBase.stdout.trim()) {
+      return { ref: explicitRef, sha: mergeBase.stdout.trim() };
+    }
+    return { ref: explicitRef, sha };
   }
-  candidates.push("origin/main", "@{u}", "HEAD");
-  for (const ref of candidates) {
+
+  for (const ref of ["origin/main", "@{u}", "HEAD"]) {
     const verify = runGit(repositoryRoot, ["rev-parse", "--verify", `${ref}^{commit}`], runCommand);
-    if (!verify.ok) continue;
+    if (!verify.ok) {
+      if (verify.error) {
+        return { error: `unable to run git rev-parse for ${ref}: ${verify.error}` };
+      }
+      continue;
+    }
     const sha = verify.stdout.trim();
     if (ref === "HEAD") return { ref, sha };
     const mergeBase = runGit(repositoryRoot, ["merge-base", "HEAD", sha], runCommand);
@@ -120,13 +144,31 @@ function resolveCoverageBaseSha(repositoryRoot, env, runCommand) {
 function parseUnifiedZeroAddedLines(patchText, excludedPaths) {
   const addedByFile = new Map();
   let currentFile = null;
+  let remainingDeleted = 0;
+  let remainingAdded = 0;
+
   for (const row of patchText.split("\n")) {
+    if (remainingDeleted > 0 || remainingAdded > 0) {
+      if (row.startsWith("-") && remainingDeleted > 0) {
+        remainingDeleted -= 1;
+        continue;
+      }
+      if (row.startsWith("+") && remainingAdded > 0) {
+        remainingAdded -= 1;
+        continue;
+      }
+      if (row.startsWith("\\")) {
+        continue;
+      }
+      throw new Error(`unexpected unified=0 diff body line while parsing ${currentFile ?? "diff"}`);
+    }
+
     if (row.startsWith("diff --git ")) {
       currentFile = null;
       continue;
     }
     if (row.startsWith("+++ ")) {
-      currentFile = row.startsWith("+++ b/") ? row.slice(6) : null;
+      currentFile = row.startsWith("+++ b/") ? row.slice(6).replace(/\t$/u, "") : null;
       if (
         currentFile &&
         (!currentFile.startsWith("apps/mobile/lib/") ||
@@ -137,20 +179,23 @@ function parseUnifiedZeroAddedLines(patchText, excludedPaths) {
       }
       continue;
     }
-    if (!currentFile) continue;
-    const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/u.exec(row);
+    const match = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(row);
     if (!match) continue;
-    const start = Number(match[1]);
-    const count = match[2] === undefined ? 1 : Number(match[2]);
-    if (count === 0) continue;
+    remainingDeleted = match[1] === undefined ? 1 : Number(match[1]);
+    const start = Number(match[2]);
+    remainingAdded = match[3] === undefined ? 1 : Number(match[3]);
+    if (!currentFile || remainingAdded === 0) continue;
     let lines = addedByFile.get(currentFile);
     if (!lines) {
       lines = new Set();
       addedByFile.set(currentFile, lines);
     }
-    for (let line = start; line < start + count; line += 1) {
+    for (let line = start; line < start + remainingAdded; line += 1) {
       lines.add(line);
     }
+  }
+  if (remainingDeleted !== 0 || remainingAdded !== 0) {
+    throw new Error("truncated unified=0 diff hunk");
   }
   return addedByFile;
 }
@@ -199,6 +244,9 @@ export function checkChangedMobileLineCoverage({
 }) {
   const excludedPaths = new Set((policy.exclusions ?? []).map((entry) => entry.path));
   const base = resolveCoverageBaseSha(repositoryRoot, env, runCommand);
+  if (base?.error) {
+    return { ok: false, detail: base.error };
+  }
   if (!base) {
     return { ok: true, summary: "no git commit history to diff changed mobile lines" };
   }
@@ -207,8 +255,23 @@ export function checkChangedMobileLineCoverage({
     [
       "-c",
       "core.quotepath=false",
+      "-c",
+      "color.diff=never",
+      "-c",
+      "diff.noprefix=false",
+      "-c",
+      "diff.mnemonicPrefix=false",
+      "-c",
+      "diff.renameLimit=10000",
       "diff",
       "--no-ext-diff",
+      "--no-color",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      "--diff-algorithm=myers",
+      "--find-renames=90%",
+      "--find-copies=90%",
+      "--find-copies-harder",
       "--unified=0",
       base.sha,
       "--",
@@ -222,16 +285,30 @@ export function checkChangedMobileLineCoverage({
       detail: `unable to diff changed mobile Dart files against ${base.ref} (${base.sha}): ${diffResult.stderr.trim() || diffResult.error || "git diff failed"}`,
     };
   }
-  const addedByFile = parseUnifiedZeroAddedLines(diffResult.stdout, excludedPaths);
+  let addedByFile;
+  try {
+    addedByFile = parseUnifiedZeroAddedLines(diffResult.stdout, excludedPaths);
+  } catch (error) {
+    return {
+      ok: false,
+      detail: `unable to parse git diff for changed mobile Dart files: ${error.message}`,
+    };
+  }
 
   const untracked = runGit(
     repositoryRoot,
-    ["ls-files", "--others", "--exclude-standard", "--", "apps/mobile/lib"],
+    ["ls-files", "-z", "--others", "--exclude-standard", "--", "apps/mobile/lib"],
     runCommand,
   );
-  if (untracked.ok && untracked.stdout.trim()) {
-    for (const relPath of untracked.stdout.trim().split("\n")) {
-      if (!relPath.endsWith(".dart") || excludedPaths.has(relPath)) continue;
+  if (!untracked.ok) {
+    return {
+      ok: false,
+      detail: `unable to list untracked mobile Dart files: ${untracked.stderr.trim() || untracked.error || "git ls-files failed"}`,
+    };
+  }
+  if (untracked.stdout) {
+    for (const relPath of untracked.stdout.split("\0")) {
+      if (!relPath || !relPath.endsWith(".dart") || excludedPaths.has(relPath)) continue;
       const absPath = path.join(repositoryRoot, relPath);
       if (!existsSync(absPath)) continue;
       const text = readFileSync(absPath, "utf8");
@@ -330,9 +407,13 @@ export function checkChangedMobileLineCoverage({
   const achievedBp =
     executableLines === 0 ? 10000 : Math.floor((coveredLines * 10000) / executableLines);
   if (missingInLcov.length > 0 || uncoveredByFile.length > 0 || achievedBp < floorBp) {
-    const lines = [
-      `changed mobile Dart line coverage failed (${coveredLines}/${executableLines} executable lines, ${achievedBp} bp < floor ${floorBp} bp)`,
-    ];
+    const header =
+      executableLines === 0 && missingInLcov.length > 0
+        ? `changed mobile Dart line coverage failed (${missingInLcov.length} changed file(s) missing from ${relLcov}; floor ${floorBp} bp)`
+        : achievedBp < floorBp
+          ? `changed mobile Dart line coverage failed (${coveredLines}/${executableLines} executable lines, ${achievedBp} bp < floor ${floorBp} bp)`
+          : `changed mobile Dart line coverage failed (${coveredLines}/${executableLines} measured executable lines, ${achievedBp} bp; ${missingInLcov.length} changed file(s) missing from ${relLcov})`;
+    const lines = [header];
     if (missingInLcov.length > 0) {
       lines.push(`missing LCOV record for changed file(s): ${missingInLcov.join(", ")}`);
     }
