@@ -29,6 +29,7 @@ class DataPackUpdater {
       NetworkCondition.unmetered,
     ),
     this.policy = DataPackUpdatePolicyDefaults.policy,
+    this.bundledPackExpiresAt,
     this.isReleaseMode = kReleaseMode,
     HttpClient? httpClient,
     DateTime Function()? now,
@@ -42,6 +43,7 @@ class DataPackUpdater {
   final String activePackId;
   final NetworkConditionSource networkConditionSource;
   final DataPackUpdatePolicy policy;
+  final DateTime? bundledPackExpiresAt;
   final bool isReleaseMode;
   final HttpClient _httpClient;
   final bool _ownsHttpClient;
@@ -268,7 +270,7 @@ class DataPackUpdater {
     }
     if (policy.expiryUrgentIgnoresMinInterval) {
       final cache = await client.stateRepository.readManifestCache();
-      final expiresAt = cache?.expiresAt;
+      final expiresAt = cache?.expiresAt ?? bundledPackExpiresAt?.toUtc();
       if (expiresAt != null &&
           !expiresAt.isAfter(now.add(policy.expiryUrgentWindow))) {
         return false;

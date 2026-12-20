@@ -933,6 +933,102 @@ void main() {
     expect(requestCount, 1);
   });
 
+  test('updater는 원격 캐시 없이 번들 팩이 만료됐으면 foreground resume 하한을 무시한다', () async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final now = DateTime.utc(2026, 12, 20, 1);
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => now,
+    );
+    await stateRepository.savePolicyState(
+      DataPackUpdatePolicyState(
+        lastCheckAt: now.subtract(const Duration(hours: 1)),
+      ),
+    );
+    var requestCount = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      requestCount++;
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+      await request.response.close();
+    });
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+        now: () => now,
+      ),
+      installer: DataPackInstaller(
+        catalogDirectory: Directory.systemTemp,
+        userDatabase: userDatabase,
+      ),
+      bundledPackExpiresAt: DateTime.utc(2026, 10, 9, 3, 16, 8),
+      now: () => now,
+    );
+
+    final results = await updater.checkForUpdates(
+      trigger: UpdateTrigger.foregroundResume,
+    );
+
+    expect(results, isEmpty);
+    expect(requestCount, 1);
+  });
+
+  test('updater는 원격 캐시 없고 번들 팩 만료가 여유 있으면 foreground resume 하한을 지킨다', () async {
+    final userDatabase = user_db.UserDatabase.memory();
+    addTearDown(userDatabase.close);
+    final now = DateTime.utc(2026, 7, 9, 1);
+    final stateRepository = DataPackUpdateStateRepository(
+      userDatabase: userDatabase,
+      now: () => now,
+    );
+    await stateRepository.savePolicyState(
+      DataPackUpdatePolicyState(
+        lastCheckAt: now.subtract(const Duration(hours: 1)),
+      ),
+    );
+    var requestCount = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      requestCount++;
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({'ttlSeconds': 60, 'packs': <Object?>[]}));
+      await request.response.close();
+    });
+    final updater = DataPackUpdater(
+      client: DataPackClient(
+        manifestUri: Uri.parse(
+          'http://${server.address.host}:${server.port}/datapacks/catalog/current.json',
+        ),
+        stateRepository: stateRepository,
+        now: () => now,
+      ),
+      installer: DataPackInstaller(
+        catalogDirectory: Directory.systemTemp,
+        userDatabase: userDatabase,
+      ),
+      bundledPackExpiresAt: now.add(const Duration(days: 30)),
+      now: () => now,
+    );
+
+    final results = await updater.checkForUpdates(
+      trigger: UpdateTrigger.foregroundResume,
+    );
+
+    expect(results, isEmpty);
+    expect(requestCount, 0);
+  });
+
   test('updater는 manifest 실패 후 백오프 중이면 재요청하지 않는다', () async {
     final userDatabase = user_db.UserDatabase.memory();
     addTearDown(userDatabase.close);

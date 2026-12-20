@@ -126,6 +126,9 @@ class AppBootstrap {
               supportDirectory: supportDirectory,
               userDatabase: userDatabase,
               endpoints: endpoints,
+              bundledPackExpiresAt: catalogDatabaseOpener.openedBundledDataPack
+                  ? bundledDataPackFreshness?.freshnessExpiresAt
+                  : null,
             );
             if (updater == null) {
               return;
@@ -264,6 +267,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
   required Directory supportDirectory,
   required UserDatabase userDatabase,
   AppEndpoints? endpoints,
+  DateTime? bundledPackExpiresAt,
 }) {
   final resolvedEndpoints = endpoints ?? AppEndpoints.fromEnvironment();
   // production 빌드에 서명 공개키가 없으면 봉투 서명이 자기해시 대조로 강등돼 발신자
@@ -305,6 +309,7 @@ DataPackUpdater? _createDefaultDataPackUpdater({
     emergencyOverrideRepository: EmergencyOverrideRepository(
       userDatabase: userDatabase,
     ),
+    bundledPackExpiresAt: bundledPackExpiresAt,
     networkConditionSource: ConnectivityNetworkConditionSource(),
   );
 }
