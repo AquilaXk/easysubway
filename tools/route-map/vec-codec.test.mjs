@@ -133,7 +133,12 @@ function textSample() {
 }
 
 test("텍스트 위치·설정·그리기를 쓰고 다시 읽으면 같은 문서다", () => {
-  assert.deepEqual(decoded(encodeVec(textSample())), textSample());
+  const encoded = encodeVec(textSample());
+  assert.deepEqual(decoded(encoded), textSample());
+  // byteOffset이 0이 아닌 subarray 뷰에서도 UTF-8 무복사 디코딩이 정확해야 한다.
+  const padded = new Uint8Array(encoded.byteLength + 16);
+  padded.set(encoded, 8);
+  assert.deepEqual(decoded(padded.subarray(8, 8 + encoded.byteLength)), textSample());
 });
 
 // 런타임(vector_graphics 1.2.3 listener.dart 580-614행)은 굵기·장식 모양을 FontWeight.values·

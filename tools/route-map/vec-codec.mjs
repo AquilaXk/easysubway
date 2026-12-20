@@ -140,11 +140,13 @@ class Reader {
   }
 
   utf8(length) {
-    const bytes = this.uint8List(length);
+    this.need(length);
+    const start = this.position;
+    this.position += length;
     try {
-      return utf8Decoder.decode(bytes);
+      return utf8Decoder.decode(this.bytes.subarray(start, this.position));
     } catch {
-      throw new Error(`${this.position - length}바이트의 글자열이 올바른 UTF-8이 아닙니다.`);
+      throw new Error(`${start}바이트의 글자열이 올바른 UTF-8이 아닙니다.`);
     }
   }
 
