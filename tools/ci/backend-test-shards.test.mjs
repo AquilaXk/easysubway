@@ -58,6 +58,9 @@ test('Backend #416 Gradle init script applies the same shard rule and fails clos
     'https://maven-central.storage-download.googleapis.com/maven2/',
     "excludeGroup 'org.egovframe.boot'",
     "excludeGroup 'org.egovframe.rte'",
+    "project.tasks.register('resolveBackendCiDependencies')",
+    '.findAll { it.canBeResolved }',
+    '.each { cfg -> cfg.resolve() }',
   ]) assert.ok(initScript.includes(literal), `init script missing ${literal}`);
   assert.doesNotMatch(initScript, /ignoreFailures|failOnNoMatchingTests\s*=\s*false|maxParallelForks|enabled\s*=\s*false/);
 });

@@ -113,4 +113,12 @@ test('Backend #416 SpotBugs gate job keeps full history and its ordered phase-on
   const names = steps(spotbugs).map(({ name }) => name);
   const expected = ['Run SpotBugs main analysis', 'Capture SpotBugs main evidence', 'Validate SpotBugs report and policy', 'Upload SpotBugs current-run artifact', 'Append SpotBugs summary', 'Enforce SpotBugs gate'];
   assert.deepEqual(names.slice(-expected.length), expected);
+  assert.match(
+    step(spotbugs, 'Run SpotBugs main analysis'),
+    /run: \.\/gradlew --init-script \.\.\/tools\/ci\/gradle\/backend-ci\.init\.gradle spotbugsMain --no-daemon\n/,
+  );
+  assert.match(
+    step(spotbugs, 'Capture SpotBugs main evidence'),
+    /\.\/gradlew --init-script \.\.\/tools\/ci\/gradle\/backend-ci\.init\.gradle writeSpotbugsMainEvidence --no-daemon -x spotbugsMain\n/,
+  );
 });

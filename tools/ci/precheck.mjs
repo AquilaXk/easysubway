@@ -512,6 +512,16 @@ export function createChecks({
       args: ["verify"],
       ...shared,
     }),
+    nodeCommandCheck({
+      name: "backend-ci-gradle-contracts",
+      script: "--test",
+      args: [
+        "tools/ci/backend-ci-workflow.test.mjs",
+        "tools/ci/backend-setup-composite.test.mjs",
+        "tools/ci/backend-gradle-prefetch.test.mjs",
+      ],
+      ...shared,
+    }),
     coverageRatchetCheck(repositoryRoot, {
       checkChangedMobileCoverage,
       env,

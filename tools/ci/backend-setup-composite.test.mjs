@@ -18,7 +18,7 @@ const REPO_MAX_RETENTION_DAYS = 14;
 const DAYS_PER_NIGHTLY_RUN = 1;
 
 test('the composite holds the shared setup steps in order, every external action pinned to a commit sha', () => {
-  assert.deepEqual(stepNames(composite.replace(/^ {4}- name:/gm, '      - name:')), ['Set up Node.js', 'Set up ORAS', 'Set up Java', 'Stage pinned contracts', 'Stage pinned Journey contracts']);
+  assert.deepEqual(stepNames(composite.replace(/^ {4}- name:/gm, '      - name:')), ['Set up Node.js', 'Set up ORAS', 'Set up Java', 'Warm Gradle dependency cache', 'Stage pinned contracts', 'Stage pinned Journey contracts']);
   assert.match(composite, /^runs:\n {2}using: composite\n/m);
   const references = [...composite.matchAll(/^\s+uses: ([^\s]+)$/gm)].map(([, reference]) => reference);
   assert.equal(references.length, 3);
@@ -31,6 +31,34 @@ test('the composite takes the Gradle cache and Node.js setup as explicit inputs 
   assert.match(composite, /^ {2}gradle-cache:\n(?: {4}[^\n]*\n)*? {4}default: "true"\n/m);
   assert.match(composite, /cache: \$\{\{ inputs\.gradle-cache == 'true' && 'gradle' \|\| '' \}\}/);
   assert.match(composite, /if: \$\{\{ inputs\.setup-node == 'true' \}\}/);
+  assert.match(composite, /id: setup_java\n {6}uses: actions\/setup-java@[0-9a-f]{40}/);
+  assert.match(
+    composite,
+    /cache-dependency-path: \|\n {10}backend\/build\.gradle\n {10}backend\/settings\.gradle\n {10}backend\/gradle\.lockfile\n {10}backend\/gradle\/wrapper\/gradle-wrapper\.properties\n {10}tools\/ci\/gradle\/backend-ci\.init\.gradle\n/,
+  );
+  assert.match(
+    composite,
+    /- name: Warm Gradle dependency cache\n {6}if: \$\{\{ inputs\.gradle-cache == 'true' && steps\.setup_java\.outputs\.cache-hit != 'true' \}\}\n {6}shell: bash\n {6}run: node tools\/ci\/backend-gradle-prefetch\.mjs\n/,
+  );
+});
+
+test('backend release workflow reads the same backend Gradle cache key read-only and uses the CI mirror init script', () => {
+  const release = workflowOf('backend-release-artifacts');
+  const expectedDependencyPath = [
+    '          cache-dependency-path: |',
+    '            backend/build.gradle',
+    '            backend/settings.gradle',
+    '            backend/gradle.lockfile',
+    '            backend/gradle/wrapper/gradle-wrapper.properties',
+    '            tools/ci/gradle/backend-ci.init.gradle',
+    '          cache-read-only: true',
+  ].join('\n');
+  assert.equal(release.split(expectedDependencyPath).length - 1, 2, 'preflight and release jobs must share the read-only backend Gradle cache key');
+  assert.equal(
+    release.split('run: ./gradlew --init-script ../tools/ci/gradle/backend-ci.init.gradle bootJar --no-daemon').length - 1,
+    2,
+    'preflight and release jobs must run bootJar through backend-ci.init.gradle',
+  );
 });
 
 test('every backend workflow reaches setup through the composite and keeps no inline copy of its steps', () => {

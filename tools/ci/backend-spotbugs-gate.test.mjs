@@ -1174,9 +1174,9 @@ test('workflow preserves #87 and uploads exactly four Phase-1 files before final
   for (const mutant of ['        uses: ./.github/actions/evil\n', '        uses: ./.github/actions/backend-setup-x\n', `${composite}        with:\n          gradle-cache: "false"\n`]) {
     assert.throws(() => validateWorkflow(workflow.replace(composite, mutant)), /pinned backend-setup composite/, mutant);
   }
-  assert.match(workflow, /name: Run SpotBugs main analysis\n        id: spotbugs_main\n        working-directory: backend\n        env:\n          EASYSUBWAY_CONTRACTS_BUNDLE: \$\{\{ runner\.temp \}\}\/backend-contracts\.json\n        run: \.\/gradlew spotbugsMain --no-daemon/);
+  assert.match(workflow, /name: Run SpotBugs main analysis\n        id: spotbugs_main\n        working-directory: backend\n        env:\n          EASYSUBWAY_CONTRACTS_BUNDLE: \$\{\{ runner\.temp \}\}\/backend-contracts\.json\n        run: \.\/gradlew --init-script \.\.\/tools\/ci\/gradle\/backend-ci\.init\.gradle spotbugsMain --no-daemon/);
   assert.match(workflow, /name: Capture SpotBugs main evidence\n        id: spotbugs_inputs\n        if: always\(\) && !cancelled\(\) && \(steps\.spotbugs_main\.outcome == 'success' \|\| steps\.spotbugs_main\.outcome == 'failure'\)\n        shell: bash\n        working-directory: backend\n        env:\n          EASYSUBWAY_CONTRACTS_BUNDLE: \$\{\{ runner\.temp \}\}\/backend-contracts\.json/);
-  assert.match(workflow, /test -s build\/reports\/spotbugs\/spotbugsMain\.xml\n          test -s build\/reports\/spotbugs\/spotbugsMain\.html\n          \.\/gradlew writeSpotbugsMainEvidence --no-daemon -x spotbugsMain\n/);
+  assert.match(workflow, /test -s build\/reports\/spotbugs\/spotbugsMain\.xml\n          test -s build\/reports\/spotbugs\/spotbugsMain\.html\n          \.\/gradlew --init-script \.\.\/tools\/ci\/gradle\/backend-ci\.init\.gradle writeSpotbugsMainEvidence --no-daemon -x spotbugsMain\n/);
   assert.match(workflow, /name: Validate SpotBugs report and policy\n        id: spotbugs_validate\n        if: always\(\) && !cancelled\(\) && steps\.spotbugs_inputs\.outcome == 'success'\n/);
   assert.ok(workflow.includes('test "${{ steps.spotbugs_main.outcome }}" = success'));
   assert.match(workflow, /cp build\/spotbugs\/spotbugsMain-evidence\.json/);

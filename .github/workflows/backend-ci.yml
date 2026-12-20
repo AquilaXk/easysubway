@@ -170,7 +170,7 @@ jobs:
         working-directory: backend
         env:
           EASYSUBWAY_CONTRACTS_BUNDLE: ${{ runner.temp }}/backend-contracts.json
-        run: ./gradlew spotbugsMain --no-daemon
+        run: ./gradlew --init-script ../tools/ci/gradle/backend-ci.init.gradle spotbugsMain --no-daemon
 
       - name: Capture SpotBugs main evidence
         id: spotbugs_inputs
@@ -185,7 +185,7 @@ jobs:
           # 이미 실행한 분석의 보고서만 수집한다. 실패한 분석을 재실행하거나 성공으로 바꾸지 않는다.
           test -s build/reports/spotbugs/spotbugsMain.xml
           test -s build/reports/spotbugs/spotbugsMain.html
-          ./gradlew writeSpotbugsMainEvidence --no-daemon -x spotbugsMain
+          ./gradlew --init-script ../tools/ci/gradle/backend-ci.init.gradle writeSpotbugsMainEvidence --no-daemon -x spotbugsMain
           mkdir -p "${RUNNER_TEMP}/backend-spotbugs"
           cp build/spotbugs/spotbugsMain-evidence.json "${RUNNER_TEMP}/backend-spotbugs/gradle-evidence.json"
 

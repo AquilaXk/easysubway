@@ -67,6 +67,16 @@ test("precheck runs every check and reports which check failed with its output",
         args: ["tools/ci/data-test-discovery.mjs", "verify"],
         cwd: repositoryRoot,
       },
+      {
+        executable: "node",
+        args: [
+          "--test",
+          "tools/ci/backend-ci-workflow.test.mjs",
+          "tools/ci/backend-setup-composite.test.mjs",
+          "tools/ci/backend-gradle-prefetch.test.mjs",
+        ],
+        cwd: repositoryRoot,
+      },
       { executable: "node", args: ["tools/ci/mobile-golden-parity.mjs"], cwd: repositoryRoot },
       {
         executable: "dart",
@@ -85,6 +95,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["mobile-cross-feature-boundary", true],
     ["basemap-provenance", true],
     ["test-ownership", false],
+    ["backend-ci-gradle-contracts", true],
     ["coverage-ratchet", true],
     ["golden-parity", true],
     ["mobile-dart-format", true],
@@ -100,10 +111,11 @@ test("precheck runs every check and reports which check failed with its output",
   );
   assert.match(text, /data test ownership validation failed with 1 issue\(s\)/);
   assert.match(text, /UNOWNED_TRACKED_TEST/);
+  assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/8 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/9 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -138,13 +150,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/8 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/9 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all eight checks pass", () => {
+test("precheck succeeds only when all nine checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -170,12 +182,13 @@ test("precheck succeeds only when all eight checks pass", () => {
     "mobile-cross-feature-boundary",
     "basemap-provenance",
     "test-ownership",
+    "backend-ci-gradle-contracts",
     "coverage-ratchet",
     "golden-parity",
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 8 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 9 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -215,7 +228,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/8 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/9 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 

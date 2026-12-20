@@ -67,6 +67,13 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            backend/build.gradle
+            backend/settings.gradle
+            backend/gradle.lockfile
+            backend/gradle/wrapper/gradle-wrapper.properties
+            tools/ci/gradle/backend-ci.init.gradle
+          cache-read-only: true
 
       # v1 datapack은 Journey OCI artifact의 fallback이 아니라 별도 backend resource다.
       - name: Stage pinned contracts
@@ -99,7 +106,7 @@ jobs:
         working-directory: backend
         env:
           EASYSUBWAY_CONTRACTS_BUNDLE: ${{ runner.temp }}/backend-contracts.json
-        run: ./gradlew bootJar --no-daemon
+        run: ./gradlew --init-script ../tools/ci/gradle/backend-ci.init.gradle bootJar --no-daemon
 
       - name: Build image without push
         shell: bash
@@ -306,6 +313,13 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          cache-dependency-path: |
+            backend/build.gradle
+            backend/settings.gradle
+            backend/gradle.lockfile
+            backend/gradle/wrapper/gradle-wrapper.properties
+            tools/ci/gradle/backend-ci.init.gradle
+          cache-read-only: true
 
       # v1 datapack은 Journey OCI artifact의 fallback이 아니라 별도 backend resource다.
       - name: Stage pinned contracts
@@ -339,7 +353,7 @@ jobs:
         working-directory: backend
         env:
           EASYSUBWAY_CONTRACTS_BUNDLE: ${{ runner.temp }}/backend-contracts.json
-        run: ./gradlew bootJar --no-daemon
+        run: ./gradlew --init-script ../tools/ci/gradle/backend-ci.init.gradle bootJar --no-daemon
 
       - name: Validate exact main revision and final base image
         shell: bash

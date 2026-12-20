@@ -44,6 +44,18 @@ gradle.allprojects { project ->
 		}
 	}
 	project.plugins.withId('java') {
+		// CI 캐시 미스 시 잠긴 모든 resolvable configuration(spotbugs·spotbugsSlf4j·jacoco·test 포함)을
+		// 한 번에 해결해 어느 병렬 잡이 먼저 끝나더라도 완전한 Gradle 캐시가 저장되게 한다.
+		project.tasks.register('resolveBackendCiDependencies') { task ->
+			task.group = 'verification'
+			task.description = 'CI Gradle 캐시 워밍을 위해 잠긴 모든 resolvable configuration 의존성만 해결한다.'
+			task.doLast {
+				project.configurations
+					.findAll { it.canBeResolved }
+					.sort { it.name }
+					.each { cfg -> cfg.resolve() }
+			}
+		}
 		if (shardIndexText != null) {
 			if (!(shardCountText ==~ /[1-9][0-9]?/) || !(shardIndexText ==~ /[1-9][0-9]?/)) {
 				throw new GradleException('backend test shard properties must be positive integers')
