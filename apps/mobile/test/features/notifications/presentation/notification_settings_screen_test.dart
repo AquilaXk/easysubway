@@ -66,7 +66,7 @@ void main() {
 
       // 마스터 토글
       expect(find.text('푸시 알림 받기'), findsOneWidget);
-      expect(find.text('앱의 주요 상태 및 소식 알림을 받아요'), findsOneWidget);
+      expect(find.text('앱의 주요 상태 및 소식 알림'), findsOneWidget);
       expect(
         find.byKey(const Key('notificationSwitch-masterPushAlerts')),
         findsOneWidget,

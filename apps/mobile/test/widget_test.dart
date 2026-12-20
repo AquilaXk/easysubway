@@ -4181,6 +4181,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('공지사항'), findsOneWidget); // 목록 화면 AppBar 제목.
+    expect(find.text('상행 지연이 이어지고 있어요.'), findsNothing);
+    await tester.tap(find.text('2호선 강남–역삼 지연 — 우회 경로를 확인하세요'));
+    await tester.pumpAndSettle();
     expect(find.text('상행 지연이 이어지고 있어요.'), findsOneWidget);
   });
 
@@ -9436,11 +9439,12 @@ void main() {
       final settingsAppBar = tester.widget<AppBar>(
         find.byKey(const Key('settingsAppBar')),
       );
-      expect(settingsAppBar.toolbarHeight, 60);
+      expect(settingsAppBar.toolbarHeight, 49);
       expect(
         settingsAppBar.backgroundColor,
-        EasySubwayAccessibleColors.topBarSurface,
+        EasySubwayAccessibleColors.surfaceDefault,
       );
+      expect(settingsAppBar.centerTitle, isTrue);
       expect(find.byKey(const Key('settingsHeaderDivider')), findsOneWidget);
       final readingHeader = tester.widget<ColoredBox>(
         find.byKey(const Key('settingsSectionHeader-화면 및 접근성')),
@@ -11001,7 +11005,7 @@ void main() {
     expect(find.text('삭제 완료'), findsOneWidget);
     expect(find.text('내 정보가 삭제됐어요'), findsOneWidget);
     expect(find.text('앱이 처음 사용하는 상태로 돌아갑니다.'), findsOneWidget);
-    expect(find.text('노선도와 역 정보는 계속 이용할 수 있어요'), findsOneWidget);
+    expect(find.text('노선도와 역 정보는 계속 제공합니다'), findsOneWidget);
     // 내부 처리 카테고리 카운트·시스템 독백은 결과 화면에서 사라진다(#1580).
     expect(find.textContaining('개 삭제'), findsNothing);
     expect(find.textContaining('건 삭제'), findsNothing);
@@ -11193,7 +11197,7 @@ void main() {
     );
 
     expect(find.text('내 정보가 삭제됐어요'), findsOneWidget);
-    expect(find.text('노선도와 역 정보는 계속 이용할 수 있어요'), findsOneWidget);
+    expect(find.text('노선도와 역 정보는 계속 제공합니다'), findsOneWidget);
     expect(
       find.byKey(const Key('dataDeletionResultStartButton')),
       findsOneWidget,
@@ -11495,9 +11499,7 @@ void main() {
 
     expect(find.text('알림 받기'), findsOneWidget);
     expect(
-      find.text(
-        '즐겨찾는 역과 경로의 시설 변경, 제보 진행 상황, 최신 안내를 알려드려요. 알림 설정에서 언제든 끌 수 있습니다.',
-      ),
+      find.text('즐겨찾는 역과 경로의 시설 변경, 제보 진행 상황, 최신 안내를 알립니다. 알림은 설정에서 변경합니다.'),
       findsOneWidget,
     );
     expect(notificationPermissionProvider.requestCount, 0);

@@ -1,8 +1,10 @@
 import '../../../core/format/date_time_labels.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
+import '../../../core/ui/app_svg_icon.dart';
 import '../data/notice_repository.dart';
 import '../domain/service_notice.dart';
 import 'notice_controller.dart';
@@ -36,28 +38,11 @@ class ServiceNoticeListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('serviceNoticeAppBar'),
-        title: const Text(
-          '공지사항',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider(
-            key: Key('serviceNoticeHeaderDivider'),
-          ),
-        ),
+        title: '공지사항',
+        dividerKey: const Key('serviceNoticeHeaderDivider'),
       ),
       body: ListenableBuilder(
         listenable: controller,
@@ -84,12 +69,11 @@ class ServiceNoticeListScreen extends StatelessWidget {
             onRefresh: () => _refresh(context),
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.zero,
               itemCount: notices.length,
               separatorBuilder: (context, index) => const Divider(
                 height: 1,
-                indent: 20,
-                endIndent: 20,
+                thickness: 1,
                 color: EasySubwayAccessibleColors.line,
               ),
               itemBuilder: (context, index) =>
@@ -123,80 +107,139 @@ class _UnavailableNotices extends StatelessWidget {
   }
 }
 
-class _NoticeItem extends StatelessWidget {
+class _NoticeItem extends StatefulWidget {
   const _NoticeItem({required this.notice, required this.now});
 
   final ServiceNotice notice;
   final DateTime Function() now;
 
   @override
+  State<_NoticeItem> createState() => _NoticeItemState();
+}
+
+class _NoticeItemState extends State<_NoticeItem> {
+  bool _expanded = false;
+
+  void _toggle() {
+    setState(() => _expanded = !_expanded);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final isDisruption = notice.isDisruption;
-    final accent = isDisruption
-        ? EasySubwayAccessibleColors.amber
-        : EasySubwayAccessibleColors.primary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                isDisruption ? '운행 장애' : '안내',
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 13,
-                  fontWeight: EasySubwayFontWeight.emphasis,
-                  letterSpacing: 0.1,
-                ),
-              ),
-              // 큰 글자에서 발행일이 줄바꿈되도록 남는 폭을 차지한다.
-              Expanded(
-                child: Text(
-                  formatListDateTime(notice.publishedAt, now: now()),
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    color: EasySubwayAccessibleColors.mutedText,
-                    fontSize: 12,
-                    fontWeight: EasySubwayFontWeight.regular,
+    final notice = widget.notice;
+    final publishedLabel = formatListDateTime(
+      notice.publishedAt,
+      now: widget.now(),
+    );
+    final open = _expanded && notice.body.isNotEmpty;
+    final semanticLabel = [
+      if (notice.isDisruption) '운행 장애',
+      notice.title,
+      publishedLabel,
+    ].join(', ');
+
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: semanticLabel,
+      onTap: _toggle,
+      child: ExcludeSemantics(
+        child: Material(
+          color: EasySubwayAccessibleColors.surfaceDefault,
+          child: InkWell(
+            onTap: _toggle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 16, 11, 17),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (notice.isDisruption) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 2,
+                                      right: 2,
+                                    ),
+                                    child: SvgPicture.asset(
+                                      'assets/icons/notice_warning.svg',
+                                      width: 17,
+                                      height: 17,
+                                      excludeFromSemantics: true,
+                                    ),
+                                  ),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    notice.title,
+                                    style: const TextStyle(
+                                      color: EasySubwayAccessibleColors.text,
+                                      fontSize: 16,
+                                      fontWeight: EasySubwayFontWeight.regular,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              publishedLabel,
+                              style: const TextStyle(
+                                color: EasySubwayAccessibleColors.mutedText,
+                                fontSize: 11,
+                                fontWeight: EasySubwayFontWeight.regular,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: AppSvgIcon(
+                          open
+                              ? 'assets/icons/notice_chevron_up.svg'
+                              : 'assets/icons/notice_chevron_down.svg',
+                          size: 19,
+                          color: open
+                              ? EasySubwayAccessibleColors.primary
+                              : EasySubwayAccessibleColors.disclosure,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            notice.title,
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.text,
-              fontSize: 16,
-              fontWeight: EasySubwayFontWeight.regular,
-              height: 1.3,
+                if (open)
+                  ColoredBox(
+                    color: EasySubwayAccessibleColors.scaffoldSurface,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+                        child: Text(
+                          notice.body,
+                          style: const TextStyle(
+                            color: EasySubwayAccessibleColors.text,
+                            fontSize: 15,
+                            fontWeight: EasySubwayFontWeight.regular,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (notice.body.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              notice.body,
-              style: const TextStyle(
-                color: EasySubwayAccessibleColors.secondaryText,
-                fontSize: 14,
-                fontWeight: EasySubwayFontWeight.regular,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

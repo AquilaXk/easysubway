@@ -44,12 +44,11 @@ class _NotificationSettingsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
-        title: const Text('알림 설정'),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(),
-        ),
+      appBar: easySubwayPageAppBar(
+        context,
+        key: const Key('notificationSettingsAppBar'),
+        title: '알림 설정',
+        dividerKey: const Key('notificationSettingsHeaderDivider'),
       ),
       body: SafeArea(
         child: AnimatedBuilder(
@@ -103,7 +102,7 @@ class _NotificationSettingsScreenState
       builder: (context) => AlertDialog(
         title: const Text('알림 받기'),
         content: const Text(
-          '즐겨찾는 역과 경로의 시설 변경, 제보 진행 상황, 최신 안내를 알려드려요. 알림 설정에서 언제든 끌 수 있습니다.',
+          '즐겨찾는 역과 경로의 시설 변경, 제보 진행 상황, 최신 안내를 알립니다. 알림은 설정에서 변경합니다.',
         ),
         actions: [
           TextButton(
@@ -225,7 +224,7 @@ class _NotificationSettingsContent extends StatelessWidget {
             _NotificationSwitchTile(
               key: const Key('notificationSwitch-masterPushAlerts'),
               title: '푸시 알림 받기',
-              subtitle: '앱의 주요 상태 및 소식 알림을 받아요',
+              subtitle: '앱의 주요 상태 및 소식 알림',
               value: isMasterPushAlertsEnabled,
               enabled: !isSaving,
               onChanged: onMasterPushAlertsChanged,
@@ -313,7 +312,10 @@ class _NotificationPermissionSection extends StatelessWidget {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2.5),
                         )
-                      : const AppSvgIcon.tabler('bell-ringing', size: 20),
+                      : const AppSvgIcon(
+                          'assets/icons/notice_bell.svg',
+                          size: 20,
+                        ),
                   label: Text(
                     isRequestingNotificationPermission ? '확인 중' : '알림 켜기',
                   ),
@@ -374,8 +376,8 @@ class _NotificationSaveFooter extends StatelessWidget {
                     ),
                   ),
                 ] else ...[
-                  const AppSvgIcon.tabler(
-                    'circle-check',
+                  const AppSvgIcon(
+                    'assets/icons/notice_check.svg',
                     size: 16,
                     color: EasySubwayAccessibleColors.mutedText,
                   ),

@@ -6,6 +6,7 @@ import 'package:easysubway_mobile/features/service_notice/domain/service_notice.
 import 'package:easysubway_mobile/features/service_notice/presentation/notice_controller.dart';
 import 'package:easysubway_mobile/features/service_notice/presentation/service_notice_list_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ServiceNotice _notice(
@@ -127,27 +128,101 @@ void main() {
 
     expect(find.text('공지사항'), findsOneWidget);
     expect(find.text('운행 공지'), findsNothing);
-    expect(
-      tester.getSize(find.byKey(const Key('serviceNoticeAppBar'))).height,
-      60,
+    final appBar = tester.widget<AppBar>(
+      find.byKey(const Key('serviceNoticeAppBar')),
     );
     expect(
-      tester
-          .widget<AppBar>(find.byKey(const Key('serviceNoticeAppBar')))
-          .backgroundColor,
-      EasySubwayAccessibleColors.topBarSurface,
+      tester.getSize(find.byKey(const Key('serviceNoticeAppBar'))).height,
+      49,
+    );
+    expect(appBar.backgroundColor, EasySubwayAccessibleColors.surfaceDefault);
+    expect(appBar.toolbarHeight, 49);
+    expect(appBar.titleTextStyle?.fontSize, 19);
+    expect(appBar.titleTextStyle?.fontWeight, EasySubwayFontWeight.regular);
+    expect(appBar.titleTextStyle?.color, EasySubwayAccessibleColors.text);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SvgPicture &&
+            (widget.bytesLoader as SvgAssetLoader).assetName ==
+                'assets/icons/station_chevron_left.svg',
+      ),
+      findsOneWidget,
     );
 
     final divider = tester.widget<SizedBox>(
       find.byKey(const Key('serviceNoticeHeaderDivider')),
     );
-    final decoration =
-        (divider.child! as DecoratedBox).decoration as BoxDecoration;
-    expect(decoration.color, easySubwayHeaderDividerColor);
-    // 설정·공지 등 일반 네비는 선만(그림자 없음). 노선도·메뉴만 mapChrome.
-    expect(decoration.boxShadow, isNull);
+    expect(
+      (divider.child! as ColoredBox).color,
+      EasySubwayAccessibleColors.line,
+    );
     expect(find.text('2호선 지연'), findsOneWidget);
     expect(find.text('역사 안내'), findsOneWidget);
+  });
+
+  testWidgets('공지 행은 제목·날짜·셰브런을 두고 탭하면 본문을 펼친다', (tester) async {
+    final controller = await _seed(
+      ActiveNoticesResult(
+        notices: [
+          _notice(
+            'd1',
+            title: '운행 지연 안내',
+            publishedAt: DateTime(2026, 7, 6, 9),
+          ),
+          _notice(
+            'i1',
+            severity: NoticeSeverity.info,
+            title: '역사 안내',
+            publishedAt: DateTime(2026, 7, 5, 9),
+          ),
+        ],
+        stale: false,
+      ),
+    );
+
+    await tester.pumpWidget(_host(controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('7월 6일 09:00'), findsOneWidget);
+    expect(find.text('본문 d1'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SvgPicture &&
+            (widget.bytesLoader as SvgAssetLoader).assetName ==
+                'assets/icons/notice_warning.svg',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SvgPicture &&
+            (widget.bytesLoader as SvgAssetLoader).assetName ==
+                'assets/icons/notice_chevron_down.svg',
+      ),
+      findsNWidgets(2),
+    );
+
+    await tester.tap(find.text('운행 지연 안내'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('본문 d1'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SvgPicture &&
+            (widget.bytesLoader as SvgAssetLoader).assetName ==
+                'assets/icons/notice_chevron_up.svg',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('운행 지연 안내'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('본문 d1'), findsNothing);
   });
 
   testWidgets('공지가 없으면 빈 상태 안내를 노출한다', (tester) async {

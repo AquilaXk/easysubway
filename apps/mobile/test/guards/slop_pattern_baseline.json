@@ -64,7 +64,6 @@
       "lib/features/notifications/presentation/new_notification_bar.dart": 1,
       "lib/features/notifications/presentation/notification_inbox_screen.dart": 1,
       "lib/features/onboarding/onboarding.dart": 1,
-      "lib/features/service_notice/presentation/service_notice_list_screen.dart": 1,
       "lib/features/stations/presentation/service_pattern_badge.dart": 1,
       "lib/features/stations/presentation/station_exit_map_preview.dart": 4,
       "lib/features/stations/presentation/station_facility_card.dart": 1,

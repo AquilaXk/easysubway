@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/accessibility_theme.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
@@ -192,51 +193,20 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       child: Scaffold(
         key: const Key('settingsScreen'),
         backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
-        appBar: AppBar(
+        appBar: easySubwayPageAppBar(
+          context,
           key: const Key('settingsAppBar'),
-          title: const Text(
-            '설정',
-            style: TextStyle(
-              color: EasySubwayAccessibleColors.onPrimary,
-              fontSize: 21,
-              fontWeight: EasySubwayFontWeight.emphasis,
-              letterSpacing: -0.3,
-            ),
-          ),
-          toolbarHeight: 60,
-          backgroundColor: EasySubwayAccessibleColors.primary,
-          foregroundColor: EasySubwayAccessibleColors.onPrimary,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          automaticallyImplyLeading: false,
-          leading: IconButton(
-            key: const Key('settingsBackButton'),
-            tooltip: '뒤로',
-            onPressed: () {
-              final navigator = Navigator.of(context);
-              if (navigator.canPop()) {
-                navigator.pop();
-                return;
-              }
-              widget.onShellBack?.call();
-            },
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(EasySubwayTouchTarget.general),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: EdgeInsets.zero,
-            ),
-            icon: const AppSvgIcon.tabler(
-              'arrow-left',
-              size: 26,
-              color: EasySubwayAccessibleColors.onPrimary,
-            ),
-          ),
-          flexibleSpace: const Align(
-            alignment: Alignment.bottomCenter,
-            child: EasySubwayHeaderDivider.mapChrome(
-              key: Key('settingsHeaderDivider'),
-            ),
-          ),
+          title: '설정',
+          dividerKey: const Key('settingsHeaderDivider'),
+          backButtonKey: const Key('settingsBackButton'),
+          onBack: () {
+            final navigator = Navigator.of(context);
+            if (navigator.canPop()) {
+              navigator.pop();
+              return;
+            }
+            widget.onShellBack?.call();
+          },
         ),
         body: SafeArea(
           child: ListView(

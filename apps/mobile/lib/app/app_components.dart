@@ -11,6 +11,92 @@ const _appSectionTitlePadding = EdgeInsets.fromLTRB(1, 22, 1, 11);
 
 const mainThemeControlRadius = BorderRadius.all(Radius.circular(8));
 
+/// 참조 앱의 흰 상단바와 같은 [EasySubwayAccessibleColors.surfaceDefault] 면,
+/// 49dp 높이, 가는 뒤로가기 셰브런, 19sp regular 제목을 쓰는 페이지 AppBar.
+///
+/// 상단바는 스크롤에 따라 사라지지 않고 [Scaffold.appBar] 슬롯에 고정한다.
+AppBar easySubwayPageAppBar(
+  BuildContext context, {
+  Key? key,
+  required String title,
+  Key? dividerKey,
+  Key? backButtonKey,
+  List<Widget>? actions,
+  VoidCallback? onBack,
+}) {
+  final highContrast = MediaQuery.highContrastOf(context);
+  final appBarTheme = Theme.of(context).appBarTheme;
+  final foregroundColor = highContrast
+      ? (appBarTheme.foregroundColor ??
+            EasySubwayAccessibleColors.highContrastText)
+      : EasySubwayAccessibleColors.text;
+  final fallbackTitleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
+    fontSize: 19,
+    fontWeight: EasySubwayFontWeight.regular,
+    letterSpacing: -0.3,
+  );
+  final titleTextStyle = (appBarTheme.titleTextStyle ?? fallbackTitleStyle)
+      ?.copyWith(
+        color: foregroundColor,
+        fontSize: 19,
+        fontWeight: EasySubwayFontWeight.regular,
+        letterSpacing: -0.3,
+      );
+
+  return AppBar(
+    key: key,
+    title: Text(title),
+    toolbarHeight: 49,
+    backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+    foregroundColor: foregroundColor,
+    iconTheme: IconThemeData(color: foregroundColor, size: 26),
+    actionsIconTheme: IconThemeData(color: foregroundColor, size: 24),
+    titleTextStyle: titleTextStyle,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    centerTitle: true,
+    automaticallyImplyLeading: false,
+    leadingWidth: EasySubwayTouchTarget.iconOnly,
+    leading: IconButton(
+      key: backButtonKey ?? const Key('easySubwayPageAppBarBack'),
+      tooltip: '뒤로',
+      onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: EdgeInsets.zero,
+      ),
+      icon: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 4.5),
+          child: AppSvgIcon(
+            'assets/icons/station_chevron_left.svg',
+            size: 31,
+            color: foregroundColor,
+          ),
+        ),
+      ),
+    ),
+    actions: actions,
+    flexibleSpace: Align(
+      alignment: Alignment.bottomCenter,
+      child: SizedBox(
+        key: dividerKey,
+        height: 1,
+        width: double.infinity,
+        child: ColoredBox(
+          color: highContrast
+              ? EasySubwayAccessibleColors.highContrastText
+              : EasySubwayAccessibleColors.line,
+        ),
+      ),
+    ),
+  );
+}
+
 class AppSectionTitle extends StatelessWidget {
   const AppSectionTitle({required this.title, super.key});
 

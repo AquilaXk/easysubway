@@ -73,18 +73,20 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
         if (state case _SectionLoaded(:final items)) ...items,
     ];
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('알림'),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(),
-        ),
+      appBar: easySubwayPageAppBar(
+        context,
+        key: const Key('notificationInboxAppBar'),
+        title: '알림',
+        dividerKey: const Key('notificationInboxHeaderDivider'),
         actions: [
           if (widget.notificationRepository != null)
             IconButton(
               tooltip: '알림 설정',
               onPressed: _openSettings,
-              icon: const AppSvgIcon.tabler('settings', size: 22),
+              icon: const AppSvgIcon(
+                'assets/icons/notice_settings.svg',
+                size: 24,
+              ),
             ),
         ],
       ),
@@ -282,8 +284,8 @@ class _NotificationInboxEmptyState extends StatelessWidget {
       padding: EdgeInsets.only(top: 80),
       child: Column(
         children: [
-          AppSvgIcon.tabler(
-            'bell',
+          AppSvgIcon(
+            'assets/icons/notice_bell.svg',
             size: 44,
             color: EasySubwayAccessibleColors.mutedText,
           ),
@@ -299,7 +301,7 @@ class _NotificationInboxEmptyState extends StatelessWidget {
           ),
           SizedBox(height: 6),
           Text(
-            '즐겨찾기 시설과 제보 상태가 바뀌면 여기에서 볼 수 있어요.',
+            '즐겨찾기 시설과 제보 상태가 바뀌면 알림이 여기에 표시됩니다.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: EasySubwayAccessibleColors.mutedText,
@@ -477,9 +479,9 @@ class _NotificationInboxRow extends StatelessWidget {
                         item.title,
                         style: TextStyle(
                           color: titleColor,
-                          fontSize: 15,
+                          fontSize: 16,
                           fontWeight: EasySubwayFontWeight.regular,
-                          height: 1.25,
+                          height: 1.3,
                         ),
                       ),
                     ),
@@ -499,7 +501,7 @@ class _NotificationInboxRow extends StatelessWidget {
                   item.subtitle,
                   style: TextStyle(
                     color: accent.iconColor,
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: EasySubwayFontWeight.regular,
                     height: 1.4,
                   ),
@@ -520,12 +522,12 @@ class _NotificationInboxRow extends StatelessWidget {
             ),
           ),
           if (onTap != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             const Padding(
               padding: EdgeInsets.only(top: 1),
-              child: AppSvgIcon.tabler(
-                'chevron-right',
-                size: 20,
+              child: AppSvgIcon(
+                'assets/icons/notice_chevron_right.svg',
+                size: 28,
                 color: EasySubwayAccessibleColors.disclosure,
               ),
             ),
