@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { getWorktrees, parseArgs, parseMergedBranchOutput } from './worktree-helper.mjs';
+import {
+  getWorktrees,
+  parseArgs,
+  parseMergedBranchOutput,
+  pruneWorktrees,
+} from './worktree-helper.mjs';
 
 test('parseArgs parses list command by default', () => {
   const result = parseArgs([]);
@@ -44,4 +49,39 @@ test('worktree-helper.mjs contains no hardcoded host paths, /usr/bin/git, or pri
 test('parseMergedBranchOutput strips both current (*) and linked-worktree (+) markers', () => {
   const branches = parseMergedBranchOutput('* main\n+ feat/merged-wt\n  fix/normal\n');
   assert.deepEqual(branches, ['main', 'feat/merged-wt', 'fix/normal']);
+});
+
+test('pruneWorktrees queries git branch --merged at most once across multiple worktrees', () => {
+  const calls = [];
+  const execGit = (args) => {
+    calls.push(args.join(' '));
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      return [
+        'worktree /repo',
+        'HEAD aaaaaaaa',
+        'branch refs/heads/main',
+        '',
+        'worktree /repo-wt-1',
+        'HEAD bbbbbbbb',
+        'branch refs/heads/feat/one',
+        '',
+        'worktree /repo-wt-2',
+        'HEAD cccccccc',
+        'branch refs/heads/feat/two',
+        '',
+        'worktree /repo-wt-3',
+        'HEAD dddddddd',
+        'branch refs/heads/feat/three',
+      ].join('\n');
+    }
+    if (args[0] === 'branch' && args[1] === '--merged') {
+      return '* main\n+ feat/one\n  feat/three\n';
+    }
+    return '';
+  };
+
+  const pruned = pruneWorktrees({ repoDir: '.', dryRun: true, execGit });
+  assert.deepEqual(pruned, ['/repo-wt-1', '/repo-wt-3']);
+  const mergedCalls = calls.filter((cmd) => cmd.startsWith('branch --merged'));
+  assert.equal(mergedCalls.length, 1);
 });

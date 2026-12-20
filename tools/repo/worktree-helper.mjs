@@ -35,10 +35,17 @@ export function parseArgs(argv = process.argv.slice(2)) {
   };
 }
 
-export function getWorktrees(repoDir = REPO_ROOT) {
+function defaultExecGit(args, repoDir, options = {}) {
+  return execFileSync(GIT_BIN, args, {
+    cwd: repoDir,
+    encoding: 'utf8',
+    ...options,
+  });
+}
+
+export function getWorktrees(repoDir = REPO_ROOT, { execGit = defaultExecGit } = {}) {
   try {
-    const raw = execFileSync(GIT_BIN, ['worktree', 'list', '--porcelain'], {
-      cwd: repoDir,
+    const raw = execGit(['worktree', 'list', '--porcelain'], repoDir, {
       encoding: 'utf8',
     });
 
@@ -137,55 +144,67 @@ export function parseMergedBranchOutput(mergedOutput) {
     .filter(Boolean);
 }
 
-function isBranchMergedIntoMain(repoDir, branch) {
+function getMergedBranches(repoDir, execGit) {
   try {
-    const mergedOutput = execFileSync(GIT_BIN, ['branch', '--merged', 'origin/main'], {
-      cwd: repoDir,
+    const mergedOutput = execGit(['branch', '--merged', 'origin/main'], repoDir, {
       encoding: 'utf8',
     });
-    return parseMergedBranchOutput(mergedOutput).includes(branch);
+    return new Set(parseMergedBranchOutput(mergedOutput));
   } catch {
-    return false;
+    return new Set();
   }
 }
 
-function removeMergedWorktree(repoDir, wt, dryRun) {
-  if (wt.worktree === repoDir || !wt.branch) return;
-  if (!isBranchMergedIntoMain(repoDir, wt.branch)) return;
+function removeMergedWorktree(repoDir, wt, { dryRun, mergedBranches, execGit }) {
+  if (path.resolve(wt.worktree) === path.resolve(repoDir) || !wt.branch || wt.branch === 'main') {
+    return false;
+  }
+  if (!mergedBranches.has(wt.branch)) return false;
 
   console.log(`Merged worktree found: ${wt.worktree} (Branch: ${wt.branch})`);
-  if (dryRun) return;
+  if (dryRun) return true;
 
   try {
-    execFileSync(GIT_BIN, ['worktree', 'remove', '--force', wt.worktree], {
-      cwd: repoDir,
+    execGit(['worktree', 'remove', '--force', wt.worktree], repoDir, {
       stdio: 'inherit',
     });
     console.log('   Removed successfully.');
+    return true;
   } catch (e) {
     console.error(`   Failed to remove: ${e.message}`);
+    return false;
   }
 }
 
 export function pruneWorktrees(options = {}) {
   const dryRun = options.dryRun || false;
   const repoDir = options.repoDir || REPO_ROOT;
+  const execGit = options.execGit || defaultExecGit;
+  const pruned = [];
   console.log(`\n=== Pruning Merged Worktrees (dryRun=${dryRun}) ===\n`);
 
   if (existsSync(repoDir)) {
-    const worktrees = getWorktrees(repoDir);
-    for (const wt of worktrees) {
-      removeMergedWorktree(repoDir, wt, dryRun);
+    const worktrees = getWorktrees(repoDir, { execGit });
+    // First entry of `git worktree list --porcelain` is always the primary checkout.
+    const candidates = worktrees.slice(1);
+    if (candidates.length > 0) {
+      const mergedBranches = getMergedBranches(repoDir, execGit);
+      for (const wt of candidates) {
+        if (removeMergedWorktree(repoDir, wt, { dryRun, mergedBranches, execGit })) {
+          pruned.push(wt.worktree);
+        }
+      }
     }
 
     if (!dryRun) {
       try {
-        execFileSync(GIT_BIN, ['worktree', 'prune'], { cwd: repoDir });
+        execGit(['worktree', 'prune'], repoDir);
       } catch {}
     }
   }
 
   console.log('\nPrune scan complete.\n');
+  return pruned;
 }
 
 export function main() {
