@@ -109,3 +109,9 @@ test("location enumeration accepts the native location shape without invented nu
   assert.equal(evidence.locationEnumerationComplete, true);
   assert.equal(evidence.openAlertCount, 1);
 });
+
+test("producer rejects non-monorepo repositories", async () => {
+  for (const legacyRepository of ["AquilaXk/easysubway-backend", "AquilaXk/easysubway-data", "AquilaXk/easysubway-mobile", "AquilaXk/easysubway-platform"]) {
+    await assert.rejects(() => produceOwnerEvidence({ repository: legacyRepository, gitSha: SHA, observedAt: OBSERVED_AT, execGh: gh(), execAlerts: alerts() }), /INVALID_INPUT/);
+  }
+});

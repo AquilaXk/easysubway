@@ -22,7 +22,9 @@ test("owner receipt workflow pins the reusable two-artifact protocol and separat
   assert.doesNotMatch(text, /secrets:\s*inherit/);
   assert.match(text, /permissions:\s*\n\s*contents: read\s*\n\s*actions: read/);
   assert.match(text, /D20_SECRET_SCANNING_ALERTS_READ_TOKEN:/);
-  assert.match(text, /REPO_CODE:.*'hub'.*'backend'.*'data'.*'mobile'.*'platform'/);
+  assert.match(text, /echo "::error title=Missing secret::D20_SECRET_SCANNING_ALERTS_READ_TOKEN/);
+  assert.match(text, /REPO_CODE: \$\{\{ github\.repository == 'AquilaXk\/easysubway' && 'hub' \|\| 'invalid' \}\}/);
+  assert.doesNotMatch(text, /easysubway-(?:backend|data|mobile|platform)/);
   assert.match(text, /d20-public-sensitivity-evidence-\$\{\{ env\.REPO_CODE \}\}-\$\{\{ github\.sha \}\}/);
   assert.match(text, /d20-public-sensitivity-owner-receipt-\$\{\{ env\.REPO_CODE \}\}-\$\{\{ github\.sha \}\}/);
   assert.match(text, /GH_TOKEN: \$\{\{ github\.token \}\}/);
@@ -54,17 +56,17 @@ for (const [name, forbiddenClock] of [
   });
 }
 
-test("fan-in workflow uses its dedicated five-repository public-audit token and a write-once report", async () => {
+test("audit workflow uses built-in github.token with read-only permissions for single-repository write-once report", async () => {
   const text = await read("public-sensitivity-audit.yml");
   assert.match(text, /workflow_dispatch:/);
-  assert.match(text, /D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN:/);
-  assert.doesNotMatch(text, /issues: read|pull-requests: read/);
-  assert.match(text, /GH_TOKEN: \$\{\{ secrets\.D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN \}\}/);
+  assert.match(text, /permissions:\s*\n\s*contents: read\s*\n\s*actions: read\s*\n\s*issues: read\s*\n\s*pull-requests: read/);
+  assert.doesNotMatch(text, /contents: write|actions: write|issues: write|pull-requests: write|packages: write/);
+  assert.doesNotMatch(text, /D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN/);
+  assert.doesNotMatch(text, /secrets\./);
+  assert.match(text, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(text, /--owner-receipts/);
   assert.match(text, /--output/);
   assert.match(text, /--runner-sha "\$\{GITHUB_SHA\}"/);
-  assert.doesNotMatch(text, /GITHUB_TOKEN/);
-  assert.doesNotMatch(text, /test -n "\$\{D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN\}"/);
   assert.match(text, /retention-days: 14/);
   assert.match(text, /if: \$\{\{ always\(\) \}\}[\s\S]*if-no-files-found: error/);
   assert.match(text, /actions\/checkout@[0-9a-f]{40}/);

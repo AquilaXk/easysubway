@@ -19,7 +19,7 @@ const OBSERVED_AT = "2026-08-09T00:00:00.000Z";
 // 호출만 기록하는 mock으로 바꾼다(syncBuiltinESMExports로 `import { spawn }` 바인딩에도 반영). gh 탐색이
 // 이 머신의 설치 여부에 좌우되지 않도록 existsSync도 첫 후보에 한해 true로 바꾸고, 더미 토큰을 채워
 // 주입되지 않은 기본 provider가 spawn까지 가게 한다. 파일 전체가 끝난 뒤 spawn 호출이 0건이어야 한다.
-const TOKEN_ENV = "D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN";
+const TOKEN_ENV = "GH_TOKEN";
 let savedToken;
 let spawnCalls = null;
 before(() => {
@@ -143,6 +143,17 @@ test("fan-in success passes only the five A-bound receipts to the existing audit
   let resolved;
   const exitCode = await runFanInCli(["--scope", "scope.json", "--owner-receipts", "handoffs.json", "--observed-at", OBSERVED_AT, "--runner-sha", SHA, "--repository-root", root, "--output", "out/report.json"], { execGh, auditCli: async (args) => { resolved = JSON.parse(await readFile(join(root, args[3]), "utf8")); return 0; } });
   assert.equal(exitCode, 0); assert.deepEqual(resolved.map(({ repository }) => repository), REPOSITORIES);
+});
+
+test("default provider fails closed without spawning gh when GH_TOKEN is missing", async () => {
+  const previous = process.env[TOKEN_ENV];
+  delete process.env[TOKEN_ENV];
+  try {
+    const inputs = REPOSITORIES.map((repository) => ({ repository, gitSha: SHA, locator: `https://github.com/${repository}/actions/runs/8/artifacts/10` }));
+    await assert.rejects(() => downloadOwnerHandoffs({ observedAt: OBSERVED_AT, inputs }), /provider unavailable/);
+  } finally {
+    process.env[TOKEN_ENV] = previous;
+  }
 });
 
 test("runFanInCli call paths in test suite explicitly provide execGh to disallow default provider invocation", async () => {

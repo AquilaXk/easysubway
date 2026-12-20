@@ -137,7 +137,7 @@ function normalizeTimestamp(value) { const parsed = Date.parse(value ?? ""); ret
 function instant(value) { const parsed = Date.parse(value); return Number.isFinite(parsed) ? parsed : NaN; }
 function boundedGet({ token, method, endpoint, binary = false }) {
   const ghExecutable = resolveGhExecutable();
-  if (ghExecutable == null || method !== "GET" || !/^repos\/AquilaXk\/easysubway(?:-(?:backend|data|mobile|platform))?(?:\/|$)/.test(endpoint) || !safeToken(token)) return Promise.reject(new Error("provider unavailable"));
+  if (ghExecutable == null || method !== "GET" || !/^repos\/AquilaXk\/easysubway(?:\/|$)/.test(endpoint) || !safeToken(token)) return Promise.reject(new Error("provider unavailable"));
   return new Promise((resolve, reject) => {
     const child = spawn(ghExecutable, ["api", "--method", "GET", endpoint], { env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "ignore"] }); const chunks = []; let size = 0; const limit = binary ? BINARY_OUTPUT_LIMIT : OUTPUT_LIMIT; const timer = setTimeout(() => child.kill("SIGTERM"), 30_000);
     child.stdout.on("data", (chunk) => { chunks.push(chunk); size += chunk.length; if (size > limit) child.kill("SIGTERM"); });

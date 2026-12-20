@@ -127,7 +127,7 @@ export function readSingleZipJson(bytes, expectedName) {
   } catch { throw new Error("HANDOFF_INVALID"); }
 }
 
-function repositoryCode(repository) { return repository === "AquilaXk/easysubway" ? "hub" : repository.slice("AquilaXk/easysubway-".length); }
+function repositoryCode(repository) { return repository === "AquilaXk/easysubway" ? "hub" : "invalid"; }
 function handoffName(repository, gitSha) { return `d20-public-sensitivity-owner-receipt-${repositoryCode(repository)}-${gitSha}`; }
 function evidenceName(repository, gitSha) { return `d20-public-sensitivity-evidence-${repositoryCode(repository)}-${gitSha}`; }
 export function stableJson(value) { if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`; if (value != null && typeof value === "object") return `{${Object.keys(value).sort(codepointCompare).map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`; return JSON.stringify(value); }
@@ -138,7 +138,7 @@ function instant(value) { const parsed = Date.parse(value); return Number.isFini
 export function digest(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
 function crc32(bytes) { let crc = 0xffffffff; for (const byte of bytes) { crc ^= byte; for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1)); } return (crc ^ 0xffffffff) >>> 0; }
 function safeToken(value) { return typeof value === "string" && value.length > 0 && value.length <= 4096 && !/[\0-\x1f\x7f]/.test(value); }
-function publicAuditGet(request) { return boundedGet({ token: process.env.D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN, ...request }); }
+function publicAuditGet(request) { return boundedGet({ token: process.env.GH_TOKEN, ...request }); }
 function boundedGet({ token, method, endpoint, binary = false }) {
   const ghExecutable = resolveGhExecutable();
   if (ghExecutable == null || method !== "GET" || !safeToken(token) || !/^repos\/AquilaXk\/easysubway(?:\/|$)/.test(endpoint)) return Promise.reject(new Error("provider unavailable"));

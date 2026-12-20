@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     env:
       OBSERVED_AT: ${{ inputs.observed_at }}
-      REPO_CODE: ${{ github.repository == 'AquilaXk/easysubway' && 'hub' || github.repository == 'AquilaXk/easysubway-backend' && 'backend' || github.repository == 'AquilaXk/easysubway-data' && 'data' || github.repository == 'AquilaXk/easysubway-mobile' && 'mobile' || github.repository == 'AquilaXk/easysubway-platform' && 'platform' || 'invalid' }}
+      REPO_CODE: ${{ github.repository == 'AquilaXk/easysubway' && 'hub' || 'invalid' }}
     steps:
       - name: Public Sensitivity Owner Receipt / Reject missing secret-alert capability
         shell: bash
@@ -29,7 +29,10 @@ jobs:
           D20_SECRET_SCANNING_ALERTS_READ_TOKEN: ${{ secrets.D20_SECRET_SCANNING_ALERTS_READ_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "${D20_SECRET_SCANNING_ALERTS_READ_TOKEN}"
+          if [ -z "${D20_SECRET_SCANNING_ALERTS_READ_TOKEN}" ]; then
+            echo "::error title=Missing secret::D20_SECRET_SCANNING_ALERTS_READ_TOKEN is required because GITHUB_TOKEN cannot read /secret-scanning/alerts."
+            exit 1
+          fi
 
       - name: Public Sensitivity Owner Receipt / Checkout default branch head
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd

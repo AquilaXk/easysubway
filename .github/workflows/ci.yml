@@ -214,6 +214,7 @@ jobs:
         run: |
           node --test \
             tools/ci/accessibility-field-verification-sla-gate.test.mjs \
+            tools/ci/actions-storage-cleanup-workflow.test.mjs \
             tools/ci/api-catalog-provider-endpoint.test.mjs \
             tools/ci/apply-main-ruleset-required-checks.test.mjs \
             tools/ci/cd-workflow-contract.test.mjs \

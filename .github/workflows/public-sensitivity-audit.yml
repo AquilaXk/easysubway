@@ -8,13 +8,15 @@ on:
         required: true
         type: string
       owner_receipts:
-        description: Repository-local JSON manifest of five exact receipt artifact locators and heads
+        description: Repository-local JSON manifest of exact single-repository receipt artifact locator and head
         required: true
         type: string
 
 permissions:
   contents: read
   actions: read
+  issues: read
+  pull-requests: read
 
 jobs:
   audit:
@@ -46,8 +48,7 @@ jobs:
       - name: Public Sensitivity Audit / Run write-once sanitized report
         shell: bash
         env:
-          D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN: ${{ secrets.D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN }}
-          GH_TOKEN: ${{ secrets.D20_FIVE_REPO_PUBLIC_AUDIT_READ_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           OBSERVED_AT: ${{ inputs.observed_at }}
         run: |
           set -euo pipefail
