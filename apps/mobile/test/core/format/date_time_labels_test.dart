@@ -51,6 +51,38 @@ void main() {
     });
   });
 
+  group('formatNoticeDate', () {
+    final cases = <({String name, DateTime value, String want})>[
+      (
+        name: '월일을 두 자리로 채운다',
+        value: DateTime(2026, 11, 30, 9, 5),
+        want: '2026-11-30',
+      ),
+      (
+        name: '한 자리 월일도 두 자리로 채운다',
+        value: DateTime(2026, 1, 3, 9, 5),
+        want: '2026-01-03',
+      ),
+    ];
+    for (final c in cases) {
+      test(c.name, () {
+        expect(formatNoticeDate(c.value), c.want);
+      });
+    }
+
+    test('UTC 시각은 기기 로컬 날짜로 바꾼다', () {
+      final instant = DateTime.utc(2025, 12, 31, 20);
+      final local = instant.toLocal();
+      final month = local.month.toString().padLeft(2, '0');
+      final day = local.day.toString().padLeft(2, '0');
+
+      expect(
+        formatNoticeDate(instant),
+        '${local.year.toString().padLeft(4, '0')}-$month-$day',
+      );
+    });
+  });
+
   group('parseServerDateTime', () {
     final cases = <({String name, String raw, DateTime? want})>[
       (

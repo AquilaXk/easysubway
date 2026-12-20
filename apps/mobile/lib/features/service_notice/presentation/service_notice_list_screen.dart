@@ -12,14 +12,9 @@ import 'notice_controller.dart';
 /// 좌측 메뉴 "공지사항"에서 여는 목록 화면. 활성 공지 전체(info·disruption)를
 /// 보여준다. 오프라인 강등으로 저장된 공지를 보여줄 때도 별도 배지를 두지 않는다.
 class ServiceNoticeListScreen extends StatelessWidget {
-  const ServiceNoticeListScreen({
-    required this.controller,
-    this.now = DateTime.now,
-    super.key,
-  });
+  const ServiceNoticeListScreen({required this.controller, super.key});
 
   final NoticeController controller;
-  final DateTime Function() now;
 
   Future<void> _refresh(BuildContext context) async {
     await controller.refresh();
@@ -77,7 +72,7 @@ class ServiceNoticeListScreen extends StatelessWidget {
                 color: EasySubwayAccessibleColors.line,
               ),
               itemBuilder: (context, index) =>
-                  _NoticeItem(notice: notices[index], now: now),
+                  _NoticeItem(notice: notices[index]),
             ),
           );
         },
@@ -108,10 +103,9 @@ class _UnavailableNotices extends StatelessWidget {
 }
 
 class _NoticeItem extends StatefulWidget {
-  const _NoticeItem({required this.notice, required this.now});
+  const _NoticeItem({required this.notice});
 
   final ServiceNotice notice;
-  final DateTime Function() now;
 
   @override
   State<_NoticeItem> createState() => _NoticeItemState();
@@ -127,15 +121,13 @@ class _NoticeItemState extends State<_NoticeItem> {
   @override
   Widget build(BuildContext context) {
     final notice = widget.notice;
-    final publishedLabel = formatListDateTime(
-      notice.publishedAt,
-      now: widget.now(),
-    );
+    final publishedLabel = formatNoticeDate(notice.publishedAt);
     final open = _expanded && notice.body.isNotEmpty;
     final semanticLabel = [
       if (notice.isDisruption) '운행 장애',
       notice.title,
       publishedLabel,
+      if (open) notice.body,
     ].join(', ');
 
     return Semantics(
@@ -217,7 +209,13 @@ class _NoticeItemState extends State<_NoticeItem> {
                     ],
                   ),
                 ),
-                if (open)
+                if (open) ...[
+                  Divider(
+                    key: Key('serviceNoticeBodyDivider-${notice.id}'),
+                    height: 1,
+                    thickness: 1,
+                    color: EasySubwayAccessibleColors.line,
+                  ),
                   ColoredBox(
                     color: EasySubwayAccessibleColors.scaffoldSurface,
                     child: SizedBox(
@@ -236,6 +234,7 @@ class _NoticeItemState extends State<_NoticeItem> {
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),

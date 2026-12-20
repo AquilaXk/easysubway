@@ -65,22 +65,17 @@ Future<NoticeController> _seed(ActiveNoticesResult result) async {
   return controller;
 }
 
-Widget _host(NoticeController controller, {DateTime? now}) {
-  return MaterialApp(
-    home: ServiceNoticeListScreen(
-      controller: controller,
-      now: () => now ?? DateTime(2026, 7, 6, 12, 0, 0),
-    ),
-  );
+Widget _host(NoticeController controller) {
+  return MaterialApp(home: ServiceNoticeListScreen(controller: controller));
 }
 
 void main() {
-  testWidgets('발행 시각은 올해는 시각까지, 다른 해는 날짜만 보여준다', (tester) async {
+  testWidgets('발행일은 연-월-일 형식으로 표시한다', (tester) async {
     final controller = await _seed(
       ActiveNoticesResult(
         notices: [
-          _notice('this-year'),
-          _notice('last-year', publishedAt: DateTime(2025, 7, 6, 9, 5)),
+          _notice('first', publishedAt: DateTime(2026, 7, 6, 9)),
+          _notice('second', publishedAt: DateTime(2025, 11, 30, 9, 5)),
         ],
         stale: false,
       ),
@@ -89,27 +84,30 @@ void main() {
     await tester.pumpWidget(_host(controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('7월 6일 09:00'), findsOneWidget);
-    expect(find.text('2025년 7월 6일'), findsOneWidget);
-    expect(find.text('2025년 7월 6일 09:05'), findsNothing);
+    expect(find.text('2026-07-06'), findsOneWidget);
+    expect(find.text('2025-11-30'), findsOneWidget);
+    expect(find.text('7월 6일 09:00'), findsNothing);
+    expect(find.text('2025년 11월 30일'), findsNothing);
   });
 
-  testWidgets('UTC 발행 시각과 UTC 기준 시각은 기기 로컬 해로 비교한다', (tester) async {
+  testWidgets('UTC 발행 시각은 기기 로컬 날짜로 표시한다', (tester) async {
+    final instant = DateTime.utc(2025, 12, 31, 20);
+    final local = instant.toLocal();
+    final expected =
+        '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
     final controller = await _seed(
       ActiveNoticesResult(
-        notices: [
-          _notice('boundary', publishedAt: DateTime.utc(2025, 12, 31, 20)),
-        ],
+        notices: [_notice('boundary', publishedAt: instant)],
         stale: false,
       ),
     );
 
-    await tester.pumpWidget(
-      _host(controller, now: DateTime.utc(2025, 12, 31, 20, 30)),
-    );
+    await tester.pumpWidget(_host(controller));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('년'), findsNothing);
+    expect(find.text(expected), findsOneWidget);
   });
 
   testWidgets('제목·본문·심각도를 목록으로 노출한다', (tester) async {
@@ -184,8 +182,9 @@ void main() {
     await tester.pumpWidget(_host(controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('7월 6일 09:00'), findsOneWidget);
+    expect(find.text('2026-07-06'), findsOneWidget);
     expect(find.text('본문 d1'), findsNothing);
+    expect(find.byKey(const Key('serviceNoticeBodyDivider-d1')), findsNothing);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -209,6 +208,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('본문 d1'), findsOneWidget);
+    final divider = tester.widget<Divider>(
+      find.byKey(const Key('serviceNoticeBodyDivider-d1')),
+    );
+    expect(divider.height, 1);
+    expect(divider.thickness, 1);
+    expect(divider.color, EasySubwayAccessibleColors.line);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -223,6 +228,55 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('본문 d1'), findsNothing);
+    expect(find.byKey(const Key('serviceNoticeBodyDivider-d1')), findsNothing);
+  });
+
+  testWidgets('공지 행 시맨틱은 펼침 상태에서 본문을 함께 읽는다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final controller = await _seed(
+        ActiveNoticesResult(
+          notices: [
+            _notice(
+              'd1',
+              title: '운행 지연 안내',
+              publishedAt: DateTime(2026, 7, 6, 9),
+            ),
+          ],
+          stale: false,
+        ),
+      );
+
+      await tester.pumpWidget(_host(controller));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getSemantics(find.text('운행 지연 안내')),
+        matchesSemantics(
+          label: '운행 장애, 운행 지연 안내, 2026-07-06',
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
+      );
+
+      await tester.tap(find.text('운행 지연 안내'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getSemantics(find.text('운행 지연 안내')),
+        matchesSemantics(
+          label: '운행 장애, 운행 지연 안내, 2026-07-06, 본문 d1',
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: true,
+        ),
+      );
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('공지가 없으면 빈 상태 안내를 노출한다', (tester) async {

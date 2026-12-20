@@ -1,8 +1,9 @@
 /// 목록·내역 화면이 공유하는 날짜·시각 표현.
 ///
-/// 올해는 "10월 18일 14:05", 다른 해는 "2025년 10월 18일"로 쓴다. 제보·공지·알림이
+/// 올해는 "10월 18일 14:05", 다른 해는 "2025년 10월 18일"로 쓴다. 제보·알림이
 /// 같은 규칙을 쓴다. 기준 시각 [now]는 호출자가 주입해 테스트에서 고정할 수 있게
-/// 하며, 값과 기준 시각 모두 기기 로컬 시각으로 환산해 비교한다.
+/// 하며, 값과 기준 시각 모두 기기 로컬 시각으로 환산해 비교한다. 공지는
+/// [formatNoticeDate]의 "2026-11-30" 표기를 쓴다.
 String formatListDateTime(DateTime value, {required DateTime now}) {
   final local = value.toLocal();
   if (local.year != now.toLocal().year) {
@@ -11,6 +12,15 @@ String formatListDateTime(DateTime value, {required DateTime now}) {
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
   return '${local.month}월 ${local.day}일 $hour:$minute';
+}
+
+/// 공지 발행일. 기기 로컬 날짜를 `2026-11-30` 형식으로 쓴다.
+String formatNoticeDate(DateTime value) {
+  final local = value.toLocal();
+  final year = local.year.toString().padLeft(4, '0');
+  final month = local.month.toString().padLeft(2, '0');
+  final day = local.day.toString().padLeft(2, '0');
+  return '$year-$month-$day';
 }
 
 final _offsetPattern = RegExp(r'(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$');
