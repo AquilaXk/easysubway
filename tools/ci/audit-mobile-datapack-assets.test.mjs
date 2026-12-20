@@ -236,3 +236,114 @@ test("mobile-ci.yml과 ci.yml은 floating Node 버전 대신 .nvmrc를 쓴다", 
     assert.match(workflow, /^\s*node-version-file: \.nvmrc$/mu, `${wf} must use .nvmrc`);
   }
 });
+
+test("감사는 미승인 화장실 데이터(toiletGate·facilities·evidence)가 섞인 번들 팩을 거부한다", async () => {
+  const withToiletGate = await stageAudit((bytes) => gzipSync(bytes, { level: 9, mtime: 0 }), {
+    platformInfo: JSON.stringify({ platformType: "섬식", toiletGate: "내" }),
+  });
+  try {
+    await assert.rejects(
+      () => runAuditDirect({ indexPath: withToiletGate.indexPath, root: withToiletGate.root }),
+      /unapproved toilet/i,
+    );
+  } finally {
+    await rm(withToiletGate.root, { recursive: true, force: true });
+  }
+
+  const dir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-toilet-"));
+  sandboxes.push(dir);
+  const assetsDir = path.join(dir, "assets/datapacks");
+  mkdirSync(assetsDir, { recursive: true });
+  const sqliteFile = path.join(dir, "toilet.sqlite");
+  const db = new DatabaseSync(sqliteFile);
+  db.exec(`
+    CREATE TABLE catalog_metadata(key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO catalog_metadata VALUES ('artifactKind', 'production'), ('schemaVersion', '1');
+    CREATE TABLE station_exits(id TEXT PRIMARY KEY);
+    INSERT INTO station_exits VALUES ('exit-1');
+    CREATE TABLE station_lines(station_id TEXT, line_id TEXT, platform_info TEXT);
+    INSERT INTO station_lines VALUES ('station-1', 'seoul-2', '{"platformType":"섬식"}');
+    CREATE TABLE data_quality_records(id TEXT PRIMARY KEY);
+    INSERT INTO data_quality_records VALUES ('q-1');
+    CREATE TABLE facilities(id TEXT PRIMARY KEY, station_id TEXT, type TEXT);
+    INSERT INTO facilities VALUES ('f-1', 'station-1', 'ACCESSIBLE_TOILET');
+    CREATE TABLE station_facility_evidence(station_id TEXT, line_id TEXT, facility_type TEXT);
+    INSERT INTO station_facility_evidence VALUES ('station-1', 'seoul-2', 'ELEVATOR');
+  `);
+  db.close();
+  const sqliteBytes = readFileSync(sqliteFile);
+  const gzBytes = gzipSync(sqliteBytes, { level: 9, mtime: 0 });
+  writeFileSync(path.join(assetsDir, "toilet.sqlite.gz"), gzBytes);
+  const indexPath = path.join(assetsDir, "index.json");
+  writeFileSync(indexPath, JSON.stringify({
+    schemaVersion: 1,
+    freshnessExpiresAt: "2026-10-09T03:16:08.098Z",
+    packs: [{
+      id: "toilet",
+      asset: "assets/datapacks/toilet.sqlite.gz",
+      sha256: sha256(gzBytes),
+      sqliteSha256: sha256(sqliteBytes),
+    }],
+  }));
+
+  await assert.rejects(
+    () => runAuditDirect({ indexPath, root: dir }),
+    /unapproved toilet/i,
+  );
+});
+
+test("감사는 index.json freshnessExpiresAt 만료 상태를 보고하고 failOnExpired 옵션 시 거부한다", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "hub-datapack-audit-expiry-"));
+  sandboxes.push(dir);
+  const assetsDir = path.join(dir, "assets/datapacks");
+  mkdirSync(assetsDir, { recursive: true });
+  const sqliteFile = path.join(dir, "pack.sqlite");
+  const db = new DatabaseSync(sqliteFile);
+  db.exec(`
+    CREATE TABLE catalog_metadata(key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO catalog_metadata VALUES ('artifactKind', 'production'), ('schemaVersion', '1');
+    CREATE TABLE station_exits(id TEXT PRIMARY KEY);
+    INSERT INTO station_exits VALUES ('exit-1');
+    CREATE TABLE station_lines(station_id TEXT, line_id TEXT, platform_info TEXT);
+    INSERT INTO station_lines VALUES ('station-1', 'seoul-2', '{"platformType":"섬식"}');
+    CREATE TABLE data_quality_records(id TEXT PRIMARY KEY);
+    INSERT INTO data_quality_records VALUES ('q-1');
+    CREATE TABLE facilities(id TEXT PRIMARY KEY, station_id TEXT, type TEXT);
+    INSERT INTO facilities VALUES ('f-1', 'station-1', 'ELEVATOR');
+    CREATE TABLE station_facility_evidence(station_id TEXT, line_id TEXT, facility_type TEXT);
+    INSERT INTO station_facility_evidence VALUES ('station-1', 'seoul-2', 'ELEVATOR');
+  `);
+  db.close();
+  const sqliteBytes = readFileSync(sqliteFile);
+  const gzBytes = gzipSync(sqliteBytes, { level: 9, mtime: 0 });
+  writeFileSync(path.join(assetsDir, "pack.sqlite.gz"), gzBytes);
+  const indexPath = path.join(assetsDir, "index.json");
+  writeFileSync(indexPath, JSON.stringify({
+    schemaVersion: 1,
+    freshnessExpiresAt: "2026-10-09T03:16:08.098Z",
+    packs: [{
+      id: "pack",
+      asset: "assets/datapacks/pack.sqlite.gz",
+      sha256: sha256(gzBytes),
+      sqliteSha256: sha256(sqliteBytes),
+    }],
+  }));
+
+  const report = await runAuditDirect({
+    indexPath,
+    root: dir,
+    now: new Date("2026-12-20T00:00:00.000Z"),
+  });
+  assert.equal(report.freshnessExpiresAt, "2026-10-09T03:16:08.098Z");
+  assert.equal(report.isExpired, true);
+
+  await assert.rejects(
+    () => runAuditDirect({
+      indexPath,
+      root: dir,
+      now: new Date("2026-12-20T00:00:00.000Z"),
+      failOnExpired: true,
+    }),
+    /expired/i,
+  );
+});

@@ -15,6 +15,12 @@ const minimumRows = {
   data_quality_records: 1,
 };
 const bundledAccessibilityTables = ["facilities", "station_facility_evidence"];
+const unapprovedToiletFacilityTypes = new Set([
+  "TOILET",
+  "ACCESSIBLE_TOILET",
+  "DISABLED_TOILET",
+  "RESTROOM",
+]);
 // 번들 gz는 APK와 최초 설치 자산 읽기량을 정한다. Z_RLE 같은 전략은 SQLite에서 약 6배 커진다(#453).
 const maxCompressedRatioVsDefaultLevel9 = 1.05;
 
@@ -59,8 +65,24 @@ export async function runAudit({
   root,
   maxCompressedBytes = DEFAULT_MAX_COMPRESSED_BYTES,
   maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
+  failOnExpired = false,
+  now = new Date(),
 }) {
   const index = JSON.parse(await readFile(indexPath, "utf8"));
+  const freshnessExpiresAt =
+    typeof index.freshnessExpiresAt === "string" && index.freshnessExpiresAt.trim() !== ""
+      ? index.freshnessExpiresAt.trim()
+      : null;
+  const expiresAtMs = freshnessExpiresAt ? Date.parse(freshnessExpiresAt) : Number.NaN;
+  const isExpired = Number.isFinite(expiresAtMs) ? expiresAtMs <= now.getTime() : null;
+  if (failOnExpired) {
+    if (!freshnessExpiresAt || !Number.isFinite(expiresAtMs)) {
+      throw new Error("bundled datapack index is missing a valid freshnessExpiresAt");
+    }
+    if (isExpired) {
+      throw new Error(`bundled datapack freshness expired at ${freshnessExpiresAt}`);
+    }
+  }
   const temporaryDir = await mkdtemp(path.join(tmpdir(), "easysubway-mobile-datapack-audit-"));
 
   try {
@@ -105,7 +127,9 @@ export async function runAudit({
     }
     return {
       artifactKind: "mobile-datapack-asset-audit",
-      auditedAt: new Date().toISOString(),
+      auditedAt: now.toISOString(),
+      freshnessExpiresAt,
+      isExpired,
       packs,
     };
   } finally {
@@ -166,6 +190,7 @@ function auditPack(sqlitePath, pack, compressedBytes, sqliteBytes) {
     }
     for (const tableName of bundledAccessibilityTables) rowCounts[tableName] = tableCount(database, tableName);
     assertPlatformInfoCompleteness(database, id);
+    assertNoUnapprovedToiletData(database, id);
     assertNoFixtureSourceInventory(database, id);
     return {
       id,
@@ -210,6 +235,43 @@ function assertPlatformInfoCompleteness(database, packId) {
         `${packId} station_lines.platform_info must be a JSON object: ${row.stationId}:${row.lineId}`,
       );
     }
+    for (const key of Object.keys(parsed)) {
+      if (/toilet/i.test(key)) {
+        throw new Error(
+          `${packId} station_lines.platform_info contains unapproved toilet field '${key}': ${row.stationId}:${row.lineId}`,
+        );
+      }
+    }
+  }
+}
+
+function tableHasColumn(database, tableName, columnName) {
+  const table = database
+    .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = ?")
+    .get(tableName);
+  if (!table) return false;
+  return database
+    .prepare(`PRAGMA table_info(${tableName})`)
+    .all()
+    .some((column) => column.name === columnName);
+}
+
+function assertNoUnapprovedToiletData(database, packId) {
+  for (const [tableName, columnName] of [
+    ["facilities", "type"],
+    ["station_facility_evidence", "facility_type"],
+  ]) {
+    if (!tableHasColumn(database, tableName, columnName)) continue;
+    const rows = database
+      .prepare(`SELECT DISTINCT UPPER(TRIM(COALESCE(${columnName}, ''))) AS kind FROM ${tableName}`)
+      .all();
+    for (const row of rows) {
+      if (unapprovedToiletFacilityTypes.has(row.kind)) {
+        throw new Error(
+          `${packId} ${tableName} contains unapproved toilet data: ${row.kind}`,
+        );
+      }
+    }
   }
 }
 
@@ -252,6 +314,10 @@ function parseArgs(values) {
     if (!value.startsWith("--")) {
       throw new Error(`unexpected argument: ${value}`);
     }
+    if (value === "--fail-on-expired") {
+      parsed["fail-on-expired"] = true;
+      continue;
+    }
     if (index + 1 >= values.length || values[index + 1].startsWith("--")) {
       throw new Error(`${value} requires a value`);
     }
@@ -291,6 +357,7 @@ if (path.resolve(process.argv[1] ?? "") === path.resolve(import.meta.filename)) 
       "--max-output-bytes",
       DEFAULT_MAX_OUTPUT_BYTES,
     ),
+    failOnExpired: Boolean(args["fail-on-expired"]),
   });
   console.log(JSON.stringify(report, null, 2));
 }
