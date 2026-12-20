@@ -420,7 +420,7 @@ class _InquirySecurityNotice extends StatelessWidget {
 
   static const _title = '보안 문의 안내';
   static const _contactNotice = '앱 보안이나 개인정보가 걱정되면 문의로 알려주세요.';
-  static const _scopeNotice = '위치, 제보 사진, 알림, 개인정보 관련 걱정을 함께 보낼 수 있습니다.';
+  static const _scopeNotice = '위치, 제보 사진, 알림, 개인정보 관련 걱정도 함께 보내 주세요.';
 
   @override
   Widget build(BuildContext context) {

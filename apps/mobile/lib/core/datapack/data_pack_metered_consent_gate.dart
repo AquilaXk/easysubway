@@ -144,7 +144,7 @@ class _DataPackMeteredConsentGateState
       return;
     }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받아요.')),
+      const SnackBar(content: Text('지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받습니다.')),
     );
   }
 }

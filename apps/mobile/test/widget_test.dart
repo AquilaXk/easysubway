@@ -1283,7 +1283,7 @@ void main() {
     expect(onboardingStore.savedResult, isNull);
     // 저장 실패 시 홈으로 넘어가지 않고 온보딩(권한 단계)에 머문다.
     expect(find.byType(HomeScreen), findsNothing);
-    expect(find.text('가까운 역을 바로 찾아줘요.'), findsOneWidget);
+    expect(find.text('가까운 역을 바로 찾습니다.'), findsOneWidget);
     expect(find.text('설정을 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
   });
 
@@ -1346,7 +1346,7 @@ void main() {
     // 2단계: 권한 — 조건 확인 화면과 옛 CTA는 없다. 알림 provider 미주입이라
     // 알림 요청은 숨고 위치만 남는다(#1579).
     expect(find.text('적용할 조건을 확인하세요'), findsNothing);
-    expect(find.text('가까운 역을 바로 찾아줘요.'), findsOneWidget);
+    expect(find.text('가까운 역을 바로 찾습니다.'), findsOneWidget);
     expect(find.text('시작하기'), findsOneWidget);
     expect(find.text('선택한 기능 설정하고 시작'), findsNothing);
     expect(find.text('나중에 설정'), findsOneWidget);
@@ -9867,7 +9867,7 @@ void main() {
     expect(find.text('데이터 및 지도 출처'), findsOneWidget);
     expect(find.byType(Scrollable), findsOneWidget);
     expect(find.text('자료 안내'), findsOneWidget);
-    expect(find.textContaining('공식·공개 자료를 바탕으로'), findsOneWidget);
+    expect(find.text('지도와 길·시설 안내는 공식·공개 자료 기준입니다.'), findsOneWidget);
     // 내부 거버넌스 언어(pilot·"~보장한다고 말하지 않아요")는 사용자 화면에
     // 노출하지 않는다(#1765).
     expect(find.textContaining('pilot'), findsNothing);
@@ -10891,7 +10891,7 @@ void main() {
       expect(find.text('보안 문의 안내'), findsOneWidget);
       expect(find.text('앱 보안이나 개인정보가 걱정되면 문의로 알려주세요.'), findsOneWidget);
       expect(
-        find.text('위치, 제보 사진, 알림, 개인정보 관련 걱정을 함께 보낼 수 있습니다.'),
+        find.text('위치, 제보 사진, 알림, 개인정보 관련 걱정도 함께 보내 주세요.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('securityContactNotice')), findsOneWidget);
@@ -15035,17 +15035,15 @@ void main() {
       expect(find.text('계단 없이'), findsWidgets);
       expect(find.text('휠체어 이용'), findsWidgets);
       // 시트에만 나타나는 프리셋 부가설명(설정 행 뒤 기본값은 천천히라 별개).
-      expect(find.text('계단 대신 에스컬레이터·엘리베이터로 안내해요.'), findsOneWidget);
-      expect(find.text('일반적인 걸음 속도로 안내해요.'), findsOneWidget);
+      expect(find.text('에스컬레이터·엘리베이터 우선'), findsOneWidget);
+      expect(find.text('일반적인 걸음 속도'), findsOneWidget);
 
       expect(
         tester.getSemantics(
-          find.bySemanticsLabel(
-            '휠체어 이용, 엘리베이터로만 이동하는 길을 안내해요.\n유모차와 함께일 때도 좋아요.',
-          ),
+          find.bySemanticsLabel('휠체어 이용, 엘리베이터 전용 경로\n유모차 동반 가능'),
         ),
         isSemantics(
-          label: '휠체어 이용, 엘리베이터로만 이동하는 길을 안내해요.\n유모차와 함께일 때도 좋아요.',
+          label: '휠체어 이용, 엘리베이터 전용 경로\n유모차 동반 가능',
           isButton: true,
           hasTapAction: true,
         ),
@@ -15088,9 +15086,7 @@ void main() {
 
       expect(
         tester.getSemantics(
-          find.bySemanticsLabel(
-            '휠체어 이용, 엘리베이터로만 이동하는 길을 안내해요.\n유모차와 함께일 때도 좋아요.',
-          ),
+          find.bySemanticsLabel('휠체어 이용, 엘리베이터 전용 경로\n유모차 동반 가능'),
         ),
         isSemantics(isSelected: true),
       );
@@ -15710,7 +15706,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('사진 확인'), findsOneWidget);
-    expect(find.text('사진은 제보 내용을 확인하는 데만 사용해요.'), findsOneWidget);
+    expect(find.text('사진은 제보 내용 확인에만 사용합니다.'), findsOneWidget);
     expect(find.text('얼굴이나 전화번호가 보이면 가려 주세요.'), findsOneWidget);
     expect(pickerCallCount, 0);
 
@@ -16427,7 +16423,7 @@ void main() {
     expect(find.text('현재 위치 사용'), findsOneWidget);
     expect(find.text('가까운 역 찾기와 시설 제보 위치 확인에만 현재 위치를 사용합니다.'), findsOneWidget);
     expect(
-      find.text('위치 사용을 허용하지 않아도 역명 검색, 즐겨찾기, 엘리베이터와 시설 안내는 계속 사용할 수 있습니다.'),
+      find.text('위치 사용을 허용하지 않아도 역명 검색, 즐겨찾기, 엘리베이터와 시설 안내를 이용합니다.'),
       findsOneWidget,
     );
 

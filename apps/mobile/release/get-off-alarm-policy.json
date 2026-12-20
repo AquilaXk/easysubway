@@ -25,7 +25,7 @@
     "forbiddenPermission": "USE_EXACT_ALARM",
     "degradeToInexactOnDeny": true,
     "silentFailureAllowed": false,
-    "inexactNoticeKo": "정확 알람 권한이 없어 ±수 분 오차가 있을 수 있어요."
+    "inexactNoticeKo": "정확 알람 권한이 없어 알림 시각에 오차가 생깁니다."
   },
   "realtimeCorrection": {
     "recomputeOnForeground": true,

@@ -65,13 +65,13 @@ String mobilityPresetDisplayName(MobilityPreset preset) {
 String mobilityPresetDescription(MobilityPreset preset) {
   switch (preset) {
     case MobilityPreset.standard:
-      return '일반적인 걸음 속도로 안내해요.';
+      return '일반적인 걸음 속도';
     case MobilityPreset.slow:
-      return '여유 있는 걸음 속도로 시간을 계산해요.';
+      return '여유 있는 걸음 속도';
     case MobilityPreset.noStairs:
-      return '계단 대신 에스컬레이터·엘리베이터로 안내해요.';
+      return '에스컬레이터·엘리베이터 우선';
     case MobilityPreset.stepFree:
-      return '엘리베이터로만 이동하는 길을 안내해요.\n유모차와 함께일 때도 좋아요.';
+      return '엘리베이터 전용 경로\n유모차 동반 가능';
   }
 }
 

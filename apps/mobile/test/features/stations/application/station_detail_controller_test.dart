@@ -305,7 +305,7 @@ void main() {
       ),
     ]);
     const serverMessage =
-        '실시간 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. 역 정보와 경로 검색은 계속 이용할 수 있습니다.';
+        '실시간 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. 역 정보와 경로 검색은 계속 제공합니다.';
     final realtimeRepo = _PerLineRealtimeRepo({
       'seoul-2': RealtimeSnapshot.fromJson({
         'status': 'UNAVAILABLE',

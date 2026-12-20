@@ -302,6 +302,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('accessible_package'), 120);
+    await tester.ensureVisible(find.text('accessible_package'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('accessible_package'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(

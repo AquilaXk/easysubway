@@ -90,7 +90,7 @@ class RealtimeSnapshot {
   const RealtimeSnapshot.unavailable()
     : status = RealtimeSnapshotStatus.unavailable,
       fallbackCode = 'PROVIDER_ERROR',
-      message = '실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 이용할 수 있습니다.',
+      message = '실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.',
       receivedAt = '',
       arrivals = const [];
 
@@ -184,7 +184,7 @@ class UnavailableRealtimeRepository implements RealtimeRepository {
     return const RealtimeSnapshot(
       status: RealtimeSnapshotStatus.unavailable,
       fallbackCode: 'PROVIDER_ERROR',
-      message: '실시간 정보는 네트워크 연결 후 확인할 수 있습니다. 역 정보와 경로 검색은 계속 이용할 수 있습니다.',
+      message: '실시간 정보는 네트워크 연결 후 표시됩니다. 역 정보와 경로 검색은 계속 제공합니다.',
     );
   }
 }

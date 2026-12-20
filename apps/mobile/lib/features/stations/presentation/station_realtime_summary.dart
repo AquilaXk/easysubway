@@ -61,7 +61,7 @@ class StationRealtimeSummary extends StatelessWidget {
         ? snapshot.summaryText
         : snapshot.message;
     final summary = rawSummary.trim().isEmpty
-        ? '역 정보와 경로 검색은 계속 이용할 수 있습니다.'
+        ? '역 정보와 경로 검색은 계속 제공합니다.'
         : rawSummary.trim();
     final updatedClock = isRealtimeResult
         ? formatRealtimeReceivedAt(snapshot.receivedAt)

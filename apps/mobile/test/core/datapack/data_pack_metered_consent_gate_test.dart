@@ -100,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SnackBar), findsOneWidget);
-    expect(find.text('지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받아요.'), findsOneWidget);
+    expect(find.text('지금 받지 못했어요. Wi-Fi 연결 시 자동으로 받습니다.'), findsOneWidget);
     // 실패 상세(원인 문자열)는 노출하지 않는다.
     expect(find.textContaining('이동 정보를 확인하지 못했어요'), findsNothing);
   });

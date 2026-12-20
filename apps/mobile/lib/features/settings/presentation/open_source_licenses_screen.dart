@@ -130,7 +130,7 @@ class _NoticeHeader extends StatelessWidget {
               SizedBox(height: 12),
               Text(
                 '쉬운 지하철은 아래 오픈 소스 소프트웨어를 사용합니다. '
-                '각 항목을 펼치면 앱 빌드에 등록된 저작권 고지와 라이선스 전문을 확인할 수 있습니다.',
+                '각 항목을 펼치면 저작권 고지와 라이선스 전문이 표시됩니다.',
                 style: TextStyle(
                   color: EasySubwayAccessibleColors.secondaryText,
                   height: 1.5,

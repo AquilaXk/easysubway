@@ -1253,7 +1253,7 @@ void main() {
     );
     expect(
       controller.state.realtimeSnapshot.message,
-      contains('역 정보와 경로 검색은 계속 이용'),
+      contains('역 정보와 경로 검색은 계속 제공'),
     );
   });
 

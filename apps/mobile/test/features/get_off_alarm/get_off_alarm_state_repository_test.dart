@@ -60,7 +60,7 @@ void main() {
         transferAlarmEnabled: true,
         scheduledCount: 2,
         scheduleMode: GetOffAlarmScheduleMode.inexact,
-        inexactNotice: '정확 알람 권한이 없어 오차가 있을 수 있어요.',
+        inexactNotice: '정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.',
         destination: GetOffAlarmStopRef(
           stationId: 'dest',
           stationName: '사당',
@@ -205,14 +205,14 @@ void main() {
     await writeRaw({
       ...subscription.toJson(),
       'scheduleMode': 'inexact',
-      'inexactNotice': '정확 알람 권한이 없어 오차가 있을 수 있어요.',
+      'inexactNotice': '정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.',
     });
 
     final loaded = await repository.loadActive();
 
     expect(loaded, isNotNull);
     expect(loaded!.scheduleMode, GetOffAlarmScheduleMode.inexact);
-    expect(loaded.inexactNotice, '정확 알람 권한이 없어 오차가 있을 수 있어요.');
+    expect(loaded.inexactNotice, '정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.');
   });
 
   test('non-list transfers 손상값은 active subscription을 폐기한다', () async {

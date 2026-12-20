@@ -364,13 +364,13 @@ void main() {
         enabled: true,
         activeRouteId: 'journey-1',
         activeJourneyIdentity: journeyAlarmIdentityForSnapshot(snapshot),
-        inexactNotice: '정확 알람 권한이 없어 ±수 분 오차가 있을 수 있어요.',
+        inexactNotice: '정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.',
         scheduledCount: 2,
       ),
     );
     await tester.pump();
 
-    expect(find.text('정확 알람 권한이 없어 ±수 분 오차가 있을 수 있어요.'), findsOneWidget);
+    expect(find.text('정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.'), findsOneWidget);
     expect(find.text('휴대전화 알림 권한을 허용해 주세요.'), findsNothing);
   });
 }

@@ -22,7 +22,7 @@ class GetOffAlarmPolicyDefaults {
   static const int maxConcurrentRoutes = 1;
 
   /// 정확 알람 권한이 거부되어 부정확 예약으로 강등될 때 표시하는 고지 문구.
-  static const String inexactNoticeKo = '정확 알람 권한이 없어 ±수 분 오차가 있을 수 있어요.';
+  static const String inexactNoticeKo = '정확 알람 권한이 없어 알림 시각에 오차가 생깁니다.';
 
   /// 스케줄러가 사용하는 기본 정책.
   static const GetOffAlarmPolicy policy = GetOffAlarmPolicy(

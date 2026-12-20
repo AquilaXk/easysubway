@@ -554,7 +554,7 @@ class StationDetailController extends ChangeNotifier {
       return RealtimeSnapshot(
         status: RealtimeSnapshotStatus.unavailable,
         fallbackCode: 'PROVIDER_ERROR',
-        message: '${error.message} 역 정보와 경로 검색은 계속 이용할 수 있습니다.',
+        message: '${error.message} 역 정보와 경로 검색은 계속 제공합니다.',
       );
     } catch (error, stackTrace) {
       reportMobileError(

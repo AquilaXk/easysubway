@@ -143,7 +143,7 @@ class _DataSourceAttributionScreenState
                         svgIconName: 'checklist',
                         iconColor: EasySubwayAccessibleColors.amber,
                         title: '자료 안내',
-                        subtitle: '지도와 길·시설 안내는 공식·공개 자료를 바탕으로 해요.',
+                        subtitle: '지도와 길·시설 안내는 공식·공개 자료 기준입니다.',
                       ),
                     ),
                     const AppSectionTitle(title: '노선도'),

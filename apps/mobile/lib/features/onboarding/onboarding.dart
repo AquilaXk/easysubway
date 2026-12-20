@@ -18,7 +18,7 @@ import 'onboarding_preferences.dart';
 export 'onboarding_preferences.dart' show OnboardingViewPreferences;
 
 const _onboardingResultStorageKey = 'easysubway.onboarding.result';
-const _onboardingNotificationFailureNextAction = '나중에 알림 설정에서 다시 켤 수 있습니다.';
+const _onboardingNotificationFailureNextAction = '나중에 알림 설정에서 다시 켜세요.';
 
 abstract class OnboardingResultStore {
   Future<OnboardingResult?> readResult();
@@ -744,8 +744,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     header: true,
                                     child: Text(
                                       notificationAvailable
-                                          ? '위치와 알림은 나중에도 켤 수 있어요'
-                                          : '가까운 역을 바로 찾아줘요.',
+                                          ? '위치와 알림 권한을 설정하세요'
+                                          : '가까운 역을 바로 찾습니다.',
                                       // 프로필 질문과 같은 타이포 위계(titleLarge)로 통일(#1936 일관성).
                                       style: textTheme.titleLarge?.copyWith(
                                         color: EasySubwayAccessibleColors.text,

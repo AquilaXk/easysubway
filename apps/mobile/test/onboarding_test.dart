@@ -298,10 +298,7 @@ void main() {
       expect(find.text('보통 걸음'), findsOneWidget);
       expect(find.text('휠체어 이용'), findsOneWidget);
       // #1703: 온보딩 step0은 표시명과 부가설명을 함께 노출한다.
-      expect(
-        find.text('엘리베이터로만 이동하는 길을 안내해요.\n유모차와 함께일 때도 좋아요.'),
-        findsOneWidget,
-      );
+      expect(find.text('엘리베이터 전용 경로\n유모차 동반 가능'), findsOneWidget);
 
       // #1703: 기본 선택(보통 걸음)이라 '이대로 시작'으로 바로 통과할 수 있다.
       final doneButton = tester.widget<FilledButton>(
@@ -326,9 +323,7 @@ void main() {
       await tester.tap(find.byKey(const Key('mobilityPresetRow-stepFree')));
       await tester.pumpAndSettle();
       expect(
-        find.bySemanticsLabel(
-          '휠체어 이용, 엘리베이터로만 이동하는 길을 안내해요.\n유모차와 함께일 때도 좋아요.',
-        ),
+        find.bySemanticsLabel('휠체어 이용, 엘리베이터 전용 경로\n유모차 동반 가능'),
         findsOneWidget,
       );
 
@@ -337,7 +332,7 @@ void main() {
 
       // 조건 확인·보기 설정 단계는 제거됐다(#1563). 프로필 다음은 바로 권한 단계.
       expect(find.text('적용할 조건을 확인하세요'), findsNothing);
-      expect(find.text('위치와 알림은 나중에도 켤 수 있어요'), findsOneWidget);
+      expect(find.text('위치와 알림 권한을 설정하세요'), findsOneWidget);
       expect(find.text('필요한 권한을 나중에 켤 수 있어요'), findsNothing);
       expect(find.text('현재 위치'), findsOneWidget);
       expect(find.text('알림'), findsOneWidget);
@@ -490,7 +485,7 @@ void main() {
 
     expect(find.byType(AppBar), findsNothing);
     expect(find.byTooltip('이전 단계'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('가까운 역을 바로 찾아줘요.')).dy, firstTitleTop);
+    expect(tester.getTopLeft(find.text('가까운 역을 바로 찾습니다.')).dy, firstTitleTop);
 
     final allowButton = tester.widget<FilledButton>(
       find.byKey(const Key('onboardingPermissionAllowButton')),
@@ -562,7 +557,7 @@ void main() {
       EasySubwaySpacing.xxl * 2,
     );
     expect(find.byIcon(Icons.check), findsNothing);
-    expect(tester.getSize(find.text('일반적인 걸음 속도로 안내해요.')).height, lessThan(30));
+    expect(tester.getSize(find.text('일반적인 걸음 속도')).height, lessThan(30));
 
     final selectedIndicator = tester.widget<Container>(
       find.byKey(const Key('mobilityPresetRadio-standard')),
@@ -633,7 +628,7 @@ void main() {
     await tester.tap(find.byKey(const Key('onboardingDoneButton')));
     await tester.pumpAndSettle();
 
-    expect(find.text('위치와 알림은 나중에도 켤 수 있어요'), findsOneWidget);
+    expect(find.text('위치와 알림 권한을 설정하세요'), findsOneWidget);
     expect(find.text('필요한 권한을 나중에 켤 수 있어요'), findsNothing);
     await tester.tap(find.byKey(const Key('onboardingPermissionSkipButton')));
     await tester.pumpAndSettle();
@@ -799,11 +794,8 @@ void main() {
 
     expect(reportedErrors, hasLength(1));
     expect(completedResult, isNull);
-    expect(find.text('나중에 알림 설정에서 다시 켤 수 있습니다.'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('도움말, 나중에 알림 설정에서 다시 켤 수 있습니다.'),
-      findsOneWidget,
-    );
+    expect(find.text('나중에 알림 설정에서 다시 켜세요.'), findsOneWidget);
+    expect(find.bySemanticsLabel('도움말, 나중에 알림 설정에서 다시 켜세요.'), findsOneWidget);
     expect(
       find.byKey(const Key('onboardingNotificationFailureNextAction')),
       findsOneWidget,
@@ -826,14 +818,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // 2단계 흐름: 프로필 → 권한. 권한에서 이전으로 돌아가면 프로필 단계로 온다(#1563).
-    expect(find.text('위치와 알림은 나중에도 켤 수 있어요'), findsOneWidget);
+    expect(find.text('위치와 알림 권한을 설정하세요'), findsOneWidget);
     await tester.tap(find.byTooltip('이전 단계'));
     await tester.pumpAndSettle();
     expect(find.text('어떻게 걸으세요?'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboardingDoneButton')));
     await tester.pumpAndSettle();
-    expect(find.text('위치와 알림은 나중에도 켤 수 있어요'), findsOneWidget);
+    expect(find.text('위치와 알림 권한을 설정하세요'), findsOneWidget);
     expect(find.text('필요한 권한을 나중에 켤 수 있어요'), findsNothing);
   });
 

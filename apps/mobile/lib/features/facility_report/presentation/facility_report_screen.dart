@@ -26,7 +26,7 @@ const _facilityReportLocationRationaleTitle = '현재 위치 사용';
 const _facilityReportLocationRationalePurpose =
     '가까운 역 찾기와 시설 제보 위치 확인에만 현재 위치를 사용합니다.';
 const _facilityReportLocationRationaleFallback =
-    '위치 사용을 허용하지 않아도 역명 검색, 즐겨찾기, 엘리베이터와 시설 안내는 계속 사용할 수 있습니다.';
+    '위치 사용을 허용하지 않아도 역명 검색, 즐겨찾기, 엘리베이터와 시설 안내를 이용합니다.';
 const _facilityReportUploadDisclosureTitle = '사진·위치 확인';
 const _facilityReportUploadDisclosurePurpose = '사진과 제보 위치는 시설 제보 확인에만 사용됩니다.';
 const _facilityReportUploadDisclosureScope =
@@ -667,7 +667,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('사진은 제보 내용을 확인하는 데만 사용해요.'),
+            Text('사진은 제보 내용 확인에만 사용합니다.'),
             SizedBox(height: 8),
             Text('얼굴이나 전화번호가 보이면 가려 주세요.'),
           ],
