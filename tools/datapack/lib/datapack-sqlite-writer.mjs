@@ -135,6 +135,19 @@ function insertCoreCatalogAndGuideTables(database, pack) {
   );
 }
 
+export function groupOfficialOdFareQuotesByAdmission(officialOdFareQuotes) {
+  const quotesByAdmission = new Map();
+  for (const entry of officialOdFareQuotes) {
+    let group = quotesByAdmission.get(entry.admission);
+    if (!group) {
+      group = [];
+      quotesByAdmission.set(entry.admission, group);
+    }
+    group.push(entry.row);
+  }
+  return quotesByAdmission;
+}
+
 function insertFareTables(database, pack, officialOdFareAdmissions) {
   insertRows(
     database,
@@ -196,12 +209,11 @@ function insertFareTables(database, pack, officialOdFareAdmissions) {
     })
     .sort((left, right) => codepointCompare(left.values[0], right.values[0])
       || codepointCompare(left.values[1], right.values[1]));
-  for (const admission of new Set(officialOdFareQuotes.map(({ admission }) => admission))) {
-    const sourceQuotes = officialOdFareQuotes.filter(({ admission: rowAdmission }) => rowAdmission === admission);
-    if (sourceQuotes.length !== admission.quoteCount) {
+  for (const [admission, sourceQuoteRows] of groupOfficialOdFareQuotesByAdmission(officialOdFareQuotes)) {
+    if (sourceQuoteRows.length !== admission.quoteCount) {
       throw new Error("officialOdFareQuotes count must match admission");
     }
-    if (officialOdFareQuoteSetHash(sourceQuotes.map(({ row }) => row)) !== admission.quoteSetHash) {
+    if (officialOdFareQuoteSetHash(sourceQuoteRows) !== admission.quoteSetHash) {
       throw new Error("officialOdFareQuotes quote set hash must match admission");
     }
   }

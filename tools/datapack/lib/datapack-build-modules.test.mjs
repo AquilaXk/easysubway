@@ -41,7 +41,8 @@ import {
   timetableFreshnessSkipReason,
 } from "./datapack-freshness-evaluator.mjs";
 import { normalizeUnverifiedNetworkEdgeStates } from "./datapack-topology-projection.mjs";
-import { buildSqlitePack } from "./datapack-sqlite-writer.mjs";
+import { buildSqlitePack, groupOfficialOdFareQuotesByAdmission } from "./datapack-sqlite-writer.mjs";
+import { insertRows } from "./datapack-sqlite-insert.mjs";
 import {
   assertSourceSnapshotSet,
   isWithinAllowedBuildInputRoot,
@@ -573,4 +574,52 @@ test("catalog-schema: station_exits 및 data_quality_records 인덱스가 생성
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("datapack-sqlite-insert: 배치 버퍼 재사용과 FK 오류 시 행 단위 SHA-256 진단을 유지한다", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON;");
+    db.exec("CREATE TABLE parent (id TEXT PRIMARY KEY);");
+    db.exec("CREATE TABLE child (id TEXT PRIMARY KEY, parent_id TEXT NOT NULL, FOREIGN KEY (parent_id) REFERENCES parent(id));");
+    db.exec("INSERT INTO parent VALUES ('p1'), ('p2');");
+
+    let mapCalls = 0;
+    const rows = Array.from({ length: 260 }, (_, idx) => ({
+      id: `c-${idx}`,
+      parentId: idx % 2 === 0 ? "p1" : "p2",
+    }));
+    insertRows(db, "child", ["id", "parent_id"], rows, (row) => {
+      mapCalls += 1;
+      return [row.id, row.parentId];
+    });
+    assert.equal(mapCalls, 260);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM child").get().n, 260);
+
+    // 배치 내 중간 행이 FK를 위반하면 단일 행 폴백에서 row_sha256 포함 오류를 던져야 한다.
+    const badBatch = [
+      { id: "ok-1", parentId: "p1" },
+      { id: "bad-fk", parentId: "missing-parent" },
+      { id: "ok-2", parentId: "p2" },
+    ];
+    assert.throws(
+      () => insertRows(db, "child", ["id", "parent_id"], badBatch, (row) => [row.id, row.parentId]),
+      /SQLite foreign-key insert failed: child row_sha256=[0-9a-f]{64}:/,
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test("groupOfficialOdFareQuotesByAdmission: 단일 패스로 admission별 행을 순서대로 묶는다", () => {
+  const admA = { sourceId: "src-a", quoteCount: 2 };
+  const admB = { sourceId: "src-b", quoteCount: 1 };
+  const grouped = groupOfficialOdFareQuotesByAdmission([
+    { admission: admA, row: { id: 1 } },
+    { admission: admB, row: { id: 2 } },
+    { admission: admA, row: { id: 3 } },
+  ]);
+  assert.equal(grouped.size, 2);
+  assert.deepEqual(grouped.get(admA), [{ id: 1 }, { id: 3 }]);
+  assert.deepEqual(grouped.get(admB), [{ id: 2 }]);
 });

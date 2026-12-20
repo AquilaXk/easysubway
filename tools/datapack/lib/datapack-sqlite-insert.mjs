@@ -45,22 +45,22 @@ export function insertRows(database, table, columns, rows, mapRow) {
 
   let i = 0;
   const fullBatchesEnd = total - (total % batchSize);
+  const flatValues = new Array(batchSize * colCount);
 
   for (; i < fullBatchesEnd; i += batchSize) {
-    const flatValues = [];
-    const mappedRows = [];
+    let offset = 0;
     for (let j = 0; j < batchSize; j += 1) {
       const values = mapRow(rowList[i + j]);
-      mappedRows.push(values);
       for (let k = 0; k < colCount; k += 1) {
-        flatValues.push(values[k]);
+        flatValues[offset++] = values[k];
       }
     }
     try {
       batchStmt.run(...flatValues);
     } catch (batchError) {
       for (let j = 0; j < batchSize; j += 1) {
-        const values = mappedRows[j];
+        const start = j * colCount;
+        const values = flatValues.slice(start, start + colCount);
         try {
           singleStmt.run(...values);
         } catch (error) {
