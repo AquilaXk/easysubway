@@ -1068,6 +1068,128 @@ void main() {
     final exits = await repository.listStationExits('station-busan-haeundae');
     expect(exits.single.lastVerifiedAt, '2025-06-15');
   });
+
+  test(
+    'listStationExits·listStationFacilities 품질 조회는 idx_data_quality_records_target 두 컬럼을 모두 사용하고 대소문자 target_type을 모두 읽는다',
+    () async {
+      final interceptor = _StationSqlRecordingInterceptor();
+      final database = CatalogDatabase(
+        NativeDatabase.memory().interceptWith(interceptor),
+      );
+      addTearDown(database.close);
+      await database.seedBaselineIfEmpty();
+
+      await database.customStatement('''
+        INSERT INTO station_exits (
+          id, station_id, exit_number, description,
+          has_elevator_connection, data_source_type, last_verified_at
+        )
+        VALUES
+          ('exit-upper-1', 'station-sadang', '91', '대문자 품질', 0, 'PUBLIC_API', 1750000000),
+          ('exit-lower-2', 'station-sadang', '92', '소문자 품질', 0, 'PUBLIC_API', 1750000000)
+      ''');
+      await database.customStatement('''
+        INSERT INTO facilities (
+          id, station_id, exit_id, type, name, status, installation_status,
+          floor_from, floor_to, description
+        )
+        VALUES
+          ('fac-upper-1', 'station-sadang', 'exit-upper-1', 'ELEVATOR', '대문자 엘리베이터', 'AVAILABLE', 'INSTALLED', 'B1', '1F', ''),
+          ('fac-lower-2', 'station-sadang', 'exit-lower-2', 'ELEVATOR', '소문자 엘리베이터', 'AVAILABLE', 'INSTALLED', 'B1', '1F', '')
+      ''');
+      await database.customStatement('''
+        INSERT INTO data_quality_records (id, target_type, target_id, quality_level, checked_at)
+        VALUES
+          ('q-exit-upper', 'STATION_EXIT', 'exit-upper-1', 'FIELD_VERIFIED', 1750000000),
+          ('q-exit-lower', 'station_exit', 'exit-lower-2', 'FIELD_STALE', 1750000000),
+          ('q-fac-upper', 'FACILITY', 'fac-upper-1', 'FIELD_VERIFIED', 1750000000),
+          ('q-fac-lower', 'facility', 'fac-lower-2', 'FIELD_STALE', 1750000000)
+      ''');
+
+      final repository = DriftStationRepository(database: database);
+      interceptor.selects.clear();
+      final exits = await repository.listStationExits('station-sadang');
+      final exitQuery = interceptor.selects.firstWhere(
+        (sql) => sql.contains('latest_exit_quality'),
+      );
+      final exitPlan =
+          (await database
+                  .customSelect(
+                    'EXPLAIN QUERY PLAN $exitQuery',
+                    variables: [
+                      Variable.withString('station-sadang'),
+                      Variable.withString('station-sadang'),
+                      Variable.withString('station-sadang'),
+                      Variable.withString('station-sadang'),
+                    ],
+                  )
+                  .get())
+              .map((row) => row.read<String>('detail'))
+              .toList();
+      expect(
+        exitPlan.any(
+          (detail) =>
+              detail.contains('idx_data_quality_records_target') &&
+              detail.contains('target_id=?') &&
+              detail.contains('target_type=?'),
+        ),
+        isTrue,
+        reason:
+            'Expected composite (target_id, target_type) index search, got: $exitPlan',
+      );
+      expect(
+        exits.firstWhere((e) => e.id == 'exit-upper-1').fieldValidationStatus,
+        'VERIFIED',
+      );
+      expect(
+        exits.firstWhere((e) => e.id == 'exit-lower-2').fieldValidationStatus,
+        'STALE',
+      );
+
+      interceptor.selects.clear();
+      final facilities = await repository.listStationFacilities(
+        'station-sadang',
+      );
+      final facilityQuery = interceptor.selects.firstWhere(
+        (sql) => sql.contains('latest_facility_quality'),
+      );
+      final facilityPlan =
+          (await database
+                  .customSelect(
+                    'EXPLAIN QUERY PLAN $facilityQuery',
+                    variables: [
+                      Variable.withString('station-sadang'),
+                      Variable.withString('station-sadang'),
+                    ],
+                  )
+                  .get())
+              .map((row) => row.read<String>('detail'))
+              .toList();
+      expect(
+        facilityPlan.any(
+          (detail) =>
+              detail.contains('idx_data_quality_records_target') &&
+              detail.contains('target_id=?') &&
+              detail.contains('target_type=?'),
+        ),
+        isTrue,
+        reason:
+            'Expected composite (target_id, target_type) index search, got: $facilityPlan',
+      );
+      expect(
+        facilities
+            .firstWhere((f) => f.id == 'fac-upper-1')
+            .fieldValidationStatus,
+        'VERIFIED',
+      );
+      expect(
+        facilities
+            .firstWhere((f) => f.id == 'fac-lower-2')
+            .fieldValidationStatus,
+        'STALE',
+      );
+    },
+  );
 }
 
 class _StationSqlRecordingInterceptor extends QueryInterceptor {

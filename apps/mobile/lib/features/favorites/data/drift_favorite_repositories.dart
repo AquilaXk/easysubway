@@ -534,7 +534,7 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
                   ORDER BY q.checked_at IS NULL, q.checked_at DESC, q.id DESC
                 ) AS rn
               FROM data_quality_records q
-              WHERE UPPER(q.target_type) = 'FACILITY'
+              WHERE q.target_type IN ('FACILITY', 'facility')
                 AND q.target_id IN (${_sqlPlaceholders(matchedIds.length)})
             )
             SELECT target_id, quality_level, checked_at

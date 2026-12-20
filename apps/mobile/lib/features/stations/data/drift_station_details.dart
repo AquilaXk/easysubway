@@ -127,7 +127,7 @@ extension _DriftStationDetails on DriftStationRepository {
             FROM data_quality_records q
             JOIN station_exits se ON se.id = q.target_id
             WHERE se.station_id = ?
-              AND UPPER(q.target_type) = 'STATION_EXIT'
+              AND q.target_type IN ('STATION_EXIT', 'station_exit')
           ),
           connected_elevator_exits AS (
             SELECT DISTINCT f.exit_id
@@ -225,7 +225,7 @@ extension _DriftStationDetails on DriftStationRepository {
             FROM data_quality_records q
             JOIN facilities sf ON sf.id = q.target_id
             WHERE sf.station_id = ?
-              AND UPPER(q.target_type) = 'FACILITY'
+              AND q.target_type IN ('FACILITY', 'facility')
           )
           SELECT
             f.id,
