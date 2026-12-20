@@ -540,6 +540,7 @@ class _LazyDefaultRealtimeRepository
   final Uri? Function() _baseUri;
   final ApiClient Function(Uri baseUri) _createApiClient;
   RealtimeRepository? _delegate;
+  RealtimeTrainPositionRepository? _positionDelegate;
 
   @override
   Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) {
@@ -550,11 +551,8 @@ class _LazyDefaultRealtimeRepository
   Future<RealtimeTrainPositionSnapshot> trainPositions(
     RealtimeTrainPositionQuery query,
   ) {
-    final delegate = _resolveDelegate();
-    if (delegate case final RealtimeTrainPositionRepository positionRepo) {
-      return positionRepo.trainPositions(query);
-    }
-    return Future.value(const RealtimeTrainPositionSnapshot.unavailable());
+    _resolveDelegate();
+    return _positionDelegate!.trainPositions(query);
   }
 
   RealtimeRepository _resolveDelegate() {
@@ -563,14 +561,19 @@ class _LazyDefaultRealtimeRepository
       return cachedDelegate;
     }
     final resolvedBaseUri = _baseUri();
-    final RealtimeRepository resolvedDelegate = resolvedBaseUri == null
-        ? const UnavailableRealtimeRepository()
-        : RealtimeApiRepository(
-            baseUri: resolvedBaseUri,
-            apiClient: _createApiClient(resolvedBaseUri),
-          );
-    _delegate = resolvedDelegate;
-    return resolvedDelegate;
+    if (resolvedBaseUri == null) {
+      const unavailable = UnavailableRealtimeRepository();
+      _delegate = unavailable;
+      _positionDelegate = unavailable;
+      return unavailable;
+    }
+    final apiRepository = RealtimeApiRepository(
+      baseUri: resolvedBaseUri,
+      apiClient: _createApiClient(resolvedBaseUri),
+    );
+    _delegate = apiRepository;
+    _positionDelegate = apiRepository;
+    return apiRepository;
   }
 }
 

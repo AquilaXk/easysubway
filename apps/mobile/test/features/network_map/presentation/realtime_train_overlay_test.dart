@@ -1,9 +1,12 @@
 import 'dart:io';
 
+import 'package:clock/clock.dart';
+import 'package:easysubway_mobile/features/network_map/application/realtime_train_controller.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_labels_cache.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_nodes_cache.dart';
 import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
+import 'package:easysubway_mobile/features/network_map/domain/realtime_train_coverage.dart';
 import 'package:easysubway_mobile/features/network_map/domain/realtime_train_projector.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_canvas.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_overlay_inset.dart';
@@ -345,4 +348,542 @@ void main() {
       findsNothing,
     );
   });
+
+  test('hitTestRealtimeTrainMarker와 shouldRepaint가 경계 조건을 정확히 판정한다', () {
+    const trainA = ProjectedRealtimeTrain(
+      id: 'seoul-4|4001',
+      canonicalLineId: 'seoul-4',
+      lineName: '수도권 4호선',
+      lineBadgeLabel: '4',
+      lineColor: Color(0xFF00A5DE),
+      trainNo: '4001',
+      stationId: 'st-1',
+      stationName: '상록수',
+      destination: '당고개',
+      direction: RealtimeTrainDirection.up,
+      motionState: RealtimeTrainMotionState.arrived,
+      sourcePosition: Offset(100, 100),
+      headingRadians: 0,
+      providerReceivedAt: '',
+      sourceNotice: '',
+    );
+    const trainB = ProjectedRealtimeTrain(
+      id: 'seoul-4|4002',
+      canonicalLineId: 'seoul-4',
+      lineName: '수도권 4호선',
+      lineBadgeLabel: '4',
+      lineColor: Color(0xFF00A5DE),
+      trainNo: '4002',
+      stationId: 'st-2',
+      stationName: '한대앞',
+      destination: '오이도',
+      direction: RealtimeTrainDirection.down,
+      motionState: RealtimeTrainMotionState.departed,
+      sourcePosition: Offset(120, 100),
+      headingRadians: 0,
+      providerReceivedAt: '',
+      sourceNotice: '',
+    );
+    const markers = [
+      VisibleRealtimeTrainMarker(train: trainA, screenCenter: Offset(100, 100)),
+      VisibleRealtimeTrainMarker(train: trainB, screenCenter: Offset(120, 100)),
+    ];
+
+    expect(
+      hitTestRealtimeTrainMarker(
+        viewportPoint: const Offset(100, 100),
+        visibleMarkers: const [],
+        markerSize: kRealtimeTrainMarkerMinSize,
+      ),
+      isNull,
+    );
+    expect(
+      hitTestRealtimeTrainMarker(
+        viewportPoint: const Offset(115, 100),
+        visibleMarkers: markers,
+        markerSize: kRealtimeTrainMarkerMaxSize,
+      )?.train.trainNo,
+      '4002',
+    );
+    expect(
+      hitTestRealtimeTrainMarker(
+        viewportPoint: const Offset(300, 300),
+        visibleMarkers: markers,
+        markerSize: kRealtimeTrainMarkerMinSize,
+      ),
+      isNull,
+    );
+
+    final basePainter = RealtimeTrainOverlayPainter(
+      markers: markers,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+      selectedTrainId: 'seoul-4|4001',
+    );
+    expect(
+      basePainter.shouldRepaint(
+        RealtimeTrainOverlayPainter(
+          markers: markers,
+          markerSize: kRealtimeTrainMarkerMinSize,
+          badgePainters: const {},
+          selectedTrainId: 'seoul-4|4001',
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      basePainter.shouldRepaint(
+        RealtimeTrainOverlayPainter(
+          markers: markers,
+          markerSize: kRealtimeTrainMarkerMaxSize,
+          badgePainters: const {},
+          selectedTrainId: 'seoul-4|4001',
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      basePainter.shouldRepaint(
+        RealtimeTrainOverlayPainter(
+          markers: markers,
+          markerSize: kRealtimeTrainMarkerMinSize,
+          badgePainters: const {},
+          selectedTrainId: 'seoul-4|4002',
+        ),
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('RealtimeTrainOverlayLayer는 이동 애니메이션·배지 글꼴 캐시 갱신·컨트롤러 교체를 처리한다', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    var moved = false;
+    final data = const NetworkMapData(
+      regions: [NetworkMapRegion(name: '수도권')],
+      selectedRegion: '수도권',
+      lines: [
+        NetworkMapLine(
+          id: 'line-6e39be0cb6e2',
+          name: '수도권 경의중앙선',
+          color: '#77C4A3',
+          region: '수도권',
+        ),
+        NetworkMapLine(
+          id: 'line-8604048b6430',
+          name: '수도권 GTX-A',
+          color: '#9A6292',
+          region: '수도권',
+        ),
+      ],
+      stations: [
+        NetworkMapStation(
+          id: 'st-gj-1',
+          nameKo: '문산',
+          nameEn: 'Munsan',
+          region: '수도권',
+          lineId: 'line-6e39be0cb6e2',
+          stationCode: 'K335',
+          sequence: 1,
+          position: NetworkMapPosition(
+            x: 100,
+            y: 120,
+            labelDx: 0,
+            labelDy: 0,
+            upPath: '',
+            downPath: '',
+            sourceId: 'test',
+          ),
+        ),
+        NetworkMapStation(
+          id: 'st-gj-2',
+          nameKo: '파주',
+          nameEn: 'Paju',
+          region: '수도권',
+          lineId: 'line-6e39be0cb6e2',
+          stationCode: 'K334',
+          sequence: 2,
+          position: NetworkMapPosition(
+            x: 180,
+            y: 120,
+            labelDx: 0,
+            labelDy: 0,
+            upPath: '',
+            downPath: '',
+            sourceId: 'test',
+          ),
+        ),
+        NetworkMapStation(
+          id: 'st-gtx-1',
+          nameKo: '수서',
+          nameEn: 'Suseo',
+          region: '수도권',
+          lineId: 'line-8604048b6430',
+          stationCode: 'X108',
+          sequence: 1,
+          position: NetworkMapPosition(
+            x: 140,
+            y: 160,
+            labelDx: 0,
+            labelDy: 0,
+            upPath: '',
+            downPath: '',
+            sourceId: 'test',
+          ),
+        ),
+      ],
+      edges: [
+        NetworkMapEdge(
+          id: 'e-gj',
+          lineId: 'line-6e39be0cb6e2',
+          fromStationId: 'st-gj-1',
+          toStationId: 'st-gj-2',
+          accessibilityStatus: 'GOOD',
+          reliabilityScore: 100,
+        ),
+      ],
+      positionSources: [],
+    );
+    final projector = RealtimeTrainProjector.fromMapData(
+      data: data,
+      structuredMap: data.toStructuredRouteMap(),
+      lineColors: const {
+        'line-6e39be0cb6e2': Color(0xFF77C4A3),
+        'line-8604048b6430': Color(0xFF9A6292),
+      },
+    );
+
+    final repo = _DynamicTrainPositionRepository((query) async {
+      if (query.lineId == 'line-6e39be0cb6e2') {
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1063',
+              stationName: moved ? '파주' : '문산',
+              trainNo: '5001',
+              trainStatus: '1',
+              direction: '1',
+              destination: '파주',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      }
+      return RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: now.toIso8601String(),
+        trainPositions: [
+          RealtimeTrainPosition(
+            lineId: '1032',
+            stationName: '수서',
+            trainNo: 'A001',
+            trainStatus: '1',
+            direction: '1',
+            destination: '수서',
+            providerReceivedAt: now.toIso8601String(),
+          ),
+        ],
+      );
+    });
+    final controller1 = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      clockOverride: Clock(() => now),
+    );
+    final controller2 = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      clockOverride: Clock(() => now),
+    );
+
+    final lineGj = realtimeCoveredLineById('line-6e39be0cb6e2')!;
+    final lineGtx = realtimeCoveredLineById('line-8604048b6430')!;
+    controller1.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [lineGj, lineGtx],
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+
+    MapCameraState cameraFor(double scale) => MapCameraState(
+      sourceBounds: const Rect.fromLTWH(0, 0, 400, 400),
+      viewportSize: const Size(360, 600),
+      center: const Offset(140, 140),
+      scale: scale,
+      minScale: 0.2,
+      maxScale: 4.8,
+      revision: 1,
+    );
+
+    // 1) 2글자('경의')·3글자('GTX') 배지를 작은 폰트 크기로 렌더.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            height: 600,
+            child: RealtimeTrainOverlayLayer(
+              controller: controller1,
+              camera: cameraFor(1.2),
+              designScale: 1.34,
+              sourceOrigin: Offset.zero,
+              selectedTrainId: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.byKey(const Key('networkMapRealtimeTrainOverlay')),
+      findsOneWidget,
+    );
+
+    // 2) 배율 증가로 markerSize/fontSize 변화(> 0.25) -> 기존 TextPainter dispose 후 재생성.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            height: 600,
+            child: RealtimeTrainOverlayLayer(
+              controller: controller1,
+              camera: cameraFor(4.0),
+              designScale: 1.34,
+              sourceOrigin: Offset.zero,
+              selectedTrainId: null,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 3) 열차 위치 이동 -> hasMovementInLatestTransition == true -> 900ms forward 애니메이션 구동.
+    moved = true;
+    now = now.add(const Duration(seconds: 20));
+    await tester.runAsync(controller1.refreshNow);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 4) didUpdateWidget에서 controller 교체 시 리스너를 재등록한다.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            height: 600,
+            child: RealtimeTrainOverlayLayer(
+              controller: controller2,
+              camera: cameraFor(4.0),
+              designScale: 1.34,
+              sourceOrigin: Offset.zero,
+              selectedTrainId: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller1.dispose();
+    controller2.dispose();
+  });
+
+  testWidgets('NetworkMapCanvas는 라이프사이클·캔버스 히트·빈 곳 탭·축소 해제·저장소/권역 교체를 처리한다', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final repo1 = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1004',
+        stationName: '한대앞',
+        trainNo: '4612',
+        trainStatus: '2',
+        direction: '1',
+        destination: '중앙',
+      ),
+    ]);
+    final repo2 = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1004',
+        stationName: '한대앞',
+        trainNo: '4612',
+        trainStatus: '2',
+        direction: '1',
+        destination: '중앙',
+      ),
+    ]);
+    const busanData = NetworkMapData(
+      regions: [NetworkMapRegion(name: '부산')],
+      selectedRegion: '부산',
+      lines: [
+        NetworkMapLine(
+          id: 'busan-1',
+          name: '부산 1호선',
+          color: '#F06A00',
+          region: '부산',
+        ),
+      ],
+      stations: [
+        NetworkMapStation(
+          id: 'st-busan-1',
+          nameKo: '서면',
+          nameEn: 'Seomyeon',
+          region: '부산',
+          lineId: 'busan-1',
+          stationCode: '119',
+          sequence: 1,
+          position: NetworkMapPosition(
+            x: 100,
+            y: 100,
+            labelDx: 0,
+            labelDy: 0,
+            upPath: '',
+            downPath: '',
+            sourceId: 'test',
+          ),
+        ),
+      ],
+      edges: [],
+      positionSources: [],
+    );
+
+    Widget buildCanvas({
+      required NetworkMapData data,
+      required RealtimeTrainPositionRepository repo,
+      Rect? initialViewport,
+      Size canvasSize = const Size(400, 700),
+    }) {
+      return MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: canvasSize.width,
+            height: canvasSize.height,
+            child: NetworkMapObscuredTop(
+              inset: const NetworkMapTopInsetMeasured(0),
+              child: NetworkMapCanvas(
+                data: data,
+                initialViewport: initialViewport,
+                focusedStationId: null,
+                preserveFocusedStationScale: false,
+                selectedStationId: null,
+                selectionClearRevision: 0,
+                onSetOrigin: (_) {},
+                onSetWaypoint: (_) {},
+                onSetDestination: (_) {},
+                onClearOrigin: () {},
+                onClearWaypoint: () {},
+                onClearDestination: () {},
+                onViewportChanged: (_) {},
+                onSelectionDismissed: () {},
+                onStationTapped: (_) {},
+                realtimeTrainPositionRepository: repo,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      buildCanvas(data: _capitalCorridorData(), repo: repo1),
+    );
+    await tester.pumpAndSettle();
+
+    // 라이프사이클 paused -> resumed 전환.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    // 깊은 배율로 확대해 markerSize.width = 44.0 (hitRadius = 24.2 > hitWidth/2 = 24.0) 확보.
+    // 열차 마커 중심을 기준으로 핀치 확대해 마커가 화면 밖으로 나가지 않도록 유지한다.
+    final hitTarget = find.byKey(
+      const Key('realtimeTrainHitTarget-seoul-4|4612'),
+    );
+    expect(hitTarget, findsOneWidget);
+    final zoomCenter = tester.getCenter(hitTarget);
+    final zoomIn1 = await tester.startGesture(
+      zoomCenter + const Offset(-30, 0),
+    );
+    final zoomIn2 = await tester.startGesture(zoomCenter + const Offset(30, 0));
+    await tester.pump();
+    await zoomIn1.moveTo(zoomCenter + const Offset(-55, 0));
+    await zoomIn2.moveTo(zoomCenter + const Offset(55, 0));
+    await tester.pump();
+    await zoomIn1.moveTo(zoomCenter + const Offset(-130, 0));
+    await zoomIn2.moveTo(zoomCenter + const Offset(130, 0));
+    await tester.pump();
+    await zoomIn1.up();
+    await zoomIn2.up();
+    await tester.pumpAndSettle();
+
+    // 1) 히트 타깃(48x48, 반폭 24.0) 바깥이면서 캔버스 히트 반경(44*0.55=24.2) 안쪽을 탭해
+    //    _trySelectRealtimeTrainAt 경로로 선택 + 위쪽 팝오버 배치(preferredTop >= minTop) 검증.
+    expect(hitTarget, findsOneWidget);
+    final markerCenter = tester.getCenter(hitTarget);
+    await tester.tapAt(markerCenter + const Offset(24.1, 0));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
+      findsOneWidget,
+    );
+
+    // 2) 빈 캔버스 영역 탭 시 열차 선택 해제.
+    await tester.tapAt(const Offset(10, 580));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
+      findsNothing,
+    );
+
+    // 3) 다시 선택한 뒤 뷰포트 크기 축소로 배율이 임계 미만이 되면 열차 선택이 자동 해제된다.
+    await tester.tap(hitTarget);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(
+      buildCanvas(
+        data: _capitalCorridorData(),
+        repo: repo1,
+        canvasSize: const Size(80, 140),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
+      findsNothing,
+    );
+
+    // 4) didUpdateWidget에서 repository 교체 및 권역 변경 처리.
+    await tester.pumpWidget(
+      buildCanvas(data: _capitalCorridorData(), repo: repo2),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(buildCanvas(data: busanData, repo: repo2));
+    await tester.pumpAndSettle();
+  });
+}
+
+class _DynamicTrainPositionRepository
+    implements RealtimeTrainPositionRepository {
+  _DynamicTrainPositionRepository(this.handler);
+
+  final Future<RealtimeTrainPositionSnapshot> Function(
+    RealtimeTrainPositionQuery query,
+  )
+  handler;
+
+  @override
+  Future<RealtimeTrainPositionSnapshot> trainPositions(
+    RealtimeTrainPositionQuery query,
+  ) => handler(query);
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -8,6 +8,8 @@ import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
+const COVERAGE_IGNORE_DIRECTIVE = /\/\/\s*coverage:ignore-(?:line|start|end|file)[\w\d\s]*$/u;
+const MOBILE_DART_PATHSPEC = ":(glob)apps/mobile/lib/**/*.dart";
 
 function resolveSdkExecutable(binaryName, { env = process.env, repositoryRoot = REPOSITORY_ROOT } = {}) {
   if (typeof env.FLUTTER_ROOT === "string" && env.FLUTTER_ROOT.trim().length > 0) {
@@ -87,10 +89,281 @@ function nodeCommandCheck({ name, script, args = [], repositoryRoot, nodePath, r
   });
 }
 
-function coverageRatchetCheck(repositoryRoot) {
+function runGit(repositoryRoot, args, runCommand = defaultRunCommand) {
+  return runCommand("git", args, {
+    cwd: repositoryRoot,
+    encoding: "utf8",
+    env: process.env,
+  });
+}
+
+function resolveCoverageBaseSha(repositoryRoot, env, runCommand) {
+  const candidates = [];
+  if (typeof env.PRECHECK_COVERAGE_BASE_REF === "string" && env.PRECHECK_COVERAGE_BASE_REF.trim()) {
+    candidates.push(env.PRECHECK_COVERAGE_BASE_REF.trim());
+  }
+  candidates.push("origin/main", "@{u}", "HEAD");
+  for (const ref of candidates) {
+    const verify = runGit(repositoryRoot, ["rev-parse", "--verify", `${ref}^{commit}`], runCommand);
+    if (!verify.ok) continue;
+    const sha = verify.stdout.trim();
+    if (ref === "HEAD") return { ref, sha };
+    const mergeBase = runGit(repositoryRoot, ["merge-base", "HEAD", sha], runCommand);
+    if (mergeBase.ok && mergeBase.stdout.trim()) {
+      return { ref, sha: mergeBase.stdout.trim() };
+    }
+    return { ref, sha };
+  }
+  return null;
+}
+
+function parseUnifiedZeroAddedLines(patchText, excludedPaths) {
+  const addedByFile = new Map();
+  let currentFile = null;
+  for (const row of patchText.split("\n")) {
+    if (row.startsWith("diff --git ")) {
+      currentFile = null;
+      continue;
+    }
+    if (row.startsWith("+++ ")) {
+      currentFile = row.startsWith("+++ b/") ? row.slice(6) : null;
+      if (
+        currentFile &&
+        (!currentFile.startsWith("apps/mobile/lib/") ||
+          !currentFile.endsWith(".dart") ||
+          excludedPaths.has(currentFile))
+      ) {
+        currentFile = null;
+      }
+      continue;
+    }
+    if (!currentFile) continue;
+    const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/u.exec(row);
+    if (!match) continue;
+    const start = Number(match[1]);
+    const count = match[2] === undefined ? 1 : Number(match[2]);
+    if (count === 0) continue;
+    let lines = addedByFile.get(currentFile);
+    if (!lines) {
+      lines = new Set();
+      addedByFile.set(currentFile, lines);
+    }
+    for (let line = start; line < start + count; line += 1) {
+      lines.add(line);
+    }
+  }
+  return addedByFile;
+}
+
+function parseLocalLcov(lcovText) {
+  const records = new Map();
+  let currentFile = null;
+  let lines = null;
+  for (const rawLine of lcovText.split(/\r?\n/u)) {
+    if (rawLine.startsWith("SF:")) {
+      const sf = rawLine.slice(3).replaceAll("\\", "/");
+      if (sf.startsWith("apps/mobile/lib/")) {
+        currentFile = sf;
+      } else if (sf.startsWith("lib/")) {
+        currentFile = `apps/mobile/${sf}`;
+      } else {
+        currentFile = null;
+      }
+      lines = currentFile ? (records.get(currentFile) ?? new Map()) : null;
+      if (currentFile) records.set(currentFile, lines);
+      continue;
+    }
+    if (currentFile && lines && rawLine.startsWith("DA:")) {
+      const match = /^DA:(\d+),(\d+)/u.exec(rawLine);
+      if (match) {
+        const lineNumber = Number(match[1]);
+        const hits = Number(match[2]);
+        lines.set(lineNumber, (lines.get(lineNumber) ?? 0) + hits);
+      }
+      continue;
+    }
+    if (rawLine === "end_of_record") {
+      currentFile = null;
+      lines = null;
+    }
+  }
+  return records;
+}
+
+export function checkChangedMobileLineCoverage({
+  repositoryRoot = REPOSITORY_ROOT,
+  policy,
+  env = process.env,
+  lcovPath,
+  runCommand = defaultRunCommand,
+}) {
+  const excludedPaths = new Set((policy.exclusions ?? []).map((entry) => entry.path));
+  const base = resolveCoverageBaseSha(repositoryRoot, env, runCommand);
+  if (!base) {
+    return { ok: true, summary: "no git commit history to diff changed mobile lines" };
+  }
+  const diffResult = runGit(
+    repositoryRoot,
+    [
+      "-c",
+      "core.quotepath=false",
+      "diff",
+      "--no-ext-diff",
+      "--unified=0",
+      base.sha,
+      "--",
+      MOBILE_DART_PATHSPEC,
+    ],
+    runCommand,
+  );
+  if (!diffResult.ok) {
+    return {
+      ok: false,
+      detail: `unable to diff changed mobile Dart files against ${base.ref} (${base.sha}): ${diffResult.stderr.trim() || diffResult.error || "git diff failed"}`,
+    };
+  }
+  const addedByFile = parseUnifiedZeroAddedLines(diffResult.stdout, excludedPaths);
+
+  const untracked = runGit(
+    repositoryRoot,
+    ["ls-files", "--others", "--exclude-standard", "--", "apps/mobile/lib"],
+    runCommand,
+  );
+  if (untracked.ok && untracked.stdout.trim()) {
+    for (const relPath of untracked.stdout.trim().split("\n")) {
+      if (!relPath.endsWith(".dart") || excludedPaths.has(relPath)) continue;
+      const absPath = path.join(repositoryRoot, relPath);
+      if (!existsSync(absPath)) continue;
+      const text = readFileSync(absPath, "utf8");
+      const lineCount = text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0;
+      const lineSet = new Set();
+      for (let line = 1; line <= lineCount; line += 1) lineSet.add(line);
+      if (lineSet.size > 0) addedByFile.set(relPath, lineSet);
+    }
+  }
+
+  if (addedByFile.size === 0) {
+    return { ok: true, summary: "no changed mobile production Dart lines" };
+  }
+
+  const sortedFiles = [...addedByFile.keys()].sort();
+  const ignoreDirectiveFiles = [];
+  let newestSourceMtimeMs = 0;
+  let newestSourceFile = null;
+  for (const relPath of sortedFiles) {
+    const absPath = path.join(repositoryRoot, relPath);
+    if (!existsSync(absPath)) continue;
+    const mtimeMs = statSync(absPath).mtimeMs;
+    if (mtimeMs > newestSourceMtimeMs) {
+      newestSourceMtimeMs = mtimeMs;
+      newestSourceFile = relPath;
+    }
+    const sourceText = readFileSync(absPath, "utf8");
+    if (sourceText.split("\n").some((line) => COVERAGE_IGNORE_DIRECTIVE.test(line))) {
+      ignoreDirectiveFiles.push(relPath);
+    }
+  }
+  if (ignoreDirectiveFiles.length > 0) {
+    return {
+      ok: false,
+      detail: `forbidden coverage:ignore directive in changed mobile source(s): ${ignoreDirectiveFiles.join(", ")}`,
+    };
+  }
+
+  const resolvedLcov = lcovPath
+    ? path.resolve(repositoryRoot, lcovPath)
+    : typeof env.PRECHECK_MOBILE_LCOV === "string" && env.PRECHECK_MOBILE_LCOV.trim()
+      ? path.resolve(repositoryRoot, env.PRECHECK_MOBILE_LCOV.trim())
+      : path.join(repositoryRoot, "apps/mobile/coverage/lcov.info");
+  const relLcov = path.relative(repositoryRoot, resolvedLcov) || resolvedLcov;
+  const floorBp = policy.thresholds?.changedLineBasisPoints ?? 10000;
+
+  if (!existsSync(resolvedLcov)) {
+    return {
+      ok: false,
+      detail: [
+        `changed mobile production Dart lines require ${floorBp} bp coverage, but ${relLcov} is missing`,
+        `changed files (${sortedFiles.length}): ${sortedFiles.join(", ")}`,
+        "remediation: run `cd apps/mobile && flutter test --coverage <affected test files>` and re-run precheck",
+      ].join("\n"),
+    };
+  }
+
+  const lcovMtimeMs = statSync(resolvedLcov).mtimeMs;
+  if (lcovMtimeMs + 1 < newestSourceMtimeMs) {
+    return {
+      ok: false,
+      detail: [
+        `${relLcov} is older than modified Dart source ${newestSourceFile}`,
+        "remediation: re-run `cd apps/mobile && flutter test --coverage <affected test files>` after editing Dart sources",
+      ].join("\n"),
+    };
+  }
+
+  const coverageRecords = parseLocalLcov(readFileSync(resolvedLcov, "utf8"));
+  const missingInLcov = [];
+  const uncoveredByFile = [];
+  let executableLines = 0;
+  let coveredLines = 0;
+
+  for (const relPath of sortedFiles) {
+    const fileCoverage = coverageRecords.get(relPath);
+    if (!fileCoverage) {
+      missingInLcov.push(relPath);
+      continue;
+    }
+    const uncovered = [];
+    for (const line of [...addedByFile.get(relPath)].sort((a, b) => a - b)) {
+      if (!fileCoverage.has(line)) continue;
+      executableLines += 1;
+      if (fileCoverage.get(line) > 0) {
+        coveredLines += 1;
+      } else {
+        uncovered.push(line);
+      }
+    }
+    if (uncovered.length > 0) {
+      uncoveredByFile.push(`${relPath}: ${uncovered.join(", ")}`);
+    }
+  }
+
+  const achievedBp =
+    executableLines === 0 ? 10000 : Math.floor((coveredLines * 10000) / executableLines);
+  if (missingInLcov.length > 0 || uncoveredByFile.length > 0 || achievedBp < floorBp) {
+    const lines = [
+      `changed mobile Dart line coverage failed (${coveredLines}/${executableLines} executable lines, ${achievedBp} bp < floor ${floorBp} bp)`,
+    ];
+    if (missingInLcov.length > 0) {
+      lines.push(`missing LCOV record for changed file(s): ${missingInLcov.join(", ")}`);
+    }
+    for (const entry of uncoveredByFile) {
+      lines.push(`uncovered changed lines in ${entry}`);
+    }
+    lines.push(
+      "remediation: add tests covering the uncovered changed lines and re-run `cd apps/mobile && flutter test --coverage <affected test files>`",
+    );
+    return { ok: false, detail: lines.join("\n") };
+  }
+
+  return {
+    ok: true,
+    summary: `changed mobile Dart lines ${coveredLines}/${executableLines} covered (${achievedBp} bp across ${sortedFiles.length} file(s))`,
+  };
+}
+
+function coverageRatchetCheck(
+  repositoryRoot,
+  {
+    checkChangedMobileCoverage = false,
+    env = process.env,
+    lcovPath,
+    runCommand = defaultRunCommand,
+  } = {},
+) {
   return {
     name: "coverage-ratchet",
     run() {
+      let policy;
       try {
         const policyBytes = readFileSync(
           path.join(repositoryRoot, "tools/ci/mobile-coverage-policy.json"),
@@ -98,18 +371,32 @@ function coverageRatchetCheck(repositoryRoot) {
         const baselineBytes = readFileSync(
           path.join(repositoryRoot, "tools/ci/mobile-coverage-baseline.json"),
         );
-        parsePolicyBytes(policyBytes);
+        policy = parsePolicyBytes(policyBytes);
         parseBaselineBytes(baselineBytes);
-        return {
-          ok: true,
-          summary: "pinned policy and reviewed baseline provenance are valid",
-        };
       } catch (error) {
         return {
           ok: false,
           detail: `coverage ratchet contract rejected pinned inputs: ${error.message}`,
         };
       }
+      if (!checkChangedMobileCoverage) {
+        return {
+          ok: true,
+          summary: "pinned policy and reviewed baseline provenance are valid",
+        };
+      }
+      const changed = checkChangedMobileLineCoverage({
+        repositoryRoot,
+        policy,
+        env,
+        lcovPath,
+        runCommand,
+      });
+      if (!changed.ok) return changed;
+      return {
+        ok: true,
+        summary: `pinned policy and reviewed baseline provenance are valid; ${changed.summary}`,
+      };
     },
   };
 }
@@ -120,6 +407,9 @@ export function createChecks({
   flutterPath = resolveFlutterExecutable(process.env, repositoryRoot),
   dartPath = resolveDartExecutable(process.env, repositoryRoot),
   runCommand = defaultRunCommand,
+  checkChangedMobileCoverage = runCommand === defaultRunCommand,
+  env = process.env,
+  lcovPath,
 } = {}) {
   const shared = { repositoryRoot, nodePath, runCommand };
   const mobileCwd = path.join(repositoryRoot, "apps/mobile");
@@ -141,7 +431,12 @@ export function createChecks({
       args: ["verify"],
       ...shared,
     }),
-    coverageRatchetCheck(repositoryRoot),
+    coverageRatchetCheck(repositoryRoot, {
+      checkChangedMobileCoverage,
+      env,
+      lcovPath,
+      runCommand,
+    }),
     nodeCommandCheck({
       name: "golden-parity",
       script: "tools/ci/mobile-golden-parity.mjs",

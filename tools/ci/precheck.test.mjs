@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import {
+  checkChangedMobileLineCoverage,
   createChecks,
   resolveDartExecutable,
   resolveFlutterExecutable,
@@ -265,4 +267,145 @@ test("precheck reports command launch failures instead of treating them as passe
   assert.equal(result.ok, false);
   const text = lines.join("\n");
   assert.match(text, /exited with status unknown \(spawn node ENOENT\)/);
+});
+
+function createTempCoverageRepo() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "precheck-changed-cov-"));
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+  git(["init", "-b", "main"]);
+  mkdirSync(path.join(dir, "tools/ci"), { recursive: true });
+  mkdirSync(path.join(dir, "apps/mobile/lib/features/sample"), { recursive: true });
+  copyFileSync(
+    path.join(repositoryRoot, "tools/ci/mobile-coverage-policy.json"),
+    path.join(dir, "tools/ci/mobile-coverage-policy.json"),
+  );
+  copyFileSync(
+    path.join(repositoryRoot, "tools/ci/mobile-coverage-baseline.json"),
+    path.join(dir, "tools/ci/mobile-coverage-baseline.json"),
+  );
+  writeFileSync(
+    path.join(dir, "apps/mobile/lib/features/sample/demo.dart"),
+    "int compute(int x) {\n  return x + 1;\n}\n",
+  );
+  git(["add", "."]);
+  git(["commit", "-m", "initial"]);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  return { dir, git };
+}
+
+test("checkChangedMobileLineCoverage catches missing, stale, uncovered, and covered changed Dart lines", () => {
+  const { dir } = createTempCoverageRepo();
+  const policy = JSON.parse(
+    execFileSync("cat", [path.join(repositoryRoot, "tools/ci/mobile-coverage-policy.json")], {
+      encoding: "utf8",
+    }),
+  );
+  try {
+    // 1) No changed Dart lines -> PASS without lcov.info
+    const clean = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(clean.ok, true);
+    assert.match(clean.summary, /no changed mobile production Dart lines/);
+
+    // 2) Modify Dart source without lcov.info -> FAIL closed
+    const dartPath = path.join(dir, "apps/mobile/lib/features/sample/demo.dart");
+    writeFileSync(
+      dartPath,
+      "int compute(int x) {\n  if (x < 0) return 0;\n  return x + 1;\n}\n",
+    );
+    const missing = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(missing.ok, false);
+    assert.match(missing.detail, /lcov\.info is missing/);
+    assert.match(missing.detail, /apps\/mobile\/lib\/features\/sample\/demo\.dart/);
+
+    // 3) Stale lcov.info (older than modified Dart file) -> FAIL closed
+    mkdirSync(path.join(dir, "apps/mobile/coverage"), { recursive: true });
+    const lcovPath = path.join(dir, "apps/mobile/coverage/lcov.info");
+    writeFileSync(
+      lcovPath,
+      "SF:lib/features/sample/demo.dart\nDA:1,1\nDA:2,1\nDA:3,1\nend_of_record\n",
+    );
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(lcovPath, past, past);
+    const stale = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(stale.ok, false);
+    assert.match(stale.detail, /is older than modified Dart source/);
+
+    // 4) Fresh lcov.info with uncovered changed line 2 (DA:2,0) -> FAIL with exact line
+    const future = new Date(Date.now() + 5_000);
+    writeFileSync(
+      lcovPath,
+      "SF:lib/features/sample/demo.dart\nDA:1,1\nDA:2,0\nDA:3,1\nend_of_record\n",
+    );
+    utimesSync(lcovPath, future, future);
+    const uncovered = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(uncovered.ok, false);
+    assert.match(uncovered.detail, /0\/1 executable lines, 0 bp < floor 10000 bp/);
+    assert.match(uncovered.detail, /apps\/mobile\/lib\/features\/sample\/demo\.dart: 2/);
+
+    // 5) Fresh lcov.info covering changed line 2 (DA:2,1) -> PASS
+    writeFileSync(
+      lcovPath,
+      "SF:lib/features/sample/demo.dart\nDA:1,1\nDA:2,1\nDA:3,1\nend_of_record\n",
+    );
+    utimesSync(lcovPath, future, future);
+    const covered = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(covered.ok, true);
+    assert.match(covered.summary, /1\/1 covered \(10000 bp across 1 file\(s\)\)/);
+
+    // 6) Forbidden coverage:ignore directive in changed Dart file -> FAIL closed
+    writeFileSync(
+      dartPath,
+      "int compute(int x) {\n  // coverage:ignore-line\n  return x + 1;\n}\n",
+    );
+    const ignored = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(ignored.ok, false);
+    assert.match(ignored.detail, /forbidden coverage:ignore directive/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("checkChangedMobileLineCoverage detects untracked new Dart files and ignores policy exclusions", () => {
+  const { dir } = createTempCoverageRepo();
+  const policy = JSON.parse(
+    execFileSync("cat", [path.join(repositoryRoot, "tools/ci/mobile-coverage-policy.json")], {
+      encoding: "utf8",
+    }),
+  );
+  try {
+    // Policy-excluded generated file alone does not trigger coverage requirement.
+    mkdirSync(path.join(dir, "apps/mobile/lib/core/database/catalog"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "apps/mobile/lib/core/database/catalog/catalog_database.g.dart"),
+      "// GENERATED CODE - DO NOT MODIFY BY HAND\n",
+    );
+    const excludedOnly = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(excludedOnly.ok, true);
+
+    // Untracked new production Dart file must be caught and require LCOV presence.
+    const newFile = path.join(dir, "apps/mobile/lib/features/sample/brand_new.dart");
+    writeFileSync(newFile, "int answer() => 42;\n");
+    mkdirSync(path.join(dir, "apps/mobile/coverage"), { recursive: true });
+    const lcovPath = path.join(dir, "apps/mobile/coverage/lcov.info");
+    writeFileSync(lcovPath, "SF:lib/features/sample/demo.dart\nDA:1,1\nend_of_record\n");
+    const future = new Date(Date.now() + 5_000);
+    utimesSync(lcovPath, future, future);
+
+    const missingNew = checkChangedMobileLineCoverage({ repositoryRoot: dir, policy, env: {} });
+    assert.equal(missingNew.ok, false);
+    assert.match(missingNew.detail, /missing LCOV record for changed file\(s\): apps\/mobile\/lib\/features\/sample\/brand_new\.dart/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

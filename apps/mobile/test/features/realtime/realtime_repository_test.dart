@@ -294,14 +294,63 @@ void main() {
       providerLineId: '1002',
       lineName: '2호선',
     );
+    const qDiffName = RealtimeTrainPositionQuery(
+      lineId: 'seoul-4',
+      providerLineId: '1004',
+      lineName: '다른호선',
+    );
+    const qDiffProvider = RealtimeTrainPositionQuery(
+      lineId: 'seoul-4',
+      providerLineId: '9999',
+      lineName: '4호선',
+    );
 
     expect(q1, equals(q2));
     expect(q1.hashCode, equals(q2.hashCode));
     expect(q1 == q3, isFalse);
+    expect(q1 == qDiffName, isFalse);
+    expect(q1 == qDiffProvider, isFalse);
+
+    const loadingCtor = RealtimeTrainPositionSnapshot.loading;
+    final loading = loadingCtor();
+    expect(loading.status, RealtimeSnapshotStatus.loading);
+    expect(loading.trainPositions, isEmpty);
+
+    const unsupportedCtor = RealtimeTrainPositionSnapshot.unsupported;
+    final unsupported = unsupportedCtor();
+    expect(unsupported.status, RealtimeSnapshotStatus.unsupported);
+    expect(unsupported.fallbackCode, 'UNSUPPORTED_REGION');
+    expect(unsupported.message, isNotEmpty);
 
     const unavailable = UnavailableRealtimeRepository();
     final snapshot = await unavailable.trainPositions(q1);
     expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
     expect(snapshot.trainPositions, isEmpty);
+  });
+
+  test('realtime API 저장소는 열차 위치 응답 파싱 예외를 RealtimeException으로 감싼다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write('not-valid-json');
+      await request.response.close();
+    });
+    final repository = RealtimeApiRepository(
+      baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+
+    await expectLater(
+      repository.trainPositions(
+        const RealtimeTrainPositionQuery(
+          lineId: 'seoul-4',
+          providerLineId: '1004',
+          lineName: '4호선',
+        ),
+      ),
+      throwsA(isA<RealtimeException>()),
+    );
   });
 }

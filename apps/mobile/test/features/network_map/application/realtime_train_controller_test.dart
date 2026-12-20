@@ -761,4 +761,286 @@ void main() {
     await controller.refreshNow();
     expect(controller.evaluateAt(1.0), isEmpty);
   });
+
+  test('권역 변경 시 캐시를 비우고 비지원 권역에서도 전환 상태를 초기화한다', () async {
+    final now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    final repo = _FakeTrainPositionRepository(
+      (_) async => RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: now.toIso8601String(),
+        trainPositions: [
+          RealtimeTrainPosition(
+            lineId: '1004',
+            stationName: '상록수',
+            trainNo: '4201',
+            trainStatus: '1',
+            direction: '1',
+            destination: '한대앞',
+            providerReceivedAt: now.toIso8601String(),
+          ),
+        ],
+      ),
+    );
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      clockOverride: Clock.fixed(now),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.transitions, hasLength(1));
+
+    const busanData = NetworkMapData(
+      regions: [NetworkMapRegion(name: '부산')],
+      selectedRegion: '부산',
+      lines: [
+        NetworkMapLine(
+          id: 'busan-1',
+          name: '부산 1호선',
+          color: '#F06A00',
+          region: '부산',
+        ),
+      ],
+      stations: [],
+      edges: [],
+      positionSources: [],
+    );
+    final busanProjector = RealtimeTrainProjector.fromMapData(
+      data: busanData,
+      structuredMap: busanData.toStructuredRouteMap(),
+      lineColors: const {},
+    );
+
+    controller.updateContext(
+      projector: busanProjector,
+      visibleByZoom: true,
+      visibleLines: const [],
+    );
+    expect(controller.transitions, isEmpty);
+    expect(controller.isPolling, isFalse);
+  });
+
+  test('가시 노선 변경 디바운스·우선순위 정렬·LRU 미조회 선행·주기 폴링을 처리한다', () async {
+    var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    final repo = _FakeTrainPositionRepository((q) async {
+      if (q.lineId == 'seoul-4') {
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+            // 첫 열차보다 더 이른 providerReceivedAt(earliestTrainObservedAt 갱신 검증).
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한대앞',
+              trainNo: '4202',
+              trainStatus: '1',
+              direction: '0',
+              destination: '상록수',
+              providerReceivedAt: now
+                  .subtract(const Duration(seconds: 30))
+                  .toIso8601String(),
+            ),
+          ],
+        );
+      }
+      return RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: now.toIso8601String(),
+        trainPositions: const [],
+      );
+    });
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(milliseconds: 25),
+      lineCooldown: const Duration(seconds: 12),
+      viewportDebounce: const Duration(milliseconds: 20),
+      staleTtl: const Duration(seconds: 90),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+    final projector = _buildProjector();
+    final line1 = realtimeCoveredLineById('line-472a81add377')!;
+    final line3 = realtimeCoveredLineById('line-41a8c75ec9d8')!;
+
+    // 1) zoomed-in + 빈 노선 목록 -> _pollTimer == null 유지.
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: const [],
+    );
+    expect(controller.isPolling, isFalse);
+
+    // 2) 노선 목록이 생기면 디바운스 예약(_pollTimer == null 상태).
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [line4, line1, line3],
+      priorityLineId: 'seoul-4',
+    );
+    // 디바운스 실행 전에 같은 컨텍스트를 다시 전달하면 _pollTimer == null 분기로 폴링만 시작.
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [line1, line4, line3],
+      priorityLineId: 'seoul-4',
+    );
+    expect(controller.isPolling, isTrue);
+
+    // 주기 폴링(25ms) 틱으로 refreshNow가 실행된다.
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(repo.calls.map((c) => c.lineId), contains('seoul-4'));
+    expect(
+      controller.evaluateAt(1.0).map((t) => t.trainNo),
+      containsAll(['4201', '4202']),
+    );
+
+    // 3) 새 노선 추가(line2, line1): 기존 캐시가 있는 상태에서 linesChanged -> 디바운스 경유(active pollTimer 존재).
+    //    미조회 노선(line-051552e50435)이 이미 조회된 seoul-4보다 앞에 오도록 구성해 LRU 정렬(aLast == null && bLast != null)도 검증.
+    final line2 = realtimeCoveredLineById('seoul-2')!;
+    final lineSeohae = realtimeCoveredLineById('line-051552e50435')!;
+    now = now.add(const Duration(seconds: 15));
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [lineSeohae, line2, line4],
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 45));
+    expect(
+      repo.calls.map((c) => c.lineId),
+      containsAll(['seoul-2', 'line-051552e50435']),
+    );
+
+    // 4) 디바운스 중 비활성 전환 시 콜백이 조기 종료된다.
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    controller.setActive(false);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(controller.isPolling, isFalse);
+
+    // 5) _pollTimer == null 상태에서 디바운스 타이머가 직접 폴링을 시작하는 경로.
+    controller.setActive(true);
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: const [],
+    );
+    controller.updateContext(
+      projector: projector,
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 45));
+    expect(controller.isPolling, isTrue);
+  });
+
+  test('만료된 빈 스냅샷 거부·부분 열차 만료·빈 캐시 만료 정리를 정확히 수행한다', () async {
+    var now = DateTime.utc(2026, 12, 20, 9, 1, 0);
+    var step = 0;
+    final repo = _FakeTrainPositionRepository((_) async {
+      step++;
+      if (step == 1) {
+        // 열차 2대: 4201(30초 전 관측), 4202(현재 관측) -> 70초 뒤 4201만 부분 만료되고 4202는 유지.
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now
+                  .subtract(const Duration(seconds: 30))
+                  .toIso8601String(),
+            ),
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한대앞',
+              trainNo: '4202',
+              trainStatus: '1',
+              direction: '0',
+              destination: '상록수',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      }
+      if (step == 2) {
+        return const RealtimeTrainPositionSnapshot.unavailable();
+      }
+      if (step == 3) {
+        // 빈 fresh 스냅샷이지만 receivedAt이 이미 staleTtl(90초) 초과 -> 캐시 제거.
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now
+              .subtract(const Duration(seconds: 120))
+              .toIso8601String(),
+          trainPositions: const [],
+        );
+      }
+      if (step == 4) {
+        // 신선한 빈 fresh 스냅샷 -> 빈 캐시로 저장 후 95초 뒤 만료 제거.
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: const [],
+        );
+      }
+      return const RealtimeTrainPositionSnapshot.unavailable();
+    });
+
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      staleTtl: const Duration(seconds: 90),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.evaluateAt(1.0).map((t) => t.trainNo), ['4201', '4202']);
+
+    // +70초: 4201(100초 경과)은 만료 제거되고 4202(70초 경과)만 남는다.
+    now = now.add(const Duration(seconds: 70));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0).map((t) => t.trainNo), ['4202']);
+
+    // 만료된 빈 fresh 스냅샷 수신 시 기존 캐시(4202)를 제거한다.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
+
+    // 신선한 빈 fresh 스냅샷을 캐시한 뒤 95초 경과 시 빈 캐시 엔트리도 만료 정리한다.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    now = now.add(const Duration(seconds: 95));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
+  });
 }

@@ -2637,6 +2637,256 @@ void main() {
       }
     },
   );
+
+  testWidgets('왕복 날짜 선택·오는 편 이전 날짜/필터·복수 자동완성·운임 셀 직접 탭·시각 시트 닫기/전체 선택을 처리한다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final repo = _MultiSuggestionRoundTripRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainSearchScreen(
+            repository: repo,
+            now: () => DateTime.utc(2026, 7, 19, 3),
+          ),
+        ),
+      );
+
+      // 1) 복수 자동완성 제안(2개 이상)으로 구분선 Divider 렌더링 검증.
+      await tester.enterText(
+        find.byKey(const Key('trainSearchDepartureField')),
+        '서울',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(
+          const Key('trainSearchStationSuggestion-departure-NAT010000'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const Key('trainSearchStationSuggestion-departure-NAT010001'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(
+          const Key('trainSearchStationSuggestion-departure-NAT010000'),
+        ),
+      );
+      await tester.enterText(
+        find.byKey(const Key('trainSearchArrivalField')),
+        '대전',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(
+        find.byKey(const Key('trainSearchStationSuggestion-arrival-NAT011668')),
+      );
+      await tester.pump();
+
+      // 2) 출발 시각 바텀시트 닫기 버튼 및 전체 시간 옵션 선택 검증.
+      await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('trainSearchDepartureTimeCloseButton')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('trainSearchDepartureTimeOption-ALL')),
+      );
+      await tester.pumpAndSettle();
+
+      // 3) 왕복 전환 후 폼에서 가는 날(20일, resubmitOnSelect=false -> _clearResult)과
+      //    오는 날(22일, _departureDate.isAfter(serviceDay) 분기) 선택.
+      await tester.tap(find.byKey(const Key('trainSearchTripType-roundTrip')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('trainSearchDepartureDateButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('trainSearchReturnDateButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('22'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      // 4) 왕복 조회 실행.
+      await _tapSubmit(tester);
+      await tester.pumpAndSettle();
+      expect(repo.searchCalls, 1);
+
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const Key('trainSearchScrollView')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      // 5) 결과 헤더 날짜 버튼 Semantics tap으로 날짜 선택기 오픈 후 닫기.
+      final dateButton = find.byKey(const Key('trainSearchResultDateButton'));
+      await tester.scrollUntilVisible(dateButton, 200, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      final dateSemantics = tester.getSemantics(
+        find.bySemanticsLabel(RegExp(r'가는 날 2026\.07\.20.*날짜 변경')),
+      );
+      dateSemantics.owner!.performAction(dateSemantics.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // 6) 결과 카드 하단 운임 셀 InkWell 직접 탭으로 열차 상세 시트 오픈 및 닫기.
+      final fareText = find.text('어른 일반실').first;
+      await tester.scrollUntilVisible(fareText, 200, scrollable: scrollable);
+      await tester.ensureVisible(fareText);
+      await tester.pumpAndSettle();
+      await tester.tap(fareText);
+      await tester.pumpAndSettle();
+      expect(find.text('열차 상세'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('trainModalCloseButton')));
+      await tester.pumpAndSettle();
+
+      // 7) 오는 편 섹션: 이전 날짜 이동(_goToPreviousReturnDay) 및 열차종 필터(KTX -> 전체).
+      final returnPrevButton = find.byKey(
+        const Key('trainSearchReturnPrevDayButton'),
+      );
+      await tester.scrollUntilVisible(
+        returnPrevButton,
+        240,
+        scrollable: scrollable,
+      );
+      await tester.ensureVisible(returnPrevButton);
+      await tester.pumpAndSettle();
+      await tester.tap(returnPrevButton);
+      await tester.pumpAndSettle();
+      expect(repo.searchCalls, 2);
+
+      final inboundKtxChip = find.bySemanticsLabel('오는 열차 KTX');
+      await tester.scrollUntilVisible(
+        inboundKtxChip,
+        200,
+        scrollable: scrollable,
+      );
+      await tester.ensureVisible(inboundKtxChip);
+      await tester.pumpAndSettle();
+      await tester.tap(inboundKtxChip);
+      await tester.pumpAndSettle();
+
+      final inboundAllChip = find.bySemanticsLabel('오는 열차 전체');
+      await tester.tap(inboundAllChip);
+      await tester.pumpAndSettle();
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('심야(03시 미만) 열차만 있는 결과에서도 legDate 기준 출발 시각 필터가 동작한다', (
+    tester,
+  ) async {
+    final repo = _FakeTrainSearchRepository(
+      result: TrainSearchResult(
+        observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+        outbound: [
+          TrainJourney(
+            trainNumber: '901',
+            trainType: TrainSearchTrainType.ktx,
+            departureStationId: 'NAT010000',
+            departureStationName: '서울',
+            departureAt: DateTime.parse('2026-07-19T00:30:00+09:00'),
+            arrivalStationId: 'NAT011668',
+            arrivalStationName: '대전',
+            arrivalAt: DateTime.parse('2026-07-19T01:32:00+09:00'),
+            durationMinutes: 62,
+            adultFareWon: 23700,
+          ),
+        ],
+        inbound: const [],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: repo,
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+
+    await tester.tap(find.byKey(const Key('trainSearchDepartureTimeField')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('trainSearchDepartureTimeOption-00')),
+    );
+    await tester.pumpAndSettle();
+
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-901')),
+      findsOneWidget,
+    );
+  });
+}
+
+class _MultiSuggestionRoundTripRepository extends _FakeTrainSearchRepository {
+  _MultiSuggestionRoundTripRepository()
+    : super(
+        result: TrainSearchResult(
+          observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+          outbound: [
+            TrainJourney(
+              trainNumber: '101',
+              trainType: TrainSearchTrainType.ktx,
+              departureStationId: 'NAT010000',
+              departureStationName: '서울',
+              departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+              arrivalStationId: 'NAT011668',
+              arrivalStationName: '대전',
+              arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+              durationMinutes: 62,
+              adultFareWon: 23700,
+            ),
+          ],
+          inbound: [
+            TrainJourney(
+              trainNumber: '102',
+              trainType: TrainSearchTrainType.ktx,
+              departureStationId: 'NAT011668',
+              departureStationName: '대전',
+              departureAt: DateTime.parse('2026-07-22T18:00:00+09:00'),
+              arrivalStationId: 'NAT010000',
+              arrivalStationName: '서울',
+              arrivalAt: DateTime.parse('2026-07-22T19:02:00+09:00'),
+              durationMinutes: 62,
+              adultFareWon: 23700,
+            ),
+          ],
+        ),
+      );
+
+  @override
+  Future<List<TrainStation>> stations(
+    String query, {
+    TrainSearchTrainType? type,
+  }) async {
+    stationCalls++;
+    if (query.contains('서울')) {
+      return const [
+        TrainStation(id: 'NAT010000', name: '서울'),
+        TrainStation(id: 'NAT010001', name: '서대전'),
+      ];
+    }
+    return super.stations(query, type: type);
+  }
 }
 
 class _EmptyNetworkMapRepository implements NetworkMapRepository {

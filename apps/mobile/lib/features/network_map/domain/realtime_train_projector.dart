@@ -256,8 +256,6 @@ double lerpAngleRadians(double a, double b, double t) {
   var delta = (b - a) % (math.pi * 2);
   if (delta > math.pi) {
     delta -= math.pi * 2;
-  } else if (delta < -math.pi) {
-    delta += math.pi * 2;
   }
   return a + delta * t;
 }
@@ -321,9 +319,7 @@ class _MeasuredPolyline {
     double distanceAlong, {
     required bool forward,
   }) {
-    if (points.length < 2) {
-      return (position: points.first, headingRadians: 0.0);
-    }
+    assert(points.length >= 2);
     final clamped = distanceAlong.clamp(0.0, totalLength);
     var lo = 0;
     var hi = cumulativeDistances.length - 1;
@@ -467,8 +463,8 @@ class _LineIndex {
           destStation != null && !cycleStationIds.contains(destStation.id);
       if (destOnBranch) {
         final towardDest = _firstHopToward(station.id, destStation.id);
-        if (towardDest != null) {
-          final next = stationsById[towardDest];
+        final next = towardDest == null ? null : stationsById[towardDest];
+        if (next != null) {
           final prev = _pickOppositeNeighbor(station, neighbors, next);
           return (prev: prev, next: next);
         }
@@ -489,8 +485,8 @@ class _LineIndex {
     // 3) 일반·분기·지선 노선: 행선지 역이 같은 노선에 해석되면 BFS 최단 경로 첫 홉으로 진행 방향 확정.
     if (destStation != null && destStation.id != station.id) {
       final towardDest = _firstHopToward(station.id, destStation.id);
-      if (towardDest != null) {
-        final next = stationsById[towardDest];
+      final next = towardDest == null ? null : stationsById[towardDest];
+      if (next != null) {
         final prev = _pickOppositeNeighbor(station, neighbors, next);
         return (prev: prev, next: next);
       }
@@ -517,10 +513,6 @@ class _LineIndex {
       } else {
         prev ??= candidate;
       }
-    }
-    if (next == null && neighbors.length == 1) {
-      // 종착역에서는 유일한 이웃이 반대편(prev)이다.
-      prev ??= neighbors.first;
     }
     return (prev: prev, next: next);
   }
@@ -601,11 +593,8 @@ class _LineIndex {
   NetworkMapStation? _pickOppositeNeighbor(
     NetworkMapStation station,
     List<NetworkMapStation> neighbors,
-    NetworkMapStation? next,
+    NetworkMapStation next,
   ) {
-    if (next == null) {
-      return neighbors.firstOrNull;
-    }
     final others = neighbors.where((n) => n.id != next.id).toList();
     if (others.isEmpty) {
       return null;
