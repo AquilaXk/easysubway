@@ -96,8 +96,8 @@ test("배포 바탕·강조 레이어 .vec의 최대 줌 한 화면 좌표 수�
 // 빠진다. 근거 있는 변경만 값을 바꾸도록 부등호 없이 정확히 같은지 본다. 값은 이 PR이 compile-basemap-vec.mjs
 // 로 다시 구운 산출물을 measure-basemap-vec.mjs로 잰 것이다(강조 레이어는 권역 안 파일의 합).
 const DRAW_PATH_BASELINE = Object.freeze({
-  outlined: { seoul: [1652, 2730], busan: [562, 647], daegu: [283, 320], daejeon: [65, 60], gwangju: [60, 55] },
-  text: { seoul: [1697, 2313], busan: [340, 379], daegu: [219, 236], daejeon: [54, 49], gwangju: [48, 43] },
+  outlined: { seoul: [1649, 2730], busan: [561, 647], daegu: [282, 320], daejeon: [64, 60], gwangju: [59, 55] },
+  text: { seoul: [1696, 2313], busan: [339, 379], daegu: [218, 236], daejeon: [53, 49], gwangju: [47, 43] },
 });
 
 test("배포 변형별 path 그리기 수(바탕, 강조 레이어 합)는 기준선과 정확히 같다", () => {

@@ -22,7 +22,7 @@
    data-station-label-size="34px"
    data-transfer-label-size="38px"
    data-active-transfer-count="0"
-   data-rail-service-markers="광주송정역:KTX,SRT"
+   data-rail-service-markers="광주송정역:KTX"
    data-global-scale="none"
    sodipodi:docname="easy_subway_gwangju_v3.svg"
    inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
@@ -51,9 +51,9 @@
   <title
      id="map-title">광주 도시철도 1호선 노선도</title>
   <desc
-     id="map-description">easy_subway_sma_v4 디자인 토큰을 사용해 처음부터 새로 만든 편집 가능한 광주 도시철도 1호선 개략 노선도. 20개 운영 역과 광주송정역 KTX·SRT 연계를 표시한다. 전체 노선·노드·역명에는 전역 scale 변환을 사용하지 않았다.</desc>
+     id="map-description">easy_subway_sma_v4 디자인 토큰을 사용해 처음부터 새로 만든 편집 가능한 광주 도시철도 1호선 개략 노선도. 20개 운영 역과 광주송정역 KTX 연계를 표시한다. 전체 노선·노드·역명에는 전역 scale 변환을 사용하지 않았다.</desc>
   <metadata
-     id="map-metadata">{&quot;family_reference&quot;:&quot;easy_subway_sma_v4&quot;,&quot;construction&quot;:&quot;fresh-from-scratch&quot;,&quot;official_station_count&quot;:20,&quot;official_station_codes&quot;:[&quot;119&quot;,&quot;118&quot;,&quot;117&quot;,&quot;116&quot;,&quot;115&quot;,&quot;114&quot;,&quot;113&quot;,&quot;112&quot;,&quot;111&quot;,&quot;110&quot;,&quot;109&quot;,&quot;108&quot;,&quot;107&quot;,&quot;106&quot;,&quot;105&quot;,&quot;104&quot;,&quot;103&quot;,&quot;102&quot;,&quot;101&quot;,&quot;100&quot;],&quot;station_order&quot;:[&quot;평동&quot;,&quot;도산&quot;,&quot;광주송정역&quot;,&quot;송정공원&quot;,&quot;공항&quot;,&quot;김대중컨벤션센터(마륵)&quot;,&quot;상무&quot;,&quot;운천&quot;,&quot;쌍촌&quot;,&quot;화정&quot;,&quot;농성&quot;,&quot;돌고개&quot;,&quot;양동시장&quot;,&quot;금남로5가&quot;,&quot;금남로4가&quot;,&quot;문화전당(구도청)&quot;,&quot;남광주&quot;,&quot;학동·증심사입구&quot;,&quot;소태&quot;,&quot;녹동&quot;],&quot;reference_tokens&quot;:{&quot;route_width_px&quot;:18.0,&quot;ordinary_node_radius_px&quot;:9.0,&quot;ordinary_node_stroke_px&quot;:2.7,&quot;terminal_node_radius_px&quot;:11.4,&quot;terminal_node_stroke_px&quot;:3.6,&quot;station_label_size_px&quot;:34.0,&quot;station_label_weight&quot;:700,&quot;transfer_label_size_px&quot;:38.0,&quot;transfer_badge_radius_px&quot;:16.683,&quot;transfer_shell_outline_width_px&quot;:55.318,&quot;transfer_shell_fill_width_px&quot;:43.903,&quot;terminal_route_badge_radius_px&quot;:27.0},&quot;active_transfer_station_count&quot;:0,&quot;rail_service_markers&quot;:{&quot;광주송정역&quot;:[&quot;KTX&quot;,&quot;SRT&quot;]},&quot;route_color&quot;:&quot;#009088&quot;,&quot;global_scale_transform&quot;:false,&quot;map_type&quot;:&quot;schematic_not_geospatial&quot;}</metadata>
+     id="map-metadata">{&quot;family_reference&quot;:&quot;easy_subway_sma_v4&quot;,&quot;construction&quot;:&quot;fresh-from-scratch&quot;,&quot;official_station_count&quot;:20,&quot;official_station_codes&quot;:[&quot;119&quot;,&quot;118&quot;,&quot;117&quot;,&quot;116&quot;,&quot;115&quot;,&quot;114&quot;,&quot;113&quot;,&quot;112&quot;,&quot;111&quot;,&quot;110&quot;,&quot;109&quot;,&quot;108&quot;,&quot;107&quot;,&quot;106&quot;,&quot;105&quot;,&quot;104&quot;,&quot;103&quot;,&quot;102&quot;,&quot;101&quot;,&quot;100&quot;],&quot;station_order&quot;:[&quot;평동&quot;,&quot;도산&quot;,&quot;광주송정역&quot;,&quot;송정공원&quot;,&quot;공항&quot;,&quot;김대중컨벤션센터(마륵)&quot;,&quot;상무&quot;,&quot;운천&quot;,&quot;쌍촌&quot;,&quot;화정&quot;,&quot;농성&quot;,&quot;돌고개&quot;,&quot;양동시장&quot;,&quot;금남로5가&quot;,&quot;금남로4가&quot;,&quot;문화전당(구도청)&quot;,&quot;남광주&quot;,&quot;학동·증심사입구&quot;,&quot;소태&quot;,&quot;녹동&quot;],&quot;reference_tokens&quot;:{&quot;route_width_px&quot;:18.0,&quot;ordinary_node_radius_px&quot;:9.0,&quot;ordinary_node_stroke_px&quot;:2.7,&quot;terminal_node_radius_px&quot;:11.4,&quot;terminal_node_stroke_px&quot;:3.6,&quot;station_label_size_px&quot;:34.0,&quot;station_label_weight&quot;:700,&quot;transfer_label_size_px&quot;:38.0,&quot;transfer_badge_radius_px&quot;:16.683,&quot;transfer_shell_outline_width_px&quot;:55.318,&quot;transfer_shell_fill_width_px&quot;:43.903,&quot;terminal_route_badge_radius_px&quot;:27.0},&quot;active_transfer_station_count&quot;:0,&quot;rail_service_markers&quot;:{&quot;광주송정역&quot;:[&quot;KTX&quot;]},&quot;route_color&quot;:&quot;#009088&quot;,&quot;global_scale_transform&quot;:false,&quot;map_type&quot;:&quot;schematic_not_geospatial&quot;}</metadata>
   <defs
      id="defs1">
     <pattern
@@ -216,8 +216,8 @@
          data-node-role="ordinary"
          data-node-x="470"
          data-node-y="740"
-         aria-label="광주송정역, KTX·SRT 고속철도 연계"
-         data-rail-services="KTX,SRT">
+         aria-label="광주송정역, KTX 고속철도 연계"
+         data-rail-services="KTX">
         <circle
            id="station-node-line1-117"
            cx="470"
@@ -667,8 +667,8 @@
          data-node-x="470"
          data-node-y="740"
          data-station-order="3"
-         aria-label="광주송정역, KTX·SRT 고속철도 연계"
-         data-rail-services="KTX,SRT"><tspan
+         aria-label="광주송정역, KTX 고속철도 연계"
+         data-rail-services="KTX"><tspan
            sodipodi:role="line"
            id="tspan14"
            x="496"
@@ -686,18 +686,18 @@
          class="rail-service-marks"
          data-station-code="117"
          data-station-name="광주송정역"
-         data-services="KTX,SRT"
+         data-services="KTX"
          data-logo-mode="inline-svg-paths"
          data-logo-source="easy_subway_daejeon_v3.svg"
          data-family-component="sma-v4-rail-service-marks"
-         aria-label="광주송정역 KTX·SRT 고속철도 연계"
+         aria-label="광주송정역 KTX 고속철도 연계"
          pointer-events="none"
          transform="translate(-112.37901,-0.77333281)">
         <title
-           id="title10">광주송정역 KTX·SRT 고속철도 연계</title>
+           id="title10">광주송정역 KTX 고속철도 연계</title>
         <g
            id="rail-service-ktx-line1-117"
-           transform="matrix(0.04747153,0,0,0.04499839,770,724)"
+           transform="matrix(0.04747153,0,0,0.04499839,770,733)"
            aria-label="KTX"
            data-logo="KTX"
            data-role="station-rail-service-logo">
@@ -711,18 +711,6 @@
              fill="#e00024"
              fill-rule="evenodd"
              id="path11" />
-        </g>
-        <g
-           id="rail-service-srt-line1-117"
-           transform="matrix(0.05199267,0,0,0.04928398,766,744)"
-           aria-label="SRT"
-           data-logo="SRT"
-           data-role="station-rail-service-logo">
-          <path
-             d="m 473,82 h -68 l -61,170 h 67 z M 1,252 h 187 l 1,-1 h 9 l 1,-1 12,-1 17,-4 12,-4 18,-10 14,-14 6,-9 6,-13 3,-13 v -21 l -1,-1 -1,-10 -7,-19 -13,-26 -6,-20 V 70 l 5,-11 9,-8 13,-5 18,-1 1,-1 224,1 7,2 9,5 5,5 6,12 1,8 -1,1 -1,10 -8,15 -12,12 -15,10 -35,15 -21,7 h -4 l 5,13 39,80 6,6 7,4 7,2 h 199 l 4,1 1,-1 13,-1 9,-3 16,-9 12,-12 6,-9 8,-18 3,-11 2,-3 3,-11 2,-3 2,-8 2,-3 2,-8 2,-3 3,-11 2,-3 32,-90 1,-1 h 78 l 6,-2 7,-7 20,-36 H 751 l -1,1 -20,2 -18,5 -15,7 -13,9 -11,11 -7,10 -8,19 h 37 l 11,-10 8,-4 14,-4 h 10 l 1,-1 h 39 l 1,1 -61,169 -5,5 -12,4 H 565 l -7,-13 v -2 l -6,-11 v -2 l -6,-11 -13,-30 4,-3 10,-3 25,-12 24,-15 10,-8 11,-11 7,-9 6,-11 3,-9 1,-20 -5,-16 -9,-13 -6,-5 L 602,13 586,7 574,4 557,2 556,1 H 545 L 544,0 H 281 l -1,1 -16,1 -18,4 -14,5 -12,6 -13,10 -8,10 -5,10 -3,12 v 22 l 4,18 8,21 11,22 5,18 v 17 l -2,6 -5,8 -9,8 -10,5 -10,3 -12,1 -1,1 H 33 l -8,3 -6,6 z"
-             fill="#4c2f48"
-             fill-rule="evenodd"
-             id="path12" />
         </g>
       </g>
       <text

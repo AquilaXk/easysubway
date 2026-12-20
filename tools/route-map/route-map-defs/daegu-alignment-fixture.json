@@ -3,7 +3,7 @@
   "region": "대구권",
   "generatedFrom": {
     "geometry": "tools/route-map/route-map-defs/easy-subway-daegu-v3-geometry.json",
-    "geometrySha256": "4c406fce6901b3f7a147927e77366eeee11c4eb05521bbc38599cd5223365d6f",
+    "geometrySha256": "76bacb5725f4686c70ba7d82b9ebd6880cf91276fdce10afd36fcb85eb8c3dd6",
     "pack": "apps/mobile/assets/datapacks/capital.sqlite.gz",
     "packSha256": "f6cbde0580ea15687e48f53afe563fda7e131dfdf7bb3775991ff39e94dc8d3f"
   },

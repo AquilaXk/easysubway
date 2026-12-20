@@ -1684,10 +1684,9 @@ test("extractServiceTagObstacles: 자기폐쇄로 마감된 빈 표장 레이어
   assert.deepEqual(extractServiceTagObstacles(svgText), []);
 });
 
-test("extractServiceTagObstacles: 대구 동대구역 KTX·SRT 표장 bbox가 Chrome 실측과 일치한다", () => {
-  // Chrome(headless, getBBox/getScreenCTM) 실측 — root viewBox 사용자 좌표.
-  // 이 값은 오너 도식이 실제로 렌더하는 위치이며, 동대구역 환승 라벨 실측
-  // bbox(minX=2344.771)와 4.19px 떨어져 있어 겹치지 않는다.
+test("extractServiceTagObstacles: 대구 동대구역 KTX 표장 bbox가 실측과 일치한다", () => {
+  // 동대구역 KTX 단독 표장(2026-12-20 SRT 폐지 반영) — root viewBox 사용자 좌표.
+  // 동대구역 환승 라벨 실측 bbox(minX=2344.771)와 4.19px 떨어져 있어 겹치지 않는다.
   const svgText = readFileSync(
     path.join(
       import.meta.dirname,
@@ -1698,10 +1697,10 @@ test("extractServiceTagObstacles: 대구 동대구역 KTX·SRT 표장 bbox가 Ch
   const [obstacle] = extractServiceTagObstacles(svgText);
   assert.equal(obstacle.station, "동대구역");
   const measured = {
-    minX: 2277.7148,
-    minY: 839.9228,
-    maxX: 2340.5828,
-    maxY: 866.0353,
+    minX: 2277.7696,
+    minY: 845.407,
+    maxX: 2340.5826,
+    maxY: 860.3237,
   };
   const actual = {
     minX: obstacle.x - obstacle.halfWidth,

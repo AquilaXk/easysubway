@@ -6,7 +6,7 @@
    role="img"
    aria-labelledby="map-title map-description"
    preserveAspectRatio="xMidYMid meet"
-   id="daejeon-metro-line1-sma-v4-lowered-ktx-srt"
+   id="daejeon-metro-line1-sma-v4-lowered-ktx"
    data-family="easy-subway-sma-v4"
    data-base-unit-u="8px"
    data-line-width="18px"
@@ -35,7 +35,7 @@
    data-map-geometry="schematic-not-geospatial"
    data-map-content-vertical-offset="88px"
    data-top-overlap-fix="complete"
-   data-rail-service-markers="대전역:KTX,SRT"
+   data-rail-service-markers="대전역:KTX"
    data-rail-service-marker-count="1"
    data-rail-service-logo-source="easy-subway-daejeon-v1-sma-v4-normalized.svg"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
@@ -59,13 +59,13 @@
      inkscape:window-x="0"
      inkscape:window-y="30"
      inkscape:window-maximized="0"
-     inkscape:current-layer="daejeon-metro-line1-sma-v4-lowered-ktx-srt" />
+     inkscape:current-layer="daejeon-metro-line1-sma-v4-lowered-ktx" />
   <title
      id="map-title">대전 도시철도 1호선 노선도 — SMA v4 상단 여백 보정본</title>
   <desc
-     id="map-description">easy_subway_sma_v4 규격으로 정리한 편집 가능한 대전 도시철도 1호선 SVG. 운영 중인 22개 역의 역번호·역명·노드 좌표·노선 순서를 검증했으며, 대전 도시철도 내 활성 환승역은 표시하지 않는다. 본 노선도는 지리 좌표도가 아닌 개략 노선도이다. 상단 안내 영역과 노선도 본체의 겹침을 해소하기 위해 본체를 88px 아래로 이동함. 대전역에 easy_subway_sma_v4 인라인 벡터 KTX·SRT 마크를 적용함.</desc>
+     id="map-description">easy_subway_sma_v4 규격으로 정리한 편집 가능한 대전 도시철도 1호선 SVG. 운영 중인 22개 역의 역번호·역명·노드 좌표·노선 순서를 검증했으며, 대전 도시철도 내 활성 환승역은 표시하지 않는다. 본 노선도는 지리 좌표도가 아닌 개략 노선도이다. 상단 안내 영역과 노선도 본체의 겹침을 해소하기 위해 본체를 88px 아래로 이동함. 대전역에 easy_subway_sma_v4 인라인 벡터 KTX 마크를 적용함.</desc>
   <metadata
-     id="metadata1">{&quot;family_reference&quot;:&quot;easy_subway_sma_v4&quot;,&quot;scope&quot;:&quot;Daejeon Metro Line 1 active stations only&quot;,&quot;official_station_count&quot;:22,&quot;official_station_codes&quot;:[&quot;101&quot;,&quot;102&quot;,&quot;103&quot;,&quot;104&quot;,&quot;105&quot;,&quot;106&quot;,&quot;107&quot;,&quot;108&quot;,&quot;109&quot;,&quot;110&quot;,&quot;111&quot;,&quot;112&quot;,&quot;113&quot;,&quot;114&quot;,&quot;115&quot;,&quot;116&quot;,&quot;117&quot;,&quot;118&quot;,&quot;119&quot;,&quot;120&quot;,&quot;121&quot;,&quot;122&quot;],&quot;reference_tokens&quot;:{&quot;route_width_px&quot;:18.0,&quot;ordinary_node_radius_px&quot;:9.0,&quot;ordinary_node_stroke_px&quot;:2.7,&quot;terminal_node_radius_px&quot;:11.4,&quot;terminal_node_stroke_px&quot;:3.6,&quot;station_label_size_px&quot;:34.0,&quot;station_label_weight&quot;:700,&quot;transfer_label_size_px&quot;:38.0,&quot;transfer_badge_radius_px&quot;:16.683,&quot;transfer_shell_outline_width_px&quot;:55.318,&quot;transfer_shell_fill_width_px&quot;:43.903},&quot;active_transfer_station_count&quot;:0,&quot;transfer_tokens_retained_for_family_consistency&quot;:true,&quot;station_node_label_audit&quot;:&quot;passed&quot;,&quot;audit_date&quot;:&quot;2026-07-25&quot;,&quot;map_type&quot;:&quot;schematic_not_geospatial&quot;,&quot;rail_service_markers&quot;:{&quot;대전역&quot;:[&quot;KTX&quot;,&quot;SRT&quot;]},&quot;rail_logo_source&quot;:&quot;easy-subway-daejeon-v1-sma-v4-normalized.svg inline SVG paths&quot;,&quot;rail_logo_geometry_preserved&quot;:true}</metadata>
+     id="metadata1">{&quot;family_reference&quot;:&quot;easy_subway_sma_v4&quot;,&quot;scope&quot;:&quot;Daejeon Metro Line 1 active stations only&quot;,&quot;official_station_count&quot;:22,&quot;official_station_codes&quot;:[&quot;101&quot;,&quot;102&quot;,&quot;103&quot;,&quot;104&quot;,&quot;105&quot;,&quot;106&quot;,&quot;107&quot;,&quot;108&quot;,&quot;109&quot;,&quot;110&quot;,&quot;111&quot;,&quot;112&quot;,&quot;113&quot;,&quot;114&quot;,&quot;115&quot;,&quot;116&quot;,&quot;117&quot;,&quot;118&quot;,&quot;119&quot;,&quot;120&quot;,&quot;121&quot;,&quot;122&quot;],&quot;reference_tokens&quot;:{&quot;route_width_px&quot;:18.0,&quot;ordinary_node_radius_px&quot;:9.0,&quot;ordinary_node_stroke_px&quot;:2.7,&quot;terminal_node_radius_px&quot;:11.4,&quot;terminal_node_stroke_px&quot;:3.6,&quot;station_label_size_px&quot;:34.0,&quot;station_label_weight&quot;:700,&quot;transfer_label_size_px&quot;:38.0,&quot;transfer_badge_radius_px&quot;:16.683,&quot;transfer_shell_outline_width_px&quot;:55.318,&quot;transfer_shell_fill_width_px&quot;:43.903},&quot;active_transfer_station_count&quot;:0,&quot;transfer_tokens_retained_for_family_consistency&quot;:true,&quot;station_node_label_audit&quot;:&quot;passed&quot;,&quot;audit_date&quot;:&quot;2026-07-25&quot;,&quot;map_type&quot;:&quot;schematic_not_geospatial&quot;,&quot;rail_service_markers&quot;:{&quot;대전역&quot;:[&quot;KTX&quot;]},&quot;rail_logo_source&quot;:&quot;easy-subway-daejeon-v1-sma-v4-normalized.svg inline SVG paths&quot;,&quot;rail_logo_geometry_preserved&quot;:true}</metadata>
   <defs
      id="defs1">
     <pattern
@@ -93,9 +93,9 @@
     </clipPath>
     <style
        id="style1">
-    #daejeon-metro-line1-sma-v4-lowered-ktx-srt { font-family:Pretendard, &quot;Noto Sans CJK KR&quot;, sans-serif; }
-    #daejeon-metro-line1-sma-v4-lowered-ktx-srt text,
-    #daejeon-metro-line1-sma-v4-lowered-ktx-srt tspan { font-family:Pretendard, &quot;Noto Sans CJK KR&quot;, sans-serif; }
+    #daejeon-metro-line1-sma-v4-lowered-ktx { font-family:Pretendard, &quot;Noto Sans CJK KR&quot;, sans-serif; }
+    #daejeon-metro-line1-sma-v4-lowered-ktx text,
+    #daejeon-metro-line1-sma-v4-lowered-ktx tspan { font-family:Pretendard, &quot;Noto Sans CJK KR&quot;, sans-serif; }
     .ui-title { fill:#FFFFFF; font-size:32px; font-weight:900; letter-spacing:-1px; }
     #route-lines-layer path, .route-line { stroke-linecap:round; stroke-linejoin:round; stroke-miterlimit:1; shape-rendering:geometricPrecision; }
     #station-name-labels-layer text { paint-order:stroke; stroke:#FFFFFF; stroke-width:4px; stroke-linecap:round; stroke-linejoin:round; }
@@ -266,13 +266,13 @@
            data-line="1"
            data-station-code="104"
            data-state="active"
-           aria-label="대전역, KTX·SRT 고속철도 환승"
+           aria-label="대전역, KTX 고속철도 환승"
            data-station-order="4"
            data-official-station-name="대전역"
            data-node-role="ordinary"
            data-node-x="540"
            data-node-y="900"
-           data-rail-services="KTX,SRT">
+           data-rail-services="KTX">
           <circle
              id="station-node-line1-104"
              cx="540"
@@ -788,8 +788,8 @@
            data-node-y="900"
            data-status="active"
            data-station-order="4"
-           aria-label="대전역, KTX·SRT 고속철도 환승"
-           data-rail-services="KTX,SRT"><tspan
+           aria-label="대전역, KTX 고속철도 환승"
+           data-rail-services="KTX"><tspan
              id="station-label-line1-104-main"
              class="station-main"
              x="565.46564"
@@ -799,17 +799,17 @@
            class="rail-service-marks"
            data-station-code="104"
            data-station-name="대전역"
-           data-services="KTX,SRT"
+           data-services="KTX"
            data-logo-mode="inline-svg-paths"
            data-logo-source="easy-subway-daejeon-v1-sma-v4-normalized.svg"
            data-family-component="sma-v4-rail-service-marks"
-           aria-label="대전역 KTX·SRT 고속철도 환승"
+           aria-label="대전역 KTX 고속철도 환승"
            pointer-events="none">
           <title
-             id="rail-service-marks-line1-104-title">대전역 KTX·SRT 고속철도 환승</title>
+             id="rail-service-marks-line1-104-title">대전역 KTX 고속철도 환승</title>
           <g
              id="rail-service-ktx-line1-104"
-             transform="matrix(0.04747153,0,0,0.04499839,659.76348,884.8295)"
+             transform="matrix(0.04747153,0,0,0.04499839,659.76348,893.5)"
              aria-label="KTX"
              data-logo="KTX"
              data-role="station-rail-service-logo"
@@ -825,21 +825,6 @@
                id="rail-service-ktx-red-path-line1-104"
                d="m 958,0 h -9 l -1,1 -15,1 -1,1 -38,5 -25,5 -9,3 h -4 l -40,11 -43,15 -36,15 -39,19 -19,11 -30,20 -28,21 -50,43 -69,69 -46,51 -20,24 h 102 l 55,-69 46,-51 61,-59 46,-38 25,-18 28,-18 48,-25 42,-17 h 3 l 6,-3 22,-7 z"
                fill="#e00024"
-               fill-rule="evenodd"
-               style="stroke-width:0.946592" />
-          </g>
-          <g
-             id="rail-service-srt-line1-104"
-             transform="matrix(0.05199267,0,0,0.04928398,656.1119,903.63815)"
-             aria-label="SRT"
-             data-logo="SRT"
-             data-role="station-rail-service-logo"
-             data-station-code="104"
-             style="stroke-width:0.946592">
-            <path
-               id="rail-service-srt-path-line1-104"
-               d="m 473,82 h -68 l -61,170 h 67 z M 1,252 h 187 l 1,-1 h 9 l 1,-1 12,-1 17,-4 12,-4 18,-10 14,-14 6,-9 6,-13 3,-13 v -21 l -1,-1 -1,-10 -7,-19 -13,-26 -6,-20 V 70 l 5,-11 9,-8 13,-5 18,-1 1,-1 224,1 7,2 9,5 5,5 6,12 1,8 -1,1 -1,10 -8,15 -12,12 -15,10 -35,15 -21,7 h -4 l 5,13 39,80 6,6 7,4 7,2 h 199 l 4,1 1,-1 13,-1 9,-3 16,-9 12,-12 6,-9 8,-18 3,-11 2,-3 3,-11 2,-3 2,-8 2,-3 2,-8 2,-3 3,-11 2,-3 32,-90 1,-1 h 78 l 6,-2 7,-7 20,-36 H 751 l -1,1 -20,2 -18,5 -15,7 -13,9 -11,11 -7,10 -8,19 h 37 l 11,-10 8,-4 14,-4 h 10 l 1,-1 h 39 l 1,1 -61,169 -5,5 -12,4 H 565 l -7,-13 v -2 l -6,-11 v -2 l -6,-11 -13,-30 4,-3 10,-3 25,-12 24,-15 10,-8 11,-11 7,-9 6,-11 3,-9 1,-20 -5,-16 -9,-13 -6,-5 L 602,13 586,7 574,4 557,2 556,1 H 545 L 544,0 H 281 l -1,1 -16,1 -18,4 -14,5 -12,6 -13,10 -8,10 -5,10 -3,12 v 22 l 4,18 8,21 11,22 5,18 v 17 l -2,6 -5,8 -9,8 -10,5 -10,3 -12,1 -1,1 H 33 l -8,3 -6,6 z"
-               fill="#4c2f48"
                fill-rule="evenodd"
                style="stroke-width:0.946592" />
           </g>

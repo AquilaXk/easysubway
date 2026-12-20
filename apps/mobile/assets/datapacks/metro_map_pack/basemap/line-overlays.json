@@ -7,7 +7,7 @@
       "regions": {
         "busan": {
           "baseVector": "busan.vec",
-          "baseVectorSha256": "e06c9cd21c1f6e98c1a88e4ac3cb1e726f1f94dde339c0b198cd3f963c3a7931",
+          "baseVectorSha256": "5cfd88b4d240b8af57233a781acab5a03b78c7bb83cfeff42d6584b7be2f1ac8",
           "lines": {
             "line-ab1a041f6266": {
               "svgLineSlug": "line1",
@@ -43,7 +43,7 @@
         },
         "daegu": {
           "baseVector": "daegu.vec",
-          "baseVectorSha256": "8b653438f58e82c031bae772b33158a94abce4b268dc8aabd41b0ccbe756fa0f",
+          "baseVectorSha256": "c92d46ab1f232195cb4eea69f18f9e7be7748e25b6d7de0aaaedfcb48586d125",
           "lines": {
             "line-0ffaa95b1b5d": {
               "svgLineSlug": "line3",
@@ -69,7 +69,7 @@
         },
         "daejeon": {
           "baseVector": "daejeon.vec",
-          "baseVectorSha256": "67e1e1ff83acc006e7d48cef9de4bfe5236f7fad239c141769914742583d5784",
+          "baseVectorSha256": "5d7e248953ac6be954cd65121c2c97868ed2056945b8bdf997320630757ad6d0",
           "lines": {
             "line-7051a9c2525c": {
               "svgLineSlug": "1",
@@ -80,7 +80,7 @@
         },
         "gwangju": {
           "baseVector": "gwangju.vec",
-          "baseVectorSha256": "5766c73948f03edd530c69f5f8982807f8d6dfd848189cc5b184ca323b22312a",
+          "baseVectorSha256": "64230f6b1ead0b49c5d61880a4b05498d5cd3ac628a50560bc11db7c0f225d17",
           "lines": {
             "line-e57a361e8892": {
               "svgLineSlug": "1",
@@ -91,7 +91,7 @@
         },
         "seoul": {
           "baseVector": "seoul.vec",
-          "baseVectorSha256": "4bb44a0510ed4938eb1f7878be8df0cdc3a49222e5c8163e270896706a9004d6",
+          "baseVectorSha256": "719adfae3929ea32ba5a52d6a5ca4cb1453d4f0b4b3e9c11c5a2883e8fd3eb5a",
           "lines": {
             "line-051552e50435": {
               "svgLineSlug": "seohae",
@@ -222,7 +222,7 @@
       "regions": {
         "busan": {
           "baseVector": "busan.text.vec",
-          "baseVectorSha256": "341054d78f6b631ba53347b94e9a2edf250c954acf5370fa16ec2665ea0c7609",
+          "baseVectorSha256": "29be83ee7fdac058a421b2c0f65a370662b7daafa10d98e04948e16606e1d789",
           "lines": {
             "line-ab1a041f6266": {
               "svgLineSlug": "line1",
@@ -258,7 +258,7 @@
         },
         "daegu": {
           "baseVector": "daegu.text.vec",
-          "baseVectorSha256": "fc4ecb16bfd7dab25a124c5cb80b0caf7d77fa204f859aea5747c37ee5311d0f",
+          "baseVectorSha256": "0c2958b1fd0843c9420a7cde91c2a92ef56957e13809b8fb180938d9d831040c",
           "lines": {
             "line-0ffaa95b1b5d": {
               "svgLineSlug": "line3",
@@ -284,7 +284,7 @@
         },
         "daejeon": {
           "baseVector": "daejeon.text.vec",
-          "baseVectorSha256": "96f9d0ca29ff4613ddb41eaec7182d04136e372798264c81cf61e743ccd48e90",
+          "baseVectorSha256": "74545ce0bc81ac700b035cbdfe905e2d6ab6eaee16159fad7d816867d1e60e7e",
           "lines": {
             "line-7051a9c2525c": {
               "svgLineSlug": "1",
@@ -295,7 +295,7 @@
         },
         "gwangju": {
           "baseVector": "gwangju.text.vec",
-          "baseVectorSha256": "b5fca9323ef8f2a76942e97e634a8f062230a13c3a8c08f77344d0afeca8b413",
+          "baseVectorSha256": "75d39390ccb6c3e2c3876c5f6dd35385657621e5983eb1b97292e5990ae295ff",
           "lines": {
             "line-e57a361e8892": {
               "svgLineSlug": "1",
@@ -306,7 +306,7 @@
         },
         "seoul": {
           "baseVector": "seoul.text.vec",
-          "baseVectorSha256": "c147b8441178576c6c9ae39d8432fc0135d160746d16445456b50436a11532b0",
+          "baseVectorSha256": "03cfbe96fe8fa76aaf2715186d3684840b3bb0c9a261131ffd3022128c4d5620",
           "lines": {
             "line-051552e50435": {
               "svgLineSlug": "seohae",

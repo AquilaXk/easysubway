@@ -29,18 +29,18 @@ typedef _Ceiling = ({int paths, int texts, int invisible, int segments});
 
 const _ceilings = <RouteMapBasemapVariant, Map<String, _Ceiling>>{
   RouteMapBasemapVariant.outlined: {
-    '수도권': (paths: 1652, texts: 0, invisible: 0, segments: 67501),
-    '부산': (paths: 562, texts: 0, invisible: 0, segments: 12599),
-    '대구': (paths: 283, texts: 0, invisible: 0, segments: 9370),
-    '대전': (paths: 66, texts: 0, invisible: 0, segments: 2074),
-    '광주': (paths: 61, texts: 0, invisible: 0, segments: 2378),
+    '수도권': (paths: 1649, texts: 0, invisible: 0, segments: 67005),
+    '부산': (paths: 561, texts: 0, invisible: 0, segments: 12453),
+    '대구': (paths: 282, texts: 0, invisible: 0, segments: 9224),
+    '대전': (paths: 65, texts: 0, invisible: 0, segments: 1928),
+    '광주': (paths: 60, texts: 0, invisible: 0, segments: 2232),
   },
   RouteMapBasemapVariant.text: {
-    '수도권': (paths: 1697, texts: 1057, invisible: 0, segments: 7625),
-    '부산': (paths: 340, texts: 342, invisible: 0, segments: 1346),
-    '대구': (paths: 219, texts: 226, invisible: 0, segments: 866),
-    '대전': (paths: 55, texts: 47, invisible: 0, segments: 418),
-    '광주': (paths: 49, texts: 42, invisible: 0, segments: 399),
+    '수도권': (paths: 1696, texts: 1057, invisible: 0, segments: 7129),
+    '부산': (paths: 339, texts: 342, invisible: 0, segments: 1200),
+    '대구': (paths: 218, texts: 226, invisible: 0, segments: 720),
+    '대전': (paths: 54, texts: 47, invisible: 0, segments: 272),
+    '광주': (paths: 48, texts: 42, invisible: 0, segments: 253),
   },
 };
 

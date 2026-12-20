@@ -347,13 +347,13 @@ test("역명 라벨 전수 ↔ .vec 컴파일 입력 1:1 (라벨 글자가 전�
   }
 });
 
-test("KTX·SRT 표장 전수 ↔ 컴파일 입력 1:1 (누락 0 · 중복 0)", () => {
-  // 실측 기준선(2026-07-26). 컴파일러 인식기가 바뀌어 표장이 조용히 늘거나
-  // 줄면 이 수치가 먼저 깨진다.
+test("KTX 표장 전수 ↔ 컴파일 입력 1:1 (누락 0 · 중복 0)", () => {
+  // 실측 기준선(2026-12-20, SRT 폐지 반영: 전 권역 SRT 제거 + 동탄·평택지제 KTX 적용).
+  // 컴파일러 인식기가 바뀌어 표장이 조용히 늘거나 줄면 이 수치가 먼저 깨진다.
   const expectedMarkCounts = {
-    seoul: 17,
-    busan: 3,
-    daegu: 2,
+    seoul: 14,
+    busan: 2,
+    daegu: 1,
     daejeon: 1,
     gwangju: 1,
   };
@@ -387,6 +387,45 @@ test("KTX·SRT 표장 전수 ↔ 컴파일 입력 1:1 (누락 0 · 중복 0)", (
         `${region.id}: 표장 ${mark.id}가 컴파일 입력에 ${occurrences}회 — 정확히 1회여야 합니다(누락/중복).`,
       );
     }
+  }
+});
+
+test("SRT 폐지 가드: 5권역 노선도 SVG에 SRT 표장·속성이 없고 수서·동탄·평택지제에 KTX 표장이 있다", () => {
+  for (const region of REGIONS) {
+    const text = svgTextOf(region);
+    assert.doesNotMatch(
+      text,
+      /logo-srt|rail-service-srt|aria-label="[^"]*SRT[^"]*"|data-(?:rail-)?services="[^"]*SRT[^"]*"/i,
+      `${region.id}: 폐지된 SRT 표장 또는 속성이 남아 있습니다.`,
+    );
+    const marks = collectServiceMarks(text);
+    for (const mark of marks) {
+      assert.doesNotMatch(
+        mark.id,
+        /srt/i,
+        `${region.id}: 표장 ${mark.id}에 SRT 식별자가 남아 있습니다.`,
+      );
+      assert.doesNotMatch(
+        mark.markup,
+        /aria-label="SRT"|data-logo="SRT"/i,
+        `${region.id}: 표장 ${mark.id} 마크업에 SRT 로고가 남아 있습니다.`,
+      );
+    }
+  }
+
+  // 수서·동탄·평택지제역 KTX 표장 존재 및 인접성 검증
+  const seoulText = svgTextOf(REGIONS[0]);
+  const seoulMarks = collectServiceMarks(seoulText);
+  const seoulLabels = svgStationLabels(seoulText);
+  for (const station of ["수서", "동탄", "평택지제"]) {
+    const label = seoulLabels.find((entry) => entry.rendered === station);
+    assert.ok(label, `수도권 SVG에 ${station} 라벨이 있어야 합니다.`);
+    const nearbyKtx = seoulMarks.find((mark) => {
+      const cx = (mark.bounds.minX + mark.bounds.maxX) / 2;
+      const cy = (mark.bounds.minY + mark.bounds.maxY) / 2;
+      return /ktx/i.test(mark.id) && Math.hypot(cx - label.x, cy - label.y) < 40;
+    });
+    assert.ok(nearbyKtx, `수도권 SVG ${station}역 인근(40px 이내)에 KTX 표장이 있어야 합니다.`);
   }
 });
 
