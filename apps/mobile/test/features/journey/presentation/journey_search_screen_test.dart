@@ -14,6 +14,7 @@ import 'package:easysubway_mobile/features/journey/application/journey_search_co
 import 'package:easysubway_mobile/features/journey/domain/journey_repository.dart';
 import 'package:easysubway_mobile/features/journey/domain/transfer_guide.dart';
 import 'package:easysubway_mobile/features/journey/presentation/journey_search_screen.dart';
+import 'package:easysubway_mobile/features/journey/presentation/result/journey_result_widgets.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
@@ -2364,7 +2365,7 @@ void main() {
   });
 
   testWidgets(
-    'autoSearchOnReady는 진입·draft 변경 시 자동 검색하고, 중복·미완성 역에서는 요청하지 않는다',
+    'autoSearchOnReady는 진입·draft 변경 시 자동 검색하고, 중복·미완성 역에서는 요청하지 않고 이전 결과를 지운다',
     (tester) async {
       final repository = _Repository();
       final draft = ValueNotifier<RouteDraft>(_completeDraft());
@@ -2380,6 +2381,23 @@ void main() {
               draft: value,
               mobilityType: 'STANDARD',
               autoSearchOnReady: true,
+              onSwapOriginDestination: () {
+                final current = draft.value;
+                draft.value = RouteDraft(
+                  origin: current.destination,
+                  waypoint: current.waypoint,
+                  destination: current.origin,
+                  lastModifiedAt: DateTime.utc(2026, 8, 12, 0, 10),
+                );
+              },
+              onClearWaypoint: () {
+                final current = draft.value;
+                draft.value = RouteDraft(
+                  origin: current.origin,
+                  destination: current.destination,
+                  lastModifiedAt: DateTime.utc(2026, 8, 12, 0, 11),
+                );
+              },
               onShellBackToHome: () {},
               journeyNow: () => DateTime.utc(2026, 8, 12),
             ),
@@ -2400,16 +2418,62 @@ void main() {
         findsOneWidget,
       );
 
-      // 새 유효 경로로 바뀌면 자동으로 다시 검색한다.
+      // 새 유효 경로(경유역 포함)로 바뀌면 자동으로 다시 검색하고 헤더에 경유역을 표시한다.
       draft.value = RouteDraft(
         origin: _station('station-destination', '춘천'),
+        waypoint: _station('station-waypoint', '가평'),
         destination: _station('station-origin', '용산'),
         lastModifiedAt: DateTime.utc(2026, 8, 12, 0, 5),
       );
       await tester.pumpAndSettle();
       expect(repository.requests, hasLength(2));
       expect(repository.requests.last.originStationId, 'station-destination');
+      expect(repository.requests.last.viaStationId, 'station-waypoint');
       expect(repository.requests.last.destinationStationId, 'station-origin');
+      expect(
+        find.byKey(const Key('journey-result-route-waypoint')),
+        findsOneWidget,
+      );
+      expect(find.text('경유 가평역'), findsOneWidget);
+
+      // 부모 draft 동기화가 연결된 상태에서 스왑해도 중복 요청 없이 1회만 검색한다.
+      await tester.tap(find.byKey(const Key('journey-result-swap-button')));
+      await tester.pumpAndSettle();
+      expect(repository.requests, hasLength(3));
+      expect(repository.requests.last.originStationId, 'station-origin');
+      expect(
+        repository.requests.last.destinationStationId,
+        'station-destination',
+      );
+
+      // 경유역 삭제도 부모 draft 동기화와 맞물려 중복 요청 없이 1회만 검색한다.
+      await tester.tap(
+        find.byKey(const Key('journey-result-edit-route-button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('journeyWaypointClearButton')));
+      await tester.pumpAndSettle();
+      expect(repository.requests, hasLength(4));
+      expect(repository.requests.last.viaStationId, isNull);
+      expect(
+        find.byKey(const Key('journey-result-route-waypoint')),
+        findsNothing,
+      );
+
+      // 도착역이 비어 미완성 draft가 되면 이전 결과를 즉시 숨기고 요청하지 않는다.
+      draft.value = RouteDraft(
+        origin: _station('station-origin', '용산'),
+        destination: null,
+        lastModifiedAt: DateTime.utc(2026, 8, 12, 0, 12),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.requests, hasLength(4));
+      expect(find.byKey(const Key('journey-summary')), findsNothing);
+      expect(
+        find.byKey(const Key('journey-result-route-header')),
+        findsNothing,
+      );
+      expect(find.text('출발역과 도착역을 다시 확인해 주세요.'), findsOneWidget);
     },
   );
 
@@ -2447,9 +2511,114 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(Icon), findsNothing);
+
+        // 기준 탭과 기준 시각 줄의 구분선은 좌우 전체 폭으로 이어진다.
+        final screenWidth = tester.getSize(find.byType(Scaffold)).width;
+        final tabBarRect = tester.getRect(find.byType(JourneyCriterionTabBar));
+        expect(tabBarRect.left, 0);
+        expect(tabBarRect.right, screenWidth);
+        final basisBox = find.byType(JourneyBasisRow);
+        if (basisBox.evaluate().isNotEmpty) {
+          final basisRect = tester.getRect(basisBox);
+          expect(basisRect.left, 0);
+          expect(basisRect.right, screenWidth);
+        }
       } finally {
         semantics.dispose();
       }
+    },
+  );
+
+  testWidgets('글자 2.0배에서 요약 시간 행은 출발·도착을 세로로 쌓아 말줄임 없이 표시한다', (tester) async {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(720, 1600);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2.0)),
+          child: child!,
+        ),
+        home: JourneySearchScreen(
+          repository: _Repository(),
+          attestor: const FixtureIntegrityAttestor(),
+          draft: _completeDraft(),
+          mobilityType: 'STANDARD',
+          autoSearchOnReady: true,
+          onShellBackToHome: () {},
+          journeyNow: () => DateTime.utc(2026, 8, 12),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final timeRow = find.byKey(const Key('journey-summary-time-row'));
+    final texts = tester
+        .widgetList<Text>(
+          find.descendant(of: timeRow, matching: find.byType(Text)),
+        )
+        .toList();
+    expect(texts, hasLength(2));
+    for (final text in texts) {
+      expect(text.maxLines, isNull);
+      expect(text.overflow, isNull);
+    }
+    final departureRect = tester.getRect(find.text(texts[0].data!));
+    final arrivalRect = tester.getRect(find.text(texts[1].data!));
+    expect(arrivalRect.top, greaterThanOrEqualTo(departureRect.bottom));
+  });
+
+  testWidgets(
+    '긴 방면명이 있어도 기본 배율 384dp 폭에서 실시간·시간표 칩이 같은 행 오른쪽에 정렬되고 48dp 터치 영역을 지킨다',
+    (tester) async {
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = const Size(768, 1600);
+      addTearDown(tester.view.reset);
+
+      final repository = _Repository();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneySearchScreen(
+            repository: repository,
+            attestor: const FixtureIntegrityAttestor(),
+            draft: _completeDraft(),
+            mobilityType: 'STANDARD',
+            autoSearchOnReady: true,
+            onShellBackToHome: () {},
+            onOpenStation: (_) {},
+            onOpenStationTimetable: (_) {},
+            stationNameResolver: (id) async => switch (id) {
+              'station-direction' => '총신대입구(이수)',
+              'station-origin' => '동작',
+              'station-destination' => '사당',
+              _ => id,
+            },
+            journeyNow: () => DateTime.utc(2026, 8, 12),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final directionFinder = find.text('총신대입구(이수)역 방면');
+      final realtimeFinder = find.byKey(const Key('journey-ride-realtime-1'));
+      final timetableFinder = find.byKey(const Key('journey-ride-timetable-1'));
+      expect(directionFinder, findsOneWidget);
+      expect(realtimeFinder, findsOneWidget);
+      expect(timetableFinder, findsOneWidget);
+
+      final directionRect = tester.getRect(directionFinder);
+      final realtimeRect = tester.getRect(realtimeFinder);
+      final timetableRect = tester.getRect(timetableFinder);
+      expect(realtimeRect.left, greaterThan(directionRect.right));
+      expect(timetableRect.left, greaterThan(realtimeRect.right));
+      expect(realtimeRect.height, greaterThanOrEqualTo(48));
+      expect(realtimeRect.width, greaterThanOrEqualTo(48));
+      expect(timetableRect.height, greaterThanOrEqualTo(48));
+      expect(timetableRect.width, greaterThanOrEqualTo(48));
     },
   );
 }

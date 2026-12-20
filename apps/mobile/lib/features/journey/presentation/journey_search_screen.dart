@@ -148,8 +148,15 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_autoSearchSignature() != signature) return;
-      unawaited(_search());
+      unawaited(_runAutoSearch(signature));
     });
+  }
+
+  Future<void> _runAutoSearch(String signature) async {
+    final started = await _runSearch(_searchCommand());
+    if (!started && _lastAutoSearchedSignature == signature) {
+      _lastAutoSearchedSignature = null;
+    }
   }
 
   @override
@@ -282,6 +289,12 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     final draftChanged = oldWidget.draft != widget.draft;
     if (draftChanged) {
       _draft = widget.draft;
+      if (_autoSearchSignature() == null) {
+        _lastAutoSearchedSignature = null;
+        if (_controller.state.status != JourneySearchStatus.idle) {
+          _controller.reset();
+        }
+      }
     }
     if (oldWidget.initialWalkingPace != widget.initialWalkingPace &&
         widget.initialWalkingPace != null) {
@@ -468,6 +481,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     return JourneyCriterionTabBar(
       tabs: tabs,
       selected: selected?.criterion,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: EasySubwaySpacing.lg,
+      ),
       onSelect: _isAlarmTransitioning
           ? null
           : (tab) {
@@ -546,7 +562,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         state.status != JourneySearchStatus.searching &&
         !_isAlarmTransitioning;
     final hasResult =
-        duplicateCopy == null && state.status == JourneySearchStatus.success;
+        valid &&
+        duplicateCopy == null &&
+        state.status == JourneySearchStatus.success;
     final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 20;
     final submitEnabled = controlsEnabled && _searchCommand() != null;
     final gap = hasResult ? 6.0 : 8.0;
@@ -621,16 +639,18 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
             ],
           );
     final pinActionControls = !collapsedResult || !isScaledUp;
-    final header = Padding(
-      padding: EdgeInsets.fromLTRB(16, hasResult ? 8 : 16, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          routeField,
-          if (pinActionControls) actionControls,
-          if (hasResult) ...[const SizedBox(height: 8), _criterionTabs(state)],
-        ],
-      ),
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, hasResult ? 8 : 16, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [routeField, if (pinActionControls) actionControls],
+          ),
+        ),
+        if (hasResult) ...[const SizedBox(height: 8), _criterionTabs(state)],
+      ],
     );
     final Widget scrollBody;
     if (duplicateCopy != null) {

@@ -397,6 +397,31 @@ class JourneyTimeline extends StatelessWidget {
           onPressed: () => open(node.boardingStationId),
         ),
     ];
+    final isScaledUp = scaler.scale(16) > 22;
+    final inlineChips = chips.isNotEmpty && !isScaledUp && contentWidth >= 240;
+    final infoWidth = inlineChips
+        ? math.max(0.0, contentWidth - chips.length * 64.0 - 8.0)
+        : contentWidth;
+    final infoColumn = Semantics(
+      label: node.semanticsLabel,
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (node.directionLabel case final direction?)
+              Text(direction, style: _bodyStyle),
+            if (node.isExpress) const Text('급행', style: _expressStyle),
+            for (final line in node.carDoorLines)
+              _carDoorLine(
+                line,
+                baseStyle: bodyBaseStyle,
+                scaler: scaler,
+                contentWidth: infoWidth,
+              ),
+          ],
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -408,43 +433,37 @@ class JourneyTimeline extends StatelessWidget {
           semanticsLabel: '${node.lineName} ${node.boardingHeading}',
           onTap: _openStation(node.boardingStationId),
         ),
-        const SizedBox(height: EasySubwaySpacing.sm),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          spacing: EasySubwaySpacing.sm,
-          runSpacing: EasySubwaySpacing.sm,
-          children: [
-            Semantics(
-              label: node.semanticsLabel,
-              child: ExcludeSemantics(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (node.directionLabel case final direction?)
-                      Text(direction, style: _bodyStyle),
-                    if (node.isExpress) const Text('급행', style: _expressStyle),
-                    for (final line in node.carDoorLines)
-                      _carDoorLine(
-                        line,
-                        baseStyle: bodyBaseStyle,
-                        scaler: scaler,
-                        contentWidth: contentWidth,
-                      ),
-                  ],
+        const SizedBox(height: EasySubwaySpacing.xs),
+        if (inlineChips)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: infoColumn),
+              const SizedBox(width: EasySubwaySpacing.sm),
+              for (var i = 0; i < chips.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                chips[i],
+              ],
+            ],
+          )
+        else
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: EasySubwaySpacing.sm,
+            runSpacing: EasySubwaySpacing.sm,
+            children: [
+              infoColumn,
+              if (chips.isNotEmpty)
+                Wrap(
+                  spacing: EasySubwaySpacing.sm,
+                  runSpacing: EasySubwaySpacing.xs,
+                  children: chips,
                 ),
-              ),
-            ),
-            if (chips.isNotEmpty)
-              Wrap(
-                spacing: EasySubwaySpacing.sm,
-                runSpacing: EasySubwaySpacing.xs,
-                children: chips,
-              ),
-          ],
-        ),
+            ],
+          ),
         boardingExtras(node),
-        const SizedBox(height: EasySubwaySpacing.md),
+        const SizedBox(height: EasySubwaySpacing.sm),
         _TrainCard(node: node),
       ],
     );

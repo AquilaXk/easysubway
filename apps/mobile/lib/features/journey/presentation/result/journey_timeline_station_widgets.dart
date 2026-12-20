@@ -103,25 +103,41 @@ class _StationChip extends StatelessWidget {
       label: semanticsLabel,
       excludeSemantics: true,
       onTap: onPressed,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(
-            EasySubwayTouchTarget.iconOnly,
-            EasySubwayTouchTarget.iconOnly,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(EasySubwayRadius.sheet),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: EasySubwayTouchTarget.iconOnly,
+            minHeight: EasySubwayTouchTarget.iconOnly,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: EasySubwaySpacing.md),
-          foregroundColor: EasySubwayAccessibleColors.text,
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(EasySubwayRadius.sheet),
-          ),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 15,
-            color: EasySubwayAccessibleColors.text,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: EasySubwayAccessibleColors.surfaceDefault,
+                shape: RoundedRectangleBorder(
+                  side: const BorderSide(
+                    color: EasySubwayAccessibleColors.line,
+                  ),
+                  borderRadius: BorderRadius.circular(EasySubwayRadius.sheet),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: EasySubwayAccessibleColors.text,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

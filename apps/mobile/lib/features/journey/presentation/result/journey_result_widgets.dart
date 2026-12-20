@@ -27,6 +27,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
     required this.onSelect,
     required this.lastTrainSelected,
     required this.onLastTrain,
+    this.contentPadding = EdgeInsets.zero,
     super.key,
   });
 
@@ -38,6 +39,9 @@ class JourneyCriterionTabBar extends StatelessWidget {
   final bool lastTrainSelected;
   final VoidCallback? onLastTrain;
 
+  /// 하단 구분선은 전체 폭으로 두고 탭 목록 좌우에만 여백을 준다.
+  final EdgeInsetsGeometry contentPadding;
+
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
@@ -46,48 +50,25 @@ class JourneyCriterionTabBar extends StatelessWidget {
           bottom: BorderSide(color: EasySubwayAccessibleColors.line),
         ),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isScaledUp = MediaQuery.textScalerOf(context).scale(17) > 22;
-          final lastTrainTab = _tab(
-            key: const Key('journey-last-train-tab'),
-            label: '막차',
-            svgIconName: 'clock',
-            selected: lastTrainSelected,
-            onTap: onLastTrain,
-          );
-          if (isScaledUp || constraints.maxWidth < 300) {
-            return SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                spacing: EasySubwaySpacing.md,
-                runSpacing: EasySubwaySpacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  for (final tab in tabs)
-                    _tab(
-                      key: Key('journey-criterion-${tab.criterion.name}'),
-                      label: tab.label,
-                      selected: tab.criterion == selected,
-                      onTap: switch (onSelect) {
-                        final select? => () => select(tab),
-                        null => null,
-                      },
-                    ),
-                  lastTrainTab,
-                ],
-              ),
+      child: Padding(
+        padding: contentPadding,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isScaledUp = MediaQuery.textScalerOf(context).scale(17) > 22;
+            final lastTrainTab = _tab(
+              key: const Key('journey-last-train-tab'),
+              label: '막차',
+              svgIconName: 'clock',
+              selected: lastTrainSelected,
+              onTap: onLastTrain,
             );
-          }
-          final innerSpacing = constraints.maxWidth >= 340
-              ? EasySubwaySpacing.sm
-              : EasySubwaySpacing.lg;
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
+            if (isScaledUp || constraints.maxWidth < 300) {
+              return SizedBox(
+                width: double.infinity,
                 child: Wrap(
-                  spacing: innerSpacing,
+                  spacing: EasySubwaySpacing.md,
+                  runSpacing: EasySubwaySpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
                     for (final tab in tabs)
                       _tab(
@@ -99,14 +80,40 @@ class JourneyCriterionTabBar extends StatelessWidget {
                           null => null,
                         },
                       ),
+                    lastTrainTab,
                   ],
                 ),
-              ),
-              const SizedBox(width: EasySubwaySpacing.sm),
-              lastTrainTab,
-            ],
-          );
-        },
+              );
+            }
+            final innerSpacing = constraints.maxWidth >= 340
+                ? EasySubwaySpacing.sm
+                : EasySubwaySpacing.lg;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: innerSpacing,
+                    children: [
+                      for (final tab in tabs)
+                        _tab(
+                          key: Key('journey-criterion-${tab.criterion.name}'),
+                          label: tab.label,
+                          selected: tab.criterion == selected,
+                          onTap: switch (onSelect) {
+                            final select? => () => select(tab),
+                            null => null,
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: EasySubwaySpacing.sm),
+                lastTrainTab,
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -228,9 +235,9 @@ class JourneyResultSummaryView extends StatelessWidget {
     fontSize: 17,
     color: EasySubwayAccessibleColors.secondaryText,
   );
-  static const _line = TextStyle(
-    fontSize: 18,
-    color: EasySubwayAccessibleColors.text,
+  static const _metaTabular = TextStyle(
+    fontSize: 17,
+    color: EasySubwayAccessibleColors.secondaryText,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static const _time = TextStyle(
@@ -301,7 +308,9 @@ class JourneyResultSummaryView extends StatelessWidget {
                                     ),
                                   ),
                                   const SizedBox(width: EasySubwaySpacing.sm),
-                                  Flexible(child: Text(fare, style: _line)),
+                                  Flexible(
+                                    child: Text(fare, style: _metaTabular),
+                                  ),
                                 ],
                               ),
                             ),
@@ -316,7 +325,7 @@ class JourneyResultSummaryView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: EasySubwaySpacing.md),
-        _timeRow(departure, arrival),
+        _timeRow(context, departure, arrival),
         if (showStairFree) ...[
           const SizedBox(height: 8),
           const ExcludeSemantics(
@@ -330,9 +339,14 @@ class JourneyResultSummaryView extends StatelessWidget {
     );
   }
 
-  Widget _timeRow(String departure, String arrival) {
-    final departureCell = _timeCell(departure, onTap: onDepartureTap);
-    final arrivalCell = _timeCell(arrival, onTap: null);
+  Widget _timeRow(BuildContext context, String departure, String arrival) {
+    final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 20;
+    final departureCell = _timeCell(
+      departure,
+      onTap: onDepartureTap,
+      allowWrap: isScaledUp,
+    );
+    final arrivalCell = _timeCell(arrival, onTap: null, allowWrap: isScaledUp);
     return Container(
       key: const Key('journey-summary-time-row'),
       decoration: ShapeDecoration(
@@ -342,23 +356,41 @@ class JourneyResultSummaryView extends StatelessWidget {
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
         ),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: departureCell),
-            const VerticalDivider(
-              width: 1,
-              color: EasySubwayAccessibleColors.line,
+      child: isScaledUp
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                departureCell,
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: EasySubwayAccessibleColors.line,
+                ),
+                arrivalCell,
+              ],
+            )
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: departureCell),
+                  const VerticalDivider(
+                    width: 1,
+                    color: EasySubwayAccessibleColors.line,
+                  ),
+                  Expanded(child: arrivalCell),
+                ],
+              ),
             ),
-            Expanded(child: arrivalCell),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _timeCell(String label, {VoidCallback? onTap}) {
+  Widget _timeCell(
+    String label, {
+    VoidCallback? onTap,
+    bool allowWrap = false,
+  }) {
     final content = ConstrainedBox(
       constraints: const BoxConstraints(
         minHeight: EasySubwayTouchTarget.iconOnly,
@@ -372,8 +404,9 @@ class JourneyResultSummaryView extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: allowWrap ? null : 1,
+                overflow: allowWrap ? null : TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: _time,
               ),
             ),
@@ -756,9 +789,14 @@ class _RenderProportionalWrap extends RenderBox
 
 /// `오전 12:36 기준 (출발 대기 4시간 35분)` 줄. 위아래 구분선으로 요약과 상세를 나눈다.
 class JourneyBasisRow extends StatelessWidget {
-  const JourneyBasisRow({required this.label, super.key});
+  const JourneyBasisRow({
+    required this.label,
+    this.horizontalPadding = 0,
+    super.key,
+  });
 
   final String label;
+  final double horizontalPadding;
 
   static const _style = TextStyle(
     fontSize: 16,
@@ -772,7 +810,10 @@ class JourneyBasisRow extends StatelessWidget {
       children: [
         const Divider(height: 1, color: EasySubwayAccessibleColors.line),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: EasySubwaySpacing.md),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: EasySubwaySpacing.md,
+          ),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final scaler = MediaQuery.textScalerOf(context);

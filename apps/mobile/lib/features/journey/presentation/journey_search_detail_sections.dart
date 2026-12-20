@@ -156,7 +156,12 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                               : EasySubwayAccessibleColors.contentMuted,
                         ),
                       ),
-                onDepartureTap: () => unawaited(_openDepartureSheet()),
+                onDepartureTap:
+                    _isAlarmTransitioning ||
+                        _controller.state.status ==
+                            JourneySearchStatus.searching
+                    ? null
+                    : () => unawaited(_openDepartureSheet()),
               ),
               const SizedBox(height: EasySubwaySpacing.lg),
               JourneySegmentBar(
@@ -167,12 +172,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
           ),
         ),
         if (viewModel.basisLabel case final basis?)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: EasySubwaySpacing.lg,
-            ),
-            child: JourneyBasisRow(label: basis),
-          )
+          JourneyBasisRow(label: basis, horizontalPadding: EasySubwaySpacing.lg)
         else
           const Divider(
             height: 1,

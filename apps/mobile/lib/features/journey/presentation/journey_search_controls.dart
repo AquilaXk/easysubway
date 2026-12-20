@@ -78,16 +78,18 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     }
   }
 
-  Future<void> _search() => _runSearch(_searchCommand());
+  Future<void> _search() async {
+    await _runSearch(_searchCommand());
+  }
 
   /// 계단 없는 경로만 요청했다가 그런 경로가 없을 때(422
   /// ACCESSIBILITY_CONSTRAINT_UNSATISFIED) 사용자가 고르는 다음 행동이다.
   /// 같은 조건으로 계단 제약만 풀어(NONE) 계단 여부를 표시한 일반 경로를 받는다.
   /// 계약상 NO_STAIRS는 NONE과 함께 보낼 수 없으므로, 두 프로필 모두 계단 없는
   /// 경로를 우선 고르는 STEP_FREE로 보낸다(backend #471 결과 구성 규칙).
-  Future<void> _showStandardRoutes() {
+  Future<void> _showStandardRoutes() async {
     final command = _searchCommand();
-    return _runSearch(
+    await _runSearch(
       command == null
           ? null
           : JourneySearchCommand(
@@ -106,15 +108,16 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     );
   }
 
-  Future<void> _runSearch(JourneySearchCommand? command) async {
-    if (command == null || _isAlarmTransitioning) return;
+  Future<bool> _runSearch(JourneySearchCommand? command) async {
+    if (command == null || _isAlarmTransitioning) return false;
     final alarmController = widget.getOffAlarmController;
     if (alarmController != null &&
         alarmController.state.enabled &&
         !await _disableAlarmBeforeTransition(alarmController)) {
-      return;
+      return false;
     }
     await _controller.search(command);
+    return true;
   }
 
   Future<bool> _prepareForTemporalChange() async {
@@ -328,10 +331,17 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         lastModifiedAt: (widget.journeyNow ?? DateTime.now)(),
       );
     });
+    final nextSignature = _autoSearchSignature();
+    final shouldSearch =
+        wasSuccess || (widget.autoSearchOnReady && nextSignature != null);
+    _lastAutoSearchedSignature = shouldSearch ? nextSignature : null;
     unawaited(_syncSavedRouteState());
     widget.onSwapOriginDestination?.call();
-    if (wasSuccess) {
-      await _search();
+    if (shouldSearch) {
+      final started = await _runSearch(_searchCommand());
+      if (!started && _lastAutoSearchedSignature == nextSignature) {
+        _lastAutoSearchedSignature = null;
+      }
     } else {
       _controller.reset();
     }
@@ -348,10 +358,17 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         lastModifiedAt: (widget.journeyNow ?? DateTime.now)(),
       );
     });
+    final nextSignature = _autoSearchSignature();
+    final shouldSearch =
+        wasSuccess || (widget.autoSearchOnReady && nextSignature != null);
+    _lastAutoSearchedSignature = shouldSearch ? nextSignature : null;
     unawaited(_syncSavedRouteState());
     widget.onClearWaypoint?.call();
-    if (wasSuccess) {
-      await _search();
+    if (shouldSearch) {
+      final started = await _runSearch(_searchCommand());
+      if (!started && _lastAutoSearchedSignature == nextSignature) {
+        _lastAutoSearchedSignature = null;
+      }
     } else {
       _controller.reset();
     }
@@ -359,6 +376,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
 
   Widget _resultRouteHeader() {
     final originName = _draft.origin?.displayName ?? '출발역';
+    final waypointName = _draft.waypoint?.displayName;
     final destinationName = _draft.destination?.displayName ?? '도착역';
     return Container(
       key: const Key('journey-result-route-header'),
@@ -372,59 +390,98 @@ extension _JourneySearchControls on _JourneySearchScreenState {
           side: BorderSide(color: EasySubwayAccessibleColors.line),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const RouteRoleDot(color: EasySubwayRouteDotColors.origin),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              originName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                color: EasySubwayAccessibleColors.text,
+          Row(
+            children: [
+              const RouteRoleDot(color: EasySubwayRouteDotColors.origin),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  originName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    color: EasySubwayAccessibleColors.text,
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: AppSvgIcon.tabler(
+                  'chevron-right',
+                  size: 16,
+                  color: EasySubwayAccessibleColors.contentMuted,
+                ),
+              ),
+              const RouteRoleDot(color: EasySubwayRouteDotColors.destination),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  destinationName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    color: EasySubwayAccessibleColors.text,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('journey-result-edit-route-button'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(56, EasySubwayTouchTarget.general),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () =>
+                    _updateState(() => _showRouteInputAfterResult = true),
+                icon: const AppSvgIcon.tabler(
+                  'edit',
+                  size: 18,
+                  color: EasySubwayAccessibleColors.interactionPrimary,
+                ),
+                label: const Text('변경'),
+              ),
+            ],
+          ),
+          if (waypointName != null) ...[
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Divider(
+                height: 1,
+                thickness: 0.5,
+                color: EasySubwayAccessibleColors.line,
               ),
             ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: AppSvgIcon.tabler(
-              'chevron-right',
-              size: 16,
-              color: EasySubwayAccessibleColors.contentMuted,
-            ),
-          ),
-          const RouteRoleDot(color: EasySubwayRouteDotColors.destination),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              destinationName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                color: EasySubwayAccessibleColors.text,
+            Padding(
+              key: const Key('journey-result-route-waypoint'),
+              padding: const EdgeInsets.fromLTRB(0, 6, 8, 4),
+              child: Row(
+                children: [
+                  const RouteRoleDot(color: EasySubwayRouteDotColors.waypoint),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '경유 $waypointName',
+                      semanticsLabel: _draft.waypointLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: EasySubwayFontWeight.regular,
+                        color: EasySubwayAccessibleColors.secondaryText,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          TextButton.icon(
-            key: const Key('journey-result-edit-route-button'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(56, EasySubwayTouchTarget.general),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            onPressed: () =>
-                _updateState(() => _showRouteInputAfterResult = true),
-            icon: const AppSvgIcon.tabler(
-              'edit',
-              size: 18,
-              color: EasySubwayAccessibleColors.interactionPrimary,
-            ),
-            label: const Text('변경'),
-          ),
+          ],
         ],
       ),
     );
