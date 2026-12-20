@@ -354,7 +354,7 @@ docker network create --internal "${network}" >/dev/null
 docker volume create "${volume}" >/dev/null
 docker run -d --name "${clone_db}" --network "${network}" --network-alias db \
 	--cpus 1 --memory 2g --memory-swap 2g --pids-limit 256 \
-	-v "${volume}:/var/lib/postgresql/data" \
+	-v "${volume}:/var/lib/postgresql" \
 	-e POSTGRES_DB=easysubway_rehearsal -e POSTGRES_USER=rehearsal -e POSTGRES_PASSWORD=rehearsal_local \
 	"${postgres_image}" >/dev/null
 

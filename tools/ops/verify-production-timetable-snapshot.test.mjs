@@ -197,3 +197,9 @@ test("verify-production-timetable-snapshot.sh supports EASYSUBWAY_RUNTIME=k3s an
   assert.match(ok.stdout, /k3s production timetable snapshot verified/u);
   assert.match(readFileSync(sb.k3sLog, "utf8"), /exec statefulset\/postgres/u);
 });
+
+test("verify-production-timetable-snapshot.sh mounts PostgreSQL 18 clone volume at /var/lib/postgresql", () => {
+  const scriptContent = readFileSync(SCRIPT, "utf8");
+  assert.match(scriptContent, /-v "\$\{volume\}:\/var\/lib\/postgresql"/u);
+  assert.doesNotMatch(scriptContent, /\/var\/lib\/postgresql\/data\b/u);
+});
