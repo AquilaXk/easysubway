@@ -2649,7 +2649,7 @@ void main() {
     await tester.tap(find.byTooltip('알림 설정'));
     await tester.pumpAndSettle();
     expect(
-      find.byKey(const Key('notificationSettingsSaveButton')),
+      find.byKey(const Key('notificationSwitch-masterPushAlerts')),
       findsOneWidget,
     );
   });
@@ -9486,8 +9486,6 @@ void main() {
       expect(find.text('큰 글자'), findsNothing);
       expect(find.text('고대비'), findsOneWidget);
       expect(find.text('간편 보기'), findsOneWidget);
-      expect(find.text('켜짐'), findsWidgets);
-      expect(find.text('꺼짐'), findsWidgets);
       expect(
         EasySubwayAccessibleColors.brandSignature,
         const Color(0xFF5C6BC0),
@@ -11450,7 +11448,7 @@ void main() {
       await tester.tap(
         find.byKey(const Key('notificationSwitch-dataQualityAlerts')),
       );
-      await tester.tap(find.byKey(const Key('notificationSettingsSaveButton')));
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
 
       expect(notificationRepository.savedSettings, hasLength(1));
@@ -11466,8 +11464,7 @@ void main() {
         notificationRepository.savedSettings.single.reportStatusAlerts,
         isTrue,
       );
-      expect(find.text('변경 시 자동으로 저장됩니다'), findsOneWidget);
-      expect(find.bySemanticsLabel('알림 설정 저장'), findsOneWidget);
+      expect(find.textContaining('자동으로 저장'), findsNothing);
 
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));

@@ -66,6 +66,84 @@ class SubwayTileGroup extends StatelessWidget {
   }
 }
 
+/// 설정·알림 설정 계열 화면이 공유하는 섹션 제목.
+///
+/// Flutter `textContrastGuideline`은 글자 경계를 4dp 넓힌 영역의 색 빈도로 글자색을
+/// 추정하므로, 제목 아래 카드 테두리가 그 영역에 들어오지 않게 하단 여백을 8dp로 둔다.
+class SubwaySettingsSectionHeader extends StatelessWidget {
+  const SubwaySettingsSectionHeader({
+    required this.title,
+    this.topPadding = EasySubwaySpacing.lg,
+    this.boxKey,
+    super.key,
+  });
+
+  final String title;
+  final double topPadding;
+  final Key? boxKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      key: boxKey,
+      color: EasySubwayAccessibleColors.scaffoldSurface,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            topPadding,
+            20,
+            EasySubwaySpacing.sm,
+          ),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: EasySubwayAccessibleColors.secondaryText,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 설정·알림 설정 화면이 공유하는 스위치 컨트롤.
+///
+/// 일반 모드에서는 외곽선을 숨겨 참조 앱과 동일한 깔끔한 필 트랙을 유지하고,
+/// 고대비 모드에서는 1.5dp 외곽선으로 경계를 강조한다.
+class SubwaySwitch extends StatelessWidget {
+  const SubwaySwitch({required this.value, required this.onChanged, super.key});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final highContrast = MediaQuery.highContrastOf(context);
+    return Switch(
+      value: value,
+      onChanged: onChanged,
+      activeThumbColor: EasySubwayAccessibleColors.interactionOnPrimary,
+      activeTrackColor: EasySubwayAccessibleColors.switchActiveTrack,
+      inactiveThumbColor: EasySubwayAccessibleColors.interactionOnPrimary,
+      inactiveTrackColor: EasySubwayAccessibleColors.switchInactiveTrack,
+      trackOutlineColor: WidgetStatePropertyAll(
+        highContrast
+            ? EasySubwayAccessibleColors.highContrastText
+            : Colors.transparent,
+      ),
+      trackOutlineWidth: WidgetStatePropertyAll(highContrast ? 1.5 : 0),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+}
+
 /// [SubwayTileGroup] 내부의 단일 터치 가능/표시용 타일 행.
 class SubwayTile extends StatelessWidget {
   const SubwayTile({
@@ -78,6 +156,7 @@ class SubwayTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.showChevron = true,
+    this.enabled = true,
   });
 
   final String title;
@@ -88,6 +167,7 @@ class SubwayTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool showChevron;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -97,8 +177,17 @@ class SubwayTile extends StatelessWidget {
         : EasySubwaySpacing.lg;
     final badgePadding = isScaledUp ? 6.0 : 8.0;
     final leadingGap = isScaledUp ? EasySubwaySpacing.sm : EasySubwaySpacing.md;
+    final effectiveOnTap = enabled ? onTap : null;
+    final titleColor = enabled
+        ? EasySubwayAccessibleColors.contentPrimary
+        : EasySubwayAccessibleColors.contentMuted;
+    final subtitleColor = enabled
+        ? EasySubwayAccessibleColors.contentSecondary
+        : EasySubwayAccessibleColors.contentMuted;
     final rowContent = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52),
+      constraints: const BoxConstraints(
+        minHeight: EasySubwayTouchTarget.general,
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPadding,
@@ -138,10 +227,10 @@ class SubwayTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: EasySubwayFontWeight.emphasis,
-                      color: EasySubwayAccessibleColors.contentPrimary,
+                      color: titleColor,
                       height: 1.3,
                     ),
                   ),
@@ -149,10 +238,10 @@ class SubwayTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                        color: subtitleColor,
                         height: 1.35,
                       ),
                     ),
@@ -161,9 +250,9 @@ class SubwayTile extends StatelessWidget {
               ),
             ),
             if (trailing != null) ...[
-              const SizedBox(width: EasySubwaySpacing.sm),
+              const SizedBox(width: EasySubwaySpacing.md),
               trailing!,
-            ] else if (onTap != null && showChevron) ...[
+            ] else if (effectiveOnTap != null && showChevron) ...[
               const SizedBox(width: EasySubwaySpacing.sm),
               const AppSvgIcon.tabler(
                 'chevron-right',
@@ -176,14 +265,14 @@ class SubwayTile extends StatelessWidget {
       ),
     );
 
-    if (onTap == null) {
+    if (effectiveOnTap == null) {
       return rowContent;
     }
 
     return Semantics(
       button: true,
       child: InkWell(
-        onTap: onTap,
+        onTap: effectiveOnTap,
         splashColor: Colors.transparent,
         highlightColor: Colors.transparent,
         splashFactory: NoSplash.splashFactory,

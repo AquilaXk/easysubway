@@ -9,6 +9,8 @@ import '../../app/app_components.dart';
 import '../../auth_headers.dart';
 import '../../core/network/api_client.dart';
 import '../../core/ui/app_svg_icon.dart';
+import '../../core/ui/subway_tile_group.dart';
+import '../../design_tokens.dart';
 import '../get_off_alarm/get_off_alarm_port.dart'
     show NotificationPermissionProvider, NotificationPermissionStatus;
 import '../../mobile_error_reporter.dart';
@@ -26,7 +28,10 @@ const _deviceRegistrationErrorMessage = '알림을 켜지 못했어요.';
 const _notificationPermissionErrorMessage = '알림을 켤 수 있는지 확인하지 못했어요.';
 const _notificationRegistrationFailureNextAction =
     '휴대전화 알림 설정과 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
-const _notificationSettingsContentPadding = EdgeInsets.only(bottom: 24);
+const _notificationSettingsContentPadding = EdgeInsets.only(
+  top: EasySubwaySpacing.lg,
+  bottom: EasySubwaySpacing.xl,
+);
 const _notificationSettingsFailurePadding = EdgeInsets.fromLTRB(20, 32, 20, 32);
 
 abstract class NotificationSettingsRepository {

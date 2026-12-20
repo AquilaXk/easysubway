@@ -23,15 +23,21 @@ void main() {
 
     // Advance 300ms for debounce timer -> triggers unawaited(save())
     await tester.pump(const Duration(milliseconds: 300));
-    // Now save() is in flight, isSaving is true -> renders '저장 중...'
-    expect(find.text('저장 중...'), findsOneWidget);
+    // Now save() is in flight, isSaving is true -> renders top progress bar
+    expect(
+      find.byKey(const Key('notificationSettingsSavingIndicator')),
+      findsOneWidget,
+    );
 
     // Complete save
     saveCompleter.complete();
     await tester.pumpAndSettle();
 
-    expect(find.text('저장 중...'), findsNothing);
-    expect(find.text('변경 시 자동으로 저장됩니다'), findsOneWidget);
+    expect(
+      find.byKey(const Key('notificationSettingsSavingIndicator')),
+      findsNothing,
+    );
+    expect(find.textContaining('자동으로 저장'), findsNothing);
     expect(repository.savedSettings, hasLength(1));
   });
 

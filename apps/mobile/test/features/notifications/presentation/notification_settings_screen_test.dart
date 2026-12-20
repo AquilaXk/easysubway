@@ -71,9 +71,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 마스터 토글
+      // 마스터 토글 (설명조 부제 없음)
       expect(find.text('푸시 알림 받기'), findsOneWidget);
-      expect(find.text('앱의 주요 상태 및 소식 알림'), findsOneWidget);
+      expect(find.text('앱의 주요 상태 및 소식 알림'), findsNothing);
       expect(
         find.byKey(const Key('notificationSwitch-masterPushAlerts')),
         findsOneWidget,
@@ -82,7 +82,7 @@ void main() {
       // 섹션 1: 이용 및 시설 알림
       expect(find.text('이용 및 시설 알림'), findsOneWidget);
       expect(find.text('역 시설 알림'), findsOneWidget);
-      expect(find.text('즐겨찾는 역의 승강기·리프트 고장 및 점검 소식'), findsOneWidget);
+      expect(find.text('즐겨찾는 역의 승강기·리프트 고장·점검'), findsOneWidget);
       expect(
         find.byKey(
           const Key('notificationSwitch-favoriteStationFacilityAlerts'),
@@ -90,7 +90,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('경로 시설 알림'), findsOneWidget);
-      expect(find.text('저장한 이동 경로의 환승 편의시설 운행 상태 안내'), findsOneWidget);
+      expect(find.text('저장한 경로의 환승 편의시설 운행 상태'), findsOneWidget);
       expect(
         find.byKey(const Key('notificationSwitch-favoriteRouteFacilityAlerts')),
         findsOneWidget,
@@ -105,17 +105,18 @@ void main() {
         findsNothing,
       );
       expect(find.text('최신 안내 알림'), findsOneWidget);
-      expect(find.text('서비스 점검 및 중요한 지하철 운행 공지 안내'), findsOneWidget);
+      expect(find.text('서비스 점검 및 지하철 운행 공지'), findsOneWidget);
       expect(
         find.byKey(const Key('notificationSwitch-dataQualityAlerts')),
         findsOneWidget,
       );
 
-      // 저장 버튼
+      // 자동 저장 설명 푸터·문구 없음
       expect(
         find.byKey(const Key('notificationSettingsSaveButton')),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.textContaining('자동으로 저장'), findsNothing);
 
       // 시맨틱 레이블 호환성 확인
       expect(find.bySemanticsLabel('푸시 알림 받기 켜짐'), findsOneWidget);
@@ -149,28 +150,28 @@ void main() {
     expect(find.bySemanticsLabel('푸시 알림 받기 꺼짐'), findsOneWidget);
 
     // 하위 스위치들이 비활성화(disabled)되었는지 확인
-    final stationTile = tester.widget<SwitchListTile>(
+    final stationSwitch = tester.widget<Switch>(
       find.descendant(
         of: find.byKey(
           const Key('notificationSwitch-favoriteStationFacilityAlerts'),
         ),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(Switch),
       ),
     );
-    expect(stationTile.onChanged, isNull);
+    expect(stationSwitch.onChanged, isNull);
 
-    final routeTile = tester.widget<SwitchListTile>(
+    final routeSwitch = tester.widget<Switch>(
       find.descendant(
         of: find.byKey(
           const Key('notificationSwitch-favoriteRouteFacilityAlerts'),
         ),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(Switch),
       ),
     );
-    expect(routeTile.onChanged, isNull);
+    expect(routeSwitch.onChanged, isNull);
 
-    // 비활성화 상태에서 저장
-    await tester.tap(find.byKey(const Key('notificationSettingsSaveButton')));
+    // 디바운스 후 자동 저장 반영
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
     expect(repository.savedHistory, isNotEmpty);
@@ -178,7 +179,7 @@ void main() {
     expect(repository.savedHistory.last.favoriteRouteFacilityAlerts, isFalse);
     expect(repository.savedHistory.last.reportStatusAlerts, isTrue);
     expect(repository.savedHistory.last.dataQualityAlerts, isFalse);
-    expect(find.text('변경 시 자동으로 저장됩니다'), findsOneWidget);
+    expect(find.textContaining('자동으로 저장'), findsNothing);
 
     // 마스터 토글을 다시 켜면 활성화 복원
     await tester.tap(
@@ -187,15 +188,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('푸시 알림 받기 켜짐'), findsOneWidget);
-    final restoredStationTile = tester.widget<SwitchListTile>(
+    final restoredStationSwitch = tester.widget<Switch>(
       find.descendant(
         of: find.byKey(
           const Key('notificationSwitch-favoriteStationFacilityAlerts'),
         ),
-        matching: find.byType(SwitchListTile),
+        matching: find.byType(Switch),
       ),
     );
-    expect(restoredStationTile.onChanged, isNotNull);
+    expect(restoredStationSwitch.onChanged, isNotNull);
   });
 
   testWidgets('초기 조회 실패(도메인 예외·일반 예외) 시 오류 화면과 다시 시도가 동작한다', (tester) async {
@@ -432,7 +433,8 @@ void main() {
         );
         expect(settingsAppBar.toolbarHeight, 60);
         expect(find.text('푸시 알림 받기'), findsOneWidget);
-        expect(find.text('앱의 주요 상태 및 소식 알림'), findsOneWidget);
+        expect(find.text('앱의 주요 상태 및 소식 알림'), findsNothing);
+        expect(find.textContaining('자동으로 저장'), findsNothing);
         expect(find.textContaining('받아요'), findsNothing);
         expect(find.textContaining('볼 수 있어요'), findsNothing);
 

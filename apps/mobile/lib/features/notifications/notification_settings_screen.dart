@@ -83,7 +83,6 @@ class _NotificationSettingsScreenState
               onFavoriteRouteFacilityAlertsChanged:
                   _controller.updateFavoriteRouteFacilityAlerts,
               onDataQualityAlertsChanged: _controller.updateDataQualityAlerts,
-              onSave: _controller.save,
             );
           },
         ),
@@ -177,7 +176,6 @@ class _NotificationSettingsContent extends StatelessWidget {
     required this.onFavoriteStationFacilityAlertsChanged,
     required this.onFavoriteRouteFacilityAlertsChanged,
     required this.onDataQualityAlertsChanged,
-    required this.onSave,
   });
 
   final NotificationSettingsState state;
@@ -190,7 +188,6 @@ class _NotificationSettingsContent extends StatelessWidget {
   final ValueChanged<bool> onFavoriteStationFacilityAlertsChanged;
   final ValueChanged<bool> onFavoriteRouteFacilityAlertsChanged;
   final ValueChanged<bool> onDataQualityAlertsChanged;
-  final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -198,77 +195,87 @@ class _NotificationSettingsContent extends StatelessWidget {
     final isSaving = state.isSaving;
     final subOptionsEnabled = !isSaving && isMasterPushAlertsEnabled;
 
-    return ListView(
-      padding: _notificationSettingsContentPadding,
+    return Stack(
       children: [
-        if (notificationPermissionProvider != null)
-          _NotificationPermissionSection(
-            isRequestingNotificationPermission:
-                isRequestingNotificationPermission,
-            notificationPermissionMessage: notificationPermissionMessage,
-            onRequestNotificationPermission: onRequestNotificationPermission,
-          ),
-        if (state.message.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-            child: _NotificationSettingsMessage(message: state.message),
-          ),
-          const Divider(
-            height: 1,
-            thickness: 1,
-            color: EasySubwayAccessibleColors.line,
-          ),
-        ],
-        _NotificationSwitchGroup(
-          tiles: [
-            _NotificationSwitchTile(
-              key: const Key('notificationSwitch-masterPushAlerts'),
-              title: '푸시 알림 받기',
-              subtitle: '앱의 주요 상태 및 소식 알림',
-              value: isMasterPushAlertsEnabled,
-              enabled: !isSaving,
-              onChanged: onMasterPushAlertsChanged,
-            ),
-          ],
-        ),
-        const _NotificationSectionHeader(title: '이용 및 시설 알림'),
-        _NotificationSwitchGroup(
-          tiles: [
-            _NotificationSwitchTile(
-              key: const Key(
-                'notificationSwitch-favoriteStationFacilityAlerts',
+        ListView(
+          padding: _notificationSettingsContentPadding,
+          children: [
+            if (notificationPermissionProvider != null)
+              _NotificationPermissionSection(
+                isRequestingNotificationPermission:
+                    isRequestingNotificationPermission,
+                notificationPermissionMessage: notificationPermissionMessage,
+                onRequestNotificationPermission:
+                    onRequestNotificationPermission,
               ),
-              title: '역 시설 알림',
-              subtitle: '즐겨찾는 역의 승강기·리프트 고장 및 점검 소식',
-              value: settings.favoriteStationFacilityAlerts,
-              enabled: subOptionsEnabled,
-              onChanged: onFavoriteStationFacilityAlertsChanged,
+            if (state.message.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: _NotificationSettingsMessage(message: state.message),
+              ),
+            _NotificationSwitchGroup(
+              tiles: [
+                _NotificationSwitchTile(
+                  key: const Key('notificationSwitch-masterPushAlerts'),
+                  title: '푸시 알림 받기',
+                  value: isMasterPushAlertsEnabled,
+                  enabled: !isSaving,
+                  onChanged: onMasterPushAlertsChanged,
+                ),
+              ],
             ),
-            _NotificationSwitchTile(
-              key: const Key('notificationSwitch-favoriteRouteFacilityAlerts'),
-              title: '경로 시설 알림',
-              subtitle: '저장한 이동 경로의 환승 편의시설 운행 상태 안내',
-              value: settings.favoriteRouteFacilityAlerts,
-              enabled: subOptionsEnabled,
-              onChanged: onFavoriteRouteFacilityAlertsChanged,
+            const SubwaySettingsSectionHeader(title: '이용 및 시설 알림'),
+            _NotificationSwitchGroup(
+              tiles: [
+                _NotificationSwitchTile(
+                  key: const Key(
+                    'notificationSwitch-favoriteStationFacilityAlerts',
+                  ),
+                  title: '역 시설 알림',
+                  subtitle: '즐겨찾는 역의 승강기·리프트 고장·점검',
+                  value: settings.favoriteStationFacilityAlerts,
+                  enabled: subOptionsEnabled,
+                  onChanged: onFavoriteStationFacilityAlertsChanged,
+                ),
+                _NotificationSwitchTile(
+                  key: const Key(
+                    'notificationSwitch-favoriteRouteFacilityAlerts',
+                  ),
+                  title: '경로 시설 알림',
+                  subtitle: '저장한 경로의 환승 편의시설 운행 상태',
+                  value: settings.favoriteRouteFacilityAlerts,
+                  enabled: subOptionsEnabled,
+                  onChanged: onFavoriteRouteFacilityAlertsChanged,
+                ),
+              ],
+            ),
+            const SubwaySettingsSectionHeader(title: '공지 및 서비스 안내'),
+            _NotificationSwitchGroup(
+              tiles: [
+                _NotificationSwitchTile(
+                  key: const Key('notificationSwitch-dataQualityAlerts'),
+                  title: '최신 안내 알림',
+                  subtitle: '서비스 점검 및 지하철 운행 공지',
+                  value: settings.dataQualityAlerts,
+                  enabled: subOptionsEnabled,
+                  onChanged: onDataQualityAlertsChanged,
+                ),
+              ],
             ),
           ],
         ),
-        const _NotificationSectionHeader(title: '공지 및 서비스 안내'),
-        _NotificationSwitchGroup(
-          tiles: [
-            _NotificationSwitchTile(
-              key: const Key('notificationSwitch-dataQualityAlerts'),
-              title: '최신 안내 알림',
-              subtitle: '서비스 점검 및 중요한 지하철 운행 공지 안내',
-              value: settings.dataQualityAlerts,
-              enabled: subOptionsEnabled,
-              onChanged: onDataQualityAlertsChanged,
+        if (isSaving)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Semantics(
+              key: const Key('notificationSettingsSavingIndicator'),
+              liveRegion: true,
+              label: '알림 설정 저장 중',
+              child: const LinearProgressIndicator(minHeight: 2),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _NotificationSaveFooter(isSaving: isSaving, onSave: onSave),
+          ),
       ],
     );
   }
@@ -287,137 +294,56 @@ class _NotificationPermissionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                label: isRequestingNotificationPermission ? '알림 확인 중' : '알림 켜기',
-                child: OutlinedButton.icon(
-                  key: const Key('notificationPermissionButton'),
-                  onPressed: isRequestingNotificationPermission
+    final label = isRequestingNotificationPermission ? '알림 확인 중' : '알림 켜기';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: EasySubwaySpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: EasySubwaySpacing.lg,
+            ),
+            child: SubwayTileGroup(
+              children: [
+                Semantics(
+                  button: true,
+                  enabled: !isRequestingNotificationPermission,
+                  label: label,
+                  onTap: isRequestingNotificationPermission
                       ? null
                       : onRequestNotificationPermission,
-                  icon: isRequestingNotificationPermission
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        )
-                      : const AppSvgIcon(
-                          'assets/icons/notice_bell.svg',
-                          size: 20,
-                        ),
-                  label: Text(
-                    isRequestingNotificationPermission ? '확인 중' : '알림 켜기',
-                  ),
-                ),
-              ),
-              if (notificationPermissionMessage.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _NotificationSettingsMessage(
-                  message: notificationPermissionMessage,
-                ),
-              ],
-            ],
-          ),
-        ),
-        const Divider(
-          height: 1,
-          thickness: 1,
-          color: EasySubwayAccessibleColors.line,
-        ),
-      ],
-    );
-  }
-}
-
-class _NotificationSaveFooter extends StatelessWidget {
-  const _NotificationSaveFooter({required this.isSaving, required this.onSave});
-
-  final bool isSaving;
-  final VoidCallback onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: isSaving ? '알림 설정 저장 중' : '알림 설정 저장',
-      button: true,
-      excludeSemantics: true,
-      child: GestureDetector(
-        key: const Key('notificationSettingsSaveButton'),
-        behavior: HitTestBehavior.opaque,
-        onTap: isSaving ? null : onSave,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Row(
-              children: [
-                if (isSaving) ...[
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '저장 중...',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: EasySubwayAccessibleColors.mutedText,
+                  child: ExcludeSemantics(
+                    child: SubwayTile(
+                      key: const Key('notificationPermissionButton'),
+                      leadingIconName: 'bell',
+                      leadingColor: EasySubwayAccessibleColors.contentSecondary,
+                      title: isRequestingNotificationPermission
+                          ? '확인 중'
+                          : '알림 켜기',
+                      enabled: !isRequestingNotificationPermission,
+                      onTap: onRequestNotificationPermission,
+                      trailing: isRequestingNotificationPermission
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : null,
                     ),
                   ),
-                ] else ...[
-                  const AppSvgIcon(
-                    'assets/icons/notice_check.svg',
-                    size: 16,
-                    color: EasySubwayAccessibleColors.mutedText,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '변경 시 자동으로 저장됩니다',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: EasySubwayAccessibleColors.mutedText,
-                    ),
-                  ),
-                ],
+                ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NotificationSectionHeader extends StatelessWidget {
-  const _NotificationSectionHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: EasySubwayAccessibleColors.scaffoldSurface,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.secondaryText,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                height: 1.25,
+          if (notificationPermissionMessage.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+              child: _NotificationSettingsMessage(
+                message: notificationPermissionMessage,
               ),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -444,14 +370,14 @@ class _NotificationSettingsMessage extends StatelessWidget {
           child: Text(
             message,
             key: const Key('notificationSettingsMessage'),
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: EasySubwayAccessibleColors.text,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: EasySubwayAccessibleColors.secondaryText,
               height: 1.35,
             ),
           ),
         ),
         if (shouldShowNextAction) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Semantics(
             key: const Key('notificationRegistrationFailureNextAction'),
             container: true,
@@ -460,7 +386,7 @@ class _NotificationSettingsMessage extends StatelessWidget {
             label: '도움말, $_notificationRegistrationFailureNextAction',
             child: Text(
               _notificationRegistrationFailureNextAction,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: EasySubwayAccessibleColors.mutedText,
                 height: 1.35,
               ),
@@ -503,44 +429,22 @@ class _NotificationSwitchTile extends StatelessWidget {
       toggled: value,
       enabled: enabled,
       onTap: enabled ? () => onChanged(!value) : null,
-      child: SwitchListTile.adaptive(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-        activeThumbColor: EasySubwayAccessibleColors.interactionOnPrimary,
-        activeTrackColor: EasySubwayAccessibleColors.brandSignature,
-        inactiveThumbColor: EasySubwayAccessibleColors.interactionOnPrimary,
-        inactiveTrackColor: EasySubwayAccessibleColors.switchInactiveTrack,
-        title: Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: EasySubwayFontWeight.regular,
-            color: enabled
-                ? EasySubwayAccessibleColors.text
-                : EasySubwayAccessibleColors.mutedText,
-            height: 1.3,
-          ),
+      child: SubwayTile(
+        title: title,
+        subtitle: subtitle,
+        enabled: enabled,
+        showChevron: false,
+        onTap: enabled ? () => onChanged(!value) : null,
+        trailing: SubwaySwitch(
+          value: value,
+          onChanged: enabled ? onChanged : null,
         ),
-        subtitle: subtitle == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  subtitle!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: enabled
-                        ? EasySubwayAccessibleColors.secondaryText
-                        : EasySubwayAccessibleColors.mutedText,
-                    height: 1.35,
-                  ),
-                ),
-              ),
-        value: value,
-        onChanged: enabled ? onChanged : null,
       ),
     );
   }
 }
 
-/// 알림 스위치들을 무박스 행 + 1px 구분선으로 나눈다 (#1915).
+/// 설정 화면과 동일한 둥근 그룹 카드로 알림 스위치를 묶는다.
 class _NotificationSwitchGroup extends StatelessWidget {
   const _NotificationSwitchGroup({required this.tiles});
 
@@ -548,33 +452,9 @@ class _NotificationSwitchGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: EasySubwayAccessibleColors.surfaceDefault,
-      child: Column(
-        children: [
-          const Divider(
-            height: 1,
-            thickness: 1,
-            color: EasySubwayAccessibleColors.line,
-          ),
-          for (var i = 0; i < tiles.length; i++) ...[
-            if (i > 0)
-              const Divider(
-                height: 1,
-                thickness: 1,
-                indent: 20,
-                endIndent: 20,
-                color: EasySubwayAccessibleColors.line,
-              ),
-            tiles[i],
-          ],
-          const Divider(
-            height: 1,
-            thickness: 1,
-            color: EasySubwayAccessibleColors.line,
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: EasySubwaySpacing.lg),
+      child: SubwayTileGroup(children: tiles),
     );
   }
 }

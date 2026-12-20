@@ -38,6 +38,12 @@ const _bannedTerms = <String>[
   // 빈 상태 설명 부제 패턴(2026-12-20 QA): 빈 상태는 단일 사실 문구만 노출한다.
   '여기에 표시됩니다', '여기에 표시돼요', '여기에 나타납니다', '여기에 보여요',
   '여기에 쌓여요', '여기에서 확인', '여기에서 보',
+  // 설정 자동 저장·적용 설명 및 능력 안내 문구(2026-12-20 QA):
+  // 자동 동작은 설명하지 않고 "~할 수 있어요" 류 능력 안내도 내보내지 않는다.
+  '자동으로 저장', '자동 저장', '저장됩니다', '저장돼요',
+  '자동으로 적용', '자동 적용', '적용됩니다', '적용돼요',
+  '자동으로 반영', '자동 반영', '반영됩니다', '반영돼요',
+  '변경 시 자동', '할 수 있어요',
 ];
 
 /// 화면에 보이지 않는 문자열만 예외로 둔다(파일 경로 접미사, 리터럴 전문, 사유).
@@ -308,6 +314,18 @@ final f = Tooltip(message: 'asset', child: x);
       expect(_bannedTermsIn('운행 장애나 안내가 생기면 여기에 표시돼요'), ['여기에 표시돼요']);
       expect(_bannedTermsIn('새 알림이 없습니다'), isEmpty);
       expect(_bannedTermsIn('지금은 공지사항이 없어요'), isEmpty);
+    });
+
+    test('설정 자동 저장·적용 설명과 능력 안내 패턴은 금지어로 잡는다', () {
+      expect(
+        _bannedTermsIn('변경 시 자동으로 저장됩니다'),
+        containsAll(['자동으로 저장', '저장됩니다', '변경 시 자동']),
+      );
+      expect(_bannedTermsIn('설정이 자동으로 적용돼요'), containsAll(['자동으로 적용', '적용돼요']));
+      expect(_bannedTermsIn('바꾼 값은 바로 반영됩니다'), contains('반영됩니다'));
+      expect(_bannedTermsIn('알림을 설정할 수 있어요'), contains('할 수 있어요'));
+      expect(_bannedTermsIn('푸시 알림 받기'), isEmpty);
+      expect(_bannedTermsIn('알림 설정'), isEmpty);
     });
   });
 

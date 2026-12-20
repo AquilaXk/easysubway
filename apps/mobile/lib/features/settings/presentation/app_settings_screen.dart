@@ -465,11 +465,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   }
 }
 
-/// 섹션 제목과 아래 카드 사이 간격. Flutter `textContrastGuideline`은 글자 경계를
-/// 4dp 넓힌 영역의 색 빈도로 글자색을 추정하므로, 제목 아래 카드 테두리가 그 영역에
-/// 들어오지 않게 4dp보다 넓게 둔다(제목 글자 대비 자체는 `design_tokens_test`가 고정).
-const _sectionHeaderBottomGap = 6.0;
-
 class _AppSettingsSectionHeader extends StatelessWidget {
   const _AppSettingsSectionHeader({required this.title});
 
@@ -477,32 +472,9 @@ class _AppSettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return ColoredBox(
-      key: Key('settingsSectionHeader-$title'),
-      color: EasySubwayAccessibleColors.scaffoldSurface,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            14,
-            20,
-            _sectionHeaderBottomGap,
-          ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.secondaryText,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                height: 1.25,
-              ),
-            ),
-          ),
-        ),
-      ),
+    return SubwaySettingsSectionHeader(
+      boxKey: Key('settingsSectionHeader-$title'),
+      title: title,
     );
   }
 }
@@ -1007,30 +979,7 @@ class _AppSettingsPreferenceTile extends StatelessWidget {
           title: title,
           showChevron: false,
           onTap: () => onChanged(!enabled),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                value,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: EasySubwayAccessibleColors.text,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Switch(
-                value: enabled,
-                onChanged: onChanged,
-                activeThumbColor:
-                    EasySubwayAccessibleColors.interactionOnPrimary,
-                activeTrackColor: EasySubwayAccessibleColors.switchActiveTrack,
-                inactiveThumbColor:
-                    EasySubwayAccessibleColors.interactionOnPrimary,
-                inactiveTrackColor:
-                    EasySubwayAccessibleColors.switchInactiveTrack,
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-              ),
-            ],
-          ),
+          trailing: SubwaySwitch(value: enabled, onChanged: onChanged),
         ),
       ),
     );
