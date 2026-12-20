@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getChangedFiles, findAffectedTests, parseArgs } from './run-affected-tests.mjs';
+import {
+  getChangedFiles,
+  findAffectedTests,
+  parseArgs,
+  parsePorcelainStatusLine,
+} from './run-affected-tests.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,4 +53,45 @@ test('findAffectedTests works with custom repoRoot', () => {
 test('findAffectedTests returns empty array when changedFiles is empty', () => {
   const affected = findAffectedTests([]);
   assert.deepEqual(affected, []);
+});
+
+test('parsePorcelainStatusLine extracts destination path for renames and handles normal entries', () => {
+  assert.deepEqual(parsePorcelainStatusLine(' M tools/ci/precheck.mjs'), ['tools/ci/precheck.mjs']);
+  assert.deepEqual(
+    parsePorcelainStatusLine('R  tools/ci/old-name.mjs -> tools/ci/new-name.mjs'),
+    ['tools/ci/old-name.mjs', 'tools/ci/new-name.mjs'],
+  );
+  assert.deepEqual(parsePorcelainStatusLine('?? "tools/ci/quoted name.mjs"'), ['tools/ci/quoted name.mjs']);
+  assert.deepEqual(parsePorcelainStatusLine(''), []);
+});
+
+test('findAffectedTests reads each candidate test file at most once across multiple changed files', () => {
+  const readCounts = new Map();
+  const countingReadFile = (filePath, encoding) => {
+    readCounts.set(filePath, (readCounts.get(filePath) ?? 0) + 1);
+    return readFileSync(filePath, encoding);
+  };
+  const changed = [
+    'tools/ci/check-boundaries.mjs',
+    'tools/ci/check-contracts.mjs',
+    'tools/ci/precheck.mjs',
+    'tools/ci/run-affected-tests.mjs',
+    'tools/lib/hash.mjs',
+    'tools/lib/is-main-module.mjs',
+    'tools/repo/worktree-helper.mjs',
+    'tools/repo/sync-component-mirrors.mjs',
+  ];
+
+  const affected = findAffectedTests(changed, REPO_ROOT, { readFile: countingReadFile });
+  assert.ok(affected.includes('tools/ci/check-boundaries.test.mjs'));
+  assert.ok(affected.includes('tools/ci/run-affected-tests.test.mjs'));
+  assert.ok(readCounts.size > 0);
+  for (const [filePath, count] of readCounts.entries()) {
+    assert.equal(count, 1, `expected single read for ${filePath}, got ${count}`);
+  }
+});
+
+test('findAffectedTests includes backend/tools test files when backend/tools sources change', () => {
+  const affected = findAffectedTests(['backend/tools/verify-egovframe-local-maven-mirror.mjs'], REPO_ROOT);
+  assert.ok(affected.includes('backend/tools/verify-egovframe-local-maven-mirror.test.mjs'));
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Git-diff-based Affected Test Runner for EasySubway Data repository.
+ * Git-diff-based Affected Test Runner for EasySubway monorepo.
  *
  * Discovers and executes only the test files affected by changes between
  * the current working tree and a target Git ref (default: origin/main).
@@ -46,6 +46,28 @@ export function parseArgs(argv = process.argv.slice(2)) {
   return options;
 }
 
+function unquoteGitPath(rawPath) {
+  const trimmed = rawPath.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\');
+  }
+  return trimmed;
+}
+
+export function parsePorcelainStatusLine(line) {
+  if (!line || !line.trim()) return [];
+  const statusCode = line.slice(0, 2);
+  const payload = line.slice(3).trim();
+  if (!payload) return [];
+  if ((statusCode.includes('R') || statusCode.includes('C')) && payload.includes(' -> ')) {
+    const [fromPath, toPath] = payload.split(' -> ');
+    return [fromPath, toPath]
+      .map((entry) => path.posix.normalize(unquoteGitPath(entry).replaceAll('\\', '/')))
+      .filter(Boolean);
+  }
+  return [path.posix.normalize(unquoteGitPath(payload).replaceAll('\\', '/'))];
+}
+
 export function getChangedFiles(base = 'origin/main', repoRoot = REPO_ROOT) {
   const changed = new Set();
 
@@ -56,9 +78,9 @@ export function getChangedFiles(base = 'origin/main', repoRoot = REPO_ROOT) {
       encoding: 'utf8',
     });
     for (const line of statusOutput.split('\n')) {
-      if (!line.trim()) continue;
-      const filePath = line.slice(3).trim();
-      if (filePath) changed.add(path.posix.normalize(filePath.replaceAll('\\', '/')));
+      for (const filePath of parsePorcelainStatusLine(line)) {
+        changed.add(filePath);
+      }
     }
   } catch {
     // If not a git repo or git fails, ignore
@@ -131,31 +153,49 @@ function addContractTests(changed, allTests, affected) {
   }
 }
 
-function addImportedTests(changed, allTests, repoRoot, affected) {
-  const changedBasename = path.basename(changed);
+function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile) {
+  if (nonDirectChanged.length === 0) return;
+  const needles = new Set();
+  for (const changed of nonDirectChanged) {
+    needles.add(path.basename(changed));
+    needles.add(changed);
+  }
+  const needleList = [...needles];
   for (const testFile of allTests) {
     if (affected.has(testFile)) continue;
+    let content;
     try {
-      const content = readFileSync(path.join(repoRoot, testFile), 'utf8');
-      if (content.includes(changedBasename) || content.includes(changed)) {
-        affected.add(testFile);
-      }
+      content = readFile(path.join(repoRoot, testFile), 'utf8');
     } catch {
-      // Skip unreadable
+      continue;
+    }
+    for (const needle of needleList) {
+      if (content.includes(needle)) {
+        affected.add(testFile);
+        break;
+      }
     }
   }
 }
 
-export function findAffectedTests(changedFiles, repoRoot = REPO_ROOT) {
+export function findAffectedTests(changedFiles, repoRoot = REPO_ROOT, { readFile = readFileSync } = {}) {
+  if (!changedFiles || changedFiles.length === 0) {
+    return [];
+  }
   const affected = new Set();
-  const allTests = collectAllTests(path.join(repoRoot, 'tools'), [], repoRoot);
+  const allTests = [
+    ...collectAllTests(path.join(repoRoot, 'tools'), [], repoRoot),
+    ...collectAllTests(path.join(repoRoot, 'backend/tools'), [], repoRoot),
+  ];
+  const nonDirectChanged = [];
 
   for (const changed of changedFiles) {
     const isDirect = addDirectTest(changed, repoRoot, affected);
     if (isDirect) continue;
     addContractTests(changed, allTests, affected);
-    addImportedTests(changed, allTests, repoRoot, affected);
+    nonDirectChanged.push(changed);
   }
+  addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile);
 
   return [...affected].sort((a, b) => a.localeCompare(b));
 }
