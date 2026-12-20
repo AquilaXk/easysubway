@@ -2,7 +2,6 @@ import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_result.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_form_components.dart';
-import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_result_labels.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

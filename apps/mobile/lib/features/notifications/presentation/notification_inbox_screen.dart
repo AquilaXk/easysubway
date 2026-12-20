@@ -12,7 +12,6 @@ import '../../../core/format/date_time_labels.dart';
 import '../notification_settings.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
 import '../../facility_report/domain/facility_report_result.dart';
-import '../../facility_report/presentation/facility_report_result_labels.dart';
 
 typedef OpenFacilityReport = void Function(FacilityReportResult report);
 typedef OpenNotificationFacility = void Function(FavoriteFacility facility);
@@ -420,7 +419,7 @@ class _NotificationInboxRow extends StatelessWidget {
 
     final accent = item.report == null
         ? _facilitySeverityAccent(item.severity)
-        : _reportStatusAccent(item.report!.status);
+        : _reportStatusAccent(item.report!.statusTone);
     final titleColor = item.report == null
         ? EasySubwayAccessibleColors.text
         : accent.iconColor;
@@ -545,11 +544,19 @@ class _FacilitySeverityAccent {
   final Color iconColor;
 }
 
-_FacilitySeverityAccent _reportStatusAccent(String status) {
+_FacilitySeverityAccent _reportStatusAccent(FacilityReportStatusTone tone) {
+  final iconColor = switch (tone) {
+    FacilityReportStatusTone.info =>
+      EasySubwayAccessibleColors.statusInfoContent,
+    FacilityReportStatusTone.caution => EasySubwayAccessibleColors.amber,
+    FacilityReportStatusTone.positive => EasySubwayAccessibleColors.mintDark,
+    FacilityReportStatusTone.negative => EasySubwayAccessibleColors.red,
+    FacilityReportStatusTone.muted => EasySubwayAccessibleColors.mutedText,
+  };
   return _FacilitySeverityAccent(
     backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
     borderColor: EasySubwayAccessibleColors.line,
-    iconColor: facilityReportStatusColor(status),
+    iconColor: iconColor,
   );
 }
 

@@ -1254,7 +1254,10 @@ void main() {
     await tester.tap(find.byKey(const Key('trainSearchTrainTypeField')));
     await tester.pumpAndSettle();
     expect(find.textContaining('SRT'), findsNothing);
-    expect(find.byKey(const Key('trainSearchTrainTypeOption-SRT')), findsNothing);
+    expect(
+      find.byKey(const Key('trainSearchTrainTypeOption-SRT')),
+      findsNothing,
+    );
     await tester.tap(find.byKey(const Key('trainSearchTrainTypeCloseButton')));
     await tester.pumpAndSettle();
 
