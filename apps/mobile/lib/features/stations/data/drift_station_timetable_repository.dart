@@ -90,6 +90,56 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     );
   }
 
+  static const String _serviceCalendarFilterSql = '''
+          AND (
+            (
+              sc.start_date <= ?
+              AND sc.end_date >= ?
+              AND (
+                (? = 'weekday' AND (sc.monday = 1 OR sc.tuesday = 1 OR sc.wednesday = 1 OR sc.thursday = 1 OR sc.friday = 1))
+                OR (? = 'saturday' AND sc.saturday = 1)
+                OR (? = 'sundayHoliday' AND sc.sunday = 1)
+              )
+              AND (ex.exception_type IS NULL OR ex.exception_type <> 2)
+            )
+            OR (
+              ex.exception_type = 1
+              AND (
+                (? = 'weekday' AND (sc.monday = 1 OR sc.tuesday = 1 OR sc.wednesday = 1 OR sc.thursday = 1 OR sc.friday = 1))
+                OR (? = 'saturday' AND sc.saturday = 1)
+                OR (? = 'sundayHoliday' AND sc.sunday = 1)
+                OR (
+                  COALESCE(sc.monday, 0) = 0
+                  AND COALESCE(sc.tuesday, 0) = 0
+                  AND COALESCE(sc.wednesday, 0) = 0
+                  AND COALESCE(sc.thursday, 0) = 0
+                  AND COALESCE(sc.friday, 0) = 0
+                  AND COALESCE(sc.saturday, 0) = 0
+                  AND COALESCE(sc.sunday, 0) = 0
+                  AND ? = ?
+                )
+              )
+            )
+          )
+  ''';
+
+  static List<Variable<Object>> _serviceCalendarFilterVariables({
+    required String dateKey,
+    required String dayKey,
+    required String resolvedDateDayKey,
+  }) => [
+    Variable.withString(dateKey),
+    Variable.withString(dateKey),
+    Variable.withString(dayKey),
+    Variable.withString(dayKey),
+    Variable.withString(dayKey),
+    Variable.withString(dayKey),
+    Variable.withString(dayKey),
+    Variable.withString(dayKey),
+    Variable.withString(dayKey),
+    Variable.withString(resolvedDateDayKey),
+  ];
+
   Future<StationTimetable> _loadStationTimetableExact({
     required String stationId,
     required String lineId,
@@ -137,36 +187,7 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
           AND st.line_id = ?
           AND st.pickup_type = 0
           ${hasMinDeparture ? 'AND st.departure_seconds >= ?' : ''}
-          AND (
-            (
-              sc.start_date <= ?
-              AND sc.end_date >= ?
-              AND (
-                (? = 'weekday' AND (sc.monday = 1 OR sc.tuesday = 1 OR sc.wednesday = 1 OR sc.thursday = 1 OR sc.friday = 1))
-                OR (? = 'saturday' AND sc.saturday = 1)
-                OR (? = 'sundayHoliday' AND sc.sunday = 1)
-              )
-              AND (ex.exception_type IS NULL OR ex.exception_type <> 2)
-            )
-            OR (
-              ex.exception_type = 1
-              AND (
-                (? = 'weekday' AND (sc.monday = 1 OR sc.tuesday = 1 OR sc.wednesday = 1 OR sc.thursday = 1 OR sc.friday = 1))
-                OR (? = 'saturday' AND sc.saturday = 1)
-                OR (? = 'sundayHoliday' AND sc.sunday = 1)
-                OR (
-                  COALESCE(sc.monday, 0) = 0
-                  AND COALESCE(sc.tuesday, 0) = 0
-                  AND COALESCE(sc.wednesday, 0) = 0
-                  AND COALESCE(sc.thursday, 0) = 0
-                  AND COALESCE(sc.friday, 0) = 0
-                  AND COALESCE(sc.saturday, 0) = 0
-                  AND COALESCE(sc.sunday, 0) = 0
-                  AND ? = ?
-                )
-              )
-            )
-          )
+          $_serviceCalendarFilterSql
       ),
       next_seq AS (
         SELECT
@@ -202,16 +223,11 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
             Variable.withString(stationId),
             Variable.withString(lineId),
             if (hasMinDeparture) Variable.withInt(minDepartureSeconds),
-            Variable.withString(dateKey),
-            Variable.withString(dateKey),
-            Variable.withString(dayKey),
-            Variable.withString(dayKey),
-            Variable.withString(dayKey),
-            Variable.withString(dayKey),
-            Variable.withString(dayKey),
-            Variable.withString(dayKey),
-            Variable.withString(dayKey),
-            Variable.withString(resolvedDateDayKey),
+            ..._serviceCalendarFilterVariables(
+              dateKey: dateKey,
+              dayKey: dayKey,
+              resolvedDateDayKey: resolvedDateDayKey,
+            ),
           ],
         )
         .get();
@@ -268,6 +284,55 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     );
   }
 
+  Future<bool> _hasAnyStationTimetableForDate({
+    required String stationId,
+    required String lineId,
+    required StationTimetableDayType dayType,
+    required DateTime referenceDate,
+  }) async {
+    final dayKey = _dayKeyFor(dayType);
+    final seoulRef = journeySeoulWallTime(referenceDate);
+    final dateKey = _formatDateKey(seoulRef);
+    final feedEndDate = await database.transitFeedEndDate();
+    if (feedEndDate != null && dateKey.compareTo(feedEndDate) > 0) {
+      return false;
+    }
+    final row = await database
+        .customSelect(
+          '''
+      WITH date_exceptions AS (
+        SELECT service_id, exception_type
+        FROM service_calendar_dates
+        WHERE date = ?
+      )
+      SELECT EXISTS(
+        SELECT 1
+        FROM transit_stop_times st
+        JOIN transit_trips t ON t.id = st.trip_id
+        JOIN transit_routes r ON r.id = t.route_id
+        LEFT JOIN service_calendars sc ON sc.service_id = t.service_id
+        LEFT JOIN date_exceptions ex ON ex.service_id = t.service_id
+        WHERE st.station_id = ?
+          AND st.line_id = ?
+          AND st.pickup_type = 0
+          $_serviceCalendarFilterSql
+      ) AS has_timetable
+      ''',
+          variables: [
+            Variable.withString(dateKey),
+            Variable.withString(stationId),
+            Variable.withString(lineId),
+            ..._serviceCalendarFilterVariables(
+              dateKey: dateKey,
+              dayKey: dayKey,
+              resolvedDateDayKey: dayKey,
+            ),
+          ],
+        )
+        .getSingle();
+    return row.read<int>('has_timetable') == 1;
+  }
+
   @override
   Future<StationTimetable> loadStationTimetableForDate({
     required String stationId,
@@ -313,60 +378,73 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
         serviceDate.day + dayOffset,
       );
       final minSeconds = dayOffset == 0 ? effectiveSeconds : 0;
-      final StationTimetable timetable;
+      final dayType = await _resolveDayTypeForDate(targetDate);
       try {
         if (minSeconds > 0) {
           // 1단계: minDepartureSeconds를 SQL에 푸시다운해 지나간 열차(수백 건)를 DB 단계에서 걸러낸다.
           try {
-            final fastTimetable = await loadStationTimetableForDate(
+            final fastTimetable = await _loadStationTimetableExact(
               stationId: stationId,
               lineId: lineId,
-              date: targetDate,
+              dayType: dayType,
+              referenceDate: targetDate,
               minDepartureSeconds: minSeconds,
+              resolvedDateDayType: dayType,
             );
             firstCoveredDayType ??= fastTimetable.dayType;
             if (fastTimetable.directions.isNotEmpty) {
               return fastTimetable;
             }
           } on StationTimetableUnavailable {
-            // fast 쿼리가 0건이면 전체 시간표 자체가 없는지, 아니면 당일 막차 이후인지
-            // 전체 시간표 로드로 1회 확인한다.
+            // fast 쿼리가 0건이면 전체 시간표를 다시 적재하지 않고 EXISTS로 당일 시간표 보유 여부만 확인한다.
+            final hasAnyTimetable = await _hasAnyStationTimetableForDate(
+              stationId: stationId,
+              lineId: lineId,
+              dayType: dayType,
+              referenceDate: targetDate,
+            );
+            if (hasAnyTimetable) {
+              firstCoveredDayType ??= dayType;
+              continue;
+            }
+            rethrow;
           }
         }
 
-        timetable = await loadStationTimetableForDate(
+        final timetable = await _loadStationTimetableExact(
           stationId: stationId,
           lineId: lineId,
-          date: targetDate,
+          dayType: dayType,
+          referenceDate: targetDate,
+          resolvedDateDayType: dayType,
         );
+        firstCoveredDayType ??= timetable.dayType;
+        final filteredDirections = <StationTimetableDirection>[];
+        for (final dir in timetable.directions) {
+          final upcoming = dir.departures
+              .where((d) => d.seconds >= minSeconds)
+              .toList(growable: false);
+          if (upcoming.isNotEmpty) {
+            filteredDirections.add(
+              StationTimetableDirection(name: dir.name, departures: upcoming),
+            );
+          }
+        }
+        if (filteredDirections.isNotEmpty) {
+          return StationTimetable(
+            stationId: stationId,
+            lineId: lineId,
+            dayType: timetable.dayType,
+            directions: List.unmodifiable(filteredDirections),
+            isOfflineFallback: true,
+          );
+        }
       } on StationTimetableUnavailable catch (error) {
         lastUnavailable = error;
         if (dayOffset == 0 && horizonDays == 1) {
           rethrow;
         }
         continue;
-      }
-
-      firstCoveredDayType ??= timetable.dayType;
-      final filteredDirections = <StationTimetableDirection>[];
-      for (final dir in timetable.directions) {
-        final upcoming = dir.departures
-            .where((d) => d.seconds >= minSeconds)
-            .toList(growable: false);
-        if (upcoming.isNotEmpty) {
-          filteredDirections.add(
-            StationTimetableDirection(name: dir.name, departures: upcoming),
-          );
-        }
-      }
-      if (filteredDirections.isNotEmpty) {
-        return StationTimetable(
-          stationId: stationId,
-          lineId: lineId,
-          dayType: timetable.dayType,
-          directions: List.unmodifiable(filteredDirections),
-          isOfflineFallback: true,
-        );
       }
     }
 

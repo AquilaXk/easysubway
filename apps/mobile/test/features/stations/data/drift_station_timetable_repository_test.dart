@@ -610,5 +610,83 @@ void main() {
         );
       },
     );
+
+    test(
+      'loadNextStationTimetable 막차 이후 폴백은 요일 판별과 전체 시간표 재조회를 중복 실행하지 않는다',
+      () async {
+        final statements = <String>[];
+        final trackedDb = CatalogDatabase(
+          NativeDatabase.memory().interceptWith(
+            _RecordingQueryInterceptor(statements),
+          ),
+        );
+        addTearDown(trackedDb.close);
+        await trackedDb.seedBaselineIfEmpty();
+        await trackedDb.customStatement('''
+          INSERT INTO service_calendars (service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday, start_date, end_date)
+          VALUES ('cal-sat', 0, 0, 0, 0, 0, 1, 0, '20260101', '20261231')
+        ''');
+        await trackedDb.customStatement('''
+          INSERT INTO transit_routes (id, line_id, direction_name)
+          VALUES ('route-sat', 'seoul-4', '오이도 방면')
+        ''');
+        await trackedDb.customStatement('''
+          INSERT INTO transit_trips (id, route_id, service_id, service_class, service_pattern)
+          VALUES ('trip-sat-1', 'route-sat', 'cal-sat', 'SUBWAY', 'LOCAL')
+        ''');
+        await trackedDb.customStatement('''
+          INSERT INTO transit_stop_times (trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds, pickup_type, drop_off_type)
+          VALUES ('trip-sat-1', 1, 'station-sangnoksu', 'seoul-4', 36000, 36000, 0, 0)
+        ''');
+        statements.clear();
+
+        final trackedRepo = DriftStationTimetableRepository(
+          database: trackedDb,
+        );
+        // 2026-09-26 23:00 KST (= 14:00 UTC), 막차(10:00) 이후
+        final afterLastTrain = await trackedRepo.loadNextStationTimetable(
+          stationId: 'station-sangnoksu',
+          lineId: 'seoul-4',
+          asOf: DateTime.utc(2026, 9, 26, 14, 0),
+          horizonDays: 1,
+        );
+        expect(afterLastTrain.dayType, StationTimetableDayType.saturday);
+        expect(afterLastTrain.directions, isEmpty);
+
+        final holidayProbeCount = statements
+            .where((sql) => sql.contains('is_holiday_override'))
+            .length;
+        final fullTimetableQueryCount = statements
+            .where((sql) => sql.contains('next_seq AS'))
+            .length;
+        final existsProbeCount = statements
+            .where(
+              (sql) =>
+                  sql.contains('SELECT EXISTS(') &&
+                  sql.contains('transit_stop_times st'),
+            )
+            .length;
+        expect(holidayProbeCount, 1);
+        expect(fullTimetableQueryCount, 1);
+        expect(existsProbeCount, 1);
+
+        // 시간표 자체가 없는 역/노선은 여전히 TIMETABLE_NOT_COVERED를 던져야 한다.
+        await expectLater(
+          trackedRepo.loadNextStationTimetable(
+            stationId: 'station-missing',
+            lineId: 'seoul-4',
+            asOf: DateTime.utc(2026, 9, 26, 14, 0),
+            horizonDays: 1,
+          ),
+          throwsA(
+            isA<StationTimetableUnavailable>().having(
+              (e) => e.reason,
+              'reason',
+              'TIMETABLE_NOT_COVERED',
+            ),
+          ),
+        );
+      },
+    );
   });
 }
