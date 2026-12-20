@@ -153,13 +153,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   _stationPairSection(highContrast: highContrast),
                   _suggestionList(_StationSlot.departure),
                   _suggestionList(_StationSlot.arrival),
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: borderColor,
-                    indent: 16,
-                    endIndent: 16,
-                  ),
+                  _insetDivider(borderColor),
                   _scheduleSelectionRow(
                     key: const Key('trainSearchDepartureDateButton'),
                     iconName: 'calendar',

@@ -58,13 +58,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _stackedStationRow(
+            _stationInputField(
               slot: _StationSlot.departure,
               controller: _departureController,
               label: '출발',
               hint: '출발역 입력',
               fieldKey: const Key('trainSearchDepartureField'),
               highContrast: highContrast,
+              compact: false,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -82,13 +83,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                 ],
               ),
             ),
-            _stackedStationRow(
+            _stationInputField(
               slot: _StationSlot.arrival,
               controller: _arrivalController,
               label: '도착',
               hint: '도착역 입력',
               fieldKey: const Key('trainSearchArrivalField'),
               highContrast: highContrast,
+              compact: false,
             ),
           ],
         ),
@@ -101,13 +103,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: _compactStationColumn(
+            child: _stationInputField(
               slot: _StationSlot.departure,
               controller: _departureController,
               label: '출발',
               hint: '출발역',
               fieldKey: const Key('trainSearchDepartureField'),
               highContrast: highContrast,
+              compact: true,
             ),
           ),
           Padding(
@@ -115,13 +118,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             child: swapButton,
           ),
           Expanded(
-            child: _compactStationColumn(
+            child: _stationInputField(
               slot: _StationSlot.arrival,
               controller: _arrivalController,
               label: '도착',
               hint: '도착역',
               fieldKey: const Key('trainSearchArrivalField'),
               highContrast: highContrast,
+              compact: true,
             ),
           ),
         ],
@@ -129,13 +133,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
     );
   }
 
-  Widget _compactStationColumn({
+  Widget _stationInputField({
     required _StationSlot slot,
     required TextEditingController controller,
     required String label,
     required String hint,
     required Key fieldKey,
     required bool highContrast,
+    required bool compact,
   }) {
     final borderColor = highContrast
         ? EasySubwayAccessibleColors.highContrastText
@@ -145,14 +150,14 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
       children: [
         Text(
           label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 13,
+          textAlign: compact ? TextAlign.center : null,
+          style: TextStyle(
+            fontSize: compact ? 13 : 14,
             fontWeight: EasySubwayFontWeight.regular,
             color: EasySubwayAccessibleColors.contentSecondary,
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: compact ? 6 : 4),
         DecoratedBox(
           decoration: ShapeDecoration(
             color: EasySubwayAccessibleColors.surfaceSubtle,
@@ -168,10 +173,10 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
             key: fieldKey,
             controller: controller,
             enabled: !_loading,
-            textAlign: TextAlign.center,
+            textAlign: compact ? TextAlign.center : TextAlign.start,
             textInputAction: TextInputAction.search,
-            style: const TextStyle(
-              fontSize: 19,
+            style: TextStyle(
+              fontSize: compact ? 19 : 18,
               fontWeight: EasySubwayFontWeight.emphasis,
               color: EasySubwayAccessibleColors.contentPrimary,
             ),
@@ -187,77 +192,8 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
               constraints: const BoxConstraints(
                 minHeight: EasySubwayTouchTarget.iconOnly,
               ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 12,
-              ),
-            ),
-            onChanged: (value) => _handleStationQueryChanged(slot, value),
-            onSubmitted: (value) => _handleStationSubmitted(slot, value),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _stackedStationRow({
-    required _StationSlot slot,
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required Key fieldKey,
-    required bool highContrast,
-  }) {
-    final borderColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: EasySubwayFontWeight.regular,
-            color: EasySubwayAccessibleColors.contentSecondary,
-          ),
-        ),
-        const SizedBox(height: 4),
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceSubtle,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              side: BorderSide(
-                color: borderColor,
-                width: highContrast ? 1.5 : 1,
-              ),
-            ),
-          ),
-          child: TextField(
-            key: fieldKey,
-            controller: controller,
-            enabled: !_loading,
-            textInputAction: TextInputAction.search,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: EasySubwayFontWeight.emphasis,
-              color: EasySubwayAccessibleColors.contentPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                fontSize: 17,
-                fontWeight: EasySubwayFontWeight.regular,
-                color: EasySubwayAccessibleColors.contentMuted,
-              ),
-              border: InputBorder.none,
-              isDense: true,
-              constraints: const BoxConstraints(
-                minHeight: EasySubwayTouchTarget.iconOnly,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: compact ? 10 : 12,
                 vertical: 12,
               ),
             ),

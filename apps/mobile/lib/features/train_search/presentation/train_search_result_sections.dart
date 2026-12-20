@@ -590,8 +590,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
       button: true,
       container: true,
       label: semanticsLabel,
-      onTap: () =>
-          _showTrainTimetableModal(context, journey, isOutbound: isOutbound),
+      onTap: () => _showTrainTimetableModal(context, journey),
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -735,11 +734,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           highlightColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          onTap: () => _showTrainTimetableModal(
-            context,
-            journey,
-            isOutbound: isOutbound,
-          ),
+          onTap: () => _showTrainTimetableModal(context, journey),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: isScaledUp
@@ -793,11 +788,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     return ok;
   }
 
-  void _showTrainTimetableModal(
-    BuildContext context,
-    TrainJourney journey, {
-    required bool isOutbound,
-  }) {
+  void _showTrainTimetableModal(BuildContext context, TrainJourney journey) {
     final actualDepartureDate = _dateOnly(_koreaTime(journey.departureAt));
     unawaited(
       showModalBottomSheet<void>(

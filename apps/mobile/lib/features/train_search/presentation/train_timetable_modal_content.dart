@@ -125,7 +125,6 @@ class _TrainTimetableModalContent extends StatelessWidget {
                           children: [
                             _stopRow(
                               stationName: journey.departureStationName,
-                              roleLabel: '출발역',
                               timeLabel: departureTime,
                               isOrigin: true,
                               themeColor: primaryColor,
@@ -164,7 +163,6 @@ class _TrainTimetableModalContent extends StatelessWidget {
                             ),
                             _stopRow(
                               stationName: journey.arrivalStationName,
-                              roleLabel: '도착역',
                               timeLabel: arrivalTime,
                               isOrigin: false,
                               themeColor: primaryColor,
@@ -279,7 +277,6 @@ class _TrainTimetableModalContent extends StatelessWidget {
 
   Widget _stopRow({
     required String stationName,
-    required String roleLabel,
     required String timeLabel,
     required bool isOrigin,
     required Color themeColor,
