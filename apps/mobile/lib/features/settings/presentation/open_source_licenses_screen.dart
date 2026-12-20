@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../app/app_components.dart';
 
 typedef LicenseEntriesLoader = Future<List<LicenseEntry>> Function();
 
@@ -45,12 +46,11 @@ class _OpenSourceLicensesScreenState extends State<OpenSourceLicensesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('openSourceLicensesScreen'),
-      appBar: AppBar(
-        title: const Text('오픈 소스 라이선스'),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(),
-        ),
+      appBar: easySubwayPageAppBar(
+        context,
+        key: const Key('openSourceLicensesAppBar'),
+        title: '오픈 소스 라이선스',
+        backButtonKey: const Key('openSourceLicensesBackButton'),
       ),
       body: SafeArea(
         child: FutureBuilder<List<_PackageLicenses>>(

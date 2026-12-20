@@ -11,8 +11,12 @@ const _appSectionTitlePadding = EdgeInsets.fromLTRB(1, 22, 1, 11);
 
 const mainThemeControlRadius = BorderRadius.all(Radius.circular(8));
 
-/// 참조 앱의 흰 상단바와 같은 [EasySubwayAccessibleColors.surfaceDefault] 면,
-/// 49dp 높이, 가는 뒤로가기 셰브런, 19sp regular 제목을 쓰는 페이지 AppBar.
+/// 앱 전역 색 있는 상단바(`origin/main` 설정 화면 기준) 규격을 생성하는 공용 AppBar.
+///
+/// - 일반 모드: [EasySubwayAccessibleColors.primary] 면, [EasySubwayAccessibleColors.onPrimary] 전경,
+///   60dp 고정 높이, 좌측 정렬 21sp emphasis 제목, Tabler `arrow-left` 26dp 뒤로가기,
+///   [EasySubwayHeaderDivider.mapChrome] 하단 구분선.
+/// - 고대비 모드: [AppBarTheme]의 고대비 표면·전경과 1px [EasySubwayAccessibleColors.highContrastText] 구분선을 따른다.
 ///
 /// 상단바는 스크롤에 따라 사라지지 않고 [Scaffold.appBar] 슬롯에 고정한다.
 AppBar easySubwayPageAppBar(
@@ -22,77 +26,129 @@ AppBar easySubwayPageAppBar(
   Key? dividerKey,
   Key? backButtonKey,
   List<Widget>? actions,
+  Widget? leading,
+  bool showBackButton = true,
+  bool backEnabled = true,
   VoidCallback? onBack,
 }) {
+  return buildEasySubwayColoredAppBar(
+    context,
+    key: key,
+    titleText: title,
+    dividerKey: dividerKey,
+    backButtonKey: backButtonKey ?? const Key('easySubwayPageAppBarBack'),
+    actions: actions,
+    leading: leading,
+    showBackButton: showBackButton,
+    backEnabled: backEnabled,
+    onBack: onBack,
+  );
+}
+
+/// [easySubwayPageAppBar]와 [EasySubwayFamilyAppBar]가 공유하는 색 있는 상단바 빌더.
+AppBar buildEasySubwayColoredAppBar(
+  BuildContext context, {
+  Key? key,
+  String? titleText,
+  Widget? titleWidget,
+  Key? dividerKey,
+  required Key backButtonKey,
+  List<Widget>? actions,
+  Widget? leading,
+  bool showBackButton = true,
+  bool backEnabled = true,
+  VoidCallback? onBack,
+}) {
+  assert(titleText != null || titleWidget != null);
   final highContrast = MediaQuery.highContrastOf(context);
   final appBarTheme = Theme.of(context).appBarTheme;
+  final backgroundColor = highContrast
+      ? (appBarTheme.backgroundColor ??
+            EasySubwayAccessibleColors.surfaceDefault)
+      : EasySubwayAccessibleColors.primary;
   final foregroundColor = highContrast
       ? (appBarTheme.foregroundColor ??
             EasySubwayAccessibleColors.highContrastText)
-      : EasySubwayAccessibleColors.text;
+      : EasySubwayAccessibleColors.onPrimary;
+  final iconTheme = highContrast
+      ? (appBarTheme.iconTheme ??
+            IconThemeData(color: foregroundColor, size: 26))
+      : const IconThemeData(
+          color: EasySubwayAccessibleColors.onPrimary,
+          size: 26,
+        );
+  final actionsIconTheme = highContrast
+      ? (appBarTheme.actionsIconTheme ??
+            IconThemeData(color: foregroundColor, size: 26))
+      : const IconThemeData(
+          color: EasySubwayAccessibleColors.onPrimary,
+          size: 26,
+        );
   final fallbackTitleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-    fontSize: 19,
-    fontWeight: EasySubwayFontWeight.regular,
+    fontSize: 21,
+    fontWeight: EasySubwayFontWeight.emphasis,
     letterSpacing: -0.3,
   );
-  final titleTextStyle = (appBarTheme.titleTextStyle ?? fallbackTitleStyle)
-      ?.copyWith(
+  final titleTextStyle =
+      (appBarTheme.titleTextStyle ?? fallbackTitleStyle)?.copyWith(
         color: foregroundColor,
-        fontSize: 19,
-        fontWeight: EasySubwayFontWeight.regular,
+      ) ??
+      TextStyle(
+        color: foregroundColor,
+        fontSize: 21,
+        fontWeight: EasySubwayFontWeight.emphasis,
         letterSpacing: -0.3,
       );
 
+  final Widget? resolvedLeading = !showBackButton
+      ? null
+      : leading ??
+            IconButton(
+              key: backButtonKey,
+              tooltip: '뒤로',
+              onPressed: backEnabled
+                  ? (onBack ?? () => Navigator.of(context).maybePop())
+                  : null,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(EasySubwayTouchTarget.general),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+              ),
+              icon: AppSvgIcon.tabler(
+                'arrow-left',
+                size: 26,
+                color: iconTheme.color ?? foregroundColor,
+              ),
+            );
+
   return AppBar(
     key: key,
-    title: Text(title),
-    toolbarHeight: 49,
-    backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+    title: titleWidget ?? Text(titleText!, style: titleTextStyle),
+    toolbarHeight: 60,
+    backgroundColor: backgroundColor,
     foregroundColor: foregroundColor,
-    iconTheme: IconThemeData(color: foregroundColor, size: 26),
-    actionsIconTheme: IconThemeData(color: foregroundColor, size: 24),
+    iconTheme: iconTheme,
+    actionsIconTheme: actionsIconTheme,
     titleTextStyle: titleTextStyle,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
     scrolledUnderElevation: 0,
-    centerTitle: true,
+    centerTitle: false,
     automaticallyImplyLeading: false,
-    leadingWidth: EasySubwayTouchTarget.iconOnly,
-    leading: IconButton(
-      key: backButtonKey ?? const Key('easySubwayPageAppBarBack'),
-      tooltip: '뒤로',
-      onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: EdgeInsets.zero,
-      ),
-      icon: Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 4.5),
-          child: AppSvgIcon(
-            'assets/icons/station_chevron_left.svg',
-            size: 31,
-            color: foregroundColor,
-          ),
-        ),
-      ),
-    ),
+    leading: resolvedLeading,
     actions: actions,
     flexibleSpace: Align(
       alignment: Alignment.bottomCenter,
-      child: SizedBox(
-        key: dividerKey,
-        height: 1,
-        width: double.infinity,
-        child: ColoredBox(
-          color: highContrast
-              ? EasySubwayAccessibleColors.highContrastText
-              : EasySubwayAccessibleColors.line,
-        ),
-      ),
+      child: highContrast
+          ? SizedBox(
+              key: dividerKey,
+              height: 1,
+              width: double.infinity,
+              child: const ColoredBox(
+                color: EasySubwayAccessibleColors.highContrastText,
+              ),
+            )
+          : EasySubwayHeaderDivider.mapChrome(key: dividerKey),
     ),
   );
 }

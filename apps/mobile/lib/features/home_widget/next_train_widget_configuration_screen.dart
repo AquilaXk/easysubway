@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';
+import '../../app/app_components.dart';
 import '../../core/ui/app_svg_icon.dart';
 import 'next_train_widget_repository.dart';
 
@@ -33,12 +34,11 @@ class _NextTrainWidgetConfigurationScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('위젯 역 선택'),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(),
-        ),
+      appBar: easySubwayPageAppBar(
+        context,
+        key: const Key('nextTrainWidgetConfigurationAppBar'),
+        title: '위젯 역 선택',
+        backButtonKey: const Key('nextTrainWidgetConfigurationBackButton'),
       ),
       body: FutureBuilder<List<WidgetStationSelection>>(
         future: _selections,

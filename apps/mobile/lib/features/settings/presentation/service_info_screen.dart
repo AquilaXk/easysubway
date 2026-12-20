@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
+import '../../../app/app_components.dart';
 import '../../../core/app_info/app_version_info.dart';
-import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
@@ -83,44 +83,12 @@ class ServiceInfoScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('serviceInfoScreen'),
       backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('serviceInfoAppBar'),
-        title: const Text(
-          '서비스 정보',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('serviceInfoBackButton'),
-          tooltip: '뒤로',
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: const AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: EasySubwayAccessibleColors.onPrimary,
-          ),
-        ),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(
-            key: Key('serviceInfoHeaderDivider'),
-          ),
-        ),
+        title: '서비스 정보',
+        backButtonKey: const Key('serviceInfoBackButton'),
+        dividerKey: const Key('serviceInfoHeaderDivider'),
       ),
       body: SafeArea(
         child: ListView(

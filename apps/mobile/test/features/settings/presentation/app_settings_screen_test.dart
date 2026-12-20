@@ -1,5 +1,6 @@
 import 'dart:ui' show Tristate;
 
+import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_preset_labels.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding_preferences.dart';
@@ -69,6 +70,37 @@ void main() {
           tester.getTopLeft(hero).dy < tester.getTopLeft(journey).dy &&
           tester.getTopLeft(journey).dy < tester.getTopLeft(reading).dy,
       isTrue,
+    );
+  });
+
+  testWidgets('설정 화면 상단바는 일반 모드에서 색 있는 브랜드 규격을 쓰고 고대비 토글을 즉시 반영한다', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildTestHost());
+    await tester.pumpAndSettle();
+
+    final normalAppBar = tester.widget<AppBar>(
+      find.byKey(const Key('settingsAppBar')),
+    );
+    expect(normalAppBar.toolbarHeight, 60);
+    expect(normalAppBar.backgroundColor, EasySubwayAccessibleColors.primary);
+    expect(normalAppBar.foregroundColor, EasySubwayAccessibleColors.onPrimary);
+    expect(normalAppBar.centerTitle, isFalse);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('highContrastSettingsButton')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('highContrastSettingsButton')));
+    await tester.pumpAndSettle();
+
+    final hcAppBar = tester.widget<AppBar>(
+      find.byKey(const Key('settingsAppBar')),
+    );
+    expect(hcAppBar.backgroundColor, Colors.white);
+    expect(
+      hcAppBar.foregroundColor,
+      EasySubwayAccessibleColors.highContrastText,
     );
   });
 

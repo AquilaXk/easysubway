@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
-import '../../../core/ui/app_svg_icon.dart';
+import '../../../app/app_components.dart';
 import '../../../design_tokens.dart';
 import '../../journey/domain/journey_line_options.dart';
 
@@ -92,43 +92,11 @@ class _JourneyExcludedLinesScreenState
     return Scaffold(
       key: const Key('journeyExcludedLinesScreen'),
       backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('journeyExcludedLinesAppBar'),
-        centerTitle: true,
-        title: const Text(
-          '길찾기 제외 노선',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('journeyExcludedLinesBackButton'),
-          tooltip: '뒤로',
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: const AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: EasySubwayAccessibleColors.onPrimary,
-          ),
-        ),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(),
-        ),
+        title: '길찾기 제외 노선',
+        backButtonKey: const Key('journeyExcludedLinesBackButton'),
       ),
       body: SafeArea(
         child: ListView(

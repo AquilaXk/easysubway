@@ -237,7 +237,7 @@ void main() {
       find.byKey(const Key('dataSourceAttributionScreen')),
       findsOneWidget,
     );
-    await tester.pageBack();
+    await tester.tap(find.byKey(const Key('dataSourceAttributionBackButton')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('openSourceLicensesItem')));

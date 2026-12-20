@@ -9439,12 +9439,13 @@ void main() {
       final settingsAppBar = tester.widget<AppBar>(
         find.byKey(const Key('settingsAppBar')),
       );
-      expect(settingsAppBar.toolbarHeight, 49);
+      expect(settingsAppBar.toolbarHeight, 60);
+      expect(settingsAppBar.backgroundColor, Colors.white);
       expect(
-        settingsAppBar.backgroundColor,
-        EasySubwayAccessibleColors.surfaceDefault,
+        settingsAppBar.foregroundColor,
+        EasySubwayAccessibleColors.highContrastText,
       );
-      expect(settingsAppBar.centerTitle, isTrue);
+      expect(settingsAppBar.centerTitle, isFalse);
       expect(find.byKey(const Key('settingsHeaderDivider')), findsOneWidget);
       final readingHeader = tester.widget<ColoredBox>(
         find.byKey(const Key('settingsSectionHeader-화면 및 접근성')),

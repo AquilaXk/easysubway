@@ -811,7 +811,7 @@ void main() {
     expect(find.text('기차 조회'), findsOneWidget);
     final titleWidget = tester.widget<Text>(find.text('기차 조회'));
     expect(titleWidget.style?.color, Colors.white);
-    expect(titleWidget.style?.fontSize, 22);
+    expect(titleWidget.style?.fontSize, 21);
     expect(titleWidget.style?.fontWeight, EasySubwayFontWeight.emphasis);
     expect(find.text('전국 열차 시간표와 운임을 간편하게 조회하세요'), findsNothing);
 

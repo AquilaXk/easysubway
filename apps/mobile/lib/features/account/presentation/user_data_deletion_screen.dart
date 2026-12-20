@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../mobile_error_reporter.dart';
@@ -166,46 +167,13 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
     return Scaffold(
       key: const Key('userDataDeletionScreen'),
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('userDataDeletionAppBar'),
-        title: Text(
-          copy.title,
-          style: const TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('userDataDeletionBackButton'),
-          tooltip: '뒤로',
-          onPressed: _isDeleting
-              ? null
-              : () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: const AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: EasySubwayAccessibleColors.onPrimary,
-          ),
-        ),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(
-            key: Key('userDataDeletionHeaderDivider'),
-          ),
-        ),
+        title: copy.title,
+        backButtonKey: const Key('userDataDeletionBackButton'),
+        dividerKey: const Key('userDataDeletionHeaderDivider'),
+        backEnabled: !_isDeleting,
       ),
       bottomNavigationBar: Padding(
         padding: easySubwayBottomActionInsets(context),
@@ -359,29 +327,12 @@ class UserDataDeletionResultScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('userDataDeletionResultScreen'),
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('userDataDeletionResultAppBar'),
-        title: const Text(
-          '삭제 완료',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(
-            key: Key('userDataDeletionResultHeaderDivider'),
-          ),
-        ),
+        title: '삭제 완료',
+        dividerKey: const Key('userDataDeletionResultHeaderDivider'),
+        showBackButton: false,
       ),
       bottomNavigationBar: Padding(
         padding: easySubwayBottomActionInsets(context),

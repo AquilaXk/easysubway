@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
@@ -66,44 +67,12 @@ class _InquiryScreenState extends State<InquiryScreen> {
     return Scaffold(
       key: const Key('inquiryScreen'),
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('inquiryAppBar'),
-        title: const Text(
-          '문의하기',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('inquiryBackButton'),
-          tooltip: '뒤로',
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: const AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: EasySubwayAccessibleColors.onPrimary,
-          ),
-        ),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(
-            key: Key('inquiryHeaderDivider'),
-          ),
-        ),
+        title: '문의하기',
+        backButtonKey: const Key('inquiryBackButton'),
+        dividerKey: const Key('inquiryHeaderDivider'),
       ),
       bottomNavigationBar: Padding(
         padding: easySubwayBottomActionInsets(context),

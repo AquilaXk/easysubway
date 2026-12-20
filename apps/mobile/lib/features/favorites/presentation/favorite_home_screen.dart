@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../favorite_facility.dart';
@@ -58,97 +59,23 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final highContrast = MediaQuery.highContrastOf(context);
-    final appBarTheme = Theme.of(context).appBarTheme;
-    final appBarBg = highContrast
-        ? (appBarTheme.backgroundColor ??
-              EasySubwayAccessibleColors.surfaceDefault)
-        : EasySubwayAccessibleColors.primary;
-    final appBarFg = highContrast
-        ? (appBarTheme.foregroundColor ??
-              EasySubwayAccessibleColors.highContrastText)
-        : EasySubwayAccessibleColors.onPrimary;
-    final appBarIconTheme = highContrast
-        ? (appBarTheme.iconTheme ?? IconThemeData(color: appBarFg, size: 26))
-        : const IconThemeData(
-            color: EasySubwayAccessibleColors.onPrimary,
-            size: 26,
-          );
-    final appBarActionsIconTheme = highContrast
-        ? (appBarTheme.actionsIconTheme ??
-              IconThemeData(color: appBarFg, size: 26))
-        : const IconThemeData(
-            color: EasySubwayAccessibleColors.onPrimary,
-            size: 26,
-          );
-    final fallbackTitleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-      fontSize: 21,
-      fontWeight: EasySubwayFontWeight.emphasis,
-      letterSpacing: -0.3,
-    );
-    final appBarTitleStyle =
-        (appBarTheme.titleTextStyle ?? fallbackTitleStyle)?.copyWith(
-          color: appBarFg,
-        ) ??
-        TextStyle(
-          color: appBarFg,
-          fontSize: 21,
-          fontWeight: EasySubwayFontWeight.emphasis,
-          letterSpacing: -0.3,
-        );
-
     return Scaffold(
       key: const Key('favoriteHomeScreen'),
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('favoriteHomeAppBar'),
-        title: Text('즐겨찾기', style: appBarTitleStyle),
-        toolbarHeight: 60,
-        backgroundColor: appBarBg,
-        foregroundColor: appBarFg,
-        iconTheme: appBarIconTheme,
-        actionsIconTheme: appBarActionsIconTheme,
-        titleTextStyle: appBarTitleStyle,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('favoriteHomeBackButton'),
-          tooltip: '뒤로',
-          onPressed: () {
-            final navigator = Navigator.of(context);
-            if (navigator.canPop()) {
-              navigator.pop();
-              return;
-            }
-            widget.onShellBack?.call();
-          },
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: appBarIconTheme.color ?? appBarFg,
-          ),
-        ),
-        flexibleSpace: Align(
-          alignment: Alignment.bottomCenter,
-          child: highContrast
-              ? const SizedBox(
-                  key: Key('favoriteHomeHeaderDivider'),
-                  height: 1,
-                  width: double.infinity,
-                  child: ColoredBox(
-                    color: EasySubwayAccessibleColors.highContrastText,
-                  ),
-                )
-              : const EasySubwayHeaderDivider.mapChrome(
-                  key: Key('favoriteHomeHeaderDivider'),
-                ),
-        ),
+        title: '즐겨찾기',
+        backButtonKey: const Key('favoriteHomeBackButton'),
+        dividerKey: const Key('favoriteHomeHeaderDivider'),
+        onBack: () {
+          final navigator = Navigator.of(context);
+          if (navigator.canPop()) {
+            navigator.pop();
+            return;
+          }
+          widget.onShellBack?.call();
+        },
       ),
       bottomNavigationBar: widget.bottomNavigationBar,
       body: SafeArea(

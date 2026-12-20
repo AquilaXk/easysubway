@@ -43,6 +43,16 @@ void main() {
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
       expect(scaffold.backgroundColor, EasySubwayAccessibleColors.surface);
 
+      final appBar = tester.widget<AppBar>(
+        find.byKey(const Key('notificationInboxAppBar')),
+      );
+      expect(appBar.backgroundColor, EasySubwayAccessibleColors.primary);
+      expect(appBar.foregroundColor, EasySubwayAccessibleColors.onPrimary);
+      expect(appBar.toolbarHeight, 60);
+      expect(appBar.centerTitle, isFalse);
+      expect(appBar.titleTextStyle?.fontSize, 21);
+      expect(appBar.titleTextStyle?.fontWeight, EasySubwayFontWeight.emphasis);
+
       expect(find.byType(EasySubwayEmptyState), findsOneWidget);
       expect(find.text('새 알림이 없습니다'), findsOneWidget);
       expect(find.textContaining('표시됩니다'), findsNothing);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../domain/facility_report_exception.dart';
@@ -40,44 +41,12 @@ class _MyFacilityReportListScreenState
     return Scaffold(
       key: const Key('myReportsScreen'),
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('myReportsAppBar'),
-        title: const Text(
-          '내 제보',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('myReportsBackButton'),
-          tooltip: '뒤로',
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: const AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: EasySubwayAccessibleColors.onPrimary,
-          ),
-        ),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(
-            key: Key('myReportsHeaderDivider'),
-          ),
-        ),
+        title: '내 제보',
+        backButtonKey: const Key('myReportsBackButton'),
+        dividerKey: const Key('myReportsHeaderDivider'),
       ),
       body: SafeArea(
         child: FutureBuilder<List<FacilityReportResult>>(
@@ -348,44 +317,12 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('myReportDetailScreen'),
       backgroundColor: EasySubwayAccessibleColors.surface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('myReportDetailAppBar'),
-        title: const Text(
-          '제보 상세',
-          style: TextStyle(
-            color: EasySubwayAccessibleColors.onPrimary,
-            fontSize: 21,
-            fontWeight: EasySubwayFontWeight.emphasis,
-            letterSpacing: -0.3,
-          ),
-        ),
-        toolbarHeight: 60,
-        backgroundColor: EasySubwayAccessibleColors.primary,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('myReportDetailBackButton'),
-          tooltip: '뒤로',
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: const AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: EasySubwayAccessibleColors.onPrimary,
-          ),
-        ),
-        flexibleSpace: const Align(
-          alignment: Alignment.bottomCenter,
-          child: EasySubwayHeaderDivider.mapChrome(
-            key: Key('myReportDetailHeaderDivider'),
-          ),
-        ),
+        title: '제보 상세',
+        backButtonKey: const Key('myReportDetailBackButton'),
+        dividerKey: const Key('myReportDetailHeaderDivider'),
       ),
       body: SafeArea(
         child: Semantics(

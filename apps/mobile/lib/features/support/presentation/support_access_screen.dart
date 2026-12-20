@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
-import '../../../core/ui/app_svg_icon.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
@@ -37,37 +37,6 @@ class SupportAccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final highContrast = MediaQuery.highContrastOf(context);
-    final appBarTheme = Theme.of(context).appBarTheme;
-    final appBarBackground = highContrast
-        ? (appBarTheme.backgroundColor ??
-              EasySubwayAccessibleColors.surfaceDefault)
-        : EasySubwayAccessibleColors.primary;
-    final appBarForeground = highContrast
-        ? (appBarTheme.foregroundColor ??
-              EasySubwayAccessibleColors.highContrastText)
-        : EasySubwayAccessibleColors.onPrimary;
-    final appBarIconTheme = highContrast
-        ? (appBarTheme.iconTheme ??
-              IconThemeData(color: appBarForeground, size: 26))
-        : const IconThemeData(
-            color: EasySubwayAccessibleColors.onPrimary,
-            size: 26,
-          );
-    final appBarActionsIconTheme = highContrast
-        ? (appBarTheme.actionsIconTheme ??
-              IconThemeData(color: appBarForeground, size: 26))
-        : const IconThemeData(
-            color: EasySubwayAccessibleColors.onPrimary,
-            size: 26,
-          );
-    final fallbackTitleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-      fontSize: 21,
-      fontWeight: EasySubwayFontWeight.emphasis,
-      letterSpacing: -0.3,
-    );
-    final appBarTitleStyle = (appBarTheme.titleTextStyle ?? fallbackTitleStyle)
-        ?.copyWith(color: appBarForeground);
     final deletionChildren = <Widget>[
       if (userDataDeletionAccessItem != null)
         userDataDeletionAccessItem!
@@ -111,48 +80,12 @@ class SupportAccessScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('supportAccessScreen'),
       backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
-      appBar: AppBar(
+      appBar: easySubwayPageAppBar(
+        context,
         key: const Key('supportAccessAppBar'),
-        title: Text('도움말', style: appBarTitleStyle),
-        toolbarHeight: 60,
-        backgroundColor: appBarBackground,
-        foregroundColor: appBarForeground,
-        iconTheme: appBarIconTheme,
-        actionsIconTheme: appBarActionsIconTheme,
-        titleTextStyle: appBarTitleStyle,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          key: const Key('supportAccessBackButton'),
-          tooltip: '뒤로',
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(EasySubwayTouchTarget.general),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.zero,
-          ),
-          icon: AppSvgIcon.tabler(
-            'arrow-left',
-            size: 26,
-            color: appBarIconTheme.color ?? appBarForeground,
-          ),
-        ),
-        flexibleSpace: Align(
-          alignment: Alignment.bottomCenter,
-          child: highContrast
-              ? const SizedBox(
-                  key: Key('supportAccessHeaderDivider'),
-                  height: 1,
-                  width: double.infinity,
-                  child: ColoredBox(
-                    color: EasySubwayAccessibleColors.highContrastText,
-                  ),
-                )
-              : const EasySubwayHeaderDivider.mapChrome(
-                  key: Key('supportAccessHeaderDivider'),
-                ),
-        ),
+        title: '도움말',
+        backButtonKey: const Key('supportAccessBackButton'),
+        dividerKey: const Key('supportAccessHeaderDivider'),
       ),
       body: SafeArea(
         child: ListView(

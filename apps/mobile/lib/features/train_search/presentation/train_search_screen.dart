@@ -6,7 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../accessible_design.dart';
-import '../../../app/easy_subway_family_app_bar.dart';
+import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
 import '../../../core/ui/subway_segmented_tabs.dart';
@@ -95,28 +95,9 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         : EasySubwayAccessibleColors.primary;
     return Scaffold(
       backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
-      appBar: EasySubwayFamilyAppBar(
-        title: Builder(
-          builder: (context) {
-            final appBarTheme = Theme.of(context).appBarTheme;
-            final titleColor = highContrast
-                ? (appBarTheme.foregroundColor ??
-                      EasySubwayAccessibleColors.highContrastText)
-                : EasySubwayAccessibleColors.onPrimary;
-            final baseStyle =
-                appBarTheme.titleTextStyle ??
-                Theme.of(context).textTheme.titleLarge;
-            return Text(
-              '기차 조회',
-              style: (baseStyle ?? const TextStyle()).copyWith(
-                color: titleColor,
-                fontSize: 22,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                letterSpacing: -0.4,
-              ),
-            );
-          },
-        ),
+      appBar: easySubwayPageAppBar(
+        context,
+        title: '기차 조회',
         dividerKey: const Key('trainSearchHeaderDivider'),
       ),
       body: SafeArea(

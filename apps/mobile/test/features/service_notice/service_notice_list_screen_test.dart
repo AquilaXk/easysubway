@@ -132,29 +132,31 @@ void main() {
     );
     expect(
       tester.getSize(find.byKey(const Key('serviceNoticeAppBar'))).height,
-      49,
+      60,
     );
-    expect(appBar.backgroundColor, EasySubwayAccessibleColors.surfaceDefault);
-    expect(appBar.toolbarHeight, 49);
-    expect(appBar.titleTextStyle?.fontSize, 19);
-    expect(appBar.titleTextStyle?.fontWeight, EasySubwayFontWeight.regular);
-    expect(appBar.titleTextStyle?.color, EasySubwayAccessibleColors.text);
+    expect(appBar.backgroundColor, EasySubwayAccessibleColors.primary);
+    expect(appBar.foregroundColor, EasySubwayAccessibleColors.onPrimary);
+    expect(appBar.toolbarHeight, 60);
+    expect(appBar.centerTitle, isFalse);
+    expect(appBar.titleTextStyle?.fontSize, 21);
+    expect(appBar.titleTextStyle?.fontWeight, EasySubwayFontWeight.emphasis);
+    expect(appBar.titleTextStyle?.color, EasySubwayAccessibleColors.onPrimary);
     expect(
       find.byWidgetPredicate(
         (widget) =>
             widget is SvgPicture &&
             (widget.bytesLoader as SvgAssetLoader).assetName ==
-                'assets/icons/station_chevron_left.svg',
+                'assets/icons/tabler/arrow-left.svg',
       ),
       findsOneWidget,
     );
 
-    final divider = tester.widget<SizedBox>(
-      find.byKey(const Key('serviceNoticeHeaderDivider')),
-    );
+    expect(find.byKey(const Key('serviceNoticeHeaderDivider')), findsOneWidget);
     expect(
-      (divider.child! as ColoredBox).color,
-      EasySubwayAccessibleColors.line,
+      tester.widget<EasySubwayHeaderDivider>(
+        find.byKey(const Key('serviceNoticeHeaderDivider')),
+      ),
+      isA<EasySubwayHeaderDivider>(),
     );
     expect(find.text('2호선 지연'), findsOneWidget);
     expect(find.text('역사 안내'), findsOneWidget);
