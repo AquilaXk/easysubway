@@ -557,8 +557,10 @@ jobs:
       group: backend-image-promote-main
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    # 실측 근거: Backend CI가 21~30분 소요(run 49183596865·49182462247)되므로 대기 상한 45분+여유 10분으로 잡는다.
-    timeout-minutes: 55
+    # 실측 근거: Backend CI 크리티컬 패스 잡 타임아웃 합계 55분(scope 5+test 20+backend 30)과
+    # 큐 적체 실측(run 50604104505 59분·50612656153 61분)을 포괄하도록 기본 대기 60분 +
+    # 활성 in_progress 유예 15분(최대 75분) + 승격·재확인 여유 10분 = 85분으로 잡는다.
+    timeout-minutes: 85
     permissions:
       contents: read
       actions: read
@@ -592,16 +594,105 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # 실측 근거: Backend CI 21~30분 실행을 포괄하는 45분(2700초) 대기 상한.
-          wait_timeout_seconds="${CI_WAIT_TIMEOUT_SECONDS:-2700}"
+          # 실측 근거: Backend CI 크리티컬 패스(55분)와 큐 적체(59~61분)를 포괄하는 60분(3600초) 기본 대기 +
+          # 실제로 in_progress 실행 중인 워크플로에만 1회 부여하는 15분(900초) 유예(하드 상한 4500초).
+          wait_timeout_seconds="${CI_WAIT_TIMEOUT_SECONDS:-3600}"
+          active_grace_seconds="${CI_ACTIVE_GRACE_SECONDS:-900}"
+          missing_run_timeout_seconds="${CI_MISSING_RUN_TIMEOUT_SECONDS:-300}"
           poll_interval_seconds="${CI_POLL_INTERVAL_SECONDS:-20}"
-          deadline="$((SECONDS + wait_timeout_seconds))"
+          max_poll_interval_seconds="${CI_MAX_POLL_INTERVAL_SECONDS:-60}"
+          error_backoff_max_seconds="${CI_ERROR_BACKOFF_MAX_SECONDS:-120}"
+          poll_step1_after_seconds="${CI_POLL_STEP1_AFTER_SECONDS:-300}"
+          poll_step2_after_seconds="${CI_POLL_STEP2_AFTER_SECONDS:-900}"
+
+          require_positive_int() {
+            local name="$1"
+            local value="$2"
+            if [[ ! "${value}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "invalid ${name}: expected positive integer, got '${value}'" >&2
+              exit 1
+            fi
+          }
+
+          require_non_negative_int() {
+            local name="$1"
+            local value="$2"
+            if [[ ! "${value}" =~ ^(0|[1-9][0-9]*)$ ]]; then
+              echo "invalid ${name}: expected non-negative integer, got '${value}'" >&2
+              exit 1
+            fi
+          }
+
+          require_positive_int "CI_WAIT_TIMEOUT_SECONDS" "${wait_timeout_seconds}"
+          require_non_negative_int "CI_ACTIVE_GRACE_SECONDS" "${active_grace_seconds}"
+          require_positive_int "CI_MISSING_RUN_TIMEOUT_SECONDS" "${missing_run_timeout_seconds}"
+          require_positive_int "CI_POLL_INTERVAL_SECONDS" "${poll_interval_seconds}"
+          require_positive_int "CI_MAX_POLL_INTERVAL_SECONDS" "${max_poll_interval_seconds}"
+          require_positive_int "CI_ERROR_BACKOFF_MAX_SECONDS" "${error_backoff_max_seconds}"
+          require_non_negative_int "CI_POLL_STEP1_AFTER_SECONDS" "${poll_step1_after_seconds}"
+          require_non_negative_int "CI_POLL_STEP2_AFTER_SECONDS" "${poll_step2_after_seconds}"
+
+          if (( max_poll_interval_seconds < poll_interval_seconds )); then
+            max_poll_interval_seconds="${poll_interval_seconds}"
+          fi
+          if (( error_backoff_max_seconds < poll_interval_seconds )); then
+            error_backoff_max_seconds="${poll_interval_seconds}"
+          fi
+
+          start_seconds="${SECONDS}"
+          base_deadline="$((start_seconds + wait_timeout_seconds))"
+          hard_wait_seconds="$((wait_timeout_seconds + active_grace_seconds))"
+          hard_deadline="$((start_seconds + hard_wait_seconds))"
+          current_deadline="${base_deadline}"
+          active_grace_granted="false"
+
           backend_ci_run_id=""
+          backend_ci_status="pending"
+          backend_ci_observed_run_id=""
+          backend_ci_missing_since=""
           security_scan_run_id=""
+          security_scan_status="pending"
+          security_scan_observed_run_id=""
+          security_scan_missing_since=""
           superseded="false"
           observed_main_head=""
           consecutive_api_errors=0
           last_api_error=""
+
+          format_workflow_summary() {
+            local verified_id="$1"
+            local status="$2"
+            local observed_id="$3"
+            if [[ -n "${verified_id}" ]]; then
+              printf 'success#%s' "${verified_id}"
+            elif [[ -n "${observed_id}" ]]; then
+              printf '%s#%s' "${status}" "${observed_id}"
+            else
+              printf '%s' "${status}"
+            fi
+          }
+
+          is_active_grace_status() {
+            [[ "$1" == "in_progress" || "$1" == "completing" ]]
+          }
+
+          write_ci_gate_outputs() {
+            local outcome="$1"
+            local backend_summary
+            local security_summary
+            backend_summary="$(format_workflow_summary "${backend_ci_run_id}" "${backend_ci_status}" "${backend_ci_observed_run_id}")"
+            security_summary="$(format_workflow_summary "${security_scan_run_id}" "${security_scan_status}" "${security_scan_observed_run_id}")"
+            {
+              echo "backend_ci_run_id=${backend_ci_run_id}"
+              echo "security_scan_run_id=${security_scan_run_id}"
+              echo "backend_ci_state=${backend_summary}"
+              echo "security_scan_state=${security_summary}"
+              echo "superseded=${superseded}"
+              echo "main_head=${observed_main_head}"
+              echo "wait_outcome=${outcome}"
+              echo "active_grace_granted=${active_grace_granted}"
+            } >> "${GITHUB_OUTPUT}"
+          }
 
           fetch_main_head() {
             local head_sha
@@ -628,16 +719,50 @@ jobs:
             fi
             local status_line
             if ! status_line="$(jq -r --arg sha "${GITHUB_SHA}" '
+              def valid_id:
+                type == "number" and . > 0 and (floor == .) and (tostring | test("^[1-9][0-9]*$"));
+              def valid_conclusion:
+                type == "string" and test("^[A-Za-z0-9_.-]+$");
+              def is_waiting_status:
+                . == "queued" or . == "waiting" or . == "pending" or . == "requested" or . == "action_required";
+              def is_completing:
+                .status == "completed" and (.conclusion == null or .conclusion == "");
+
               if (type == "object" and (.workflow_runs | type) == "array") then
                 [.workflow_runs[] | select(type == "object" and .head_sha == $sha)] as $runs
-                | ([$runs[] | select(.conclusion == "success" and .id != null)][0].id // null) as $success_id
-                | if $success_id != null then
-                    "SUCCESS:\($success_id)"
-                  elif ([$runs[] | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")] | length) > 0 then
-                    "PENDING:"
+                | if ($runs | length) == 0 then
+                    "MISSING:"
                   else
-                    ([$runs[] | select(.status == "completed")][0].conclusion // "") as $failed
-                    | if ($failed | length) > 0 then "FAILED:\($failed)" else "PENDING:" end
+                    ([$runs[] | select(.status == "completed" and .conclusion == "success" and (.id | valid_id))][0].id // null) as $success_id
+                    | if $success_id != null then
+                        "SUCCESS:\($success_id)"
+                      elif any($runs[]; .status == "completed" and .conclusion == "success" and ((.id | valid_id) | not)) then
+                        "API_ERROR:invalid_response"
+                      else
+                        ([$runs[] | select(.status == "in_progress" and (.id | valid_id))][0] // null) as $in_progress
+                        | if $in_progress != null then
+                            "ACTIVE:in_progress:\($in_progress.id)"
+                          else
+                            ([$runs[] | select(is_completing and (.id | valid_id))][0] // null) as $completing
+                            | if $completing != null then
+                                "ACTIVE:completing:\($completing.id)"
+                              else
+                                ([$runs[] | select((.status | is_waiting_status) and (.id | valid_id))][0] // null) as $queued
+                                | if $queued != null then
+                                    "ACTIVE:\($queued.status):\($queued.id)"
+                                  elif any($runs[]; (.status == "in_progress" or is_completing or (.status | is_waiting_status)) and ((.id | valid_id) | not)) then
+                                    "API_ERROR:invalid_response"
+                                  else
+                                    ([$runs[] | select(.status == "completed" and (.conclusion | valid_conclusion) and .conclusion != "success")][0] // null) as $failed
+                                    | if $failed != null then
+                                        "FAILED:\($failed.conclusion):\(if ($failed.id | valid_id) then $failed.id else "unknown" end)"
+                                      else
+                                        "API_ERROR:invalid_response"
+                                      end
+                                  end
+                              end
+                          end
+                      end
                   end
               else
                 error("workflow_runs array missing")
@@ -653,8 +778,65 @@ jobs:
             printf '%s\n' "${status_line}"
           }
 
+          compute_sleep_seconds() {
+            local elapsed="$1"
+            local desired
+            if (( consecutive_api_errors > 0 )); then
+              local shift_exp="$((consecutive_api_errors - 1))"
+              if (( shift_exp > 3 )); then
+                shift_exp=3
+              fi
+              desired="$((poll_interval_seconds * (1 << shift_exp)))"
+              if (( desired > error_backoff_max_seconds )); then
+                desired="${error_backoff_max_seconds}"
+              fi
+            elif [[ ( -z "${backend_ci_run_id}" && "${backend_ci_status}" == "missing" ) || ( -z "${security_scan_run_id}" && "${security_scan_status}" == "missing" ) ]]; then
+              desired="${poll_interval_seconds}"
+            elif (( elapsed >= poll_step2_after_seconds )); then
+              desired="${max_poll_interval_seconds}"
+            elif (( elapsed >= poll_step1_after_seconds )); then
+              desired="$((poll_interval_seconds * 2))"
+              if (( desired > max_poll_interval_seconds )); then
+                desired="${max_poll_interval_seconds}"
+              fi
+            else
+              desired="${poll_interval_seconds}"
+            fi
+
+            local remaining="$((current_deadline - SECONDS))"
+            if (( remaining <= 0 )); then
+              desired=1
+            elif (( desired > remaining )); then
+              desired="${remaining}"
+            fi
+
+            if [[ "${backend_query_ok}" == "true" && -z "${backend_ci_run_id}" && -n "${backend_ci_missing_since}" ]]; then
+              local missing_remaining="$((backend_ci_missing_since + missing_run_timeout_seconds - SECONDS))"
+              if (( missing_remaining <= 0 )); then
+                desired=1
+              elif (( desired > missing_remaining )); then
+                desired="${missing_remaining}"
+              fi
+            fi
+            if [[ "${security_query_ok}" == "true" && -z "${security_scan_run_id}" && -n "${security_scan_missing_since}" ]]; then
+              local missing_remaining="$((security_scan_missing_since + missing_run_timeout_seconds - SECONDS))"
+              if (( missing_remaining <= 0 )); then
+                desired=1
+              elif (( desired > missing_remaining )); then
+                desired="${missing_remaining}"
+              fi
+            fi
+
+            if (( desired < 1 )); then
+              desired=1
+            fi
+            printf '%s\n' "${desired}"
+          }
+
           while true; do
             iteration_api_error=""
+            backend_query_ok="false"
+            security_query_ok="false"
 
             if candidate_main_head="$(fetch_main_head)"; then
               observed_main_head="${candidate_main_head}"
@@ -675,10 +857,36 @@ jobs:
                   backend_state="API_ERROR:command_failed"
                 fi
                 case "${backend_state}" in
-                  SUCCESS:*) backend_ci_run_id="${backend_state#SUCCESS:}" ;;
-                  PENDING:) ;;
-                  FAILED:*)
-                    echo "promotion blocked: backend-ci.yml failed for ${GITHUB_SHA} (${backend_state#FAILED:})" >&2
+                  SUCCESS:*)
+                    backend_ci_run_id="${backend_state#SUCCESS:}"
+                    backend_ci_status="success"
+                    backend_ci_observed_run_id="${backend_ci_run_id}"
+                    backend_ci_missing_since=""
+                    backend_query_ok="true"
+                    ;;
+                  ACTIVE:*:*)
+                    active_rest="${backend_state#ACTIVE:}"
+                    backend_ci_status="${active_rest%%:*}"
+                    backend_ci_observed_run_id="${active_rest#*:}"
+                    backend_ci_missing_since=""
+                    backend_query_ok="true"
+                    ;;
+                  MISSING:)
+                    backend_ci_status="missing"
+                    backend_ci_observed_run_id=""
+                    if [[ -z "${backend_ci_missing_since}" ]]; then
+                      backend_ci_missing_since="${SECONDS}"
+                    fi
+                    backend_query_ok="true"
+                    ;;
+                  FAILED:*:*)
+                    failed_rest="${backend_state#FAILED:}"
+                    failed_conclusion="${failed_rest%%:*}"
+                    failed_run_id="${failed_rest#*:}"
+                    backend_ci_status="failed(${failed_conclusion})"
+                    backend_ci_observed_run_id="${failed_run_id}"
+                    write_ci_gate_outputs "blocked"
+                    echo "promotion blocked: backend-ci.yml failed for ${GITHUB_SHA} (${failed_conclusion}) [run=${failed_run_id}]" >&2
                     exit 1
                     ;;
                   API_ERROR:*)
@@ -697,10 +905,36 @@ jobs:
                   security_state="API_ERROR:command_failed"
                 fi
                 case "${security_state}" in
-                  SUCCESS:*) security_scan_run_id="${security_state#SUCCESS:}" ;;
-                  PENDING:) ;;
-                  FAILED:*)
-                    echo "promotion blocked: security-scan.yml failed for ${GITHUB_SHA} (${security_state#FAILED:})" >&2
+                  SUCCESS:*)
+                    security_scan_run_id="${security_state#SUCCESS:}"
+                    security_scan_status="success"
+                    security_scan_observed_run_id="${security_scan_run_id}"
+                    security_scan_missing_since=""
+                    security_query_ok="true"
+                    ;;
+                  ACTIVE:*:*)
+                    active_rest="${security_state#ACTIVE:}"
+                    security_scan_status="${active_rest%%:*}"
+                    security_scan_observed_run_id="${active_rest#*:}"
+                    security_scan_missing_since=""
+                    security_query_ok="true"
+                    ;;
+                  MISSING:)
+                    security_scan_status="missing"
+                    security_scan_observed_run_id=""
+                    if [[ -z "${security_scan_missing_since}" ]]; then
+                      security_scan_missing_since="${SECONDS}"
+                    fi
+                    security_query_ok="true"
+                    ;;
+                  FAILED:*:*)
+                    failed_rest="${security_state#FAILED:}"
+                    failed_conclusion="${failed_rest%%:*}"
+                    failed_run_id="${failed_rest#*:}"
+                    security_scan_status="failed(${failed_conclusion})"
+                    security_scan_observed_run_id="${failed_run_id}"
+                    write_ci_gate_outputs "blocked"
+                    echo "promotion blocked: security-scan.yml failed for ${GITHUB_SHA} (${failed_conclusion}) [run=${failed_run_id}]" >&2
                     exit 1
                     ;;
                   API_ERROR:*)
@@ -727,24 +961,57 @@ jobs:
               last_api_error=""
             fi
 
-            if (( SECONDS >= deadline )); then
-              if (( consecutive_api_errors > 0 )); then
-                echo "timed out waiting for required CI after ${consecutive_api_errors} consecutive GitHub API error(s) (backend-ci.yml=${backend_ci_run_id:-pending}, security-scan.yml=${security_scan_run_id:-pending}, last_error=${last_api_error}) for ${GITHUB_SHA}" >&2
-              else
-                echo "timed out waiting for required CI (backend-ci.yml=${backend_ci_run_id:-pending}, security-scan.yml=${security_scan_run_id:-pending}) for ${GITHUB_SHA}" >&2
-              fi
+            missing_timed_out=""
+            if [[ "${backend_query_ok}" == "true" && -z "${backend_ci_run_id}" && -n "${backend_ci_missing_since}" ]] \
+              && (( SECONDS - backend_ci_missing_since >= missing_run_timeout_seconds )); then
+              missing_timed_out="backend-ci.yml"
+            fi
+            if [[ "${security_query_ok}" == "true" && -z "${security_scan_run_id}" && -n "${security_scan_missing_since}" ]] \
+              && (( SECONDS - security_scan_missing_since >= missing_run_timeout_seconds )); then
+              missing_timed_out="${missing_timed_out:+${missing_timed_out},}security-scan.yml"
+            fi
+            if [[ -n "${missing_timed_out}" ]]; then
+              write_ci_gate_outputs "missing_run_timeout"
+              backend_summary="$(format_workflow_summary "${backend_ci_run_id}" "${backend_ci_status}" "${backend_ci_observed_run_id}")"
+              security_summary="$(format_workflow_summary "${security_scan_run_id}" "${security_scan_status}" "${security_scan_observed_run_id}")"
+              echo "timed out discovering required CI workflow run (missing for >=${missing_run_timeout_seconds}s: ${missing_timed_out}; backend-ci.yml=${backend_summary}, security-scan.yml=${security_summary}) for ${GITHUB_SHA}" >&2
               exit 1
             fi
-            sleep "${poll_interval_seconds}"
+
+            if (( SECONDS >= current_deadline )); then
+              if [[ "${active_grace_granted}" == "false" ]] \
+                && (( active_grace_seconds > 0 )) \
+                && (( consecutive_api_errors == 0 )) \
+                && { [[ -n "${backend_ci_run_id}" ]] || is_active_grace_status "${backend_ci_status}"; } \
+                && { [[ -n "${security_scan_run_id}" ]] || is_active_grace_status "${security_scan_status}"; }; then
+                active_grace_granted="true"
+                current_deadline="${hard_deadline}"
+                backend_summary="$(format_workflow_summary "${backend_ci_run_id}" "${backend_ci_status}" "${backend_ci_observed_run_id}")"
+                security_summary="$(format_workflow_summary "${security_scan_run_id}" "${security_scan_status}" "${security_scan_observed_run_id}")"
+                echo "::notice title=Extend CI wait for active run::base wait deadline (${wait_timeout_seconds}s) reached while required CI is actively ${backend_ci_status}/${security_scan_status} (backend-ci.yml=${backend_summary}, security-scan.yml=${security_summary}); extending by up to ${active_grace_seconds}s (hard cap ${hard_wait_seconds}s)."
+              else
+                write_ci_gate_outputs "deadline_timeout"
+                backend_summary="$(format_workflow_summary "${backend_ci_run_id}" "${backend_ci_status}" "${backend_ci_observed_run_id}")"
+                security_summary="$(format_workflow_summary "${security_scan_run_id}" "${security_scan_status}" "${security_scan_observed_run_id}")"
+                if (( consecutive_api_errors > 0 )); then
+                  echo "timed out waiting for required CI after ${consecutive_api_errors} consecutive GitHub API error(s) (backend-ci.yml=${backend_summary}, security-scan.yml=${security_summary}, last_error=${last_api_error}) for ${GITHUB_SHA}" >&2
+                elif [[ "${active_grace_granted}" == "true" ]]; then
+                  echo "timed out waiting for required CI after active-run grace (${wait_timeout_seconds}s + ${active_grace_seconds}s) (backend-ci.yml=${backend_summary}, security-scan.yml=${security_summary}) for ${GITHUB_SHA}" >&2
+                else
+                  echo "timed out waiting for required CI (backend-ci.yml=${backend_summary}, security-scan.yml=${security_summary}) for ${GITHUB_SHA}" >&2
+                fi
+                exit 1
+              fi
+            fi
+
+            sleep_seconds="$(compute_sleep_seconds "$((SECONDS - start_seconds))")"
+            sleep "${sleep_seconds}"
           done
 
-          {
-            echo "backend_ci_run_id=${backend_ci_run_id}"
-            echo "security_scan_run_id=${security_scan_run_id}"
-            echo "superseded=${superseded}"
-            echo "main_head=${observed_main_head}"
-          } >> "${GITHUB_OUTPUT}"
-          if [[ "${superseded}" == "false" ]]; then
+          if [[ "${superseded}" == "true" ]]; then
+            write_ci_gate_outputs "superseded"
+          else
+            write_ci_gate_outputs "passed"
             printf 'required CI passed: backend-ci=%s security-scan=%s sha=%s\n' \
               "${backend_ci_run_id}" "${security_scan_run_id}" "${GITHUB_SHA}"
           fi
@@ -765,12 +1032,22 @@ jobs:
           fi
           max_attempts="${HEAD_CHECK_MAX_ATTEMPTS:-4}"
           poll_interval_seconds="${CI_POLL_INTERVAL_SECONDS:-20}"
+          if [[ ! "${max_attempts}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "invalid HEAD_CHECK_MAX_ATTEMPTS: expected positive integer, got '${max_attempts}'" >&2
+            exit 1
+          fi
+          if [[ ! "${poll_interval_seconds}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "invalid CI_POLL_INTERVAL_SECONDS: expected positive integer, got '${poll_interval_seconds}'" >&2
+            exit 1
+          fi
           main_head=""
           for (( attempt = 1; attempt <= max_attempts; attempt += 1 )); do
-            if candidate_main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')" \
-              && [[ "${candidate_main_head}" =~ ^[0-9a-f]{40}$ ]]; then
-              main_head="${candidate_main_head}"
-              break
+            if candidate_main_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"; then
+              if [[ "${candidate_main_head}" =~ ^[0-9a-f]{40}$ ]]; then
+                main_head="${candidate_main_head}"
+                break
+              fi
+              echo "unexpected main HEAD response during final check: ${candidate_main_head}" >&2
             fi
             if (( attempt == max_attempts )); then
               echo "failed to query main HEAD after ${max_attempts} attempt(s) for ${GITHUB_SHA}" >&2
@@ -797,6 +1074,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Promote verified digest to :main alias
+        id: promote_main
         if: ${{ steps.head_check.outputs.should_promote == 'true' }}
         shell: bash
         env:
@@ -826,15 +1104,27 @@ jobs:
           IMAGE_SUBJECT: ${{ needs.backend-release.outputs.image }}
           SHA_TAG: ${{ needs.backend-release.outputs.sha_tag }}
           SHOULD_PROMOTE: ${{ steps.head_check.outputs.should_promote }}
-          MAIN_HEAD: ${{ steps.head_check.outputs.main_head }}
+          PROMOTE_MAIN_OUTCOME: ${{ steps.promote_main.outcome }}
+          MAIN_HEAD: ${{ steps.head_check.outputs.main_head || steps.ci_gate.outputs.main_head }}
           BACKEND_CI_RUN_ID: ${{ steps.ci_gate.outputs.backend_ci_run_id }}
           SECURITY_SCAN_RUN_ID: ${{ steps.ci_gate.outputs.security_scan_run_id }}
+          BACKEND_CI_STATE: ${{ steps.ci_gate.outputs.backend_ci_state }}
+          SECURITY_SCAN_STATE: ${{ steps.ci_gate.outputs.security_scan_state }}
+          WAIT_OUTCOME: ${{ steps.ci_gate.outputs.wait_outcome }}
+          ACTIVE_GRACE_GRANTED: ${{ steps.ci_gate.outputs.active_grace_granted }}
         run: |
+          promoted_main="false"
+          if [[ "${PROMOTE_MAIN_OUTCOME:-}" == "success" ]]; then
+            promoted_main="true"
+          elif [[ "${SHOULD_PROMOTE:-}" == "true" ]]; then
+            promoted_main="failed(${PROMOTE_MAIN_OUTCOME:-not_run})"
+          fi
           {
             echo "### Backend Image Promotion"
             echo "- Immutable digest: \`${IMAGE_SUBJECT}\`"
             echo "- Commit tag: \`${SHA_TAG}\`"
-            echo "- Required CI: \`backend-ci.yml\` (#${BACKEND_CI_RUN_ID:-n/a}), \`security-scan.yml\` (#${SECURITY_SCAN_RUN_ID:-n/a})"
-            echo "- Promoted \`:main\`: \`${SHOULD_PROMOTE:-false}\` (current main HEAD: \`${MAIN_HEAD:-unknown}\`)"
+            echo "- Required CI: \`backend-ci.yml\` (${BACKEND_CI_STATE:-#${BACKEND_CI_RUN_ID:-n/a}}), \`security-scan.yml\` (${SECURITY_SCAN_STATE:-#${SECURITY_SCAN_RUN_ID:-n/a}})"
+            echo "- CI gate outcome: \`${WAIT_OUTCOME:-unknown}\` (active grace used: \`${ACTIVE_GRACE_GRANTED:-false}\`)"
+            echo "- Promoted \`:main\`: \`${promoted_main}\` (current main HEAD: \`${MAIN_HEAD:-unknown}\`)"
             echo "- Production deploy policy: immutable \`@sha256\` digest only"
           } >> "${GITHUB_STEP_SUMMARY}"

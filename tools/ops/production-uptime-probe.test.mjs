@@ -324,7 +324,7 @@ test("backend-release-artifacts.yml separates sha-<commit> prebuild from CI-gate
   );
   assert.match(workflow, /\n  promote-verified-image:\n/);
   assert.match(workflow, /needs: backend-release/);
-  assert.match(workflow, /timeout-minutes:\s*55/);
+  assert.match(workflow, /timeout-minutes:\s*85/);
   assert.match(workflow, /group: backend-image-promote-main\n\s+cancel-in-progress: false/);
   assert.match(workflow, /jq -r --arg sha "\$\{GITHUB_SHA\}"/);
   assert.doesNotMatch(workflow, /select\(\.head_sha == "'"\$\{GITHUB_SHA\}"'"/);
