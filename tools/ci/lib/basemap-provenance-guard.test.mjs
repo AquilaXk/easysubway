@@ -32,6 +32,9 @@ function createTempProvenanceRepo() {
   const inventory = JSON.parse(
     readFileSync(path.join(REPO_ROOT, "tools/datapack/source-inventory.json"), "utf8"),
   );
+  const basemapManifest = JSON.parse(
+    readFileSync(path.join(REPO_ROOT, "tools/route-map/basemap-build-manifest.json"), "utf8"),
+  );
   const files = [
     "tools/route-map/basemap-build-manifest.json",
     "tools/route-map/geometry-provenance-manifest.json",
@@ -42,11 +45,22 @@ function createTempProvenanceRepo() {
     "tools/datapack/sources/seoul-wikimedia-svg-route-map-20260624.csv",
     "tools/datapack/source-inventory.json",
     "tools/datapack/source-candidates.json",
+    basemapManifest.ownerLabelsSidecar.path,
+    basemapManifest.lineOverlaysSidecar.path,
   ];
   for (const { id, source } of REGION_FILES) {
     files.push(`tools/route-map/route-map-defs/svg-sources/${source}.svg`);
     files.push(`tools/route-map/route-map-defs/${source}-geometry.json`);
     files.push(`apps/mobile/assets/datapacks/metro_map_pack/basemap/${id}.svg`);
+  }
+  for (const map of basemapManifest.maps) {
+    for (const variantId of ["outlined", "text"]) {
+      const variant = map.variants[variantId];
+      files.push(variant.compiledVector);
+      for (const overlay of variant.lineOverlays) {
+        files.push(overlay.compiledVector);
+      }
+    }
   }
   for (const sourceId of [
     "kric-everline-route-map-positions",
@@ -55,7 +69,7 @@ function createTempProvenanceRepo() {
     const entry = inventory.sources.find((item) => item.id === sourceId);
     files.push(entry.routeMapAdmissionEvidence.snapshotPath);
   }
-  for (const relPath of files) {
+  for (const relPath of new Set(files)) {
     copyRepoFile(dir, relPath);
   }
   return dir;
@@ -79,6 +93,16 @@ test("scanBasemapFixturePathViolations catches stale mobile-fixture basemap read
         'const p = resolveMobileRepoRelativePath(root, "apps/mobile/assets/datapacks/metro_map_pack/basemap/seoul.vec");\n',
       "tools/route-map/bad-display-svg.mjs":
         'const p = resolveMobileFixtureOrLegacyPath(root, map.displaySvg.slice("apps/mobile/".length));\n',
+      "tools/route-map/bad-compiled-vector.test.mjs":
+        "const v = readFileSync(resolveMobileRepoRelativePath(root, variant.compiledVector));\n",
+      "tools/route-map/bad-owner-labels.test.mjs":
+        "const p = resolveMobileRepoRelativePath(root, manifest.ownerLabelsSidecar.path);\n",
+      "tools/route-map/bad-line-overlays-sidecar.test.mjs":
+        "const p = resolveMobileRepoRelativePath(root, manifest.lineOverlaysSidecar.path);\n",
+      "tools/route-map/bad-labels-json.test.mjs":
+        'const p = resolveMobileFixtureOrLegacyPath(root, "labels.json");\n',
+      "tools/route-map/bad-join-fixture-dir.test.mjs":
+        'const p = path.join(resolveMobileFixtureDir(root), "assets/datapacks/metro_map_pack/basemap/seoul.svg");\n',
       "tools/route-map/bad-hardcoded.mjs":
         'const p = ".external/mobile-fixture/apps/mobile/assets/datapacks/metro_map_pack/basemap/seoul.svg";\n',
       "tools/route-map/good-fixtures.test.mjs": [
@@ -86,6 +110,7 @@ test("scanBasemapFixturePathViolations catches stale mobile-fixture basemap read
         'const lock = resolveMobileFixtureOrLegacyPath(root, "pubspec.lock");',
         'const idx = resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/index.json");',
         'const manifest = resolveMobileRepoRelativePath(root, "apps/mobile/assets/datapacks/metro_map_pack/manifest.json");',
+        'const manifestJoin = path.join(resolveMobileFixtureOrLegacyPath(root, "assets/datapacks/metro_map_pack"), "manifest.json");',
         'const landmarks = resolveMobileFixtureOrLegacyPath(root, "lib/features/network_map/domain/route_map_major_stations.dart");',
       ].join("\n"),
     },
@@ -94,9 +119,14 @@ test("scanBasemapFixturePathViolations catches stale mobile-fixture basemap read
   assert.deepEqual(
     violations.map((issue) => issue.file).sort(),
     [
+      "tools/route-map/bad-compiled-vector.test.mjs",
       "tools/route-map/bad-dir.test.mjs",
       "tools/route-map/bad-display-svg.mjs",
       "tools/route-map/bad-hardcoded.mjs",
+      "tools/route-map/bad-join-fixture-dir.test.mjs",
+      "tools/route-map/bad-labels-json.test.mjs",
+      "tools/route-map/bad-line-overlays-sidecar.test.mjs",
+      "tools/route-map/bad-owner-labels.test.mjs",
       "tools/route-map/bad-vec.test.mjs",
     ],
   );
@@ -149,6 +179,82 @@ test("validateBasemapProvenance fails closed on contract, canonical, light-rail,
     assert.ok(
       result.issues.some((issue) => issue.detail.includes("unsafe repository path")),
       "path traversal snapshotPath must be rejected fail-closed",
+    );
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("validateBasemapProvenance fails closed on compiled vec/sidecar, admission freshness, candidate positions, and geometrySha256 drift", () => {
+  const tempRoot = createTempProvenanceRepo();
+  try {
+    assert.equal(validateBasemapProvenance(tempRoot).ok, true);
+
+    // 1. Corrupted compiled .vec, labels.json, and line-overlays.json
+    writeFileSync(
+      path.join(tempRoot, "apps/mobile/assets/datapacks/metro_map_pack/basemap/seoul.vec"),
+      "CORRUPT",
+    );
+    writeFileSync(
+      path.join(tempRoot, "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json"),
+      "{}\n",
+    );
+    writeFileSync(
+      path.join(tempRoot, "apps/mobile/assets/datapacks/metro_map_pack/basemap/line-overlays.json"),
+      "{}\n",
+    );
+
+    // 2. Stale currentTopologyAdmission.positionSnapshotSha256 and snapshotId in inventory
+    const inventoryFile = path.join(tempRoot, "tools/datapack/source-inventory.json");
+    const inventory = JSON.parse(readFileSync(inventoryFile, "utf8"));
+    const everline = inventory.sources.find((item) => item.id === "kric-everline-route-map-positions");
+    everline.routeMapAdmissionEvidence.currentTopologyAdmission.positionSnapshotSha256 = "f".repeat(64);
+    everline.routeMapAdmissionEvidence.snapshotId = `kric-everline-route-map-positions-${"e".repeat(64)}`;
+    writeFileSync(inventoryFile, `${JSON.stringify(inventory, null, 2)}\n`);
+
+    // 3. Stale positionsSha256 in source-candidates.json
+    const candidatesFile = path.join(tempRoot, "tools/datapack/source-candidates.json");
+    const candidates = JSON.parse(readFileSync(candidatesFile, "utf8"));
+    candidates.candidates.find((item) => item.id === "kric-ui-sinseol-route-map-positions").evidence.positionsSha256 =
+      "d".repeat(64);
+    writeFileSync(candidatesFile, `${JSON.stringify(candidates, null, 2)}\n`);
+
+    // 4. Stale geometrySha256 in geometry-provenance-manifest.json
+    const geomManifestFile = path.join(tempRoot, "tools/route-map/geometry-provenance-manifest.json");
+    const geomManifest = JSON.parse(readFileSync(geomManifestFile, "utf8"));
+    geomManifest.regions.busan.geometrySha256 = "c".repeat(64);
+    writeFileSync(geomManifestFile, `${JSON.stringify(geomManifest, null, 2)}\n`);
+
+    const result = validateBasemapProvenance(tempRoot);
+    assert.equal(result.ok, false);
+    const assetIssues = result.issues.filter((issue) => issue.code === "BASEMAP_COMPILED_ASSET_SHA");
+    assert.deepEqual(
+      assetIssues.map((issue) => issue.file).sort(),
+      [
+        "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
+        "apps/mobile/assets/datapacks/metro_map_pack/basemap/line-overlays.json",
+        "apps/mobile/assets/datapacks/metro_map_pack/basemap/seoul.vec",
+      ],
+    );
+    assert.ok(
+      result.issues.some((issue) =>
+        issue.detail.includes("currentTopologyAdmission.positionSnapshotSha256"),
+      ),
+    );
+    assert.ok(result.issues.some((issue) => issue.detail.includes("evidence.snapshotId")));
+    assert.ok(
+      result.issues.some(
+        (issue) =>
+          issue.file === "tools/datapack/source-candidates.json" &&
+          issue.detail.includes("positionsSha256"),
+      ),
+    );
+    assert.ok(
+      result.issues.some(
+        (issue) =>
+          issue.code === "GEOMETRY_PROVENANCE_MANIFEST_SVG_SHA" &&
+          issue.detail.includes("busan.geometrySha256"),
+      ),
     );
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });

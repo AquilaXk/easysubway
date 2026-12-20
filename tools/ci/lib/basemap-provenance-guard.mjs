@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
+import { canonicalJson } from "../../datapack/lib/manifest-validation.mjs";
 import { projectCanonicalRouteMapProvenance } from "../../datapack/project-canonical-route-map-provenance.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 import { verifyDisplaySvgProvenance } from "../../route-map/verify-display-svg-provenance.mjs";
@@ -35,10 +36,12 @@ const FIXTURE_RESOLVER_NAMES = new Set([
 ]);
 
 const BASEMAP_PATH_STRING_PATTERN =
-  /(?:^|\/)metro_map_pack\/basemap(?:$|\/)|(?:^|\/)basemap(?:\/|$)|line-overlays\.json|\.(?:text|outlined)\.vec$|\.vec$/iu;
-const BASEMAP_ARG_IDENTIFIER_PATTERN = /(?:basemap|displaySvg|lineOverlay)/iu;
+  /(?:^|\/)metro_map_pack\/basemap(?:$|\/)|(?:^|\/)basemap(?:\/|$)|(?:^|\/)(?:line-overlays|labels)\.json$|\.(?:text|outlined)\.vec$|\.vec$/iu;
+const BASEMAP_ARG_IDENTIFIER_PATTERN =
+  /(?:basemap|displaySvg|lineOverlay|compiledVector|ownerLabelsSidecar|lineOverlaysSidecar)/iu;
 const FIXTURE_BASEMAP_LITERAL_PATTERN =
   /\.external\/mobile-fixture[\s\S]*?(?:metro_map_pack\/basemap|basemap\/)/iu;
+const PATH_JOIN_METHODS = new Set(["join", "resolve"]);
 
 function addIssue(issues, code, file, detail) {
   issues.push({ code, file, detail });
@@ -116,6 +119,50 @@ function collectRouteMapJsFiles(repoRoot, maxBytes = MAX_SOURCE_BYTES) {
   return files;
 }
 
+function scanCallArguments(tokens, openParenIndex) {
+  let depth = 0;
+  let matchedBasemap = null;
+  let hasFixtureResolverCall = false;
+  let closeParenIndex = openParenIndex;
+
+  for (let j = openParenIndex; j < tokens.length; j += 1) {
+    const inner = tokens[j];
+    if (inner.type === "punct" && inner.value === "(") {
+      depth += 1;
+      continue;
+    }
+    if (inner.type === "punct" && inner.value === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        closeParenIndex = j;
+        break;
+      }
+      continue;
+    }
+    if (
+      j > openParenIndex &&
+      inner.type === "id" &&
+      FIXTURE_RESOLVER_NAMES.has(inner.value) &&
+      tokens[j + 1]?.type === "punct" &&
+      tokens[j + 1].value === "("
+    ) {
+      hasFixtureResolverCall = true;
+    }
+    if (matchedBasemap === null) {
+      if (inner.type === "string") {
+        const lit = unquoteJsStringToken(inner.value);
+        if (BASEMAP_PATH_STRING_PATTERN.test(lit)) {
+          matchedBasemap = `"${lit}"`;
+        }
+      } else if (inner.type === "id" && BASEMAP_ARG_IDENTIFIER_PATTERN.test(inner.value)) {
+        matchedBasemap = inner.value;
+      }
+    }
+  }
+
+  return { matchedBasemap, hasFixtureResolverCall, closeParenIndex };
+}
+
 export function scanBasemapFixturePathViolations({
   repoRoot = REPOSITORY_ROOT,
   routeMapFiles = null,
@@ -128,6 +175,7 @@ export function scanBasemapFixturePathViolations({
     const source = files[relPath];
     if (typeof source !== "string") continue;
     const tokens = tokenizeJs(source);
+    const flaggedResolverSpans = [];
 
     for (let i = 0; i < tokens.length; i += 1) {
       const tok = tokens[i];
@@ -151,36 +199,45 @@ export function scanBasemapFixturePathViolations({
         tokens[i + 1]?.type === "punct" &&
         tokens[i + 1].value === "("
       ) {
-        let depth = 0;
-        let matchedArg = null;
-        for (let j = i + 1; j < tokens.length; j += 1) {
-          const inner = tokens[j];
-          if (inner.type === "punct" && inner.value === "(") {
-            depth += 1;
-            continue;
-          }
-          if (inner.type === "punct" && inner.value === ")") {
-            depth -= 1;
-            if (depth === 0) break;
-            continue;
-          }
-          if (inner.type === "string") {
-            const lit = unquoteJsStringToken(inner.value);
-            if (BASEMAP_PATH_STRING_PATTERN.test(lit)) {
-              matchedArg = `"${lit}"`;
-              break;
-            }
-          } else if (inner.type === "id" && BASEMAP_ARG_IDENTIFIER_PATTERN.test(inner.value)) {
-            matchedArg = inner.value;
-            break;
-          }
-        }
-        if (matchedArg !== null) {
+        const { matchedBasemap, closeParenIndex } = scanCallArguments(tokens, i + 1);
+        if (matchedBasemap !== null) {
+          flaggedResolverSpans.push([i, closeParenIndex]);
           addIssue(
             issues,
             "BASEMAP_FIXTURE_PATH_MISMATCH",
             relPath,
-            `${tok.value}(...) must not resolve live basemap assets via pinned mobile fixture (matched ${matchedArg})`,
+            `${tok.value}(...) must not resolve live basemap assets via pinned mobile fixture (matched ${matchedBasemap})`,
+          );
+        }
+      }
+    }
+
+    // Catch path.join(resolveMobileFixtureDir(root), "assets/datapacks/metro_map_pack/basemap/...")
+    // where the basemap segment is passed outside the fixture resolver call itself.
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (
+        tok.type === "id" &&
+        PATH_JOIN_METHODS.has(tok.value) &&
+        tokens[i - 1]?.type === "punct" &&
+        tokens[i - 1].value === "." &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "("
+      ) {
+        const { matchedBasemap, hasFixtureResolverCall, closeParenIndex } = scanCallArguments(
+          tokens,
+          i + 1,
+        );
+        if (!hasFixtureResolverCall || matchedBasemap === null) continue;
+        const alreadyReported = flaggedResolverSpans.some(
+          ([start, end]) => start > i && end < closeParenIndex,
+        );
+        if (!alreadyReported) {
+          addIssue(
+            issues,
+            "BASEMAP_FIXTURE_PATH_MISMATCH",
+            relPath,
+            `path.${tok.value}(...) must not combine pinned mobile fixture root with live basemap asset (${matchedBasemap})`,
           );
         }
       }
@@ -188,6 +245,91 @@ export function scanBasemapFixturePathViolations({
   }
 
   return issues;
+}
+
+function verifyManifestAssetSha(repoRoot, relPath, expectedSha, label, issues) {
+  if (typeof relPath !== "string" || typeof expectedSha !== "string") {
+    addIssue(
+      issues,
+      "BASEMAP_COMPILED_ASSET_SHA",
+      "tools/route-map/basemap-build-manifest.json",
+      `${label} is missing path or sha256`,
+    );
+    return;
+  }
+  try {
+    const actualSha = sha256(readBoundedFile(repoRoot, relPath));
+    if (actualSha !== expectedSha) {
+      addIssue(
+        issues,
+        "BASEMAP_COMPILED_ASSET_SHA",
+        relPath,
+        `${label} sha256 (${actualSha}) does not match basemap-build-manifest.json (${expectedSha})`,
+      );
+    }
+  } catch (error) {
+    addIssue(issues, "BASEMAP_COMPILED_ASSET_SHA", relPath, `${label}: ${error.message}`);
+  }
+}
+
+function checkBasemapBuildManifestAssets(repoRoot, issues) {
+  const manifestPath = "tools/route-map/basemap-build-manifest.json";
+  let manifest;
+  try {
+    ({ value: manifest } = readBoundedJson(repoRoot, manifestPath));
+  } catch (error) {
+    addIssue(issues, "BASEMAP_COMPILED_ASSET_SHA", manifestPath, error.message);
+    return;
+  }
+
+  verifyManifestAssetSha(
+    repoRoot,
+    manifest?.ownerLabelsSidecar?.path,
+    manifest?.ownerLabelsSidecar?.sha256,
+    "ownerLabelsSidecar",
+    issues,
+  );
+  verifyManifestAssetSha(
+    repoRoot,
+    manifest?.lineOverlaysSidecar?.path,
+    manifest?.lineOverlaysSidecar?.sha256,
+    "lineOverlaysSidecar",
+    issues,
+  );
+
+  const maps = Array.isArray(manifest?.maps) ? manifest.maps : [];
+  for (const map of maps) {
+    const regionId = String(map?.id ?? "unknown");
+    for (const variantId of ["outlined", "text"]) {
+      const variant = map?.variants?.[variantId];
+      if (!variant || typeof variant !== "object") {
+        addIssue(
+          issues,
+          "BASEMAP_COMPILED_ASSET_SHA",
+          manifestPath,
+          `${regionId}/${variantId} variant entry is missing`,
+        );
+        continue;
+      }
+      verifyManifestAssetSha(
+        repoRoot,
+        variant.compiledVector,
+        variant.compiledVectorSha256,
+        `${regionId}/${variantId}.compiledVector`,
+        issues,
+      );
+      const overlays = Array.isArray(variant.lineOverlays) ? variant.lineOverlays : [];
+      for (const overlay of overlays) {
+        verifyManifestAssetSha(
+          repoRoot,
+          overlay?.compiledVector,
+          overlay?.compiledVectorSha256,
+          `${regionId}/${variantId}/overlay:${overlay?.lineId ?? "unknown"}`,
+          issues,
+        );
+      }
+    }
+  }
 }
 
 function checkDisplaySvgProvenance(repoRoot, issues) {
@@ -201,6 +343,7 @@ function checkDisplaySvgProvenance(repoRoot, issues) {
       error.message,
     );
   }
+  checkBasemapBuildManifestAssets(repoRoot, issues);
 }
 
 function checkServerRouteBundleContract(repoRoot, svgShaById, issues) {
@@ -325,24 +468,58 @@ function checkLightRailGeometrySuccessors(repoRoot, issues) {
         `${sourceId} evidence.schematicGeometrySha256 (${evidence.schematicGeometrySha256}) does not match ${geometryPath} (${geometrySha})`,
       );
     }
+    const expectedSnapshotId = `${sourceId}-${evidence.snapshotSha256}`;
+    if (evidence.snapshotId !== expectedSnapshotId) {
+      addIssue(
+        issues,
+        "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
+        inventoryPath,
+        `${sourceId} evidence.snapshotId (${evidence.snapshotId}) does not match expected ${expectedSnapshotId}`,
+      );
+    }
+    if (evidence.currentTopologyAdmission?.positionSnapshotSha256 !== evidence.snapshotSha256) {
+      addIssue(
+        issues,
+        "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
+        inventoryPath,
+        `${sourceId} currentTopologyAdmission.positionSnapshotSha256 (${evidence.currentTopologyAdmission?.positionSnapshotSha256}) does not match snapshotSha256 (${evidence.snapshotSha256})`,
+      );
+    }
     if (candidates !== null) {
       const candidate = candidateEntries.find((item) => item?.id === sourceId);
       const candidateEvidence = candidate?.evidence;
-      if (candidateEvidence?.schematicGeometrySha256 !== geometrySha) {
+      if (!candidateEvidence) {
         addIssue(
           issues,
           "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
           candidatesPath,
-          `${sourceId} evidence.schematicGeometrySha256 (${candidateEvidence?.schematicGeometrySha256}) does not match ${geometryPath} (${geometrySha})`,
+          `${sourceId} candidate entry or evidence is missing`,
         );
-      }
-      if (candidateEvidence?.evidenceArtifact !== evidence.snapshotPath) {
-        addIssue(
-          issues,
-          "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
-          candidatesPath,
-          `${sourceId} evidence.evidenceArtifact (${candidateEvidence?.evidenceArtifact}) does not match inventory snapshotPath (${evidence.snapshotPath})`,
-        );
+      } else {
+        if (candidateEvidence.schematicGeometrySha256 !== geometrySha) {
+          addIssue(
+            issues,
+            "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
+            candidatesPath,
+            `${sourceId} evidence.schematicGeometrySha256 (${candidateEvidence.schematicGeometrySha256}) does not match ${geometryPath} (${geometrySha})`,
+          );
+        }
+        if (candidateEvidence.evidenceArtifact !== evidence.snapshotPath) {
+          addIssue(
+            issues,
+            "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
+            candidatesPath,
+            `${sourceId} evidence.evidenceArtifact (${candidateEvidence.evidenceArtifact}) does not match inventory snapshotPath (${evidence.snapshotPath})`,
+          );
+        }
+        if (candidateEvidence.positionsSha256 !== evidence.positionsSha256) {
+          addIssue(
+            issues,
+            "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
+            candidatesPath,
+            `${sourceId} evidence.positionsSha256 (${candidateEvidence.positionsSha256}) does not match inventory positionsSha256 (${evidence.positionsSha256})`,
+          );
+        }
       }
     }
     try {
@@ -364,6 +541,14 @@ function checkLightRailGeometrySuccessors(repoRoot, issues) {
           `${sourceId} schematicGeometrySha256 (${snapshot?.schematicGeometrySha256}) does not match ${geometryPath} (${geometrySha})`,
         );
       }
+      if (snapshot?.positionsSha256 !== evidence.positionsSha256) {
+        addIssue(
+          issues,
+          "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA",
+          evidence.snapshotPath,
+          `${sourceId} positionsSha256 (${snapshot?.positionsSha256}) does not match inventory (${evidence.positionsSha256})`,
+        );
+      }
     } catch (error) {
       addIssue(issues, "LIGHT_RAIL_GEOMETRY_SUCCESSOR_SHA", evidence.snapshotPath, error.message);
     }
@@ -382,7 +567,8 @@ function checkGeometryProvenanceManifest(repoRoot, svgShaById, issues) {
 
   for (const { id, source } of REGION_SOURCES) {
     const expectedSha = svgShaById.get(id);
-    const manifestSha = manifest?.regions?.[id]?.sourceSvgSha256;
+    const regionManifest = manifest?.regions?.[id];
+    const manifestSha = regionManifest?.sourceSvgSha256;
     if (manifestSha !== expectedSha) {
       addIssue(
         issues,
@@ -400,6 +586,36 @@ function checkGeometryProvenanceManifest(repoRoot, svgShaById, issues) {
           "GEOMETRY_PROVENANCE_MANIFEST_SVG_SHA",
           geometryPath,
           `sourceSvgSha256 (${geometry?.sourceSvgSha256}) does not match ${source}.svg (${expectedSha})`,
+        );
+      }
+      const { browser: _browser, ...geometryContent } = geometry;
+      const actualGeometrySha = sha256(canonicalJson(geometryContent));
+      if (regionManifest?.geometrySha256 !== actualGeometrySha) {
+        addIssue(
+          issues,
+          "GEOMETRY_PROVENANCE_MANIFEST_SVG_SHA",
+          manifestPath,
+          `${id}.geometrySha256 (${regionManifest?.geometrySha256}) does not match ${geometryPath} (${actualGeometrySha})`,
+        );
+      }
+      const actualLabelCount = (geometry.labels ?? []).filter(
+        ({ classification }) => classification === "STATION_LABEL",
+      ).length;
+      if (regionManifest?.labelSourceCount !== actualLabelCount) {
+        addIssue(
+          issues,
+          "GEOMETRY_PROVENANCE_MANIFEST_SVG_SHA",
+          manifestPath,
+          `${id}.labelSourceCount (${regionManifest?.labelSourceCount}) does not match ${geometryPath} (${actualLabelCount})`,
+        );
+      }
+      const actualNodeCount = (geometry.stationNodes ?? []).length;
+      if (regionManifest?.stationNodeCount !== actualNodeCount) {
+        addIssue(
+          issues,
+          "GEOMETRY_PROVENANCE_MANIFEST_SVG_SHA",
+          manifestPath,
+          `${id}.stationNodeCount (${regionManifest?.stationNodeCount}) does not match ${geometryPath} (${actualNodeCount})`,
         );
       }
     } catch (error) {

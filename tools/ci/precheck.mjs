@@ -9,12 +9,27 @@ import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
 
-export function resolveFlutterExecutable(env = process.env) {
-  if (env.FLUTTER_ROOT) {
-    const candidate = path.join(env.FLUTTER_ROOT, "bin", "flutter");
+function resolveSdkExecutable(binaryName, { env = process.env, repositoryRoot = REPOSITORY_ROOT } = {}) {
+  if (typeof env.FLUTTER_ROOT === "string" && env.FLUTTER_ROOT.trim().length > 0) {
+    // Explicit FLUTTER_ROOT fails closed if misconfigured instead of silently falling back to PATH.
+    return path.join(env.FLUTTER_ROOT.trim(), "bin", binaryName);
+  }
+  for (const relPath of [
+    path.join(".fvm", "flutter_sdk", "bin", binaryName),
+    path.join("apps", "mobile", ".fvm", "flutter_sdk", "bin", binaryName),
+  ]) {
+    const candidate = path.join(repositoryRoot, relPath);
     if (existsSync(candidate)) return candidate;
   }
-  return "flutter";
+  return binaryName;
+}
+
+export function resolveFlutterExecutable(env = process.env, repositoryRoot = REPOSITORY_ROOT) {
+  return resolveSdkExecutable("flutter", { env, repositoryRoot });
+}
+
+export function resolveDartExecutable(env = process.env, repositoryRoot = REPOSITORY_ROOT) {
+  return resolveSdkExecutable("dart", { env, repositoryRoot });
 }
 
 export function defaultRunCommand(executable, args, options) {
@@ -102,10 +117,12 @@ function coverageRatchetCheck(repositoryRoot) {
 export function createChecks({
   repositoryRoot = REPOSITORY_ROOT,
   nodePath = process.execPath,
-  flutterPath = resolveFlutterExecutable(),
+  flutterPath = resolveFlutterExecutable(process.env, repositoryRoot),
+  dartPath = resolveDartExecutable(process.env, repositoryRoot),
   runCommand = defaultRunCommand,
 } = {}) {
   const shared = { repositoryRoot, nodePath, runCommand };
+  const mobileCwd = path.join(repositoryRoot, "apps/mobile");
   return [
     nodeCommandCheck({ name: "boundaries", script: "tools/ci/check-boundaries.mjs", ...shared }),
     nodeCommandCheck({
@@ -131,10 +148,18 @@ export function createChecks({
       ...shared,
     }),
     commandCheck({
+      name: "mobile-dart-format",
+      executable: dartPath,
+      args: ["format", "--output=none", "--set-exit-if-changed", "lib", "test"],
+      cwd: mobileCwd,
+      commandLabel: "dart format --output=none --set-exit-if-changed lib test",
+      runCommand,
+    }),
+    commandCheck({
       name: "mobile-slop-baseline",
       executable: flutterPath,
       args: ["test", "test/guards/slop_pattern_guard_test.dart"],
-      cwd: path.join(repositoryRoot, "apps/mobile"),
+      cwd: mobileCwd,
       commandLabel: "flutter test test/guards/slop_pattern_guard_test.dart",
       runCommand,
     }),

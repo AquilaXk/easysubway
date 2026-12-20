@@ -201,7 +201,8 @@ const PINNED_CAPITAL_FIXTURE_PACK =
   ".external/mobile-fixture/apps/mobile/assets/datapacks/capital.sqlite.gz";
 
 export function assertPinnedFixturePackForGeneration(pack, { allowUnpinnedPack = false } = {}) {
-  if (!allowUnpinnedPack && pack !== PINNED_CAPITAL_FIXTURE_PACK) {
+  const normalized = typeof pack === "string" ? pack.replaceAll("\\", "/") : String(pack);
+  if (!allowUnpinnedPack && normalized !== PINNED_CAPITAL_FIXTURE_PACK) {
     throw new Error(
       `geometry-provenance-manifest.json must be generated against pinned fixture pack ${PINNED_CAPITAL_FIXTURE_PACK} (resolved ${pack}); stage .external/mobile-fixture first or pass --allow-unpinned-pack explicitly`,
     );
