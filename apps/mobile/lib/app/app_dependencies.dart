@@ -157,18 +157,19 @@ class AppDependencies {
         enablePushNotifications ||
         notificationRepository != null ||
         notificationPermissionProvider != null;
-    final resolvedNotificationRepository = pushNotificationsEnabled
-        ? notificationRepository ??
-              (userDatabase != null
-                  ? DriftNotificationSettingsRepository(
-                      userDatabase: userDatabase,
-                    )
-                  : _defaultNotificationSettingsRepository(
+    // 로컬 Drift 알림 설정 저장소는 기기 내 SQLite(app_preferences)만 사용하므로
+    // 원격 푸시 토큰 수집 플래그(enablePushNotifications)와 무관하게 연결한다.
+    final resolvedNotificationRepository =
+        notificationRepository ??
+        (userDatabase != null
+            ? DriftNotificationSettingsRepository(userDatabase: userDatabase)
+            : (pushNotificationsEnabled
+                  ? _defaultNotificationSettingsRepository(
                       baseUri: requireBaseUri,
                       authProvider: notificationSettingsAuthProvider,
                       createApiClient: ownApiClient,
-                    ))
-        : null;
+                    )
+                  : null));
     final resolvedNotificationPermissionProvider = pushNotificationsEnabled
         ? notificationPermissionProvider
         : null;

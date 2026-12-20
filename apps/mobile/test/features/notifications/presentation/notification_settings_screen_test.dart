@@ -1,7 +1,14 @@
 import 'dart:async';
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/app/app_dependencies.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/database/user/user_database.dart'
+    as user_db;
+import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
+import 'package:easysubway_mobile/features/onboarding/onboarding_preferences.dart';
+import 'package:easysubway_mobile/features/settings/presentation/app_settings_screen.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -352,6 +359,122 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets(
+    '운영 기본 빌드 구성(enablePushNotifications=false)에서 설정의 알림 항목 노출·진입·토글 저장이 재진입 후에도 유지된다',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      final catalogDatabase = CatalogDatabase.memory();
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(() async {
+        await catalogDatabase.close();
+        await userDatabase.close();
+      });
+      await catalogDatabase.seedBaselineIfEmpty();
+
+      final dependencies = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        userDatabase: userDatabase,
+        apiBaseUri: () => null,
+        enablePushNotifications: false,
+      );
+      addTearDown(() => dependencies.close(force: true));
+
+      try {
+        await tester.pumpWidget(
+          _wrap(
+            AppSettingsScreen(
+              currentPreset: MobilityPreset.standard,
+              viewPreferences: const OnboardingViewPreferences.defaults(),
+              notificationRepository: dependencies.notificationRepository,
+              notificationPermissionProvider:
+                  dependencies.notificationPermissionProvider,
+              onViewPreferencesChanged: (_) async {},
+              onOpenMobilityProfile: () async => null,
+              onOpenSupportAccess: () {},
+              onOpenInquiry: () {},
+              onOpenServiceInfo: () {},
+              onOpenMyReports: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('notificationSettingsButton')),
+          160,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('settingsSection-notification')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('notificationSettingsButton')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('notificationSettingsButton')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(NotificationSettingsScreen), findsOneWidget);
+        final settingsAppBar = tester.widget<AppBar>(
+          find.byKey(const Key('notificationSettingsAppBar')),
+        );
+        expect(
+          settingsAppBar.backgroundColor,
+          EasySubwayAccessibleColors.primary,
+        );
+        expect(
+          settingsAppBar.foregroundColor,
+          EasySubwayAccessibleColors.onPrimary,
+        );
+        expect(settingsAppBar.toolbarHeight, 60);
+        expect(find.text('푸시 알림 받기'), findsOneWidget);
+        expect(find.text('앱의 주요 상태 및 소식 알림'), findsOneWidget);
+        expect(find.textContaining('받아요'), findsNothing);
+        expect(find.textContaining('볼 수 있어요'), findsNothing);
+
+        // 초기 로컬 기본값(모두 꺼짐)에서 마스터 토글 켜기 -> 하위 항목 활성화 및 저장
+        expect(find.bySemanticsLabel('푸시 알림 받기 꺼짐'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const Key('notificationSwitch-masterPushAlerts')),
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('푸시 알림 받기 켜짐'), findsOneWidget);
+        expect(find.bySemanticsLabel('역 시설 알림 켜짐'), findsOneWidget);
+        expect(find.bySemanticsLabel('경로 시설 알림 켜짐'), findsOneWidget);
+        expect(find.bySemanticsLabel('최신 안내 알림 켜짐'), findsOneWidget);
+
+        // 경로 시설 알림만 끄고 디바운스 대기 없이 즉시 뒤로 나가도 저장이 유실되지 않는다
+        await tester.tap(
+          find.byKey(
+            const Key('notificationSwitch-favoriteRouteFacilityAlerts'),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('easySubwayPageAppBarBack')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppSettingsScreen), findsOneWidget);
+
+        // 알림 설정에 다시 진입해도 저장된 토글 상태가 유지된다
+        await tester.tap(find.byKey(const Key('notificationSettingsButton')));
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('푸시 알림 받기 켜짐'), findsOneWidget);
+        expect(find.bySemanticsLabel('역 시설 알림 켜짐'), findsOneWidget);
+        expect(find.bySemanticsLabel('경로 시설 알림 꺼짐'), findsOneWidget);
+        expect(find.bySemanticsLabel('최신 안내 알림 켜짐'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
 
 class _ScriptedNotificationPermissionProvider

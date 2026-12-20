@@ -16,6 +16,7 @@ import 'package:easysubway_mobile/features/journey/domain/journey_repository.dar
 import 'package:easysubway_mobile/features/journey/journey_session_provider.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/notifications/notification_settings.dart';
+import 'package:easysubway_mobile/features/preferences/data/drift_notification_settings_repository.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/service_notice/data/notice_repository.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
@@ -146,6 +147,46 @@ void main() {
     expect(apiBaseReads, 0);
     expect(dependencies.repository, isA<DriftStationRepository>());
   });
+
+  test(
+    '로컬 userDatabase가 있으면 enablePushNotifications가 false여도 로컬 알림 설정 저장소를 연결한다',
+    () async {
+      final catalogDatabase = CatalogDatabase.memory();
+      final userDatabase = user_db.UserDatabase.memory();
+      var apiBaseReads = 0;
+      addTearDown(catalogDatabase.close);
+      addTearDown(userDatabase.close);
+      await catalogDatabase.seedBaselineIfEmpty();
+
+      final dependencies = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        userDatabase: userDatabase,
+        apiBaseUri: () {
+          apiBaseReads++;
+          throw StateError(
+            'Local notification defaults must not read API URL.',
+          );
+        },
+        enablePushNotifications: false,
+      );
+
+      expect(apiBaseReads, 0);
+      expect(
+        dependencies.notificationRepository,
+        isA<DriftNotificationSettingsRepository>(),
+      );
+      expect(dependencies.notificationPermissionProvider, isNull);
+
+      final initial = await dependencies.notificationRepository!
+          .getNotificationSettings();
+      await dependencies.notificationRepository!.saveNotificationSettings(
+        initial.copyWith(favoriteStationFacilityAlerts: true),
+      );
+      final reloaded = await dependencies.notificationRepository!
+          .getNotificationSettings();
+      expect(reloaded.favoriteStationFacilityAlerts, isTrue);
+    },
+  );
 
   test('API 주소가 있으면 Journey V3 lazy authority를 공유한다', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

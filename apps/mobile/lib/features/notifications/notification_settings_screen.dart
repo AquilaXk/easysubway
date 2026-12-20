@@ -43,7 +43,7 @@ class _NotificationSettingsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('notificationSettingsAppBar'),
@@ -266,11 +266,6 @@ class _NotificationSettingsContent extends StatelessWidget {
               onChanged: onDataQualityAlertsChanged,
             ),
           ],
-        ),
-        const Divider(
-          height: 1,
-          thickness: 1,
-          color: EasySubwayAccessibleColors.line,
         ),
         const SizedBox(height: 8),
         _NotificationSaveFooter(isSaving: isSaving, onSave: onSave),
@@ -557,6 +552,11 @@ class _NotificationSwitchGroup extends StatelessWidget {
       color: EasySubwayAccessibleColors.surfaceDefault,
       child: Column(
         children: [
+          const Divider(
+            height: 1,
+            thickness: 1,
+            color: EasySubwayAccessibleColors.line,
+          ),
           for (var i = 0; i < tiles.length; i++) ...[
             if (i > 0)
               const Divider(
@@ -568,6 +568,11 @@ class _NotificationSwitchGroup extends StatelessWidget {
               ),
             tiles[i],
           ],
+          const Divider(
+            height: 1,
+            thickness: 1,
+            color: EasySubwayAccessibleColors.line,
+          ),
         ],
       ),
     );

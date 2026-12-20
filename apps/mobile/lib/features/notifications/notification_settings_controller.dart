@@ -125,17 +125,9 @@ class NotificationSettingsController extends ChangeNotifier {
 
   Future<void> save() async {
     _debounceTimer?.cancel();
-    var settings = _state.settings;
+    final settings = _resolveSettingsForSave();
     if (settings == null || _state.isSaving) {
       return;
-    }
-
-    if (!isMasterPushAlertsEnabled(settings)) {
-      settings = settings.copyWith(
-        favoriteStationFacilityAlerts: false,
-        favoriteRouteFacilityAlerts: false,
-        dataQualityAlerts: false,
-      );
     }
 
     _emitState(
@@ -185,6 +177,33 @@ class NotificationSettingsController extends ChangeNotifier {
     }
   }
 
+  NotificationSettings? _resolveSettingsForSave() {
+    var settings = _state.settings;
+    if (settings == null) {
+      return null;
+    }
+    if (!isMasterPushAlertsEnabled(settings)) {
+      settings = settings.copyWith(
+        favoriteStationFacilityAlerts: false,
+        favoriteRouteFacilityAlerts: false,
+        dataQualityAlerts: false,
+      );
+    }
+    return settings;
+  }
+
+  Future<void> _flushPendingSaveOnDispose(NotificationSettings settings) async {
+    try {
+      await repository.saveNotificationSettings(settings);
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '알림 설정 화면 종료 시 저장 처리 중 예외가 발생했습니다.',
+      );
+    }
+  }
+
   void _updateSettings(
     NotificationSettings Function(NotificationSettings settings) update,
   ) {
@@ -227,8 +246,13 @@ class NotificationSettingsController extends ChangeNotifier {
 
   @override
   void dispose() {
+    final hasPendingSave = _debounceTimer?.isActive ?? false;
     _debounceTimer?.cancel();
+    final pendingSettings = hasPendingSave ? _resolveSettingsForSave() : null;
     _isDisposed = true;
+    if (pendingSettings != null && !_state.isSaving) {
+      unawaited(_flushPendingSaveOnDispose(pendingSettings));
+    }
     super.dispose();
   }
 }

@@ -506,6 +506,28 @@ void main() {
     expect(freshController.state.settings?.dataQualityAlerts, isTrue);
   });
 
+  test('알림 설정 컨트롤러는 디바운스 대기 중 dispose 시 저장을 플러시하고 예외를 보고한다', () async {
+    final reportedErrors = <Object>[];
+    await runWithMobileErrorReporter(
+      (details) => reportedErrors.add(details.exception),
+      () async {
+        final repository = FakeNotificationSettingsRepository()
+          ..saveError = StateError('flush save error');
+        final controller = NotificationSettingsController(
+          repository: repository,
+        );
+        await controller.load();
+
+        controller.updateFavoriteRouteFacilityAlerts(true);
+        controller.dispose();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(reportedErrors, hasLength(1));
+        expect(reportedErrors.single, isA<StateError>());
+      },
+    );
+  });
+
   test(
     '알림 설정·기기 등록 API 저장소는 maxResponseBytes 초과 응답을 거부하고 close()로 자체 클라이언트만 닫는다',
     () async {
@@ -621,6 +643,7 @@ class FakeNotificationSettingsRepository
     updatedAt: '2026-06-14T09:00:00',
   );
   final savedSettings = <NotificationSettings>[];
+  Object? saveError;
 
   @override
   Future<NotificationSettings> getNotificationSettings() async {
@@ -631,6 +654,10 @@ class FakeNotificationSettingsRepository
   Future<NotificationSettings> saveNotificationSettings(
     NotificationSettings settings,
   ) async {
+    final error = saveError;
+    if (error != null) {
+      throw error;
+    }
     savedSettings.add(settings);
     this.settings = settings.copyWith(updatedAt: '2026-06-14T09:05:00');
     return this.settings;
