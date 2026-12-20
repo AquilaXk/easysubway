@@ -566,14 +566,7 @@
       "id": "kasi-public-holiday-calendar",
       "priority": "P0",
       "domain": "schedule_timetable",
-      "coverageScope": {
-        "regionIds": [
-          "all"
-        ],
-        "operatorIds": [
-          "all-urban-metropolitan-rail-operators"
-        ]
-      },
+      "coverageScope": { "regionIds": ["all"], "operatorIds": ["all-urban-metropolitan-rail-operators"] },
       "displayName": "한국천문연구원 특일 정보 — 공휴일 달력",
       "detailUrl": "https://www.data.go.kr/data/15012690/openapi.do",
       "requestUrl": "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo",
@@ -584,51 +577,24 @@
       "evidence": {
         "licenseEvidenceUrl": "https://www.data.go.kr/data/15012690/openapi.do",
         "license": "unrestricted",
-        "formats": [
-          "XML"
-        ],
+        "formats": ["XML"],
         "notes": "Register the existing monthly collector without claiming source admission. Retain response bytes and month coverage; operator-specific timetable categories remain separate. Existing transport retry behavior is unchanged."
       },
       "operation": {
         "method": "GET",
         "endpoint": "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo",
         "auth": {
-          "env": "DATA_GO_KR_SERVICE_KEY",
-          "placement": "query",
-          "parameter": "ServiceKey",
-          "valueEncoding": "url-search-params-once",
-          "loadPolicy": "process-env-no-shell-parsing"
+          "env": "DATA_GO_KR_SERVICE_KEY", "placement": "query", "parameter": "ServiceKey",
+          "valueEncoding": "url-search-params-once", "loadPolicy": "process-env-no-shell-parsing"
         },
-        "requiredParameters": [
-          "ServiceKey",
-          "solYear",
-          "solMonth"
-        ],
-        "fixedParameters": {
-          "pageNo": "1",
-          "numOfRows": "100"
-        },
+        "requiredParameters": ["ServiceKey", "solYear", "solMonth"],
+        "fixedParameters": { "pageNo": "1", "numOfRows": "100" },
         "responseEnvelope": "response.header + response.body.items.item + response.body.totalCount",
-        "responseFields": [
-          "locdate",
-          "dateName",
-          "isHoliday",
-          "dateKind",
-          "seq"
-        ],
+        "responseFields": ["locdate", "dateName", "isHoliday", "dateKind", "seq"],
         "runner": {
           "command": "node tools/datapack/fetch-kasi-public-holiday-calendar.mjs",
-          "arguments": [
-            "--year",
-            "[year]",
-            "--months",
-            "[requested-months]",
-            "--output-directory",
-            "[new-absolute-operation-directory]"
-          ],
-          "requiredEnv": [
-            "DATA_GO_KR_SERVICE_KEY"
-          ]
+          "arguments": ["--year", "[year]", "--months", "[requested-months]", "--output-directory", "[new-absolute-operation-directory]"],
+          "requiredEnv": ["DATA_GO_KR_SERVICE_KEY"]
         },
         "secretPolicy": "env-only-redacted-output"
       }
@@ -638,15 +604,9 @@
       "priority": "P0",
       "domain": "route_graph_topology",
       "coverageScope": {
-        "regionIds": [
-          "daegu"
-        ],
-        "operatorIds": [
-          "korail"
-        ],
-        "lineIds": [
-          "line-8f7ed01f290a"
-        ]
+        "regionIds": ["daegu"],
+        "operatorIds": ["korail"],
+        "lineIds": ["line-8f7ed01f290a"]
       },
       "displayName": "한국철도공사 광역전철 시각표 — 대경선",
       "topologyRegistration": {
@@ -666,9 +626,7 @@
       "evidence": {
         "licenseEvidenceUrl": "https://www.data.go.kr/data/15052169/fileData.do",
         "license": "unrestricted",
-        "formats": [
-          "XLSX"
-        ],
+        "formats": ["XLSX"],
         "retainedReader": "tools/datapack/parse-korail-metropolitan-timetable.mjs#parseRetainedKorailWorkbook",
         "provider": "한국철도공사",
         "collectionContract": {
@@ -693,15 +651,9 @@
       "domain": "schedule_timetable",
       "sourceFamilyId": "korail-metropolitan-timetable-file",
       "coverageScope": {
-        "regionIds": [
-          "daegu"
-        ],
-        "operatorIds": [
-          "korail"
-        ],
-        "lineIds": [
-          "line-8f7ed01f290a"
-        ]
+        "regionIds": ["daegu"],
+        "operatorIds": ["korail"],
+        "lineIds": ["line-8f7ed01f290a"]
       },
       "displayName": "한국철도공사 광역전철 계획 시각표 — 대경선",
       "detailUrl": "https://www.data.go.kr/data/15052169/fileData.do",
@@ -719,9 +671,7 @@
       "evidence": {
         "licenseEvidenceUrl": "https://www.data.go.kr/data/15052169/fileData.do",
         "license": "unrestricted",
-        "formats": [
-          "XLSX"
-        ],
+        "formats": ["XLSX"],
         "provider": "한국철도공사",
         "coverage": "DaeGyeong planned service calendar, trips, and stop times derived from the retained official timetable receipt",
         "retainedReceiptSourceId": "korail-metropolitan-timetable-file"
@@ -739,33 +689,22 @@
           "양동": "양동시장",
           "컨벤션": "김대중컨벤션센터"
         },
-        "excludedEndpointLabels": [
-          "기지사업소",
-          "옥동기지"
-        ]
+        "excludedEndpointLabels": ["기지사업소", "옥동기지"]
       },
       "confirmationPolicy": {
         "id": "official_static_timetable_confirmation",
-        "sourceIds": [
-          "kric-nationwide-timetable-file"
-        ],
+        "sourceIds": ["kric-nationwide-timetable-file"],
         "basisField": "observedAt",
         "reverificationCadence": "P7D",
         "futureBasisAllowed": false,
-        "eventTriggers": [
-          "official timetable revision notice"
-        ],
+        "eventTriggers": ["official timetable revision notice"],
         "providerValidityEndField": "serviceEffectiveUntil"
       },
       "priority": "P0",
       "domain": "schedule_timetable",
       "coverageScope": {
-        "regionIds": [
-          "all"
-        ],
-        "operatorIds": [
-          "all-urban-metropolitan-rail-operators"
-        ]
+        "regionIds": ["all"],
+        "operatorIds": ["all-urban-metropolitan-rail-operators"]
       },
       "displayName": "전체_도시철도운행정보_20260630",
       "detailUrl": "https://data.kric.go.kr/rips/M_01_01/detail.do?id=900",
@@ -773,22 +712,13 @@
       "operation": {
         "method": "GET",
         "endpoint": "https://data.kric.go.kr/rips/dataset/download.file?type=filedata&id=900&operation=1",
-        "auth": {
-          "placement": "none"
-        },
+        "auth": { "placement": "none" },
         "requiredParameters": [],
-        "fixedParameters": {
-          "type": "filedata",
-          "id": "900",
-          "operation": "1"
-        },
+        "fixedParameters": { "type": "filedata", "id": "900", "operation": "1" },
         "responseEnvelope": "XLSX ZIP attachment",
         "runner": {
           "command": "node tools/datapack/collect-kric-nationwide-timetable-file.mjs",
-          "arguments": [
-            "--output-file",
-            "[absent-task-owned-absolute-file.xlsx]"
-          ],
+          "arguments": ["--output-file", "[absent-task-owned-absolute-file.xlsx]"],
           "requiredEnv": []
         },
         "secretPolicy": "credential-free-output"
@@ -804,9 +734,7 @@
         "providerDepartment": "철도산업정보센터",
         "licenseEvidenceUrl": "https://www.data.go.kr/data/15013206/standard.do",
         "license": "unrestricted",
-        "formats": [
-          "XLSX"
-        ],
+        "formats": ["XLSX"],
         "modifiedAt": "2026-07-06",
         "coverage": "all urban/metropolitan rail operators"
       }
@@ -816,12 +744,8 @@
       "priority": "P0",
       "domain": "station_line_membership",
       "coverageScope": {
-        "regionIds": [
-          "all"
-        ],
-        "operatorIds": [
-          "all-urban-metropolitan-rail-operators"
-        ]
+        "regionIds": ["all"],
+        "operatorIds": ["all-urban-metropolitan-rail-operators"]
       },
       "displayName": "전체 도시철도 역사정보",
       "detailUrl": "https://data.kric.go.kr/rips/M_01_01/detail.do?id=1294",
@@ -829,24 +753,13 @@
       "operation": {
         "method": "GET",
         "endpoint": "https://data.kric.go.kr/rips/dataset/download.file?type=filedata&id=1294&operation=1",
-        "auth": {
-          "placement": "none"
-        },
+        "auth": { "placement": "none" },
         "requiredParameters": [],
-        "fixedParameters": {
-          "type": "filedata",
-          "id": "1294",
-          "operation": "1"
-        },
+        "fixedParameters": { "type": "filedata", "id": "1294", "operation": "1" },
         "responseEnvelope": "XLSX ZIP attachment",
         "runner": {
           "command": "node tools/datapack/collect-kric-nationwide-timetable-file.mjs",
-          "arguments": [
-            "--profile",
-            "current-station-line",
-            "--output-file",
-            "[absent-task-owned-absolute-file.xlsx]"
-          ],
+          "arguments": ["--profile", "current-station-line", "--output-file", "[absent-task-owned-absolute-file.xlsx]"],
           "requiredEnv": []
         },
         "secretPolicy": "credential-free-output"
@@ -860,9 +773,7 @@
         "detailPageId": "1294",
         "licenseEvidenceUrl": "https://data.kric.go.kr/rips/M_01_01/detail.do?id=1294",
         "license": "unrestricted",
-        "formats": [
-          "XLSX"
-        ],
+        "formats": ["XLSX"],
         "coverage": "all urban/metropolitan rail operators"
       }
     },
@@ -1251,9 +1162,7 @@
             "termsUrl": "https://www.data.go.kr/data/15001019/openapi.do",
             "reviewedProvider": "부산교통공사",
             "reviewedDatasetUrl": "https://www.data.go.kr/data/15001019/openapi.do",
-            "redistributionScopes": [
-              "DERIVED_DATAPACK"
-            ],
+            "redistributionScopes": ["DERIVED_DATAPACK"],
             "approvedByRole": "datapack-release-approver"
           }
         }
@@ -1300,49 +1209,43 @@
       "nextAction": "#2138의 나머지 provider/domain batch를 같은 production SQLite·field provenance 계약으로 합치고 최종 nationwide candidate를 rehearsal한다"
     },
     {
-      "id": "busan-transportation-timetable",
-      "priority": "P0",
-      "domain": "schedule_timetable",
-      "registrationMetadata": {
-        "admissionReference": "https://github.com/AquilaXk/easysubway/issues/2368",
-        "freshness": {
-          "id": "busan_timetable_observation",
-          "sourceIds": [
-            "busan-transportation-timetable"
-          ],
-          "basisField": "capturedAt",
-          "reverificationCadence": "P30D",
-          "futureBasisAllowed": false,
-          "providerValidityEndField": null,
-          "eventTriggers": [
-            "official timetable revision"
-          ]
-        },
-        "governance": {
-          "sourceId": "busan-transportation-timetable",
-          "sourceClassId": "busan_timetable_observation",
-          "retentionClassId": "standard-90d",
-          "ownerRole": "datapack-source-owner",
-          "stewardRole": "datapack-data-steward",
-          "approvalRole": "datapack-release-approver",
-          "escalationHours": 4,
-          "alertRoute": "github:area-datapack",
-          "licenseReview": {
-            "status": "APPROVED",
-            "termsHash": "da99648cbd80d9263482ae707dfcf6cd11c19c50461bf60cbad85183ff45dec1",
-            "reviewedAt": "2026-09-08T18:03:48.286Z",
-            "nextReviewAt": "2027-09-08T18:03:48.286Z",
-            "termsUrl": "https://www.data.go.kr/data/15000522/openapi.do",
-            "reviewedProvider": "부산교통공사",
-            "reviewedDatasetUrl": "https://www.data.go.kr/data/15000522/openapi.do",
-            "redistributionScopes": [
-              "DERIVED_DATAPACK"
-            ],
-            "approvedByRole": "datapack-release-approver"
-          }
-        }
+    "id": "busan-transportation-timetable",
+    "priority": "P0",
+    "domain": "schedule_timetable",
+    "registrationMetadata": {
+      "admissionReference": "https://github.com/AquilaXk/easysubway/issues/2368",
+      "freshness": {
+        "id": "busan_timetable_observation",
+        "sourceIds": ["busan-transportation-timetable"],
+        "basisField": "capturedAt",
+        "reverificationCadence": "P30D",
+        "futureBasisAllowed": false,
+        "providerValidityEndField": null,
+        "eventTriggers": ["official timetable revision"]
       },
-      "coverageScope": {
+      "governance": {
+        "sourceId": "busan-transportation-timetable",
+        "sourceClassId": "busan_timetable_observation",
+        "retentionClassId": "standard-90d",
+        "ownerRole": "datapack-source-owner",
+        "stewardRole": "datapack-data-steward",
+        "approvalRole": "datapack-release-approver",
+        "escalationHours": 4,
+        "alertRoute": "github:area-datapack",
+        "licenseReview": {
+          "status": "APPROVED",
+          "termsHash": "da99648cbd80d9263482ae707dfcf6cd11c19c50461bf60cbad85183ff45dec1",
+          "reviewedAt": "2026-09-08T18:03:48.286Z",
+          "nextReviewAt": "2027-09-08T18:03:48.286Z",
+          "termsUrl": "https://www.data.go.kr/data/15000522/openapi.do",
+          "reviewedProvider": "부산교통공사",
+          "reviewedDatasetUrl": "https://www.data.go.kr/data/15000522/openapi.do",
+          "redistributionScopes": ["DERIVED_DATAPACK"],
+          "approvedByRole": "datapack-release-approver"
+        }
+      }
+    },
+    "coverageScope": {
         "regionIds": [
           "busan"
         ],
@@ -1704,9 +1607,7 @@
             "termsUrl": "https://www.data.go.kr/data/15158794/openapi.do",
             "reviewedProvider": "대전교통공사",
             "reviewedDatasetUrl": "https://www.data.go.kr/data/15158794/openapi.do",
-            "redistributionScopes": [
-              "DERIVED_DATAPACK"
-            ],
+            "redistributionScopes": ["DERIVED_DATAPACK"],
             "approvedByRole": "datapack-release-approver"
           }
         }
@@ -1825,49 +1726,43 @@
       "nextAction": "#2325에서 공식 timetable과 이 topology의 인접 소요시간을 결합해 schedule_timetable production admission을 완료한다."
     },
     {
-      "id": "daejeon-train-timetable",
-      "priority": "P0",
-      "domain": "schedule_timetable",
-      "registrationMetadata": {
-        "admissionReference": "https://github.com/AquilaXk/easysubway/issues/2325",
-        "freshness": {
-          "id": "daejeon_timetable_observation",
-          "sourceIds": [
-            "daejeon-train-timetable"
-          ],
-          "basisField": "observedAt",
-          "reverificationCadence": "P30D",
-          "futureBasisAllowed": false,
-          "providerValidityEndField": null,
-          "eventTriggers": [
-            "official timetable revision"
-          ]
-        },
-        "governance": {
-          "sourceId": "daejeon-train-timetable",
-          "sourceClassId": "daejeon_timetable_observation",
-          "retentionClassId": "standard-90d",
-          "ownerRole": "datapack-source-owner",
-          "stewardRole": "datapack-data-steward",
-          "approvalRole": "datapack-release-approver",
-          "escalationHours": 4,
-          "alertRoute": "github:area-datapack",
-          "licenseReview": {
-            "status": "APPROVED",
-            "termsHash": "01b8a44e329e5a4efa9ac332c73f03e2485bfe93002479d0b9e1df1eb0d5b2aa",
-            "reviewedAt": "2026-09-08T17:54:38.982Z",
-            "nextReviewAt": "2027-09-08T17:54:38.982Z",
-            "termsUrl": "https://www.data.go.kr/data/15159278/openapi.do",
-            "reviewedProvider": "대전교통공사",
-            "reviewedDatasetUrl": "https://www.data.go.kr/data/15159278/openapi.do",
-            "redistributionScopes": [
-              "DERIVED_DATAPACK"
-            ],
-            "approvedByRole": "datapack-release-approver"
-          }
-        }
+    "id": "daejeon-train-timetable",
+    "priority": "P0",
+    "domain": "schedule_timetable",
+    "registrationMetadata": {
+      "admissionReference": "https://github.com/AquilaXk/easysubway/issues/2325",
+      "freshness": {
+        "id": "daejeon_timetable_observation",
+        "sourceIds": ["daejeon-train-timetable"],
+        "basisField": "observedAt",
+        "reverificationCadence": "P30D",
+        "futureBasisAllowed": false,
+        "providerValidityEndField": null,
+        "eventTriggers": ["official timetable revision"]
       },
-      "coverageScope": {
+      "governance": {
+        "sourceId": "daejeon-train-timetable",
+        "sourceClassId": "daejeon_timetable_observation",
+        "retentionClassId": "standard-90d",
+        "ownerRole": "datapack-source-owner",
+        "stewardRole": "datapack-data-steward",
+        "approvalRole": "datapack-release-approver",
+        "escalationHours": 4,
+        "alertRoute": "github:area-datapack",
+        "licenseReview": {
+          "status": "APPROVED",
+          "termsHash": "01b8a44e329e5a4efa9ac332c73f03e2485bfe93002479d0b9e1df1eb0d5b2aa",
+          "reviewedAt": "2026-09-08T17:54:38.982Z",
+          "nextReviewAt": "2027-09-08T17:54:38.982Z",
+          "termsUrl": "https://www.data.go.kr/data/15159278/openapi.do",
+          "reviewedProvider": "대전교통공사",
+          "reviewedDatasetUrl": "https://www.data.go.kr/data/15159278/openapi.do",
+          "redistributionScopes": ["DERIVED_DATAPACK"],
+          "approvedByRole": "datapack-release-approver"
+        }
+      }
+    },
+    "coverageScope": {
         "regionIds": [
           "daejeon"
         ],
@@ -2394,9 +2289,7 @@
             "termsUrl": "https://www.data.go.kr/data/15046044/fileData.do",
             "reviewedProvider": "광주교통공사",
             "reviewedDatasetUrl": "https://www.grtc.co.kr/subway/contents/apiRunInfo",
-            "redistributionScopes": [
-              "DERIVED_DATAPACK"
-            ],
+            "redistributionScopes": ["DERIVED_DATAPACK"],
             "approvedByRole": "datapack-release-approver"
           }
         }
@@ -7244,34 +7137,14 @@
           "valueEncoding": "url-search-params-once",
           "loadPolicy": "process-env-no-shell-parsing"
         },
-        "requiredParameters": [
-          "serviceKey",
-          "page",
-          "perPage"
-        ],
-        "fixedParameters": {
-          "returnType": "JSON"
-        },
+        "requiredParameters": ["serviceKey", "page", "perPage"],
+        "fixedParameters": { "returnType": "JSON" },
         "responseEnvelope": "data + currentCount + matchCount + page + perPage + totalCount",
-        "responseFields": [
-          "연번",
-          "호선",
-          "고유역번호(외부역코드)",
-          "역명",
-          "위도",
-          "경도",
-          "작성기준일",
-          "작성일자"
-        ],
+        "responseFields": ["연번", "호선", "고유역번호(외부역코드)", "역명", "위도", "경도", "작성기준일", "작성일자"],
         "runner": {
           "command": "node tools/datapack/run-public-static-network-v2-operation.mjs",
-          "requiredEnv": [
-            "DATA_GO_KR_SERVICE_KEY",
-            "EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL"
-          ],
-          "arguments": [
-            "<absolute-operation-root>"
-          ]
+          "requiredEnv": ["DATA_GO_KR_SERVICE_KEY", "EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL"],
+          "arguments": ["<absolute-operation-root>"]
         },
         "secretPolicy": "env-only-redacted-output"
       },
@@ -7843,21 +7716,9 @@
         "collectionContract": {
           "mode": "OWNER_DOWNLOADED_OFFICIAL_SHEET_CSV",
           "runner": "node tools/datapack/collect-seoul-station-line-info.mjs",
-          "arguments": [
-            "--input",
-            "[absolute-csv-path]",
-            "--output",
-            "[new-absolute-snapshot-path]",
-            "--captured-at",
-            "[actual-download-instant]"
-          ],
+          "arguments": ["--input", "[absolute-csv-path]", "--output", "[new-absolute-snapshot-path]", "--captured-at", "[actual-download-instant]"],
           "encoding": "EUC-KR",
-          "requiredFields": [
-            "STATION_CD",
-            "STATION_NM",
-            "LINE_NUM",
-            "FR_CODE"
-          ],
+          "requiredFields": ["STATION_CD", "STATION_NM", "LINE_NUM", "FR_CODE"],
           "rawBytesPreserved": true,
           "providerCalls": 0,
           "receiptIsAdmission": false
@@ -8150,12 +8011,8 @@
       "priority": "P0",
       "domain": "route_graph_topology",
       "coverageScope": {
-        "regionIds": [
-          "capital"
-        ],
-        "operatorIds": [
-          "capital-urban-rail-operators"
-        ]
+        "regionIds": ["capital"],
+        "operatorIds": ["capital-urban-rail-operators"]
       },
       "displayName": "수도권 도시철도 노선별 역간거리 FILE source set",
       "registrationMetadata": {
@@ -8213,23 +8070,16 @@
             "termsUrl": "https://www.kogl.or.kr/info/faqList.do?dataGroup=2&mstIdx=KOGL_005",
             "reviewedProvider": "data.go.kr official FILE",
             "reviewedDatasetUrl": "https://www.data.go.kr/",
-            "redistributionScopes": [
-              "DERIVED_DATAPACK"
-            ],
+            "redistributionScopes": ["DERIVED_DATAPACK"],
             "approvedByRole": "datapack-release-approver"
           }
         },
         "freshness": {
-          "examples": [
-            "official capital route graph topology"
-          ],
+          "examples": ["official capital route graph topology"],
           "basisField": "retrievedAt",
           "reverificationCadence": "P7D",
           "offlinePackEligible": true,
-          "eventTriggers": [
-            "official source revision",
-            "line extension opening"
-          ],
+          "eventTriggers": ["official source revision", "line extension opening"],
           "changePublishSla": "P3D",
           "freshnessMetric": "routeTopologyFreshnessRatio"
         }
@@ -8237,21 +8087,13 @@
       "operation": {
         "kind": "AGGREGATE_SOURCE_SET",
         "method": "GET",
-        "auth": {
-          "placement": "none"
-        },
-        "retryPolicy": {
-          "maxRetries": 0
-        },
+        "auth": { "placement": "none" },
+        "retryPolicy": { "maxRetries": 0 },
         "requestTimeoutMs": 30000,
         "responseEnvelope": "capital-route-topology-snapshot",
         "runner": {
           "command": "node tools/datapack/collect-capital-route-topology.mjs",
-          "arguments": [
-            "--download",
-            "--output",
-            "[absent-task-owned-absolute-file.json]"
-          ],
+          "arguments": ["--download", "--output", "[absent-task-owned-absolute-file.json]"],
           "requiredEnv": []
         },
         "sourceDefinition": {
@@ -8259,11 +8101,7 @@
           "exportName": "LINE_SOURCES",
           "sourceCount": 24,
           "datasetCount": 23,
-          "excludedFields": [
-            "localCsv",
-            "localMolitCsv",
-            "note"
-          ],
+          "excludedFields": ["localCsv", "localMolitCsv", "note"],
           "sourceSetSha256": "15c9bc1573f1b6e35b478472c29b9b404b2cf2d60a68cf7fff4187a2f6e08534"
         },
         "secretPolicy": "credential-free-output"
@@ -8273,10 +8111,7 @@
       "admissionStatus": "preflight_only",
       "mobileEmbeddingAllowed": false,
       "evidence": {
-        "formats": [
-          "CSV",
-          "XLSX"
-        ],
+        "formats": ["CSV", "XLSX"],
         "coverage": "24 ordered Capital topology source definitions",
         "provider": "data.go.kr official FILE"
       }
@@ -8305,34 +8140,15 @@
           "valueEncoding": "url-search-params-once",
           "loadPolicy": "process-env-no-shell-parsing"
         },
-        "requiredParameters": [
-          "serviceKey",
-          "page",
-          "perPage",
-          "returnType"
-        ],
+        "requiredParameters": ["serviceKey", "page", "perPage", "returnType"],
         "fixedParameters": {},
         "optionalParameters": [],
         "responseEnvelope": "{currentCount,data[],matchCount,page,perPage,totalCount}",
-        "responseFields": [
-          "철도운영기관코드",
-          "선명",
-          "역명",
-          "환승이동순서",
-          "이동내용상세",
-          "환승이동내용"
-        ],
+        "responseFields": ["철도운영기관코드", "선명", "역명", "환승이동순서", "이동내용상세", "환승이동내용"],
         "runner": {
           "command": "node tools/datapack/revalidate-current-molit-transfer-source.mjs",
-          "arguments": [
-            "--observed-at",
-            "[ISO-8601-observation-instant]",
-            "--output",
-            "[absent-absolute-path]"
-          ],
-          "requiredEnv": [
-            "DATA_GO_KR_SERVICE_KEY"
-          ]
+          "arguments": ["--observed-at", "[ISO-8601-observation-instant]", "--output", "[absent-absolute-path]"],
+          "requiredEnv": ["DATA_GO_KR_SERVICE_KEY"]
         },
         "secretPolicy": "env-only-redacted-output"
       },
@@ -8345,23 +8161,9 @@
         "detailPageUrl": "https://www.data.go.kr/data/15130556/fileData.do",
         "endpoint": "https://api.odcloud.kr/api/15130556/v1/uddi:26d9d0f2-a4fb-489c-b4b7-dfc6e50ecf76",
         "sampleUrl": "https://api.odcloud.kr/api/15130556/v1/uddi:26d9d0f2-a4fb-489c-b4b7-dfc6e50ecf76?serviceKey=[서비스키값]&page=1&perPage=1000&returnType=JSON",
-        "formats": [
-          "CSV",
-          "JSON",
-          "XML"
-        ],
-        "searchTerms": [
-          "철도역",
-          "환승 이동경로"
-        ],
-        "outputFields": [
-          "철도운영기관코드",
-          "선명",
-          "역명",
-          "환승이동순서",
-          "이동내용상세",
-          "환승이동내용"
-        ],
+        "formats": ["CSV", "JSON", "XML"],
+        "searchTerms": ["철도역", "환승 이동경로"],
+        "outputFields": ["철도운영기관코드", "선명", "역명", "환승이동순서", "이동내용상세", "환승이동내용"],
         "licenseText": "이용허락범위 제한 없음",
         "currentDatasetVersion": "20260811",
         "currentRowCount": 8094,
@@ -8397,15 +8199,7 @@
           }
         }
       },
-      "rawSnapshotAdmission": {
-        "snapshotId": "molit-railway-transfer-movement-20260811",
-        "metadataPath": "tools/datapack/sources/molit-railway-transfer-movement-20260811.csv.gz.json",
-        "metadataFileSha256": "e59ad302178f583ca959be87f04dc387eb08f781bb5a0a24648549299883f150",
-        "rawSha256": "8f9a448e1601bc49dd370de5af0d7ab8884d930131e05f8fc9773445bded16f8",
-        "gzipSha256": "d509b22ec20e770e1e55853feae88721741a91a8d3ee85eaae27b44455ed3ef5",
-        "rowCount": 8094,
-        "status": "LOCKED"
-      }
+      "rawSnapshotAdmission": { "snapshotId": "molit-railway-transfer-movement-20260811", "metadataPath": "tools/datapack/sources/molit-railway-transfer-movement-20260811.csv.gz.json", "metadataFileSha256": "e59ad302178f583ca959be87f04dc387eb08f781bb5a0a24648549299883f150", "rawSha256": "8f9a448e1601bc49dd370de5af0d7ab8884d930131e05f8fc9773445bded16f8", "gzipSha256": "d509b22ec20e770e1e55853feae88721741a91a8d3ee85eaae27b44455ed3ef5", "rowCount": 8094, "status": "LOCKED" }
     },
     {
       "id": "seoul-metro-congestion-statistics",
@@ -8605,6 +8399,7 @@
           "updateFrequency": "quarterly",
           "notes": "official Seoul Metro 30-minute interval statistical congestion; production use is limited to the server route bundle station congestion tables built from the committed raw-archived snapshot"
         }
+
       }
     },
     {
