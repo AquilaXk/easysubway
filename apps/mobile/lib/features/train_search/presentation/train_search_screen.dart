@@ -342,7 +342,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     });
   }
 
-  Future<void> _pickDate({required bool returnDate}) async {
+  Future<void> _pickDate({
+    required bool returnDate,
+    bool resubmitOnSelect = false,
+  }) async {
     _stationDebounce?.cancel();
     FocusScope.of(context).unfocus();
     final serviceDay = _currentServiceDay();
@@ -374,8 +377,13 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
           _returnDate = selected;
         }
       }
-      _clearResult();
+      if (!resubmitOnSelect) {
+        _clearResult();
+      }
     });
+    if (resubmitOnSelect) {
+      unawaited(_submit());
+    }
   }
 
   String _formatDateWithWeekday(DateTime value) =>

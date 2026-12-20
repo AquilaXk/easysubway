@@ -412,7 +412,7 @@ extension _TrainSearchInputSections on _TrainSearchScreenState {
                     label,
                     style: const TextStyle(
                       fontSize: 13,
-                      fontWeight: EasySubwayFontWeight.emphasis,
+                      fontWeight: EasySubwayFontWeight.regular,
                       color: EasySubwayAccessibleColors.contentSecondary,
                       height: 1.25,
                     ),

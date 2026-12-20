@@ -338,53 +338,60 @@ class _TrainTimetableModalContent extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      stationName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        color: EasySubwayAccessibleColors.contentPrimary,
+                      ),
+                    ),
+                    SubwayBadge(
+                      label: isOrigin ? '출발역' : '도착역',
+                      backgroundColor: isOrigin
+                          ? EasySubwayAccessibleColors.surfaceBrandChrome
+                          : EasySubwayAccessibleColors.surfaceSubtle,
+                      foregroundColor: isOrigin
+                          ? (highContrast
+                                ? EasySubwayAccessibleColors.highContrastText
+                                : EasySubwayAccessibleColors.interactionOnBrand)
+                          : (highContrast
+                                ? EasySubwayAccessibleColors.highContrastText
+                                : EasySubwayAccessibleColors.contentSecondary),
+                      borderColor: highContrast
+                          ? EasySubwayAccessibleColors.highContrastText
+                          : (isOrigin
+                                ? EasySubwayAccessibleColors
+                                      .interactionSecondaryBorder
+                                : EasySubwayAccessibleColors.borderSubtle),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      fontSize: 12,
+                    ),
+                  ],
+                ),
                 Text(
-                  stationName,
+                  timeLabel,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 17,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     color: EasySubwayAccessibleColors.contentPrimary,
+                    fontFeatures: _tabularFigures,
                   ),
-                ),
-                SubwayBadge(
-                  label: isOrigin ? '출발역' : '도착역',
-                  backgroundColor: isOrigin
-                      ? EasySubwayAccessibleColors.surfaceBrandChrome
-                      : EasySubwayAccessibleColors.surfaceSubtle,
-                  foregroundColor: isOrigin
-                      ? (highContrast
-                            ? EasySubwayAccessibleColors.highContrastText
-                            : EasySubwayAccessibleColors.interactionOnBrand)
-                      : (highContrast
-                            ? EasySubwayAccessibleColors.highContrastText
-                            : EasySubwayAccessibleColors.contentSecondary),
-                  borderColor: highContrast
-                      ? EasySubwayAccessibleColors.highContrastText
-                      : (isOrigin
-                            ? EasySubwayAccessibleColors
-                                  .interactionSecondaryBorder
-                            : EasySubwayAccessibleColors.borderSubtle),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  fontSize: 12,
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            timeLabel,
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: EasySubwayFontWeight.emphasis,
-              color: EasySubwayAccessibleColors.contentPrimary,
-              fontFeatures: _tabularFigures,
             ),
           ),
         ],

@@ -182,12 +182,18 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
     final nextKey = isOutbound
         ? const Key('trainSearchNextDayButton')
         : const Key('trainSearchReturnNextDayButton');
+    final dateButtonKey = isOutbound
+        ? const Key('trainSearchResultDateButton')
+        : const Key('trainSearchReturnResultDateButton');
     final prevLabel = _resultIsRoundTrip
         ? (isOutbound ? '가는 날 이전 날짜' : '오는 날 이전 날짜')
         : '이전 날짜';
     final nextLabel = _resultIsRoundTrip
         ? (isOutbound ? '가는 날 다음 날짜' : '오는 날 다음 날짜')
         : '다음 날짜';
+    final dateButtonLabel =
+        '${_resultIsRoundTrip ? (isOutbound ? '가는 날' : '오는 날') : '출발일'} '
+        '${_formatDateWithWeekday(legDate)}, 날짜 변경';
 
     var filteredJourneys = journeys;
     if (isOutbound && _departureMinHour != null) {
@@ -240,33 +246,74 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     ),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _formatDateWithWeekday(legDate),
-                              maxLines: 1,
-                              softWrap: false,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: EasySubwayFontWeight.emphasis,
-                                color:
-                                    EasySubwayAccessibleColors.contentPrimary,
-                                letterSpacing: -0.3,
-                                fontFeatures: _tabularFigures,
+                      child: Semantics(
+                        button: true,
+                        enabled: !_loading,
+                        label: dateButtonLabel,
+                        onTap: _loading
+                            ? null
+                            : () => _pickDate(
+                                returnDate: !isOutbound,
+                                resubmitOnSelect: true,
+                              ),
+                        child: ExcludeSemantics(
+                          child: InkWell(
+                            key: dateButtonKey,
+                            onTap: _loading
+                                ? null
+                                : () => _pickDate(
+                                    returnDate: !isOutbound,
+                                    resubmitOnSelect: true,
+                                  ),
+                            borderRadius: BorderRadius.circular(
+                              EasySubwayRadius.control,
+                            ),
+                            splashColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
+                            splashFactory: NoSplash.splashFactory,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: EasySubwayTouchTarget.iconOnly,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _formatDateWithWeekday(legDate),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight:
+                                              EasySubwayFontWeight.emphasis,
+                                          color: EasySubwayAccessibleColors
+                                              .contentPrimary,
+                                          letterSpacing: -0.3,
+                                          fontFeatures: _tabularFigures,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      AppSvgIcon.tabler(
+                                        'calendar',
+                                        size: 18,
+                                        color: highContrast
+                                            ? EasySubwayAccessibleColors
+                                                  .highContrastText
+                                            : EasySubwayAccessibleColors
+                                                  .contentSecondary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            AppSvgIcon.tabler(
-                              'calendar',
-                              size: 18,
-                              color: highContrast
-                                  ? EasySubwayAccessibleColors.highContrastText
-                                  : EasySubwayAccessibleColors.contentSecondary,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -381,44 +428,41 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 0,
+                  children: [
+                    _trainTypeFilterChip(
+                      label: '전체',
+                      semanticsLabel: _resultIsRoundTrip ? '$title 전체' : '전체',
+                      isSelected: selectedFilter == null,
+                      highContrast: highContrast,
+                      onTap: () => _updateState(() {
+                        if (isOutbound) {
+                          _outboundFilterType = null;
+                        } else {
+                          _inboundFilterType = null;
+                        }
+                      }),
+                    ),
+                    for (final type in TrainSearchTrainType.values)
                       _trainTypeFilterChip(
-                        label: '전체',
-                        semanticsLabel: _resultIsRoundTrip ? '$title 전체' : '전체',
-                        isSelected: selectedFilter == null,
+                        label: type.labelKo,
+                        semanticsLabel: _resultIsRoundTrip
+                            ? '$title ${type.labelKo}'
+                            : type.labelKo,
+                        isSelected: selectedFilter == type,
                         highContrast: highContrast,
                         onTap: () => _updateState(() {
                           if (isOutbound) {
-                            _outboundFilterType = null;
+                            _outboundFilterType = type;
                           } else {
-                            _inboundFilterType = null;
+                            _inboundFilterType = type;
                           }
                         }),
                       ),
-                      for (final type in TrainSearchTrainType.values) ...[
-                        const SizedBox(width: 6),
-                        _trainTypeFilterChip(
-                          label: type.labelKo,
-                          semanticsLabel: _resultIsRoundTrip
-                              ? '$title ${type.labelKo}'
-                              : type.labelKo,
-                          isSelected: selectedFilter == type,
-                          highContrast: highContrast,
-                          onTap: () => _updateState(() {
-                            if (isOutbound) {
-                              _outboundFilterType = type;
-                            } else {
-                              _inboundFilterType = type;
-                            }
-                          }),
-                        ),
-                      ],
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -486,10 +530,17 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
   }) {
     final iconColor = enabled
         ? EasySubwayAccessibleColors.contentPrimary
-        : EasySubwayAccessibleColors.decorativeDivider;
+        : (highContrast
+              ? EasySubwayAccessibleColors.highContrastSecondary
+              : EasySubwayAccessibleColors.contentMuted);
+    final circleBgColor = enabled
+        ? EasySubwayAccessibleColors.surfaceDefault
+        : EasySubwayAccessibleColors.surfaceSubtle;
     final circleBorderColor = enabled
         ? borderColor
-        : EasySubwayAccessibleColors.decorativeDivider;
+        : (highContrast
+              ? EasySubwayAccessibleColors.highContrastSecondary
+              : EasySubwayAccessibleColors.borderSubtle);
 
     return Semantics(
       button: true,
@@ -508,9 +559,11 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             width: EasySubwayTouchTarget.iconOnly,
             height: EasySubwayTouchTarget.iconOnly,
             child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
               child: DecoratedBox(
                 decoration: ShapeDecoration(
-                  color: EasySubwayAccessibleColors.surfaceDefault,
+                  color: circleBgColor,
                   shape: CircleBorder(
                     side: BorderSide(
                       color: circleBorderColor,
@@ -563,6 +616,8 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
               minHeight: EasySubwayTouchTarget.iconOnly,
             ),
             child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
               child: DecoratedBox(
                 decoration: ShapeDecoration(
                   color: isSelected
@@ -580,7 +635,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
+                    horizontal: 10,
                     vertical: 7,
                   ),
                   child: Text(
@@ -818,44 +873,56 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
       ),
     );
 
-    final fareCell = ExcludeSemantics(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _showTrainTimetableModal(context, journey),
-          splashColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          splashFactory: NoSplash.splashFactory,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 54),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text(
-                    '어른 일반실',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: EasySubwayAccessibleColors.contentSecondary,
-                      fontSize: 12,
-                      fontWeight: EasySubwayFontWeight.regular,
-                      height: 1.2,
+    final bookingPrefix = _resultIsRoundTrip ? '$sectionTitle, ' : '';
+    final fareCell = Semantics(
+      button: true,
+      container: true,
+      label:
+          '$bookingPrefix${journey.trainType.labelKo} ${journey.trainNumber}, '
+          '어른 일반실 $fare, 열차 상세 보기',
+      onTap: () => _showTrainTimetableModal(context, journey),
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _showTrainTimetableModal(context, journey),
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      '어른 일반실',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: EasySubwayAccessibleColors.contentSecondary,
+                        fontSize: 12,
+                        fontWeight: EasySubwayFontWeight.regular,
+                        height: 1.2,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    fare,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: EasySubwayAccessibleColors.contentPrimary,
-                      fontSize: 16,
-                      fontWeight: EasySubwayFontWeight.emphasis,
-                      fontFeatures: _tabularFigures,
-                      height: 1.25,
+                    const SizedBox(height: 2),
+                    Text(
+                      fare,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: EasySubwayAccessibleColors.contentPrimary,
+                        fontSize: 16,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        fontFeatures: _tabularFigures,
+                        height: 1.25,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -863,7 +930,6 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
       ),
     );
 
-    final bookingPrefix = _resultIsRoundTrip ? '$sectionTitle, ' : '';
     final bookingCell = Semantics(
       button: true,
       container: true,
@@ -907,7 +973,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                         Text(
                           '예매하기',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 16,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             color: bookingFgColor,
                             height: 1.25,
@@ -938,32 +1004,46 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           color: EasySubwayAccessibleColors.surfaceDefault,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-            side: BorderSide(color: borderColor, width: highContrast ? 1.5 : 1),
           ),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              upperSummary,
-              Divider(height: 1, thickness: 1, color: borderColor),
-              if (isScaledUp) ...[
-                fareCell,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: ShapeDecoration(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+              side: BorderSide(
+                color: borderColor,
+                width: highContrast ? 1.5 : 1,
+              ),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                upperSummary,
                 Divider(height: 1, thickness: 1, color: borderColor),
-                bookingCell,
-              ] else
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: fareCell),
-                      SizedBox(width: 1, child: ColoredBox(color: borderColor)),
-                      Expanded(child: bookingCell),
-                    ],
+                if (isScaledUp) ...[
+                  fareCell,
+                  Divider(height: 1, thickness: 1, color: borderColor),
+                  bookingCell,
+                ] else
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: fareCell),
+                        SizedBox(
+                          width: 1,
+                          child: ColoredBox(color: borderColor),
+                        ),
+                        Expanded(child: bookingCell),
+                      ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

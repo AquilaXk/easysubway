@@ -1507,6 +1507,13 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(2.0),
+            highContrast: true,
+          ),
+          child: child!,
+        ),
         theme: ThemeData(
           appBarTheme: const AppBarTheme(
             backgroundColor: Colors.white,
@@ -1517,15 +1524,9 @@ void main() {
             ),
           ),
         ),
-        home: MediaQuery(
-          data: const MediaQueryData(
-            textScaler: TextScaler.linear(2.0),
-            highContrast: true,
-          ),
-          child: TrainSearchScreen(
-            repository: _FakeTrainSearchRepository(),
-            now: () => DateTime.utc(2026, 7, 19, 3),
-          ),
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(),
+          now: () => DateTime.utc(2026, 7, 19, 3),
         ),
       ),
     );
@@ -2157,6 +2158,23 @@ void main() {
     expect(hasTablerIcon('arrow-right', within: card), isTrue);
     expect(hasTablerIcon('clock', within: card), isTrue);
     expect(hasTablerIcon('external-link', within: card), isTrue);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox && w.position == DecorationPosition.foreground,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.widgetWithText(InkWell, '누리로'),
+        matching: find.byType(Wrap),
+      ),
+      findsWidgets,
+    );
 
     // 상세 시트 3단 헤더 위계 및 SVG 확인
     await tester.tap(card);
@@ -2188,6 +2206,150 @@ void main() {
     expect(hasTablerIcon('train', within: modal), isTrue);
     expect(hasTablerIcon('clock', within: modal), isTrue);
     expect(hasTablerIcon('external-link', within: modal), isTrue);
+  });
+
+  testWidgets('긴 역명과 다음 날 심야 도착 열차도 320dp 2.0배 상세 시트에서 overflow 없이 표시된다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    final longOvernight = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '172',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T22:15:00+09:00'),
+          arrivalStationId: 'NAT013841',
+          arrivalStationName: '울산(통도사)',
+          arrivalAt: DateTime.parse('2026-07-21T00:30:00+09:00'),
+          durationMinutes: 135,
+          adultFareWon: 53500,
+        ),
+      ],
+      inbound: const [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: longOvernight),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final card = find.byKey(const Key('trainSearchJourneyCard-outbound-172'));
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(card, 200, scrollable: scrollable);
+    await tester.ensureVisible(card);
+    await tester.pumpAndSettle();
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('trainModalSheet')), findsOneWidget);
+    expect(find.text('울산(통도사)'), findsWidgets);
+    expect(find.text('다음 날 00:30'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('결과 헤더의 날짜·캘린더를 탭하면 날짜 피커가 열리고 날짜 변경 시 자동 재조회한다', (tester) async {
+    final repository = _FakeTrainSearchRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: repository,
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    final dateButton = find.byKey(const Key('trainSearchResultDateButton'));
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const Key('trainSearchScrollView')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(dateButton, 200, scrollable: scrollable);
+    await tester.ensureVisible(dateButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(dateButton);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+
+    await tester.tap(find.text('21'));
+    await tester.pumpAndSettle();
+    final confirm = find.text('OK');
+    if (confirm.evaluate().isNotEmpty) {
+      await tester.tap(confirm);
+    } else {
+      await tester.tap(find.text('확인'));
+    }
+    await tester.pumpAndSettle();
+
+    expect(repository.searchCalls, 2);
+    expect(repository.lastCriteria!.departureDate, DateTime(2026, 7, 21));
+  });
+
+  testWidgets('결과 카드 하단 운임 셀도 스크린리더 Semantics tap으로 열차 상세 시트를 연다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainSearchScreen(
+            repository: _FakeTrainSearchRepository(),
+            now: () => DateTime.utc(2026, 7, 19, 3),
+          ),
+        ),
+      );
+      await _selectStations(tester);
+      await _tapSubmit(tester);
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(const Key('trainSearchJourneyCard-outbound-101'));
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const Key('trainSearchScrollView')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(card, 200, scrollable: scrollable);
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+
+      final fareNode = tester.getSemantics(
+        find.bySemanticsLabel(RegExp('어른 일반실 23,700원, 열차 상세 보기')),
+      );
+      fareNode.owner!.performAction(fareNode.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.text('열차 상세'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   test(
