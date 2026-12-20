@@ -73,8 +73,8 @@ class RealtimeTrainPosition {
       lineId: _string(json, 'lineId'),
       stationName: _string(json, 'stationName'),
       trainNo: _string(json, 'trainNo'),
-      trainStatus: _stringOrEmpty(json, 'trainStatus'),
-      direction: _stringOrEmpty(json, 'direction'),
+      trainStatus: _string(json, 'trainStatus'),
+      direction: _string(json, 'direction'),
       destination: _stringOrEmpty(json, 'destination'),
       providerReceivedAt: _stringOrEmpty(json, 'providerReceivedAt'),
     );
@@ -384,7 +384,7 @@ RealtimeSnapshotStatus _statusFrom(String status) {
 
 String _string(Map<String, Object?> json, String key) {
   final value = json[key];
-  if (value is String && value.isNotEmpty) {
+  if (value is String && value.trim().isNotEmpty) {
     return value;
   }
   throw const FormatException('Invalid realtime payload.');

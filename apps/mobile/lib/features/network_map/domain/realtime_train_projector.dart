@@ -124,27 +124,30 @@ enum RealtimeTrainDirection {
   };
 }
 
-/// 운행 상태 코드/문자열을 정규화한다.
-RealtimeTrainMotionState parseRealtimeTrainMotionState(String raw) {
+/// 운행 상태 코드/문자열을 정규화한다. 빈 값·미지 코드는 추정하지 않고 null을 반환한다.
+RealtimeTrainMotionState? parseRealtimeTrainMotionState(String raw) {
   final normalized = raw.trim();
   return switch (normalized) {
     '0' || '진입' => RealtimeTrainMotionState.approaching,
     '1' || '도착' => RealtimeTrainMotionState.arrived,
     '2' || '출발' => RealtimeTrainMotionState.departed,
-    '3' || '전역출발' || '운행중' || '운행 중' => RealtimeTrainMotionState.inTransit,
-    _ => RealtimeTrainMotionState.inTransit,
+    '3' ||
+    '전역출발' ||
+    '전역 출발' ||
+    '운행중' ||
+    '운행 중' => RealtimeTrainMotionState.inTransit,
+    _ => null,
   };
 }
 
-/// 진행 방향 코드/문자열을 정규화한다.
-RealtimeTrainDirection parseRealtimeTrainDirection(String raw) {
+/// 진행 방향 코드/문자열을 정규화한다. 빈 값·미지 코드는 추정하지 않고 null을 반환한다.
+RealtimeTrainDirection? parseRealtimeTrainDirection(String raw) {
   final normalized = raw.trim();
-  if (normalized == '0' ||
-      normalized.contains('상행') ||
-      normalized.contains('내선')) {
-    return RealtimeTrainDirection.up;
-  }
-  return RealtimeTrainDirection.down;
+  return switch (normalized) {
+    '0' || '상행' || '내선' || '내선순환' || '상선' => RealtimeTrainDirection.up,
+    '1' || '하행' || '외선' || '외선순환' || '하선' => RealtimeTrainDirection.down,
+    _ => null,
+  };
 }
 
 /// 노선도 좌표계 위에 투영된 실시간 열차 1대.
@@ -350,6 +353,7 @@ class _MeasuredPolyline {
 class _LineIndex {
   _LineIndex({
     required this.lineId,
+    required this.providerLineId,
     required this.lineName,
     required this.lineBadgeLabel,
     required this.lineColor,
@@ -367,6 +371,7 @@ class _LineIndex {
   });
 
   final String lineId;
+  final String providerLineId;
   final String lineName;
   final String lineBadgeLabel;
   final Color lineColor;
@@ -826,10 +831,13 @@ class RealtimeTrainProjector {
       final cycleStationIds = _computeCycleStationIds(adjacency);
       final topoOrder = _computeTopologicalOrder(
         stations: stations,
+        stationsById: stationsById,
         adjacency: adjacency,
+        cycleStationIds: cycleStationIds,
       );
       lineIndices[lineId] = _LineIndex(
         lineId: lineId,
+        providerLineId: covered.providerLineId,
         lineName: lineNameById[lineId] ?? covered.providerLineName,
         lineBadgeLabel: covered.badgeShortLabel,
         lineColor:
@@ -896,17 +904,21 @@ class RealtimeTrainProjector {
     required RealtimeTrainPositionSnapshot snapshot,
   }) {
     final lineIndex = _lineIndices[canonicalLineId];
-    if (lineIndex == null || snapshot.trainPositions.isEmpty) {
+    if (lineIndex == null ||
+        snapshot.status != RealtimeSnapshotStatus.fresh ||
+        snapshot.trainPositions.isEmpty) {
       return const [];
     }
 
     final projected = <ProjectedRealtimeTrain>[];
     final seenIds = <String>{};
     for (final raw in snapshot.trainPositions) {
+      if (raw.lineId.trim() != lineIndex.providerLineId) {
+        // 대상 노선의 제공기관 노선 ID와 불일치하는 항목은 교차 노선 오투영을 막기 위해 폐기한다.
+        continue;
+      }
       final trainNo = raw.trainNo.trim();
       if (trainNo.isEmpty) continue;
-      final id = '$canonicalLineId|$trainNo';
-      if (!seenIds.add(id)) continue;
 
       final station = lineIndex.resolveStation(raw.stationName);
       if (station == null) {
@@ -915,6 +927,12 @@ class RealtimeTrainProjector {
       }
       final direction = parseRealtimeTrainDirection(raw.direction);
       final motion = parseRealtimeTrainMotionState(raw.trainStatus);
+      if (direction == null || motion == null) {
+        // 빈 값·미지 운행 상태/방향은 추정 폴백 없이 해당 열차를 폐기한다.
+        continue;
+      }
+      final id = '$canonicalLineId|$trainNo';
+      if (!seenIds.add(id)) continue;
       final neighbors = lineIndex.resolveNeighbors(
         station,
         direction: direction,
@@ -1114,18 +1132,90 @@ Set<String> _computeCycleStationIds(Map<String, List<String>> adjacency) {
   };
 }
 
-/// 연결 요소별로 최소 sequence 종착역(차수 1 우선)에서 BFS 위상 깊이를 계산한다.
-/// 7호선 온수(42)-까치울(1)처럼 연장 구간에서 sequence가 리셋되는 노선에서도 단조 순서를 유지한다.
+/// 연결 요소별로 시점 역(sequence 증가 방향의 차수 1 시점 → 순환 루프 소속 역 →
+/// 종점 leaf → 비순환 내부 역 순, 동률 시 최소 sequence·stationCode)에서 BFS 위상 깊이를 계산한다.
+///
+/// - 6호선(응암순환 루프 + 새절~신내 본선)·2호선(순환 본선 + 신정·성수지선)처럼
+///   순환 루프가 한쪽 끝에 붙은 노선에서 반대쪽 종점 leaf(신내·까치산)가 루트로
+///   선택되어 비순환 구간이 sequence와 역전되는 문제를 막는다.
+/// - 7호선(온수 42→까치울 1)처럼 연장 구간에서 sequence가 리셋되는 노선에서도
+///   시점 leaf(장암 1)가 내부 리셋 역(까치울 1)보다 우선하므로 단조 순서를 유지한다.
+/// - 연결 요소의 비순환 엣지에 역전이 발생하면 같은 요소 내 다른 후보 루트와
+///   비순환 엣지 sequence 정합 점수(aligned - inverted)를 비교해 저시퀀스 지선
+///   stub이 본선을 반전시키는 경우까지 보정한다.
 Map<String, int> _computeTopologicalOrder({
   required List<NetworkMapStation> stations,
+  required Map<String, NetworkMapStation> stationsById,
   required Map<String, List<String>> adjacency,
+  required Set<String> cycleStationIds,
 }) {
+  int rootTier(NetworkMapStation station) {
+    final neighbors = adjacency[station.id] ?? const <String>[];
+    if (neighbors.length == 1) {
+      final neighbor = stationsById[neighbors.first];
+      if (neighbor != null && neighbor.sequence > station.sequence) {
+        return 0;
+      }
+      return 2;
+    }
+    if (cycleStationIds.contains(station.id)) {
+      return 1;
+    }
+    if (neighbors.isEmpty) {
+      return 2;
+    }
+    return 3;
+  }
+
+  Map<String, int> bfsFrom(String rootId) {
+    final depths = <String, int>{rootId: 0};
+    final queue = Queue<String>()..add(rootId);
+    while (queue.isNotEmpty) {
+      final current = queue.removeFirst();
+      final depth = depths[current]!;
+      for (final next in adjacency[current] ?? const <String>[]) {
+        if (depths.containsKey(next)) continue;
+        depths[next] = depth + 1;
+        queue.add(next);
+      }
+    }
+    return depths;
+  }
+
+  ({int aligned, int inverted}) nonCycleAlignment(Map<String, int> depths) {
+    var aligned = 0;
+    var inverted = 0;
+    for (final entry in depths.entries) {
+      final u = entry.key;
+      final su = stationsById[u];
+      if (su == null) continue;
+      final du = entry.value;
+      for (final v in adjacency[u] ?? const <String>[]) {
+        if (u.compareTo(v) >= 0) continue;
+        if (cycleStationIds.contains(u) && cycleStationIds.contains(v)) {
+          continue;
+        }
+        final sv = stationsById[v];
+        final dv = depths[v];
+        if (sv == null || dv == null) continue;
+        final dSeq = sv.sequence - su.sequence;
+        final dTopo = dv - du;
+        if (dSeq == 0 || dTopo == 0) continue;
+        if ((dTopo > 0) == (dSeq > 0)) {
+          aligned++;
+        } else {
+          inverted++;
+        }
+      }
+    }
+    return (aligned: aligned, inverted: inverted);
+  }
+
   final order = <String, int>{};
   final candidates = List<NetworkMapStation>.of(stations)
     ..sort((a, b) {
-      final aLeaf = (adjacency[a.id]?.length ?? 0) <= 1 ? 0 : 1;
-      final bLeaf = (adjacency[b.id]?.length ?? 0) <= 1 ? 0 : 1;
-      if (aLeaf != bLeaf) return aLeaf.compareTo(bLeaf);
+      final tierCmp = rootTier(a).compareTo(rootTier(b));
+      if (tierCmp != 0) return tierCmp;
       final seqCmp = a.sequence.compareTo(b.sequence);
       if (seqCmp != 0) return seqCmp;
       return a.stationCode.compareTo(b.stationCode);
@@ -1133,17 +1223,29 @@ Map<String, int> _computeTopologicalOrder({
 
   for (final root in candidates) {
     if (order.containsKey(root.id)) continue;
-    final queue = Queue<String>()..add(root.id);
-    order[root.id] = 0;
-    while (queue.isNotEmpty) {
-      final current = queue.removeFirst();
-      final depth = order[current]!;
-      for (final next in adjacency[current] ?? const <String>[]) {
-        if (order.containsKey(next)) continue;
-        order[next] = depth + 1;
-        queue.add(next);
+    var bestDepths = bfsFrom(root.id);
+    final initial = nonCycleAlignment(bestDepths);
+    if (initial.inverted > 0) {
+      var bestScore = initial.aligned - initial.inverted;
+      var checkedCycleCandidate = cycleStationIds.contains(root.id);
+      for (final alt in candidates) {
+        if (alt.id == root.id || !bestDepths.containsKey(alt.id)) continue;
+        final tier = rootTier(alt);
+        if (tier == 3) continue;
+        if (tier == 1) {
+          if (checkedCycleCandidate) continue;
+          checkedCycleCandidate = true;
+        }
+        final altDepths = bfsFrom(alt.id);
+        final altAlignment = nonCycleAlignment(altDepths);
+        final altScore = altAlignment.aligned - altAlignment.inverted;
+        if (altScore > bestScore) {
+          bestScore = altScore;
+          bestDepths = altDepths;
+        }
       }
     }
+    order.addAll(bestDepths);
   }
   return order;
 }

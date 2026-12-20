@@ -1006,6 +1006,842 @@ void main() {
       final mid = lerpAngleRadians(math.pi * 0.9, -math.pi * 0.9, 0.5);
       expect(mid.abs(), closeTo(math.pi, 0.01));
     });
+
+    test('6호선 본선(새절~신내)은 응암순환 루프에도 topoOrder가 역전되지 않아 봉화산·신내 종착 폴백이 정방향이다', () {
+      const line6Id = 'line-3f41718e0833';
+      final line6Data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: line6Id,
+            name: '수도권 6호선',
+            color: '#CD7C2F',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'l6-1',
+            nameKo: '응암',
+            lineId: line6Id,
+            sequence: 1,
+            x: 100,
+            y: 200,
+          ),
+          _station(
+            id: 'l6-2',
+            nameKo: '역촌',
+            lineId: line6Id,
+            sequence: 2,
+            x: 150,
+            y: 150,
+          ),
+          _station(
+            id: 'l6-3',
+            nameKo: '불광',
+            lineId: line6Id,
+            sequence: 3,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'l6-4',
+            nameKo: '독바위',
+            lineId: line6Id,
+            sequence: 4,
+            x: 200,
+            y: 50,
+          ),
+          _station(
+            id: 'l6-5',
+            nameKo: '연신내',
+            lineId: line6Id,
+            sequence: 5,
+            x: 100,
+            y: 50,
+          ),
+          _station(
+            id: 'l6-6',
+            nameKo: '구산',
+            lineId: line6Id,
+            sequence: 6,
+            x: 80,
+            y: 120,
+          ),
+          _station(
+            id: 'l6-7',
+            nameKo: '새절',
+            lineId: line6Id,
+            sequence: 7,
+            x: 100,
+            y: 300,
+          ),
+          _station(
+            id: 'l6-37',
+            nameKo: '화랑대',
+            lineId: line6Id,
+            sequence: 37,
+            x: 200,
+            y: 300,
+          ),
+          _station(
+            id: 'l6-38',
+            nameKo: '봉화산',
+            lineId: line6Id,
+            sequence: 38,
+            x: 300,
+            y: 300,
+          ),
+          _station(
+            id: 'l6-39',
+            nameKo: '신내',
+            lineId: line6Id,
+            sequence: 39,
+            x: 400,
+            y: 300,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'e12',
+            lineId: line6Id,
+            fromStationId: 'l6-1',
+            toStationId: 'l6-2',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e23',
+            lineId: line6Id,
+            fromStationId: 'l6-2',
+            toStationId: 'l6-3',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e34',
+            lineId: line6Id,
+            fromStationId: 'l6-3',
+            toStationId: 'l6-4',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e45',
+            lineId: line6Id,
+            fromStationId: 'l6-4',
+            toStationId: 'l6-5',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e56',
+            lineId: line6Id,
+            fromStationId: 'l6-5',
+            toStationId: 'l6-6',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e61',
+            lineId: line6Id,
+            fromStationId: 'l6-6',
+            toStationId: 'l6-1',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e17',
+            lineId: line6Id,
+            fromStationId: 'l6-1',
+            toStationId: 'l6-7',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e737',
+            lineId: line6Id,
+            fromStationId: 'l6-7',
+            toStationId: 'l6-37',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e3738',
+            lineId: line6Id,
+            fromStationId: 'l6-37',
+            toStationId: 'l6-38',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e3839',
+            lineId: line6Id,
+            fromStationId: 'l6-38',
+            toStationId: 'l6-39',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: line6Data,
+        structuredMap: line6Data.toStructuredRouteMap(),
+        lineColors: const {line6Id: Color(0xFFCD7C2F)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: line6Id,
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 봉화산행 하행이 봉화산역 진입(Step 4 폴백): 화랑대(200)->봉화산(300) 78% 구간(+X)이어야 함.
+            RealtimeTrainPosition(
+              lineId: '1006',
+              stationName: '봉화산',
+              trainNo: '6201',
+              trainStatus: '0',
+              direction: '1',
+              destination: '봉화산',
+            ),
+            // 봉화산행 하행이 봉화산역 도착: 봉화산(300,300), +X 방향.
+            RealtimeTrainPosition(
+              lineId: '1006',
+              stationName: '봉화산',
+              trainNo: '6202',
+              trainStatus: '1',
+              direction: '1',
+              destination: '봉화산',
+            ),
+            // 신내행 하행이 신내역 진입(Step 4 폴백): 봉화산(300)->신내(400) 78% 구간(+X)이어야 함.
+            RealtimeTrainPosition(
+              lineId: '1006',
+              stationName: '신내',
+              trainNo: '6203',
+              trainStatus: '0',
+              direction: '1',
+              destination: '신내',
+            ),
+            // 신내행 하행이 신내역 도착: 신내(400,300), +X 방향(역방향 pi 금지).
+            RealtimeTrainPosition(
+              lineId: '1006',
+              stationName: '신내',
+              trainNo: '6204',
+              trainStatus: '1',
+              direction: '1',
+              destination: '신내',
+            ),
+          ],
+        ),
+      );
+      final byNo = {for (final t in trains) t.trainNo: t};
+      expect(byNo['6201']!.sourcePosition.dx, closeTo(278, 1.0));
+      expect(byNo['6201']!.headingRadians, closeTo(0.0, 0.05));
+      expect(byNo['6202']!.sourcePosition, const Offset(300, 300));
+      expect(byNo['6202']!.headingRadians, closeTo(0.0, 0.05));
+      expect(byNo['6203']!.sourcePosition.dx, closeTo(378, 1.0));
+      expect(byNo['6203']!.headingRadians, closeTo(0.0, 0.05));
+      expect(byNo['6204']!.sourcePosition, const Offset(400, 300));
+      expect(byNo['6204']!.headingRadians, closeTo(0.0, 0.05));
+    });
+
+    test('2호선 신정지선은 까치산 leaf가 루트로 잡히지 않아 종착역 진입·도착·출발 폴백이 정방향이다', () {
+      final line2Data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: 'seoul-2',
+            name: '수도권 2호선',
+            color: '#00A84D',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 's1',
+            nameKo: '시청',
+            lineId: 'seoul-2',
+            sequence: 1,
+            x: 500,
+            y: 100,
+          ),
+          _station(
+            id: 's11',
+            nameKo: '신도림',
+            lineId: 'seoul-2',
+            sequence: 11,
+            x: 400,
+            y: 200,
+          ),
+          _station(
+            id: 's34',
+            nameKo: '성수',
+            lineId: 'seoul-2',
+            sequence: 34,
+            x: 600,
+            y: 200,
+          ),
+          _station(
+            id: 'sj12',
+            nameKo: '도림천',
+            lineId: 'seoul-2',
+            sequence: 12,
+            x: 300,
+            y: 200,
+          ),
+          _station(
+            id: 'sj13',
+            nameKo: '양천구청',
+            lineId: 'seoul-2',
+            sequence: 13,
+            x: 200,
+            y: 200,
+          ),
+          _station(
+            id: 'sj14',
+            nameKo: '신정네거리',
+            lineId: 'seoul-2',
+            sequence: 14,
+            x: 100,
+            y: 200,
+          ),
+          _station(
+            id: 'sj15',
+            nameKo: '까치산',
+            lineId: 'seoul-2',
+            sequence: 15,
+            x: 0,
+            y: 200,
+          ),
+          _station(
+            id: 'ss35',
+            nameKo: '용답',
+            lineId: 'seoul-2',
+            sequence: 35,
+            x: 700,
+            y: 200,
+          ),
+          _station(
+            id: 'ss38',
+            nameKo: '신설동',
+            lineId: 'seoul-2',
+            sequence: 38,
+            x: 800,
+            y: 200,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'e-loop-1',
+            lineId: 'seoul-2',
+            fromStationId: 's1',
+            toStationId: 's11',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-loop-2',
+            lineId: 'seoul-2',
+            fromStationId: 's11',
+            toStationId: 's34',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-loop-3',
+            lineId: 'seoul-2',
+            fromStationId: 's34',
+            toStationId: 's1',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-sj-1',
+            lineId: 'seoul-2',
+            fromStationId: 's11',
+            toStationId: 'sj12',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-sj-2',
+            lineId: 'seoul-2',
+            fromStationId: 'sj12',
+            toStationId: 'sj13',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-sj-3',
+            lineId: 'seoul-2',
+            fromStationId: 'sj13',
+            toStationId: 'sj14',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-sj-4',
+            lineId: 'seoul-2',
+            fromStationId: 'sj14',
+            toStationId: 'sj15',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-ss-1',
+            lineId: 'seoul-2',
+            fromStationId: 's34',
+            toStationId: 'ss35',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e-ss-2',
+            lineId: 'seoul-2',
+            fromStationId: 'ss35',
+            toStationId: 'ss38',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: line2Data,
+        structuredMap: line2Data.toStructuredRouteMap(),
+        lineColors: const {'seoul-2': Color(0xFF00A84D)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: 'seoul-2',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 까치산행 하행(외선) 까치산역 진입(Step 4 폴백): 신정네거리(100)->까치산(0) 78%(dx≈22), -X(pi).
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '까치산',
+              trainNo: '2501',
+              trainStatus: '0',
+              direction: '1',
+              destination: '까치산',
+            ),
+            // 까치산행 하행(외선) 까치산역 도착: 까치산(0,200), -X(pi).
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '까치산',
+              trainNo: '2502',
+              trainStatus: '1',
+              direction: '1',
+              destination: '까치산',
+            ),
+            // 신도림 방면 상행(내선) 까치산역 출발(행선지 공백 Step 4 폴백): 까치산(0)->신정네거리(100) 28%(dx≈28), +X(0).
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '까치산',
+              trainNo: '2503',
+              trainStatus: '2',
+              direction: '0',
+              destination: '',
+            ),
+          ],
+        ),
+      );
+      final byNo = {for (final t in trains) t.trainNo: t};
+      expect(byNo['2501']!.sourcePosition.dx, closeTo(22, 1.0));
+      expect(byNo['2501']!.headingRadians.abs(), closeTo(math.pi, 0.05));
+      expect(byNo['2502']!.sourcePosition, const Offset(0, 200));
+      expect(byNo['2502']!.headingRadians.abs(), closeTo(math.pi, 0.05));
+      expect(byNo['2503']!.sourcePosition.dx, closeTo(28, 1.0));
+      expect(byNo['2503']!.headingRadians, closeTo(0.0, 0.05));
+    });
+
+    test('경의중앙선 서울역 지선은 시퀀스 단차(가좌23-신촌21-서울역22)에도 종착 폴백이 정방향이다', () {
+      const gjLineId = 'line-6e39be0cb6e2';
+      final gjData = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: gjLineId,
+            name: '수도권 경의중앙선',
+            color: '#77C4A3',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'gj-imjin',
+            nameKo: '임진강',
+            lineId: gjLineId,
+            sequence: 2,
+            x: 0,
+            y: 100,
+          ),
+          _station(
+            id: 'gj-gajwa',
+            nameKo: '가좌',
+            lineId: gjLineId,
+            sequence: 23,
+            x: 100,
+            y: 100,
+          ),
+          _station(
+            id: 'gj-hongdae',
+            nameKo: '홍대입구',
+            lineId: gjLineId,
+            sequence: 24,
+            x: 200,
+            y: 150,
+          ),
+          _station(
+            id: 'gj-sinchon',
+            nameKo: '신촌',
+            lineId: gjLineId,
+            sequence: 21,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'gj-seoul',
+            nameKo: '서울역',
+            lineId: gjLineId,
+            sequence: 22,
+            x: 300,
+            y: 100,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'egj1',
+            lineId: gjLineId,
+            fromStationId: 'gj-imjin',
+            toStationId: 'gj-gajwa',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'egj2',
+            lineId: gjLineId,
+            fromStationId: 'gj-gajwa',
+            toStationId: 'gj-hongdae',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'egj3',
+            lineId: gjLineId,
+            fromStationId: 'gj-gajwa',
+            toStationId: 'gj-sinchon',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'egj4',
+            lineId: gjLineId,
+            fromStationId: 'gj-sinchon',
+            toStationId: 'gj-seoul',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: gjData,
+        structuredMap: gjData.toStructuredRouteMap(),
+        lineColors: const {gjLineId: Color(0xFF77C4A3)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: gjLineId,
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 신촌 하행 진입(행선지 공백 Step 4 폴백): 가좌(100)->신촌(200) 78%(dx≈178).
+            RealtimeTrainPosition(
+              lineId: '1063',
+              stationName: '신촌',
+              trainNo: '5001',
+              trainStatus: '0',
+              direction: '1',
+              destination: '',
+            ),
+            // 서울역행 하행 서울역 진입(Step 4 폴백): 신촌(200)->서울역(300) 78%(dx≈278).
+            RealtimeTrainPosition(
+              lineId: '1063',
+              stationName: '서울역',
+              trainNo: '5002',
+              trainStatus: '0',
+              direction: '1',
+              destination: '서울역',
+            ),
+          ],
+        ),
+      );
+      final byNo = {for (final t in trains) t.trainNo: t};
+      expect(byNo['5001']!.sourcePosition.dx, closeTo(178, 1.0));
+      expect(byNo['5001']!.headingRadians, closeTo(0.0, 0.05));
+      expect(byNo['5002']!.sourcePosition.dx, closeTo(278, 1.0));
+      expect(byNo['5002']!.headingRadians, closeTo(0.0, 0.05));
+    });
+
+    test('빈 값·미지 trainStatus/direction 및 raw.lineId 불일치 항목은 추정 폴백 없이 폐기한다', () {
+      expect(parseRealtimeTrainMotionState(''), isNull);
+      expect(parseRealtimeTrainMotionState('99'), isNull);
+      expect(parseRealtimeTrainMotionState('알수없음'), isNull);
+      expect(
+        parseRealtimeTrainMotionState('3'),
+        RealtimeTrainMotionState.inTransit,
+      );
+
+      expect(parseRealtimeTrainDirection(''), isNull);
+      expect(parseRealtimeTrainDirection('2'), isNull);
+      expect(parseRealtimeTrainDirection('unknown'), isNull);
+      expect(parseRealtimeTrainDirection('0'), RealtimeTrainDirection.up);
+      expect(parseRealtimeTrainDirection('1'), RealtimeTrainDirection.down);
+
+      final data = _sampleLine4Data();
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+
+      final projected = projector.projectLine(
+        canonicalLineId: 'seoul-4',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 정상 4호선 항목
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4301',
+              trainStatus: '1',
+              direction: '1',
+              destination: '남태령',
+            ),
+            // 빈 trainStatus -> 폐기
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4302',
+              trainStatus: '',
+              direction: '1',
+              destination: '남태령',
+            ),
+            // 미지 trainStatus -> 폐기
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4303',
+              trainStatus: '9',
+              direction: '1',
+              destination: '남태령',
+            ),
+            // 빈 direction -> 폐기
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4304',
+              trainStatus: '1',
+              direction: '',
+              destination: '남태령',
+            ),
+            // 미지 direction -> 폐기
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '사당',
+              trainNo: '4305',
+              trainStatus: '1',
+              direction: '9',
+              destination: '남태령',
+            ),
+            // 타 노선 providerLineId(2호선 1002) -> 역명이 일치해도 폐기
+            RealtimeTrainPosition(
+              lineId: '1002',
+              stationName: '사당',
+              trainNo: '2306',
+              trainStatus: '1',
+              direction: '1',
+              destination: '남태령',
+            ),
+            // 빈 lineId 및 내부 canonicalLineId 혼입 -> 폐기
+            RealtimeTrainPosition(
+              lineId: '',
+              stationName: '사당',
+              trainNo: '4307',
+              trainStatus: '1',
+              direction: '1',
+              destination: '남태령',
+            ),
+            RealtimeTrainPosition(
+              lineId: 'seoul-4',
+              stationName: '사당',
+              trainNo: '4308',
+              trainStatus: '1',
+              direction: '1',
+              destination: '남태령',
+            ),
+          ],
+        ),
+      );
+
+      expect(projected.map((t) => t.trainNo), ['4301']);
+
+      // fresh가 아닌 스냅샷(stale/unavailable/unsupported)은 projectLine 단독 호출에서도 투영하지 않는다.
+      for (final status in const [
+        RealtimeSnapshotStatus.stale,
+        RealtimeSnapshotStatus.unavailable,
+        RealtimeSnapshotStatus.unsupported,
+        RealtimeSnapshotStatus.loading,
+      ]) {
+        final rejected = projector.projectLine(
+          canonicalLineId: 'seoul-4',
+          snapshot: RealtimeTrainPositionSnapshot(
+            status: status,
+            trainPositions: const [
+              RealtimeTrainPosition(
+                lineId: '1004',
+                stationName: '사당',
+                trainNo: '4301',
+                trainStatus: '1',
+                direction: '1',
+                destination: '남태령',
+              ),
+            ],
+          ),
+        );
+        expect(rejected, isEmpty, reason: 'status=$status must fail closed');
+      }
+    });
+
+    test('저시퀀스 지선 stub이 연결된 비순환 노선에서도 본선 topoOrder가 역전되지 않는다', () {
+      const gjLineId = 'line-6e39be0cb6e2';
+      final branchStubData = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: gjLineId,
+            name: '수도권 경의중앙선',
+            color: '#77C4A3',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'm-a',
+            nameKo: '임진강',
+            lineId: gjLineId,
+            sequence: 2,
+            x: 0,
+            y: 100,
+          ),
+          _station(
+            id: 'm-b',
+            nameKo: '문산',
+            lineId: gjLineId,
+            sequence: 3,
+            x: 100,
+            y: 100,
+          ),
+          _station(
+            id: 'm-c',
+            nameKo: '가좌',
+            lineId: gjLineId,
+            sequence: 4,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'm-d',
+            nameKo: '홍대입구',
+            lineId: gjLineId,
+            sequence: 5,
+            x: 300,
+            y: 100,
+          ),
+          // 분기역(4)에 붙은 sequence=1 단일 지선 stub(1-hop 규칙만 쓰면 루트로 오선정되어 본선을 뒤집는다).
+          _station(
+            id: 'm-x',
+            nameKo: '신촌',
+            lineId: gjLineId,
+            sequence: 1,
+            x: 200,
+            y: 200,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'e1',
+            lineId: gjLineId,
+            fromStationId: 'm-a',
+            toStationId: 'm-b',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e2',
+            lineId: gjLineId,
+            fromStationId: 'm-b',
+            toStationId: 'm-c',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e3',
+            lineId: gjLineId,
+            fromStationId: 'm-c',
+            toStationId: 'm-d',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'e4',
+            lineId: gjLineId,
+            fromStationId: 'm-c',
+            toStationId: 'm-x',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: branchStubData,
+        structuredMap: branchStubData.toStructuredRouteMap(),
+        lineColors: const {gjLineId: Color(0xFF77C4A3)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: gjLineId,
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 본선 문산(100,100) 하행 진입(Step 4 폴백): 임진강(0)->문산(100) 78%(dx≈78), +X 방향이어야 함.
+            RealtimeTrainPosition(
+              lineId: '1063',
+              stationName: '문산',
+              trainNo: '5101',
+              trainStatus: '0',
+              direction: '1',
+              destination: '',
+            ),
+          ],
+        ),
+      );
+      expect(trains.single.sourcePosition.dx, closeTo(78, 1.0));
+      expect(trains.single.headingRadians, closeTo(0.0, 0.05));
+    });
   });
 
   test('routeMapDesignSpaceFor 기본값과 결합 시 임계 계산이 일관된다', () {

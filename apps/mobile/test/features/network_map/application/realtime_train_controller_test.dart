@@ -99,9 +99,11 @@ void main() {
   final line4 = realtimeCoveredLineById('seoul-4')!;
 
   test('배율 임계 미만에서는 요청을 보내지 않고 임계 이상에서만 조회한다', () async {
+    final now = DateTime.utc(2026, 12, 20, 9, 0, 0);
     final repo = _FakeTrainPositionRepository(
-      (_) async => const RealtimeTrainPositionSnapshot(
+      (_) async => RealtimeTrainPositionSnapshot(
         status: RealtimeSnapshotStatus.fresh,
+        receivedAt: now.toIso8601String(),
         trainPositions: [
           RealtimeTrainPosition(
             lineId: '1004',
@@ -110,6 +112,7 @@ void main() {
             trainStatus: '1',
             direction: '1',
             destination: '한대앞',
+            providerReceivedAt: now.toIso8601String(),
           ),
         ],
       ),
@@ -117,6 +120,7 @@ void main() {
     final controller = RealtimeTrainController(
       repository: repo,
       pollInterval: const Duration(minutes: 5),
+      clockOverride: Clock.fixed(now),
     );
     addTearDown(controller.dispose);
     final projector = _buildProjector();
@@ -151,8 +155,9 @@ void main() {
     final repo = _FakeTrainPositionRepository((_) async {
       step++;
       if (step == 1) {
-        return const RealtimeTrainPositionSnapshot(
+        return RealtimeTrainPositionSnapshot(
           status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
           trainPositions: [
             RealtimeTrainPosition(
               lineId: '1004',
@@ -161,13 +166,15 @@ void main() {
               trainStatus: '1',
               direction: '1',
               destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
             ),
           ],
         );
       }
       if (step == 2) {
-        return const RealtimeTrainPositionSnapshot(
+        return RealtimeTrainPositionSnapshot(
           status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
           trainPositions: [
             RealtimeTrainPosition(
               lineId: '1004',
@@ -176,6 +183,7 @@ void main() {
               trainStatus: '1',
               direction: '1',
               destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
             ),
           ],
         );
@@ -237,15 +245,18 @@ void main() {
   });
 
   test('비활성 전환 시 폴링 타이머를 중지하고 재활성화 시 재개한다', () async {
+    final now = DateTime.utc(2026, 12, 20, 9, 0, 0);
     final repo = _FakeTrainPositionRepository(
-      (_) async => const RealtimeTrainPositionSnapshot(
+      (_) async => RealtimeTrainPositionSnapshot(
         status: RealtimeSnapshotStatus.fresh,
-        trainPositions: [],
+        receivedAt: now.toIso8601String(),
+        trainPositions: const [],
       ),
     );
     final controller = RealtimeTrainController(
       repository: repo,
       pollInterval: const Duration(minutes: 5),
+      clockOverride: Clock.fixed(now),
     );
     addTearDown(controller.dispose);
 
@@ -271,6 +282,7 @@ void main() {
       final repo = _FakeTrainPositionRepository(
         (q) async => RealtimeTrainPositionSnapshot(
           status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
           trainPositions: [
             RealtimeTrainPosition(
               lineId: q.providerLineId ?? '1004',
@@ -279,6 +291,7 @@ void main() {
               trainStatus: '1',
               direction: '1',
               destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
             ),
           ],
         ),
@@ -320,9 +333,11 @@ void main() {
   );
 
   test('한 사이클 동시 다중 노선 응답은 단일 전환 세대로 묶어 보간 애니메이션 중단을 막는다', () async {
+    final now = DateTime.utc(2026, 12, 20, 9, 0, 0);
     final repo = _FakeTrainPositionRepository(
       (q) async => RealtimeTrainPositionSnapshot(
         status: RealtimeSnapshotStatus.fresh,
+        receivedAt: now.toIso8601String(),
         trainPositions: [
           RealtimeTrainPosition(
             lineId: q.providerLineId ?? '1004',
@@ -331,6 +346,7 @@ void main() {
             trainStatus: '1',
             direction: '1',
             destination: '한대앞',
+            providerReceivedAt: now.toIso8601String(),
           ),
         ],
       ),
@@ -339,6 +355,7 @@ void main() {
       repository: repo,
       pollInterval: const Duration(minutes: 5),
       maxLinesPerCycle: 6,
+      clockOverride: Clock.fixed(now),
     );
     addTearDown(controller.dispose);
 
@@ -355,5 +372,393 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     // linesChanged 1회 + 배치 완료 1회 = 최대 2회(노선 수만큼 매번 재빌드하지 않음).
     expect(notifications, lessThanOrEqualTo(2));
+  });
+
+  test('STALE 스냅샷은 수용하지 않고 거부하며 기존 캐시도 즉시 제거한다', () async {
+    var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    var step = 0;
+    final repo = _FakeTrainPositionRepository((_) async {
+      step++;
+      if (step == 1) {
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      }
+      return RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.stale,
+        receivedAt: now.toIso8601String(),
+        trainPositions: [
+          RealtimeTrainPosition(
+            lineId: '1004',
+            stationName: '한대앞',
+            trainNo: '4201',
+            trainStatus: '1',
+            direction: '1',
+            destination: '한대앞',
+            providerReceivedAt: now.toIso8601String(),
+          ),
+        ],
+      );
+    });
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.evaluateAt(1.0), hasLength(1));
+
+    // STALE 응답 수신 즉시 기존 캐시를 제거하고 새 STALE 데이터도 수용하지 않는다.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
+
+    // STALE 응답이 반복되어도 TTL이 리셋되거나 열차가 복구되지 않는다.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
+  });
+
+  test(
+    'unavailable 시 직전 스냅샷 유지 상한은 providerReceivedAt 실관측 경과 90초로 제한된다',
+    () async {
+      var now = DateTime.utc(2026, 12, 20, 9, 1, 0);
+      var step = 0;
+      final repo = _FakeTrainPositionRepository((_) async {
+        step++;
+        if (step == 1) {
+          // 수신 시점에 이미 실관측 후 60초가 경과한 스냅샷(서버 TTL 누적 시나리오).
+          return const RealtimeTrainPositionSnapshot(
+            status: RealtimeSnapshotStatus.fresh,
+            receivedAt: '2026-12-20T09:00:55Z',
+            trainPositions: [
+              RealtimeTrainPosition(
+                lineId: '1004',
+                stationName: '상록수',
+                trainNo: '4201',
+                trainStatus: '1',
+                direction: '1',
+                destination: '한대앞',
+                providerReceivedAt: '2026-12-20T09:00:00Z',
+              ),
+            ],
+          );
+        }
+        return const RealtimeTrainPositionSnapshot.unavailable();
+      });
+      final controller = RealtimeTrainController(
+        repository: repo,
+        pollInterval: const Duration(minutes: 5),
+        lineCooldown: const Duration(seconds: 12),
+        staleTtl: const Duration(seconds: 90),
+        clockOverride: Clock(() => now),
+      );
+      addTearDown(controller.dispose);
+
+      controller.updateContext(
+        projector: _buildProjector(),
+        visibleByZoom: true,
+        visibleLines: [line4],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.evaluateAt(1.0), hasLength(1));
+
+      // +20초(실관측 경과 80초 <= 90초): 일시 unavailable 동안 유지.
+      now = now.add(const Duration(seconds: 20));
+      await controller.refreshNow();
+      expect(controller.evaluateAt(1.0), hasLength(1));
+
+      // +15초(수신 후 35초지만 실관측 경과 95초 > 90초): 서버 TTL 중첩 없이 즉시 만료 제거.
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(controller.evaluateAt(1.0), isEmpty);
+    },
+  );
+
+  test('네트워크 예외 시 snapshot.receivedAt 기준 90초 초과 및 손상/만료 타임스탬프를 차단한다', () async {
+    var now = DateTime.utc(2026, 12, 20, 9, 1, 0);
+    var step = 0;
+    final repo = _FakeTrainPositionRepository((_) async {
+      step++;
+      if (step == 1) {
+        // providerReceivedAt이 비어 있으면 snapshot.receivedAt(50초 경과)을 실관측 기준으로 사용.
+        return const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '2026-12-20T09:00:10Z',
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+            ),
+            // 이미 120초 지난 개별 열차와 손상된 타임스탬프 열차는 수신 시점에 폐기.
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한대앞',
+              trainNo: '4202',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: '2026-12-20T08:59:00Z',
+            ),
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한대앞',
+              trainNo: '4203',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: 'invalid-timestamp',
+            ),
+          ],
+        );
+      }
+      throw const RealtimeException('timeout');
+    });
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      staleTtl: const Duration(seconds: 90),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.evaluateAt(1.0).map((t) => t.trainNo), ['4201']);
+
+    // +30초(실관측 경과 80초 <= 90초): 예외 발생해도 아직 90초 이내라 유지.
+    now = now.add(const Duration(seconds: 30));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0).map((t) => t.trainNo), ['4201']);
+
+    // +15초(수신 후 45초지만 snapshot.receivedAt 경과 95초 > 90초): 예외 시 만료 제거.
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
+  });
+
+  test('snapshot.receivedAt 형식이 손상된 fresh 응답은 수용하지 않고 기존 캐시도 비운다', () async {
+    var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+    var step = 0;
+    final repo = _FakeTrainPositionRepository((_) async {
+      step++;
+      if (step == 1) {
+        return RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: now.toIso8601String(),
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: now.toIso8601String(),
+            ),
+          ],
+        );
+      }
+      return const RealtimeTrainPositionSnapshot(
+        status: RealtimeSnapshotStatus.fresh,
+        receivedAt: 'corrupted-date',
+        trainPositions: [
+          RealtimeTrainPosition(
+            lineId: '1004',
+            stationName: '한대앞',
+            trainNo: '4201',
+            trainStatus: '1',
+            direction: '1',
+            destination: '한대앞',
+            providerReceivedAt: '2026-12-20T09:00:15Z',
+          ),
+        ],
+      );
+    });
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      clockOverride: Clock(() => now),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.evaluateAt(1.0), hasLength(1));
+
+    now = now.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
+  });
+
+  test(
+    '실관측 시각(receivedAt·providerReceivedAt)이 모두 비거나 시간대 오프셋이 없으면 Fail-Closed 거부한다',
+    () async {
+      var now = DateTime.utc(2026, 12, 20, 9, 0, 0);
+      var step = 0;
+      final repo = _FakeTrainPositionRepository((_) async {
+        step++;
+        if (step == 1) {
+          return RealtimeTrainPositionSnapshot(
+            status: RealtimeSnapshotStatus.fresh,
+            receivedAt: now.toIso8601String(),
+            trainPositions: [
+              RealtimeTrainPosition(
+                lineId: '1004',
+                stationName: '상록수',
+                trainNo: '4201',
+                trainStatus: '1',
+                direction: '1',
+                destination: '한대앞',
+                providerReceivedAt: now.toIso8601String(),
+              ),
+            ],
+          );
+        }
+        if (step == 2) {
+          // 두 타임스탬프 모두 빈 fresh 응답: 클라이언트 시계로 폴백하지 않고 거부·캐시 제거.
+          return const RealtimeTrainPositionSnapshot(
+            status: RealtimeSnapshotStatus.fresh,
+            trainPositions: [
+              RealtimeTrainPosition(
+                lineId: '1004',
+                stationName: '한대앞',
+                trainNo: '4201',
+                trainStatus: '1',
+                direction: '1',
+                destination: '한대앞',
+              ),
+            ],
+          );
+        }
+        // 시간대 오프셋 없는 naive/date-only 타임스탬프도 거부.
+        return const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '2026-12-20T09:00:30',
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '한대앞',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: '2026-12-20',
+            ),
+          ],
+        );
+      });
+      final controller = RealtimeTrainController(
+        repository: repo,
+        pollInterval: const Duration(minutes: 5),
+        lineCooldown: const Duration(seconds: 12),
+        clockOverride: Clock(() => now),
+      );
+      addTearDown(controller.dispose);
+
+      controller.updateContext(
+        projector: _buildProjector(),
+        visibleByZoom: true,
+        visibleLines: [line4],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.evaluateAt(1.0), hasLength(1));
+
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(controller.evaluateAt(1.0), isEmpty);
+
+      now = now.add(const Duration(seconds: 15));
+      await controller.refreshNow();
+      expect(controller.evaluateAt(1.0), isEmpty);
+    },
+  );
+
+  test('단말기 시계가 서버보다 느려도 서버 관측 지연과 클라이언트 경과가 90초를 넘으면 만료 제거한다', () async {
+    // 서버 UTC 09:01:00Z 대비 단말기 시계가 5분 느린 08:56:00Z 상황.
+    var deviceNow = DateTime.utc(2026, 12, 20, 8, 56, 0);
+    var step = 0;
+    final repo = _FakeTrainPositionRepository((_) async {
+      step++;
+      if (step == 1) {
+        // 서버 수신 시점에 이미 providerReceivedAt 기준 60초가 경과한 응답.
+        return const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          receivedAt: '2026-12-20T09:01:00Z',
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '상록수',
+              trainNo: '4201',
+              trainStatus: '1',
+              direction: '1',
+              destination: '한대앞',
+              providerReceivedAt: '2026-12-20T09:00:00Z',
+            ),
+          ],
+        );
+      }
+      return const RealtimeTrainPositionSnapshot.unavailable();
+    });
+    final controller = RealtimeTrainController(
+      repository: repo,
+      pollInterval: const Duration(minutes: 5),
+      lineCooldown: const Duration(seconds: 12),
+      staleTtl: const Duration(seconds: 90),
+      clockOverride: Clock(() => deviceNow),
+    );
+    addTearDown(controller.dispose);
+
+    controller.updateContext(
+      projector: _buildProjector(),
+      visibleByZoom: true,
+      visibleLines: [line4],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.evaluateAt(1.0), hasLength(1));
+
+    // +20초(서버 지연 60초 + 클라이언트 경과 20초 = 80초 <= 90초): 유지.
+    deviceNow = deviceNow.add(const Duration(seconds: 20));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), hasLength(1));
+
+    // +15초(서버 지연 60초 + 클라이언트 경과 35초 = 95초 > 90초): 느린 시계에도 즉시 만료 제거.
+    deviceNow = deviceNow.add(const Duration(seconds: 15));
+    await controller.refreshNow();
+    expect(controller.evaluateAt(1.0), isEmpty);
   });
 }

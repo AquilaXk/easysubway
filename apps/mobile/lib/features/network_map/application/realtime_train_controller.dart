@@ -59,18 +59,40 @@ class RealtimeTrainTransition {
   }
 }
 
+class _CachedRealtimeTrain {
+  const _CachedRealtimeTrain({
+    required this.train,
+    required this.observedAt,
+    required this.serverObservedAge,
+  });
+
+  final ProjectedRealtimeTrain train;
+  final DateTime observedAt;
+
+  /// 서버 수신 시각(`snapshot.receivedAt`)과 제공기관 관측 시각(`providerReceivedAt`)의
+  /// 시차(단말기 시계 편향과 무관한 서버 도메인 경과 시간).
+  final Duration serverObservedAge;
+}
+
 class _LineCacheEntry {
-  _LineCacheEntry({required this.fetchedAt, required this.trains});
+  _LineCacheEntry({
+    required this.fetchedAt,
+    required this.observedAt,
+    required this.trains,
+  });
 
   final DateTime fetchedAt;
-  final List<ProjectedRealtimeTrain> trains;
+  final DateTime observedAt;
+  final List<_CachedRealtimeTrain> trains;
 }
 
 /// 노선도 실시간 열차 위치 조회·캐시·전환 보간 상태 컨트롤러.
 ///
 /// - 현재 뷰포트에 들어온 수도권 지원 노선(최대 19개)만 선택적으로 조회한다.
 /// - 배율이 임계 미만이거나 비지원 권역·백그라운드 상태이면 폴링을 중지한다.
-/// - 일시 실패 시 90초 freshness 범위 내 직전 정상 스냅샷을 유지하고, 만료 시 제거한다.
+/// - `fresh` 응답만 수용하며 `stale`/`unsupported`는 즉시 거부·캐시 제거한다.
+/// - `unavailable`/네트워크 예외 시에는 `providerReceivedAt`/`snapshot.receivedAt`
+///   실관측 경과 기준 90초(staleTtl) 상한 내 항목만 유지하고 만료 시 제거한다.
 class RealtimeTrainController extends ChangeNotifier {
   RealtimeTrainController({
     required this.repository,
@@ -287,24 +309,90 @@ class RealtimeTrainController extends ChangeNotifier {
       if (_disposed || generation != _projectorGeneration) {
         return false;
       }
-      if (snapshot.status == RealtimeSnapshotStatus.fresh ||
-          snapshot.status == RealtimeSnapshotStatus.stale) {
+      if (snapshot.status == RealtimeSnapshotStatus.fresh) {
+        final nowUtc = _clock.now().toUtc();
+        DateTime? snapshotObservedAt;
+        if (snapshot.receivedAt.trim().isNotEmpty) {
+          snapshotObservedAt = _parseRealtimeTimestamp(snapshot.receivedAt);
+          if (snapshotObservedAt == null) {
+            return _lineCache.remove(line.lineId) != null;
+          }
+        }
         final projected = projector.projectLine(
           canonicalLineId: line.lineId,
           snapshot: snapshot,
         );
+        final cachedTrains = <_CachedRealtimeTrain>[];
+        DateTime? earliestTrainObservedAt;
+        for (final train in projected) {
+          DateTime? trainObservedAt;
+          if (train.providerReceivedAt.trim().isNotEmpty) {
+            trainObservedAt = _parseRealtimeTimestamp(train.providerReceivedAt);
+            if (trainObservedAt == null) {
+              continue;
+            }
+          }
+          final observedAt = _earlierObservedAt(
+            trainObservedAt,
+            snapshotObservedAt,
+          );
+          if (observedAt == null) {
+            // 실관측 시각(providerReceivedAt·snapshot.receivedAt)이 모두 없으면
+            // 클라이언트 시계로 추정하지 않고 폐기한다(Fail-Closed).
+            continue;
+          }
+          final serverObservedAge =
+              snapshotObservedAt != null &&
+                  trainObservedAt != null &&
+                  snapshotObservedAt.isAfter(trainObservedAt)
+              ? snapshotObservedAt.difference(trainObservedAt)
+              : Duration.zero;
+          if (_isExpired(
+            nowUtc: nowUtc,
+            fetchedAtUtc: nowUtc,
+            observedAtUtc: observedAt,
+            serverObservedAge: serverObservedAge,
+          )) {
+            continue;
+          }
+          if (earliestTrainObservedAt == null ||
+              observedAt.isBefore(earliestTrainObservedAt)) {
+            earliestTrainObservedAt = observedAt;
+          }
+          cachedTrains.add(
+            _CachedRealtimeTrain(
+              train: train,
+              observedAt: observedAt,
+              serverObservedAge: serverObservedAge,
+            ),
+          );
+        }
+        final entryObservedAt = snapshotObservedAt ?? earliestTrainObservedAt;
+        if (entryObservedAt == null) {
+          return _lineCache.remove(line.lineId) != null;
+        }
+        if (cachedTrains.isEmpty &&
+            _isExpired(
+              nowUtc: nowUtc,
+              fetchedAtUtc: nowUtc,
+              observedAtUtc: entryObservedAt,
+            )) {
+          return _lineCache.remove(line.lineId) != null;
+        }
         _lineCache[line.lineId] = _LineCacheEntry(
-          fetchedAt: _clock.now(),
-          trains: projected,
+          fetchedAt: nowUtc,
+          observedAt: entryObservedAt,
+          trains: List<_CachedRealtimeTrain>.unmodifiable(cachedTrains),
         );
         return true;
-      } else if (snapshot.status == RealtimeSnapshotStatus.unsupported) {
+      } else if (snapshot.status == RealtimeSnapshotStatus.stale ||
+          snapshot.status == RealtimeSnapshotStatus.unsupported) {
         return _lineCache.remove(line.lineId) != null;
       }
-      return false;
+      return _pruneExpiredLineEntry(line.lineId, _clock.now().toUtc());
     } catch (_) {
-      // 네트워크 일시 실패는 앱 흐름을 막지 않고 90초 내 직전 정상 상태를 유지한다.
-      return false;
+      // 네트워크 일시 실패는 앱 흐름을 막지 않되, 실관측 시각 기준 만료 항목은 즉시 제거한다.
+      return _pruneExpiredLineEntry(line.lineId, _clock.now().toUtc());
     } finally {
       _inFlightLines.remove(line.lineId);
     }
@@ -364,22 +452,104 @@ class RealtimeTrainController extends ChangeNotifier {
     _overflowTimer = null;
   }
 
-  void _evictStaleEntries(DateTime now) {
-    final removed = <String>[];
-    _lineCache.removeWhere((lineId, entry) {
-      final stale = now.difference(entry.fetchedAt) > staleTtl;
-      if (stale) {
-        removed.add(lineId);
+  static final RegExp _iso8601TimestampWithOffsetPattern = RegExp(
+    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:?\d{2})$',
+  );
+
+  DateTime? _parseRealtimeTimestamp(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty ||
+        !_iso8601TimestampWithOffsetPattern.hasMatch(trimmed)) {
+      return null;
+    }
+    return DateTime.tryParse(trimmed)?.toUtc();
+  }
+
+  DateTime? _earlierObservedAt(
+    DateTime? trainObservedAt,
+    DateTime? snapshotObservedAt,
+  ) {
+    if (trainObservedAt != null && snapshotObservedAt != null) {
+      return trainObservedAt.isBefore(snapshotObservedAt)
+          ? trainObservedAt
+          : snapshotObservedAt;
+    }
+    return trainObservedAt ?? snapshotObservedAt;
+  }
+
+  bool _isExpired({
+    required DateTime nowUtc,
+    required DateTime fetchedAtUtc,
+    required DateTime observedAtUtc,
+    Duration serverObservedAge = Duration.zero,
+  }) {
+    final clientElapsed = nowUtc.difference(fetchedAtUtc);
+    if (clientElapsed.isNegative || clientElapsed > staleTtl) {
+      return true;
+    }
+    if (serverObservedAge + clientElapsed > staleTtl) {
+      return true;
+    }
+    return nowUtc.difference(observedAtUtc) > staleTtl;
+  }
+
+  bool _pruneExpiredLineEntry(String lineId, DateTime nowUtc) {
+    final entry = _lineCache[lineId];
+    if (entry == null) {
+      return false;
+    }
+    if (entry.trains.isEmpty) {
+      if (_isExpired(
+        nowUtc: nowUtc,
+        fetchedAtUtc: entry.fetchedAt,
+        observedAtUtc: entry.observedAt,
+      )) {
+        _lineCache.remove(lineId);
+        return true;
       }
-      return stale;
-    });
-    if (removed.isNotEmpty) {
+      return false;
+    }
+    final remaining = <_CachedRealtimeTrain>[];
+    for (final item in entry.trains) {
+      if (!_isExpired(
+        nowUtc: nowUtc,
+        fetchedAtUtc: entry.fetchedAt,
+        observedAtUtc: item.observedAt,
+        serverObservedAge: item.serverObservedAge,
+      )) {
+        remaining.add(item);
+      }
+    }
+    if (remaining.length == entry.trains.length) {
+      return false;
+    }
+    if (remaining.isEmpty) {
+      _lineCache.remove(lineId);
+    } else {
+      _lineCache[lineId] = _LineCacheEntry(
+        fetchedAt: entry.fetchedAt,
+        observedAt: entry.observedAt,
+        trains: List<_CachedRealtimeTrain>.unmodifiable(remaining),
+      );
+    }
+    return true;
+  }
+
+  void _evictStaleEntries(DateTime now) {
+    final nowUtc = now.toUtc();
+    var changed = false;
+    for (final lineId in List<String>.of(_lineCache.keys)) {
+      if (_pruneExpiredLineEntry(lineId, nowUtc)) {
+        changed = true;
+      }
+    }
+    if (changed) {
       _rebuildTransitions(notify: true);
     }
   }
 
   void _rebuildTransitions({required bool notify}) {
-    final now = _clock.now();
+    final nowUtc = _clock.now().toUtc();
     final visibleIds = {for (final line in _visibleLines) line.lineId};
     final nextTransitions = <RealtimeTrainTransition>[];
     final nextRendered = <String, ({Offset position, double heading})>{};
@@ -389,10 +559,16 @@ class RealtimeTrainController extends ChangeNotifier {
       if (!visibleIds.contains(entry.key)) {
         continue;
       }
-      if (now.difference(entry.value.fetchedAt) > staleTtl) {
-        continue;
-      }
-      for (final train in entry.value.trains) {
+      for (final cached in entry.value.trains) {
+        if (_isExpired(
+          nowUtc: nowUtc,
+          fetchedAtUtc: entry.value.fetchedAt,
+          observedAtUtc: cached.observedAt,
+          serverObservedAge: cached.serverObservedAge,
+        )) {
+          continue;
+        }
+        final train = cached.train;
         final previous = _lastRenderedState[train.id];
         final transition = RealtimeTrainTransition(
           fromPosition: previous?.position ?? train.sourcePosition,

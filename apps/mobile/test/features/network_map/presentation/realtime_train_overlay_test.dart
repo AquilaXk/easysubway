@@ -25,6 +25,7 @@ class _StubTrainPositionRepository implements RealtimeTrainPositionRepository {
     requestCount++;
     return RealtimeTrainPositionSnapshot(
       status: RealtimeSnapshotStatus.fresh,
+      receivedAt: DateTime.now().toUtc().toIso8601String(),
       sourceNotice: '열차 위치는 GPS가 아니라 운행 정보 기준 위치입니다.',
       trainPositions: positions,
     );
