@@ -26,7 +26,7 @@ export function insertRows(database, table, columns, rows, mapRow) {
   // 파라미터 상한(999) 내에서 배치 크기 결정 (최대 250행)
   const batchSize = Math.min(250, Math.floor(999 / colCount));
 
-  if (total < 2 || batchSize < 2) {
+  if (total < batchSize || batchSize < 2) {
     for (let i = 0; i < total; i += 1) {
       const values = mapRow(rowList[i]);
       try {

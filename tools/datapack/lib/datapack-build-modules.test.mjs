@@ -43,6 +43,7 @@ import {
 import { normalizeUnverifiedNetworkEdgeStates } from "./datapack-topology-projection.mjs";
 import { buildSqlitePack, groupOfficialOdFareQuotesByAdmission } from "./datapack-sqlite-writer.mjs";
 import { insertRows } from "./datapack-sqlite-insert.mjs";
+import { canonicalJson } from "./manifest-validation.mjs";
 import {
   assertSourceSnapshotSet,
   isWithinAllowedBuildInputRoot,
@@ -596,15 +597,52 @@ test("datapack-sqlite-insert: 배치 버퍼 재사용과 FK 오류 시 행 단�
     assert.equal(mapCalls, 260);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM child").get().n, 260);
 
-    // 배치 내 중간 행이 FK를 위반하면 단일 행 폴백에서 row_sha256 포함 오류를 던져야 한다.
-    const badBatch = [
-      { id: "ok-1", parentId: "p1" },
-      { id: "bad-fk", parentId: "missing-parent" },
-      { id: "ok-2", parentId: "p2" },
-    ];
+    // 풀 배치(>= 250행) 중간 행이 FK를 위반하면 배치 폴백 경로에서 정확한 row_sha256을 보고해야 한다.
+    const badFullBatch = Array.from({ length: 255 }, (_, idx) => ({
+      id: idx === 125 ? "bad-fk-batch" : `batch-ok-${idx}`,
+      parentId: idx === 125 ? "missing-parent" : "p1",
+    }));
+    const expectedBatchRowHash = sha256(Buffer.from(canonicalJson({
+      table: "child",
+      values: { id: "bad-fk-batch", parent_id: "missing-parent" },
+    })));
     assert.throws(
-      () => insertRows(db, "child", ["id", "parent_id"], badBatch, (row) => [row.id, row.parentId]),
-      /SQLite foreign-key insert failed: child row_sha256=[0-9a-f]{64}:/,
+      () => insertRows(db, "child", ["id", "parent_id"], badFullBatch, (row) => [row.id, row.parentId]),
+      (error) => error instanceof Error && error.message.includes(`SQLite foreign-key insert failed: child row_sha256=${expectedBatchRowHash}:`),
+    );
+
+    // 소량(< batchSize) 삽입에서는 미사용 배치 INSERT 문장을 prepare하지 않아야 한다.
+    const preparedSql = [];
+    const trackedDb = {
+      prepare(sql) {
+        preparedSql.push(sql);
+        return db.prepare(sql);
+      },
+    };
+    insertRows(
+      trackedDb,
+      "child",
+      ["id", "parent_id"],
+      [
+        { id: "small-1", parentId: "p1" },
+        { id: "small-2", parentId: "p2" },
+      ],
+      (row) => [row.id, row.parentId],
+    );
+    assert.equal(preparedSql.length, 1, `expected only single-row statement for small insert, got ${preparedSql.length}`);
+
+    // 소량(< batchSize) 삽입 꼬리 루프에서도 FK 위반 시 정확한 row_sha256을 보고해야 한다.
+    const badSmallBatch = [
+      { id: "small-ok-1", parentId: "p1" },
+      { id: "small-bad-fk", parentId: "missing-parent" },
+    ];
+    const expectedSmallRowHash = sha256(Buffer.from(canonicalJson({
+      table: "child",
+      values: { id: "small-bad-fk", parent_id: "missing-parent" },
+    })));
+    assert.throws(
+      () => insertRows(db, "child", ["id", "parent_id"], badSmallBatch, (row) => [row.id, row.parentId]),
+      (error) => error instanceof Error && error.message.includes(`SQLite foreign-key insert failed: child row_sha256=${expectedSmallRowHash}:`),
     );
   } finally {
     db.close();
