@@ -12,7 +12,7 @@
     },
     {
       "path": "apps/mobile/pubspec.yaml",
-      "sha256": "e0fed3af940e46e0863c2353dbc73b3bdf7cc9bba1842d945141c9bdaec2047b"
+      "sha256": "d6c9ffeccdb2325f0444fd5dafd0e55f1a1fd340620b3415a98555ff0e429aab"
     },
     {
       "path": "apps/mobile/release/signed-release-artifact-gate.json",

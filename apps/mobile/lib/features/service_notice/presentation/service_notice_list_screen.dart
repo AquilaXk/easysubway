@@ -249,39 +249,17 @@ class _EmptyNotices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
+    return const CustomScrollView(
+      physics: AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverFillRemaining(
-          key: const Key('serviceNoticeEmptyFill'),
+          key: Key('serviceNoticeEmptyFill'),
           hasScrollBody: false,
-          child: Align(
-            key: const Key('serviceNoticeEmptyContent'),
-            alignment: const Alignment(0, -0.28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Image.asset(
-                  'assets/illustrations/empty_notices.png',
-                  key: const Key('serviceNoticeEmptyImage'),
-                  width: 80,
-                  height: 80,
-                  color: EasySubwayAccessibleColors.brandSignature,
-                  colorBlendMode: BlendMode.srcIn,
-                  excludeFromSemantics: true,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  '지금은 공지사항이 없어요',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: EasySubwayAccessibleColors.text,
-                    fontSize: 22,
-                    fontWeight: EasySubwayFontWeight.emphasis,
-                  ),
-                ),
-              ],
-            ),
+          child: EasySubwayEmptyState(
+            contentKey: Key('serviceNoticeEmptyContent'),
+            iconKey: Key('serviceNoticeEmptyImage'),
+            svgAssetPath: 'assets/icons/notice_empty.svg',
+            message: '지금은 공지사항이 없어요',
           ),
         ),
       ],

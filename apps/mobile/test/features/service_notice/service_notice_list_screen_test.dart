@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/service_notice/data/notice_repository.dart';
 import 'package:easysubway_mobile/features/service_notice/domain/service_notice.dart';
 import 'package:easysubway_mobile/features/service_notice/presentation/notice_controller.dart';
@@ -291,22 +292,20 @@ void main() {
     expect(find.text('지금은 운행 공지가 없어요'), findsNothing);
     expect(find.text('운행 장애나 안내가 생기면 여기에 표시돼요'), findsNothing);
     expect(find.byIcon(Icons.check_circle_outline_rounded), findsNothing);
-    final imageFinder = find.byKey(const Key('serviceNoticeEmptyImage'));
-    expect(tester.getSize(imageFinder), const Size.square(80));
-    final image = tester.widget<Image>(imageFinder);
-    expect(
-      (image.image as AssetImage).assetName,
-      'assets/illustrations/empty_notices.png',
-    );
-    expect(image.color, EasySubwayAccessibleColors.brandSignature);
-    expect(image.colorBlendMode, BlendMode.srcIn);
-    expect(image.excludeFromSemantics, isTrue);
+    final iconFinder = find.byKey(const Key('serviceNoticeEmptyImage'));
+    expect(tester.getSize(iconFinder), const Size.square(36));
+    final svg = tester.widget<AppSvgIcon>(iconFinder);
+    expect(svg.assetPath, 'assets/icons/notice_empty.svg');
+    expect(svg.size, 36);
+    expect(svg.color, EasySubwayAccessibleColors.mutedText);
     final emptyText = tester.widget<Text>(find.text('지금은 공지사항이 없어요'));
-    expect(emptyText.style?.fontSize, 22);
+    expect(emptyText.style?.fontSize, 14);
+    expect(emptyText.style?.fontWeight, EasySubwayFontWeight.regular);
+    expect(emptyText.style?.color, EasySubwayAccessibleColors.mutedText);
     final content = tester.widget<Align>(
       find.byKey(const Key('serviceNoticeEmptyContent')),
     );
-    expect(content.alignment, const Alignment(0, -0.28));
+    expect(content.alignment, Alignment.topCenter);
     final fill = tester.widget<SliverFillRemaining>(
       find.byKey(const Key('serviceNoticeEmptyFill')),
     );

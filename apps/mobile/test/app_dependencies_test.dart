@@ -30,28 +30,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('빈 공지 일러스트 CC Attribution을 라이선스 화면에 등록한다', () async {
-    app.registerBundledAssetLicenses();
-
-    final entry = await LicenseRegistry.licenses.firstWhere(
-      (entry) => entry.packages.contains('empty-notices-illustration'),
-    );
-    final text = entry.paragraphs.map((paragraph) => paragraph.text).join('\n');
-
-    expect(text, contains('Anton Kalashnyk'));
-    expect(text, contains('Customer Relation Vectors With Faces'));
-    expect(
-      text,
-      contains(
-        'https://www.svgrepo.com/collection/customer-relation-vectors-with-faces/',
-      ),
-    );
-    expect(
-      text,
-      contains('https://www.svgrepo.com/page/licensing/#CC%20Attribution'),
-    );
-  });
-
   test('최근 검색 빈 상태 경고 일러스트 출처를 라이선스 화면에 등록한다', () async {
     app.registerBundledAssetLicenses();
 

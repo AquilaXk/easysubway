@@ -271,17 +271,6 @@ Future<void> main() async {
 void registerBundledAssetLicenses() {
   LicenseRegistry.addLicense(() async* {
     yield const LicenseEntryWithLineBreaks(
-      ['empty-notices-illustration'],
-      '''
-Empty notices illustration from Customer Relation Vectors With Faces
-Author: Anton Kalashnyk
-Source: https://www.svgrepo.com/collection/customer-relation-vectors-with-faces/
-License: CC Attribution
-License URL: https://www.svgrepo.com/page/licensing/#CC%20Attribution
-Changes: converted from SVG to PNG and colorized for EasySubway.
-''',
-    );
-    yield const LicenseEntryWithLineBreaks(
       ['empty-recent-search-warning-illustration'],
       '''
 Empty recent-search warning illustration

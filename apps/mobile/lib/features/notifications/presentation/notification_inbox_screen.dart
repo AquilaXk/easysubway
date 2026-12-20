@@ -72,7 +72,10 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
       for (final state in states)
         if (state case _SectionLoaded(:final items)) ...items,
     ];
+    final isEmptyState =
+        states.every((state) => state is _SectionLoaded) && items.isEmpty;
     return Scaffold(
+      backgroundColor: EasySubwayAccessibleColors.surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('notificationInboxAppBar'),
@@ -95,7 +98,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
           onRefresh: () => Future.wait([_loadFacilities(), _loadReports()]),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: mainListPagePadding,
+            padding: isEmptyState ? EdgeInsets.zero : mainListPagePadding,
             children: [
               if (states.any((state) => state is _SectionLoading))
                 const LinearProgressIndicator(minHeight: 3),
@@ -108,8 +111,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                   actionLabel: '다시 시도',
                   onAction: _retryAll,
                 )
-              else if (states.every((state) => state is _SectionLoaded) &&
-                  items.isEmpty)
+              else if (isEmptyState)
                 const _NotificationInboxEmptyState()
               else ...[
                 if (items.isNotEmpty) _NotificationInboxSummary(items: items),
@@ -280,38 +282,11 @@ class _NotificationInboxEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(top: 80),
-      child: Column(
-        children: [
-          AppSvgIcon(
-            'assets/icons/notice_bell.svg',
-            size: 44,
-            color: EasySubwayAccessibleColors.mutedText,
-          ),
-          SizedBox(height: 12),
-          Text(
-            '새 알림이 없습니다',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: EasySubwayAccessibleColors.text,
-              fontSize: 16,
-              fontWeight: EasySubwayFontWeight.emphasis,
-            ),
-          ),
-          SizedBox(height: 6),
-          Text(
-            '즐겨찾기 시설과 제보 상태가 바뀌면 알림이 여기에 표시됩니다.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: EasySubwayAccessibleColors.mutedText,
-              fontSize: 13,
-              fontWeight: EasySubwayFontWeight.regular,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+    return const EasySubwayEmptyState(
+      contentKey: Key('notificationInboxEmptyContent'),
+      iconKey: Key('notificationInboxEmptyIcon'),
+      svgAssetPath: 'assets/icons/notice_bell_empty.svg',
+      message: '새 알림이 없습니다',
     );
   }
 }

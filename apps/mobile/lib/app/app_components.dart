@@ -118,6 +118,62 @@ class AppSectionTitle extends StatelessWidget {
   }
 }
 
+/// 참조 앱 빈 상태 실측 규격(아이콘 36dp·선 굵기 1.42dp, 간격 12dp, 14sp regular,
+/// 상단바 하단 기준 124dp 오프셋, 단일 문구)을 공용으로 쓰는 빈 상태 뷰.
+///
+/// 설명조 부제를 구조적으로 받지 않는다.
+class EasySubwayEmptyState extends StatelessWidget {
+  const EasySubwayEmptyState({
+    required this.svgAssetPath,
+    required this.message,
+    this.iconKey,
+    this.contentKey,
+    super.key,
+  });
+
+  // 실측 기준값(SM-A175N, 450dpi, 1dp=2.8125px): 참조 앱 빈 상태 아이콘 101px(35.9dp),
+  // 아이콘-텍스트 간격 34px(12.1dp), 텍스트 글리프 높이 35px(14sp regular),
+  // 상단바 하단(y=238)→아이콘 상단(y=587) 349px(124.1dp).
+  static const iconSize = 36.0;
+  static const iconTextGap = 12.0;
+  static const topOffset = 124.0;
+  static const fontSize = 14.0;
+  static const tone = EasySubwayAccessibleColors.mutedText;
+
+  final String svgAssetPath;
+  final String message;
+  final Key? iconKey;
+  final Key? contentKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      key: contentKey,
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, topOffset, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSvgIcon(svgAssetPath, key: iconKey, size: iconSize, color: tone),
+            const SizedBox(height: iconTextGap),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: tone,
+                fontSize: fontSize,
+                fontWeight: EasySubwayFontWeight.regular,
+                height: 1.35,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 bool isFacilityAlert(FavoriteFacility facility) {
   return facility.needsAttention;
 }
