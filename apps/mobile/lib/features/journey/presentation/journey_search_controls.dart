@@ -422,6 +422,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                     const RouteRoleDot(color: EasySubwayRouteDotColors.origin),
                     const SizedBox(width: 8),
                     Flexible(
+                      flex: originName.length.clamp(1, 24),
                       child: Text(
                         originName,
                         maxLines: 1,
@@ -446,6 +447,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                     ),
                     const SizedBox(width: 8),
                     Flexible(
+                      flex: destinationName.length.clamp(1, 24),
                       child: Text(
                         destinationName,
                         maxLines: 1,

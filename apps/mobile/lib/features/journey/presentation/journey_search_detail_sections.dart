@@ -368,7 +368,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.only(top: 4, bottom: isBoarding ? 8 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

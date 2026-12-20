@@ -90,12 +90,14 @@ class _StationChip extends StatelessWidget {
     required this.label,
     required this.semanticsLabel,
     required this.onPressed,
+    this.pillAlignment = Alignment.center,
     super.key,
   });
 
   final String label;
   final String semanticsLabel;
   final VoidCallback onPressed;
+  final AlignmentGeometry pillAlignment;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +114,8 @@ class _StationChip extends StatelessWidget {
             minWidth: EasySubwayTouchTarget.iconOnly,
             minHeight: EasySubwayTouchTarget.iconOnly,
           ),
-          child: Center(
+          child: Align(
+            alignment: pillAlignment,
             widthFactor: 1,
             heightFactor: 1,
             child: DecoratedBox(

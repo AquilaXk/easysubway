@@ -226,7 +226,7 @@ class JourneyResultSummaryView extends StatelessWidget {
   static const _meta = TextStyle(
     fontSize: 15,
     height: 1.35,
-    color: EasySubwayAccessibleColors.secondaryText,
+    color: EasySubwayAccessibleColors.text,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
@@ -383,8 +383,8 @@ class JourneySegmentBar extends StatelessWidget {
   final List<JourneyResultSegment> segments;
   final String semanticsLabel;
 
-  static const double _walkMinWidth = 6;
-  static const double _gap = 2;
+  static const double _walkMinWidth = 10;
+  static const double _gap = 0;
   static const double _barHeight = 18;
 
   static const _minutesStyle = TextStyle(
@@ -430,6 +430,9 @@ class JourneySegmentBar extends StatelessWidget {
         child: _ProportionalWrap(
           key: const Key('journey-segment-bar'),
           weights: [for (final segment in segments) segment.seconds],
+          isWalkFlags: [for (final segment in segments) segment.lineId == null],
+          barHeight: barHeight,
+          walkTop: walkTop,
           children: [
             for (final (index, segment) in segments.indexed)
               switch (segment.lineId) {
@@ -497,6 +500,7 @@ class JourneySegmentBar extends StatelessWidget {
           segment.boardingStationName!,
           maxLines: 1,
           softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: _stationStyle.copyWith(color: lineInkOnWhite(color)),
         ),
       ],
@@ -516,33 +520,93 @@ class _WalkSegmentBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        minWidth: JourneySegmentBar._walkMinWidth,
-      ),
-      child: Container(
-        height: barHeight,
-        alignment: Alignment.center,
-        padding: minutesLabel == null
-            ? EdgeInsets.zero
-            : const EdgeInsets.symmetric(horizontal: 4),
-        decoration: ShapeDecoration(
-          color: EasySubwayAccessibleColors.surfaceSubtle,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(barHeight / 2),
-          ),
-        ),
-        child: minutesLabel == null
-            ? null
-            : Text(
+    return SizedBox(
+      height: barHeight,
+      child: minutesLabel == null
+          ? const SizedBox(width: JourneySegmentBar._walkMinWidth)
+          : _FitOrHideWalkLabel(
+              minWidth: JourneySegmentBar._walkMinWidth,
+              child: Text(
                 minutesLabel!,
                 maxLines: 1,
                 softWrap: false,
                 textAlign: TextAlign.center,
                 style: JourneySegmentBar._walkMinutesStyle,
               ),
-      ),
+            ),
     );
+  }
+}
+
+class _FitOrHideWalkLabel extends SingleChildRenderObjectWidget {
+  const _FitOrHideWalkLabel({required this.minWidth, required super.child});
+
+  final double minWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFitOrHideWalkLabel(minWidth);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderFitOrHideWalkLabel renderObject,
+  ) {
+    renderObject.minWidth = minWidth;
+  }
+}
+
+class _RenderFitOrHideWalkLabel extends RenderShiftedBox {
+  _RenderFitOrHideWalkLabel(this._minWidth) : super(null);
+
+  double _minWidth;
+  bool _fits = false;
+
+  set minWidth(double value) {
+    if (_minWidth == value) return;
+    _minWidth = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _minWidth;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _minWidth;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      child?.getMinIntrinsicHeight(double.infinity) ?? 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      child?.getMaxIntrinsicHeight(double.infinity) ?? 0;
+
+  @override
+  void performLayout() {
+    size = constraints.constrain(
+      Size(_minWidth, constraints.hasBoundedHeight ? constraints.maxHeight : 0),
+    );
+    final label = child;
+    if (label == null) {
+      _fits = false;
+      return;
+    }
+    label.layout(BoxConstraints(maxHeight: size.height), parentUsesSize: true);
+    final childData = label.parentData! as BoxParentData;
+    childData.offset = Offset(
+      (size.width - label.size.width) / 2,
+      (size.height - label.size.height) / 2,
+    );
+    _fits = label.size.width + 6.0 <= size.width;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final label = child;
+    if (!_fits || label == null) return;
+    final childData = label.parentData! as BoxParentData;
+    context.paintChild(label, offset + childData.offset);
   }
 }
 
@@ -551,22 +615,32 @@ class _WalkSegmentBar extends StatelessWidget {
 class _ProportionalWrap extends MultiChildRenderObjectWidget {
   const _ProportionalWrap({
     required this.weights,
+    required this.isWalkFlags,
+    required this.barHeight,
+    required this.walkTop,
     required super.children,
     super.key,
   });
 
   final List<int> weights;
+  final List<bool> isWalkFlags;
+  final double barHeight;
+  final double walkTop;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderProportionalWrap(weights);
+      _RenderProportionalWrap(weights, isWalkFlags, barHeight, walkTop);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderProportionalWrap renderObject,
   ) {
-    renderObject.weights = weights;
+    renderObject
+      ..weights = weights
+      ..isWalkFlags = isWalkFlags
+      ..barHeight = barHeight
+      ..walkTop = walkTop;
   }
 }
 
@@ -579,17 +653,43 @@ class _RenderProportionalWrap extends RenderBox
           RenderBox,
           _ProportionalWrapParentData
         > {
-  _RenderProportionalWrap(this._weights);
+  _RenderProportionalWrap(
+    this._weights,
+    this._isWalkFlags,
+    this._barHeight,
+    this._walkTop,
+  );
 
   static const _gap = JourneySegmentBar._gap;
   static const _runGap = EasySubwaySpacing.sm;
 
   List<int> _weights;
+  List<bool> _isWalkFlags;
+  double _barHeight;
+  double _walkTop;
 
   set weights(List<int> value) {
     if (listEquals(value, _weights)) return;
     _weights = value;
     markNeedsLayout();
+  }
+
+  set isWalkFlags(List<bool> value) {
+    if (listEquals(value, _isWalkFlags)) return;
+    _isWalkFlags = value;
+    markNeedsPaint();
+  }
+
+  set barHeight(double value) {
+    if (_barHeight == value) return;
+    _barHeight = value;
+    markNeedsPaint();
+  }
+
+  set walkTop(double value) {
+    if (_walkTop == value) return;
+    _walkTop = value;
+    markNeedsPaint();
   }
 
   @override
@@ -652,8 +752,62 @@ class _RenderProportionalWrap extends RenderBox
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
+  void paint(PaintingContext context, Offset offset) {
+    final children = _children;
+    final trackPaint = Paint()
+      ..color = EasySubwayAccessibleColors.surfaceSubtle;
+    final radius = Radius.circular(_barHeight / 2);
+    for (var index = 0; index < children.length; index++) {
+      if (index >= _isWalkFlags.length || !_isWalkFlags[index]) continue;
+      final child = children[index];
+      final childOffset =
+          (child.parentData! as _ProportionalWrapParentData).offset;
+      var left = childOffset.dx;
+      var right = childOffset.dx + child.size.width;
+      var connectsLeft = false;
+      var connectsRight = false;
+      if (index > 0) {
+        final prev = children[index - 1];
+        final prevOffset =
+            (prev.parentData! as _ProportionalWrapParentData).offset;
+        if ((prevOffset.dy - childOffset.dy).abs() < 1.0) {
+          connectsLeft = true;
+          if (!_isWalkFlags[index - 1]) {
+            left -= math.min(_barHeight / 2, prev.size.width / 2);
+          }
+        }
+      }
+      if (index + 1 < children.length) {
+        final next = children[index + 1];
+        final nextOffset =
+            (next.parentData! as _ProportionalWrapParentData).offset;
+        if ((nextOffset.dy - childOffset.dy).abs() < 1.0) {
+          connectsRight = true;
+          if (!_isWalkFlags[index + 1]) {
+            right += math.min(_barHeight / 2, next.size.width / 2);
+          }
+        }
+      }
+      final top = offset.dy + childOffset.dy + _walkTop;
+      final rect = Rect.fromLTRB(
+        offset.dx + left,
+        top,
+        offset.dx + right,
+        top + _barHeight,
+      );
+      context.canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          rect,
+          topLeft: connectsLeft ? Radius.zero : radius,
+          bottomLeft: connectsLeft ? Radius.zero : radius,
+          topRight: connectsRight ? Radius.zero : radius,
+          bottomRight: connectsRight ? Radius.zero : radius,
+        ),
+        trackPaint,
+      );
+    }
+    defaultPaint(context, offset);
+  }
 }
 
 /// `오전 12:36 기준 (출발 대기 4시간 35분)` 줄. 위아래 구분선으로 요약과 상세를 나눈다.
@@ -669,7 +823,7 @@ class JourneyBasisRow extends StatelessWidget {
 
   static const _style = TextStyle(
     fontSize: 14,
-    color: EasySubwayAccessibleColors.secondaryText,
+    color: EasySubwayAccessibleColors.mutedText,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 

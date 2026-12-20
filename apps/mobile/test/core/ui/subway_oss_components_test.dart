@@ -308,8 +308,177 @@ void main() {
     expect(find.byKey(const Key('journey-segment-walk-2')), findsOneWidget);
     expect(find.text('3분'), findsOneWidget);
     expect(find.text('2분'), findsOneWidget);
+    // 탑승·도보 세그먼트가 0dp 간격으로 끊김 없이 연결된다.
+    final walk0Rect = tester.getRect(
+      find.byKey(const Key('journey-segment-walk-0')),
+    );
+    final walk2Rect = tester.getRect(
+      find.byKey(const Key('journey-segment-walk-2')),
+    );
+    expect(walk2Rect.left, greaterThan(walk0Rect.right));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'JourneySegmentBar는 2회 환승(긴 역명 포함)에서도 1.0x·2.0x 모두 overflow 없이 렌더된다',
+    (tester) async {
+      await tester.runAsync(loadKoreanTestFont);
+      final now = DateTime.utc(2026, 11, 27, 5, 0);
+      final vm = JourneyResultViewModel.fromJourney(
+        Journey(
+          journeyId: 'j-2-transfers-long-names',
+          status: JourneyStatus.found,
+          planSource: JourneyPlanSource.serverTimetableRaptor,
+          plannedDepartureTime: now,
+          plannedArrivalTime: now.add(const Duration(minutes: 34)),
+          realtimeDepartureTime: null,
+          realtimeArrivalTime: null,
+          durationSeconds: 2040,
+          transferCount: 2,
+          walkingDistanceMeters: 420,
+          fare: const JourneyFare(
+            status: JourneyFareStatus.available,
+            adultCardWon: 1550,
+            sourceSnapshotIds: [],
+          ),
+          timeSource: JourneyTimeSource.timetable,
+          accessibility: const JourneyAccessibility(
+            result: JourneyAccessibilityResult.verified,
+            stairFree: true,
+            reasonCodes: [],
+          ),
+          legs: [
+            JourneyRideLeg(
+              lineId: '9',
+              tripId: 't-9',
+              directionStationId: 'st-dongjak',
+              fromStationId: 'st-noryangjin',
+              toStationId: 'st-dongjak',
+              plannedDepartureTime: now,
+              plannedArrivalTime: now.add(const Duration(minutes: 6)),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.express,
+              stops: [
+                JourneyRideStop(
+                  stationId: 'st-noryangjin',
+                  plannedArrivalTime: null,
+                  plannedDepartureTime: now,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+                JourneyRideStop(
+                  stationId: 'st-dongjak',
+                  plannedArrivalTime: now.add(const Duration(minutes: 6)),
+                  plannedDepartureTime: null,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+              ],
+            ),
+            const JourneyTransferLeg(
+              fromStationId: 'st-dongjak',
+              toStationId: 'st-dongjak',
+              durationSeconds: 180,
+            ),
+            JourneyRideLeg(
+              lineId: '4',
+              tripId: 't-4',
+              directionStationId: 'st-sadang',
+              fromStationId: 'st-isu',
+              toStationId: 'st-sadang',
+              plannedDepartureTime: now.add(const Duration(minutes: 10)),
+              plannedArrivalTime: now.add(const Duration(minutes: 16)),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.local,
+              stops: [
+                JourneyRideStop(
+                  stationId: 'st-isu',
+                  plannedArrivalTime: null,
+                  plannedDepartureTime: now.add(const Duration(minutes: 10)),
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+                JourneyRideStop(
+                  stationId: 'st-sadang',
+                  plannedArrivalTime: now.add(const Duration(minutes: 16)),
+                  plannedDepartureTime: null,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+              ],
+            ),
+            const JourneyTransferLeg(
+              fromStationId: 'st-sadang',
+              toStationId: 'st-sadang',
+              durationSeconds: 60,
+            ),
+            JourneyRideLeg(
+              lineId: '2',
+              tripId: 't-2',
+              directionStationId: 'st-sindorim',
+              fromStationId: 'st-guro',
+              toStationId: 'st-sindorim',
+              plannedDepartureTime: now.add(const Duration(minutes: 20)),
+              plannedArrivalTime: now.add(const Duration(minutes: 34)),
+              realtimeDepartureTime: null,
+              realtimeArrivalTime: null,
+              servicePattern: JourneyServicePattern.local,
+              stops: [
+                JourneyRideStop(
+                  stationId: 'st-guro',
+                  plannedArrivalTime: null,
+                  plannedDepartureTime: now.add(const Duration(minutes: 20)),
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+                JourneyRideStop(
+                  stationId: 'st-sindorim',
+                  plannedArrivalTime: now.add(const Duration(minutes: 34)),
+                  plannedDepartureTime: null,
+                  realtimeArrivalTime: null,
+                  realtimeDepartureTime: null,
+                ),
+              ],
+            ),
+          ],
+        ),
+        stationName: (id) => switch (id) {
+          'st-noryangjin' => '노량진',
+          'st-dongjak' => '동작',
+          'st-isu' => '총신대입구(이수)',
+          'st-sadang' => '사당',
+          'st-guro' => '구로디지털단지',
+          _ => '신도림',
+        },
+      );
+      for (final scale in const [1.0, 2.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(fontFamily: koreanTestFontFamily),
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(384, 832),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: JourneySegmentBar(
+                    semanticsLabel: vm.segmentsSemanticsLabel,
+                    segments: vm.segments,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(find.byKey(const Key('journey-segment-bar')), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'scale $scale');
+      }
+    },
+  );
 
   testWidgets(
     'JourneySegmentBar는 2.0배 390dp 폭에서 도보 캡슐과 탑승 막대가 한 줄 수평선상에 정렬된다',

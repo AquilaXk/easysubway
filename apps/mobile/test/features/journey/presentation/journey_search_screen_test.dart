@@ -2651,6 +2651,55 @@ void main() {
       expect(timetableRect.width, greaterThanOrEqualTo(48));
     },
   );
+
+  testWidgets(
+    '긴 출발역명과 짧은 도착역명(총신대입구(이수)역 → 사당역)이 384dp 결과 헤더에서 여유 공간을 활용해 말줄임 없이 표시된다',
+    (tester) async {
+      await tester.runAsync(loadKoreanTestFont);
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = const Size(768, 1600);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(fontFamily: koreanTestFontFamily),
+          home: JourneySearchScreen(
+            repository: _Repository(),
+            attestor: const FixtureIntegrityAttestor(),
+            draft: RouteDraft(
+              origin: _station('station-origin', '총신대입구(이수)'),
+              waypoint: _station('station-waypoint', '동작'),
+              destination: _station('station-destination', '사당'),
+              lastModifiedAt: DateTime.utc(2026, 8, 12),
+            ),
+            mobilityType: 'STANDARD',
+            autoSearchOnReady: true,
+            onShellBackToHome: () {},
+            journeyNow: () => DateTime.utc(2026, 8, 12),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final header = find.byKey(const Key('journey-result-route-header'));
+      final originFinder = find.descendant(
+        of: header,
+        matching: find.text('총신대입구(이수)역'),
+      );
+      final destFinder = find.descendant(
+        of: header,
+        matching: find.text('사당역'),
+      );
+      expect(originFinder, findsOneWidget);
+      expect(destFinder, findsOneWidget);
+      expect(find.text('경유 동작역'), findsOneWidget);
+      final originParagraph = tester.renderObject<RenderParagraph>(
+        originFinder,
+      );
+      expect(originParagraph.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 /// 경로 하나만 돌려주는 서버 응답으로 새 화면을 열고 찾는다.

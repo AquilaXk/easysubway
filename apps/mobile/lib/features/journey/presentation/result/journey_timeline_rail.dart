@@ -18,9 +18,10 @@ class _StepMarker {
     : kind = _StepMarkerKind.boarding,
       svgIconName = null;
 
-  const _StepMarker.alighting({required this.color, required this.time})
+  const _StepMarker.alighting({required this.time})
     : kind = _StepMarkerKind.alighting,
-      svgIconName = 'walk';
+      color = EasySubwayAccessibleColors.contentMuted,
+      svgIconName = null;
 
   const _StepMarker.endpoint({
     required this.svgIconName,
@@ -64,25 +65,32 @@ class _Rail extends StatelessWidget {
       );
     }
 
+    const aboveHeight = EasySubwaySpacing.md;
     return Column(
       children: [
-        if (spec.above case final track?)
-          SizedBox(
-            height: EasySubwaySpacing.md,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _TrackSegmentPainter(
-                track: track,
-                topInset: 0,
-                bottomInset: track.dotted ? 2 : 0,
+        Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _MarkerHeaderTrackPainter(
+                  above: spec.above,
+                  below: spec.below,
+                  aboveHeight: aboveHeight,
+                ),
               ),
             ),
-          )
-        else
-          const SizedBox(height: EasySubwaySpacing.md),
-        _markerIcon(marker),
-        const SizedBox(height: 2),
-        _markerTime(marker),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: aboveHeight),
+                _markerIcon(marker),
+                const SizedBox(height: 2),
+                _markerTime(marker),
+              ],
+            ),
+          ],
+        ),
         if (spec.below case final track?)
           Expanded(
             child: SizedBox(
@@ -96,32 +104,28 @@ class _Rail extends StatelessWidget {
               ),
             ),
           )
-        else
+        else ...[
+          const SizedBox(height: 8),
           const Spacer(),
+        ],
       ],
     );
   }
 
   Widget _markerIcon(_StepMarker marker) {
     if (marker.kind == _StepMarkerKind.alighting) {
-      return const SizedBox.square(
+      final mutedTone = EasySubwayAccessibleColors.contentMuted.withValues(
+        alpha: 0.65,
+      );
+      return SizedBox.square(
         dimension: _markerDiameter,
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: EasySubwayAccessibleColors.surface,
-            shape: CircleBorder(
-              side: BorderSide(
-                color: EasySubwayAccessibleColors.contentMuted,
-                width: 1.5,
-              ),
-            ),
+            shape: CircleBorder(side: BorderSide(color: mutedTone, width: 1.5)),
           ),
           child: Center(
-            child: AppSvgIcon.tabler(
-              'walk',
-              size: 15,
-              color: EasySubwayAccessibleColors.contentMuted,
-            ),
+            child: AppSvgIcon.tabler('walk', size: 15, color: mutedTone),
           ),
         ),
       );
@@ -176,7 +180,11 @@ class _Rail extends StatelessWidget {
       decoration: ShapeDecoration(
         color: EasySubwayAccessibleColors.surface,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(
+            color: EasySubwayAccessibleColors.contentMuted.withValues(
+              alpha: 0.35,
+            ),
+          ),
           borderRadius: BorderRadius.circular(EasySubwayRadius.control / 2),
         ),
       ),
@@ -192,6 +200,41 @@ class _Rail extends StatelessWidget {
 }
 
 const _endpointDiameter = 24.0;
+
+class _MarkerHeaderTrackPainter extends CustomPainter {
+  const _MarkerHeaderTrackPainter({
+    required this.above,
+    required this.below,
+    required this.aboveHeight,
+  });
+
+  final _Track? above;
+  final _Track? below;
+  final double aboveHeight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    final markerCenterY = aboveHeight + _markerDiameter / 2;
+    if (above case final track?) {
+      if (track.dotted) {
+        final end = aboveHeight - 2;
+        if (end > 0) _paintTrackSpan(canvas, track, x, 0, end);
+      } else {
+        _paintTrackSpan(canvas, track, x, 0, markerCenterY);
+      }
+    }
+    if (below case final track? when !track.dotted) {
+      _paintTrackSpan(canvas, track, x, markerCenterY, size.height);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkerHeaderTrackPainter oldDelegate) =>
+      oldDelegate.above != above ||
+      oldDelegate.below != below ||
+      oldDelegate.aboveHeight != aboveHeight;
+}
 
 class _ContinuousRailPainter extends CustomPainter {
   _ContinuousRailPainter(this.spec);

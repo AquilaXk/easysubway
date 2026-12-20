@@ -216,7 +216,9 @@ class JourneyTimeline extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final token in _splitWalkTokens(walkLabel))
-            Text(token, style: _secondaryStyle),
+            emphasizeMinutes
+                ? _walkRichText(token)
+                : Text(token, style: _secondaryStyle),
         ],
       );
     }
@@ -372,7 +374,7 @@ class JourneyTimeline extends StatelessWidget {
         rail: _RailSpec(above: ride, below: ride),
         showDivider: true,
         topPadding: 2.0,
-        bottomPadding: expanded && stopCount > 0 ? 2.0 : 2.0,
+        bottomPadding: expanded && stopCount > 0 ? 0.0 : 2.0,
         content: _stopsToggle(node, expanded, contentWidth: contentWidth),
       ),
       if (expanded)
@@ -381,7 +383,7 @@ class JourneyTimeline extends StatelessWidget {
             railWidth: railWidth,
             railGap: railGap,
             rail: _RailSpec(above: ride, below: ride, stopDot: true),
-            topPadding: 4.0,
+            topPadding: i == 0 ? 0.0 : 4.0,
             bottomPadding: i == stopCount - 1 ? 12.0 : 4.0,
             content: _stopContent(node.intermediateStops[i]),
           ),
@@ -391,14 +393,11 @@ class JourneyTimeline extends StatelessWidget {
         rail: _RailSpec(
           above: ride,
           below: leavesOnWalk ? const _Track.walk() : null,
-          marker: _StepMarker.alighting(
-            color: lineColor,
-            time: node.arrivalTime,
-          ),
+          marker: _StepMarker.alighting(time: node.arrivalTime),
         ),
         showDivider: true,
         topPadding: stationTapTop,
-        bottomPadding: 8.0,
+        bottomPadding: 14.0,
         content: _alightingContent(node),
       ),
     ];
@@ -412,12 +411,17 @@ class JourneyTimeline extends StatelessWidget {
   }) {
     final scaler = MediaQuery.textScalerOf(context);
     final bodyBaseStyle = DefaultTextStyle.of(context).style.merge(_bodyStyle);
+    final isScaledUp = scaler.scale(16) > 22;
+    final hasChips = onOpenStation != null || onOpenStationTimetable != null;
+    final inlineChips = hasChips && !isScaledUp && contentWidth >= 240;
+    const inlineChipAlignment = Alignment(0, -0.4);
     final chips = <Widget>[
       if (onOpenStation case final open?)
         _StationChip(
           key: Key('journey-ride-realtime-${node.legIndex}'),
           label: '실시간',
           semanticsLabel: '${node.boardingHeading} 실시간 도착 정보',
+          pillAlignment: inlineChips ? inlineChipAlignment : Alignment.center,
           onPressed: () => open(node.boardingStationId),
         ),
       if (onOpenStationTimetable case final open?)
@@ -425,14 +429,17 @@ class JourneyTimeline extends StatelessWidget {
           key: Key('journey-ride-timetable-${node.legIndex}'),
           label: '시간표',
           semanticsLabel: '${node.boardingHeading} 시간표',
+          pillAlignment: inlineChips ? inlineChipAlignment : Alignment.center,
           onPressed: () => open(node.boardingStationId),
         ),
     ];
-    final isScaledUp = scaler.scale(16) > 22;
-    final inlineChips = chips.isNotEmpty && !isScaledUp && contentWidth >= 240;
     final infoWidth = inlineChips
         ? math.max(0.0, contentWidth - chips.length * 64.0 - 8.0)
         : contentWidth;
+    final infoLineCount =
+        (node.directionLabel != null ? 1 : 0) +
+        (node.isExpress ? 1 : 0) +
+        node.carDoorLines.length;
     final infoColumn = Semantics(
       label: node.semanticsLabel,
       child: ExcludeSemantics(
@@ -467,9 +474,18 @@ class JourneyTimeline extends StatelessWidget {
         if (onOpenStation == null) const SizedBox(height: EasySubwaySpacing.xs),
         if (inlineChips)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: infoLineCount > 1
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
             children: [
-              Expanded(child: infoColumn),
+              Expanded(
+                child: Padding(
+                  padding: infoLineCount > 1
+                      ? const EdgeInsets.only(bottom: 14)
+                      : const EdgeInsets.only(top: 10),
+                  child: infoColumn,
+                ),
+              ),
               const SizedBox(width: EasySubwaySpacing.sm),
               for (var i = 0; i < chips.length; i++) ...[
                 if (i > 0) const SizedBox(width: 6),
@@ -494,7 +510,7 @@ class JourneyTimeline extends StatelessWidget {
             ],
           ),
         boardingExtras(node),
-        const SizedBox(height: 10),
+        if (!inlineChips) const SizedBox(height: 10),
         _TrainCard(node: node),
       ],
     );
