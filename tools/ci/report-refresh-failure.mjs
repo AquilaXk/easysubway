@@ -4,7 +4,7 @@
 // - 이전 데이터로 대체하지 않는다.
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile, open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -93,6 +93,15 @@ function instant(value, code) {
 const FAILURE_RECIPE_ID = /^[a-z][a-z0-9-]{0,63}$/u;
 const FAILURE_CODE = /^[A-Z][A-Z0-9_]{1,63}$/u;
 const CHAIN_STAGE = /^[a-z][a-z0-9-]{0,31}$/u;
+const PRE_PUBLISH_ONLY_STAGES = new Set(["plan", "hub-gates"]);
+const PRE_PUBLISH_ONLY_CODES = new Set([
+  "CHAIN_MAIN_MOVED",
+  "CHAIN_STATE_INVALID",
+  "CHAIN_ENV_INVALID",
+  "GITHUB_RESPONSE_INVALID",
+  "TOKEN_MISSING",
+  "GH_NOT_FOUND",
+]);
 const MAX_CHAIN_STATE_BYTES = 262_144;
 const MAX_CHAIN_DETAIL_LENGTH = 240;
 const BLOCK_MARKER = /^<!-- reverification-blocked:([a-z][a-z0-9-]{0,63}):([A-Z][A-Z0-9_]{1,63}) -->$/gmu;
@@ -487,9 +496,10 @@ function validatedChainState(chainStateInput) {
     fail("CHAIN_STATE", "chain state must be an object");
   }
   const hasPublish = chainStateInput.publish !== undefined && chainStateInput.publish !== null;
+  const hasHub = chainStateInput.hub !== undefined && chainStateInput.hub !== null;
   const manifestMismatchFlag = chainStateInput.rollback?.manifestMismatch === true;
   if (chainStateInput.anomaly === undefined || chainStateInput.anomaly === null) {
-    return hasPublish || manifestMismatchFlag ? { anomaly: null, rollbackRisk: true } : null;
+    return { anomaly: null, rollbackRisk: hasPublish || manifestMismatchFlag || hasHub };
   }
   const { anomaly } = chainStateInput;
   if (typeof anomaly !== "object" || Array.isArray(anomaly)) {
@@ -502,26 +512,42 @@ function validatedChainState(chainStateInput) {
     fail("CHAIN_STATE", "anomaly.code must be an anomaly code");
   }
   const detail = sanitizeChainDetail(anomaly.detail);
-  const rollbackRisk = hasPublish
-    || manifestMismatchFlag
-    || anomaly.stage === "deploy"
-    || anomaly.stage === "verify";
+  const prePublishSafe = !hasPublish
+    && !manifestMismatchFlag
+    && (PRE_PUBLISH_ONLY_STAGES.has(anomaly.stage)
+      || (anomaly.stage === "publish" && PRE_PUBLISH_ONLY_CODES.has(anomaly.code)));
   return {
     anomaly: { stage: anomaly.stage, code: anomaly.code, detail },
-    rollbackRisk,
+    rollbackRisk: !prePublishSafe,
   };
 }
 
 function chainStateFilePath(chainStatePath, env, workflowFile) {
+  if (!Object.hasOwn(CHAIN_WORKFLOWS, workflowFile)) return null;
   if (chainStatePath !== undefined && chainStatePath !== "") return chainStatePath;
-  if (
-    Object.hasOwn(CHAIN_WORKFLOWS, workflowFile)
-    && typeof env?.RUNNER_TEMP === "string"
-    && path.isAbsolute(env.RUNNER_TEMP)
-  ) {
+  if (typeof env?.RUNNER_TEMP === "string" && path.isAbsolute(env.RUNNER_TEMP)) {
     return path.join(env.RUNNER_TEMP, "chain-state.json");
   }
   return null;
+}
+
+async function readBoundedUtf8(file, maxBytes) {
+  const handle = await open(file, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(maxBytes + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, null);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    if (offset > maxBytes) {
+      fail("CHAIN_STATE", "file exceeds size limit");
+    }
+    return buffer.subarray(0, offset).toString("utf8");
+  } finally {
+    await handle.close();
+  }
 }
 
 async function readChainState({ chainStatePath, env, workflowFile, readText }) {
@@ -529,7 +555,7 @@ async function readChainState({ chainStatePath, env, workflowFile, readText }) {
   if (file === null) return null;
   let text;
   try {
-    text = await readText(file);
+    text = readText ? await readText(file) : await readBoundedUtf8(file, MAX_CHAIN_STATE_BYTES);
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     throw error;
@@ -543,7 +569,7 @@ async function readChainState({ chainStatePath, env, workflowFile, readText }) {
   } catch {
     return fail("CHAIN_STATE", "not JSON");
   }
-  return validatedChainState(parsed);
+  return parsed;
 }
 
 export function planRefreshFailureSummary({
@@ -639,16 +665,17 @@ export async function reportRefreshFailure({
   runGh = defaultRunGh,
   now = () => new Date(),
   orphan,
-  readText = (file) => readFile(file, "utf8"),
+  readText,
   appendText = (file, text) => appendFile(file, text, "utf8"),
   emitAnnotation = (line) => process.stderr.write(`${line}\n`),
 } = {}) {
   void runGh;
+  const readUtf8 = readText ?? ((file) => readFile(file, "utf8"));
   const { failuresPath, overdueList, sourceId, reason: reasonArg, chainStatePath, ...args } = parseArgs(argv);
   const input = validated(args);
   const overdue = parseOverdue(overdueList);
-  const reason = await resolveFailureReason({ reasonArg, env, runId: input.runId, readText });
-  const failures = await readFailures(failuresPath, readText);
+  const reason = await resolveFailureReason({ reasonArg, env, runId: input.runId, readText: readUtf8 });
+  const failures = await readFailures(failuresPath, readUtf8);
   const chainState = await readChainState({ chainStatePath, env, workflowFile: input.workflowFile, readText });
   const plan = planRefreshFailureSummary({ ...input, now: now(), orphan, failures, overdue, sourceId, reason, chainState });
   emitAnnotation(plan.annotation);

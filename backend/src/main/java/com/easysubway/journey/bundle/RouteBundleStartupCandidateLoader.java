@@ -100,17 +100,20 @@ public final class RouteBundleStartupCandidateLoader {
 			} catch (RouteBundlePublicationObjectFetcher.AcquisitionException
 				| RouteBundleInspectionException
 				| RouteBundleHandoffException
-				| RouteBundleActivationException
-				| IllegalArgumentException exception) {
+				| RouteBundleActivationException exception) {
 				if (!properties.allowDegradedStartup()) {
 					throw exception;
 				}
-				if (!properties.autoActivateOnStartup()
-					&& exception instanceof RouteBundleActivationException activation
-					&& activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_STAGED) {
-					bootstrapCompleted.set(true);
-					lastDegradedReason.set(null);
-					return;
+				if (exception instanceof RouteBundleActivationException activation) {
+					if (!properties.autoActivateOnStartup()
+						&& activation.reason() == RouteBundleActivationException.Reason.CANDIDATE_ALREADY_STAGED) {
+						bootstrapCompleted.set(true);
+						lastDegradedReason.set(null);
+						return;
+					}
+					if (activation.reason() == RouteBundleActivationException.Reason.BUNDLE_STALE) {
+						bootstrapCompleted.set(true);
+					}
 				}
 				String reasonKey = exception.getClass().getSimpleName() + ":" + exception.getMessage();
 				if (!reasonKey.equals(lastDegradedReason.getAndSet(reasonKey))) {
@@ -140,7 +143,21 @@ public final class RouteBundleStartupCandidateLoader {
 			fetched,
 			properties.trustedKeys());
 		Instant verifiedAt = clock.instant();
-		return assembler.assemble(admitted, COLD_CANDIDATE_GENERATION, verifiedAt);
+		try {
+			return assembler.assemble(admitted, COLD_CANDIDATE_GENERATION, verifiedAt);
+		} catch (IllegalArgumentException exception) {
+			if (RouteBundleCandidateAssembler.OUTSIDE_BUNDLE_WINDOW_MESSAGE.equals(exception.getMessage())) {
+				Instant freshUntil = admitted.verifiedDescriptorSignature()
+					.descriptor()
+					.identity()
+					.freshUntilInstant();
+				throw new RouteBundleActivationException(
+					!verifiedAt.isBefore(freshUntil)
+						? RouteBundleActivationException.Reason.BUNDLE_STALE
+						: RouteBundleActivationException.Reason.BUNDLE_FUTURE);
+			}
+			throw exception;
+		}
 	}
 
 	@FunctionalInterface

@@ -9,6 +9,8 @@ import java.util.Objects;
 /** Compiles one already-admitted publication into an immutable candidate token. */
 public final class RouteBundleCandidateAssembler {
 
+	static final String OUTSIDE_BUNDLE_WINDOW_MESSAGE =
+		"candidate verification time is outside the bundle window";
 	private static final String MANIFEST_PATH = "manifest.json";
 	private static final List<String> PAYLOAD_PATHS = List.of(
 		"payload/accessibility.sqlite.zst",
@@ -84,7 +86,7 @@ public final class RouteBundleCandidateAssembler {
 		Objects.requireNonNull(verifiedAt, "verifiedAt");
 		if (verifiedAt.isBefore(identity.activeFromInstant())
 			|| !verifiedAt.isBefore(identity.freshUntilInstant())) {
-			throw new IllegalArgumentException("candidate verification time is outside the bundle window");
+			throw new IllegalArgumentException(OUTSIDE_BUNDLE_WINDOW_MESSAGE);
 		}
 
 		var payloads = new LinkedHashMap<String, byte[]>(PAYLOAD_PATHS.size());

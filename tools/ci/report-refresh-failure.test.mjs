@@ -626,7 +626,58 @@ test("체인 실패 보고는 RUNNER_TEMP/chain-state.json의 실제 anomaly.cod
     assert.match(prePublish.annotation, /단계=publish 코드=CHAIN_MAIN_MOVED/u);
     assert.doesNotMatch(prePublish.annotation, /rollback\.manifestMismatch/u);
 
-    // 2) publish 이후 deploy 실패: anomaly.code와 rollback.manifestMismatch 안내가 모두 포함된다.
+    // 2) publish 단계라도 production-publish 이후 실패(PUBLISH_MANIFEST_MISMATCH, publish 필드 미기록)는 anomaly.code와 rollback.manifestMismatch 안내를 모두 포함한다.
+    await writeFile(chainStateFile, JSON.stringify({
+      schemaVersion: 1,
+      rc: { runId: 50629042377, sha: "c".repeat(40) },
+      hub: { compatRunId: 7001, promotionRunId: 7002 },
+      anomaly: {
+        stage: "publish",
+        code: "PUBLISH_MANIFEST_MISMATCH",
+        detail: "public releaseSequence 212 is not the published 213",
+      },
+    }));
+    const publishMismatch = await reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042382"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    });
+    assert.match(publishMismatch.summary, /- 체인 실패 단계: `publish`/u);
+    assert.match(publishMismatch.summary, /- 체인 이상 코드: `PUBLISH_MANIFEST_MISMATCH`/u);
+    assert.ok(publishMismatch.summary.includes(CHAIN_ROLLBACK_NOTE));
+    assert.match(publishMismatch.annotation, /단계=publish 코드=PUBLISH_MANIFEST_MISMATCH/u);
+    assert.match(publishMismatch.annotation, /rollback\.manifestMismatch 확인 필요/u);
+
+    // 3) anomaly 없이 publish만 기록된 경우(디스크립터 다운로드 실패 등)는 rollback.manifestMismatch 안내를 유지하고, rc만 있는 경우(hub-gates 이전)는 생략한다.
+    await writeFile(chainStateFile, JSON.stringify({
+      schemaVersion: 1,
+      rc: { runId: 50629042377, sha: "c".repeat(40) },
+      publish: { runId: 7100, releaseSequence: 213 },
+    }));
+    const publishOnly = await reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042383"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    });
+    assert.ok(publishOnly.summary.includes(CHAIN_ROLLBACK_NOTE));
+    assert.match(publishOnly.annotation, /rollback\.manifestMismatch 확인 필요/u);
+
+    await writeFile(chainStateFile, JSON.stringify({
+      schemaVersion: 1,
+      rc: { runId: 50629042377, sha: "c".repeat(40) },
+    }));
+    const rcOnly = await reportRefreshFailure({
+      argv: ["--workflow", "datapack-release-cross-repo-chain.yml", "--repository", repository, "--run-id", "50629042384"],
+      env: { RUNNER_TEMP: dir },
+      emitAnnotation: (line) => { annotations.push(line); },
+      now: () => start,
+    });
+    assert.equal(rcOnly.summary.includes(CHAIN_ROLLBACK_NOTE), false);
+    assert.doesNotMatch(rcOnly.annotation, /rollback\.manifestMismatch/u);
+
+    // 4) publish 이후 deploy 실패: anomaly.code와 rollback.manifestMismatch 안내가 모두 포함된다.
     await writeFile(chainStateFile, JSON.stringify({
       schemaVersion: 1,
       publish: { runId: 7100, releaseSequence: 213 },
@@ -650,7 +701,7 @@ test("체인 실패 보고는 RUNNER_TEMP/chain-state.json의 실제 anomaly.cod
     assert.doesNotMatch(postPublish.summary, /\/Users\/secret/u);
     assert.doesNotMatch(postPublish.annotation, /\/Users\/secret/u);
 
-    // 3) 잘못된 JSON 또는 허용 범위 밖 anomaly.code / 크기 초과는 Fail-Closed로 거부한다.
+    // 5) 잘못된 JSON 또는 허용 범위 밖 anomaly.code / 크기 초과는 Fail-Closed로 거부한다.
     const beforeAnnotations = annotations.length;
     await writeFile(chainStateFile, "not json");
     await assert.rejects(reportRefreshFailure({

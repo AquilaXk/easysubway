@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -496,9 +497,72 @@ class RouteBundleStartupCandidateLoaderTest {
 	}
 
 	@Test
-	@DisplayName("실제 assembler가 만료 창 밖(IllegalArgumentException)으로 거부해도 allowDegradedStartup=true면 degraded로 기동하고 false면 예외를 전파한다")
-	void allowDegradedStartupHandlesAssemblerOutOfWindowIllegalArgumentException() {
+	@DisplayName("실제 assembler의 만료·미래 창 밖 예외는 degraded에서 각각 영구 중단·재시도로 처리하고, 비창구 IllegalArgumentException은 전파한다")
+	void allowDegradedStartupHandlesAssemblerWindowAndPropagatesNonWindowIllegalArgumentException() {
 		var fetched = mock(RouteBundlePublicationObjectFetcher.FetchedPublicationObjects.class);
+		var degradedProps = new RouteBundleStartupProperties(
+			Base64.getEncoder().encodeToString(DESCRIPTOR),
+			ACTIVATION_ID,
+			"https://objects.example.com",
+			"launch-2026",
+			PUBLIC_KEY_PEM,
+			null,
+			null,
+			true,
+			true);
+		var realAssembler = new RouteBundleCandidateAssembler(input -> mock(RouteBundleRuntimeView.class));
+
+		// 1) 이미 만료된 시작 번들(now >= freshUntil): allowDegradedStartup=true면 1회만 조회 후 영구 degraded(재시도 fetch 없음)
+		var expiredAdmission = admittedWithWindow(NOW.minusSeconds(3600), NOW.minusSeconds(1));
+		var expiredFetcher = successfulFetcher(fetched);
+		var expiredRegistry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		var degradedExpiredLoader = new RouteBundleStartupCandidateLoader(
+			degradedProps, expiredFetcher, successfulAdmission(expiredAdmission), realAssembler, expiredRegistry,
+			Clock.fixed(NOW, ZoneOffset.UTC));
+
+		degradedExpiredLoader.bootstrapOnStartup();
+		degradedExpiredLoader.retryBootstrapIfPending();
+		verify(expiredFetcher, times(1)).fetch(DESCRIPTOR, ACTIVATION_ID);
+		var unavailable = assertThrows(RouteBundleActivationException.class, expiredRegistry::activeSnapshot);
+		org.junit.jupiter.api.Assertions.assertEquals(
+			RouteBundleActivationException.Reason.BUNDLE_UNAVAILABLE, unavailable.reason());
+
+		// allowDegradedStartup=false: 동일 만료 번들은 BUNDLE_STALE로 Fail-Closed 전파한다.
+		var strictLoader = loader(
+			successfulFetcher(fetched), successfulAdmission(expiredAdmission), realAssembler,
+			new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC)));
+		var staleThrown = assertThrows(RouteBundleActivationException.class, strictLoader::bootstrapOnStartup);
+		org.junit.jupiter.api.Assertions.assertEquals(
+			RouteBundleActivationException.Reason.BUNDLE_STALE, staleThrown.reason());
+
+		// 2) 미래 시작 번들(now < activeFrom): allowDegradedStartup=true면 degraded 기동 후 주기 재시도를 계속한다.
+		var futureAdmission = admittedWithWindow(NOW.plusSeconds(600), NOW.plusSeconds(3600));
+		var futureFetcher = successfulFetcher(fetched);
+		var futureRegistry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
+		var degradedFutureLoader = new RouteBundleStartupCandidateLoader(
+			degradedProps, futureFetcher, successfulAdmission(futureAdmission), realAssembler, futureRegistry,
+			Clock.fixed(NOW, ZoneOffset.UTC));
+
+		degradedFutureLoader.bootstrapOnStartup();
+		degradedFutureLoader.retryBootstrapIfPending();
+		verify(futureFetcher, times(2)).fetch(DESCRIPTOR, ACTIVATION_ID);
+		assertThrows(RouteBundleActivationException.class, futureRegistry::activeSnapshot);
+
+		// 3) 창 밖 오류가 아닌 IllegalArgumentException(무결성 불일치 등)은 allowDegradedStartup=true여도 삼키지 않고 전파한다.
+		var mismatchAssembler = mock(RouteBundleCandidateAssembler.class);
+		when(mismatchAssembler.assemble(expiredAdmission, 1, NOW))
+			.thenThrow(new IllegalArgumentException("route-bundle candidate identity mismatch"));
+		var integrityLoader = new RouteBundleStartupCandidateLoader(
+			degradedProps, successfulFetcher(fetched), successfulAdmission(expiredAdmission), mismatchAssembler,
+			new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC));
+		var integrityThrown = assertThrows(IllegalArgumentException.class, integrityLoader::bootstrapOnStartup);
+		org.junit.jupiter.api.Assertions.assertEquals(
+			"route-bundle candidate identity mismatch", integrityThrown.getMessage());
+	}
+
+	private static RouteBundleObjectAdmission.VerifiedPublicationObjectAdmission admittedWithWindow(
+		Instant activeFrom,
+		Instant freshUntil) {
 		var verified = mock(RouteBundleObjectAdmission.VerifiedPublicationObjectAdmission.class);
 		var descriptorSignature = mock(RouteBundleCurrentKeyVerifier.VerifiedPublicationDescriptorSignature.class);
 		var descriptor = mock(RouteBundlePublicationDescriptor.class);
@@ -517,39 +581,9 @@ class RouteBundleStartupCandidateLoaderTest {
 			new RouteBundlePublicationDescriptor.PublishedObject("payload/fare.sqlite.zst", "k2", 1, "2".repeat(64)),
 			new RouteBundlePublicationDescriptor.PublishedObject("payload/timetable.sqlite.zst", "k3", 1, "3".repeat(64)),
 			new RouteBundlePublicationDescriptor.PublishedObject("payload/topology.sqlite.zst", "k4", 1, "4".repeat(64))));
-		when(identity.activeFromInstant()).thenReturn(NOW.minusSeconds(3600));
-		when(identity.freshUntilInstant()).thenReturn(NOW.minusSeconds(1));
-
-		var realAssembler = new RouteBundleCandidateAssembler(input -> mock(RouteBundleRuntimeView.class));
-		var degradedProps = new RouteBundleStartupProperties(
-			Base64.getEncoder().encodeToString(DESCRIPTOR),
-			ACTIVATION_ID,
-			"https://objects.example.com",
-			"launch-2026",
-			PUBLIC_KEY_PEM,
-			null,
-			null,
-			true,
-			true);
-		var registry = new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC));
-		var degradedLoader = new RouteBundleStartupCandidateLoader(
-			degradedProps, successfulFetcher(fetched), successfulAdmission(verified), realAssembler, registry,
-			Clock.fixed(NOW, ZoneOffset.UTC));
-
-		// allowDegradedStartup=true: CrashLoopBackOff 없이 기동하고 active는 비어 503 Fail-Closed를 유지한다.
-		degradedLoader.bootstrapOnStartup();
-		degradedLoader.retryBootstrapIfPending();
-		var unavailable = assertThrows(RouteBundleActivationException.class, registry::activeSnapshot);
-		org.junit.jupiter.api.Assertions.assertEquals(
-			RouteBundleActivationException.Reason.BUNDLE_UNAVAILABLE, unavailable.reason());
-
-		// allowDegradedStartup=false: 동일 만료 번들은 IllegalArgumentException을 그대로 전파한다.
-		var strictLoader = loader(
-			successfulFetcher(fetched), successfulAdmission(verified), realAssembler,
-			new RouteBundleActivationRegistry(Clock.fixed(NOW, ZoneOffset.UTC)));
-		var thrown = assertThrows(IllegalArgumentException.class, strictLoader::bootstrapOnStartup);
-		org.junit.jupiter.api.Assertions.assertEquals(
-			"candidate verification time is outside the bundle window", thrown.getMessage());
+		when(identity.activeFromInstant()).thenReturn(activeFrom);
+		when(identity.freshUntilInstant()).thenReturn(freshUntil);
+		return verified;
 	}
 
 	private static RouteBundleStartupCandidateLoader loader(
