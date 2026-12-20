@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -84,4 +85,49 @@ test('pruneWorktrees queries git branch --merged at most once across multiple wo
   assert.deepEqual(pruned, ['/repo-wt-1', '/repo-wt-3']);
   const mergedCalls = calls.filter((cmd) => cmd.startsWith('branch --merged'));
   assert.equal(mergedCalls.length, 1);
+});
+
+test('pruneWorktrees protects primary checkout and current repoDir, and invokes remove/prune when live', () => {
+  const currentRepo = path.resolve('.');
+  const calls = [];
+  const execGit = (args) => {
+    calls.push(args);
+    if (args[0] === 'worktree' && args[1] === 'list') {
+      return [
+        'worktree /primary-on-merged-feature',
+        'HEAD 11111111',
+        'branch refs/heads/feat/primary-merged',
+        '',
+        `worktree ${currentRepo}`,
+        'HEAD 22222222',
+        'branch refs/heads/feat/self-merged',
+        '',
+        'worktree /repo-wt-removable',
+        'HEAD 33333333',
+        'branch refs/heads/feat/removable',
+        '',
+        'worktree /repo-wt-locked',
+        'HEAD 44444444',
+        'branch refs/heads/feat/locked',
+      ].join('\n');
+    }
+    if (args[0] === 'branch' && args[1] === '--merged') {
+      return '* main\n+ feat/primary-merged\n+ feat/self-merged\n+ feat/removable\n+ feat/locked\n';
+    }
+    if (args[0] === 'worktree' && args[1] === 'remove' && args[3] === '/repo-wt-locked') {
+      throw new Error('worktree is locked');
+    }
+    return '';
+  };
+
+  const pruned = pruneWorktrees({ repoDir: '.', dryRun: false, execGit });
+  assert.deepEqual(pruned, ['/repo-wt-removable']);
+  assert.deepEqual(
+    calls.filter((args) => args[0] === 'worktree' && args[1] === 'remove'),
+    [
+      ['worktree', 'remove', '--force', '/repo-wt-removable'],
+      ['worktree', 'remove', '--force', '/repo-wt-locked'],
+    ],
+  );
+  assert.ok(calls.some((args) => args[0] === 'worktree' && args[1] === 'prune'));
 });
