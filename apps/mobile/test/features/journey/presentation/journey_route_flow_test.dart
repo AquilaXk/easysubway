@@ -587,11 +587,7 @@ void main() {
 
       final summary = find.byKey(const Key('journey-summary'));
       expect(
-        find.descendant(of: summary, matching: find.text('출발 오전 5:11')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: summary, matching: find.text('도착 오전 7:28')),
+        find.descendant(of: summary, matching: find.text('오전 5:11 - 오전 7:28')),
         findsOneWidget,
       );
       expect(
@@ -611,11 +607,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.descendant(of: summary, matching: find.text('출발 오전 5:11')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: summary, matching: find.text('도착 오전 7:28')),
+        find.descendant(of: summary, matching: find.text('오전 5:11 - 오전 7:28')),
         findsOneWidget,
       );
     });

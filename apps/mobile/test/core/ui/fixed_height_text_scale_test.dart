@@ -300,8 +300,8 @@ void main() {
             lessThanOrEqualTo(box.width + 0.01),
             reason: '$badge 배지 폭 잘림',
           );
-          // 구간 막대 높이(24dp)는 글자 배율을 따라 자라고 마크는 막대 높이와 같다.
-          final side = scale == 1.0 ? 24.0 : 48.0;
+          // 구간 막대 높이(18dp)는 글자 배율을 따라 자라고 마크는 막대 높이와 같다.
+          final side = scale == 1.0 ? 18.0 : 36.0;
           expect(box.height, side, reason: '$badge $scale배 높이');
           if (badge == '2') {
             expect(box, Size(side, side), reason: '호선 번호는 정원');

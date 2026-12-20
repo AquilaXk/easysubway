@@ -183,9 +183,14 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final canNext = enabled && _departure is! JourneyLastTrain;
     final label = journeyDepartureBarLabel(_departure, _now());
     final buttonStyle = compact ? _compactBarButtonStyle : _barButtonStyle;
-    final labelFontSize = compact ? 15.0 : 17.0;
+    final labelFontSize = compact ? 14.0 : 16.0;
     final isScaledUp =
         MediaQuery.textScalerOf(context).scale(labelFontSize) > 22;
+    final hasDepartSuffix = label.endsWith(' 출발');
+    final accentText = hasDepartSuffix
+        ? label.substring(0, label.length - 3)
+        : label;
+    final suffixText = hasDepartSuffix ? ' 출발' : '';
     final timeButton = Semantics(
       button: true,
       label: '출발 시각 설정, $label',
@@ -200,22 +205,37 @@ extension _JourneySearchControls on _JourneySearchScreenState {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Flexible(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: labelFontSize,
-                  fontWeight: EasySubwayFontWeight.emphasis,
-                  color: EasySubwayAccessibleColors.primary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: accentText,
+                      style: TextStyle(
+                        fontSize: labelFontSize,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        color: EasySubwayAccessibleColors.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (suffixText.isNotEmpty)
+                      TextSpan(
+                        text: suffixText,
+                        style: TextStyle(
+                          fontSize: labelFontSize,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                          color: EasySubwayAccessibleColors.text,
+                        ),
+                      ),
+                  ],
                 ),
+                textAlign: TextAlign.center,
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 2),
             const AppSvgIcon.tabler(
               'chevron-down',
-              size: 16,
-              color: EasySubwayAccessibleColors.primary,
+              size: 14,
+              color: EasySubwayAccessibleColors.text,
             ),
           ],
         ),
@@ -380,12 +400,12 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final destinationName = _draft.destination?.displayName ?? '도착역';
     return Container(
       key: const Key('journey-result-route-header'),
-      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
       decoration: const ShapeDecoration(
         color: EasySubwayAccessibleColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(
-            Radius.circular(EasySubwayRadius.card),
+            Radius.circular(EasySubwayRadius.control),
           ),
           side: BorderSide(color: EasySubwayAccessibleColors.line),
         ),
@@ -396,53 +416,66 @@ extension _JourneySearchControls on _JourneySearchScreenState {
         children: [
           Row(
             children: [
-              const RouteRoleDot(color: EasySubwayRouteDotColors.origin),
-              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  originName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayAccessibleColors.text,
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: AppSvgIcon.tabler(
-                  'chevron-right',
-                  size: 16,
-                  color: EasySubwayAccessibleColors.contentMuted,
-                ),
-              ),
-              const RouteRoleDot(color: EasySubwayRouteDotColors.destination),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  destinationName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayAccessibleColors.text,
-                  ),
+                child: Row(
+                  children: [
+                    const RouteRoleDot(color: EasySubwayRouteDotColors.origin),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        originName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                          color: EasySubwayAccessibleColors.text,
+                        ),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: AppSvgIcon.tabler(
+                        'arrow-right',
+                        size: 15,
+                        color: EasySubwayAccessibleColors.contentSecondary,
+                      ),
+                    ),
+                    const RouteRoleDot(
+                      color: EasySubwayRouteDotColors.destination,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        destinationName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: EasySubwayFontWeight.emphasis,
+                          color: EasySubwayAccessibleColors.text,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               TextButton.icon(
                 key: const Key('journey-result-edit-route-button'),
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(56, EasySubwayTouchTarget.general),
+                  minimumSize: const Size(48, EasySubwayTouchTarget.iconOnly),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                  ),
                 ),
                 onPressed: () =>
                     _updateState(() => _showRouteInputAfterResult = true),
                 icon: const AppSvgIcon.tabler(
                   'edit',
-                  size: 18,
+                  size: 15,
                   color: EasySubwayAccessibleColors.interactionPrimary,
                 ),
                 label: const Text('변경'),

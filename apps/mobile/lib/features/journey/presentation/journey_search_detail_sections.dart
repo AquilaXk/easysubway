@@ -122,9 +122,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
         Padding(
           padding: const EdgeInsets.fromLTRB(
             EasySubwaySpacing.lg,
+            14,
             EasySubwaySpacing.lg,
-            EasySubwaySpacing.lg,
-            EasySubwaySpacing.lg,
+            14,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,27 +143,21 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                         onPressed: _isSavingRoute ? null : _toggleSaveRoute,
                         style: IconButton.styleFrom(
                           minimumSize: const Size.square(
-                            EasySubwayTouchTarget.general,
+                            EasySubwayTouchTarget.iconOnly,
                           ),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           padding: EdgeInsets.zero,
                         ),
                         icon: AppSvgIcon.tabler(
                           _routeSaved ? 'star-filled' : 'star',
-                          size: 26,
+                          size: 24,
                           color: _routeSaved
                               ? EasySubwayAccessibleColors.interactionPrimary
                               : EasySubwayAccessibleColors.contentMuted,
                         ),
                       ),
-                onDepartureTap:
-                    _isAlarmTransitioning ||
-                        _controller.state.status ==
-                            JourneySearchStatus.searching
-                    ? null
-                    : () => unawaited(_openDepartureSheet()),
               ),
-              const SizedBox(height: EasySubwaySpacing.lg),
+              const SizedBox(height: EasySubwaySpacing.md),
               JourneySegmentBar(
                 segments: viewModel.segments,
                 semanticsLabel: viewModel.segmentsSemanticsLabel,
@@ -180,14 +174,13 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
             color: EasySubwayAccessibleColors.line,
           ),
         Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: isScaledUp
-                ? EasySubwaySpacing.md
-                : EasySubwaySpacing.lg,
-            vertical: EasySubwaySpacing.sm,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: EasySubwaySpacing.xs),
           child: JourneyTimeline(
             nodes: viewModel.timeline,
+            leftPadding: isScaledUp ? EasySubwaySpacing.md : 14.0,
+            rightPadding: isScaledUp
+                ? EasySubwaySpacing.md
+                : EasySubwaySpacing.lg,
             isRideExpanded: (legIndex) =>
                 _expandedRideKeys.contains('${journey.journeyId}:$legIndex'),
             onToggleRide: (legIndex) => _updateState(() {

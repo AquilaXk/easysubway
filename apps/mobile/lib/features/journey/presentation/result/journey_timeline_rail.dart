@@ -14,15 +14,13 @@ class _Track {
 enum _StepMarkerKind { boarding, alighting, endpoint }
 
 class _StepMarker {
-  const _StepMarker.boarding({
-    required this.svgIconName,
-    required this.color,
-    required this.time,
-  }) : kind = _StepMarkerKind.boarding;
+  const _StepMarker.boarding({required this.color, required this.time})
+    : kind = _StepMarkerKind.boarding,
+      svgIconName = null;
 
   const _StepMarker.alighting({required this.color, required this.time})
     : kind = _StepMarkerKind.alighting,
-      svgIconName = null;
+      svgIconName = 'walk';
 
   const _StepMarker.endpoint({
     required this.svgIconName,
@@ -76,14 +74,14 @@ class _Rail extends StatelessWidget {
               painter: _TrackSegmentPainter(
                 track: track,
                 topInset: 0,
-                bottomInset: 3,
+                bottomInset: track.dotted ? 2 : 0,
               ),
             ),
           )
         else
           const SizedBox(height: EasySubwaySpacing.md),
         _markerIcon(marker),
-        const SizedBox(height: 3),
+        const SizedBox(height: 2),
         _markerTime(marker),
         if (spec.below case final track?)
           Expanded(
@@ -92,7 +90,7 @@ class _Rail extends StatelessWidget {
               child: CustomPaint(
                 painter: _TrackSegmentPainter(
                   track: track,
-                  topInset: 4,
+                  topInset: track.dotted ? 3 : 0,
                   bottomInset: 0,
                 ),
               ),
@@ -106,54 +104,64 @@ class _Rail extends StatelessWidget {
 
   Widget _markerIcon(_StepMarker marker) {
     if (marker.kind == _StepMarkerKind.alighting) {
-      return SizedBox.square(
+      return const SizedBox.square(
         dimension: _markerDiameter,
-        child: Center(
-          child: SizedBox.square(
-            dimension: _alightingDiameter,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surface,
-                shape: CircleBorder(
-                  side: BorderSide(color: marker.color, width: 2.5),
-                ),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: EasySubwayAccessibleColors.surface,
+            shape: CircleBorder(
+              side: BorderSide(
+                color: EasySubwayAccessibleColors.contentMuted,
+                width: 1.5,
               ),
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 10,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: marker.color,
-                      shape: const CircleBorder(),
-                    ),
-                  ),
-                ),
-              ),
+            ),
+          ),
+          child: Center(
+            child: AppSvgIcon.tabler(
+              'walk',
+              size: 15,
+              color: EasySubwayAccessibleColors.contentMuted,
             ),
           ),
         ),
       );
     }
-    final diameter = marker.kind == _StepMarkerKind.endpoint
-        ? _alightingDiameter
-        : _markerDiameter;
-    final iconSize = marker.kind == _StepMarkerKind.endpoint ? 14.0 : 16.0;
+    if (marker.kind == _StepMarkerKind.boarding) {
+      return SizedBox.square(
+        dimension: _markerDiameter,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: EasySubwayAccessibleColors.surface,
+            shape: CircleBorder(
+              side: BorderSide(color: marker.color, width: 1.5),
+            ),
+          ),
+          child: Center(
+            child: AppSvgIcon(
+              'assets/icons/journey_subway_front.svg',
+              size: 16,
+              color: marker.color,
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox.square(
       dimension: _markerDiameter,
       child: Center(
         child: SizedBox.square(
-          dimension: diameter,
+          dimension: _endpointDiameter,
           child: DecoratedBox(
             decoration: ShapeDecoration(
               color: EasySubwayAccessibleColors.surface,
               shape: CircleBorder(
-                side: BorderSide(color: marker.color, width: 2),
+                side: BorderSide(color: marker.color, width: 1.5),
               ),
             ),
             child: Center(
               child: AppSvgIcon.tabler(
                 marker.svgIconName!,
-                size: iconSize,
+                size: 14,
                 color: marker.color,
               ),
             ),
@@ -169,7 +177,7 @@ class _Rail extends StatelessWidget {
         color: EasySubwayAccessibleColors.surface,
         shape: RoundedRectangleBorder(
           side: const BorderSide(color: EasySubwayAccessibleColors.line),
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control / 2),
         ),
       ),
       child: Padding(
@@ -183,7 +191,7 @@ class _Rail extends StatelessWidget {
   }
 }
 
-const _alightingDiameter = 24.0;
+const _endpointDiameter = 24.0;
 
 class _ContinuousRailPainter extends CustomPainter {
   _ContinuousRailPainter(this.spec);
@@ -193,12 +201,18 @@ class _ContinuousRailPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final x = size.width / 2;
-    final split = size.height / 2;
-    if (spec.above case final track?) {
-      _paintTrackSpan(canvas, track, x, 0, split);
-    }
-    if (spec.below case final track?) {
-      _paintTrackSpan(canvas, track, x, split, size.height);
+    final above = spec.above;
+    final below = spec.below;
+    if (above != null && below != null && above.dotted && below.dotted) {
+      _paintTrackSpan(canvas, above, x, 0, size.height);
+    } else {
+      final split = size.height / 2;
+      if (above != null) {
+        _paintTrackSpan(canvas, above, x, 0, split);
+      }
+      if (below != null) {
+        _paintTrackSpan(canvas, below, x, split, size.height);
+      }
     }
     if (spec.stopDot) {
       canvas.drawCircle(
@@ -247,8 +261,8 @@ void _paintTrackSpan(
   double top,
   double bottom,
 ) {
-  final paint = Paint()..color = track.color;
   if (!track.dotted) {
+    final paint = Paint()..color = track.color;
     canvas.drawRect(
       Rect.fromLTRB(
         x - _rideTrackWidth / 2,
@@ -260,6 +274,7 @@ void _paintTrackSpan(
     );
     return;
   }
+  final paint = Paint()..color = track.color.withValues(alpha: 0.40);
   for (
     var y = top + _walkDotGap / 2;
     y <= bottom - _walkDotRadius;

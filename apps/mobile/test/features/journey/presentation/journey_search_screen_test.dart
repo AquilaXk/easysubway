@@ -84,8 +84,7 @@ void main() {
     // 후보는 서버 순서의 가로 탭이고, 첫 후보가 기본 선택된다.
     expect(tester.getTopLeft(first).dx, lessThan(tester.getTopLeft(second).dx));
     expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
-    expect(find.text('출발 오전 9:00'), findsOneWidget);
-    expect(find.text('도착 오전 9:05'), findsOneWidget);
+    expect(find.text('오전 9:00 - 오전 9:05'), findsOneWidget);
     expect(
       tester.getSemantics(first).flagsCollection.isSelected,
       Tristate.isTrue,
@@ -1598,8 +1597,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('출발 오전 9:00'), findsOneWidget);
-    expect(find.text('도착 오전 9:35'), findsOneWidget);
+    expect(find.text('오전 9:00 - 오전 9:35'), findsOneWidget);
     expect(find.text('카드 1,550원'), findsOneWidget);
     expect(find.text('빠른 환승: 3-2'), findsOneWidget);
     expect(find.textContaining('계단'), findsNothing);
@@ -1622,8 +1620,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('출발 오전 9:01'), findsOneWidget);
-    expect(find.text('도착 오전 9:41'), findsOneWidget);
+    expect(find.text('오전 9:01 - 오전 9:41'), findsOneWidget);
     // 운임이 없으면 운임 칸만 빠진다.
     expect(
       find.descendant(
@@ -2239,11 +2236,33 @@ void main() {
       expect(rect.right, lessThanOrEqualTo(390));
     }
 
-    // 요약 시간 칸은 출발·도착 시각을 나눠 보여 주고,
+    // 요약 시간은 2.0x에서 하이픈을 줄 끝에 붙인 토큰 단위로 줄바꿈되고,
     // 운임 구분선("|")이 운임과 같은 줄에 붙는다.
-    expect(find.text('출발 오전 9:00'), findsOneWidget);
-    expect(find.text('도착 오전 9:35'), findsOneWidget);
     final summaryFinder = find.byKey(const Key('journey-summary'));
+    expect(
+      find
+              .descendant(
+                of: summaryFinder,
+                matching: find.text('오전 9:00 - 오전 9:35'),
+              )
+              .evaluate()
+              .isNotEmpty ||
+          (find
+                  .descendant(
+                    of: summaryFinder,
+                    matching: find.text('오전\u00A09:00\u00A0-'),
+                  )
+                  .evaluate()
+                  .isNotEmpty &&
+              find
+                  .descendant(
+                    of: summaryFinder,
+                    matching: find.text('오전\u00A09:35'),
+                  )
+                  .evaluate()
+                  .isNotEmpty),
+      isTrue,
+    );
     final fareFinder = find.descendant(
       of: summaryFinder,
       matching: find.text('카드 1,550원'),
@@ -2282,31 +2301,45 @@ void main() {
     expect(find.textContaining('·\u00A08'), findsNothing);
 
     // 타임라인 첫 도보 안내("승강장까지 도보 2분") 및 도착 도보("출구까지 도보 1분")는
-    // 각 토큰이 낱글자로 분리되지 않고 같은 왼쪽 축에 맞춰진다.
-    for (final (prefix, walkToken) in const [
-      ('승강장까지', '도보\u00A02\u2060분'),
-      ('출구까지', '도보\u00A01\u2060분'),
+    // 한 줄에 들어가거나 각 토큰이 낱글자로 분리되지 않고 같은 왼쪽 축에 맞춰진다.
+    for (final (fullText, prefix, walkToken) in const [
+      ('승강장까지 도보 2분', '승강장까지', '도보\u00A02\u2060분'),
+      ('출구까지 도보 1분', '출구까지', '도보\u00A01\u2060분'),
     ]) {
-      final prefixFinder = find.text(prefix);
-      await tester.ensureVisible(prefixFinder);
-      final prefixParagraph = tester.renderObject<RenderParagraph>(
-        prefixFinder,
-      );
-      final prefixLines = prefixParagraph
-          .getBoxesForSelection(
-            TextSelection(baseOffset: 0, extentOffset: prefix.length),
-          )
-          .map((box) => box.top.round())
-          .toSet()
-          .length;
-      expect(prefixLines, 1, reason: '$prefix 한 줄 유지');
-      final walkFinder = find.text(walkToken);
-      expect(walkFinder, findsOneWidget);
-      expect(
-        (tester.getRect(walkFinder).left - tester.getRect(prefixFinder).left)
-            .abs(),
-        lessThanOrEqualTo(0.5),
-      );
+      final fullFinder = find.text(fullText);
+      if (fullFinder.evaluate().isNotEmpty) {
+        await tester.ensureVisible(fullFinder);
+        final fullParagraph = tester.renderObject<RenderParagraph>(fullFinder);
+        final fullLines = fullParagraph
+            .getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: fullText.length),
+            )
+            .map((box) => box.top.round())
+            .toSet()
+            .length;
+        expect(fullLines, 1, reason: '$fullText 한 줄 유지');
+      } else {
+        final prefixFinder = find.text(prefix);
+        await tester.ensureVisible(prefixFinder);
+        final prefixParagraph = tester.renderObject<RenderParagraph>(
+          prefixFinder,
+        );
+        final prefixLines = prefixParagraph
+            .getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: prefix.length),
+            )
+            .map((box) => box.top.round())
+            .toSet()
+            .length;
+        expect(prefixLines, 1, reason: '$prefix 한 줄 유지');
+        final walkFinder = find.text(walkToken);
+        expect(walkFinder, findsOneWidget);
+        expect(
+          (tester.getRect(walkFinder).left - tester.getRect(prefixFinder).left)
+              .abs(),
+          lessThanOrEqualTo(0.5),
+        );
+      }
     }
     final transferWalkFinder = find.text('도보 3분');
     final transferWaitFinder = find.text('환승 대기 8분');
@@ -2477,59 +2510,51 @@ void main() {
     },
   );
 
-  testWidgets(
-    '요약 시간 행은 출발 칸만 드롭다운 화살표와 버튼 시맨틱스를 제공하고, 막차 탭은 Tabler 시계 SVG를 쓴다',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        await _pumpScreen(tester, repository: _Repository());
-        await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
-        await tester.pumpAndSettle();
+  testWidgets('요약은 중복 출발시각 상자 없이 시간 범위 한 줄을 표시하고, 막차 탭과 풀블리드 구분선을 지킨다', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await _pumpScreen(tester, repository: _Repository());
+      await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+      await tester.pumpAndSettle();
 
-        final timeRow = find.byKey(const Key('journey-summary-time-row'));
-        final chevrons = find.descendant(
-          of: timeRow,
+      expect(find.byKey(const Key('journey-summary-time-row')), findsNothing);
+      expect(find.text('오전 9:00 - 오전 9:05'), findsOneWidget);
+      expect(
+        find.byKey(const Key('journey-departure-bar-time')),
+        findsOneWidget,
+      );
+
+      final lastTrainTab = find.byKey(const Key('journey-last-train-tab'));
+      expect(
+        find.descendant(
+          of: lastTrainTab,
           matching: find.byWidgetPredicate(
-            (w) => w is AppSvgIcon && w.assetPath.endsWith('/chevron-down.svg'),
+            (w) => w is AppSvgIcon && w.assetPath.endsWith('/clock.svg'),
           ),
-        );
-        // 출발 시각 칸 1곳만 드롭다운 화살표가 있고, 누를 수 없는 도착 시각 칸에는 없다.
-        expect(chevrons, findsOneWidget);
-        expect(
-          find.bySemanticsLabel(RegExp('^출발 .+, 출발 시각 변경\$')),
-          findsOneWidget,
-        );
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(Icon), findsNothing);
 
-        final lastTrainTab = find.byKey(const Key('journey-last-train-tab'));
-        expect(
-          find.descendant(
-            of: lastTrainTab,
-            matching: find.byWidgetPredicate(
-              (w) => w is AppSvgIcon && w.assetPath.endsWith('/clock.svg'),
-            ),
-          ),
-          findsOneWidget,
-        );
-        expect(find.byType(Icon), findsNothing);
-
-        // 기준 탭과 기준 시각 줄의 구분선은 좌우 전체 폭으로 이어진다.
-        final screenWidth = tester.getSize(find.byType(Scaffold)).width;
-        final tabBarRect = tester.getRect(find.byType(JourneyCriterionTabBar));
-        expect(tabBarRect.left, 0);
-        expect(tabBarRect.right, screenWidth);
-        final basisBox = find.byType(JourneyBasisRow);
-        if (basisBox.evaluate().isNotEmpty) {
-          final basisRect = tester.getRect(basisBox);
-          expect(basisRect.left, 0);
-          expect(basisRect.right, screenWidth);
-        }
-      } finally {
-        semantics.dispose();
+      // 기준 탭과 기준 시각 줄의 구분선은 좌우 전체 폭으로 이어진다.
+      final screenWidth = tester.getSize(find.byType(Scaffold)).width;
+      final tabBarRect = tester.getRect(find.byType(JourneyCriterionTabBar));
+      expect(tabBarRect.left, 0);
+      expect(tabBarRect.right, screenWidth);
+      final basisBox = find.byType(JourneyBasisRow);
+      if (basisBox.evaluate().isNotEmpty) {
+        final basisRect = tester.getRect(basisBox);
+        expect(basisRect.left, 0);
+        expect(basisRect.right, screenWidth);
       }
-    },
-  );
+    } finally {
+      semantics.dispose();
+    }
+  });
 
-  testWidgets('글자 2.0배에서 요약 시간 행은 출발·도착을 세로로 쌓아 말줄임 없이 표시한다', (tester) async {
+  testWidgets('글자 2.0배에서 요약 시간 범위는 말줄임 없이 토큰 단위로 줄바꿈해 표시한다', (tester) async {
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(720, 1600);
     addTearDown(tester.view.reset);
@@ -2556,20 +2581,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    final timeRow = find.byKey(const Key('journey-summary-time-row'));
+    final summary = find.byKey(const Key('journey-summary'));
     final texts = tester
         .widgetList<Text>(
-          find.descendant(of: timeRow, matching: find.byType(Text)),
+          find.descendant(of: summary, matching: find.byType(Text)),
         )
         .toList();
-    expect(texts, hasLength(2));
+    expect(texts, isNotEmpty);
     for (final text in texts) {
       expect(text.maxLines, isNull);
       expect(text.overflow, isNull);
     }
-    final departureRect = tester.getRect(find.text(texts[0].data!));
-    final arrivalRect = tester.getRect(find.text(texts[1].data!));
-    expect(arrivalRect.top, greaterThanOrEqualTo(departureRect.bottom));
+    expect(
+      find.descendant(of: summary, matching: find.text('오전\u00A09:00\u00A0-')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: summary, matching: find.text('오전\u00A09:05')),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

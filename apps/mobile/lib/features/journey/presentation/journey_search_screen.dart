@@ -649,7 +649,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
             children: [routeField, if (pinActionControls) actionControls],
           ),
         ),
-        if (hasResult) ...[const SizedBox(height: 8), _criterionTabs(state)],
+        if (hasResult) ...[const SizedBox(height: 4), _criterionTabs(state)],
       ],
     );
     final Widget scrollBody;

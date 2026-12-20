@@ -223,7 +223,7 @@ void main() {
     },
   );
 
-  testWidgets('JourneySegmentBar 도보 구간은 60초 이상이면 도보 아이콘 배지를 표시한다', (
+  testWidgets('JourneySegmentBar 도보 구간은 60초 이상이면 도보 분 캡슐을 표시한다', (
     tester,
   ) async {
     final now = DateTime.utc(2026, 11, 27, 5, 0);
@@ -304,12 +304,15 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(SvgPicture), findsNWidgets(2));
+    expect(find.byKey(const Key('journey-segment-walk-0')), findsOneWidget);
+    expect(find.byKey(const Key('journey-segment-walk-2')), findsOneWidget);
+    expect(find.text('3분'), findsOneWidget);
+    expect(find.text('2분'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'JourneySegmentBar는 2.0배 390dp 폭에서 도보 배지와 탑승 막대가 한 줄 수평선상에 정렬된다',
+    'JourneySegmentBar는 2.0배 390dp 폭에서 도보 캡슐과 탑승 막대가 한 줄 수평선상에 정렬된다',
     (tester) async {
       await tester.runAsync(loadKoreanTestFont);
       final now = DateTime.utc(2026, 11, 27, 0, 0);
@@ -437,12 +440,14 @@ void main() {
           ),
         ),
       );
-      final walks = find.byWidgetPredicate(
-        (w) => w is AppSvgIcon && w.assetPath.endsWith('/walk.svg'),
-      );
-      expect(walks, findsNWidgets(3));
-      final firstWalkCenterY = tester.getCenter(walks.at(0)).dy;
-      final lastWalkCenterY = tester.getCenter(walks.at(2)).dy;
+      final walk0 = find.byKey(const Key('journey-segment-walk-0'));
+      final walk2 = find.byKey(const Key('journey-segment-walk-2'));
+      final walk4 = find.byKey(const Key('journey-segment-walk-4'));
+      expect(walk0, findsOneWidget);
+      expect(walk2, findsOneWidget);
+      expect(walk4, findsOneWidget);
+      final firstWalkCenterY = tester.getCenter(walk0).dy;
+      final lastWalkCenterY = tester.getCenter(walk4).dy;
       expect(lastWalkCenterY, closeTo(firstWalkCenterY, 2.0));
       expect(tester.takeException(), isNull);
     },
@@ -577,13 +582,15 @@ void main() {
           ),
         ),
       );
-      final walks = find.byWidgetPredicate(
-        (w) => w is AppSvgIcon && w.assetPath.endsWith('/walk.svg'),
-      );
-      expect(walks, findsNWidgets(3));
-      final firstWalkCenterY = tester.getCenter(walks.at(0)).dy;
-      final midWalkCenterY = tester.getCenter(walks.at(1)).dy;
-      final lastWalkCenterY = tester.getCenter(walks.at(2)).dy;
+      final walk0 = find.byKey(const Key('journey-segment-walk-0'));
+      final walk2 = find.byKey(const Key('journey-segment-walk-2'));
+      final walk4 = find.byKey(const Key('journey-segment-walk-4'));
+      expect(walk0, findsOneWidget);
+      expect(walk2, findsOneWidget);
+      expect(walk4, findsOneWidget);
+      final firstWalkCenterY = tester.getCenter(walk0).dy;
+      final midWalkCenterY = tester.getCenter(walk2).dy;
+      final lastWalkCenterY = tester.getCenter(walk4).dy;
       expect(midWalkCenterY, closeTo(firstWalkCenterY, 2.0));
       expect(lastWalkCenterY, closeTo(firstWalkCenterY, 2.0));
       expect(find.text('12분'), findsOneWidget);
@@ -721,13 +728,15 @@ void main() {
           ),
         ),
       );
-      final walks = find.byWidgetPredicate(
-        (w) => w is AppSvgIcon && w.assetPath.endsWith('/walk.svg'),
-      );
-      expect(walks, findsNWidgets(3));
-      final firstWalkCenterY = tester.getCenter(walks.at(0)).dy;
-      final midWalkCenterY = tester.getCenter(walks.at(1)).dy;
-      final lastWalkCenterY = tester.getCenter(walks.at(2)).dy;
+      final walk0 = find.byKey(const Key('journey-segment-walk-0'));
+      final walk2 = find.byKey(const Key('journey-segment-walk-2'));
+      final walk4 = find.byKey(const Key('journey-segment-walk-4'));
+      expect(walk0, findsOneWidget);
+      expect(walk2, findsOneWidget);
+      expect(walk4, findsOneWidget);
+      final firstWalkCenterY = tester.getCenter(walk0).dy;
+      final midWalkCenterY = tester.getCenter(walk2).dy;
+      final lastWalkCenterY = tester.getCenter(walk4).dy;
       expect(midWalkCenterY, closeTo(firstWalkCenterY, 2.0));
       expect(lastWalkCenterY, closeTo(firstWalkCenterY, 2.0));
       expect(find.text('28분'), findsOneWidget);
@@ -829,7 +838,7 @@ void main() {
             ),
             child: Scaffold(
               body: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 25),
+                padding: const EdgeInsets.symmetric(horizontal: 60),
                 child: JourneyTimeline(
                   nodes: vm.timeline,
                   isRideExpanded: (_) => true,
@@ -875,7 +884,7 @@ void main() {
     },
   );
 
-  testWidgets('JourneyTimeline은 하차역 노드에 walk 아이콘을 두지 않고 도보 행에만 둔다', (
+  testWidgets('JourneyTimeline은 하차역 마커에 walk 아이콘을 두고 본문 도보 행은 왼쪽 축에 맞춘다', (
     tester,
   ) async {
     final now = DateTime.utc(2026, 11, 27, 0, 0);
@@ -964,12 +973,20 @@ void main() {
     expect(find.text('교대역 도착'), findsOneWidget);
     final alightRow = find.byKey(const Key('journey-alight-heading-1'));
     expect(alightRow, findsOneWidget);
-    // 도보 아이콘은 출발·도착 도보 행 2곳에만 있고 하차역 원에는 없다.
+    // 승차 마커는 정면 지하철 SVG, 하차 마커는 walk SVG 1곳이고 본문 도보 행에는 중복 아이콘이 없다.
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is AppSvgIcon &&
+            w.assetPath.endsWith('/journey_subway_front.svg'),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.byWidgetPredicate(
         (w) => w is AppSvgIcon && w.assetPath.endsWith('/walk.svg'),
       ),
-      findsNWidgets(2),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });

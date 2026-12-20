@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/rendering.dart';
 
 import '../../../../accessible_design.dart';
-import '../../../../core/format/date_time_labels.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../core/ui/subway_badge.dart';
@@ -54,11 +53,12 @@ class JourneyCriterionTabBar extends StatelessWidget {
         padding: contentPadding,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isScaledUp = MediaQuery.textScalerOf(context).scale(17) > 22;
+            final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 22;
             final lastTrainTab = _tab(
               key: const Key('journey-last-train-tab'),
               label: '막차',
               svgIconName: 'clock',
+              fontSize: 14,
               selected: lastTrainSelected,
               onTap: onLastTrain,
             );
@@ -85,9 +85,9 @@ class JourneyCriterionTabBar extends StatelessWidget {
                 ),
               );
             }
-            final innerSpacing = constraints.maxWidth >= 340
-                ? EasySubwaySpacing.sm
-                : EasySubwaySpacing.lg;
+            final innerSpacing = constraints.maxWidth >= 320
+                ? EasySubwaySpacing.lg
+                : EasySubwaySpacing.sm;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -124,6 +124,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
     required bool selected,
     required VoidCallback? onTap,
     String? svgIconName,
+    double fontSize = 15,
   }) {
     final color = selected
         ? EasySubwayAccessibleColors.text
@@ -164,14 +165,14 @@ class JourneyCriterionTabBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (svgIconName != null) ...[
-                      AppSvgIcon.tabler(svgIconName, size: 18, color: color),
+                      AppSvgIcon.tabler(svgIconName, size: 16, color: color),
                       const SizedBox(width: EasySubwaySpacing.xs),
                     ],
                     Flexible(
                       child: Text(
                         label,
                         style: TextStyle(
-                          fontSize: 17,
+                          fontSize: fontSize,
                           fontWeight: selected
                               ? EasySubwayFontWeight.emphasis
                               : EasySubwayFontWeight.regular,
@@ -189,17 +190,16 @@ class JourneyCriterionTabBar extends StatelessWidget {
     );
   }
 
-  static const _selectedUnderline = 3.0;
+  static const _selectedUnderline = 2.5;
 }
 
-/// 요약: 큰 총시간(`2시간 17분`, 숫자만 크게), 그 아래 `오전 5:11 - 오전 7:28 | 2,850원`.
+/// 요약: 큰 총시간(`2시간 17분`, 숫자만 크게), 그 아래 `오전 5:11 - 오전 7:28 | 카드 2,850원`.
 /// 운임이 없으면 운임 칸을 숨긴다.
 class JourneyResultSummaryView extends StatelessWidget {
   const JourneyResultSummaryView({
     required this.summary,
     required this.showStairStatus,
     this.trailing,
-    this.onDepartureTap,
     super.key,
   });
 
@@ -211,39 +211,22 @@ class JourneyResultSummaryView extends StatelessWidget {
   /// 요약 첫 줄 오른쪽(경로 저장 별표 등).
   final Widget? trailing;
 
-  /// 출발 시각 칸을 눌렀을 때. null이면 표시만 한다.
-  final VoidCallback? onDepartureTap;
-
-  static const _label = TextStyle(
-    fontSize: 13,
-    fontWeight: EasySubwayFontWeight.regular,
-    color: EasySubwayAccessibleColors.secondaryText,
-  );
   static const _number = TextStyle(
-    fontSize: 36,
-    height: 1.2,
+    fontSize: 32,
+    height: 1.15,
     fontWeight: EasySubwayFontWeight.emphasis,
     color: EasySubwayAccessibleColors.text,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static const _unit = TextStyle(
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: EasySubwayFontWeight.regular,
     color: EasySubwayAccessibleColors.text,
   );
   static const _meta = TextStyle(
-    fontSize: 17,
-    color: EasySubwayAccessibleColors.secondaryText,
-  );
-  static const _metaTabular = TextStyle(
-    fontSize: 17,
-    color: EasySubwayAccessibleColors.secondaryText,
-    fontFeatures: [FontFeature.tabularFigures()],
-  );
-  static const _time = TextStyle(
     fontSize: 15,
-    fontWeight: EasySubwayFontWeight.emphasis,
-    color: EasySubwayAccessibleColors.text,
+    height: 1.35,
+    color: EasySubwayAccessibleColors.secondaryText,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
@@ -251,8 +234,6 @@ class JourneyResultSummaryView extends StatelessWidget {
   Widget build(BuildContext context) {
     final fare = summary.fareLabel;
     final showStairFree = showStairStatus && summary.isStairFree;
-    final departure = '출발 ${kstClock(summary.departure)}';
-    final arrival = '도착 ${kstClock(summary.arrival)}';
     return Column(
       key: const Key('journey-summary'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,71 +242,83 @@ class JourneyResultSummaryView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('소요시간', style: _label),
-                  const SizedBox(height: 2),
-                  Semantics(
-                    label: [
-                      summary.semanticsLabel,
-                      if (showStairFree) journeyStairFreeCategoryLabel,
-                    ].join(', '),
-                    child: ExcludeSemantics(
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        spacing: EasySubwaySpacing.sm,
-                        runSpacing: EasySubwaySpacing.xs,
-                        children: [
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                for (final (index, (number, unit))
-                                    in summary.durationParts.indexed) ...[
-                                  if (index > 0)
-                                    const TextSpan(text: ' ', style: _unit),
-                                  TextSpan(text: number, style: _number),
-                                  TextSpan(text: unit, style: _unit),
-                                ],
-                              ],
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(summary.transferLabel, style: _meta),
-                          ),
-                          if (fare != null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox(
-                                    height: 16,
-                                    child: VerticalDivider(
-                                      width: 1,
-                                      color: EasySubwayAccessibleColors.line,
-                                    ),
-                                  ),
-                                  const SizedBox(width: EasySubwaySpacing.sm),
-                                  Flexible(
-                                    child: Text(fare, style: _metaTabular),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
+              child: Semantics(
+                label: [
+                  summary.semanticsLabel,
+                  if (showStairFree) journeyStairFreeCategoryLabel,
+                ].join(', '),
+                child: ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            for (final (index, (number, unit))
+                                in summary.durationParts.indexed) ...[
+                              if (index > 0)
+                                const TextSpan(text: ' ', style: _unit),
+                              TextSpan(text: number, style: _number),
+                              TextSpan(text: unit, style: _unit),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: EasySubwaySpacing.xs),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final baseStyle = DefaultTextStyle.of(
+                            context,
+                          ).style.merge(_meta);
+                          final scaler = MediaQuery.textScalerOf(context);
+                          final fitsSingleLine = _fitsSummarySingleLine(
+                            summary.timesLabel,
+                            baseStyle,
+                            scaler,
+                            constraints.maxWidth,
+                          );
+                          final timeWidgets = fitsSingleLine
+                              ? <Widget>[Text(summary.timesLabel, style: _meta)]
+                              : <Widget>[
+                                  for (final token
+                                      in _nonBreakingSummaryTimeTokens(
+                                        summary.timesLabel,
+                                      ))
+                                    Text(token, style: _meta),
+                                ];
+                          return Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: EasySubwaySpacing.sm,
+                            runSpacing: EasySubwaySpacing.xs,
+                            children: [
+                              ...timeWidgets,
+                              if (fare != null)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const SizedBox(
+                                      height: 13,
+                                      child: VerticalDivider(
+                                        width: 1,
+                                        color: EasySubwayAccessibleColors.line,
+                                      ),
+                                    ),
+                                    const SizedBox(width: EasySubwaySpacing.sm),
+                                    Flexible(child: Text(fare, style: _meta)),
+                                  ],
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             ?trailing,
           ],
         ),
-        const SizedBox(height: EasySubwaySpacing.md),
-        _timeRow(context, departure, arrival),
         if (showStairFree) ...[
           const SizedBox(height: 8),
           const ExcludeSemantics(
@@ -336,99 +329,6 @@ class JourneyResultSummaryView extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _timeRow(BuildContext context, String departure, String arrival) {
-    final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 20;
-    final departureCell = _timeCell(
-      departure,
-      onTap: onDepartureTap,
-      allowWrap: isScaledUp,
-    );
-    final arrivalCell = _timeCell(arrival, onTap: null, allowWrap: isScaledUp);
-    return Container(
-      key: const Key('journey-summary-time-row'),
-      decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
-        shape: RoundedRectangleBorder(
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-        ),
-      ),
-      child: isScaledUp
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                departureCell,
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: EasySubwayAccessibleColors.line,
-                ),
-                arrivalCell,
-              ],
-            )
-          : IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: departureCell),
-                  const VerticalDivider(
-                    width: 1,
-                    color: EasySubwayAccessibleColors.line,
-                  ),
-                  Expanded(child: arrivalCell),
-                ],
-              ),
-            ),
-    );
-  }
-
-  Widget _timeCell(
-    String label, {
-    VoidCallback? onTap,
-    bool allowWrap = false,
-  }) {
-    final content = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: EasySubwayTouchTarget.iconOnly,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: allowWrap ? null : 1,
-                overflow: allowWrap ? null : TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: _time,
-              ),
-            ),
-            if (onTap != null) ...[
-              const SizedBox(width: 2),
-              const AppSvgIcon.tabler(
-                'chevron-down',
-                size: 16,
-                color: EasySubwayAccessibleColors.secondaryText,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-    if (onTap == null) return ExcludeSemantics(child: content);
-    return Semantics(
-      button: true,
-      label: '$label, 출발 시각 변경',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(onTap: onTap, child: content),
     );
   }
 
@@ -451,12 +351,24 @@ class JourneyResultSummaryView extends StatelessWidget {
     painter.dispose();
     return width <= maxWidth + 0.5;
   }
+
+  static List<String> _nonBreakingSummaryTimeTokens(String timesLabel) {
+    final parts = timesLabel.split(' - ');
+    if (parts.length == 2) {
+      return [
+        '${parts[0].replaceAll(' ', '\u00A0')}\u00A0-',
+        parts[1].replaceAll(' ', '\u00A0'),
+      ];
+    }
+    return [timesLabel.replaceAll(' ', '\u00A0')];
+  }
 }
 
 /// 구간 막대. 탑승 구간은 노선색 막대 안에 흰 노선 원과 `N분`, 막대 위에 출발
-/// 시각, 아래에 승차역 이름(노선 글자색)을 둔다. 걷는 구간은 회색 막대다. 폭은
-/// 구간 시간 비율이되 어느 구간도 자기 내용의 최소 폭 아래로 줄이지 않는다. 모두
-/// 한 줄에 못 들어가면(큰 글자, 환승이 많을 때) 구간을 다음 줄로 넘긴다.
+/// 시각, 아래에 승차역 이름(노선 글자색)을 둔다. 걷는 구간은 연한 회색 캡슐에
+/// `N분`을 둔다. 폭은 구간 시간 비율이되 어느 구간도 자기 내용의 최소 폭 아래로
+/// 줄이지 않는다. 모두 한 줄에 못 들어가면(큰 글자, 환승이 많을 때) 구간을 다음
+/// 줄로 넘긴다.
 ///
 /// 막대 묶음은 OpenTripPlanner otp-react-redux `lib/components/narrative/metro/
 /// metro-itinerary-routes.tsx`(MIT)처럼 그림은 스크린리더에서 숨기고 경로 전체를
@@ -473,22 +385,28 @@ class JourneySegmentBar extends StatelessWidget {
 
   static const double _walkMinWidth = 6;
   static const double _gap = 2;
-  static const double _barHeight = 24;
+  static const double _barHeight = 18;
 
   static const _minutesStyle = TextStyle(
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: EasySubwayFontWeight.markGlyph,
     color: EasySubwayColorPrimitives.neutralWhite,
     fontFeatures: [FontFeature.tabularFigures()],
   );
+  static const _walkMinutesStyle = TextStyle(
+    fontSize: 11,
+    fontWeight: EasySubwayFontWeight.regular,
+    color: EasySubwayAccessibleColors.contentSecondary,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
   static const _timeStyle = TextStyle(
-    fontSize: 15,
+    fontSize: 12,
     height: 1.25,
-    color: EasySubwayAccessibleColors.text,
+    color: EasySubwayAccessibleColors.secondaryText,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static const _stationStyle = TextStyle(
-    fontSize: 15,
+    fontSize: 12,
     height: 1.25,
     fontWeight: EasySubwayFontWeight.emphasis,
   );
@@ -513,14 +431,17 @@ class JourneySegmentBar extends StatelessWidget {
           key: const Key('journey-segment-bar'),
           weights: [for (final segment in segments) segment.seconds],
           children: [
-            for (final segment in segments)
+            for (final (index, segment) in segments.indexed)
               switch (segment.lineId) {
                 final lineId? => _ride(segment, lineId, barHeight),
                 null => Padding(
                   padding: EdgeInsets.only(top: walkTop),
-                  child: _WalkSegmentConnector(
+                  child: _WalkSegmentBar(
+                    key: Key('journey-segment-walk-$index'),
                     barHeight: barHeight,
-                    showIcon: segment.seconds >= 60,
+                    minutesLabel: segment.seconds >= 60
+                        ? segment.minutesLabel
+                        : null,
                   ),
                 ),
               },
@@ -583,98 +504,46 @@ class JourneySegmentBar extends StatelessWidget {
   }
 }
 
-class _WalkSegmentConnector extends StatelessWidget {
-  const _WalkSegmentConnector({
+class _WalkSegmentBar extends StatelessWidget {
+  const _WalkSegmentBar({
     required this.barHeight,
-    required this.showIcon,
+    required this.minutesLabel,
+    super.key,
   });
 
   final double barHeight;
-  final bool showIcon;
+  final String? minutesLabel;
 
   @override
   Widget build(BuildContext context) {
-    final badgeSize = (barHeight * 0.64).clamp(20.0, 23.0);
-    final iconSize = (badgeSize * 0.58).roundToDouble();
-    final minWidth = showIcon
-        ? badgeSize + 8.0
-        : JourneySegmentBar._walkMinWidth;
-    final badgeHalfGap = badgeSize / 2 + 0.8;
     return ConstrainedBox(
-      constraints: BoxConstraints(minWidth: minWidth),
-      child: SizedBox(
+      constraints: const BoxConstraints(
+        minWidth: JourneySegmentBar._walkMinWidth,
+      ),
+      child: Container(
         height: barHeight,
-        child: CustomPaint(
-          painter: _WalkConnectorPainter(
-            hasBadge: showIcon,
-            badgeHalfGap: badgeHalfGap,
+        alignment: Alignment.center,
+        padding: minutesLabel == null
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 4),
+        decoration: ShapeDecoration(
+          color: EasySubwayAccessibleColors.surfaceSubtle,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(barHeight / 2),
           ),
-          child: showIcon
-              ? Center(
-                  child: SizedBox.square(
-                    dimension: badgeSize,
-                    child: DecoratedBox(
-                      decoration: const ShapeDecoration(
-                        color: EasySubwayAccessibleColors.surfaceSubtle,
-                        shape: CircleBorder(
-                          side: BorderSide(
-                            color: EasySubwayAccessibleColors.borderSubtle,
-                          ),
-                        ),
-                      ),
-                      child: Center(
-                        child: AppSvgIcon.tabler(
-                          'walk',
-                          size: iconSize,
-                          color: EasySubwayAccessibleColors.contentSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              : null,
         ),
+        child: minutesLabel == null
+            ? null
+            : Text(
+                minutesLabel!,
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.center,
+                style: JourneySegmentBar._walkMinutesStyle,
+              ),
       ),
     );
   }
-}
-
-class _WalkConnectorPainter extends CustomPainter {
-  const _WalkConnectorPainter({
-    required this.hasBadge,
-    required this.badgeHalfGap,
-  });
-
-  final bool hasBadge;
-  final double badgeHalfGap;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-    final paint = Paint()
-      ..color = EasySubwayAccessibleColors.contentMuted
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-    if (!hasBadge) {
-      if (size.width >= 10) {
-        canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), paint);
-      }
-      return;
-    }
-    final cx = size.width / 2;
-    const dotStep = 4.5;
-    for (var x = cx - badgeHalfGap - 1.5; x >= 1.5; x -= dotStep) {
-      canvas.drawCircle(Offset(x, y), 1.3, paint);
-    }
-    for (var x = cx + badgeHalfGap + 1.5; x <= size.width - 1.5; x += dotStep) {
-      canvas.drawCircle(Offset(x, y), 1.3, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _WalkConnectorPainter oldDelegate) =>
-      oldDelegate.hasBadge != hasBadge ||
-      oldDelegate.badgeHalfGap != badgeHalfGap;
 }
 
 /// 자식을 가로로 놓되 폭은 [weights] 비율로 남는 폭을 나눠 받고, 자식의 최소 고유
@@ -799,8 +668,9 @@ class JourneyBasisRow extends StatelessWidget {
   final double horizontalPadding;
 
   static const _style = TextStyle(
-    fontSize: 16,
+    fontSize: 14,
     color: EasySubwayAccessibleColors.secondaryText,
+    fontFeatures: [FontFeature.tabularFigures()],
   );
 
   @override

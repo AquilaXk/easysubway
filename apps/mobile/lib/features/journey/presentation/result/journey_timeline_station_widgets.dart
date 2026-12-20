@@ -19,14 +19,14 @@ class _StationHeading extends StatelessWidget {
   final VoidCallback? onTap;
 
   static const _style = TextStyle(
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: EasySubwayFontWeight.emphasis,
     color: EasySubwayAccessibleColors.text,
   );
 
   @override
   Widget build(BuildContext context) {
-    final isScaledUp = MediaQuery.textScalerOf(context).scale(19) > 26;
+    final isScaledUp = MediaQuery.textScalerOf(context).scale(17) > 24;
     final Widget text = isScaledUp
         ? Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -70,9 +70,10 @@ class _StationHeading extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(child: text),
+                    const SizedBox(width: 2),
                     const AppSvgIcon.tabler(
                       'chevron-right',
-                      size: 18,
+                      size: 15,
                       color: EasySubwayAccessibleColors.text,
                     ),
                   ],
@@ -132,7 +133,7 @@ class _StationChip extends StatelessWidget {
                 child: Text(
                   label,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     color: EasySubwayAccessibleColors.text,
                   ),
                 ),
@@ -170,8 +171,8 @@ class _TrainCard extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: EasySubwaySpacing.md + 2,
-                vertical: EasySubwaySpacing.md - 2,
+                horizontal: 14,
+                vertical: EasySubwaySpacing.md,
               ),
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -181,7 +182,7 @@ class _TrainCard extends StatelessWidget {
                   Text(
                     '${node.departureTime} 출발',
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       color: EasySubwayAccessibleColors.text,
                       fontFeatures: [FontFeature.tabularFigures()],
@@ -192,7 +193,7 @@ class _TrainCard extends StatelessWidget {
                       remaining,
                       key: Key('journey-train-remaining-${node.legIndex}'),
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         color: EasySubwayAccessibleColors.statusDangerContent,
                         fontFeatures: [FontFeature.tabularFigures()],
