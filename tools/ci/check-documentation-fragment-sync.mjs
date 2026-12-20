@@ -4,10 +4,33 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   hashWorktreeGitBlob,
+  isCommitAncestor,
   readTreeBlobShasBatch,
 } from "../lib/git-blob-hash.mjs";
 
 const SHA_REGEX = /^[0-9a-f]{40}$/;
+
+function isSourceShaReachable(root, sourceSha, headRef, exec) {
+  return SHA_REGEX.test(sourceSha) && isCommitAncestor(root, sourceSha, headRef, { exec });
+}
+
+function inspectCanonicalIdentity(record, expectedSourceSha) {
+  if (typeof record.canonicalIdentity !== "string" || record.canonicalIdentity.length === 0) {
+    return { blobSha: null, error: "canonicalIdentity is missing or does not contain blob SHA" };
+  }
+  const parts = record.canonicalIdentity.split(":");
+  const blobSha = parts.length >= 4 ? parts[parts.length - 1] : null;
+  if (!blobSha) {
+    return { blobSha: null, error: "canonicalIdentity is missing or does not contain blob SHA" };
+  }
+  if (parts[0] === "git" && SHA_REGEX.test(expectedSourceSha) && parts[1] !== expectedSourceSha) {
+    return {
+      blobSha,
+      error: `canonicalIdentity commit SHA (${parts[1]?.slice(0, 8) ?? "missing"}) does not match fragment sourceSha (${expectedSourceSha.slice(0, 8)})`,
+    };
+  }
+  return { blobSha, error: null };
+}
 
 export function parseArgs(argv = process.argv.slice(2)) {
   const options = {
@@ -94,6 +117,7 @@ export function checkDocumentationFragmentSync({
   // If checkAll or no baseRef, perform complete check
   const useBatchGit = exec === execFileSync;
   if (checkAll || !baseRef) {
+    const sourceShaReachable = isSourceShaReachable(root, fragment.sourceSha, headRef, exec);
     const mismatches = [];
     let batchTreeShas = null;
     if (useBatchGit && !worktree && trackedResourcesMap.size > 0) {
@@ -171,14 +195,15 @@ export function checkDocumentationFragmentSync({
         }
       }
 
-      const recordedBlobSha = record.canonicalIdentity
-        ? record.canonicalIdentity.split(":").pop()
-        : null;
+      const { blobSha: recordedBlobSha, error: identityError } = inspectCanonicalIdentity(
+        record,
+        fragment.sourceSha,
+      );
 
-      if (!recordedBlobSha) {
+      if (identityError) {
         mismatches.push({
           path: relPath,
-          error: "canonicalIdentity is missing or does not contain blob SHA",
+          error: identityError,
         });
         continue;
       }
@@ -193,18 +218,25 @@ export function checkDocumentationFragmentSync({
       }
     }
 
-    const passed = mismatches.length === 0;
+    const passed = sourceShaReachable && mismatches.length === 0;
+    const reason = !sourceShaReachable
+      ? "SOURCE_SHA_UNREACHABLE"
+      : passed
+        ? "IN_SYNC"
+        : "BLOB_SHA_MISMATCH";
 
     return {
       mode: "FULL_CHECK",
       repository: fragment.repository,
       passed,
+      sourceSha: fragment.sourceSha,
+      sourceShaReachable,
       totalTrackedCount: trackedResourcesMap.size,
       worktree: Boolean(worktree),
       changedTrackedFiles: [],
       fragmentUpdated: false,
       mismatches,
-      reason: passed ? "IN_SYNC" : "BLOB_SHA_MISMATCH",
+      reason,
     };
   }
 
@@ -249,7 +281,8 @@ export function checkDocumentationFragmentSync({
     }
 
     // Fragment itself was updated without modifying tracked files.
-    // Verify that all tracked resources in the updated fragment match HEAD blob SHAs.
+    // Verify sourceSha ancestry and that all tracked resources match HEAD blob SHAs.
+    const sourceShaReachable = isSourceShaReachable(root, fragment.sourceSha, headRef, exec);
     const mismatches = [];
     let batchHeadShas = null;
     if (useBatchGit && trackedResourcesMap.size > 0) {
@@ -291,14 +324,15 @@ export function checkDocumentationFragmentSync({
         }
       }
 
-      const recordedBlobSha = record.canonicalIdentity
-        ? record.canonicalIdentity.split(":").pop()
-        : null;
+      const { blobSha: recordedBlobSha, error: identityError } = inspectCanonicalIdentity(
+        record,
+        fragment.sourceSha,
+      );
 
-      if (!recordedBlobSha) {
+      if (identityError) {
         mismatches.push({
           path: relPath,
-          error: "canonicalIdentity is missing or does not contain blob SHA",
+          error: identityError,
         });
         continue;
       }
@@ -313,15 +347,22 @@ export function checkDocumentationFragmentSync({
       }
     }
 
-    const passed = mismatches.length === 0;
+    const passed = sourceShaReachable && mismatches.length === 0;
+    const reason = !sourceShaReachable
+      ? "SOURCE_SHA_UNREACHABLE"
+      : passed
+        ? "IN_SYNC"
+        : "BLOB_SHA_MISMATCH";
     return {
       mode: "PR_GATE",
       repository: fragment.repository,
       passed,
+      sourceSha: fragment.sourceSha,
+      sourceShaReachable,
       changedTrackedFiles: [],
       fragmentUpdated: true,
       mismatches,
-      reason: passed ? "IN_SYNC" : "BLOB_SHA_MISMATCH",
+      reason,
     };
   }
 
@@ -339,7 +380,8 @@ export function checkDocumentationFragmentSync({
     };
   }
 
-  // Case 3: Tracked resources modified AND fragment updated — verify blob SHA sync
+  // Case 3: Tracked resources modified AND fragment updated — verify sourceSha ancestry and blob SHA sync
+  const sourceShaReachable = isSourceShaReachable(root, fragment.sourceSha, headRef, exec);
   const mismatches = [];
   let batchChangedHeadShas = null;
   if (useBatchGit && changedTrackedFiles.length > 0) {
@@ -377,9 +419,18 @@ export function checkDocumentationFragmentSync({
       }
     }
 
-    const recordedBlobSha = record.canonicalIdentity
-      ? record.canonicalIdentity.split(":").pop()
-      : null;
+    const { blobSha: recordedBlobSha, error: identityError } = inspectCanonicalIdentity(
+      record,
+      fragment.sourceSha,
+    );
+
+    if (identityError) {
+      mismatches.push({
+        path: relPath,
+        error: identityError,
+      });
+      continue;
+    }
 
     if (recordedBlobSha !== headBlobSha) {
       mismatches.push({
@@ -390,16 +441,23 @@ export function checkDocumentationFragmentSync({
     }
   }
 
-  const passed = mismatches.length === 0;
+  const passed = sourceShaReachable && mismatches.length === 0;
+  const reason = !sourceShaReachable
+    ? "SOURCE_SHA_UNREACHABLE"
+    : passed
+      ? "IN_SYNC"
+      : "BLOB_SHA_MISMATCH";
 
   return {
     mode: "PR_GATE",
     repository: fragment.repository,
     passed,
+    sourceSha: fragment.sourceSha,
+    sourceShaReachable,
     changedTrackedFiles,
     fragmentUpdated: true,
     mismatches,
-    reason: passed ? "IN_SYNC" : "BLOB_SHA_MISMATCH",
+    reason,
   };
 }
 
@@ -479,6 +537,13 @@ export function runCli(argv = process.argv.slice(2)) {
           console.error(`\n👉 Quick fix:`);
           console.error(`   1. Run: node tools/repo/refresh-documentation-fragment.mjs`);
           console.error(`   2. Git commit contracts/documentation/documentation-fragment.json and push.`);
+        } else if (result.reason === "SOURCE_SHA_UNREACHABLE") {
+          console.error(
+            `\n   documentation-fragment.json sourceSha (${result.sourceSha ?? "missing"}) is not an ancestor of ${options.headRef} (rebased, amended, or unreachable commit).`,
+          );
+          console.error(`\n👉 Quick fix:`);
+          console.error(`   1. Run: node tools/repo/refresh-documentation-fragment.mjs --worktree`);
+          console.error(`   2. Git commit the refreshed fragment and catalog, then push.`);
         } else if (result.reason === "BLOB_SHA_MISMATCH") {
           console.error(
             `\n   documentation-fragment.json was updated, but the recorded blob SHA does not match PR HEAD for:`,
@@ -515,6 +580,11 @@ export function runCli(argv = process.argv.slice(2)) {
       console.error(
         `❌ [Full Check FAILED] Documentation fragment drift detected in ${result.repository}:`,
       );
+      if (result.reason === "SOURCE_SHA_UNREACHABLE") {
+        console.error(
+          `   • sourceSha (${result.sourceSha ?? "missing"}) is not an ancestor of ${options.headRef} (rebased, amended, or unreachable commit)`,
+        );
+      }
       const actualLabel = (result.worktree || options.worktree)
         ? "actual worktree"
         : "actual HEAD";

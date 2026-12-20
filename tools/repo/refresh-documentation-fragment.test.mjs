@@ -641,3 +641,106 @@ test("syncDocumentationCatalog skips a missing catalog file instead of throwing"
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("refreshDocumentationFragment --check는 리베이스·amend 후 HEAD 조상이 아닌 dangling sourceSha를 거부한다", () => {
+  const { dir, fragPath } = createMockGitRepo();
+  try {
+    // 1. Update tracked file and commit on a feature branch.
+    execFileSync("git", ["checkout", "-b", "feat/rebase-case"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    writeFileSync(join(dir, "README.md"), "# Feature Readme\n", "utf8");
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Update README on branch"], { cwd: dir });
+    const preRebaseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+
+    // 2. Refresh fragment while HEAD is preRebaseSha and commit fragment.
+    refreshDocumentationFragment({
+      repoRoot: dir,
+      worktree: true,
+      observedAt: "2026-12-20T03:00:00.000Z",
+    });
+    execFileSync("git", ["add", "contracts/documentation/documentation-fragment.json"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Sync fragment before rebase"], { cwd: dir });
+
+    // 3. Advance main and rebase feature branch so preRebaseSha becomes a local dangling commit.
+    execFileSync("git", ["checkout", "main"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    writeFileSync(join(dir, "main-only.txt"), "advance main\n", "utf8");
+    execFileSync("git", ["add", "main-only.txt"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Advance main"], { cwd: dir });
+
+    execFileSync("git", ["checkout", "feat/rebase-case"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    execFileSync("git", ["rebase", "main"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+
+    // Precondition: dangling commit still exists in local object DB, but is not an ancestor of HEAD.
+    assert.equal(
+      execFileSync("git", ["cat-file", "-t", preRebaseSha], { cwd: dir, encoding: "utf8" }).trim(),
+      "commit",
+    );
+    assert.equal(JSON.parse(readFileSync(fragPath, "utf8")).sourceSha, preRebaseSha);
+
+    const checkResult = refreshDocumentationFragment({
+      repoRoot: dir,
+      worktree: true,
+      check: true,
+    });
+    assert.equal(checkResult.sourceShaReachable, false);
+    assert.equal(runCli(["--repo-root", dir, "--worktree", "--check", "--quiet"]), 1);
+
+    // Re-running the canonical generator rebinds sourceSha to current HEAD and passes --check.
+    const refreshed = refreshDocumentationFragment({
+      repoRoot: dir,
+      worktree: true,
+      observedAt: "2026-12-20T04:00:00.000Z",
+    });
+    assert.equal(refreshed.updated, true);
+    assert.equal(runCli(["--repo-root", dir, "--worktree", "--check", "--quiet"]), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refreshDocumentationFragment는 --head로 HEAD 조상이 아닌 커밋을 넘기면 거부한다", () => {
+  const { dir } = createMockGitRepo();
+  try {
+    writeFileSync(join(dir, "README.md"), "# Amended Content\n", "utf8");
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Before amend"], { cwd: dir });
+    const preAmendSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+    execFileSync("git", ["commit", "--amend", "-m", "After amend"], { cwd: dir });
+
+    assert.throws(
+      () => refreshDocumentationFragment({
+        repoRoot: dir,
+        headSha: preAmendSha,
+        worktree: true,
+      }),
+      /not an ancestor of HEAD/i,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("refreshDocumentationFragment --check는 canonicalIdentity의 커밋 SHA가 sourceSha와 다르면 실패한다", () => {
+  const { dir, fragPath, initialCommitSha } = createMockGitRepo();
+  try {
+    writeFileSync(join(dir, "unrelated.txt"), "x\n", "utf8");
+    execFileSync("git", ["add", "unrelated.txt"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Unrelated"], { cwd: dir });
+    const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+
+    const fragment = JSON.parse(readFileSync(fragPath, "utf8"));
+    const readmeBlob = fragment.resources[0].canonicalIdentity.split(":").pop();
+    // sourceSha is still initialCommitSha (ancestor), but identity carries headSha
+    fragment.resources[0].canonicalIdentity = `git:${headSha}:README.md:${readmeBlob}`;
+    fragment.resources[0].lastVerifiedIdentity = fragment.resources[0].canonicalIdentity;
+    writeFileSync(fragPath, JSON.stringify(fragment, null, 2) + "\n", "utf8");
+
+    const checkResult = refreshDocumentationFragment({ repoRoot: dir, check: true });
+    assert.equal(checkResult.sourceShaReachable, true);
+    assert.equal(checkResult.previousSourceSha, initialCommitSha);
+    assert.equal(checkResult.hasIdentityCommitMismatch, true);
+    assert.equal(runCli(["--repo-root", dir, "--check", "--quiet"]), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

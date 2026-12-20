@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   hashWorktreeGitBlob,
+  isCommitAncestor,
   readDirtyPathsBatch,
   readTreeBlobShasBatch,
 } from "../lib/git-blob-hash.mjs";
@@ -82,6 +83,12 @@ export function refreshDocumentationFragment({
     throw new Error(`Invalid HEAD commit SHA: ${effectiveHeadSha}`);
   }
 
+  if (headSha && !isCommitAncestor(root, effectiveHeadSha, "HEAD", { exec })) {
+    throw new Error(
+      `Specified --head commit ${effectiveHeadSha} is not an ancestor of HEAD; bind sourceSha only to commits reachable from HEAD`,
+    );
+  }
+
   const effectiveObservedAt = observedAt || new Date().toISOString();
 
   const resolvedFragmentPath = isAbsolute(fragmentPath)
@@ -100,6 +107,9 @@ export function refreshDocumentationFragment({
   }
 
   const originalSourceSha = fragment.sourceSha;
+  const sourceShaReachable =
+    SHA_REGEX.test(originalSourceSha) &&
+    isCommitAncestor(root, originalSourceSha, effectiveHeadSha, { exec });
   const drift = [];
   let trackedCount = 0;
   const uncommittedWarnings = [];
@@ -128,7 +138,7 @@ export function refreshDocumentationFragment({
     } catch {
       batchTreeShas = null;
     }
-    if (SHA_REGEX.test(originalSourceSha)) {
+    if (sourceShaReachable) {
       try {
         batchSourceShas = readTreeBlobShasBatch(root, originalSourceSha, allPaths, { exec });
       } catch {
@@ -204,11 +214,25 @@ export function refreshDocumentationFragment({
       throw new Error(`Invalid blob SHA for "${relativePath}": ${blobSha}`);
     }
 
-    const currentBlobSha = record.canonicalIdentity
-      ? record.canonicalIdentity.split(":").pop()
+    const identityParts =
+      typeof record.canonicalIdentity === "string"
+        ? record.canonicalIdentity.split(":")
+        : [];
+    const currentCommitSha =
+      identityParts.length >= 4 && identityParts[0] === "git"
+        ? identityParts[1]
+        : null;
+    const currentBlobSha =
+      identityParts.length >= 4
+        ? identityParts[identityParts.length - 1]
+        : null;
+    const identityCommitMismatch =
+      sourceShaReachable && currentCommitSha !== originalSourceSha;
+    const sourceBlobSha = sourceShaReachable
+      ? readCommittedBlobSha(originalSourceSha, relativePath, batchSourceShas)
       : null;
-    const sourceBlobSha = readCommittedBlobSha(originalSourceSha, relativePath, batchSourceShas);
-    const sourceBlobMismatch = sourceBlobSha === null || sourceBlobSha !== currentBlobSha;
+    const sourceBlobMismatch =
+      sourceShaReachable && (sourceBlobSha === null || sourceBlobSha !== currentBlobSha);
 
     const targetIdentity = `git:${effectiveHeadSha}:${relativePath}:${blobSha}`;
 
@@ -216,6 +240,8 @@ export function refreshDocumentationFragment({
       record.canonicalIdentity !== targetIdentity ||
       currentBlobSha !== blobSha ||
       sourceBlobMismatch ||
+      identityCommitMismatch ||
+      !sourceShaReachable ||
       originalSourceSha !== effectiveHeadSha;
 
     if (isDifferent) {
@@ -228,6 +254,7 @@ export function refreshDocumentationFragment({
         targetBlobSha: blobSha,
         sourceBlobSha,
         sourceBlobMismatch,
+        identityCommitMismatch,
         blobChanged: currentBlobSha !== blobSha || sourceBlobMismatch,
       });
     }
@@ -263,8 +290,9 @@ export function refreshDocumentationFragment({
 
   const contentDriftCount = drift.filter((d) => d.blobChanged).length;
   const hasContentDrift = contentDriftCount > 0;
+  const hasIdentityCommitMismatch = drift.some((d) => d.identityCommitMismatch);
   const sourceShaChanged = originalSourceSha !== effectiveHeadSha;
-  const hasDrift = drift.length > 0 || sourceShaChanged;
+  const hasDrift = drift.length > 0 || sourceShaChanged || !sourceShaReachable;
 
   if (!check && hasDrift) {
     fragment.sourceSha = effectiveHeadSha;
@@ -294,6 +322,8 @@ export function refreshDocumentationFragment({
     headSha: effectiveHeadSha,
     previousSourceSha: originalSourceSha,
     sourceShaChanged,
+    sourceShaReachable,
+    hasIdentityCommitMismatch,
     observedAt: effectiveObservedAt,
     totalResources: fragment.resources.length,
     trackedResources: trackedCount,
@@ -453,6 +483,8 @@ export function runCli(argv = process.argv.slice(2)) {
       const catalogDriftCount = result.catalogSync?.drift?.length ?? 0;
       const isFailed =
         catalogDriftCount > 0 ||
+        !result.sourceShaReachable ||
+        result.hasIdentityCommitMismatch ||
         (options.strictCommitSha
           ? (result.driftCount > 0 || result.sourceShaChanged)
           : result.hasContentDrift);
@@ -461,13 +493,21 @@ export function runCli(argv = process.argv.slice(2)) {
         console.error(
           `❌ [DRIFT DETECTED] ${result.repository} documentation-fragment.json is out of sync with Git HEAD (${result.headSha.slice(0, 8)}):`,
         );
-        if (options.strictCommitSha && result.sourceShaChanged) {
+        if (!result.sourceShaReachable) {
+          console.error(
+            `   - sourceSha: ${result.previousSourceSha ?? "(missing)"} is not an ancestor of ${result.headSha.slice(0, 8)} (rebased, amended, or unreachable commit)`,
+          );
+        } else if (options.strictCommitSha && result.sourceShaChanged) {
           console.error(
             `   - sourceSha: recorded=${result.previousSourceSha?.slice(0, 8)}, current HEAD=${result.headSha.slice(0, 8)}`,
           );
         }
         for (const item of result.drift) {
-          if (item.sourceBlobMismatch) {
+          if (item.identityCommitMismatch) {
+            console.error(
+              `   - ${item.path}: canonicalIdentity commit SHA does not match fragment sourceSha (${result.previousSourceSha?.slice(0, 8) ?? "missing"})`,
+            );
+          } else if (item.sourceBlobMismatch) {
             console.error(
               `   - ${item.path}: recorded blob ${item.currentBlobSha?.slice(0, 8)} does not exist in sourceSha commit tree (actual ${item.sourceBlobSha?.slice(0, 8) ?? "missing"})`,
             );

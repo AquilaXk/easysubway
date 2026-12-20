@@ -462,3 +462,98 @@ test("runCli in --check-all --worktree mode formats actual worktree label instea
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("checkDocumentationFragmentSync --check-all rejects dangling sourceSha after rebase or amend", () => {
+  const { dir, fragPath } = setupTestRepo();
+  try {
+    writeFileSync(join(dir, "README.md"), "# Updated before amend\n", "utf8");
+    execFileSync("git", ["commit", "-am", "Update README before amend"], { cwd: dir });
+    const preAmendSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+
+    refreshDocumentationFragment({
+      repoRoot: dir,
+      observedAt: "2026-12-20T03:00:00.000Z",
+    });
+    // Amend the README commit with the refreshed fragment, leaving preAmendSha dangling.
+    execFileSync("git", ["add", "contracts/documentation/documentation-fragment.json"], { cwd: dir });
+    execFileSync("git", ["commit", "--amend", "--no-edit"], { cwd: dir });
+
+    assert.equal(JSON.parse(readFileSync(fragPath, "utf8")).sourceSha, preAmendSha);
+    assert.equal(
+      execFileSync("git", ["cat-file", "-t", preAmendSha], { cwd: dir, encoding: "utf8" }).trim(),
+      "commit",
+    );
+
+    const result = checkDocumentationFragmentSync({
+      repoRoot: dir,
+      checkAll: true,
+    });
+    assert.equal(result.passed, false);
+    assert.equal(result.reason, "SOURCE_SHA_UNREACHABLE");
+    assert.equal(runCli(["--repo-root", dir, "--check-all", "--quiet"]), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("checkDocumentationFragmentSync PR mode rejects updated fragment with dangling sourceSha after rebase", () => {
+  const { dir } = setupTestRepo();
+  try {
+    writeFileSync(join(dir, "README.md"), "# Updated on PR branch\n", "utf8");
+    execFileSync("git", ["commit", "-am", "Update README on PR branch"], { cwd: dir });
+    refreshDocumentationFragment({
+      repoRoot: dir,
+      observedAt: "2026-12-20T03:00:00.000Z",
+    });
+    execFileSync("git", ["add", "contracts/documentation/documentation-fragment.json"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Sync fragment before rebase"], { cwd: dir });
+
+    // Advance main and rebase feature-branch onto main so recorded sourceSha becomes dangling.
+    execFileSync("git", ["checkout", "main"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    writeFileSync(join(dir, "main-advance.txt"), "main\n", "utf8");
+    execFileSync("git", ["add", "main-advance.txt"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "Advance main"], { cwd: dir });
+    const newMainSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+
+    execFileSync("git", ["checkout", "feature-branch"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    execFileSync("git", ["rebase", "main"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+
+    const result = checkDocumentationFragmentSync({
+      repoRoot: dir,
+      baseRef: newMainSha,
+      headRef: "HEAD",
+    });
+    assert.equal(result.passed, false);
+    assert.equal(result.reason, "SOURCE_SHA_UNREACHABLE");
+    assert.equal(runCli(["--repo-root", dir, "--base", newMainSha, "--head", "HEAD", "--quiet"]), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("checkDocumentationFragmentSync --check-all rejects canonicalIdentity commit SHA mismatch with sourceSha", () => {
+  const { dir, fragPath } = setupTestRepo();
+  try {
+    writeFileSync(join(dir, "unrelated.txt"), "move head\n", "utf8");
+    execFileSync("git", ["commit", "-am", "Move HEAD"], { cwd: dir });
+    const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+
+    const frag = JSON.parse(readFileSync(fragPath, "utf8"));
+    const readmeBlob = frag.resources[0].canonicalIdentity.split(":").pop();
+    frag.resources[0].canonicalIdentity = `git:${headSha}:README.md:${readmeBlob}`;
+    frag.resources[0].lastVerifiedIdentity = frag.resources[0].canonicalIdentity;
+    writeFileSync(fragPath, JSON.stringify(frag, null, 2) + "\n", "utf8");
+    execFileSync("git", ["commit", "-am", "Mismatch identity commit SHA"], { cwd: dir });
+
+    const result = checkDocumentationFragmentSync({
+      repoRoot: dir,
+      checkAll: true,
+    });
+    assert.equal(result.passed, false);
+    assert.equal(result.reason, "BLOB_SHA_MISMATCH");
+    assert.equal(result.mismatches.length, 1);
+    assert.match(result.mismatches[0].error, /sourceSha/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   hashGitBlobBuffer,
   hashWorktreeGitBlob,
+  isCommitAncestor,
   readDirtyPathsBatch,
   readTreeBlobShasBatch,
 } from "./git-blob-hash.mjs";
@@ -79,6 +80,39 @@ test("readTreeBlobShasBatch와 readDirtyPathsBatch는 단일 호출로 트리 �
     const dirty = readDirtyPathsBatch(dir, ["a.md", "nested/b.md"]);
     assert.equal(dirty.has("a.md"), false);
     assert.equal(dirty.has("nested/b.md"), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("isCommitAncestor는 조상·동일 커밋만 허용하고 dangling·타 브랜치·비커밋 SHA를 거부한다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "git-ancestor-test-"));
+  try {
+    execFileSync("git", ["init", "-b", "main"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: dir });
+    writeFileSync(join(dir, "a.md"), "v1\n", "utf8");
+    execFileSync("git", ["add", "a.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "c1"], { cwd: dir });
+    const c1 = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+    const blobSha = execFileSync("git", ["rev-parse", "HEAD:a.md"], { cwd: dir, encoding: "utf8" }).trim();
+
+    writeFileSync(join(dir, "a.md"), "v2\n", "utf8");
+    execFileSync("git", ["add", "a.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-m", "c2"], { cwd: dir });
+    const preAmend = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+
+    // Amend c2 so preAmend remains a dangling commit in the local object store.
+    execFileSync("git", ["commit", "--amend", "-m", "c2-amended"], { cwd: dir });
+    const postAmend = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+    assert.notEqual(preAmend, postAmend);
+
+    assert.equal(isCommitAncestor(dir, c1, postAmend), true);
+    assert.equal(isCommitAncestor(dir, postAmend, postAmend), true);
+    assert.equal(isCommitAncestor(dir, preAmend, postAmend), false);
+    assert.equal(isCommitAncestor(dir, blobSha, postAmend), false);
+    assert.equal(isCommitAncestor(dir, "f".repeat(40), postAmend), false);
+    assert.equal(isCommitAncestor(dir, "", postAmend), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -122,3 +122,33 @@ export function readDirtyPathsBatch(
   }
   return dirty;
 }
+
+export function isCommitAncestor(
+  rootDir,
+  ancestorRef,
+  descendantRef,
+  { exec = execFileSync } = {},
+) {
+  if (typeof ancestorRef !== "string" || ancestorRef.length === 0) return false;
+  if (typeof descendantRef !== "string" || descendantRef.length === 0) return false;
+  try {
+    exec(
+      "git",
+      [
+        "-C",
+        rootDir,
+        "merge-base",
+        "--is-ancestor",
+        `${ancestorRef}^{commit}`,
+        `${descendantRef}^{commit}`,
+      ],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
