@@ -305,8 +305,11 @@ final sweepScreens = <SweepScreen>[
   ),
   SweepScreen('제보 상세', (context) async {
     await _openSettingsEntry(context, const Key('myReportsSettingsButton'));
-    await context.tester.tap(find.byKey(const Key('myReport-report-1')));
-    await context.tester.pumpAndSettle();
+    await _tapEntry(
+      context.tester,
+      find.byKey(const Key('myReport-report-1')),
+      scrollable: _scrollableIn(const Key('myReportsScreen')),
+    );
   }, find.byKey(const Key('myReportDetailScreen'))),
   SweepScreen('지역 메뉴', (context) async {
     await context.tester.tap(find.byKey(const Key('networkMapRegionDropdown')));
@@ -533,8 +536,11 @@ Future<void> _pumpUntilGone(WidgetTester tester, Finder finder) async {
 
 Future<void> _openUserDataDeletion(SweepScreenContext context) async {
   await _openSettingsEntry(context, const Key('settingsSupportPrivacyButton'));
-  await context.tester.tap(find.byKey(const Key('dataDeletionAccessItem')));
-  await context.tester.pumpAndSettle();
+  await _tapEntry(
+    context.tester,
+    find.byKey(const Key('dataDeletionAccessItem')),
+    scrollable: _scrollableIn(const Key('supportAccessScreen')),
+  );
 }
 
 Future<void> _openFacilityReport(SweepScreenContext context) async {
@@ -558,13 +564,8 @@ Future<void> _openFacilityReport(SweepScreenContext context) async {
   await context.tester.pumpAndSettle();
 }
 
-Future<void> _openStationSearch(SweepScreenContext context) async {
-  await _openMenu(context);
-  await context.tester.tap(
-    find.byKey(const Key('networkMapMenuStationSearchButton')),
-  );
-  await context.tester.pumpAndSettle();
-}
+Future<void> _openStationSearch(SweepScreenContext context) =>
+    _openMenuEntry(context, 'networkMapMenuStationSearchButton');
 
 Future<void> _openStationSearchResults(SweepScreenContext context) async {
   await _openStationSearch(context);
@@ -575,6 +576,10 @@ Future<void> _openStationSearchResults(SweepScreenContext context) async {
   await context.tester.pumpAndSettle(const Duration(seconds: 1));
 }
 
+Finder _scrollableIn(Key containerKey) => find
+    .descendant(of: find.byKey(containerKey), matching: find.byType(Scrollable))
+    .first;
+
 /// 역 상세 시트의 지연 생성 목록을 스크롤해 [target]을 화면에 올린다.
 Future<void> scrollStationDetailTo(
   WidgetTester tester,
@@ -583,12 +588,7 @@ Future<void> scrollStationDetailTo(
 }) => tester.scrollUntilVisible(
   target,
   delta,
-  scrollable: find
-      .descendant(
-        of: find.byKey(const Key('stationDetailSheet')),
-        matching: find.byType(Scrollable),
-      )
-      .first,
+  scrollable: _scrollableIn(const Key('stationDetailSheet')),
 );
 
 /// 역 상세의 하단 `전체 시간표` 버튼으로 시간표 화면을 연다.
@@ -600,24 +600,36 @@ Future<void> _openStationTimetable(SweepScreenContext context) async {
   await context.tester.pumpAndSettle();
 }
 
-Future<void> _openSettings(SweepScreenContext context) async {
-  await _openMenu(context);
-  await context.tester.tap(
-    find.byKey(const Key('networkMapMenuSettingsButton')),
-  );
-  await context.tester.pumpAndSettle();
-}
+Future<void> _openSettings(SweepScreenContext context) =>
+    _openMenuEntry(context, 'networkMapMenuSettingsButton');
 
 const _settingsServiceInfoKey = Key('settingsServiceInfoButton');
 
 /// 설정 화면의 항목 하나를 눌러 그 화면을 연다.
 Future<void> _openSettingsEntry(SweepScreenContext context, Key entry) async {
   await _openSettings(context);
-  await _tapEntry(context.tester, find.byKey(entry));
+  await _tapEntry(
+    context.tester,
+    find.byKey(entry),
+    scrollable: _scrollableIn(const Key('settingsScreen')),
+  );
 }
 
-/// 목록 항목을 화면 안으로 스크롤한 뒤 누른다. 실기의 짧은 화면에서는 항목이 접힌 곳에 있다.
-Future<void> _tapEntry(WidgetTester tester, Finder entry) async {
+/// 목록 항목을 화면 안으로 스크롤한 뒤 누른다. 실기의 짧은 화면에서는 지연 생성
+/// 목록(`ListView`)의 `cacheExtent` 밖에 있는 항목이 아직 빌드되지 않아
+/// `ensureVisible`만으로 찾을 수 없으므로, [scrollable]이 주어지면 먼저
+/// `scrollUntilVisible`로 항목을 트리에 올린 뒤 화면 안으로 맞춘다.
+Future<void> _tapEntry(
+  WidgetTester tester,
+  Finder entry, {
+  Finder? scrollable,
+  // ListView 기본 cacheExtent(250.0dp) 이하 보폭으로 이동해 짧은 화면에서도 항목을 건너뛰지 않는다.
+  double delta = 250,
+}) async {
+  if (scrollable != null) {
+    await tester.scrollUntilVisible(entry, delta, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
   await tester.ensureVisible(entry);
   await tester.pumpAndSettle();
   await tester.tap(entry);
@@ -630,13 +642,21 @@ Future<void> _openServiceInfoEntry(
   Key entry,
 ) async {
   await _openSettingsEntry(context, _settingsServiceInfoKey);
-  await _tapEntry(context.tester, find.byKey(entry));
+  await _tapEntry(
+    context.tester,
+    find.byKey(entry),
+    scrollable: _scrollableIn(const Key('serviceInfoScreen')),
+  );
 }
 
 /// 좌측 메뉴의 항목 하나를 눌러 그 화면을 연다.
 Future<void> _openMenuEntry(SweepScreenContext context, String entryKey) async {
   await _openMenu(context);
-  await _tapEntry(context.tester, find.byKey(Key(entryKey)));
+  await _tapEntry(
+    context.tester,
+    find.byKey(Key(entryKey)),
+    scrollable: _scrollableIn(const Key('networkMapMenuPanel')),
+  );
 }
 
 Future<void> _openMenu(SweepScreenContext context) async {
@@ -670,12 +690,7 @@ Future<void> _openTrainSearchResults(SweepScreenContext context) async {
   await tester.scrollUntilVisible(
     card,
     200,
-    scrollable: find
-        .descendant(
-          of: find.byKey(const Key('trainSearchScrollView')),
-          matching: find.byType(Scrollable),
-        )
-        .first,
+    scrollable: _scrollableIn(const Key('trainSearchScrollView')),
   );
   await tester.pumpAndSettle();
 }

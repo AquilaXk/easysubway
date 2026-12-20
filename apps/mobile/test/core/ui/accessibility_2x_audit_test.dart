@@ -477,7 +477,7 @@ void main() {
     expect(searchBodyTop, greaterThanOrEqualTo(searchBarBottom - 0.5));
   });
 
-  group('핵심 6화면 실기 규격 큰 글자 스모크 회귀', () {
+  group('실기 규격 접근성 스모크 회귀', () {
     const coreScreenNames = <String>[
       '홈(노선도)',
       '좌측 메뉴',
@@ -486,9 +486,50 @@ void main() {
       '경로 결과·상세',
       '알림함',
     ];
+    const settingsSubscreenNames = <String>[
+      '보행 프로필 선택',
+      '알림 설정',
+      '내 제보',
+      '제보 상세',
+      '서비스 정보',
+      '오픈소스 라이선스',
+      '도움말',
+      '문의',
+      '사용자 정보 삭제',
+      '사용자 정보 삭제 확인 창',
+      '사용자 정보 삭제 완료',
+    ];
     final coreScreens = [
       for (final name in coreScreenNames)
         sweepScreens.singleWhere((entry) => entry.name == name),
+    ];
+    final settingsSubscreens = [
+      for (final name in settingsSubscreenNames)
+        sweepScreens.singleWhere((entry) => entry.name == name),
+    ];
+    const deviceProfiles = [
+      (
+        name: 'Android Pixel 7',
+        platform: TargetPlatform.android,
+        physicalSize: Size(1080, 2400),
+        dpr: 2.625,
+        padding: FakeViewPadding(top: 63, bottom: 126),
+        largeTextLabel: '2.0x',
+        largeTextScale: 2.0,
+        guideline: androidTapTargetGuideline,
+        fullGuideline: FullTapTargetGuideline(androidMinTapTarget),
+      ),
+      (
+        name: 'iOS iPhone 17 Pro',
+        platform: TargetPlatform.iOS,
+        physicalSize: Size(1206, 2622),
+        dpr: 3.0,
+        padding: FakeViewPadding(top: 177, bottom: 102),
+        largeTextLabel: 'AX5 3.12x',
+        largeTextScale: iosAx5TextScale,
+        guideline: iOSTapTargetGuideline,
+        fullGuideline: FullTapTargetGuideline(iosMinTapTarget),
+      ),
     ];
 
     setUp(() {
@@ -500,94 +541,109 @@ void main() {
       resetNetworkMapOwnerNodesCacheForTest();
     });
 
-    for (final profile in [
-      (
-        label: 'Android Pixel 7 2.0x',
-        platform: TargetPlatform.android,
-        physicalSize: const Size(1080, 2400),
-        dpr: 2.625,
-        padding: const FakeViewPadding(top: 63, bottom: 126),
-        textScale: 2.0,
-        guideline: androidTapTargetGuideline,
-        fullGuideline: const FullTapTargetGuideline(androidMinTapTarget),
-      ),
-      (
-        label: 'iOS iPhone 17 Pro AX5 3.12x',
-        platform: TargetPlatform.iOS,
-        physicalSize: const Size(1206, 2622),
-        dpr: 3.0,
-        padding: const FakeViewPadding(top: 177, bottom: 102),
-        textScale: iosAx5TextScale,
-        guideline: iOSTapTargetGuideline,
-        fullGuideline: const FullTapTargetGuideline(iosMinTapTarget),
-      ),
-    ]) {
+    Future<void> runProfileSweep(
+      WidgetTester tester, {
+      required SweepScreen screen,
+      required TargetPlatform platform,
+      required Size physicalSize,
+      required double dpr,
+      required FakeViewPadding padding,
+      required double textScale,
+      required AccessibilityGuideline guideline,
+      required AccessibilityGuideline fullGuideline,
+      required bool onDevice,
+    }) async {
+      final semantics = tester.ensureSemantics();
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = physicalSize;
+      tester.view.padding = padding;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(() {
+        tester.view.reset();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+
+      try {
+        final navigatorKey = GlobalKey<NavigatorState>();
+        const theme = SweepTheme.standard;
+        await tester.pumpWidget(
+          buildSweepApp(
+            navigatorKey: navigatorKey,
+            onboardingState: screen.onboardingState(theme),
+            stationResults: screen.stationResults,
+            inboxLoad: screen.inboxLoad,
+            realtimeRepository: SweepRealtimeRepository(),
+            onboardingStore: screen.onboardingStore,
+            dataPackUpdateStateRepository: screen.dataPackUpdateStateRepository,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await screen.open(
+          SweepScreenContext(
+            tester: tester,
+            navigatorKey: navigatorKey,
+            theme: theme,
+            onDevice: onDevice,
+          ),
+        );
+        if (screen.name == '역 상세(출구 지도 안내)') {
+          await scrollStationDetailTo(tester, screen.shown);
+        }
+        expect(screen.shown, findsOneWidget);
+        if (screen.name == '경로 결과·상세') {
+          final nextBox = tester.renderObject<RenderBox>(
+            find.byKey(const Key('journey-departure-bar-next')),
+          );
+          expect(
+            nextBox.size.height,
+            greaterThanOrEqualTo(platform == TargetPlatform.iOS ? 44.0 : 48.0),
+          );
+        }
+        await expectLater(tester, meetsGuideline(guideline));
+        await expectLater(tester, meetsGuideline(fullGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    }
+
+    for (final profile in deviceProfiles) {
       for (final screen in coreScreens) {
         testWidgets(
-          '${profile.label} - ${screen.name}는 탭 영역·라벨·overflow 기준을 통과한다',
+          '${profile.name} ${profile.largeTextLabel} - ${screen.name}는 탭 영역·라벨·overflow 기준을 통과한다',
           variant: TargetPlatformVariant.only(profile.platform),
-          (tester) async {
-            final semantics = tester.ensureSemantics();
-            tester.view.devicePixelRatio = profile.dpr;
-            tester.view.physicalSize = profile.physicalSize;
-            tester.view.padding = profile.padding;
-            tester.platformDispatcher.textScaleFactorTestValue =
-                profile.textScale;
-            addTearDown(() {
-              tester.view.reset();
-              tester.platformDispatcher.clearTextScaleFactorTestValue();
-            });
+          (tester) => runProfileSweep(
+            tester,
+            screen: screen,
+            platform: profile.platform,
+            physicalSize: profile.physicalSize,
+            dpr: profile.dpr,
+            padding: profile.padding,
+            textScale: profile.largeTextScale,
+            guideline: profile.guideline,
+            fullGuideline: profile.fullGuideline,
+            onDevice: true,
+          ),
+        );
+      }
 
-            try {
-              final navigatorKey = GlobalKey<NavigatorState>();
-              const theme = SweepTheme.standard;
-              await tester.pumpWidget(
-                buildSweepApp(
-                  navigatorKey: navigatorKey,
-                  onboardingState: screen.onboardingState(theme),
-                  stationResults: screen.stationResults,
-                  inboxLoad: screen.inboxLoad,
-                  realtimeRepository: SweepRealtimeRepository(),
-                  onboardingStore: screen.onboardingStore,
-                  dataPackUpdateStateRepository:
-                      screen.dataPackUpdateStateRepository,
-                ),
-              );
-              await tester.pumpAndSettle();
-              await screen.open(
-                SweepScreenContext(
-                  tester: tester,
-                  navigatorKey: navigatorKey,
-                  theme: theme,
-                  onDevice: true,
-                ),
-              );
-              if (screen.name == '역 상세(출구 지도 안내)') {
-                await scrollStationDetailTo(tester, screen.shown);
-              }
-              expect(screen.shown, findsOneWidget);
-              if (screen.name == '경로 결과·상세') {
-                final nextBox = tester.renderObject<RenderBox>(
-                  find.byKey(const Key('journey-departure-bar-next')),
-                );
-                expect(
-                  nextBox.size.height,
-                  greaterThanOrEqualTo(
-                    profile.platform == TargetPlatform.iOS ? 44.0 : 48.0,
-                  ),
-                );
-              }
-              await expectLater(tester, meetsGuideline(profile.guideline));
-              await expectLater(tester, meetsGuideline(profile.fullGuideline));
-              await expectLater(
-                tester,
-                meetsGuideline(labeledTapTargetGuideline),
-              );
-              expect(tester.takeException(), isNull);
-            } finally {
-              semantics.dispose();
-            }
-          },
+      for (final screen in settingsSubscreens) {
+        testWidgets(
+          '${profile.name} 1.0x - ${screen.name}: 설정 ListView 스크롤로 열리고 탭 영역·라벨·overflow 기준을 통과한다',
+          variant: TargetPlatformVariant.only(profile.platform),
+          (tester) => runProfileSweep(
+            tester,
+            screen: screen,
+            platform: profile.platform,
+            physicalSize: profile.physicalSize,
+            dpr: profile.dpr,
+            padding: profile.padding,
+            textScale: 1.0,
+            guideline: profile.guideline,
+            fullGuideline: profile.fullGuideline,
+            onDevice: false,
+          ),
         );
       }
     }
