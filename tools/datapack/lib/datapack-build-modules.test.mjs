@@ -754,6 +754,82 @@ test("datapack-sqlite-insert: 배치 버퍼 재사용과 FK 오류 시 행 단�
   }
 });
 
+test("datapack-sqlite-insert: 빈 입력은 준비 없이 끝나고 최대 변수 경계 배치를 왕복한다", () => {
+  const preparedOnEmpty = [];
+  let mappedOnEmpty = 0;
+  insertRows(
+    { prepare(sql) { preparedOnEmpty.push(sql); throw new Error("empty insert must not prepare"); } },
+    "child",
+    ["id"],
+    [],
+    () => { mappedOnEmpty += 1; return []; },
+  );
+  assert.equal(preparedOnEmpty.length, 0);
+  assert.equal(mappedOnEmpty, 0);
+
+  const db = new DatabaseSync(":memory:");
+  try {
+    const maxVariableOption = db.prepare("PRAGMA compile_options").all()
+      .map((row) => String(Object.values(row)[0]))
+      .find((option) => option.startsWith("MAX_VARIABLE_NUMBER="));
+    const maxVariables = Number(/^MAX_VARIABLE_NUMBER=(\d+)$/.exec(maxVariableOption ?? "")?.[1]);
+    assert.ok(maxVariables >= 32766, `SQLite MAX_VARIABLE_NUMBER must cover 32766, got ${maxVariableOption}`);
+
+    const wideRows = (columns, count) => Array.from({ length: count }, (_, rowIndex) =>
+      Object.fromEntries(columns.map((column, columnIndex) => [column, `${rowIndex}:${columnIndex}`])));
+    for (const [columnCount, rowCount] of [[131, 251], [132, 249]]) {
+      const table = `wide_${columnCount}`;
+      const columns = Array.from({ length: columnCount }, (_, index) => `c${index}`);
+      db.exec(`CREATE TABLE ${table} (${columns.map((column) => `"${column}" TEXT`).join(", ")});`);
+      const preparedSql = [];
+      const tracked = {
+        prepare(sql) {
+          preparedSql.push(sql);
+          return db.prepare(sql);
+        },
+      };
+      insertRows(tracked, table, columns, wideRows(columns, rowCount), (row) => columns.map((column) => row[column]));
+      const batchSql = preparedSql.find((sql) => (sql.match(/\?/g) ?? []).length > columnCount);
+      const batchVariables = (batchSql.match(/\?/g) ?? []).length;
+      const expectedBatchRows = Math.min(250, Math.floor(32766 / columnCount));
+      assert.equal(batchVariables, expectedBatchRows * columnCount);
+      assert.ok(batchVariables > 999 && batchVariables <= 32766);
+      assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, rowCount);
+    }
+  } finally {
+    db.close();
+  }
+});
+
+test("datapack-sqlite-insert: 배치 변수 초과 오류가 나면 매핑을 유지한 채 반씩 나눠 재시도한다", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("CREATE TABLE pairs (id TEXT PRIMARY KEY, value TEXT NOT NULL);");
+    let mapCalls = 0;
+    const limited = {
+      prepare(sql) {
+        const stmt = db.prepare(sql);
+        return {
+          run(...values) {
+            if (values.length > 6) throw new Error("too many SQL variables");
+            return stmt.run(...values);
+          },
+        };
+      },
+    };
+    const rows = Array.from({ length: 260 }, (_, idx) => ({ id: `r-${idx}`, value: `v-${idx}` }));
+    insertRows(limited, "pairs", ["id", "value"], rows, (row) => {
+      mapCalls += 1;
+      return [row.id, row.value];
+    });
+    assert.equal(mapCalls, 260);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pairs").get().n, 260);
+    assert.equal(db.prepare("SELECT COUNT(DISTINCT id) AS n FROM pairs").get().n, 260);
+  } finally {
+    db.close();
+  }
+});
+
 test("groupOfficialOdFareQuotesByAdmission: 단일 패스로 admission별 행을 순서대로 묶는다", () => {
   const admA = { sourceId: "src-a", quoteCount: 2 };
   const admB = { sourceId: "src-b", quoteCount: 1 };
@@ -849,6 +925,16 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
     } finally {
       db.close();
     }
+
+    // 인덱스를 처음부터 즉시 만드는 원 스키마 빌드와도 산출물 바이트가 같아야 한다.
+    const eagerSchema = schema.replace(
+      /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b/gim,
+      (statement) => statement.replace(/INDEX\s+/, "/* eager */ INDEX "),
+    );
+    const pathEager = path.join(dir, "eager.sqlite");
+    buildSqlitePack(pathEager, eagerSchema, pack, new Map(), { repositoryRoot: root });
+    const bytesEager = await readFile(pathEager);
+    assert.equal(sha256(bytesEager), sha256(bytesA), "deferred index build must produce identical SQLite bytes");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
