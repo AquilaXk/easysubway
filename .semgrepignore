@@ -15,9 +15,3 @@ backend/src/main/resources/db/migration/
 backend/src/test/
 **/*.test.mjs
 **/*.test.yml
-
-# 검증된 워크플로 오탐(계약 테스트로 바이트/구문 고정):
-# - mobile-changed-path-classifier.yml: pull_request_target에서 PR head가 아니라 trusted base.sha만 체크아웃하며 SHA-256 계약으로 고정됨
-# - production-deploy-effective-admission-receipt.yml: job if로 refs/heads/main 및 AquilaXk 고정, 계약 테스트가 인자 형식을 검증함
-.github/workflows/mobile-changed-path-classifier.yml
-.github/workflows/production-deploy-effective-admission-receipt.yml

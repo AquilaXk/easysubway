@@ -6,11 +6,14 @@ export const withoutComments = (text) => text.replace(/^[ \t]*#.*\n/gm, '');
 
 /** `jobs:` 아래 특정 job 블록만 잘라 돌려준다. */
 export const jobBlock = (text, id) => {
-  const begin = text.indexOf(`\n  ${id}:\n`);
+  const jobsMatch = /^jobs:\n/m.exec(text);
+  assert.ok(jobsMatch, 'jobs section must exist');
+  const jobsSection = text.slice(jobsMatch.index + 'jobs:'.length);
+  const begin = jobsSection.indexOf(`\n  ${id}:\n`);
   assert.notEqual(begin, -1, `job ${id} must exist`);
-  const rest = text.slice(begin + 1);
-  const next = rest.slice(1).search(/\n  [a-z][a-z0-9_-]*:\n/u);
-  return next === -1 ? rest : rest.slice(0, next + 1);
+  const rest = jobsSection.slice(begin + 1);
+  const next = rest.slice(1).search(/\n(?:  [A-Za-z_][A-Za-z0-9_-]*:\n|[A-Za-z_][A-Za-z0-9_-]*:)/u);
+  return next === -1 ? rest : rest.slice(0, next + 2);
 };
 
 /** 6칸 들여쓴 `- name:` 줄마다 step 하나로 자른다. */

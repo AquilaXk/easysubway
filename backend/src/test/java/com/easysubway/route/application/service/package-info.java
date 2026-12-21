@@ -666,7 +666,7 @@
  *   번들 수와 시작 시드를 바꾼다. 반례에 찍힌 seed가 번들 시드다.</li>
  *   <li>상시 추세 관찰(#516): 게이트는 허용폭이 넓어 완만한 열화를 보여 주지 못하고 측정값도 남기지 않는다. 그래서
  *   {@code .github/workflows/journey-nightly.yml}이 매일 야간·수동 실행으로 같은 측정 진입점을 판정 없이 새 JVM
- *   3회 돌려 값별 중앙값을 artifact(보존 30일)로 올리고, 직전 성공 run 최대 5개의 중앙값과 비교한 표를 job summary에 쓴다. 보정 후
+ *   3회 돌려 값별 중앙값을 artifact(보존 14일)로 올리고, 직전 성공 run 최대 5개의 중앙값과 비교한 표를 job summary에 쓴다. 보정 후
  *   지연이나 할당이 기준의 1.30배 이상이면 {@code ::warning}만 내고 job은 실패시키지 않는다(관찰형). 기준 run이 3개 미만이면 표만
  *   보이고 경고는 보류한다. 번들·질의 집합 sha256이나 측정 방법(라운드 수, 한도, Java)이 달라진 run은 기준에서 빠진다.
  *   임계 상수는 {@code tools/ci/journey-benchmark-compare.mjs}에 있다. 이 workflow는 게이트의 기준선을 바꾸지 않는다. 실패선

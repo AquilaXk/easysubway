@@ -97,3 +97,22 @@ test('the previous-run comparison window fits the retention even for the least f
   assert.ok(windowDays <= REPO_MAX_RETENTION_DAYS, `${BASELINE_CANDIDATE_LIMIT} candidate runs span ${windowDays} nightly days`);
   assert.ok(BASELINE_RUN_LIMIT <= BASELINE_CANDIDATE_LIMIT);
 });
+
+test('jobBlock scopes extraction inside jobs: and stops cleanly at sibling jobs or top-level keys', () => {
+  const sample = [
+    'name: Sample',
+    'on:',
+    '  benchmark:',
+    '    branches: [main]',
+    'jobs:',
+    '  benchmark:',
+    '    name: Real Benchmark',
+    '  load:',
+    '    name: Real Load',
+    'concurrency:',
+    '  group: trailing',
+    '',
+  ].join('\n');
+  assert.equal(jobBlock(sample, 'benchmark'), '  benchmark:\n    name: Real Benchmark\n');
+  assert.equal(jobBlock(sample, 'load'), '  load:\n    name: Real Load\n');
+});
