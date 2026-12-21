@@ -224,14 +224,46 @@ function addContractTests(changed, allTests, affected) {
   }
 }
 
+const GENERIC_BASENAMES = new Set(['index.mjs', 'index.js', 'README.md', 'package.json']);
+const NODE_TEST_SURFACE_PREFIXES = ['tools/', 'backend/tools/', 'contracts/', 'release/', '.github/'];
+
+export function hasNodeTestSurfaceChange(changedFiles) {
+  return changedFiles.some((file) =>
+    file === 'package.json' ||
+    file === 'contracts.lock.json' ||
+    NODE_TEST_SURFACE_PREFIXES.some((prefix) => file.startsWith(prefix)),
+  );
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function buildImportMatchers(nonDirectChanged) {
+  const matchers = [];
+  const seen = new Set();
+  for (const changed of nonDirectChanged) {
+    if (!seen.has(changed)) {
+      seen.add(changed);
+      matchers.push({ literal: changed, pattern: null });
+    }
+    const base = path.posix.basename(changed);
+    const parent = path.posix.basename(path.posix.dirname(changed));
+    const token = GENERIC_BASENAMES.has(base) && parent && parent !== '.' ? `${parent}/${base}` : base;
+    if (!seen.has(`tok:${token}`)) {
+      seen.add(`tok:${token}`);
+      matchers.push({
+        literal: token,
+        pattern: new RegExp(`(?:^|[\\s'"\`(/\\\\])${escapeRegExp(token)}(?=$|[\\s'"\`),;:])`, 'u'),
+      });
+    }
+  }
+  return matchers;
+}
+
 function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile) {
   if (nonDirectChanged.length === 0) return;
-  const needles = new Set();
-  for (const changed of nonDirectChanged) {
-    needles.add(path.basename(changed));
-    needles.add(changed);
-  }
-  const needleList = [...needles];
+  const matchers = buildImportMatchers(nonDirectChanged);
   for (const testFile of allTests) {
     if (affected.has(testFile)) continue;
     let content;
@@ -240,8 +272,9 @@ function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affect
     } catch {
       continue;
     }
-    for (const needle of needleList) {
-      if (content.includes(needle)) {
+    for (const matcher of matchers) {
+      if (!content.includes(matcher.literal)) continue;
+      if (matcher.pattern === null || matcher.pattern.test(content)) {
         affected.add(testFile);
         break;
       }
@@ -296,10 +329,16 @@ Options:
   if (tests.length === 0) {
     if (changedFiles.length === 0) {
       console.log(`No local changes detected against ${options.base}. Running CI tests.`);
+      tests = collectAllTests(path.join(REPO_ROOT, 'tools/ci'));
+    } else if (!hasNodeTestSurfaceChange(changedFiles)) {
+      console.log(
+        `No Node test surfaces affected by ${changedFiles.length} changed file(s) (non-Node changes only). Skipping Node test run.`,
+      );
+      return 0;
     } else {
       console.log(`Changes detected in ${changedFiles.length} file(s), but no direct test mappings found. Running CI suite.`);
+      tests = collectAllTests(path.join(REPO_ROOT, 'tools/ci'));
     }
-    tests = collectAllTests(path.join(REPO_ROOT, 'tools/ci'));
   }
 
   console.log(`Found ${tests.length} affected test file(s):`);

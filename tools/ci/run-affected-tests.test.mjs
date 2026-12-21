@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   getChangedFiles,
   findAffectedTests,
+  hasNodeTestSurfaceChange,
   parseArgs,
   parsePorcelainStatusLine,
 } from './run-affected-tests.mjs';
@@ -103,4 +104,27 @@ test('findAffectedTests reads each candidate test file at most once across multi
 test('findAffectedTests includes backend/tools test files when backend/tools sources change', () => {
   const affected = findAffectedTests(['backend/tools/verify-egovframe-local-maven-mirror.mjs'], REPO_ROOT);
   assert.ok(affected.includes('backend/tools/verify-egovframe-local-maven-mirror.test.mjs'));
+});
+
+test('hasNodeTestSurfaceChange distinguishes non-Node changes from Node-tested surfaces', () => {
+  assert.equal(hasNodeTestSurfaceChange(['apps/mobile/lib/main.dart', 'backend/src/main/java/App.java']), false);
+  assert.equal(hasNodeTestSurfaceChange(['tools/ci/precheck.mjs']), true);
+  assert.equal(hasNodeTestSurfaceChange(['contracts/api/journey-v3.openapi.yaml']), true);
+  assert.equal(hasNodeTestSurfaceChange(['.github/workflows/ci.yml']), true);
+  assert.equal(hasNodeTestSurfaceChange(['package.json']), true);
+});
+
+test('findAffectedTests avoids substring basename false positives', () => {
+  const fakeRead = (filePath) => {
+    if (filePath.endsWith('tools/ci/check-boundaries.test.mjs')) {
+      return 'import { x } from "./other-hash.mjs";\n';
+    }
+    if (filePath.endsWith('tools/ci/precheck.test.mjs')) {
+      return 'import { sha256 } from "../lib/hash.mjs";\n';
+    }
+    return '';
+  };
+  const affected = findAffectedTests(['tools/lib/hash.mjs'], REPO_ROOT, { readFile: fakeRead });
+  assert.equal(affected.includes('tools/ci/check-boundaries.test.mjs'), false);
+  assert.equal(affected.includes('tools/ci/precheck.test.mjs'), true);
 });
