@@ -3398,11 +3398,14 @@ test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology
     diskRead(updatedSourcePath),
     diskRead(updatedEvidencePath),
   ]);
+  const updatedEvidence = JSON.parse(updatedEvidenceBytes);
+  const updatedTopology = deriveItxTopology(JSON.parse(updatedSourceBytes));
   const updatedContractBytes = Buffer.from(JSON.stringify({
     sourceTimetableArtifact: {
       artifactId: "itx-cheongchun-source-timetable-20261220184248623",
       artifactPath: updatedSourcePath,
       sha256: sha256(updatedSourceBytes),
+      completenessEvidenceSha256: updatedEvidence.sourceArtifact.completenessEvidenceSha256,
     },
   }));
   const updatedRead = async (relative) => {
@@ -3412,8 +3415,10 @@ test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology
     return diskRead(relative);
   };
 
-  // 1. baseFixture의 ITX 간선이 이미 승인 원천과 일치하면 non-ITX 간선 순서를 바꾸지 않는다.
+  // 1. baseFixture의 ITX 간선이 이미 승인 원천과 일치하면 non-ITX 간선 순서를 바꾸지 않는다
+  //    (작업 트리의 capital-production-canonical-pack.json 개정 상태와 독립적으로 검증한다).
   const unchangedFixture = JSON.parse(basePackBytes);
+  projectItxTopologyIntoCanonicalFixture(unchangedFixture, updatedTopology);
   const unchangedBefore = structuredClone(unchangedFixture);
   const unchangedResult = await projectApprovedItxTopologyIntoBaseFixture({
     repositoryRoot: root,
@@ -3441,7 +3446,22 @@ test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology
   );
   assert.equal(staleFixture.packs[0].minimumTableRows.network_edges, staleFixture.packs[0].networkEdges.length);
 
-  // 3. 원천 sha256 또는 topology evidence가 불일치하면 Fail-Closed로 거부한다.
+  // 2-1. ITX 간선 수는 같아도 durationSeconds가 변조됐으면 재투영해 0으로 복원한다.
+  const driftedDurationFixture = structuredClone(unchangedFixture);
+  const driftedEdge = driftedDurationFixture.packs[0].networkEdges.find(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN");
+  driftedEdge.durationSeconds = 999;
+  const durationResult = await projectApprovedItxTopologyIntoBaseFixture({
+    repositoryRoot: root,
+    baseFixture: driftedDurationFixture,
+    read: updatedRead,
+  });
+  assert.equal(durationResult.projected, true);
+  assert.equal(
+    driftedDurationFixture.packs[0].networkEdges.find(({ id }) => id === driftedEdge.id).durationSeconds,
+    0,
+  );
+
+  // 3. 원천 sha256·경로/ID 불일치·completenessEvidenceSha256·topology evidence 불일치는 Fail-Closed로 거부한다.
   await assert.rejects(
     projectApprovedItxTopologyIntoBaseFixture({
       repositoryRoot: root,
@@ -3449,6 +3469,34 @@ test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology
       read: async (relative) => (relative === updatedSourcePath ? Buffer.from("{}\n") : updatedRead(relative)),
     }),
     /ITX source artifact sha256 mismatch/,
+  );
+  const mismatchedPathContract = JSON.parse(updatedContractBytes);
+  mismatchedPathContract.sourceTimetableArtifact.artifactPath = previousSourcePath;
+  await assert.rejects(
+    projectApprovedItxTopologyIntoBaseFixture({
+      repositoryRoot: root,
+      baseFixture: JSON.parse(basePackBytes),
+      read: async (relative) => (
+        relative === "tools/datapack/itx-cheongchun-coverage-contract.json"
+          ? Buffer.from(JSON.stringify(mismatchedPathContract))
+          : updatedRead(relative)
+      ),
+    }),
+    /ITX source artifact path is invalid/,
+  );
+  const mismatchedCompletenessContract = JSON.parse(updatedContractBytes);
+  mismatchedCompletenessContract.sourceTimetableArtifact.completenessEvidenceSha256 = "f".repeat(64);
+  await assert.rejects(
+    projectApprovedItxTopologyIntoBaseFixture({
+      repositoryRoot: root,
+      baseFixture: JSON.parse(basePackBytes),
+      read: async (relative) => (
+        relative === "tools/datapack/itx-cheongchun-coverage-contract.json"
+          ? Buffer.from(JSON.stringify(mismatchedCompletenessContract))
+          : updatedRead(relative)
+      ),
+    }),
+    /does not match coverage contract/,
   );
   const tamperedEvidence = JSON.parse(updatedEvidenceBytes);
   tamperedEvidence.topology.sha256 = "0".repeat(64);

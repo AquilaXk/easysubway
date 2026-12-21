@@ -947,6 +947,53 @@ test("소유자 승인 계보 다리는 해시 체인 단절·기준선 불일�
       () => verifyItxGatePromotion({ reference: scenario.referenceC, repositoryRoot: scenario.dir }),
       /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
     );
+
+    // 6. 1-hop 다리에서도 previousSource의 artifactId 타임스탬프가 원장 head보다 앞서면 거부
+    const earlierStampId = "itx-cheongchun-source-timetable-20261210184248623";
+    const earlierStampOwner = structuredClone(scenario.ownerHead.snap);
+    earlierStampOwner.artifactId = earlierStampId;
+    const earlierStampReceipt = structuredClone(scenario.receiptC);
+    earlierStampReceipt.previous = { artifactId: earlierStampId, sha256: scenario.ownerHead.sha };
+    earlierStampReceipt.baseline = { artifactId: earlierStampId, sha256: scenario.ownerHead.sha };
+    assert.throws(
+      () => appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: earlierStampReceipt,
+        rawByteSize: 512,
+        previousSource: earlierStampOwner,
+        repositoryRoot: scenario.dir,
+      }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
+  } finally {
+    await rm(scenario.dir, { recursive: true, force: true });
+  }
+});
+
+test("다중 소유자 승인 계보 다리는 중간 파일 artifactId 불일치를 fail-closed로 거부한다", async () => {
+  const scenario = await setupOwnerApprovedBridgeScenario({ ownerHopCount: 2 });
+  try {
+    const hop1 = scenario.ownerHops[0];
+    const mismatched = structuredClone(hop1.snap);
+    mismatched.artifactId = "itx-cheongchun-source-timetable-20261219999999999";
+    const mismatchedBytes = Buffer.from(`${JSON.stringify(mismatched, null, 2)}\n`);
+    await writeFile(path.join(scenario.dir, `tools/datapack/sources/${hop1.snap.artifactId}.json`), mismatchedBytes);
+    const hop2 = structuredClone(scenario.ownerHead.snap);
+    hop2.snapshotDiff.previousArtifactSha256 = sha256(mismatchedBytes);
+    assert.throws(
+      () => appendItxPromotionLedgerRow({
+        snapshots: [scenario.rowA],
+        candidate: scenario.gateC.snap,
+        candidateSha256: scenario.gateC.sha,
+        receipt: scenario.receiptC,
+        rawByteSize: 512,
+        previousSource: hop2,
+        repositoryRoot: scenario.dir,
+      }),
+      /ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH/u,
+    );
   } finally {
     await rm(scenario.dir, { recursive: true, force: true });
   }

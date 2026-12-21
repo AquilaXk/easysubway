@@ -164,15 +164,15 @@ function parseIsoInstantMs(value) {
   return Date.parse(value);
 }
 
-function verifyOwnerApprovedHashChain({ previousSource, previousHeadRow, repositoryRoot }) {
+function verifyOwnerApprovedHashChain({ byId, previousSource, previousHeadRow, repositoryRoot }) {
+  const headStamp = stampOfItxArtifactId(previousHeadRow.snapshotId);
+  const previousStamp = stampOfItxArtifactId(previousSource?.artifactId);
+  if (headStamp === null || previousStamp === null || previousStamp <= headStamp) return false;
   const directPreviousSha = previousSource?.snapshotDiff?.previousArtifactSha256 ?? null;
   if (directPreviousSha === previousHeadRow.contentSha256) return true;
   if (typeof repositoryRoot !== "string" || repositoryRoot === "" || !SHA256.test(directPreviousSha ?? "")) {
     return false;
   }
-  const headStamp = stampOfItxArtifactId(previousHeadRow.snapshotId);
-  const previousStamp = stampOfItxArtifactId(previousSource?.artifactId);
-  if (headStamp === null || previousStamp === null || previousStamp <= headStamp) return false;
   let entries;
   try {
     entries = readdirSync(path.join(repositoryRoot, "tools", "datapack", "sources"));
@@ -210,6 +210,10 @@ function verifyOwnerApprovedHashChain({ previousSource, previousHeadRow, reposit
       try {
         parsed = JSON.parse(bytes);
       } catch {
+        return false;
+      }
+      const expectedArtifactId = `itx-cheongchun-source-timetable-${candidateEntry.stamp}`;
+      if (parsed?.artifactId !== expectedArtifactId || byId.has(expectedArtifactId)) {
         return false;
       }
       const observedMs = parseIsoInstantMs(parsed?.observedAt);
@@ -250,7 +254,7 @@ function verifyLedgerPreviousBinding({ byId, previousHeadRow, receipt, previousS
   const headRetrievedMs = parseIsoInstantMs(previousHeadRow.retrievedAt);
   if (!Number.isFinite(previousObservedMs) || !Number.isFinite(headRetrievedMs)
     || previousObservedMs <= headRetrievedMs
-    || !verifyOwnerApprovedHashChain({ previousSource, previousHeadRow, repositoryRoot })) {
+    || !verifyOwnerApprovedHashChain({ byId, previousSource, previousHeadRow, repositoryRoot })) {
     throw new Error("ITX_PROMOTION_GATE_RAW_CAPTURE_LEDGER_MISMATCH");
   }
 }
