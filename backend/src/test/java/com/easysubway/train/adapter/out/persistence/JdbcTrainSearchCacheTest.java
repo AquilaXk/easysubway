@@ -190,6 +190,21 @@ class JdbcTrainSearchCacheTest {
 	}
 
 	@Test
+	void freshLegReadsTreatExpiresAtAsStrictBoundary() {
+		Instant databaseNow = databaseNow();
+		Instant expiresAt = databaseNow.plus(Duration.ofMinutes(10));
+		var cached = leg("boundary", databaseNow.minusSeconds(1), expiresAt);
+		assertThat(repository.tryAcquireLease("boundary", "owner", databaseNow, Duration.ofSeconds(15))).isTrue();
+		assertThat(repository.storeLegAndRelease("boundary", "owner", cached)).isTrue();
+
+		assertThat(repository.freshLeg("boundary", expiresAt.minusNanos(1))).contains(cached);
+		assertThat(repository.freshLeg("boundary", expiresAt)).isEmpty();
+		assertThat(repository.freshLegs(List.of("boundary"), expiresAt.minusNanos(1)))
+			.containsEntry("boundary", cached);
+		assertThat(repository.freshLegs(List.of("boundary"), expiresAt)).isEmpty();
+	}
+
+	@Test
 	void freshLegAndPurgeExpiredBeforeDoNotHoldMethodLevelTransactionalAnnotations() throws Exception {
 		assertThat(JdbcTrainSearchCache.class.getMethod("freshLeg", String.class, Instant.class)
 			.isAnnotationPresent(Transactional.class)).isFalse();

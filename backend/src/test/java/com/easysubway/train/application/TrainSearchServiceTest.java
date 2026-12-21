@@ -767,6 +767,27 @@ class TrainSearchServiceTest {
 	}
 
 	@Test
+	void l1DecodedCacheHonorsExactExpiryBoundary() {
+		var clock = new TestClock(NOW);
+		service = serviceWith(clock, duration -> {});
+		var criteria = criteria(null);
+		service.search(criteria);
+		assertThat(provider.searchCalls).hasValue(1);
+		int freshLegsAfterMiss = cache.freshLegsCalls.get();
+		assertThat(freshLegsAfterMiss).isEqualTo(1);
+
+		clock.advance(Duration.ofMinutes(5).minusNanos(1));
+		service.search(criteria);
+		assertThat(provider.searchCalls).hasValue(1);
+		assertThat(cache.freshLegsCalls).hasValue(freshLegsAfterMiss);
+
+		clock.advance(Duration.ofNanos(1));
+		service.search(criteria);
+		assertThat(provider.searchCalls).hasValue(2);
+		assertThat(cache.freshLegsCalls).hasValue(freshLegsAfterMiss + 1);
+	}
+
+	@Test
 	void catalogReloadsWhenLightweightShaChangesAndRefreshesWhenMissing() {
 		service.catalog();
 		int afterColdLoad = cache.freshCatalogCalls.get();
