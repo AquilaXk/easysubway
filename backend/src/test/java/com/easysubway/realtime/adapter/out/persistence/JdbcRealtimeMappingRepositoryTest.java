@@ -40,6 +40,7 @@ class JdbcRealtimeMappingRepositoryTest {
 				valid_from TIMESTAMP,
 				valid_until TIMESTAMP,
 				cache_version BIGINT NOT NULL,
+				line_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(line_id))),
 				PRIMARY KEY (provider_id, provider_line_id),
 				UNIQUE (provider_id, line_id)
 			)
@@ -56,6 +57,8 @@ class JdbcRealtimeMappingRepositoryTest {
 				supports_train_positions BOOLEAN NOT NULL,
 				mapping_confidence VARCHAR(40) NOT NULL,
 				cache_version BIGINT NOT NULL,
+				line_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(line_id))),
+				provider_station_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(provider_station_id))),
 				PRIMARY KEY (provider_id, provider_line_id, provider_station_id),
 				UNIQUE (provider_id, line_id, station_id)
 			)
@@ -75,6 +78,7 @@ class JdbcRealtimeMappingRepositoryTest {
 				valid_from TIMESTAMP,
 				valid_until TIMESTAMP,
 				cache_version BIGINT NOT NULL,
+				line_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(line_id))),
 				PRIMARY KEY (
 					provider_id,
 					provider_line_id,

@@ -1,0 +1,4 @@
+CREATE INDEX CONCURRENTLY idx_rp_line_mapping_line_norm ON realtime_provider_line_mappings USING gin (line_id_normalized public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_rp_station_mapping_line_norm ON realtime_provider_station_mappings USING gin (line_id_normalized public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_rp_station_mapping_station_norm ON realtime_provider_station_mappings USING gin (provider_station_id_normalized public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_rp_trip_mapping_line_norm ON realtime_provider_trip_mappings USING gin (line_id_normalized public.gin_trgm_ops);

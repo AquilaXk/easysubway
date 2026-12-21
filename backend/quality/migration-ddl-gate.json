@@ -87,6 +87,30 @@
     {
       "file": "V84__facility_reports_reviewed_created_index.sql",
       "sha256": "127eac4e929eaf87de4e8badaba695db12efd5c70c0876548c31139722a1ef98"
+    },
+    {
+      "file": "V85__admin_missing_indexes.sql",
+      "sha256": "8db85c60780bc237e327f8a5993097de12dc9fb18c31d2aca1bed356727426c2"
+    },
+    {
+      "file": "V86__enable_pg_trgm_extension.sql",
+      "sha256": "799aa6782c8429231c45cee925ddfc2571de87b66ab0b857c9a7ea4097907acf"
+    },
+    {
+      "file": "V87__admin_keyword_trgm_indexes.sql",
+      "sha256": "5f1a070b6351d4eda0885bd3821de4c8c1220ae2b8cbf27236ad8aaedb60ac16"
+    },
+    {
+      "file": "V88__realtime_mapping_normalized_columns.sql",
+      "sha256": "e9ed749bf48ed2a45216035a2a4bbf370b760d8f53e80824bde0b5b13274d1b5"
+    },
+    {
+      "file": "V89__realtime_mapping_normalized_indexes.sql",
+      "sha256": "8ee0cf82f7d5407d5cb46e500e82fe3d2a20d21e87367e26b4aeb06fc687e388"
+    },
+    {
+      "file": "V90__drop_duplicate_transit_stop_times_index.sql",
+      "sha256": "1a8c7193eb45da0056db9fe6999f1af12184008afc007dab7060b8d36acc90e9"
     }
   ],
   "allowlist": [
@@ -117,6 +141,41 @@
       "approval": "https://github.com/AquilaXk/easysubway-backend/issues/334",
       "expiresAt": "2030-01-01T00:00:00.000Z",
       "sha256": "c4ac7bf3ea74afa52455386e7edd9d3b928824778a0cf11197af66c0047dbb9d"
+    },
+    {
+      "file": "V86__enable_pg_trgm_extension.sql",
+      "reason": "관리자 키워드 부분일치 검색용 pg_trgm GIN 인덱스 생성을 위한 extension 설치 단계. 테이블·데이터 변경이 없고 IF NOT EXISTS로 재실행에 안전하다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "799aa6782c8429231c45cee925ddfc2571de87b66ab0b857c9a7ea4097907acf"
+    },
+    {
+      "file": "V87__admin_keyword_trgm_indexes.sql",
+      "reason": "관리자 키워드 검색용 순수 추가 GIN 인덱스 13종을 CONCURRENTLY로 생성한다. USING gin 구문은 DDL 게이트 분류기가 지원하지 않지만 lock을 최소화하는 additive 인덱스 생성이다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "5f1a070b6351d4eda0885bd3821de4c8c1220ae2b8cbf27236ad8aaedb60ac16"
+    },
+    {
+      "file": "V88__realtime_mapping_normalized_columns.sql",
+      "reason": "실시간 매핑 조회용 생성 컬럼 4개를 추가하는 순수 expand 단계다. 기존 row는 생성식으로 자동 채워지고 기존 writer·reader 컬럼 계약은 유지된다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "e9ed749bf48ed2a45216035a2a4bbf370b760d8f53e80824bde0b5b13274d1b5"
+    },
+    {
+      "file": "V89__realtime_mapping_normalized_indexes.sql",
+      "reason": "V88 정규화 컬럼 대상 additive GIN 인덱스 4종을 CONCURRENTLY로 생성한다. USING gin 구문은 DDL 게이트 분류기가 지원하지 않지만 기존 schema 계약을 바꾸지 않는다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "8ee0cf82f7d5407d5cb46e500e82fe3d2a20d21e87367e26b4aeb06fc687e388"
+    },
+    {
+      "file": "V90__drop_duplicate_transit_stop_times_index.sql",
+      "reason": "V29의 idx_transit_stop_times_trip_sequence는 PRIMARY KEY (trip_id, stop_sequence)와 완전히 중복이므로 CONCURRENTLY로 제거한다. 다른 조회 인덱스·제약·데이터는 유지한다.",
+      "approval": "https://github.com/AquilaXk/easysubway/issues/2365",
+      "expiresAt": "2030-01-01T00:00:00.000Z",
+      "sha256": "1a8c7193eb45da0056db9fe6999f1af12184008afc007dab7060b8d36acc90e9"
     }
   ]
 }

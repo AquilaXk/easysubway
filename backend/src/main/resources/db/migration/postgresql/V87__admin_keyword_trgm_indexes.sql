@@ -1,0 +1,13 @@
+CREATE INDEX CONCURRENTLY idx_facility_reports_description_trgm ON facility_reports USING gin (lower(description) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_push_notification_outbox_title_trgm ON push_notification_outbox USING gin (lower(title) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_push_notification_outbox_body_trgm ON push_notification_outbox USING gin (lower(body) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_admin_audit_events_target_id_trgm ON admin_audit_events USING gin (lower(target_id) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_admin_audit_events_target_type_trgm ON admin_audit_events USING gin (lower(target_type) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_snapshot_id_trgm ON data_source_snapshots USING gin (lower(snapshot_id) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_source_id_trgm ON data_source_snapshots USING gin (lower(source_id) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_provider_trgm ON data_source_snapshots USING gin (lower(provider) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_snapshot_status_trgm ON data_source_snapshots USING gin (lower(snapshot_status) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_schema_status_trgm ON data_source_snapshots USING gin (lower(schema_status) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_license_status_trgm ON data_source_snapshots USING gin (lower(license_status) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_fetch_status_trgm ON data_source_snapshots USING gin (lower(fetch_status) public.gin_trgm_ops);
+CREATE INDEX CONCURRENTLY idx_data_source_snapshots_diff_summary_trgm ON data_source_snapshots USING gin (lower(coalesce(diff_summary, '')) public.gin_trgm_ops);

@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -152,12 +153,12 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 				sql.append("\tAND sm.line_id = ?\n");
 				params.add(lineId);
 			} else if (hasProviderLineId) {
-				sql.append("\tAND (sm.line_id = ? OR sm.line_id LIKE ? ESCAPE '!')\n");
+				sql.append("\tAND (sm.line_id = ? OR sm.line_id_normalized LIKE ? ESCAPE '!')\n");
 				params.add(lineId);
-				params.add("%-" + escapeLike(lineId));
+				params.add("%-" + escapeLike(normalizeLikeValue(lineId)));
 			} else {
-				sql.append("\tAND sm.line_id LIKE ? ESCAPE '!'\n");
-				params.add("%-" + escapeLike(lineId));
+				sql.append("\tAND sm.line_id_normalized LIKE ? ESCAPE '!'\n");
+				params.add("%-" + escapeLike(normalizeLikeValue(lineId)));
 			}
 		}
 		if (hasProviderLineId) {
@@ -165,12 +166,12 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 				sql.append("\tAND sm.provider_line_id = ?\n");
 				params.add(providerLineId);
 			} else if (hasLineId) {
-				sql.append("\tAND (sm.provider_line_id = ? OR sm.provider_station_id LIKE ? ESCAPE '!')\n");
+				sql.append("\tAND (sm.provider_line_id = ? OR sm.provider_station_id_normalized LIKE ? ESCAPE '!')\n");
 				params.add(providerLineId);
-				params.add("%" + escapeLike(providerLineId));
+				params.add("%" + escapeLike(normalizeLikeValue(providerLineId)));
 			} else {
-				sql.append("\tAND sm.provider_station_id LIKE ? ESCAPE '!'\n");
-				params.add("%" + escapeLike(providerLineId));
+				sql.append("\tAND sm.provider_station_id_normalized LIKE ? ESCAPE '!'\n");
+				params.add("%" + escapeLike(normalizeLikeValue(providerLineId)));
 			}
 		}
 		sql.append("""
@@ -230,8 +231,8 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 			sql.append("\tAND lm.line_id = ?\n");
 			params.add(lineId);
 		} else {
-			sql.append("\tAND lm.line_id LIKE ? ESCAPE '!'\n");
-			params.add("%-" + escapeLike(lineId));
+			sql.append("\tAND lm.line_id_normalized LIKE ? ESCAPE '!'\n");
+			params.add("%-" + escapeLike(normalizeLikeValue(lineId)));
 		}
 		if (hasValue(providerLineId)) {
 			sql.append("\tAND lm.provider_line_id = ?\n");
@@ -335,8 +336,8 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 				sql.append("\tAND line_id = ?\n");
 				params.add(lineId);
 			} else {
-				sql.append("\tAND line_id LIKE ? ESCAPE '!'\n");
-				params.add("%-" + escapeLike(lineId));
+				sql.append("\tAND line_id_normalized LIKE ? ESCAPE '!'\n");
+				params.add("%-" + escapeLike(normalizeLikeValue(lineId)));
 			}
 		}
 		if (hasValue(providerLineId)) {
@@ -393,6 +394,10 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 		synchronized (cacheLock) {
 			lookupCache.put(key, new CachedLookup(value, expiresAt));
 		}
+	}
+
+	private static String normalizeLikeValue(String value) {
+		return value.trim().toLowerCase(Locale.ROOT);
 	}
 
 	private static String escapeLike(String value) {

@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_transit_stop_times_trip_sequence;

@@ -50,6 +50,7 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 				valid_from TIMESTAMP WITH TIME ZONE,
 				valid_until TIMESTAMP WITH TIME ZONE,
 				cache_version BIGINT NOT NULL,
+				line_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(line_id))),
 				PRIMARY KEY (provider_id, provider_line_id)
 			)
 			""");
@@ -65,6 +66,8 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 				supports_train_positions BOOLEAN NOT NULL,
 				mapping_confidence VARCHAR(40) NOT NULL,
 				cache_version BIGINT NOT NULL,
+				line_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(line_id))),
+				provider_station_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(provider_station_id))),
 				PRIMARY KEY (provider_id, provider_line_id, provider_station_id)
 			)
 			""");
@@ -83,6 +86,7 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 				valid_from TIMESTAMP WITH TIME ZONE,
 				valid_until TIMESTAMP WITH TIME ZONE,
 				cache_version BIGINT NOT NULL,
+				line_id_normalized VARCHAR(80) GENERATED ALWAYS AS (LOWER(TRIM(line_id))),
 				PRIMARY KEY (provider_id, provider_line_id, raw_direction, raw_destination, raw_service_pattern)
 			)
 			""");
@@ -114,11 +118,18 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 	@DisplayName("LIKE 조회는 %, _, ! 문자를 이스케이프하여 임의 문자열 매칭을 차단한다")
 	void escapesLikeWildcardsAndExclamationInQueries() {
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_line_mappings
+			INSERT INTO realtime_provider_line_mappings (
+				provider_id, provider_line_id, line_id, provider_line_name,
+				supports_arrivals, supports_train_positions, mapping_confidence,
+				provider_priority, coverage_region, valid_from, valid_until, cache_version
+			)
 			VALUES ('p1', 'pl-1', 'metro-lXother', 'lineXother', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 1)
 			""");
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_station_mappings
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id,
+				query_name, supports_arrivals, supports_train_positions, mapping_confidence, cache_version
+			)
 			VALUES ('p1', 'pl-1', 'psX1', 'st-esc', 'metro-lXother', 'qXother', TRUE, TRUE, 'OFFICIAL', 1)
 			""");
 
@@ -130,11 +141,18 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 		assertThat(trainWildcardAttempt).isEmpty();
 
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_line_mappings
+			INSERT INTO realtime_provider_line_mappings (
+				provider_id, provider_line_id, line_id, provider_line_name,
+				supports_arrivals, supports_train_positions, mapping_confidence,
+				provider_priority, coverage_region, valid_from, valid_until, cache_version
+			)
 			VALUES ('p1', 'pl-esc', 'metro-l_!exact%', 'line_!exact%', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 2)
 			""");
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_station_mappings
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id,
+				query_name, supports_arrivals, supports_train_positions, mapping_confidence, cache_version
+			)
 			VALUES ('p1', 'pl-esc', 'ps_!esc%', 'st-esc', 'metro-l_!exact%', 'q_!exact%', TRUE, TRUE, 'OFFICIAL', 2)
 			""");
 
@@ -153,13 +171,20 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 	@DisplayName("다중 일치 행이 있어도 cache_version 내림차순 LIMIT 1로 결정적 단일 행을 반환한다")
 	void returnsDeterministicHighestVersionRowWhenMultipleMatchesExist() {
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_line_mappings
+			INSERT INTO realtime_provider_line_mappings (
+				provider_id, provider_line_id, line_id, provider_line_name,
+				supports_arrivals, supports_train_positions, mapping_confidence,
+				provider_priority, coverage_region, valid_from, valid_until, cache_version
+			)
 			VALUES
 				('p1', 'pl-old', 'old-l4', '4호선', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 1),
 				('p1', 'pl-new', 'new-l4', '4호선', TRUE, TRUE, 'OFFICIAL', 5, '', NULL, NULL, 9)
 			""");
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_station_mappings
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id,
+				query_name, supports_arrivals, supports_train_positions, mapping_confidence, cache_version
+			)
 			VALUES
 				('p1', 'pl-old', 'ps-old', 'st-shared', 'old-l4', '사당', TRUE, TRUE, 'OFFICIAL', 1),
 				('p1', 'pl-new', 'ps-new', 'st-shared', 'new-l4', '사당', TRUE, TRUE, 'OFFICIAL', 9)
@@ -180,11 +205,18 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 	@DisplayName("30초 TTL 로컬 캐시는 동일 조회 DB 왕복을 줄이고 만료 또는 clearCache 시 재조회한다")
 	void cachesLookupsWithinTtlAndReloadsAfterExpiryOrClear() {
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_line_mappings
+			INSERT INTO realtime_provider_line_mappings (
+				provider_id, provider_line_id, line_id, provider_line_name,
+				supports_arrivals, supports_train_positions, mapping_confidence,
+				provider_priority, coverage_region, valid_from, valid_until, cache_version
+			)
 			VALUES ('p1', 'pl-4', 'line-4', '4호선', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 1)
 			""");
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_station_mappings
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id,
+				query_name, supports_arrivals, supports_train_positions, mapping_confidence, cache_version
+			)
 			VALUES ('p1', 'pl-4', 'ps-4', 'station-4', 'line-4', '사당', TRUE, TRUE, 'OFFICIAL', 1)
 			""");
 		sqlExecutions.set(0);
@@ -215,15 +247,26 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 	@DisplayName("정규 line_id 일치 조회는 폴백 없이 단일 SQL로 완료되고 선택 필터 누락 및 shorthand 폴백도 처리한다")
 	void exactCanonicalLookupsHitSingleQueryAndOptionalOrShorthandPathsWork() {
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_line_mappings
+			INSERT INTO realtime_provider_line_mappings (
+				provider_id, provider_line_id, line_id, provider_line_name,
+				supports_arrivals, supports_train_positions, mapping_confidence,
+				provider_priority, coverage_region, valid_from, valid_until, cache_version
+			)
 			VALUES ('p1', 'pl-4', 'seoul-4', '4호선', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 3)
 			""");
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_station_mappings
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id,
+				query_name, supports_arrivals, supports_train_positions, mapping_confidence, cache_version
+			)
 			VALUES ('p1', 'pl-4', 'ps-448', 'st-4', 'seoul-4', '상록수', TRUE, TRUE, 'OFFICIAL', 3)
 			""");
 		jdbcTemplate.update("""
-			INSERT INTO realtime_provider_trip_mappings
+			INSERT INTO realtime_provider_trip_mappings (
+				provider_id, provider_line_id, line_id, raw_direction, canonical_direction,
+				raw_destination, canonical_destination, raw_service_pattern, canonical_service_pattern,
+				mapping_confidence, valid_from, valid_until, cache_version
+			)
 			VALUES ('p1', 'pl-4', 'seoul-4', '상행', '당고개 방면', '', '', '', '', 'OFFICIAL', NULL, NULL, 4)
 			""");
 

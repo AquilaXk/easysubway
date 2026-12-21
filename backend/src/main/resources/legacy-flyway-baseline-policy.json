@@ -15,8 +15,8 @@
   "approval": "APPROVED_BY_ISSUE_8",
   "reason": "REVIEWED_LEGACY_V1_SCHEMA",
   "schemaFingerprintSha256": "077beae456593c54ea6c8b99a2f41f7c263623812aab17ff4ae018ce8c68290c",
-  "migrationInventorySha256": "968a7c41d3abf3197f26e41bb0f9880d07c9617e6acea8e147c023c8917ac732",
-  "migrationDdlPolicySha256": "f5546fa15c4290acf544b21bf664cae97a45c83ed2b0b0b91789cc1bce223ca8",
+  "migrationInventorySha256": "9ba922879bb863a1c898e13f285944a4860247ceb180e4884461762883da171f",
+  "migrationDdlPolicySha256": "4e2061eba9e689beab6a8ae8f908697be1bee0397edeb6340a2c87ea18741753",
   "productionConfigSha256": "3d4a0474475db9440077a1fbf77b52ad1ce4365356dda5ed640cf47f471ab9e1",
   "advisoryLockKey": 4960703508659600721,
   "resultReasons": [
