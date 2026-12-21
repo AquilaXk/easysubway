@@ -5,7 +5,7 @@
     "geometry": "tools/route-map/route-map-defs/easy-subway-daegu-v3-geometry.json",
     "geometrySha256": "76bacb5725f4686c70ba7d82b9ebd6880cf91276fdce10afd36fcb85eb8c3dd6",
     "pack": "apps/mobile/assets/datapacks/capital.sqlite.gz",
-    "packSha256": "f6cbde0580ea15687e48f53afe563fda7e131dfdf7bb3775991ff39e94dc8d3f"
+    "packSha256": "65e6e94b5440839d95a9e448fed998312ed66074b7eafac51c81c0026a993e31"
   },
   "stationCount": 102,
   "unmatchedCount": 0,
