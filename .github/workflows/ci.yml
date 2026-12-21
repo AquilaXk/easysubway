@@ -228,6 +228,7 @@ jobs:
             tools/ci/check-boundaries.test.mjs \
             tools/ci/clean-checkout-reproducibility-owner-contract.test.mjs \
             tools/ci/custody-and-recovery-drill-gate.test.mjs \
+            tools/ci/detect-changed-paths.test.mjs \
             tools/ci/documentation-inventory.test.mjs \
             tools/ci/easysubway-color-system.test.mjs \
             tools/ci/guard-bot-golden-sync.test.mjs \

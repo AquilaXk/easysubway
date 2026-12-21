@@ -27,6 +27,7 @@ const SKIP_ELIGIBLE = [
   "backend/src/main/java/com/easysubway/App.java",
   "infra/homeserver/k3s/20-backend.yaml",
   "tools/datapack/build-datapack.mjs",
+  "tools/platform/deploy-observability-config.mjs",
   "tools/ci/mobile-ci-scope.test.mjs",
   "tools/release/hash-android-bundle-payload.test.mjs",
 ];
