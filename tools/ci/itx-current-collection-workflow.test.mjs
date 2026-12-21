@@ -6,85 +6,13 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const workflowPath = path.join(root, ".github/workflows/itx-current-collection.yml");
 const ciPath = path.join(root, ".github/workflows/data-ci.yml");
 const secretSyncPath = path.join(root, "tools/ci/sync-itx-current-collection-secret.mjs");
 const ownershipPath = path.join(root, "tools/ci/data-test-ownership.json");
 const budgetGuardPath = path.join(root, "tools/ci/guard-itx-current-collection-budget.mjs");
 
-function workflow() {
-  assert.ok(existsSync(workflowPath), "ITX current collection workflow를 찾지 못함");
-  return readFileSync(workflowPath, "utf8");
-}
-
-function step(source, name) {
-  const match = source.match(new RegExp(`- name: ${name}[\\s\\S]*?(?=\\n\\s+- name:|\\n\\s*$)`));
-  assert.ok(match, `${name} 스텝을 찾지 못함`);
-  return match[0];
-}
-
-test("ITX current collection은 수동 전용 read-only workflow다", () => {
-  const yml = workflow();
-  assert.match(yml, /^on:\n\s+workflow_dispatch:\s*$/m);
-  assert.doesNotMatch(yml, /^\s+(?:push|pull_request|schedule):/m);
-  assert.match(yml, /^permissions:\n\s+actions: read\n\s+contents: read\s*$/m);
-  assert.match(yml, /timeout-minutes:\s*60/);
-  assert.match(yml, /collect:\n\s+name: ITX current collection\n\s+runs-on: macos-15\n\s+environment: itx-current-collection/);
-  assert.match(yml, /concurrency:[\s\S]*?cancel-in-progress:\s*false/);
-  assert.match(yml, /persist-credentials:\s*false/);
-  assert.match(yml, /node-version:\s*["']24\.19\.0["']/);
-  assert.doesNotMatch(yml, /workflow_dispatch:[\s\S]*?inputs:/);
-});
-
-test("KST quota guard는 no-provider preflight 뒤 sole collector 직전에 둔다", () => {
-  const yml = workflow();
-  const guard = step(yml, "ITX current collection / Guard KST quota window");
-  assert.match(guard, /GITHUB_TOKEN:\s*\$\{\{ github\.token \}\}/);
-  assert.match(guard, /--output "\$\{EASYSUBWAY_ITX_COLLECTION_OUTPUT\}\/freshness\.json"/);
-  assert.equal((guard.match(/guard-itx-current-collection-budget\.mjs/g) ?? []).length, 1);
-  assert.ok(yml.indexOf("Prepare temp output") < yml.indexOf("Emit station catalog pack"));
-  assert.ok(yml.indexOf("Emit station catalog pack") < yml.indexOf("Guard KST quota window"));
-  assert.ok(yml.indexOf("Validate provider entry preflight") < yml.indexOf("Guard KST quota window"));
-  assert.ok(yml.indexOf("Guard KST quota window") < yml.indexOf("Collect ITX current timetable"));
-});
-
-test("tracked catalog·single-clock wrapper가 temp에서 정확한 current 수집을 구성한다", () => {
-  const yml = workflow();
-  assert.doesNotMatch(yml, /Derive KST service dates|check-timetable-snapshot-freshness\.mjs|steps\.freshness\.outputs/);
-
-  const catalog = step(yml, "ITX current collection / Emit station catalog pack");
-  assert.match(catalog, /emit-station-catalog-pack\.mjs/);
-  assert.match(catalog, /\$\{\{ runner\.temp \}\}/);
-  assert.match(catalog, /--catalog-pack-id "itx-current-station-catalog-v1"/);
-  assert.doesNotMatch(catalog, /catalog-pack-id[^\n]*\$\{\{\s*github\.run_id\s*\}\}/);
-
-  const preflight = step(yml, "ITX current collection / Validate provider entry preflight");
-  assert.match(preflight, /DATA_GO_KR_SERVICE_KEY:\s*\$\{\{ secrets\.DATA_GO_KR_SERVICE_KEY \}\}/);
-  assert.match(preflight, /must be a nonempty single line/);
-  assert.match(preflight, /candidate and completeness paths must be absent/);
-
-  const collect = step(yml, "ITX current collection / Collect ITX current timetable");
-  assert.match(collect, /DATA_GO_KR_SERVICE_KEY:\s*\$\{\{ secrets\.DATA_GO_KR_SERVICE_KEY \}\}/);
-  assert.equal((collect.match(/run-current-itx-collection\.mjs/g) ?? []).length, 1);
-  for (const flag of ["--output", "--completeness-output", "--station-catalog-pack", "--freshness-output"]) {
-    assert.match(collect, new RegExp(flag));
-  }
-  assert.doesNotMatch(collect, /must be a nonempty single line|candidate and completeness paths must be absent/);
-  assert.doesNotMatch(collect, /(?:collect-korail-itx-cheongchun-timetable|day[789]-date|promote-candidate|previous-admitted|replay|canonical-pack)/);
-});
-
-test("실패에도 sanitized 증적만 보존하며 raw·secret·catalog·promotion 경로는 없다", () => {
-  const yml = workflow();
-  const upload = step(yml, "ITX current collection / Upload sanitized evidence");
-  assert.match(upload, /if:\s*\$\{\{ always\(\) \}\}/);
-  assert.match(upload, /actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/);
-  assert.match(upload, /retention-days:\s*14/);
-  assert.match(upload, /freshness\.json/);
-  assert.match(upload, /itx-result\.json/);
-  assert.match(upload, /provider-response-capture\.json/);
-  assert.doesNotMatch(upload, /station-catalog-pack|DATA_GO_KR_SERVICE_KEY|raw/i);
-  assert.doesNotMatch(yml, /(?:git (?:add|commit|push)|gh |promotion|publish|upload-release|fallback|alternate provider)/i);
-});
+// (Legacy manual itx-current-collection.yml workflow is retired; ITX collection runs exclusively via itx-current-promotion.yml.
+// Unit tests for guard-itx-current-collection-budget.mjs and sync-itx-current-collection-secret.mjs continue below.)
 
 test("Data contracts가 ITX current workflow static contract를 실행한다", () => {
   const ci = readFileSync(ciPath, "utf8");
@@ -153,7 +81,7 @@ function workflowRun(id, createdAt = "2026-08-12T15:14:00.000Z") {
     event: "workflow_dispatch",
     head_branch: "main",
     run_attempt: 1,
-    path: ".github/workflows/itx-current-collection.yml",
+    path: ".github/workflows/itx-current-promotion.yml",
   };
 }
 
@@ -171,11 +99,11 @@ function workflowJob(runId, collectorStep, jobId = runId + 10_000) {
   return {
     id: jobId,
     run_id: runId,
-    name: "ITX current collection",
+    name: "ITX current promotion",
     status: "completed",
     conclusion: "failure",
     steps: [
-      { name: "ITX current collection / Guard KST quota window", status: "completed", conclusion: "failure" },
+      { name: "Guard KST quota window", status: "completed", conclusion: "failure" },
       collectorStep,
     ],
   };
@@ -183,7 +111,7 @@ function workflowJob(runId, collectorStep, jobId = runId + 10_000) {
 
 function collectorStep(status, conclusion) {
   return {
-    name: "ITX current collection / Collect ITX current timetable",
+    name: "Collect current ITX timetable",
     status,
     conclusion,
   };
@@ -193,7 +121,7 @@ function priorRunFetch({ runs, jobsByRun = {} }) {
   return async (url) => {
     const request = new URL(url);
     if (request.pathname.endsWith("/runs")) {
-      const selected = request.pathname.includes("/itx-current-collection.yml/") ? runs : [];
+      const selected = request.pathname.includes("/itx-current-promotion.yml/") && request.searchParams.get("event") === "workflow_dispatch" ? runs : [];
       return githubResponse({ total_count: selected.length, workflow_runs: selected });
     }
     const match = request.pathname.match(/\/actions\/runs\/(\d+)\/jobs$/);
@@ -212,7 +140,7 @@ test("KST quota guard는 fresh window의 exact current run과 자동 refresh led
     async fetchImpl(url, options) {
       calls.push({ url, options });
       const request = new URL(url);
-      const runs = request.pathname.includes("/itx-current-collection.yml/")
+      const runs = request.pathname.includes("/itx-current-promotion.yml/") && request.searchParams.get("event") === "workflow_dispatch"
         ? [workflowRun(9001)] : [];
       return githubResponse({ total_count: runs.length, workflow_runs: runs });
     },
@@ -224,11 +152,11 @@ test("KST quota guard는 fresh window의 exact current run과 자동 refresh led
     quotaWindow: "2026-08-13",
     otherRunCount: 0,
   });
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   const requestUrl = new URL(calls[0].url);
   assert.equal(requestUrl.origin, "https://api.github.com");
-  assert.equal(requestUrl.pathname, "/repos/AquilaXk/easysubway/actions/workflows/itx-current-collection.yml/runs");
-  assert.equal(requestUrl.searchParams.get("event"), "workflow_dispatch");
+  assert.equal(requestUrl.pathname, "/repos/AquilaXk/easysubway/actions/workflows/itx-current-promotion.yml/runs");
+  assert.equal(requestUrl.searchParams.get("event"), "schedule");
   assert.equal(requestUrl.searchParams.get("branch"), "main");
   assert.equal(requestUrl.searchParams.get("per_page"), "100");
   assert.equal(requestUrl.searchParams.get("created"), "2026-08-12T15:00:00.000Z..2026-08-13T14:59:59.999Z");
@@ -296,7 +224,7 @@ const probeJob = (runId, name, stepName, conclusion) => ({
 });
 const PROBE_CONTEXTS = {
   promotion: { file: "itx-current-promotion.yml", job: "ITX current promotion", step: "Collect current ITX timetable" },
-  manual: { file: "itx-current-collection.yml", job: "ITX current collection", step: "ITX current collection / Collect ITX current timetable" },
+  manual: { file: "itx-current-promotion.yml", job: "ITX current promotion", step: "Collect current ITX timetable" },
 };
 function probeFetch({ runsByFile, jobsByRun = {} }) {
   return async (url) => {
@@ -349,19 +277,19 @@ test("같은 KST 날 수동 수집이 먼저 ITX를 수집하면 승격 판정�
   const decideAt = (now, collectionEntries) => decideItxCurrentPromotion({
     now, contract, pullRequests: [], branches: [], repository: "AquilaXk/easysubway", limits: { pullRequests: 1000 }, collectionEntries,
   });
-  // 2026-10-10 03:00 KST: 수동 수집(01:47 KST)이 먼저 collector에 들어갔다.
+  // 2026-10-10 03:00 KST: 수동 dispatch(01:47 KST)가 먼저 collector에 들어갔다.
   const sameDay = new Date("2026-10-09T18:00:00.000Z");
-  const manualRun = { ...workflowRun(9000, "2026-10-09T16:47:00.000Z"), event: "workflow_dispatch", path: ".github/workflows/itx-current-collection.yml" };
+  const manualRun = { ...workflowRun(9000, "2026-10-09T16:47:00.000Z"), event: "workflow_dispatch", path: ".github/workflows/itx-current-promotion.yml" };
   const promotionRun = { ...workflowRun(9001, "2026-10-09T18:00:00.000Z"), event: "schedule", path: ".github/workflows/itx-current-promotion.yml" };
   const fetchImpl = async (url) => {
     const request = new URL(url);
     if (request.pathname.endsWith("/runs")) {
       const file = request.pathname.split("/").at(-2);
       const event = request.searchParams.get("event");
-      const selected = event === "workflow_dispatch" && file === "itx-current-collection.yml" ? [manualRun] : event === "schedule" && file === "itx-current-promotion.yml" ? [promotionRun] : [];
+      const selected = event === "workflow_dispatch" && file === "itx-current-promotion.yml" ? [manualRun] : event === "schedule" && file === "itx-current-promotion.yml" ? [promotionRun] : [];
       return githubResponse({ total_count: selected.length, workflow_runs: selected });
     }
-    return githubResponse({ total_count: 1, jobs: [{ id: 19_000, run_id: 9000, name: "ITX current collection", status: "completed", conclusion: "success", steps: [{ name: "ITX current collection / Collect ITX current timetable", status: "completed", conclusion: "success" }] }] });
+    return githubResponse({ total_count: 1, jobs: [{ id: 19_000, run_id: 9000, name: "ITX current promotion", status: "completed", conclusion: "success", steps: [{ name: "Collect current ITX timetable", status: "completed", conclusion: "success" }] }] });
   };
   const probe = await probeItxCollectionToday({ env: budgetEnv({ GITHUB_EVENT_NAME: "schedule", GITHUB_RUN_ID: "9001" }), now: sameDay, fetchImpl });
   assert.equal(probe.collectedToday, true);
@@ -404,7 +332,7 @@ test("KST quota guard는 all job attempts에서 earlier collector entry를 quota
       const request = new URL(url);
       calls.push(request);
       if (request.pathname.endsWith("/runs")) {
-        const runs = request.pathname.includes("/itx-current-collection.yml/")
+        const runs = request.pathname.includes("/itx-current-promotion.yml/") && request.searchParams.get("event") === "workflow_dispatch"
           ? [workflowRun(9000), workflowRun(9001)] : [];
         return githubResponse({ total_count: runs.length, workflow_runs: runs });
       }
@@ -451,12 +379,12 @@ test("KST quota guard는 same-window prior collector actual entry만 quota 소�
 test("KST quota guard는 current absent·duplicate·truncated run/job inventory를 fail closed한다", async () => {
   const { guardItxCurrentCollectionBudget } = await loadBudgetGuard();
   const fixtures = [
-    [{ total_count: 1, workflow_runs: [workflowRun(9000)] }, 2],
-    [{ total_count: 2, workflow_runs: [workflowRun(9001), workflowRun(9001)] }, 2],
+    [{ total_count: 1, workflow_runs: [workflowRun(9000)] }, 1],
+    [{ total_count: 2, workflow_runs: [workflowRun(9001), workflowRun(9001)] }, 1],
     [{ total_count: 101, workflow_runs: Array.from({ length: 100 }, (_, index) => workflowRun(index + 1)) }, 1],
     [{
       total_count: 1,
-      workflow_runs: [{ ...workflowRun(9001), path: ".github/workflows/itx-current-collection.yml@main" }],
+      workflow_runs: [{ ...workflowRun(9001), path: ".github/workflows/itx-current-promotion.yml@main" }],
     }, 1],
   ];
 
@@ -476,7 +404,7 @@ test("KST quota guard는 current absent·duplicate·truncated run/job inventory�
   for (const jobs of [
     [],
     [workflowJob(9000, collectorStep("completed", "skipped")), workflowJob(9000, collectorStep("completed", "skipped"))],
-    [workflowJob(9000, { name: "ITX current collection / Collect ITX current timetable", status: "completed", conclusion: "unknown" })],
+    [workflowJob(9000, { name: "Collect current ITX timetable", status: "completed", conclusion: "unknown" })],
   ]) {
     await assert.rejects(() => guardItxCurrentCollectionBudget({
       env: budgetEnv(),

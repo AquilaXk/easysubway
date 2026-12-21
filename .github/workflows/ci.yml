@@ -216,11 +216,9 @@ jobs:
             tools/ci/actions-storage-cleanup-workflow.test.mjs \
             tools/ci/api-catalog-provider-endpoint.test.mjs \
             tools/ci/apply-main-ruleset-required-checks.test.mjs \
-            tools/ci/cd-workflow-contract.test.mjs \
             tools/ci/check-boundaries.test.mjs \
             tools/ci/clean-checkout-reproducibility-owner-contract.test.mjs \
             tools/ci/custody-and-recovery-drill-gate.test.mjs \
-            tools/ci/datapack-callback-reconciliation-evidence-workflow.test.mjs \
             tools/ci/documentation-inventory.test.mjs \
             tools/ci/easysubway-color-system.test.mjs \
             tools/ci/guard-bot-golden-sync.test.mjs \

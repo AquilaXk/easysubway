@@ -9,14 +9,7 @@ import { readCollectionRequestCount } from "./itx-collection-evidence.mjs";
 
 // artifactPrefix: 이 workflow가 실패해도 올리는 증거 artifact(`<prefix>-<run id>`)의 이름. 없으면 실패한 run이 보낸 요청 수를 증명할 수 없다(#1298).
 const COLLECTION_CONTEXTS = [
-  {
-    workflowFile: "itx-current-collection.yml",
-    events: ["workflow_dispatch"],
-    jobName: "ITX current collection",
-    collectorStepName: "ITX current collection / Collect ITX current timetable",
-    artifactPrefix: "itx-current-collection",
-  },
-  // #977: ITX 원천 시간표 자동 승격 workflow도 같은 KST 하루 공급자 호출 예산을 나눠 쓴다.
+  // #977: ITX 원천 시간표 자동 승격 workflow가 KST 하루 공급자 호출 예산을 단독 관리한다.
   {
     workflowFile: "itx-current-promotion.yml",
     events: ["schedule", "workflow_dispatch"],

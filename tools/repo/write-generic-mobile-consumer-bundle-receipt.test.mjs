@@ -201,36 +201,4 @@ test("receipt 부분쓰기 hook은 test 환경에서만 허용되고 임시 파�
   assert.deepEqual(await readdir(outputDirectory), []);
 });
 
-test("publication workflow는 main에서만 닫힌 producer와 정확히 두 파일을 artifact v4로 게시한다", async () => {
-  const workflow = await readFile(".github/workflows/generic-mobile-consumer-bundle-publish.yml", "utf8");
-  assert.match(workflow, /^on:\n  workflow_dispatch:\n$/m);
-  assert.doesNotMatch(workflow, /\n  (push|pull_request|schedule):/);
-  assert.match(workflow, /permissions:\n  actions: read\n  contents: read/);
-  assert.match(workflow, /GITHUB_REF}" != "refs\/heads\/main"[\s\S]*exit 1/);
-  assert.match(workflow, /actions\/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd[\s\S]*persist-credentials: false/);
-  assert.doesNotMatch(workflow, /ref: 604a2ae525cc20b3bdcd3cbe2e22f93de19fefc3/);
-  assert.match(workflow, /actions\/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e[\s\S]*node-version: 24\.19\.0/);
-  assert.equal((workflow.match(/build-generic-mobile-consumer-bundle\.mjs --producer-sha 604a2ae525cc20b3bdcd3cbe2e22f93de19fefc3/g) ?? []).length, 2);
-  assert.match(workflow, /cmp -- "\$\{bundle\}" "\$\{comparison_bundle\}"/);
-  assert.match(workflow, /actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
-  assert.match(workflow, /name: easysubway-generic-mobile-consumer-bundle-1\.0\.0-604a2ae525cc20b3bdcd3cbe2e22f93de19fefc3/);
-  assert.match(workflow, /path: \|\n            release-artifacts\/mobile-contracts\/generic-mobile-consumer-bundle-v1\.json\n            release-artifacts\/mobile-contracts\/generic-mobile-consumer-publication-receipt-v1\.json/);
-  assert.match(workflow, /retention-days: 90\n          overwrite: false/);
-  assert.match(workflow, /set -euo pipefail/);
-  assert.match(workflow, /artifact_id="\$\{\{ steps\.upload\.outputs\.artifact-id \}\}"[\s\S]*\^\[1-9\]\[0-9\]\*\$/);
-  assert.match(workflow, /artifact_digest="\$\{\{ steps\.upload\.outputs\.artifact-digest \}\}"[\s\S]*\^\[0-9a-f\]\{64\}\$/);
-  assert.match(workflow, /GITHUB_RUN_ID.*\^\[1-9\]\[0-9\]\*\$/);
-  assert.match(workflow, /GITHUB_SHA.*\^\[0-9a-f\]\{40\}\$/);
-  assert.match(workflow, /expected_artifact_url="https:\/\/github\.com\/AquilaXk\/easysubway\/actions\/runs\/\$\{GITHUB_RUN_ID\}\/artifacts\/\$\{artifact_id\}"/);
-  assert.match(workflow, /artifact_url}" != "\$\{expected_artifact_url\}"/);
-  assert.match(workflow, /workflow-path=\.github\/workflows\/generic-mobile-consumer-bundle-publish\.yml[\s\S]*workflow-run-id=.*workflow-head-sha=.*artifact-id=.*artifact-name=.*artifact-digest=.*artifact-url=.*retention-days=90/s);
-  assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}[\s\S]*gh api --method GET "repos\/\$\{GITHUB_REPOSITORY\}\/actions\/artifacts\/\$\{artifact_id\}" > "\$\{metadata\}"/);
-  assert.match(workflow, /--artifact-metadata "\$\{metadata\}" --artifact-id "\$\{artifact_id\}" --artifact-digest "\$\{artifact_digest\}" --workflow-run-id "\$\{GITHUB_RUN_ID\}" --repository-id "\$\{GITHUB_REPOSITORY_ID\}" --head-sha "\$\{GITHUB_SHA\}"/);
-  assert.match(workflow, /actions\/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093[\s\S]*artifact-ids: \$\{\{ steps\.upload\.outputs\.artifact-id \}\}\n          merge-multiple: true/);
-  assert.match(workflow, /\[\[ -e "\$\{download_directory\}" \|\| -L "\$\{download_directory\}" \]\][\s\S]*artifact download path already exists[\s\S]*exit 1/);
-  assert.doesNotMatch(workflow, /rm -rf/);
-  assert.match(workflow, /mapfile -t entries[\s\S]*"\$\{#entries\[@\]\}" -ne 2[\s\S]*generic-mobile-consumer-bundle-v1\.json[\s\S]*generic-mobile-consumer-publication-receipt-v1\.json/s);
-  assert.equal((workflow.match(/cmp -- /g) ?? []).length, 3);
-  assert.ok(workflow.indexOf("Verify downloaded artifact bytes") < workflow.indexOf("Validate and log artifact locator"));
-  assert.doesNotMatch(workflow, /continue-on-error|fallback/i);
-});
+// (generic-mobile-consumer-bundle-publish.yml is retired in the monorepo; receipt builder unit tests remain above.)

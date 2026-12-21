@@ -18,7 +18,7 @@ const REPOSITORY = "AquilaXk/easysubway";
 const CURRENT_RUN = 39800679317;
 const PRIOR_RUN = 39798715632;
 const TOKEN = "synthetic-github-token-that-must-not-leak";
-const COLLECTION = "itx-current-collection.yml";
+const COLLECTION = "itx-current-promotion.yml";
 const PROMOTION = "itx-current-promotion.yml";
 const PROMOTION_JOB = "ITX current promotion";
 const PROMOTION_STEP = "Collect current ITX timetable";
@@ -354,7 +354,7 @@ test("가드 실패 사유(reason=)는 RUNNER_TEMP runId 파일과 GITHUB_STEP_S
   for (const valid of [
     "reason=QUOTA_EXHAUSTED",
     "reason=QUOTA_EXHAUSTED allowance=ITX_COLLECTED_TODAY",
-    "reason=GITHUB_API_STATUS status=500 workflow=itx-current-collection.yml",
+    "reason=GITHUB_API_STATUS status=500 workflow=itx-current-promotion.yml",
     "reason=RECEIPT_WRITE_FAILED cause=GITHUB_API_STATUS",
     "reason=SECRET_MISSING,SECRET_INVALID secret=DATA_GO_KR_SERVICE_KEY",
   ]) {

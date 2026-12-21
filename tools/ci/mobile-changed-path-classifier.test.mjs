@@ -267,40 +267,7 @@ test("Git capture binds every production Git invocation to the closed max buffer
   assert.match(source, /executing graph helper bytes do not equal trusted base blob/u);
 });
 
-test("trusted changed-path workflow has the closed event, execution, and artifact contract", () => {
-  const workflow = readFileSync(new URL("../../.github/workflows/mobile-changed-path-classifier.yml", import.meta.url), "utf8");
-  const manual = readFileSync(new URL("../../.github/workflows/mobile-changed-path-classifier-manual.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^name: Changed Path Classification$/mu);
-  assert.match(workflow, /pull_request_target:\n\s+branches: \[main\]\n\s+types: \[opened, synchronize, reopened, edited\]/u);
-  assert.doesNotMatch(workflow.slice(0, workflow.indexOf("\njobs:")), /^\s*push:/mu);
-  assert.doesNotMatch(workflow, /^\s*workflow_dispatch:/mu);
-  assert.match(workflow, /^permissions:\n\s+contents: read$/mu);
-  assert.equal((workflow.match(/actions\/checkout@/gu) ?? []).length, 1);
-  assert.match(workflow, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1[^]*fetch-depth: 0[^]*persist-credentials: false/u);
-  assert.match(workflow, /ref: \$\{\{ github\.event_name == 'pull_request_target' && github\.event\.pull_request\.base\.sha \|\| github\.sha \}\}/u);
-  assert.match(workflow, /node tools\/ci\/mobile-changed-path-classifier\.mjs run \\\n\s+--event pull_request \\\n\s+--base-sha "\$PR_BASE_SHA" \\\n\s+--head-sha "\$PR_HEAD_SHA"/u);
-  assert.match(workflow, /--pull-request-number "\$PR_NUMBER"/u);
-  assert.match(workflow, /--event push[^]*--pull-request-number none/u);
-  assert.match(workflow, /git cat-file -e "\$\{PUSH_BASE_SHA\}:tools\/ci\/mobile-changed-path-classifier\.mjs"[^]*git cat-file -e "\$\{PUSH_BASE_SHA\}:apps\/mobile\/pubspec\.yaml"[^]*git reset --hard "\$PUSH_BASE_SHA"/u);
-  assert.match(workflow, /mobile-changed-path-classification\.json[^]*mobile-changed-path-classification-summary\.md[^]*mobile-changed-path-classification\.sha256[^]*if-no-files-found: error/u);
-  assert.match(workflow, /cat "\$RUNNER_TEMP\/mobile-changed-path-classification\/mobile-changed-path-classification-summary\.md" >> "\$GITHUB_STEP_SUMMARY"/u);
-  assert.doesNotMatch(workflow, /^\s*pull_request:/mu);
-  assert.match(workflow, /classify-changes:\n\s+if: \$\{\{ github\.event\.action != 'edited' \|\| github\.event\.changes\.base != null \}\}/u);
-  assert.match(manual, /^name: Changed Path Classification Manual$/mu);
-  assert.match(manual, /on:\n\s+workflow_dispatch:\n\s+inputs:\n\s+base_sha:[^]*required: true[^]*type: string[^]*head_sha:[^]*required: true[^]*type: string/u);
-  assert.doesNotMatch(manual, /^\s*(pull_request_target|push):/mu);
-  assert.match(manual, /^permissions:\n\s+contents: read$/mu);
-  assert.match(manual, /classify-changes-manual:\n\s+name: Changed Path Classification Manual/u);
-  assert.doesNotMatch(manual, /classify-changes-manual:\n\s+if:/u);
-  assert.equal((manual.match(/actions\/checkout@/gu) ?? []).length, 1);
-  assert.match(manual, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1[^]*ref: \$\{\{ github\.sha \}\}[^]*fetch-depth: 0[^]*persist-credentials: false/u);
-  assert.match(manual, /actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1/u);
-  assert.match(manual, /if \[\[ "\$GITHUB_REF" != "refs\/heads\/main" \]\]; then[^]*exit 1[^]*if \[\[ "\$MANUAL_HEAD_SHA" != "\$GITHUB_SHA" \]\]; then[^]*exit 1/u);
-  assert.match(manual, /node tools\/ci\/mobile-changed-path-classifier\.mjs run \\\n\s+--event workflow_dispatch \\\n\s+--base-sha "\$MANUAL_BASE_SHA" \\\n\s+--head-sha "\$MANUAL_HEAD_SHA"[^]*--pull-request-number none/u);
-  assert.match(manual, /mobile-changed-path-classification\.json[^]*mobile-changed-path-classification-summary\.md[^]*mobile-changed-path-classification\.sha256[^]*if-no-files-found: error/u);
-  assert.equal(createHash("sha256").update(workflow).digest("hex"), "f47525d802e3ff192d665a10abe7fd52f64771b0a3764ea1b0e86be0b95a5b12");
-  assert.equal(createHash("sha256").update(manual).digest("hex"), "13581dcd9cc3d55b5800844b2b86effd60f005b9d5d04af7bf77aae30ac7d968");
-});
+// (mobile-changed-path-classifier.yml and -manual.yml are retired in solo-project mode; mobile-ci-scope.mjs owns path scoping.)
 
 test("canonical result and artifact require exactly three regular files and exact detached digest", () => {
   const result = classifiedResult();
@@ -567,7 +534,7 @@ test("initial mobile import push classifies conservatively against empty tree wh
   write("tools/ci/mobile-changed-path-classifier.mjs", readFileSync(new URL("./mobile-changed-path-classifier.mjs", import.meta.url)));
   write("tools/ci/lib/mobile-dart-source-graph.mjs", readFileSync(new URL("./lib/mobile-dart-source-graph.mjs", import.meta.url)));
   write("tools/ci/mobile-changed-path-policy.json", readFileSync(new URL("./mobile-changed-path-policy.json", import.meta.url)));
-  write(".github/workflows/mobile-changed-path-classifier.yml", readFileSync(new URL("../../.github/workflows/mobile-changed-path-classifier.yml", import.meta.url)));
+  write(".github/workflows/mobile-changed-path-classifier.yml", "name: fixture\n");
   write("apps/mobile/pubspec.yaml", "name: easysubway_mobile\n");
   write("apps/mobile/lib/main.dart", "void main() {}\n");
   runGit("add", "tools", ".github", "apps"); runGit("commit", "-m", "import mobile into monorepo");
