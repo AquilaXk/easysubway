@@ -988,6 +988,39 @@ test("pre-commit-check.sh fails closed on invalid JSON and stages both fragment 
         String(error.stderr).includes("uncommitted working tree changes"),
     );
 
+    // Unsupported CLI flags must fail closed instead of silently exiting 0.
+    assert.throws(
+      () =>
+        execFileSync("bash", ["tools/repo/pre-commit-check.sh", "--typo"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { ...process.env, EASYSUBWAY_AUTO_REFRESH_FRAGMENT: "false" },
+        }),
+      (error) =>
+        error.status === 2 &&
+        String(error.stderr).includes("Unsupported argument"),
+    );
+
+    // --fix must fail closed when tracked files still have uncommitted edits (no false staging).
+    assert.throws(
+      () =>
+        execFileSync("bash", ["tools/repo/pre-commit-check.sh", "--fix"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { ...process.env, EASYSUBWAY_AUTO_REFRESH_FRAGMENT: "false" },
+        }),
+      (error) => error.status !== 0,
+    );
+    assert.deepEqual(
+      git(["diff", "--cached", "--name-only"])
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+      [".github/workflows/backend-ci.yml"],
+    );
+
     // Commit the tracked workflow change to create committed drift, then run --fix.
     // --fix must synchronize AND stage BOTH documentation-fragment.json and documentation-system-catalog.json.
     git(["commit", "-m", "edit workflow without fragment refresh"]);
@@ -1004,7 +1037,7 @@ test("pre-commit-check.sh fails closed on invalid JSON and stages both fragment 
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean)
-      .sort();
+      .sort((a, b) => a.localeCompare(b));
     assert.deepEqual(stagedFiles, [
       "contracts/documentation/documentation-fragment.json",
       "contracts/documentation/documentation-system-catalog.json",

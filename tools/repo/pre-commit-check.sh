@@ -14,6 +14,12 @@
 
 set -euo pipefail
 
+if [[ $# -gt 1 || ( $# -eq 1 && "${1}" != "--fix" ) ]]; then
+  echo "❌ [PRE-COMMIT] Unsupported argument(s): $*" >&2
+  echo "Usage: tools/repo/pre-commit-check.sh [--fix]" >&2
+  exit 2
+fi
+
 AUTO_FIX="${1:-}"
 
 # 1. Locate repository root
