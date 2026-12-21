@@ -20,6 +20,7 @@ import { collectKricStandardAccessibilityObservation } from "./collect-kric-acce
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { buildIncheonSnapshotLedgerRow, prepareIncheonDatapackSourceRegistration } from "./register-incheon-datapack-sources.mjs";
 import { validateLineage } from "./source-snapshot-policy.mjs";
+import { deriveTopology as deriveItxTopology, projectItxTopologyIntoCanonicalFixture } from "./apply-itx-topology-to-bundled-pack.mjs";
 import { admitOutOfStationTransferLinks, projectApprovedItxTopologyIntoBaseFixture, rematerializeIncheonAccessibilityIntoFixture, resolveIncheonAccessibilityRematerialization, resolveKricEscalatorSnapshot, withCapitalKricFacilities, officialTransferEndpointRecords, packOutOfStationTransferLinks, applyMeasuredTransferTimePrecedence, assertCandidateClockAfterRawStorage, prepareNationwideCandidate, resolveSeoulMeasuredTransferMetrics, formatPlatformInfo, gwangjuFacilityState, regionalFacilityTypeCounts, busanFacilityState, officialTransferMetricsByDirection, resolveBusanTransferMetrics, resolveMolitTransferSnapshot, resolveNationwideCandidateInputSnapshots } from "./prepare-nationwide-candidate-run.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -683,17 +684,21 @@ test("prepareNationwideCandidate binds platform metadata onto stationLines", asy
   );
   assert.strictEqual(
     officialLine("station-sadang", "seoul-2").platformInfo,
-    JSON.stringify({ oppositeCrossing: "N", platformType: "상대식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "RIGHT" })
+    JSON.stringify({ oppositeCrossing: "N", platformType: "상대식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "RIGHT", toiletGate: "OUTSIDE" })
   );
   assert.strictEqual(
     officialLine("station-sadang", "seoul-4").platformInfo,
-    JSON.stringify({ oppositeCrossing: "Y", platformType: "섬식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "LEFT" })
+    JSON.stringify({ oppositeCrossing: "Y", platformType: "섬식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "LEFT", toiletGate: "BOTH" })
   );
   assert.strictEqual(
     officialLine("station-sangnoksu", "seoul-4").platformInfo,
-    JSON.stringify({ oppositeCrossing: "Y", platformType: "상대식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "RIGHT" })
+    JSON.stringify({ oppositeCrossing: "Y", platformType: "상대식", screenDoor: "Y", safetyGap: "Y", unloadDoor: "RIGHT", toiletGate: "INSIDE" })
   );
-  assert.equal(pack.stationLines.some((sl) => sl.platformInfo.includes("toiletGate")), false);
+  const toiletGateValues = pack.stationLines
+    .map((sl) => (sl.platformInfo ? JSON.parse(sl.platformInfo).toiletGate : undefined))
+    .filter((value) => value !== undefined);
+  assert.ok(toiletGateValues.length > 0, "KOGL-1 kric-station-toilet admission must populate toiletGate");
+  assert.ok(toiletGateValues.every((value) => ["INSIDE", "OUTSIDE", "BOTH"].includes(value)));
 
   // Assert that on-disk canonical pack was not mutated by test execution
   const rawAfter = await readFile(path.join(root, result.nationwidePackRelPath), "utf8");
@@ -3383,26 +3388,13 @@ test("resolveIncheonAccessibilityRematerialization은 기반 팩이 head와 일�
 });
 
 test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology를 baseFixture에 투영하고 위조를 Fail-Closed 거부한다", async () => {
-  const basePackBytes = await pinnedRead("tools/datapack/release/capital-production-canonical-pack.json");
+  const basePackBytes = await readFile(path.join(root, "tools/datapack/release/capital-production-canonical-pack.json"));
   const diskRead = (relative) => readFile(path.join(root, relative));
-
-  // 1. baseFixture의 ITX 간선이 이미 승인 원천과 일치하면 non-ITX 간선 순서를 바꾸지 않는다.
-  const unchangedFixture = JSON.parse(basePackBytes);
-  const unchangedBefore = structuredClone(unchangedFixture);
-  const unchangedResult = await projectApprovedItxTopologyIntoBaseFixture({
-    repositoryRoot: root,
-    baseFixture: unchangedFixture,
-    read: pinnedRead,
-  });
-  assert.equal(unchangedResult.projected, false);
-  assert.deepEqual(unchangedFixture, unchangedBefore);
-
-  // 2. 승인 ITX 원천이 48 -> 52 간선으로 바뀐 경우(동계 주말 백양리 정차 개정), baseFixture의 ITX 간선만 결정적으로 교체한다.
-  const updatedFixture = JSON.parse(basePackBytes);
-  const beforeItxCount = updatedFixture.packs[0].networkEdges.filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length;
+  const previousSourcePath = "tools/datapack/sources/itx-cheongchun-source-timetable-20261217193012194.json";
   const updatedSourcePath = "tools/datapack/sources/itx-cheongchun-source-timetable-20261220184248623.json";
   const updatedEvidencePath = "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json";
-  const [updatedSourceBytes, updatedEvidenceBytes] = await Promise.all([
+  const [previousSourceBytes, updatedSourceBytes, updatedEvidenceBytes] = await Promise.all([
+    diskRead(previousSourcePath),
     diskRead(updatedSourcePath),
     diskRead(updatedEvidencePath),
   ]);
@@ -3419,19 +3411,35 @@ test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology
     if (relative === updatedSourcePath) return updatedSourceBytes;
     return diskRead(relative);
   };
+
+  // 1. baseFixture의 ITX 간선이 이미 승인 원천과 일치하면 non-ITX 간선 순서를 바꾸지 않는다.
+  const unchangedFixture = JSON.parse(basePackBytes);
+  const unchangedBefore = structuredClone(unchangedFixture);
+  const unchangedResult = await projectApprovedItxTopologyIntoBaseFixture({
+    repositoryRoot: root,
+    baseFixture: unchangedFixture,
+    read: updatedRead,
+  });
+  assert.equal(unchangedResult.projected, false);
+  assert.deepEqual(unchangedFixture, unchangedBefore);
+
+  // 2. 승인 ITX 원천이 48 -> 52 간선으로 바뀐 경우(동계 주말 백양리 정차 개정), baseFixture의 ITX 간선만 결정적으로 교체한다.
+  const staleFixture = JSON.parse(basePackBytes);
+  projectItxTopologyIntoCanonicalFixture(staleFixture, deriveItxTopology(JSON.parse(previousSourceBytes)));
+  const beforeItxCount = staleFixture.packs[0].networkEdges.filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length;
   const projectedResult = await projectApprovedItxTopologyIntoBaseFixture({
     repositoryRoot: root,
-    baseFixture: updatedFixture,
+    baseFixture: staleFixture,
     read: updatedRead,
   });
   assert.equal(beforeItxCount, 48);
   assert.equal(projectedResult.projected, true);
   assert.equal(projectedResult.topology.edges.length, 52);
   assert.equal(
-    updatedFixture.packs[0].networkEdges.filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length,
+    staleFixture.packs[0].networkEdges.filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length,
     52,
   );
-  assert.equal(updatedFixture.packs[0].minimumTableRows.network_edges, updatedFixture.packs[0].networkEdges.length);
+  assert.equal(staleFixture.packs[0].minimumTableRows.network_edges, staleFixture.packs[0].networkEdges.length);
 
   // 3. 원천 sha256 또는 topology evidence가 불일치하면 Fail-Closed로 거부한다.
   await assert.rejects(
