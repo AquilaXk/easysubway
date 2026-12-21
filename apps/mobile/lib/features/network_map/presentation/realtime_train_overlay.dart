@@ -490,10 +490,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.drawCircle(Offset.zero, badgeRadius, _badgeBorderPaint);
       final labelPainter = badgePainters[train.lineBadgeLabel];
       if (labelPainter != null) {
-        labelPainter.paint(
-          canvas,
-          Offset(-labelPainter.width * 0.5, -labelPainter.height * 0.5),
-        );
+        canvas.translate(-labelPainter.width * 0.5, -labelPainter.height * 0.5);
+        labelPainter.paint(canvas, Offset.zero);
       }
       canvas.restore();
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/features/network_map/application/realtime_train_controller.dart';
@@ -987,6 +988,56 @@ void main() {
     expect(differentBadgeMap.shouldRepaint(base), isTrue);
   });
 
+  testWidgets('RealtimeTrainOverlayPainter는 배지 라벨을 마커 중심 기준으로 그린다', (
+    tester,
+  ) async {
+    const train = ProjectedRealtimeTrain(
+      id: 'seoul-4|4001',
+      canonicalLineId: 'seoul-4',
+      lineName: '수도권 4호선',
+      lineBadgeLabel: '4',
+      lineColor: Color(0xFF00A5DE),
+      trainNo: '4001',
+      stationId: 'st-1',
+      stationName: '상록수',
+      destination: '당고개',
+      direction: RealtimeTrainDirection.up,
+      motionState: RealtimeTrainMotionState.arrived,
+      sourcePosition: Offset(100, 100),
+      headingRadians: 0,
+      providerReceivedAt: '',
+      sourceNotice: '',
+    );
+    const marker = VisibleRealtimeTrainMarker(
+      train: train,
+      screenCenter: Offset(100, 120),
+    );
+    final labelPainter = TextPainter(
+      text: const TextSpan(text: '4', style: TextStyle(fontSize: 8)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    addTearDown(labelPainter.dispose);
+    final canvas = _RecordingCanvas();
+
+    RealtimeTrainOverlayPainter(
+      markers: const [marker],
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: {'4': labelPainter},
+    ).paint(canvas, const Size(360, 600));
+
+    final expected =
+        marker.screenCenter +
+        Offset(
+          -kRealtimeTrainMarkerMinSize.width * 0.14 - labelPainter.width * 0.5,
+          -labelPainter.height * 0.5,
+        );
+    expect(canvas.paragraphPositions, hasLength(1));
+    expect(canvas.paragraphPositions.single.dx, closeTo(expected.dx, 1e-6));
+    expect(canvas.paragraphPositions.single.dy, closeTo(expected.dy, 1e-6));
+    expect(canvas.saveCount, canvas.restoreCount);
+  });
+
   testWidgets(
     'RealtimeTrainOverlayLayer는 동일 transitionGeneration의 controller 교체 시 캐시를 무효화한다',
     (tester) async {
@@ -1125,4 +1176,44 @@ class _DynamicTrainPositionRepository
   Future<RealtimeTrainPositionSnapshot> trainPositions(
     RealtimeTrainPositionQuery query,
   ) => handler(query);
+}
+
+class _RecordingCanvas implements ui.Canvas {
+  final List<Offset> paragraphPositions = <Offset>[];
+  final List<Offset> _translations = <Offset>[];
+  double _tx = 0;
+  double _ty = 0;
+  int saveCount = 0;
+  int restoreCount = 0;
+
+  @override
+  void save() {
+    saveCount += 1;
+    _translations.add(Offset(_tx, _ty));
+  }
+
+  @override
+  void restore() {
+    restoreCount += 1;
+    final previous = _translations.removeLast();
+    _tx = previous.dx;
+    _ty = previous.dy;
+  }
+
+  @override
+  void translate(double dx, double dy) {
+    _tx += dx;
+    _ty += dy;
+  }
+
+  @override
+  void rotate(double radians) {}
+
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) {
+    paragraphPositions.add(Offset(_tx + offset.dx, _ty + offset.dy));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
