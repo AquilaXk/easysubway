@@ -390,7 +390,7 @@ void main() {
     );
     expect(await baseline.readAsString(), '$installedSha256\n');
     expect(
-      (await baseline.lastModified()).millisecondsSinceEpoch,
+      baseline.lastModifiedSync().millisecondsSinceEpoch,
       sentinel.millisecondsSinceEpoch,
     );
   });
