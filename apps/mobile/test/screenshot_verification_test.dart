@@ -19,10 +19,26 @@ import 'widget_test.dart' as wt;
 Future<void> _loadTestFonts() async {
   await loadKoreanTestFont();
 
-  const iconFontPaths = [
-    '/Volumes/MACSSD/Android/flutter/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-    '/Volumes/MACSSD/Android/flutter/flutter/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf',
-  ];
+  // flutter test가 쓰는 실행 파일(dart·flutter_tester) 위치에서 SDK 루트를 찾아
+  // 호스트 경로를 박지 않고 MaterialIcons를 불러온다.
+  final iconFontPaths = <String>[];
+  final flutterRoot = Platform.environment['FLUTTER_ROOT']?.trim();
+  if (flutterRoot != null && flutterRoot.isNotEmpty) {
+    iconFontPaths.addAll([
+      '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      '$flutterRoot/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf',
+    ]);
+  }
+  for (
+    var directory = File(Platform.resolvedExecutable).parent;
+    directory.parent.path != directory.path;
+    directory = directory.parent
+  ) {
+    iconFontPaths.addAll([
+      '${directory.path}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      '${directory.path}/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/MaterialIcons-Regular.otf',
+    ]);
+  }
 
   for (final path in iconFontPaths) {
     final file = File(path);
