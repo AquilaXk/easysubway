@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261221-seq215",
-  "candidateBuildSpecSha256": "ae379a535c9f13b57458cc19911d310f033a58c04d31f4d760b5e6fa5c702b09",
-  "preparationSha256": "06223be5cb1f696bc9775b291bd15eb19785d582ab0d4b2327acbbb7a1bf9b41",
-  "fanInSha256": "e251ea3bca9cddde0f2a8c2c5357e4649957fd70862ce408eb37cdecd619b8c1",
+  "candidateId": "nationwide-candidate-20261221-seq216",
+  "candidateBuildSpecSha256": "bcf7b07b09ce735e6c0006d83d238da8bdad9a1419bebfb39695fd442821b1f1",
+  "preparationSha256": "485723091ebea941021427bea4bdb769bd2c2b077929b69108f338889f2448ad",
+  "fanInSha256": "f68b86c3c33661598b335da101a623a72ed5e416f0de69ff8d8f420d46476f06",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -49,12 +49,12 @@
     },
     {
       "path": "tools/datapack/release/current-busan-transfer-metrics.json",
-      "sha256": "c68732eae8f077c871d7dac90f3443c1dd2f4f2e923107eb7da2b6f1265ab019",
+      "sha256": "7c67c87999b052d5c94cc5899f129582e815f95b6fe21f4ad9d5b7e74e2b0b8f",
       "byteSize": 6452
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "e251ea3bca9cddde0f2a8c2c5357e4649957fd70862ce408eb37cdecd619b8c1",
+      "sha256": "f68b86c3c33661598b335da101a623a72ed5e416f0de69ff8d8f420d46476f06",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "21bcb0fabc944c414d91996dc74a2e412b49bb3af93e22c05ad8cc2bef35b2a1",
-      "byteSize": 7773128
+      "sha256": "9949a07cf432feb91f4f54d9b1b55a963b4912fad6a2bb103341ad081a52476d",
+      "byteSize": 9184703
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,22 +89,22 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "ac635a18dc4560d73c41c60ee763e43e2984324a85def9b62ab8aa27dd6f284c",
+      "sha256": "5cd2fe3d88aac37bc5e34f282f18b6ef384322352399b3800701f6df2b411747",
       "byteSize": 432605
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-accessibility-7597fd83c8d211bd933d9befe626f0d9f36ad07c5aa515eb21072b5fe2597ba6-20261220.json",
-      "sha256": "ad13053af1225e3d6d794a62e78dd1e54a8aced32ff78e6e30c81ccaec8133b7",
+      "path": "tools/datapack/sources/busan-transportation-accessibility-39f173ed1adf31b9a364835a51e7e8c2aed2c614b85ea19c7643ab85539441c8-20261221.json",
+      "sha256": "399b03983adb25e9cd1c59fa577d0a51849e63933b867bff73ca3951539de505",
       "byteSize": 126191
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-route-topology-0862eedac5530e11cb2e2c4711136c1b1bf14e5ef45d72506769556dc0bc5318.json",
-      "sha256": "0862eedac5530e11cb2e2c4711136c1b1bf14e5ef45d72506769556dc0bc5318",
+      "path": "tools/datapack/sources/busan-transportation-route-topology-add929afaf1d2cdc3d2e59bfce158dbc6e245b7fbe6a46a93638882ffdc446f4.json",
+      "sha256": "add929afaf1d2cdc3d2e59bfce158dbc6e245b7fbe6a46a93638882ffdc446f4",
       "byteSize": 224231
     },
     {
-      "path": "tools/datapack/sources/busan-transportation-timetable-20261220.json",
-      "sha256": "c671305b9e95e5438cb397442f449072fda7dc6a225d211ca74bca54d3b226d6",
+      "path": "tools/datapack/sources/busan-transportation-timetable-20261221.json",
+      "sha256": "c4171e34b08b91904018a32b379c39a2fb8449feb8cc04796b940bfac8946412",
       "byteSize": 33794168
     },
     {
@@ -118,38 +118,38 @@
       "byteSize": 260470
     },
     {
-      "path": "tools/datapack/sources/daegu-line1-train-timetable-55910b46c07584a06445fad1bba0a10be8588316357bfa6ef336140b8a270c04.json",
-      "sha256": "55910b46c07584a06445fad1bba0a10be8588316357bfa6ef336140b8a270c04",
+      "path": "tools/datapack/sources/daegu-line1-train-timetable-3805bb50ec5ab12baee2e819d35031129603ea6d354623fc7d69a571f5b035af.json",
+      "sha256": "3805bb50ec5ab12baee2e819d35031129603ea6d354623fc7d69a571f5b035af",
       "byteSize": 1663202
     },
     {
-      "path": "tools/datapack/sources/daegu-line2-train-timetable-7958c0b13370a22b4d08c4fc29dc7ecd6acfd694d13b59b10187d17d5143b4d8.json",
-      "sha256": "7958c0b13370a22b4d08c4fc29dc7ecd6acfd694d13b59b10187d17d5143b4d8",
+      "path": "tools/datapack/sources/daegu-line2-train-timetable-8c95eadf88925082e38b335cbe0d666a508ddc4c5940e564e7e21be6e092f753.json",
+      "sha256": "8c95eadf88925082e38b335cbe0d666a508ddc4c5940e564e7e21be6e092f753",
       "byteSize": 1411287
     },
     {
-      "path": "tools/datapack/sources/daegu-line3-train-timetable-c3ac6ab469f30fd56d17f98cf8538d0c1aaac13314b4da442e861a0c1b1df74d.json",
-      "sha256": "c3ac6ab469f30fd56d17f98cf8538d0c1aaac13314b4da442e861a0c1b1df74d",
+      "path": "tools/datapack/sources/daegu-line3-train-timetable-362e91f5f766cb2d40c2396ca36db383db586510d105b9a4d7c69d1810a06ab2.json",
+      "sha256": "362e91f5f766cb2d40c2396ca36db383db586510d105b9a4d7c69d1810a06ab2",
       "byteSize": 1572973
     },
     {
-      "path": "tools/datapack/sources/daegu-transportation-accessibility-edc380e92bbad39aaa98d403284dc092a9cc233b6214134a12deefe5e6e32e5f-20261220.json",
-      "sha256": "1862cbd5e492479673ee24d97c7883e081a887ee01f0a6f3ea1db702a5bb6565",
+      "path": "tools/datapack/sources/daegu-transportation-accessibility-9ef5f99611066a458ca4af6d334749b0a8a91bb4599d61c2b695362de6fd0870-20261221.json",
+      "sha256": "2f4d7880ece522e5a1553830081e9856b607613f95331fe1aab9e7fd7fb6f477",
       "byteSize": 27934
     },
     {
-      "path": "tools/datapack/sources/daejeon-transportation-accessibility-db67bd1324bc93afb5c883d1c15a206931f1c977eaf1e105942700b147612ec8-20261220.json",
-      "sha256": "bdd247322cb43406d9914dea4b05af8ac9a29ded0a5f7cfd6a437d7878f79d26",
+      "path": "tools/datapack/sources/daejeon-transportation-accessibility-183f26f02670077276f9ff2f269626227c7bf3434170da7ed2e8ddef35425983-20261221.json",
+      "sha256": "3222ce3cdd2f8774ebfc2860a2918e476c2725f5e6749f5e49c6d2cadc18ef39",
       "byteSize": 35179
     },
     {
-      "path": "tools/datapack/sources/gwangju-transportation-accessibility-b6bb3dd405784f342440436b4ba64f5192e8151e42db83609b2eae5adbd440bd-20261220.json",
-      "sha256": "339e1fb4b48612e16206b1d7c52352ae05e682059552b4f80c575996cd94b82f",
+      "path": "tools/datapack/sources/gwangju-transportation-accessibility-e0c7c9e9f4914ce526bbb7312fabd86412c962cca9752785813555ecdd52cc57-20261221.json",
+      "sha256": "6b82e9d699439c49fa6fec22c064af05e69a2949c39167e29f8e4ef3d4512f1a",
       "byteSize": 27544
     },
     {
-      "path": "tools/datapack/sources/gwangju-transportation-route-topology-ed7e52e0076a7db2caebb2d727930aaa2761a0ef049d8e8e5cdd1d09c951fc2c.json",
-      "sha256": "ed7e52e0076a7db2caebb2d727930aaa2761a0ef049d8e8e5cdd1d09c951fc2c",
+      "path": "tools/datapack/sources/gwangju-transportation-route-topology-c5a14034980819e9b792c57f36e4ce82682a9893ffec60b2fba99f10194b491a.json",
+      "sha256": "c5a14034980819e9b792c57f36e4ce82682a9893ffec60b2fba99f10194b491a",
       "byteSize": 94606
     },
     {
@@ -173,8 +173,8 @@
       "byteSize": 1045375
     },
     {
-      "path": "tools/datapack/sources/korail-metropolitan-planned-timetable-e3ceb2b32a9b11415db3617eef844a913ab2037bf8860db91d2a26eb2d9b3872.json",
-      "sha256": "669b88522c7e32f4e27dc0c518aae55125b63f4ead8257262a2b585707c95f85",
+      "path": "tools/datapack/sources/korail-metropolitan-planned-timetable-5c3a176706ea9394132bd1d47e4843b26490e7560d149760dce44c683e2ce9d7.json",
+      "sha256": "025e5a2ba6c1cdfbad255784a6732051dcadf90711e45dbeaf290f88779216ce",
       "byteSize": 614094
     },
     {

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261221-seq215",
-  "publishedAt": "2026-12-21T01:35:04.351Z",
-  "releaseSequence": 215,
-  "builderGitSha": "83dcc6885e7474d258ac80be25e0c6965bdc3489",
+  "candidateId": "nationwide-candidate-20261221-seq216",
+  "publishedAt": "2026-12-21T06:10:34.972Z",
+  "releaseSequence": 216,
+  "builderGitSha": "aacee62f396da8ff7a41a6a07d44a2e7206203ae",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "841aa8b8c62645489abdb34bbbcf6a52c4b7d53d0c81707146fd338f8a8a5151",
+  "fixtureSha256": "32de1c81a69f023b68e4386387009daed51dd776e655b0f167c7574e34abd8e9",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -44,31 +44,31 @@
     "seoul-metro-transfer-distance-duration-20261115T024033480Z",
     "incheon-transit-accessibility-20261201T185908174Z",
     "capital-route-topology-20261219",
-    "korail-metropolitan-timetable-file-b74c98335e4545a453c565d64084ed621fc7a00a23bae866bd846b8cf7d57c7c",
-    "korail-metropolitan-planned-timetable-e3ceb2b32a9b11415db3617eef844a913ab2037bf8860db91d2a26eb2d9b3872",
-    "gwangju-transportation-route-topology-ed7e52e0076a7db2caebb2d727930aaa2761a0ef049d8e8e5cdd1d09c951fc2c",
-    "gwangju-transportation-accessibility-b6bb3dd405784f342440436b4ba64f5192e8151e42db83609b2eae5adbd440bd-20261220",
-    "busan-transportation-route-topology-0862eedac5530e11cb2e2c4711136c1b1bf14e5ef45d72506769556dc0bc5318",
-    "busan-transportation-accessibility-7597fd83c8d211bd933d9befe626f0d9f36ad07c5aa515eb21072b5fe2597ba6-20261220",
-    "busan-transportation-timetable-20261220",
-    "daejeon-station-distance-fare-ee1727d9aac793c6fb10e43cd184d4bbf86b879fabf915fa8befc88093019482",
-    "daejeon-transportation-accessibility-db67bd1324bc93afb5c883d1c15a206931f1c977eaf1e105942700b147612ec8-20261220",
-    "daejeon-train-timetable-20261220",
-    "daegu-line1-route-topology-97792f04695ef49723e23a447e02707b98947aece35461e8c903a5db7fc7acbe",
-    "daegu-line1-train-timetable-55910b46c07584a06445fad1bba0a10be8588316357bfa6ef336140b8a270c04",
-    "daegu-line2-route-topology-6c741aaf229d55493428530c84e6cff04f3d8a2bc5e5342e3af4683355e7a4a6",
-    "daegu-line2-train-timetable-7958c0b13370a22b4d08c4fc29dc7ecd6acfd694d13b59b10187d17d5143b4d8",
-    "daegu-line3-route-topology-ae4145b384ab5952acb8b5ebccac25a9c2d814eb79f115d8e1cd31db3fed7713",
-    "daegu-line3-train-timetable-c3ac6ab469f30fd56d17f98cf8538d0c1aaac13314b4da442e861a0c1b1df74d",
-    "daegu-transportation-accessibility-edc380e92bbad39aaa98d403284dc092a9cc233b6214134a12deefe5e6e32e5f-20261220",
-    "seoul-metro-route-map-positions-current-20261219T232148149Z",
-    "molit-urban-rail-full-route-current-20261219T232148149Z",
     "kric-nationwide-timetable-file-8593adc94bdc8a2ec4f9f899a287eb14b0549a80b243d1dd7d16543af77c9cd7",
     "kric-station-convenience-standard-20261220T120619160Z",
     "seoul-metro-accessibility-20261220T185119790Z",
     "kric-subway-timetable-station-lines-20261220",
     "seoulmetro-station-line-info-revalidated-20261220",
-    "kric-subway-timetable-line4-pilot-20261220"
+    "kric-subway-timetable-line4-pilot-20261220",
+    "korail-metropolitan-timetable-file-43eb228b882e8a060c33d8c65402b111f039b892f0100bcf4d6acad531e56cae",
+    "korail-metropolitan-planned-timetable-5c3a176706ea9394132bd1d47e4843b26490e7560d149760dce44c683e2ce9d7",
+    "gwangju-transportation-route-topology-c5a14034980819e9b792c57f36e4ce82682a9893ffec60b2fba99f10194b491a",
+    "gwangju-transportation-accessibility-e0c7c9e9f4914ce526bbb7312fabd86412c962cca9752785813555ecdd52cc57-20261221",
+    "busan-transportation-route-topology-add929afaf1d2cdc3d2e59bfce158dbc6e245b7fbe6a46a93638882ffdc446f4",
+    "busan-transportation-accessibility-39f173ed1adf31b9a364835a51e7e8c2aed2c614b85ea19c7643ab85539441c8-20261221",
+    "busan-transportation-timetable-20261221",
+    "daejeon-station-distance-fare-0ab4ce334c7ecf9ca1b166e81af258c13b8881fcf6c6716a5d785b04f9d2f4d7",
+    "daejeon-transportation-accessibility-183f26f02670077276f9ff2f269626227c7bf3434170da7ed2e8ddef35425983-20261221",
+    "daejeon-train-timetable-20261221",
+    "daegu-line1-route-topology-1a8a271724f46031dc6690ecca1b38683f16195d9340abc30847658af187289c",
+    "daegu-line1-train-timetable-3805bb50ec5ab12baee2e819d35031129603ea6d354623fc7d69a571f5b035af",
+    "daegu-line2-route-topology-b522c63e1fa2031d08a29399573b9c590daa2fd342de7238d42deec1a488bfb2",
+    "daegu-line2-train-timetable-8c95eadf88925082e38b335cbe0d666a508ddc4c5940e564e7e21be6e092f753",
+    "daegu-line3-route-topology-2280f9caffbf4a0df3dea57f0836ca7fd52d75af8426c5db9fa603bc245e3b84",
+    "daegu-line3-train-timetable-362e91f5f766cb2d40c2396ca36db383db586510d105b9a4d7c69d1810a06ab2",
+    "daegu-transportation-accessibility-9ef5f99611066a458ca4af6d334749b0a8a91bb4599d61c2b695362de6fd0870-20261221",
+    "seoul-metro-route-map-positions-current-20261221T060204369Z",
+    "molit-urban-rail-full-route-current-20261221T060204369Z"
   ],
   "sourceSnapshots": [
     {
@@ -148,414 +148,6 @@
       ]
     },
     {
-      "snapshotId": "korail-metropolitan-timetable-file-b74c98335e4545a453c565d64084ed621fc7a00a23bae866bd846b8cf7d57c7c",
-      "sourceId": "korail-metropolitan-timetable-file",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/korail-metropolitan-timetable-file/20261003/c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e.xlsx",
-      "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
-      "redactedRequestFingerprint": "5a1b7a80110e4729400959211151473a70be6cc685ce883d3d5d734cb874bd84",
-      "schemaFingerprint": "c23122e2baffd9af79c9256707208d649fc39e0bb1f6eafd2edb46ffc8793c2a",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:12:19.695Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:12:19.695Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "ee7e87ae6dae2c641d7284d2178eab54e37bb467b0578969554fc125db688ab2"
-        }
-      ]
-    },
-    {
-      "snapshotId": "korail-metropolitan-planned-timetable-e3ceb2b32a9b11415db3617eef844a913ab2037bf8860db91d2a26eb2d9b3872",
-      "sourceId": "korail-metropolitan-planned-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/korail-metropolitan-timetable-file/20261003/c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e.xlsx",
-      "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
-      "redactedRequestFingerprint": "cb645f377211528d8bee7eda41da6dcd8cb35ed71d411c96e0cbdf78c0620e91",
-      "schemaFingerprint": "7efdcf5965f67c84e84957995f359bbcf6f390a7f407e7581ad31d8a08ecef72",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:12:19.695Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:12:19.695Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "75542d03e87d7e52011acd7f325189c38ecccbf019c0b82deefcfb8f14bdc169"
-        }
-      ]
-    },
-    {
-      "snapshotId": "gwangju-transportation-route-topology-ed7e52e0076a7db2caebb2d727930aaa2761a0ef049d8e8e5cdd1d09c951fc2c",
-      "sourceId": "gwangju-transportation-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/gwangju-transportation-route-topology/ed7e52e0076a7db2caebb2d727930aaa2761a0ef049d8e8e5cdd1d09c951fc2c.json",
-      "rawSha256": "6759e59ee4b980081cf3345b7164a52c02a990918a1211f0eed173c3faf97e9c",
-      "redactedRequestFingerprint": "fdf4c467a50e9c34aa905ebaf8c0288e5906101876a1e3750d31597eeef41a3f",
-      "schemaFingerprint": "2b68a1daba7ac307a95ee5189f8c72b0baf88dd4ae72b3b0874cf607469d81eb",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:12:25.962Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:12:25.962Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "ed93e730f9fb676d555e1d504672dc08b4a4d244adbd2221b7f5461f8335b003"
-        }
-      ]
-    },
-    {
-      "snapshotId": "gwangju-transportation-accessibility-b6bb3dd405784f342440436b4ba64f5192e8151e42db83609b2eae5adbd440bd-20261220",
-      "sourceId": "gwangju-transportation-accessibility",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/gwangju-transportation-accessibility/20261220/339e1fb4b48612e16206b1d7c52352ae05e682059552b4f80c575996cd94b82f.json",
-      "rawSha256": "7a5dbde8c1599b0a54b3d1aab2bdfa6dfe7b4f9446807a40fc38b2a1fb4cae9c",
-      "redactedRequestFingerprint": "178fab4f3006c91562d42e287eb30b3c0a9689400a970e659f34488d35230eed",
-      "schemaFingerprint": "b8957b47d46353adc79c2448121cf77a14334dcb882504723b956fa15755650d",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-19T23:12:43.907Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:12:43.907Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "accessibilityAdmissionEvidence",
-          "sha256": "04d9c481526563d9499081c6928551f3f9e93d37fe12540b6e20a32bc5766e2d"
-        }
-      ]
-    },
-    {
-      "snapshotId": "busan-transportation-route-topology-0862eedac5530e11cb2e2c4711136c1b1bf14e5ef45d72506769556dc0bc5318",
-      "sourceId": "busan-transportation-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261219/0862eedac5530e11cb2e2c4711136c1b1bf14e5ef45d72506769556dc0bc5318.json",
-      "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
-      "redactedRequestFingerprint": "6ed655a9cd081229ad5f43cc51e3fefe1911ec24fac4d991eeca4592780bcd2e",
-      "schemaFingerprint": "10659615d440037a9121f371b426ae664c75d67f320198c57e587b5c1c2ec49d",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:12:46.950Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:12:46.950Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "37f767ec78f3e0fedc747bfc3f80fabb3da6ee9930a29e45c77851a14c75d1b6"
-        }
-      ]
-    },
-    {
-      "snapshotId": "busan-transportation-accessibility-7597fd83c8d211bd933d9befe626f0d9f36ad07c5aa515eb21072b5fe2597ba6-20261220",
-      "sourceId": "busan-transportation-accessibility",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261220/ad13053af1225e3d6d794a62e78dd1e54a8aced32ff78e6e30c81ccaec8133b7.json",
-      "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
-      "redactedRequestFingerprint": "fd97e9a95ebe9e5338f3d4c089f0397997136812f62f45f7726c1f78193f1f6f",
-      "schemaFingerprint": "05e53229003663d98be4cc24813a376cd34bb9ddde004ffad08591086be5660f",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-19T23:14:15.546Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:14:15.546Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "accessibilityAdmissionEvidence",
-          "sha256": "a10088ce12cbd17a95f689b0ef0f52b0bb0f66393fcdcadfea25d2336978a804"
-        }
-      ]
-    },
-    {
-      "snapshotId": "busan-transportation-timetable-20261220",
-      "sourceId": "busan-transportation-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261220/c671305b9e95e5438cb397442f449072fda7dc6a225d211ca74bca54d3b226d6.json",
-      "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
-      "redactedRequestFingerprint": "c884becfcefc0b39c5e607b657f770e0085ff4e1489183cd92df896e3142eab7",
-      "schemaFingerprint": "10b23935c461efb4fe3ac83c20bf5767592d75cb25ac5c6afbf5c76f97b6c3a4",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:15:30.118Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:15:30.118Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "faf0bd6b23d3c69c1ab8202b3494994421e00a7242e16118d5cb63bc5f2fece2"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daejeon-station-distance-fare-ee1727d9aac793c6fb10e43cd184d4bbf86b879fabf915fa8befc88093019482",
-      "sourceId": "daejeon-station-distance-fare",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-station-distance-fare/20261219/ee1727d9aac793c6fb10e43cd184d4bbf86b879fabf915fa8befc88093019482.json",
-      "rawSha256": "7d064dd28ff74cc43c91030307b55edb801caa2eff28ef09c69d2461c262d1d1",
-      "redactedRequestFingerprint": "817e7a909294a517d1656de27d11aac3ded438ccdc2f4a9a72b5f82dab753b01",
-      "schemaFingerprint": "e4def6342dde770cfc8b791e1107276cf75e52496bdcda279398711602a71e07",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:20:51.219Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:20:51.219Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "1e2e7950c5b905a4926d7113d5e68d8be781c6300e1d736114ebb849a7f0d484"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daejeon-transportation-accessibility-db67bd1324bc93afb5c883d1c15a206931f1c977eaf1e105942700b147612ec8-20261220",
-      "sourceId": "daejeon-transportation-accessibility",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-transportation-accessibility/20261220/bdd247322cb43406d9914dea4b05af8ac9a29ded0a5f7cfd6a437d7878f79d26.json",
-      "rawSha256": "6aa8ea16b0a78e395fd8fde4f1a947939ddf11cef7a871661af9b6cd6848edf7",
-      "redactedRequestFingerprint": "1aea28bf7c38392c5195872961f6d62d5e44c3010aec924d0e0183d655af9af9",
-      "schemaFingerprint": "b8ff41850fd3761ca428bd480b788d2ec08f0e71eb436067cf23b49f09d4004d",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-19T23:21:09.705Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:09.705Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "accessibilityAdmissionEvidence",
-          "sha256": "d96a87af5756c80af32b5b4921db709c2e5357491bf4eb999347a04d5acee248"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daejeon-train-timetable-20261220",
-      "sourceId": "daejeon-train-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-train-timetable/20261220/868c9cb14688d270fdf1c07f3f8f0acaf5afbf281b51890fc7ad4f0facc7e738.json",
-      "rawSha256": "af47a698e7770e8fc709bb3dfa05b525f836b57b37cb9b716d6ca768e6723dbd",
-      "redactedRequestFingerprint": "ef2b24dae088944d70b0ed9c6873306ca541e78da93d892b319017a28a7c62b1",
-      "schemaFingerprint": "62debbf95ec4fd3ebe5a719b28a3ff5998d3dd1de7c9635350cf39a692cd7655",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:21:12.707Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:12.707Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "cc1cb8d64850cb600acf27992b916dbbb4eb131e61546abb537b523f7743a922"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-line1-route-topology-97792f04695ef49723e23a447e02707b98947aece35461e8c903a5db7fc7acbe",
-      "sourceId": "daegu-line1-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line1-route-topology/20261220/97792f04695ef49723e23a447e02707b98947aece35461e8c903a5db7fc7acbe.json",
-      "rawSha256": "29398e8792899bc614c8e6563b0f4eaf1fec5182668b89d29045409395aae5c5",
-      "redactedRequestFingerprint": "9f0fb12c24eaca024fa51ba0fe5e34c817d0f64e6073fadb683ab36124411a39",
-      "schemaFingerprint": "10bfad41f9ba83ae2644badefd6f91c019aa03c2dc963697c5b4a18696bcfe5a",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:21:28.806Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:28.806Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "32348e322d75c5ef5387cd247eef0db402accf9a57679b481a06e73f7d100ffe"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-line1-train-timetable-55910b46c07584a06445fad1bba0a10be8588316357bfa6ef336140b8a270c04",
-      "sourceId": "daegu-line1-train-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line1-train-timetable/20261220/55910b46c07584a06445fad1bba0a10be8588316357bfa6ef336140b8a270c04.json",
-      "rawSha256": "98fcb58f09a9e4f57d25ec853de05f9911a0ba01e0d184e57fe9b209d2d8c671",
-      "redactedRequestFingerprint": "33f8ea7050857f87385386a77bfc20176ad817ff0e522efbceafdc2001c694ac",
-      "schemaFingerprint": "c7f556250be3e7f53c8fe9d64da409ceabba6380c2336fa4c0ef210723e215a7",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:21:28.806Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:28.806Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "dae5f7f9b01ed4643795f9de108d9fe6ed6e7212f562b8491ae72582ba9aebf5"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-line2-route-topology-6c741aaf229d55493428530c84e6cff04f3d8a2bc5e5342e3af4683355e7a4a6",
-      "sourceId": "daegu-line2-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line2-route-topology/20261220/6c741aaf229d55493428530c84e6cff04f3d8a2bc5e5342e3af4683355e7a4a6.json",
-      "rawSha256": "80ea59d739c3a327e1242c67ae9b400f4d393b8acd202ec4a26e9e737f1123c0",
-      "redactedRequestFingerprint": "22895efa5e0905c8fbd4a61cefa70bf9af7d639dc65348b1baf36dc220db7ea5",
-      "schemaFingerprint": "10bfad41f9ba83ae2644badefd6f91c019aa03c2dc963697c5b4a18696bcfe5a",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:21:28.806Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:28.806Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "6decc2d489fcd05ab98f35c4527698c51549c4342bc6a22e6be8bc6b555c08fb"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-line2-train-timetable-7958c0b13370a22b4d08c4fc29dc7ecd6acfd694d13b59b10187d17d5143b4d8",
-      "sourceId": "daegu-line2-train-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line2-train-timetable/20261220/7958c0b13370a22b4d08c4fc29dc7ecd6acfd694d13b59b10187d17d5143b4d8.json",
-      "rawSha256": "1639bc648e4fbe02cfadc007a6c9c89801494bcc34eaefe28dd3aa5639080fcc",
-      "redactedRequestFingerprint": "22e771c89e37145d9447bbe9e2f0d0b5eb76cbb8c4d67175c32c933f55554bfd",
-      "schemaFingerprint": "c7f556250be3e7f53c8fe9d64da409ceabba6380c2336fa4c0ef210723e215a7",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:21:28.806Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:28.806Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "46b247c58d1b2104ab99d76e0e1406be6b0a1c6acb6904f5c78141a631d47695"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-line3-route-topology-ae4145b384ab5952acb8b5ebccac25a9c2d814eb79f115d8e1cd31db3fed7713",
-      "sourceId": "daegu-line3-route-topology",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line3-route-topology/20261220/ae4145b384ab5952acb8b5ebccac25a9c2d814eb79f115d8e1cd31db3fed7713.json",
-      "rawSha256": "844329649f860449b84e34e2af3841a16387fd39c9b313593bfc850f479eddf7",
-      "redactedRequestFingerprint": "af2a54e7de1dd282db345317d10b2c067eeac398e376acb1fb5b0ec279979bff",
-      "schemaFingerprint": "10bfad41f9ba83ae2644badefd6f91c019aa03c2dc963697c5b4a18696bcfe5a",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2026-12-26T23:21:28.806Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:28.806Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "topologyAdmissionEvidence",
-          "sha256": "1b8706b9992a895d7df129ec10735a408c415865e9b840298c199cf7c42f2962"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-line3-train-timetable-c3ac6ab469f30fd56d17f98cf8538d0c1aaac13314b4da442e861a0c1b1df74d",
-      "sourceId": "daegu-line3-train-timetable",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line3-train-timetable/20261220/c3ac6ab469f30fd56d17f98cf8538d0c1aaac13314b4da442e861a0c1b1df74d.json",
-      "rawSha256": "4d80acce97c2c474a2279561b1fc9662762f81e237b2dd02fb481fb2f30b2f61",
-      "redactedRequestFingerprint": "d8dea32a67f63cc492b05d5d67494a60c6e18892f357a0a1363fb620e594475d",
-      "schemaFingerprint": "c7f556250be3e7f53c8fe9d64da409ceabba6380c2336fa4c0ef210723e215a7",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:21:28.806Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:28.806Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "scheduleAdmissionEvidence",
-          "sha256": "9efcbc1621ad536f3dc7d3081ae96862140a101eeb9655dd18b802efa0afe605"
-        }
-      ]
-    },
-    {
-      "snapshotId": "daegu-transportation-accessibility-edc380e92bbad39aaa98d403284dc092a9cc233b6214134a12deefe5e6e32e5f-20261220",
-      "sourceId": "daegu-transportation-accessibility",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-transportation-accessibility/20261220/1862cbd5e492479673ee24d97c7883e081a887ee01f0a6f3ea1db702a5bb6565.json",
-      "rawSha256": "c49fdbe199b9aae0ef52a4fa977be0d5d464b892abd1339d5a890c738bf3659e",
-      "redactedRequestFingerprint": "219991d27cd1e56dc9c825e1f9d5c70249a2f515bfe32b476eb426d785f25cc0",
-      "schemaFingerprint": "374559582c01136f88b5db42c7329b62de9101a45ef53896b5bc5c6dadd10cd0",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-19T23:21:45.132Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:45.132Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "accessibilityAdmissionEvidence",
-          "sha256": "1668c011ff374d554bc30db4602a107766ac8edc74a92dcfb0651694a46c9d84"
-        }
-      ]
-    },
-    {
-      "snapshotId": "seoul-metro-route-map-positions-current-20261219T232148149Z",
-      "sourceId": "seoul-metro-route-map-positions",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261219/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json",
-      "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
-      "redactedRequestFingerprint": "29de1526685dc8b0730280c210f1026c5ec973c8c5668242511dd73749b0f5a8",
-      "schemaFingerprint": "d845e5ca904a65209a633eeee7f2d767fdddf15f11c796c090ded5efdec4d9ef",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-03-19T23:21:48.149Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:48.149Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "adminReviewRecordHash": "ffff63f1182addecce58f285b2d982931dec58d6e403ecac9437a2959ed3aea1"
-    },
-    {
-      "snapshotId": "molit-urban-rail-full-route-current-20261219T232148149Z",
-      "sourceId": "molit-urban-rail-full-route",
-      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261219/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv",
-      "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
-      "redactedRequestFingerprint": "0083ea2781e850663cc12de4ddb21e508959c6683923a724dd73cc54e0b16ba1",
-      "schemaFingerprint": "f8965e9b55afa5837ccda33f6b2a5a1883f01e134570517e75eaaec066a2a316",
-      "licenseStatus": "PASS",
-      "redistributionAllowed": true,
-      "snapshotStatus": "LOCKED",
-      "credentialRedacted": true,
-      "freshnessExpiresAt": "2027-01-18T23:21:48.149Z",
-      "rawRetentionExpiresAt": "2027-03-19T23:21:48.149Z",
-      "governancePolicyVersion": "2026-08-29",
-      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
-      "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395"
-    },
-    {
       "snapshotId": "kric-nationwide-timetable-file-8593adc94bdc8a2ec4f9f899a287eb14b0549a80b243d1dd7d16543af77c9cd7",
       "sourceId": "kric-nationwide-timetable-file",
       "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/sources/kric-nationwide-timetable-file/51ebfa05de4396a60e76d4d7554017d52be73a1bcaeb1bce68e4f56293cb3623/observation.json",
@@ -573,7 +165,7 @@
       "admissionRecordSha256s": [
         {
           "kind": "retainedScheduleAdmissionEvidence",
-          "sha256": "ea123ffef128e5396aed4a0e3ce3f34fdada2ad1993251d6271d8eadc95ab934"
+          "sha256": "da376cd802fc20b815664475556dd21bc3b610419337da915329f6fbade479e5"
         }
       ]
     },
@@ -661,10 +253,418 @@
       "governancePolicyVersion": "2026-08-29",
       "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
       "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed"
+    },
+    {
+      "snapshotId": "korail-metropolitan-timetable-file-43eb228b882e8a060c33d8c65402b111f039b892f0100bcf4d6acad531e56cae",
+      "sourceId": "korail-metropolitan-timetable-file",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/korail-metropolitan-timetable-file/20261003/c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e.xlsx",
+      "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
+      "redactedRequestFingerprint": "5a1b7a80110e4729400959211151473a70be6cc685ce883d3d5d734cb874bd84",
+      "schemaFingerprint": "c23122e2baffd9af79c9256707208d649fc39e0bb1f6eafd2edb46ffc8793c2a",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T05:55:18.030Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:55:18.030Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "5b9ed9f049d8f1d78f673aac4d78cf5c852606593f2263fee53a2d122d986b60"
+        }
+      ]
+    },
+    {
+      "snapshotId": "korail-metropolitan-planned-timetable-5c3a176706ea9394132bd1d47e4843b26490e7560d149760dce44c683e2ce9d7",
+      "sourceId": "korail-metropolitan-planned-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/korail-metropolitan-timetable-file/20261003/c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e.xlsx",
+      "rawSha256": "c28dcdcc504edf22db4267434ba3c8743ec275c997d976ccd3b6063df903187e",
+      "redactedRequestFingerprint": "7da65b20e4715272bdeb6962131cd36c8aa18cb3ec9f9414f731a2a8500e63ec",
+      "schemaFingerprint": "7efdcf5965f67c84e84957995f359bbcf6f390a7f407e7581ad31d8a08ecef72",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T05:55:18.030Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:55:18.030Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "9574c4e97c1d7771f372951e1ebcbe8b27d12bb09e20864ff9ef2038f34dd006"
+        }
+      ]
+    },
+    {
+      "snapshotId": "gwangju-transportation-route-topology-c5a14034980819e9b792c57f36e4ce82682a9893ffec60b2fba99f10194b491a",
+      "sourceId": "gwangju-transportation-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/gwangju-transportation-route-topology/c5a14034980819e9b792c57f36e4ce82682a9893ffec60b2fba99f10194b491a.json",
+      "rawSha256": "6759e59ee4b980081cf3345b7164a52c02a990918a1211f0eed173c3faf97e9c",
+      "redactedRequestFingerprint": "fdf4c467a50e9c34aa905ebaf8c0288e5906101876a1e3750d31597eeef41a3f",
+      "schemaFingerprint": "2b68a1daba7ac307a95ee5189f8c72b0baf88dd4ae72b3b0874cf607469d81eb",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T05:55:23.522Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:55:23.522Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "063eb646eb7c4eaa8f6a8691e2d0dfb3ebbb6863639f4905a50f6e4635a40659"
+        }
+      ]
+    },
+    {
+      "snapshotId": "gwangju-transportation-accessibility-e0c7c9e9f4914ce526bbb7312fabd86412c962cca9752785813555ecdd52cc57-20261221",
+      "sourceId": "gwangju-transportation-accessibility",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/gwangju-transportation-accessibility/20261221/6b82e9d699439c49fa6fec22c064af05e69a2949c39167e29f8e4ef3d4512f1a.json",
+      "rawSha256": "7a5dbde8c1599b0a54b3d1aab2bdfa6dfe7b4f9446807a40fc38b2a1fb4cae9c",
+      "redactedRequestFingerprint": "178fab4f3006c91562d42e287eb30b3c0a9689400a970e659f34488d35230eed",
+      "schemaFingerprint": "b8957b47d46353adc79c2448121cf77a14334dcb882504723b956fa15755650d",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-21T05:55:38.934Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:55:38.934Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "accessibilityAdmissionEvidence",
+          "sha256": "ae1588d84a169dd43ce10fa1bf610cfefb598a94d84e54be98d3c0bc97dcd28d"
+        }
+      ]
+    },
+    {
+      "snapshotId": "busan-transportation-route-topology-add929afaf1d2cdc3d2e59bfce158dbc6e245b7fbe6a46a93638882ffdc446f4",
+      "sourceId": "busan-transportation-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-route-topology/20261221/add929afaf1d2cdc3d2e59bfce158dbc6e245b7fbe6a46a93638882ffdc446f4.json",
+      "rawSha256": "1314c1ca4bad29ca7b25e8887519ae89a503e649b67b15d53e9232940898eebd",
+      "redactedRequestFingerprint": "6ed655a9cd081229ad5f43cc51e3fefe1911ec24fac4d991eeca4592780bcd2e",
+      "schemaFingerprint": "10659615d440037a9121f371b426ae664c75d67f320198c57e587b5c1c2ec49d",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T05:55:41.409Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:55:41.409Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "d55530f3714865351e743af706a8dffeba2428498e7c2f132f25f2596f4f69e3"
+        }
+      ]
+    },
+    {
+      "snapshotId": "busan-transportation-accessibility-39f173ed1adf31b9a364835a51e7e8c2aed2c614b85ea19c7643ab85539441c8-20261221",
+      "sourceId": "busan-transportation-accessibility",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-accessibility/20261221/399b03983adb25e9cd1c59fa577d0a51849e63933b867bff73ca3951539de505.json",
+      "rawSha256": "1922b80c4919a62900d1c65eea57ccbdcedd23ca23b2f652923ab234f177f898",
+      "redactedRequestFingerprint": "fd97e9a95ebe9e5338f3d4c089f0397997136812f62f45f7726c1f78193f1f6f",
+      "schemaFingerprint": "05e53229003663d98be4cc24813a376cd34bb9ddde004ffad08591086be5660f",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-21T05:56:43.304Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:56:43.304Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "accessibilityAdmissionEvidence",
+          "sha256": "f19c487085021ed7ce50a09449466cccc7cec4a934ebc4d617adb0c30345d4e7"
+        }
+      ]
+    },
+    {
+      "snapshotId": "busan-transportation-timetable-20261221",
+      "sourceId": "busan-transportation-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/busan-transportation-timetable/20261221/c4171e34b08b91904018a32b379c39a2fb8449feb8cc04796b940bfac8946412.json",
+      "rawSha256": "a05cfa01678de1ade026230dbdb3f6280c1d77c8d8ad480ec0ef9cd5ede8e54a",
+      "redactedRequestFingerprint": "c884becfcefc0b39c5e607b657f770e0085ff4e1489183cd92df896e3142eab7",
+      "schemaFingerprint": "10b23935c461efb4fe3ac83c20bf5767592d75cb25ac5c6afbf5c76f97b6c3a4",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T05:57:43.609Z",
+      "rawRetentionExpiresAt": "2027-03-21T05:57:43.609Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "1929314ab3c48b420134ebd32fa75929944c92caf87c44c87a087aca8f0e3eae"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daejeon-station-distance-fare-0ab4ce334c7ecf9ca1b166e81af258c13b8881fcf6c6716a5d785b04f9d2f4d7",
+      "sourceId": "daejeon-station-distance-fare",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-station-distance-fare/20261221/0ab4ce334c7ecf9ca1b166e81af258c13b8881fcf6c6716a5d785b04f9d2f4d7.json",
+      "rawSha256": "7d064dd28ff74cc43c91030307b55edb801caa2eff28ef09c69d2461c262d1d1",
+      "redactedRequestFingerprint": "817e7a909294a517d1656de27d11aac3ded438ccdc2f4a9a72b5f82dab753b01",
+      "schemaFingerprint": "e4def6342dde770cfc8b791e1107276cf75e52496bdcda279398711602a71e07",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T06:00:47.183Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:00:47.183Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "a564a8f241c979a50bf216f5a3fc20557603e1c6958a8c6c6cee25de226cb174"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daejeon-transportation-accessibility-183f26f02670077276f9ff2f269626227c7bf3434170da7ed2e8ddef35425983-20261221",
+      "sourceId": "daejeon-transportation-accessibility",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-transportation-accessibility/20261221/3222ce3cdd2f8774ebfc2860a2918e476c2725f5e6749f5e49c6d2cadc18ef39.json",
+      "rawSha256": "6aa8ea16b0a78e395fd8fde4f1a947939ddf11cef7a871661af9b6cd6848edf7",
+      "redactedRequestFingerprint": "1aea28bf7c38392c5195872961f6d62d5e44c3010aec924d0e0183d655af9af9",
+      "schemaFingerprint": "b8ff41850fd3761ca428bd480b788d2ec08f0e71eb436067cf23b49f09d4004d",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-21T06:01:04.288Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:04.288Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "accessibilityAdmissionEvidence",
+          "sha256": "3d9e2da31003993b7893c069e31c68383c7ef072af58953eb249e05aae4cd8c6"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daejeon-train-timetable-20261221",
+      "sourceId": "daejeon-train-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daejeon-train-timetable/20261221/7c048ad149121a8bc94d16712f8cd5679e6e9a03acfaced70b84df92e1b53452.json",
+      "rawSha256": "af47a698e7770e8fc709bb3dfa05b525f836b57b37cb9b716d6ca768e6723dbd",
+      "redactedRequestFingerprint": "ef2b24dae088944d70b0ed9c6873306ca541e78da93d892b319017a28a7c62b1",
+      "schemaFingerprint": "62debbf95ec4fd3ebe5a719b28a3ff5998d3dd1de7c9635350cf39a692cd7655",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T06:01:06.863Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:06.863Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "5709eaf64ea3a91d430f4b37ad7863f2d4167f802ac9ebe4f84e97fb6121218e"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-line1-route-topology-1a8a271724f46031dc6690ecca1b38683f16195d9340abc30847658af187289c",
+      "sourceId": "daegu-line1-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line1-route-topology/20261221/1a8a271724f46031dc6690ecca1b38683f16195d9340abc30847658af187289c.json",
+      "rawSha256": "29398e8792899bc614c8e6563b0f4eaf1fec5182668b89d29045409395aae5c5",
+      "redactedRequestFingerprint": "9f0fb12c24eaca024fa51ba0fe5e34c817d0f64e6073fadb683ab36124411a39",
+      "schemaFingerprint": "10bfad41f9ba83ae2644badefd6f91c019aa03c2dc963697c5b4a18696bcfe5a",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T06:01:37.368Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:37.368Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "0621d2b5f3839b7a565a4f2edcc0a050038eac041de17791b4f8b72a5601ea0e"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-line1-train-timetable-3805bb50ec5ab12baee2e819d35031129603ea6d354623fc7d69a571f5b035af",
+      "sourceId": "daegu-line1-train-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line1-train-timetable/20261221/3805bb50ec5ab12baee2e819d35031129603ea6d354623fc7d69a571f5b035af.json",
+      "rawSha256": "98fcb58f09a9e4f57d25ec853de05f9911a0ba01e0d184e57fe9b209d2d8c671",
+      "redactedRequestFingerprint": "33f8ea7050857f87385386a77bfc20176ad817ff0e522efbceafdc2001c694ac",
+      "schemaFingerprint": "c7f556250be3e7f53c8fe9d64da409ceabba6380c2336fa4c0ef210723e215a7",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T06:01:37.368Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:37.368Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "fba3b7db4059afb8357f74214c6a5335c08fc91eacbd14ae35aca91696562e0b"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-line2-route-topology-b522c63e1fa2031d08a29399573b9c590daa2fd342de7238d42deec1a488bfb2",
+      "sourceId": "daegu-line2-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line2-route-topology/20261221/b522c63e1fa2031d08a29399573b9c590daa2fd342de7238d42deec1a488bfb2.json",
+      "rawSha256": "80ea59d739c3a327e1242c67ae9b400f4d393b8acd202ec4a26e9e737f1123c0",
+      "redactedRequestFingerprint": "22895efa5e0905c8fbd4a61cefa70bf9af7d639dc65348b1baf36dc220db7ea5",
+      "schemaFingerprint": "10bfad41f9ba83ae2644badefd6f91c019aa03c2dc963697c5b4a18696bcfe5a",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T06:01:37.368Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:37.368Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "4e11376e4fc74d741712587e5a4a3bbfac407a6b2b8058723a899da5ac5f0825"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-line2-train-timetable-8c95eadf88925082e38b335cbe0d666a508ddc4c5940e564e7e21be6e092f753",
+      "sourceId": "daegu-line2-train-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line2-train-timetable/20261221/8c95eadf88925082e38b335cbe0d666a508ddc4c5940e564e7e21be6e092f753.json",
+      "rawSha256": "1639bc648e4fbe02cfadc007a6c9c89801494bcc34eaefe28dd3aa5639080fcc",
+      "redactedRequestFingerprint": "22e771c89e37145d9447bbe9e2f0d0b5eb76cbb8c4d67175c32c933f55554bfd",
+      "schemaFingerprint": "c7f556250be3e7f53c8fe9d64da409ceabba6380c2336fa4c0ef210723e215a7",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T06:01:37.368Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:37.368Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "ef009edff9797895864157f4c9a5444eaf45f2ffacd025b5057648053f17419a"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-line3-route-topology-2280f9caffbf4a0df3dea57f0836ca7fd52d75af8426c5db9fa603bc245e3b84",
+      "sourceId": "daegu-line3-route-topology",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line3-route-topology/20261221/2280f9caffbf4a0df3dea57f0836ca7fd52d75af8426c5db9fa603bc245e3b84.json",
+      "rawSha256": "844329649f860449b84e34e2af3841a16387fd39c9b313593bfc850f479eddf7",
+      "redactedRequestFingerprint": "af2a54e7de1dd282db345317d10b2c067eeac398e376acb1fb5b0ec279979bff",
+      "schemaFingerprint": "10bfad41f9ba83ae2644badefd6f91c019aa03c2dc963697c5b4a18696bcfe5a",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2026-12-28T06:01:37.368Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:37.368Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "topologyAdmissionEvidence",
+          "sha256": "0fb9762d9d4a724c4eb26f3a9db439d2d55b78e65731e33458767202b23cfb1c"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-line3-train-timetable-362e91f5f766cb2d40c2396ca36db383db586510d105b9a4d7c69d1810a06ab2",
+      "sourceId": "daegu-line3-train-timetable",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-line3-train-timetable/20261221/362e91f5f766cb2d40c2396ca36db383db586510d105b9a4d7c69d1810a06ab2.json",
+      "rawSha256": "4d80acce97c2c474a2279561b1fc9662762f81e237b2dd02fb481fb2f30b2f61",
+      "redactedRequestFingerprint": "d8dea32a67f63cc492b05d5d67494a60c6e18892f357a0a1363fb620e594475d",
+      "schemaFingerprint": "c7f556250be3e7f53c8fe9d64da409ceabba6380c2336fa4c0ef210723e215a7",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T06:01:37.368Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:01:37.368Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "scheduleAdmissionEvidence",
+          "sha256": "2080742e6fbb462159863a6b2a67f6ce49d392375b90c6b95ff57ab18f01ec66"
+        }
+      ]
+    },
+    {
+      "snapshotId": "daegu-transportation-accessibility-9ef5f99611066a458ca4af6d334749b0a8a91bb4599d61c2b695362de6fd0870-20261221",
+      "sourceId": "daegu-transportation-accessibility",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/daegu-transportation-accessibility/20261221/2f4d7880ece522e5a1553830081e9856b607613f95331fe1aab9e7fd7fb6f477.json",
+      "rawSha256": "c49fdbe199b9aae0ef52a4fa977be0d5d464b892abd1339d5a890c738bf3659e",
+      "redactedRequestFingerprint": "219991d27cd1e56dc9c825e1f9d5c70249a2f515bfe32b476eb426d785f25cc0",
+      "schemaFingerprint": "374559582c01136f88b5db42c7329b62de9101a45ef53896b5bc5c6dadd10cd0",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-21T06:02:01.972Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:02:01.972Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "accessibilityAdmissionEvidence",
+          "sha256": "5bdfb896dd7f4a4e5fe3a3061bf8decbceffdd072b74ce5e2ae23316d1731928"
+        }
+      ]
+    },
+    {
+      "snapshotId": "seoul-metro-route-map-positions-current-20261221T060204369Z",
+      "sourceId": "seoul-metro-route-map-positions",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/seoul-metro-route-map-positions/20261221/f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074.json",
+      "rawSha256": "f093fd7af5fe992b9697ef798039f6a2944cf3db9e82507ba742b2f403b60074",
+      "redactedRequestFingerprint": "29de1526685dc8b0730280c210f1026c5ec973c8c5668242511dd73749b0f5a8",
+      "schemaFingerprint": "d845e5ca904a65209a633eeee7f2d767fdddf15f11c796c090ded5efdec4d9ef",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-03-21T06:02:04.369Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:02:04.369Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "adminReviewRecordHash": "ffff63f1182addecce58f285b2d982931dec58d6e403ecac9437a2959ed3aea1"
+    },
+    {
+      "snapshotId": "molit-urban-rail-full-route-current-20261221T060204369Z",
+      "sourceId": "molit-urban-rail-full-route",
+      "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/molit-urban-rail-full-route/20261221/8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363.csv",
+      "rawSha256": "8a60490ea582a62ce859877380e4b96b34416c536d96b1dcb1a869426bedc363",
+      "redactedRequestFingerprint": "0083ea2781e850663cc12de4ddb21e508959c6683923a724dd73cc54e0b16ba1",
+      "schemaFingerprint": "f8965e9b55afa5837ccda33f6b2a5a1883f01e134570517e75eaaec066a2a316",
+      "licenseStatus": "PASS",
+      "redistributionAllowed": true,
+      "snapshotStatus": "LOCKED",
+      "credentialRedacted": true,
+      "freshnessExpiresAt": "2027-01-20T06:02:04.369Z",
+      "rawRetentionExpiresAt": "2027-03-21T06:02:04.369Z",
+      "governancePolicyVersion": "2026-08-29",
+      "governancePolicySha256": "94cfb01168d45b16d0661d30203f0206cfe9688d70da2b5d790567d49951ced4",
+      "adminReviewRecordHash": "deb0280494956f8ff72fabc34bec250ff17a30b702ac32c6a4589f3d1e302395"
     }
   ],
-  "sourceSnapshotSetHash": "65fb06b387d4a1fe5be2954dab115ee558d5165c98cb06556341a4a732837f58",
-  "sourceInventorySha256": "42ec7c38cdaa1dd11a224ab272285bb1cb8404751b2b8c4a81df86f2c4f48d1f",
+  "sourceSnapshotSetHash": "28ee424f5036a8b3dc769e95fa2e8fdd2300f544a61cd8fe758e53a4928992c7",
+  "sourceInventorySha256": "940cbb3684387ba59c933f4cc6f6eecb4005fc88be792aefe576d1ff1b43d3f0",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "ac635a18dc4560d73c41c60ee763e43e2984324a85def9b62ab8aa27dd6f284c"
+      "sha256": "5cd2fe3d88aac37bc5e34f282f18b6ef384322352399b3800701f6df2b411747"
     }
   },
   "officialOdFareEvidence": {
