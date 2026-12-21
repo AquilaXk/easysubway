@@ -35,7 +35,8 @@ export function single(option, key) {
 export function runFetchPrevious({ option, stdout, gh, source: { artifactPrefix, parse, title } }) {
   const repo = single(option, 'repo');
   if (!REPOSITORY.test(repo)) fail('--repo must be owner/name');
-  const outcome = fetchPreviousResults({ gh, repo, workflow: single(option, 'workflow'), directory: single(option, 'dir'), artifactPrefix, parse });
+  const jobName = option.job !== undefined ? single(option, 'job') : undefined;
+  const outcome = fetchPreviousResults({ gh, repo, workflow: single(option, 'workflow'), jobName, directory: single(option, 'dir'), artifactPrefix, parse });
   const { results, skipped, reason } = outcome;
   mkdirSync(dirname(single(option, 'output')), { recursive: true });
   writeFileSync(single(option, 'output'), `${JSON.stringify({ results, skipped, reason }, null, 2)}\n`);

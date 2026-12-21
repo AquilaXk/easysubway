@@ -54,22 +54,46 @@ function fetchOne({ gh, repo, directory, artifactPrefix, parse }, runId) {
   return readDownloaded(join(target, 'result.json'), runId, parse);
 }
 
+/** 다중 job workflow에서 지정한 job이 성공한 run인지 확인한다. skipped·실패 run은 이상 신호가 아니라 대상 외로 건너뛴다. */
+function checkJobSucceeded(gh, repo, runId, jobName) {
+  const listed = gh(['api', `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`, '--jq', '[.jobs[] | {name, conclusion}]']);
+  if (listed.status !== 0) return { skipped: skip(runId, 'error', `job 목록 조회에 실패했습니다: ${oneLine(listed.stderr)}`) };
+  let jobs;
+  try { jobs = JSON.parse(listed.stdout); } catch { return { skipped: skip(runId, 'error', 'job 목록 응답을 해석하지 못했습니다.') }; }
+  if (!Array.isArray(jobs)) return { skipped: skip(runId, 'error', 'job 목록 응답 형식이 올바르지 않습니다.') };
+  const matched = jobs.find((job) => job && job.name === jobName);
+  return { succeeded: matched?.conclusion === 'success' };
+}
+
 /**
  * 같은 workflow의 main 성공 run을 최신순으로 훑어 기준 결과를 최대 BASELINE_RUN_LIMIT개 모은다.
+ * jobName을 주면 다중 job workflow에서 해당 job 자체가 성공한 completed run만 기준으로 삼는다(다른 target만 실행한 run이나 형제 job 실패 run 분리).
  * 결과: { results: 경로[], skipped: [{runId, kind, message}], reason: 기준이 없을 때의 사유 | null, warning: 목록 조회 자체의 실패 여부 }
  */
-export function fetchPreviousResults({ gh = runGh, repo, workflow, directory, artifactPrefix = ARTIFACT_PREFIX, parse = parseResult }) {
-  const listed = gh(['run', 'list', '--repo', repo, '--workflow', workflow, '--branch', 'main', '--status', 'success', '--limit', String(BASELINE_CANDIDATE_LIMIT), '--json', 'databaseId', '--jq', '.[].databaseId']);
+export function fetchPreviousResults({ gh = runGh, repo, workflow, jobName = undefined, directory, artifactPrefix = ARTIFACT_PREFIX, parse = parseResult }) {
+  const status = jobName ? 'completed' : 'success';
+  const listed = gh(['run', 'list', '--repo', repo, '--workflow', workflow, '--branch', 'main', '--status', status, '--limit', String(BASELINE_CANDIDATE_LIMIT), '--json', 'databaseId', '--jq', '.[].databaseId']);
   if (listed.status !== 0) return { results: [], skipped: [], reason: `run 목록을 조회하지 못했습니다: ${oneLine(listed.stderr)}`, warning: true };
   const runIds = listed.stdout.split('\n').filter((line) => /^\d+$/.test(line));
   if (runIds.length === 0) return { results: [], skipped: [], reason: '직전 성공 run이 없습니다(첫 실행).', warning: false };
   const results = [];
   const skipped = [];
+  let eligibleRuns = 0;
   for (const runId of runIds) {
     if (results.length === BASELINE_RUN_LIMIT) break;
+    if (jobName) {
+      const checked = checkJobSucceeded(gh, repo, runId, jobName);
+      if (checked.skipped) { skipped.push(checked.skipped); continue; }
+      if (!checked.succeeded) continue;
+    }
+    eligibleRuns += 1;
     const fetched = fetchOne({ gh, repo, directory, artifactPrefix, parse }, runId);
     if (fetched.path) results.push(fetched.path); else skipped.push(fetched.skipped);
   }
-  const reason = results.length === 0 ? `사용할 수 있는 직전 결과가 없습니다(성공 run ${runIds.length}개 중 ${skipped.length}개 제외).` : null;
+  const reason = results.length > 0
+    ? null
+    : eligibleRuns === 0 && skipped.length === 0
+      ? '직전 성공 run이 없습니다(첫 실행).'
+      : `사용할 수 있는 직전 결과가 없습니다(성공 run ${eligibleRuns || runIds.length}개 중 ${skipped.length}개 제외).`;
   return { results, skipped, reason, warning: false };
 }

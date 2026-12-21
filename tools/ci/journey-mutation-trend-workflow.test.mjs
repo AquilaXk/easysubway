@@ -55,9 +55,11 @@ test('Backend #523 is observational: a score drop never fails the job, an untrus
 
 test('Backend #523 fetches the previous runs through the tested script, authenticated with the workflow token only', () => {
   const fetch = step(job, 'Fetch previous successful runs');
+  const declaredJobName = /^    name: ([^\n]+)$/m.exec(job)?.[1];
+  assert.equal(declaredJobName, 'Journey mutation trend');
   assert.match(fetch, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(fetch, /WORKFLOW_NAME: \$\{\{ github\.workflow \}\}/);
-  assert.match(fetch, /node tools\/ci\/journey-mutation-trend\.mjs fetch-previous --repo "\$\{GITHUB_REPOSITORY\}" --workflow "\$\{WORKFLOW_NAME\}" --dir "\$\{RUNNER_TEMP\}\/previous-mutation" --output "\$\{RUNNER_TEMP\}\/previous-mutation\/manifest\.json"/);
+  assert.match(fetch, /node tools\/ci\/journey-mutation-trend\.mjs fetch-previous --repo "\$\{GITHUB_REPOSITORY\}" --workflow "\$\{WORKFLOW_NAME\}" --job "Journey mutation trend" --dir "\$\{RUNNER_TEMP\}\/previous-mutation" --output "\$\{RUNNER_TEMP\}\/previous-mutation\/manifest\.json"/);
   assert.ok(BASELINE_CANDIDATE_LIMIT > BASELINE_RUN_LIMIT, 'skipped runs must be replaceable from further candidates');
 });
 

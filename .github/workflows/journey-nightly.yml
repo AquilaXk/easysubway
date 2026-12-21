@@ -87,7 +87,7 @@ jobs:
           WORKFLOW_NAME: ${{ github.workflow }}
         run: |
           set -euo pipefail
-          node tools/ci/journey-benchmark-trend.mjs fetch-previous --repo "${GITHUB_REPOSITORY}" --workflow "${WORKFLOW_NAME}" --dir "${RUNNER_TEMP}/previous-benchmark" --output "${RUNNER_TEMP}/previous-benchmark/manifest.json"
+          node tools/ci/journey-benchmark-trend.mjs fetch-previous --repo "${GITHUB_REPOSITORY}" --workflow "${WORKFLOW_NAME}" --job "Journey engine benchmark trend" --dir "${RUNNER_TEMP}/previous-benchmark" --output "${RUNNER_TEMP}/previous-benchmark/manifest.json"
 
       # 회귀는 ::warning으로만 드러내고 job은 실패시키지 않는다. 기준이 없거나 손상된 이유는 summary에 그대로 남는다.
       - name: Compare with the previous successful runs
@@ -210,7 +210,7 @@ jobs:
           WORKFLOW_NAME: ${{ github.workflow }}
         run: |
           set -euo pipefail
-          node tools/ci/journey-mutation-trend.mjs fetch-previous --repo "${GITHUB_REPOSITORY}" --workflow "${WORKFLOW_NAME}" --dir "${RUNNER_TEMP}/previous-mutation" --output "${RUNNER_TEMP}/previous-mutation/manifest.json"
+          node tools/ci/journey-mutation-trend.mjs fetch-previous --repo "${GITHUB_REPOSITORY}" --workflow "${WORKFLOW_NAME}" --job "Journey mutation trend" --dir "${RUNNER_TEMP}/previous-mutation" --output "${RUNNER_TEMP}/previous-mutation/manifest.json"
 
       # 점수 하락은 ::warning으로만 드러내고 job은 실패시키지 않는다. 기준이 없거나 손상된 이유는 summary에 그대로 남는다.
       - name: Compare with the previous successful runs

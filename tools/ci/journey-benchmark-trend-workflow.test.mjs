@@ -52,9 +52,11 @@ test('Backend #516 is observational: regressions never fail the job, the measure
 
 test('Backend #516 fetches the previous runs through the tested script, authenticated with the workflow token only', () => {
   const fetch = step(job, 'Fetch previous successful runs');
+  const declaredJobName = /^    name: ([^\n]+)$/m.exec(job)?.[1];
+  assert.equal(declaredJobName, 'Journey engine benchmark trend');
   assert.match(fetch, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(fetch, /WORKFLOW_NAME: \$\{\{ github\.workflow \}\}/);
-  assert.match(fetch, /node tools\/ci\/journey-benchmark-trend\.mjs fetch-previous --repo "\$\{GITHUB_REPOSITORY\}" --workflow "\$\{WORKFLOW_NAME\}" --dir "\$\{RUNNER_TEMP\}\/previous-benchmark" --output "\$\{RUNNER_TEMP\}\/previous-benchmark\/manifest\.json"/);
+  assert.match(fetch, /node tools\/ci\/journey-benchmark-trend\.mjs fetch-previous --repo "\$\{GITHUB_REPOSITORY\}" --workflow "\$\{WORKFLOW_NAME\}" --job "Journey engine benchmark trend" --dir "\$\{RUNNER_TEMP\}\/previous-benchmark" --output "\$\{RUNNER_TEMP\}\/previous-benchmark\/manifest\.json"/);
   assert.ok(BASELINE_CANDIDATE_LIMIT > BASELINE_RUN_LIMIT, 'skipped runs must be replaceable from further candidates');
 });
 

@@ -100,6 +100,23 @@ test('fetch-previous writes a manifest from the gh results and annotates failure
 
   const missing = cli(args, { ...env, FAKE_ARTIFACTS: '[]' });
   assert.match(missing.stdout, /^::warning title=Journey 엔진 벤치마크 추세::run 31/m);
+
+  const skippedTarget = cli(
+    [...args, '--job', 'Journey engine benchmark trend'],
+    { ...env, FAKE_JOBS: '[{"name":"Journey engine benchmark trend","conclusion":"skipped"}]', FAKE_ARTIFACTS: '[]' },
+  );
+  assert.equal(skippedTarget.status, 0, skippedTarget.stderr);
+  assert.doesNotMatch(skippedTarget.stdout, /::warning/);
+  assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')).skipped, []);
+  assert.match(JSON.parse(readFileSync(output, 'utf8')).reason, /직전 성공 run이 없습니다/);
+
+  const matchedJob = cli(
+    [...args, '--job', 'Journey engine benchmark trend'],
+    { ...env, FAKE_JOBS: '[{"name":"Journey engine benchmark trend","conclusion":"success"}]' },
+  );
+  assert.equal(matchedJob.status, 0, matchedJob.stderr);
+  assert.equal(JSON.parse(readFileSync(output, 'utf8')).results.length, 3);
+  assert.doesNotMatch(matchedJob.stdout, /::warning/);
 }));
 
 test('compare with a gate baseline warns when the runner calibration is outside the baseline range and rejects a baseline without a range', () => withDirectory((directory) => {

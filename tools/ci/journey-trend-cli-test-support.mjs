@@ -40,7 +40,11 @@ case "$1" in
     fi
     while [ $# -gt 0 ]; do if [ "$1" = "--dir" ]; then dir="$2"; fi; shift; done
     mkdir -p "$dir" && cp "$FAKE_RESULT" "$dir/result.json" ;;
-  api) printf '%s' "$FAKE_ARTIFACTS" ;;
+  api)
+    case "$2" in
+      */jobs*) printf '%s' "$FAKE_JOBS" ;;
+      *) printf '%s' "$FAKE_ARTIFACTS" ;;
+    esac ;;
 esac
 `);
   chmodSync(script, 0o755);

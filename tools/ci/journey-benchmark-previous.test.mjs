@@ -21,6 +21,7 @@ function fakeGh(runIds, behaviours, calls = []) {
     if (args[0] === 'run' && args[1] === 'list') return ok(`${runIds.join('\n')}\n`);
     const runId = args.find((arg) => /^\d+$/.test(arg)) ?? /runs\/(\d+)\//.exec(args[1] ?? '')?.[1];
     const behaviour = behaviours[runId] ?? {};
+    if (args[0] === 'api' && args[1]?.includes('/jobs')) return behaviour.jobs ?? ok('[]');
     if (args[0] === 'api') return behaviour.artifacts ?? artifact();
     return behaviour.download ? behaviour.download(args) : ok();
   };
@@ -112,4 +113,38 @@ test('another trend job can pick its own artifact prefix and result parser, and 
   assert.ok(!calls.some((args) => args.some((arg) => arg.includes(ARTIFACT_PREFIX))), 'the benchmark prefix is not used');
   assert.match(outcome.skipped.find(({ runId }) => runId === '10').message, new RegExp(prefix));
   assert.deepEqual(parsed, ['{"kind":"mutation"}', '{"kind":"benchmark"}']);
+}));
+
+test('with jobName, multi-job workflow lookup skips other-target dispatches cleanly, keeps sibling-failure runs, and still flags real missing artifacts', () => withDirectory((directory) => {
+  const calls = [];
+  const jobName = 'Journey engine benchmark trend';
+  const jobs = (entries) => ok(JSON.stringify(entries));
+  const good = downloads(directory);
+  const behaviours = {
+    // target: load 수동 실행 — benchmark job skipped, artifact 없음 -> 경고 없이 건너뛰어야 한다.
+    35: { jobs: jobs([{ name: jobName, conclusion: 'skipped' }, { name: 'Journey load scenarios', conclusion: 'success' }]), artifacts: ok('[]') },
+    // 야간 실행에서 load 실패 + benchmark 성공 — completed 조회로 기준에 포함되어야 한다.
+    34: { jobs: jobs([{ name: jobName, conclusion: 'success' }, { name: 'Journey load scenarios', conclusion: 'failure' }]), download: good },
+    // benchmark 자체가 실패한 실행 — 대상 외로 건너뛴다.
+    33: { jobs: jobs([{ name: jobName, conclusion: 'failure' }]), artifacts: ok('[]') },
+    // benchmark 성공인데 artifact가 실제로 누락된 실행 — missing-artifact 경고를 유지한다.
+    32: { jobs: jobs([{ name: jobName, conclusion: 'success' }]), artifacts: ok('[]') },
+    // jobs API 오류 — error로 기록한다.
+    31: { jobs: failed('HTTP 502') },
+  };
+  const outcome = fetchWith(directory, fakeGh(['35', '34', '33', '32', '31'], behaviours, calls), { workflow: 'Journey Nightly Quality', jobName });
+  assert.ok(calls[0].includes('--status') && calls[0][calls[0].indexOf('--status') + 1] === 'completed');
+  assert.deepEqual(outcome.results, [join(directory, '34', 'result.json')]);
+  assert.deepEqual(kinds(outcome), ['32:missing-artifact', '31:error']);
+  assert.equal(outcome.reason, null);
+
+  // 다른 target 실행만 존재하면 첫 실행과 동일하게 경고 없이 종료한다.
+  const onlyOtherTarget = fetchWith(directory, fakeGh(['40', '39'], {
+    40: { jobs: jobs([{ name: jobName, conclusion: 'skipped' }]) },
+    39: { jobs: jobs([{ name: 'Journey load scenarios', conclusion: 'success' }]) },
+  }), { workflow: 'Journey Nightly Quality', jobName });
+  assert.deepEqual(onlyOtherTarget.results, []);
+  assert.deepEqual(onlyOtherTarget.skipped, []);
+  assert.match(onlyOtherTarget.reason, /직전 성공 run이 없습니다/);
+  assert.equal(onlyOtherTarget.warning, false);
 }));
