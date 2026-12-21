@@ -225,7 +225,7 @@ final class RouteBundleSqliteSchemaReader {
 		return node;
 	}
 
-	private static MessageDigest newSha256Digest() {
+	static MessageDigest newSha256Digest() {
 		try {
 			return MessageDigest.getInstance("SHA-256");
 		} catch (NoSuchAlgorithmException exception) {
@@ -234,7 +234,13 @@ final class RouteBundleSqliteSchemaReader {
 	}
 
 	static String sha256(byte[] bytes) {
-		return HEX.formatHex(newSha256Digest().digest(bytes));
+		return sha256(newSha256Digest(), bytes);
+	}
+
+	/** 호출 범위 안에서만 쓰는 다이제스트를 재사용한다. 호출자마다 새 인스턴스를 넘겨야 한다. */
+	static String sha256(MessageDigest digest, byte[] bytes) {
+		digest.reset();
+		return HEX.formatHex(digest.digest(bytes));
 	}
 
 	static String requireSha256(String value, String field) {

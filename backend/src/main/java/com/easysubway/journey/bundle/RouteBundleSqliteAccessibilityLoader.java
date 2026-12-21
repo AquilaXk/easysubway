@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -108,6 +109,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 			String materializationDigest = RouteBundleSqliteSchemaReader.requireSha256(rows.getString(2), "materialization digest");
 			String rawJson = RouteBundleSqliteSchemaReader.requireText(rows.getString(3), "accessibility evidence JSON");
 			if (rows.next()) throw new IllegalArgumentException("accessibility evidence must contain one row");
+			MessageDigest digest = RouteBundleSqliteSchemaReader.newSha256Digest();
 			try {
 				JsonNode root = RouteBundleSqliteSchemaReader.JSON.readTree(rawJson);
 				String candidateId = root.path("candidate").path("candidateId").textValue();
@@ -118,7 +120,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 					throw new IllegalArgumentException("accessibility evidence identity is invalid");
 				}
 				String unsignedJson = RouteBundleSqliteSchemaReader.canonicalWithout(root, "evaluationDigest");
-				if (!evaluationDigest.equals(RouteBundleSqliteSchemaReader.sha256(unsignedJson.getBytes(StandardCharsets.UTF_8)))) {
+				if (!evaluationDigest.equals(RouteBundleSqliteSchemaReader.sha256(
+					digest, unsignedJson.getBytes(StandardCharsets.UTF_8)))) {
 					throw new IllegalArgumentException("accessibility evidence digest mismatch");
 				}
 				JsonNode results = root.path("results");
@@ -135,13 +138,13 @@ final class RouteBundleSqliteAccessibilityLoader {
 						|| !edge.type().equals(result.path("edgeType").textValue())
 						|| !VALID_EVALUATION_STATES.contains(state)
 						|| !materializationDigest.equals(result.path("materializationDigest").textValue())
-						|| !edge.rawSha256().equals(result.path("rawEdgeSha256").textValue())) {
+						|| !edge.rawSha256(digest).equals(result.path("rawEdgeSha256").textValue())) {
 						throw new IllegalArgumentException("accessibility evidence result mismatch");
 					}
 					String resultDigest = result.path("evidenceSha256").textValue();
 					if (!RouteBundleSqliteSchemaReader.requireSha256(resultDigest, "edge evidence digest")
 						.equals(RouteBundleSqliteSchemaReader.sha256(
-							RouteBundleSqliteSchemaReader.canonicalWithout(result, "evidenceSha256")
+							digest, RouteBundleSqliteSchemaReader.canonicalWithout(result, "evidenceSha256")
 								.getBytes(StandardCharsets.UTF_8)))) {
 						throw new IllegalArgumentException("accessibility edge evidence digest mismatch");
 					}
@@ -442,7 +445,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 		String stairAccessState,
 		String facilityId) {
 
-		String rawSha256() {
+		String rawSha256(MessageDigest digest) {
 			ObjectNode raw = RouteBundleSqliteSchemaReader.JSON.createObjectNode();
 			raw.put("edgeId", id);
 			raw.put("edgeType", type);
@@ -454,7 +457,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 			raw.put("serviceClass", serviceClass);
 			try {
 				return RouteBundleSqliteSchemaReader.sha256(
-					RouteBundleSqliteSchemaReader.canonical(raw).getBytes(StandardCharsets.UTF_8));
+					digest, RouteBundleSqliteSchemaReader.canonical(raw).getBytes(StandardCharsets.UTF_8));
 			} catch (IOException exception) {
 				throw new IllegalStateException("network edge canonicalization failed", exception);
 			}

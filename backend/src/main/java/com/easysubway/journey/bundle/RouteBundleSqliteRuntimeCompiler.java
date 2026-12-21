@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -125,8 +126,10 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		if (!admittedPayloadSha256s.keySet().equals(PAYLOAD_PATHS)) {
 			throw new IllegalArgumentException("route-bundle admitted payload digest inventory is invalid");
 		}
+		MessageDigest payloadDigest = RouteBundleSqliteSchemaReader.newSha256Digest();
 		for (String payloadPath : PAYLOAD_PATHS) {
-			if (!admittedPayloadSha256s.get(payloadPath).equals(RouteBundleSqliteSchemaReader.sha256(payloads.get(payloadPath)))) {
+			if (!admittedPayloadSha256s.get(payloadPath).equals(
+				RouteBundleSqliteSchemaReader.sha256(payloadDigest, payloads.get(payloadPath)))) {
 				throw new IllegalArgumentException("route-bundle admitted payload digest mismatch");
 			}
 		}
