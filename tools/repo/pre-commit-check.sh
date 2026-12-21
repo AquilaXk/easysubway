@@ -29,13 +29,16 @@ if [[ ! -f "${FRAGMENT_TOOL}" || ! -f "${FRAGMENT_FILE}" ]]; then
 fi
 
 # 3. Check if any tracked documentation files were modified in staged or working tree
+if ! command -v node >/dev/null 2>&1; then
+  echo "❌ [PRE-COMMIT] node is required to verify documentation-fragment.json synchronization." >&2
+  exit 1
+fi
+
 MODIFIED_TRACKED=$(node -e '
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 const fragmentPath = "contracts/documentation/documentation-fragment.json";
-if (!existsSync(fragmentPath)) process.exit(0);
-
 const fragment = JSON.parse(readFileSync(fragmentPath, "utf8"));
 const trackedPrefix = `${fragment.repository}:`;
 const trackedFiles = new Set(
@@ -60,7 +63,7 @@ const modifiedTracked = staged.filter(f => trackedFiles.has(f));
 if (modifiedTracked.length > 0) {
   console.log(modifiedTracked.join(" "));
 }
-' 2>/dev/null || true)
+')
 
 if [[ -z "${MODIFIED_TRACKED}" ]]; then
   # No tracked documentation resources modified
@@ -76,7 +79,7 @@ if ! node "${FRAGMENT_TOOL}" --worktree --check > /dev/null 2>&1; then
   if [[ "${AUTO_FIX}" == "--fix" || "${EASYSUBWAY_AUTO_REFRESH_FRAGMENT:-true}" == "true" ]]; then
     echo "🔄 [PRE-COMMIT] Auto-synchronizing documentation-fragment.json..."
     node "${FRAGMENT_TOOL}" --worktree
-    git add "${FRAGMENT_FILE}" 2>/dev/null || true
+    git add -- "${FRAGMENT_FILE}"
     echo "✅ [PRE-COMMIT] documentation-fragment.json synchronized and staged."
   else
     echo "❌ [PRE-COMMIT] Commit blocked. Run: node tools/repo/refresh-documentation-fragment.mjs --worktree" >&2

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.mjs";
@@ -46,6 +47,73 @@ export function defaultRunCommand(executable, args, options) {
   };
 }
 
+export function defaultRunCommandAsync(executable, args, options = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(executable, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let truncated = false;
+    let spawnError = null;
+
+    child.stdout?.on("data", (chunk) => {
+      if (stdoutBytes < MAX_BUFFER) {
+        stdoutChunks.push(chunk);
+        stdoutBytes += chunk.length;
+      } else {
+        truncated = true;
+      }
+    });
+    child.stderr?.on("data", (chunk) => {
+      if (stderrBytes < MAX_BUFFER) {
+        stderrChunks.push(chunk);
+        stderrBytes += chunk.length;
+      } else {
+        truncated = true;
+      }
+    });
+    child.on("error", (error) => {
+      spawnError = error.message;
+      resolve({
+        ok: false,
+        exitCode: null,
+        signal: null,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        error: spawnError,
+      });
+    });
+    child.on("close", (code, signal) => {
+      if (spawnError !== null) return;
+      resolve({
+        ok: code === 0 && !truncated,
+        exitCode: code,
+        signal,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        error: truncated ? `output exceeded MAX_BUFFER (${MAX_BUFFER} bytes)` : null,
+      });
+    });
+  });
+}
+
+function formatCommandFailure(commandLabel, result) {
+  const exit = result.signal
+    ? `signal ${result.signal}`
+    : `status ${result.exitCode ?? "unknown"}`;
+  const lines = [
+    `${commandLabel} exited with ${exit}${result.error ? ` (${result.error})` : ""}`,
+  ];
+  if (result.stdout.trim()) lines.push("stdout:", result.stdout.trimEnd());
+  if (result.stderr.trim()) lines.push("stderr:", result.stderr.trimEnd());
+  return { ok: false, detail: lines.join("\n") };
+}
+
 function commandCheck({
   name,
   executable,
@@ -53,10 +121,13 @@ function commandCheck({
   cwd,
   commandLabel,
   runCommand,
+  runCommandAsync,
+  pathPrefixes = null,
 }) {
   return {
     name,
     command: [executable, ...args],
+    pathPrefixes,
     run() {
       const result = runCommand(executable, args, {
         cwd,
@@ -64,20 +135,33 @@ function commandCheck({
         env: process.env,
       });
       if (result.ok) return { ok: true };
-      const exit = result.signal
-        ? `signal ${result.signal}`
-        : `status ${result.exitCode ?? "unknown"}`;
-      const lines = [
-        `${commandLabel} exited with ${exit}${result.error ? ` (${result.error})` : ""}`,
-      ];
-      if (result.stdout.trim()) lines.push("stdout:", result.stdout.trimEnd());
-      if (result.stderr.trim()) lines.push("stderr:", result.stderr.trimEnd());
-      return { ok: false, detail: lines.join("\n") };
+      return formatCommandFailure(commandLabel, result);
+    },
+    async runAsync() {
+      if (runCommandAsync) {
+        const result = await runCommandAsync(executable, args, {
+          cwd,
+          encoding: "utf8",
+          env: process.env,
+        });
+        if (result.ok) return { ok: true };
+        return formatCommandFailure(commandLabel, result);
+      }
+      return this.run();
     },
   };
 }
 
-function nodeCommandCheck({ name, script, args = [], repositoryRoot, nodePath, runCommand }) {
+function nodeCommandCheck({
+  name,
+  script,
+  args = [],
+  repositoryRoot,
+  nodePath,
+  runCommand,
+  runCommandAsync,
+  pathPrefixes = null,
+}) {
   const command = [script, ...args];
   return commandCheck({
     name,
@@ -86,6 +170,8 @@ function nodeCommandCheck({ name, script, args = [], repositoryRoot, nodePath, r
     cwd: repositoryRoot,
     commandLabel: `node ${command.join(" ")}`,
     runCommand,
+    runCommandAsync,
+    pathPrefixes,
   });
 }
 
@@ -443,6 +529,7 @@ function coverageRatchetCheck(
 ) {
   return {
     name: "coverage-ratchet",
+    pathPrefixes: ["apps/mobile/", "tools/ci/mobile-coverage-"],
     run() {
       let policy;
       try {
@@ -482,34 +569,83 @@ function coverageRatchetCheck(
   };
 }
 
+export function createNodeGateChecks({
+  repositoryRoot = REPOSITORY_ROOT,
+  nodePath = process.execPath,
+  runCommand = defaultRunCommand,
+  runCommandAsync = runCommand === defaultRunCommand ? defaultRunCommandAsync : null,
+} = {}) {
+  const shared = { repositoryRoot, nodePath, runCommand, runCommandAsync };
+  return [
+    nodeCommandCheck({
+      name: "contracts",
+      script: "tools/ci/check-contracts.mjs",
+      args: ["--workspace", "contracts/workspaces/hub.json", "--current-only", "--local-contracts-only"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "boundaries",
+      script: "tools/ci/check-boundaries.mjs",
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "mirrors",
+      script: "tools/repo/sync-component-mirrors.mjs",
+      args: ["--check"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "governance",
+      script: "tools/release/build-system-release-governance-inventory.mjs",
+      args: ["--check"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "documentation-fragment-sync",
+      script: "tools/repo/refresh-documentation-fragment.mjs",
+      args: ["--worktree", "--check"],
+      ...shared,
+    }),
+  ];
+}
+
 export function createChecks({
   repositoryRoot = REPOSITORY_ROOT,
   nodePath = process.execPath,
   flutterPath = resolveFlutterExecutable(process.env, repositoryRoot),
   dartPath = resolveDartExecutable(process.env, repositoryRoot),
   runCommand = defaultRunCommand,
+  runCommandAsync = runCommand === defaultRunCommand ? defaultRunCommandAsync : null,
   checkChangedMobileCoverage = runCommand === defaultRunCommand,
   env = process.env,
   lcovPath,
 } = {}) {
-  const shared = { repositoryRoot, nodePath, runCommand };
+  const shared = { repositoryRoot, nodePath, runCommand, runCommandAsync };
   const mobileCwd = path.join(repositoryRoot, "apps/mobile");
   return [
-    nodeCommandCheck({ name: "boundaries", script: "tools/ci/check-boundaries.mjs", ...shared }),
+    nodeCommandCheck({
+      name: "boundaries",
+      script: "tools/ci/check-boundaries.mjs",
+      pathPrefixes: ["apps/mobile/", "backend/", "contracts/", "tools/ci/check-boundaries", "tools/repo/"],
+      ...shared,
+    }),
     nodeCommandCheck({
       name: "mobile-cross-feature-boundary",
       script: "tools/ci/mobile-cross-feature-boundary-ratchet.mjs",
+      pathPrefixes: ["apps/mobile/", "tools/ci/mobile-cross-feature-boundary", "tools/ci/lib/mobile-dart-source-graph"],
       ...shared,
     }),
     nodeCommandCheck({
       name: "basemap-provenance",
       script: "tools/ci/lib/basemap-provenance-guard.mjs",
+      pathPrefixes: ["apps/mobile/assets/route_map/", "tools/route-map/", "tools/ci/lib/basemap-provenance"],
       ...shared,
     }),
     nodeCommandCheck({
       name: "test-ownership",
       script: "tools/ci/data-test-discovery.mjs",
       args: ["verify"],
+      pathPrefixes: ["tools/", ".github/workflows/data-ci.yml", "contracts/"],
       ...shared,
     }),
     nodeCommandCheck({
@@ -520,6 +656,7 @@ export function createChecks({
         "tools/ci/backend-setup-composite.test.mjs",
         "tools/ci/backend-gradle-prefetch.test.mjs",
       ],
+      pathPrefixes: ["backend/", ".github/workflows/backend-ci.yml", ".github/actions/backend-setup/", "tools/ci/backend-"],
       ...shared,
     }),
     nodeCommandCheck({
@@ -529,6 +666,7 @@ export function createChecks({
         "tools/ci/mobile-gradle-ci.test.mjs",
         "tools/ci/mobile-ci-parallel-lanes.test.mjs",
       ],
+      pathPrefixes: ["apps/mobile/", ".github/workflows/mobile-ci.yml", "tools/ci/mobile-"],
       ...shared,
     }),
     nodeCommandCheck({
@@ -537,12 +675,14 @@ export function createChecks({
       args: [
         "tools/ops/validate-production-readiness-evidence.test.mjs",
       ],
+      pathPrefixes: ["release/", "contracts/", ".github/workflows/", "tools/ops/validate-production-readiness", "tools/release/"],
       ...shared,
     }),
     nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
+      pathPrefixes: null,
       ...shared,
     }),
     coverageRatchetCheck(repositoryRoot, {
@@ -554,6 +694,7 @@ export function createChecks({
     nodeCommandCheck({
       name: "golden-parity",
       script: "tools/ci/mobile-golden-parity.mjs",
+      pathPrefixes: ["apps/mobile/", "tools/ci/mobile-golden-parity"],
       ...shared,
     }),
     commandCheck({
@@ -563,6 +704,8 @@ export function createChecks({
       cwd: mobileCwd,
       commandLabel: "dart format --output=none --set-exit-if-changed lib test",
       runCommand,
+      runCommandAsync,
+      pathPrefixes: ["apps/mobile/"],
     }),
     commandCheck({
       name: "mobile-slop-baseline",
@@ -571,43 +714,173 @@ export function createChecks({
       cwd: mobileCwd,
       commandLabel: "flutter test test/guards/slop_pattern_guard_test.dart",
       runCommand,
+      runCommandAsync,
+      pathPrefixes: ["apps/mobile/"],
     }),
   ];
+}
+
+export function filterChecksForChangedFiles(checks, changedFiles) {
+  if (!Array.isArray(changedFiles)) return checks;
+  if (changedFiles.some((file) => file === "tools/ci/precheck.mjs" || file === "package.json")) {
+    return checks;
+  }
+  return checks.filter((check) => {
+    if (!Array.isArray(check.pathPrefixes) || check.pathPrefixes.length === 0) return true;
+    return changedFiles.some((file) =>
+      check.pathPrefixes.some((prefix) => file.startsWith(prefix)),
+    );
+  });
+}
+
+export function collectChangedFilesSinceBase(repositoryRoot = REPOSITORY_ROOT, baseRef = "origin/main", runCommand = defaultRunCommand) {
+  const files = new Set();
+  const diffResult = runGit(repositoryRoot, ["diff", "--name-only", `${baseRef}...HEAD`], runCommand);
+  if (!diffResult.ok) return null;
+  for (const line of diffResult.stdout.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (trimmed) files.add(trimmed);
+  }
+  const statusResult = runGit(repositoryRoot, ["status", "--porcelain"], runCommand);
+  if (!statusResult.ok) return null;
+  for (const line of statusResult.stdout.split(/\r?\n/u)) {
+    if (line.length < 4) continue;
+    const raw = line.slice(3).trim();
+    if (!raw) continue;
+    for (const piece of raw.split(" -> ")) {
+      const cleaned = piece.replace(/^"|"$/gu, "").trim();
+      if (cleaned) files.add(cleaned);
+    }
+  }
+  return [...files].sort();
+}
+
+export function parsePrecheckArgs(argv = process.argv.slice(2)) {
+  const options = {
+    changedOnly: false,
+    gatesOnly: false,
+    base: "origin/main",
+    sequential: false,
+    timings: true,
+    concurrency: 4,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--changed-only") options.changedOnly = true;
+    else if (arg === "--gates-only") options.gatesOnly = true;
+    else if (arg === "--sequential") options.sequential = true;
+    else if (arg === "--no-timings") options.timings = false;
+    else if (arg === "--base" && i + 1 < argv.length) options.base = argv[++i];
+    else if (arg === "--concurrency" && i + 1 < argv.length) {
+      const parsed = Number.parseInt(argv[++i], 10);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 16) options.concurrency = parsed;
+    }
+  }
+  return options;
+}
+
+function emitCheckOutcome(result, { output, showTimings = false }) {
+  const durationLabel = showTimings && Number.isFinite(result.durationMs)
+    ? ` (${Math.round(result.durationMs)}ms)`
+    : "";
+  if (result.ok) {
+    output(`PASS ${result.name}${durationLabel}${result.summary ? `: ${result.summary}` : ""}`);
+  } else {
+    const lines = String(result.detail ?? "check failed").split("\n");
+    output(`FAIL ${result.name}${durationLabel}: ${lines[0]}`);
+    for (const line of lines.slice(1)) output(`  ${line}`);
+  }
 }
 
 export function runPrecheck({
   checks,
   output = (line) => process.stdout.write(`${line}\n`),
+  showTimings = false,
 }) {
+  const startedAt = performance.now();
   const results = [];
   for (const check of checks) {
+    const checkStart = performance.now();
     let result;
     try {
       result = check.run();
     } catch (error) {
       result = { ok: false, detail: error.message };
     }
-    results.push({ name: check.name, ...result });
-    if (result.ok) {
-      output(`PASS ${check.name}${result.summary ? `: ${result.summary}` : ""}`);
-    } else {
-      const lines = String(result.detail ?? "check failed").split("\n");
-      output(`FAIL ${check.name}: ${lines[0]}`);
-      for (const line of lines.slice(1)) output(`  ${line}`);
-    }
+    const entry = { name: check.name, ...result, durationMs: performance.now() - checkStart };
+    results.push(entry);
+    emitCheckOutcome(entry, { output, showTimings });
   }
+  const totalMs = Math.round(performance.now() - startedAt);
   const failures = results.filter((result) => !result.ok);
   if (failures.length > 0) {
     output(
-      `FAILED ${failures.length}/${results.length} prechecks: ${failures.map((result) => result.name).join(", ")}`,
+      `FAILED ${failures.length}/${results.length} prechecks${showTimings ? ` in ${totalMs}ms` : ""}: ${failures.map((result) => result.name).join(", ")}`,
     );
-    return { ok: false, results };
+    return { ok: false, results, durationMs: totalMs };
   }
-  output(`PASS all ${results.length} prechecks`);
-  return { ok: true, results };
+  output(`PASS all ${results.length} prechecks${showTimings ? ` in ${totalMs}ms` : ""}`);
+  return { ok: true, results, durationMs: totalMs };
+}
+
+export async function runPrecheckAsync({
+  checks,
+  output = (line) => process.stdout.write(`${line}\n`),
+  concurrency = 4,
+  showTimings = true,
+}) {
+  const startedAt = performance.now();
+  const results = new Array(checks.length);
+  const workerCount = Math.max(1, Math.min(concurrency, checks.length || 1));
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < checks.length) {
+      const index = cursor;
+      cursor += 1;
+      const check = checks[index];
+      const checkStart = performance.now();
+      let result;
+      try {
+        result = typeof check.runAsync === "function" ? await check.runAsync() : check.run();
+      } catch (error) {
+        result = { ok: false, detail: error.message };
+      }
+      results[index] = { name: check.name, ...result, durationMs: performance.now() - checkStart };
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  for (const entry of results) {
+    emitCheckOutcome(entry, { output, showTimings });
+  }
+  const totalMs = Math.round(performance.now() - startedAt);
+  const failures = results.filter((result) => !result.ok);
+  if (failures.length > 0) {
+    output(
+      `FAILED ${failures.length}/${results.length} prechecks${showTimings ? ` in ${totalMs}ms` : ""}: ${failures.map((result) => result.name).join(", ")}`,
+    );
+    return { ok: false, results, durationMs: totalMs };
+  }
+  output(`PASS all ${results.length} prechecks${showTimings ? ` in ${totalMs}ms` : ""}`);
+  return { ok: true, results, durationMs: totalMs };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const result = runPrecheck({ checks: createChecks() });
+  const options = parsePrecheckArgs(process.argv.slice(2));
+  let checks = options.gatesOnly ? createNodeGateChecks() : createChecks();
+  if (options.changedOnly && !options.gatesOnly) {
+    const changed = collectChangedFilesSinceBase(REPOSITORY_ROOT, options.base);
+    if (changed !== null) {
+      checks = filterChecksForChangedFiles(checks, changed);
+    }
+  }
+  const result = options.sequential
+    ? runPrecheck({ checks, showTimings: options.timings })
+    : await runPrecheckAsync({
+        checks,
+        concurrency: options.concurrency,
+        showTimings: options.timings,
+      });
   process.exitCode = result.ok ? 0 : 1;
 }

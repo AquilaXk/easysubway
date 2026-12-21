@@ -8,10 +8,14 @@ import test from "node:test";
 import {
   checkChangedMobileLineCoverage,
   createChecks,
+  createNodeGateChecks,
   defaultRunCommand,
+  filterChecksForChangedFiles,
+  parsePrecheckArgs,
   resolveDartExecutable,
   resolveFlutterExecutable,
   runPrecheck,
+  runPrecheckAsync,
 } from "./precheck.mjs";
 
 const repositoryRoot = path.resolve(".");
@@ -788,4 +792,84 @@ test("precheck release-governance-contracts runs production readiness hash bindi
   );
   assert.match(failLines.join("\n"), /^FAIL release-governance-contracts:/m);
   assert.match(failLines.join("\n"), /fixed-release-procedure-change: \.github\/workflows\/release-artifacts\.yml/);
+});
+
+test("runPrecheckAsync executes independent checks concurrently and emits per-check timings", async () => {
+  let active = 0;
+  let peakActive = 0;
+  const checks = Array.from({ length: 6 }, (_, index) => ({
+    name: `async-check-${index}`,
+    run() {
+      return { ok: true };
+    },
+    async runAsync() {
+      active += 1;
+      peakActive = Math.max(peakActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      active -= 1;
+      return index === 3 ? { ok: false, detail: "boom" } : { ok: true };
+    },
+  }));
+  const { lines, output } = collectOutput();
+  const result = await runPrecheckAsync({ checks, output, concurrency: 3, showTimings: true });
+  assert.equal(result.ok, false);
+  assert.ok(peakActive >= 2 && peakActive <= 3, `expected peak concurrency 2..3, got ${peakActive}`);
+  assert.deepEqual(result.results.map((entry) => entry.name), checks.map((c) => c.name));
+  const text = lines.join("\n");
+  assert.match(text, /^PASS async-check-0 \(\d+ms\)$/m);
+  assert.match(text, /^FAIL async-check-3 \(\d+ms\): boom$/m);
+  assert.match(text, /^FAILED 1\/6 prechecks in \d+ms: async-check-3$/m);
+});
+
+test("filterChecksForChangedFiles scopes checks by area and fails closed on precheck/package edits", () => {
+  const noop = () => ({ ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null });
+  const checks = createChecks({
+    repositoryRoot,
+    nodePath: "node",
+    flutterPath: "flutter",
+    dartPath: "dart",
+    runCommand: noop,
+  });
+
+  const backendScoped = filterChecksForChangedFiles(checks, ["backend/src/main/java/App.java"]);
+  assert.deepEqual(
+    backendScoped.map((c) => c.name),
+    ["boundaries", "backend-ci-gradle-contracts", "documentation-fragment-sync"],
+  );
+
+  const precheckSelfEdit = filterChecksForChangedFiles(checks, ["tools/ci/precheck.mjs"]);
+  assert.equal(precheckSelfEdit.length, checks.length);
+
+  assert.deepEqual(
+    createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
+    ["contracts", "boundaries", "mirrors", "governance", "documentation-fragment-sync"],
+  );
+  assert.deepEqual(
+    parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
+    { changedOnly: true, gatesOnly: true, base: "HEAD~1", concurrency: 6, sequential: true, timings: false },
+  );
+});
+
+test("pre-commit-check.sh fails closed when documentation-fragment.json is invalid JSON", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-fail-closed-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    mkdirSync(path.join(dir, "contracts/documentation"), { recursive: true });
+    mkdirSync(path.join(dir, "tools/repo"), { recursive: true });
+    writeFileSync(path.join(dir, "contracts/documentation/documentation-fragment.json"), "{ invalid json");
+    copyFileSync(
+      path.join(repositoryRoot, "tools/repo/refresh-documentation-fragment.mjs"),
+      path.join(dir, "tools/repo/refresh-documentation-fragment.mjs"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "tools/repo/pre-commit-check.sh"),
+      path.join(dir, "tools/repo/pre-commit-check.sh"),
+    );
+    assert.throws(
+      () => execFileSync("bash", ["tools/repo/pre-commit-check.sh"], { cwd: dir, encoding: "utf8", stdio: "pipe" }),
+      (error) => error.status !== 0,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
