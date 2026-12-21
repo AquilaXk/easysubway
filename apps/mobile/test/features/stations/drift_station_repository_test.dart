@@ -917,6 +917,74 @@ void main() {
     expect(afterInvalidate.id, 'station-sadang');
   });
 
+  test('getNetworkMap은 지역·소스·소속 조회를 중복 없이 묶고 전국 엣지 풀스캔을 하지 않는다', () async {
+    final recorder = _StationSqlRecordingInterceptor();
+    final database = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(recorder),
+    );
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement('''
+      INSERT INTO network_edges
+        (id, from_node_id, to_node_id, edge_type, service_class, service_pattern,
+         accessibility_status, reliability_score)
+      VALUES
+        ('edge-4', 'station-sangnoksu:seoul-4', 'station-sadang:seoul-4',
+         'RIDE', 'SUBWAY', 'LOCAL', 'ACCESSIBLE', 100)
+    ''');
+    final repository = DriftStationRepository(database: database);
+    recorder.selects.clear();
+
+    final map = await repository.getNetworkMap(region: '수도권');
+
+    expect(
+      recorder.selects.where((sql) => sql.contains('SELECT DISTINCT region')),
+      hasLength(1),
+    );
+    expect(
+      recorder.selects.where(
+        (sql) => sql.contains('FROM route_map_positions rmp'),
+      ),
+      hasLength(2),
+    );
+    final edgeQueries = recorder.selects
+        .where((sql) => sql.contains('FROM network_edges'))
+        .toList(growable: false);
+    expect(edgeQueries, isNotEmpty);
+    expect(edgeQueries, everyElement(contains('from_node_id IN (')));
+    expect(recorder.selects.length, lessThanOrEqualTo(5));
+    expect(map.selectedRegion, '수도권');
+    expect(map.edges.map((edge) => edge.id), contains('edge-4'));
+    final sourceIds = map.positionSources
+        .map((source) => source.id)
+        .toList(growable: false);
+    expect(sourceIds, orderedEquals([...sourceIds]..sort()));
+  });
+
+  test('역 상세의 미설치 시설 판정은 노선 수를 서브쿼리로 다시 세지 않는다', () async {
+    final recorder = _StationSqlRecordingInterceptor();
+    final database = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(recorder),
+    );
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final repository = DriftStationRepository(database: database);
+    recorder.selects.clear();
+
+    final detail = await repository.getStationDetail('station-sadang');
+
+    expect(detail.lines.map((line) => line.id), ['seoul-2', 'seoul-4']);
+    final evidenceQueries = recorder.selects
+        .where((sql) => sql.contains('station_facility_evidence'))
+        .toList(growable: false);
+    expect(evidenceQueries, hasLength(1));
+    expect(evidenceQueries.single, contains('HAVING COUNT(*) = ?'));
+    expect(
+      evidenceQueries.single,
+      isNot(contains('SELECT COUNT(*) FROM station_lines')),
+    );
+  });
+
   test('findStationNamesByIds는 여러 역 이름을 단일 IN 조회로 반환한다', () async {
     final interceptor = _StationSqlRecordingInterceptor();
     final database = CatalogDatabase(

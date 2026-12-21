@@ -1365,10 +1365,110 @@ void main() {
     expect(catalogRecorder.selectCount, lessThanOrEqualTo(3));
     expect(userRecorder.selectCount, lessThanOrEqualTo(3));
   });
+
+  test('직접 매칭 역 즐겨찾기는 별칭 조회를 생략한다', () async {
+    final catalogRecorder = _FavoriteSqlCounterInterceptor();
+    final userRecorder = _FavoriteSqlCounterInterceptor();
+    final catalogDatabase = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(catalogRecorder),
+    );
+    final userDatabase = user_db.UserDatabase(
+      NativeDatabase.memory().interceptWith(userRecorder),
+    );
+    addTearDown(catalogDatabase.close);
+    addTearDown(userDatabase.close);
+    await catalogDatabase.seedBaselineIfEmpty();
+    await userDatabase.customStatement(
+      "INSERT INTO favorite_stations (station_id, line_id, added_at) VALUES "
+      "('station-sangnoksu', '', 1750320000), "
+      "('station-sadang', '', 1750320060)",
+    );
+    final repository = DriftFavoriteStationRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+    );
+
+    catalogRecorder.selectCount = 0;
+    userRecorder.selectCount = 0;
+    catalogRecorder.selects.clear();
+    userRecorder.selects.clear();
+    final favorites = await repository.listFavoriteStations();
+
+    expect(favorites.map((favorite) => favorite.stationId), [
+      'station-sadang',
+      'station-sangnoksu',
+    ]);
+    expect(
+      catalogRecorder.selects.where((sql) => sql.contains('station_aliases')),
+      isEmpty,
+    );
+    expect(catalogRecorder.selectCount, 2);
+    expect(userRecorder.selectCount, 1);
+  });
+
+  test('즐겨찾기 저장은 중복 존재 확인과 전량 재조회 없이 upsert한다', () async {
+    final catalogRecorder = _FavoriteSqlCounterInterceptor();
+    final userRecorder = _FavoriteSqlCounterInterceptor();
+    final catalogDatabase = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(catalogRecorder),
+    );
+    final userDatabase = user_db.UserDatabase(
+      NativeDatabase.memory().interceptWith(userRecorder),
+    );
+    addTearDown(catalogDatabase.close);
+    addTearDown(userDatabase.close);
+    await catalogDatabase.seedBaselineIfEmpty();
+    await userDatabase.customSelect('SELECT 1').get();
+    final stationRepo = DriftFavoriteStationRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+    );
+    final facilityRepo = DriftFavoriteFacilityRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+    );
+    final routeRepo = DriftFavoriteRouteRepository(
+      catalogDatabase: catalogDatabase,
+      userDatabase: userDatabase,
+    );
+
+    catalogRecorder.selects.clear();
+    userRecorder.selects.clear();
+    final savedStation = await stationRepo.saveFavoriteStation(
+      'station-sangnoksu',
+    );
+
+    expect(savedStation.stationId, 'station-sangnoksu');
+    expect(catalogRecorder.selects, hasLength(2));
+    expect(userRecorder.selects, isEmpty);
+
+    catalogRecorder.selects.clear();
+    userRecorder.selects.clear();
+    final savedFacility = await facilityRepo.saveFavoriteFacility(
+      'facility-sangnoksu-elevator-1',
+    );
+
+    expect(savedFacility.facilityId, 'facility-sangnoksu-elevator-1');
+    expect(catalogRecorder.selects, hasLength(2));
+    expect(userRecorder.selects, isEmpty);
+
+    catalogRecorder.selects.clear();
+    userRecorder.selects.clear();
+    final savedRouteId = await routeRepo.saveFavoriteRoute(
+      originStationId: 'station-sangnoksu',
+      destinationStationId: 'station-sadang',
+      mobilityType: 'SENIOR',
+    );
+
+    expect(savedRouteId, 'saved:station-sangnoksu:station-sadang:SENIOR');
+    expect(catalogRecorder.selects, isEmpty);
+    expect(userRecorder.selects, isEmpty);
+  });
 }
 
 class _FavoriteSqlCounterInterceptor extends QueryInterceptor {
   int selectCount = 0;
+  final List<String> selects = <String>[];
 
   @override
   Future<List<Map<String, Object?>>> runSelect(
@@ -1377,6 +1477,7 @@ class _FavoriteSqlCounterInterceptor extends QueryInterceptor {
     List<Object?> args,
   ) {
     selectCount++;
+    selects.add(statement);
     return super.runSelect(executor, statement, args);
   }
 }
