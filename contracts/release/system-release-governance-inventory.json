@@ -4,7 +4,7 @@
   "files": [
     {
       "path": ".github/workflows/datapack-release.yml",
-      "sha256": "f597828d79ff771cea57ad827f0f7f6f0620a24d989b14493ca066cd90264216"
+      "sha256": "ee68b9f7cf4143fea3c25307bc83d25e48de9c0966b3260d0c8d7a7b1647dc7f"
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "b2f1f63a3750097f75f6991b6517860cc5406be4b0701f26b7ff28719f6cbb26"
+      "sha256": "7298464ced4ffd2954d30e2eb20ae461898eda9915f2066cd93ff45f59963bfb"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",
