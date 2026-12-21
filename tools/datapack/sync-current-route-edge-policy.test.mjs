@@ -12,6 +12,10 @@ import {
 } from "./sync-current-route-edge-policy.mjs";
 import { canonicalRideEdgeSetSha256 } from "./evaluate-route-accessibility-edges.mjs";
 import * as itxTopology from "./apply-itx-topology-to-bundled-pack.mjs";
+import { candidateWorkspaceAccess } from "./test-fixtures/candidate-pinned-inputs.mjs";
+
+// #942: 커밋된 route-edge 정책과 전국 입력은 전국 후보 갱신 출력이므로, 후보가 고정한 입력 작업 공간에서 재현한다.
+const candidateWorkspace = candidateWorkspaceAccess();
 
 test("#866 policy CLI는 전국 후보 route-edge 입력만 소비한다", () => {
   assert.equal(CURRENT_ROUTE_EDGE_INPUT, "tools/datapack/release/nationwide-route-edge-input.json");
@@ -19,7 +23,7 @@ test("#866 policy CLI는 전국 후보 route-edge 입력만 소비한다", () =>
 });
 
 test("#866 커밋된 route-edge 정책은 커밋된 전국 입력의 sync 결과와 바이트 동일하다(drift)", async (t) => {
-  const repositoryRoot = path.resolve(import.meta.dirname, "../..");
+  const repositoryRoot = await candidateWorkspace.root();
   const committedBytes = await readFile(path.join(repositoryRoot, ROUTE_EDGE_POLICY_PATH));
   const buildSpec = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/candidate-build-spec.json"), "utf8"));
   const temporary = await mkdtemp(path.join(os.tmpdir(), "route-policy-drift-"));
@@ -52,12 +56,15 @@ test("current route edge policy는 exact RIDE partition digest만 동기화한�
 });
 
 test("immutable ITX policy digest는 approved source bytes에서 독립 유도된다", async () => {
-  const repositoryRoot = path.resolve(import.meta.dirname, "../..");
+  const repositoryRoot = await candidateWorkspace.root();
   const policy = JSON.parse(await readFile(path.join(repositoryRoot, "release/product-gates/route-edge-evaluation-policy.json"), "utf8"));
   assert.equal(
     policy.rideInvariant.itxCheongchunExpress.admittedEdgeSetSha256,
     await itxTopology.readImmutableItxRideEdgeSetSha256(repositoryRoot),
   );
+  // 작업 트리의 최신 승인 ITX 원천도 독립적으로 유효한 64-hex digest를 유도한다(후보 갱신 전에는 후보 pin과 다를 수 있음).
+  const workingTreeRoot = path.resolve(import.meta.dirname, "../..");
+  assert.match(await itxTopology.readImmutableItxRideEdgeSetSha256(workingTreeRoot), /^[0-9a-f]{64}$/);
 });
 
 test("policy file sync는 digest 두 값만 보존적으로 교체하고 invalid input은 그대로 둔다", async (t) => {
