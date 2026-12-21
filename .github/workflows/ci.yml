@@ -23,6 +23,7 @@ jobs:
   changes:
     name: Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
 
@@ -80,6 +81,7 @@ jobs:
   pr-title:
     name: PR Title
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
@@ -98,6 +100,7 @@ jobs:
   release-gate-consistency:
     name: Release Gate Consistency
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: changes
     permissions:
       contents: read
@@ -134,9 +137,9 @@ jobs:
             tools/ci/check-admin-vendor-integrity.test.mjs \
             tools/ci/check-documentation-fragment-sync.test.mjs \
             tools/ci/check-map-attribution.test.mjs \
-            tools/ci/guard-anti-cheat.test.mjs
+            tools/ci/guard-anti-cheat.test.mjs \
+            tools/ops/validate-production-readiness-evidence.test.mjs
           node tools/release/build-system-release-governance-inventory.mjs --check
-          node --test tools/ops/validate-production-readiness-evidence.test.mjs
           node tools/ci/guard-anti-cheat.mjs
           node tools/ci/journey-n-minus-1-compatibility.mjs
           node tools/repo/refresh-documentation-fragment.mjs --worktree --check
@@ -144,6 +147,7 @@ jobs:
   admin-qa-gates:
     name: Admin QA Gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: changes
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     permissions:
@@ -173,6 +177,7 @@ jobs:
   repository-contracts:
     name: Repository CI
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: changes
     permissions:
       contents: read
@@ -332,6 +337,7 @@ jobs:
   notify-slack-ci-failure:
     name: Slack / CI failure
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     needs:
       - changes

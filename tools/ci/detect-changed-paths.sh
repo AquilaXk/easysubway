@@ -20,7 +20,7 @@ saw_file=false
 
 is_docs_file() {
   case "$1" in
-    README.md|LICENSE|LICENSE.*)
+    README.md|README.ko.md|SECURITY.md|THIRD_PARTY_NOTICES.md|LICENSE|LICENSE.*)
       return 0
       ;;
     *)
@@ -65,7 +65,7 @@ while IFS= read -r file; do
       ci=true
       repository=true
       ;;
-    tools/design/**)
+    tools/design/**|tools/platform/**)
       repository=true
       ;;
     .env.example)
