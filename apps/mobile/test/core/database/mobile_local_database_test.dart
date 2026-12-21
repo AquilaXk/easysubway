@@ -145,11 +145,21 @@ void main() {
         'internal_route_edges',
         'data_quality_records',
         'idx_stations_normalized_name',
+        'idx_station_aliases_alias',
         'idx_station_lines_line_sequence',
+        'idx_service_calendar_dates_date',
         'idx_network_edges_from_node',
         'idx_facilities_station',
         'idx_internal_route_edges_from',
       }),
+    );
+    expect(
+      names.intersection({
+        'idx_transit_stop_times_trip_sequence',
+        'idx_station_facility_evidence_station',
+        'idx_route_map_line_tracks_region_line',
+      }),
+      isEmpty,
     );
   });
 
@@ -310,6 +320,12 @@ void main() {
       'CREATE TABLE data_quality_records (id TEXT NOT NULL PRIMARY KEY, target_id TEXT NOT NULL, target_type TEXT NOT NULL)',
     );
     legacy.execute(
+      'CREATE TABLE station_aliases (station_id TEXT NOT NULL, alias TEXT NOT NULL, normalized_alias TEXT NOT NULL)',
+    );
+    legacy.execute(
+      'CREATE TABLE service_calendar_dates (service_id TEXT NOT NULL, date TEXT NOT NULL, exception_type INTEGER NOT NULL)',
+    );
+    legacy.execute(
       "INSERT INTO station_lines VALUES ('station-sadang', 'seoul-2', '226', 1)",
     );
     legacy.execute("INSERT INTO transit_trips VALUES ('trip-v18', 'SUBWAY')");
@@ -330,7 +346,7 @@ void main() {
         .getSingle();
     final indexes = await database
         .customSelect(
-          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_station_exits_station', 'idx_data_quality_records_target')",
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_station_exits_station', 'idx_data_quality_records_target', 'idx_station_aliases_alias', 'idx_service_calendar_dates_date')",
         )
         .get();
 
@@ -340,6 +356,8 @@ void main() {
     expect(indexes.map((row) => row.read<String>('name')).toSet(), {
       'idx_station_exits_station',
       'idx_data_quality_records_target',
+      'idx_station_aliases_alias',
+      'idx_service_calendar_dates_date',
     });
   });
 

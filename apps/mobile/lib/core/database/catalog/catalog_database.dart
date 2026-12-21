@@ -289,6 +289,16 @@ class CatalogDatabase extends _$CatalogDatabase {
             'CREATE INDEX IF NOT EXISTS idx_data_quality_records_target '
                 'ON data_quality_records(target_id, target_type)',
           );
+          await _createIndexIfTableExists(
+            'station_aliases',
+            'CREATE INDEX IF NOT EXISTS idx_station_aliases_alias '
+                'ON station_aliases(alias)',
+          );
+          await _createIndexIfTableExists(
+            'service_calendar_dates',
+            'CREATE INDEX IF NOT EXISTS idx_service_calendar_dates_date '
+                'ON service_calendar_dates(date)',
+          );
         }
       },
       beforeOpen: (_) async {
