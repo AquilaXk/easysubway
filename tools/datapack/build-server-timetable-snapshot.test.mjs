@@ -10,6 +10,15 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { sha256 } from "../lib/hash.mjs";
 
 import { buildServerTimetableSnapshot } from "./build-server-timetable-snapshot.mjs";
+import {
+  insertedIds,
+  orderedStationIds,
+  parseJson,
+  requiredSqlColumn,
+  statementCounts,
+  values,
+  valuesByColumn,
+} from "./lib/server-timetable-snapshot-sql.mjs";
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../..");
@@ -211,12 +220,13 @@ async function writeCurrentCliInputs(directory) {
 }
 
 test("snapshot builder의 모든 sort는 type-safe comparator를 명시한다", async () => {
-  const source = await readFile(
-    path.join(root, "tools/datapack/build-server-timetable-snapshot.mjs"),
-    "utf8",
-  );
-
-  assert.doesNotMatch(source, /\.sort\(\)/);
+  for (const relPath of [
+    "tools/datapack/build-server-timetable-snapshot.mjs",
+    "tools/datapack/lib/server-timetable-snapshot-sql.mjs",
+  ]) {
+    const source = await readFile(path.join(root, relPath), "utf8");
+    assert.doesNotMatch(source, /\.sort\(\)/, `${relPath} must pass explicit comparator to sort()`);
+  }
 });
 
 test("#2135 ADMITTED source와 subway seed를 deterministic complete server snapshot으로 만든다", async () => {
@@ -1002,4 +1012,44 @@ test("접근성 edge의 strict route 자격은 includesStairs=false가 아니라
   assert.equal(eligible(strictFlag("UNKNOWN")), "FALSE");
   assert.equal(eligible(strictFlag("STAIR_ONLY")), "FALSE");
   assert.equal(eligible(strictFlag("STEP_FREE")), "TRUE");
+});
+
+test("server-timetable-snapshot-sql helpers parse SQL statements and fail closed on malformed inputs", () => {
+  assert.deepEqual(parseJson(Buffer.from('{"ok":true}'), "sample"), { ok: true });
+  assert.throws(() => parseJson(Buffer.from("{bad"), "sample"), /sample must be valid JSON/);
+
+  const stmt = "INSERT INTO transit_trips (id, route_id, label) VALUES ('trip-1', 'route-4', 'O''Hare, Express');";
+  assert.deepEqual(values(stmt), ["trip-1", "route-4", "O'Hare, Express"]);
+  assert.deepEqual(valuesByColumn(stmt, "transit_trips"), {
+    id: "trip-1",
+    route_id: "route-4",
+    label: "O'Hare, Express",
+  });
+  assert.equal(requiredSqlColumn({ id: "trip-1" }, "id"), "trip-1");
+
+  assert.throws(() => values("INSERT INTO transit_trips (id) VALUES ('unterminated);"), /unterminated SQL string/);
+  assert.throws(() => values("SELECT 1;"), /unsupported seed statement shape/);
+  assert.throws(
+    () => valuesByColumn("INSERT INTO transit_trips (id, route_id) VALUES ('only-one');", "transit_trips"),
+    /column\/value count mismatch/,
+  );
+  assert.throws(() => requiredSqlColumn({ id: "" }, "id"), /seed statement column is missing: id/);
+
+  assert.deepEqual(
+    orderedStationIds([
+      { sequence: 3, stationId: "st-c" },
+      { sequence: 1, stationId: "st-a" },
+      { sequence: 2, stationId: "st-b" },
+    ]),
+    ["st-a", "st-b", "st-c"],
+  );
+  const sampleSql = [
+    "INSERT INTO service_calendars (id) VALUES ('cal-1');",
+    "INSERT INTO transit_routes (id) VALUES ('r-1');",
+    "INSERT INTO transit_trips (id) VALUES ('t-1');",
+    "INSERT INTO transit_trips (id) VALUES ('t-2');",
+    "INSERT INTO transit_stop_times (trip_id) VALUES ('t-1');",
+  ].join("\n");
+  assert.deepEqual(statementCounts(sampleSql), { calendars: 1, routes: 1, trips: 2, stopTimes: 1 });
+  assert.deepEqual([...insertedIds(sampleSql, "transit_trips")], ["t-1", "t-2"]);
 });

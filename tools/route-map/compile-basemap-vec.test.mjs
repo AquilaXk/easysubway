@@ -32,6 +32,9 @@ import {
 } from "./compile-basemap-vec.mjs";
 import { basemapVectorFileName, BASEMAP_VARIANTS } from "./basemap-variants.mjs";
 import { viewBoxOf } from "./svg-ink-bbox.mjs";
+import * as svgLabelsObstacles from "./lib/svg-labels-obstacles.mjs";
+import * as svgOwnerLabels from "./lib/svg-owner-labels.mjs";
+import { mapScaleAndTranslateFrom, mapWrapperTransform } from "./lib/svg-transform-geometry.mjs";
 
 // 평탄화되어야 하는 입력이 던지면 예외가 아니라 단언 실패로 드러나게 한다. 문법을 좁히는
 // 변이가 던진 예외로 죽지 않고 단언으로 죽어야 어떤 입력을 읽어야 하는지 테스트가 말해 준다.
@@ -2187,4 +2190,39 @@ test("참조 서체 읽기: 바이트가 고정 digest와 다르면 메트릭을
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("svg-labels-obstacles 재수출 참조 동일성과 mapWrapperTransform/mapScaleAndTranslateFrom 합성", () => {
+  assert.equal(svgLabelsObstacles.extractOwnerLabels, svgOwnerLabels.extractOwnerLabels);
+  assert.equal(
+    svgLabelsObstacles.markLineTerminalBadgeEntries,
+    svgOwnerLabels.markLineTerminalBadgeEntries,
+  );
+  assert.equal(svgLabelsObstacles.ownerLabelStationKey, svgOwnerLabels.ownerLabelStationKey);
+
+  const singleWrapperSvg =
+    '<svg><g id="main-map-scaled-layer" transform="translate(10 20) scale(0.5)"><g/></g></svg>';
+  assert.equal(mapWrapperTransform(singleWrapperSvg), "translate(10 20) scale(0.5)");
+  assert.deepEqual(mapScaleAndTranslateFrom(singleWrapperSvg), {
+    mapScale: 0.5,
+    mapTranslate: { dx: 10, dy: 20 },
+  });
+
+  const composedWrapperSvg =
+    '<svg><g id="main-map-scaled-layer" transform="translate(10 20) scale(0.5)">' +
+    '<g id="map-content-positioned-layer" transform="translate(0 88)"><g/></g></g></svg>';
+  assert.equal(
+    mapWrapperTransform(composedWrapperSvg),
+    "translate(10 20) scale(0.5) translate(0 88)",
+  );
+  assert.deepEqual(mapScaleAndTranslateFrom(composedWrapperSvg), {
+    mapScale: 0.5,
+    mapTranslate: { dx: 10, dy: 108 },
+  });
+
+  assert.equal(mapWrapperTransform("<svg><g/></svg>"), undefined);
+  assert.deepEqual(mapScaleAndTranslateFrom("<svg><g/></svg>"), {
+    mapScale: 1,
+    mapTranslate: { dx: 0, dy: 0 },
+  });
 });

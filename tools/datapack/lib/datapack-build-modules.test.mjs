@@ -75,6 +75,15 @@ import {
   candidateNetworkEdgeEvidence,
   validateCapitalTopologyReverification,
 } from "./datapack-network-edge-admission.mjs";
+import {
+  alignCandidateScheduleProvenance,
+  applyCandidateReleaseIdentity,
+  assertBuildSpecFixtureSha256,
+  candidateReplayNow,
+  projectCandidateFixtureForAccessibilityAuthority,
+  validateCandidateFixtureOverride,
+  validateCandidateProductionScope,
+} from "./datapack-candidate-spec.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -389,6 +398,102 @@ test("datapack-manifest-metrics·field-provenance·freshness·topology·sqlite-w
   assert.equal(buildDatapack.validateItxCurrentTopologyAdmission, validateItxCurrentTopologyAdmission);
   assert.equal(buildDatapack.admittedItxNetworkEdgeEvidence, admittedItxNetworkEdgeEvidence);
   assert.equal(buildDatapack.validateTrackedItxTopologyEvidence, validateTrackedItxTopologyEvidence);
+  assert.equal(buildDatapack.alignCandidateScheduleProvenance, alignCandidateScheduleProvenance);
+  assert.equal(buildDatapack.applyCandidateReleaseIdentity, applyCandidateReleaseIdentity);
+  assert.equal(
+    buildDatapack.projectCandidateFixtureForAccessibilityAuthority,
+    projectCandidateFixtureForAccessibilityAuthority,
+  );
+  assert.equal(buildDatapack.validateCandidateFixtureOverride, validateCandidateFixtureOverride);
+  assert.equal(buildDatapack.validateCandidateProductionScope, validateCandidateProductionScope);
+});
+
+test("datapack-candidate-spec: release identity·fixtureSha256·scheduleProvenance 정렬 경계와 Fail-Closed를 검증한다", () => {
+  const fixture = { manifest: {} };
+  const identity = applyCandidateReleaseIdentity(
+    { publishedAt: "2026-08-20T00:00:00.000Z", releaseSequence: 7 },
+    fixture,
+  );
+  assert.deepEqual(identity, { publishedAt: "2026-08-20T00:00:00.000Z", releaseSequence: 7 });
+  assert.equal(fixture.manifest.publishedAt, "2026-08-20T00:00:00.000Z");
+  assert.equal(fixture.manifest.releaseSequence, 7);
+
+  assert.throws(
+    () =>
+      applyCandidateReleaseIdentity(
+        { publishedAt: "2026-08-21T00:00:00.000Z", releaseSequence: 7 },
+        fixture,
+      ),
+    /manifest\.publishedAt must match buildSpec\.publishedAt/,
+  );
+  assert.throws(
+    () =>
+      applyCandidateReleaseIdentity(
+        { publishedAt: "2026-08-20T00:00:00.000Z", releaseSequence: 8 },
+        fixture,
+      ),
+    /manifest\.releaseSequence must match buildSpec\.releaseSequence/,
+  );
+
+  const rawBytes = Buffer.from('{"packs":[]}\n');
+  const expectedSha = sha256(rawBytes);
+  assert.doesNotThrow(() => assertBuildSpecFixtureSha256({ fixtureSha256: expectedSha }, rawBytes));
+  assert.throws(
+    () => assertBuildSpecFixtureSha256({ fixtureSha256: "0".repeat(64) }, rawBytes),
+    /buildSpec\.fixtureSha256 must match source fixture bytes/,
+  );
+  assert.throws(
+    () =>
+      assertBuildSpecFixtureSha256(
+        { sourceSnapshots: [{ admissionRecordSha256s: ["a".repeat(64)] }] },
+        rawBytes,
+      ),
+    /buildSpec\.fixtureSha256 must be a lowercase SHA-256/,
+  );
+
+  assert.equal(
+    candidateReplayNow({ publishedAt: "2026-08-20T00:00:00.000Z" }).toISOString(),
+    "2026-08-20T00:00:00.000Z",
+  );
+
+  const input = {
+    scheduleProvenance: {
+      sourceId: "seoul-timetable",
+      sourceSnapshotId: "snap-newer",
+      providerRecordHash: "old-hash",
+      evidenceHash: "old-ev",
+      retrievedAt: "2026-08-01T00:00:00.000Z",
+    },
+  };
+  const inventory = {
+    sources: [
+      {
+        id: "seoul-timetable",
+        admissionEvidence: {
+          decision: "APPROVED",
+          snapshotId: "snap-approved",
+          rawSha256: "a".repeat(64),
+          adminReviewRecordHash: "b".repeat(64),
+          approvedAt: "2026-08-10T00:00:00.000Z",
+        },
+      },
+    ],
+  };
+  const aligned = alignCandidateScheduleProvenance(input, inventory, {
+    sourceSnapshots: [{ sourceId: "seoul-timetable", snapshotId: "snap-approved", retrievedAt: "2026-08-12T00:00:00.000Z" }],
+  });
+  assert.equal(aligned.scheduleProvenance.sourceSnapshotId, "snap-approved");
+  assert.equal(aligned.scheduleProvenance.providerRecordHash, "a".repeat(64));
+  assert.equal(aligned.scheduleProvenance.evidenceHash, "b".repeat(64));
+  assert.equal(aligned.scheduleProvenance.retrievedAt, "2026-08-12T00:00:00.000Z");
+
+  // 미승인 원천은 정렬하지 않고 원본을 그대로 반환한다(fail-closed 유지).
+  const unapproved = alignCandidateScheduleProvenance(
+    input,
+    { sources: [{ id: "seoul-timetable", admissionEvidence: { decision: "PENDING", snapshotId: "snap-approved" } }] },
+    { sourceSnapshots: [{ sourceId: "seoul-timetable", snapshotId: "snap-approved" }] },
+  );
+  assert.equal(unapproved, input);
 });
 
 test("datapack-pinned-inputs: 심볼릭 링크·해시 불일치·스냅샷 집합 드리프트·팩 정체성 오류를 Fail-Closed로 거부한다", async () => {
