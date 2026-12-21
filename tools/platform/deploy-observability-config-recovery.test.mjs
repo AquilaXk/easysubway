@@ -493,10 +493,31 @@ test("DEPLOY·PREVIEW는 시작할 때 죽은 실행이 남긴 reference 컨테�
   }
 });
 
-// 실제 runCommand로 PATH의 가짜 docker를 띄운다. 가짜 docker는 자기 pid를 남기고 30초 잠든다. 그 호출이 떠 있는 동안 trigger()를 부른다.
+// pidFile이 존재하기만 하면 빈 파일·부분 내용을 PID로 읽어 trigger()가 자식 종료 전에 잠금을 거둘 수 있다.
+// 원자적으로 rename한 파일에서 완전한 양의 정수 PID가 확인된 뒤에만 준비된 것으로 본다.
+const recordedPid = (pidFile) => {
+  if (!existsSync(pidFile)) return null;
+  const text = readFileSync(pidFile, "utf8").trim();
+  return /^[1-9][0-9]*$/u.test(text) ? Number(text) : null;
+};
+
+test("blocking docker PID 파일은 완전한 양의 정수만 기록된 것으로 본다", () => {
+  const box = sandbox();
+  try {
+    const pidFile = join(box.root, "blocked.pid");
+    for (const [content, expected] of [["", null], ["\n", null], ["0\n", null], ["-12\n", null], ["12a\n", null], [" 42 \n", 42]]) {
+      writeFileSync(pidFile, content);
+      assert.equal(recordedPid(pidFile), expected, JSON.stringify(content));
+    }
+  } finally {
+    box.cleanup();
+  }
+});
+
+// 실제 runCommand로 PATH의 가짜 docker를 띄운다. 가짜 docker는 자기 pid를 원자적으로 남기고 30초 잠든다. 그 호출이 떠 있는 동안 trigger()를 부른다.
 function blockingDockerAt(host, root, predicate, trigger) {
   const pidFile = join(root, "blocked.pid");
-  writeFileSync(join(root, "docker"), `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 30\n`);
+  writeFileSync(join(root, "docker"), `#!/bin/sh\necho $$ > '${pidFile}.tmp'\nmv '${pidFile}.tmp' '${pidFile}'\nexec sleep 30\n`);
   chmodSync(join(root, "docker"), 0o755);
   let used = false;
   const runner = (command, args, options = {}) => {
@@ -504,14 +525,22 @@ function blockingDockerAt(host, root, predicate, trigger) {
     used = true;
     host.calls.push({ command, args, env: options.env });
     const pending = runCommand("docker", args, { signal: options.signal, timeoutMs: 10_000, env: { PATH: `${root}:/usr/bin:/bin` } });
-    const fire = (attempt) => (existsSync(pidFile) || attempt >= 250 ? trigger() : setTimeout(() => fire(attempt + 1), 20));
+    const fire = (attempt) => (recordedPid(pidFile) !== null || attempt >= 250 ? trigger() : setTimeout(() => fire(attempt + 1), 20));
     fire(0);
     return pending;
   };
-  return { runner, blockedPid: () => Number(readFileSync(pidFile, "utf8")) };
+  return {
+    runner,
+    blockedPid: () => {
+      const pid = recordedPid(pidFile);
+      assert.ok(pid !== null, "blocked docker PID was recorded as a positive integer");
+      return pid;
+    },
+  };
 }
 
 const isGone = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return false;
@@ -549,7 +578,8 @@ test("잠금을 잃은 뒤의 오류는 단계와 무관하게 E_OBS_DEPLOY_LOCK
         return true;
       });
       assert.ok(Date.now() - startedAt < 15_000, `${label}: 30초 잠든 docker를 기다리지 않았다`);
-      assert.equal(isGone(blocking.blockedPid()), true, `${label}: 떠 있던 docker 자식이 끝났다`);
+      const blockedPid = blocking.blockedPid();
+      assert.equal(isGone(blockedPid), true, `${label}: 떠 있던 docker 자식이 끝났다 (pid ${blockedPid})`);
       const failure = failureReceipt(box);
       assert.deepEqual({ error: failure.error.code, restore: failure.restore, restoreError: failure.restoreError?.code ?? null }, { error: expected.error, restore: expected.restore, restoreError: expected.restoreError }, label);
       if (label === "복원 compose up") assert.match(failure.error.detail, /forward failure E_OBS_DEPLOY_VERIFY/u, "복원 중 잠금 상실도 정방향 원인을 error.detail에 남긴다");
