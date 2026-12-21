@@ -77,6 +77,18 @@ test("precheck runs every check and reports which check failed with its output",
         executable: "node",
         args: [
           "--test",
+          "tools/platform/deploy-observability-config.test.mjs",
+          "tools/platform/deploy-observability-config-series.test.mjs",
+          "tools/platform/deploy-observability-config-recovery.test.mjs",
+          "tools/platform/observability-network.test.mjs",
+          "tools/platform/shared-deploy-lock.test.mjs",
+        ],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
+        args: [
+          "--test",
           "tools/ci/backend-ci-workflow.test.mjs",
           "tools/ci/backend-setup-composite.test.mjs",
           "tools/ci/backend-gradle-prefetch.test.mjs",
@@ -123,6 +135,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["mobile-cross-feature-boundary", true],
     ["basemap-provenance", true],
     ["test-ownership", false],
+    ["platform-observability-contracts", true],
     ["backend-ci-gradle-contracts", true],
     ["mobile-ci-gradle-contracts", true],
     ["release-governance-contracts", true],
@@ -142,13 +155,14 @@ test("precheck runs every check and reports which check failed with its output",
   );
   assert.match(text, /data test ownership validation failed with 1 issue\(s\)/);
   assert.match(text, /UNOWNED_TRACKED_TEST/);
+  assert.match(text, /^PASS platform-observability-contracts$/m);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
   assert.match(text, /^PASS release-governance-contracts$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/12 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/13 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -183,13 +197,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/12 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/13 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all twelve checks pass", () => {
+test("precheck succeeds only when all thirteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -215,6 +229,7 @@ test("precheck succeeds only when all twelve checks pass", () => {
     "mobile-cross-feature-boundary",
     "basemap-provenance",
     "test-ownership",
+    "platform-observability-contracts",
     "backend-ci-gradle-contracts",
     "mobile-ci-gradle-contracts",
     "release-governance-contracts",
@@ -224,7 +239,7 @@ test("precheck succeeds only when all twelve checks pass", () => {
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 12 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 13 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -264,7 +279,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/12 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/13 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 
@@ -859,6 +874,12 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
       `release-governance-contracts must run when ${boundFile} changes`,
     );
   }
+
+  const platformScoped = filterChecksForChangedFiles(checks, ["tools/platform/deploy-observability-config-recovery.test.mjs"]);
+  assert.deepEqual(
+    platformScoped.map((c) => c.name),
+    ["test-ownership", "platform-observability-contracts", "documentation-fragment-sync"],
+  );
 
   const precheckSelfEdit = filterChecksForChangedFiles(checks, ["tools/ci/precheck.mjs"]);
   assert.equal(precheckSelfEdit.length, checks.length);

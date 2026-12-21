@@ -679,6 +679,26 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "platform-observability-contracts",
+      script: "--test",
+      args: [
+        "tools/platform/deploy-observability-config.test.mjs",
+        "tools/platform/deploy-observability-config-series.test.mjs",
+        "tools/platform/deploy-observability-config-recovery.test.mjs",
+        "tools/platform/observability-network.test.mjs",
+        "tools/platform/shared-deploy-lock.test.mjs",
+      ],
+      pathPrefixes: [
+        "tools/platform/deploy-observability-config",
+        "tools/platform/observability-",
+        "tools/platform/shared-deploy-lock",
+        "tools/platform/lib/process.mjs",
+        "tools/ci/observability-config-deploy-workflow",
+        ".github/workflows/platform-ci.yml",
+      ],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "backend-ci-gradle-contracts",
       script: "--test",
       args: [
