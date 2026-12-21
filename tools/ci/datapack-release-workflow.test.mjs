@@ -75,6 +75,7 @@ test("current release freshness gate는 deterministic-release와 같은 조건�
   assert.match(deterministicRelease, new RegExp(condition));
   assert.match(currentFreshness, new RegExp(condition));
   assert.match(currentFreshness, /node tools\/datapack\/apply-itx-topology-to-bundled-pack\.mjs --check/);
+  assert.doesNotMatch(currentFreshness, /--require-fresh/u, "current-only 계약은 freshness 우회 플래그를 거부한다");
   assert.ok(
     yml.indexOf("Data Pack Release / Validate ITX-청춘 coverage contract")
       < yml.indexOf("Data Pack Release / Verify current ITX-청춘 release freshness"),

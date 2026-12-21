@@ -602,7 +602,7 @@ async function main() {
       throw new Error("ITX topology migration evidence is forbidden by the current-only datapack contract");
     }
   }
-  if (process.argv.some((arg) => arg === "--require-fresh=false" || arg.startsWith("--require-fresh="))) {
+  if (process.argv.some((arg) => arg === "--require-fresh" || arg.startsWith("--require-fresh="))) {
     throw new Error("--require-fresh=false is forbidden by the current-only datapack contract");
   }
   const { contract, reference, source, sourceBytes, currentAdmission, currentProjection } =

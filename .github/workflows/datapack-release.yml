@@ -986,7 +986,8 @@ jobs:
 
       - name: Data Pack Release / Verify current ITX-청춘 release freshness
         if: ${{ steps.release-mode.outputs.is-pointer-only != 'true' && steps.release-mode.outputs.mode != 'production-publish' && steps.release-mode.outputs.mode != 'candidate-create' }}
-        run: node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --check --require-fresh false
+        # current-only 계약은 만료 원천의 검사 우회 플래그를 금지한다.
+        run: node tools/datapack/apply-itx-topology-to-bundled-pack.mjs --check
 
       - name: Data Pack Release / Validate candidate pin currency
         if: ${{ steps.release-mode.outputs.mode == 'release-candidate' }}

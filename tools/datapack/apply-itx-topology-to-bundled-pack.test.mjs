@@ -517,6 +517,18 @@ test("current-only check는 migration evidence를 거부하고 산출물을 변�
   assert.deepEqual(await Promise.all([readFile(packPath), readFile(indexPath), readFile(evidencePath)]), before);
 });
 
+test("current-only CLI는 --require-fresh 우회 플래그를 등호·공백 형식 모두 거부한다", async () => {
+  for (const args of [
+    ["--check", "--require-fresh=false"],
+    ["--check", "--require-fresh", "false"],
+    ["--check", "--require-fresh", "true"],
+  ]) {
+    await assert.rejects(execFileAsync(process.execPath, [
+      "tools/datapack/apply-itx-topology-to-bundled-pack.mjs", ...args,
+    ], { cwd: root }), /--require-fresh=false is forbidden by the current-only datapack contract/u, args.join(" "));
+  }
+});
+
 test("custom contract는 legacy tracked source를 승인하지 않고 sentinel 산출물을 변경하지 않는다", async (context) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "itx-current-admission-"));
   context.after(() => rm(directory, { recursive: true, force: true }));
