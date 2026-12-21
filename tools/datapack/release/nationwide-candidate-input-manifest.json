@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261221-seq216",
-  "candidateBuildSpecSha256": "bcf7b07b09ce735e6c0006d83d238da8bdad9a1419bebfb39695fd442821b1f1",
-  "preparationSha256": "485723091ebea941021427bea4bdb769bd2c2b077929b69108f338889f2448ad",
-  "fanInSha256": "f68b86c3c33661598b335da101a623a72ed5e416f0de69ff8d8f420d46476f06",
+  "candidateId": "nationwide-candidate-20261221-seq217",
+  "candidateBuildSpecSha256": "5b91323cedb280d06fc42907287ad13cf7065d7d3d8b6a266da3d5fc5f41ba6f",
+  "preparationSha256": "e27952cd51a7883c0b8a2726343e6203f238f0d5d6b8d9913627d094b9ba5316",
+  "fanInSha256": "7f6612f5ccc1d0124fbc0eb1c06bb43e9f2a94ad38e0c312896f45232335d9a7",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "f68b86c3c33661598b335da101a623a72ed5e416f0de69ff8d8f420d46476f06",
+      "sha256": "7f6612f5ccc1d0124fbc0eb1c06bb43e9f2a94ad38e0c312896f45232335d9a7",
       "byteSize": 36816
     },
     {
@@ -74,8 +74,8 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "9949a07cf432feb91f4f54d9b1b55a963b4912fad6a2bb103341ad081a52476d",
-      "byteSize": 9184703
+      "sha256": "6ee0d19346eb3f553d0eac65e816faf1fed6128ed56c26856e990d1fb1d789ad",
+      "byteSize": 9197269
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "5cd2fe3d88aac37bc5e34f282f18b6ef384322352399b3800701f6df2b411747",
+      "sha256": "df33bcbf1f6cbe781f158d14b28c8f4f8787bce63ca3883a590a5f3b8c210577",
       "byteSize": 432605
     },
     {
@@ -193,13 +193,13 @@
       "byteSize": 16241401
     },
     {
-      "path": "tools/datapack/sources/kric-nationwide-timetable-file-daejeon-0ad78e4766dbb50e1addcc77c4300f4e6625640c54583aa21cc5cefd2dd66b96.json",
-      "sha256": "6bab6299bd7f49b7bce2852400b4ad7162bca45773d6a8b960bf038c158b12d4",
+      "path": "tools/datapack/sources/kric-nationwide-timetable-file-daejeon-eae55f4bdb7a2f135f3db52a9e08192cc2620e5fa9d251b9bf8c6632dd3bc83b.json",
+      "sha256": "8e5932a5caff7ffd6f1971027488671ec3516431c7d786baed1e83a2387f8557",
       "byteSize": 515948
     },
     {
-      "path": "tools/datapack/sources/kric-nationwide-timetable-file-gwangju-b99c4646abd2ff5d0fa341e5be2221bff63f427fedc81e47ff1342eef850d6b6.json",
-      "sha256": "a72cc5db546a7decccd18365b225206895702cace1b4a30a111f50324ae21529",
+      "path": "tools/datapack/sources/kric-nationwide-timetable-file-gwangju-8a64f28cf152fb1c1e6eb649e587974518ee2376794fb57add777e809ff6832b.json",
+      "sha256": "66d1b617878c8e18e9b2b9375a3ef8793a82aba65b7b51a7d25ae4ec0f214b61",
       "byteSize": 10060125
     },
     {
@@ -208,8 +208,8 @@
       "byteSize": 29394372
     },
     {
-      "path": "tools/datapack/sources/kric-station-convenience-standard-20261220T120619160Z.json",
-      "sha256": "1490c50e55f6b9aaabf3e300474fd0ba3001c13ac7f4fde55e5116e111b9500d",
+      "path": "tools/datapack/sources/kric-station-convenience-standard-20261221T085009770Z.json",
+      "sha256": "e320cd198882625ee6ed703a981028110ae0fc2626a651ee1228f93dc2f69ce3",
       "byteSize": 938693
     },
     {
