@@ -146,6 +146,19 @@ class JdbcAdminRbacAuthorityRepositoryTest {
 		assertThat(repository.findPermissionAuthorities("stale-admin")).isEmpty();
 	}
 
+	@Test
+	@DisplayName("null role seed는 무시하고 null 로그인 ID 조회는 빈 권한을 반환한다")
+	void seedRoleIgnoresNullRoleAndNullLoginIdReturnsEmptyAuthorities() {
+		var dataSource = rbacDataSource();
+		var repository = new JdbcAdminRbacAuthorityRepository(dataSource);
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+
+		assertThatCode(() -> repository.seedRole("env-admin", null)).doesNotThrowAnyException();
+
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM admin_user_roles", Integer.class)).isZero();
+		assertThat(repository.findPermissionAuthorities(null)).isEmpty();
+	}
+
 	private DataSource rbacDataSource() {
 		var dataSource = new EmbeddedDatabaseBuilder()
 			.setType(EmbeddedDatabaseType.H2)

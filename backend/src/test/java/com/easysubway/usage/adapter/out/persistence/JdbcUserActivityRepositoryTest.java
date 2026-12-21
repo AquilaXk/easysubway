@@ -2,14 +2,27 @@ package com.easysubway.usage.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.usage.domain.InvalidUserActivityException;
+import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @DisplayName("JDBC 사용자 활동 저장소")
@@ -98,5 +111,43 @@ class JdbcUserActivityRepositoryTest {
 		assertThatThrownBy(() -> repository.recordUserActivity(tooLongUserId, LocalDateTime.of(2026, 6, 17, 9, 0)))
 			.isInstanceOf(InvalidUserActivityException.class)
 			.hasMessage("사용자 활동 식별자는 120자 이하여야 합니다.");
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	@DisplayName("PostgreSQL 방언은 GROUPING SETS 단일 스캔으로 일별·전체 활성 사용자를 함께 집계한다")
+	void summarizeUserActivityUsesGroupingSetsOnPostgresql() {
+		JdbcTemplate pgTemplate = mock(JdbcTemplate.class);
+		when(pgTemplate.execute(any(ConnectionCallback.class))).thenReturn(JdbcDatabaseDialect.POSTGRESQL);
+		AtomicReference<String> capturedActivitySql = new AtomicReference<>();
+		when(pgTemplate.query(anyString(), any(RowMapper.class), any(), any()))
+			.thenAnswer(invocation -> {
+				String sql = invocation.getArgument(0, String.class);
+				RowMapper<?> mapper = invocation.getArgument(1, RowMapper.class);
+				if (sql.contains("user_activity_events")) {
+					capturedActivitySql.set(sql);
+					ResultSet rs = mock(ResultSet.class);
+					when(rs.getObject("activity_date", LocalDate.class))
+						.thenReturn(LocalDate.of(2026, 6, 17), LocalDate.of(2026, 6, 16), null);
+					when(rs.getLong("active_user_count")).thenReturn(2L, 1L, 3L);
+					return List.of(mapper.mapRow(rs, 0), mapper.mapRow(rs, 1), mapper.mapRow(rs, 2));
+				}
+				ResultSet rs = mock(ResultSet.class);
+				when(rs.getObject("traffic_date", LocalDate.class)).thenReturn(LocalDate.of(2026, 6, 17));
+				when(rs.getLong("request_count")).thenReturn(2L);
+				when(rs.getLong("error_count")).thenReturn(1L);
+				when(rs.getLong("response_millis")).thenReturn(300L);
+				return List.of(mapper.mapRow(rs, 0));
+			});
+
+		var pgRepository = new JdbcUserActivityRepository(pgTemplate);
+		var summary = pgRepository.summarizeUserActivity(LocalDate.of(2026, 6, 17), 2);
+
+		assertThat(capturedActivitySql.get()).contains("GROUP BY GROUPING SETS");
+		verify(pgTemplate, never()).queryForObject(anyString(), eq(Long.class), any(), any());
+		assertThat(summary.totalActiveUsers()).isEqualTo(3L);
+		assertThat(summary.dailyActivities())
+			.extracting(row -> row.date() + ":" + row.activeUserCount())
+			.containsExactly("2026-06-17:2", "2026-06-16:1");
 	}
 }

@@ -28,7 +28,7 @@ public class JdbcFacilityEvidenceMatrixRepository {
 				strict_route_eligible_reason, conflict_status, manual_override_id,
 				created_at
 			FROM facility_evidence
-			ORDER BY station_id ASC, line_id ASC, facility_type ASC, created_at DESC, id ASC
+			ORDER BY station_id ASC, line_id ASC, facility_type ASC, evidence_kind ASC, created_at DESC, id ASC
 			LIMIT ?
 			""", this::mapRow, limit);
 	}

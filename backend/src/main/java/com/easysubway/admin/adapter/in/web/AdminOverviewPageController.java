@@ -8,9 +8,11 @@ import com.easysubway.admin.metric.application.service.AdminDashboardCardService
 import com.easysubway.admin.metric.application.service.AdminDashboardCardService.DashboardCard;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricChart;
+import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricSeries;
 import com.easysubway.admin.metric.application.service.AdminMetricSnapshotService;
 import com.easysubway.admin.metric.application.service.AdminMetricSnapshotStatusHolder;
 import com.easysubway.admin.metric.domain.AdminMetricKeys;
+import com.easysubway.admin.metric.domain.AdminMetricSparkline;
 import com.easysubway.admin.navigation.AdminProgram;
 import com.easysubway.collection.application.port.in.DataCollectionUseCase;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -58,6 +60,27 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class AdminOverviewPageController {
 	private static final DateTimeFormatter SNAPSHOT_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 	private static final DateTimeFormatter RUN_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+	private static final int SPARK_DAYS = 7;
+	private static final int SPARK_WIDTH = 100;
+	private static final int SPARK_HEIGHT = 24;
+	private static final List<String> REPORT_TREND_KEYS =
+		List.of(AdminMetricKeys.REPORTS_RECENT_24H, AdminMetricKeys.REPORTS_PENDING);
+	private static final List<String> QUALITY_TREND_KEYS =
+		List.of(AdminMetricKeys.ROUTE_BLOCKED_RATE, AdminMetricKeys.API_ERROR_RATE);
+	private static final List<String> TREND_METRIC_KEYS = List.of(
+		AdminMetricKeys.REPORTS_RECENT_24H,
+		AdminMetricKeys.REPORTS_PENDING,
+		AdminMetricKeys.ROUTE_BLOCKED_RATE,
+		AdminMetricKeys.API_ERROR_RATE
+	);
+	private static final List<String> DASHBOARD_METRIC_KEYS = List.of(
+		AdminMetricKeys.REPORTS_RECENT_24H,
+		AdminMetricKeys.REPORTS_PENDING,
+		AdminMetricKeys.FACILITIES_NEEDS_VERIFICATION,
+		AdminMetricKeys.ROUTE_BLOCKED_RATE,
+		AdminMetricKeys.PUSH_FAILED,
+		AdminMetricKeys.API_ERROR_RATE
+	);
 
 	private final DataQualityUseCase dataQualityUseCase;
 	private final FacilityReportUseCase facilityReportUseCase;
@@ -67,7 +90,6 @@ class AdminOverviewPageController {
 	private final DataCollectionUseCase dataCollectionUseCase;
 	private final CheckHealthUseCase checkHealthUseCase;
 	private final DatapackReleaseBlockerSummaryUseCase datapackReleaseBlockerSummaryUseCase;
-	private final AdminDashboardCardService dashboardCardService;
 	private final AdminAlertService alertService;
 	private final AdminMetricSnapshotService metricSnapshotService;
 	private final AdminMetricSnapshotStatusHolder metricSnapshotStatusHolder;
@@ -100,7 +122,6 @@ class AdminOverviewPageController {
 		this.dataCollectionUseCase = dataCollectionUseCase;
 		this.checkHealthUseCase = checkHealthUseCase;
 		this.datapackReleaseBlockerSummaryUseCase = datapackReleaseBlockerSummaryUseCase;
-		this.dashboardCardService = dashboardCardService;
 		this.alertService = alertService;
 		this.metricSnapshotService = metricSnapshotService;
 		this.metricSnapshotStatusHolder = metricSnapshotStatusHolder;
@@ -120,6 +141,8 @@ class AdminOverviewPageController {
 		Map<FacilityReportStatus, Long> reportCounts = facilityReportUseCase.countReportsByStatus();
 		long pending = count(reportCounts, FacilityReportStatus.SUBMITTED)
 			+ count(reportCounts, FacilityReportStatus.UNDER_REVIEW);
+		long recentReports = facilityReportUseCase.countReportsCreatedSince(
+			LocalDateTime.ofInstant(now, ZoneOffset.UTC).minusHours(24));
 		RouteSearchDashboardSummary routes = routeSearchDashboardUseCase.summarizeRouteSearches();
 		PushNotificationDashboardSummary push = pushNotificationDashboardUseCase.summarizePushNotifications();
 		UserActivityDashboardSummary usage = userActivityDashboardUseCase.summarizeUserActivity();
@@ -127,8 +150,7 @@ class AdminOverviewPageController {
 		var snapshotStatus = metricSnapshotStatusHolder.latest().orElse(null);
 		model.addAttribute("dashboard", new DashboardView(
 			pending,
-			facilityReportUseCase.countReportsCreatedSince(
-				LocalDateTime.ofInstant(now, ZoneOffset.UTC).minusHours(24)),
+			recentReports,
 			quality.needsVerificationFacilityCount(),
 			quality.delayedFacilityStatusCount(),
 			routes.totalCount(),
@@ -157,6 +179,10 @@ class AdminOverviewPageController {
 		model.addAttribute("datapackBlockerRows", datapackBlockerRows);
 		model.addAttribute("datapackHiddenBlockerRowCount", DATAPACK_BLOCKER_ROW_TOTAL - datapackBlockerRows.size());
 
+		// 핵심 카드·주간 흐름·추이 차트를 단일 배치 조회로 채워 admin_metric_daily 반복 왕복을 없앤다.
+		AdminMetricChart batchChart = metricQueryService.chart(DASHBOARD_METRIC_KEYS, days);
+		Map<String, AdminMetricSeries> seriesByKey = indexSeries(batchChart);
+
 		// 핵심 카드: 현재 값 + 7일 스파크라인 + 전일 대비. 화면 권한이 있는 카드만 노출(역할 인지).
 		long needsVerification = quality.needsVerificationFacilityCount();
 		double blockedRate = routes.totalCount() == 0
@@ -164,19 +190,19 @@ class AdminOverviewPageController {
 		List<AdminProgram> visible = AdminProgram.visibleTo(authentication);
 		List<DashboardCard> cards = new ArrayList<>();
 		if (visible.contains(AdminProgram.REPORTS)) {
-			cards.add(dashboardCardService.card("확인할 제보", AdminProgram.REPORTS.path(),
+			cards.add(dashboardCard(seriesByKey, "확인할 제보", AdminProgram.REPORTS.path(),
 				AdminMetricKeys.REPORTS_PENDING, pending, String.valueOf(pending)));
 		}
 		if (visible.contains(AdminProgram.FACILITIES)) {
-			cards.add(dashboardCardService.card("확인 필요 시설", AdminProgram.FACILITIES.path(),
+			cards.add(dashboardCard(seriesByKey, "확인 필요 시설", AdminProgram.FACILITIES.path(),
 				AdminMetricKeys.FACILITIES_NEEDS_VERIFICATION, needsVerification, String.valueOf(needsVerification)));
 		}
 		if (visible.contains(AdminProgram.ROUTE_SEARCHES)) {
-			cards.add(dashboardCardService.card("경로 차단률", AdminProgram.ROUTE_SEARCHES.path(),
+			cards.add(dashboardCard(seriesByKey, "경로 차단률", AdminProgram.ROUTE_SEARCHES.path(),
 				AdminMetricKeys.ROUTE_BLOCKED_RATE, blockedRate, "%.1f%%".formatted(blockedRate)));
 		}
 		if (visible.contains(AdminProgram.PUSH)) {
-			cards.add(dashboardCardService.card("푸시 실패", AdminProgram.PUSH.path(),
+			cards.add(dashboardCard(seriesByKey, "푸시 실패", AdminProgram.PUSH.path(),
 				AdminMetricKeys.PUSH_FAILED, push.failedCount(), String.valueOf(push.failedCount())));
 		}
 		model.addAttribute("cards", cards);
@@ -194,13 +220,13 @@ class AdminOverviewPageController {
 				"데이터팩 차단 요인", AdminProgram.DATAPACK_PIPELINE.path(), datapackSummary.totalBlockers()));
 		}
 		model.addAttribute("triageItems", triageItems);
-		model.addAttribute("weeklyReport", weeklyReport());
+		model.addAttribute("weeklyReport", weeklyReport(batchChart.labels(), seriesByKey));
 
-		// 긴급 줄: 알림 센터 신호 요약(있을 때만). 지표 스냅샷 마지막 실행 상태.
-		model.addAttribute("alertSummary", alertService.summarize(authentication));
+		// 긴급 줄: 이미 계산한 제보·푸시·데이터팩 요약을 재사용해 중복 집계를 피한다.
+		model.addAttribute("alertSummary", alertService.summarize(authentication, push, recentReports, datapackSummary));
 
 		// 추이 섹션: 기간(7/30/90) 라인 차트 2개. 기간 전환은 htmx 부분 갱신(fragment 재호출).
-		populateTrends(days, model);
+		populateTrends(batchChart, seriesByKey, model);
 		return "admin/dashboard";
 	}
 
@@ -211,24 +237,95 @@ class AdminOverviewPageController {
 		@RequestParam(name = "days", defaultValue = "7") int days,
 		Model model
 	) {
-		populateTrends(days, model);
+		AdminMetricChart batchChart = metricQueryService.chart(TREND_METRIC_KEYS, days);
+		populateTrends(batchChart, indexSeries(batchChart), model);
 		return "admin/fragments/dashboard-trends :: section";
 	}
 
-	private void populateTrends(int days, Model model) {
+	private void populateTrends(
+		AdminMetricChart batchChart,
+		Map<String, AdminMetricSeries> seriesByKey,
+		Model model
+	) {
 		List<TrendChart> trends = List.of(
-			trendChart("trend-reports", "제보 추이",
-				List.of(AdminMetricKeys.REPORTS_RECENT_24H, AdminMetricKeys.REPORTS_PENDING), days),
-			trendChart("trend-quality", "경로 차단률·API 오류율 추이",
-				List.of(AdminMetricKeys.ROUTE_BLOCKED_RATE, AdminMetricKeys.API_ERROR_RATE), days));
+			trendChart("trend-reports", "제보 추이", sliceChart(batchChart, seriesByKey, REPORT_TREND_KEYS)),
+			trendChart("trend-quality", "경로 차단률·API 오류율 추이", sliceChart(batchChart, seriesByKey, QUALITY_TREND_KEYS)));
 		model.addAttribute("trends", trends);
 		// 정규화된 실제 기간(허용 밖 입력은 서비스가 7로 되돌리므로 첫 차트에서 읽는다).
 		model.addAttribute("trendDays", trends.getFirst().data().days());
 	}
 
-	private TrendChart trendChart(String id, String title, List<String> keys, int days) {
-		AdminMetricChart chart = metricQueryService.chart(keys, days);
+	private TrendChart trendChart(String id, String title, AdminMetricChart chart) {
 		return new TrendChart(id, title, chart, toJson(chart), chart.empty());
+	}
+
+	private static Map<String, AdminMetricSeries> indexSeries(AdminMetricChart chart) {
+		List<AdminMetricSeries> series = chart.series();
+		Map<String, AdminMetricSeries> byKey = HashMap.newHashMap(series.size());
+		for (AdminMetricSeries item : series) {
+			byKey.put(item.key(), item);
+		}
+		return byKey;
+	}
+
+	private static AdminMetricChart sliceChart(
+		AdminMetricChart batchChart,
+		Map<String, AdminMetricSeries> seriesByKey,
+		List<String> keys
+	) {
+		List<AdminMetricSeries> sliced = new ArrayList<>(keys.size());
+		for (String key : keys) {
+			AdminMetricSeries found = seriesByKey.get(key);
+			if (found != null) {
+				sliced.add(found);
+			}
+		}
+		return new AdminMetricChart(batchChart.days(), batchChart.labels(), sliced);
+	}
+
+	private static <T> List<T> lastDays(List<T> items, int count) {
+		if (items.size() <= count) {
+			return items;
+		}
+		return items.subList(items.size() - count, items.size());
+	}
+
+	private static DashboardCard dashboardCard(
+		Map<String, AdminMetricSeries> seriesByKey,
+		String title,
+		String href,
+		String metricKey,
+		double currentValue,
+		String valueLabel
+	) {
+		AdminMetricSeries series = seriesByKey.get(metricKey);
+		List<Double> values = series == null ? List.of() : lastDays(series.values(), SPARK_DAYS);
+		String sparkPoints = AdminMetricSparkline.points(values, SPARK_WIDTH, SPARK_HEIGHT);
+		Double previous = null;
+		for (int index = values.size() - 2; index >= 0; index--) {
+			if (values.get(index) != null) {
+				previous = values.get(index);
+				break;
+			}
+		}
+		String deltaLabel = null;
+		String deltaTone = null;
+		if (previous != null) {
+			double diff = currentValue - previous;
+			if (Math.abs(diff) < 0.05) {
+				deltaLabel = "전일과 같음";
+				deltaTone = "flat";
+			} else {
+				double magnitude = Math.abs(diff);
+				String formatted = magnitude == Math.rint(magnitude)
+					? String.valueOf((long) magnitude)
+					: "%.1f".formatted(magnitude);
+				deltaLabel = diff > 0 ? "전일 대비 +" + formatted : "전일 대비 -" + formatted;
+				deltaTone = diff > 0 ? "up" : "down";
+			}
+		}
+		return new DashboardCard(
+			title, metricKey, valueLabel, href, sparkPoints, deltaLabel, deltaTone, SPARK_WIDTH, SPARK_HEIGHT);
 	}
 
 	private String toJson(AdminMetricChart chart) {
@@ -288,14 +385,18 @@ class AdminOverviewPageController {
 
 	private static final DateTimeFormatter MONTH_DAY_FORMATTER = DateTimeFormatter.ofPattern("M.d");
 
-	private WeeklyReportView weeklyReport() {
-		AdminMetricChart chart = metricQueryService.chart(List.of(AdminMetricKeys.REPORTS_RECENT_24H), 7);
-		List<Double> values = chart.series().getFirst().values();
+	private WeeklyReportView weeklyReport(
+		List<String> allLabels,
+		Map<String, AdminMetricSeries> seriesByKey
+	) {
+		List<String> labels = lastDays(allLabels, SPARK_DAYS);
+		AdminMetricSeries reportSeries = seriesByKey.get(AdminMetricKeys.REPORTS_RECENT_24H);
+		List<Double> values = reportSeries == null ? List.of() : lastDays(reportSeries.values(), SPARK_DAYS);
 		Map<LocalDate, Double> valuesByDate = new HashMap<>();
-		for (int index = 0; index < chart.labels().size(); index++) {
-			valuesByDate.put(LocalDate.parse(chart.labels().get(index)), values.get(index));
+		for (int index = 0; index < labels.size() && index < values.size(); index++) {
+			valuesByDate.put(LocalDate.parse(labels.get(index)), values.get(index));
 		}
-		LocalDate today = LocalDate.parse(chart.labels().getLast());
+		LocalDate today = LocalDate.parse(labels.getLast());
 		LocalDate monday = today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
 		double weekMax = 0.0;
 		for (int index = 0; index < 7; index++) {

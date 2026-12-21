@@ -9,7 +9,9 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -24,6 +26,60 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 
 	private static final int MAX_CACHE_ENTRIES = 4_096;
 	private static final Duration CACHE_TTL = Duration.ofSeconds(30);
+	private static final String ARRIVAL_SELECT_FROM = """
+		SELECT sm.provider_id,
+			sm.station_id,
+			sm.line_id,
+			sm.provider_line_id,
+			sm.provider_station_id,
+			sm.query_name,
+			lm.provider_line_name,
+			(sm.supports_arrivals AND lm.supports_arrivals) AS supports_arrivals,
+			(sm.supports_train_positions AND lm.supports_train_positions) AS supports_train_positions,
+			CASE
+				WHEN sm.mapping_confidence IN ('OFFICIAL', 'MANUAL')
+					AND lm.mapping_confidence IN ('OFFICIAL', 'MANUAL')
+					THEN sm.mapping_confidence
+				ELSE 'UNKNOWN'
+			END AS mapping_confidence,
+			CASE
+				WHEN sm.cache_version > lm.cache_version THEN sm.cache_version
+				ELSE lm.cache_version
+			END AS cache_version
+		FROM realtime_provider_station_mappings sm
+		JOIN realtime_provider_line_mappings lm
+			ON lm.provider_id = sm.provider_id
+			AND lm.provider_line_id = sm.provider_line_id
+			AND lm.line_id = sm.line_id
+		""";
+	private static final String TRAIN_POSITION_SELECT_FROM = """
+		SELECT lm.provider_id,
+			'' AS station_id,
+			lm.line_id,
+			lm.provider_line_id,
+			'' AS provider_station_id,
+			'' AS query_name,
+			lm.provider_line_name,
+			lm.supports_arrivals,
+			lm.supports_train_positions,
+			lm.mapping_confidence,
+			lm.cache_version
+		FROM realtime_provider_line_mappings lm
+		""";
+	private static final String TRIP_SELECT_FROM = """
+		SELECT provider_id,
+			line_id,
+			provider_line_id,
+			raw_direction,
+			canonical_direction,
+			raw_destination,
+			canonical_destination,
+			raw_service_pattern,
+			canonical_service_pattern,
+			mapping_confidence,
+			cache_version
+		FROM realtime_provider_trip_mappings
+		""";
 
 	private final JdbcTemplate jdbcTemplate;
 	private final Clock clock;
@@ -64,65 +120,78 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 			Optional<RealtimeMapping> hit = (Optional<RealtimeMapping>) cached.value();
 			return hit;
 		}
-		String escapedLineId = escapeLike(query.lineId());
-		String escapedProviderLineId = escapeLike(query.providerLineId());
-		Optional<RealtimeMapping> loaded = jdbcTemplate.query(
-			"""
-				SELECT sm.provider_id,
-					sm.station_id,
-					sm.line_id,
-					sm.provider_line_id,
-					sm.provider_station_id,
-					sm.query_name,
-					lm.provider_line_name,
-					(sm.supports_arrivals AND lm.supports_arrivals) AS supports_arrivals,
-					(sm.supports_train_positions AND lm.supports_train_positions) AS supports_train_positions,
-					CASE
-						WHEN sm.mapping_confidence IN ('OFFICIAL', 'MANUAL')
-							AND lm.mapping_confidence IN ('OFFICIAL', 'MANUAL')
-							THEN sm.mapping_confidence
-						ELSE 'UNKNOWN'
-					END AS mapping_confidence,
-					CASE
-						WHEN sm.cache_version > lm.cache_version THEN sm.cache_version
-						ELSE lm.cache_version
-					END AS cache_version
-				FROM realtime_provider_station_mappings sm
-				JOIN realtime_provider_line_mappings lm
-					ON lm.provider_id = sm.provider_id
-					AND lm.provider_line_id = sm.provider_line_id
-					AND lm.line_id = sm.line_id
-				WHERE sm.provider_id = ?
-					AND sm.station_id = ?
-					AND (CAST(? AS VARCHAR) IS NULL OR CAST(? AS VARCHAR) = '' OR sm.line_id = ? OR sm.line_id LIKE CONCAT('%-', ?) ESCAPE '!')
-					AND (CAST(? AS VARCHAR) IS NULL OR CAST(? AS VARCHAR) = '' OR sm.provider_line_id = ? OR sm.provider_station_id LIKE CONCAT('%', ?) ESCAPE '!')
-					AND (lm.valid_from IS NULL OR lm.valid_from <= CURRENT_TIMESTAMP)
-					AND (lm.valid_until IS NULL OR lm.valid_until > CURRENT_TIMESTAMP)
-				ORDER BY
-					CASE WHEN sm.line_id = CAST(? AS VARCHAR) THEN 1 ELSE 0 END DESC,
-					CASE WHEN sm.provider_line_id = CAST(? AS VARCHAR) THEN 1 ELSE 0 END DESC,
-					(CASE WHEN sm.cache_version > lm.cache_version THEN sm.cache_version ELSE lm.cache_version END) DESC,
-					sm.line_id ASC,
-					sm.provider_line_id ASC,
-					sm.provider_station_id ASC
-				LIMIT 1
-				""",
-			this::mapMapping,
-			providerId,
-			query.stationId(),
-			query.lineId(),
-			query.lineId(),
-			query.lineId(),
-			escapedLineId,
-			query.providerLineId(),
-			query.providerLineId(),
-			query.providerLineId(),
-			escapedProviderLineId,
-			query.lineId(),
-			query.providerLineId()
-		).stream().findFirst();
+		Optional<RealtimeMapping> loaded;
+		if (hasValue(query.lineId()) || hasValue(query.providerLineId())) {
+			loaded = queryArrivalMapping(providerId, query.stationId(), query.lineId(), query.providerLineId(), true);
+			if (loaded.isEmpty()) {
+				loaded = queryArrivalMapping(providerId, query.stationId(), query.lineId(), query.providerLineId(), false);
+			}
+		} else {
+			loaded = queryArrivalMapping(providerId, query.stationId(), null, null, true);
+		}
 		storeLookup(key, loaded);
 		return loaded;
+	}
+
+	private Optional<RealtimeMapping> queryArrivalMapping(
+		String providerId,
+		String stationId,
+		String lineId,
+		String providerLineId,
+		boolean exactOnly
+	) {
+		boolean hasLineId = hasValue(lineId);
+		boolean hasProviderLineId = hasValue(providerLineId);
+		StringBuilder sql = new StringBuilder(ARRIVAL_SELECT_FROM);
+		List<Object> params = new ArrayList<>(8);
+		sql.append("WHERE sm.provider_id = ?\n\tAND sm.station_id = ?\n");
+		params.add(providerId);
+		params.add(stationId);
+		if (hasLineId) {
+			if (exactOnly) {
+				sql.append("\tAND sm.line_id = ?\n");
+				params.add(lineId);
+			} else if (hasProviderLineId) {
+				sql.append("\tAND (sm.line_id = ? OR sm.line_id LIKE ? ESCAPE '!')\n");
+				params.add(lineId);
+				params.add("%-" + escapeLike(lineId));
+			} else {
+				sql.append("\tAND sm.line_id LIKE ? ESCAPE '!'\n");
+				params.add("%-" + escapeLike(lineId));
+			}
+		}
+		if (hasProviderLineId) {
+			if (exactOnly) {
+				sql.append("\tAND sm.provider_line_id = ?\n");
+				params.add(providerLineId);
+			} else if (hasLineId) {
+				sql.append("\tAND (sm.provider_line_id = ? OR sm.provider_station_id LIKE ? ESCAPE '!')\n");
+				params.add(providerLineId);
+				params.add("%" + escapeLike(providerLineId));
+			} else {
+				sql.append("\tAND sm.provider_station_id LIKE ? ESCAPE '!'\n");
+				params.add("%" + escapeLike(providerLineId));
+			}
+		}
+		sql.append("""
+				AND (lm.valid_from IS NULL OR lm.valid_from <= CURRENT_TIMESTAMP)
+				AND (lm.valid_until IS NULL OR lm.valid_until > CURRENT_TIMESTAMP)
+			ORDER BY
+			""");
+		if (!exactOnly && hasLineId && hasProviderLineId) {
+			sql.append("\tCASE WHEN sm.line_id = ? THEN 1 ELSE 0 END DESC,\n");
+			params.add(lineId);
+			sql.append("\tCASE WHEN sm.provider_line_id = ? THEN 1 ELSE 0 END DESC,\n");
+			params.add(providerLineId);
+		}
+		sql.append("""
+				(CASE WHEN sm.cache_version > lm.cache_version THEN sm.cache_version ELSE lm.cache_version END) DESC,
+				sm.line_id ASC,
+				sm.provider_line_id ASC,
+				sm.provider_station_id ASC
+			LIMIT 1
+			""");
+		return jdbcTemplate.query(sql.toString(), this::mapMapping, params.toArray()).stream().findFirst();
 	}
 
 	@Override
@@ -134,54 +203,79 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 			Optional<RealtimeMapping> hit = (Optional<RealtimeMapping>) cached.value();
 			return hit;
 		}
-		String escapedLineId = escapeLike(query.lineId());
-		Optional<RealtimeMapping> loaded = jdbcTemplate.query(
-			"""
-				SELECT lm.provider_id,
-					'' AS station_id,
-					lm.line_id,
-					lm.provider_line_id,
-					'' AS provider_station_id,
-					'' AS query_name,
-					lm.provider_line_name,
-					lm.supports_arrivals,
-					lm.supports_train_positions,
-					lm.mapping_confidence,
-					lm.cache_version
-				FROM realtime_provider_line_mappings lm
-				WHERE lm.provider_id = ?
-					AND (
-						(CAST(? AS VARCHAR) IS NOT NULL AND CAST(? AS VARCHAR) <> '' AND (lm.line_id = ? OR lm.line_id LIKE CONCAT('%-', ?) ESCAPE '!'))
-						OR ((CAST(? AS VARCHAR) IS NULL OR CAST(? AS VARCHAR) = '') AND lm.provider_line_name = ?)
-					)
-					AND (CAST(? AS VARCHAR) IS NULL OR CAST(? AS VARCHAR) = '' OR lm.provider_line_id = ?)
-					AND (lm.valid_from IS NULL OR lm.valid_from <= CURRENT_TIMESTAMP)
-					AND (lm.valid_until IS NULL OR lm.valid_until > CURRENT_TIMESTAMP)
-				ORDER BY
-					CASE WHEN lm.line_id = CAST(? AS VARCHAR) THEN 1 ELSE 0 END DESC,
-					CASE WHEN lm.provider_line_id = CAST(? AS VARCHAR) THEN 1 ELSE 0 END DESC,
-					lm.cache_version DESC,
-					lm.line_id ASC,
-					lm.provider_line_id ASC
-				LIMIT 1
-				""",
-			this::mapMapping,
-			providerId,
-			query.lineId(),
-			query.lineId(),
-			query.lineId(),
-			escapedLineId,
-			query.lineId(),
-			query.lineId(),
-			query.lineName(),
-			query.providerLineId(),
-			query.providerLineId(),
-			query.providerLineId(),
-			query.lineId(),
-			query.providerLineId()
-		).stream().findFirst();
+		Optional<RealtimeMapping> loaded;
+		if (hasValue(query.lineId())) {
+			loaded = queryTrainPositionMappingByLineId(providerId, query.lineId(), query.providerLineId(), true);
+			if (loaded.isEmpty()) {
+				loaded = queryTrainPositionMappingByLineId(providerId, query.lineId(), query.providerLineId(), false);
+			}
+		} else {
+			loaded = queryTrainPositionMappingByLineName(providerId, query.lineName(), query.providerLineId());
+		}
 		storeLookup(key, loaded);
 		return loaded;
+	}
+
+	private Optional<RealtimeMapping> queryTrainPositionMappingByLineId(
+		String providerId,
+		String lineId,
+		String providerLineId,
+		boolean exactOnly
+	) {
+		StringBuilder sql = new StringBuilder(TRAIN_POSITION_SELECT_FROM);
+		List<Object> params = new ArrayList<>(3);
+		sql.append("WHERE lm.provider_id = ?\n");
+		params.add(providerId);
+		if (exactOnly) {
+			sql.append("\tAND lm.line_id = ?\n");
+			params.add(lineId);
+		} else {
+			sql.append("\tAND lm.line_id LIKE ? ESCAPE '!'\n");
+			params.add("%-" + escapeLike(lineId));
+		}
+		if (hasValue(providerLineId)) {
+			sql.append("\tAND lm.provider_line_id = ?\n");
+			params.add(providerLineId);
+		}
+		sql.append("""
+				AND (lm.valid_from IS NULL OR lm.valid_from <= CURRENT_TIMESTAMP)
+				AND (lm.valid_until IS NULL OR lm.valid_until > CURRENT_TIMESTAMP)
+			ORDER BY
+				lm.cache_version DESC,
+				lm.line_id ASC,
+				lm.provider_line_id ASC
+			LIMIT 1
+			""");
+		return jdbcTemplate.query(sql.toString(), this::mapMapping, params.toArray()).stream().findFirst();
+	}
+
+	private Optional<RealtimeMapping> queryTrainPositionMappingByLineName(
+		String providerId,
+		String lineName,
+		String providerLineId
+	) {
+		if (lineName == null) {
+			return Optional.empty();
+		}
+		StringBuilder sql = new StringBuilder(TRAIN_POSITION_SELECT_FROM);
+		List<Object> params = new ArrayList<>(3);
+		sql.append("WHERE lm.provider_id = ?\n\tAND lm.provider_line_name = ?\n");
+		params.add(providerId);
+		params.add(lineName);
+		if (hasValue(providerLineId)) {
+			sql.append("\tAND lm.provider_line_id = ?\n");
+			params.add(providerLineId);
+		}
+		sql.append("""
+				AND (lm.valid_from IS NULL OR lm.valid_from <= CURRENT_TIMESTAMP)
+				AND (lm.valid_until IS NULL OR lm.valid_until > CURRENT_TIMESTAMP)
+			ORDER BY
+				lm.cache_version DESC,
+				lm.line_id ASC,
+				lm.provider_line_id ASC
+			LIMIT 1
+			""");
+		return jdbcTemplate.query(sql.toString(), this::mapMapping, params.toArray()).stream().findFirst();
 	}
 
 	@Override
@@ -207,54 +301,76 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 			Optional<RealtimeTripMapping> hit = (Optional<RealtimeTripMapping>) cached.value();
 			return hit;
 		}
-		String escapedLineId = escapeLike(lineId);
-		Optional<RealtimeTripMapping> loaded = jdbcTemplate.query(
-			"""
-				SELECT provider_id,
-					line_id,
-					provider_line_id,
-					raw_direction,
-					canonical_direction,
-					raw_destination,
-					canonical_destination,
-					raw_service_pattern,
-					canonical_service_pattern,
-					mapping_confidence,
-					cache_version
-				FROM realtime_provider_trip_mappings
-				WHERE provider_id = ?
-					AND (CAST(? AS VARCHAR) IS NULL OR CAST(? AS VARCHAR) = '' OR line_id = ? OR line_id LIKE CONCAT('%-', ?) ESCAPE '!')
-					AND (CAST(? AS VARCHAR) IS NULL OR CAST(? AS VARCHAR) = '' OR provider_line_id = ?)
-					AND (raw_direction = ? OR raw_direction = '')
-					AND (raw_destination = ? OR raw_destination = '')
-					AND (raw_service_pattern = ? OR raw_service_pattern = '')
-					AND mapping_confidence IN ('OFFICIAL', 'MANUAL')
-					AND (valid_from IS NULL OR valid_from <= CURRENT_TIMESTAMP)
-					AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
-				ORDER BY
-					(CASE WHEN raw_direction = '' THEN 0 ELSE 1 END
-					 + CASE WHEN raw_destination = '' THEN 0 ELSE 1 END
-					 + CASE WHEN raw_service_pattern = '' THEN 0 ELSE 1 END) DESC,
-					CASE WHEN line_id = CAST(? AS VARCHAR) THEN 1 ELSE 0 END DESC,
-					cache_version DESC
-				LIMIT 1
-				""",
-			this::mapTripMapping,
-			providerId,
-			lineId,
-			lineId,
-			lineId,
-			escapedLineId,
-			providerLineId,
-			providerLineId,
-			providerLineId,
-			rawDirection,
-			rawDestination,
-			rawServicePattern,
-			lineId
-		).stream().findFirst();
+		Optional<RealtimeTripMapping> loaded;
+		if (hasValue(lineId)) {
+			loaded = queryTripMapping(
+				providerId, lineId, true, providerLineId, rawDirection, rawDestination, rawServicePattern);
+			if (loaded.isEmpty()) {
+				loaded = queryTripMapping(
+					providerId, lineId, false, providerLineId, rawDirection, rawDestination, rawServicePattern);
+			}
+		} else {
+			loaded = queryTripMapping(
+				providerId, null, true, providerLineId, rawDirection, rawDestination, rawServicePattern);
+		}
 		storeLookup(key, loaded);
 		return loaded;
+	}
+
+	private Optional<RealtimeTripMapping> queryTripMapping(
+		String providerId,
+		String lineId,
+		boolean exactLineOnly,
+		String providerLineId,
+		String rawDirection,
+		String rawDestination,
+		String rawServicePattern
+	) {
+		StringBuilder sql = new StringBuilder(TRIP_SELECT_FROM);
+		List<Object> params = new ArrayList<>(6);
+		sql.append("WHERE provider_id = ?\n");
+		params.add(providerId);
+		if (hasValue(lineId)) {
+			if (exactLineOnly) {
+				sql.append("\tAND line_id = ?\n");
+				params.add(lineId);
+			} else {
+				sql.append("\tAND line_id LIKE ? ESCAPE '!'\n");
+				params.add("%-" + escapeLike(lineId));
+			}
+		}
+		if (hasValue(providerLineId)) {
+			sql.append("\tAND provider_line_id = ?\n");
+			params.add(providerLineId);
+		}
+		appendTripRawMatch(sql, params, "raw_direction", rawDirection);
+		appendTripRawMatch(sql, params, "raw_destination", rawDestination);
+		appendTripRawMatch(sql, params, "raw_service_pattern", rawServicePattern);
+		sql.append("""
+				AND mapping_confidence IN ('OFFICIAL', 'MANUAL')
+				AND (valid_from IS NULL OR valid_from <= CURRENT_TIMESTAMP)
+				AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+			ORDER BY
+				(CASE WHEN raw_direction = '' THEN 0 ELSE 1 END
+				 + CASE WHEN raw_destination = '' THEN 0 ELSE 1 END
+				 + CASE WHEN raw_service_pattern = '' THEN 0 ELSE 1 END) DESC,
+				cache_version DESC
+			LIMIT 1
+			""");
+		return jdbcTemplate.query(sql.toString(), this::mapTripMapping, params.toArray()).stream().findFirst();
+	}
+
+	private static void appendTripRawMatch(StringBuilder sql, List<Object> params, String column, String value) {
+		if (hasValue(value)) {
+			sql.append("\tAND ").append(column).append(" IN (?, '')\n");
+			params.add(value);
+		} else {
+			sql.append("\tAND ").append(column).append(" = ''\n");
+		}
+	}
+
+	private static boolean hasValue(String value) {
+		return value != null && !value.isEmpty();
 	}
 
 	private CachedLookup cachedLookup(Object key) {
@@ -280,9 +396,6 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 	}
 
 	private static String escapeLike(String value) {
-		if (value == null || value.isEmpty()) {
-			return "";
-		}
 		StringBuilder escaped = new StringBuilder(value.length());
 		for (int i = 0; i < value.length(); i++) {
 			char c = value.charAt(i);

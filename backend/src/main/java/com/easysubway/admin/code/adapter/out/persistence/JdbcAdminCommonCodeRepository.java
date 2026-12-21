@@ -3,6 +3,7 @@ package com.easysubway.admin.code.adapter.out.persistence;
 import com.easysubway.admin.code.application.port.out.AdminCommonCodeRepository;
 import com.easysubway.admin.code.domain.AdminCommonCode;
 import com.easysubway.admin.code.domain.AdminCommonCodeGroup;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -13,7 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
 public class JdbcAdminCommonCodeRepository implements AdminCommonCodeRepository {
 
 	private final JdbcTemplate jdbcTemplate;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcAdminCommonCodeRepository(DataSource dataSource) {
@@ -76,7 +76,7 @@ public class JdbcAdminCommonCodeRepository implements AdminCommonCodeRepository 
 
 	@Override
 	public AdminCommonCode saveCode(AdminCommonCode code) {
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertCodeWithPostgresql(code);
 			return code;
 		}
@@ -114,23 +114,14 @@ public class JdbcAdminCommonCodeRepository implements AdminCommonCodeRepository 
 		);
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 
 	private int updateCode(AdminCommonCode code) {

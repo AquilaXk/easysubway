@@ -1,6 +1,7 @@
 package com.easysubway.transit.adapter.out.persistence;
 
 import com.easysubway.common.error.TransitDataAccessException;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.journey.bundle.ActiveRouteBundleSnapshot;
 import com.easysubway.journey.bundle.RouteBundleActivationException;
 import com.easysubway.journey.bundle.RouteBundleActivationRegistry;
@@ -76,6 +77,8 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 	public static final String ROUTE_EDGE = "ROUTE_EDGE";
 
 	private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
+	// 감사 이력 조회의 무제한 풀스캔을 막기 위한 휴리스틱 안전 상한.
+	static final int DEFAULT_AUDIT_LIMIT = 500;
 
 	private final JdbcTemplate jdbcTemplate;
 	private final ObjectReader jsonReader;
@@ -83,7 +86,7 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 	private final Supplier<MeterRegistry> meterRegistrySupplier;
 	private final Supplier<RouteBundleActivationRegistry> routeBundleActivationRegistrySupplier;
 	private volatile Counter dbFailureCounter;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	public JdbcTransitMasterOverrideRepository(DataSource dataSource, ObjectMapper objectMapper) {
 		this(dataSource, objectMapper, new SimpleMeterRegistry());
@@ -518,6 +521,7 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 			FROM transit_master_override_audits
 			WHERE entity_type = ? AND entity_id = ?
 			ORDER BY audit_id DESC
+			LIMIT ?
 			""", (resultSet, rowNumber) -> new TransitMasterOverrideAudit(
 			resultSet.getLong("audit_id"),
 			resultSet.getString("entity_type"),
@@ -525,7 +529,7 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 			resultSet.getString("action"),
 			resultSet.getString("updated_by"),
 			resultSet.getObject("updated_at", LocalDateTime.class)
-		), entityType, entityId);
+		), entityType, entityId, DEFAULT_AUDIT_LIMIT);
 	}
 
 	private record BundleLookup(Optional<ActiveRouteBundleSnapshot> snapshot, boolean stale) {
@@ -654,9 +658,13 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 	}
 
 	private <T> List<T> merge(List<T> catalog, Function<T, String> id, String entityType, Class<T> type) {
-		Map<String, T> effective = new LinkedHashMap<>();
+		List<T> overrides = activeOverrides(entityType, type);
+		if (overrides.isEmpty()) {
+			return catalog;
+		}
+		Map<String, T> effective = LinkedHashMap.newLinkedHashMap(catalog.size() + overrides.size());
 		catalog.forEach(item -> effective.put(id.apply(item), item));
-		for (T override : activeOverrides(entityType, type)) {
+		for (T override : overrides) {
 			effective.put(id.apply(override), override);
 		}
 		return List.copyOf(effective.values());
@@ -734,17 +742,17 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 		}
 	}
 
-	private DatabaseDialect requireDatabaseDialect() {
-		DatabaseDialect current = databaseDialect;
+	private JdbcDatabaseDialect requireDatabaseDialect() {
+		JdbcDatabaseDialect current = databaseDialect;
 		if (current != null) {
 			return current;
 		}
-		DatabaseDialect detected = detectDatabaseDialect();
+		JdbcDatabaseDialect detected = detectDatabaseDialect();
 		databaseDialect = detected;
 		return detected;
 	}
 
-	private DatabaseDialect detectDatabaseDialect() {
+	private JdbcDatabaseDialect detectDatabaseDialect() {
 		String productName = jdbcTemplate.execute(
 			(ConnectionCallback<String>) connection -> connection.getMetaData().getDatabaseProductName()
 		);
@@ -752,15 +760,10 @@ public class JdbcTransitMasterOverrideRepository extends UnavailableTransitMaste
 			throw new IllegalStateException("database product name is unavailable");
 		}
 		return switch (productName) {
-			case "PostgreSQL" -> DatabaseDialect.POSTGRESQL;
-			case "H2" -> DatabaseDialect.H2;
+			case "PostgreSQL" -> JdbcDatabaseDialect.POSTGRESQL;
+			case "H2" -> JdbcDatabaseDialect.H2;
 			default -> throw new IllegalStateException("지원하지 않는 transit master override database: " + productName);
 		};
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 
 	private Optional<String> activePayload(String entityType, String entityId) {

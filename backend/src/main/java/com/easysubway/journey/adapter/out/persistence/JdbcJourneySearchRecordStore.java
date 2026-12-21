@@ -1,5 +1,6 @@
 package com.easysubway.journey.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.journey.analytics.JourneySearchAggregateRow;
 import com.easysubway.journey.analytics.JourneySearchKind;
 import com.easysubway.journey.analytics.JourneySearchOutcome;
@@ -16,6 +17,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 @Profile("prod | staging | release | prod-like")
 public class JdbcJourneySearchRecordStore implements JourneySearchRecordStore {
+
+	static final int DELETE_BATCH_SIZE = 1_000;
+	private static final int MAX_DELETE_BATCHES = 100;
 
 	private final JdbcTemplate jdbcTemplate;
 
@@ -60,6 +64,24 @@ public class JdbcJourneySearchRecordStore implements JourneySearchRecordStore {
 
 	@Override
 	public int purgeRecordedBefore(LocalDate cutoff) {
-		return jdbcTemplate.update("DELETE FROM journey_v3_search_records WHERE recorded_on < ?", cutoff);
+		return purgeRecordedBefore(cutoff, DELETE_BATCH_SIZE, MAX_DELETE_BATCHES);
+	}
+
+	int purgeRecordedBefore(LocalDate cutoff, int batchSize, int maxBatches) {
+		return JdbcDatabaseDialect.deleteInBatches(
+			jdbcTemplate,
+			"""
+				DELETE FROM journey_v3_search_records
+				WHERE record_id IN (
+					SELECT record_id
+					FROM journey_v3_search_records
+					WHERE recorded_on < ?
+					LIMIT ?
+				)
+				""",
+			batchSize,
+			maxBatches,
+			cutoff
+		);
 	}
 }

@@ -2,15 +2,27 @@ package com.easysubway.journey.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.easysubway.journey.application.JourneySessionStore.AuthorizationStatus;
 import com.easysubway.journey.application.JourneySessionStore.Session;
 import java.lang.reflect.Modifier;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -325,6 +337,66 @@ class JdbcJourneySessionStoreTest {
 			Integer.class,
 			"ff".repeat(32)
 		)).isZero();
+	}
+
+	@Test
+	@DisplayName("PostgreSQL authorizeAndConsume은 성공 시 UPDATE RETURNING 단일 왕복으로 처리하고 실패 시만 SELECT로 분류한다")
+	void usesSingleUpdateReturningQueryOnPostgreSql() throws Exception {
+		DataSource dataSource = mock(DataSource.class);
+		Connection connection = mock(Connection.class);
+		DatabaseMetaData metaData = mock(DatabaseMetaData.class);
+		PreparedStatement statement = mock(PreparedStatement.class);
+		ResultSet resultSet = mock(ResultSet.class);
+		List<String> executedSql = new ArrayList<>();
+
+		when(dataSource.getConnection()).thenReturn(connection);
+		when(connection.getMetaData()).thenReturn(metaData);
+		when(metaData.getDatabaseProductName()).thenReturn("PostgreSQL");
+		when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
+			executedSql.add(invocation.getArgument(0));
+			return statement;
+		});
+		when(statement.executeQuery()).thenReturn(resultSet);
+		when(resultSet.getString("scope")).thenReturn("journey:v3");
+		when(resultSet.getTimestamp("expires_at")).thenReturn(Timestamp.from(NOW.plusSeconds(600)));
+
+		var pgStore = new JdbcJourneySessionStore(dataSource);
+
+		// 1) Hot success path: UPDATE ... RETURNING returns 1 row -> single query, no SELECT!
+		when(resultSet.next()).thenReturn(true, false);
+		var valid = pgStore.authorizeAndConsume(TOKEN_HASH, "journey:v3", NOW, 1, 2);
+		assertThat(valid.status()).isEqualTo(AuthorizationStatus.VALID);
+		assertThat(valid.scope()).isEqualTo("journey:v3");
+		assertThat(valid.expiresAt()).isEqualTo(NOW.plusSeconds(600));
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst())
+			.contains("UPDATE journey_v3_sessions")
+			.contains("RETURNING scope, expires_at");
+
+		// 2) Failure paths: UPDATE ... RETURNING empty -> fallback SELECT classifies reason.
+		executedSql.clear();
+		when(resultSet.next()).thenReturn(false, false);
+		assertThat(pgStore.authorizeAndConsume(TOKEN_HASH, "journey:v3", NOW, 1, 2).status())
+			.isEqualTo(AuthorizationStatus.MISSING);
+		assertThat(executedSql).hasSize(2);
+		assertThat(executedSql.get(1)).startsWith("SELECT scope, expires_at FROM journey_v3_sessions");
+
+		when(resultSet.next()).thenReturn(false, true, false);
+		when(resultSet.getTimestamp("expires_at")).thenReturn(Timestamp.from(NOW));
+		assertThat(pgStore.authorizeAndConsume(TOKEN_HASH, "journey:v3", NOW, 1, 2).status())
+			.isEqualTo(AuthorizationStatus.EXPIRED);
+
+		when(resultSet.next()).thenReturn(false, true, false);
+		when(resultSet.getTimestamp("expires_at")).thenReturn(Timestamp.from(NOW.plusSeconds(600)));
+		assertThat(pgStore.authorizeAndConsume(TOKEN_HASH, "other", NOW, 1, 2).status())
+			.isEqualTo(AuthorizationStatus.SCOPE_MISMATCH);
+
+		when(resultSet.next()).thenReturn(false, true, false);
+		assertThat(pgStore.authorizeAndConsume(TOKEN_HASH, "journey:v3", NOW, 1, 2).status())
+			.isEqualTo(AuthorizationStatus.LIMITED);
+
+		// Dialect detection runs once and is cached lazily.
+		verify(metaData, times(1)).getDatabaseProductName();
 	}
 
 	@Test

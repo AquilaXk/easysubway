@@ -1,5 +1,6 @@
 package com.easysubway.journey.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.journey.application.JourneySessionStore;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -30,7 +31,7 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 	private final TransactionTemplate transactions;
 	private final long cleanupIntervalMillis;
 	private long lastCleanupAtEpochMillis = Long.MIN_VALUE;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcJourneySessionStore(DataSource dataSource, PlatformTransactionManager transactionManager) {
@@ -110,7 +111,7 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 	}
 
 	private boolean claimNonce(String nonceSha256, Instant nonceExpiresAt, Instant now) {
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			return jdbcTemplate.update(
 				"""
 					INSERT INTO journey_v3_nonce_claims (nonce_sha256, claimed_at, expires_at)
@@ -144,23 +145,14 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 		}));
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 
 	private synchronized boolean shouldRunExpiredCleanup(long nowEpochMillis) {
@@ -190,6 +182,34 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 			throw new IllegalArgumentException("maxCostUnitsPerSession must be positive");
 		}
 		int maximumPreviousCost = maxCostUnitsPerSession - costUnits;
+		Timestamp nowTimestamp = Timestamp.from(now);
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
+			List<SessionRow> updated = jdbcTemplate.query(
+				"""
+					UPDATE journey_v3_sessions
+					SET request_count = request_count + ?
+					WHERE token_sha256 = ?
+						AND scope = ?
+						AND expires_at > ?
+						AND request_count <= ?
+					RETURNING scope, expires_at
+					""",
+				(resultSet, rowNumber) -> new SessionRow(
+					resultSet.getString("scope"),
+					resultSet.getTimestamp("expires_at").toInstant()
+				),
+				costUnits,
+				tokenSha256,
+				requiredScope,
+				nowTimestamp,
+				maximumPreviousCost
+			);
+			if (!updated.isEmpty()) {
+				SessionRow session = updated.getFirst();
+				return new SessionUse(AuthorizationStatus.VALID, session.scope(), session.expiresAt());
+			}
+			return classifyUnconsumedSession(tokenSha256, requiredScope, now);
+		}
 		int consumed = jdbcTemplate.update(
 			"""
 				UPDATE journey_v3_sessions
@@ -202,17 +222,23 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 			costUnits,
 			tokenSha256,
 			requiredScope,
-			Timestamp.from(now),
+			nowTimestamp,
 			maximumPreviousCost
 		);
-		List<SessionRow> sessions = jdbcTemplate.query(
-			"SELECT scope, expires_at FROM journey_v3_sessions WHERE token_sha256 = ?",
-			(resultSet, rowNumber) -> new SessionRow(
-				resultSet.getString("scope"),
-				resultSet.getTimestamp("expires_at").toInstant()
-			),
-			tokenSha256
-		);
+		return classifySession(tokenSha256, requiredScope, now, consumed == 1);
+	}
+
+	private SessionUse classifyUnconsumedSession(String tokenSha256, String requiredScope, Instant now) {
+		return classifySession(tokenSha256, requiredScope, now, false);
+	}
+
+	private SessionUse classifySession(
+		String tokenSha256,
+		String requiredScope,
+		Instant now,
+		boolean consumed
+	) {
+		List<SessionRow> sessions = selectSession(tokenSha256);
 		if (sessions.isEmpty()) {
 			return new SessionUse(AuthorizationStatus.MISSING, null, null);
 		}
@@ -223,10 +249,21 @@ public class JdbcJourneySessionStore implements JourneySessionStore {
 		if (!session.scope().equals(requiredScope)) {
 			return new SessionUse(AuthorizationStatus.SCOPE_MISMATCH, session.scope(), session.expiresAt());
 		}
-		if (consumed != 1) {
+		if (!consumed) {
 			return new SessionUse(AuthorizationStatus.LIMITED, session.scope(), session.expiresAt());
 		}
 		return new SessionUse(AuthorizationStatus.VALID, session.scope(), session.expiresAt());
+	}
+
+	private List<SessionRow> selectSession(String tokenSha256) {
+		return jdbcTemplate.query(
+			"SELECT scope, expires_at FROM journey_v3_sessions WHERE token_sha256 = ?",
+			(resultSet, rowNumber) -> new SessionRow(
+				resultSet.getString("scope"),
+				resultSet.getTimestamp("expires_at").toInstant()
+			),
+			tokenSha256
+		);
 	}
 
 	private record SessionRow(String scope, Instant expiresAt) {

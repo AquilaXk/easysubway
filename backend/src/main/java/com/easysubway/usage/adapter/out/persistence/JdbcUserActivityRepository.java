@@ -1,5 +1,6 @@
 package com.easysubway.usage.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.usage.application.port.out.RecordApiTrafficPort;
 import com.easysubway.usage.application.port.out.RecordUserActivityPort;
@@ -31,6 +32,7 @@ public class JdbcUserActivityRepository implements RecordUserActivityPort, Recor
 	private static final String KOREAN_DATE_TOKEN = "{koreanDate}";
 
 	private final JdbcTemplate jdbcTemplate;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcUserActivityRepository(DataSource dataSource) {
@@ -99,7 +101,8 @@ public class JdbcUserActivityRepository implements RecordUserActivityPort, Recor
 		LocalDate startDate = today.minusDays(days - 1L);
 		LocalDateTime startAt = BusinessTime.startOfDayUtcLocal(startDate);
 		LocalDateTime endAt = BusinessTime.startOfDayUtcLocal(today.plusDays(1));
-		Map<LocalDate, Long> activeUsersByDate = activeUsersByDate(startAt, endAt);
+		ActiveUserSummary activeUserSummary = loadActiveUserSummary(startAt, endAt);
+		Map<LocalDate, Long> activeUsersByDate = activeUserSummary.byDate();
 		Map<LocalDate, ApiTrafficSummary> apiTrafficByDate = apiTrafficByDate(startAt, endAt);
 		List<DailyUserActivity> rows = today.datesUntil(startDate.minusDays(1), java.time.Period.ofDays(-1))
 			.map(date -> {
@@ -117,12 +120,58 @@ public class JdbcUserActivityRepository implements RecordUserActivityPort, Recor
 		long totalApiErrors = rows.stream().mapToLong(DailyUserActivity::apiErrorCount).sum();
 		long totalApiResponseMillis = rows.stream().mapToLong(DailyUserActivity::apiResponseMillis).sum();
 		return new UserActivityDashboardSummary(
-			totalActiveUsers(startAt, endAt),
+			activeUserSummary.totalActiveUsers(),
 			totalApiRequests,
 			totalApiErrors,
 			totalApiResponseMillis,
 			rows
 		);
+	}
+
+	private ActiveUserSummary loadActiveUserSummary(LocalDateTime startAt, LocalDateTime endAt) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
+			return loadActiveUserSummaryWithGroupingSets(startAt, endAt);
+		}
+		return new ActiveUserSummary(activeUsersByDate(startAt, endAt), totalActiveUsers(startAt, endAt));
+	}
+
+	private ActiveUserSummary loadActiveUserSummaryWithGroupingSets(LocalDateTime startAt, LocalDateTime endAt) {
+		List<DailyActiveUserCount> rows = jdbcTemplate.query(
+			"""
+				SELECT {koreanDate} AS activity_date,
+					COUNT(DISTINCT user_id) AS active_user_count
+				FROM user_activity_events
+				WHERE occurred_at >= ?
+					AND occurred_at < ?
+				GROUP BY GROUPING SETS (({koreanDate}), ())
+				""".replace(KOREAN_DATE_TOKEN, KOREAN_DATE_SQL),
+			(resultSet, rowNumber) -> new DailyActiveUserCount(
+				resultSet.getObject("activity_date", LocalDate.class),
+				resultSet.getLong("active_user_count")
+			),
+			startAt,
+			endAt
+		);
+		Map<LocalDate, Long> counts = new LinkedHashMap<>();
+		long totalActiveUsers = 0L;
+		for (DailyActiveUserCount row : rows) {
+			if (row.date() == null) {
+				totalActiveUsers = row.activeUserCount();
+			} else {
+				counts.put(row.date(), row.activeUserCount());
+			}
+		}
+		return new ActiveUserSummary(counts, totalActiveUsers);
+	}
+
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
+		if (cached != null) {
+			return cached;
+		}
+		JdbcDatabaseDialect detected = JdbcDatabaseDialect.detect(jdbcTemplate);
+		this.databaseDialect = detected;
+		return detected;
 	}
 
 	private long totalActiveUsers(LocalDateTime startAt, LocalDateTime endAt) {
@@ -186,6 +235,9 @@ public class JdbcUserActivityRepository implements RecordUserActivityPort, Recor
 		Map<LocalDate, ApiTrafficSummary> summaries = new LinkedHashMap<>();
 		rows.forEach(row -> summaries.put(row.date(), row));
 		return summaries;
+	}
+
+	private record ActiveUserSummary(Map<LocalDate, Long> byDate, long totalActiveUsers) {
 	}
 
 	private record DailyActiveUserCount(LocalDate date, long activeUserCount) {

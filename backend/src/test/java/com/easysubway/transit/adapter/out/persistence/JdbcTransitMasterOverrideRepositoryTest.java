@@ -932,4 +932,95 @@ class JdbcTransitMasterOverrideRepositoryTest {
 		assertThatThrownBy(() -> repoNullObjectProviders.loadAccessibilityFacility("facility-sangnoksu-elevator-1"))
 			.isInstanceOf(TransitDataAccessException.class);
 	}
+
+	@Test
+	@DisplayName("활성 override가 없으면 merge는 카탈로그 복사 없이 동일 리스트 참조를 반환한다")
+	void mergeReturnsCatalogDirectlyWithoutCopyingWhenNoActiveOverridesExist() {
+		Instant t0 = Instant.parse("2026-08-12T00:00:00Z");
+		var clock = new MutableClock(t0);
+		var registry = new RouteBundleActivationRegistry(clock);
+		var catalog = new BundleCatalogRuntime(
+			new LinkedHashSet<>(List.of("station-sangnoksu")),
+			List.of(new RouteBundleFacilityCatalog.BundleFacility(
+				"facility-fast-path-1",
+				"station-sangnoksu",
+				null,
+				"ELEVATOR",
+				"빠른 경로 엘리베이터",
+				"B1",
+				"1F",
+				"",
+				"NORMAL",
+				"OPERATIONAL",
+				"OFFICIAL_FILE",
+				0L,
+				95
+			)),
+			List.of()
+		);
+		String sha = LoadScenarioBundles.manifestSha256("a");
+		registry.stage(LoadScenarioBundles.candidate("a", catalog, t0), 0);
+		registry.activate(sha, 0);
+
+		var repository = new JdbcTransitMasterOverrideRepository(
+			overrideDataSource(),
+			objectMapper(),
+			new SimpleMeterRegistry(),
+			() -> registry
+		);
+
+		List<AccessibilityFacility> first = repository.loadAccessibilityFacilities();
+		List<AccessibilityFacility> second = repository.loadAccessibilityFacilities();
+		assertThat(first).isSameAs(second);
+
+		repository.saveFacilityStatus(
+			"facility-fast-path-1",
+			AccessibilityFacilityStatus.BROKEN,
+			LocalDate.of(2026, 8, 13),
+			"ops-admin"
+		);
+		List<AccessibilityFacility> merged = repository.loadAccessibilityFacilities();
+		assertThat(merged).isNotSameAs(first);
+		assertThat(merged)
+			.filteredOn(facility -> facility.id().equals("facility-fast-path-1"))
+			.extracting(AccessibilityFacility::status)
+			.containsExactly(AccessibilityFacilityStatus.BROKEN);
+	}
+
+	@Test
+	@DisplayName("override 감사 이력 조회는 최신 audit_id 내림차순으로 상한 건수까지만 반환한다")
+	void listMasterDataOverrideAuditsAppliesUpperBoundOrderedByAuditIdDesc() {
+		DataSource dataSource = overrideDataSource();
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		int totalRows = JdbcTransitMasterOverrideRepository.DEFAULT_AUDIT_LIMIT + 5;
+		List<Object[]> rows = java.util.stream.IntStream.rangeClosed(1, totalRows)
+			.mapToObj(i -> new Object[] {
+				JdbcTransitMasterOverrideRepository.FACILITY,
+				"facility-audit-cap",
+				"UPSERT",
+				"admin-" + i,
+				null,
+				"{}"
+			})
+			.toList();
+		jdbc.batchUpdate(
+			"""
+				INSERT INTO transit_master_override_audits (
+					entity_type, entity_id, action, updated_by, previous_payload_json, payload_json, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				""",
+			rows
+		);
+
+		var repository = new JdbcTransitMasterOverrideRepository(dataSource, objectMapper());
+		var audits = repository.listMasterDataOverrideAudits(
+			JdbcTransitMasterOverrideRepository.FACILITY,
+			"facility-audit-cap"
+		);
+
+		assertThat(audits).hasSize(JdbcTransitMasterOverrideRepository.DEFAULT_AUDIT_LIMIT);
+		assertThat(audits.getFirst().updatedBy()).isEqualTo("admin-" + totalRows);
+		assertThat(audits.getLast().updatedBy()).isEqualTo("admin-6");
+		assertThat(audits.getFirst().auditId()).isGreaterThan(audits.getLast().auditId());
+	}
 }

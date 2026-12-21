@@ -1,5 +1,6 @@
 package com.easysubway.datapack.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.datapack.application.port.out.AutomationStatusRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -9,7 +10,6 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 public class JdbcAutomationStatusRepository implements AutomationStatusRepository {
 
 	private final JdbcTemplate jdbcTemplate;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	JdbcAutomationStatusRepository(DataSource dataSource) {
@@ -33,7 +33,7 @@ public class JdbcAutomationStatusRepository implements AutomationStatusRepositor
 	public SaveResult save(String payloadJson, Instant generatedAt, Instant receivedAt) {
 		OffsetDateTime generated = utc(generatedAt);
 		OffsetDateTime received = utc(receivedAt);
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			int changed = jdbcTemplate.update(
 				"""
 					INSERT INTO datapack_automation_status (id, payload_json, generated_at, received_at)
@@ -85,22 +85,13 @@ public class JdbcAutomationStatusRepository implements AutomationStatusRepositor
 		return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

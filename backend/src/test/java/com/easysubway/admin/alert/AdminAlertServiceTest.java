@@ -190,6 +190,30 @@ class AdminAlertServiceTest {
 	}
 
 	@Test
+	@DisplayName("사전 조회된 요약을 전달받으면 제보·푸시·데이터팩 유스케이스를 중복 호출하지 않는다")
+	void reusesPreloadedSummariesWithoutDuplicateQueries() {
+		org.mockito.Mockito.clearInvocations(reportUseCase, pushUseCase, datapackUseCase);
+		var preloadedPush = new PushNotificationDashboardSummary(5, 1, 2, 2);
+		var preloadedDatapack = blockerSummary(3);
+		Authentication auth = new UsernamePasswordAuthenticationToken(
+			"admin",
+			"n/a",
+			List.of(
+				new SimpleGrantedAuthority(AdminPermission.REPORT_REVIEW.authority()),
+				new SimpleGrantedAuthority(AdminPermission.DATA_OPERATE.authority()),
+				new SimpleGrantedAuthority(AdminPermission.DATAPACK_READ.authority())
+			)
+		);
+
+		AdminAlertSummary summary = service.summarize(auth, preloadedPush, 15L, preloadedDatapack);
+
+		assertThat(summary.items())
+			.extracting(AdminAlertItem::id)
+			.contains("report-surge", "push-failure", "datapack-blocker");
+		org.mockito.Mockito.verifyNoInteractions(reportUseCase, pushUseCase, datapackUseCase);
+	}
+
+	@Test
 	@DisplayName("신호원 화면 권한이 없으면 해당 알림은 제외된다")
 	void signalsExcludedWithoutPermission() {
 		// 감사 전용 계정: 제보·푸시·배치·데이터팩 화면이 안 보이므로 모든 신호 제외.

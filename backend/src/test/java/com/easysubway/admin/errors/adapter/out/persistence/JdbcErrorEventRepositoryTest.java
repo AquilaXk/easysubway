@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.easysubway.admin.errors.application.ErrorEventQuery;
 import com.easysubway.admin.errors.domain.ErrorEvent;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,6 +75,57 @@ class JdbcErrorEventRepositoryTest {
 		assertThat(repository.search(ErrorEventQuery.of(null, null, null, null, 0, 20)).items())
 			.extracting(ErrorEvent::pathPattern)
 			.containsExactly("/new");
+	}
+
+	@Test
+	@DisplayName("90일 초과 행이 배치 크기를 넘어도 여러 배치로 모두 삭제하고 최신 행은 보존한다")
+	void deleteOlderThanDeletesAcrossMultipleBatches() {
+		DataSource dataSource = errorEventsDataSource();
+		var jdbc = new JdbcTemplate(dataSource);
+		var repository = new JdbcErrorEventRepository(jdbc);
+		Instant old = Instant.parse("2026-01-01T00:00:00Z");
+		Instant recent = Instant.parse("2026-07-01T00:00:00Z");
+		int expiredCount = JdbcErrorEventRepository.DELETE_BATCH_SIZE + 15;
+		List<Object[]> oldRows = IntStream.range(0, expiredCount)
+			.mapToObj(i -> new Object[] {
+				Timestamp.from(old), Timestamp.from(old), "INTERNAL_ERROR", "SYSTEM", 500,
+				"GET", "/old/" + i, "java.lang.IllegalStateException", padHash("old-" + i), "c-" + i, 1L
+			})
+			.toList();
+		jdbc.batchUpdate(
+			"""
+				INSERT INTO error_events (
+					first_occurred_at, last_occurred_at, code, category, http_status,
+					method, path_pattern, exception_class, stack_hash,
+					sample_correlation_id, occurrence_count
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				""",
+			oldRows
+		);
+		repository.upsertOccurrence(event("keep-1", "INTERNAL_ERROR", "/keep-1", recent, "keep-1"));
+		repository.upsertOccurrence(event("keep-2", "INTERNAL_ERROR", "/keep-2", recent, "keep-2"));
+
+		int deleted = repository.deleteOlderThan(recent.minus(90, ChronoUnit.DAYS));
+
+		assertThat(deleted).isEqualTo(expiredCount);
+		assertThat(repository.count(ErrorEventQuery.of(null, null, null, null, 0, 20))).isEqualTo(2L);
+	}
+
+	@Test
+	@DisplayName("배치 상한에 도달하면 지정 배치 수만큼만 삭제하고 멈춘다")
+	void deleteOlderThanStopsAtMaxBatchesCap() {
+		DataSource dataSource = errorEventsDataSource();
+		var repository = new JdbcErrorEventRepository(dataSource);
+		Instant old = Instant.parse("2026-01-01T00:00:00Z");
+		Instant cutoff = Instant.parse("2026-04-01T00:00:00Z");
+		for (int i = 0; i < 5; i++) {
+			repository.upsertOccurrence(event("cap-" + i, "INTERNAL_ERROR", "/cap/" + i, old, "c-" + i));
+		}
+
+		int deleted = repository.deleteOlderThan(cutoff, 2, 2);
+
+		assertThat(deleted).isEqualTo(4);
+		assertThat(repository.count(ErrorEventQuery.of(null, null, null, null, 0, 20))).isEqualTo(1L);
 	}
 
 	@Test

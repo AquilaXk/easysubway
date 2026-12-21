@@ -187,9 +187,7 @@ public class JdbcAdminAuditEventRepository implements AdminAuditEventRepository 
 			sql.append(" AND event_type <> ?");
 			arguments.add(AdminAuditEventType.PRIVACY_READ.name());
 		}
-		sql.append(" AND (occurred_at ").append(comparator).append(" ? OR (occurred_at = ? AND audit_id ")
-			.append(comparator).append(" ?))");
-		arguments.add(pivot.occurredAt());
+		sql.append(" AND (occurred_at, audit_id) ").append(comparator).append(" (?, ?)");
 		arguments.add(pivot.occurredAt());
 		arguments.add(pivot.id());
 		sql.append(" ORDER BY occurred_at ").append(order).append(", audit_id ").append(order).append(" LIMIT ?");

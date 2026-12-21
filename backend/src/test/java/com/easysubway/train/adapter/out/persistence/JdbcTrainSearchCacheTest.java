@@ -8,7 +8,9 @@ import com.easysubway.train.application.TrainSearchCache.CachedLeg;
 import java.time.Duration;
 import java.time.Instant;
 import java.sql.Timestamp;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -22,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 class JdbcTrainSearchCacheTest {
@@ -149,11 +152,49 @@ class JdbcTrainSearchCacheTest {
 		assertThat(repository.tryAcquireLease("fresh", "owner", observedAt, Duration.ofSeconds(15))).isTrue();
 		assertThat(repository.storeLegAndRelease("fresh", "owner", fresh)).isTrue();
 
-		assertThat(repository.freshLeg("expired", databaseNow.minus(Duration.ofDays(1)))).isEmpty();
-		assertThat(repository.freshLeg("fresh", databaseNow.plus(Duration.ofDays(1)))).contains(fresh);
+		assertThat(repository.freshLeg("expired", databaseNow)).isEmpty();
+		assertThat(repository.freshLeg("fresh", databaseNow)).contains(fresh);
+		assertThat(repository.freshLeg("fresh", databaseNow.plus(Duration.ofHours(7)))).isEmpty();
+		assertThat(repository.freshLeg("expired", observedAt)).contains(expired);
 		assertThat(repository.purgeExpiredBefore(databaseNow)).isEqualTo(1);
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM train_search_cache", Integer.class))
 			.isEqualTo(1);
+	}
+
+	@Test
+	void freshLegsBatchesReadsRespectsNowAndFreshCatalogSha256ReturnsHashOnly() {
+		Instant databaseNow = databaseNow();
+		Instant observedAt = databaseNow.minus(Duration.ofMinutes(2));
+		var first = leg("leg-1", observedAt, databaseNow.plus(Duration.ofHours(1)));
+		var second = leg("leg-2", observedAt, databaseNow.plus(Duration.ofHours(2)));
+		var expired = leg("leg-expired", observedAt, databaseNow.minus(Duration.ofSeconds(1)));
+		for (CachedLeg value : List.of(first, second, expired)) {
+			assertThat(repository.tryAcquireLease(value.key(), "owner", observedAt, Duration.ofSeconds(15))).isTrue();
+			assertThat(repository.storeLegAndRelease(value.key(), "owner", value)).isTrue();
+		}
+
+		Map<String, CachedLeg> fetched = repository.freshLegs(
+			Arrays.asList("leg-1", "leg-1", "leg-2", "leg-expired", "missing", null),
+			databaseNow
+		);
+		assertThat(fetched).containsOnlyKeys("leg-1", "leg-2");
+		assertThat(fetched.get("leg-1")).isEqualTo(first);
+		assertThat(fetched.get("leg-2")).isEqualTo(second);
+		assertThat(repository.freshLegs(List.of(), databaseNow)).isEmpty();
+		assertThat(repository.freshLegs(Arrays.asList(null, null), databaseNow)).isEmpty();
+
+		var catalog = new CachedCatalog("catalog", "{\"ok\":true}", hash('d'), observedAt, databaseNow.plus(Duration.ofHours(1)));
+		repository.replaceCatalog(List.of(catalog));
+		assertThat(repository.freshCatalogSha256("catalog", databaseNow)).contains(hash('d'));
+		assertThat(repository.freshCatalogSha256("missing", databaseNow)).isEmpty();
+	}
+
+	@Test
+	void freshLegAndPurgeExpiredBeforeDoNotHoldMethodLevelTransactionalAnnotations() throws Exception {
+		assertThat(JdbcTrainSearchCache.class.getMethod("freshLeg", String.class, Instant.class)
+			.isAnnotationPresent(Transactional.class)).isFalse();
+		assertThat(JdbcTrainSearchCache.class.getMethod("purgeExpiredBefore", Instant.class)
+			.isAnnotationPresent(Transactional.class)).isFalse();
 	}
 
 	@Test
@@ -174,7 +215,7 @@ class JdbcTrainSearchCacheTest {
 			"UPDATE train_search_cache SET last_access_at = ? WHERE cache_key = 'leased'",
 			java.sql.Timestamp.from(lastAccessAt)
 		);
-		assertThat(repository.freshLeg("leased", databaseNow.plus(Duration.ofDays(1)))).contains(fresh);
+		assertThat(repository.freshLeg("leased", databaseNow)).contains(fresh);
 		assertThat(jdbcTemplate.queryForObject(
 			"SELECT last_access_at FROM train_search_cache WHERE cache_key = 'leased'", java.sql.Timestamp.class).toInstant())
 			.isEqualTo(lastAccessAt);

@@ -8,11 +8,14 @@ import com.easysubway.transit.application.port.out.FacilityOperationalStatusStor
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
 import com.easysubway.transit.domain.FacilityStatusSource;
+import java.sql.Connection;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -287,5 +290,47 @@ class JdbcFacilityOperationalStatusRepositoryTest {
 			"INSERT INTO facility_status_feed_heartbeat (feed, last_success_at) VALUES (?, ?)",
 			FEED, null
 		)).isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	@DisplayName("반복 관리자 확인 삽입 시 방언 감지는 최초 1회만 메타데이터를 조회한다")
+	void cachesDatabaseDialectAcrossRepeatedAdminVerifiedInserts() {
+		var rawDataSource = new DriverManagerDataSource(
+			"jdbc:h2:mem:facility-status-cache-" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
+			"sa",
+			""
+		);
+		new ResourceDatabasePopulator(
+			new ClassPathResource("db/migration/h2/V76__facility_operational_status.sql")
+		).execute(rawDataSource);
+		AtomicInteger metaDataCalls = new AtomicInteger();
+		DataSource countingDataSource = (DataSource) java.lang.reflect.Proxy.newProxyInstance(
+			DataSource.class.getClassLoader(),
+			new Class<?>[] { DataSource.class },
+			(proxy, method, args) -> {
+				Object result = method.invoke(rawDataSource, args);
+				if ("getConnection".equals(method.getName()) && result instanceof Connection conn) {
+					return java.lang.reflect.Proxy.newProxyInstance(
+						Connection.class.getClassLoader(),
+						new Class<?>[] { Connection.class },
+						(cProxy, cMethod, cArgs) -> {
+							if ("getMetaData".equals(cMethod.getName())) {
+								metaDataCalls.incrementAndGet();
+							}
+							return cMethod.invoke(conn, cArgs);
+						}
+					);
+				}
+				return result;
+			}
+		);
+		var cachingRepository = new JdbcFacilityOperationalStatusRepository(countingDataSource);
+
+		assertThat(cachingRepository.recordAdminVerified(EXIT_1, FacilityOperationalState.OUT_OF_SERVICE, ADMIN_AT).recorded())
+			.isTrue();
+		assertThat(cachingRepository.recordAdminVerified(EXIT_2, FacilityOperationalState.OPERATING, T1).recorded())
+			.isTrue();
+
+		assertThat(metaDataCalls.get()).isEqualTo(1);
 	}
 }

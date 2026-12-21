@@ -1,5 +1,6 @@
 package com.easysubway.profile.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.profile.application.port.out.LoadMobilityProfilePort;
 import com.easysubway.profile.application.port.out.SaveMobilityProfilePort;
 import com.easysubway.profile.domain.MobilityProfile;
@@ -14,7 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +27,7 @@ public class JdbcMobilityProfileRepository implements
 	DeleteUserMobilityProfilePort {
 
 	private final JdbcTemplate jdbcTemplate;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcMobilityProfileRepository(DataSource dataSource) {
@@ -59,7 +59,7 @@ public class JdbcMobilityProfileRepository implements
 	@Override
 	@Transactional
 	public MobilityProfile saveProfile(MobilityProfile profile) {
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertProfileWithPostgresql(profile);
 			return profile;
 		}
@@ -203,22 +203,13 @@ public class JdbcMobilityProfileRepository implements
 		);
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

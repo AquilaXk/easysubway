@@ -11,6 +11,7 @@ import com.easysubway.journey.analytics.JourneySearchRecord;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,5 +116,48 @@ class JdbcJourneySearchRecordStoreTest {
 		assertThat(store.aggregate(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31")))
 			.extracting(JourneySearchAggregateRow::day)
 			.containsExactlyInAnyOrder(LocalDate.parse("2026-07-02"), LocalDate.parse("2026-07-03"));
+	}
+
+	@Test
+	@DisplayName("만료 기록이 배치 크기를 넘어도 여러 배치로 모두 삭제하고 기준일 이후 기록은 보존한다")
+	void purgesExpiredRecordsAcrossMultipleBatches() {
+		int expiredCount = JdbcJourneySearchRecordStore.DELETE_BATCH_SIZE + 15;
+		LocalDate expiredDay = LocalDate.parse("2026-07-01");
+		List<Object[]> expiredRows = IntStream.range(0, expiredCount)
+			.mapToObj(i -> new Object[] {
+				UUID.randomUUID().toString(), expiredDay, "DEPART_AT", "FOUND", 200, null,
+				"UNKNOWN", "STEP_FREE", "", "UNKNOWN"
+			})
+			.toList();
+		jdbc.batchUpdate(
+			"""
+				INSERT INTO journey_v3_search_records (record_id, recorded_on, search_kind, outcome,
+					http_status, machine_code, engine_version, mobility_profile, alternative_categories, stair_free_status)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				""",
+			expiredRows
+		);
+		store.save(record("2026-07-02", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+		store.save(record("2026-07-03", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+
+		int deleted = store.purgeRecordedBefore(LocalDate.parse("2026-07-02"));
+
+		assertThat(deleted).isEqualTo(expiredCount);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journey_v3_search_records", Integer.class))
+			.isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("배치 상한에 도달하면 지정 배치 수만큼만 삭제하고 멈춘다")
+	void stopsPurgeAtMaxBatchesCap() {
+		for (int i = 0; i < 5; i++) {
+			store.save(record("2026-07-01", JourneySearchKind.DEPART_AT, JourneySearchOutcome.FOUND, "UNKNOWN", "UNKNOWN", List.of()));
+		}
+
+		int deleted = store.purgeRecordedBefore(LocalDate.parse("2026-07-02"), 2, 2);
+
+		assertThat(deleted).isEqualTo(4);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM journey_v3_search_records", Integer.class))
+			.isEqualTo(1);
 	}
 }

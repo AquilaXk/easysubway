@@ -8,6 +8,7 @@ import com.easysubway.realtime.domain.RealtimeArrivalObservation;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -179,6 +180,43 @@ class JdbcRealtimeArrivalArchiveRepositoryTest {
 		));
 
 		assertThat(repository.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"))).isEqualTo(1);
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM realtime_arrival_observations", Integer.class))
+			.isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("만료 행이 배치 크기를 넘어도 여러 배치로 모두 삭제하고 미만료 행은 보존한다")
+	void purgesExpiredObservationsAcrossMultipleBatches() {
+		int expiredCount = JdbcRealtimeArrivalArchiveRepository.DELETE_BATCH_SIZE + 25;
+		int retainedCount = 3;
+		List<RealtimeArrivalObservation> expired = IntStream.range(0, expiredCount)
+			.mapToObj(i -> observation(Instant.parse("2026-06-01T08:00:00Z"), Instant.parse("2026-07-01T08:00:00Z")))
+			.toList();
+		List<RealtimeArrivalObservation> retained = IntStream.range(0, retainedCount)
+			.mapToObj(i -> observation(Instant.parse("2026-06-20T08:00:00Z"), Instant.parse("2026-07-20T08:00:00Z")))
+			.toList();
+		repository.saveAll(expired);
+		repository.saveAll(retained);
+
+		int deleted = repository.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"));
+
+		assertThat(deleted).isEqualTo(expiredCount);
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM realtime_arrival_observations", Integer.class))
+			.isEqualTo(retainedCount);
+	}
+
+	@Test
+	@DisplayName("배치 상한에 도달하면 지정 배치 수만큼만 삭제하고 멈춘다")
+	void stopsAtMaxDeleteBatchesCap() {
+		var directRepository = new JdbcRealtimeArrivalArchiveRepository(jdbcTemplate);
+		List<RealtimeArrivalObservation> expired = IntStream.range(0, 5)
+			.mapToObj(i -> observation(Instant.parse("2026-06-01T08:00:00Z"), Instant.parse("2026-07-01T08:00:00Z")))
+			.toList();
+		directRepository.saveAll(expired);
+
+		int deleted = directRepository.deleteExpired(Instant.parse("2026-07-13T00:00:00Z"), 2, 2);
+
+		assertThat(deleted).isEqualTo(4);
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM realtime_arrival_observations", Integer.class))
 			.isEqualTo(1);
 	}

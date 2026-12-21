@@ -1,5 +1,6 @@
 package com.easysubway.transit.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.transit.application.port.out.FacilityOperationalStatusStore;
 import com.easysubway.transit.domain.FacilityOperationalState;
 import com.easysubway.transit.domain.FacilityOperationalStatus;
@@ -17,12 +18,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Repository;
@@ -48,6 +47,7 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 
 	private final JdbcTemplate jdbcTemplate;
 	private final TransactionTemplate transactions;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcFacilityOperationalStatusRepository(DataSource dataSource, PlatformTransactionManager transactionManager) {
@@ -199,7 +199,7 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 	 * PostgreSQL은 문장이 실패하면 바깥 트랜잭션 전체를 중단(25P02)시켜, 뒤이은 감사 기록까지 실패한다(#442).
 	 */
 	private int insertAdminVerifiedIfAbsent(String facilityId, FacilityOperationalState state, OffsetDateTime at) {
-		if (detectDatabaseDialect(jdbcTemplate) == DatabaseDialect.H2) {
+		if (databaseDialect() == JdbcDatabaseDialect.H2) {
 			return jdbcTemplate.update(
 				"""
 					INSERT INTO facility_operational_status (facility_id, status, source, source_code, observed_at, updated_at)
@@ -258,15 +258,13 @@ public class JdbcFacilityOperationalStatusRepository implements FacilityOperatio
 		return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
 	}
 
-	private static DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		return Objects.requireNonNull(jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		}), "databaseDialect");
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
+		if (cached != null) {
+			return cached;
+		}
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
+		this.databaseDialect = resolved;
+		return resolved;
 	}
 }

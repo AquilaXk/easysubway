@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.easysubway.datapack.adapter.out.persistence.JdbcFacilityEvidenceMatrixRepository;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,9 @@ class FacilityEvidenceAdminPageControllerTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private JdbcFacilityEvidenceMatrixRepository matrixRepository;
 
 	@BeforeEach
 	void setUp() {
@@ -182,6 +186,45 @@ class FacilityEvidenceAdminPageControllerTest {
 			.contains("공식 기록 없음")
 			.contains("value=\"UNAVAILABLE\"")
 			.doesNotContain("REPAIRING");
+	}
+
+	@Test
+	@DisplayName("시설 근거 목록은 V20 인덱스 선두 컬럼(evidence_kind ASC 포함) 순서로 정렬한다")
+	void listRecentEvidenceOrdersByStationLineFacilityTypeEvidenceKindAndCreatedAtDesc() {
+		jdbcTemplate.update("""
+			INSERT INTO facility_evidence (
+				id, station_id, line_id, facility_type, evidence_kind, source_id,
+				source_snapshot_id, provider_record_hash, status_meaning,
+				installation_status, operational_status, verified_at, retrieved_at,
+				freshness_expires_at, confidence, strict_route_eligible,
+				strict_route_eligible_reason, conflict_status, manual_override_id,
+				created_at
+			)
+			VALUES
+				('ev-unknown-newer', 'station-a', 'line-1', 'ELEVATOR', 'UNKNOWN_PENDING_REVIEW', '%1$s',
+					'snapshot-kric-20260629', ?, 'STATIC_LOCATION', 'UNKNOWN', 'UNKNOWN',
+					'2026-06-29 03:00:00', '2026-06-29 03:00:00', '2026-07-06 03:00:00',
+					40, FALSE, '검토 필요', 'UNRESOLVED', NULL, '2026-06-29 05:00:00'),
+				('ev-exists-older', 'station-a', 'line-1', 'ELEVATOR', 'EXISTS', '%1$s',
+					'snapshot-kric-20260629', ?, 'OPERATOR_CONFIRMED', 'INSTALLED', 'AVAILABLE',
+					'2026-06-29 03:00:00', '2026-06-29 03:00:00', '2026-07-06 03:00:00',
+					95, TRUE, NULL, 'NONE', NULL, '2026-06-29 04:00:00'),
+				('ev-exists-newer', 'station-a', 'line-1', 'ELEVATOR', 'EXISTS', '%1$s',
+					'snapshot-kric-20260629', ?, 'OPERATOR_CONFIRMED', 'INSTALLED', 'AVAILABLE',
+					'2026-06-29 03:00:00', '2026-06-29 03:00:00', '2026-07-06 03:00:00',
+					95, TRUE, NULL, 'NONE', NULL, '2026-06-29 06:00:00')
+			""".formatted(SOURCE_ID),
+			"2".repeat(64),
+			"3".repeat(64),
+			"4".repeat(64)
+		);
+
+		var stationARows = matrixRepository.listRecentEvidence(20).stream()
+			.filter(row -> "station-a".equals(row.stationId()))
+			.map(JdbcFacilityEvidenceMatrixRepository.FacilityEvidenceRow::id)
+			.toList();
+
+		assertThat(stationARows).containsExactly("ev-exists-newer", "ev-exists-older", "ev-unknown-newer");
 	}
 
 	private void insertSnapshot() {

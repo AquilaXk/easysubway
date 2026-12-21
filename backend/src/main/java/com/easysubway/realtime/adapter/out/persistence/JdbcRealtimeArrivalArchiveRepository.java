@@ -1,9 +1,11 @@
 package com.easysubway.realtime.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.realtime.application.port.out.RealtimeArrivalArchivePort;
 import com.easysubway.realtime.domain.RealtimeArrivalObservation;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
@@ -17,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @Profile("prod | staging | release | prod-like")
 public class JdbcRealtimeArrivalArchiveRepository implements RealtimeArrivalArchivePort {
+
+	static final int DELETE_BATCH_SIZE = 1_000;
+	private static final int MAX_DELETE_BATCHES = 100;
 
 	private final JdbcTemplate jdbcTemplate;
 
@@ -68,10 +73,26 @@ public class JdbcRealtimeArrivalArchiveRepository implements RealtimeArrivalArch
 	@Override
 	@Transactional
 	public int deleteExpired(Instant now) {
+		return deleteExpired(now, DELETE_BATCH_SIZE, MAX_DELETE_BATCHES);
+	}
+
+	int deleteExpired(Instant now, int batchSize, int maxBatches) {
 		Objects.requireNonNull(now, "now must not be null");
-		return jdbcTemplate.update(
-			"DELETE FROM realtime_arrival_observations WHERE retained_until <= ?",
-			now.atOffset(ZoneOffset.UTC)
+		OffsetDateTime cutoff = now.atOffset(ZoneOffset.UTC);
+		return JdbcDatabaseDialect.deleteInBatches(
+			jdbcTemplate,
+			"""
+				DELETE FROM realtime_arrival_observations
+				WHERE id IN (
+					SELECT id
+					FROM realtime_arrival_observations
+					WHERE retained_until <= ?
+					LIMIT ?
+				)
+				""",
+			batchSize,
+			maxBatches,
+			cutoff
 		);
 	}
 }

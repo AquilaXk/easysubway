@@ -9,6 +9,7 @@ import com.easysubway.datapack.application.port.in.AutomationStatusUseCase;
 import com.easysubway.datapack.application.port.in.DatapackReleaseBlockerSummaryUseCase;
 import com.easysubway.datapack.domain.AutomationAssessment;
 import com.easysubway.notification.application.port.in.PushNotificationDashboardUseCase;
+import com.easysubway.notification.domain.PushNotificationDashboardSummary;
 import com.easysubway.report.application.port.in.FacilityReportUseCase;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -85,23 +86,50 @@ public class AdminAlertService {
 	}
 
 	public AdminAlertSummary summarize(Authentication authentication) {
+		return summarizeWithPreloaded(authentication, null, null, null);
+	}
+
+	public AdminAlertSummary summarize(
+		Authentication authentication,
+		PushNotificationDashboardSummary pushSummary,
+		long recentReportsCount,
+		DatapackReleaseBlockerSummaryUseCase.DatapackReleaseBlockerSummary datapackSummary
+	) {
+		return summarizeWithPreloaded(authentication, pushSummary, recentReportsCount, datapackSummary);
+	}
+
+	private AdminAlertSummary summarizeWithPreloaded(
+		Authentication authentication,
+		PushNotificationDashboardSummary preloadedPush,
+		Long preloadedRecentReportsCount,
+		DatapackReleaseBlockerSummaryUseCase.DatapackReleaseBlockerSummary preloadedDatapackSummary
+	) {
 		List<AdminProgram> visible = AdminProgram.visibleTo(authentication);
 		List<AdminAlertItem> items = new ArrayList<>();
-		addReportSurge(items, visible);
-		addPushFailure(items, visible);
+		addReportSurge(items, visible, preloadedRecentReportsCount);
+		addPushFailure(items, visible, preloadedPush);
 		addBatchFailure(items, visible);
-		addDatapackBlocker(items, visible);
+		addDatapackBlocker(items, visible, preloadedDatapackSummary);
 		addMetricSnapshotFailure(items, visible);
 		addAutomationAnomaly(items, visible);
 		return new AdminAlertSummary(items);
 	}
 
-	private void addReportSurge(List<AdminAlertItem> items, List<AdminProgram> visible) {
+	private void addReportSurge(
+		List<AdminAlertItem> items,
+		List<AdminProgram> visible,
+		Long preloadedRecentReportsCount
+	) {
 		if (!visible.contains(AdminProgram.REPORTS)) {
 			return;
 		}
-		LocalDateTime cutoff = LocalDateTime.now(clock).minusHours(REPORT_SURGE_LOOKBACK_HOURS);
-		long recent = facilityReportUseCase.countReportsCreatedSince(cutoff);
+		long recent;
+		if (preloadedRecentReportsCount != null) {
+			recent = preloadedRecentReportsCount;
+		} else {
+			LocalDateTime cutoff = LocalDateTime.now(clock).minusHours(REPORT_SURGE_LOOKBACK_HOURS);
+			recent = facilityReportUseCase.countReportsCreatedSince(cutoff);
+		}
 		if (recent >= REPORT_SURGE_THRESHOLD) {
 			items.add(new AdminAlertItem(
 				"report-surge",
@@ -112,11 +140,17 @@ public class AdminAlertService {
 		}
 	}
 
-	private void addPushFailure(List<AdminAlertItem> items, List<AdminProgram> visible) {
+	private void addPushFailure(
+		List<AdminAlertItem> items,
+		List<AdminProgram> visible,
+		PushNotificationDashboardSummary preloadedPush
+	) {
 		if (!visible.contains(AdminProgram.PUSH)) {
 			return;
 		}
-		long failed = pushNotificationDashboardUseCase.summarizePushNotifications().failedCount();
+		long failed = (preloadedPush != null
+			? preloadedPush
+			: pushNotificationDashboardUseCase.summarizePushNotifications()).failedCount();
 		if (failed > 0) {
 			items.add(new AdminAlertItem(
 				"push-failure",
@@ -146,11 +180,17 @@ public class AdminAlertService {
 		}
 	}
 
-	private void addDatapackBlocker(List<AdminAlertItem> items, List<AdminProgram> visible) {
+	private void addDatapackBlocker(
+		List<AdminAlertItem> items,
+		List<AdminProgram> visible,
+		DatapackReleaseBlockerSummaryUseCase.DatapackReleaseBlockerSummary preloadedDatapackSummary
+	) {
 		if (!visible.contains(AdminProgram.DATAPACK_CANDIDATES)) {
 			return;
 		}
-		long blockers = datapackReleaseBlockerSummaryUseCase.summarize().totalBlockers();
+		long blockers = (preloadedDatapackSummary != null
+			? preloadedDatapackSummary
+			: datapackReleaseBlockerSummaryUseCase.summarize()).totalBlockers();
 		if (blockers > 0) {
 			items.add(new AdminAlertItem(
 				"datapack-blocker",

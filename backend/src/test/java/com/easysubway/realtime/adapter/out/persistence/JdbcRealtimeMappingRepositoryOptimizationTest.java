@@ -211,6 +211,62 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 		assertThat(sqlExecutions.get()).isGreaterThan(afterClearCount);
 	}
 
+	@Test
+	@DisplayName("정규 line_id 일치 조회는 폴백 없이 단일 SQL로 완료되고 선택 필터 누락 및 shorthand 폴백도 처리한다")
+	void exactCanonicalLookupsHitSingleQueryAndOptionalOrShorthandPathsWork() {
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_line_mappings
+			VALUES ('p1', 'pl-4', 'seoul-4', '4호선', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 3)
+			""");
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_station_mappings
+			VALUES ('p1', 'pl-4', 'ps-448', 'st-4', 'seoul-4', '상록수', TRUE, TRUE, 'OFFICIAL', 3)
+			""");
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_trip_mappings
+			VALUES ('p1', 'pl-4', 'seoul-4', '상행', '당고개 방면', '', '', '', '', 'OFFICIAL', NULL, NULL, 4)
+			""");
+
+		// 1) 정규 line_id 도착/열차위치/trip 조회는 각각 1회 SQL 실행으로 완료
+		sqlExecutions.set(0);
+		assertThat(repository.findArrivalMapping("p1", new RealtimeQuery("st-4", "seoul-4", null, "상록수", "4호선")))
+			.isPresent();
+		assertThat(sqlExecutions.get()).isEqualTo(1);
+
+		sqlExecutions.set(0);
+		assertThat(repository.findTrainPositionMapping("p1", new RealtimeQuery(null, "seoul-4", "pl-4", null, "4호선")))
+			.isPresent();
+		assertThat(sqlExecutions.get()).isEqualTo(1);
+
+		sqlExecutions.set(0);
+		assertThat(repository.findTripMapping("p1", "seoul-4", "pl-4", "상행", null, null))
+			.isPresent();
+		assertThat(sqlExecutions.get()).isEqualTo(1);
+
+		// 2) 선택 필터(lineId, providerLineId) 모두 없는 도착 조회는 단일 쿼리로 동작
+		repository.clearCache();
+		sqlExecutions.set(0);
+		assertThat(repository.findArrivalMapping("p1", new RealtimeQuery("st-4", null, null, "상록수", "4호선")))
+			.isPresent();
+		assertThat(sqlExecutions.get()).isEqualTo(1);
+
+		// 3) lineId와 lineName이 모두 null인 열차 위치 조회는 DB 왕복 없이 empty 반환
+		sqlExecutions.set(0);
+		assertThat(repository.findTrainPositionMapping("p1", new RealtimeQuery(null, null, null, null, null)))
+			.isEmpty();
+		assertThat(sqlExecutions.get()).isZero();
+
+		// 4) lineName + providerLineId 조합 열차 위치 조회
+		assertThat(repository.findTrainPositionMapping("p1", new RealtimeQuery(null, null, "pl-4", null, "4호선")))
+			.isPresent();
+
+		// 5) trip shorthand lineId 폴백 및 lineId/providerLineId null 조회
+		assertThat(repository.findTripMapping("p1", "4", "pl-4", "상행", "당고개", "급행"))
+			.hasValueSatisfying(m -> assertThat(m.lineId()).isEqualTo("seoul-4"));
+		assertThat(repository.findTripMapping("p1", null, null, "상행", null, null))
+			.hasValueSatisfying(m -> assertThat(m.canonicalDirection()).isEqualTo("당고개 방면"));
+	}
+
 	private static DataSource countingDataSource(DataSource delegate, AtomicInteger counter) {
 		return (DataSource) Proxy.newProxyInstance(
 			DataSource.class.getClassLoader(),

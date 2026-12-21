@@ -39,4 +39,36 @@ public enum JdbcDatabaseDialect {
 		});
 		return dialect == null ? defaultWhenUnknown : dialect;
 	}
+
+	public static int deleteInBatches(
+		JdbcTemplate jdbcTemplate,
+		String sql,
+		int batchSize,
+		int maxBatches,
+		Object... prefixArgs
+	) {
+		Objects.requireNonNull(jdbcTemplate, "jdbcTemplate");
+		Objects.requireNonNull(sql, "sql");
+		if (batchSize <= 0) {
+			throw new IllegalArgumentException("batchSize must be positive");
+		}
+		if (maxBatches <= 0) {
+			throw new IllegalArgumentException("maxBatches must be positive");
+		}
+		int prefixCount = prefixArgs == null ? 0 : prefixArgs.length;
+		Object[] args = new Object[prefixCount + 1];
+		if (prefixCount > 0) {
+			System.arraycopy(prefixArgs, 0, args, 0, prefixCount);
+		}
+		args[prefixCount] = batchSize;
+		int totalDeleted = 0;
+		for (int batch = 0; batch < maxBatches; batch++) {
+			int deleted = jdbcTemplate.update(sql, args);
+			totalDeleted += deleted;
+			if (deleted < batchSize) {
+				break;
+			}
+		}
+		return totalDeleted;
+	}
 }

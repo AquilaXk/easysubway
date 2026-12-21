@@ -131,7 +131,7 @@ class TrainSearchServiceTest {
 		assertThat(result.outbound()).hasSize(1);
 		assertThat(result.inbound()).hasSize(1);
 		assertThat(provider.queries).extracting(LegQuery::departureStationId, LegQuery::arrivalStationId)
-			.containsExactly(
+			.containsExactlyInAnyOrder(
 				tuple("NAT010000", "NAT011668"),
 				tuple("NAT011668", "NAT010000")
 			);
@@ -737,6 +737,107 @@ class TrainSearchServiceTest {
 	}
 
 	@Test
+	void l1DecodedCacheHitSkipsSecondLevelCacheReadsAndMultiTypePrefetchesInOneBatch() {
+		provider.catalogTrainTypes = allSupportedTrainTypes();
+		var criteria = new SearchCriteria(
+			"NAT010000", "NAT011668", LocalDate.parse("2026-07-19"), null, null
+		);
+
+		var first = service.search(criteria);
+		int afterFirstFreshLegs = cache.freshLegsCalls.get();
+		int afterFirstCatalog = cache.freshCatalogCalls.get();
+		int afterFirstCatalogSha = cache.freshCatalogSha256Calls.get();
+		assertThat(afterFirstFreshLegs).isEqualTo(1);
+		assertThat(cache.lastFreshLegsBatchSize.get()).isEqualTo(7);
+
+		// Second call hits warm L1 decoded legs (0 freshLegs/freshLeg calls) and lightweight catalog SHA check.
+		var second = service.search(criteria);
+		assertThat(second.outbound()).isEqualTo(first.outbound());
+		assertThat(cache.freshLegsCalls).hasValue(afterFirstFreshLegs);
+		assertThat(cache.freshCatalogCalls).hasValue(afterFirstCatalog);
+		assertThat(cache.freshCatalogSha256Calls).hasValue(afterFirstCatalogSha + 1);
+
+		// Fresh instance misses L1, hits L2 via single freshLegs batch call (size 7).
+		var coldInstance = newService();
+		var third = coldInstance.search(criteria);
+		assertThat(third.outbound()).isEqualTo(first.outbound());
+		assertThat(cache.freshLegsCalls).hasValue(afterFirstFreshLegs + 1);
+		assertThat(cache.lastFreshLegsBatchSize.get()).isEqualTo(7);
+		assertThat(provider.searchCalls).hasValue(7);
+	}
+
+	@Test
+	void catalogReloadsWhenLightweightShaChangesAndRefreshesWhenMissing() {
+		service.catalog();
+		int afterColdLoad = cache.freshCatalogCalls.get();
+		assertThat(afterColdLoad).isGreaterThanOrEqualTo(1);
+		CachedCatalog original = cache.catalogs.get("catalog");
+		cache.catalogs.put("catalog", new CachedCatalog(
+			original.kind(),
+			original.payloadJson(),
+			original.payloadSha256(),
+			original.observedAt(),
+			original.expiresAt().plus(Duration.ofHours(1))
+		));
+		// Same SHA -> uses L1 without calling freshCatalog.
+		service.catalog();
+		assertThat(cache.freshCatalogCalls).hasValue(afterColdLoad);
+		assertThat(cache.freshCatalogSha256Calls).hasValue(1);
+
+		// Different SHA -> reloads full catalog payload once via freshCatalog.
+		Catalog updated = new Catalog(
+			original.observedAt().plus(Duration.ofMinutes(5)),
+			List.of(
+				new Station("NAT010000", "서울"),
+				new Station("NAT011668", "대전"),
+				new Station("NAT014445", "부산")
+			),
+			List.of(new TrainType("KTX", "KTX", List.of("00")))
+		);
+		String updatedJson;
+		String updatedSha;
+		try {
+			var mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+			updatedJson = mapper.writeValueAsString(updated);
+			updatedSha = java.util.HexFormat.of().formatHex(
+				java.security.MessageDigest.getInstance("SHA-256")
+					.digest(updatedJson.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+			);
+		} catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+		cache.catalogs.put("catalog", new CachedCatalog(
+			original.kind(),
+			updatedJson,
+			updatedSha,
+			updated.observedAt(),
+			original.expiresAt().plus(Duration.ofHours(2))
+		));
+		assertThat(service.catalog().stations()).hasSize(3);
+		assertThat(cache.freshCatalogCalls).hasValue(afterColdLoad + 1);
+
+		// Missing catalog -> clears L1 and reloads via provider.
+		cache.catalogs.clear();
+		service.catalog();
+		assertThat(provider.catalogCalls).hasValue(2);
+	}
+
+	@Test
+	void roundTripRunsOutboundAndInboundInParallel() {
+		var bothStarted = new CountDownLatch(2);
+		provider.beforeSearchReturn = () -> {
+			bothStarted.countDown();
+			await(bothStarted, 5);
+		};
+
+		var result = service.search(criteria(LocalDate.parse("2026-07-21")));
+
+		assertThat(result.outbound()).hasSize(1);
+		assertThat(result.inbound()).hasSize(1);
+		assertThat(bothStarted.getCount()).isZero();
+	}
+
+	@Test
 	void hashesTheCanonicalLegKeyWithoutProviderCodesOrCredentials() {
 		service.search(criteria(null));
 
@@ -903,6 +1004,10 @@ class TrainSearchServiceTest {
 		private final Map<String, CachedLeg> legs = new ConcurrentHashMap<>();
 		private final Map<String, String> leases = new ConcurrentHashMap<>();
 		private final Map<String, Duration> leaseTtls = new ConcurrentHashMap<>();
+		private final AtomicInteger freshCatalogCalls = new AtomicInteger();
+		private final AtomicInteger freshCatalogSha256Calls = new AtomicInteger();
+		private final AtomicInteger freshLegsCalls = new AtomicInteger();
+		private final AtomicInteger lastFreshLegsBatchSize = new AtomicInteger();
 		private final AtomicInteger freshLegCalls = new AtomicInteger();
 		private final CountDownLatch secondLegRead = new CountDownLatch(1);
 		private final CountDownLatch followerLeaseAttempts = new CountDownLatch(2);
@@ -917,8 +1022,26 @@ class TrainSearchServiceTest {
 		@Override
 		public Optional<CachedCatalog> freshCatalog(String kind, Instant now) {
 			if (failCatalogRead) throw new IllegalStateException("database unavailable");
+			freshCatalogCalls.incrementAndGet();
 			beforeCatalogReturn.run();
 			return Optional.ofNullable(catalogs.get(kind)).filter(value -> value.expiresAt().isAfter(now));
+		}
+
+		@Override
+		public Optional<String> freshCatalogSha256(String kind, Instant now) {
+			if (failCatalogRead) throw new IllegalStateException("database unavailable");
+			freshCatalogSha256Calls.incrementAndGet();
+			beforeCatalogReturn.run();
+			return Optional.ofNullable(catalogs.get(kind))
+				.filter(value -> value.expiresAt().isAfter(now))
+				.map(CachedCatalog::payloadSha256);
+		}
+
+		@Override
+		public Map<String, CachedLeg> freshLegs(java.util.Collection<String> keys, Instant now) {
+			freshLegsCalls.incrementAndGet();
+			lastFreshLegsBatchSize.set(keys.size());
+			return TrainSearchCache.super.freshLegs(keys, now);
 		}
 
 		@Override

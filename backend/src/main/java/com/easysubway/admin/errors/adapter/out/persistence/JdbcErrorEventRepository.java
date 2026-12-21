@@ -4,6 +4,7 @@ import com.easysubway.admin.errors.application.ErrorEventQuery;
 import com.easysubway.admin.errors.application.port.out.ErrorEventRepository;
 import com.easysubway.admin.errors.domain.ErrorEvent;
 import com.easysubway.common.domain.PageResult;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -13,15 +14,17 @@ import java.util.List;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcErrorEventRepository implements ErrorEventRepository {
 
+	static final int DELETE_BATCH_SIZE = 1_000;
+	private static final int MAX_DELETE_BATCHES = 100;
+
 	private final JdbcTemplate jdbcTemplate;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcErrorEventRepository(DataSource dataSource) {
@@ -34,7 +37,7 @@ public class JdbcErrorEventRepository implements ErrorEventRepository {
 
 	@Override
 	public void upsertOccurrence(ErrorEvent event) {
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertOccurrenceWithPostgresql(event);
 			return;
 		}
@@ -167,8 +170,23 @@ public class JdbcErrorEventRepository implements ErrorEventRepository {
 
 	@Override
 	public int deleteOlderThan(Instant cutoffExclusive) {
-		return jdbcTemplate.update(
-			"DELETE FROM error_events WHERE last_occurred_at < ?",
+		return deleteOlderThan(cutoffExclusive, DELETE_BATCH_SIZE, MAX_DELETE_BATCHES);
+	}
+
+	int deleteOlderThan(Instant cutoffExclusive, int batchSize, int maxBatches) {
+		return JdbcDatabaseDialect.deleteInBatches(
+			jdbcTemplate,
+			"""
+				DELETE FROM error_events
+				WHERE id IN (
+					SELECT id
+					FROM error_events
+					WHERE last_occurred_at < ?
+					LIMIT ?
+				)
+				""",
+			batchSize,
+			maxBatches,
 			timestamp(cutoffExclusive)
 		);
 	}
@@ -222,22 +240,13 @@ public class JdbcErrorEventRepository implements ErrorEventRepository {
 	private record FilterSql(String sql, List<Object> args) {
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

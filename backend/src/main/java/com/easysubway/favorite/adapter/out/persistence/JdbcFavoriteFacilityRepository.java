@@ -1,5 +1,6 @@
 package com.easysubway.favorite.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.favorite.application.port.out.DeleteFavoriteFacilityPort;
 import com.easysubway.favorite.application.port.out.LoadFavoriteFacilityAlertTargetPort;
 import com.easysubway.favorite.application.port.out.LoadFavoriteFacilityPort;
@@ -17,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +32,7 @@ public class JdbcFavoriteFacilityRepository implements
 	DeleteUserFavoriteFacilityPort {
 
 	private final JdbcTemplate jdbcTemplate;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcFavoriteFacilityRepository(DataSource dataSource) {
@@ -95,7 +95,7 @@ public class JdbcFavoriteFacilityRepository implements
 	@Override
 	@Transactional
 	public FavoriteFacility saveFavoriteFacility(FavoriteFacility favoriteFacility) {
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertFavoriteFacilityWithPostgresql(favoriteFacility);
 			return favoriteFacility;
 		}
@@ -196,22 +196,13 @@ public class JdbcFavoriteFacilityRepository implements
 		);
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

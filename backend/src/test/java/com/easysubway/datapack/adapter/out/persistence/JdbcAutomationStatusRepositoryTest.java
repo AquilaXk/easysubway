@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.easysubway.datapack.application.port.out.AutomationStatusRepository.SaveResult;
 import com.easysubway.datapack.application.port.out.AutomationStatusRepository.StoredPayload;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,5 +62,33 @@ class JdbcAutomationStatusRepositoryTest {
 		assertThat(stored.payloadJson()).isEqualTo("{\"v\":2}");
 		assertThat(stored.receivedAt()).isEqualTo(T0.plusSeconds(61));
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM datapack_automation_status", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("동시 최초 저장으로 INSERT가 중복 충돌하면 기존 행과 새로움을 다시 비교해 수렴한다")
+	void retriesWithFreshnessCheckWhenConcurrentFirstInsertCollides() {
+		AtomicBoolean injected = new AtomicBoolean(false);
+		JdbcTemplate racingJdbcTemplate = new JdbcTemplate(jdbcTemplate.getDataSource()) {
+			@Override
+			public int update(String sql, Object... args) {
+				if (sql.startsWith("INSERT INTO datapack_automation_status") && injected.compareAndSet(false, true)) {
+					super.update(
+						"INSERT INTO datapack_automation_status (id, payload_json, generated_at, received_at) VALUES (1, ?, ?, ?)",
+						"{\"v\":0}",
+						OffsetDateTime.ofInstant(T0.minusSeconds(60), ZoneOffset.UTC),
+						OffsetDateTime.ofInstant(T0.minusSeconds(60), ZoneOffset.UTC)
+					);
+				}
+				return super.update(sql, args);
+			}
+		};
+		var racingRepository = new JdbcAutomationStatusRepository(racingJdbcTemplate);
+
+		SaveResult result = racingRepository.save("{\"v\":1}", T0, T0.plusSeconds(5));
+
+		assertThat(result).isEqualTo(SaveResult.ACCEPTED);
+		StoredPayload stored = racingRepository.findLatest().orElseThrow();
+		assertThat(stored.payloadJson()).isEqualTo("{\"v\":1}");
+		assertThat(stored.generatedAt()).isEqualTo(T0);
 	}
 }

@@ -148,6 +148,27 @@ class JdbcAdminAuditEventRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("actor 전후 조회는 동일 occurred_at에서 audit_id 튜플 비교로 순서를 정확히 가른다")
+	void findActorContextBreaksTimestampTiesWithTupleComparison() {
+		var repository = new JdbcAdminAuditEventRepository(adminAuditDataSource());
+		LocalDateTime sameTime = LocalDateTime.of(2026, 6, 27, 10, 0);
+		repository.save(fullEvent(AdminAuditEventType.ADMIN_ACTION, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "tie-1", "업무 맥락", sameTime));
+		repository.save(fullEvent(AdminAuditEventType.ADMIN_ACTION, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "tie-2", "업무 맥락", sameTime));
+		repository.save(fullEvent(AdminAuditEventType.ADMIN_ACTION, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "tie-3", "업무 맥락", sameTime));
+
+		AdminAuditEvent pivot = repository.search(
+				new AdminAuditQuery(null, "admin-a", null, "tie-2", null, null, false, 0, 10))
+			.getFirst();
+
+		var context = repository.findActorContext(pivot, AdminAuditEventType.ADMIN_ACTION, false, 5);
+		assertThat(context.before()).extracting(AdminAuditEvent::targetId).containsExactly("tie-1");
+		assertThat(context.after()).extracting(AdminAuditEvent::targetId).containsExactly("tie-3");
+	}
+
+	@Test
 	@DisplayName("target 검색은 LIKE 메타문자(%,_)를 리터럴로 이스케이프해 오매칭을 막는다")
 	void searchEscapesLikeMetacharacters() {
 		var repository = new JdbcAdminAuditEventRepository(adminAuditDataSource());
@@ -160,6 +181,52 @@ class JdbcAdminAuditEventRepositoryTest {
 		// '%'가 와일드카드로 해석되면 axb도 매칭되지만, 이스케이프되어 a%b만 매칭돼야 한다.
 		assertThat(repository.search(query(null, null, null, "a%b", false)))
 			.extracting(AdminAuditEvent::targetId).containsExactly("a%b");
+	}
+
+	@Test
+	@DisplayName("내보내기·개인정보 제외 필터·radius 0 타임라인 조회를 정확히 처리한다")
+	void exportAndExcludePrivacyReadAndZeroRadiusContext() {
+		var repository = new JdbcAdminAuditEventRepository(adminAuditDataSource());
+		LocalDateTime base = LocalDateTime.of(2026, 6, 27, 9, 0);
+		repository.save(fullEvent(AdminAuditEventType.ADMIN_ACTION, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "a-1", "업무 맥락", base));
+		repository.save(fullEvent(AdminAuditEventType.PRIVACY_READ, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "priv-1", "업무 맥락", base.plusMinutes(1)));
+		repository.save(fullEvent(AdminAuditEventType.ADMIN_ACTION, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "a-2", "업무 맥락", base.plusMinutes(2)));
+		repository.save(fullEvent(AdminAuditEventType.PRIVACY_READ, "admin-a", AdminAuditOutcome.SUCCESS,
+			"REPORT", "priv-2", "업무 맥락", base.plusMinutes(3)));
+
+		// 조건 없는 질의의 findForExport(lines 104-111, 236)
+		assertThat(repository.findForExport(query(null, null, null, null, false), 2))
+			.extracting(AdminAuditEvent::targetId)
+			.containsExactly("priv-2", "a-2");
+
+		// excludePrivacyRead=true 검색(lines 232-233)
+		AdminAuditQuery withoutPrivacy = AdminAuditQuery.of(
+			null, null, null, null, null, null, null, false, null, null, true);
+		assertThat(repository.search(withoutPrivacy))
+			.extracting(AdminAuditEvent::targetId)
+			.containsExactly("a-2", "a-1");
+
+		AdminAuditEvent privacyEvent = repository.search(query(AdminAuditEventType.PRIVACY_READ, null, null, "priv-1", false))
+			.getFirst();
+		AdminAuditEvent pivotAction = repository.search(query(AdminAuditEventType.ADMIN_ACTION, null, null, "a-2", false))
+			.getFirst();
+
+		// findById excludePrivacyRead=true(lines 152-153)
+		assertThat(repository.findById(privacyEvent.id(), null, true)).isEmpty();
+		assertThat(repository.findById(pivotAction.id(), null, true)).isPresent();
+
+		// findActorContext radius <= 0(line 164)
+		var emptyContext = repository.findActorContext(pivotAction, null, false, 0);
+		assertThat(emptyContext.before()).isEmpty();
+		assertThat(emptyContext.after()).isEmpty();
+
+		// findActorContext excludePrivacyRead=true(lines 187-188)
+		var filteredContext = repository.findActorContext(pivotAction, null, true, 5);
+		assertThat(filteredContext.before()).extracting(AdminAuditEvent::targetId).containsExactly("a-1");
+		assertThat(filteredContext.after()).isEmpty();
 	}
 
 	private static AdminAuditQuery query(

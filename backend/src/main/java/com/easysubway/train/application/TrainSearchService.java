@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -78,13 +79,13 @@ public class TrainSearchService {
 	private final Sleeper sleeper;
 	private final Supplier<String> ownerSupplier;
 	private final Object l1Lock = new Object();
-	private final Map<String, CachedLeg> l1 = new LinkedHashMap<>(256, 0.75f, true) {
+	private final Map<String, CachedDecodedLeg> l1 = new LinkedHashMap<>(256, 0.75f, true) {
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<String, CachedLeg> eldest) {
+		protected boolean removeEldestEntry(Map.Entry<String, CachedDecodedLeg> eldest) {
 			return size() > L1_LIMIT;
 		}
 	};
-	private final ConcurrentHashMap<String, CompletableFuture<CachedLeg>> singleFlights = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<String, CompletableFuture<CachedDecodedLeg>> singleFlights = new ConcurrentHashMap<>();
 	private final AtomicReference<CachedDecodedCatalog> l1Catalog = new AtomicReference<>();
 
 	@Autowired
@@ -123,6 +124,18 @@ public class TrainSearchService {
 		try {
 			requireBefore(deadline);
 			Instant now = clock.instant();
+			CachedDecodedCatalog local = l1Catalog.get();
+			if (local != null && local.expiresAt().isAfter(now)) {
+				Optional<String> remoteSha256 = cache.freshCatalogSha256(CATALOG_KIND, now);
+				requireBefore(deadline);
+				if (remoteSha256.isPresent() && Objects.equals(remoteSha256.orElseThrow(), local.payloadSha256())) {
+					return local.entry();
+				}
+				if (remoteSha256.isEmpty()) {
+					l1Catalog.compareAndSet(local, null);
+					return refreshCatalogEntry(now, false, false, deadline);
+				}
+			}
 			var cached = cache.freshCatalog(CATALOG_KIND, now);
 			requireBefore(deadline);
 			return cached
@@ -169,24 +182,47 @@ public class TrainSearchService {
 		try {
 			CatalogEntry catalogEntry = catalogWithMetadata(deadline);
 			validateStations(normalized, catalogEntry);
-			LegResult outbound = direction(
-				catalogEntry,
-				normalized.departureStationId(),
-				normalized.arrivalStationId(),
-				normalized.departureDate(),
-				normalized.trainType(),
-				admittedServiceDay,
-				deadline
-			);
-			LegResult inbound = normalized.returnDate() == null ? null : direction(
-				catalogEntry,
-				normalized.arrivalStationId(),
-				normalized.departureStationId(),
-				normalized.returnDate(),
-				normalized.trainType(),
-				admittedServiceDay,
-				deadline
-			);
+			Instant searchStartedAt = clock.instant();
+			LegResult outbound;
+			LegResult inbound;
+			if (normalized.returnDate() == null) {
+				outbound = direction(
+					catalogEntry,
+					normalized.departureStationId(),
+					normalized.arrivalStationId(),
+					normalized.departureDate(),
+					normalized.trainType(),
+					admittedServiceDay,
+					searchStartedAt,
+					deadline
+				);
+				inbound = null;
+			} else {
+				try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+					Future<LegResult> outboundFuture = executor.submit(() -> direction(
+						catalogEntry,
+						normalized.departureStationId(),
+						normalized.arrivalStationId(),
+						normalized.departureDate(),
+						normalized.trainType(),
+						admittedServiceDay,
+						searchStartedAt,
+						deadline
+					));
+					Future<LegResult> inboundFuture = executor.submit(() -> direction(
+						catalogEntry,
+						normalized.arrivalStationId(),
+						normalized.departureStationId(),
+						normalized.returnDate(),
+						normalized.trainType(),
+						admittedServiceDay,
+						searchStartedAt,
+						deadline
+					));
+					outbound = awaitDirection(outboundFuture, inboundFuture, deadline);
+					inbound = awaitDirection(inboundFuture, outboundFuture, deadline);
+				}
+			}
 			Instant observedAt = inbound == null || outbound.observedAt().isAfter(inbound.observedAt())
 				? outbound.observedAt()
 				: inbound.observedAt();
@@ -340,6 +376,34 @@ public class TrainSearchService {
 		}
 	}
 
+	private LegResult awaitDirection(Future<LegResult> target, Future<LegResult> sibling, Instant deadline) {
+		try {
+			return target.isDone()
+				? target.get()
+				: target.get(Math.max(1L, remaining(deadline).toMillis()), TimeUnit.MILLISECONDS);
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			target.cancel(true);
+			sibling.cancel(true);
+			throw failure("TRAIN_SEARCH_UNAVAILABLE", exception);
+		} catch (TimeoutException exception) {
+			target.cancel(true);
+			sibling.cancel(true);
+			throw failure("TRAIN_SEARCH_UNAVAILABLE", exception);
+		} catch (TrainSearchFailure failure) {
+			target.cancel(true);
+			sibling.cancel(true);
+			throw failure;
+		} catch (ExecutionException exception) {
+			sibling.cancel(true);
+			Throwable cause = exception.getCause();
+			if (cause instanceof TrainSearchFailure typed) {
+				throw typed;
+			}
+			throw failure("TRAIN_SEARCH_UNAVAILABLE", cause);
+		}
+	}
+
 	private LegResult direction(
 		CatalogEntry catalogEntry,
 		String departureStationId,
@@ -347,6 +411,7 @@ public class TrainSearchService {
 		LocalDate date,
 		String requestedTrainType,
 		LocalDate admittedServiceDay,
+		Instant lookupNow,
 		Instant deadline
 	) {
 		Station departure = station(catalogEntry, departureStationId);
@@ -361,10 +426,32 @@ public class TrainSearchService {
 		if (types.isEmpty() || types.stream().anyMatch(type -> type.providerCodes().isEmpty())) {
 			throw failure("TRAIN_SEARCH_UNAVAILABLE");
 		}
-		List<TypeOutcome> outcomes = searchTypes(
-			types, departure, arrival, date, admittedServiceDay, deadline
-		);
-		List<CachedLeg> legs = new ArrayList<>();
+		requireBefore(deadline);
+		List<LegRequest> requests = new ArrayList<>(types.size());
+		List<String> missingKeys = new ArrayList<>(types.size());
+		for (TrainType type : types) {
+			LegQuery query = new LegQuery(
+				departure.id(),
+				arrival.id(),
+				date,
+				type.code(),
+				type.providerCodes(),
+				departure.name(),
+				arrival.name()
+			);
+			String key = key(query);
+			CachedDecodedLeg local = l1Get(key, lookupNow);
+			if (local == null) {
+				missingKeys.add(key);
+			}
+			requests.add(new LegRequest(type.code(), query, key, local));
+		}
+		Map<String, CachedLeg> prefetched = missingKeys.isEmpty()
+			? Map.of()
+			: cache.freshLegs(missingKeys, lookupNow);
+		requireBefore(deadline);
+		List<TypeOutcome> outcomes = searchTypes(requests, prefetched, admittedServiceDay, lookupNow, deadline);
+		List<CachedDecodedLeg> legs = new ArrayList<>();
 		List<String> unavailableTrainTypes = new ArrayList<>();
 		TrainSearchFailure firstFailure = null;
 		for (TypeOutcome outcome : outcomes) {
@@ -378,16 +465,28 @@ public class TrainSearchService {
 		if (legs.isEmpty()) {
 			throw firstFailure == null ? failure("TRAIN_SEARCH_UNAVAILABLE") : firstFailure;
 		}
+		List<Journey> allJourneys = new ArrayList<>();
+		Instant observedAt = legs.getFirst().leg().observedAt();
+		Instant expiresAt = legs.getFirst().leg().expiresAt();
+		for (CachedDecodedLeg decoded : legs) {
+			allJourneys.addAll(decoded.journeys());
+			Instant legObservedAt = decoded.leg().observedAt();
+			if (legObservedAt.isAfter(observedAt)) {
+				observedAt = legObservedAt;
+			}
+			Instant legExpiresAt = decoded.leg().expiresAt();
+			if (legExpiresAt.isBefore(expiresAt)) {
+				expiresAt = legExpiresAt;
+			}
+		}
+		allJourneys.sort(Comparator.comparing(Journey::departureAt)
+			.thenComparing(Journey::arrivalAt)
+			.thenComparing(Journey::trainType)
+			.thenComparing(Journey::trainNumber));
 		Map<String, Journey> unique = new LinkedHashMap<>();
-		legs.stream()
-			.flatMap(value -> decodeJourneys(value).stream())
-			.sorted(Comparator.comparing(Journey::departureAt)
-				.thenComparing(Journey::arrivalAt)
-				.thenComparing(Journey::trainType)
-				.thenComparing(Journey::trainNumber))
-			.forEach(journey -> unique.putIfAbsent(journeyKey(journey), journey));
-		Instant observedAt = legs.stream().map(CachedLeg::observedAt).max(Comparator.naturalOrder()).orElseThrow();
-		Instant expiresAt = legs.stream().map(CachedLeg::expiresAt).min(Comparator.naturalOrder()).orElseThrow();
+		for (Journey journey : allJourneys) {
+			unique.putIfAbsent(journeyKey(journey), journey);
+		}
 		return new LegResult(
 			observedAt,
 			expiresAt,
@@ -397,26 +496,27 @@ public class TrainSearchService {
 	}
 
 	private List<TypeOutcome> searchTypes(
-		List<TrainType> types,
-		Station departure,
-		Station arrival,
-		LocalDate date,
+		List<LegRequest> requests,
+		Map<String, CachedLeg> prefetched,
 		LocalDate admittedServiceDay,
+		Instant lookupNow,
 		Instant deadline
 	) {
-		if (types.size() == 1) {
-			return List.of(searchType(types.getFirst(), departure, arrival, date, admittedServiceDay, deadline));
+		if (requests.size() == 1) {
+			LegRequest request = requests.getFirst();
+			return List.of(searchType(request, prefetched.get(request.key()), admittedServiceDay, lookupNow, deadline));
 		}
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-			List<Future<TypeOutcome>> futures = new ArrayList<>(types.size());
-			for (TrainType type : types) {
+			List<Future<TypeOutcome>> futures = new ArrayList<>(requests.size());
+			for (LegRequest request : requests) {
+				CachedLeg shared = prefetched.get(request.key());
 				futures.add(executor.submit(
-					() -> searchType(type, departure, arrival, date, admittedServiceDay, deadline)
+					() -> searchType(request, shared, admittedServiceDay, lookupNow, deadline)
 				));
 			}
-			List<TypeOutcome> outcomes = new ArrayList<>(types.size());
-			for (int i = 0, size = types.size(); i < size; i++) {
-				TrainType type = types.get(i);
+			List<TypeOutcome> outcomes = new ArrayList<>(requests.size());
+			for (int i = 0, size = requests.size(); i < size; i++) {
+				LegRequest request = requests.get(i);
 				Future<TypeOutcome> future = futures.get(i);
 				try {
 					TypeOutcome outcome = future.isDone()
@@ -425,73 +525,68 @@ public class TrainSearchService {
 					outcomes.add(outcome);
 				} catch (InterruptedException exception) {
 					Thread.currentThread().interrupt();
-					outcomes.add(stopType(type, future, exception));
+					outcomes.add(stopType(request.trainType(), future, exception));
 				} catch (TimeoutException exception) {
-					outcomes.add(stopType(type, future, exception));
+					outcomes.add(stopType(request.trainType(), future, exception));
 				} catch (TrainSearchFailure exception) {
-					outcomes.add(stopType(type, future, exception));
+					outcomes.add(stopType(request.trainType(), future, exception));
 				} catch (ExecutionException exception) {
 					Throwable cause = exception.getCause();
 					TrainSearchFailure failure = cause instanceof TrainSearchFailure typed
 						? typed
 						: failure("TRAIN_SEARCH_UNAVAILABLE", cause);
-					outcomes.add(TypeOutcome.failure(type.code(), failure));
+					outcomes.add(TypeOutcome.failure(request.trainType(), failure));
 				}
 			}
 			return outcomes;
 		}
 	}
 
-	private TypeOutcome stopType(TrainType type, Future<TypeOutcome> future, Throwable cause) {
+	private TypeOutcome stopType(String trainType, Future<TypeOutcome> future, Throwable cause) {
 		future.cancel(true);
-		return TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", cause));
+		return TypeOutcome.failure(trainType, failure("TRAIN_SEARCH_UNAVAILABLE", cause));
 	}
 
 	private TypeOutcome searchType(
-		TrainType type,
-		Station departure,
-		Station arrival,
-		LocalDate date,
+		LegRequest request,
+		CachedLeg prefetched,
 		LocalDate admittedServiceDay,
+		Instant lookupNow,
 		Instant deadline
 	) {
 		try {
 			requireBefore(deadline);
-			CachedLeg loaded = leg(new LegQuery(
-				departure.id(),
-				arrival.id(),
-				date,
-				type.code(),
-				type.providerCodes(),
-				departure.name(),
-				arrival.name()
-			), admittedServiceDay, deadline);
-			return TypeOutcome.success(type.code(), loaded);
+			CachedDecodedLeg loaded = leg(request, prefetched, admittedServiceDay, lookupNow, deadline);
+			return TypeOutcome.success(request.trainType(), loaded);
 		} catch (TrainSearchFailure failure) {
-			return TypeOutcome.failure(type.code(), failure);
+			return TypeOutcome.failure(request.trainType(), failure);
 		} catch (RuntimeException exception) {
-			return TypeOutcome.failure(type.code(), failure("TRAIN_SEARCH_UNAVAILABLE", exception));
+			return TypeOutcome.failure(request.trainType(), failure("TRAIN_SEARCH_UNAVAILABLE", exception));
 		}
 	}
 
-	private CachedLeg leg(LegQuery query, LocalDate admittedServiceDay, Instant deadline) {
+	private CachedDecodedLeg leg(
+		LegRequest request,
+		CachedLeg prefetched,
+		LocalDate admittedServiceDay,
+		Instant lookupNow,
+		Instant deadline
+	) {
 		requireBefore(deadline);
-		String key = key(query);
-		Instant now = clock.instant();
-		CachedLeg local = l1Get(key, now);
-		if (local != null) return validLeg(key, local);
-		var shared = cache.freshLeg(key, now);
-		requireBefore(deadline);
-		if (shared.isPresent()) {
-			CachedLeg value = validLeg(key, shared.orElseThrow());
-			remember(key, value);
-			return value;
+		if (request.localHit() != null) {
+			return request.localHit();
 		}
-		var pending = new CompletableFuture<CachedLeg>();
+		String key = request.key();
+		if (prefetched != null) {
+			CachedDecodedLeg decoded = decodeValidLeg(key, prefetched);
+			remember(key, decoded);
+			return decoded;
+		}
+		var pending = new CompletableFuture<CachedDecodedLeg>();
 		var existing = singleFlights.putIfAbsent(key, pending);
 		if (existing != null) return await(existing, deadline);
 		try {
-			CachedLeg loaded = loadLeg(key, query, admittedServiceDay, now, deadline);
+			CachedDecodedLeg loaded = loadLeg(key, request.query(), admittedServiceDay, lookupNow, deadline);
 			pending.complete(loaded);
 			return loaded;
 		} catch (RuntimeException exception) {
@@ -502,7 +597,7 @@ public class TrainSearchService {
 		}
 	}
 
-	private CachedLeg loadLeg(String key, LegQuery query, LocalDate admittedServiceDay, Instant now, Instant deadline) {
+	private CachedDecodedLeg loadLeg(String key, LegQuery query, LocalDate admittedServiceDay, Instant now, Instant deadline) {
 		String owner = ownerSupplier.get();
 		if (!cache.tryAcquireLease(key, owner, now, LEG_LEASE_TTL)) {
 			return pollForShared(key, query, admittedServiceDay, deadline);
@@ -510,7 +605,7 @@ public class TrainSearchService {
 		return loadOwnedLeg(key, query, admittedServiceDay, owner, deadline);
 	}
 
-	private CachedLeg loadOwnedLeg(
+	private CachedDecodedLeg loadOwnedLeg(
 		String key,
 		LegQuery query,
 		LocalDate admittedServiceDay,
@@ -534,10 +629,11 @@ public class TrainSearchService {
 				expiresAt(query, admittedServiceDay, completedAt)
 			);
 			validLeg(key, loaded);
+			CachedDecodedLeg decoded = decodeValidLeg(key, loaded);
 			if (!cache.storeLegAndRelease(key, owner, loaded)) throw failure("TRAIN_SEARCH_UNAVAILABLE");
 			released = true;
-			remember(key, loaded);
-			return loaded;
+			remember(key, decoded);
+			return decoded;
 		} catch (ProviderFailure exception) {
 			throw failure(providerFailureCode(exception), exception);
 		} finally {
@@ -559,16 +655,16 @@ public class TrainSearchService {
 		return futureTtl.isBefore(serviceDayStart) ? futureTtl : serviceDayStart;
 	}
 
-	private CachedLeg pollForShared(String key, LegQuery query, LocalDate admittedServiceDay, Instant deadline) {
+	private CachedDecodedLeg pollForShared(String key, LegQuery query, LocalDate admittedServiceDay, Instant deadline) {
 		for (Duration delay : LEASE_POLLS) {
 			sleep(delay, deadline);
 			Instant now = clock.instant();
 			var cached = cache.freshLeg(key, now);
 			requireBefore(deadline);
 			if (cached.isPresent()) {
-				CachedLeg value = validLeg(key, cached.orElseThrow());
-				remember(key, value);
-				return value;
+				CachedDecodedLeg decoded = decodeValidLeg(key, cached.orElseThrow());
+				remember(key, decoded);
+				return decoded;
 			}
 			String owner = ownerSupplier.get();
 			if (cache.tryAcquireLease(key, owner, now, LEG_LEASE_TTL)) {
@@ -689,6 +785,11 @@ public class TrainSearchService {
 		return new Catalog(catalog.observedAt(), catalog.stations(), normalized);
 	}
 
+	private CachedDecodedLeg decodeValidLeg(String requestedKey, CachedLeg cached) {
+		validLeg(requestedKey, cached);
+		return new CachedDecodedLeg(cached, List.copyOf(decodeJourneys(cached)));
+	}
+
 	private CachedLeg validLeg(String requestedKey, CachedLeg cached) {
 		if (!Objects.equals(requestedKey, cached.key())
 			|| !Objects.equals(requestedKey, sha256(cached.normalizedQueryJson()))) {
@@ -725,11 +826,11 @@ public class TrainSearchService {
 		}
 	}
 
-	private CachedLeg l1Get(String key, Instant now) {
+	private CachedDecodedLeg l1Get(String key, Instant now) {
 		synchronized (l1Lock) {
-			CachedLeg value = l1.get(key);
+			CachedDecodedLeg value = l1.get(key);
 			if (value == null) return null;
-			if (!value.expiresAt().isAfter(now)) {
+			if (!value.leg().expiresAt().isAfter(now)) {
 				l1.remove(key);
 				return null;
 			}
@@ -737,7 +838,7 @@ public class TrainSearchService {
 		}
 	}
 
-	private void remember(String key, CachedLeg value) {
+	private void remember(String key, CachedDecodedLeg value) {
 		synchronized (l1Lock) {
 			l1.put(key, value);
 		}
@@ -750,9 +851,9 @@ public class TrainSearchService {
 		}
 		int purged = 0;
 		synchronized (l1Lock) {
-			Iterator<Map.Entry<String, CachedLeg>> iterator = l1.entrySet().iterator();
+			Iterator<Map.Entry<String, CachedDecodedLeg>> iterator = l1.entrySet().iterator();
 			while (iterator.hasNext()) {
-				if (!iterator.next().getValue().expiresAt().isAfter(now)) {
+				if (!iterator.next().getValue().leg().expiresAt().isAfter(now)) {
 					iterator.remove();
 					purged += 1;
 				}
@@ -761,7 +862,7 @@ public class TrainSearchService {
 		return purged;
 	}
 
-	private CachedLeg await(CompletableFuture<CachedLeg> future, Instant deadline) {
+	private CachedDecodedLeg await(CompletableFuture<CachedDecodedLeg> future, Instant deadline) {
 		try {
 			Duration remaining = remaining(deadline);
 			return future.get(Math.max(1L, remaining.toMillis()), TimeUnit.MILLISECONDS);
@@ -916,8 +1017,12 @@ public class TrainSearchService {
 		List<String> unavailableTrainTypes
 	) {}
 
-	private record TypeOutcome(String trainType, CachedLeg leg, TrainSearchFailure failure) {
-		private static TypeOutcome success(String trainType, CachedLeg leg) {
+	private record CachedDecodedLeg(CachedLeg leg, List<Journey> journeys) {}
+
+	private record LegRequest(String trainType, LegQuery query, String key, CachedDecodedLeg localHit) {}
+
+	private record TypeOutcome(String trainType, CachedDecodedLeg leg, TrainSearchFailure failure) {
+		private static TypeOutcome success(String trainType, CachedDecodedLeg leg) {
 			return new TypeOutcome(trainType, leg, null);
 		}
 

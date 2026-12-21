@@ -1,15 +1,21 @@
 package com.easysubway.train.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.train.application.TrainSearchCache;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +27,7 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 	private static final int MAX_PURGE_BATCHES = 50;
 
 	private final JdbcTemplate jdbcTemplate;
-	private volatile DatabaseDialect databaseDialect;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcTrainSearchCache(DataSource dataSource) {
@@ -55,6 +61,21 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 	}
 
 	@Override
+	public Optional<String> freshCatalogSha256(String kind, Instant now) {
+		Objects.requireNonNull(kind, "kind must not be null");
+		Objects.requireNonNull(now, "now must not be null");
+		return jdbcTemplate.query(
+			"""
+				SELECT payload_sha256
+				FROM train_catalog_cache
+				WHERE catalog_kind = ? AND expires_at > CURRENT_TIMESTAMP
+				""",
+			(rs, rowNum) -> rs.getString("payload_sha256"),
+			kind
+		).stream().findFirst();
+	}
+
+	@Override
 	@Transactional(timeout = 2)
 	public void replaceCatalog(List<CachedCatalog> catalogs) {
 		Objects.requireNonNull(catalogs, "catalogs must not be null");
@@ -81,7 +102,6 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 	}
 
 	@Override
-	@Transactional(timeout = 2)
 	public Optional<CachedLeg> freshLeg(String key, Instant now) {
 		Objects.requireNonNull(key, "key must not be null");
 		Objects.requireNonNull(now, "now must not be null");
@@ -89,19 +109,58 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 			"""
 				SELECT cache_key, normalized_query_json, payload_json, payload_sha256, observed_at, expires_at
 				FROM train_search_cache
-				WHERE cache_key = ? AND payload_json IS NOT NULL AND expires_at > CURRENT_TIMESTAMP
+				WHERE cache_key = ? AND payload_json IS NOT NULL AND expires_at > ?
 				""",
-			(rs, rowNum) -> new CachedLeg(
-				rs.getString("cache_key"),
-				rs.getString("normalized_query_json"),
-				rs.getString("payload_json"),
-				rs.getString("payload_sha256"),
-				rs.getTimestamp("observed_at").toInstant(),
-				rs.getTimestamp("expires_at").toInstant()
-			),
-			key
+			this::mapLeg,
+			key,
+			Timestamp.from(now)
 		);
 		return rows.stream().findFirst();
+	}
+
+	@Override
+	public Map<String, CachedLeg> freshLegs(Collection<String> keys, Instant now) {
+		Objects.requireNonNull(keys, "keys must not be null");
+		Objects.requireNonNull(now, "now must not be null");
+		List<String> distinctKeys = keys.stream()
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList();
+		if (distinctKeys.isEmpty()) {
+			return Map.of();
+		}
+		String placeholders = String.join(", ", Collections.nCopies(distinctKeys.size(), "?"));
+		Object[] args = new Object[distinctKeys.size() + 1];
+		for (int i = 0; i < distinctKeys.size(); i++) {
+			args[i] = distinctKeys.get(i);
+		}
+		args[distinctKeys.size()] = Timestamp.from(now);
+		List<CachedLeg> rows = jdbcTemplate.query(
+			"SELECT cache_key, normalized_query_json, payload_json, payload_sha256, observed_at, expires_at "
+				+ "FROM train_search_cache "
+				+ "WHERE cache_key IN (" + placeholders + ") AND payload_json IS NOT NULL AND expires_at > ?",
+			this::mapLeg,
+			args
+		);
+		if (rows.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, CachedLeg> byKey = HashMap.newHashMap(rows.size());
+		for (CachedLeg leg : rows) {
+			byKey.put(leg.key(), leg);
+		}
+		return byKey;
+	}
+
+	private CachedLeg mapLeg(ResultSet rs, int rowNum) throws SQLException {
+		return new CachedLeg(
+			rs.getString("cache_key"),
+			rs.getString("normalized_query_json"),
+			rs.getString("payload_json"),
+			rs.getString("payload_sha256"),
+			rs.getTimestamp("observed_at").toInstant(),
+			rs.getTimestamp("expires_at").toInstant()
+		);
 	}
 
 	@Override
@@ -114,7 +173,7 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 		if (ttl.isZero() || ttl.isNegative()) {
 			throw new IllegalArgumentException("ttl must be positive");
 		}
-		if (databaseDialect() == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
 			long ttlMicros = Math.max(1L, (ttl.toNanos() + 999L) / 1000L);
 			return jdbcTemplate.update(
 				"""
@@ -202,7 +261,6 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 
 
 	@Override
-	@Transactional(timeout = 2)
 	public int purgeExpiredBefore(Instant cutoff) {
 		Objects.requireNonNull(cutoff, "cutoff must not be null");
 		Timestamp cutoffTs = Timestamp.from(cutoff);
@@ -245,22 +303,13 @@ public class JdbcTrainSearchCache implements TrainSearchCache {
 		return value.toInstant();
 	}
 
-	private DatabaseDialect databaseDialect() {
-		DatabaseDialect cached = this.databaseDialect;
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
 		if (cached != null) {
 			return cached;
 		}
-		DatabaseDialect detected = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		DatabaseDialect resolved = detected == null ? DatabaseDialect.POSTGRESQL : detected;
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.databaseDialect = resolved;
 		return resolved;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }
