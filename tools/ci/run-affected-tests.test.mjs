@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import test from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +113,55 @@ test('hasNodeTestSurfaceChange distinguishes non-Node changes from Node-tested s
   assert.equal(hasNodeTestSurfaceChange(['contracts/api/journey-v3.openapi.yaml']), true);
   assert.equal(hasNodeTestSurfaceChange(['.github/workflows/ci.yml']), true);
   assert.equal(hasNodeTestSurfaceChange(['package.json']), true);
+});
+
+function createFixtureRepo(files) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'affected-tests-'));
+  for (const [relativePath, content] of Object.entries(files)) {
+    const fullPath = path.join(root, relativePath);
+    mkdirSync(path.dirname(fullPath), { recursive: true });
+    writeFileSync(fullPath, content);
+  }
+  return root;
+}
+
+test('findAffectedTests returns no Node tests for non-Node only changes', () => {
+  const changed = ['apps/mobile/lib/sample_widget.dart', 'backend/src/main/java/Sample.java'];
+  assert.equal(hasNodeTestSurfaceChange(changed), false);
+  assert.deepEqual(findAffectedTests(changed, REPO_ROOT, { readFile: () => '' }), []);
+});
+
+test('findAffectedTests distinguishes identical basenames in different directories', () => {
+  const root = createFixtureRepo({
+    'tools/a/same-dir.test.mjs': "import { value } from './util.mjs';\n",
+    'tools/b/other-dir.test.mjs': "import { value } from './util.mjs';\n",
+    'tools/c/relative-import.test.mjs': "import { value } from '../a/util.mjs';\n",
+    'tools/d/reference.test.mjs': "const target = 'tools/a/util.mjs';\n",
+  });
+  try {
+    assert.deepEqual(findAffectedTests(['tools/a/util.mjs'], root), [
+      'tools/a/same-dir.test.mjs',
+      'tools/c/relative-import.test.mjs',
+      'tools/d/reference.test.mjs',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('findAffectedTests handles deleted files without running missing tests', () => {
+  const root = createFixtureRepo({
+    'tools/a/imports-deleted.test.mjs': "import { value } from './deleted.mjs';\n",
+    'tools/a/paired.test.mjs': '// paired source test\n',
+    'tools/a/kept.test.mjs': "import { value } from './kept.mjs';\n",
+  });
+  try {
+    assert.deepEqual(findAffectedTests(['tools/a/deleted.mjs'], root), ['tools/a/imports-deleted.test.mjs']);
+    assert.deepEqual(findAffectedTests(['tools/a/paired.mjs'], root), ['tools/a/paired.test.mjs']);
+    assert.deepEqual(findAffectedTests(['tools/a/removed.test.mjs'], root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('findAffectedTests avoids substring basename false positives', () => {

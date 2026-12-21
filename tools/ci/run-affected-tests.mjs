@@ -229,7 +229,6 @@ function addContractTests(changed, allTests, affected) {
   }
 }
 
-const GENERIC_BASENAMES = new Set(['index.mjs', 'index.js', 'package.json']);
 const NODE_TEST_SURFACE_PREFIXES = ['tools/', 'backend/tools/', 'contracts/', 'release/', '.github/'];
 
 export function hasNodeTestSurfaceChange(changedFiles) {
@@ -244,31 +243,45 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 
+function buildPathMatcher(token) {
+  return new RegExp(`(?:^|[\\s'"\`(/\\\\])${escapeRegExp(token)}(?=$|[\\s'"\`),;:])`, 'u');
+}
+
 function buildImportMatchers(nonDirectChanged) {
   const matchers = [];
   const seen = new Set();
   for (const changed of nonDirectChanged) {
     if (!seen.has(changed)) {
       seen.add(changed);
-      matchers.push({ literal: changed, pattern: null });
+      matchers.push({ literal: changed, pattern: buildPathMatcher(changed) });
     }
     const base = path.posix.basename(changed);
     const parent = path.posix.basename(path.posix.dirname(changed));
-    const token = GENERIC_BASENAMES.has(base) && parent && parent !== '.' ? `${parent}/${base}` : base;
+    const token = parent && parent !== '.' ? `${parent}/${base}` : base;
     if (!seen.has(`tok:${token}`)) {
       seen.add(`tok:${token}`);
-      matchers.push({
-        literal: token,
-        pattern: new RegExp(`(?:^|[\\s'"\`(/\\\\])${escapeRegExp(token)}(?=$|[\\s'"\`),;:])`, 'u'),
-      });
+      matchers.push({ literal: token, pattern: buildPathMatcher(token) });
     }
   }
   return matchers;
 }
 
+function importsChangedModule(testFile, content, changedSet) {
+  if (!content.includes('./') && !content.includes('../')) return false;
+  const testDir = path.posix.dirname(testFile);
+  for (const match of content.matchAll(/(['"`])(\.{1,2}\/[^'"`]+)\1/gu)) {
+    const target = path.posix.normalize(path.posix.join(testDir, match[2]));
+    if (target !== '..' && !target.startsWith('../') && changedSet.has(target)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affected, readFile) {
   if (nonDirectChanged.length === 0) return;
   const matchers = buildImportMatchers(nonDirectChanged);
+  const changedSet = new Set(nonDirectChanged);
   for (const testFile of allTests) {
     if (affected.has(testFile)) continue;
     let content;
@@ -277,9 +290,13 @@ function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affect
     } catch {
       continue;
     }
+    if (importsChangedModule(testFile, content, changedSet)) {
+      affected.add(testFile);
+      continue;
+    }
     for (const matcher of matchers) {
       if (!content.includes(matcher.literal)) continue;
-      if (matcher.pattern === null || matcher.pattern.test(content)) {
+      if (matcher.pattern.test(content)) {
         affected.add(testFile);
         break;
       }
