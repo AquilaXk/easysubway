@@ -224,7 +224,7 @@ function addContractTests(changed, allTests, affected) {
   }
 }
 
-const GENERIC_BASENAMES = new Set(['index.mjs', 'index.js', 'README.md', 'package.json']);
+const GENERIC_BASENAMES = new Set(['index.mjs', 'index.js', 'package.json']);
 const NODE_TEST_SURFACE_PREFIXES = ['tools/', 'backend/tools/', 'contracts/', 'release/', '.github/'];
 
 export function hasNodeTestSurfaceChange(changedFiles) {

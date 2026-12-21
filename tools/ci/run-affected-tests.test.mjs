@@ -107,7 +107,7 @@ test('findAffectedTests includes backend/tools test files when backend/tools sou
 });
 
 test('hasNodeTestSurfaceChange distinguishes non-Node changes from Node-tested surfaces', () => {
-  assert.equal(hasNodeTestSurfaceChange(['apps/mobile/lib/main.dart', 'backend/src/main/java/App.java']), false);
+  assert.equal(hasNodeTestSurfaceChange(['apps/mobile/lib/sample_widget.dart', 'backend/src/main/java/Sample.java']), false);
   assert.equal(hasNodeTestSurfaceChange(['tools/ci/precheck.mjs']), true);
   assert.equal(hasNodeTestSurfaceChange(['contracts/api/journey-v3.openapi.yaml']), true);
   assert.equal(hasNodeTestSurfaceChange(['.github/workflows/ci.yml']), true);
