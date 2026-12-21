@@ -1497,4 +1497,3 @@ void _registerFacilityReportWidgetTests() {
     expect(submitButton.onPressed, isNotNull);
   });
 }
-

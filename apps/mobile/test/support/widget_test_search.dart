@@ -1192,4 +1192,3 @@ void _registerSearchWidgetTests() {
     );
   });
 }
-

@@ -2903,4 +2903,3 @@ void _registerSettingsWidgetTests() {
     }
   });
 }
-

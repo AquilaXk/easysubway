@@ -3060,4 +3060,3 @@ void _registerNetworkMapWidgetTests() {
     expect(find.text('최근 경로를 불러오지 못했어요'), findsNothing);
   });
 }
-

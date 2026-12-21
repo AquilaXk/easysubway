@@ -923,4 +923,3 @@ void _registerHomeWidgetTests() {
     expect(find.byKey(const Key('networkMapRouteDraftOverlay')), findsNothing);
   });
 }
-

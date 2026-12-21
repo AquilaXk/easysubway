@@ -1452,4 +1452,3 @@ void _registerAppShellWidgetTests() {
     });
   });
 }
-

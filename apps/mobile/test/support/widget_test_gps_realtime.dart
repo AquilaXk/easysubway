@@ -2832,4 +2832,3 @@ void _registerGpsRealtimeWidgetTests() {
     expect(errors, hasLength(3));
   });
 }
-
