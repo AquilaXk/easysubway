@@ -17,6 +17,8 @@ import '../domain/train_search_scope_policy.dart';
 
 part 'train_search_input_sections.dart';
 part 'train_search_result_sections.dart';
+part 'train_search_result_controls.dart';
+part 'train_search_journey_card.dart';
 part 'train_timetable_modal_content.dart';
 
 const _tabularFigures = <FontFeature>[FontFeature.tabularFigures()];
