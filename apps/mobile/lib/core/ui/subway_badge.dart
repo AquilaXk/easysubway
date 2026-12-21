@@ -1,4 +1,3 @@
-// Ported/adapted from flutter-shadcn-ui ShadBadge (MIT License, https://github.com/nank1ro/flutter-shadcn-ui).
 import 'package:flutter/widgets.dart';
 
 import '../../accessible_design.dart';

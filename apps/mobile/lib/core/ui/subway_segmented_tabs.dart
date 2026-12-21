@@ -1,4 +1,3 @@
-// Ported/adapted from Forui FTabs & flutter-shadcn-ui ShadToggleGroup (MIT License).
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';

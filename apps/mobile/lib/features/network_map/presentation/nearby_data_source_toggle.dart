@@ -1,6 +1,3 @@
-// EasySubway-native crisp segmented toggle aligned with Forui (MIT) and
-// flutter-shadcn-ui (MIT) border-first tab primitives.
-
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';

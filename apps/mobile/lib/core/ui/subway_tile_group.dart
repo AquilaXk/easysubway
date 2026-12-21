@@ -1,4 +1,3 @@
-// Ported/adapted from Forui FTileGroup & FTile (MIT License, https://github.com/duobaseio/forui).
 import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';

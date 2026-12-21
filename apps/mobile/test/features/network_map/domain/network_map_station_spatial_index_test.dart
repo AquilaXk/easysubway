@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:easysubway_mobile/features/network_map/domain/bitset64_scanner.dart';
 import 'package:easysubway_mobile/features/network_map/domain/flatbush_spatial_index.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_station_spatial_index.dart';
@@ -131,6 +133,35 @@ void main() {
       expect(deepHits, unorderedEquals(List<int>.generate(9, (i) => i)));
     },
   );
+
+  test('Bitset64Scanner는 비트 0·31·32·62·63 경계와 다중 워드 전체 64비트 순회를 정확히 처리한다', () {
+    expect(Bitset64Scanner.trailingZeroCount(0), 64);
+
+    // 0..63 전 비트 단독 위치에 대해 ctz64 및 Bitset64Scanner 동등성 검증
+    for (var bit = 0; bit < 64; bit++) {
+      final word = 1 << bit;
+      expect(Bitset64Scanner.trailingZeroCount(word), bit);
+      expect(FlatbushSpatialIndex.ctz64(word), bit);
+    }
+
+    // 경계 비트 조합(0, 31, 32, 62, 63) + 다음 워드 경계(64, 95, 96, 126, 127)
+    final boundaryIndices = <int>[0, 31, 32, 62, 63, 64, 95, 96, 126, 127];
+    final bitset = Uint64List(3);
+    for (final idx in boundaryIndices) {
+      bitset[idx >> 6] |= 1 << (idx & 63);
+    }
+    final scanned = <int>[];
+    FlatbushSpatialIndex.scanBits(bitset, scanned.add);
+    expect(scanned, boundaryIndices);
+
+    // 모든 비트가 설정된 64비트 워드(-1 = 0xFFFFFFFFFFFFFFFF) 전수 순회
+    final allSet = Uint64List(2)
+      ..[0] = -1
+      ..[1] = 1 << 63;
+    final allScanned = <int>[];
+    Bitset64Scanner.forEachSetBit(allSet, allScanned.add);
+    expect(allScanned, [...List<int>.generate(64, (i) => i), 127]);
+  });
 
   test('canvas는 geometry owner를 조립하고 root private spatial-index를 두지 않는다', () {
     final root = File('lib/app/network_map_screen.dart').readAsStringSync();

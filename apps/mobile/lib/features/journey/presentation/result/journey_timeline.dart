@@ -16,10 +16,8 @@ part 'journey_timeline_station_widgets.dart';
 /// 탑승 구간이 노선색 굵은 선, 걷는 구간이 회색 점선이고, 승차 단계는 열차 아이콘,
 /// 하차 단계는 노선색 정차 링, 도보 행은 점선과 도보 아이콘을 얹는다.
 ///
-/// 행 구조는 OpenTripPlanner otp-ui `packages/itinerary-body/src/ItineraryBody/
-/// place-row.tsx`(MIT)의 LineColumn·PlaceHeader·PlaceDetails 배치와, 같은 저장소
-/// `TransitLegBody/index.tsx`·`intermediate-stops.tsx`의 "N개 역 이동" 펼침 행과
-/// 정차역 점 목록을 따른다. 값은 서버 경로 응답에서 온 [JourneyTimelineNode]만 쓴다.
+/// 행은 선 칸·역 제목·상세 내용 3단 배치로 구성하며, 탑승 구간의 "N개 역 이동"
+/// 펼침 행과 정차역 점 목록을 포함한 모든 값은 서버 경로 응답의 [JourneyTimelineNode]만 쓴다.
 class JourneyTimeline extends StatelessWidget {
   const JourneyTimeline({
     required this.nodes,

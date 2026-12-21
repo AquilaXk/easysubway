@@ -367,9 +367,8 @@ class JourneyResultSummaryView extends StatelessWidget {
 /// 줄이지 않는다. 모두 한 줄에 못 들어가면(큰 글자, 환승이 많을 때) 구간을 다음
 /// 줄로 넘긴다.
 ///
-/// 막대 묶음은 OpenTripPlanner otp-react-redux `lib/components/narrative/metro/
-/// metro-itinerary-routes.tsx`(MIT)처럼 그림은 스크린리더에서 숨기고 경로 전체를
-/// 한 라벨로 읽게 하며, 넘치면 줄을 바꾼다(`flex-wrap: wrap`).
+/// 시각 막대 묶음은 스크린리더에서 숨기고 경로 전체를 단일 시맨틱 라벨로 읽게 하며,
+/// 가로 폭이 부족하면 다음 줄로 줄바꿈한다.
 class JourneySegmentBar extends StatelessWidget {
   const JourneySegmentBar({
     required this.segments,

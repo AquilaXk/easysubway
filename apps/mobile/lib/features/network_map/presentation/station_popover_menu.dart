@@ -1,8 +1,3 @@
-// Anchored station action popover ported from:
-// - Forui FPopover / FPortalArrowDecoration / FPopoverMenu (MIT License, https://github.com/duobaseio/forui)
-// - flutter-shadcn-ui ShadPopover / ShadToggleGroup (MIT License, https://github.com/nank1ro/flutter-shadcn-ui)
-// - Tabler Icons (MIT License, https://github.com/tabler/tabler-icons)
-
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -289,17 +284,19 @@ class StationPopoverMenu extends StatelessWidget {
                   ),
                 ),
                 ClipPath(
-                  clipper: _ForuiPopoverClipper(arrowCenterX: arrowCenterX),
+                  clipper: _StationPopoverBubbleClipper(
+                    arrowCenterX: arrowCenterX,
+                  ),
                   child: GestureDetector(
                     excludeFromSemantics: true,
                     behavior: HitTestBehavior.opaque,
                     onTap: () {},
                     child: CustomPaint(
-                      painter: _ForuiPopoverFillPainter(
+                      painter: _StationPopoverBubbleFillPainter(
                         fillColor: EasySubwayAccessibleColors.surfaceDefault,
                         arrowCenterX: arrowCenterX,
                       ),
-                      foregroundPainter: _ForuiPopoverBorderPainter(
+                      foregroundPainter: _StationPopoverBubbleBorderPainter(
                         borderColor: borderColor,
                         borderWidth: borderWidth,
                         arrowCenterX: arrowCenterX,
@@ -753,67 +750,84 @@ class StationPopoverMenu extends StatelessWidget {
   }
 }
 
-/// Builds a closed continuous path matching Forui's `FPortalArrowDecoration`
-/// (MIT License): rounded card body merged seamlessly with a bottom
-/// filleted arrow whose tip touches `(centerX, size.height)`.
-Path _buildForuiArrowBubblePath(Size size, {double? arrowCenterX}) {
-  final w = size.width;
-  final b = math.max(0.0, size.height - _arrowHeight);
-  final r = math.min(EasySubwayRadius.card, math.min(w, b) / 2);
+/// 둥근 카드 본체와 하단 필렛 삼각 꼬리를 하나의 닫힌 외곽선 [Path]로 만든다.
+///
+/// 하단 꼬리 꼭짓점은 `(clampedCenterX, size.height)`에 맞닿으며,
+/// 밑변과 꼭짓점 접합부는 원호 필렛(`_arrowBaseRadius`, `_arrowTipRadius`)으로
+/// 연속 연결한다.
+@visibleForTesting
+Path buildStationPopoverBubblePath(Size size, {double? arrowCenterX}) {
+  final cardWidth = size.width;
+  final cardHeight = math.max(0.0, size.height - _arrowHeight);
+  final cornerRadius = math.min(
+    EasySubwayRadius.card,
+    math.min(cardWidth, cardHeight) / 2,
+  );
 
-  final half = _arrowWidth / 2;
-  final h = _arrowHeight;
-  final hyp = math.sqrt(half * half + h * h);
+  final halfBase = _arrowWidth / 2;
+  final pointerHeight = _arrowHeight;
+  final flankLength = math.sqrt(
+    halfBase * halfBase + pointerHeight * pointerHeight,
+  );
 
-  final baseTangent = _arrowBaseRadius * h / (hyp + half);
-  final minCenterX = r + half + baseTangent;
-  final maxCenterX = w - r - half - baseTangent;
-  final rawCenterX = arrowCenterX ?? (w / 2);
-  final centerX = maxCenterX >= minCenterX
-      ? rawCenterX.clamp(minCenterX, maxCenterX).toDouble()
-      : w / 2;
+  // 밑변 접합부 원호 필렛 접선 거리: r_b * tan(alpha / 2) = r_b * h / (hyp + half)
+  final baseFilletOffset =
+      _arrowBaseRadius * pointerHeight / (flankLength + halfBase);
+  final minAnchorX = cornerRadius + halfBase + baseFilletOffset;
+  final maxAnchorX = cardWidth - cornerRadius - halfBase - baseFilletOffset;
+  final requestedAnchorX = arrowCenterX ?? (cardWidth / 2);
+  final anchorX = maxAnchorX >= minAnchorX
+      ? requestedAnchorX.clamp(minAnchorX, maxAnchorX).toDouble()
+      : cardWidth / 2;
 
-  // Unit vector pointing down-right from base-left (-half, 0) to apex (0, h).
-  final down = Offset(half / hyp, h / hyp);
-  final apex = Offset(centerX, b + h);
+  // 좌측 밑변(-halfBase, 0)에서 꼭짓점(0, pointerHeight)으로 향하는 단위 벡터
+  final unitFlank = Offset(halfBase / flankLength, pointerHeight / flankLength);
+  final tipApex = Offset(anchorX, cardHeight + pointerHeight);
 
-  final tipTangent = _arrowTipRadius * h / half;
-  final tipLeft = apex - down * tipTangent;
-  final tipRight = Offset(2 * centerX - tipLeft.dx, tipLeft.dy);
+  // 꼭짓점 원호 필렛 접선 거리: r_t * tan(alpha) = r_t * h / half
+  final tipFilletOffset = _arrowTipRadius * pointerHeight / halfBase;
+  final tipLeft = tipApex - unitFlank * tipFilletOffset;
+  final tipRight = Offset(2 * anchorX - tipLeft.dx, tipLeft.dy);
 
-  final baseLeft = Offset(centerX - half, b) + down * baseTangent;
-  final baseRight = Offset(2 * centerX - baseLeft.dx, baseLeft.dy);
+  final baseLeft =
+      Offset(anchorX - halfBase, cardHeight) + unitFlank * baseFilletOffset;
+  final baseRight = Offset(2 * anchorX - baseLeft.dx, baseLeft.dy);
 
-  final edgeLeftX = math.max(r, centerX - half - baseTangent);
-  final edgeRightX = math.min(w - r, centerX + half + baseTangent);
+  final leftJoinX = math.max(
+    cornerRadius,
+    anchorX - halfBase - baseFilletOffset,
+  );
+  final rightJoinX = math.min(
+    cardWidth - cornerRadius,
+    anchorX + halfBase + baseFilletOffset,
+  );
+
+  final cardCorner = Radius.circular(cornerRadius);
+  const baseFillet = Radius.circular(_arrowBaseRadius);
+  const tipFillet = Radius.circular(_arrowTipRadius);
 
   return Path()
-    ..moveTo(r, 0)
-    ..lineTo(w - r, 0)
-    ..arcToPoint(Offset(w, r), radius: Radius.circular(r), clockwise: true)
-    ..lineTo(w, b - r)
-    ..arcToPoint(Offset(w - r, b), radius: Radius.circular(r), clockwise: true)
-    ..lineTo(edgeRightX, b)
+    ..moveTo(cornerRadius, 0)
+    ..lineTo(cardWidth - cornerRadius, 0)
+    ..arcToPoint(Offset(cardWidth, cornerRadius), radius: cardCorner)
+    ..lineTo(cardWidth, cardHeight - cornerRadius)
     ..arcToPoint(
-      baseRight,
-      radius: const Radius.circular(_arrowBaseRadius),
-      clockwise: false,
+      Offset(cardWidth - cornerRadius, cardHeight),
+      radius: cardCorner,
     )
+    ..lineTo(rightJoinX, cardHeight)
+    ..arcToPoint(baseRight, radius: baseFillet, clockwise: false)
     ..lineTo(tipRight.dx, tipRight.dy)
-    ..arcToPoint(
-      tipLeft,
-      radius: const Radius.circular(_arrowTipRadius),
-      clockwise: true,
-    )
+    ..arcToPoint(tipLeft, radius: tipFillet)
     ..lineTo(baseLeft.dx, baseLeft.dy)
     ..arcToPoint(
-      Offset(edgeLeftX, b),
-      radius: const Radius.circular(_arrowBaseRadius),
+      Offset(leftJoinX, cardHeight),
+      radius: baseFillet,
       clockwise: false,
     )
-    ..lineTo(r, b)
-    ..arcToPoint(Offset(0, b - r), radius: Radius.circular(r), clockwise: true)
-    ..lineTo(0, r)
-    ..arcToPoint(Offset(r, 0), radius: Radius.circular(r), clockwise: true)
+    ..lineTo(cornerRadius, cardHeight)
+    ..arcToPoint(Offset(0, cardHeight - cornerRadius), radius: cardCorner)
+    ..lineTo(0, cornerRadius)
+    ..arcToPoint(Offset(cornerRadius, 0), radius: cardCorner)
     ..close();
 }

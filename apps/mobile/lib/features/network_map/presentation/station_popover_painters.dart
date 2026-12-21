@@ -1,61 +1,65 @@
 part of 'station_popover_menu.dart';
 
-class _ForuiPopoverClipper extends CustomClipper<Path> {
-  const _ForuiPopoverClipper({this.arrowCenterX});
+class _CachedBubblePath {
+  Size? _size;
+  double? _arrowCenterX;
+  Path? _path;
+
+  Path resolve(Size size, double? arrowCenterX) {
+    if (_size == size && _arrowCenterX == arrowCenterX && _path != null) {
+      return _path!;
+    }
+    _size = size;
+    _arrowCenterX = arrowCenterX;
+    return _path = buildStationPopoverBubblePath(
+      size,
+      arrowCenterX: arrowCenterX,
+    );
+  }
+}
+
+class _StationPopoverBubbleClipper extends CustomClipper<Path> {
+  const _StationPopoverBubbleClipper({this.arrowCenterX});
 
   final double? arrowCenterX;
 
   @override
   Path getClip(Size size) =>
-      _buildForuiArrowBubblePath(size, arrowCenterX: arrowCenterX);
+      buildStationPopoverBubblePath(size, arrowCenterX: arrowCenterX);
 
   @override
-  bool shouldReclip(_ForuiPopoverClipper oldClipper) =>
+  bool shouldReclip(_StationPopoverBubbleClipper oldClipper) =>
       oldClipper.arrowCenterX != arrowCenterX;
 }
 
-class _ForuiPopoverFillPainter extends CustomPainter {
-  _ForuiPopoverFillPainter({required Color fillColor, this.arrowCenterX})
-    : _fillPaint = Paint()
-        ..color = fillColor
-        ..style = PaintingStyle.fill;
+class _StationPopoverBubbleFillPainter extends CustomPainter {
+  _StationPopoverBubbleFillPainter({
+    required Color fillColor,
+    this.arrowCenterX,
+  }) : _fillPaint = Paint()
+         ..color = fillColor
+         ..style = PaintingStyle.fill;
 
   final Paint _fillPaint;
   final double? arrowCenterX;
-  Size? _cachedSize;
-  double? _cachedArrowCenterX;
-  Path? _cachedPath;
-
-  Path _pathFor(Size size) {
-    if (_cachedSize == size &&
-        _cachedArrowCenterX == arrowCenterX &&
-        _cachedPath != null) {
-      return _cachedPath!;
-    }
-    _cachedSize = size;
-    _cachedArrowCenterX = arrowCenterX;
-    return _cachedPath = _buildForuiArrowBubblePath(
-      size,
-      arrowCenterX: arrowCenterX,
-    );
-  }
+  final _CachedBubblePath _cache = _CachedBubblePath();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) {
       return;
     }
-    canvas.drawPath(_pathFor(size), _fillPaint);
+    canvas.drawPath(_cache.resolve(size, arrowCenterX), _fillPaint);
   }
 
   @override
-  bool shouldRepaint(_ForuiPopoverFillPainter oldDelegate) =>
+  bool shouldRepaint(_StationPopoverBubbleFillPainter oldDelegate) =>
       oldDelegate._fillPaint.color != _fillPaint.color ||
       oldDelegate.arrowCenterX != arrowCenterX;
 }
 
-class _ForuiPopoverBorderPainter extends CustomPainter {
-  _ForuiPopoverBorderPainter({
+class _StationPopoverBubbleBorderPainter extends CustomPainter {
+  _StationPopoverBubbleBorderPainter({
     required Color borderColor,
     required double borderWidth,
     this.arrowCenterX,
@@ -66,32 +70,16 @@ class _ForuiPopoverBorderPainter extends CustomPainter {
 
   final Paint _strokePaint;
   final double? arrowCenterX;
-  Size? _cachedSize;
-  double? _cachedArrowCenterX;
-  Path? _cachedPath;
-
-  Path _pathFor(Size size) {
-    if (_cachedSize == size &&
-        _cachedArrowCenterX == arrowCenterX &&
-        _cachedPath != null) {
-      return _cachedPath!;
-    }
-    _cachedSize = size;
-    _cachedArrowCenterX = arrowCenterX;
-    return _cachedPath = _buildForuiArrowBubblePath(
-      size,
-      arrowCenterX: arrowCenterX,
-    );
-  }
+  final _CachedBubblePath _cache = _CachedBubblePath();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) {
       return;
     }
-    final outline = _pathFor(size);
-    // Clip to outline and stroke at 2x width for an exact inside-aligned
-    // border (Forui FPortalArrowDecoration technique).
+    final outline = _cache.resolve(size, arrowCenterX);
+    // 외곽선 안쪽으로만 정확히 1x 두께 테두리를 그리기 위해 경로로 클립한 뒤
+    // 2x strokeWidth로 중앙선을 그려 바깥 절반을 잘라낸다.
     canvas
       ..save()
       ..clipPath(outline)
@@ -100,7 +88,7 @@ class _ForuiPopoverBorderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ForuiPopoverBorderPainter oldDelegate) =>
+  bool shouldRepaint(_StationPopoverBubbleBorderPainter oldDelegate) =>
       oldDelegate._strokePaint.color != _strokePaint.color ||
       oldDelegate._strokePaint.strokeWidth != _strokePaint.strokeWidth ||
       oldDelegate.arrowCenterX != arrowCenterX;

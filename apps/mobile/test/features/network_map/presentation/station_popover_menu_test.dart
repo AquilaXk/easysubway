@@ -610,6 +610,42 @@ void main() {
     handle.dispose();
   });
 
+  test('buildStationPopoverBubblePath는 카드 본체·하단 꼬리 대칭·좌우 클램프 기하를 정확히 생성한다', () {
+    const size = Size(232, 150);
+    final centered = buildStationPopoverBubblePath(size);
+    final bounds = centered.getBounds();
+    expect(bounds.left, closeTo(0, 0.01));
+    expect(bounds.top, closeTo(0, 0.01));
+    expect(bounds.right, closeTo(232, 0.01));
+    // 꼭짓점 원호 필렛으로 인해 실제 바닥은 apex(150)보다 미세하게 위(약 149.1..150)에 위치한다.
+    expect(bounds.bottom, greaterThan(148.5));
+    expect(bounds.bottom, lessThanOrEqualTo(150.01));
+    // 카드 내부 중심과 꼬리 내부 중심을 포함하고, 꼬리 양옆 하단 바깥 여백은 제외한다.
+    expect(centered.contains(const Offset(116, 70)), isTrue);
+    expect(centered.contains(const Offset(116, 146)), isTrue);
+    expect(centered.contains(const Offset(12, 148)), isFalse);
+    expect(centered.contains(const Offset(220, 148)), isFalse);
+
+    // 극단 좌/우 arrowCenterX가 카드 모서리 안쪽으로 클램프된다.
+    final clampedLeft = buildStationPopoverBubblePath(size, arrowCenterX: 0);
+    expect(clampedLeft.getBounds().left, greaterThanOrEqualTo(-0.01));
+    expect(clampedLeft.contains(const Offset(24, 145)), isTrue);
+    expect(clampedLeft.contains(const Offset(116, 148)), isFalse);
+
+    final clampedRight = buildStationPopoverBubblePath(size, arrowCenterX: 500);
+    expect(clampedRight.getBounds().right, lessThanOrEqualTo(232.01));
+    expect(clampedRight.contains(const Offset(208, 145)), isTrue);
+    expect(clampedRight.contains(const Offset(116, 148)), isFalse);
+
+    // 카드 폭이 꼬리+모서리 합보다 좁은 극소 크기에서는 중앙(width / 2)으로 폴백한다.
+    final narrow = buildStationPopoverBubblePath(
+      const Size(20, 40),
+      arrowCenterX: 2,
+    );
+    expect(narrow.contains(const Offset(10, 20)), isTrue);
+    expect(narrow.getBounds().width, closeTo(20, 0.5));
+  });
+
   testWidgets('버튼은 48dp 터치 영역을 가진다', (tester) async {
     final handle = tester.ensureSemantics();
     await _pump(tester);

@@ -1,11 +1,11 @@
 // Ported from mourner/flatbush (v4.4.0) under the ISC License.
 // Copyright (c) 2018 Vladimir Agafonkin
-// Bitset scan pattern adapted from RoaringBitmap under the Apache-2.0 License.
-// Copyright 2016 By the RoaringBitmap authors.
 // See THIRD_PARTY_NOTICES.md in the repository root for full license texts.
 
 import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'bitset64_scanner.dart';
 
 /// 2D AABB 정적 공간 R-tree 색인 (Flatbush 이식).
 ///
@@ -216,49 +216,12 @@ class FlatbushSpatialIndex {
   }
 
   /// 부호 없는 64-bit 이진 CTZ(trailing zeros) 계산.
-  /// Dart VM에서 `1 << 63`은 음수(`int.bitLength == 63`)가 되므로 논리 우시프트(`>>>`)로 정확히 `0..63`을 얻는다.
-  static int ctz64(int word) {
-    var y = word & -word;
-    var n = 0;
-    if ((y & 0xFFFFFFFF) == 0) {
-      n += 32;
-      y >>>= 32;
-    }
-    if ((y & 0xFFFF) == 0) {
-      n += 16;
-      y >>>= 16;
-    }
-    if ((y & 0xFF) == 0) {
-      n += 8;
-      y >>>= 8;
-    }
-    if ((y & 0xF) == 0) {
-      n += 4;
-      y >>>= 4;
-    }
-    if ((y & 0x3) == 0) {
-      n += 2;
-      y >>>= 2;
-    }
-    if ((y & 0x1) == 0) {
-      n += 1;
-    }
-    return n;
-  }
+  static int ctz64(int word) => Bitset64Scanner.trailingZeroCount(word);
 
-  /// RoaringBitmap 스타일의 CTZ 기반 단일 패스 비트셋 순회.
-  /// 원래 입력 순서(`0..numItems-1`)를 `O(words)`로 복원한다.
-  static void scanBits(Uint64List bitset, void Function(int index) onIndex) {
-    for (var w = 0; w < bitset.length; w++) {
-      var word = bitset[w];
-      if (word == 0) continue;
-      final base = w << 6;
-      while (word != 0) {
-        onIndex(base + ctz64(word));
-        word &= word - 1;
-      }
-    }
-  }
+  /// 64-bit 비트셋의 설정 비트를 단일 패스로 오름차순 순회한다.
+  /// 원래 입력 순서(`0..numItems-1`)를 `O(words + setBits)`로 복원한다.
+  static void scanBits(Uint64List bitset, void Function(int index) onIndex) =>
+      Bitset64Scanner.forEachSetBit(bitset, onIndex);
 
   static int _hilbert(int x, int y) {
     var a = x ^ y;
