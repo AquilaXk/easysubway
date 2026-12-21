@@ -126,59 +126,48 @@ public class JdbcPushNotificationOutboxRepository implements
 		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			List<PushNotification> claimed = jdbcTemplate.query(
 				"""
-					WITH pending_candidates AS (
-						SELECT notification_id, created_at
-						FROM push_notification_outbox
-						WHERE status = ?
-						ORDER BY created_at ASC
-						LIMIT ?
-						FOR UPDATE SKIP LOCKED
-					),
-					stale_candidates AS (
-						SELECT notification_id, created_at
-						FROM push_notification_outbox
-						WHERE status = ?
-							AND processing_claimed_at < ?
-						ORDER BY processing_claimed_at ASC, created_at ASC
-						LIMIT ?
-						FOR UPDATE SKIP LOCKED
-					),
-					claimed_ids AS (
+					UPDATE push_notification_outbox
+					SET status = ?,
+						failure_reason = NULL,
+						processing_claimed_at = ?
+					WHERE notification_id IN (
 						SELECT notification_id
 						FROM (
-							SELECT notification_id, created_at FROM pending_candidates
+							SELECT notification_id, created_at
+							FROM (
+								SELECT notification_id, created_at
+								FROM push_notification_outbox
+								WHERE status = ?
+								ORDER BY created_at ASC, notification_id ASC
+								LIMIT ?
+								FOR UPDATE SKIP LOCKED
+							) pending_candidates
 							UNION ALL
-							SELECT notification_id, created_at FROM stale_candidates
+							SELECT notification_id, created_at
+							FROM (
+								SELECT notification_id, created_at
+								FROM push_notification_outbox
+								WHERE status = ?
+									AND processing_claimed_at < ?
+								ORDER BY processing_claimed_at ASC, created_at ASC, notification_id ASC
+								LIMIT ?
+								FOR UPDATE SKIP LOCKED
+							) stale_candidates
 						) candidates
 						ORDER BY created_at ASC, notification_id ASC
 						LIMIT ?
 					)
-					UPDATE push_notification_outbox target
-					SET status = ?,
-						failure_reason = NULL,
-						processing_claimed_at = ?
-					FROM claimed_ids
-					WHERE target.notification_id = claimed_ids.notification_id
-					RETURNING target.notification_id,
-						target.user_id,
-						target.platform,
-						target.device_token,
-						target.notification_type,
-						target.title,
-						target.body,
-						target.status,
-						target.failure_reason,
-						target.created_at
+					RETURNING *
 					""",
 				this::mapPushNotification,
+				PushNotificationStatus.PROCESSING.name(),
+				claimedAt,
 				PushNotificationStatus.PENDING.name(),
 				limit,
 				PushNotificationStatus.PROCESSING.name(),
 				staleBefore,
 				limit,
-				limit,
-				PushNotificationStatus.PROCESSING.name(),
-				claimedAt
+				limit
 			);
 			return Optional.of(claimed);
 		}

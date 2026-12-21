@@ -556,8 +556,8 @@ class JdbcPushNotificationOutboxRepositoryTest {
 	}
 
 	@Test
-	@DisplayName("PostgreSQL claimPendingPushNotificationsBatch는 CTE SKIP LOCKED와 RETURNING 단일 쿼리로 선점하고 loadPending은 잠금 절을 쓰지 않는다")
-	void claimsBatchWithSingleCteSkipLockedQueryOnPostgreSql() {
+	@DisplayName("PostgreSQL claimPendingPushNotificationsBatch는 UNION ALL SKIP LOCKED와 RETURNING 단일 배치 UPDATE로 선점하고 loadPending은 잠금 절을 쓰지 않는다")
+	void claimsBatchWithSingleSkipLockedUpdateQueryOnPostgreSql() {
 		var claimedNotification = notification(
 			"push-pg-1", "user-1", PushNotificationType.REPORT_STATUS, PushNotificationStatus.PROCESSING, 9);
 		List<String> executedSql = new ArrayList<>();
@@ -582,11 +582,14 @@ class JdbcPushNotificationOutboxRepositoryTest {
 		assertThat(claimed).contains(List.of(claimedNotification));
 		assertThat(executedSql).hasSize(1);
 		assertThat(executedSql.getFirst())
-			.contains("WITH pending_candidates AS")
-			.contains("stale_candidates AS")
+			.contains("UPDATE push_notification_outbox")
+			.contains("WHERE notification_id IN (")
+			.contains("UNION ALL")
+			.contains("ORDER BY processing_claimed_at ASC, created_at ASC")
+			.contains("LIMIT ?")
 			.contains("FOR UPDATE SKIP LOCKED")
-			.contains("UPDATE push_notification_outbox target")
-			.contains("RETURNING target.notification_id");
+			.contains("RETURNING *")
+			.doesNotContain("WITH pending_candidates AS");
 
 		executedSql.clear();
 		pgRepository.loadPendingPushNotifications("user-1");
