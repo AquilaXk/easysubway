@@ -605,16 +605,16 @@ CREATE TABLE data_quality_records (
 );
 
 CREATE INDEX idx_stations_normalized_name ON stations(normalized_name);
+CREATE INDEX idx_station_aliases_alias ON station_aliases(alias);
 CREATE INDEX idx_station_lines_line_sequence ON station_lines(line_id, line_sequence);
+CREATE INDEX idx_service_calendar_dates_date ON service_calendar_dates(date);
 CREATE INDEX idx_transit_stop_times_station_line_departure ON transit_stop_times(station_id, line_id, departure_seconds);
-CREATE INDEX idx_transit_stop_times_trip_sequence ON transit_stop_times(trip_id, stop_sequence);
 CREATE INDEX idx_transit_trips_route_service_pattern ON transit_trips(route_id, service_id, service_pattern);
 CREATE INDEX idx_realtime_provider_stations_internal ON realtime_provider_station_mappings(station_id, line_id);
 CREATE INDEX idx_network_edges_from_node ON network_edges(from_node_id);
 CREATE INDEX idx_facility_status_snapshots_facility
   ON facility_status_snapshots(facility_id, expires_at, observed_at);
 CREATE INDEX idx_out_of_station_transfer_links_from ON out_of_station_transfer_links(from_station_id, from_line_id);
-CREATE INDEX idx_station_facility_evidence_station ON station_facility_evidence(station_id, line_id);
 
 CREATE TABLE route_map_positions (
   station_id TEXT NOT NULL,
@@ -662,7 +662,6 @@ CREATE INDEX idx_facilities_station ON facilities(station_id);
 CREATE INDEX idx_station_exits_station ON station_exits(station_id);
 CREATE INDEX idx_data_quality_records_target ON data_quality_records(target_id, target_type);
 CREATE INDEX idx_route_map_positions_region_line ON route_map_positions(region, line_id);
-CREATE INDEX idx_route_map_line_tracks_region_line ON route_map_line_tracks(region, line_id);
 CREATE INDEX idx_internal_route_edges_from ON internal_route_edges(from_node_id);
 CREATE INDEX idx_station_pathway_nodes_station ON station_pathway_nodes(station_id, line_id, node_type);
 CREATE INDEX idx_station_pathway_edges_from ON station_pathway_edges(from_node_id);

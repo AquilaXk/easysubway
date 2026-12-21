@@ -217,7 +217,6 @@ class CatalogDatabase extends _$CatalogDatabase {
         }
         if (from < 8) {
           await migrator.createTable(stationFacilityEvidence);
-          await _createStationFacilityEvidenceIndexes();
         }
         if (from < 9) {
           await migrator.createTable(serviceCalendars);
@@ -387,6 +386,10 @@ class CatalogDatabase extends _$CatalogDatabase {
       'ON stations(normalized_name)',
     );
     await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_station_aliases_alias '
+      'ON station_aliases(alias)',
+    );
+    await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_station_lines_line_sequence '
       'ON station_lines(line_id, line_sequence)',
     );
@@ -409,7 +412,6 @@ class CatalogDatabase extends _$CatalogDatabase {
       'CREATE INDEX IF NOT EXISTS idx_data_quality_records_target '
       'ON data_quality_records(target_id, target_type)',
     );
-    await _createStationFacilityEvidenceIndexes();
     await _createFacilityStatusSnapshotIndexes();
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_internal_route_edges_from '
@@ -442,12 +444,12 @@ class CatalogDatabase extends _$CatalogDatabase {
 
   Future<void> _createTransitScheduleIndexes() async {
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_transit_stop_times_station_line_departure '
-      'ON transit_stop_times(station_id, line_id, departure_seconds)',
+      'CREATE INDEX IF NOT EXISTS idx_service_calendar_dates_date '
+      'ON service_calendar_dates(date)',
     );
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_transit_stop_times_trip_sequence '
-      'ON transit_stop_times(trip_id, stop_sequence)',
+      'CREATE INDEX IF NOT EXISTS idx_transit_stop_times_station_line_departure '
+      'ON transit_stop_times(station_id, line_id, departure_seconds)',
     );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_transit_trips_route_service_pattern '
@@ -533,13 +535,6 @@ class CatalogDatabase extends _$CatalogDatabase {
         FOREIGN KEY (line_id) REFERENCES lines(id)
       )
       ''');
-  }
-
-  Future<void> _createStationFacilityEvidenceIndexes() async {
-    await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_station_facility_evidence_station '
-      'ON station_facility_evidence(station_id, line_id)',
-    );
   }
 
   Future<void> _createFacilityStatusSnapshotIndexes() async {

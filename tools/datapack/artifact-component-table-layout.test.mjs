@@ -132,7 +132,7 @@ test("route service evidence tables는 server timetable component의 exact refer
   assert.deepEqual(contract.serverRouteBundle.sourceSchema, {
     path: "tools/datapack/schema/catalog-schema.sql",
     sqliteUserVersion: 19,
-    sha256: "a046325e16469e918bba5f6ca5802f1cfb034fcd8afe9d9fbbf286df9c41437f",
+    sha256: "811b9945946d1ecd7f67383655148cc98a889bf303e48430c973bd1a9df3f8d5",
   });
   const sourceSchemaBytes = readFileSync(contract.serverRouteBundle.sourceSchema.path);
   assert.equal(createHash("sha256").update(sourceSchemaBytes).digest("hex"), contract.serverRouteBundle.sourceSchema.sha256);

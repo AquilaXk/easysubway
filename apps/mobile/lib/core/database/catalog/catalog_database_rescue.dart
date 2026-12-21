@@ -94,12 +94,9 @@ extension _CatalogDatabaseRescue on CatalogDatabase {
 
   /// 구제한 테이블에는 `onCreate`가 그 테이블에 만들어 주는 인덱스만 만든다.
   ///
-  /// `route_map_line_tracks`는 `onCreate`도 인덱스를 만들지 않으므로 여기서도 만들지 않는다.
-  /// 팩 스키마 원본이 선언한 `idx_route_map_line_tracks_region_line` 결측은 팩 재빌드로 푼다.
+  /// `station_facility_evidence`와 `route_map_line_tracks`는 기본 키 접두 열만으로
+  /// 조회를 덮으므로 별도 보조 인덱스를 만들지 않는다.
   Future<void> _createRescuedTableIndexes(Set<String> tableNames) async {
-    if (tableNames.contains('station_facility_evidence')) {
-      await _createStationFacilityEvidenceIndexes();
-    }
     if (tableNames.contains('facility_status_snapshots')) {
       await _createFacilityStatusSnapshotIndexes();
     }
