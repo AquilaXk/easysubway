@@ -81,10 +81,9 @@ const POLICY_BOUNDARIES = [
       );
     },
     anchors: [
-      "$binary_remote_addr",
-      "$http_authorization",
-      "shared memory",
-      "DB나 access log에는 저장하지 않습니다",
+      "접속 IP 주소(이진 표현)",
+      "세션 인증값을 메모리에서 요청 횟수 계산용 키로만 처리",
+      "이 키 값은 DB나 접속 로그에 저장하지 않습니다",
     ],
   },
   {
@@ -108,9 +107,9 @@ const POLICY_BOUNDARIES = [
       );
     },
     anchors: [
-      "raw integrityToken을 저장하지 않고",
-      "nonce SHA-256",
-      "purge로 물리 삭제",
+      "선택형 ITX-청춘 경로 검색도 무결성 확인 결과 원본을 저장하지 않고",
+      "임의 값 원본 대신 그 해시를 논리적으로 2분 동안 저장",
+      "기본 5분 주기로 물리 삭제",
     ],
   },
   {
@@ -152,8 +151,8 @@ const POLICY_BOUNDARIES = [
       );
     },
     anchors: [
-      "Integrity payload·verdict를 DB에 저장하거나 로그에 남기지 않으며",
-      "Google Play Integrity decode API",
+      "Google의 검증 응답 내용을 DB에 저장하거나 로그에 남기지 않으며",
+      "Google Play Integrity",
     ],
   },
 ];
@@ -169,8 +168,17 @@ function readInput(repoRoot, relativePath) {
   return { present: true, path: relativePath, text: bytes.toString("utf8"), sha256: sha256(bytes) };
 }
 
-// entry.inventoryDataIds가 가리키는 inventory 항목을 조회해 (1) 참조된 항목 목록과
-// (2) 조회 자체에서 나온 모순(존재하지 않는 id, dataType 불일치)을 반환한다.
+// 하나의 inventory 항목이 여러 Play Data Safety 유형에 선언될 수 있다(예: Crashlytics는
+// Crash logs + additionalGooglePlayDataSafety의 Diagnostics·Device or other IDs).
+function getItemPlayDataSafetyBlocks(item) {
+  return [
+    item?.googlePlayDataSafety,
+    ...(Array.isArray(item?.additionalGooglePlayDataSafety) ? item.additionalGooglePlayDataSafety : []),
+  ].filter(Boolean);
+}
+
+// entry.inventoryDataIds가 가리키는 inventory 항목을 조회해 (1) entry.dataType과 매칭된
+// Play Data Safety 블록 목록과 (2) 조회 자체에서 나온 모순(존재하지 않는 id, dataType 불일치)을 반환한다.
 function resolveMatrixEntryReferences(entry, items) {
   const referenced = [];
   const contradictions = [];
@@ -180,32 +188,39 @@ function resolveMatrixEntryReferences(entry, items) {
       contradictions.push({ dataType: entry.dataType, code: "missing_inventory_data_id", detail: id });
       continue;
     }
-    referenced.push(item);
-    if (item.googlePlayDataSafety?.dataType !== entry.dataType) {
+    const blocks = getItemPlayDataSafetyBlocks(item);
+    const matched = blocks.find((block) => block.dataType === entry.dataType);
+    if (!matched) {
       contradictions.push({
         dataType: entry.dataType,
         code: "inventory_data_type_mismatch",
         detail: `${id}=${item.googlePlayDataSafety?.dataType}`,
       });
+      continue;
     }
+    referenced.push({ item, safety: matched });
   }
   return { referenced, contradictions };
 }
 
 // entry의 boolean 집계 플래그(collected/required/optional/deletion-unsupported)가 참조된
-// inventory 항목들의 실제 googlePlayDataSafety 값과 일치하는지 각각 검증한다. 필드가
-// 아예 없거나 boolean이 아니면(예: 문자열 "true") malformed/불완전한 Console 선언으로
-// fail-closed 처리한다 — Boolean(...) truthy 변환이나 undefined 기본값에 기대지 않는다.
+// inventory 항목들의 실제 수집(collected === true) googlePlayDataSafety 값과 일치하는지 각각
+// 검증한다. 미수집(collected !== true) 항목은 Play Data Safety에 수집 속성이 없으므로
+// required/optional/deletion-unsupported 집계 대상에서 제외한다. 필드가 아예 없거나 boolean이
+// 아니면(예: 문자열 "true") malformed/불완전한 Console 선언으로 fail-closed 처리한다.
 function checkMatrixEntryAggregateFlags(entry, referenced) {
-  const some = (predicate) => referenced.some((item) => predicate(item.googlePlayDataSafety ?? {}));
+  const collectedBlocks = referenced
+    .map(({ safety }) => safety)
+    .filter((safety) => safety.collected === true);
+  const someCollected = (predicate) => collectedBlocks.some((safety) => predicate(safety));
   const flagChecks = [
-    ["containsCollectedData", "collected_flag_mismatch", some((safety) => safety.collected === true)],
-    ["containsRequiredData", "required_flag_mismatch", some((safety) => safety.required === true)],
-    ["containsOptionalData", "optional_flag_mismatch", some((safety) => safety.optional === true)],
+    ["containsCollectedData", "collected_flag_mismatch", collectedBlocks.length > 0],
+    ["containsRequiredData", "required_flag_mismatch", someCollected((safety) => safety.required === true)],
+    ["containsOptionalData", "optional_flag_mismatch", someCollected((safety) => safety.optional === true)],
     [
       "containsDeletionUnsupportedData",
       "deletion_unsupported_flag_mismatch",
-      some((safety) => safety.deletionSupported === false),
+      someCollected((safety) => safety.deletionSupported === false),
     ],
   ];
   const contradictions = [];
@@ -230,7 +245,7 @@ function checkMatrixEntrySupplementalFields(entry, referenced, requiredConsoleFi
   const contradictions = [];
   if (entry.containsLocalOnlyDiagnostics !== undefined) {
     const expectLocalOnly = referenced.some(
-      (item) => (item.googlePlayDataSafety?.collectionType ?? "").includes("local-only"),
+      ({ safety }) => (safety.collectionType ?? "").includes("local-only"),
     );
     if (Boolean(entry.containsLocalOnlyDiagnostics) !== expectLocalOnly) {
       contradictions.push({ dataType: entry.dataType, code: "local_only_diagnostics_flag_mismatch" });

@@ -99,14 +99,14 @@ test("buildPrivacyConsistencyEvidence는 중첩 HTML 주석 안에만 남은 anc
     },
   };
 
-  // $binary_remote_addr가 중첩 주석(<!<!-- inner -->-- ... -->) 내부에만 존재할 때
+  // "접속 IP 주소(이진 표현)"가 중첩 주석(<!<!-- inner -->-- ... -->) 내부에만 존재할 때
   // 단일 패스 치환은 바깥 주석을 남겨 anchor가 본문에 존재하는 것처럼 통과시키는 결함이 있었다.
   const policyHtml = [
-    "<p>$http_authorization shared memory DB나 access log에는 저장하지 않습니다</p>",
-    "<!<!-- inner -->-- $binary_remote_addr -->",
-    "<p>raw integrityToken을 저장하지 않고 nonce SHA-256 purge로 물리 삭제</p>",
+    "<p>세션 인증값을 메모리에서 요청 횟수 계산용 키로만 처리 이 키 값은 DB나 접속 로그에 저장하지 않습니다</p>",
+    "<!<!-- inner -->-- 접속 IP 주소(이진 표현) -->",
+    "<p>선택형 ITX-청춘 경로 검색도 무결성 확인 결과 원본을 저장하지 않고 임의 값 원본 대신 그 해시를 논리적으로 2분 동안 저장 기본 5분 주기로 물리 삭제</p>",
     "<p>출구 정보가 표시되면 카카오맵 미리보기를 자동으로 불러오며 공개 역·출구 좌표와 지도 화면 범위를 카카오에 전달하지만 현재 위치는 사용하지 않습니다 출구 도보 길안내를 명시적으로 누르면 쉬운 지하철 서버에 저장하지 않습니다</p>",
-    "<p>Integrity payload·verdict를 DB에 저장하거나 로그에 남기지 않으며 Google Play Integrity decode API</p>",
+    "<p>Google의 검증 응답 내용을 DB에 저장하거나 로그에 남기지 않으며 Google Play Integrity</p>",
   ].join("\n");
 
   await writeFile(
@@ -140,8 +140,49 @@ test("buildPrivacyConsistencyEvidence는 중첩 HTML 주석 안에만 남은 anc
     (item) => item.id === "gateway_shared_memory_non_persistence",
   );
   assert.ok(gatewayBoundary);
-  assert.deepEqual(gatewayBoundary.missingAnchors, ["$binary_remote_addr"]);
+  assert.deepEqual(gatewayBoundary.missingAnchors, ["접속 IP 주소(이진 표현)"]);
   assert.equal(gatewayBoundary.consistent, false);
   assert.equal(evidence.policyBoundaryConsistency.consistent, false);
+  assert.equal(evidence.status, "BLOCKED_PRIVACY_CONSISTENCY");
+});
+
+test("buildPrivacyConsistencyEvidence는 additionalGooglePlayDataSafety와 미수집 항목을 정확히 판정하고 실제 모순은 차단한다", () => {
+  const evidence = buildPrivacyConsistencyEvidence({
+    candidate: {
+      phase: "CANDIDATE",
+      issue: 2056,
+      releaseCandidateIdentity: {
+        gitSha: "b".repeat(40),
+        appVersionName: "1.0.7",
+        versionCode: "10007",
+      },
+    },
+    repoRoot: process.cwd(),
+    generatedAt: "2026-12-21T00:00:00.000Z",
+  });
+
+  // 1) 현행 privacy.html과 4개 정책 경계는 모두 일치해야 한다.
+  assert.equal(evidence.policyBoundaryConsistency.consistent, true);
+  assert.equal(evidence.checks.inventoryPolicyConsistent, "SATISFIED");
+
+  // 2) Crashlytics additionalGooglePlayDataSafety와 미수집 Location 항목은 거짓 양성 모순이 없어야 한다.
+  const contradictions = evidence.answerMatrixConsistency.contradictions;
+  assert.equal(
+    contradictions.some((item) => item.dataType === "Location"),
+    false,
+    "uncollected Location items must not produce aggregate flag contradictions",
+  );
+  assert.equal(
+    contradictions.some((item) => item.code === "inventory_data_type_mismatch"),
+    false,
+    "additionalGooglePlayDataSafety entries must resolve without dataType mismatch",
+  );
+
+  // 3) Personal info 및 미포함 collected 항목(route_v2_*) 불일치는 fail-closed로 차단 유지되어야 한다.
+  assert.equal(
+    contradictions.some((item) => item.dataType === "Personal info" && item.code === "collected_flag_mismatch"),
+    true,
+  );
+  assert.equal(evidence.checks.inventoryFormConsistent, "FAILED");
   assert.equal(evidence.status, "BLOCKED_PRIVACY_CONSISTENCY");
 });
