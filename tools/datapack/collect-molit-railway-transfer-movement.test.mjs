@@ -168,7 +168,7 @@ test("MOLIT transfer consumers do not pin an edition literal (#862)", async () =
   }
 });
 
-test("PapaParse 패턴 기반 고속 CSV 파서는 슬라이스 추출과 이스케이프를 올바르게 처리한다", () => {
+test("클린룸 RFC 4180 CSV 파서는 따옴표·이스케이프·멀티라인 필드를 올바르게 처리한다", () => {
   const sampleCsv = 'colA,colB,colC\r\n"hello, world","quote ""inner""",123\r\n"multiline\r\nline2",val,\r\n';
   const parsed = parseCsv(sampleCsv);
   assert.equal(parsed.length, 3);
@@ -181,9 +181,34 @@ test("PapaParse 패턴 기반 고속 CSV 파서는 슬라이스 추출과 이스
   assert.deepEqual(parseCsv(trailingNoNewline), [["a", "b"], ["c", "d"]]);
 });
 
+test("실제 MOLIT 환승 이동 스냅샷(.csv.gz)을 커밋된 메타데이터와 1:1 동일하게 파싱한다", async () => {
+  for (const edition of ["20250811", "20260811"]) {
+    const snapshotUrl = new URL(`./sources/molit-railway-transfer-movement-${edition}.csv.gz`, import.meta.url);
+    const metadataUrl = new URL(`./sources/molit-railway-transfer-movement-${edition}.csv.gz.json`, import.meta.url);
+    const [gzipBytes, metadata] = await Promise.all([
+      readFile(snapshotUrl),
+      readFile(metadataUrl, "utf8").then((raw) => JSON.parse(raw)),
+    ]);
+    const rawBytes = gunzipSync(gzipBytes);
+    const rebuilt = buildMolitRailwayTransferMovementSnapshot({
+      bytes: rawBytes,
+      capturedAt: metadata.capturedAt,
+      editionDate: edition,
+      freshnessPolicy: POLICY,
+      expectedRowCount: metadata.rowCount,
+      expectedRawSha256: metadata.rawSha256,
+    });
+    assert.equal(rebuilt.rowCount, metadata.rowCount, edition);
+    assert.equal(rebuilt.sortedContentSha256, metadata.sortedContentSha256, edition);
+    assert.deepEqual(rebuilt.observedRailOperatorCodes, metadata.observedRailOperatorCodes, edition);
+  }
+});
+
 test("CSV 파서는 maxBytes·maxRows·maxColumns 및 악의적 입력 초과 시 Fail-Closed로 거부한다", () => {
-  // 열리지 않은/닫히지 않은 따옴표 Fail-Closed
+  // 열리지 않은/닫히지 않은 따옴표 및 비정상 따옴표 Fail-Closed
   assert.throws(() => parseCsv('col1,col2\r\n"unterminated,123'), /unterminated CSV quote/);
+  assert.throws(() => parseCsv('col1,col2\r\nfoo"bar,123'), /unexpected quote/);
+  assert.throws(() => parseCsv('col1,col2\r\n"foo"bar,123'), /unexpected character after closing quote/);
 
   // maxBytes 초과
   const text = "a,b,c\r\n1,2,3\r\n";

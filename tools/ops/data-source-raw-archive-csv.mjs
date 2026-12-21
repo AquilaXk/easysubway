@@ -1,76 +1,24 @@
 import assert from "node:assert/strict";
 import { closeSync, openSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_MAX_CSV_BYTES,
+  DEFAULT_MAX_CSV_COLUMNS,
+  DEFAULT_MAX_CSV_ROWS,
+  parseRfc4180Csv,
+} from "../lib/rfc4180-csv.mjs";
 
-const DEFAULT_MAX_CSV_BYTES = 16 * 1024 * 1024;
-const DEFAULT_MAX_CSV_ROWS = 100_000;
 const DEFAULT_MAX_STREAM_BYTES = 32 * 1024 * 1024;
 
 export function parseCsv(
   text,
-  { maxBytes = DEFAULT_MAX_CSV_BYTES, maxRows = DEFAULT_MAX_CSV_ROWS } = {},
+  {
+    maxBytes = DEFAULT_MAX_CSV_BYTES,
+    maxRows = DEFAULT_MAX_CSV_ROWS,
+    maxColumns = DEFAULT_MAX_CSV_COLUMNS,
+  } = {},
 ) {
-  assert.equal(typeof text, "string", "CSV input must be a string");
-  assert.ok(Buffer.byteLength(text, "utf8") <= maxBytes, `CSV input exceeds max bytes (${maxBytes})`);
-  const rows = [];
-  let row = [];
-  let field = "";
-  let quoted = false;
-  let justClosedQuote = false;
-
-  for (let offset = 0; offset < text.length; offset += 1) {
-    const character = text[offset];
-    if (quoted) {
-      const consumed = consumeQuotedCharacter(text, offset);
-      field += consumed.value;
-      quoted = consumed.quoted;
-      justClosedQuote = !quoted;
-      offset += consumed.skipped;
-      continue;
-    }
-    if (justClosedQuote) {
-      if (character === "\r" && text[offset + 1] === "\n") {
-        continue;
-      }
-      if (character === ",") {
-        row.push(field);
-        field = "";
-        justClosedQuote = false;
-        continue;
-      }
-      if (character === "\n") {
-        appendCompletedRow(rows, row, field, maxRows);
-        row = [];
-        field = "";
-        justClosedQuote = false;
-        continue;
-      }
-      assert.fail(`unexpected character after closing quote at offset ${offset}`);
-    }
-    if (character === '"') {
-      assert.equal(field.length, 0, `unexpected quote in unquoted CSV field at offset ${offset}`);
-      quoted = true;
-      continue;
-    }
-    if (character === ",") {
-      row.push(field);
-      field = "";
-      continue;
-    }
-    if (character === "\n") {
-      appendCompletedRow(rows, row, field, maxRows);
-      row = [];
-      field = "";
-      continue;
-    }
-    field += character;
-  }
-
-  assert.equal(quoted, false, "unterminated quoted CSV field");
-  if (field !== "" || row.length > 0 || justClosedQuote) {
-    appendCompletedRow(rows, row, field, maxRows);
-  }
-  return rows;
+  return parseRfc4180Csv(text, { maxBytes, maxRows, maxColumns, skipEmptyRows: true });
 }
 
 export function splitArchiveStreamText(text, { maxSectionBytes = DEFAULT_MAX_CSV_BYTES } = {}) {
@@ -136,21 +84,6 @@ function writePrivateExclusive(filePath, content) {
     writeSync(fd, content, 0, "utf8");
   } finally {
     closeSync(fd);
-  }
-}
-
-function consumeQuotedCharacter(text, offset) {
-  const character = text[offset];
-  if (character !== '"') return { value: character, quoted: true, skipped: 0 };
-  if (text[offset + 1] === '"') return { value: '"', quoted: true, skipped: 1 };
-  return { value: "", quoted: false, skipped: 0 };
-}
-
-function appendCompletedRow(rows, row, field, maxRows) {
-  const completedRow = [...row, field.replace(/\r$/, "")];
-  if (completedRow.some((value) => value !== "")) {
-    assert.ok(rows.length < maxRows, `CSV row count exceeds max (${maxRows})`);
-    rows.push(completedRow);
   }
 }
 

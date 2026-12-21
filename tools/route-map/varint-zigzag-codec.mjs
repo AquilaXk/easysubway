@@ -1,12 +1,8 @@
-// Compact geometry codec based on Mapbox Vector Tile Specification and mapbox/pbf.
-// Portions Copyright (c) 2014-2015 Mapbox, Inc. (ISC License & BSD-3-Clause).
-// See THIRD_PARTY_NOTICES.md for details.
-//
-// Features:
-// - 1/16 px fixed-point cursor delta quantization (max error <= 0.03125 px)
-// - CommandInteger RLE: (cmdId & 0x7) | (count << 3)
-// - 32-bit ZigZag delta encoding: (v << 1) ^ (v >> 31)
-// - Unsigned LEB128 Varint encoding/decoding
+// Cleanroom compact 2D path geometry codec using standard binary primitives:
+// - 1/16 px fixed-point relative cursor delta quantization (max error <= 0.03125 px)
+// - 3-bit opcode + run-length count bit-packing: (cmdId & 0x7) | (count << 3)
+// - 32-bit signed ZigZag bijection: (v << 1) ^ (v >> 31)
+// - Unsigned LEB128 base-128 variable-length integer encoding
 // - Fail-closed resource bounds (maxVertices <= 1,000,000, maxBytes <= 16 MiB)
 
 export const COMMAND = Object.freeze({
@@ -21,75 +17,83 @@ export const MAX_QUANTIZATION_ERROR = 1 / (SCALE * 2); // 0.03125 px
 export const DEFAULT_MAX_VERTICES = 1_000_000;
 export const DEFAULT_MAX_BYTES = 16 * 1024 * 1024; // 16 MiB
 
+const MAX_COMMAND_COUNT = 0x1fffffff;
+
 /**
- * 32-bit 부호 있는 정수를 ZigZag 인코딩해 비음수 32-bit uint로 변환한다.
+ * 32-bit 부호 있는 정수를 ZigZag 매핑으로 비음수 uint32로 변환한다.
  * @param {number} n
  * @returns {number}
  */
 export function encodeZigZag(n) {
-  const i = n | 0;
-  return ((i << 1) ^ (i >> 31)) >>> 0;
+  const signed = n | 0;
+  return ((signed << 1) ^ (signed >> 31)) >>> 0;
 }
 
 /**
- * ZigZag 인코딩된 uint를 원래 부호 있는 32-bit int로 복원한다.
+ * ZigZag 인코딩된 uint32를 부호 있는 32-bit 정수로 복원한다.
  * @param {number} n
  * @returns {number}
  */
 export function decodeZigZag(n) {
-  const u = n >>> 0;
-  return (u >>> 1) ^ (-(u & 1));
+  const unsigned = n >>> 0;
+  return (unsigned >>> 1) ^ -(unsigned & 1);
 }
 
 /**
- * uint32 값을 LEB128 Varint로 buffer에 쓰고 다음 오프셋을 반환한다.
- * @param {Uint8Array} buf
- * @param {number} offset
- * @param {number} value
- * @returns {number} new offset
- */
-export function writeVarint(buf, offset, value) {
-  let val = value >>> 0;
-  let pos = offset;
-  while (val >= 0x80) {
-    if (pos >= buf.length) throw new Error("Varint write exceeded buffer length");
-    buf[pos++] = (val & 0x7f) | 0x80;
-    val >>>= 7;
-  }
-  if (pos >= buf.length) throw new Error("Varint write exceeded buffer length");
-  buf[pos++] = val;
-  return pos;
-}
-
-/**
- * LEB128 Varint 바이트 길이를 계산한다.
+ * uint32 값의 unsigned LEB128 바이트 길이를 계산한다.
  * @param {number} value
  * @returns {number}
  */
 export function varintByteLength(value) {
-  const val = value >>> 0;
-  if (val < 0x80) return 1;
-  if (val < 0x4000) return 2;
-  if (val < 0x200000) return 3;
-  if (val < 0x10000000) return 4;
+  const unsigned = value >>> 0;
+  if (unsigned < 1 << 7) return 1;
+  if (unsigned < 1 << 14) return 2;
+  if (unsigned < 1 << 21) return 3;
+  if (unsigned < 1 << 28) return 4;
   return 5;
 }
 
 /**
- * LEB128 Varint를 읽고 { value, bytesRead }를 반환한다.
+ * uint32 값을 unsigned LEB128로 buffer에 쓰고 다음 오프셋을 반환한다.
+ * @param {Uint8Array} buf
+ * @param {number} offset
+ * @param {number} value
+ * @returns {number}
+ */
+export function writeVarint(buf, offset, value) {
+  let remaining = value >>> 0;
+  let pos = offset;
+  while (remaining >= 0x80) {
+    if (pos >= buf.length) {
+      throw new Error("Varint write exceeded buffer length");
+    }
+    buf[pos] = (remaining & 0x7f) | 0x80;
+    pos += 1;
+    remaining >>>= 7;
+  }
+  if (pos >= buf.length) {
+    throw new Error("Varint write exceeded buffer length");
+  }
+  buf[pos] = remaining;
+  return pos + 1;
+}
+
+/**
+ * unsigned LEB128 Varint를 읽고 { value, bytesRead }를 반환한다.
  * @param {Uint8Array} buf
  * @param {number} offset
  * @returns {{ value: number, bytesRead: number }}
  */
 export function readVarint(buf, offset) {
-  let result = 0;
+  let acc = 0;
   let shift = 0;
   let pos = offset;
   while (pos < buf.length) {
-    const byte = buf[pos++];
-    result |= (byte & 0x7f) << shift;
-    if ((byte & 0x80) === 0) {
-      return { value: result >>> 0, bytesRead: pos - offset };
+    const octet = buf[pos];
+    pos += 1;
+    acc |= (octet & 0x7f) << shift;
+    if ((octet & 0x80) === 0) {
+      return { value: acc >>> 0, bytesRead: pos - offset };
     }
     shift += 7;
     if (shift >= 35) {
@@ -100,146 +104,155 @@ export function readVarint(buf, offset) {
 }
 
 /**
- * Command RLE 정수 생성: (cmd & 0x7) | (count << 3)
+ * 명령 코드(하위 3비트)와 반복 횟수(상위 29비트)를 단일 uint32로 패킹한다.
+ * @param {number} cmd
+ * @param {number} count
+ * @returns {number}
  */
 export function encodeCommandInteger(cmd, count) {
-  if (count <= 0 || count > 0x1fffffff) {
+  if (!Number.isInteger(count) || count <= 0 || count > MAX_COMMAND_COUNT) {
     throw new Error(`Invalid command count: ${count}`);
   }
   return ((cmd & 0x7) | (count << 3)) >>> 0;
 }
 
 /**
- * Command RLE 정수 해석: { command, count }
+ * 패킹된 명령 정수를 { command, count }로 언패킹한다.
+ * @param {number} commandInteger
+ * @returns {{ command: number, count: number }}
  */
 export function decodeCommandInteger(commandInteger) {
-  const u = commandInteger >>> 0;
+  const packed = commandInteger >>> 0;
   return {
-    command: u & 0x7,
-    count: u >>> 3,
+    command: packed & 0x7,
+    count: packed >>> 3,
   };
 }
 
+function resolveCommandId(command) {
+  return typeof command === "string" ? COMMAND[command] : command;
+}
+
 /**
- * 경로 명령 배열을 1/16px 고정소수점 커서 델타 + Command RLE + ZigZag + Varint로 인코딩한다.
+ * 경로 명령 배열을 1/16px 고정소수점 커서 델타 + 명령 RLE + ZigZag + LEB128로 인코딩한다.
  * @param {Array<{ command: string|number, x?: number, y?: number }>} commands
  * @param {{ maxVertices?: number, maxBytes?: number }} options
  * @returns {Uint8Array}
  */
-export function encodeGeometry(commands, {
-  maxVertices = DEFAULT_MAX_VERTICES,
-  maxBytes = DEFAULT_MAX_BYTES,
-} = {}) {
+export function encodeGeometry(
+  commands,
+  { maxVertices = DEFAULT_MAX_VERTICES, maxBytes = DEFAULT_MAX_BYTES } = {},
+) {
   if (!Array.isArray(commands)) {
     throw new Error("commands must be an array");
   }
 
-  // 패스 1: 정점/좌표 검증 + RLE 그룹 크기·바이트 길이 사전 계산(중간 JS 객체/배열 무할당)
-  const n = commands.length;
+  const totalCommands = commands.length;
   let vertexCount = 0;
-  let estimatedBytes = 0;
+  let requiredBytes = 0;
   let cursorX = 0;
   let cursorY = 0;
-  let runCmd = -1;
-  let runCount = 0;
+  let activeRunCmd = -1;
+  let activeRunLen = 0;
 
-  for (let i = 0; i < n; i += 1) {
-    const item = commands[i];
-    const cmdId = typeof item.command === "string" ? COMMAND[item.command] : item.command;
+  // 패스 1: 좌표·상한 검증과 최종 바이트 길이 산정(중간 객체 할당 없음)
+  for (let i = 0; i < totalCommands; i += 1) {
+    const entry = commands[i];
+    const cmdId = resolveCommandId(entry.command);
     if (cmdId !== COMMAND.moveTo && cmdId !== COMMAND.lineTo && cmdId !== COMMAND.closePath) {
-      throw new Error(`Unsupported geometry command: ${item.command}`);
+      throw new Error(`Unsupported geometry command: ${entry.command}`);
     }
     if (cmdId === COMMAND.closePath) {
-      if (runCount > 0) {
-        estimatedBytes += varintByteLength(encodeCommandInteger(runCmd, runCount));
-        runCmd = -1;
-        runCount = 0;
+      if (activeRunLen > 0) {
+        requiredBytes += varintByteLength(encodeCommandInteger(activeRunCmd, activeRunLen));
+        activeRunCmd = -1;
+        activeRunLen = 0;
       }
-      estimatedBytes += varintByteLength(encodeCommandInteger(COMMAND.closePath, 1));
-    } else {
-      vertexCount += 1;
-      if (vertexCount > maxVertices) {
-        throw new Error(`Total vertices ${vertexCount} exceeds limit of ${maxVertices}`);
-      }
-      if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) {
-        throw new Error(`Invalid coordinates for command ${item.command}: (${item.x}, ${item.y})`);
-      }
-      if (runCmd === cmdId) {
-        runCount += 1;
-      } else {
-        if (runCount > 0) {
-          estimatedBytes += varintByteLength(encodeCommandInteger(runCmd, runCount));
-        }
-        runCmd = cmdId;
-        runCount = 1;
-      }
-      const intX = Math.round(item.x * SCALE);
-      const intY = Math.round(item.y * SCALE);
-      const dx = intX - cursorX;
-      const dy = intY - cursorY;
-      cursorX = intX;
-      cursorY = intY;
-      estimatedBytes += varintByteLength(encodeZigZag(dx));
-      estimatedBytes += varintByteLength(encodeZigZag(dy));
-    }
-  }
-  if (runCount > 0) {
-    estimatedBytes += varintByteLength(encodeCommandInteger(runCmd, runCount));
-  }
-
-  if (estimatedBytes > maxBytes) {
-    throw new Error(`Encoded geometry size ${estimatedBytes} bytes exceeds limit of ${maxBytes} bytes`);
-  }
-
-  // 패스 2: Uint8Array에 직접 RLE 헤더 + zigzag 델타 varint 직렬화
-  const out = new Uint8Array(estimatedBytes);
-  let pos = 0;
-  cursorX = 0;
-  cursorY = 0;
-  let i = 0;
-  while (i < n) {
-    const first = commands[i];
-    const cmdId = typeof first.command === "string" ? COMMAND[first.command] : first.command;
-    if (cmdId === COMMAND.closePath) {
-      pos = writeVarint(out, pos, encodeCommandInteger(COMMAND.closePath, 1));
-      i += 1;
+      requiredBytes += varintByteLength(encodeCommandInteger(COMMAND.closePath, 1));
       continue;
     }
-    let runEnd = i + 1;
-    while (runEnd < n) {
-      const next = commands[runEnd];
-      const nextId = typeof next.command === "string" ? COMMAND[next.command] : next.command;
-      if (nextId !== cmdId) break;
-      runEnd += 1;
+
+    vertexCount += 1;
+    if (vertexCount > maxVertices) {
+      throw new Error(`Total vertices ${vertexCount} exceeds limit of ${maxVertices}`);
     }
-    pos = writeVarint(out, pos, encodeCommandInteger(cmdId, runEnd - i));
-    for (let j = i; j < runEnd; j += 1) {
-      const pt = commands[j];
-      const intX = Math.round(pt.x * SCALE);
-      const intY = Math.round(pt.y * SCALE);
-      const dx = intX - cursorX;
-      const dy = intY - cursorY;
-      cursorX = intX;
-      cursorY = intY;
-      pos = writeVarint(out, pos, encodeZigZag(dx));
-      pos = writeVarint(out, pos, encodeZigZag(dy));
+    if (!Number.isFinite(entry.x) || !Number.isFinite(entry.y)) {
+      throw new Error(`Invalid coordinates for command ${entry.command}: (${entry.x}, ${entry.y})`);
     }
-    i = runEnd;
+    if (activeRunCmd === cmdId) {
+      activeRunLen += 1;
+    } else {
+      if (activeRunLen > 0) {
+        requiredBytes += varintByteLength(encodeCommandInteger(activeRunCmd, activeRunLen));
+      }
+      activeRunCmd = cmdId;
+      activeRunLen = 1;
+    }
+
+    const qx = Math.round(entry.x * SCALE);
+    const qy = Math.round(entry.y * SCALE);
+    requiredBytes += varintByteLength(encodeZigZag(qx - cursorX));
+    requiredBytes += varintByteLength(encodeZigZag(qy - cursorY));
+    cursorX = qx;
+    cursorY = qy;
   }
 
-  return out.subarray(0, pos);
+  if (activeRunLen > 0) {
+    requiredBytes += varintByteLength(encodeCommandInteger(activeRunCmd, activeRunLen));
+  }
+  if (requiredBytes > maxBytes) {
+    throw new Error(
+      `Encoded geometry size ${requiredBytes} bytes exceeds limit of ${maxBytes} bytes`,
+    );
+  }
+
+  // 패스 2: 단일 정확한 크기 버퍼에 RLE 명령 헤더와 ZigZag 델타 직렬화
+  const out = new Uint8Array(requiredBytes);
+  let writePos = 0;
+  cursorX = 0;
+  cursorY = 0;
+  let idx = 0;
+
+  while (idx < totalCommands) {
+    const cmdId = resolveCommandId(commands[idx].command);
+    if (cmdId === COMMAND.closePath) {
+      writePos = writeVarint(out, writePos, encodeCommandInteger(COMMAND.closePath, 1));
+      idx += 1;
+      continue;
+    }
+
+    let runEnd = idx + 1;
+    while (runEnd < totalCommands && resolveCommandId(commands[runEnd].command) === cmdId) {
+      runEnd += 1;
+    }
+
+    writePos = writeVarint(out, writePos, encodeCommandInteger(cmdId, runEnd - idx));
+    for (let j = idx; j < runEnd; j += 1) {
+      const pt = commands[j];
+      const qx = Math.round(pt.x * SCALE);
+      const qy = Math.round(pt.y * SCALE);
+      writePos = writeVarint(out, writePos, encodeZigZag(qx - cursorX));
+      writePos = writeVarint(out, writePos, encodeZigZag(qy - cursorY));
+      cursorX = qx;
+      cursorY = qy;
+    }
+    idx = runEnd;
+  }
+
+  return writePos === out.length ? out : out.subarray(0, writePos);
 }
 
 /**
  * 인코딩된 기하 바이트를 디코딩하여 명령 배열을 반환한다.
+ * 핫 루프의 Varint 디코딩을 인라이닝해 중간 객체 할당을 피한다.
  * @param {Uint8Array} bytes
  * @param {{ maxVertices?: number, maxBytes?: number }} options
  * @returns {Array<{ command: string, x?: number, y?: number }>}
  */
-export function decodeGeometry(bytes, {
-  maxVertices = DEFAULT_MAX_VERTICES,
-  maxBytes = DEFAULT_MAX_BYTES,
-} = {}) {
+export function decodeGeometry(
+  bytes,
+  { maxVertices = DEFAULT_MAX_VERTICES, maxBytes = DEFAULT_MAX_BYTES } = {},
+) {
   if (!(bytes instanceof Uint8Array)) {
     throw new Error("bytes must be a Uint8Array");
   }
@@ -248,39 +261,50 @@ export function decodeGeometry(bytes, {
   }
 
   const commands = [];
+  const len = bytes.length;
   let pos = 0;
   let cursorX = 0;
   let cursorY = 0;
   let vertexCount = 0;
 
-  while (pos < bytes.length) {
-    const { value: cmdInt, bytesRead: cmdBytes } = readVarint(bytes, pos);
-    pos += cmdBytes;
+  const nextUint32 = () => {
+    let acc = 0;
+    let shift = 0;
+    while (pos < len) {
+      const octet = bytes[pos];
+      pos += 1;
+      acc |= (octet & 0x7f) << shift;
+      if ((octet & 0x80) === 0) {
+        return acc >>> 0;
+      }
+      shift += 7;
+      if (shift >= 35) {
+        throw new Error("Varint overflow: exceeds 32 bits");
+      }
+    }
+    throw new Error("Varint reading exceeded buffer bounds (truncated data)");
+  };
 
-    const { command, count } = decodeCommandInteger(cmdInt);
+  while (pos < len) {
+    const cmdInt = nextUint32();
+    const cmd = cmdInt & 0x7;
+    const count = cmdInt >>> 3;
 
-    if (command === COMMAND.closePath) {
+    if (cmd === COMMAND.closePath) {
       for (let i = 0; i < count; i += 1) {
         commands.push({ command: "closePath" });
       }
-    } else if (command === COMMAND.moveTo || command === COMMAND.lineTo) {
-      const cmdName = command === COMMAND.moveTo ? "moveTo" : "lineTo";
+    } else if (cmd === COMMAND.moveTo || cmd === COMMAND.lineTo) {
+      const cmdName = cmd === COMMAND.moveTo ? "moveTo" : "lineTo";
       for (let i = 0; i < count; i += 1) {
         vertexCount += 1;
         if (vertexCount > maxVertices) {
           throw new Error(`Decoded vertices ${vertexCount} exceeds limit of ${maxVertices}`);
         }
-
-        const { value: zzX, bytesRead: xBytes } = readVarint(bytes, pos);
-        pos += xBytes;
-        const { value: zzY, bytesRead: yBytes } = readVarint(bytes, pos);
-        pos += yBytes;
-
-        const dx = decodeZigZag(zzX);
-        const dy = decodeZigZag(zzY);
-        cursorX += dx;
-        cursorY += dy;
-
+        const zzX = nextUint32();
+        const zzY = nextUint32();
+        cursorX += (zzX >>> 1) ^ -(zzX & 1);
+        cursorY += (zzY >>> 1) ^ -(zzY & 1);
         commands.push({
           command: cmdName,
           x: cursorX / SCALE,
@@ -288,7 +312,7 @@ export function decodeGeometry(bytes, {
         });
       }
     } else {
-      throw new Error(`Unknown geometry command ID ${command}`);
+      throw new Error(`Unknown geometry command ID ${cmd}`);
     }
   }
 

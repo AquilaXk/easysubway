@@ -7,6 +7,7 @@ import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { parseRfc4180Csv } from "../lib/rfc4180-csv.mjs";
 
 export const MOLIT_RAILWAY_TRANSFER_MOVEMENT_SOURCE_ID = "molit-railway-transfer-movement";
 // #862: 판(edition)은 상수가 아니라 공식 파일명(…_YYYYMMDD.csv)에서 유도한다.
@@ -157,8 +158,7 @@ export async function runMolitRailwayTransferMovementCollector(argv, fixture = {
   return { ...metadata, gzipPath: path.basename(output) };
 }
 
-// RFC 4180 CSV parser inspired by mholt/PapaParse (MIT License, Copyright (c) 2015 Matthew Holt).
-// Uses index slicing (input.slice) to avoid per-character string allocation.
+// Strict cleanroom RFC 4180 CSV parser wrapper with MOLIT transfer snapshot bounds.
 export const CSV_MAX_BYTES = 32 * 1024 * 1024; // 32 MiB
 export const CSV_MAX_ROWS = 1_000_000;
 export const CSV_MAX_COLUMNS = 100;
@@ -168,96 +168,12 @@ export function parseCsv(text, {
   maxRows = CSV_MAX_ROWS,
   maxColumns = CSV_MAX_COLUMNS,
 } = {}) {
-  if (typeof text !== "string") throw new Error("CSV input must be a string");
-  if (Buffer.byteLength(text) > maxBytes) {
-    throw new Error(`CSV input size exceeds limit of ${maxBytes} bytes`);
-  }
-
-  const rows = [];
-  let row = [];
-  let quoted = false;
-  let fieldStart = 0;
-  let hasEscape = false;
-  const len = text.length;
-
-  for (let index = 0; index < len; index += 1) {
-    const char = text[index];
-    if (quoted) {
-      if (char === '"') {
-        if (index + 1 < len && text[index + 1] === '"') {
-          hasEscape = true;
-          index += 1;
-        } else {
-          quoted = false;
-        }
-      }
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === ",") {
-      let field = text.slice(fieldStart, index);
-      if (field.startsWith('"') && field.endsWith('"') && field.length >= 2) {
-        field = field.slice(1, -1);
-      }
-      if (hasEscape) {
-        field = field.replaceAll('""', '"');
-        hasEscape = false;
-      }
-      row.push(field);
-      if (row.length > maxColumns) {
-        throw new Error(`CSV column count exceeds limit of ${maxColumns}`);
-      }
-      fieldStart = index + 1;
-    } else if (char === "\n") {
-      let endIndex = index;
-      if (endIndex > fieldStart && text[endIndex - 1] === "\r") {
-        endIndex -= 1;
-      }
-      let field = text.slice(fieldStart, endIndex);
-      if (field.startsWith('"') && field.endsWith('"') && field.length >= 2) {
-        field = field.slice(1, -1);
-      }
-      if (hasEscape) {
-        field = field.replaceAll('""', '"');
-        hasEscape = false;
-      }
-      row.push(field);
-      if (row.length > maxColumns) {
-        throw new Error(`CSV column count exceeds limit of ${maxColumns}`);
-      }
-      rows.push(row);
-      if (rows.length > maxRows) {
-        throw new Error(`CSV row count exceeds limit of ${maxRows}`);
-      }
-      row = [];
-      fieldStart = index + 1;
-    }
-  }
-
-  if (quoted) throw new Error("unterminated CSV quote");
-
-  if (fieldStart < len || row.length > 0) {
-    let endIndex = len;
-    if (endIndex > fieldStart && text[endIndex - 1] === "\r") {
-      endIndex -= 1;
-    }
-    let field = text.slice(fieldStart, endIndex);
-    if (field.startsWith('"') && field.endsWith('"') && field.length >= 2) {
-      field = field.slice(1, -1);
-    }
-    if (hasEscape) {
-      field = field.replaceAll('""', '"');
-    }
-    row.push(field);
-    if (row.length > maxColumns) {
-      throw new Error(`CSV column count exceeds limit of ${maxColumns}`);
-    }
-    rows.push(row);
-    if (rows.length > maxRows) {
-      throw new Error(`CSV row count exceeds limit of ${maxRows}`);
-    }
-  }
-
-  return rows;
+  return parseRfc4180Csv(text, {
+    maxBytes,
+    maxRows,
+    maxColumns,
+    skipEmptyRows: false,
+  });
 }
 
 function parseArgs(argv) {

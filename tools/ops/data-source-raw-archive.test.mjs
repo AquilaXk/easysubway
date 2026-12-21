@@ -31,6 +31,7 @@ function createSandbox() {
   const root = sandboxes.createRoot("raw-archive-test-");
   const repoRoot = path.join(root, "repo");
   const repoOpsDir = path.join(repoRoot, "tools", "ops");
+  const repoLibDir = path.join(repoRoot, "tools", "lib");
   const binDir = path.join(root, "bin");
   const backupDir = path.join(root, "raw-backups");
   const payloadsDir = path.join(root, "payloads");
@@ -40,9 +41,14 @@ function createSandbox() {
   const dockerLog = path.join(root, "docker.log");
 
   mkdirSync(repoOpsDir, { recursive: true });
+  mkdirSync(repoLibDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(backupDir, { recursive: true });
   mkdirSync(payloadsDir, { recursive: true });
+  copyFileSync(
+    path.join(OPS_DIR, "..", "lib", "rfc4180-csv.mjs"),
+    path.join(repoLibDir, "rfc4180-csv.mjs"),
+  );
   for (const name of [
     "data-source-raw-archive.sh",
     "backup-path-guard.sh",

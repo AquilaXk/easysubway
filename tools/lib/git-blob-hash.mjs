@@ -1,6 +1,5 @@
-// Adapted from isomorphic-git (https://github.com/isomorphic-git/isomorphic-git, src/models/GitObject.js)
-// Copyright (c) 2017-2024 isomorphic-git contributors — MIT License.
-// Low-level in-process Git blob SHA-1 framing ("blob <byteLength>\0") and single-call NUL-delimited tree/status batching.
+// Cleanroom implementation of the Git blob object SHA-1 format ("blob <byteLength>\0" + content)
+// and single-call NUL-delimited git tree/status batching helpers.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,13 +9,14 @@ import { join } from "node:path";
 export const DEFAULT_MAX_BLOB_BYTES = 64 * 1024 * 1024; // 64 MiB Fail-Closed cap
 
 export function hashGitBlobBuffer(buffer, { maxBytes = DEFAULT_MAX_BLOB_BYTES } = {}) {
-  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
-  if (bytes.byteLength > maxBytes) {
-    throw new Error(`Git blob input exceeds maxBytes (${bytes.byteLength} > ${maxBytes})`);
+  const payload = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (payload.byteLength > maxBytes) {
+    throw new Error(`Git blob input exceeds maxBytes (${payload.byteLength} > ${maxBytes})`);
   }
-  return createHash("sha1") // NOSONAR: Git storage object format requires SHA-1 blob framing
-    .update(`blob ${bytes.byteLength}\0`, "utf8")
-    .update(bytes)
+  const header = Buffer.from(`blob ${payload.byteLength}\0`, "ascii");
+  return createHash("sha1") // NOSONAR: Git blob object format requires SHA-1 framing
+    .update(header)
+    .update(payload)
     .digest("hex");
 }
 

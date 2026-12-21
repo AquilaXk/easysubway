@@ -293,7 +293,35 @@ test("초기 버퍼를 넘는 대용량 .vec 인코딩 시 버퍼 확장·정렬
   assert.ok(Number.isFinite(elapsedMs) && elapsedMs < 2_000, `encodeVec took unexpectedly long: ${elapsedMs.toFixed(2)}ms`);
 });
 
-test("Mapbox PBF ZigZag 및 LEB128 Varint는 경계값과 음수에서 정확히 왕복한다", () => {
+test("32-bit ZigZag 및 LEB128 Varint는 경계값과 음수에서 정확히 왕복한다", () => {
+  const exactZigZag = [
+    [0, 0],
+    [-1, 1],
+    [1, 2],
+    [-2, 3],
+    [2147483647, 4294967294],
+    [-2147483648, 4294967295],
+  ];
+  for (const [signed, expectedZz] of exactZigZag) {
+    assert.equal(encodeZigZag(signed), expectedZz);
+    assert.equal(decodeZigZag(expectedZz), signed);
+  }
+
+  const exactVarint = [
+    [0, [0x00]],
+    [127, [0x7f]],
+    [128, [0x80, 0x01]],
+    [16384, [0x80, 0x80, 0x01]],
+    [0xffffffff, [0xff, 0xff, 0xff, 0xff, 0x0f]],
+  ];
+  for (const [val, expectedBytes] of exactVarint) {
+    const out = new Uint8Array(expectedBytes.length);
+    const written = writeVarint(out, 0, val);
+    assert.equal(written, expectedBytes.length);
+    assert.deepEqual([...out], expectedBytes);
+    assert.deepEqual(readVarint(out, 0), { value: val, bytesRead: expectedBytes.length });
+  }
+
   const boundaryValues = [0, -1, 1, -2, 2, 63, -64, 64, 127, 128, -128, 255, 256, 16383, 16384, -16384, 1_000_000, -1_000_000, 2147483647, -2147483648];
   for (const v of boundaryValues) {
     const zz = encodeZigZag(v);
@@ -308,8 +336,12 @@ test("Mapbox PBF ZigZag 및 LEB128 Varint는 경계값과 음수에서 정확히
     assert.equal(decodeZigZag(readVal), v);
   }
 
-  // 잘린 Varint 버퍼는 Fail-Closed로 거부
+  // 잘린 Varint 및 32-bit 오버플로 버퍼는 Fail-Closed로 거부
   assert.throws(() => readVarint(Uint8Array.of(0x80, 0x80), 0), /exceeded buffer bounds/);
+  assert.throws(
+    () => readVarint(Uint8Array.of(0x80, 0x80, 0x80, 0x80, 0x80, 0x01), 0),
+    /Varint overflow/,
+  );
 });
 
 test("CommandInteger RLE는 (cmd & 0x7) | (count << 3) 형식과 일치한다", () => {

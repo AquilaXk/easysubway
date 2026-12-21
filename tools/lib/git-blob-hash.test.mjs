@@ -29,7 +29,17 @@ test("hashGitBlobBuffer 및 hashWorktreeGitBlob은 git hash-object와 동일한 
       }).trim();
       assert.equal(hashWorktreeGitBlob(dir, relPath), expected);
       assert.equal(hashGitBlobBuffer(Buffer.from(content)), expected);
+      assert.equal(hashGitBlobBuffer(new Uint8Array(Buffer.from(content))), expected);
     }
+    // Well-known empty Git blob SHA-1 (e69de29bb2d1d6434b8b29ae775ad8c2e48c5391)
+    assert.equal(hashGitBlobBuffer(Buffer.alloc(0)), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+    // Exact maxBytes boundary passes, maxBytes + 1 fails closed
+    const eightBytes = Buffer.from("12345678", "ascii");
+    assert.equal(
+      hashGitBlobBuffer(eightBytes, { maxBytes: 8 }),
+      execFileSync("git", ["hash-object", "--stdin"], { input: eightBytes, encoding: "utf8" }).trim(),
+    );
+    assert.throws(() => hashGitBlobBuffer(eightBytes, { maxBytes: 7 }), /exceeds maxBytes/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
