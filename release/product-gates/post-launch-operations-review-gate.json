@@ -54,7 +54,7 @@
           "refreshOn": "operations-contract-change",
           "files": [
             {"path": "release/product-gates/operations-release-evidence.json", "sha256": "8c28a2cbbe2f51af63bc13f948198b3223525bed2e1e9bb31910300275c25904"},
-            {"path": "release/product-gates/operations-observability-gate.json", "sha256": "0b1dc4f9ba19624e6539670b09361a0d29f8ec8dac255f9715407c7af5c3c0e3"},
+            {"path": "release/product-gates/operations-observability-gate.json", "sha256": "09aaba54a98a391ac2cd97da9de4f8083d2586631472a2c4f605698c06800e20"},
             {"path": "tools/ops/generate-operations-phase-a-summary.mjs", "sha256": "cdf8aa04776d03effe93a829954f331e12fe1cb792fe29a2a6b0da68f0d729cc"},
             {"path": "tools/ops/validate-operations-release-summary.mjs", "sha256": "b74f89aaa3fd86b7a85e2baa3e1b487acd11a9d9099c262d97363b550c8d851c"},
             {"path": "tools/release/summary-validation-utils.mjs", "sha256": "aff1abc66a25e5310e69b8fd915026dfd5bf458f6f1977d445e5e635e10a35cc"},
@@ -75,7 +75,7 @@
           "files": [
             {"path": "contracts/release/platform-deployment-contract.json", "sha256": "e5fba2310dcda64ca1a25ada3d933a22058857c66bb4772c2cb7e44af8a59ad8"},
             {"path": "contracts/bundles/platform-contracts-v1.2.0.json", "sha256": "539229491d8cf072118c8a5d658459ce51d993daac099ee6f00afd019f9059fa"},
-            {"path": "release/product-gates/operations-observability-gate.json", "sha256": "0b1dc4f9ba19624e6539670b09361a0d29f8ec8dac255f9715407c7af5c3c0e3"}
+            {"path": "release/product-gates/operations-observability-gate.json", "sha256": "09aaba54a98a391ac2cd97da9de4f8083d2586631472a2c4f605698c06800e20"}
           ]
         },
         {

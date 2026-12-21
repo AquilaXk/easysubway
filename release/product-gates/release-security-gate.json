@@ -14,7 +14,7 @@
       "ownerKo": "모바일 담당",
       "readyWhenKo": "Android release manifest는 cleartext traffic을 허용하지 않고, iOS와 Flutter 네트워크 호출은 운영 환경에서 HTTPS API만 사용한다.",
       "evidence": ["release-merged-manifest", "mobile-network-endpoint-review"],
-      "linkedArtifacts": ["apps/mobile/android/app/src/main/AndroidManifest.xml", "apps/mobile/lib/app/app_endpoints.dart", "apps/mobile/lib/station_search.dart"]
+      "linkedArtifacts": ["apps/mobile/android/app/src/main/AndroidManifest.xml", "apps/mobile/lib/app/app_endpoints.dart", "apps/mobile/lib/features/stations/presentation/station_search_screen.dart"]
     },
     {
       "id": "mobile_debug_network_overrides_limited",
@@ -74,7 +74,7 @@
       "ownerKo": "모바일 담당",
       "readyWhenKo": "사용자 화면은 쉬운 오류 안내와 다음 행동만 보여주고, 원본 예외와 stack trace는 오류 리포터로만 전달한다.",
       "evidence": ["mobile-error-flow-tests", "release-error-screen-review"],
-      "linkedArtifacts": ["apps/mobile/lib/mobile_error_reporter.dart", "apps/mobile/lib/station_search.dart", "apps/mobile/lib/route_search.dart", "apps/mobile/test/widget_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/mobile_error_reporter.dart", "apps/mobile/lib/features/stations/presentation/station_search_screen.dart", "apps/mobile/lib/features/journey/presentation/journey_search_screen.dart", "apps/mobile/test/widget_test.dart"]
     },
     {
       "id": "backend_admin_auth_required",
@@ -94,7 +94,7 @@
       "ownerKo": "백엔드/운영 담당",
       "readyWhenKo": "운영 프로필은 Basic auth를 기본 비활성화하고, 예외적으로 켤 때는 owner와 만료일을 명시한 승인 기록, 관리자와 운영기관 인증 실패 lockout 검증, OIDC/MFA/SSO 전환 결정 증거가 PR 검증 증거에 남아야 한다.",
       "evidence": ["admin-auth-transition-decision-record", "basic-auth-prod-disable-test", "basic-auth-exception-expiry-record", "admin-basic-auth-lockout-tests", "admin-security-config-review"],
-      "linkedArtifacts": ["backend/src/main/java/com/easysubway/common/security/SecurityConfig.java", "backend/src/main/java/com/easysubway/common/security/AdminOperatorLockoutAuthenticationProvider.java", "backend/src/test/java/com/easysubway/common/security/AdminOperatorLockoutAuthenticationProviderTest.java", "tools/ci/repository-contract.test.mjs"]
+      "linkedArtifacts": ["backend/src/main/java/com/easysubway/common/security/SecurityConfig.java", "backend/src/main/java/com/easysubway/common/security/AdminOperatorLockoutAuthenticationProvider.java", "backend/src/test/java/com/easysubway/common/security/AdminOperatorLockoutAuthenticationProviderTest.java", "tools/ci/check-contracts.test.mjs"]
     },
     {
       "id": "backend_role_authorization",
@@ -114,7 +114,7 @@
       "ownerKo": "백엔드/모바일 담당",
       "readyWhenKo": "시설 신고 사진은 허용 MIME type과 최대 크기를 검증하고, Base64 디코딩 실패나 크기 초과는 안전한 사용자 메시지로 거절한다.",
       "evidence": ["facility-report-service-tests", "upload-limit-review"],
-      "linkedArtifacts": ["backend/src/main/java/com/easysubway/report/application/service/FacilityReportService.java", "backend/src/test/java/com/easysubway/report/application/service/FacilityReportServiceTest.java", "apps/mobile/lib/facility_report.dart"]
+      "linkedArtifacts": ["backend/src/main/java/com/easysubway/report/application/service/FacilityReportService.java", "backend/src/test/java/com/easysubway/report/application/service/FacilityReportServiceTest.java", "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart"]
     },
     {
       "id": "backend_report_photo_malicious_upload_defense",
@@ -174,7 +174,7 @@
       "ownerKo": "모바일/백엔드/개인정보 담당",
       "readyWhenKo": "데이터 삭제 요청은 local data, report link, photo object, notification preference/device, favorite, search history, mobility profile retention을 같은 사용자 범위로 삭제 또는 익명화하고 Android emulator UI evidence와 백엔드/모바일 자동 테스트 결과를 PR에 남긴다.",
       "evidence": ["backend-user-data-deletion-service-test", "mobile-user-data-deletion-local-test", "android-emulator-deletion-ui-evidence", "report-photo-object-delete-test", "retention-inventory-cross-check"],
-      "linkedArtifacts": ["backend/src/main/java/com/easysubway/user/application/service/UserDataDeletionService.java", "backend/src/test/java/com/easysubway/user/application/service/UserDataDeletionServiceTest.java", "backend/src/test/java/com/easysubway/report/adapter/out/persistence/JdbcFacilityReportRepositoryTest.java", "apps/mobile/lib/user_data_deletion.dart", "apps/mobile/test/user_data_deletion_test.dart", "release/product-gates/security-privacy-release-evidence.json"]
+      "linkedArtifacts": ["backend/src/main/java/com/easysubway/user/application/service/UserDataDeletionService.java", "backend/src/test/java/com/easysubway/user/application/service/UserDataDeletionServiceTest.java", "backend/src/test/java/com/easysubway/report/adapter/out/persistence/JdbcFacilityReportRepositoryTest.java", "apps/mobile/lib/features/account/user_data_deletion.dart", "apps/mobile/test/user_data_deletion_test.dart", "release/product-gates/security-privacy-release-evidence.json"]
     },
     {
       "id": "repository_secrets_not_tracked",
@@ -184,7 +184,7 @@
       "ownerKo": "릴리즈/운영 담당",
       "readyWhenKo": "keystore, private key, provisioning profile, Firebase 설정 파일, 로컬 env 파일은 git에 추적되지 않고 CI에는 단일 dotenv secret으로 주입한다.",
       "evidence": ["gitignore-review", "tracked-secret-search", "actions-env-contract-test"],
-      "linkedArtifacts": [".gitignore", ".env.example", ".github/workflows/ci.yml", "tools/ci/repository-contract.test.mjs"]
+      "linkedArtifacts": [".gitignore", ".env.example", ".github/workflows/ci.yml", "tools/ci/check-contracts.test.mjs"]
     },
     {
       "id": "repository_provider_storage_exposure_guard",
@@ -194,7 +194,7 @@
       "ownerKo": "보안/릴리즈 담당",
       "readyWhenKo": "모바일 릴리즈 산출물은 provider key, object storage credential, signed URL을 직접 포함하지 않고, 백엔드가 짧은 만료 signed upload URL만 발급하며 로그와 감사 기록에는 upload intent와 receipt token 원문을 남기지 않는다.",
       "evidence": ["provider-security-boundary-regression-test", "release-artifact-credential-search", "signed-upload-url-expiry-contract", "sensitive-log-redaction-review"],
-      "linkedArtifacts": [".github/workflows/release-artifacts.yml", "backend/src/test/java/com/easysubway/report/adapter/in/web/FacilityReportUploadIntentsTest.java", "backend/src/main/java/com/easysubway/report/adapter/out/storage/ObjectStorageFacilityReportPhotoStorage.java", "tools/ci/repository-contract.test.mjs"]
+      "linkedArtifacts": [".github/workflows/release-artifacts.yml", "backend/src/test/java/com/easysubway/report/adapter/in/web/FacilityReportUploadIntentsTest.java", "backend/src/main/java/com/easysubway/report/adapter/out/storage/ObjectStorageFacilityReportPhotoStorage.java", "tools/ci/check-contracts.test.mjs"]
     },
     {
       "id": "repository_dependency_review",
@@ -224,7 +224,7 @@
       "ownerKo": "보안/릴리즈 담당",
       "readyWhenKo": "프로덕션 제출 후보 commit에 대해 저장소 보안 scan과 모바일/백엔드 의존성 점검 결과를 PR 또는 release gate 기록에 남긴다.",
       "evidence": ["repository-security-scan-result", "release-candidate-review"],
-      "linkedArtifacts": ["tools/ci/repository-contract.test.mjs", ".github/workflows/ci.yml"]
+      "linkedArtifacts": ["tools/ci/check-contracts.test.mjs", ".github/workflows/ci.yml"]
     },
     {
       "id": "cross_store_privacy_security_consistency",

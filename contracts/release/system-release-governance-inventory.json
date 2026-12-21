@@ -80,7 +80,7 @@
     },
     {
       "path": "release/product-gates/operations-observability-gate.json",
-      "sha256": "0b1dc4f9ba19624e6539670b09361a0d29f8ec8dac255f9715407c7af5c3c0e3"
+      "sha256": "09aaba54a98a391ac2cd97da9de4f8083d2586631472a2c4f605698c06800e20"
     },
     {
       "path": "release/product-gates/operations-release-evidence.json",
@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "c89c054bcdd89bdd6ab33d51f4397e1a29ba626b2ceaad23d819ff27996eaca5"
+      "sha256": "b2f1f63a3750097f75f6991b6517860cc5406be4b0701f26b7ff28719f6cbb26"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",

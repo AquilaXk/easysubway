@@ -88,8 +88,7 @@
     ],
     "rateLimitedLogContainsKeyValues": false,
     "evidence": [
-      "infra/nginx/route-v2-gateway.conf.template",
-      "infra/nginx/route-v2-proxy-headers.conf.template"
+      "infra/nginx/host-easysubway.conf.template"
     ]
   },
   "crashAnrProviderDecision": {
@@ -151,9 +150,7 @@
       "deletionKo": "사용자 계정 DB나 access log에는 저장하지 않으며, zone 메모리 압박에 따른 LRU 퇴출 또는 gateway process·shared-memory zone 수명 종료로 자동 삭제",
       "deletionImplementation": "Nginx limit_req_zone이 IP 이진 표현과 Authorization bearer session token별 요청 상태를 shared memory에서 관리한다. zone 용량 10m은 보관 기간이 아니며 별도 고정 TTL은 없다.",
       "evidence": [
-        "infra/nginx/route-v2-gateway.conf.template",
-        "infra/nginx/route-v2-proxy-headers.conf.template",
-        "tools/ci/route-v2-gateway.test.mjs"
+        "infra/nginx/host-easysubway.conf.template"
       ],
       "lastVerifiedAt": "2026-07-16",
       "sharedWithThirdParties": false,
@@ -360,7 +357,7 @@
       "codeOwner": "mobile/backend",
       "collectionTrigger": "사용자가 역명, 초성, 노선 검색어를 입력할 때 요청 본문과 서버 요청 로그에 포함",
       "backendTableOrService": [
-        "apps/mobile/lib/station_search.dart",
+        "apps/mobile/lib/features/stations/presentation/station_search_screen.dart",
         "TransitMasterController station search request"
       ],
       "storageLocations": [
@@ -370,7 +367,7 @@
       "deletionKo": "데이터 삭제 요청 시 사용자 식별자와 연결된 검색 기록을 삭제 또는 익명화",
       "deletionImplementation": "사용자 식별자와 연결된 서버 요청 기록은 데이터 삭제 요청 처리 기준에 따라 삭제 또는 익명화한다.",
       "evidence": [
-        "apps/mobile/lib/station_search.dart",
+        "apps/mobile/lib/features/stations/presentation/station_search_screen.dart",
         "backend/src/main/java/com/easysubway/transit/adapter/in/web/TransitMasterController.java"
       ],
       "lastVerifiedAt": "2026-06-19",
@@ -461,9 +458,9 @@
       "deletionKo": "앱 기능 또는 데이터 삭제 요청으로 삭제",
       "deletionImplementation": "UserDataDeletionService가 즐겨찾기 역, 경로, 시설 삭제 포트를 호출해 사용자 연결 데이터를 삭제한다.",
       "evidence": [
-        "apps/mobile/lib/station_search.dart",
+        "apps/mobile/lib/features/favorites/data/drift_favorite_repositories.dart",
         "apps/mobile/lib/features/favorites/favorite_facility.dart",
-        "apps/mobile/lib/internal_route.dart",
+        "apps/mobile/lib/features/journey/data/drift_transfer_guide_repository.dart",
         "backend/src/main/java/com/easysubway/user/application/service/UserDataDeletionService.java"
       ],
       "lastVerifiedAt": "2026-06-19",
@@ -503,7 +500,7 @@
       "deletionKo": "데이터 삭제 요청 시 사용자 식별자와 자유 입력 코멘트를 익명화하고, bucket 집계용 값은 개인 식별 없이 유지",
       "deletionImplementation": "AnonymizeUserRouteFeedbackPort가 route_feedbacks.user_id와 comment를 익명화하고 ETA offset은 bucket enum 값만 보존한다.",
       "evidence": [
-        "apps/mobile/lib/route_search.dart",
+        "apps/mobile/lib/features/journey/presentation/journey_search_screen.dart",
         "backend/src/main/java/com/easysubway/route/domain/RouteFeedback.java",
         "backend/src/main/resources/db/migration/postgresql/V33__route_eta_feedback_calibration.sql"
       ],
@@ -545,9 +542,9 @@
       "deletionImplementation": "RouteV2AccessStore.purgeExpired가 논리 만료된 nonce replay와 세션 레코드를 RouteV2StatePurgeScheduler의 기본 5분 주기마다 삭제한다.",
       "evidence": [
         "apps/mobile/android/app/src/main/kotlin/com/easysubway/easysubway_mobile/MainActivity.kt",
-        "backend/src/main/java/com/easysubway/route/application/service/RouteV2SessionService.java",
+        "backend/src/main/java/com/easysubway/journey/application/JourneySessionService.java",
         "backend/src/main/java/com/easysubway/route/adapter/out/integrity/GooglePlayIntegrityDecoder.java",
-        "backend/src/main/java/com/easysubway/route/adapter/in/scheduler/RouteV2StatePurgeScheduler.java",
+        "backend/src/main/java/com/easysubway/journey/adapter/out/persistence/JdbcJourneySessionStore.java",
         "backend/src/main/resources/db/migration/postgresql/V57__route_v2_access_state.sql"
       ],
       "lastVerifiedAt": "2026-07-16",
@@ -630,10 +627,10 @@
       "deletionKo": "별도 사용자·기기·계정 연결 없이 경로 상태와 함께 expiresAt 뒤 5분 이내 삭제",
       "deletionImplementation": "ProductionRouteV2Support가 계산 itinerary를 저장하고 RouteV2StatePurgeScheduler가 기본 5분 주기로 만료 경로 상태를 삭제한다.",
       "evidence": [
-        "apps/mobile/lib/route_search.dart",
-        "backend/src/main/java/com/easysubway/route/adapter/in/web/RouteSearchController.java",
-        "backend/src/main/java/com/easysubway/route/application/service/ProductionRouteV2Support.java",
-        "backend/src/main/java/com/easysubway/route/adapter/in/scheduler/RouteV2StatePurgeScheduler.java",
+        "apps/mobile/lib/features/journey/presentation/journey_search_screen.dart",
+        "backend/src/main/java/com/easysubway/journey/adapter/in/web/JourneySearchController.java",
+        "backend/src/main/java/com/easysubway/journey/adapter/in/web/JourneySessionController.java",
+        "backend/src/main/java/com/easysubway/journey/analytics/JourneySearchRecordRetentionScheduler.java",
         "backend/src/main/resources/db/migration/postgresql/V57__route_v2_access_state.sql"
       ],
       "lastVerifiedAt": "2026-07-16",
@@ -681,10 +678,10 @@
       "deletionKo": "경로 상태는 논리 expiresAt 뒤 5분 이내 물리 삭제하며 사용자·기기·계정 식별자와 연결하지 않음",
       "deletionImplementation": "RouteV2EphemeralStateService가 expiresAt을 계산하고 RouteV2AccessStore.purgeExpired가 RouteV2StatePurgeScheduler의 기본 5분 주기마다 만료 상태를 삭제한다.",
       "evidence": [
-        "apps/mobile/lib/route_search.dart",
-        "backend/src/main/java/com/easysubway/route/application/service/RouteV2EphemeralStateService.java",
-        "backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteV2AccessStore.java",
-        "backend/src/main/java/com/easysubway/route/adapter/in/scheduler/RouteV2StatePurgeScheduler.java",
+        "apps/mobile/lib/features/journey/presentation/journey_search_screen.dart",
+        "backend/src/main/java/com/easysubway/journey/adapter/in/web/JourneySearchController.java",
+        "backend/src/main/java/com/easysubway/journey/adapter/out/persistence/JdbcJourneySearchRecordStore.java",
+        "backend/src/main/java/com/easysubway/journey/analytics/JourneySearchRecordRetentionScheduler.java",
         "backend/src/main/resources/db/migration/postgresql/V57__route_v2_access_state.sql"
       ],
       "lastVerifiedAt": "2026-07-16",
@@ -794,7 +791,7 @@
       "deletionKo": "운영 데이터는 접수일부터 최대 1년 뒤, 제한된 운영 백업은 생성일부터 30일 뒤 자동 파기하며 그 전 데이터 삭제 요청 시 신고자 연결과 자유 입력 내용을 삭제 또는 익명화",
       "deletionImplementation": "UserDataDeletionService와 FacilityReportPersonalDataPurgeScheduler가 운영 데이터를 익명화하고, prune-sensitive-backups.mjs 및 sensitive-backup-retention workflow가 만료 백업을 매일 삭제한다.",
       "evidence": [
-        "apps/mobile/lib/facility_report.dart",
+        "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart",
         "backend/src/main/java/com/easysubway/report/application/service/FacilityReportService.java",
         "backend/src/main/java/com/easysubway/user/application/service/UserDataDeletionService.java",
         "backend/src/main/java/com/easysubway/report/adapter/in/scheduler/FacilityReportPersonalDataPurgeScheduler.java",
@@ -837,7 +834,7 @@
       "deletionKo": "운영 object는 접수일부터 최대 1년 뒤 자동 파기하며 그 전 데이터 삭제 요청 시 원본과 썸네일을 삭제",
       "deletionImplementation": "UserDataDeletionService와 FacilityReportPersonalDataPurgeScheduler가 deleteFacilityReportPhoto를 통해 운영 object를 삭제한다.",
       "evidence": [
-        "apps/mobile/lib/facility_report.dart",
+        "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart",
         "backend/src/main/java/com/easysubway/report/application/service/FacilityReportPhotoProcessor.java",
         "backend/src/main/java/com/easysubway/report/adapter/out/storage/LocalFacilityReportPhotoStorage.java",
         "backend/src/main/java/com/easysubway/report/adapter/out/persistence/JdbcFacilityReportRepository.java",

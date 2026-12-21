@@ -79,7 +79,7 @@
       "decisionOwnerKo": "제품/운영 담당",
       "readyWhenKo": "대중교통 접근성 정보 앱 특성, 사용자 생성 신고 내용, 자체 서빙 비개인화 광고와 사용자가 명시적으로 누를 때만 여는 외부 landing 기준으로 콘텐츠 등급 설문을 완료한다.",
       "evidence": ["content-rating-certificate", "questionnaire-export", "ad-request-contract-test"],
-      "linkedArtifacts": ["apps/mobile/lib/facility_report.dart", "apps/mobile/lib/features/ads/active_ad_banner.dart", "apps/mobile/lib/features/ads/ad_repository.dart"],
+      "linkedArtifacts": ["apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart", "apps/mobile/lib/features/ads/active_ad_banner.dart", "apps/mobile/lib/features/ads/ad_repository.dart"],
       "configurationSources": ["product scope", "facility report moderation policy"]
     },
     {
@@ -134,7 +134,7 @@
       "decisionOwnerKo": "모바일/개인정보 담당",
       "readyWhenKo": "위치 권한은 현재 위치 기반 주변 역 탐색, 시설 신고 위치 확인, 출구 도보 길안내 목적만 설명한다. WAKE_LOCK은 WorkManager worker 실행, RECEIVE_BOOT_COMPLETED는 다음 열차 위젯 periodic work의 재부팅 후 복원에만 사용한다. 둘 다 normal 권한으로 프롬프트 없음·데이터 수집 없음이며 FOREGROUND_SERVICE는 regular periodic worker 범위에서 제거됨을 릴리즈 매니페스트로 확인한다.",
       "evidence": ["release-merged-manifest", "permission-purpose-review"],
-      "linkedArtifacts": ["apps/mobile/android/app/src/main/AndroidManifest.xml", "apps/mobile/lib/features/home_widget/next_train_widget_runtime.dart", "apps/mobile/lib/station_search.dart", "apps/mobile/lib/facility_report.dart"],
+      "linkedArtifacts": ["apps/mobile/android/app/src/main/AndroidManifest.xml", "apps/mobile/lib/features/home_widget/next_train_widget_runtime.dart", "apps/mobile/lib/features/stations/presentation/station_search_screen.dart", "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart"],
       "configurationSources": ["Android release manifest"]
     },
     {

@@ -212,7 +212,7 @@
       "thresholdKo": "FOUND/BLOCKED/UNKNOWN 분포가 이전 릴리즈 대비 급변하면 데이터팩 또는 route engine 회귀로 조사",
       "firstResponseKo": "route search test, 데이터팩 manifest, route engine version을 함께 확인한다.",
       "evidence": ["route-result-distribution", "route-engine-version"],
-      "linkedArtifacts": ["apps/mobile/test/route_search_test.dart"]
+      "linkedArtifacts": ["apps/mobile/test/features/journey/presentation/journey_route_flow_test.dart"]
     },
     {
       "id": "route_quality_observability_dashboard",
@@ -221,7 +221,7 @@
       "thresholdKo": "ETA P50/P90, wrong transfer, wrong line sequence, route not found rate 중 route commercialization gate 기준을 넘으면 배포 차단 또는 rollout 보류",
       "firstResponseKo": "route accuracy report, route v2 contract report, provider coverage report를 같은 RC evidence 묶음으로 확인한다.",
       "evidence": ["route-quality-dashboard-url-or-external-blocker", "route-accuracy-report", "route-v2-contract-report"],
-      "linkedArtifacts": ["release/product-gates/route-commercialization-gate.json", "tools/routes/check-route-commercialization-gate.mjs", "tools/routes/evaluate-eta-accuracy.mjs"]
+      "linkedArtifacts": ["release/product-gates/route-commercialization-gate.json", "tools/release/generate-route-integration-verdict.mjs", "tools/routes/evaluate-eta-accuracy.mjs"]
     },
     {
       "id": "datapack_install_rollback_failure_rate",

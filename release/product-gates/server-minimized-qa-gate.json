@@ -36,18 +36,18 @@
       "manualTarget": "search Sangnoksu and station number 448 without HTTP requests",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/android/airplane-station-search",
       "evidence": ["ui_tree_dump", "network_proxy_log"],
-      "linkedArtifacts": ["apps/mobile/lib/features/stations/data/drift_station_repository.dart", "apps/mobile/lib/station_search.dart", "apps/mobile/test/features/stations/drift_station_repository_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/features/stations/data/drift_station_repository.dart", "apps/mobile/lib/features/stations/presentation/station_search_screen.dart", "apps/mobile/test/features/stations/drift_station_repository_test.dart"]
     },
     {
       "id": "android_airplane_route_search",
       "platform": "android",
       "titleKo": "Android airplane route search",
       "finalAcceptanceIds": ["airplane_route_search"],
-      "command": "cd apps/mobile && flutter test test/features/routes test/features/internal_route",
+      "command": "cd apps/mobile && flutter test test/features/journey",
       "manualTarget": "search Sangnoksu to Sadang with wheelchair profile in airplane mode",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/android/airplane-route-search",
       "evidence": ["ui_tree_dump", "route_engine_test_result", "network_proxy_log"],
-      "linkedArtifacts": ["apps/mobile/lib/features/routes/application/route_engine.dart", "apps/mobile/lib/features/routes/data/local_route_repository.dart", "apps/mobile/lib/route_search.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/features/journey/application/journey_search_controller.dart", "apps/mobile/lib/features/journey/data/journey_api_repository.dart", "apps/mobile/lib/features/journey/presentation/journey_search_screen.dart"]
     },
     {
       "id": "android_corrupt_datapack_keeps_previous_pack",
@@ -80,7 +80,7 @@
       "manualTarget": "photo picker recovery returns object upload payload without base64 report body",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/android/photo-picker-recovery",
       "evidence": ["flutter_test_output", "logcat_excerpt"],
-      "linkedArtifacts": ["apps/mobile/lib/facility_report.dart", "apps/mobile/test/facility_report_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart", "apps/mobile/test/facility_report_test.dart"]
     },
     {
       "id": "android_cdn_timeout_behavior",
@@ -102,7 +102,7 @@
       "manualTarget": "TalkBack reads station search, route search, and report receipt error next actions",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/android/talkback-search-route-report",
       "evidence": ["screen_recording", "accessibility_notes"],
-      "linkedArtifacts": ["apps/mobile/test/accessibility_baseline_test.dart", "apps/mobile/lib/facility_report.dart"]
+      "linkedArtifacts": ["apps/mobile/test/accessibility_baseline_test.dart", "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart"]
     },
     {
       "id": "android_font_scale_150_no_overflow",
@@ -135,7 +135,7 @@
       "manualTarget": "station name search remains usable after location permission denial",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/android/location-denied",
       "evidence": ["screenshots", "permission_state"],
-      "linkedArtifacts": ["apps/mobile/lib/station_search.dart", "apps/mobile/test/widget_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/features/stations/presentation/station_search_screen.dart", "apps/mobile/test/widget_test.dart"]
     },
     {
       "id": "android_internal_test_track_install",
@@ -201,7 +201,7 @@
       "manualTarget": "location and photo permission copy matches current feature purpose",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/ios/permission-dialog-copy",
       "evidence": ["plist_output", "screenshots"],
-      "linkedArtifacts": ["apps/mobile/ios/Runner/Info.plist", "apps/mobile/lib/station_search.dart", "apps/mobile/lib/facility_report.dart"]
+      "linkedArtifacts": ["apps/mobile/ios/Runner/Info.plist", "apps/mobile/lib/features/stations/presentation/station_search_screen.dart", "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart"]
     },
     {
       "id": "ios_signed_upload_failure_message",
@@ -212,7 +212,7 @@
       "manualTarget": "signed upload failure shows easy next action and does not expose raw token",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/ios/signed-upload-failure",
       "evidence": ["flutter_test_output", "screenshot"],
-      "linkedArtifacts": ["apps/mobile/lib/facility_report.dart", "apps/mobile/test/facility_report_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart", "apps/mobile/test/facility_report_test.dart"]
     },
     {
       "id": "ios_receipt_token_missing_message",
@@ -223,7 +223,7 @@
       "manualTarget": "missing receipt token status lookup shows recoverable Korean copy",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/ios/receipt-token-missing",
       "evidence": ["flutter_test_output", "screenshot"],
-      "linkedArtifacts": ["apps/mobile/lib/facility_report.dart", "apps/mobile/test/facility_report_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart", "apps/mobile/test/facility_report_test.dart"]
     },
     {
       "id": "ios_archive_contains_baseline_pack",
