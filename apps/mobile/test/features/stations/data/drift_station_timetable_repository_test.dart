@@ -657,7 +657,7 @@ void main() {
             .where((sql) => sql.contains('is_holiday_override'))
             .length;
         final fullTimetableQueryCount = statements
-            .where((sql) => sql.contains('next_seq AS'))
+            .where((sql) => sql.contains('resolved_direction_name'))
             .length;
         final existsProbeCount = statements
             .where(
@@ -669,6 +669,14 @@ void main() {
         expect(holidayProbeCount, 1);
         expect(fullTimetableQueryCount, 1);
         expect(existsProbeCount, 1);
+        expect(
+          statements.any(
+            (sql) =>
+                sql.contains('next_seq AS') ||
+                sql.contains('date_exceptions AS'),
+          ),
+          isFalse,
+        );
 
         // 시간표 자체가 없는 역/노선은 여전히 TIMETABLE_NOT_COVERED를 던져야 한다.
         await expectLater(

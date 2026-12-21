@@ -164,59 +164,37 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     final rows = await database
         .customSelect(
           '''
-      WITH date_exceptions AS (
-        SELECT service_id, exception_type
-        FROM service_calendar_dates
-        WHERE date = ?
-      ),
-      base_stops AS (
-        SELECT
-          st.trip_id,
-          st.stop_sequence,
-          r.direction_name,
-          st.departure_seconds,
-          COALESCE(t.trip_headsign, '') AS trip_headsign,
-          t.service_pattern,
-          t.service_class
-        FROM transit_stop_times st
-        JOIN transit_trips t ON t.id = st.trip_id
-        JOIN transit_routes r ON r.id = t.route_id
-        LEFT JOIN service_calendars sc ON sc.service_id = t.service_id
-        LEFT JOIN date_exceptions ex ON ex.service_id = t.service_id
-        WHERE st.station_id = ?
-          AND st.line_id = ?
-          AND st.pickup_type = 0
-          ${hasMinDeparture ? 'AND st.departure_seconds >= ?' : ''}
-          $_serviceCalendarFilterSql
-      ),
-      next_seq AS (
-        SELECT
-          b.trip_id,
-          b.stop_sequence,
-          MIN(st2.stop_sequence) AS next_stop_sequence
-        FROM base_stops b
-        JOIN transit_stop_times st2
-          ON st2.trip_id = b.trip_id
-         AND st2.stop_sequence > b.stop_sequence
-        GROUP BY b.trip_id, b.stop_sequence
-      )
       SELECT DISTINCT
-        b.direction_name,
-        COALESCE(s2.name_ko || ' 방면', b.direction_name) AS resolved_direction_name,
-        b.departure_seconds,
-        b.trip_headsign,
-        b.service_pattern,
-        b.service_class
-      FROM base_stops b
-      LEFT JOIN next_seq ns
-        ON ns.trip_id = b.trip_id
-       AND ns.stop_sequence = b.stop_sequence
-      LEFT JOIN transit_stop_times st_next
-        ON st_next.trip_id = ns.trip_id
-       AND st_next.stop_sequence = ns.next_stop_sequence
-      LEFT JOIN stations s2
-        ON s2.id = st_next.station_id
-      ORDER BY resolved_direction_name, b.departure_seconds
+        r.direction_name,
+        COALESCE(
+          (
+            SELECT s2.name_ko || ' 방면'
+            FROM transit_stop_times st2
+            LEFT JOIN stations s2 ON s2.id = st2.station_id
+            WHERE st2.trip_id = st.trip_id
+              AND st2.stop_sequence > st.stop_sequence
+            ORDER BY st2.stop_sequence ASC
+            LIMIT 1
+          ),
+          r.direction_name
+        ) AS resolved_direction_name,
+        st.departure_seconds,
+        COALESCE(t.trip_headsign, '') AS trip_headsign,
+        t.service_pattern,
+        t.service_class
+      FROM transit_stop_times st
+      JOIN transit_trips t ON t.id = st.trip_id
+      JOIN transit_routes r ON r.id = t.route_id
+      LEFT JOIN service_calendars sc ON sc.service_id = t.service_id
+      LEFT JOIN service_calendar_dates ex
+        ON ex.service_id = t.service_id
+       AND ex.date = ?
+      WHERE st.station_id = ?
+        AND st.line_id = ?
+        AND st.pickup_type = 0
+        ${hasMinDeparture ? 'AND st.departure_seconds >= ?' : ''}
+        $_serviceCalendarFilterSql
+      ORDER BY resolved_direction_name, st.departure_seconds
       ''',
           variables: [
             Variable.withString(dateKey),
@@ -300,18 +278,15 @@ class DriftStationTimetableRepository implements StationTimetableRepository {
     final row = await database
         .customSelect(
           '''
-      WITH date_exceptions AS (
-        SELECT service_id, exception_type
-        FROM service_calendar_dates
-        WHERE date = ?
-      )
       SELECT EXISTS(
         SELECT 1
         FROM transit_stop_times st
         JOIN transit_trips t ON t.id = st.trip_id
         JOIN transit_routes r ON r.id = t.route_id
         LEFT JOIN service_calendars sc ON sc.service_id = t.service_id
-        LEFT JOIN date_exceptions ex ON ex.service_id = t.service_id
+        LEFT JOIN service_calendar_dates ex
+          ON ex.service_id = t.service_id
+         AND ex.date = ?
         WHERE st.station_id = ?
           AND st.line_id = ?
           AND st.pickup_type = 0
