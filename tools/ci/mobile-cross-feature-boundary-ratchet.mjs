@@ -205,6 +205,7 @@ export function classifyDartSourceSets({
   productionFiles,
   testFixtureFiles,
   packageName = "easysubway_mobile",
+  parsedCache = null,
 }) {
   const productionPaths = Object.keys(productionFiles).sort(compare);
   const testFixturePaths = Object.keys(testFixtureFiles).sort(compare);
@@ -224,6 +225,8 @@ export function classifyDartSourceSets({
   const graph = buildImmutableDartSourceGraph({
     files: { ...productionFiles, ...testFixtureFiles },
     packageName,
+    includeSourceHashes: false,
+    parsedCache,
   });
   if (graph.uncertainty.length) throw new Error("source-set import classification uncertainty");
   const production = new Set(productionPaths);
@@ -252,6 +255,7 @@ export function exactGlobalCompositionViolations(files, policy) {
     let braceDepth = 0;
     let parenthesisDepth = 0;
     let bracketDepth = 0;
+    let lastIdentifier;
 
     for (let index = 0; index < values.length; index += 1) {
       const value = values[index];
@@ -285,10 +289,13 @@ export function exactGlobalCompositionViolations(files, policy) {
         if (statementEnd !== -1) {
           const assignment = values.indexOf("=", index + 1);
           if (assignment !== -1 && assignment < statementEnd) {
-            const declaredName = tokens
-              .slice(index + 1, assignment)
-              .filter((token) => token.type === "identifier")
-              .at(-1)?.value;
+            let declaredName;
+            for (let scan = assignment - 1; scan > index; scan -= 1) {
+              if (tokens[scan].type === "identifier") {
+                declaredName = tokens[scan].value;
+                break;
+              }
+            }
             if (["instance", "_instance"].includes(declaredName)) {
               codes.add("STATIC_SINGLETON");
             }
@@ -303,13 +310,10 @@ export function exactGlobalCompositionViolations(files, policy) {
         && bracketDepth === 0
         && value === "="
       ) {
-        const declaredName = tokens
-          .slice(0, index)
-          .filter((token) => token.type === "identifier")
-          .at(-1)?.value;
-        if (registryName(declaredName)) codes.add("TOP_LEVEL_REGISTRY");
+        if (registryName(lastIdentifier)) codes.add("TOP_LEVEL_REGISTRY");
       }
 
+      if (tokens[index].type === "identifier") lastIdentifier = value;
       if (value === "{") braceDepth += 1;
       if (value === "}") braceDepth = Math.max(0, braceDepth - 1);
       if (value === "(") parenthesisDepth += 1;
@@ -325,11 +329,22 @@ export function exactGlobalCompositionViolations(files, policy) {
   return violations;
 }
 
-export function auditCrossFeatureBoundaries({ files, policy, inventory, packageName = "easysubway_mobile" }) {
+export function auditCrossFeatureBoundaries({
+  files,
+  policy,
+  inventory,
+  packageName = "easysubway_mobile",
+  parsedCache = null,
+}) {
   if (policy.terminalZeroRequired && inventory.migrationExceptions.length > 0) {
     throw new Error("terminal zero forbids migration exceptions");
   }
-  const graph = buildImmutableDartSourceGraph({ files, packageName });
+  const graph = buildImmutableDartSourceGraph({
+    files,
+    packageName,
+    includeSourceHashes: false,
+    parsedCache,
+  });
   if (graph.uncertainty.length) throw new Error("cross-feature graph uncertainty");
   const publicApiByPath = new Map(inventory.publicApis.map((entry) => [entry.path, entry]));
   const publicPaths = new Set(publicApiByPath.keys());
@@ -457,8 +472,9 @@ export function runCli() {
   const inventory = verifyInventoryBinding(policy, inventoryBytes);
   const productionFiles = readTree("apps/mobile/lib");
   const testFixtureFiles = readTree("apps/mobile/test");
-  const sourceSets = classifyDartSourceSets({ productionFiles, testFixtureFiles });
-  const result = auditCrossFeatureBoundaries({ files: productionFiles, policy, inventory });
+  const parsedCache = new Map();
+  const sourceSets = classifyDartSourceSets({ productionFiles, testFixtureFiles, parsedCache });
+  const result = auditCrossFeatureBoundaries({ files: productionFiles, policy, inventory, parsedCache });
   if (result.violations.length > 0) {
     throw new Error(`cross-feature boundary violation(s): ${result.violations.map((entry) => `${entry.code} ${entry.kind} ${entry.source} -> ${entry.target ?? "<none>"}`).join(", ")}`);
   }

@@ -2,8 +2,28 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 const CONTROL = /[\u0000-\u001f\u007f]/u;
-const IDENTIFIER_START = /[A-Za-z_$]/u;
-const IDENTIFIER_PART = /[A-Za-z0-9_$]/u;
+const NON_ASCII_WHITESPACE = /\s/u;
+
+function isWhitespaceCode(code) {
+  if (code <= 0x20) {
+    return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d || code === 0x0c || code === 0x0b;
+  }
+  if (code < 0x80) return false;
+  return NON_ASCII_WHITESPACE.test(String.fromCharCode(code));
+}
+
+function isIdentifierStartCode(code) {
+  return (
+    (code >= 0x41 && code <= 0x5a) // A-Z
+    || (code >= 0x61 && code <= 0x7a) // a-z
+    || code === 0x5f // _
+    || code === 0x24 // $
+  );
+}
+
+function isIdentifierPartCode(code) {
+  return isIdentifierStartCode(code) || (code >= 0x30 && code <= 0x39);
+}
 
 function compare(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -94,9 +114,9 @@ function scanString(source, state, raw, quote) {
       if (source[state.index] === "{") {
         state.index += 1;
         skipInterpolation(source, state);
-      } else if (IDENTIFIER_START.test(source[state.index] ?? "")) {
+      } else if (state.index < source.length && isIdentifierStartCode(source.charCodeAt(state.index))) {
         state.index += 1;
-        while (IDENTIFIER_PART.test(source[state.index] ?? "")) state.index += 1;
+        while (state.index < source.length && isIdentifierPartCode(source.charCodeAt(state.index))) state.index += 1;
       } else {
         state.malformed = true;
       }
@@ -117,38 +137,44 @@ function scanString(source, state, raw, quote) {
 }
 
 function nextToken(source, state) {
-  while (state.index < source.length) {
-    const character = source[state.index];
-    if (/\s/u.test(character)) {
+  const length = source.length;
+  while (state.index < length) {
+    const code = source.charCodeAt(state.index);
+    if (isWhitespaceCode(code)) {
       state.index += 1;
       continue;
     }
-    if (state.index === 0 && source.startsWith("#!", state.index)) {
+    if (state.index === 0 && code === 0x23 /* # */ && source.charCodeAt(1) === 0x21 /* ! */) {
       const newline = source.indexOf("\n", 2);
-      state.index = newline === -1 ? source.length : newline + 1;
+      state.index = newline === -1 ? length : newline + 1;
       continue;
     }
-    if (source.startsWith("//", state.index)) {
-      const newline = source.indexOf("\n", state.index + 2);
-      state.index = newline === -1 ? source.length : newline + 1;
-      continue;
+    if (code === 0x2f /* / */) {
+      const nextCode = source.charCodeAt(state.index + 1);
+      if (nextCode === 0x2f /* / */) {
+        const newline = source.indexOf("\n", state.index + 2);
+        state.index = newline === -1 ? length : newline + 1;
+        continue;
+      }
+      if (nextCode === 0x2a /* * */) {
+        skipBlockComment(source, state);
+        continue;
+      }
     }
-    if (source.startsWith("/*", state.index)) {
-      skipBlockComment(source, state);
-      continue;
-    }
-    const raw = (character === "r" || character === "R") && ["'", '"'].includes(source[state.index + 1]);
-    if (raw || character === "'" || character === '"') {
-      const quote = raw ? source[state.index + 1] : character;
+    const nextCode = state.index + 1 < length ? source.charCodeAt(state.index + 1) : -1;
+    const raw = (code === 0x72 /* r */ || code === 0x52 /* R */) && (nextCode === 0x27 /* ' */ || nextCode === 0x22 /* " */);
+    if (raw || code === 0x27 /* ' */ || code === 0x22 /* " */) {
+      const quote = raw ? (nextCode === 0x27 ? "'" : '"') : (code === 0x27 ? "'" : '"');
       if (raw) state.index += 1;
       return scanString(source, state, raw, quote);
     }
-    if (IDENTIFIER_START.test(character)) {
+    if (isIdentifierStartCode(code)) {
       const start = state.index;
       state.index += 1;
-      while (IDENTIFIER_PART.test(source[state.index] ?? "")) state.index += 1;
+      while (state.index < length && isIdentifierPartCode(source.charCodeAt(state.index))) state.index += 1;
       return { type: "identifier", value: source.slice(start, state.index) };
     }
+    const character = source[state.index];
     state.index += 1;
     return { type: "symbol", value: character };
   }
@@ -363,7 +389,12 @@ function edgeKey(edge) {
   return [edge.source, edge.target ?? "", edge.kind, edge.uri, edge.uriKind, String(edge.conditional)].join("\0");
 }
 
-export function buildImmutableDartSourceGraph({ files, packageName = "easysubway_mobile" }) {
+export function buildImmutableDartSourceGraph({
+  files,
+  packageName = "easysubway_mobile",
+  includeSourceHashes = true,
+  parsedCache = null,
+}) {
   if (packageName !== "easysubway_mobile") throw new Error("mobile package identity mismatch");
   if (!files || typeof files !== "object" || Array.isArray(files)) throw new Error("Dart files must be an object");
   const normalizedFiles = {};
@@ -377,16 +408,22 @@ export function buildImmutableDartSourceGraph({ files, packageName = "easysubway
     normalizedFiles[normalized] = source;
   }
 
+  const sortedSources = Object.keys(normalizedFiles).sort(compare);
   const graph = new Map();
   const uncertainty = new Set();
   const edges = [];
   const partBacklinks = new Map();
   const namedParts = [];
-  for (const source of Object.keys(normalizedFiles).sort(compare)) {
+  for (const source of sortedSources) {
     graph.set(source, new Set());
-    const parsed = parseDartDirectives(normalizedFiles[source]);
-    if (parsed.uncertain) uncertainty.add(source);
-    for (const directive of parsed.directives) {
+    let parsed = parsedCache?.get(source);
+    if (!parsed || parsed.source !== normalizedFiles[source]) {
+      parsed = { source: normalizedFiles[source], result: parseDartDirectives(normalizedFiles[source]) };
+      parsedCache?.set(source, parsed);
+    }
+    const directiveResult = parsed.result;
+    if (directiveResult.uncertain) uncertainty.add(source);
+    for (const directive of directiveResult.directives) {
       if (directive.kind === "NAMED_PART_OF") {
         namedParts.push({ source, uri: directive.uri });
         continue;
@@ -407,17 +444,22 @@ export function buildImmutableDartSourceGraph({ files, packageName = "easysubway
       edges.push(edge);
       if (resolved.target) graph.get(source).add(resolved.target);
       if (directive.kind === "PART" && resolved.target) {
-        partBacklinks.set(resolved.target, new Set([...(partBacklinks.get(resolved.target) ?? []), source]));
+        let backlinks = partBacklinks.get(resolved.target);
+        if (!backlinks) {
+          backlinks = new Set();
+          partBacklinks.set(resolved.target, backlinks);
+        }
+        backlinks.add(source);
       }
     }
   }
   for (const named of namedParts) {
-    const libraries = partBacklinks.get(named.source) ?? new Set();
-    if (libraries.size !== 1) {
+    const libraries = partBacklinks.get(named.source);
+    if (!libraries || libraries.size !== 1) {
       uncertainty.add(named.source);
       continue;
     }
-    const target = [...libraries][0];
+    const [target] = libraries;
     edges.push({ source: named.source, target, kind: "PART_OF", uri: named.uri, uriKind: "NAMED_PART", conditional: false });
     graph.get(named.source).add(target);
   }
@@ -432,13 +474,28 @@ export function buildImmutableDartSourceGraph({ files, packageName = "easysubway
     exactEdges.add(exact);
     if (edge.target) normalizedTargets.add(normalizedTarget);
   }
-  const stableGraph = new Map([...graph.entries()].map(([source, targets]) => [source, [...targets].sort(compare)]));
+  const stableGraph = new Map();
+  const reverseSets = new Map();
+  for (const [source, targets] of graph) {
+    const sortedTargets = [...targets].sort(compare);
+    stableGraph.set(source, sortedTargets);
+    for (const target of sortedTargets) {
+      let consumers = reverseSets.get(target);
+      if (!consumers) {
+        consumers = new Set();
+        reverseSets.set(target, consumers);
+      }
+      consumers.add(source);
+    }
+  }
   const reverse = new Map();
-  for (const [source, targets] of stableGraph) {
-    for (const target of targets) reverse.set(target, [...new Set([...(reverse.get(target) ?? []), source])].sort(compare));
+  for (const [target, consumers] of reverseSets) {
+    reverse.set(target, [...consumers].sort(compare));
   }
   return {
-    sources: Object.keys(normalizedFiles).sort(compare).map((source) => ({ path: source, blobSha256: sha256(normalizedFiles[source]) })),
+    sources: includeSourceHashes
+      ? sortedSources.map((source) => ({ path: source, blobSha256: sha256(normalizedFiles[source]) }))
+      : sortedSources.map((source) => ({ path: source, blobSha256: null })),
     edges,
     graph: stableGraph,
     reverse,
@@ -447,7 +504,7 @@ export function buildImmutableDartSourceGraph({ files, packageName = "easysubway
 }
 
 export function buildImmutableDartGraph(options) {
-  const { graph, reverse, uncertainty } = buildImmutableDartSourceGraph(options);
+  const { graph, reverse, uncertainty } = buildImmutableDartSourceGraph({ ...options, includeSourceHashes: false });
   return { graph, reverse, uncertainty };
 }
 
