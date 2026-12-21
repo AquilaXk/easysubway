@@ -9583,23 +9583,23 @@
           "productionUseAllowed": true,
           "unlockStatus": "not_required"
         },
-        "productionUseNoteKo": "fresh KRIC escalator snapshot kric-station-escalator-detailed-20261221T011532254Z registration verified."
+        "productionUseNoteKo": "fresh KRIC escalator snapshot kric-station-escalator-detailed-20261221T195419675Z registration verified."
       },
       "accessibilityAdmissionEvidence": {
         "issue": 3036,
         "decision": "APPROVED",
         "licenseEvidenceHash": "2953cce5b977132db7e7a428c677e6d292401f77c40a1e8f8dd84af5a3e61df2",
         "productionUseAllowed": true,
-        "snapshotId": "kric-station-escalator-detailed-20261221T011532254Z",
-        "snapshotPath": "tools/datapack/sources/kric-station-escalator-detailed-20261221T011532254Z.json",
-        "capturedAt": "2026-12-21T01:15:32.254Z",
-        "observedAt": "2026-12-21T01:15:32.254Z",
-        "freshUntil": "2026-12-22T01:15:32.254Z",
+        "snapshotId": "kric-station-escalator-detailed-20261221T195419675Z",
+        "snapshotPath": "tools/datapack/sources/kric-station-escalator-detailed-20261221T195419675Z.json",
+        "capturedAt": "2026-12-21T19:54:19.675Z",
+        "observedAt": "2026-12-21T19:54:19.675Z",
+        "freshUntil": "2026-12-22T19:54:19.675Z",
         "absenceEvidenceMode": "EXHAUSTIVE_LIST_WITH_UNVERIFIED_EVIDENCE_BLOCKED",
         "rawSha256": "e087e7ebb4ca81e98325d7af4c4308025e5e3d00a8a263f5fa3c93a882a9fec2",
         "contentSha256": "f798bb152272b909c9a36ba4334dafe1dda484a79b782aa84585595a8eb215bb",
         "schemaFingerprint": "bf492f17cab7aa5ff8bb4ca4426162d6833bb6de639d1c3613d4ec2e47f892ab",
-        "snapshotFileSha256": "14a9c9bbad1122eb73aff5a6ba7c8941441fe92c1045e776a07bffa353bbcc0b"
+        "snapshotFileSha256": "73cea3beec35bcf12674508dfb0f965ef0bda61dea9574f195cae000a5e11be6"
       }
     }
   ]
