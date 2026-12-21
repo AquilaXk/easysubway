@@ -166,7 +166,7 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
 
       final aliasCandidates = [
         for (final id in chunk)
-          if (id.startsWith('station-')) id,
+          if (id.startsWith('station-') && candidatesById[id]!.isEmpty) id,
       ];
       if (aliasCandidates.isNotEmpty) {
         final aliasRows = await catalogDatabase
@@ -278,23 +278,44 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     if (canonicalStationId == null) {
       throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
     }
-    await _ensureStationExists(canonicalStationId);
-    if (normalizedLineId.isNotEmpty) {
-      await _ensureStationLineExists(canonicalStationId, normalizedLineId);
+    final metadataById = await _loadFavoriteStationMetadataBatch([
+      canonicalStationId,
+    ]);
+    final metadata = metadataById[canonicalStationId];
+    if (metadata == null) {
+      throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
     }
+    final matchingLines = normalizedLineId.isEmpty
+        ? metadata.lines
+        : [
+            for (final line in metadata.lines)
+              if (line.id == normalizedLineId) line,
+          ];
+    if (normalizedLineId.isNotEmpty && matchingLines.isEmpty) {
+      throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
+    }
+    final addedAt = DateTime.now().toUtc();
     await userDatabase
         .into(userDatabase.favoriteStations)
         .insertOnConflictUpdate(
           user_db.FavoriteStationsCompanion.insert(
             stationId: canonicalStationId,
             lineId: Value(normalizedLineId),
-            addedAt: DateTime.now().toUtc(),
+            addedAt: addedAt,
           ),
         );
-    return (await listFavoriteStations()).firstWhere(
-      (favorite) =>
-          favorite.stationId == canonicalStationId &&
-          favorite.lineId == normalizedLineId,
+    return FavoriteStation(
+      userId: _localUserId,
+      stationId: canonicalStationId,
+      lineId: normalizedLineId,
+      nameKo: metadata.nameKo,
+      nameEn: metadata.nameEn,
+      region: metadata.region,
+      dataQualityLevel: metadata.dataQualityLevel,
+      dataSourceType: metadata.dataSourceType,
+      lastVerifiedAt: metadata.lastVerifiedAt,
+      lines: List.unmodifiable(matchingLines),
+      addedAt: _isoFromEpoch(addedAt.millisecondsSinceEpoch ~/ 1000),
     );
   }
 
@@ -401,40 +422,6 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
     });
   }
 
-  Future<void> _ensureStationExists(String stationId) async {
-    final row = await catalogDatabase
-        .customSelect(
-          'SELECT id FROM stations WHERE id = ?',
-          variables: [Variable.withString(stationId)],
-          readsFrom: {catalogDatabase.stations},
-        )
-        .getSingleOrNull();
-    if (row == null) {
-      throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
-    }
-  }
-
-  Future<void> _ensureStationLineExists(String stationId, String lineId) async {
-    final row = await catalogDatabase
-        .customSelect(
-          '''
-          SELECT station_id
-          FROM station_lines
-          WHERE station_id = ? AND line_id = ?
-          LIMIT 1
-          ''',
-          variables: [
-            Variable.withString(stationId),
-            Variable.withString(lineId),
-          ],
-          readsFrom: {catalogDatabase.stationLines},
-        )
-        .getSingleOrNull();
-    if (row == null) {
-      throw const FavoriteStationException('즐겨찾기 역을 저장하지 못했어요.');
-    }
-  }
-
   Future<List<String>> _lineIdsForStation(String stationId) async {
     final rows = await catalogDatabase
         .customSelect(
@@ -480,9 +467,68 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
     final facilityIds = <String>{
       for (final row in favoriteRows) row.read<String>('facility_id'),
     }.toList(growable: false);
+    final loaded = await _loadFacilitiesWithQuality(facilityIds);
+
+    final favorites = <FavoriteFacility>[];
+    for (final favoriteRow in favoriteRows) {
+      final facilityId = favoriteRow.read<String>('facility_id');
+      final row = loaded.rowsByFacilityId[facilityId];
+      if (row == null) {
+        continue;
+      }
+      favorites.add(
+        _buildFavoriteFacility(
+          row: row,
+          quality: loaded.qualityByFacilityId[facilityId],
+          addedAtEpoch: favoriteRow.read<int?>('added_at_value'),
+        ),
+      );
+    }
+    return favorites;
+  }
+
+  @override
+  Future<FavoriteFacility> saveFavoriteFacility(String facilityId) async {
+    final trimmedFacilityId = facilityId.trim();
+    final loaded = await _loadFacilitiesWithQuality([trimmedFacilityId]);
+    final row = loaded.rowsByFacilityId[trimmedFacilityId];
+    if (row == null) {
+      throw const FavoriteFacilityException('즐겨찾기 시설을 바꾸지 못했어요.');
+    }
+    final addedAt = DateTime.now().toUtc();
+    await userDatabase
+        .into(userDatabase.favoriteFacilities)
+        .insertOnConflictUpdate(
+          user_db.FavoriteFacilitiesCompanion.insert(
+            facilityId: trimmedFacilityId,
+            stationId: row.read<String>('station_id'),
+            addedAt: addedAt,
+          ),
+        );
+    return _buildFavoriteFacility(
+      row: row,
+      quality: loaded.qualityByFacilityId[trimmedFacilityId],
+      addedAtEpoch: addedAt.millisecondsSinceEpoch ~/ 1000,
+    );
+  }
+
+  @override
+  Future<void> removeFavoriteFacility(String facilityId) async {
+    await userDatabase.customStatement(
+      'DELETE FROM favorite_facilities WHERE facility_id = ?',
+      [facilityId.trim()],
+    );
+  }
+
+  Future<
+    ({
+      Map<String, QueryRow> rowsByFacilityId,
+      Map<String, ({String? level, int? checkedAt})> qualityByFacilityId,
+    })
+  >
+  _loadFacilitiesWithQuality(List<String> facilityIds) async {
     final rowsByFacilityId = <String, QueryRow>{};
     final qualityByFacilityId = <String, ({String? level, int? checkedAt})>{};
-
     for (final chunk in _chunkValues(facilityIds)) {
       final variables = [for (final id in chunk) Variable.withString(id)];
       final facilityRows = await catalogDatabase
@@ -552,89 +598,43 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
         );
       }
     }
-
-    final favorites = <FavoriteFacility>[];
-    for (final favoriteRow in favoriteRows) {
-      final facilityId = favoriteRow.read<String>('facility_id');
-      final row = rowsByFacilityId[facilityId];
-      if (row == null) {
-        continue;
-      }
-      final quality = qualityByFacilityId[facilityId];
-      final fieldQualityLevel = quality?.level;
-      final fieldCheckedAt = quality?.checkedAt;
-      favorites.add(
-        FavoriteFacility(
-          userId: _localUserId,
-          facilityId: row.read<String>('id'),
-          stationId: row.read<String>('station_id'),
-          stationNameKo: row.read<String>('station_name_ko'),
-          stationNameEn: row.read<String?>('station_name_en') ?? '',
-          exitId: row.read<String?>('exit_id') ?? '',
-          type: row.read<String?>('type') ?? '',
-          name: row.read<String?>('name') ?? '',
-          floorFrom: row.read<String?>('floor_from') ?? '',
-          floorTo: row.read<String?>('floor_to') ?? '',
-          description: row.read<String?>('description') ?? '',
-          status: row.read<String?>('status') ?? '',
-          dataConfidence: 'MEDIUM',
-          dataSourceType: row.read<String?>('data_source_type') ?? '',
-          fieldValidationStatus: _fieldValidationStatus(
-            fieldQualityLevel,
-            fieldCheckedAt,
-          ),
-          lastUpdatedAt: _dateLabelFromEpoch(
-            fieldCheckedAt ?? row.read<int?>('last_verified_at_value'),
-          ),
-          addedAt: _isoFromEpoch(favoriteRow.read<int?>('added_at_value')),
-        ),
-      );
-    }
-    return favorites;
-  }
-
-  @override
-  Future<FavoriteFacility> saveFavoriteFacility(String facilityId) async {
-    final trimmedFacilityId = facilityId.trim();
-    final row = await _facilityCatalogRow(trimmedFacilityId);
-    if (row == null) {
-      throw const FavoriteFacilityException('즐겨찾기 시설을 바꾸지 못했어요.');
-    }
-    await userDatabase
-        .into(userDatabase.favoriteFacilities)
-        .insertOnConflictUpdate(
-          user_db.FavoriteFacilitiesCompanion.insert(
-            facilityId: trimmedFacilityId,
-            stationId: row.read<String>('station_id'),
-            addedAt: DateTime.now().toUtc(),
-          ),
-        );
-    return (await listFavoriteFacilities()).singleWhere(
-      (favorite) => favorite.facilityId == trimmedFacilityId,
+    return (
+      rowsByFacilityId: rowsByFacilityId,
+      qualityByFacilityId: qualityByFacilityId,
     );
   }
 
-  @override
-  Future<void> removeFavoriteFacility(String facilityId) async {
-    await userDatabase.customStatement(
-      'DELETE FROM favorite_facilities WHERE facility_id = ?',
-      [facilityId.trim()],
+  FavoriteFacility _buildFavoriteFacility({
+    required QueryRow row,
+    required ({String? level, int? checkedAt})? quality,
+    required int? addedAtEpoch,
+  }) {
+    final fieldQualityLevel = quality?.level;
+    final fieldCheckedAt = quality?.checkedAt;
+    return FavoriteFacility(
+      userId: _localUserId,
+      facilityId: row.read<String>('id'),
+      stationId: row.read<String>('station_id'),
+      stationNameKo: row.read<String>('station_name_ko'),
+      stationNameEn: row.read<String?>('station_name_en') ?? '',
+      exitId: row.read<String?>('exit_id') ?? '',
+      type: row.read<String?>('type') ?? '',
+      name: row.read<String?>('name') ?? '',
+      floorFrom: row.read<String?>('floor_from') ?? '',
+      floorTo: row.read<String?>('floor_to') ?? '',
+      description: row.read<String?>('description') ?? '',
+      status: row.read<String?>('status') ?? '',
+      dataConfidence: 'MEDIUM',
+      dataSourceType: row.read<String?>('data_source_type') ?? '',
+      fieldValidationStatus: _fieldValidationStatus(
+        fieldQualityLevel,
+        fieldCheckedAt,
+      ),
+      lastUpdatedAt: _dateLabelFromEpoch(
+        fieldCheckedAt ?? row.read<int?>('last_verified_at_value'),
+      ),
+      addedAt: _isoFromEpoch(addedAtEpoch),
     );
-  }
-
-  Future<QueryRow?> _facilityCatalogRow(String facilityId) {
-    return catalogDatabase
-        .customSelect(
-          '''
-          SELECT id, station_id
-          FROM facilities
-          WHERE id = ?
-            AND installation_status <> 'NOT_INSTALLED'
-          ''',
-          variables: [Variable.withString(facilityId)],
-          readsFrom: {catalogDatabase.facilities},
-        )
-        .getSingleOrNull();
   }
 }
 

@@ -23,6 +23,10 @@ void _setUpUserDatabaseConnection(sqlite.Database database) {
   database.execute('PRAGMA secure_delete = ON');
 }
 
+void _setUpMemoryUserDatabaseConnection(sqlite.Database database) {
+  database.execute('PRAGMA secure_delete = ON');
+}
+
 @DriftDatabase(
   tables: [
     FavoriteStations,
@@ -62,7 +66,9 @@ class UserDatabase extends _$UserDatabase {
   }
 
   factory UserDatabase.memory() {
-    return UserDatabase(NativeDatabase.memory());
+    return UserDatabase(
+      NativeDatabase.memory(setup: _setUpMemoryUserDatabaseConnection),
+    );
   }
 
   @override
@@ -73,6 +79,7 @@ class UserDatabase extends _$UserDatabase {
     return MigrationStrategy(
       onCreate: (migrator) async {
         await migrator.createAll();
+        await _createIndexes();
       },
       onUpgrade: (migrator, from, to) async {
         if (from < 1 || from > to) {
@@ -89,59 +96,65 @@ class UserDatabase extends _$UserDatabase {
         // 되돌아간다(#2546).
         await transaction(() async {
           await _upgradeFrom(migrator, from);
+          await _createIndexes();
         });
       },
       beforeOpen: (_) async {
+        // journal_mode 전환은 onUpgrade 성공 뒤에만 실행해야 손상 DB 보존 시
+        // 저널 사이드카(-shm/-wal)가 먼저 덮어쓰이지 않는다.
         await customStatement('PRAGMA foreign_keys = ON');
-        await customStatement('PRAGMA busy_timeout = 5000');
         await customStatement('PRAGMA journal_mode = WAL');
-        await customStatement('PRAGMA secure_delete = ON');
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_route_search_history_region_searched_at '
-          'ON route_search_history (region, searched_at DESC, id DESC)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_search_history_region_searched_at '
-          'ON search_history (region, searched_at DESC, id DESC)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_favorite_stations_added_at '
-          'ON favorite_stations (added_at DESC)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_favorite_facilities_station_added_at '
-          'ON favorite_facilities (station_id, added_at DESC)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_favorite_facilities_added_at '
-          'ON favorite_facilities (added_at DESC)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_favorite_routes_added_at '
-          'ON favorite_routes (added_at DESC)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_favorite_routes_stations '
-          'ON favorite_routes (origin_station_id, destination_station_id)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_report_receipts_report_id '
-          'ON report_receipts (report_id)',
-        );
-        await customStatement(
-          'CREATE INDEX IF NOT EXISTS '
-          'idx_report_receipts_created_at '
-          'ON report_receipts (created_at DESC)',
-        );
+        // WAL 모드에서 NORMAL 동기화는 앱 크래시 안전성을 유지하며 쓰기 fsync 지연을 줄인다.
+        await customStatement('PRAGMA synchronous = NORMAL');
       },
+    );
+  }
+
+  Future<void> _createIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_route_search_history_region_searched_at '
+      'ON route_search_history (region, searched_at DESC, id DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_search_history_region_searched_at '
+      'ON search_history (region, searched_at DESC, id DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_favorite_stations_added_at '
+      'ON favorite_stations (added_at DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_favorite_facilities_station_added_at '
+      'ON favorite_facilities (station_id, added_at DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_favorite_facilities_added_at '
+      'ON favorite_facilities (added_at DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_favorite_routes_added_at '
+      'ON favorite_routes (added_at DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_favorite_routes_stations '
+      'ON favorite_routes (origin_station_id, destination_station_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_report_receipts_report_id '
+      'ON report_receipts (report_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS '
+      'idx_report_receipts_created_at '
+      'ON report_receipts (created_at DESC)',
     );
   }
 

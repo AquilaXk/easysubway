@@ -7,6 +7,11 @@ extension _DriftStationDetails on DriftStationRepository {
       throw const StationSearchException('역 정보를 불러오지 못했어요.');
     }
 
+    final absentFuture = _confirmedAbsentFacilityTypes(
+      summary.id,
+      expectedLineCount: summary.lines.length,
+    );
+    final contactsFuture = _stationContacts(summary.id);
     return StationDetail(
       id: summary.id,
       nameKo: summary.nameKo,
@@ -19,10 +24,8 @@ extension _DriftStationDetails on DriftStationRepository {
       dataSourceType: summary.dataSourceType,
       lastVerifiedAt: summary.lastVerifiedAt,
       lines: List.unmodifiable(summary.lines),
-      confirmedAbsentFacilityTypes: await _confirmedAbsentFacilityTypes(
-        summary.id,
-      ),
-      contacts: await _stationContacts(summary.id),
+      confirmedAbsentFacilityTypes: await absentFuture,
+      contacts: await contactsFuture,
     );
   }
 
@@ -82,7 +85,13 @@ extension _DriftStationDetails on DriftStationRepository {
   }
 
   /// 노선 하나라도 증거가 없거나 있다고 하면 그 유형은 역 단위로 없음이 아니다.
-  Future<Set<String>> _confirmedAbsentFacilityTypes(String stationId) async {
+  Future<Set<String>> _confirmedAbsentFacilityTypes(
+    String stationId, {
+    required int expectedLineCount,
+  }) async {
+    if (expectedLineCount <= 0) {
+      return const {};
+    }
     final rows = await database
         .customSelect(
           '''
@@ -94,13 +103,11 @@ extension _DriftStationDetails on DriftStationRepository {
            AND e.evidence_kind = 'NOT_EXISTS'
           WHERE sl.station_id = ?
           GROUP BY e.facility_type
-          HAVING COUNT(*) = (
-            SELECT COUNT(*) FROM station_lines WHERE station_id = ?
-          )
+          HAVING COUNT(*) = ?
           ''',
           variables: [
             Variable.withString(stationId),
-            Variable.withString(stationId),
+            Variable.withInt(expectedLineCount),
           ],
         )
         .get();

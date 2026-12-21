@@ -121,7 +121,11 @@ class DriftStationRepository
 
   @override
   Future<NetworkMapData> getNetworkMap({String? region, String? lineId}) async {
-    final selectedRegion = await _selectedNetworkMapRegion(region);
+    final regions = await _networkMapRegions();
+    final trimmedRegion = region?.trim();
+    final selectedRegion = (trimmedRegion != null && trimmedRegion.isNotEmpty)
+        ? _storedNetworkMapRegion(trimmedRegion)
+        : (regions.isEmpty ? '수도권' : regions.first.name);
     final lineRows = await database
         .customSelect(
           '''
@@ -159,6 +163,7 @@ class DriftStationRepository
 
     final stations = <NetworkMapStation>[];
     final stationLineMemberships = <NetworkMapStationLineMembership>[];
+    final positionSourcesByKey = <String, NetworkMapPositionSource>{};
     if (!hasLineFilter || selectedLineIds.isNotEmpty) {
       final stationRows = await database
           .customSelect(
@@ -178,7 +183,9 @@ class DriftStationRepository
               rmp.label_polygon,
               rmp.up_path,
               rmp.down_path,
-              rmp.source_id
+              rmp.source_id,
+              rmp.source_name,
+              rmp.license_status
             FROM route_map_positions rmp
             JOIN station_lines sl
               ON sl.station_id = rmp.station_id
@@ -196,7 +203,18 @@ class DriftStationRepository
       for (final row in stationRows) {
         final stationId = row.read<String>('id');
         final rowLineId = row.read<String>('line_id');
+        final sourceId = row.read<String>('source_id');
         if (!hasLineFilter) {
+          final sourceName = row.read<String>('source_name');
+          final licenseStatus = row.read<String>('license_status');
+          positionSourcesByKey.putIfAbsent(
+            '$sourceId\x00$sourceName\x00$licenseStatus',
+            () => NetworkMapPositionSource(
+              id: sourceId,
+              name: sourceName,
+              licenseStatus: licenseStatus,
+            ),
+          );
           stationLineMemberships.add(
             NetworkMapStationLineMembership(
               stationId: stationId,
@@ -225,38 +243,48 @@ class DriftStationRepository
               labelPolygon: labelPolygon,
               upPath: row.read<String>('up_path'),
               downPath: row.read<String>('down_path'),
-              sourceId: row.read<String>('source_id'),
+              sourceId: sourceId,
               parsedLabelPolygon: parseRouteMapLabelPolygonData(labelPolygon),
             ),
           ),
         );
       }
     }
+    final List<NetworkMapPositionSource> positionSources;
     if (hasLineFilter) {
       stationLineMemberships.addAll(
         await _networkMapStationLineMemberships(selectedRegion),
       );
+      positionSources = await _networkMapPositionSources(selectedRegion);
+    } else {
+      final sortedSources = positionSourcesByKey.values.toList(growable: false)
+        ..sort((a, b) => a.id.compareTo(b.id));
+      positionSources = List<NetworkMapPositionSource>.unmodifiable(
+        sortedSources,
+      );
     }
+    final edgesFuture = _networkMapRideEdges(
+      stations: stations,
+      selectedLineIds: selectedLineIds,
+      filterLineId: hasLineFilter ? requestedLineId : null,
+    );
+    final lineTracksFuture = _networkMapLineTracks(
+      selectedRegion,
+      selectedLineIds,
+      filterLineId: hasLineFilter ? requestedLineId : null,
+    );
     return NetworkMapData(
-      regions: await _networkMapRegions(),
+      regions: regions,
       selectedRegion: selectedRegion,
       lines: lines,
       stations: List<NetworkMapStation>.unmodifiable(stations),
-      edges: await _networkMapRideEdges(
-        stations: stations,
-        selectedLineIds: selectedLineIds,
-        filterLineId: hasLineFilter ? requestedLineId : null,
-      ),
-      positionSources: await _networkMapPositionSources(selectedRegion),
+      edges: await edgesFuture,
+      positionSources: positionSources,
       stationLineMemberships:
           List<NetworkMapStationLineMembership>.unmodifiable(
             stationLineMemberships,
           ),
-      lineTracks: await _networkMapLineTracks(
-        selectedRegion,
-        selectedLineIds,
-        filterLineId: hasLineFilter ? requestedLineId : null,
-      ),
+      lineTracks: await lineTracksFuture,
     );
   }
 
@@ -326,24 +354,6 @@ class DriftStationRepository
     ];
   }
 
-  Future<String> _selectedNetworkMapRegion(String? requestedRegion) async {
-    final trimmedRegion = requestedRegion?.trim();
-    if (trimmedRegion != null && trimmedRegion.isNotEmpty) {
-      return _storedNetworkMapRegion(trimmedRegion);
-    }
-    final rows = await database.customSelect('''
-      SELECT DISTINCT region
-      FROM route_map_positions
-      WHERE region <> ''
-      ORDER BY CASE region WHEN '전국' THEN 0 WHEN '수도권' THEN 1 ELSE 2 END, region
-      LIMIT 1
-      ''').get();
-    if (rows.isEmpty) {
-      return '수도권';
-    }
-    return rows.single.read<String>('region');
-  }
-
   Future<List<NetworkMapRegion>> _networkMapRegions() async {
     final rows = await database.customSelect('''
       SELECT DISTINCT region
@@ -396,63 +406,44 @@ class DriftStationRepository
     final stationKeys = {
       for (final station in stations) _mapStationKey(station),
     };
+    final targetFromNodes = hasLineFilter
+        ? [
+            for (final key in stationKeys)
+              if (_lineIdFromNetworkNode(key) == filterLineId) key,
+          ]
+        : stationKeys.toList(growable: false);
+    if (targetFromNodes.isEmpty) {
+      return const [];
+    }
     final rows = <QueryRow>[];
-    if (hasLineFilter) {
-      final filteredFromNodes = [
-        for (final key in stationKeys)
-          if (_lineIdFromNetworkNode(key) == filterLineId) key,
-      ];
-      if (filteredFromNodes.isEmpty) {
-        return const [];
-      }
-      const chunkSize = 500;
-      for (
-        var start = 0;
-        start < filteredFromNodes.length;
-        start += chunkSize
-      ) {
-        final chunk = filteredFromNodes.sublist(
-          start,
-          math.min(start + chunkSize, filteredFromNodes.length),
-        );
-        final placeholders = List.filled(chunk.length, '?').join(',');
-        final chunkRows = await database
-            .customSelect(
-              '''
-          SELECT
-            id,
-            from_node_id,
-            to_node_id,
-            accessibility_status,
-            reliability_score
-          FROM network_edges
-          WHERE from_node_id IN ($placeholders)
-            AND edge_type = 'RIDE'
-            AND UPPER(COALESCE(service_class, 'SUBWAY')) = 'SUBWAY'
-            AND UPPER(COALESCE(NULLIF(service_pattern, ''), 'LOCAL')) = 'LOCAL'
-          ''',
-              variables: [
-                for (final nodeId in chunk) Variable.withString(nodeId),
-              ],
-            )
-            .get();
-        rows.addAll(chunkRows);
-      }
-    } else {
-      rows.addAll(
-        await database.customSelect('''
-          SELECT
-            id,
-            from_node_id,
-            to_node_id,
-            accessibility_status,
-            reliability_score
-          FROM network_edges
-          WHERE edge_type = 'RIDE'
-            AND UPPER(COALESCE(service_class, 'SUBWAY')) = 'SUBWAY'
-            AND UPPER(COALESCE(NULLIF(service_pattern, ''), 'LOCAL')) = 'LOCAL'
-          ''').get(),
+    const chunkSize = 500;
+    for (var start = 0; start < targetFromNodes.length; start += chunkSize) {
+      final chunk = targetFromNodes.sublist(
+        start,
+        math.min(start + chunkSize, targetFromNodes.length),
       );
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final chunkRows = await database
+          .customSelect(
+            '''
+        SELECT
+          id,
+          from_node_id,
+          to_node_id,
+          accessibility_status,
+          reliability_score
+        FROM network_edges
+        WHERE from_node_id IN ($placeholders)
+          AND edge_type = 'RIDE'
+          AND UPPER(COALESCE(service_class, 'SUBWAY')) = 'SUBWAY'
+          AND UPPER(COALESCE(NULLIF(service_pattern, ''), 'LOCAL')) = 'LOCAL'
+        ''',
+            variables: [
+              for (final nodeId in chunk) Variable.withString(nodeId),
+            ],
+          )
+          .get();
+      rows.addAll(chunkRows);
     }
     final edges = <NetworkMapEdge>[];
     for (final row in rows) {
