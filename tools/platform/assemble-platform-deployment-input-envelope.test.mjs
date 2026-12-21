@@ -135,7 +135,7 @@ const ACTOR_GATE_APPROVAL = () => ({
   canAdminsBypass: false,
   requiredReviewers: [],
   actorGate: {
-    workflow: ".github/workflows/production-deploy-effective-admission-receipt.yml",
+    workflow: ".github/workflows/observability-config-deploy.yml",
     allowedActors: ["AquilaXk"],
     triggeringActor: "AquilaXk",
     runAttempt: 1,

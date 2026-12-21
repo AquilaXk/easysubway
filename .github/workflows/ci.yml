@@ -134,7 +134,6 @@ jobs:
           node --test tools/ci/check-documentation-fragment-sync.test.mjs
           node --test tools/ci/check-map-attribution.test.mjs
           node --test tools/ci/guard-anti-cheat.test.mjs
-          node --test tools/ci/public-sensitivity-owner-receipt-caller.test.mjs
           node tools/release/build-system-release-governance-inventory.mjs --check
           node tools/ci/guard-anti-cheat.mjs
           node tools/ci/journey-n-minus-1-compatibility.mjs
@@ -228,7 +227,6 @@ jobs:
             tools/ci/precheck.test.mjs \
             tools/ci/prepare-documentation-fragment-workspace.test.mjs \
             tools/ci/privacy-outcome-metrics-policy-gate.test.mjs \
-            tools/ci/public-sensitivity-workflows.test.mjs \
             tools/ci/require-successful-workflow-run.test.mjs \
             tools/ci/require-workflow-artifact.test.mjs \
             tools/ci/rerun-unacquired-runner-jobs.test.mjs \

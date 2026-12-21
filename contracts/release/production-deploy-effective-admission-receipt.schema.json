@@ -53,8 +53,7 @@
                 "workflow": {
                   "type": "string",
                   "enum": [
-                    ".github/workflows/observability-config-deploy.yml",
-                    ".github/workflows/production-deploy-effective-admission-receipt.yml"
+                    ".github/workflows/observability-config-deploy.yml"
                   ]
                 },
                 "allowedActors": { "type": "array", "minItems": 1, "maxItems": 1, "uniqueItems": true, "items": { "type": "string", "enum": ["AquilaXk"] } },

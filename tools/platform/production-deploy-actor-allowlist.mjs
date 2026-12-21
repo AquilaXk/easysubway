@@ -6,7 +6,6 @@ const OWNER = "AquilaXk";
 // 영수증 검증기를 호출하는 workflow의 run 기록 path가 키다.
 export const DEPLOY_ACTORS_BY_WORKFLOW = Object.freeze({
   ".github/workflows/observability-config-deploy.yml": Object.freeze([OWNER]),
-  ".github/workflows/production-deploy-effective-admission-receipt.yml": Object.freeze([OWNER]),
 });
 
 /** 알려진 workflow path면 그 workflow의 허용 행위자 사본을, 아니면 undefined를 돌려준다. */

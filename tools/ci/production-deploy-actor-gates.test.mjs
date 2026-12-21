@@ -20,7 +20,6 @@ const targets = [
   { file: "observability-config-deploy.yml", job: "observability-homeserver-k3s", concurrency: "observability-config-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
   { file: "observability-config-deploy.yml", job: "observability", concurrency: "observability-config-production", condition: `${GATE_IF} && inputs.runtime == 'compose'` },
   { file: "postgres-restore-rehearsal.yml", job: "rehearse-homeserver-k3s", concurrency: "postgres-restore-rehearsal-homeserver-k3s", condition: `${GATE_IF} && inputs.runtime == 'homeserver-k3s'` },
-  { file: "production-deploy-effective-admission-receipt.yml", job: "receipt", concurrency: null, condition: GATE_IF },
 ];
 
 const read = (file) => readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");

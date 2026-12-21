@@ -107,12 +107,12 @@ test("계약과 실제 secret 목록의 차이를 이름 단위로 드러낸다"
   drifted.repository.push("BRAND_NEW_SECRET");
   drifted.environments["datapack-release-check"] = drifted.environments["datapack-release-check"].filter((name) => name !== "DATA_GO_KR_SERVICE_KEY");
   drifted.environments["new-environment"] = ["X"];
-  drifted.repository.push("D20_SECRET_SCANNING_ALERTS_READ_TOKEN");
+  drifted.repository.push("EASYSUBWAY_IOS_SIGNING_P12_BASE64");
   const differences = secretListDifferences(contract, drifted);
   assert.ok(differences.includes("저장소: 계약에 없는 secret BRAND_NEW_SECRET"));
   assert.ok(differences.includes("environment datapack-release-check: 계약에만 있는 secret DATA_GO_KR_SERVICE_KEY"));
   assert.ok(differences.includes("environment new-environment: 계약에 없는 secret X"));
-  assert.ok(differences.some((line) => /unprovisionedSecrets: D20_SECRET_SCANNING_ALERTS_READ_TOKEN이 이제 존재한다/u.test(line)));
+  assert.ok(differences.some((line) => /unprovisionedSecrets: EASYSUBWAY_IOS_SIGNING_P12_BASE64이 이제 존재한다/u.test(line)));
 
   const calls = [];
   const gh = async (args) => {
