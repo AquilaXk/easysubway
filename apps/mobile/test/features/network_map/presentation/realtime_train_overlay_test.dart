@@ -945,6 +945,37 @@ void main() {
       badgePainters: const {},
       selectedTrainId: 'seoul-4|4001',
     );
+    final differentBadgeLabel = RealtimeTrainOverlayPainter(
+      markers: [
+        VisibleRealtimeTrainMarker(
+          train: ProjectedRealtimeTrain(
+            id: trainA.id,
+            canonicalLineId: trainA.canonicalLineId,
+            lineName: trainA.lineName,
+            lineBadgeLabel: '2',
+            lineColor: trainA.lineColor,
+            trainNo: trainA.trainNo,
+            stationId: trainA.stationId,
+            stationName: trainA.stationName,
+            destination: trainA.destination,
+            direction: trainA.direction,
+            motionState: trainA.motionState,
+            sourcePosition: trainA.sourcePosition,
+            headingRadians: trainA.headingRadians,
+            providerReceivedAt: trainA.providerReceivedAt,
+            sourceNotice: trainA.sourceNotice,
+          ),
+          screenCenter: const Offset(100, 120),
+        ),
+      ],
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+    );
+    final differentBadgeMap = RealtimeTrainOverlayPainter(
+      markers: markers1,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: <String, TextPainter>{},
+    );
 
     expect(sameRef.shouldRepaint(base), isFalse);
     expect(valueEqual.shouldRepaint(base), isFalse);
@@ -952,7 +983,133 @@ void main() {
     expect(differentHeading.shouldRepaint(base), isTrue);
     expect(differentSize.shouldRepaint(base), isTrue);
     expect(differentSelection.shouldRepaint(base), isTrue);
+    expect(differentBadgeLabel.shouldRepaint(base), isTrue);
+    expect(differentBadgeMap.shouldRepaint(base), isTrue);
   });
+
+  testWidgets(
+    'RealtimeTrainOverlayLayer는 동일 transitionGeneration의 controller 교체 시 캐시를 무효화한다',
+    (tester) async {
+      final data = _capitalCorridorData();
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+      final line4 = realtimeCoveredLineById('seoul-4')!;
+      final now = DateTime.utc(2026, 12, 21, 9, 0, 0);
+      final controllerA = RealtimeTrainController(
+        repository: _StubTrainPositionRepository(const [
+          RealtimeTrainPosition(
+            lineId: '1004',
+            stationName: '한대앞',
+            trainNo: '4101',
+            trainStatus: '2',
+            direction: '1',
+            destination: '중앙',
+          ),
+        ]),
+        pollInterval: const Duration(minutes: 5),
+        clockOverride: Clock.fixed(now),
+      );
+      final controllerB = RealtimeTrainController(
+        repository: _StubTrainPositionRepository(const [
+          RealtimeTrainPosition(
+            lineId: '1004',
+            stationName: '상록수',
+            trainNo: '4999',
+            trainStatus: '1',
+            direction: '0',
+            destination: '한대앞',
+          ),
+        ]),
+        pollInterval: const Duration(minutes: 5),
+        clockOverride: Clock.fixed(now),
+      );
+      try {
+        controllerA.updateContext(
+          projector: projector,
+          visibleByZoom: true,
+          visibleLines: [line4],
+        );
+        controllerB.updateContext(
+          projector: projector,
+          visibleByZoom: true,
+          visibleLines: [line4],
+        );
+        await tester.pump();
+        expect(
+          controllerA.transitionGeneration,
+          controllerB.transitionGeneration,
+        );
+
+        const camera = MapCameraState(
+          sourceBounds: Rect.fromLTWH(0, 0, 400, 400),
+          viewportSize: Size(400, 400),
+          center: Offset(200, 120),
+          scale: 1.5,
+          minScale: 0.5,
+          maxScale: 4.0,
+          revision: 1,
+          initialScale: 1.0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RealtimeTrainOverlayLayer(
+              controller: controllerA,
+              camera: camera,
+              designScale: 1.0,
+              sourceOrigin: Offset.zero,
+              selectedTrainId: null,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final paintA = tester.widget<CustomPaint>(
+          find.byKey(const Key('networkMapRealtimeTrainOverlay')),
+        );
+        expect(
+          (paintA.painter! as RealtimeTrainOverlayPainter)
+              .markers
+              .single
+              .train
+              .trainNo,
+          '4101',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: RealtimeTrainOverlayLayer(
+              controller: controllerB,
+              camera: camera,
+              designScale: 1.0,
+              sourceOrigin: Offset.zero,
+              selectedTrainId: null,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final paintB = tester.widget<CustomPaint>(
+          find.byKey(const Key('networkMapRealtimeTrainOverlay')),
+        );
+        expect(
+          (paintB.painter! as RealtimeTrainOverlayPainter)
+              .markers
+              .single
+              .train
+              .trainNo,
+          '4999',
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        controllerA.dispose();
+        controllerB.dispose();
+      }
+    },
+  );
 }
 
 class _DynamicTrainPositionRepository

@@ -158,6 +158,9 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
       oldWidget.controller.removeListener(_handleControllerChanged);
       widget.controller.addListener(_handleControllerChanged);
       _lastGeneration = widget.controller.transitionGeneration;
+      _cachedGeneration = -1;
+      _cachedVisible = const [];
+      _animationController.value = 1.0;
     }
   }
 
@@ -501,7 +504,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant RealtimeTrainOverlayPainter oldDelegate) {
     if (oldDelegate.markerSize != markerSize ||
-        oldDelegate.selectedTrainId != selectedTrainId) {
+        oldDelegate.selectedTrainId != selectedTrainId ||
+        !identical(oldDelegate.badgePainters, badgePainters)) {
       return true;
     }
     if (identical(oldDelegate.markers, markers)) {
@@ -517,7 +521,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
           a.train.id != b.train.id ||
           a.train.headingRadians != b.train.headingRadians ||
           a.train.motionState != b.train.motionState ||
-          a.train.lineColor != b.train.lineColor) {
+          a.train.lineColor != b.train.lineColor ||
+          a.train.lineBadgeLabel != b.train.lineBadgeLabel) {
         return true;
       }
     }
