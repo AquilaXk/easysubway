@@ -46,6 +46,7 @@ const Map<String, Map<String, String>> _kProviderStationAliasesByLine = {
   'seoul-2': {'성수지선': '성수', '성수종착': '성수', '신도림지선': '신도림'},
   'line-15b3b8a93259': {'뚝섬유원지': '자양'},
   'line-3f41718e0833': {'응암순환': '응암'},
+  'line-e4939a4b4713': {'세종왕릉': '세종대왕릉'},
 };
 
 /// 현재 카메라 배율에서 인접 역 간 중앙값 화면 거리(dp).

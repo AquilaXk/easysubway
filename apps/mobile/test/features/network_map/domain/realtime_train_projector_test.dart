@@ -2421,5 +2421,325 @@ void main() {
       expect(edgeCaseTrains.single.sourcePosition, const Offset(150, 150));
       expect(edgeCaseTrains.single.headingRadians, 0.0);
     });
+
+    test('경강선 제공기관 실운영 약칭 세종왕릉을 세종대왕릉으로 해석한다', () {
+      const gyeonggangLineId = 'line-e4939a4b4713';
+      final data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: gyeonggangLineId,
+            name: '수도권 경강선',
+            color: '#0054A6',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'station-5ba75cc204b9',
+            nameKo: '판교',
+            lineId: gyeonggangLineId,
+            sequence: 1,
+            x: 100,
+            y: 100,
+          ),
+          _station(
+            id: 'station-9962dc552778',
+            nameKo: '부발',
+            lineId: gyeonggangLineId,
+            sequence: 10,
+            x: 200,
+            y: 100,
+          ),
+          _station(
+            id: 'station-f8b144d198db',
+            nameKo: '세종대왕릉',
+            lineId: gyeonggangLineId,
+            sequence: 11,
+            x: 300,
+            y: 100,
+          ),
+          _station(
+            id: 'station-7b086a7c477a',
+            nameKo: '여주',
+            lineId: gyeonggangLineId,
+            sequence: 12,
+            x: 400,
+            y: 100,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'gg-1',
+            lineId: gyeonggangLineId,
+            fromStationId: 'station-5ba75cc204b9',
+            toStationId: 'station-9962dc552778',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'gg-2',
+            lineId: gyeonggangLineId,
+            fromStationId: 'station-9962dc552778',
+            toStationId: 'station-f8b144d198db',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'gg-3',
+            lineId: gyeonggangLineId,
+            fromStationId: 'station-f8b144d198db',
+            toStationId: 'station-7b086a7c477a',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {gyeonggangLineId: Color(0xFF0054A6)},
+      );
+
+      final trains = projector.projectLine(
+        canonicalLineId: gyeonggangLineId,
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1081',
+              stationName: '세종왕릉',
+              trainNo: '7612',
+              trainStatus: '0',
+              direction: '0',
+              destination: '판교',
+            ),
+          ],
+        ),
+      );
+
+      expect(trains, hasLength(1));
+      expect(trains.single.stationId, 'station-f8b144d198db');
+      expect(trains.single.stationName, '세종대왕릉');
+      // 여주(400) -> 세종대왕릉(300) 진입(0.78) -> x ≈ 322, 진행 방향 -X(π)
+      expect(trains.single.sourcePosition.dx, closeTo(322.0, 0.5));
+      expect(trains.single.headingRadians.abs(), closeTo(math.pi, 0.05));
+    });
+
+    test('7호선 인천·부천 구간은 실관측 역·상태만 투영하고 비정상·stale 스냅샷은 추정 배치하지 않는다', () {
+      const line7Id = 'line-15b3b8a93259';
+      final data = NetworkMapData(
+        regions: const [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: const [
+          NetworkMapLine(
+            id: line7Id,
+            name: '수도권 7호선',
+            color: '#747F00',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          _station(
+            id: 'station-3f057ea30a7d',
+            nameKo: '장암',
+            lineId: line7Id,
+            sequence: 1,
+            x: 1100,
+            y: 1800,
+          ),
+          _station(
+            id: 'station-0fe1a97dd89c',
+            nameKo: '온수',
+            lineId: line7Id,
+            sequence: 42,
+            x: 933,
+            y: 1766,
+          ),
+          _station(
+            id: 'station-899129ade388',
+            nameKo: '까치울',
+            lineId: line7Id,
+            sequence: 1,
+            x: 933,
+            y: 1680,
+          ),
+          _station(
+            id: 'station-a8457c7435d9',
+            nameKo: '부천시청',
+            lineId: line7Id,
+            sequence: 5,
+            x: 784,
+            y: 1463,
+          ),
+          _station(
+            id: 'station-662a880cfe7d',
+            nameKo: '부평구청',
+            lineId: line7Id,
+            sequence: 9,
+            x: 553,
+            y: 1598,
+          ),
+          _station(
+            id: 'station-6ca3b5e00e68',
+            nameKo: '산곡',
+            lineId: line7Id,
+            sequence: 10,
+            x: 479,
+            y: 1541,
+          ),
+          _station(
+            id: 'station-57db2f1fb4f6',
+            nameKo: '석남(거북시장)',
+            lineId: line7Id,
+            sequence: 11,
+            x: 444,
+            y: 1502,
+          ),
+        ],
+        edges: const [
+          NetworkMapEdge(
+            id: 'l7-e1',
+            lineId: line7Id,
+            fromStationId: 'station-3f057ea30a7d',
+            toStationId: 'station-0fe1a97dd89c',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'l7-e2',
+            lineId: line7Id,
+            fromStationId: 'station-0fe1a97dd89c',
+            toStationId: 'station-899129ade388',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'l7-e3',
+            lineId: line7Id,
+            fromStationId: 'station-899129ade388',
+            toStationId: 'station-a8457c7435d9',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'l7-e4',
+            lineId: line7Id,
+            fromStationId: 'station-a8457c7435d9',
+            toStationId: 'station-662a880cfe7d',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'l7-e5',
+            lineId: line7Id,
+            fromStationId: 'station-662a880cfe7d',
+            toStationId: 'station-6ca3b5e00e68',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+          NetworkMapEdge(
+            id: 'l7-e6',
+            lineId: line7Id,
+            fromStationId: 'station-6ca3b5e00e68',
+            toStationId: 'station-57db2f1fb4f6',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: const [],
+      );
+      final projector = RealtimeTrainProjector.fromMapData(
+        data: data,
+        structuredMap: data.toStructuredRouteMap(),
+        lineColors: const {line7Id: Color(0xFF747F00)},
+      );
+
+      final fresh = projector.projectLine(
+        canonicalLineId: line7Id,
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            // 부평구청 하행 도착(석남행) -> 정차 위치 정확 배치
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '부평구청',
+              trainNo: '7349',
+              trainStatus: '1',
+              direction: '1',
+              destination: '석남',
+            ),
+            // 석남(거북시장) 단축 역명 '석남' 하행 진입 -> 산곡(479,1541) -> 석남(444,1502) 구간
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '석남',
+              trainNo: '7345',
+              trainStatus: '0',
+              direction: '1',
+              destination: '석남',
+            ),
+            // 미지 상태 코드·미지 방향·미등록 역명은 추정 배치 없이 폐기
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '부천시청',
+              trainNo: '7991',
+              trainStatus: '9',
+              direction: '1',
+              destination: '석남',
+            ),
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '부천시청',
+              trainNo: '7992',
+              trainStatus: '1',
+              direction: '',
+              destination: '석남',
+            ),
+            RealtimeTrainPosition(
+              lineId: '1007',
+              stationName: '미확인역',
+              trainNo: '7993',
+              trainStatus: '1',
+              direction: '1',
+              destination: '석남',
+            ),
+          ],
+        ),
+      );
+      final byNo = {for (final t in fresh) t.trainNo: t};
+      expect(byNo.keys, unorderedEquals(['7349', '7345']));
+      expect(byNo['7349']!.stationId, 'station-662a880cfe7d');
+      expect(byNo['7349']!.sourcePosition, const Offset(553, 1598));
+      expect(byNo['7345']!.stationId, 'station-57db2f1fb4f6');
+      expect(byNo['7345']!.sourcePosition.dx, lessThan(479));
+      expect(byNo['7345']!.sourcePosition.dx, greaterThan(444));
+      expect(byNo['7345']!.sourceNotice, contains('GPS가 아니라'));
+
+      // STALE·UNAVAILABLE 스냅샷은 추정 위치를 만들지 않고 빈 목록 반환
+      for (final rejectedStatus in const [
+        RealtimeSnapshotStatus.stale,
+        RealtimeSnapshotStatus.unavailable,
+      ]) {
+        final rejected = projector.projectLine(
+          canonicalLineId: line7Id,
+          snapshot: RealtimeTrainPositionSnapshot(
+            status: rejectedStatus,
+            trainPositions: const [
+              RealtimeTrainPosition(
+                lineId: '1007',
+                stationName: '부천시청',
+                trainNo: '7349',
+                trainStatus: '1',
+                direction: '1',
+                destination: '석남',
+              ),
+            ],
+          ),
+        );
+        expect(rejected, isEmpty);
+      }
+    });
   });
 }
