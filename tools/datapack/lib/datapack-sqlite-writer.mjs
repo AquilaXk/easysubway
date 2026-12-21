@@ -1,5 +1,6 @@
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { insertCongestionTables } from "./datapack-congestion-loader.mjs";
 import { insertAccessibilityAndPathwayTables } from "./datapack-sqlite-accessibility-writer.mjs";
 import { insertRows } from "./datapack-sqlite-insert.mjs";

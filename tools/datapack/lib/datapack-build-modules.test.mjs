@@ -672,10 +672,38 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
       schemaVersion: "19",
       artifactKind: "fixture",
       operators: [{ id: "op1", nameKo: "서울교통공사" }],
-      lines: [{ id: "l1", operatorId: "op1", nameKo: "1호선" }],
+      lines: [
+        { id: "l1", operatorId: "op1", nameKo: "1호선" },
+        { id: "l2", operatorId: "op1", nameKo: "2호선" },
+      ],
       stations: [{ id: "st1", nameKo: "서울역", normalizedName: "서울역" }],
       stationAliases: [{ stationId: "st1", alias: "station-old-1", normalizedAlias: "stationold1" }],
-      stationLines: [{ stationId: "st1", lineId: "l1", lineSequence: 1 }],
+      stationLines: [
+        { stationId: "st1", lineId: "l1", lineSequence: 1 },
+        { stationId: "st1", lineId: "l2", lineSequence: 1 },
+      ],
+      outOfStationTransferLinks: [
+        {
+          id: "link-b",
+          fromStationId: "st1",
+          fromLineId: "l1",
+          toStationId: "st1",
+          toLineId: "l2",
+          durationSeconds: 120,
+          distanceMeters: 150,
+          bidirectional: false,
+        },
+        {
+          id: "link-a",
+          fromStationId: "st1",
+          fromLineId: "l2",
+          toStationId: "st1",
+          toLineId: "l1",
+          durationSeconds: 120,
+          distanceMeters: 150,
+          bidirectional: false,
+        },
+      ],
     };
     const pathA = path.join(dir, "a.sqlite");
     const pathB = path.join(dir, "b.sqlite");
