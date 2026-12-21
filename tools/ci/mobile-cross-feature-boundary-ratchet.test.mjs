@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { buildImmutableDartSourceGraph } from "./lib/mobile-dart-source-graph.mjs";
+import { buildImmutableDartSourceGraph, tokenizeDartStructure } from "./lib/mobile-dart-source-graph.mjs";
 import {
   auditCrossFeatureBoundaries,
   classifyDartSourceSets,
@@ -323,6 +323,69 @@ test("feature composition cannot move into locator, event bus, static singleton,
       ["TOP_LEVEL_REGISTRY", "apps/mobile/lib/features/favorites/presentation/const_services.dart"],
       ["TOP_LEVEL_REGISTRY", "apps/mobile/lib/features/favorites/presentation/registry.dart"],
       ["TOP_LEVEL_REGISTRY", "apps/mobile/lib/features/favorites/presentation/typed_registry.dart"],
+    ],
+  );
+});
+
+test("structure tokenization matches JavaScript whitespace semantics without per-character regex", () => {
+  const whitespaceCodes = [
+    0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20,
+    0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005,
+    0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+  ];
+  for (const code of whitespaceCodes) {
+    assert.deepEqual(
+      tokenizeDartStructure(`a${String.fromCharCode(code)}b`).map((token) => token.value),
+      ["a", "b"],
+      `U+${code.toString(16).padStart(4, "0")}`,
+    );
+  }
+  for (const code of [0x85, 0x180e, 0x200b]) {
+    assert.deepEqual(
+      tokenizeDartStructure(`a${String.fromCharCode(code)}b`).map((token) => token.type),
+      ["identifier", "symbol", "identifier"],
+      `U+${code.toString(16).padStart(4, "0")}`,
+    );
+  }
+});
+
+test("composition and boundary audits match with and without shared parse cache", () => {
+  const bytes = inventoryBytes();
+  const explicitInventory = parseInventory(bytes);
+  const explicitPolicy = policyFor(bytes);
+  const files = {
+    "apps/mobile/lib/features/favorites/presentation/composition.dart": [
+      "class Owner {",
+      "  static final Owner instance = Owner();",
+      "  static final Map<Type, Object> registry = <Type, Object>{};",
+      "  static void noop() { final local = registry; }",
+      "}",
+      "class Plain { static void build() { final local = 1; } }",
+      "const Map<Type, Object> services = <Type, Object>{};",
+      "Map<Type, Object> handlers = <Type, Object>{};",
+      "final Map<Type, Object> factories = <Type, Object>{};",
+      "final value = '한글\u00a0문자열\ufeff';",
+      "final next = GetIt.instance.get<Object>();",
+    ].join("\n"),
+    "apps/mobile/lib/features/favorites/presentation/events.dart": "final events = EventBus();\n",
+  };
+  const direct = auditCrossFeatureBoundaries({ files, policy: explicitPolicy, inventory: explicitInventory });
+  const parsedCache = new Map();
+  buildImmutableDartSourceGraph({ files, includeSourceHashes: false, parsedCache });
+  const cached = auditCrossFeatureBoundaries({ files, policy: explicitPolicy, inventory: explicitInventory, parsedCache });
+  assert.deepEqual(cached.violations, direct.violations);
+  assert.deepEqual(cached.classifiedEdges, direct.classifiedEdges);
+  assert.deepEqual(cached.crossFeatureEdges, direct.crossFeatureEdges);
+  assert.deepEqual(cached.forbiddenEdges, direct.forbiddenEdges);
+  assert.deepEqual(cached.graph.edges, direct.graph.edges);
+  assert.deepEqual(
+    direct.violations.map((entry) => [entry.code, entry.source]),
+    [
+      ["GLOBAL_EVENT_BUS", "apps/mobile/lib/features/favorites/presentation/events.dart"],
+      ["GLOBAL_SERVICE_LOCATOR", "apps/mobile/lib/features/favorites/presentation/composition.dart"],
+      ["STATIC_REGISTRY", "apps/mobile/lib/features/favorites/presentation/composition.dart"],
+      ["STATIC_SINGLETON", "apps/mobile/lib/features/favorites/presentation/composition.dart"],
+      ["TOP_LEVEL_REGISTRY", "apps/mobile/lib/features/favorites/presentation/composition.dart"],
     ],
   );
 });

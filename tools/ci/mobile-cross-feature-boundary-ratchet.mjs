@@ -195,8 +195,8 @@ export function forbiddenConcreteEdges(graph, policy) {
 }
 
 export function compareGraphs({ baseFiles, currentFiles, policy, packageName = "easysubway_mobile" }) {
-  const baseline = forbiddenConcreteEdges(buildImmutableDartSourceGraph({ files: baseFiles, packageName }), policy);
-  const current = forbiddenConcreteEdges(buildImmutableDartSourceGraph({ files: currentFiles, packageName }), policy);
+  const baseline = forbiddenConcreteEdges(buildImmutableDartSourceGraph({ files: baseFiles, packageName, includeSourceHashes: false }), policy);
+  const current = forbiddenConcreteEdges(buildImmutableDartSourceGraph({ files: currentFiles, packageName, includeSourceHashes: false }), policy);
   const known = new Set(baseline.map(edgeKey));
   return { baseline, current, newEdges: current.filter((edge) => !known.has(edgeKey(edge))) };
 }
@@ -245,19 +245,45 @@ function violation(code, edge) {
 const sequenceAt = (values, index, sequence) => sequence.every((value, offset) => values[index + offset] === value);
 const registryName = (value) => /^(?:_)?(?:registry|services|handlers|factories)$/iu.test(value ?? "");
 
-export function exactGlobalCompositionViolations(files, policy) {
+function structureTokensFor(file, source, parsedCache) {
+  const parsed = parsedCache?.get(file);
+  if (parsed && parsed.source === source && typeof parsed.result?.structureTokens === "function") {
+    return parsed.result.structureTokens();
+  }
+  return tokenizeDartStructure(source);
+}
+
+export function exactGlobalCompositionViolations(files, policy, parsedCache = null) {
   const violations = [];
   for (const file of Object.keys(files).sort(compare)) {
     if (!featurePath(file, policy)) continue;
-    const tokens = tokenizeDartStructure(files[file]);
+    const tokens = structureTokensFor(file, files[file], parsedCache);
     const values = tokens.map((token) => token.value);
+    const tokenCount = values.length;
+    const nextSemicolon = new Int32Array(tokenCount);
+    const nextEquals = new Int32Array(tokenCount);
+    let semicolon = -1;
+    let equals = -1;
+    for (let index = tokenCount - 1; index >= 0; index -= 1) {
+      nextSemicolon[index] = semicolon;
+      nextEquals[index] = equals;
+      const value = values[index];
+      if (value === ";") semicolon = index;
+      if (value === "=") equals = index;
+    }
+    const lastIdentifierBefore = new Int32Array(tokenCount + 1);
+    let lastIdentifierIndex = -1;
+    for (let index = 0; index < tokenCount; index += 1) {
+      lastIdentifierBefore[index] = lastIdentifierIndex;
+      if (tokens[index].type === "identifier") lastIdentifierIndex = index;
+    }
+    lastIdentifierBefore[tokenCount] = lastIdentifierIndex;
     const codes = new Set();
     let braceDepth = 0;
     let parenthesisDepth = 0;
     let bracketDepth = 0;
-    let lastIdentifier;
 
-    for (let index = 0; index < values.length; index += 1) {
+    for (let index = 0; index < tokenCount; index += 1) {
       const value = values[index];
       if (
         sequenceAt(values, index, ["GetIt", ".", "instance"])
@@ -285,22 +311,15 @@ export function exactGlobalCompositionViolations(files, policy) {
       }
 
       if (value === "static") {
-        const statementEnd = values.indexOf(";", index + 1);
-        if (statementEnd !== -1) {
-          const assignment = values.indexOf("=", index + 1);
-          if (assignment !== -1 && assignment < statementEnd) {
-            let declaredName;
-            for (let scan = assignment - 1; scan > index; scan -= 1) {
-              if (tokens[scan].type === "identifier") {
-                declaredName = tokens[scan].value;
-                break;
-              }
-            }
-            if (["instance", "_instance"].includes(declaredName)) {
-              codes.add("STATIC_SINGLETON");
-            }
-            if (registryName(declaredName)) codes.add("STATIC_REGISTRY");
+        const statementEnd = nextSemicolon[index];
+        const assignment = nextEquals[index];
+        if (statementEnd !== -1 && assignment !== -1 && assignment < statementEnd) {
+          const declaredIndex = lastIdentifierBefore[assignment];
+          const declaredName = declaredIndex > index ? tokens[declaredIndex].value : undefined;
+          if (["instance", "_instance"].includes(declaredName)) {
+            codes.add("STATIC_SINGLETON");
           }
+          if (registryName(declaredName)) codes.add("STATIC_REGISTRY");
         }
       }
 
@@ -310,10 +329,10 @@ export function exactGlobalCompositionViolations(files, policy) {
         && bracketDepth === 0
         && value === "="
       ) {
-        if (registryName(lastIdentifier)) codes.add("TOP_LEVEL_REGISTRY");
+        const previousIndex = lastIdentifierBefore[index];
+        if (previousIndex !== -1 && registryName(tokens[previousIndex].value)) codes.add("TOP_LEVEL_REGISTRY");
       }
 
-      if (tokens[index].type === "identifier") lastIdentifier = value;
       if (value === "{") braceDepth += 1;
       if (value === "}") braceDepth = Math.max(0, braceDepth - 1);
       if (value === "(") parenthesisDepth += 1;
@@ -351,7 +370,7 @@ export function auditCrossFeatureBoundaries({
   const generatedAdapters = new Set(inventory.generatedAdapterPaths);
   const exceptions = new Map(inventory.migrationExceptions.map((entry) => [edgeKey(entry), entry]));
   const matchedExceptions = new Set();
-  const violations = exactGlobalCompositionViolations(files, policy);
+  const violations = exactGlobalCompositionViolations(files, policy, parsedCache);
 
   for (const file of Object.keys(files).sort(compare)) {
     const feature = featurePath(file, policy);

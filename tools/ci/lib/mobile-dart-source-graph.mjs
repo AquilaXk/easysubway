@@ -2,14 +2,23 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 const CONTROL = /[\u0000-\u001f\u007f]/u;
-const NON_ASCII_WHITESPACE = /\s/u;
 
 function isWhitespaceCode(code) {
   if (code <= 0x20) {
     return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d || code === 0x0c || code === 0x0b;
   }
   if (code < 0x80) return false;
-  return NON_ASCII_WHITESPACE.test(String.fromCharCode(code));
+  return (
+    code === 0x00a0
+    || code === 0x1680
+    || (code >= 0x2000 && code <= 0x200a)
+    || code === 0x2028
+    || code === 0x2029
+    || code === 0x202f
+    || code === 0x205f
+    || code === 0x3000
+    || code === 0xfeff
+  );
 }
 
 function isIdentifierStartCode(code) {
@@ -181,11 +190,17 @@ function nextToken(source, state) {
   return null;
 }
 
+function recordedToken(source, state) {
+  const token = nextToken(source, state);
+  if (token !== null && token.type !== "string") state.tokens.push(token);
+  return token;
+}
+
 function directiveBody(source, state) {
   const body = [];
   let parenDepth = 0;
   while (true) {
-    const token = nextToken(source, state);
+    const token = recordedToken(source, state);
     if (token === null || state.malformed) return null;
     if (token.value === "(" || token.value === "[") parenDepth += 1;
     if (token.value === ")" || token.value === "]") parenDepth -= 1;
@@ -267,7 +282,7 @@ function tokenAfterMetadataTypeArguments(source, state) {
   const stack = [">"];
   let hasIdentifier = false;
   while (stack.length > 0) {
-    const token = nextToken(source, state);
+    const token = recordedToken(source, state);
     if (token === null || state.malformed || token.type === "string" || [";", "@"].includes(token.value)) return null;
     if (token.type === "identifier") hasIdentifier = true;
     if (token.value === "<") stack.push(">");
@@ -279,18 +294,18 @@ function tokenAfterMetadataTypeArguments(source, state) {
       stack.pop();
     }
   }
-  return hasIdentifier ? nextToken(source, state) : null;
+  return hasIdentifier ? recordedToken(source, state) : null;
 }
 
 function skipMetadata(source, state) {
-  const name = nextToken(source, state);
+  const name = recordedToken(source, state);
   if (name?.type !== "identifier") return false;
-  let token = nextToken(source, state);
+  let token = recordedToken(source, state);
   let typeArguments = false;
   while (token?.value === "." || token?.value === "<") {
     if (token.value === ".") {
-      if (nextToken(source, state)?.type !== "identifier") return false;
-      token = nextToken(source, state);
+      if (recordedToken(source, state)?.type !== "identifier") return false;
+      token = recordedToken(source, state);
       continue;
     }
     if (typeArguments) return false;
@@ -304,7 +319,7 @@ function skipMetadata(source, state) {
   }
   let depth = 1;
   while (depth > 0) {
-    token = nextToken(source, state);
+    token = recordedToken(source, state);
     if (token === null || state.malformed) return false;
     if (token.value === "(") depth += 1;
     if (token.value === ")") depth -= 1;
@@ -313,12 +328,12 @@ function skipMetadata(source, state) {
 }
 
 function parseDartDirectives(source) {
-  if (typeof source !== "string") return { directives: [], uncertain: true };
-  const state = { index: 0, malformed: false, pending: null };
+  if (typeof source !== "string") return { directives: [], uncertain: true, structureTokens: null };
+  const state = { index: 0, malformed: false, pending: null, tokens: [] };
   const directives = [];
   let uncertain = false;
   while (!state.malformed) {
-    const token = state.pending ?? nextToken(source, state);
+    const token = state.pending ?? recordedToken(source, state);
     state.pending = null;
     if (token === null) break;
     if (token.value === "@") {
@@ -346,7 +361,19 @@ function parseDartDirectives(source) {
     directives.push(...parsed.directives);
     uncertain ||= parsed.uncertain;
   }
-  return { directives, uncertain: uncertain || state.malformed };
+  let tokensComplete = false;
+  const readStructureTokens = () => {
+    if (!tokensComplete) {
+      while (!state.malformed) {
+        const token = recordedToken(source, state);
+        if (token === null) break;
+      }
+      tokensComplete = true;
+    }
+    if (state.malformed) throw new Error("Dart source tokenization uncertainty");
+    return state.tokens;
+  };
+  return { directives, uncertain: uncertain || state.malformed, structureTokens: readStructureTokens };
 }
 
 /// Tokenizes executable Dart structure while excluding comments and string
