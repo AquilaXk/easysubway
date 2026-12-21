@@ -536,3 +536,12 @@ test("ci.yml wires guard-bot-golden-sync.mjs and its test into Repository CI", (
     /Repository CI \/ Guard bot data golden sync[\s\S]{0,1200}node tools\/ci\/guard-bot-golden-sync\.mjs --base-ref "\$\{PR_BASE_SHA\}" --head-ref HEAD[\s\S]{0,600}node tools\/ci\/guard-bot-golden-sync\.mjs --base-ref "\$\{BEFORE_SHA\}" --head-ref HEAD[\s\S]{0,400}node tools\/ci\/guard-bot-golden-sync\.mjs --current-only/,
   );
 });
+
+test("ci.yml isolates every main push run so a later commit cannot cancel bot verification", () => {
+  const workflow = readRepoText(".github/workflows/ci.yml");
+  assert.match(
+    workflow,
+    /^concurrency:\n  group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'pull_request' && format\('pr-\{0\}', github\.event\.pull_request\.number\) \|\| github\.run_id \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m,
+  );
+  assert.doesNotMatch(workflow, /^concurrency:\n(?:  .*\n)*?  cancel-in-progress: true$/m);
+});
