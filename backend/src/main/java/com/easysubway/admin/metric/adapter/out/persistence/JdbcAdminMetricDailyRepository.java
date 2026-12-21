@@ -2,6 +2,7 @@ package com.easysubway.admin.metric.adapter.out.persistence;
 
 import com.easysubway.admin.metric.application.port.out.AdminMetricDailyRepository;
 import com.easysubway.admin.metric.domain.AdminMetricDaily;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -11,7 +12,6 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Repository;
 public class JdbcAdminMetricDailyRepository implements AdminMetricDailyRepository {
 
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	JdbcAdminMetricDailyRepository(DataSource dataSource) {
@@ -29,7 +29,7 @@ public class JdbcAdminMetricDailyRepository implements AdminMetricDailyRepositor
 
 	JdbcAdminMetricDailyRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -37,7 +37,7 @@ public class JdbcAdminMetricDailyRepository implements AdminMetricDailyRepositor
 		// 원자적 upsert(#2273): 한 문장으로 처리해 (지표 키, 날짜) 동시 저장 경합에도 PK 충돌 없이 한 행만
 		// 남기고, 재실행은 값을 덮어써 멱등하다. ON CONFLICT(PostgreSQL)/MERGE KEY(H2)는 방언별 표기만
 		// 다를 뿐 같은 원자 동작을 보장한다. H2는 ON CONFLICT 문법을 파싱하지 못해 방언으로 분기한다.
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertWithOnConflict(metric);
 			return;
 		}
@@ -115,19 +115,5 @@ public class JdbcAdminMetricDailyRepository implements AdminMetricDailyRepositor
 			rs.getDouble("metric_value"),
 			rs.getString("dimensions")
 		);
-	}
-
-	// 원자적 upsert 문법이 방언별로 달라(ON CONFLICT vs MERGE KEY) 저장 시 분기하기 위해 감지한다.
-	private static DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

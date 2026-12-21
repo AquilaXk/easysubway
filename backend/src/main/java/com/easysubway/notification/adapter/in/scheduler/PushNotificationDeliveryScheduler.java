@@ -3,6 +3,11 @@ package com.easysubway.notification.adapter.in.scheduler;
 import com.easysubway.notification.application.port.in.DeliverPushNotificationsCommand;
 import com.easysubway.notification.application.port.in.PushNotificationDeliveryUseCase;
 import com.easysubway.notification.application.port.out.LoadPendingPushNotificationOutboxPort;
+import com.easysubway.notification.application.service.PushNotificationDeliveryService;
+import com.easysubway.notification.domain.PushNotification;
+import com.easysubway.notification.domain.PushNotificationStatus;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +25,7 @@ import org.springframework.stereotype.Component;
 public class PushNotificationDeliveryScheduler {
 
 	private static final Logger log = LoggerFactory.getLogger(PushNotificationDeliveryScheduler.class);
+	static final int DEFAULT_BATCH_LIMIT = 100;
 
 	private final LoadPendingPushNotificationOutboxPort pendingPushNotificationOutboxPort;
 	private final PushNotificationDeliveryUseCase deliveryUseCase;
@@ -52,11 +58,53 @@ public class PushNotificationDeliveryScheduler {
 			return;
 		}
 		try {
+			if (deliveryUseCase instanceof PushNotificationDeliveryService deliveryService) {
+				Optional<List<PushNotification>> claimedBatch =
+					pendingPushNotificationOutboxPort.claimPendingPushNotificationsBatch(DEFAULT_BATCH_LIMIT);
+				if (claimedBatch.isPresent()) {
+					deliverClaimedBatch(deliveryService, claimedBatch.orElseThrow());
+					return;
+				}
+			}
 			for (String userId : pendingPushNotificationOutboxPort.loadPendingPushNotificationUserIds()) {
 				deliverPendingNotifications(userId);
 			}
 		} finally {
 			deliveryInProgress.set(false);
+		}
+	}
+
+	private void deliverClaimedBatch(
+		PushNotificationDeliveryService deliveryService,
+		List<PushNotification> claimedNotifications
+	) {
+		int sent = 0;
+		int failed = 0;
+		for (PushNotification notification : claimedNotifications) {
+			try {
+				PushNotification saved = deliveryService.deliverClaimed(notification);
+				if (saved.status() == PushNotificationStatus.SENT) {
+					sent++;
+				} else {
+					failed++;
+				}
+			} catch (RuntimeException exception) {
+				failed++;
+				log.warn(
+					"Pending push notification delivery failed. notificationId={}, userId={}",
+					notification.notificationId(),
+					notification.userId(),
+					exception
+				);
+			}
+		}
+		if (sent > 0 || failed > 0) {
+			log.info(
+				"Pending push notifications batch delivered. claimed={}, sent={}, failed={}",
+				claimedNotifications.size(),
+				sent,
+				failed
+			);
 		}
 	}
 

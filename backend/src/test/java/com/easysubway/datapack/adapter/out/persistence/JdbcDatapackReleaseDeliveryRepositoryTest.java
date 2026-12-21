@@ -3,8 +3,11 @@ package com.easysubway.datapack.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.datapack.domain.DatapackReleaseDelivery;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -14,7 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 @SpringBootTest
 @DisplayName("JdbcDatapackReleaseDeliveryRepository")
@@ -197,6 +202,42 @@ class JdbcDatapackReleaseDeliveryRepositoryTest {
 		assertThat(delivered.httpClass()).isEqualTo("RECONCILED");
 		assertThat(delivered.claimOwner()).isNull();
 		assertThat(delivered.claimedAt()).isNull();
+	}
+
+	@Test
+	@DisplayName("PostgreSQL claimDue는 FOR UPDATE SKIP LOCKED와 RETURNING * 단일 쿼리로 선점한다")
+	void claimsDueWithSingleReturningQueryOnPostgreSql() {
+		var delivery = pending(SHA);
+		List<String> executedSql = new ArrayList<>();
+		List<Object[]> executedArgs = new ArrayList<>();
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(ConnectionCallback<T> action) {
+				return (T) JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+				executedSql.add(sql);
+				executedArgs.add(args);
+				return List.of((T) delivery);
+			}
+		};
+		var pgRepository = new JdbcDatapackReleaseDeliveryRepository(pgJdbc);
+
+		var claimed = pgRepository.claimDue(T0, "worker-pg", 25);
+
+		assertThat(claimed).containsExactly(delivery);
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst())
+			.contains("UPDATE datapack_release_deliveries")
+			.contains("ORDER BY created_at, idempotency_key")
+			.contains("FOR UPDATE SKIP LOCKED")
+			.contains("RETURNING *");
+		assertThat(executedArgs.getFirst())
+			.containsExactly(T0, "worker-pg", T0, T0, T0.minusMinutes(5), 25);
 	}
 
 	private static DatapackReleaseDelivery pending(String manifestSha256) {

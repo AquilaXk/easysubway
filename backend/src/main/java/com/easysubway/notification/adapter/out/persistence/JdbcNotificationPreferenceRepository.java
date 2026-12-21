@@ -1,5 +1,6 @@
 package com.easysubway.notification.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.notification.application.port.out.LoadNotificationPreferencePort;
 import com.easysubway.notification.application.port.out.SaveNotificationSettingsPort;
 import com.easysubway.notification.application.port.out.SaveRegisteredDevicePort;
@@ -22,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +36,7 @@ public class JdbcNotificationPreferenceRepository implements
 	DeleteUserNotificationPreferencePort {
 
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcNotificationPreferenceRepository(DataSource dataSource) {
@@ -45,7 +45,7 @@ public class JdbcNotificationPreferenceRepository implements
 
 	JdbcNotificationPreferenceRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -148,7 +148,7 @@ public class JdbcNotificationPreferenceRepository implements
 	@Override
 	@Transactional
 	public RegisteredDevice saveRegisteredDevice(RegisteredDevice device) {
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertRegisteredDeviceWithPostgresql(device);
 			return device;
 		}
@@ -186,7 +186,7 @@ public class JdbcNotificationPreferenceRepository implements
 
 	@Override
 	public NotificationSettings saveNotificationSettings(NotificationSettings settings) {
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertNotificationSettingsWithPostgresql(settings);
 			return settings;
 		}
@@ -343,18 +343,5 @@ public class JdbcNotificationPreferenceRepository implements
 			resultSet.getString("device_token"),
 			resultSet.getObject("registered_at", LocalDateTime.class)
 		);
-	}
-
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

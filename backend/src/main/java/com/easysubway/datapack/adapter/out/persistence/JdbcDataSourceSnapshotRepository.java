@@ -1,5 +1,6 @@
 package com.easysubway.datapack.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.datapack.domain.DataSourceSnapshot;
 import com.easysubway.datapack.domain.InvalidDataSourceSnapshotException;
 import java.sql.ResultSet;
@@ -13,7 +14,6 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.stereotype.Repository;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
 public class JdbcDataSourceSnapshotRepository {
 
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcDataSourceSnapshotRepository(DataSource dataSource) {
@@ -31,12 +31,12 @@ public class JdbcDataSourceSnapshotRepository {
 
 	JdbcDataSourceSnapshotRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	public DataSourceSnapshot saveSnapshot(DataSourceSnapshot snapshot) {
 		snapshot.requireRawEvidenceWritePolicy();
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			int inserted = insertPostgresqlIfAbsent(snapshot);
 			if (inserted == 1) {
 				return snapshot;
@@ -80,7 +80,7 @@ public class JdbcDataSourceSnapshotRepository {
 	}
 
 	public void lockSourceLineage(String sourceId) {
-		if (databaseDialect == DatabaseDialect.H2) {
+		if (databaseDialect == JdbcDatabaseDialect.H2) {
 			jdbcTemplate.update("MERGE INTO datapack_source_lineage_locks (source_id) KEY (source_id) VALUES (?)", sourceId);
 		} else {
 			jdbcTemplate.update("""
@@ -95,19 +95,6 @@ public class JdbcDataSourceSnapshotRepository {
 			WHERE source_id = ?
 			FOR UPDATE
 			""", String.class, sourceId);
-	}
-
-	private static DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 
 	public Optional<DataSourceSnapshot> findHeadBySourceIdForUpdate(String sourceId) {
@@ -214,7 +201,7 @@ public class JdbcDataSourceSnapshotRepository {
 		String idempotencyKey,
 		LocalDateTime createdAt
 	) {
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			return jdbcTemplate.update("""
 				INSERT INTO datapack_source_snapshot_events (
 					id, source_id, snapshot_id, operation_type, operation_status,
@@ -366,7 +353,7 @@ public class JdbcDataSourceSnapshotRepository {
 	}
 
 	private Object jsonParameter(String value) {
-		return databaseDialect == DatabaseDialect.POSTGRESQL
+		return databaseDialect == JdbcDatabaseDialect.POSTGRESQL
 			? new SqlParameterValue(Types.OTHER, value)
 			: value;
 	}

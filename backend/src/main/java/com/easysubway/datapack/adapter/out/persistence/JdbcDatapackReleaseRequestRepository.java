@@ -1,5 +1,6 @@
 package com.easysubway.datapack.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.datapack.application.port.out.DatapackReleaseRequestRepository;
 import com.easysubway.datapack.domain.DatapackReleaseRequest;
 import com.easysubway.datapack.domain.DatapackReleaseRequestStatus;
@@ -27,9 +28,20 @@ public class JdbcDatapackReleaseRequestRepository implements DatapackReleaseRequ
 		rs.getString("promote_outcome"), rs.getString("promote_detail"));
 
 	private final JdbcTemplate jdbcTemplate;
+	private volatile JdbcDatabaseDialect databaseDialect;
 
 	public JdbcDatapackReleaseRequestRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
+	}
+
+	private JdbcDatabaseDialect databaseDialect() {
+		JdbcDatabaseDialect cached = this.databaseDialect;
+		if (cached != null) {
+			return cached;
+		}
+		JdbcDatabaseDialect resolved = JdbcDatabaseDialect.detect(jdbcTemplate, JdbcDatabaseDialect.H2);
+		this.databaseDialect = resolved;
+		return resolved;
 	}
 
 	@Override
@@ -94,6 +106,22 @@ public class JdbcDatapackReleaseRequestRepository implements DatapackReleaseRequ
 	@Override
 	public List<DatapackReleaseRequest> claimReconciliationDue(
 		LocalDateTime cutoff, LocalDateTime now, LocalDateTime leaseUntil, int limit) {
+		if (databaseDialect() == JdbcDatabaseDialect.POSTGRESQL) {
+			return jdbcTemplate.query("""
+				UPDATE datapack_release_request
+				SET reconciliation_next_attempt_at = ?
+				WHERE approval_id IN (
+					SELECT approval_id FROM datapack_release_request
+					WHERE status IN ('APPROVED', 'DISPATCHED', 'DISPATCH_FAILED')
+					  AND updated_at <= ?
+					  AND (reconciliation_next_attempt_at IS NULL OR reconciliation_next_attempt_at <= ?)
+					ORDER BY COALESCE(reconciliation_next_attempt_at, updated_at), approval_id
+					LIMIT ?
+					FOR UPDATE SKIP LOCKED
+				)
+				RETURNING *
+				""", ROW_MAPPER, leaseUntil, cutoff, now, limit);
+		}
 		var candidates = findReconciliationDue(cutoff, now, limit);
 		if (candidates.isEmpty()) {
 			return List.of();
@@ -123,7 +151,7 @@ public class JdbcDatapackReleaseRequestRepository implements DatapackReleaseRequ
 			  AND (reconciliation_next_attempt_at IS NULL OR reconciliation_next_attempt_at <= ?)
 			""", batchArgs);
 		for (int i = 0; i < candidates.size(); i++) {
-			if (results[i] == 1 || results[i] == -2) {
+			if (results[i] == 1) {
 				claimed.add(candidates.get(i));
 			}
 		}

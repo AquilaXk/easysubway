@@ -182,6 +182,10 @@ class JdbcAdRepositoryTest {
 		assertThat(repository.hasEnabledOverlap(
 			"route-result-bottom", "new", T0.plusHours(1), T0.plusHours(3))).isTrue();
 		assertThat(repository.hasEnabledOverlap(
+			"route-result-bottom", "new", T0.plusHours(1), null)).isTrue();
+		assertThat(repository.hasEnabledOverlap(
+			"route-result-bottom", "new", T0.plusHours(2), null)).isFalse();
+		assertThat(repository.hasEnabledOverlap(
 			"route-result-bottom", "new", T0.plusHours(2), T0.plusHours(3))).isFalse();
 		assertThat(repository.hasEnabledOverlap(
 			"route-result-bottom", "existing", T0, T0.plusHours(2))).isFalse();

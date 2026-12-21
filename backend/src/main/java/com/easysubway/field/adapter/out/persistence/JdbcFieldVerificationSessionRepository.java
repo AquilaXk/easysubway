@@ -1,5 +1,6 @@
 package com.easysubway.field.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.field.application.port.out.FieldVerificationSessionRepository;
 import com.easysubway.field.domain.FieldVerificationItem;
 import com.easysubway.field.domain.FieldVerificationItemType;
@@ -17,7 +18,6 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JdbcFieldVerificationSessionRepository implements FieldVerificationSessionRepository {
 
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcFieldVerificationSessionRepository(DataSource dataSource) {
@@ -36,7 +36,7 @@ public class JdbcFieldVerificationSessionRepository implements FieldVerification
 
 	JdbcFieldVerificationSessionRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -97,7 +97,7 @@ public class JdbcFieldVerificationSessionRepository implements FieldVerification
 	@Override
 	@Transactional
 	public void save(FieldVerificationSession session) {
-		if (databaseDialect == DatabaseDialect.H2) {
+		if (databaseDialect == JdbcDatabaseDialect.H2) {
 			saveWithUpdateInsert(session);
 			return;
 		}
@@ -396,18 +396,5 @@ public class JdbcFieldVerificationSessionRepository implements FieldVerification
 			FieldVerificationStatus.valueOf(resultSet.getString("status")),
 			resultSet.getString("note")
 		);
-	}
-
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

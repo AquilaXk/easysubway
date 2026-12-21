@@ -214,7 +214,16 @@ tasks.named('test') {
 		.withPropertyName('runtimeInventoryJavaSources')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
 	// 커버리지 측정만 수행한다. 전역 % fail 게이트는 후속 이슈에서 패키지 단위로 검토한다(#2440).
-	finalizedBy tasks.named('jacocoTestReport')
+	// 로컬 반복 실행에서 -PskipJacoco를 주면 jacocoTestReport 자동 연쇄를 생략할 수 있다(CI는 미사용).
+	if (!project.hasProperty('skipJacoco')) {
+		finalizedBy tasks.named('jacocoTestReport')
+	}
+	if (project.hasProperty('maxParallelForks')) {
+		def requestedForks = project.property('maxParallelForks').toString().toInteger()
+		if (requestedForks > 0) {
+			maxParallelForks = requestedForks
+		}
+	}
 	// -PupdateGolden: 대표 경로 질의 golden 회귀가 의도한 변경을 golden 파일에 다시 쓴다(#514). 이 옵션이 없으면 golden을 쓰지 않는다.
 	if (project.hasProperty('updateGolden')) {
 		systemProperty 'easysubway.updateGolden', 'true'
@@ -475,11 +484,21 @@ def stageContracts = tasks.register('stageContracts', Exec) {
 	outputs.dir(layout.buildDirectory.dir('contracts-staging'))
 	outputs.upToDateWhen {
 		def bundle = contractsBundle.orNull
+		def bundleReady = false
+		if (bundle != null && !bundle.isBlank()) {
+			bundleReady = java.nio.file.Files.isRegularFile(file(bundle).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+		} else {
+			def downloaded = layout.buildDirectory.file('downloaded-contracts-bundle.json').get().asFile
+			if (java.nio.file.Files.isRegularFile(downloaded.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+				def contractsLock = new groovy.json.JsonSlurper().parse(file('contracts.lock.json'))
+				def digest = java.security.MessageDigest.getInstance('SHA-256').digest(downloaded.bytes).encodeHex().toString()
+				bundleReady = contractsLock?.sha256 instanceof String && digest == contractsLock.sha256
+			}
+		}
 		def lock = new groovy.json.JsonSlurper().parse(journeyContractsLock.asFile)
 		def payloadSha256 = lock?.payload?.sha256
 		def marker = journeyContractsStagingMarker.get().asFile
-		bundle != null && !bundle.isBlank()
-			&& java.nio.file.Files.isRegularFile(file(bundle).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+		bundleReady
 			&& java.nio.file.Files.isRegularFile(marker.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
 			&& payloadSha256 instanceof String
 			&& marker.getText('UTF-8') == "${payloadSha256}\n"

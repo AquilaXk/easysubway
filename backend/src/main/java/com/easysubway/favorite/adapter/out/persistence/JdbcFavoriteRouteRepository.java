@@ -1,5 +1,6 @@
 package com.easysubway.favorite.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.favorite.application.port.out.DeleteFavoriteRoutePort;
 import com.easysubway.favorite.application.port.out.LoadFavoriteRouteAlertTargetPort;
 import com.easysubway.favorite.application.port.out.LoadFavoriteRoutePort;
@@ -27,7 +28,6 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,7 +50,7 @@ public class JdbcFavoriteRouteRepository implements
 
 	private final JdbcTemplate jdbcTemplate;
 	private final ObjectMapper objectMapper;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcFavoriteRouteRepository(DataSource dataSource, ObjectMapper objectMapper) {
@@ -64,7 +64,7 @@ public class JdbcFavoriteRouteRepository implements
 	JdbcFavoriteRouteRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.objectMapper = objectMapper;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -171,15 +171,6 @@ public class JdbcFavoriteRouteRepository implements
 	@Override
 	@Transactional
 	public int deleteFavoriteRoutesByUserId(String userId) {
-		Integer favoriteRouteCount = jdbcTemplate.queryForObject(
-			"""
-				SELECT COUNT(*)
-				FROM favorite_routes
-				WHERE user_id = ?
-				""",
-			Integer.class,
-			userId
-		);
 		jdbcTemplate.update(
 			"""
 				DELETE FROM favorite_route_stations
@@ -187,18 +178,17 @@ public class JdbcFavoriteRouteRepository implements
 				""",
 			userId
 		);
-		jdbcTemplate.update(
+		return jdbcTemplate.update(
 			"""
 				DELETE FROM favorite_routes
 				WHERE user_id = ?
 				""",
 			userId
 		);
-		return favoriteRouteCount == null ? 0 : favoriteRouteCount;
 	}
 
 	private void upsertFavoriteRoute(FavoriteRoute favoriteRoute) {
-		if (databaseDialect == DatabaseDialect.H2) {
+		if (databaseDialect == JdbcDatabaseDialect.H2) {
 			upsertFavoriteRouteWithH2Merge(favoriteRoute);
 			return;
 		}
@@ -391,18 +381,5 @@ public class JdbcFavoriteRouteRepository implements
 		} catch (JsonProcessingException exception) {
 			throw new IllegalStateException("즐겨찾기 경로 JSON 저장값을 읽지 못했습니다.", exception);
 		}
-	}
-
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

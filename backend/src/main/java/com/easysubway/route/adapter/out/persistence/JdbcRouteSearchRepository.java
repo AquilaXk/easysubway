@@ -1,5 +1,6 @@
 package com.easysubway.route.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.application.port.out.LoadRouteSearchPort;
 import com.easysubway.route.application.port.out.SaveRouteFeedbackPort;
@@ -40,7 +41,6 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -62,7 +62,7 @@ public class JdbcRouteSearchRepository
 
 	private final JdbcTemplate jdbcTemplate;
 	private final ObjectMapper objectMapper;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcRouteSearchRepository(DataSource dataSource, ObjectMapper objectMapper) {
@@ -76,7 +76,7 @@ public class JdbcRouteSearchRepository
 	JdbcRouteSearchRepository(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.objectMapper = objectMapper;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -309,7 +309,7 @@ public class JdbcRouteSearchRepository
 
 	@Override
 	public List<RouteSearchQualitySignals> loadRouteSearchQualitySignalsForDashboard() {
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			return jdbcTemplate.query(
 				"""
 					SELECT r.status,
@@ -399,7 +399,7 @@ public class JdbcRouteSearchRepository
 	}
 
 	private void upsertRouteSearch(RouteSearchResult route) {
-		if (databaseDialect == DatabaseDialect.H2) {
+		if (databaseDialect == JdbcDatabaseDialect.H2) {
 			upsertRouteSearchWithH2Merge(route);
 			return;
 		}
@@ -461,7 +461,7 @@ public class JdbcRouteSearchRepository
 	}
 
 	private void upsertRouteFeedback(RouteFeedback feedback) {
-		if (databaseDialect == DatabaseDialect.H2) {
+		if (databaseDialect == JdbcDatabaseDialect.H2) {
 			upsertRouteFeedbackWithH2Merge(feedback);
 			return;
 		}
@@ -766,19 +766,6 @@ public class JdbcRouteSearchRepository
 
 	private String nameOrNull(Enum<?> value) {
 		return value == null ? null : value.name();
-	}
-
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 
 	private record RouteSearchDashboardCountRow(RouteSearchStatus status, MobilityType mobilityType, long count) {

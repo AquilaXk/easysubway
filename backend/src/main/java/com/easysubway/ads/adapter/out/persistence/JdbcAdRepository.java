@@ -3,6 +3,7 @@ package com.easysubway.ads.adapter.out.persistence;
 import com.easysubway.ads.application.port.out.AdRepository;
 import com.easysubway.ads.domain.AdCreative;
 import com.easysubway.ads.domain.AdEventType;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -14,7 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -26,7 +26,7 @@ class JdbcAdRepository implements AdRepository {
 	private static final RowMapper<AdCreative> CREATIVE_ROW_MAPPER = JdbcAdRepository::mapCreative;
 
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 	private final int eventDailyCap;
 
 	@Autowired
@@ -42,7 +42,7 @@ class JdbcAdRepository implements AdRepository {
 			throw new IllegalArgumentException("eventDailyCap must not be negative");
 		}
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.eventDailyCap = eventDailyCap;
 	}
 
@@ -122,7 +122,7 @@ class JdbcAdRepository implements AdRepository {
 	}
 
 	private void insertCreative(AdCreative creative) {
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			int inserted = jdbcTemplate.update("""
 				INSERT INTO ad_creatives (
 					id, placement_id, image_url, landing_url, advertiser_name,
@@ -159,28 +159,30 @@ class JdbcAdRepository implements AdRepository {
 		LocalDateTime startsAt,
 		LocalDateTime endsAt
 	) {
-		Long count;
+		List<Integer> matches;
 		if (endsAt == null) {
-			count = jdbcTemplate.queryForObject("""
-				SELECT COUNT(*)
+			matches = jdbcTemplate.queryForList("""
+				SELECT 1
 				FROM ad_creatives
 				WHERE placement_id = ?
 				  AND id <> ?
 				  AND enabled = TRUE
 				  AND (ends_at IS NULL OR ends_at > ?)
-				""", Long.class, placementId, excludedCreativeId, startsAt);
+				LIMIT 1
+				""", Integer.class, placementId, excludedCreativeId, startsAt);
 		} else {
-			count = jdbcTemplate.queryForObject("""
-				SELECT COUNT(*)
+			matches = jdbcTemplate.queryForList("""
+				SELECT 1
 				FROM ad_creatives
 				WHERE placement_id = ?
 				  AND id <> ?
 				  AND enabled = TRUE
 				  AND starts_at < ?
 				  AND (ends_at IS NULL OR ends_at > ?)
-				""", Long.class, placementId, excludedCreativeId, endsAt, startsAt);
+				LIMIT 1
+				""", Integer.class, placementId, excludedCreativeId, endsAt, startsAt);
 		}
-		return count != null && count > 0;
+		return !matches.isEmpty();
 	}
 
 	@Override
@@ -189,7 +191,7 @@ class JdbcAdRepository implements AdRepository {
 		if (eventDailyCap == 0) {
 			return;
 		}
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			incrementEventWithPostgresql(placementId, creativeId, eventType, eventDate);
 			return;
 		}
@@ -247,14 +249,6 @@ class JdbcAdRepository implements AdRepository {
 		}
 	}
 
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
 	private int updateCreative(AdCreative creative) {
 		return jdbcTemplate.update("""
 			UPDATE ad_creatives
@@ -277,10 +271,5 @@ class JdbcAdRepository implements AdRepository {
 			resultSet.getObject("starts_at", LocalDateTime.class),
 			resultSet.getObject("ends_at", LocalDateTime.class),
 			resultSet.getBoolean("enabled"));
-	}
-
-	private enum DatabaseDialect {
-		H2,
-		POSTGRESQL
 	}
 }

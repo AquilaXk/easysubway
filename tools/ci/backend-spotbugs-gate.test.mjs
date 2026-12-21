@@ -15,7 +15,7 @@ const policy = () => ({
   origin: { repository: 'AquilaXk/easysubway-backend', foundationSha: '3a15efb833b37d5ce051e9591161311dd7952c79' },
   toolchain: {
     gradleVersion: null,
-    spotbugsGradlePlugin: { id: 'com.github.spotbugs', requestedVersion: '6.2.2', buildScriptSha256: 'b0b3920c807c4144439877528ecff4a782802e9d582bef8c3247a94dcfdcd149', implementationClass: null, implementationJarSha256: null },
+    spotbugsGradlePlugin: { id: 'com.github.spotbugs', requestedVersion: '6.2.2', buildScriptSha256: '8e9b40927411b4baf44e1bc195d4a2453bcb921b4336d530d2e19173d8216447', implementationClass: null, implementationJarSha256: null },
     spotbugsEngine: { toolVersion: null, classpath: null }, javaLauncher: { vendorSpec: 'ADOPTIUM', languageVersion: 21 }, task: 'spotbugsMain'
   },
   analysis: { sourceSet: 'main', sourceRoot: 'backend/src/main/java', classOutputRoot: 'backend/build/classes/java/main', excludeFilter: 'backend/quality/spotbugs-exclude.xml', gradleIgnoreFailures: true },
@@ -36,7 +36,7 @@ test('tracked tests and policy are self-contained reviewed inventory evidence', 
   assert.doesNotMatch(testSource, new RegExp(['easysubway', 'backend', '35', '31323747558'].join('-')));
   assert.match(gateSource, /classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6'/);
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '1d36b40efcc5141e7290543602c4619fd013756c615fa9eff086d085b21e0731');
+  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), 'a4a6af2804bbd16145dbf01cac76a7d6affcb801020c0d8d49a192e74170fcf2');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   assert.equal(tracked.findings[0].identity, '5994a5bb6b4c75a7ae92a4c62d5cb7d3b831c38f264e93c2699ed4e94ed2219e');
   assert.equal(tracked.findings.at(-1).identity, '33589339d5de1740438fbf4e4cd8c74505c776de053b876f93ffe140078bfae4');
@@ -93,7 +93,12 @@ test('tracked enforced policy preserves prior children and projects the current 
     'FIXED',
   ]);
   const lifecycle = reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED'));
-  assert.deepEqual(lifecycle, { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(lifecycle, { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  const reportDialectFixedIds = new Set([
+    '9287a4e975ac4c5c37b870b6fb6d280b89adec79c0916197965bf51012ad3bf2',
+    '76085ed6d858c5ea6181e97f934e995f0eccbffb2c938cc2580fb30d436a6f53',
+    '28bf43072325e8ba201256872ecb5466d428976bbcac1dcd6d879473e355913d',
+  ]);
   assert.deepEqual(report.filter(({ disposition }) => disposition === 'FIXED').map(({ identity }) => identity), [
     '7f642006eade69398325afd1022fe8146610d6edf731b6b09f03a583fefb37dc',
     'a48cfbb76f4c69ac49dec5aebef3044a1b8958a29462699bd65a2c60422ce2b4',
@@ -107,6 +112,9 @@ test('tracked enforced policy preserves prior children and projects the current 
     '36b90ca25f91c130183fa29277e1908cd758e624fe61a394ecb04859992d6cc6',
     'f02c6de68a9a2c10167d176b97eeb6b0bc9efaa8810a33daef67c7d0de42f375',
     'bb54cd77b9198e3fa491c7ae94a9566f8d92d12fd5235568db71f6401174bd31',
+    '9287a4e975ac4c5c37b870b6fb6d280b89adec79c0916197965bf51012ad3bf2',
+    '76085ed6d858c5ea6181e97f934e995f0eccbffb2c938cc2580fb30d436a6f53',
+    '28bf43072325e8ba201256872ecb5466d428976bbcac1dcd6d879473e355913d',
     'd0285ecad578ac2c773fb1e80d5c4530f9dc4d1b9795aa59eb46dafe3a13d5f8',
     'b4902e909494ba4e62e966f99b6eb299b07dcd0cccc2f0716abec6a80e4c4ab9',
     '29d212484cd9291e6e7e659d6a5b267faf76f18b5a63143d3d81fbb8bf661c49',
@@ -130,13 +138,18 @@ test('tracked enforced policy preserves prior children and projects the current 
   const fixedReason = 'Backend #107 removed this exact report-domain finding with a focused source-level remediation.';
   const fixedRemoval = 'Reopen Backend #107 if this exact finding or a source-equivalent replacement reappears.';
   const fixedTrigger = 'Review this terminal decision when the exact source, report, analyzer, or Backend #107 evidence changes.';
+  const dialectFixedReason = 'Backend #107 resolved this constructor finding by delegating dialect detection to shared JdbcDatabaseDialect.detect.';
+  const dialectFixedTrigger = 'Review this decision on constructor source/signature, startup wiring, exception semantics, analyzer, or Backend #107 owner-state change.';
   for (const finding of report.filter(({ disposition }) => disposition === 'FIXED')) {
-    assert.deepEqual([finding.reason, finding.removalCondition, finding.reviewTrigger, finding.suppression], [fixedReason, fixedRemoval, fixedTrigger, null]);
+    const expected = reportDialectFixedIds.has(finding.identity)
+      ? [dialectFixedReason, fixedRemoval, dialectFixedTrigger, null]
+      : [fixedReason, fixedRemoval, fixedTrigger, null];
+    assert.deepEqual([finding.reason, finding.removalCondition, finding.reviewTrigger, finding.suppression], expected);
   }
   const signed = report.filter(({ disposition }) => disposition === 'ACCEPTED_BOUNDED_RISK');
   const constructors = report.filter(({ bugPattern, suppression }) => bugPattern === 'CT_CONSTRUCTOR_THROW' && suppression !== null);
   const monitor = report.filter(({ bugPattern, suppression }) => bugPattern === 'JLM_JSR166_UTILCONCURRENT_MONITORENTER' && suppression !== null);
-  assert.equal(constructors.length, 3);
+  assert.equal(constructors.length, 0);
   assert.equal(monitor.length, 0);
   assert.equal(signed.length, 0);
   const categoryMetadata = [
@@ -198,25 +211,31 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.throws(() => validatePolicy(tracked, { today: '2027-02-05' }), /finding policy is expired/);
 });
 
-test('active suppression expiry baseline spans 2027-02-05 through 2027-02-11 and expires per finding', () => {
+test('active suppression expiry baseline spans 2027-02-05 through 2027-02-06 and expires per finding', () => {
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
   const active = tracked.findings.filter(({ disposition }) => disposition !== 'FIXED');
   const baselineCounts = {};
   for (const { expiresAt } of active) baselineCounts[expiresAt] = (baselineCounts[expiresAt] ?? 0) + 1;
-  assert.deepEqual(baselineCounts, { '2027-02-05': 23, '2027-02-06': 22, '2027-02-11': 3 });
+  assert.deepEqual(baselineCounts, { '2027-02-05': 17, '2027-02-06': 11 });
   assert.equal(active.every(({ suppression }) => suppression !== null), true);
-  const latestClasses = [...new Set(active.filter(({ expiresAt }) => expiresAt === '2027-02-11').map(({ className }) => className))];
-  assert.deepEqual(latestClasses, ['com.easysubway.route.adapter.out.persistence.JdbcRouteSearchRepository']);
-  assert.equal(active.filter(({ expiresAt }) => expiresAt === '2027-02-11').every(({ methodName }) => methodName === '<init>'), true);
+  const latestClasses = [...new Set(active.filter(({ expiresAt }) => expiresAt === '2027-02-06').map(({ className }) => className))];
+  assert.deepEqual(latestClasses, [
+    'com.easysubway.admin.errors.application.service.ErrorEventAsyncWriter',
+    'com.easysubway.ads.adapter.out.persistence.JdbcAdRepository',
+    'com.easysubway.health.application.service.HealthCheckService',
+    'com.easysubway.notice.adapter.out.persistence.JdbcServiceNoticeRepository',
+    'com.easysubway.user.application.service.UserDataDeletionService',
+  ]);
+  assert.equal(active.filter(({ expiresAt }) => expiresAt === '2027-02-06').every(({ methodName }) => methodName === '<init>'), true);
   const isolated = structuredClone(tracked);
   for (const finding of isolated.findings) {
-    if (finding.disposition !== 'FIXED' && finding.expiresAt !== '2027-02-11') {
+    if (finding.disposition !== 'FIXED' && finding.expiresAt !== '2027-02-06') {
       finding.disposition = 'FIXED';
       finding.suppression = null;
     }
   }
-  assert.equal(validatePolicy(isolated, { today: '2027-02-10' }), true);
-  assert.throws(() => validatePolicy(isolated, { today: '2027-02-11' }), /finding policy is expired/);
+  assert.equal(validatePolicy(isolated, { today: '2027-02-05' }), true);
+  assert.throws(() => validatePolicy(isolated, { today: '2027-02-06' }), /finding policy is expired/);
 });
 
 test('Backend #180 realtime residual projection is exact', () => {
@@ -375,8 +394,8 @@ test('Backend #216 RouteV2Metrics injected registry disposition is exact', () =>
   );
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.in\.web\.RouteV2Metrics/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 49);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 29);
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #218 realtime cancelled train list remediation is exact', () => {
@@ -398,7 +417,7 @@ test('Backend #218 realtime cancelled train list remediation is exact', () => {
       null,
     ],
   );
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #220 route controller final-type remediation is exact', () => {
@@ -426,7 +445,7 @@ test('Backend #220 route controller final-type remediation is exact', () => {
     assert.match(controller, /^final class RouteSearchController \{/mu);
     assert.doesNotMatch(controller, /^public\s+final\s+class RouteSearchController\b/mu);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #224 session controller final-type remediation is exact', () => {
@@ -454,7 +473,7 @@ test('Backend #224 session controller final-type remediation is exact', () => {
     assert.match(controller, /^final class RouteV2SessionController \{/mu);
     assert.doesNotMatch(controller, /^public\s+final\s+class RouteV2SessionController\b/mu);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #226 route v2 access store constructor dispositions are exact', () => {
@@ -483,7 +502,7 @@ test('Backend #226 route v2 access store constructor dispositions are exact', ()
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteV2AccessStore/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 49);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 29);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteV2AccessStore.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -491,7 +510,7 @@ test('Backend #226 route v2 access store constructor dispositions are exact', ()
     assert.doesNotMatch(source, /^public\s+final\s+class JdbcRouteV2AccessStore\b/mu);
     assert.equal((source.match(/@Transactional/g) ?? []).length, 2);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #230 route v2 planner dispositions are exact', () => {
@@ -519,7 +538,7 @@ test('Backend #230 route v2 planner dispositions are exact', () => {
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteV2Planner/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 49);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 29);
   const sourceUrl = new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteV2Planner.java', import.meta.url);
   if (existsSync(sourceUrl)) {
     const source = readFileSync(sourceUrl, 'utf8');
@@ -527,7 +546,7 @@ test('Backend #230 route v2 planner dispositions are exact', () => {
     assert.doesNotMatch(source, /^public\s+final\s+class RouteV2Planner\b/mu);
     assert.match(source, /return updates == null\s*\? TimetableRealtimeUpdates\.unavailable\("REALTIME_OVERLAY_UNAVAILABLE"\)\s*:\s*updates;/u);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #234 route search service constructor dispositions are exact', () => {
@@ -565,7 +584,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
   }
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.application\.service\.RouteSearchService/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 49);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 29);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/application/service/RouteSearchService.java', import.meta.url), 'utf8');
   assert.match(source, /^public final class RouteSearchService implements RouteSearchUseCase \{/mu);
   assert.doesNotMatch(source, /requireFeedbackPort/u);
@@ -578,7 +597,7 @@ test('Backend #234 route search service constructor dispositions are exact', () 
     const finding = tracked.findings.find((candidate) => candidate.identity === identity);
     assert.deepEqual([finding.sourceSha256, finding.rebinding], ['0257ef3d2e9036463b2196d869bc2200b19a071514d90d503b9fcd5bb5033174', { foundationIdentity, previousIdentity, reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/534', reason: 'Remediation commit updated method bodies only in com.easysubway.route.application.service.RouteSearchService without changing constructor signature or fail-fast initialization; existing CT_CONSTRUCTOR_THROW suppression remains valid.' }]);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #237 JDBC route search repository remediation is source-complete', () => {
@@ -602,23 +621,15 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
     assert.deepEqual(
       [finding.disposition, finding.ownerIssueUrl, finding.ownerIssueTitle, finding.ownerIssueState, finding.reason, finding.removalCondition, finding.reviewTrigger, finding.expiresAt, finding.suppression],
       [
-        'FALSE_POSITIVE_EXACT_SUPPRESSION',
+        'FIXED',
         'https://github.com/AquilaXk/easysubway-backend/issues/237',
         '[Build][Backend][P1] JdbcRouteSearchRepository SpotBugs remediation',
         'OPEN',
-        'Backend #237 reviewed the exact repository constructor as intentional fail-fast dependency and database-dialect initialization; no partially initialized repository escapes.',
-        'Remove this suppression if construction no longer performs the reviewed fail-fast initialization or the exact finding disappears.',
+        'Backend #237 resolved this constructor finding by delegating dialect detection to shared JdbcDatabaseDialect.detect.',
+        'Reopen Backend #237 if this exact finding or a source-equivalent replacement reappears.',
         'Review this decision on source/member identity, Spring repository proxy/exception-translation semantics, analyzer, or Backend #237 owner-state change.',
         '2027-02-11',
-        {
-          kind: 'EXCLUDE_FILTER_EXACT_METHOD',
-          bugPattern: 'CT_CONSTRUCTOR_THROW',
-          className: 'com.easysubway.route.adapter.out.persistence.JdbcRouteSearchRepository',
-          methodName: '<init>',
-          params: expected.params,
-          returns: 'void',
-          reason: 'Backend #237 exact fail-fast JDBC route repository initialization boundary.',
-        },
+        null,
       ],
     );
   }
@@ -638,14 +649,12 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
     ],
   );
   const excludeFilter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
-  for (const { params } of constructorCases) {
-    const escapedParams = params.replaceAll('.', '\\.');
-    assert.match(excludeFilter, new RegExp('<Bug pattern="CT_CONSTRUCTOR_THROW"/>\\s*<Class name="com\\.easysubway\\.route\\.adapter\\.out\\.persistence\\.JdbcRouteSearchRepository"/>\\s*<Method name="&lt;init&gt;" params="' + escapedParams + '" returns="void"/>', 'u'));
-  }
+  assert.doesNotMatch(excludeFilter, /com\.easysubway\.route\.adapter\.out\.persistence\.JdbcRouteSearchRepository/u);
   assert.doesNotMatch(excludeFilter, /NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE/u);
-  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 49);
+  assert.equal((excludeFilter.match(/<Match>/g) ?? []).length, 29);
   const source = readFileSync(new URL('../../backend/src/main/java/com/easysubway/route/adapter/out/persistence/JdbcRouteSearchRepository.java', import.meta.url), 'utf8');
-  assert.equal(digest(source), '1725a01a56f0b37eacf32c929c75adb90a33a3b089a3f845d4e091a2fa1f326f');
+  assert.equal(digest(source), '20e36fa690779c67ddf12ebfce7f1b55ad80e43bec3e43a3d70a48ded3894746');
+  assert.match(source, /JdbcDatabaseDialect\.detect\(jdbcTemplate\)/u);
   assert.match(source, /RouteFeedbackDashboardSummary countSummary = requireFeedbackCountSummary\(/u);
   const repositoryRebindings = [
     ['0f2bad439027143868dc6bbad2e1b507a23c979977dacb527f7347f790374010', '3d32218dc5946449eef16f96cc52b804121204dea218e4f9c040c884bfb386ee', 'fb274302454594548a5d8c49c43709dc3ebf1e9ea2568d63649e40066b6360ab', '1725a01a56f0b37eacf32c929c75adb90a33a3b089a3f845d4e091a2fa1f326f', 'summarizeRouteFeedbacks null 가드(requireFeedbackCountSummary) 추가 후에도 기존 생성자 Dialect 초기화·fail-fast 경계는 불변'],
@@ -658,7 +667,7 @@ test('Backend #237 JDBC route search repository remediation is source-complete',
     assert.deepEqual([finding.sourceSha256, finding.rebinding], [expectedSourceSha256, { foundationIdentity, previousIdentity, reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/237', reason }]);
   }
   assert.doesNotMatch(source, /^public\s+final\s+class JdbcRouteSearchRepository\b/mu);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #240 route v2 session service remediation is source-complete', () => {
@@ -671,7 +680,7 @@ test('Backend #240 route v2 session service remediation is source-complete', () 
     assert.match(source, /catch \(IllegalArgumentException exception\) \{\s*return false;\s*\}/u);
     assert.doesNotMatch(source, /IllegalArgumentException \| NullPointerException/u);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
 });
 
 test('Backend #110 datapack projection is exact', () => {
@@ -679,7 +688,7 @@ test('Backend #110 datapack projection is exact', () => {
   const datapack = tracked.findings.filter(({ sourcePath }) => sourcePath.includes('/datapack/'));
   assert.equal(datapack.length, 26);
   assert.equal(new Set(datapack.map(({ sourcePath }) => sourcePath)).size, 14);
-  assert.equal(digest(`${JSON.stringify(datapack.map(({ identity }) => identity))}\n`), 'a6a079e497ed0a67e87e437f5216834363f8ff941f39c6dc85c13dbb9ffde28f');
+  assert.equal(digest(`${JSON.stringify(datapack.map(({ identity }) => identity))}\n`), '890c524c9a6f9481c1315c015fd579f360f5712f04324b584c07aabb3b6f761d');
   const callbackServiceSource = readFileSync(new URL('../../backend/src/main/java/com/easysubway/datapack/application/service/DatapackReleaseCallbackService.java', import.meta.url), 'utf8');
   assert.equal(digest(callbackServiceSource), '4315d4f891f2d310e249c9e14ad5f5556e8a55c11665351d3da3641906e7d604');
   const callbackServiceReason = 'Backend #456 adds the git-origin release callback observation path inside existing methods only; the constructor signature, injected collaborators, and fail-fast initialization are unchanged, so the reviewed suppression decision still holds.';
@@ -690,12 +699,27 @@ test('Backend #110 datapack projection is exact', () => {
     const finding = tracked.findings.find((candidate) => candidate.identity === identity);
     assert.deepEqual([finding.sourceSha256, finding.rebinding], ['4315d4f891f2d310e249c9e14ad5f5556e8a55c11665351d3da3641906e7d604', { foundationIdentity, previousIdentity: foundationIdentity, reviewIssueUrl: 'https://github.com/AquilaXk/easysubway-backend/issues/456', reason: callbackServiceReason }]);
   }
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  const datapackDialectFixedIds = new Set([
+    '9c070c102dff1479daea94f88fba0e4db51236d001260cf5c66bf40801dcacea',
+    'fe9a3028ea2a5709ce89f544b7b646be5463540db2383cda5639699e31f759e0',
+    '563971175bab829dcbf3d2b488988d7d9a910a7dcafa565b12e72d3f7de0be9c',
+  ]);
   const fixed = datapack.filter(({ disposition }) => disposition === 'FIXED');
-  assert.deepEqual(fixed.map(({ identity }) => identity), ['d233aa50bd7f69d165daa6336008536ec372c51d9739a669c7d202dac64bd481', '6105aefe9ddc33aa82dc2dbc1dec6e4913558a4b4d00f4ba5f86e4583c8e0a57', '20f57710c70f578826127d148bcb6fff9ddf182b5a0919da897fdbada2e20546', '90c28725d7010af274f86071b28b259a19b6e2102d211ad03450a5ef289aa0dc', '4941a4608478119880533d617f893754458f13e5b371e6cfd075ca9cca760159', '5f5ec41ebe3aec475b10f2d06339d94d0ef9dd8d4602f410a4479c63bd8f54ab']);
+  assert.deepEqual(fixed.map(({ identity }) => identity), [
+    '9c070c102dff1479daea94f88fba0e4db51236d001260cf5c66bf40801dcacea',
+    'fe9a3028ea2a5709ce89f544b7b646be5463540db2383cda5639699e31f759e0',
+    '563971175bab829dcbf3d2b488988d7d9a910a7dcafa565b12e72d3f7de0be9c',
+    'd233aa50bd7f69d165daa6336008536ec372c51d9739a669c7d202dac64bd481',
+    '6105aefe9ddc33aa82dc2dbc1dec6e4913558a4b4d00f4ba5f86e4583c8e0a57',
+    '20f57710c70f578826127d148bcb6fff9ddf182b5a0919da897fdbada2e20546',
+    '90c28725d7010af274f86071b28b259a19b6e2102d211ad03450a5ef289aa0dc',
+    '4941a4608478119880533d617f893754458f13e5b371e6cfd075ca9cca760159',
+    '5f5ec41ebe3aec475b10f2d06339d94d0ef9dd8d4602f410a4479c63bd8f54ab',
+  ]);
   const ct = datapack.filter(({ bugPattern, disposition }) => bugPattern === 'CT_CONSTRUCTOR_THROW' && disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
   const di = datapack.filter(({ bugPattern, disposition }) => bugPattern === 'EI_EXPOSE_REP2' && disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
-  assert.equal(ct.length, 11);
+  assert.equal(ct.length, 8);
   assert.equal(di.length, 9);
   for (const finding of datapack) {
     assert.equal(finding.ownerIssueUrl, 'https://github.com/AquilaXk/easysubway-backend/issues/110');
@@ -704,9 +728,15 @@ test('Backend #110 datapack projection is exact', () => {
     assert.equal(finding.expiresAt, '2027-02-05');
   }
   for (const finding of fixed) {
-    assert.equal(finding.reason, 'Backend #110 removed this exact datapack-domain finding with a focused source-level remediation.');
-    assert.equal(finding.removalCondition, 'Reopen Backend #110 if this exact finding or a source-equivalent replacement reappears.');
-    assert.equal(finding.reviewTrigger, 'Review this terminal decision when the exact source, datapack contract, analyzer, or Backend #110 evidence changes.');
+    if (datapackDialectFixedIds.has(finding.identity)) {
+      assert.equal(finding.reason, 'Backend #110 resolved this constructor finding by delegating dialect detection to shared JdbcDatabaseDialect.detect.');
+      assert.equal(finding.removalCondition, 'Reopen Backend #110 if this exact finding or a source-equivalent replacement reappears.');
+      assert.equal(finding.reviewTrigger, 'Review this decision on constructor source/signature, startup wiring, exception semantics, analyzer, or Backend #110 owner-state change.');
+    } else {
+      assert.equal(finding.reason, 'Backend #110 removed this exact datapack-domain finding with a focused source-level remediation.');
+      assert.equal(finding.removalCondition, 'Reopen Backend #110 if this exact finding or a source-equivalent replacement reappears.');
+      assert.equal(finding.reviewTrigger, 'Review this terminal decision when the exact source, datapack contract, analyzer, or Backend #110 evidence changes.');
+    }
     assert.equal(finding.suppression, null);
   }
   for (const finding of ct) {
@@ -728,7 +758,7 @@ test('Backend #110 datapack projection is exact', () => {
     assert.equal(finding.suppression.className, finding.className);
     assert.equal(finding.suppression.methodName, finding.methodName);
   }
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 49);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 29);
 });
 
 test('Backend #113 admin operator quality projection is exact', () => {
@@ -740,9 +770,13 @@ test('Backend #113 admin operator quality projection is exact', () => {
   const fixed = partition.filter(({ disposition }) => disposition === 'FIXED');
   const ct = partition.filter(({ bugPattern, disposition }) => bugPattern === 'CT_CONSTRUCTOR_THROW' && disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
   const di = partition.filter(({ bugPattern, disposition }) => bugPattern === 'EI_EXPOSE_REP2' && disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
-  assert.equal(fixed.length, 43);
-  assert.equal(ct.length, 2);
+  assert.equal(fixed.length, 45);
+  assert.equal(ct.length, 0);
   assert.equal(di.length, 1);
+  const adminDialectFixedIds = new Set([
+    'aca97cb8805a532b493732aeb016957f2a9a72de7a28980129fa8cab5e9a99dd',
+    '1bfcb8781dd07806062b316bd78a73f582331a0902a3ce7c1f7fb2c0a24b2a37',
+  ]);
   for (const finding of partition) {
     assert.equal(finding.ownerIssueUrl, 'https://github.com/AquilaXk/easysubway-backend/issues/113');
     assert.equal(finding.ownerIssueTitle, '[Build][Backend][P1] admin·operator·quality SpotBugs remediation');
@@ -750,9 +784,15 @@ test('Backend #113 admin operator quality projection is exact', () => {
     assert.equal(finding.expiresAt, '2027-02-06');
   }
   for (const finding of fixed) {
-    assert.equal(finding.reason, 'Backend #113 removed this exact admin/operator/quality finding with a focused source-level remediation.');
-    assert.equal(finding.removalCondition, 'Reopen Backend #113 if this exact finding or a source-equivalent replacement reappears.');
-    assert.equal(finding.reviewTrigger, 'Review this terminal decision when the exact source, admin/operator/quality contract, analyzer, or Backend #113 evidence changes.');
+    if (adminDialectFixedIds.has(finding.identity)) {
+      assert.equal(finding.reason, 'Backend #113 resolved this constructor finding by delegating dialect detection to shared JdbcDatabaseDialect.detect.');
+      assert.equal(finding.removalCondition, 'Reopen Backend #113 if this exact finding or a source-equivalent replacement reappears.');
+      assert.equal(finding.reviewTrigger, 'Review this decision on constructor source/signature, JDBC startup wiring, exception timing, analyzer, or Backend #113 owner-state change.');
+    } else {
+      assert.equal(finding.reason, 'Backend #113 removed this exact admin/operator/quality finding with a focused source-level remediation.');
+      assert.equal(finding.removalCondition, 'Reopen Backend #113 if this exact finding or a source-equivalent replacement reappears.');
+      assert.equal(finding.reviewTrigger, 'Review this terminal decision when the exact source, admin/operator/quality contract, analyzer, or Backend #113 evidence changes.');
+    }
     assert.equal(finding.suppression, null);
   }
   for (const finding of di) {
@@ -768,8 +808,6 @@ test('Backend #113 admin operator quality projection is exact', () => {
     assert.equal(finding.suppression.reason, 'Backend #113 exact fail-fast AdminMetricDaily JDBC dialect initialization.');
   }
   assert.deepEqual([...ct, ...di].map(({ suppression }) => [suppression.bugPattern, suppression.className, suppression.methodName, suppression.params, suppression.returns]), [
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.admin.metric.adapter.out.persistence.JdbcAdminMetricDailyRepository', '<init>', 'javax.sql.DataSource', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.admin.metric.adapter.out.persistence.JdbcAdminMetricDailyRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
     ['EI_EXPOSE_REP2', 'com.easysubway.admin.errors.application.service.ErrorEventAsyncWriter', '<init>', 'com.easysubway.admin.errors.application.port.out.ErrorEventRepository', 'void'],
   ]);
   for (const finding of [...ct, ...di]) {
@@ -806,10 +844,10 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
   const partition = tracked.findings.filter(({ sourcePath }) => admittedPaths.has(sourcePath));
   assert.equal(partition.length, 34);
   assert.equal(new Set(partition.map(({ sourcePath }) => sourcePath)).size, 21);
-  assert.equal(digest(`${JSON.stringify(partition.map(({ identity }) => identity))}\n`), '4cd90bb77c51fcc0befa1224a2f21e7fab17c995a747707c0623c63ec0d89459');
-  assert.equal(partition.filter(({ disposition }) => disposition === 'FIXED').length, 15);
-  assert.equal(partition.filter(({ disposition }) => disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION').length, 19);
-  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.equal(digest(`${JSON.stringify(partition.map(({ identity }) => identity))}\n`), 'b52b62018b6048f5f0a3f2c452c4f28f4437670c6738930123f78eb92cdce0cf');
+  assert.equal(partition.filter(({ disposition }) => disposition === 'FIXED').length, 24);
+  assert.equal(partition.filter(({ disposition }) => disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION').length, 10);
+  assert.deepEqual(reconcileLedger(tracked, tracked.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
   const transitFix = partition.find(({ identity }) => identity === '95314f1f0a737e7d376b637c207324ddc186225d02584b6b3e3a03d274994f30');
   assert.deepEqual([transitFix.ownerIssueUrl, transitFix.ownerIssueTitle, transitFix.disposition, transitFix.suppression], [
     'https://github.com/AquilaXk/easysubway-backend/issues/151',
@@ -825,16 +863,35 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
     assert.equal(finding.ownerIssueState, 'OPEN');
     assert.equal(finding.expiresAt, '2027-02-06');
   }
+  const backend116DialectFixedIds = new Set([
+    'd04ba6a5f759d50b102d8e80aaa6c34912cf4fa30c83d95c74cd7bf6005ddcd8',
+    '56c5dbc336e1f1fb74ea539c7fbf7a7e95ef330c41280ccba1231fe68036c97d',
+    '1a197a6f704c83fdf41e3b9af4f13c1e80f33790650db995585e917b39793969',
+    '954308d25fd8c2487ae36599236180b7504778df418f0a880a08bdb14193cc13',
+    '93151e5f356617a052669fb37d3c9ef0eab962f7c3bbe6585f08eb47262ef6b5',
+    'e0afde548296a09f02dcca8e146676459c87649e4d2265781b56aedbf7a6e5b3',
+    'c0060440ad90928c45c9448d158197598bdbac6a67f3836eb9a00d6883059d52',
+    'a7edf630ac6f01283496d6d7ce8be03b4706e467b43232fabc77bf807405bf3a',
+    '49e3fe9c3e98e5bbbbc603b0d0dceecce225846a766690ef170ba30c34cbe6d5',
+  ]);
   const fixed = backend116.filter(({ disposition }) => disposition === 'FIXED');
   for (const finding of fixed) {
-    assert.deepEqual(
-      [finding.reason, finding.removalCondition, finding.reviewTrigger, finding.suppression],
-      [
+    const expected = backend116DialectFixedIds.has(finding.identity)
+      ? [
+        'Backend #116 resolved this constructor finding by delegating dialect detection to shared JdbcDatabaseDialect.detect.',
+        'Reopen Backend #116 if this exact finding or a source-equivalent replacement reappears.',
+        'Review this decision on constructor source/signature, JDBC startup wiring, exception timing, analyzer, or Backend #116 owner-state change.',
+        null,
+      ]
+      : [
         'Backend #116 removed this exact non-realtime-domain finding with a focused source-level remediation.',
         'Reopen Backend #116 if this exact finding or a source-equivalent replacement reappears.',
         'Review this terminal decision when the exact source, non-realtime-domain contract, analyzer, or Backend #116 evidence changes.',
         null,
-      ],
+      ];
+    assert.deepEqual(
+      [finding.reason, finding.removalCondition, finding.reviewTrigger, finding.suppression],
+      expected,
     );
   }
   const suppressed = backend116.filter(({ disposition }) => disposition === 'FALSE_POSITIVE_EXACT_SUPPRESSION');
@@ -842,7 +899,7 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
   const controller = suppressed.filter(({ className }) => className === 'com.easysubway.train.adapter.in.web.TrainSearchContractController');
   const rateFilter = suppressed.filter(({ className }) => className === 'com.easysubway.train.adapter.in.web.TrainSearchRateLimitFilter');
   const collaborators = suppressed.filter(({ bugPattern }) => bugPattern === 'EI_EXPOSE_REP2');
-  assert.deepEqual([jdbc.length, controller.length, rateFilter.length, collaborators.length], [11, 0, 0, 8]);
+  assert.deepEqual([jdbc.length, controller.length, rateFilter.length, collaborators.length], [2, 0, 0, 8]);
   const categoryMetadata = [
     [jdbc, ['Backend #116 reviewed these exact repository constructors as intentional fail-fast JDBC dialect initialization; no partially initialized repository escapes.', 'Remove this exact suppression when the constructors no longer perform the reviewed JDBC dialect initialization.', 'Review this decision on constructor source/signature, JDBC startup wiring, exception timing, analyzer, or Backend #116 owner-state change.', 'Backend #116 exact fail-fast JDBC dialect initialization.']],
     [controller, ['Backend #116 reviewed TrainSearchContractController construction as intentional Spring Clock-provider resolution; no partially initialized controller escapes.', 'Remove this exact suppression when construction no longer resolves the reviewed Clock provider.', 'Review this decision on constructor source/signature, Clock-provider wiring, exception timing, analyzer, or Backend #116 owner-state change.', 'Backend #116 exact TrainSearchContractController Clock-provider construction.']],
@@ -864,20 +921,11 @@ test('Backend #116 remaining non-realtime projection is exact', () => {
   assert.deepEqual(exactMatches, [
     ['CT_CONSTRUCTOR_THROW', 'com.easysubway.ads.adapter.out.persistence.JdbcAdRepository', '<init>', 'javax.sql.DataSource,int', 'void'],
     ['CT_CONSTRUCTOR_THROW', 'com.easysubway.ads.adapter.out.persistence.JdbcAdRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate,int', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.favorite.adapter.out.persistence.JdbcFavoriteRouteRepository', '<init>', 'javax.sql.DataSource,com.fasterxml.jackson.databind.ObjectMapper', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.favorite.adapter.out.persistence.JdbcFavoriteRouteRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.favorite.adapter.out.persistence.JdbcFavoriteRouteRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate,com.fasterxml.jackson.databind.ObjectMapper', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.field.adapter.out.persistence.JdbcFieldVerificationSessionRepository', '<init>', 'javax.sql.DataSource', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.field.adapter.out.persistence.JdbcFieldVerificationSessionRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
     ['EI_EXPOSE_REP2', 'com.easysubway.health.application.service.HealthCheckService', '<init>', 'javax.sql.DataSource,com.easysubway.transit.application.port.out.LoadTransitMasterPort', 'void'],
     ['EI_EXPOSE_REP2', 'com.easysubway.notice.adapter.out.persistence.JdbcServiceNoticeRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.notification.adapter.out.persistence.JdbcNotificationPreferenceRepository', '<init>', 'javax.sql.DataSource', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.notification.adapter.out.persistence.JdbcNotificationPreferenceRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.notification.adapter.out.persistence.JdbcPushNotificationOutboxRepository', '<init>', 'javax.sql.DataSource', 'void'],
-    ['CT_CONSTRUCTOR_THROW', 'com.easysubway.notification.adapter.out.persistence.JdbcPushNotificationOutboxRepository', '<init>', 'org.springframework.jdbc.core.JdbcTemplate', 'void'],
     ['EI_EXPOSE_REP2', 'com.easysubway.user.application.service.UserDataDeletionService', '<init>', 'com.easysubway.user.application.port.out.DeleteUserFavoriteStationPort,com.easysubway.user.application.port.out.DeleteUserFavoriteFacilityPort,com.easysubway.user.application.port.out.DeleteUserFavoriteRoutePort,com.easysubway.user.application.port.out.AnonymizeUserRouteFeedbackPort,com.easysubway.user.application.port.out.DeleteUserNotificationPreferencePort,com.easysubway.user.application.port.out.DeleteUserPushNotificationPort,com.easysubway.user.application.port.out.DeleteUserMobilityProfilePort,com.easysubway.user.application.port.out.AnonymizeUserFacilityReportPort', 'void'],
   ]);
-  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 49);
+  assert.equal((readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8').match(/<Match>/g) ?? []).length, 29);
 });
 
 test('Backend #4 final enforcement is atomic and fail closed', () => {
@@ -1139,7 +1187,7 @@ test('terminal suppression filters require one ordered exact method Match', () =
   const filter = readFileSync(new URL('../../backend/quality/spotbugs-exclude.xml', import.meta.url), 'utf8');
   assert.equal(validatePolicy(terminal, { today: '2026-08-10' }), true);
   assert.equal(validateExcludeFilter(terminal, filter), true);
-  assert.deepEqual(reconcileLedger(terminal, terminal.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 147, falsePositiveExactSuppression: 48, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
+  assert.deepEqual(reconcileLedger(terminal, terminal.findings.filter(({ disposition }) => disposition === 'FIX_REQUIRED')), { ledgerTotal: 195, reported: 0, fixRequired: 0, fixed: 167, falsePositiveExactSuppression: 28, acceptedBoundedRisk: 0, generatedOrNonOwnedExclusion: 0, unclassified: 0, missing: 0, duplicate: 0, stale: 0 });
   for (const mutate of [
     (value) => { value.suppression.params = 'java.lang.String,java.util.List'; },
     (value) => { value.suppression.returns = 'java.lang.Void'; }
@@ -1278,7 +1326,7 @@ test('writeSpotbugsMainEvidence declares stable task, report, and classpath inpu
 
 const REBINDING_IDENTITY_FIELDS = ['bugPattern', 'category', 'priority', 'rank', 'className', 'methodName', 'methodSignature', 'sourcePath', 'startLine', 'endLine', 'sourceSha256', 'analyzerInstanceHash'];
 const REBINDING_REVIEW_ISSUE = 'https://github.com/AquilaXk/easysubway-backend/issues/413';
-const REBINDING_TARGET = '0f2bad439027143868dc6bbad2e1b507a23c979977dacb527f7347f790374010';
+const REBINDING_TARGET = '756897de1bef0040105e3bd60ab61a38fd1ab8fa2ea0b43feb1d520ebe419111';
 const REBINDING_TODAY = { today: '2026-08-10' };
 const rebindingIdentity = (finding) => digest(`${JSON.stringify(Object.fromEntries(REBINDING_IDENTITY_FIELDS.map((field) => [field, finding[field]])))}\n`);
 const trackedLedger = () => JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
@@ -1306,7 +1354,7 @@ const canonicalLedgerBytes = (policy) => `${JSON.stringify({ ...policy, findings
 test('Backend #413 reviewed rebinding keeps the frozen foundation lineage and passes the prior ledger', () => {
   const prior = trackedLedger();
   const index = prior.findings.findIndex((finding) => ledgerFoundation(finding) === REBINDING_TARGET);
-  assert.equal(index, 147);
+  assert.equal(index, 26);
   const current = reboundLedger(prior, index, { sourceSha256: 'e'.repeat(64), startLine: 63, endLine: 63 });
   assert.notEqual(current.findings[index].identity, REBINDING_TARGET);
   assert.equal(current.findings[index].rebinding.foundationIdentity, REBINDING_TARGET);
@@ -1363,9 +1411,9 @@ test('Backend #413 rebinding is limited to suppression dispositions and FIXED pr
 
   const remediated = structuredClone(prior);
   remediated.findings[reboundIndex].disposition = 'FIXED';
-  remediated.findings[reboundIndex].reason = 'Backend #237 removed this exact finding while preserving its prior rebinding lineage.';
-  remediated.findings[reboundIndex].removalCondition = 'Reopen Backend #237 if this exact finding or a source-equivalent replacement reappears.';
-  remediated.findings[reboundIndex].reviewTrigger = 'Review this terminal decision when the exact source, contract, analyzer, or Backend #237 evidence changes.';
+  remediated.findings[reboundIndex].reason = 'Backend #116 removed this exact finding while preserving its prior rebinding lineage.';
+  remediated.findings[reboundIndex].removalCondition = 'Reopen Backend #116 if this exact finding or a source-equivalent replacement reappears.';
+  remediated.findings[reboundIndex].reviewTrigger = 'Review this terminal decision when the exact source, contract, analyzer, or Backend #116 evidence changes.';
   remediated.findings[reboundIndex].suppression = null;
   assert.equal(validatePolicy(remediated, REBINDING_TODAY), true);
   assert.equal(validatePriorLedger(remediated, prior), true);

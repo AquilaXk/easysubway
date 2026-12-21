@@ -1,19 +1,23 @@
 package com.easysubway.notification.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.notification.domain.DevicePlatform;
 import com.easysubway.notification.domain.PushNotification;
 import com.easysubway.notification.domain.PushNotificationStatus;
 import com.easysubway.notification.domain.PushNotificationType;
 import java.sql.Statement;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -500,6 +504,94 @@ class JdbcPushNotificationOutboxRepositoryTest {
 		assertThat(repository.loadPushNotificationsByIds(List.of("push-fail-1")))
 			.extracting(PushNotification::status, PushNotification::failureReason)
 			.containsExactly(tuple(PushNotificationStatus.PENDING, null));
+	}
+
+	@Test
+	@DisplayName("claimPendingPushNotificationsBatch는 H2에서 PENDING과 만료된 PROCESSING만 FIFO 상한 내 선점한다")
+	void claimsPendingAndStaleNotificationsInBoundedBatchOnH2() {
+		var oldestPending = notification("push-p1", "user-1", PushNotificationType.REPORT_STATUS, 8);
+		var staleProcessing = notification(
+			"push-stale", "user-2", PushNotificationType.DATA_QUALITY, PushNotificationStatus.PROCESSING, 9);
+		var newerPending = notification("push-p2", "user-3", PushNotificationType.REPORT_STATUS, 10);
+		var freshProcessing = notification(
+			"push-fresh", "user-4", PushNotificationType.REPORT_STATUS, PushNotificationStatus.PROCESSING, 7);
+		var alreadySent = notification(
+			"push-sent", "user-5", PushNotificationType.REPORT_STATUS, PushNotificationStatus.SENT, 6);
+		repository.savePushNotification(oldestPending);
+		repository.savePushNotification(staleProcessing);
+		repository.savePushNotification(newerPending);
+		repository.savePushNotification(freshProcessing);
+		repository.savePushNotification(alreadySent);
+		jdbcTemplate.update(
+			"UPDATE push_notification_outbox SET processing_claimed_at = ? WHERE notification_id = ?",
+			LocalDateTime.of(2026, 6, 17, 7, 0),
+			"push-stale"
+		);
+		jdbcTemplate.update(
+			"UPDATE push_notification_outbox SET processing_claimed_at = ? WHERE notification_id = ?",
+			LocalDateTime.now(ZoneOffset.UTC),
+			"push-fresh"
+		);
+
+		var firstBatch = repository.claimPendingPushNotificationsBatch(2);
+		assertThat(firstBatch).isPresent();
+		assertThat(firstBatch.orElseThrow())
+			.extracting(PushNotification::notificationId, PushNotification::status)
+			.containsExactly(
+				tuple("push-p1", PushNotificationStatus.PROCESSING),
+				tuple("push-stale", PushNotificationStatus.PROCESSING)
+			);
+
+		var secondBatch = repository.claimPendingPushNotificationsBatch(2);
+		assertThat(secondBatch).isPresent();
+		assertThat(secondBatch.orElseThrow())
+			.extracting(PushNotification::notificationId, PushNotification::status)
+			.containsExactly(tuple("push-p2", PushNotificationStatus.PROCESSING));
+
+		assertThat(repository.claimPendingPushNotificationsBatch(2)).contains(List.of());
+		assertThatThrownBy(() -> repository.claimPendingPushNotificationsBatch(0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> repository.claimPendingPushNotificationsBatch(1001))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	@DisplayName("PostgreSQL claimPendingPushNotificationsBatch는 CTE SKIP LOCKED와 RETURNING 단일 쿼리로 선점하고 loadPending은 잠금 절을 쓰지 않는다")
+	void claimsBatchWithSingleCteSkipLockedQueryOnPostgreSql() {
+		var claimedNotification = notification(
+			"push-pg-1", "user-1", PushNotificationType.REPORT_STATUS, PushNotificationStatus.PROCESSING, 9);
+		List<String> executedSql = new ArrayList<>();
+		var pgJdbc = new JdbcTemplate() {
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> T execute(ConnectionCallback<T> action) {
+				return (T) JdbcDatabaseDialect.POSTGRESQL;
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+				executedSql.add(sql);
+				return List.of((T) claimedNotification);
+			}
+		};
+		var pgRepository = new JdbcPushNotificationOutboxRepository(pgJdbc);
+
+		var claimed = pgRepository.claimPendingPushNotificationsBatch(50);
+
+		assertThat(claimed).contains(List.of(claimedNotification));
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst())
+			.contains("WITH pending_candidates AS")
+			.contains("stale_candidates AS")
+			.contains("FOR UPDATE SKIP LOCKED")
+			.contains("UPDATE push_notification_outbox target")
+			.contains("RETURNING target.notification_id");
+
+		executedSql.clear();
+		pgRepository.loadPendingPushNotifications("user-1");
+		assertThat(executedSql).hasSize(1);
+		assertThat(executedSql.getFirst()).doesNotContain("FOR UPDATE SKIP LOCKED");
 	}
 
 	private static com.easysubway.notification.application.port.in.PushNotificationHistoryQuery query(

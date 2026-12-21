@@ -3,7 +3,15 @@ package com.easysubway.report.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.report.application.port.in.FacilityReportListQuery;
 import com.easysubway.report.application.port.in.FacilityReportPageRequest;
 import com.easysubway.report.domain.FacilityReport;
@@ -16,10 +24,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @DisplayName("JDBC 시설 신고 저장소")
@@ -422,15 +433,51 @@ class JdbcFacilityReportRepositoryTest {
 	@Test
 	@DisplayName("처리시간 SQL은 방언별 표현식을 제공하고 기준 시각 이후 신고 건수를 집계한다")
 	void processingTimeSqlCoversDialectsAndCountReportsCreatedSince() {
-		assertThat(JdbcFacilityReportRepository.processingTimeSummarySql(JdbcFacilityReportRepository.DatabaseDialect.H2))
+		assertThat(JdbcFacilityReportRepository.processingTimeSummarySql(JdbcDatabaseDialect.H2))
 			.contains("DATEDIFF('MICROSECOND'");
-		assertThat(JdbcFacilityReportRepository.processingTimeSummarySql(JdbcFacilityReportRepository.DatabaseDialect.POSTGRESQL))
+		assertThat(JdbcFacilityReportRepository.processingTimeSummarySql(JdbcDatabaseDialect.POSTGRESQL))
 			.contains("EXTRACT(EPOCH FROM");
 
 		repository.saveReport(submittedReport("report-since-1", "anonymous-user-1", 8));
 		repository.saveReport(submittedReport("report-since-2", "anonymous-user-1", 10));
 		assertThat(repository.countReportsCreatedSince(LocalDateTime.of(2026, 6, 17, 9, 0)))
 			.isEqualTo(1L);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	@DisplayName("PostgreSQL saveReport는 익명화 보호 CASE와 RETURNING으로 단일 왕복 upsert한다")
+	void postgresqlSaveReportUsesSingleRoundTripUpsertWithAnonymizedGuard() {
+		JdbcTemplate pgTemplate = mock(JdbcTemplate.class);
+		when(pgTemplate.execute(any(ConnectionCallback.class))).thenReturn(JdbcDatabaseDialect.POSTGRESQL);
+		FacilityReport input = submittedReport("report-pg-1", "anonymous-user-1", 9);
+		FacilityReport persisted = reviewedReport("report-pg-1");
+		AtomicReference<String> capturedSql = new AtomicReference<>();
+		AtomicReference<Object[]> capturedArgs = new AtomicReference<>();
+		when(pgTemplate.queryForObject(anyString(), any(RowMapper.class), any(Object[].class)))
+			.thenAnswer(invocation -> {
+				capturedSql.set(invocation.getArgument(0, String.class));
+				capturedArgs.set((Object[]) invocation.getRawArguments()[2]);
+				return persisted;
+			});
+
+		var pgRepository = new JdbcFacilityReportRepository(pgTemplate);
+		FacilityReport result = pgRepository.saveReport(input);
+
+		assertThat(result).isEqualTo(persisted);
+		verify(pgTemplate, times(1)).queryForObject(anyString(), any(RowMapper.class), any(Object[].class));
+		verify(pgTemplate, never()).update(anyString(), any(Object[].class));
+		String sql = capturedSql.get();
+		Object[] args = capturedArgs.get();
+		long placeholderCount = sql.chars().filter(ch -> ch == '?').count();
+		assertThat(sql)
+			.contains("ON CONFLICT (report_id) DO UPDATE")
+			.contains("CASE WHEN facility_reports.user_id = ?")
+			.contains("RETURNING report_id");
+		assertThat(args).hasSize((int) placeholderCount);
+		for (int i = 22; i < args.length; i++) {
+			assertThat(args[i]).isEqualTo(FacilityReport.ANONYMIZED_USER_ID);
+		}
 	}
 
 	@Test

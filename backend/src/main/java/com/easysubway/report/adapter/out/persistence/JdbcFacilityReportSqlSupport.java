@@ -1,7 +1,7 @@
 package com.easysubway.report.adapter.out.persistence;
 
 import com.easysubway.common.domain.PageResult;
-import com.easysubway.report.adapter.out.persistence.JdbcFacilityReportRepository.DatabaseDialect;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.report.application.port.in.FacilityReportListQuery;
 import com.easysubway.report.application.port.in.FacilityReportPageRequest;
 import com.easysubway.report.domain.FacilityReport;
@@ -126,8 +126,8 @@ final class JdbcFacilityReportSqlSupport {
 		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
-	static String processingTimeSummarySql(DatabaseDialect dialect) {
-		return dialect == DatabaseDialect.H2
+	static String processingTimeSummarySql(JdbcDatabaseDialect dialect) {
+		return dialect == JdbcDatabaseDialect.H2
 			? """
 				SELECT COUNT(*) AS reviewed_count,
 					COALESCE(SUM(CAST(DATEDIFF('MICROSECOND', created_at, reviewed_at) / 60000000 AS BIGINT)), 0) AS total_minutes
@@ -182,9 +182,9 @@ final class JdbcFacilityReportSqlSupport {
 		};
 	}
 
-	static Object[] append(Object[] parameters, Object value) {
-		Object[] appended = Arrays.copyOf(parameters, parameters.length + 1);
-		appended[parameters.length] = value;
+	static Object[] appendRepeated(Object[] parameters, Object value, int count) {
+		Object[] appended = Arrays.copyOf(parameters, parameters.length + count);
+		Arrays.fill(appended, parameters.length, appended.length, value);
 		return appended;
 	}
 

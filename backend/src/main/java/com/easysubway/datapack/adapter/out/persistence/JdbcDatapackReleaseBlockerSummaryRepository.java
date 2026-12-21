@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,8 +49,8 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 			""");
 		long sourceFreshnessBlockers = countSourceFreshnessBlockers(candidate, evaluationAt);
 		long manualOverrideBlockers = countManualOverrideBlockers();
-		long facilityBlockers = countFacilityBlockers(null, evaluationAt);
-		long routeGateBlockers = countRouteGateBlockers(null);
+		long facilityBlockers = countFacilityBlockers(evaluationAt);
+		long routeGateBlockers = countRouteGateBlockers();
 		long callbackReconciliationBlockers = count("""
 			SELECT COUNT(*) FROM datapack_release_deliveries
 			WHERE channel = 'production' AND state <> 'DELIVERED'
@@ -117,19 +118,25 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 
 	public StationReleaseBlockerSummary summarizeStation(String stationId) {
 		LocalDateTime evaluationAt = LocalDateTime.now(clock);
-		long facilityBlockers = countFacilityBlockers(stationId, evaluationAt);
-		long routeGateBlockers = countRouteGateBlockers(stationId);
-		long facilityEvidenceRows = countFacilityEvidenceRows(stationId);
-		long routeEvidenceRows = countRouteEvidenceRows(stationId);
-		long totalBlockers = facilityBlockers + routeGateBlockers;
-		boolean hasAnyEvidence = facilityEvidenceRows > 0 || routeEvidenceRows > 0;
+		StationBlockerCounts facilityCounts = countStationFacilityBlockers(stationId, evaluationAt);
+		StationBlockerCounts routeCounts = countStationRouteGateBlockers(stationId);
+		long totalBlockers = facilityCounts.blockerCount() + routeCounts.blockerCount();
+		boolean hasAnyEvidence = facilityCounts.evidenceRowCount() > 0 || routeCounts.evidenceRowCount() > 0;
 		return new StationReleaseBlockerSummary(
 			stationId,
 			hasAnyEvidence && totalBlockers == 0 ? "PASS" : "확인 필요",
 			totalBlockers,
 			List.of(
-				new StationReleaseBlockerRow("시설 근거", facilityBlockers, stationRowStatus(facilityBlockers, facilityEvidenceRows)),
-				new StationReleaseBlockerRow("경로 게이트", routeGateBlockers, stationRowStatus(routeGateBlockers, routeEvidenceRows))
+				new StationReleaseBlockerRow(
+					"시설 근거",
+					facilityCounts.blockerCount(),
+					stationRowStatus(facilityCounts.blockerCount(), facilityCounts.evidenceRowCount())
+				),
+				new StationReleaseBlockerRow(
+					"경로 게이트",
+					routeCounts.blockerCount(),
+					stationRowStatus(routeCounts.blockerCount(), routeCounts.evidenceRowCount())
+				)
 			)
 		);
 	}
@@ -284,8 +291,8 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 			.count();
 	}
 
-	private long countFacilityBlockers(String stationId, LocalDateTime evaluationAt) {
-		return countWithOptionalStationAndEvaluationAt("""
+	private long countFacilityBlockers(LocalDateTime evaluationAt) {
+		return count("""
 			SELECT COUNT(*)
 			FROM facility_evidence
 			WHERE (
@@ -295,11 +302,11 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 				OR conflict_status = 'UNRESOLVED'
 				OR freshness_expires_at <= ?
 			)
-			""", stationId, evaluationAt);
+			""", evaluationAt);
 	}
 
-	private long countRouteGateBlockers(String stationId) {
-		return countWithOptionalStation("""
+	private long countRouteGateBlockers() {
+		return count("""
 			SELECT COUNT(*)
 			FROM route_edge_evidence
 			WHERE (
@@ -308,51 +315,42 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 				OR provenance_kind IN ('GENERATED', 'UNKNOWN')
 				OR verification_status IN ('UNKNOWN', 'GENERATED', 'STALE', 'MISSING')
 			)
-			""", stationId);
+			""");
 	}
 
-	private long countFacilityEvidenceRows(String stationId) {
-		Long result = jdbcTemplate.queryForObject("""
-			SELECT COUNT(*)
+	private StationBlockerCounts countStationFacilityBlockers(String stationId, LocalDateTime evaluationAt) {
+		return Objects.requireNonNull(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*) AS evidence_rows,
+				COALESCE(SUM(CASE WHEN (
+					strict_route_eligible = FALSE
+					OR evidence_kind = 'UNKNOWN_PENDING_REVIEW'
+					OR operational_status IN ('UNKNOWN', 'CHECK_REQUIRED')
+					OR conflict_status = 'UNRESOLVED'
+					OR freshness_expires_at <= ?
+				) THEN 1 ELSE 0 END), 0) AS blocker_count
 			FROM facility_evidence
 			WHERE station_id = ?
-			""", Long.class, stationId);
-		return result == null ? 0L : result;
+			""", (resultSet, rowNumber) -> new StationBlockerCounts(
+			resultSet.getLong("evidence_rows"),
+			resultSet.getLong("blocker_count")
+		), evaluationAt, stationId), "station facility blocker counts");
 	}
 
-	private long countRouteEvidenceRows(String stationId) {
-		Long result = jdbcTemplate.queryForObject("""
-			SELECT COUNT(*)
+	private StationBlockerCounts countStationRouteGateBlockers(String stationId) {
+		return Objects.requireNonNull(jdbcTemplate.queryForObject("""
+			SELECT COUNT(*) AS evidence_rows,
+				COALESCE(SUM(CASE WHEN (
+					strict_route_eligible = FALSE
+					OR edge_type = 'GENERATED_CONNECTOR'
+					OR provenance_kind IN ('GENERATED', 'UNKNOWN')
+					OR verification_status IN ('UNKNOWN', 'GENERATED', 'STALE', 'MISSING')
+				) THEN 1 ELSE 0 END), 0) AS blocker_count
 			FROM route_edge_evidence
 			WHERE station_id = ?
-			""", Long.class, stationId);
-		return result == null ? 0L : result;
-	}
-
-	private long countWithOptionalStation(String baseSql, String stationId) {
-		if (stationId == null) {
-			return count(baseSql);
-		}
-		Long result = jdbcTemplate.queryForObject(baseSql + " AND station_id = ?", Long.class, stationId);
-		return result == null ? 0L : result;
-	}
-
-	private long countWithOptionalStationAndEvaluationAt(
-		String baseSql,
-		String stationId,
-		LocalDateTime evaluationAt
-	) {
-		if (stationId == null) {
-			Long result = jdbcTemplate.queryForObject(baseSql, Long.class, evaluationAt);
-			return result == null ? 0L : result;
-		}
-		Long result = jdbcTemplate.queryForObject(
-			baseSql + " AND station_id = ?",
-			Long.class,
-			evaluationAt,
-			stationId
-		);
-		return result == null ? 0L : result;
+			""", (resultSet, rowNumber) -> new StationBlockerCounts(
+			resultSet.getLong("evidence_rows"),
+			resultSet.getLong("blocker_count")
+		), stationId), "station route blocker counts");
 	}
 
 	private long count(String sql) {
@@ -479,6 +477,9 @@ public class JdbcDatapackReleaseBlockerSummaryRepository implements DatapackRele
 		private static String statusOrNeed(String status) {
 			return status == null || status.isBlank() ? "확인 필요" : status;
 		}
+	}
+
+	private record StationBlockerCounts(long evidenceRowCount, long blockerCount) {
 	}
 
 	private record ReleaseChannelSummary(String candidateId, String rollbackCandidateId) {

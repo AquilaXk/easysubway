@@ -380,6 +380,51 @@ class JdbcRouteSearchRepositoryTest {
 			));
 	}
 
+	@Test
+	@DisplayName("없는 경로 검색 ID는 빈 결과를 반환한다")
+	void loadRouteSearchReturnsEmptyWhenMissing() {
+		assertThat(repository.loadRouteSearch("missing-route-search")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("차단 경로 역 쌍 대시보드 조회는 BLOCKED 상태 경로만 반환한다")
+	void loadBlockedRouteSearchStationPairsReturnsOnlyBlockedRoutes() {
+		repository.saveRouteSearch(directRouteSearch("route-search-found", "상록수", "사당"));
+		repository.saveRouteSearch(blockedRouteSearch("route-search-blocked"));
+
+		assertThat(repository.loadBlockedRouteSearchStationPairsForDashboard())
+			.extracting("originStationId", "destinationStationId")
+			.containsExactly(tuple("station-origin", "station-destination"));
+	}
+
+	@Test
+	@DisplayName("경로 품질 dashboard 신호는 PLANNED·REALTIME·MIXED 시간 출처를 구분해 집계한다")
+	void loadRouteSearchQualitySignalsClassifiesPlannedRealtimeAndMixedSteps() {
+		repository.saveRouteSearch(routeSearchWithSteps(
+			"route-planned",
+			LocalDateTime.of(2026, 6, 17, 11, 0),
+			List.of(stepWithTimeSource(1, "PLANNED"))
+		));
+		repository.saveRouteSearch(routeSearchWithSteps(
+			"route-realtime",
+			LocalDateTime.of(2026, 6, 17, 12, 0),
+			List.of(stepWithTimeSource(1, "REALTIME"), stepWithTimeSource(2, "REALTIME"))
+		));
+		repository.saveRouteSearch(routeSearchWithSteps(
+			"route-mixed",
+			LocalDateTime.of(2026, 6, 17, 13, 0),
+			List.of(stepWithTimeSource(1, "REALTIME"), stepWithTimeSource(2, "PLANNED"))
+		));
+
+		assertThat(repository.loadRouteSearchQualitySignalsForDashboard())
+			.extracting("status", "etaSource")
+			.containsExactly(
+				tuple(RouteSearchStatus.FOUND, EtaSource.MIXED),
+				tuple(RouteSearchStatus.FOUND, EtaSource.REALTIME),
+				tuple(RouteSearchStatus.FOUND, EtaSource.PLANNED)
+			);
+	}
+
 	private RouteSearchResult directRouteSearch(
 		String routeSearchId,
 		String originStationName,
@@ -450,6 +495,18 @@ class JdbcRouteSearchRepositoryTest {
 	}
 
 	private RouteSearchResult routeSearchWithStepTimeSource(String routeSearchId, String timeSource) {
+		return routeSearchWithSteps(
+			routeSearchId,
+			LocalDateTime.of(2026, 6, 17, 11, 0),
+			List.of(stepWithTimeSource(1, timeSource))
+		);
+	}
+
+	private RouteSearchResult routeSearchWithSteps(
+		String routeSearchId,
+		LocalDateTime createdAt,
+		List<RouteStep> steps
+	) {
 		return new RouteSearchResult(
 			routeSearchId,
 			"station-origin",
@@ -461,27 +518,31 @@ class JdbcRouteSearchRepositoryTest {
 			"line-4",
 			"수도권 4호선",
 			50,
-			List.of(new RouteStep(
-				1,
-				"ride",
-				"출발역에서 도착역까지 이동",
-				"provider ETA가 없어 보수 추정값을 사용합니다.",
-				"line-4",
-				"수도권 4호선",
-				"station-origin",
-				"station-destination",
-				20,
-				8000,
-				false,
-				"VERIFIED_STEP_FREE",
-				false,
-				timeSource,
-				"ESTIMATED_CONSTANT",
-				"낮음"
-			)),
+			steps,
 			List.of(new RouteWarning(RouteWarningCode.STALE_ACCESSIBILITY_DATA)),
 			List.of(),
-			LocalDateTime.of(2026, 6, 17, 11, 0)
+			createdAt
+		);
+	}
+
+	private RouteStep stepWithTimeSource(int order, String timeSource) {
+		return new RouteStep(
+			order,
+			"ride",
+			"출발역에서 도착역까지 이동",
+			"provider ETA가 없어 보수 추정값을 사용합니다.",
+			"line-4",
+			"수도권 4호선",
+			"station-origin",
+			"station-destination",
+			20,
+			8000,
+			false,
+			"VERIFIED_STEP_FREE",
+			false,
+			timeSource,
+			"ESTIMATED_CONSTANT",
+			"낮음"
 		);
 	}
 

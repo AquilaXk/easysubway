@@ -1,5 +1,6 @@
 package com.easysubway.datapack.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.datapack.application.port.out.DatapackReleaseDeliveryRepository;
 import com.easysubway.datapack.domain.DatapackReleaseDelivery;
 import com.easysubway.datapack.domain.DatapackReleaseDelivery.State;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -37,9 +37,7 @@ public class JdbcDatapackReleaseDeliveryRepository implements DatapackReleaseDel
 
 	public JdbcDatapackReleaseDeliveryRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.postgresql = Boolean.TRUE.equals(jdbcTemplate.execute(
-			(ConnectionCallback<Boolean>) connection ->
-				"PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
+		this.postgresql = JdbcDatabaseDialect.detect(jdbcTemplate, JdbcDatabaseDialect.H2).isPostgreSql();
 	}
 
 	public DatapackReleaseDelivery upsertSameDelivery(DatapackReleaseDelivery delivery) {
@@ -128,6 +126,23 @@ public class JdbcDatapackReleaseDeliveryRepository implements DatapackReleaseDel
 	public List<DatapackReleaseDelivery> claimDue(LocalDateTime now, String owner, int limit) {
 		if (limit < 1 || limit > 1000) throw new IllegalArgumentException("limit must be between 1 and 1000");
 		var reclaimBefore = now.minus(CLAIM_LEASE);
+		if (postgresql) {
+			return jdbcTemplate.query("""
+				UPDATE datapack_release_deliveries
+				SET claimed_at = ?, claim_owner = ?, updated_at = ?
+				WHERE idempotency_key IN (
+					SELECT idempotency_key
+					FROM datapack_release_deliveries
+					WHERE state IN ('PENDING', 'RETRY_SCHEDULED', 'RECONCILIATION_REQUIRED')
+					  AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+					  AND (claimed_at IS NULL OR claimed_at <= ?)
+					ORDER BY created_at, idempotency_key
+					LIMIT ?
+					FOR UPDATE SKIP LOCKED
+				)
+				RETURNING *
+				""", ROW_MAPPER, now, owner, now, now, reclaimBefore, limit);
+		}
 		var keys = jdbcTemplate.queryForList("""
 			SELECT idempotency_key FROM datapack_release_deliveries
 			WHERE state IN ('PENDING', 'RETRY_SCHEDULED', 'RECONCILIATION_REQUIRED')

@@ -44,13 +44,9 @@ public class PushNotificationDeliveryService implements PushNotificationDelivery
 			if (!savePushNotificationOutboxPort.claimPendingPushNotification(notification)) {
 				continue;
 			}
-			var claimedNotification = notification.withStatus(PushNotificationStatus.PROCESSING);
-			var sendResult = safeSend(claimedNotification);
-			PushNotification savedNotification = savePushNotificationOutboxPort.savePushNotification(
-				claimedNotification.withSendResult(sendResult)
-			);
+			PushNotification savedNotification = deliverClaimed(notification);
 			deliveredNotifications.add(savedNotification);
-			if (sendResult.successful()) {
+			if (savedNotification.status() == PushNotificationStatus.SENT) {
 				sentCount++;
 			} else {
 				failedCount++;
@@ -58,6 +54,16 @@ public class PushNotificationDeliveryService implements PushNotificationDelivery
 		}
 
 		return new PushNotificationDeliveryResult(command.userId(), sentCount, failedCount, deliveredNotifications);
+	}
+
+	public PushNotification deliverClaimed(PushNotification notification) {
+		var claimedNotification = notification.status() == PushNotificationStatus.PROCESSING
+			? notification
+			: notification.withStatus(PushNotificationStatus.PROCESSING);
+		var sendResult = safeSend(claimedNotification);
+		return savePushNotificationOutboxPort.savePushNotification(
+			claimedNotification.withSendResult(sendResult)
+		);
 	}
 
 	private PushNotificationSendResult safeSend(PushNotification notification) {

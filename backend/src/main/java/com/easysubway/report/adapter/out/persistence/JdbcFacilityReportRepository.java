@@ -1,6 +1,7 @@
 package com.easysubway.report.adapter.out.persistence;
 
 import com.easysubway.common.domain.PageResult;
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.report.application.port.in.FacilityReportListQuery;
 import com.easysubway.report.application.port.in.FacilityReportPageRequest;
 import com.easysubway.report.application.port.out.DeleteFacilityReportPhotoPort;
@@ -26,7 +27,6 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -38,8 +38,80 @@ public class JdbcFacilityReportRepository implements
 	AnonymizeUserFacilityReportPort,
 	PurgeFacilityReportPersonalDataPort {
 
+	private static final int POSTGRESQL_ANONYMIZED_GUARD_COLUMN_COUNT = 16;
+	private static final String POSTGRESQL_UPSERT_REPORT_SQL = """
+		INSERT INTO facility_reports (
+			report_id,
+			public_receipt_code,
+			user_id,
+			station_id,
+			facility_id,
+			report_type,
+			description,
+			photo_file_name,
+			photo_content_type,
+			photo_object_key,
+			photo_thumbnail_object_key,
+			photo_sha256,
+			photo_size_bytes,
+			latitude,
+			longitude,
+			duplicate_of_report_id,
+			status,
+			created_at,
+			reviewed_at,
+			reviewed_by,
+			client_submission_id,
+			receipt_token_hash
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (report_id) DO UPDATE
+		SET public_receipt_code = CASE WHEN facility_reports.user_id = ? THEN facility_reports.public_receipt_code ELSE EXCLUDED.public_receipt_code END,
+			user_id = CASE WHEN facility_reports.user_id = ? THEN facility_reports.user_id ELSE EXCLUDED.user_id END,
+			station_id = CASE WHEN facility_reports.user_id = ? THEN facility_reports.station_id ELSE EXCLUDED.station_id END,
+			facility_id = CASE WHEN facility_reports.user_id = ? THEN facility_reports.facility_id ELSE EXCLUDED.facility_id END,
+			report_type = CASE WHEN facility_reports.user_id = ? THEN facility_reports.report_type ELSE EXCLUDED.report_type END,
+			description = CASE WHEN facility_reports.user_id = ? THEN facility_reports.description ELSE EXCLUDED.description END,
+			photo_file_name = CASE WHEN facility_reports.user_id = ? THEN facility_reports.photo_file_name ELSE EXCLUDED.photo_file_name END,
+			photo_content_type = CASE WHEN facility_reports.user_id = ? THEN facility_reports.photo_content_type ELSE EXCLUDED.photo_content_type END,
+			photo_object_key = CASE WHEN facility_reports.user_id = ? THEN facility_reports.photo_object_key ELSE EXCLUDED.photo_object_key END,
+			photo_thumbnail_object_key = CASE WHEN facility_reports.user_id = ? THEN facility_reports.photo_thumbnail_object_key ELSE EXCLUDED.photo_thumbnail_object_key END,
+			photo_sha256 = CASE WHEN facility_reports.user_id = ? THEN facility_reports.photo_sha256 ELSE EXCLUDED.photo_sha256 END,
+			photo_size_bytes = CASE WHEN facility_reports.user_id = ? THEN facility_reports.photo_size_bytes ELSE EXCLUDED.photo_size_bytes END,
+			latitude = CASE WHEN facility_reports.user_id = ? THEN facility_reports.latitude ELSE EXCLUDED.latitude END,
+			longitude = CASE WHEN facility_reports.user_id = ? THEN facility_reports.longitude ELSE EXCLUDED.longitude END,
+			duplicate_of_report_id = EXCLUDED.duplicate_of_report_id,
+			status = EXCLUDED.status,
+			reviewed_at = EXCLUDED.reviewed_at,
+			reviewed_by = EXCLUDED.reviewed_by,
+			client_submission_id = CASE WHEN facility_reports.user_id = ? THEN facility_reports.client_submission_id ELSE EXCLUDED.client_submission_id END,
+			receipt_token_hash = CASE WHEN facility_reports.user_id = ? THEN facility_reports.receipt_token_hash ELSE EXCLUDED.receipt_token_hash END
+		RETURNING report_id,
+			public_receipt_code,
+			user_id,
+			station_id,
+			facility_id,
+			report_type,
+			description,
+			photo_file_name,
+			photo_content_type,
+			photo_object_key,
+			photo_thumbnail_object_key,
+			photo_sha256,
+			photo_size_bytes,
+			latitude,
+			longitude,
+			duplicate_of_report_id,
+			status,
+			created_at,
+			reviewed_at,
+			reviewed_by,
+			client_submission_id,
+			receipt_token_hash
+		""";
+
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 	private final DeleteFacilityReportPhotoPort deleteFacilityReportPhotoPort;
 
 	@Autowired
@@ -60,7 +132,7 @@ public class JdbcFacilityReportRepository implements
 		DeleteFacilityReportPhotoPort deleteFacilityReportPhotoPort
 	) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 		this.deleteFacilityReportPhotoPort = deleteFacilityReportPhotoPort;
 	}
 
@@ -244,7 +316,7 @@ public class JdbcFacilityReportRepository implements
 		));
 	}
 
-	static String processingTimeSummarySql(DatabaseDialect dialect) {
+	static String processingTimeSummarySql(JdbcDatabaseDialect dialect) {
 		return JdbcFacilityReportSqlSupport.processingTimeSummarySql(dialect);
 	}
 
@@ -288,7 +360,10 @@ public class JdbcFacilityReportRepository implements
 
 	@Override
 	public FacilityReport saveReport(FacilityReport report) {
-		upsertReport(report);
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
+			return upsertReportWithPostgresql(report);
+		}
+		upsertReportWithH2(report);
 		return loadReport(report.id())
 			.orElseThrow(() -> new IllegalStateException("Saved facility report is missing: " + report.id()));
 	}
@@ -374,76 +449,26 @@ public class JdbcFacilityReportRepository implements
 			jdbcTemplate, deleteFacilityReportPhotoPort, cutoff);
 	}
 
-	private void upsertReport(FacilityReport report) {
+	private void upsertReportWithH2(FacilityReport report) {
 		if (updateAnonymizedReportOperationalFields(report) > 0) {
 			return;
 		}
-		if (databaseDialect == DatabaseDialect.H2) {
-			if (updateReportPreservingCreatedAt(report) == 0 && updateAnonymizedReportOperationalFields(report) == 0) {
-				insertReport(report);
-			}
-			return;
+		if (updateReportPreservingCreatedAt(report) == 0 && updateAnonymizedReportOperationalFields(report) == 0) {
+			insertReport(report);
 		}
-		upsertReportWithPostgresql(report);
 	}
 
-	private void upsertReportWithPostgresql(FacilityReport report) {
-		// 확인 상태 갱신과 재저장을 같은 SQL 경로로 처리해 운영 저장소의 행 단위 일관성을 유지한다.
-		int updatedCount = jdbcTemplate.update(
-			"""
-				INSERT INTO facility_reports (
-					report_id,
-					public_receipt_code,
-					user_id,
-					station_id,
-					facility_id,
-					report_type,
-					description,
-					photo_file_name,
-					photo_content_type,
-					photo_object_key,
-					photo_thumbnail_object_key,
-					photo_sha256,
-					photo_size_bytes,
-					latitude,
-					longitude,
-					duplicate_of_report_id,
-					status,
-					created_at,
-					reviewed_at,
-					reviewed_by,
-					client_submission_id,
-					receipt_token_hash
-				)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT (report_id) DO UPDATE
-				SET public_receipt_code = EXCLUDED.public_receipt_code,
-					user_id = EXCLUDED.user_id,
-					station_id = EXCLUDED.station_id,
-					facility_id = EXCLUDED.facility_id,
-					report_type = EXCLUDED.report_type,
-					description = EXCLUDED.description,
-					photo_file_name = EXCLUDED.photo_file_name,
-					photo_content_type = EXCLUDED.photo_content_type,
-					photo_object_key = EXCLUDED.photo_object_key,
-					photo_thumbnail_object_key = EXCLUDED.photo_thumbnail_object_key,
-					photo_sha256 = EXCLUDED.photo_sha256,
-					photo_size_bytes = EXCLUDED.photo_size_bytes,
-					latitude = EXCLUDED.latitude,
-					longitude = EXCLUDED.longitude,
-					duplicate_of_report_id = EXCLUDED.duplicate_of_report_id,
-					status = EXCLUDED.status,
-					reviewed_at = EXCLUDED.reviewed_at,
-					reviewed_by = EXCLUDED.reviewed_by,
-					client_submission_id = EXCLUDED.client_submission_id,
-					receipt_token_hash = EXCLUDED.receipt_token_hash
-				WHERE facility_reports.user_id <> ?
-				""",
-			JdbcFacilityReportSqlSupport.append(JdbcFacilityReportSqlSupport.reportParameters(report), FacilityReport.ANONYMIZED_USER_ID)
-		);
-		if (updatedCount == 0) {
-			updateAnonymizedReportOperationalFields(report);
-		}
+	private FacilityReport upsertReportWithPostgresql(FacilityReport report) {
+		// 익명화 행의 개인정보 보호와 운영 필드 갱신·결과 조회를 단일 왕복으로 원자 처리한다.
+		return Optional.ofNullable(jdbcTemplate.queryForObject(
+			POSTGRESQL_UPSERT_REPORT_SQL,
+			JdbcFacilityReportSqlSupport::mapFacilityReport,
+			JdbcFacilityReportSqlSupport.appendRepeated(
+				JdbcFacilityReportSqlSupport.reportParameters(report),
+				FacilityReport.ANONYMIZED_USER_ID,
+				POSTGRESQL_ANONYMIZED_GUARD_COLUMN_COUNT
+			)
+		)).orElseThrow(() -> new IllegalStateException("Saved facility report is missing"));
 	}
 
 	private int updateReportPreservingCreatedAt(FacilityReport report) {
@@ -587,18 +612,5 @@ public class JdbcFacilityReportRepository implements
 			pageRequest.offset()
 		);
 		return JdbcFacilityReportSqlSupport.page(summaries, pageRequest);
-	}
-
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
-	enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }

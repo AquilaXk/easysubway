@@ -240,6 +240,53 @@ class JdbcDataSourceSnapshotRepositoryTest {
 			.containsExactly("snapshot-like-literal");
 	}
 
+	@Test
+	@DisplayName("자식 계보·최근 스냅샷·관리자 필터와 정렬 조건을 정확히 조회한다")
+	void queriesChildrenRecentSnapshotsAndAdminFiltersAndSorts() {
+		DataSourceSnapshot root = lockedSnapshot("snapshot-root", "a".repeat(64), 10);
+		repository.saveSnapshot(root);
+		repository.saveSnapshot(withLineage(
+			lockedSnapshot("snapshot-child-b", "b".repeat(64), 11),
+			root.snapshotId(),
+			"child b",
+			"{\"kind\":\"b\"}"
+		));
+		repository.saveSnapshot(withLineage(
+			lockedSnapshot("snapshot-child-a", "c".repeat(64), 12),
+			root.snapshotId(),
+			"child a",
+			"{\"kind\":\"a\"}"
+		));
+		insertLegacyUnsafeSnapshot();
+
+		assertThat(repository.findChildren(root.snapshotId()))
+			.extracting(DataSourceSnapshot::snapshotId)
+			.containsExactly("snapshot-child-a", "snapshot-child-b");
+
+		assertThat(repository.listRecentSnapshots(2, 0))
+			.hasSize(2)
+			.extracting(DataSourceSnapshot::snapshotId)
+			.containsExactly("snapshot-child-a", "snapshot-child-b");
+
+		assertThat(repository.listSnapshotsForAdmin(
+			null,
+			"BLOCKER",
+			java.util.List.of("snapshot-root", "snapshot-legacy-unsafe"),
+			"source",
+			10,
+			0
+		))
+			.extracting(DataSourceSnapshot::snapshotId)
+			.containsExactly("snapshot-legacy-unsafe");
+
+		assertThat(repository.listSnapshotsForAdmin("   ", "LOCKED", null, "retrieved_asc", 10, 0))
+			.extracting(DataSourceSnapshot::snapshotId)
+			.containsExactly("snapshot-legacy-unsafe", "snapshot-child-a", "snapshot-child-b", "snapshot-root");
+
+		assertThat(repository.listSnapshotsForAdmin(null, null, java.util.List.of(), null, 10, 0))
+			.hasSize(4);
+	}
+
 	private void insertLegacyUnsafeSnapshot() {
 		jdbcTemplate.update("""
 			INSERT INTO data_source_snapshots (

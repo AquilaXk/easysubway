@@ -1,5 +1,6 @@
 package com.easysubway.notification.adapter.out.persistence;
 
+import com.easysubway.common.persistence.JdbcDatabaseDialect;
 import com.easysubway.common.time.BusinessTime;
 import com.easysubway.notification.application.port.in.PushNotificationHistoryQuery;
 import com.easysubway.notification.application.port.out.LoadPendingPushNotificationOutboxPort;
@@ -30,7 +31,6 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -45,9 +45,10 @@ public class JdbcPushNotificationOutboxRepository implements
 	DeleteUserPushNotificationPort {
 
 	private static final Duration PROCESSING_CLAIM_TIMEOUT = Duration.ofMinutes(5);
+	private static final int MAX_CLAIM_BATCH_SIZE = 1000;
 
 	private final JdbcTemplate jdbcTemplate;
-	private final DatabaseDialect databaseDialect;
+	private final JdbcDatabaseDialect databaseDialect;
 
 	@Autowired
 	public JdbcPushNotificationOutboxRepository(DataSource dataSource) {
@@ -56,7 +57,7 @@ public class JdbcPushNotificationOutboxRepository implements
 
 	JdbcPushNotificationOutboxRepository(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
-		this.databaseDialect = detectDatabaseDialect(jdbcTemplate);
+		this.databaseDialect = JdbcDatabaseDialect.detect(jdbcTemplate);
 	}
 
 	@Override
@@ -106,7 +107,6 @@ public class JdbcPushNotificationOutboxRepository implements
 						)
 					)
 				ORDER BY created_at ASC, notification_id ASC
-				FOR UPDATE SKIP LOCKED
 				""",
 			this::mapPushNotification,
 			userId,
@@ -114,6 +114,130 @@ public class JdbcPushNotificationOutboxRepository implements
 			PushNotificationStatus.PROCESSING.name(),
 			processingClaimExpiresBefore()
 		);
+	}
+
+	@Override
+	public Optional<List<PushNotification>> claimPendingPushNotificationsBatch(int limit) {
+		if (limit < 1 || limit > MAX_CLAIM_BATCH_SIZE) {
+			throw new IllegalArgumentException("limit must be between 1 and " + MAX_CLAIM_BATCH_SIZE);
+		}
+		LocalDateTime claimedAt = LocalDateTime.now(ZoneOffset.UTC);
+		LocalDateTime staleBefore = claimedAt.minus(PROCESSING_CLAIM_TIMEOUT);
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
+			List<PushNotification> claimed = jdbcTemplate.query(
+				"""
+					WITH pending_candidates AS (
+						SELECT notification_id, created_at
+						FROM push_notification_outbox
+						WHERE status = ?
+						ORDER BY created_at ASC
+						LIMIT ?
+						FOR UPDATE SKIP LOCKED
+					),
+					stale_candidates AS (
+						SELECT notification_id, created_at
+						FROM push_notification_outbox
+						WHERE status = ?
+							AND processing_claimed_at < ?
+						ORDER BY processing_claimed_at ASC, created_at ASC
+						LIMIT ?
+						FOR UPDATE SKIP LOCKED
+					),
+					claimed_ids AS (
+						SELECT notification_id
+						FROM (
+							SELECT notification_id, created_at FROM pending_candidates
+							UNION ALL
+							SELECT notification_id, created_at FROM stale_candidates
+						) candidates
+						ORDER BY created_at ASC, notification_id ASC
+						LIMIT ?
+					)
+					UPDATE push_notification_outbox target
+					SET status = ?,
+						failure_reason = NULL,
+						processing_claimed_at = ?
+					FROM claimed_ids
+					WHERE target.notification_id = claimed_ids.notification_id
+					RETURNING target.notification_id,
+						target.user_id,
+						target.platform,
+						target.device_token,
+						target.notification_type,
+						target.title,
+						target.body,
+						target.status,
+						target.failure_reason,
+						target.created_at
+					""",
+				this::mapPushNotification,
+				PushNotificationStatus.PENDING.name(),
+				limit,
+				PushNotificationStatus.PROCESSING.name(),
+				staleBefore,
+				limit,
+				limit,
+				PushNotificationStatus.PROCESSING.name(),
+				claimedAt
+			);
+			return Optional.of(claimed);
+		}
+		List<String> candidateIds = jdbcTemplate.queryForList(
+			"""
+				SELECT notification_id
+				FROM (
+					SELECT notification_id, created_at FROM (
+						SELECT notification_id, created_at
+						FROM push_notification_outbox
+						WHERE status = ?
+						ORDER BY created_at ASC
+						LIMIT ?
+					) pending_candidates
+					UNION ALL
+					SELECT notification_id, created_at FROM (
+						SELECT notification_id, created_at
+						FROM push_notification_outbox
+						WHERE status = ?
+							AND processing_claimed_at < ?
+						ORDER BY processing_claimed_at ASC, created_at ASC
+						LIMIT ?
+					) stale_candidates
+				) candidates
+				ORDER BY created_at ASC, notification_id ASC
+				LIMIT ?
+				""",
+			String.class,
+			PushNotificationStatus.PENDING.name(),
+			limit,
+			PushNotificationStatus.PROCESSING.name(),
+			staleBefore,
+			limit,
+			limit
+		);
+		if (candidateIds.isEmpty()) {
+			return Optional.of(List.of());
+		}
+		List<String> claimedIds = new ArrayList<>(candidateIds.size());
+		for (String notificationId : candidateIds) {
+			if (claimPendingPushNotificationById(notificationId, claimedAt, staleBefore) == 1) {
+				claimedIds.add(notificationId);
+			}
+		}
+		if (claimedIds.isEmpty()) {
+			return Optional.of(List.of());
+		}
+		Map<String, PushNotification> loadedById = new LinkedHashMap<>(claimedIds.size());
+		for (PushNotification loaded : loadPushNotificationsByIds(claimedIds)) {
+			loadedById.put(loaded.notificationId(), loaded);
+		}
+		List<PushNotification> claimed = new ArrayList<>(claimedIds.size());
+		for (String notificationId : claimedIds) {
+			PushNotification notification = loadedById.get(notificationId);
+			if (notification != null) {
+				claimed.add(notification);
+			}
+		}
+		return Optional.of(claimed);
 	}
 
 	@Override
@@ -139,7 +263,7 @@ public class JdbcPushNotificationOutboxRepository implements
 
 	@Override
 	public PushNotification savePushNotification(PushNotification notification) {
-		if (databaseDialect == DatabaseDialect.POSTGRESQL) {
+		if (databaseDialect == JdbcDatabaseDialect.POSTGRESQL) {
 			upsertPushNotificationWithPostgresql(notification);
 			return notification;
 		}
@@ -205,7 +329,7 @@ public class JdbcPushNotificationOutboxRepository implements
 		if (notifications.size() == 1) {
 			return List.of(savePendingPushNotificationIfAbsent(notifications.getFirst()));
 		}
-		String insertSql = databaseDialect == DatabaseDialect.H2
+		String insertSql = databaseDialect == JdbcDatabaseDialect.H2
 			? """
 				INSERT INTO push_notification_outbox (
 					notification_id, user_id, platform, device_token, notification_type,
@@ -230,7 +354,7 @@ public class JdbcPushNotificationOutboxRepository implements
 				start, Math.min(start + BULK_BATCH_CHUNK_SIZE, notifications.size()));
 			List<Object[]> batchArgs = new ArrayList<>(chunk.size());
 			for (PushNotification notification : chunk) {
-				if (databaseDialect == DatabaseDialect.H2) {
+				if (databaseDialect == JdbcDatabaseDialect.H2) {
 					batchArgs.add(new Object[] {
 						notification.notificationId(),
 						notification.userId(),
@@ -303,6 +427,19 @@ public class JdbcPushNotificationOutboxRepository implements
 
 	@Override
 	public boolean claimPendingPushNotification(PushNotification notification) {
+		LocalDateTime claimedAt = LocalDateTime.now(ZoneOffset.UTC);
+		return claimPendingPushNotificationById(
+			notification.notificationId(),
+			claimedAt,
+			claimedAt.minus(PROCESSING_CLAIM_TIMEOUT)
+		) == 1;
+	}
+
+	private int claimPendingPushNotificationById(
+		String notificationId,
+		LocalDateTime claimedAt,
+		LocalDateTime staleBefore
+	) {
 		return jdbcTemplate.update(
 			"""
 				UPDATE push_notification_outbox
@@ -319,12 +456,12 @@ public class JdbcPushNotificationOutboxRepository implements
 					)
 				""",
 			PushNotificationStatus.PROCESSING.name(),
-			LocalDateTime.now(ZoneOffset.UTC),
-			notification.notificationId(),
+			claimedAt,
+			notificationId,
 			PushNotificationStatus.PENDING.name(),
 			PushNotificationStatus.PROCESSING.name(),
-			processingClaimExpiresBefore()
-		) == 1;
+			staleBefore
+		);
 	}
 
 	@Override
@@ -603,7 +740,7 @@ public class JdbcPushNotificationOutboxRepository implements
 	}
 
 	private int insertPendingPushNotificationIfAbsent(PushNotification notification) {
-		if (databaseDialect == DatabaseDialect.H2) {
+		if (databaseDialect == JdbcDatabaseDialect.H2) {
 			return insertPendingPushNotificationIfAbsentWithH2(notification);
 		}
 		return jdbcTemplate.update(
@@ -742,19 +879,6 @@ public class JdbcPushNotificationOutboxRepository implements
 			.orElse(null);
 	}
 
-	private DatabaseDialect detectDatabaseDialect(JdbcTemplate jdbcTemplate) {
-		DatabaseDialect dialect = jdbcTemplate.execute((ConnectionCallback<DatabaseDialect>) connection -> {
-			String productName = connection.getMetaData().getDatabaseProductName();
-			return "H2".equalsIgnoreCase(productName) ? DatabaseDialect.H2 : DatabaseDialect.POSTGRESQL;
-		});
-		return dialect == null ? DatabaseDialect.POSTGRESQL : dialect;
-	}
-
 	private record StatusCountRow(PushNotificationStatus status, long count) {
-	}
-
-	private enum DatabaseDialect {
-		POSTGRESQL,
-		H2
 	}
 }
