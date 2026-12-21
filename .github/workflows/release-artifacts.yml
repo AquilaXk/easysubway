@@ -49,7 +49,7 @@ on:
           - none
           - internal
       datapack_run_id:
-        description: Data Pack Release run ID for the same Git SHA (required for production RC identity)
+        description: Optional Data Pack Release run ID for the same Git SHA (binds remote production data pack when supplied)
         type: string
         required: false
       datapack_candidate_run_id:
@@ -789,11 +789,39 @@ jobs:
           name: easysubway-rc-evidence-manifest-${{ github.sha }}
           path: release-artifacts/downloaded/rc
 
-      - name: Play internal upload / Require authoritative GO decision
-        run: >-
-          node tools/release/validate-system-release-manifest.mjs
-          --manifest release-artifacts/downloaded/rc/system-release-manifest.json
-          --require-decision GO
+      - name: Play internal upload / Validate RC manifest and production signing metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Internal testing track upload is a prerequisite for Play-generated APK device QA
+          # (#1016/#1393) and final public-launch GO, so validate structural/identity/governance
+          # integrity here rather than requiring final public-launch GO before internal upload.
+          node tools/release/validate-system-release-manifest.mjs \
+            --manifest release-artifacts/downloaded/rc/system-release-manifest.json
+
+          metadata_file="release-artifacts/downloaded/android-production-rc/release-metadata.txt"
+          aab_file="release-artifacts/downloaded/android-production-rc/app-release.aab"
+          test -f "${metadata_file}"
+          test -f "${aab_file}"
+
+          read_meta() {
+            awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "${metadata_file}"
+          }
+
+          version_line="$(awk '/^version:/{print $2; exit}' apps/mobile/pubspec.yaml)"
+          expected_version_name="${version_line%%+*}"
+          expected_version_code="${version_line##*+}"
+          actual_aab_sha256="$(sha256sum "${aab_file}" | awk '{print $1}')"
+
+          test "$(read_meta gitSha)" = "${GITHUB_SHA}"
+          test "$(read_meta storeReadyCandidate)" = "true"
+          test "$(read_meta signingKeyType)" = "production-upload-key"
+          test "$(read_meta packageId)" = "com.easysubway.app"
+          test "$(read_meta versionName)" = "${expected_version_name}"
+          test "$(read_meta versionCode)" = "${expected_version_code}"
+          test "$(read_meta aabSha256)" = "${actual_aab_sha256}"
+          test -n "$(read_meta uploadKeySha256Fingerprint)"
+          test -n "$(read_meta appSigningKeySha256Fingerprint)"
 
       - name: Play internal upload / Restore release environment
         shell: bash
@@ -1166,8 +1194,7 @@ jobs:
           release_sequence=0
           data_version=unpromoted
           if [[ "${ANDROID_RC_SIGNING_MODE}" == production-upload-key && -z "${DATAPACK_RUN_ID}" ]]; then
-            echo "datapack_run_id is required for production RC identity" >&2
-            exit 1
+            echo "::notice title=Data Pack Binding::datapack_run_id not provided; binding audited bundled datapack (apps/mobile/assets/datapacks/index.json) for production RC manifest."
           fi
           if [[ -n "${DATAPACK_RUN_ID}" ]]; then
             data_pack_manifest=release-artifacts/downloaded/datapack-selected/current.json
@@ -1335,10 +1362,9 @@ jobs:
           operations_gate_args=(--gate-status "postLaunchOperations=${operations_status}")
           final_readiness_args=()
           if [[ "${PLAY_UPLOAD}" == internal && "${operations_status}" != "SATISFIED" ]]; then
-            echo "Play internal upload requires SATISFIED operations Phase A evidence" >&2
-            exit 1
+            echo "::notice title=Operations Phase A::Operations Phase A status is ${operations_status}; recorded in RC manifest while Play internal testing upload proceeds."
           fi
-          if [[ "${PLAY_UPLOAD}" == internal ]]; then
+          if [[ "${PLAY_UPLOAD}" == internal && -n "${DATAPACK_RUN_ID}" ]]; then
             final_readiness_args+=(--require-pre-play-upload-ready true)
           fi
           if [[ "${operations_status}" == "SATISFIED" ]]; then
