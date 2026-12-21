@@ -603,6 +603,12 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "release-bindings",
+      script: "tools/release/sync-post-launch-refresh-bindings.mjs",
+      args: ["--check"],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "release-governance-contracts",
       script: "--test",
       args: ["tools/ops/validate-production-readiness-evidence.test.mjs"],
@@ -717,6 +723,20 @@ export function createChecks({
         "tools/ci/mobile-ci-parallel-lanes.test.mjs",
       ],
       pathPrefixes: ["apps/mobile/", ".github/workflows/mobile-ci.yml", "tools/ci/mobile-"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "governance",
+      script: "tools/release/build-system-release-governance-inventory.mjs",
+      args: ["--check"],
+      pathPrefixes: resolveReleaseGovernancePathPrefixes(repositoryRoot),
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "release-bindings",
+      script: "tools/release/sync-post-launch-refresh-bindings.mjs",
+      args: ["--check"],
+      pathPrefixes: resolveReleaseGovernancePathPrefixes(repositoryRoot),
       ...shared,
     }),
     nodeCommandCheck({

@@ -106,6 +106,16 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
+        args: ["tools/release/build-system-release-governance-inventory.mjs", "--check"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
+        args: ["tools/release/sync-post-launch-refresh-bindings.mjs", "--check"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
         args: [
           "--test",
           "tools/ops/validate-production-readiness-evidence.test.mjs",
@@ -143,6 +153,8 @@ test("precheck runs every check and reports which check failed with its output",
     ["platform-observability-contracts", true],
     ["backend-ci-gradle-contracts", true],
     ["mobile-ci-gradle-contracts", true],
+    ["governance", true],
+    ["release-bindings", true],
     ["release-governance-contracts", true],
     ["mirrors", true],
     ["documentation-fragment-sync", true],
@@ -163,13 +175,15 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /UNOWNED_TRACKED_TEST/);
   assert.match(text, /^PASS platform-observability-contracts$/m);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
+  assert.match(text, /^PASS governance$/m);
+  assert.match(text, /^PASS release-bindings$/m);
   assert.match(text, /^PASS release-governance-contracts$/m);
   assert.match(text, /^PASS mirrors$/m);
   assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/14 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/16 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -204,13 +218,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/14 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/16 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all fourteen checks pass", () => {
+test("precheck succeeds only when all sixteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -239,6 +253,8 @@ test("precheck succeeds only when all fourteen checks pass", () => {
     "platform-observability-contracts",
     "backend-ci-gradle-contracts",
     "mobile-ci-gradle-contracts",
+    "governance",
+    "release-bindings",
     "release-governance-contracts",
     "mirrors",
     "documentation-fragment-sync",
@@ -247,7 +263,7 @@ test("precheck succeeds only when all fourteen checks pass", () => {
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 14 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 16 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -287,7 +303,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/14 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/16 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 
@@ -818,6 +834,46 @@ test("precheck release-governance-contracts runs production readiness hash bindi
   assert.match(failLines.join("\n"), /fixed-release-procedure-change: \.github\/workflows\/release-artifacts\.yml/);
 });
 
+test("precheck release-bindings fails fast with drift details and sync remediation", () => {
+  const { lines, output } = collectOutput();
+  const result = runPrecheck({
+    checks: createChecks({
+      repositoryRoot,
+      nodePath: "node",
+      flutterPath: "flutter",
+      dartPath: "dart",
+      checkChangedMobileCoverage: false,
+      runCommand: (executable, args) => {
+        if (args.includes("tools/release/sync-post-launch-refresh-bindings.mjs")) {
+          return {
+            ok: false,
+            exitCode: 1,
+            signal: null,
+            stdout: "",
+            stderr: [
+              "post-launch refresh bindings are out of sync (1 mismatch(es)):",
+              "  - fixed-release-procedure-change: .github/workflows/datapack-release.yml",
+              "remediation: run `npm run sync:release-bindings`",
+            ].join("\n"),
+            error: null,
+          };
+        }
+        return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+      },
+    }),
+    output,
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(
+    result.results.filter((entry) => !entry.ok).map((entry) => entry.name),
+    ["release-bindings"],
+  );
+  const text = lines.join("\n");
+  assert.match(text, /^FAIL release-bindings:/m);
+  assert.match(text, /fixed-release-procedure-change: \.github\/workflows\/datapack-release\.yml/);
+  assert.match(text, /npm run sync:release-bindings/);
+});
+
 test("runPrecheckAsync executes independent checks concurrently and emits per-check timings", async () => {
   let active = 0;
   let peakActive = 0;
@@ -889,10 +945,12 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     "tools/ci/validate-store-privacy-env.mjs",
   ]) {
     const boundScoped = filterChecksForChangedFiles(checks, [boundFile]);
-    assert.ok(
-      boundScoped.some((c) => c.name === "release-governance-contracts"),
-      `release-governance-contracts must run when ${boundFile} changes`,
-    );
+    for (const checkName of ["governance", "release-bindings", "release-governance-contracts"]) {
+      assert.ok(
+        boundScoped.some((c) => c.name === checkName),
+        `${checkName} must run when ${boundFile} changes`,
+      );
+    }
   }
 
   const platformScoped = filterChecksForChangedFiles(checks, ["tools/platform/deploy-observability-config-recovery.test.mjs"]);
@@ -906,7 +964,7 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
 
   assert.deepEqual(
     createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
-    ["contracts", "boundaries", "mirrors", "governance", "release-governance-contracts", "documentation-fragment-sync"],
+    ["contracts", "boundaries", "mirrors", "governance", "release-bindings", "release-governance-contracts", "documentation-fragment-sync"],
   );
   assert.deepEqual(
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
