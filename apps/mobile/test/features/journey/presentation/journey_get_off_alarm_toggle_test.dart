@@ -91,6 +91,37 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
   });
 
+  testWidgets('배치 역명 조회는 하차 알림 정차역 이름을 한 번에 해소한다', (tester) async {
+    final batches = <Set<String>>[];
+    await tester.pumpWidget(
+      _host(
+        JourneyGetOffAlarmToggle(
+          snapshot: _snapshot(),
+          controller: controller,
+          stationNameResolver: (_) async => throw StateError('unused'),
+          stationNamesResolver: (stationIds) async {
+            batches.add(Set<String>.of(stationIds));
+            return {'transfer': ' 동작 ', 'destination': '사당'};
+          },
+          now: () => now,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(Switch));
+    for (var index = 0; index < 6; index++) {
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(batches, [
+      {'transfer', 'destination'},
+    ]);
+    expect(controller.events, ['enable']);
+    expect(controller.stops.map((stop) => stop.stationName), ['동작', '사당']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('realtime 선택은 realtime identity와 도착 시각으로 켠다', (tester) async {
     await tester.pumpWidget(
       _host(

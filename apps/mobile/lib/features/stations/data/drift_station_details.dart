@@ -1,6 +1,32 @@
 part of 'drift_station_repository.dart';
 
 extension _DriftStationDetails on DriftStationRepository {
+  Future<Map<String, String>> _findStationNamesByIds(
+    Iterable<String> stationIds,
+  ) async {
+    final ids = stationIds.toSet().toList(growable: false);
+    if (ids.isEmpty) {
+      return const <String, String>{};
+    }
+    final names = <String, String>{};
+    const chunkSize = 500;
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final chunk = ids.sublist(start, math.min(start + chunkSize, ids.length));
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await database
+          .customSelect(
+            'SELECT id, name_ko FROM stations WHERE id IN ($placeholders)',
+            variables: [for (final id in chunk) Variable.withString(id)],
+            readsFrom: {database.stations},
+          )
+          .get();
+      for (final row in rows) {
+        names[row.read<String>('id')] = row.read<String>('name_ko');
+      }
+    }
+    return names;
+  }
+
   Future<StationDetail> _getStationDetail(String stationId) async {
     final summary = await _getStationSummary(stationId);
     if (summary == null) {

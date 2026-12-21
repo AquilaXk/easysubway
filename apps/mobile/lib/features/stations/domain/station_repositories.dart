@@ -23,6 +23,13 @@ abstract class StationSearchRepository {
   Future<List<StationFacilityInfo>> listStationFacilities(String stationId);
 }
 
+/// 여러 역 ID의 표시 이름을 한 번의 조회로 해소하는 선택 계약.
+abstract interface class StationNameBatchRepository {
+  Future<Map<String, String>> findStationNamesByIds(
+    Iterable<String> stationIds,
+  );
+}
+
 /// 로컬 카탈로그 검색 인덱스를 미리 올리는 선택 계약.
 /// 첫 글자 입력 전에 SQLite·정규화 비용을 걷긴다.
 abstract interface class StationSearchCache {

@@ -10,6 +10,9 @@ import '../application/journey_search_controller.dart';
 
 typedef JourneyStationNameResolver = Future<String> Function(String stationId);
 
+typedef JourneyStationNamesResolver =
+    Future<Map<String, String>> Function(Set<String> stationIds);
+
 JourneyAlarmSubscriptionIdentity journeyAlarmIdentityForSnapshot(
   JourneySelectedSnapshot snapshot,
 ) {
@@ -35,6 +38,7 @@ class JourneyGetOffAlarmToggle extends StatefulWidget {
     required this.snapshot,
     required this.controller,
     required this.stationNameResolver,
+    this.stationNamesResolver,
     this.now = DateTime.now,
     super.key,
   });
@@ -42,6 +46,7 @@ class JourneyGetOffAlarmToggle extends StatefulWidget {
   final JourneySelectedSnapshot snapshot;
   final GetOffAlarmPort controller;
   final JourneyStationNameResolver stationNameResolver;
+  final JourneyStationNamesResolver? stationNamesResolver;
   final DateTime Function() now;
 
   @override
@@ -128,8 +133,18 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
 
     final stops = <GetOffAlarmStop>[];
     try {
+      final batchResolver = widget.stationNamesResolver;
+      final Map<String, String>? resolvedNames = batchResolver == null
+          ? null
+          : await batchResolver({
+              for (final input in binding.stops) input.stationId,
+            });
       for (final input in binding.stops) {
-        final stationName = (await stationNameResolver(input.stationId)).trim();
+        final stationName =
+            (resolvedNames == null
+                    ? await stationNameResolver(input.stationId)
+                    : resolvedNames[input.stationId] ?? '')
+                .trim();
         if (!_isCurrent(generation)) return;
         if (stationName.isEmpty || stationName == input.stationId) {
           _finish(generation, error: '역 이름을 확인하지 못해 알림을 켜지 않았어요.');

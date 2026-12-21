@@ -46,6 +46,7 @@ class JourneySearchScreen extends StatefulWidget {
     this.getOffAlarmController,
     this.favoriteRouteRepository,
     this.stationNameResolver,
+    this.stationNamesResolver,
     this.getOffAlarmNow,
     this.journeyNow,
     this.hasUnlimitedTransitPass = false,
@@ -78,6 +79,7 @@ class JourneySearchScreen extends StatefulWidget {
   final GetOffAlarmPort? getOffAlarmController;
   final FavoriteRouteRepository? favoriteRouteRepository;
   final JourneyStationNameResolver? stationNameResolver;
+  final JourneyStationNamesResolver? stationNamesResolver;
   final DateTime Function()? getOffAlarmNow;
   final DateTime Function()? journeyNow;
   final bool hasUnlimitedTransitPass;
@@ -316,7 +318,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
 
   void _resolveStationNames(JourneySearchSuccess response) {
     final resolver = widget.stationNameResolver;
-    if (resolver == null) return;
+    final batchResolver = widget.stationNamesResolver;
+    if (resolver == null && batchResolver == null) return;
+    final pendingStationIds = <String>{};
     for (final journey in response.journeys) {
       for (final leg in journey.legs) {
         final stationIds = switch (leg) {
@@ -344,23 +348,69 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
               !_requestedStationNames.add(stationId)) {
             continue;
           }
-          unawaited(
-            resolver(stationId)
-                .then((name) {
-                  if (mounted && _resolvedStationNames[stationId] != name) {
-                    setState(() => _resolvedStationNames[stationId] = name);
-                  }
-                })
-                .catchError((Object error, StackTrace stackTrace) {
-                  // 이름을 확인하지 못하면 원시 ID를 노출하지 않고 '역' 폴백을
-                  // 유지한다. 다음 검색에서 다시 시도할 수 있게 요청 기록은 지운다.
-                  _requestedStationNames.remove(stationId);
-                  unawaited(recordNonFatalError(error, stackTrace));
-                }),
-          );
+          pendingStationIds.add(stationId);
         }
       }
     }
+    if (pendingStationIds.isEmpty) return;
+    if (batchResolver != null) {
+      _resolveStationNamesBatch(batchResolver, pendingStationIds);
+      return;
+    }
+    for (final stationId in pendingStationIds) {
+      unawaited(
+        resolver!(stationId)
+            .then((name) {
+              if (mounted && _resolvedStationNames[stationId] != name) {
+                setState(() => _resolvedStationNames[stationId] = name);
+              }
+            })
+            .catchError((Object error, StackTrace stackTrace) {
+              // 이름을 확인하지 못하면 원시 ID를 노출하지 않고 '역' 폴백을
+              // 유지한다. 다음 검색에서 다시 시도할 수 있게 요청 기록은 지운다.
+              _requestedStationNames.remove(stationId);
+              unawaited(recordNonFatalError(error, stackTrace));
+            }),
+      );
+    }
+  }
+
+  void _resolveStationNamesBatch(
+    JourneyStationNamesResolver resolver,
+    Set<String> stationIds,
+  ) {
+    final requestedIds = Set<String>.unmodifiable(stationIds);
+    unawaited(
+      resolver(requestedIds)
+          .then((names) {
+            if (!mounted) return;
+            var changed = false;
+            for (final stationId in requestedIds) {
+              final name = names[stationId];
+              if (name == null) {
+                _requestedStationNames.remove(stationId);
+                unawaited(
+                  recordNonFatalError(
+                    StateError('Station name resolution failed.'),
+                    StackTrace.current,
+                  ),
+                );
+                continue;
+              }
+              if (_resolvedStationNames[stationId] != name) {
+                _resolvedStationNames[stationId] = name;
+                changed = true;
+              }
+            }
+            if (changed) {
+              setState(() {});
+            }
+          })
+          .catchError((Object error, StackTrace stackTrace) {
+            _requestedStationNames.removeAll(requestedIds);
+            unawaited(recordNonFatalError(error, stackTrace));
+          }),
+    );
   }
 
   void _loadTransferGuides(JourneySearchSuccess response) {

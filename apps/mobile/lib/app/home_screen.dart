@@ -593,6 +593,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           getOffAlarmController: widget.getOffAlarmController,
           favoriteRouteRepository: favoriteRouteRepository,
           stationNameResolver: journeyAlarmStationNameResolver(repository),
+          stationNamesResolver: journeyAlarmStationNamesResolver(repository),
           transferGuideRepository: widget.transferGuideRepository,
           onOpenStation: (stationId) => unawaited(
             showStationDetailSheet<void>(

@@ -12,6 +12,34 @@ Future<String> Function(String stationId) journeyAlarmStationNameResolver(
   };
 }
 
+Future<Map<String, String>> Function(Set<String> stationIds)
+journeyAlarmStationNamesResolver(StationSearchRepository repository) {
+  final StationNameBatchRepository? batchRepository =
+      repository is StationNameBatchRepository
+      ? repository as StationNameBatchRepository
+      : null;
+  return (stationIds) async {
+    if (stationIds.isEmpty) {
+      return const <String, String>{};
+    }
+    if (batchRepository != null) {
+      final names = await batchRepository.findStationNamesByIds(stationIds);
+      return <String, String>{
+        for (final stationId in stationIds) stationId: ?names[stationId],
+      };
+    }
+    final names = <String, String>{};
+    for (final stationId in stationIds) {
+      final station = await repository.getStationDetail(stationId);
+      if (station.id != stationId) {
+        throw StateError('station identity mismatch');
+      }
+      names[stationId] = station.nameKo;
+    }
+    return names;
+  };
+}
+
 extension _HomeScreenNavigation on _HomeScreenState {
   void _openInquiry() {
     unawaited(

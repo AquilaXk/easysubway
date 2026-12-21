@@ -917,6 +917,29 @@ void main() {
     expect(afterInvalidate.id, 'station-sadang');
   });
 
+  test('findStationNamesByIds는 여러 역 이름을 단일 IN 조회로 반환한다', () async {
+    final interceptor = _StationSqlRecordingInterceptor();
+    final database = CatalogDatabase(
+      NativeDatabase.memory().interceptWith(interceptor),
+    );
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    final repository = DriftStationRepository(database: database);
+    interceptor.selects.clear();
+
+    final names = await repository.findStationNamesByIds([
+      'station-sangnoksu',
+      'station-sadang',
+      'station-missing',
+      'station-sadang',
+    ]);
+
+    expect(names, {'station-sangnoksu': '상록수', 'station-sadang': '사당'});
+    expect(interceptor.selects, hasLength(1));
+    expect(interceptor.selects.single, contains('FROM stations WHERE id IN ('));
+    expect(interceptor.selects.single, isNot(contains('station_lines')));
+  });
+
   test('findCanonicalStationIds는 빈 입력·다중 청크(>500)·별칭 매핑을 정확히 해석한다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);

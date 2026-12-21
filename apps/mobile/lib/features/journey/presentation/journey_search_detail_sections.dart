@@ -227,6 +227,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                   snapshot: snapshot,
                   controller: alarmController,
                   stationNameResolver: widget.stationNameResolver!,
+                  stationNamesResolver: widget.stationNamesResolver,
                   now: widget.getOffAlarmNow ?? DateTime.now,
                 ),
                 const SizedBox(height: EasySubwaySpacing.sm),

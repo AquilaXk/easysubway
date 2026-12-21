@@ -19,6 +19,7 @@ part 'drift_station_search.dart';
 class DriftStationRepository
     implements
         StationSearchRepository,
+        StationNameBatchRepository,
         StationSearchCache,
         StationLineFilterRepository,
         NetworkMapRepository {
@@ -111,6 +112,11 @@ class DriftStationRepository
   @override
   Future<StationDetail> getStationDetail(String stationId) =>
       _getStationDetail(stationId);
+
+  @override
+  Future<Map<String, String>> findStationNamesByIds(
+    Iterable<String> stationIds,
+  ) => _findStationNamesByIds(stationIds);
 
   @override
   Future<List<StationExitInfo>> listStationExits(String stationId) =>

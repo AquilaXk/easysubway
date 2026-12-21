@@ -1518,6 +1518,97 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('경로 결과 역명은 역별 반복 조회 대신 한 번의 배치 조회로 해소한다', (tester) async {
+    final batches = <Set<String>>[];
+    final repository = _Repository()
+      ..journeyIds = <String>['journey-spec', 'journey-spec-express'];
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      stationNamesResolver: (stationIds) async {
+        batches.add(Set<String>.of(stationIds));
+        return <String, String>{
+          for (final stationId in stationIds)
+            stationId: await _specStationName(stationId),
+        };
+      },
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    expect(batches, hasLength(1));
+    expect(batches.single.length, greaterThan(1));
+    expect(find.text('2호선 강남역', findRichText: true), findsOneWidget);
+    expect(find.textContaining('st-'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('배치 역명 조회 실패는 역 폴백을 유지하고 다음 검색에서 다시 시도한다', (tester) async {
+    final crashlytics = _RecordingCrashlytics();
+    replaceCrashlyticsGatewayForTest(crashlytics);
+    addTearDown(resetCrashlyticsGateway);
+    final repository = _Repository()..journeyIds = <String>['journey-spec'];
+    final attempts = <Set<String>>[];
+    await _pumpScreen(
+      tester,
+      repository: repository,
+      stationNamesResolver: (stationIds) async {
+        attempts.add(Set<String>.of(stationIds));
+        if (attempts.length == 1) throw StateError('station batch failed');
+        return <String, String>{
+          for (final stationId in stationIds)
+            stationId: await _specStationName(stationId),
+        };
+      },
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '경로 찾기'));
+    await tester.pumpAndSettle();
+
+    expect(attempts, hasLength(1));
+    expect(find.textContaining('st-'), findsNothing);
+    expect(find.text('강남역'), findsNothing);
+    expect(crashlytics.errors, hasLength(1));
+
+    await tester.tap(find.byKey(const Key('journey-result-edit-route-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('journey-search-submit-button')));
+    await tester.pumpAndSettle();
+
+    expect(attempts, hasLength(2));
+    expect(attempts[1], attempts[0]);
+    expect(find.text('2호선 강남역', findRichText: true), findsOneWidget);
+    expect(find.textContaining('st-'), findsNothing);
+    expect(crashlytics.errors, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Home Journey batch station resolver는 exact ID만 이름으로 해소한다', () async {
+    final resolver = journeyAlarmStationNamesResolver(
+      _StationRepository(_stationDetail('station-destination', '춘천')),
+    );
+
+    expect(await resolver({'station-destination'}), {
+      'station-destination': '춘천',
+    });
+    await expectLater(
+      resolver({'station-destination', 'station-other'}),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('Home Journey batch station resolver는 배치 조회를 우선한다', () async {
+    final repository = _BatchStationRepository();
+    final resolver = journeyAlarmStationNamesResolver(repository);
+
+    expect(await resolver({'station-destination', 'station-missing'}), {
+      'station-destination': '춘천',
+    });
+    expect(repository.batchRequests, [
+      {'station-destination', 'station-missing'},
+    ]);
+    expect(repository.detailCalls, 0);
+  });
+
   testWidgets('journey search는 다중 구간 환승 경로에서 계단 없는 경로 표시, 경강선 노선명을 지원한다', (
     tester,
   ) async {
@@ -2881,6 +2972,8 @@ Future<void> _pumpScreen(
   GetOffAlarmController? getOffAlarmController,
   FavoriteRouteRepository? favoriteRouteRepository,
   Future<String> Function(String stationId)? stationNameResolver,
+  Future<Map<String, String>> Function(Set<String> stationIds)?
+  stationNamesResolver,
   DateTime Function()? getOffAlarmNow,
   DateTime Function()? journeyNow,
   bool hasUnlimitedTransitPass = false,
@@ -2904,6 +2997,7 @@ Future<void> _pumpScreen(
         getOffAlarmController: getOffAlarmController,
         favoriteRouteRepository: favoriteRouteRepository,
         stationNameResolver: stationNameResolver,
+        stationNamesResolver: stationNamesResolver,
         getOffAlarmNow: getOffAlarmNow,
         journeyNow: journeyNow ?? () => DateTime.utc(2026, 8, 12),
         hasUnlimitedTransitPass: hasUnlimitedTransitPass,
@@ -3695,6 +3789,32 @@ class _StationRepository implements StationSearchRepository {
 
   @override
   Future<StationDetail> getStationDetail(String stationId) async => detail;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _BatchStationRepository
+    implements StationSearchRepository, StationNameBatchRepository {
+  int detailCalls = 0;
+  final List<Set<String>> batchRequests = <Set<String>>[];
+
+  @override
+  Future<StationDetail> getStationDetail(String stationId) async {
+    detailCalls++;
+    throw StateError('unused');
+  }
+
+  @override
+  Future<Map<String, String>> findStationNamesByIds(
+    Iterable<String> stationIds,
+  ) async {
+    final ids = stationIds.toSet();
+    batchRequests.add(ids);
+    return <String, String>{
+      if (ids.contains('station-destination')) 'station-destination': '춘천',
+    };
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
