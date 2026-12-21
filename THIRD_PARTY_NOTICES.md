@@ -27,7 +27,7 @@ http://www.apache.org/licenses/
 - **Attribution**: Copyright (c) 2018-2026 The Tabler Authors (Paweł Kuna)
 - **Vendored / Ported Assets & Files**:
   - Backend: `backend/src/main/resources/static/vendor/tabler-icons-3.53.0/{LICENSE,SHA256SUMS.txt,icons/*.svg}`, `backend/src/main/resources/static/icons/{admin-symbols.svg,tabler-symbols.svg}`, `backend/src/main/resources/static/css/{admin-data.css,operator-v3.css}` (vendored SVG icon masks only)
-  - Mobile: `apps/mobile/assets/icons/tabler/{LICENSE,*.svg}`, `apps/mobile/assets/icons/*.svg`, `apps/mobile/lib/core/ui/app_svg_icon.dart`
+  - Mobile: `apps/mobile/assets/icons/tabler/{LICENSE,*.svg}`, `apps/mobile/assets/icons/{arrive,calendar,charge,depart,diabled_toilet,elevator,escalator,fast,lost_item,normal,nursing,slow,toilet,train,transfer}.svg`, `apps/mobile/lib/core/ui/app_svg_icon.dart`
 
 ```text
 MIT License
