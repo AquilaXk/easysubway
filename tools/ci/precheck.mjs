@@ -729,6 +729,13 @@ export function createChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "mirrors",
+      script: "tools/repo/sync-component-mirrors.mjs",
+      args: ["--check"],
+      pathPrefixes: ["contracts/", "tools/datapack/", "tools/repo/sync-component-mirrors"],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
