@@ -33,8 +33,6 @@ final class RouteBundleSqliteSchemaReader {
 	static final ObjectMapper JSON = new ObjectMapper();
 	private static final DateTimeFormatter SERVICE_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 	private static final HexFormat HEX = HexFormat.of();
-	private static final ThreadLocal<MessageDigest> SHA256_DIGEST = ThreadLocal.withInitial(
-		RouteBundleSqliteSchemaReader::newSha256Digest);
 
 	private RouteBundleSqliteSchemaReader() {
 	}
@@ -236,9 +234,7 @@ final class RouteBundleSqliteSchemaReader {
 	}
 
 	static String sha256(byte[] bytes) {
-		MessageDigest digest = SHA256_DIGEST.get();
-		digest.reset();
-		return HEX.formatHex(digest.digest(bytes));
+		return HEX.formatHex(newSha256Digest().digest(bytes));
 	}
 
 	static String requireSha256(String value, String field) {
