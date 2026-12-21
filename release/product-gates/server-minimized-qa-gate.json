@@ -69,7 +69,7 @@
       "manualTarget": "favorite station, favorite route, and report receipt metadata survive catalog pack swap",
       "localEvidencePath": ".evidence/evidence/server-minimization/pr10/android/user-db-migration",
       "evidence": ["flutter_test_output", "ui_tree_dump"],
-      "linkedArtifacts": ["apps/mobile/lib/core/database/user", "apps/mobile/lib/features/favorites/data/drift_favorite_repositories.dart", "apps/mobile/test/features/favorites/drift_favorite_repositories_test.dart"]
+      "linkedArtifacts": ["apps/mobile/lib/core/database/user/user_database.dart", "apps/mobile/lib/features/favorites/data/drift_favorite_repositories.dart", "apps/mobile/test/features/favorites/drift_favorite_repositories_test.dart"]
     },
     {
       "id": "android_photo_picker_process_death_recovery",
