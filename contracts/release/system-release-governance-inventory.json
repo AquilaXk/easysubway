@@ -4,11 +4,11 @@
   "files": [
     {
       "path": ".github/workflows/datapack-release.yml",
-      "sha256": "8f82c06bff8a1d63bc5dd2fc9da3d3aedec8fac3f4c3f0f2a6f5b96c097383c7"
+      "sha256": "f597828d79ff771cea57ad827f0f7f6f0620a24d989b14493ca066cd90264216"
     },
     {
       "path": ".github/workflows/release-artifacts.yml",
-      "sha256": "598b1096cbea9da2f68df69381492f5ff32a26fafe7ba10c33e08e3c8abc783d"
+      "sha256": "b173847403b01463f34ed5443478c42ecb66d8697045892b466be3336bdaa7c0"
     },
     {
       "path": "apps/mobile/pubspec.yaml",

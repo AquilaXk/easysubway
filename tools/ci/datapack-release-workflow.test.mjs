@@ -1135,14 +1135,14 @@ test("production-publish는 attested candidate를 no-rebuild로 소비한다", (
     return value;
   };
   assert.match(yml, /GH_TOKEN:\s*\$\{\{ github\.token \}\}/);
+  assert.doesNotMatch(yml, /EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN/);
 
   const runs = step("Data Pack Release / Validate production candidate and promotion runs");
   assert.match(runs, /if:\s*\$\{\{ steps\.release-mode\.outputs\.mode == 'production-publish' \}\}/);
   assert.match(runs, /CANDIDATE_RUN_ID: \$\{\{ steps\.release-mode\.outputs\.candidate_run_id \}\}/);
   assert.match(runs, /PROMOTION_RUN_ID: \$\{\{ steps\.release-mode\.outputs\.promotion_run_id \}\}/);
-  assert.match(runs, /EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
-  assert.doesNotMatch(runs, /GH_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
-  assert.match(runs, /GH_TOKEN="\$\{EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN\}" gh api "repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}/);
+  assert.doesNotMatch(runs, /GH_TOKEN=/);
+  assert.match(runs, /gh api "repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}\/actions\/runs\/\$\{PROMOTION_RUN_ID\}"/);
   assert.match(runs, /\.github\/workflows\/datapack-release\.yml/);
   assert.match(runs, /\.github\/workflows\/datapack-promotion\.yml/);
   assert.match(runs, /promotion_ref\}" == "main"/);
@@ -1165,11 +1165,10 @@ test("production-publish는 attested candidate를 no-rebuild로 소비한다", (
   ]) assert.match(runs, predicate);
 
   const metadata = step("Data Pack Release / Validate production artifact metadata");
-  assert.match(metadata, /EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
-  assert.doesNotMatch(metadata, /GH_TOKEN: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
+  assert.doesNotMatch(metadata, /GH_TOKEN=/);
   assert.match(metadata, /repos\/\$\{GITHUB_REPOSITORY\}\/actions\/runs/);
   assert.match(metadata, /repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}\/actions\/runs/);
-  assert.match(metadata, /GH_TOKEN="\$\{EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN\}" gh api "repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}/);
+  assert.match(metadata, /gh api "repos\/\$\{EASYSUBWAY_HUB_REPOSITORY\}\/actions\/runs\/\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}\/artifacts/);
   assert.match(metadata, /easysubway-datapack-candidate-\$\{EASYSUBWAY_DATAPACK_CANDIDATE_RUN_ID\}/);
   assert.match(metadata, /easysubway-datapack-promotion-\$\{EASYSUBWAY_DATAPACK_PROMOTION_RUN_ID\}/);
   assert.match(metadata, /require-workflow-artifact\.mjs/);
@@ -1179,9 +1178,10 @@ test("production-publish는 attested candidate를 no-rebuild로 소비한다", (
   assert.match(candidateDownload, /github-token: \$\{\{ github\.token \}\}/);
   const promotionDownload = step("Data Pack Release / Download exact promotion artifact");
   assert.match(promotionDownload, /repository: AquilaXk\/easysubway/);
-  assert.match(promotionDownload, /github-token: \$\{\{ secrets\.EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN \}\}/);
+  assert.match(promotionDownload, /github-token: \$\{\{ github\.token \}\}/);
 
   const verify = step("Data Pack Release / Verify attested promotion and candidate bytes");
+  assert.doesNotMatch(verify, /GH_TOKEN:/);
   assert.match(verify, /gh attestation verify[\s\S]*?--repo "\$\{EASYSUBWAY_HUB_REPOSITORY\}"[\s\S]*?--signer-workflow "AquilaXk\/easysubway\/\.github\/workflows\/datapack-promotion\.yml"[\s\S]*?--source-ref refs\/heads\/main[\s\S]*?--deny-self-hosted-runners/);
   assert.match(verify, /validate-promotion-request\.mjs/);
   assert.match(verify, /promotion_entries.*== 3/);

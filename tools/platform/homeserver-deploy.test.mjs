@@ -96,6 +96,8 @@ test(".github/workflows/homeserver-deploy.yml enforces Tailscale OAuth, strict k
   assert.doesNotMatch(workflow, /TRIGGERING_ACTOR.*!= "github-actions\[bot\]" && "\$\{INPUT_ACTION\}" == "deploy"/);
   assert.match(workflow, /workflows\/backend-ci\.yml\/runs\?branch=main&status=success&head_sha=/);
   assert.match(workflow, /workflows\/backend-release-artifacts\.yml\/runs\?branch=main&status=success&head_sha=[\s\S]*?\.conclusion == "success"/);
+  assert.doesNotMatch(workflow, /EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN/);
+  assert.match(workflow, /- name: Resolve immutable backend image digest[\s\S]*?GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(workflow, /--print-staged-sha256/);
   assert.match(workflow, /git -C "\$\{HOME_APP_DIR\}\/repo" clean -fd/);
   assert.match(workflow, /--check-staged "\$\{EXPECTED_STAGED_SHA256\}"/);

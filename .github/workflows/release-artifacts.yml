@@ -186,7 +186,7 @@ jobs:
           node-version: "24"
       - name: Data Pack Mobile Compatibility / Validate candidate run and artifact
         env:
-          EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           CANDIDATE_RUN_ID: ${{ inputs.datapack_candidate_run_id }}
         run: |
           set -euo pipefail
@@ -195,7 +195,7 @@ jobs:
             echo "candidate run ID must be a positive decimal" >&2
             exit 1
           fi
-          metadata="$(GH_TOKEN="${EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN}" gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}" --jq '[.id, .conclusion, .repository.full_name, .head_repository.full_name, .event, .head_sha, .path] | @tsv')"
+          metadata="$(gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}" --jq '[.id, .conclusion, .repository.full_name, .head_repository.full_name, .event, .head_sha, .path] | @tsv')"
           IFS=$'\t' read -r run_id conclusion repository head_repository event head_sha workflow_path_raw <<< "${metadata}"
           workflow_path="${workflow_path_raw%@*}"
           if [[ "${run_id}" != "${CANDIDATE_RUN_ID}" || "${conclusion}" != "success" \
@@ -206,7 +206,7 @@ jobs:
             exit 1
           fi
           echo "CANDIDATE_HEAD_SHA=${head_sha}" >> "${GITHUB_ENV}"
-          GH_TOKEN="${EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN}" gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}/artifacts?name=easysubway-datapack-candidate-${CANDIDATE_RUN_ID}&per_page=100" > "${RUNNER_TEMP}/candidate-artifacts.json"
+          gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}/artifacts?name=easysubway-datapack-candidate-${CANDIDATE_RUN_ID}&per_page=100" > "${RUNNER_TEMP}/candidate-artifacts.json"
           node tools/ci/require-workflow-artifact.mjs "${RUNNER_TEMP}/candidate-artifacts.json" "easysubway-datapack-candidate-${CANDIDATE_RUN_ID}" "${CANDIDATE_RUN_ID}" "${head_sha}"
       - name: Data Pack Mobile Compatibility / Download candidate
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -215,7 +215,7 @@ jobs:
           name: easysubway-datapack-candidate-${{ inputs.datapack_candidate_run_id }}
           path: ${{ runner.temp }}/candidate
           run-id: ${{ inputs.datapack_candidate_run_id }}
-          github-token: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
+          github-token: ${{ github.token }}
       - name: Data Pack Mobile Compatibility / Build evidence
         run: node tools/release/build-datapack-mobile-compatibility-evidence.mjs --component "${RUNNER_TEMP}/candidate/data-component-manifest.json" --manifest "${RUNNER_TEMP}/candidate/catalog/current.json" --matrix contracts/datapack/compatibility-matrix.json --pubspec apps/mobile/pubspec.yaml --output "${RUNNER_TEMP}/compatibility-evidence.json"
       - name: Data Pack Mobile Compatibility / Upload evidence

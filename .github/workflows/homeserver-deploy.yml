@@ -164,7 +164,7 @@ jobs:
         id: resolve
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           INPUT_ACTION: ${{ steps.validate.outputs.action }}
           INPUT_IMAGE_REF: ${{ steps.validate.outputs.image_ref }}

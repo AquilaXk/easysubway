@@ -39,6 +39,36 @@ test("계약에 분류한 저장소·환경 전용·미등록 secret은 모두 �
   }
 });
 
+test("모노레포 동일 저장소 아티팩트 조회 워크플로는 구 교차 저장소 PAT 없이 github.token만 쓴다", () => {
+  const workflows = repositoryWorkflows();
+  const retiredReadPats = [
+    "EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN",
+    "EASYSUBWAY_HUB_ARTIFACT_READ_TOKEN",
+    "EASYSUBWAY_RELEASE_ARTIFACTS_READ_TOKEN",
+  ];
+  for (const [file, text] of Object.entries(workflows)) {
+    for (const tokenName of retiredReadPats) {
+      assert.equal(text.includes(tokenName), false, `${file} must not reference retired PAT ${tokenName}`);
+    }
+  }
+  const table = classificationTable(contract);
+  for (const tokenName of retiredReadPats) {
+    assert.equal(table.has(tokenName), false, `${tokenName} must not remain in workflow-secret-classification.json`);
+  }
+  assert.match(workflows["datapack-promotion.yml"], /permissions:\n[\s\S]*?actions: read/);
+  assert.match(workflows["datapack-promotion.yml"], /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.equal((workflows["datapack-promotion.yml"].match(/github-token: \$\{\{ github\.token \}\}/g) ?? []).length, 3);
+  assert.match(
+    workflows["release-artifacts.yml"],
+    /datapack-mobile-compatibility:[\s\S]*?actions: read[\s\S]*?GH_TOKEN: \$\{\{ github\.token \}\}[\s\S]*?github-token: \$\{\{ github\.token \}\}/,
+  );
+  assert.match(workflows["datapack-release.yml"], /permissions:\n[\s\S]*?actions: read\n\s+attestations: read/);
+  assert.match(
+    workflows["homeserver-deploy.yml"],
+    /- name: Resolve immutable backend image digest[\s\S]*?GH_TOKEN: \$\{\{ github\.token \}\}/,
+  );
+});
+
 const SECRET = "EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL";
 const jobWith = (extra, name = SECRET) =>
   `jobs:\n  refresh:\n    runs-on: ubuntu-latest\n${extra}    steps:\n      - run: echo\n        env:\n          X: \${{ secrets.${name} }}\n`;

@@ -64,7 +64,6 @@ jobs:
       - name: Data Pack Promotion / Validate candidate producer runs
         env:
           CANDIDATE_RUN_ID: ${{ inputs.candidateRunId }}
-          EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
         run: |
           set -euo pipefail
           data_repository="AquilaXk/easysubway"
@@ -72,7 +71,7 @@ jobs:
             echo "candidate run ID must be a positive decimal" >&2
             exit 1
           fi
-          candidate_metadata="$(GH_TOKEN="${EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN}" gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}" --jq '[.id, .conclusion, .repository.full_name, .head_repository.full_name, .event, .head_sha, .path] | @tsv')"
+          candidate_metadata="$(gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}" --jq '[.id, .conclusion, .repository.full_name, .head_repository.full_name, .event, .head_sha, .path] | @tsv')"
           IFS=$'\t' read -r actual_run_id conclusion repository head_repository event head_sha workflow_path_raw <<< "${candidate_metadata}"
           workflow_path="${workflow_path_raw%@*}"
           if [[ "${actual_run_id}" != "${CANDIDATE_RUN_ID}" || "${conclusion}" != "success" \
@@ -87,7 +86,6 @@ jobs:
       - name: Data Pack Promotion / Validate candidate artifact metadata
         env:
           CANDIDATE_RUN_ID: ${{ inputs.candidateRunId }}
-          EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
         run: |
           set -euo pipefail
           data_repository="AquilaXk/easysubway"
@@ -95,7 +93,7 @@ jobs:
             "easysubway-datapack-candidate-${CANDIDATE_RUN_ID}" \
             "easysubway-datapack-candidate-execution-evidence-${CANDIDATE_RUN_ID}"; do
             candidate_artifacts="${RUNNER_TEMP}/${artifact_name}-artifacts.json"
-            GH_TOKEN="${EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN}" gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}/artifacts?name=${artifact_name}&per_page=100" > "${candidate_artifacts}"
+            gh api "repos/${data_repository}/actions/runs/${CANDIDATE_RUN_ID}/artifacts?name=${artifact_name}&per_page=100" > "${candidate_artifacts}"
             node tools/ci/require-workflow-artifact.mjs \
               "${candidate_artifacts}" "${artifact_name}" "${CANDIDATE_RUN_ID}" "${CANDIDATE_HEAD_SHA}"
           done
@@ -107,7 +105,7 @@ jobs:
           name: easysubway-datapack-candidate-${{ inputs.candidateRunId }}
           path: ${{ runner.temp }}/candidate
           run-id: ${{ inputs.candidateRunId }}
-          github-token: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Data Pack Promotion / Download candidate execution evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -116,7 +114,7 @@ jobs:
           name: easysubway-datapack-candidate-execution-evidence-${{ inputs.candidateRunId }}
           path: ${{ runner.temp }}/candidate-execution-evidence
           run-id: ${{ inputs.candidateRunId }}
-          github-token: ${{ secrets.EASYSUBWAY_DATA_ARTIFACT_READ_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Data Pack Promotion / Validate compatibility evidence artifact
         env:
