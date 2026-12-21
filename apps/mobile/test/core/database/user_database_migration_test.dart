@@ -955,6 +955,59 @@ void main() {
     expect(planText, contains('idx_route_search_history_region_searched_at'));
     expect(planText, isNot(contains('USE TEMP B-TREE FOR ORDER BY')));
   });
+
+  test('인덱스 없는 구버전 DB는 업그레이드 때 인덱스를 한 번 만들고 재열기에는 다시 만들지 않는다', () async {
+    final file = await _legacyDatabase(
+      prefix: 'easysubway-user-legacy-index-',
+      userVersion: 3,
+      build: (legacy) {
+        legacy.execute(_legacyFavoriteStationsBeforeV4);
+        legacy.execute(_legacyFavoriteFacilities);
+        legacy.execute(_legacyFavoriteRoutes);
+        legacy.execute(_legacySearchHistoryFromV3);
+        legacy.execute(_legacyRouteSearchHistoryFromV3);
+        legacy.execute(_legacyReportReceiptsFromV2);
+      },
+    );
+
+    const expectedIndexes = <String>{
+      'idx_route_search_history_region_searched_at',
+      'idx_search_history_region_searched_at',
+      'idx_favorite_stations_added_at',
+      'idx_favorite_facilities_station_added_at',
+      'idx_favorite_facilities_added_at',
+      'idx_favorite_routes_added_at',
+      'idx_favorite_routes_stations',
+      'idx_report_receipts_report_id',
+      'idx_report_receipts_created_at',
+    };
+
+    Future<Set<String>> openAndCollectIndexes() async {
+      final database = UserDatabase(NativeDatabase(file));
+      try {
+        await database.customSelect('SELECT 1').get();
+        final rows = await database
+            .customSelect(
+              "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'",
+            )
+            .get();
+        return {for (final row in rows) row.read<String>('name')};
+      } finally {
+        await database.close();
+      }
+    }
+
+    expect(await openAndCollectIndexes(), expectedIndexes);
+
+    // 버전 판정(user_version=5) 뒤에는 매 열기마다 CREATE INDEX를 다시 실행하지 않는다.
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP INDEX idx_favorite_stations_added_at');
+    raw.close();
+    expect(
+      await openAndCollectIndexes(),
+      expectedIndexes.difference(const {'idx_favorite_stations_added_at'}),
+    );
+  });
 }
 
 /// v4 재작성 INSERT를 실패시켜 복구 경로로 보내는 fixture.
