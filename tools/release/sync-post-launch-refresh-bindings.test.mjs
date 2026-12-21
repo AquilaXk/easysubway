@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   POST_LAUNCH_GATE_PATH,
   collectPostLaunchRefreshBindingPaths,
+  collectReleaseBoundPaths,
   syncPostLaunchRefreshBindings,
 } from "./sync-post-launch-refresh-bindings.mjs";
 
@@ -184,4 +185,9 @@ test("collectPostLaunchRefreshBindingPaths returns sorted unique bound paths inc
   assert.ok(boundPaths.includes("apps/mobile/pubspec.yaml"));
   assert.ok(boundPaths.includes("release/product-gates/operations-release-evidence.json"));
   assert.equal(new Set(boundPaths).size, boundPaths.length);
+
+  const allReleaseBoundPaths = collectReleaseBoundPaths({ repositoryRoot: REPO_ROOT });
+  assert.ok(allReleaseBoundPaths.includes("tools/release/validate-system-release-manifest.mjs"));
+  assert.ok(allReleaseBoundPaths.includes(".github/workflows/datapack-release.yml"));
+  assert.equal(new Set(allReleaseBoundPaths).size, allReleaseBoundPaths.length);
 });

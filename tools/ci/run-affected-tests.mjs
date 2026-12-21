@@ -15,10 +15,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  GOVERNANCE_INVENTORY_PATH,
   POST_LAUNCH_GATE_PATH,
-  collectPostLaunchRefreshBindingPaths,
+  collectReleaseBoundPaths,
 } from '../release/sync-post-launch-refresh-bindings.mjs';
-import { governanceInventoryPaths } from '../release/validate-system-release-manifest.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -288,23 +288,21 @@ function addImportedTestsSinglePass(nonDirectChanged, allTests, repoRoot, affect
 }
 
 const RELEASE_GOVERNANCE_TEST_PATH = 'tools/ops/validate-production-readiness-evidence.test.mjs';
-const GOVERNANCE_INVENTORY_PATH = 'contracts/release/system-release-governance-inventory.json';
 
 function addReleaseGovernanceTests(changedFiles, repoRoot, affected) {
   if (!existsSync(path.join(repoRoot, RELEASE_GOVERNANCE_TEST_PATH))) return;
   const boundFiles = new Set([
     POST_LAUNCH_GATE_PATH,
     GOVERNANCE_INVENTORY_PATH,
-    ...governanceInventoryPaths,
   ]);
   const gateFullPath = path.join(repoRoot, POST_LAUNCH_GATE_PATH);
   if (existsSync(gateFullPath)) {
     try {
-      for (const boundPath of collectPostLaunchRefreshBindingPaths({ repositoryRoot: repoRoot })) {
+      for (const boundPath of collectReleaseBoundPaths({ repositoryRoot: repoRoot })) {
         boundFiles.add(boundPath);
       }
     } catch {
-      // Fail closed if the gate manifest is unreadable or malformed.
+      // Fail closed if the gate or governance manifest is unreadable or malformed.
       affected.add(RELEASE_GOVERNANCE_TEST_PATH);
       return;
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
@@ -11,6 +11,7 @@ import {
 } from "../lib/read-regular-file.mjs";
 
 export const POST_LAUNCH_GATE_PATH = "release/product-gates/post-launch-operations-review-gate.json";
+export const GOVERNANCE_INVENTORY_PATH = "contracts/release/system-release-governance-inventory.json";
 
 // 실측·안전 제약 상한: 제품 게이트 JSON(현재 ~15 KiB)과 결속 대상 파일(현재 워크플로·계약·스크립트 < 1 MiB)의
 // 비신뢰/비정상 비대화 입력을 차단하기 위한 Fail-Closed 상한.
@@ -86,6 +87,37 @@ export function collectPostLaunchRefreshBindingPaths({
   for (const binding of refreshBindings) {
     for (const file of binding.files) {
       uniquePaths.add(file.path);
+    }
+  }
+  return [...uniquePaths].sort(codepointCompare);
+}
+
+export function collectReleaseBoundPaths({
+  repositoryRoot,
+  gateRelativePath = POST_LAUNCH_GATE_PATH,
+  inventoryRelativePath = GOVERNANCE_INVENTORY_PATH,
+} = {}) {
+  const uniquePaths = new Set(
+    collectPostLaunchRefreshBindingPaths({ repositoryRoot, gateRelativePath }),
+  );
+  if (!isSafeRelativePath(inventoryRelativePath)) {
+    throw new Error("inventoryRelativePath is unsafe");
+  }
+  const inventoryPath = path.join(path.resolve(repositoryRoot), inventoryRelativePath);
+  if (existsSync(inventoryPath)) {
+    const raw = readFileSync(inventoryPath, "utf8");
+    if (Buffer.byteLength(raw, "utf8") > MAX_GATE_BYTES) {
+      throw new Error(`governance inventory exceeds max bytes (${MAX_GATE_BYTES})`);
+    }
+    const inventory = JSON.parse(raw);
+    if (!Array.isArray(inventory?.files)) {
+      throw new Error("governance inventory: files must be an array");
+    }
+    for (const entry of inventory.files) {
+      if (!isSafeRelativePath(entry?.path)) {
+        throw new Error(`governance inventory: unsafe path: ${String(entry?.path)}`);
+      }
+      uniquePaths.add(entry.path);
     }
   }
   return [...uniquePaths].sort(codepointCompare);

@@ -6,8 +6,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.mjs";
-import { collectPostLaunchRefreshBindingPaths } from "../release/sync-post-launch-refresh-bindings.mjs";
-import { governanceInventoryPaths } from "../release/validate-system-release-manifest.mjs";
+import { collectReleaseBoundPaths } from "../release/sync-post-launch-refresh-bindings.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -626,8 +625,8 @@ function resolveReleaseGovernancePathPrefixes(repositoryRoot) {
     "tools/release/",
   ];
   try {
-    const boundPaths = collectPostLaunchRefreshBindingPaths({ repositoryRoot });
-    return [...new Set([...basePrefixes, ...boundPaths, ...governanceInventoryPaths])];
+    const boundPaths = collectReleaseBoundPaths({ repositoryRoot });
+    return [...new Set([...basePrefixes, ...boundPaths])];
   } catch {
     // Fail closed: if post-launch gate bindings cannot be parsed, run release-governance-contracts unconditionally.
     return null;
