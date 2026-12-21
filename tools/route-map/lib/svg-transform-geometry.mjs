@@ -707,3 +707,42 @@ export function firstCoordinateToken(value) {
   const first = value.trim().split(/[\s,]+/)[0];
   return first === "" ? null : first;
 }
+
+// 지도 본문을 통째로 감싸는 래퍼 레이어 id(바깥 → 안 순서). 권역마다 이름이
+// 다르지만 성격은 같다 — 그 안의 모든 좌표가 래퍼 transform을 거쳐 최종 root
+// 좌표가 되므로, 컴파일(.vec)·오너 라벨 sidecar·표장 obstacle이 전부 같은
+// 변환을 흡수해야 팩 좌표(route_map_positions)와 한 좌표계에 놓인다.
+//   - main-map-scaled-layer      : seoul(translate + scale(0.455))
+//   - map-content-positioned-layer: daejeon v3(translate(0 88) — 오너가 상단
+//     안내 영역과의 겹침을 피하려고 본문을 88px 내렸다. #2068 실측)
+// 두 래퍼가 한 SVG에 함께 오면 SVG transform 합성 규칙과 같은 순서로 이어
+// 붙인다(현행 5권역 소스에는 각각 하나씩만 존재).
+const MAP_WRAPPER_LAYER_IDS = [
+  "main-map-scaled-layer",
+  "map-content-positioned-layer",
+];
+const MAP_WRAPPER_TRANSFORM_PATTERNS = Object.freeze(
+  MAP_WRAPPER_LAYER_IDS.map(
+    (layerId) =>
+      new RegExp(
+        `<g\\b(?=[^>]*\\bid="${layerId}")(?=[^>]*\\btransform="([^"]+)")[^>]*>`,
+      ),
+  ),
+);
+
+export function mapWrapperTransform(svgText) {
+  const parts = [];
+  for (const pattern of MAP_WRAPPER_TRANSFORM_PATTERNS) {
+    const transform = svgText.match(pattern)?.[1];
+    if (transform) parts.push(transform);
+  }
+  return parts.length ? parts.join(" ") : undefined;
+}
+
+export function mapScaleAndTranslateFrom(svgText) {
+  const mapTransform = mapWrapperTransform(svgText);
+  return {
+    mapScale: scaleFromMapTransform(mapTransform),
+    mapTranslate: parseTranslate(mapTransform),
+  };
+}
