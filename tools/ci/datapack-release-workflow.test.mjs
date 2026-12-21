@@ -470,6 +470,8 @@ test("map-catalog production publication은 current main·검증된 server-route
   const publish = step("Map catalog publication / Publish immutable OCI objects");
   const handoff = step("Map catalog publication / Write safe handoff");
   assert.ok(preflight.start < build.start && build.start < currentMain.start && currentMain.start < publish.start && publish.start < handoff.start);
+  assert.match(preflight.text, /for name in OCI_MAP_CATALOG_NAMESPACE OCI_MAP_CATALOG_BUCKET OCI_MAP_CATALOG_REGION OCI_MAP_CATALOG_COMPAT_ENDPOINT OCI_MAP_CATALOG_OBJECT_PREFIX; do/);
+  assert.match(preflight.text, /repository variable \$\{name\} must be set to a single-line value/);
   assert.match(preflight.text, /node tools\/ci\/datapack-release-steps\.mjs validate-map-catalog-inputs/);
   assert.ok(mapCatalogStepsSource.includes("const serverRoutePublicBasePattern = /^https:\\/\\/objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com\\/n\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/b\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/o$/;"));
   assert.match(mapCatalogStepsSource, /!serverRoutePublicBasePattern\.test\(serverRoutePublicBaseUrl\) \|\| new URL\(serverRoutePublicBaseUrl\)\.toString\(\) !== serverRoutePublicBaseUrl/);

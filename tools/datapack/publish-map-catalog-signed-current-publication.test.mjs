@@ -84,6 +84,21 @@ test("CLI는 exact publisher credential·runtime identity가 없으면 transport
     }),
     /OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY is required/,
   );
+  await assert.rejects(
+    publishMapCatalogSignedCurrentPublicationCli(args, {
+      OCI_MAP_CATALOG_BUCKET: "easysubway-map-catalog",
+      OCI_MAP_CATALOG_REGION: "ap-seoul-1",
+      OCI_MAP_CATALOG_COMPAT_ENDPOINT: "https://example.compat.objectstorage.ap-seoul-1.oraclecloud.com",
+      OCI_MAP_CATALOG_OBJECT_PREFIX: "map-catalog",
+      OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY: "access",
+      OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY: "secret",
+      GITHUB_REPOSITORY: "AquilaXk/easysubway",
+      GITHUB_SHA: "a".repeat(40),
+      GITHUB_RUN_ID: "123",
+      GITHUB_RUN_ATTEMPT: "1",
+    }),
+    /OCI_MAP_CATALOG_NAMESPACE is required/,
+  );
   await assert.rejects(publishMapCatalogSignedCurrentPublicationCli(["--descriptor", "/descriptor.json"]), /usage:/);
 });
 
