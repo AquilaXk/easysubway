@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -1225,6 +1225,92 @@ test("pre-commit-check.sh fails closed on invalid JSON and stages both fragment 
     } finally {
       rmSync(freshDir, { recursive: true, force: true });
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pre-commit-check.sh blocks unformatted mobile Dart files and unwired widget test parts", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-mobile-dart-"));
+  const fakeSdkRoot = path.join(dir, "fake-sdk");
+  const fakeDart = path.join(fakeSdkRoot, "bin", "dart");
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+  try {
+    git(["init", "-b", "main"]);
+    mkdirSync(path.join(dir, "tools/repo"), { recursive: true });
+    mkdirSync(path.join(dir, "apps/mobile/lib"), { recursive: true });
+    mkdirSync(path.join(dir, "apps/mobile/test/support"), { recursive: true });
+    mkdirSync(path.join(fakeSdkRoot, "bin"), { recursive: true });
+    copyFileSync(
+      path.join(repositoryRoot, "tools/repo/pre-commit-check.sh"),
+      path.join(dir, "tools/repo/pre-commit-check.sh"),
+    );
+    writeFileSync(
+      fakeDart,
+      "#!/bin/sh\necho \"$@\" > dart-args.txt\nexit \"${FAKE_DART_EXIT:-0}\"\n",
+    );
+    chmodSync(fakeDart, 0o755);
+    writeFileSync(path.join(dir, "apps/mobile/lib/sample.dart"), "void sample() {}\n");
+    writeFileSync(path.join(dir, "apps/mobile/test/widget_test.dart"), "void main() {}\n");
+    writeFileSync(
+      path.join(dir, "apps/mobile/test/support/widget_test_orphan.dart"),
+      "part of '../widget_test.dart';\n",
+    );
+    git(["add", "apps/mobile"]);
+
+    assert.throws(
+      () =>
+        execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { ...process.env, FLUTTER_ROOT: fakeSdkRoot, FAKE_DART_EXIT: "1" },
+        }),
+      (error) =>
+        error.status !== 0 &&
+        String(error.stderr).includes("Unformatted mobile Dart files"),
+    );
+    assert.equal(
+      readFileSync(path.join(dir, "apps/mobile/dart-args.txt"), "utf8").trim(),
+      "format --output=none --set-exit-if-changed lib test",
+    );
+
+    assert.throws(
+      () =>
+        execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { ...process.env, FLUTTER_ROOT: fakeSdkRoot },
+        }),
+      (error) =>
+        error.status !== 0 &&
+        String(error.stderr).includes("not declared in widget_test.dart") &&
+        String(error.stderr).includes("widget_test_orphan.dart"),
+    );
+
+    writeFileSync(
+      path.join(dir, "apps/mobile/test/widget_test.dart"),
+      "part 'support/widget_test_orphan.dart';\n\nvoid main() {}\n",
+    );
+    git(["add", "apps/mobile/test/widget_test.dart"]);
+    execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, FLUTTER_ROOT: fakeSdkRoot },
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -171,6 +171,53 @@ if (unstaged.length > 0) {
   fi
 fi
 
+# 2b. Guard mobile Dart formatting and widget test part wiring
+MOBILE_CANDIDATE_FILES="$(git -c core.quotepath=false diff --cached --name-only)"
+if [[ -z "${MOBILE_CANDIDATE_FILES}" ]] && git rev-parse --verify HEAD >/dev/null 2>&1; then
+  MOBILE_CANDIDATE_FILES="$(git -c core.quotepath=false diff --name-only HEAD)"
+fi
+MOBILE_DART_CHANGED="$(grep -E '^apps/mobile/.*\.dart$' <<< "${MOBILE_CANDIDATE_FILES}" || true)"
+
+if [[ -n "${MOBILE_DART_CHANGED}" ]]; then
+  if [[ -n "${FLUTTER_ROOT:-}" ]]; then
+    DART_BIN="${FLUTTER_ROOT}/bin/dart"
+  elif [[ -x "${REPO_ROOT}/.fvm/flutter_sdk/bin/dart" ]]; then
+    DART_BIN="${REPO_ROOT}/.fvm/flutter_sdk/bin/dart"
+  elif [[ -x "${REPO_ROOT}/apps/mobile/.fvm/flutter_sdk/bin/dart" ]]; then
+    DART_BIN="${REPO_ROOT}/apps/mobile/.fvm/flutter_sdk/bin/dart"
+  elif command -v dart >/dev/null 2>&1; then
+    DART_BIN="$(command -v dart)"
+  else
+    echo "❌ [PRE-COMMIT] dart executable not found for mobile Dart format check." >&2
+    echo "❌ [PRE-COMMIT] Set FLUTTER_ROOT, provide an FVM SDK, or add dart to PATH." >&2
+    exit 1
+  fi
+  if [[ ! -x "${DART_BIN}" ]]; then
+    echo "❌ [PRE-COMMIT] dart executable is not runnable: ${DART_BIN}" >&2
+    exit 1
+  fi
+  if ! (cd "${REPO_ROOT}/apps/mobile" && "${DART_BIN}" format --output=none --set-exit-if-changed lib test); then
+    echo "❌ [PRE-COMMIT] Unformatted mobile Dart files. Run: cd apps/mobile && dart format lib test" >&2
+    exit 1
+  fi
+
+  WIDGET_TEST_FILE="${REPO_ROOT}/apps/mobile/test/widget_test.dart"
+  if [[ -f "${WIDGET_TEST_FILE}" ]]; then
+    MISSING_WIDGET_PARTS=""
+    for part_path in "${REPO_ROOT}"/apps/mobile/test/support/widget_test_*.dart; do
+      [[ -e "${part_path}" ]] || continue
+      part_relative="${part_path#${REPO_ROOT}/apps/mobile/test/}"
+      if ! grep -Fq "part '${part_relative}';" "${WIDGET_TEST_FILE}"; then
+        MISSING_WIDGET_PARTS="${MISSING_WIDGET_PARTS} apps/mobile/test/${part_relative}"
+      fi
+    done
+    if [[ -n "${MISSING_WIDGET_PARTS}" ]]; then
+      echo "❌ [PRE-COMMIT] Split widget test parts are not declared in widget_test.dart:${MISSING_WIDGET_PARTS}" >&2
+      exit 1
+    fi
+  fi
+fi
+
 # 3. Check if documentation fragment tool and file exist
 if [[ ! -f "${FRAGMENT_TOOL}" || ! -f "${FRAGMENT_FILE}" ]]; then
   exit 0
