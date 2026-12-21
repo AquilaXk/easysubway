@@ -6,10 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.easysubway.profile.domain.MobilityType;
-import com.easysubway.route.application.port.in.RouteSearchUseCase;
-import com.easysubway.route.application.port.in.SearchRouteCommand;
-import com.easysubway.route.application.port.in.SubmitRouteFeedbackCommand;
+import com.easysubway.route.application.port.out.SaveRouteFeedbackPort;
+import com.easysubway.route.application.port.out.SaveRouteSearchPort;
+import com.easysubway.route.domain.RouteFeedback;
 import com.easysubway.route.domain.RouteFeedbackRating;
+import com.easysubway.route.domain.RouteSearchResult;
+import com.easysubway.route.domain.RouteSearchStatus;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +38,10 @@ class RouteFeedbackAdminPageControllerTest {
 	private MockMvc mockMvc;
 
 	@Autowired
-	private RouteSearchUseCase routeSearchUseCase;
+	private SaveRouteSearchPort saveRouteSearchPort;
+
+	@Autowired
+	private SaveRouteFeedbackPort saveRouteFeedbackPort;
 
 	@Test
 	@DisplayName("관리자는 경로 피드백의 전체와 평점별 건수를 확인한다")
@@ -120,19 +128,34 @@ class RouteFeedbackAdminPageControllerTest {
 	}
 
 	private String createRouteSearch() {
-		return routeSearchUseCase.searchRoute(new SearchRouteCommand(
+		String routeSearchId = "test-route-search-3";
+		saveRouteSearchPort.saveRouteSearch(new RouteSearchResult(
+			routeSearchId,
 			"station-sangnoksu",
+			"상록수",
 			"station-sadang",
-			MobilityType.SENIOR
-		)).routeSearchId();
+			"사당",
+			MobilityType.SENIOR,
+			RouteSearchStatus.FOUND,
+			"line-4",
+			"수도권 4호선",
+			18,
+			List.of(),
+			List.of(),
+			List.of(),
+			LocalDateTime.of(2026, 6, 17, 9, 0)
+		));
+		return routeSearchId;
 	}
 
 	private void submitRouteFeedback(String routeSearchId, String rating, String comment) {
-		routeSearchUseCase.submitRouteFeedback(new SubmitRouteFeedbackCommand(
+		saveRouteFeedbackPort.saveRouteFeedback(new RouteFeedback(
+			UUID.randomUUID().toString(),
 			routeSearchId,
 			"anonymous-user-1",
 			RouteFeedbackRating.valueOf(rating),
-			comment
+			comment,
+			LocalDateTime.now()
 		));
 	}
 }
