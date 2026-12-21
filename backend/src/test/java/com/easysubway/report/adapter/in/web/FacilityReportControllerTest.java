@@ -894,8 +894,8 @@ class FacilityReportControllerTest {
 	}
 
 	@Test
-	@DisplayName("관리자는 신고 상세에서 사진 첨부와 위치 정보를 확인한다")
-	void adminReadsReportDetailWithPhotoAndLocation() throws Exception {
+	@DisplayName("관리자는 신고 상세에서 사진 첨부를 확인하고 요청 좌표는 저장하지 않는다")
+	void adminReadsReportDetailWithPhotoWithoutStoringLocation() throws Exception {
 		UploadedObject uploaded = uploadReportPhotoObject(
 			"client-submission-admin-detail-1",
 			"image/png",
@@ -949,8 +949,8 @@ class FacilityReportControllerTest {
 			.andExpect(jsonPath("$.data.photoSizeBytes").isNumber())
 			.andExpect(jsonPath("$.data.photoDataBase64").doesNotExist())
 			.andExpect(jsonPath("$.data.photoUrl").doesNotExist())
-			.andExpect(jsonPath("$.data.latitude").value(37.302421))
-			.andExpect(jsonPath("$.data.longitude").value(126.866221))
+			.andExpect(jsonPath("$.data.latitude").doesNotExist())
+			.andExpect(jsonPath("$.data.longitude").doesNotExist())
 			.andExpect(jsonPath("$.data.status").value("SUBMITTED"));
 	}
 

@@ -109,7 +109,7 @@ class _UserDataDeletionCopy {
       UserDataDeletionScope.remoteOnly => const _UserDataDeletionCopy(
         title: '보낸 정보 삭제',
         helperText: '보낸 정보 삭제 범위를 확인합니다.',
-        deletedSummary: '보낸 제보와 사진·위치, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.',
+        deletedSummary: '보낸 제보와 사진, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.',
         confirmText: '보낸 정보와 설정이 삭제·익명 처리되고 되돌릴 수 없어요.',
       ),
       UserDataDeletionScope.remoteAndDevice => const _UserDataDeletionCopy(

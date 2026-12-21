@@ -526,10 +526,14 @@ components:
           $ref: "#/components/schemas/PhotoSizeBytes"
         latitude:
           type: number
-          description: 제보 위치 위도. 선택 항목입니다.
+          deprecated: true
+          description: |
+            더 이상 수집하지 않습니다. 하위 호환을 위해 기존 클라이언트가 보낸 값은 무시하고 저장하지 않습니다.
         longitude:
           type: number
-          description: 제보 위치 경도. 선택 항목입니다.
+          deprecated: true
+          description: |
+            더 이상 수집하지 않습니다. 하위 호환을 위해 기존 클라이언트가 보낸 값은 무시하고 저장하지 않습니다.
     ReportStatusView:
       type: object
       additionalProperties: false

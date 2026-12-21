@@ -261,9 +261,7 @@ class FacilityReportController {
 		String photoDataBase64,
 		String photoObjectKey,
 		String photoSha256,
-		Long photoSizeBytes,
-		BigDecimal latitude,
-		BigDecimal longitude
+		Long photoSizeBytes
 	) {
 
 		boolean hasDirectPhoto() {
@@ -289,8 +287,8 @@ class FacilityReportController {
 				photoSha256,
 				photoSizeBytes,
 				null,
-				latitude,
-				longitude
+				null,
+				null
 			);
 		}
 
@@ -309,8 +307,8 @@ class FacilityReportController {
 				photoSha256,
 				photoSizeBytes,
 				null,
-				latitude,
-				longitude
+				null,
+				null
 			);
 		}
 	}

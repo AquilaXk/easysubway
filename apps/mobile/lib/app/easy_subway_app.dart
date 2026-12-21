@@ -14,7 +14,6 @@ import '../features/favorites/favorite_facility.dart';
 import '../features/favorites/domain/favorite_route.dart';
 import '../features/account/presentation/user_data_deletion_screen.dart';
 import '../features/ads/ad_repository.dart';
-import '../features/facility_report/domain/facility_report_location.dart';
 import '../features/facility_report/domain/facility_report_photo.dart';
 import '../features/facility_report/domain/facility_report_repository.dart';
 import '../features/facility_report/domain/facility_report_target.dart';
@@ -36,7 +35,6 @@ import '../mobile_error_reporter.dart';
 import '../features/network_map/domain/network_map_models.dart';
 import '../features/notifications/notification_settings.dart';
 import '../features/onboarding/onboarding.dart';
-import '../features/stations/domain/station_models.dart';
 import '../features/stations/domain/station_repositories.dart';
 import '../features/account/user_data_deletion.dart';
 import 'accessibility_theme.dart';
@@ -572,12 +570,6 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
           builder: (_) => FacilityReportScreen(
             repository: widget.reportRepository,
             target: target!,
-            locationLoader: _facilityReportLocationLoader(
-              widget.locationProvider,
-            ),
-            needsLocationPermissionRequest:
-                widget.locationProvider.needsLocationPermissionRequest,
-            openLocationSettings: widget.locationProvider.openLocationSettings,
             draftTargetStore: draftTargetStore,
             initialPhotoAttachment: photoAttachment,
           ),
@@ -599,21 +591,4 @@ class _EasySubwayHomeState extends State<_EasySubwayHome>
       );
     }
   }
-}
-
-FacilityReportLocationLoader _facilityReportLocationLoader(
-  CurrentLocationProvider provider,
-) {
-  return () async {
-    final CurrentLocation location;
-    try {
-      location = await provider.currentLocation();
-    } on CurrentLocationException catch (error) {
-      throw FacilityReportLocationException(error.message);
-    }
-    return FacilityReportLocation(
-      latitude: location.latitude,
-      longitude: location.longitude,
-    );
-  };
 }

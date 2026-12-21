@@ -263,8 +263,8 @@ public class FacilityReportService implements FacilityReportUseCase, Initializin
 				storedPhoto == null ? null : storedPhoto.thumbnailObjectKey(),
 				photoSha256,
 				photoSizeBytes,
-				command.latitude(),
-				command.longitude(),
+				null,
+				null,
 				LocalDateTime.now(clock),
 				hasText(command.clientSubmissionId()) ? command.clientSubmissionId().trim() : null,
 				receiptTokenHash

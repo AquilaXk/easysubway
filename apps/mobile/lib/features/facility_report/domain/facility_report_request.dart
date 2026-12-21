@@ -12,8 +12,6 @@ class FacilityReportRequest {
     this.photoObjectKey,
     this.photoSha256,
     this.photoSizeBytes,
-    this.latitude,
-    this.longitude,
   });
 
   final String? userId;
@@ -28,8 +26,6 @@ class FacilityReportRequest {
   final String? photoObjectKey;
   final String? photoSha256;
   final int? photoSizeBytes;
-  final double? latitude;
-  final double? longitude;
 
   FacilityReportRequest trimmed() {
     return FacilityReportRequest(
@@ -45,8 +41,6 @@ class FacilityReportRequest {
       photoObjectKey: photoObjectKey?.trim(),
       photoSha256: photoSha256?.trim(),
       photoSizeBytes: photoSizeBytes,
-      latitude: latitude,
-      longitude: longitude,
     );
   }
 
@@ -76,11 +70,6 @@ class FacilityReportRequest {
       json['photoObjectKey'] = request.photoObjectKey;
       json['photoSha256'] = request.photoSha256;
       json['photoSizeBytes'] = request.photoSizeBytes;
-    }
-    // 좌표 한쪽만 저장되면 현장 위치를 잘못 해석할 수 있어 한 쌍일 때만 보낸다.
-    if (request.latitude != null && request.longitude != null) {
-      json['latitude'] = request.latitude;
-      json['longitude'] = request.longitude;
     }
     return json;
   }
@@ -119,8 +108,6 @@ class FacilityReportRequest {
       photoObjectKey: photoObjectKey,
       photoSha256: photoSha256,
       photoSizeBytes: photoSizeBytes,
-      latitude: request.latitude,
-      longitude: request.longitude,
     );
   }
 }

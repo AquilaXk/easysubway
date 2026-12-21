@@ -746,14 +746,18 @@
       "implementationStatus": "disabled",
       "introducedInVersion": "0.1.0",
       "codeOwner": "mobile/backend",
-      "collectionTrigger": "비활성화됨 (클라이언트에서 위치 좌표를 첨부하거나 전송하지 않음)",
+      "collectionTrigger": "비활성화됨 (클라이언트에서 위치 좌표를 첨부하거나 전송하지 않고 서버도 시설 신고 요청의 좌표를 저장하지 않음)",
       "backendTableOrService": [],
       "storageLocations": [],
-      "retentionKo": "위치 정보를 수집하지 않는다.",
-      "deletionKo": "수집하지 않으므로 파기 대상 없음",
-      "deletionImplementation": "수집 비활성화",
+      "retentionKo": "현재 위치 정보를 수집하지 않는다. 이전 버전에서 이미 접수된 신고에 좌표가 남아 있는 경우 운영 데이터는 접수일부터 최대 1년, 제한된 운영 백업은 생성일부터 30일 보관 후 자동 삭제 또는 익명화한다.",
+      "deletionKo": "현재 수집하지 않는다. 이전 버전에서 저장된 기존 신고 좌표는 데이터 삭제 요청 시 익명화하고 보관 상한이 지나면 자동 삭제한다.",
+      "deletionImplementation": "모바일 시설 신고 화면과 요청에서 위치 첨부·전송을 제거했고, 서버는 시설 신고 요청의 좌표를 저장하지 않는다. 기존 저장 좌표는 UserDataDeletionService와 FacilityReportPersonalDataPurgeScheduler가 익명화하며 prune-sensitive-backups.mjs 및 sensitive-backup-retention workflow가 만료 백업을 매일 삭제한다.",
       "evidence": [
-        "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart"
+        "apps/mobile/lib/features/facility_report/presentation/facility_report_screen.dart",
+        "apps/mobile/lib/features/facility_report/domain/facility_report_request.dart",
+        "backend/src/main/java/com/easysubway/report/adapter/in/web/FacilityReportController.java",
+        "backend/src/main/java/com/easysubway/report/application/service/FacilityReportService.java",
+        "backend/src/main/java/com/easysubway/report/adapter/out/persistence/JdbcFacilityReportPrivacyPurger.java"
       ],
       "lastVerifiedAt": "2026-09-24",
       "sharedWithThirdParties": false,

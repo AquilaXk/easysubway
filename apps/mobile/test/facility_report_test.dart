@@ -444,8 +444,6 @@ void main() {
         photoFileName: 'elevator-door.jpg',
         photoContentType: 'image/jpeg',
         photoDataBase64: 'aW1hZ2UtYnl0ZXM=',
-        latitude: 37.302421,
-        longitude: 126.866221,
       ),
     );
 
@@ -480,8 +478,8 @@ void main() {
     expect(requestBody['photoSizeBytes'], 11);
     expect(requestBody, isNot(contains('photoDataBase64')));
     expect(requestBody, isNot(contains('photoUrl')));
-    expect(requestBody['latitude'], 37.302421);
-    expect(requestBody['longitude'], 126.866221);
+    expect(requestBody, isNot(contains('latitude')));
+    expect(requestBody, isNot(contains('longitude')));
     expect(authorizationHeader, isNotNull);
     expect(result.id, 'report-1');
     expect(result.publicReceiptCode, 'ES-1001');
@@ -625,8 +623,6 @@ void main() {
       photoFileName: ' elevator-door.jpg ',
       photoContentType: ' image/jpeg ',
       photoDataBase64: ' aW1hZ2UtYnl0ZXM= ',
-      latitude: 37.302421,
-      longitude: 126.866221,
     );
 
     final uploaded = request.withUploadedPhoto(
@@ -651,8 +647,8 @@ void main() {
     );
     expect(uploaded.photoSha256, 'a' * 64);
     expect(uploaded.photoSizeBytes, 4096);
-    expect(uploaded.latitude, 37.302421);
-    expect(uploaded.longitude, 126.866221);
+    expect(uploaded.toJson(), isNot(contains('latitude')));
+    expect(uploaded.toJson(), isNot(contains('longitude')));
   });
 
   test('시설 신고 failure domain은 exact 안내 문구를 보존한다', () {
@@ -1024,7 +1020,7 @@ void main() {
     expect(request.toJson(), isNot(contains('photoDataBase64')));
   });
 
-  test('시설 신고 요청은 현재 위치가 없으면 좌표를 전송하지 않는다', () {
+  test('시설 신고 요청은 위치 좌표를 전송하지 않는다', () {
     final request = const FacilityReportRequest(
       userId: 'anonymous-mobile-user',
       stationId: 'station-sangnoksu',
@@ -1646,7 +1642,7 @@ void main() {
     expect(controller.state.message, isNot(contains('알려주기')));
   });
 
-  test('시설 신고 컨트롤러는 사진·좌표 요청과 typed 제출 실패를 보존한다', () async {
+  test('시설 신고 컨트롤러는 사진 요청과 typed 제출 실패를 보존한다', () async {
     final repository = PendingFacilityReportRepository();
     final controller = FacilityReportController(repository: repository);
     addTearDown(controller.dispose);
@@ -1660,15 +1656,13 @@ void main() {
         contentType: 'image/jpeg',
         dataBase64: 'cGhvdG8=',
       ),
-      latitude: 37.3,
-      longitude: 126.8,
     );
 
     expect(repository.requests.single.photoFileName, 'elevator.jpg');
     expect(repository.requests.single.photoContentType, 'image/jpeg');
     expect(repository.requests.single.photoDataBase64, 'cGhvdG8=');
-    expect(repository.requests.single.latitude, 37.3);
-    expect(repository.requests.single.longitude, 126.8);
+    expect(repository.requests.single.toJson(), isNot(contains('latitude')));
+    expect(repository.requests.single.toJson(), isNot(contains('longitude')));
     repository.complete();
     await submit;
 

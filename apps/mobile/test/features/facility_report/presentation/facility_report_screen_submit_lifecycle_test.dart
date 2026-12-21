@@ -1,4 +1,3 @@
-import 'package:easysubway_mobile/features/facility_report/domain/facility_report_location.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_photo.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_request.dart';
@@ -145,10 +144,6 @@ void main() {
                 facilityTypeLabel: '엘리베이터',
                 facilityStatusLabel: '정상',
               ),
-              needsLocationPermissionRequest: () async => false,
-              locationLoader: () async {
-                throw const FacilityReportLocationException('위치를 확인하지 못했어요.');
-              },
               initialPhotoAttachment: const FacilityReportPhotoAttachment(
                 fileName: 'elevator.jpg',
                 contentType: 'image/jpeg',
@@ -166,13 +161,6 @@ void main() {
     await tester.ensureVisible(descriptionInput);
     await tester.enterText(descriptionInput, '출입문이 열리지 않습니다.');
     await tester.pump();
-
-    final attachLocationButton = find.byKey(
-      const Key('facilityReportAttachLocationButton'),
-    );
-    await tester.ensureVisible(attachLocationButton);
-    await tester.tap(attachLocationButton);
-    await tester.pumpAndSettle();
 
     final submitButton = find.byKey(const Key('facilityReportSubmitButton'));
     await tester.ensureVisible(submitButton);

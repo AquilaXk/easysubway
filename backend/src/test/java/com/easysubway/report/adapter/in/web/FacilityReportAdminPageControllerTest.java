@@ -248,8 +248,8 @@ class FacilityReportAdminPageControllerTest {
 	}
 
 	@Test
-	@DisplayName("관리자는 신고 상세 화면에서 사진과 위치와 검수 버튼을 확인한다")
-	void adminReportDetailPageShowsPhotoLocationAndReviewActions() throws Exception {
+	@DisplayName("관리자는 신고 상세 화면에서 사진과 검수 버튼을 확인하고 요청 좌표는 저장하지 않는다")
+	void adminReportDetailPageShowsPhotoAndReviewActionsWithoutStoredLocation() throws Exception {
 		String reportId = createReportWithPhotoAndLocation("상세에서 확인할 신고");
 
 		String html = mockMvc.perform(get("/admin/reports/{reportId}/page", reportId)
@@ -271,8 +271,9 @@ class FacilityReportAdminPageControllerTest {
 			.contains("evidenceUri=/admin/reports/%s/page".formatted(reportId))
 			.doesNotContain("객체 키")
 			.doesNotContain("facility-reports/")
-			.contains("37.302421")
-			.contains("126.866221")
+			.contains("위치 없음")
+			.doesNotContain("37.302421")
+			.doesNotContain("126.866221")
 			// 버튼 위계 계약(V6-08 #2280, outline 이관 #2313): 승인 primary, 반려 danger, 중복 처리 outline으로 위계를 명시한다.
 			.contains("class=\"primary\" type=\"submit\" name=\"decision\" value=\"ACCEPT\"")
 			.contains("class=\"danger\" type=\"submit\" name=\"decision\" value=\"REJECT\"")

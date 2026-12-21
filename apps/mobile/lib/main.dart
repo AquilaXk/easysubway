@@ -20,7 +20,6 @@ import 'features/home_widget/next_train_widget_runtime.dart'
     as next_train_widget_runtime;
 import 'features/facility_report/data/image_picker_facility_report_photo_picker.dart';
 import 'features/facility_report/data/secure_facility_report_draft_target_store.dart';
-import 'features/facility_report/domain/facility_report_location.dart';
 import 'features/facility_report/presentation/facility_report_screen.dart';
 import 'features/favorites/domain/favorite_route.dart';
 import 'features/favorites/favorite_facility.dart';
@@ -202,27 +201,12 @@ Future<void> main() async {
           stationId: stationId,
           facilityReportDraftTargetStore: draftTargetStore,
           onOpenFacilityReport: (target) {
-            final locationProvider = bootstrap.dependencies.locationProvider;
             return navigatorKey.currentState!.push(
               MaterialPageRoute<void>(
                 builder: (_) => FacilityReportScreen(
                   repository: bootstrap.dependencies.reportRepository,
                   draftTargetStore: draftTargetStore,
                   target: target,
-                  locationLoader: () async {
-                    try {
-                      final location = await locationProvider.currentLocation();
-                      return FacilityReportLocation(
-                        latitude: location.latitude,
-                        longitude: location.longitude,
-                      );
-                    } on CurrentLocationException catch (error) {
-                      throw FacilityReportLocationException(error.message);
-                    }
-                  },
-                  needsLocationPermissionRequest:
-                      locationProvider.needsLocationPermissionRequest,
-                  openLocationSettings: locationProvider.openLocationSettings,
                 ),
               ),
             );

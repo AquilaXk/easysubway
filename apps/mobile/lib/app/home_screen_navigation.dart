@@ -12,23 +12,6 @@ Future<String> Function(String stationId) journeyAlarmStationNameResolver(
   };
 }
 
-FacilityReportLocationLoader _facilityReportLocationLoader(
-  CurrentLocationProvider provider,
-) {
-  return () async {
-    final CurrentLocation location;
-    try {
-      location = await provider.currentLocation();
-    } on CurrentLocationException catch (error) {
-      throw FacilityReportLocationException(error.message);
-    }
-    return FacilityReportLocation(
-      latitude: location.latitude,
-      longitude: location.longitude,
-    );
-  };
-}
-
 extension _HomeScreenNavigation on _HomeScreenState {
   void _openInquiry() {
     unawaited(
@@ -194,12 +177,6 @@ extension _HomeScreenNavigation on _HomeScreenState {
       MaterialPageRoute<void>(
         builder: (_) => FacilityReportScreen(
           repository: widget.reportRepository,
-          locationLoader: _facilityReportLocationLoader(
-            widget.locationProvider,
-          ),
-          needsLocationPermissionRequest:
-              widget.locationProvider.needsLocationPermissionRequest,
-          openLocationSettings: widget.locationProvider.openLocationSettings,
           draftTargetStore: widget.facilityReportDraftTargetStore,
           target: target,
         ),

@@ -24,8 +24,6 @@ class FacilityReportController extends ChangeNotifier {
     required FacilityReportTypeOption selectedType,
     required String description,
     FacilityReportPhotoAttachment? photoAttachment,
-    double? latitude,
-    double? longitude,
   }) async {
     if (_disposed || _state.status == FacilityReportViewStatus.loading) {
       return;
@@ -59,8 +57,6 @@ class FacilityReportController extends ChangeNotifier {
           photoFileName: photoAttachment?.fileName,
           photoContentType: photoAttachment?.contentType,
           photoDataBase64: photoAttachment?.dataBase64,
-          latitude: latitude,
-          longitude: longitude,
         ),
       );
       _emitState(

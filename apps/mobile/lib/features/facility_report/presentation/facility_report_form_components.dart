@@ -371,8 +371,8 @@ bool _shouldShowFailureNextAction(FacilityReportState state) {
       state.result == null;
 }
 
-class FacilityReportLocationMessage extends StatelessWidget {
-  const FacilityReportLocationMessage({
+class FacilityReportFormMessage extends StatelessWidget {
+  const FacilityReportFormMessage({
     required this.message,
     required this.isFailure,
     super.key,

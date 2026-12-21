@@ -107,6 +107,8 @@ class FacilityReportServiceTest {
 		assertThat(report.publicReceiptCode()).doesNotContain("report-");
 		assertThat(report.publicReceiptCode()).isNotEqualTo(report.id());
 		assertThat(report.status()).isEqualTo(FacilityReportStatus.SUBMITTED);
+		assertThat(report.latitude()).isNull();
+		assertThat(report.longitude()).isNull();
 		assertThat(report.createdAt()).isEqualTo(LocalDateTime.of(2026, 6, 12, 9, 0));
 		assertThat(service.getReport(report.id())).isEqualTo(report);
 	}

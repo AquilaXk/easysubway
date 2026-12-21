@@ -6,7 +6,6 @@ import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart'
     as user_db;
 import 'package:easysubway_mobile/features/ads/active_ad_banner.dart';
-import 'package:easysubway_mobile/features/facility_report/domain/facility_report_location.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_screen.dart';
 import 'package:easysubway_mobile/features/home_widget/home_widget_link_handler.dart';
@@ -177,19 +176,9 @@ void main() {
       find.byType(FacilityReportScreen),
     );
     expect(reportScreen.target, same(target));
-    final location = await reportScreen.locationLoader!();
-    expect(location.latitude, 37.321);
-    expect(location.longitude, 126.831);
-    locationProvider.error = const CurrentLocationException('위치 사용 불가');
-    await expectLater(
-      reportScreen.locationLoader!(),
-      throwsA(
-        isA<FacilityReportLocationException>().having(
-          (error) => error.message,
-          'message',
-          '위치 사용 불가',
-        ),
-      ),
+    expect(
+      find.byKey(const Key('facilityReportAttachLocationButton')),
+      findsNothing,
     );
     linkHandler.navigatorKey.currentState!.pop();
     await tester.pumpAndSettle();
@@ -198,14 +187,8 @@ void main() {
 }
 
 class _MutableCurrentLocationProvider implements CurrentLocationProvider {
-  Object? error;
-
   @override
   Future<CurrentLocation> currentLocation() async {
-    final currentError = error;
-    if (currentError != null) {
-      throw currentError;
-    }
     return const CurrentLocation(latitude: 37.321, longitude: 126.831);
   }
 

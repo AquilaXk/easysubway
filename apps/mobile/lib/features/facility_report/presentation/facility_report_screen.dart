@@ -11,7 +11,6 @@ import '../application/facility_report_controller.dart';
 import '../application/facility_report_state.dart';
 import '../data/image_picker_facility_report_photo_picker.dart';
 import '../domain/facility_report_exception.dart';
-import '../domain/facility_report_location.dart';
 import '../domain/facility_report_photo.dart';
 import '../domain/facility_report_repository.dart';
 import '../domain/facility_report_target.dart';
@@ -19,16 +18,8 @@ import '../domain/facility_report_type.dart';
 import 'facility_report_form_components.dart';
 import 'facility_report_type_options.dart';
 
-const _facilityReportLocationDisabledMessage =
-    '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.';
-const _facilityReportLocationPermissionMessage = '현재 위치를 사용할 수 없어요.';
-const _facilityReportLocationRationaleTitle = '현재 위치 사용';
-const _facilityReportLocationRationalePurpose =
-    '가까운 역 찾기와 시설 제보 위치 확인에만 현재 위치를 사용합니다.';
-const _facilityReportLocationRationaleFallback =
-    '위치 사용을 허용하지 않아도 역명 검색, 즐겨찾기, 엘리베이터와 시설 안내를 이용합니다.';
-const _facilityReportUploadDisclosureTitle = '사진·위치 확인';
-const _facilityReportUploadDisclosurePurpose = '사진과 제보 위치는 시설 제보 확인에만 사용됩니다.';
+const _facilityReportUploadDisclosureTitle = '사진 전송 확인';
+const _facilityReportUploadDisclosurePurpose = '사진은 시설 제보 확인에만 사용됩니다.';
 const _facilityReportUploadDisclosureScope =
     '제보 내용은 접수 담당자에게 전달되며 앱 사용자에게 공개되지 않습니다.';
 const _facilityReportPagePadding = EdgeInsets.fromLTRB(16, 16, 16, 32);
@@ -40,9 +31,6 @@ class FacilityReportScreen extends StatefulWidget {
   const FacilityReportScreen({
     required this.repository,
     required this.target,
-    this.locationLoader,
-    this.needsLocationPermissionRequest,
-    this.openLocationSettings,
     this.photoPicker,
     this.deviceCameraPhotoPicker,
     this.deviceGalleryPhotoPicker,
@@ -54,10 +42,6 @@ class FacilityReportScreen extends StatefulWidget {
 
   final FacilityReportRepository repository;
   final FacilityReportTarget target;
-  final FacilityReportLocationLoader? locationLoader;
-  final FacilityReportLocationPermissionRequestChecker?
-  needsLocationPermissionRequest;
-  final FacilityReportLocationSettingsOpener? openLocationSettings;
   final FacilityReportPhotoPicker? photoPicker;
   final FacilityReportPhotoPicker? deviceCameraPhotoPicker;
   final FacilityReportPhotoPicker? deviceGalleryPhotoPicker;
@@ -77,14 +61,8 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
   final GlobalKey _descriptionFieldContainerKey = GlobalKey();
   late final List<FacilityReportTypeOption> _reportTypeOptions;
   late FacilityReportTypeOption _selectedType;
-  FacilityReportLocation? _attachedLocation;
   FacilityReportPhotoAttachment? _photoAttachment;
   String _photoMessage = '';
-  String _locationMessage = '';
-  bool _isLoadingLocation = false;
-  bool _isPreparingLocationAttachment = false;
-  bool _isLocationFailure = false;
-  bool _isOpeningLocationSettings = false;
   bool _isPhotoFailure = false;
   bool _isConfirmingPhotoUse = false;
   bool _isPickingPhoto = false;
@@ -105,8 +83,6 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     if (_photoAttachment != null) {
       _photoMessage = '사진 1장 추가됨';
     }
-    // 위치는 선택 정보이므로 진입 즉시 요청하지 않는다. 사용자가 "현재 위치
-    // 첨부"를 켤 때 1회 요청한다(진입 마찰 축소).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_restoreLostPhoto());
@@ -129,10 +105,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     final isLoading = state.status == FacilityReportViewStatus.loading;
     final reportResult = state.result;
     final hasSubmittedReport = reportResult != null;
-    final isLocationBusy = _isLoadingLocation || _isPreparingLocationAttachment;
-    // 위치는 선택 정보다. 위치를 첨부하지 않아도 제보를 보낼 수 있다.
-    // 위치 권한 안내/확인 또는 로딩 중일 때만 잠시 비활성화한다.
-    final isSubmitDisabled = isLoading || hasSubmittedReport || isLocationBusy;
+    final isSubmitDisabled = isLoading || hasSubmittedReport;
 
     return Scaffold(
       key: const Key('facilityReportScreen'),
@@ -310,139 +283,10 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                       ),
                       if (_photoMessage.isNotEmpty) ...[
                         const SizedBox(height: 10),
-                        FacilityReportLocationMessage(
+                        FacilityReportFormMessage(
                           message: _photoMessage,
                           isFailure: _isPhotoFailure,
                         ),
-                      ],
-                      if (widget.locationLoader != null) ...[
-                        const SizedBox(height: 12),
-                        _attachedLocation != null
-                            ? Row(
-                                children: [
-                                  const AppSvgIcon.tabler(
-                                    'map-pin',
-                                    color: EasySubwayAccessibleColors.primary,
-                                    size: 22,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Expanded(
-                                    child: Text(
-                                      '현재 위치를 첨부했어요',
-                                      style: TextStyle(
-                                        color: EasySubwayAccessibleColors.text,
-                                        fontWeight:
-                                            EasySubwayFontWeight.regular,
-                                      ),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    key: const Key(
-                                      'facilityReportRemoveLocationButton',
-                                    ),
-                                    onPressed: isLoading || hasSubmittedReport
-                                        ? null
-                                        : () {
-                                            setState(() {
-                                              _attachedLocation = null;
-                                              _locationMessage = '';
-                                              _isLocationFailure = false;
-                                            });
-                                          },
-                                    child: const Text('지우기'),
-                                  ),
-                                ],
-                              )
-                            : Align(
-                                alignment: Alignment.centerLeft,
-                                child: OutlinedButton.icon(
-                                  key: const Key(
-                                    'facilityReportAttachLocationButton',
-                                  ),
-                                  onPressed:
-                                      isLoading ||
-                                          hasSubmittedReport ||
-                                          isLocationBusy ||
-                                          _isOpeningLocationSettings
-                                      ? null
-                                      : _requestCurrentLocation,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor:
-                                        EasySubwayAccessibleColors.text,
-                                    side: const BorderSide(
-                                      color: EasySubwayAccessibleColors.line,
-                                    ),
-                                    minimumSize: const Size(0, 48),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                    shape: const RoundedRectangleBorder(
-                                      borderRadius: facilityReportCardRadius,
-                                    ),
-                                  ),
-                                  icon: _isLoadingLocation
-                                      ? const SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.5,
-                                          ),
-                                        )
-                                      : const AppSvgIcon.tabler(
-                                          'compass',
-                                          size: 19,
-                                          color: EasySubwayAccessibleColors
-                                              .secondaryText,
-                                        ),
-                                  label: Text(
-                                    _isLocationFailure
-                                        ? '위치 다시 찾기'
-                                        : '현재 위치 첨부 (선택)',
-                                    style: const TextStyle(
-                                      fontWeight: EasySubwayFontWeight.regular,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                        if (_locationMessage.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          FacilityReportLocationMessage(
-                            message: _locationMessage,
-                            isFailure: _isLocationFailure,
-                          ),
-                        ],
-                        if (_isLocationFailure &&
-                            !hasSubmittedReport &&
-                            _canOpenLocationSettings) ...[
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            key: const Key(
-                              'facilityReportOpenLocationSettingsButton',
-                            ),
-                            onPressed:
-                                isLoading ||
-                                    _isOpeningLocationSettings ||
-                                    isLocationBusy
-                                ? null
-                                : _openLocationSettings,
-                            icon: _isOpeningLocationSettings
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                    ),
-                                  )
-                                : const AppSvgIcon.tabler(
-                                    'settings',
-                                    size: 19,
-                                    color: EasySubwayAccessibleColors.primary,
-                                  ),
-                            label: const Text('위치 설정 열기'),
-                          ),
-                        ],
                       ],
                     ],
                   ),
@@ -537,10 +381,6 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     }
   }
 
-  bool get _canOpenLocationSettings =>
-      widget.openLocationSettings != null &&
-      _locationMessage == _facilityReportLocationDisabledMessage;
-
   Future<void> _submit() async {
     final description = _descriptionController.text.trim();
     if (description.isEmpty) {
@@ -551,17 +391,11 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       await _revealDescriptionInput();
       return;
     }
-    if (_photoAttachment != null || _attachedLocation != null) {
+    if (_photoAttachment != null) {
       final confirmed = await _confirmReportUpload();
       if (!mounted || !confirmed) {
         return;
       }
-    }
-    if (_attachedLocation == null && _isLocationFailure) {
-      setState(() {
-        _locationMessage = '';
-        _isLocationFailure = false;
-      });
     }
     unawaited(
       _controller.submit(
@@ -569,8 +403,6 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
         selectedType: _selectedType,
         description: description,
         photoAttachment: _photoAttachment,
-        latitude: _attachedLocation?.latitude,
-        longitude: _attachedLocation?.longitude,
       ),
     );
   }
@@ -694,105 +526,6 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       ),
     );
     return confirmed ?? false;
-  }
-
-  Future<void> _requestCurrentLocation() async {
-    if (widget.locationLoader == null ||
-        _isLoadingLocation ||
-        _isPreparingLocationAttachment) {
-      return;
-    }
-    setState(() => _isPreparingLocationAttachment = true);
-    final shouldContinue = await _confirmLocationUseIfNeeded();
-    if (mounted) {
-      setState(() => _isPreparingLocationAttachment = false);
-    }
-    if (!mounted) {
-      return;
-    }
-    if (!shouldContinue) {
-      // 사용자가 위치 첨부를 취소한 것은 오류가 아니다. 조용히 첨부하지 않는다.
-      setState(() {
-        _attachedLocation = null;
-        _locationMessage = '';
-        _isLocationFailure = false;
-      });
-      return;
-    }
-    await _loadCurrentLocation();
-  }
-
-  Future<bool> _confirmLocationUseIfNeeded() async {
-    final checker = widget.needsLocationPermissionRequest;
-    if (checker == null) {
-      return true;
-    }
-    var needsPermissionRequest = true;
-    try {
-      needsPermissionRequest = await checker();
-    } catch (error, stackTrace) {
-      reportMobileError(
-        error,
-        stackTrace,
-        context: '시설 제보 위치 권한 사전 확인 중 예외가 발생했습니다.',
-      );
-    }
-    if (!needsPermissionRequest) {
-      return true;
-    }
-    if (!mounted) {
-      return false;
-    }
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text(_facilityReportLocationRationaleTitle),
-            content: const Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_facilityReportLocationRationalePurpose),
-                SizedBox(height: 8),
-                Text(_facilityReportLocationRationaleFallback),
-              ],
-            ),
-            actions: [
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: const Text('취소'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      child: const Text('계속'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
-
-  Future<void> _openLocationSettings() async {
-    final openLocationSettings = widget.openLocationSettings;
-    if (openLocationSettings == null || _isOpeningLocationSettings) {
-      return;
-    }
-    setState(() => _isOpeningLocationSettings = true);
-    try {
-      await openLocationSettings();
-    } finally {
-      if (mounted) {
-        setState(() => _isOpeningLocationSettings = false);
-      }
-    }
   }
 
   Future<void> _pickPhoto() async {
@@ -954,64 +687,4 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
     );
     return picker?.call();
   }
-
-  Future<void> _loadCurrentLocation() async {
-    final locationLoader = widget.locationLoader;
-    if (locationLoader == null || _isLoadingLocation) {
-      return;
-    }
-    setState(() {
-      _isLoadingLocation = true;
-      _locationMessage = '';
-      _isLocationFailure = false;
-    });
-
-    try {
-      final location = await locationLoader();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _attachedLocation = location;
-        _locationMessage = '';
-        _isLocationFailure = false;
-      });
-    } on FacilityReportLocationException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _attachedLocation = null;
-        _locationMessage = _friendlyFacilityReportLocationMessage(
-          error.message,
-        );
-        _isLocationFailure = true;
-      });
-    } catch (error, stackTrace) {
-      reportMobileError(
-        error,
-        stackTrace,
-        context: '시설 제보 현재 위치 확인 중 예외가 발생했습니다.',
-      );
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _attachedLocation = null;
-        _locationMessage = '현재 위치를 확인하지 못했어요.';
-        _isLocationFailure = true;
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isLoadingLocation = false);
-      }
-    }
-  }
-}
-
-String _friendlyFacilityReportLocationMessage(String message) {
-  if (message.contains('권한')) {
-    return _facilityReportLocationPermissionMessage;
-  }
-  return message.isEmpty ? '현재 위치를 확인하지 못했어요.' : message;
 }

@@ -27,7 +27,6 @@ import 'package:easysubway_mobile/features/account/presentation/user_data_deleti
 import 'package:easysubway_mobile/features/attribution/presentation/data_source_attribution_screen.dart';
 import 'package:easysubway_mobile/features/favorites/presentation/favorite_home_screen.dart';
 import 'package:easysubway_mobile/features/favorites/domain/favorite_route.dart';
-import 'package:easysubway_mobile/features/facility_report/domain/facility_report_location.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_photo.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_type.dart';
@@ -230,18 +229,6 @@ Future<void> _openFavoriteList(
               MaterialPageRoute<void>(
                 builder: (_) => FacilityReportScreen(
                   repository: home.reportRepository,
-                  locationLoader: () async {
-                    final location = await home.locationProvider
-                        .currentLocation();
-                    return FacilityReportLocation(
-                      latitude: location.latitude,
-                      longitude: location.longitude,
-                    );
-                  },
-                  needsLocationPermissionRequest:
-                      home.locationProvider.needsLocationPermissionRequest,
-                  openLocationSettings:
-                      home.locationProvider.openLocationSettings,
                   draftTargetStore: home.facilityReportDraftTargetStore,
                   target: target,
                 ),
@@ -286,7 +273,6 @@ Future<void> _pumpStationDetailForTest(
   FavoriteStationRepository? favoriteRepository,
   AdRepository? adRepository,
   RealtimeRepository? realtimeRepository,
-  CurrentLocationProvider? locationProvider,
   bool? initiallyFavorite,
   FacilityReportDraftTargetStore? facilityReportDraftTargetStore,
   RouteDraftController? routeDraftController,
@@ -314,26 +300,6 @@ Future<void> _pumpStationDetailForTest(
                   MaterialPageRoute<void>(
                     builder: (_) => FacilityReportScreen(
                       repository: reportRepository,
-                      locationLoader: locationProvider == null
-                          ? null
-                          : () async {
-                              try {
-                                final location = await locationProvider
-                                    .currentLocation();
-                                return FacilityReportLocation(
-                                  latitude: location.latitude,
-                                  longitude: location.longitude,
-                                );
-                              } on CurrentLocationException catch (error) {
-                                throw FacilityReportLocationException(
-                                  error.message,
-                                );
-                              }
-                            },
-                      needsLocationPermissionRequest:
-                          locationProvider?.needsLocationPermissionRequest,
-                      openLocationSettings:
-                          locationProvider?.openLocationSettings,
                       draftTargetStore: facilityReportDraftTargetStore,
                       target: target,
                     ),
@@ -11242,7 +11208,7 @@ void main() {
 
       expect(find.text('보낸 정보 삭제'), findsWidgets);
       expect(
-        find.text('보낸 제보와 사진·위치, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.'),
+        find.text('보낸 제보와 사진, 즐겨찾기, 이동 조건이 삭제되거나 익명 처리돼요.'),
         findsOneWidget,
       );
       expect(find.text('삭제 후에는 되돌릴 수 없어요.'), findsOneWidget);
@@ -11718,7 +11684,7 @@ void main() {
     }
   });
 
-  testWidgets('홈 즐겨찾기 시설 제보는 위치 권한 확인 흐름을 유지한다', (tester) async {
+  testWidgets('홈 즐겨찾기 시설 제보는 위치 권한을 확인하거나 요청하지 않는다', (tester) async {
     final favoriteFacilityRepository = FakeFavoriteFacilityRepository(
       favorites: [_favoriteFacility()],
     );
@@ -11745,36 +11711,17 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '시설 제보'));
     await tester.pumpAndSettle();
 
-    // 진입 시에는 위치 권한 확인·요청을 하지 않는다.
     expect(locationProvider.permissionCheckCount, 0);
     expect(locationProvider.requestCount, 0);
-
-    // 위치 첨부를 켤 때 권한 사용 안내(사용 목적)를 유지한다.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
+    expect(
       find.byKey(const Key('facilityReportAttachLocationButton')),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-
-    expect(locationProvider.permissionCheckCount, 1);
-    expect(locationProvider.requestCount, 0);
-    expect(find.text('현재 위치 사용'), findsOneWidget);
-    expect(find.text('가까운 역 찾기와 시설 제보 위치 확인에만 현재 위치를 사용합니다.'), findsOneWidget);
+    expect(find.text('현재 위치 첨부 (선택)'), findsNothing);
   });
 
-  testWidgets('실제 Home 즐겨찾기 시설 제보는 위치 identity와 typed 실패를 보존한다', (
-    tester,
-  ) async {
-    var locationCalls = 0;
-    final locationProvider = FakeCurrentLocationProvider(
-      locationLoader: () async {
-        locationCalls++;
-        if (locationCalls == 1) {
-          return _freshCurrentLocation();
-        }
-        throw const CurrentLocationException('현재 위치를 확인하지 못했어요.');
-      },
-    );
+  testWidgets('실제 Home 즐겨찾기 시설 제보는 위치 첨부 없이 대상을 연결한다', (tester) async {
+    final locationProvider = FakeCurrentLocationProvider();
     await tester.pumpWidget(
       buildEasySubwayTestApp(
         repository: FakeStationSearchRepository(),
@@ -11803,18 +11750,11 @@ void main() {
     );
     expect(reportScreen.target.stationId, 'station-sangnoksu');
     expect(reportScreen.target.facilityId, 'facility-sangnoksu-elevator-1');
-    final location = await reportScreen.locationLoader!();
-    expect(location.latitude, _freshCurrentLocation().latitude);
-    expect(location.longitude, _freshCurrentLocation().longitude);
-    await expectLater(
-      reportScreen.locationLoader!(),
-      throwsA(
-        isA<FacilityReportLocationException>().having(
-          (error) => error.message,
-          'message',
-          '현재 위치를 확인하지 못했어요.',
-        ),
-      ),
+    expect(locationProvider.permissionCheckCount, 0);
+    expect(locationProvider.requestCount, 0);
+    expect(
+      find.byKey(const Key('facilityReportAttachLocationButton')),
+      findsNothing,
     );
   });
 
@@ -13746,10 +13686,6 @@ void main() {
         tester,
         repository: repository,
         reportRepository: reportRepository,
-        locationProvider: FakeCurrentLocationProvider(
-          location: _freshCurrentLocation(),
-          needsPermissionRequest: false,
-        ),
       );
       await tester.scrollUntilVisible(
         find.byKey(
@@ -15286,13 +15222,6 @@ void main() {
         tester,
         repository: stationRepository,
         reportRepository: reportRepository,
-        locationProvider: FakeCurrentLocationProvider(
-          location: const CurrentLocation(
-            latitude: 37.302421,
-            longitude: 126.866221,
-          ),
-          needsPermissionRequest: false,
-        ),
       );
       await _openFacilityReportFromStation(
         tester,
@@ -15338,7 +15267,7 @@ void main() {
       await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
       await tester.pumpAndSettle();
 
-      // 사진·위치를 첨부하지 않았으므로 별도 공개 범위 확인 없이 바로 접수된다.
+      // 사진을 첨부하지 않았으므로 별도 공개 범위 확인 없이 바로 접수된다.
       expect(reportRepository.requests, hasLength(1));
       expect(reportRepository.requests.single.stationId, 'station-sangnoksu');
       expect(
@@ -15676,11 +15605,6 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          locationLoader: () async => const FacilityReportLocation(
-            latitude: 37.302421,
-            longitude: 126.866221,
-          ),
-          needsLocationPermissionRequest: () async => false,
           photoPicker: () async {
             pickerCallCount++;
             return const FacilityReportPhotoAttachment(
@@ -15801,11 +15725,6 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          locationLoader: () async => const FacilityReportLocation(
-            latitude: 37.302421,
-            longitude: 126.866221,
-          ),
-          needsLocationPermissionRequest: () async => false,
           photoPicker: () async {
             pickerCallCount++;
             return const FacilityReportPhotoAttachment(
@@ -15859,11 +15778,6 @@ void main() {
               facilityTypeLabel: '엘리베이터',
               facilityStatusLabel: '정상',
             ),
-            locationLoader: () async => const FacilityReportLocation(
-              latitude: 37.302421,
-              longitude: 126.866221,
-            ),
-            needsLocationPermissionRequest: () async => false,
             photoPicker: () async => const FacilityReportPhotoAttachment(
               fileName: 'elevator-door.jpg',
               contentType: 'image/jpeg',
@@ -15968,7 +15882,7 @@ void main() {
     await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
     await tester.pumpAndSettle();
 
-    expect(find.text('사진·위치 확인'), findsOneWidget);
+    expect(find.text('사진 전송 확인'), findsOneWidget);
     await tester.tap(
       find.byKey(const Key('facilityReportUploadConfirmButton')),
     );
@@ -16244,7 +16158,7 @@ void main() {
     expect(find.text('사진 1장 추가됨'), findsOneWidget);
   });
 
-  testWidgets('시설 신고 화면은 사진과 위치를 보내기 전에 공개 범위를 안내한다', (tester) async {
+  testWidgets('시설 신고 화면은 사진을 보내기 전에 공개 범위를 안내한다', (tester) async {
     final reportRepository = FakeFacilityReportRepository();
 
     await tester.pumpWidget(
@@ -16259,11 +16173,6 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          locationLoader: () async => const FacilityReportLocation(
-            latitude: 37.302421,
-            longitude: 126.866221,
-          ),
-          needsLocationPermissionRequest: () async => false,
           photoPicker: () async => const FacilityReportPhotoAttachment(
             fileName: 'elevator-door.jpg',
             contentType: 'image/jpeg',
@@ -16284,12 +16193,10 @@ void main() {
     await tester.pumpAndSettle();
     await _continuePhotoUse(tester);
 
-    // 위치 첨부(선택)를 켜서 사진과 위치를 함께 보낸다.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
+    expect(
       find.byKey(const Key('facilityReportAttachLocationButton')),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
 
     await _showFacilityReportDescriptionInput(tester);
     await tester.enterText(
@@ -16301,8 +16208,8 @@ void main() {
     await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
     await tester.pumpAndSettle();
 
-    expect(find.text('사진·위치 확인'), findsOneWidget);
-    expect(find.text('사진과 제보 위치는 시설 제보 확인에만 사용됩니다.'), findsOneWidget);
+    expect(find.text('사진 전송 확인'), findsOneWidget);
+    expect(find.text('사진은 시설 제보 확인에만 사용됩니다.'), findsOneWidget);
     expect(
       find.text('제보 내용은 접수 담당자에게 전달되며 앱 사용자에게 공개되지 않습니다.'),
       findsOneWidget,
@@ -16324,150 +16231,47 @@ void main() {
 
     expect(reportRepository.requests, hasLength(1));
     expect(reportRepository.requests.single.photoFileName, 'elevator-door.jpg');
-    expect(reportRepository.requests.single.latitude, 37.302421);
-    expect(reportRepository.requests.single.longitude, 126.866221);
-  });
-
-  testWidgets('시설 신고 화면은 진입 시 위치를 자동 요청하지 않고 버튼을 눌러야 첨부한다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    var requestCount = 0;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FacilityReportScreen(
-          repository: reportRepository,
-          target: const FacilityReportTarget(
-            stationId: 'station-sangnoksu',
-            stationName: '상록수',
-            facilityId: 'facility-sangnoksu-elevator-1',
-            facilityName: '1번 출구 엘리베이터',
-            facilityTypeLabel: '엘리베이터',
-            facilityStatusLabel: '정상',
-          ),
-          locationLoader: () async {
-            requestCount++;
-            return const FacilityReportLocation(
-              latitude: 37.302421,
-              longitude: 126.866221,
-            );
-          },
-          needsLocationPermissionRequest: () async => false,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // 진입 즉시 위치 요청·다이얼로그가 뜨지 않는다.
-    expect(requestCount, 0);
-    expect(find.text('현재 위치 사용'), findsNothing);
-
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(requestCount, 1);
-    expect(find.text('현재 위치를 첨부했어요'), findsOneWidget);
-  });
-
-  testWidgets('시설 신고 화면은 첫 위치 권한 요청 전에 사용 목적을 안내한다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    var requestCount = 0;
-    var permissionCheckCount = 0;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FacilityReportScreen(
-          repository: reportRepository,
-          target: const FacilityReportTarget(
-            stationId: 'station-sangnoksu',
-            stationName: '상록수',
-            facilityId: 'facility-sangnoksu-elevator-1',
-            facilityName: '1번 출구 엘리베이터',
-            facilityTypeLabel: '엘리베이터',
-            facilityStatusLabel: '정상',
-          ),
-          needsLocationPermissionRequest: () async {
-            permissionCheckCount++;
-            return true;
-          },
-          locationLoader: () async {
-            requestCount++;
-            return const FacilityReportLocation(
-              latitude: 37.302421,
-              longitude: 126.866221,
-            );
-          },
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // 진입 시에는 권한 확인·요청을 하지 않는다.
-    expect(permissionCheckCount, 0);
-    expect(requestCount, 0);
-    expect(find.text('현재 위치 사용'), findsNothing);
-
-    // 위치 첨부를 켤 때 사용 목적을 먼저 안내한다.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(permissionCheckCount, 1);
-    expect(requestCount, 0);
-    expect(find.text('현재 위치 사용'), findsOneWidget);
-    expect(find.text('가까운 역 찾기와 시설 제보 위치 확인에만 현재 위치를 사용합니다.'), findsOneWidget);
     expect(
-      find.text('위치 사용을 허용하지 않아도 역명 검색, 즐겨찾기, 엘리베이터와 시설 안내를 이용합니다.'),
-      findsOneWidget,
+      reportRepository.requests.single.toJson(),
+      isNot(contains('latitude')),
     );
+    expect(
+      reportRepository.requests.single.toJson(),
+      isNot(contains('longitude')),
+    );
+  });
 
-    await tester.tap(find.widgetWithText(OutlinedButton, '취소'));
+  testWidgets('시설 신고 화면은 위치 첨부 버튼을 노출하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('facilityReportAttachLocationButton')),
+      findsNothing,
+    );
+    expect(find.text('현재 위치 첨부 (선택)'), findsNothing);
     expect(find.text('현재 위치 사용'), findsNothing);
-    expect(requestCount, 0);
-
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-    expect(permissionCheckCount, 2);
-    await tester.tap(find.text('계속'));
-    await tester.pumpAndSettle();
-
-    expect(requestCount, 1);
-
-    await _showFacilityReportDescriptionInput(tester);
-    await tester.enterText(
-      find.byKey(const Key('facilityReportDescriptionInput')),
-      '권한 요청 후 바로 확인된 위치입니다.',
-    );
-    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('사진·위치 확인'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const Key('facilityReportUploadConfirmButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(reportRepository.requests, hasLength(1));
-    expect(reportRepository.requests.single.latitude, 37.302421);
-    expect(reportRepository.requests.single.longitude, 126.866221);
   });
 
-  testWidgets('시설 신고 화면은 위치 권한 확인 중 제출을 막는다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    final permissionCheckCompleter = Completer<bool>();
-    var requestCount = 0;
-
+  testWidgets('시설 신고 화면은 위치 권한 안내 다이얼로그를 열지 않는다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: FacilityReportScreen(
-          repository: reportRepository,
+          repository: FakeFacilityReportRepository(),
           target: const FacilityReportTarget(
             stationId: 'station-sangnoksu',
             stationName: '상록수',
@@ -16476,47 +16280,85 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          needsLocationPermissionRequest: () => permissionCheckCompleter.future,
-          locationLoader: () async {
-            requestCount++;
-            return const FacilityReportLocation(
-              latitude: 37.302421,
-              longitude: 126.866221,
-            );
-          },
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pump();
+    expect(find.text('현재 위치 사용'), findsNothing);
+    expect(find.text('가까운 역 찾기와 시설 제보 위치 확인에만 현재 위치를 사용합니다.'), findsNothing);
+  });
 
-    final pendingSubmitButton = tester.widget<FilledButton>(
+  testWidgets('시설 신고 화면은 위치 권한 확인 중 제출을 막지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final submitButton = tester.widget<FilledButton>(
       find.byKey(const Key('facilityReportSubmitButton')),
     );
-    expect(pendingSubmitButton.onPressed, isNull);
-    expect(reportRepository.requests, isEmpty);
-    expect(requestCount, 0);
-
-    permissionCheckCompleter.complete(false);
-    await tester.pumpAndSettle();
-
-    final readySubmitButton = tester.widget<FilledButton>(
-      find.byKey(const Key('facilityReportSubmitButton')),
-    );
-    expect(readySubmitButton.onPressed, isNotNull);
-    expect(requestCount, 1);
+    expect(submitButton.onPressed, isNotNull);
   });
 
-  testWidgets('시설 신고 화면은 위치 재확인 중 중복 탭을 무시한다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    var requestCount = 0;
-    final retryCompleter = Completer<FacilityReportLocation>();
+  testWidgets('시설 신고 화면은 위치 다시 찾기 버튼을 노출하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
 
+    expect(find.text('위치 다시 찾기'), findsNothing);
+    expect(find.text('현재 위치를 첨부했어요'), findsNothing);
+  });
+
+  testWidgets('시설 신고 화면은 위치 실패 안내를 노출하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('현재 위치를 사용할 수 없어요.'), findsNothing);
+    expect(find.text('현재 위치를 확인하지 못했어요.'), findsNothing);
+  });
+
+  testWidgets('시설 신고 화면은 위치 없이 제보를 바로 제출한다', (tester) async {
+    final reportRepository = FakeFacilityReportRepository();
     await tester.pumpWidget(
       MaterialApp(
         home: FacilityReportScreen(
@@ -16529,151 +16371,11 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          locationLoader: () async {
-            requestCount++;
-            if (requestCount == 1) {
-              throw const FacilityReportLocationException(
-                '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
-              );
-            }
-            if (requestCount == 2) {
-              return retryCompleter.future;
-            }
-            return const FacilityReportLocation(
-              latitude: 37.302421,
-              longitude: 126.866221,
-            );
-          },
-          needsLocationPermissionRequest: () async => false,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(requestCount, 0);
-
-    // 첫 첨부 시도 → 실패, 버튼이 "위치 다시 찾기"로 바뀐다(같은 키).
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-    expect(requestCount, 1);
-
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pump();
-
-    expect(requestCount, 2);
-
-    retryCompleter.complete(
-      const FacilityReportLocation(latitude: 37.302421, longitude: 126.866221),
-    );
-    await tester.pumpAndSettle();
-
-    expect(requestCount, 2);
-  });
-
-  testWidgets('시설 신고 화면은 위치 실패 후 다시 확인할 수 있다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    var requestCount = 0;
-
-    Future<FacilityReportLocation> locationLoader() async {
-      requestCount++;
-      if (requestCount == 1) {
-        throw const FacilityReportLocationException(
-          '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
-        );
-      }
-      return const FacilityReportLocation(
-        latitude: 37.302421,
-        longitude: 126.866221,
-      );
-    }
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FacilityReportScreen(
-          repository: reportRepository,
-          target: const FacilityReportTarget(
-            stationId: 'station-sangnoksu',
-            stationName: '상록수',
-            facilityId: 'facility-sangnoksu-elevator-1',
-            facilityName: '1번 출구 엘리베이터',
-            facilityTypeLabel: '엘리베이터',
-            facilityStatusLabel: '정상',
-          ),
-          locationLoader: locationLoader,
-          needsLocationPermissionRequest: () async => false,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    // 첫 첨부 시도 → 실패.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(requestCount, 1);
-    expect(find.text('휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.'), findsOneWidget);
-    // 위치는 선택이므로 실패해도 제보 버튼은 활성 상태다.
-    await _showFacilityReportSubmitButton(tester);
-    final failedLocationSubmitButton = tester.widget<FilledButton>(
-      find.byKey(const Key('facilityReportSubmitButton')),
-    );
-    expect(failedLocationSubmitButton.onPressed, isNotNull);
-
-    // 같은 버튼(라벨 "위치 다시 찾기")으로 다시 시도 → 성공.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(requestCount, 2);
-    expect(find.text('현재 위치를 첨부했어요'), findsOneWidget);
-  });
-
-  testWidgets('시설 신고 화면은 위치 실패 후 위치 없이 제출하면 실패 안내를 지운다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FacilityReportScreen(
-          repository: reportRepository,
-          target: const FacilityReportTarget(
-            stationId: 'station-sangnoksu',
-            stationName: '상록수',
-            facilityId: 'facility-sangnoksu-elevator-1',
-            facilityName: '1번 출구 엘리베이터',
-            facilityTypeLabel: '엘리베이터',
-            facilityStatusLabel: '정상',
-          ),
-          locationLoader: () async {
-            throw const FacilityReportLocationException(
-              '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
-            );
-          },
-          needsLocationPermissionRequest: () async => false,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.'), findsOneWidget);
     await _showFacilityReportDescriptionInput(tester);
     await tester.enterText(
       find.byKey(const Key('facilityReportDescriptionInput')),
@@ -16684,13 +16386,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(reportRepository.requests, hasLength(1));
-    expect(reportRepository.requests.single.latitude, isNull);
-    expect(reportRepository.requests.single.longitude, isNull);
-    expect(find.text('휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.'), findsNothing);
+    expect(
+      reportRepository.requests.single.toJson(),
+      isNot(contains('latitude')),
+    );
+    expect(
+      reportRepository.requests.single.toJson(),
+      isNot(contains('longitude')),
+    );
   });
 
-  testWidgets('시설 신고 화면은 GPS가 꺼져 있으면 위치 없이 제보를 선택할 수 있다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
+  testWidgets('시설 신고 화면은 시설 상세에서도 위치 권한을 요청하지 않는다', (tester) async {
     final locationProvider = FakeCurrentLocationProvider(
       error: const CurrentLocationException(
         '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
@@ -16720,113 +16426,25 @@ void main() {
     await _pumpStationDetailForTest(
       tester,
       repository: stationRepository,
-      reportRepository: reportRepository,
-      locationProvider: locationProvider,
+      reportRepository: FakeFacilityReportRepository(),
     );
     await _openFacilityReportFromStation(
       tester,
       'facility-sangnoksu-elevator-1',
     );
 
-    // 진입 시 위치를 자동 요청하지 않는다.
     expect(locationProvider.requestCount, 0);
-
-    // 위치를 첨부하지 않아도 제보를 보낼 수 있다(위치는 선택).
-    await _showFacilityReportDescriptionInput(tester);
-    await tester.enterText(
-      find.byKey(const Key('facilityReportDescriptionInput')),
-      '위치 없이 빠르게 알립니다.',
-    );
-    await _showFacilityReportSubmitButton(tester);
-    final submitButton = tester.widget<FilledButton>(
-      find.byKey(const Key('facilityReportSubmitButton')),
-    );
-    expect(submitButton.onPressed, isNotNull);
-    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
-    await tester.pumpAndSettle();
-
-    expect(reportRepository.requests, hasLength(1));
-    expect(reportRepository.requests.single.latitude, isNull);
-    expect(reportRepository.requests.single.longitude, isNull);
-  });
-
-  testWidgets('시설 신고 화면은 GPS가 꺼져 있으면 위치 설정으로 이동할 수 있다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    final locationProvider = FakeCurrentLocationProvider(
-      error: const CurrentLocationException(
-        '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
-      ),
-      needsPermissionRequest: false,
-    );
-    final stationRepository = FakeStationSearchRepository(
-      nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      stationFacilities: const [
-        StationFacilityInfo(
-          id: 'facility-sangnoksu-elevator-1',
-          stationId: 'station-sangnoksu',
-          exitId: 'exit-sangnoksu-1',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '1번 출구 앞',
-          status: 'NORMAL',
-          dataConfidence: 'HIGH',
-          lastUpdatedAt: '2026-06-12',
-        ),
-      ],
-    );
-
-    await _pumpStationDetailForTest(
-      tester,
-      repository: stationRepository,
-      reportRepository: reportRepository,
-      locationProvider: locationProvider,
-    );
-    await _openFacilityReportFromStation(
-      tester,
-      'facility-sangnoksu-elevator-1',
-    );
-
-    // 진입 시 자동 요청하지 않고, 첨부 시도 시 GPS 꺼짐 실패 → 설정 열기 버튼 노출.
-    expect(locationProvider.requestCount, 0);
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-    await tester.dragUntilVisible(
-      find.byKey(const Key('facilityReportOpenLocationSettingsButton')),
-      find.byType(Scrollable).first,
-      const Offset(0, -300),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.'), findsOneWidget);
     expect(
-      find.byKey(const Key('facilityReportOpenLocationSettingsButton')),
-      findsOneWidget,
+      find.byKey(const Key('facilityReportAttachLocationButton')),
+      findsNothing,
     );
-
-    await tester.tap(
-      find.byKey(const Key('facilityReportOpenLocationSettingsButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(locationProvider.openSettingsCount, 1);
-    expect(reportRepository.requests, isEmpty);
   });
 
-  testWidgets('시설 신고 화면은 위치 설정을 여는 중 위치 재확인을 막는다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    final openSettingsCompleter = Completer<bool>();
-    var requestCount = 0;
-
+  testWidgets('시설 신고 화면은 위치 설정 열기 버튼을 노출하지 않는다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: FacilityReportScreen(
-          repository: reportRepository,
+          repository: FakeFacilityReportRepository(),
           target: const FacilityReportTarget(
             stationId: 'station-sangnoksu',
             stationName: '상록수',
@@ -16835,147 +16453,23 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          locationLoader: () async {
-            requestCount++;
-            throw const FacilityReportLocationException(
-              '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
-            );
-          },
-          needsLocationPermissionRequest: () async => false,
-          openLocationSettings: () => openSettingsCompleter.future,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    // 첨부 시도 → GPS 꺼짐 실패.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-    expect(requestCount, 1);
-
-    await tester.dragUntilVisible(
+    expect(
       find.byKey(const Key('facilityReportOpenLocationSettingsButton')),
-      find.byType(Scrollable).first,
-      const Offset(0, -300),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-
-    // 설정을 여는 중에는 위치 재확인(다시 찾기) 버튼이 눌리지 않는다.
-    await tester.tap(
-      find.byKey(const Key('facilityReportOpenLocationSettingsButton')),
-    );
-    await tester.pump();
-    await tester.ensureVisible(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-      warnIfMissed: false,
-    );
-    await tester.pump();
-
-    expect(requestCount, 1);
-
-    openSettingsCompleter.complete(true);
-    await tester.pumpAndSettle();
+    expect(find.text('위치 설정 열기'), findsNothing);
   });
 
-  testWidgets('시설 신고 화면은 현재 위치를 보내기 전에 공개 범위를 안내한다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    final locationProvider = FakeCurrentLocationProvider(
-      location: const CurrentLocation(
-        latitude: 37.302421,
-        longitude: 126.866221,
-      ),
-      needsPermissionRequest: false,
-    );
-    final stationRepository = FakeStationSearchRepository(
-      nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      stationFacilities: const [
-        StationFacilityInfo(
-          id: 'facility-sangnoksu-elevator-1',
-          stationId: 'station-sangnoksu',
-          exitId: 'exit-sangnoksu-1',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '1번 출구 앞',
-          status: 'NORMAL',
-          dataConfidence: 'HIGH',
-          lastUpdatedAt: '2026-06-12',
-        ),
-      ],
-    );
-
-    await _pumpStationDetailForTest(
-      tester,
-      repository: stationRepository,
-      reportRepository: reportRepository,
-      locationProvider: locationProvider,
-    );
-    await _openFacilityReportFromStation(
-      tester,
-      'facility-sangnoksu-elevator-1',
-    );
-
-    expect(find.byKey(const Key('facilityReportAppBar')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('facilityReportAppBar')),
-        matching: find.text('시설 제보'),
-      ),
-      findsOneWidget,
-    );
-    // 위치는 자동 요청되지 않는다. 첨부 버튼으로 켠 뒤 첨부된다.
-    expect(locationProvider.requestCount, 0);
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-    expect(locationProvider.requestCount, 1);
-    expect(find.text('현재 위치를 첨부했어요'), findsOneWidget);
-
-    await _showFacilityReportDescriptionInput(tester);
-    await tester.enterText(
-      find.byKey(const Key('facilityReportDescriptionInput')),
-      '승강기 앞에서 확인했습니다.',
-    );
-    await _showFacilityReportSubmitButton(tester);
-    await tester.tap(find.byKey(const Key('facilityReportSubmitButton')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('사진·위치 확인'), findsOneWidget);
-    expect(find.text('사진과 제보 위치는 시설 제보 확인에만 사용됩니다.'), findsOneWidget);
-    expect(
-      find.text('제보 내용은 접수 담당자에게 전달되며 앱 사용자에게 공개되지 않습니다.'),
-      findsOneWidget,
-    );
-    expect(reportRepository.requests, isEmpty);
-
-    await tester.tap(
-      find.byKey(const Key('facilityReportUploadConfirmButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(reportRepository.requests, hasLength(1));
-    expect(reportRepository.requests.single.latitude, 37.302421);
-    expect(reportRepository.requests.single.longitude, 126.866221);
-  });
-
-  testWidgets('시설 신고 화면은 현재 위치 확인 중 제출을 막는다', (tester) async {
-    final reportRepository = FakeFacilityReportRepository();
-    final locationCompleter = Completer<FacilityReportLocation>();
-
+  testWidgets('시설 신고 화면은 위치 설정 관련 상태를 가지지 않는다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: FacilityReportScreen(
-          repository: reportRepository,
+          repository: FakeFacilityReportRepository(),
           target: const FacilityReportTarget(
             stationId: 'station-sangnoksu',
             stationName: '상록수',
@@ -16984,38 +16478,60 @@ void main() {
             facilityTypeLabel: '엘리베이터',
             facilityStatusLabel: '정상',
           ),
-          locationLoader: () => locationCompleter.future,
-          needsLocationPermissionRequest: () async => false,
         ),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    // 위치 첨부를 켜면 확인 중(로딩 스피너)에는 제출이 잠시 막힌다.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pump();
+    expect(find.text('위치 다시 찾기'), findsNothing);
+    expect(find.text('현재 위치 첨부 (선택)'), findsNothing);
+  });
 
-    final loadingSubmitButton = tester.widget<FilledButton>(
-      find.byKey(const Key('facilityReportSubmitButton')),
-    );
-    expect(loadingSubmitButton.onPressed, isNull);
-    expect(reportRepository.requests, isEmpty);
-
-    locationCompleter.complete(
-      const FacilityReportLocation(latitude: 37.302421, longitude: 126.866221),
+  testWidgets('시설 신고 화면은 현재 위치 공개 범위 안내 없이 사진만 안내한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
-    final readySubmitButton = tester.widget<FilledButton>(
-      find.byKey(const Key('facilityReportSubmitButton')),
-    );
-    expect(readySubmitButton.onPressed, isNotNull);
+    expect(find.text('사진과 제보 위치는 시설 제보 확인에만 사용됩니다.'), findsNothing);
+    expect(find.text('현재 위치를 첨부했어요'), findsNothing);
   });
 
-  testWidgets('시설 신고 화면은 현재 위치 실패 안내를 쉬운 문구로 보여준다', (tester) async {
+  testWidgets('시설 신고 화면은 현재 위치 확인 상태를 두지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('현재 위치 사용'), findsNothing);
+    expect(find.text('현재 위치 첨부 (선택)'), findsNothing);
+  });
+
+  testWidgets('시설 신고 화면은 위치 권한 오류를 안내하지 않는다', (tester) async {
     final reportRepository = FakeFacilityReportRepository();
     final stationRepository = FakeStationSearchRepository(
       nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
@@ -17041,25 +16557,13 @@ void main() {
       tester,
       repository: stationRepository,
       reportRepository: reportRepository,
-      locationProvider: FakeCurrentLocationProvider(
-        error: const CurrentLocationException('위치 권한을 허용해 주세요.'),
-        needsPermissionRequest: false,
-      ),
     );
     await _openFacilityReportFromStation(
       tester,
       'facility-sangnoksu-elevator-1',
     );
 
-    // 첨부 시도 → 권한 거부 실패 안내를 쉬운 문구로 보여준다.
-    await _showFacilityReportAttachLocationButton(tester);
-    await tester.tap(
-      find.byKey(const Key('facilityReportAttachLocationButton')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('현재 위치를 사용할 수 없어요.'), findsOneWidget);
-    // GPS off가 아닌 권한 거부라 설정 버튼은 없고, 위치 없이도 제출할 수 있다.
+    expect(find.text('현재 위치를 사용할 수 없어요.'), findsNothing);
     expect(
       find.byKey(const Key('facilityReportOpenLocationSettingsButton')),
       findsNothing,
@@ -17373,22 +16877,6 @@ Future<void> _showFacilityReportTypeOption(
   String reportType,
 ) async {
   final finder = find.byKey(Key('facilityReportType-$reportType'));
-  if (finder.evaluate().isNotEmpty) {
-    await tester.ensureVisible(finder);
-  } else {
-    await tester.dragUntilVisible(
-      finder,
-      find.byType(Scrollable).first,
-      const Offset(0, -300),
-    );
-  }
-  await tester.pumpAndSettle();
-}
-
-Future<void> _showFacilityReportAttachLocationButton(
-  WidgetTester tester,
-) async {
-  final finder = find.byKey(const Key('facilityReportAttachLocationButton'));
   if (finder.evaluate().isNotEmpty) {
     await tester.ensureVisible(finder);
   } else {
