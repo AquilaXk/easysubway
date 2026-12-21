@@ -676,11 +676,23 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
         { id: "l1", operatorId: "op1", nameKo: "1호선" },
         { id: "l2", operatorId: "op1", nameKo: "2호선" },
       ],
-      stations: [{ id: "st1", nameKo: "서울역", normalizedName: "서울역" }],
+      stations: [
+        { id: "st1", nameKo: "서울역", normalizedName: "서울역" },
+        { id: "st2", nameKo: "시청", normalizedName: "시청" },
+      ],
       stationAliases: [{ stationId: "st1", alias: "station-old-1", normalizedAlias: "stationold1" }],
       stationLines: [
         { stationId: "st1", lineId: "l1", lineSequence: 1 },
         { stationId: "st1", lineId: "l2", lineSequence: 1 },
+        { stationId: "st2", lineId: "l1", lineSequence: 2 },
+      ],
+      networkNodes: [
+        { id: "st1:l1", stationId: "st1", lineId: "l1", nodeType: "PLATFORM" },
+        { id: "st2:l1", stationId: "st2", lineId: "l1", nodeType: "PLATFORM" },
+      ],
+      networkEdges: [
+        { id: "edge-b", fromNodeId: "st2:l1", toNodeId: "st1:l1", edgeType: "RIDE", durationSeconds: 120 },
+        { id: "edge-a", fromNodeId: "st1:l1", toNodeId: "st2:l1", edgeType: "RIDE", durationSeconds: 120 },
       ],
       outOfStationTransferLinks: [
         {
@@ -704,6 +716,10 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
           bidirectional: false,
         },
       ],
+      transferRules: [
+        { id: "tr-b", fromStationId: "st1", fromLineId: "l1", toStationId: "st2", toLineId: "l1", minTransferSeconds: 60 },
+        { id: "tr-a", fromStationId: "st2", fromLineId: "l1", toStationId: "st1", toLineId: "l1", minTransferSeconds: 60 },
+      ],
     };
     const pathA = path.join(dir, "a.sqlite");
     const pathB = path.join(dir, "b.sqlite");
@@ -718,6 +734,8 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
       const indexNames = new Set(
         db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL").all().map((row) => row.name),
       );
+      const declaredIndexCount = (schema.match(/^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b/gim) ?? []).length;
+      assert.equal(indexNames.size, declaredIndexCount, "all declared schema indexes must be recreated after bulk load");
       assert.ok(indexNames.has("idx_service_calendar_dates_date"));
       assert.ok(indexNames.has("idx_station_aliases_alias"));
       assert.equal(indexNames.has("idx_transit_stop_times_trip_sequence"), false);
