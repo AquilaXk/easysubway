@@ -116,7 +116,12 @@ void main() {
     final canvas = File(
       'lib/features/network_map/presentation/network_map_canvas.dart',
     ).readAsStringSync();
-    final existingTest = File('test/widget_test.dart').readAsStringSync();
+    final existingTest = [
+      File('test/widget_test.dart'),
+      ...Directory('test/support').listSync().whereType<File>().where(
+        (file) => file.path.endsWith('.dart'),
+      ),
+    ].map((file) => file.readAsStringSync()).join('\n');
     expect(
       root,
       contains(
