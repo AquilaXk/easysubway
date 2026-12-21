@@ -46,14 +46,38 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	static final String TIMETABLE_PATH = "payload/timetable.sqlite.zst";
 	static final String ACCESSIBILITY_PATH = "payload/accessibility.sqlite.zst";
 	static final String FARE_PATH = "payload/fare.sqlite.zst";
+	private static final List<String> ORDERED_PAYLOAD_PATHS = List.of(
+		TOPOLOGY_PATH, TIMETABLE_PATH, ACCESSIBILITY_PATH, FARE_PATH);
 	private static final Set<String> PAYLOAD_PATHS = Set.of(
 		TOPOLOGY_PATH, TIMETABLE_PATH, ACCESSIBILITY_PATH, FARE_PATH);
+	private static final List<String> ARTIFACT_COMPONENT_IDENTITY_COLUMNS = List.of(
+		"bundleId", "releaseSequence", "stationSetSha256", "serviceTimezone");
+	private static final List<String> ID_ONLY_COLUMNS = List.of("id");
+	private static final List<String> STATION_LINES_COLUMNS = List.of("station_id", "line_id", "line_sequence");
+	private static final List<String> OFFICIAL_OD_FARE_QUOTES_COLUMNS = List.of(
+		"origin_station_id", "destination_station_id", "source_id", "snapshot_id", "mapping_ledger_hash",
+		"gnrl_card_fare", "gnrl_cash_fare", "yung_card_fare", "yung_cash_fare",
+		"child_card_fare", "child_cash_fare");
+	private static final List<String> SERVICE_CALENDARS_COLUMNS = List.of(
+		"service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+		"start_date", "end_date", "timezone");
+	private static final List<String> SERVICE_CALENDAR_DATES_COLUMNS = List.of(
+		"service_id", "date", "exception_type");
+	private static final List<String> TRANSIT_ROUTES_COLUMNS = List.of(
+		"id", "line_id", "route_short_name", "route_long_name", "direction_name", "timezone");
 	private static final List<String> TRANSIT_TRIPS_COLUMNS_LEGACY = List.of(
 		"id", "route_id", "service_id", "trip_headsign", "direction_id",
 		"service_pattern", "service_class", "service_day_start_seconds");
 	private static final List<String> TRANSIT_TRIPS_COLUMNS_WITH_TRAIN_NO = List.of(
 		"id", "route_id", "service_id", "trip_headsign", "direction_id",
 		"service_pattern", "service_class", "train_no", "service_day_start_seconds");
+	private static final List<String> TRANSIT_STOP_TIMES_COLUMNS = List.of(
+		"trip_id", "stop_sequence", "station_id", "line_id", "arrival_seconds", "departure_seconds",
+		"pickup_type", "drop_off_type");
+	private static final List<String> TRANSIT_FREQUENCIES_COLUMNS = List.of(
+		"trip_id", "start_time_seconds", "end_time_seconds", "headway_seconds", "exact_times");
+	private static final List<String> TRANSIT_FEED_INFO_COLUMNS = List.of("id", "feed_end_date");
+	private static final int MAX_STOP_TIMES_INITIAL_CAPACITY = 4_000_000;
 	private static final String SELECT_TRANSIT_TRIPS_LEGACY = """
 		SELECT id, route_id, service_id, trip_headsign, direction_id, service_class, service_pattern,
 		 service_day_start_seconds FROM transit_trips ORDER BY id COLLATE BINARY
@@ -111,7 +135,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		try {
 			directory = RouteBundleSqliteSchemaReader.createPrivateTempDirectory();
 			long decompressedBytes = 0;
-			for (String payloadPath : List.of(TOPOLOGY_PATH, TIMETABLE_PATH, ACCESSIBILITY_PATH, FARE_PATH)) {
+			for (String payloadPath : ORDERED_PAYLOAD_PATHS) {
 				Path sqlite = directory.resolve(payloadPath.substring("payload/".length()).replace(".zst", ""));
 				decompressedBytes = Math.addExact(decompressedBytes,
 					RouteBundleSqliteSchemaReader.decompress(payloads.get(payloadPath), sqlite, maxTotalDecompressedBytes - decompressedBytes));
@@ -132,7 +156,7 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			var loadedFacilities = RouteBundleSqliteAccessibilityLoader.loadFacilities(accessibilityConn);
 			var bundleStationExits = RouteBundleSqliteAccessibilityLoader.loadStationExits(accessibilityConn);
 			return new CompiledPayloads(loadTimetable(
-				byPath.get(TIMETABLE_PATH).connection(), topology, evaluations, carDoorHints, platformGaps),
+				byPath.get(TIMETABLE_PATH).connection(), references, topology, evaluations, carDoorHints, platformGaps),
 				loadedFacilities.smrtElevatorFacilities(), fareQuotes, canonicalStationLines(references),
 				RouteBundleSqliteAccessibilityLoader.indexFacilityEdgeIds(topology), canonicalStationIds,
 				loadedFacilities.bundleFacilities(), bundleStationExits);
@@ -169,12 +193,11 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		try {
 			RouteBundleSqliteSchemaReader.execute(connection, "PRAGMA query_only=ON");
 			RouteBundleSqliteSchemaReader.requireSqliteIntegrity(connection);
-			RouteBundleSqliteSchemaReader.requireColumns(connection, "artifact_component_identity",
-				List.of("bundleId", "releaseSequence", "stationSetSha256", "serviceTimezone"));
-			RouteBundleSqliteSchemaReader.requireColumns(connection, "stations", List.of("id"));
-			RouteBundleSqliteSchemaReader.requireColumns(connection, "lines", List.of("id"));
-			RouteBundleSqliteSchemaReader.requireColumns(connection, "station_lines",
-				List.of("station_id", "line_id", "line_sequence"));
+			RouteBundleSqliteSchemaReader.requireColumns(
+				connection, "artifact_component_identity", ARTIFACT_COMPONENT_IDENTITY_COLUMNS);
+			RouteBundleSqliteSchemaReader.requireColumns(connection, "stations", ID_ONLY_COLUMNS);
+			RouteBundleSqliteSchemaReader.requireColumns(connection, "lines", ID_ONLY_COLUMNS);
+			RouteBundleSqliteSchemaReader.requireColumns(connection, "station_lines", STATION_LINES_COLUMNS);
 			requireComponentIdentity(connection, input);
 			return new Component(payloadPath, connection, references(connection));
 		} catch (RuntimeException | SQLException exception) {
@@ -243,10 +266,8 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		Connection connection,
 		Set<String> canonicalStationIds
 	) throws SQLException {
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "official_od_fare_quotes", List.of(
-			"origin_station_id", "destination_station_id", "source_id", "snapshot_id", "mapping_ledger_hash",
-			"gnrl_card_fare", "gnrl_cash_fare", "yung_card_fare", "yung_cash_fare",
-			"child_card_fare", "child_cash_fare"));
+		RouteBundleSqliteSchemaReader.requireColumns(
+			connection, "official_od_fare_quotes", OFFICIAL_OD_FARE_QUOTES_COLUMNS);
 		var fareStore = BitPackedOdFareStore.builder(canonicalStationIds);
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT origin_station_id, destination_station_id, source_id, snapshot_id, mapping_ledger_hash,
@@ -278,32 +299,51 @@ public final class RouteBundleSqliteRuntimeCompiler {
 	}
 
 	private static RouteTimetable loadTimetable(
-		Connection connection, Map<String, TopologyEdge> topology, Map<String, Evaluation> evaluations,
-		List<CarDoorHint> carDoorHints, Map<PlatformGapKey, List<PlatformGap>> platformGaps)
+		Connection connection, References references, Map<String, TopologyEdge> topology,
+		Map<String, Evaluation> evaluations, List<CarDoorHint> carDoorHints,
+		Map<PlatformGapKey, List<PlatformGap>> platformGaps)
 		throws SQLException {
 		boolean hasTrainNo = requireTimetableColumns(connection);
+		Map<String, String> canonicalStations = identityMap(references.stations());
+		Map<String, String> canonicalLines = identityMap(references.lines());
 		var calendars = new ArrayList<ServiceCalendar>();
+		var canonicalServiceIds = new HashMap<String, String>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday,
 			 start_date, end_date, timezone FROM service_calendars ORDER BY service_id COLLATE BINARY
 			""")) {
-			while (rows.next()) calendars.add(new ServiceCalendar(
-				rows.getString(1), rows.getBoolean(2), rows.getBoolean(3), rows.getBoolean(4), rows.getBoolean(5),
-				rows.getBoolean(6), rows.getBoolean(7), rows.getBoolean(8),
-				RouteBundleSqliteSchemaReader.serviceDate(rows.getString(9)),
-				RouteBundleSqliteSchemaReader.serviceDate(rows.getString(10)), rows.getString(11)));
+			while (rows.next()) {
+				String serviceId = rows.getString(1);
+				canonicalServiceIds.put(serviceId, serviceId);
+				calendars.add(new ServiceCalendar(
+					serviceId, rows.getBoolean(2), rows.getBoolean(3), rows.getBoolean(4), rows.getBoolean(5),
+					rows.getBoolean(6), rows.getBoolean(7), rows.getBoolean(8),
+					RouteBundleSqliteSchemaReader.serviceDate(rows.getString(9)),
+					RouteBundleSqliteSchemaReader.serviceDate(rows.getString(10)), rows.getString(11)));
+			}
 		}
 		var calendarDates = new ArrayList<ServiceCalendarDate>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery(
 			"SELECT service_id, date, exception_type FROM service_calendar_dates ORDER BY service_id COLLATE BINARY, date COLLATE BINARY")) {
-			while (rows.next()) calendarDates.add(new ServiceCalendarDate(
-				rows.getString(1), RouteBundleSqliteSchemaReader.serviceDate(rows.getString(2)), rows.getInt(3)));
+			while (rows.next()) {
+				String serviceId = rows.getString(1);
+				calendarDates.add(new ServiceCalendarDate(
+					canonicalServiceIds.getOrDefault(serviceId, serviceId),
+					RouteBundleSqliteSchemaReader.serviceDate(rows.getString(2)), rows.getInt(3)));
+			}
 		}
 		var routes = new ArrayList<TransitRoute>();
+		var canonicalRouteIds = new HashMap<String, String>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery(
 			"SELECT id, line_id, route_short_name, route_long_name, direction_name, timezone FROM transit_routes ORDER BY id COLLATE BINARY")) {
-			while (rows.next()) routes.add(new TransitRoute(
-				rows.getString(1), rows.getString(2), rows.getString(3), rows.getString(4), rows.getString(5), rows.getString(6)));
+			while (rows.next()) {
+				String routeId = rows.getString(1);
+				String lineId = rows.getString(2);
+				canonicalRouteIds.put(routeId, routeId);
+				routes.add(new TransitRoute(
+					routeId, canonicalLines.getOrDefault(lineId, lineId),
+					rows.getString(3), rows.getString(4), rows.getString(5), rows.getString(6)));
+			}
 		}
 		var trips = new ArrayList<TransitTrip>();
 		String tripQuery = hasTrainNo ? SELECT_TRANSIT_TRIPS_WITH_TRAIN_NO : SELECT_TRANSIT_TRIPS_LEGACY;
@@ -317,19 +357,40 @@ public final class RouteBundleSqliteRuntimeCompiler {
 					}
 				}
 				int serviceDayStartSeconds = rows.getInt(hasTrainNo ? 9 : 8);
+				String routeId = rows.getString(2);
+				String serviceId = rows.getString(3);
 				trips.add(new TransitTrip(
-					rows.getString(1), rows.getString(2), rows.getString(3), rows.getString(4), rows.getString(5),
+					rows.getString(1),
+					canonicalRouteIds.getOrDefault(routeId, routeId),
+					canonicalServiceIds.getOrDefault(serviceId, serviceId),
+					rows.getString(4), rows.getString(5),
 					rows.getString(6), rows.getString(7), normalizedTrainNo, serviceDayStartSeconds));
 			}
 		}
-		var stopTimes = new ArrayList<TransitStopTime>();
+		int stopTimeCount = RouteBundleSqliteSchemaReader.querySingleInt(
+			connection, "SELECT COUNT(*) FROM transit_stop_times");
+		var stopTimes = new ArrayList<TransitStopTime>(
+			Math.max(0, Math.min(stopTimeCount, MAX_STOP_TIMES_INITIAL_CAPACITY)));
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds,
 			 pickup_type, drop_off_type FROM transit_stop_times ORDER BY trip_id COLLATE BINARY, stop_sequence
 			""")) {
-			while (rows.next()) stopTimes.add(new TransitStopTime(
-				rows.getString(1), rows.getInt(2), rows.getString(3), rows.getString(4), rows.getInt(5),
-				rows.getInt(6), rows.getInt(7), rows.getInt(8)));
+			String prevTripId = null;
+			while (rows.next()) {
+				String tripId = rows.getString(1);
+				if (Objects.equals(tripId, prevTripId)) {
+					tripId = prevTripId;
+				} else {
+					prevTripId = tripId;
+				}
+				String stationId = rows.getString(3);
+				String lineId = rows.getString(4);
+				stopTimes.add(new TransitStopTime(
+					tripId, rows.getInt(2),
+					canonicalStations.getOrDefault(stationId, stationId),
+					canonicalLines.getOrDefault(lineId, lineId),
+					rows.getInt(5), rows.getInt(6), rows.getInt(7), rows.getInt(8)));
+			}
 		}
 		var frequencies = new ArrayList<TransitFrequency>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
@@ -353,21 +414,23 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			RouteBundleSqliteAccessibilityLoader.projectAccess(topology, evaluations, carDoorHints, platformGaps));
 	}
 
+	private static Map<String, String> identityMap(List<String> values) {
+		Map<String, String> map = HashMap.newHashMap(values.size());
+		for (String value : values) {
+			map.put(value, value);
+		}
+		return map;
+	}
+
 	private static boolean requireTimetableColumns(Connection connection) throws SQLException {
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "service_calendars", List.of(
-			"service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-			"start_date", "end_date", "timezone"));
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "service_calendar_dates",
-			List.of("service_id", "date", "exception_type"));
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_routes", List.of(
-			"id", "line_id", "route_short_name", "route_long_name", "direction_name", "timezone"));
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "service_calendars", SERVICE_CALENDARS_COLUMNS);
+		RouteBundleSqliteSchemaReader.requireColumns(
+			connection, "service_calendar_dates", SERVICE_CALENDAR_DATES_COLUMNS);
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_routes", TRANSIT_ROUTES_COLUMNS);
 		boolean hasTrainNo = requireTransitTripsColumns(connection);
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_stop_times", List.of(
-			"trip_id", "stop_sequence", "station_id", "line_id", "arrival_seconds", "departure_seconds",
-			"pickup_type", "drop_off_type"));
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_frequencies", List.of(
-			"trip_id", "start_time_seconds", "end_time_seconds", "headway_seconds", "exact_times"));
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_feed_info", List.of("id", "feed_end_date"));
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_stop_times", TRANSIT_STOP_TIMES_COLUMNS);
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_frequencies", TRANSIT_FREQUENCIES_COLUMNS);
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "transit_feed_info", TRANSIT_FEED_INFO_COLUMNS);
 		return hasTrainNo;
 	}
 

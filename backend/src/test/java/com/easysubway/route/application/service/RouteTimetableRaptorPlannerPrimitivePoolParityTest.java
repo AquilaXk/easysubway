@@ -189,6 +189,103 @@ class RouteTimetableRaptorPlannerPrimitivePoolParityTest {
 		}
 	}
 
+	@Test
+	@DisplayName("미캐시 compareTrace는 세그먼트 필드별 분기·8초과 스크래치 확장·단측 캐시 경로에서 traceKey와 일치한다")
+	void uncachedCompareTraceCoversSegmentFieldsScratchGrowthAndHalfCachedPath() {
+		java.time.LocalDate d1 = java.time.LocalDate.of(2026, 9, 29);
+		java.time.LocalDate d2 = d1.plusDays(1);
+		var pool = new RaptorProfileLabelPool(32);
+		int root = pool.allocate(0, 0, 0, 0, 0, (byte) 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, null, null, NO_TRANSFER);
+
+		// 1) 같은 date/tripIndex에서 fromStopIndex 차이, toStopIndex 차이, transition 차이, date만 다른 경우
+		int base = pool.allocate(0, 0, 1, 1, 0, (byte) 0, 0, 0, 0, 0, root, 10, 2, 5, 1, d1, null, NO_TRANSFER);
+		int diffFrom = pool.allocate(0, 0, 1, 1, 0, (byte) 0, 0, 0, 0, 0, root, 10, 9, 5, 1, d1, null, NO_TRANSFER);
+		int diffTo = pool.allocate(0, 0, 1, 1, 0, (byte) 0, 0, 0, 0, 0, root, 10, 2, 8, 1, d1, null, NO_TRANSFER);
+		int diffTrans = pool.allocate(0, 0, 1, 1, 0, (byte) 0, 0, 0, 0, 0, root, 10, 2, 5, 4, d1, null, NO_TRANSFER);
+		int diffDate = pool.allocate(0, 0, 1, 1, 0, (byte) 0, 0, 0, 0, 0, root, 10, 2, 5, 1, d2, null, NO_TRANSFER);
+
+		assertThat(Integer.signum(RaptorProfileLabelPool.compareTrace(pool, base, diffFrom))).isEqualTo(-1);
+		assertThat(Integer.signum(RaptorProfileLabelPool.compareTrace(pool, diffFrom, base))).isEqualTo(1);
+		assertThat(Integer.signum(RaptorProfileLabelPool.compareTrace(pool, base, diffTo))).isEqualTo(-1);
+		assertThat(Integer.signum(RaptorProfileLabelPool.compareTrace(pool, base, diffTrans))).isEqualTo(-1);
+		assertThat(Integer.signum(RaptorProfileLabelPool.compareTrace(pool, base, diffDate))).isEqualTo(-1);
+
+		// 2) 초기 스크래치(8) 할당 후 깊이 10 체인을 비교해 scratchLeft/scratchRight 재할당 경로를 검증한다.
+		int longA = root;
+		int longB = root;
+		for (int step = 0; step < 10; step += 1) {
+			int fromA = step == 9 ? 1 : 0;
+			int fromB = step == 9 ? 2 : 0;
+			longA = pool.allocate(0, 0, step + 1, 1, 0, (byte) 0, 0, 0, 0, 0, longA, 7, fromA, 3, 0, d1, null, NO_TRANSFER);
+			longB = pool.allocate(0, 0, step + 1, 1, 0, (byte) 0, 0, 0, 0, 0, longB, 7, fromB, 3, 0, d1, null, NO_TRANSFER);
+		}
+		int longCmp = RaptorProfileLabelPool.compareTrace(pool, longA, longB);
+
+		// 3) 한쪽만 traceKey가 캐시된 상태에서도 compareTrace가 traceKey 문자열 순서와 일치한다.
+		String keyA = RaptorProfileLabelPool.traceKey(pool, longA);
+		int halfCachedCmp = RaptorProfileLabelPool.compareTrace(pool, longA, longB);
+		String keyB = RaptorProfileLabelPool.traceKey(pool, longB);
+		int expectedSign = Integer.signum(keyA.compareTo(keyB));
+		assertThat(Integer.signum(longCmp)).isEqualTo(expectedSign);
+		assertThat(Integer.signum(halfCachedCmp)).isEqualTo(expectedSign);
+	}
+
+	@Test
+	@DisplayName("공유 십진 ASCII 비교기가 byte[12]/byte[16] 버퍼와 경계값(MIN_VALUE·0·구분자)에서 String.compareTo와 완전히 일치한다")
+	void sharedDecimalAsciiComparatorParityAcrossBuffersAndSentinels() {
+		int[] samples = {
+			Integer.MIN_VALUE, -214_748_364, -100, -10, -2, -1,
+			0, 1, 2, 9, 10, 11, 19, 20, 99, 100, 999, 1000,
+			214_748_364, Integer.MAX_VALUE
+		};
+		int[] terminators = {-1, '\0', '/', ':'};
+		char[] charSentinels = {'\0', '/', ':'};
+		for (int bufSize : new int[] {12, 16}) {
+			byte[] bufA = new byte[bufSize];
+			byte[] bufB = new byte[bufSize];
+			for (int a : samples) {
+				for (int termA : terminators) {
+					String sA = termA < 0 ? Integer.toString(a) : Integer.toString(a) + (char) termA;
+					for (int b : samples) {
+						for (int termB : terminators) {
+							String sB = termB < 0 ? Integer.toString(b) : Integer.toString(b) + (char) termB;
+							int expected = Integer.signum(sA.compareTo(sB));
+							int shared = ReverseRaptorPrimitivePools.compareDecimalAscii(
+								a, termA, b, termB, bufA, bufB);
+							int profile = RaptorProfileLabelPool.compareDecimalAscii(
+								a, b, termA, termB, bufA, bufB);
+							assertThat(Integer.signum(shared))
+								.as("shared(%s, %s, buf=%d)", sA, sB, bufSize)
+								.isEqualTo(expected);
+							assertThat(Integer.signum(profile))
+								.as("profile(%s, %s, buf=%d)", sA, sB, bufSize)
+								.isEqualTo(expected);
+						}
+					}
+				}
+				for (char nextA : charSentinels) {
+					String sA = nextA == '\0' ? Integer.toString(a) : Integer.toString(a) + nextA;
+					for (int b : samples) {
+						for (char nextB : charSentinels) {
+							String sB = nextB == '\0' ? Integer.toString(b) : Integer.toString(b) + nextB;
+							int expected = Integer.signum(sA.compareTo(sB));
+							int direct = ReverseRaptorPrimitivePools.compareIntWithNextChar(
+								a, nextA, b, nextB, bufA, bufB);
+							int delegated = ReverseTimetableRaptorPlanner.compareIntWithNextChar(
+								a, nextA, b, nextB, bufA, bufB);
+							assertThat(Integer.signum(direct))
+								.as("compareIntWithNextChar(%s, %s, buf=%d)", sA, sB, bufSize)
+								.isEqualTo(expected);
+							assertThat(Integer.signum(delegated))
+								.as("delegated(%s, %s, buf=%d)", sA, sB, bufSize)
+								.isEqualTo(expected);
+						}
+					}
+				}
+			}
+		}
+	}
+
 	static ConnectionSlack randomSlack(Random rng) {
 		if (rng.nextInt(5) == 0) {
 			return NO_TRANSFER;

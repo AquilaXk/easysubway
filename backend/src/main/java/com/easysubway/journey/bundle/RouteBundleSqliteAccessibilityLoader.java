@@ -32,17 +32,37 @@ final class RouteBundleSqliteAccessibilityLoader {
 
 	private static final Logger log = LoggerFactory.getLogger(RouteBundleSqliteAccessibilityLoader.class);
 	private static final String OUT_OF_STATION_TRANSFER = "OUT_OF_STATION_TRANSFER";
+	private static final List<String> NETWORK_EDGES_COLUMNS = List.of(
+		"id", "from_node_id", "to_node_id", "duration_seconds", "distance_meters", "edge_type",
+		"service_pattern", "service_class", "includes_stairs", "stair_access_state",
+		"accessibility_status", "reliability_score", "source_id", "source_snapshot_id",
+		"provider_record_hash", "provenance_kind", "verification_status", "facility_id",
+		"last_verified_at", "evidence_hash");
+	private static final List<String> ACCESSIBILITY_EVIDENCE_COLUMNS = List.of(
+		"evaluation_digest", "materialization_digest", "canonical_json");
+	private static final Set<String> VALID_EVALUATION_STATES = Set.of("PASS", "BLOCKED", "NOT_APPLICABLE");
+	private static final List<String> FACILITIES_REQUIRED_COLUMNS = List.of("id", "station_id", "type", "name");
+	private static final List<String> STATION_EXITS_REQUIRED_COLUMNS = List.of("id", "station_id", "exit_number");
+	private static final List<String> CAR_DOOR_HINTS_COLUMNS = List.of(
+		"id", "station_id", "line_id", "direction", "target_facility_type", "car_number", "door_number",
+		"source_id", "source_snapshot_id", "provider_record_hash", "provenance_kind", "verification_status",
+		"last_verified_at", "evidence_hash");
+	private static final List<String> PLATFORM_GAPS_COLUMNS = List.of(
+		"id", "station_id", "line_id", "direction", "platform_position", "car_number", "door_number",
+		"gap_grade", "height_diff_grade", "curved", "source_snapshot_id");
+	// 노출 순서: 간격 WIDE→NORMAL→NARROW, 같으면 높이차 HIGH→NORMAL→LOW, 그다음 위치 오름차순
+	private static final Comparator<PlatformGap> PLATFORM_GAP_ORDER = Comparator.comparing(PlatformGap::gapGrade)
+		.thenComparing(PlatformGap::heightDiffGrade)
+		.thenComparing(PlatformGap::platformPosition);
+	private static final Comparator<TopologyEdge> TOPOLOGY_EDGE_BY_ID = Comparator.comparing(TopologyEdge::id);
+	private static final Set<String> PROJECTED_EDGE_TYPES = Set.of(
+		"ENTRY", "EXIT", "IN_STATION_TRANSFER", OUT_OF_STATION_TRANSFER);
 
 	private RouteBundleSqliteAccessibilityLoader() {
 	}
 
 	static Map<String, TopologyEdge> loadTopology(Connection connection) throws SQLException {
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "network_edges", List.of(
-			"id", "from_node_id", "to_node_id", "duration_seconds", "distance_meters", "edge_type",
-			"service_pattern", "service_class", "includes_stairs", "stair_access_state",
-			"accessibility_status", "reliability_score", "source_id", "source_snapshot_id",
-			"provider_record_hash", "provenance_kind", "verification_status", "facility_id",
-			"last_verified_at", "evidence_hash"));
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "network_edges", NETWORK_EDGES_COLUMNS);
 		var edges = new LinkedHashMap<String, TopologyEdge>();
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
 			SELECT id, from_node_id, to_node_id, duration_seconds, distance_meters, edge_type,
@@ -79,8 +99,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 
 	static Map<String, Evaluation> validateAccessibility(
 		Connection connection, Map<String, TopologyEdge> topology) throws SQLException {
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "route_accessibility_edge_evidence",
-			List.of("evaluation_digest", "materialization_digest", "canonical_json"));
+		RouteBundleSqliteSchemaReader.requireColumns(
+			connection, "route_accessibility_edge_evidence", ACCESSIBILITY_EVIDENCE_COLUMNS);
 		try (var statement = connection.createStatement(); var rows = statement.executeQuery(
 			"SELECT evaluation_digest, materialization_digest, canonical_json FROM route_accessibility_edge_evidence")) {
 			if (!rows.next()) throw new IllegalArgumentException("accessibility evidence is missing");
@@ -113,7 +133,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 					String state = RouteBundleSqliteSchemaReader.requireText(result.path("state").textValue(), "evaluated edge state");
 					if (edge == null || evaluations.containsKey(edgeId)
 						|| !edge.type().equals(result.path("edgeType").textValue())
-						|| !Set.of("PASS", "BLOCKED", "NOT_APPLICABLE").contains(state)
+						|| !VALID_EVALUATION_STATES.contains(state)
 						|| !materializationDigest.equals(result.path("materializationDigest").textValue())
 						|| !edge.rawSha256().equals(result.path("rawEdgeSha256").textValue())) {
 						throw new IllegalArgumentException("accessibility evidence result mismatch");
@@ -144,8 +164,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 		if (!RouteBundleSqliteSchemaReader.hasTable(connection, "facilities")) {
 			throw new SQLException("no such table: facilities");
 		}
-		Set<String> columns = RouteBundleSqliteSchemaReader.requireRequiredColumns(connection, "facilities",
-			List.of("id", "station_id", "type", "name"));
+		Set<String> columns = RouteBundleSqliteSchemaReader.requireRequiredColumns(
+			connection, "facilities", FACILITIES_REQUIRED_COLUMNS);
 		boolean hasExitId = columns.contains("exit_id");
 		boolean hasFloorFrom = columns.contains("floor_from");
 		boolean hasFloorTo = columns.contains("floor_to");
@@ -194,8 +214,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 		if (!RouteBundleSqliteSchemaReader.hasTable(connection, "station_exits")) {
 			return List.of();
 		}
-		Set<String> columns = RouteBundleSqliteSchemaReader.requireRequiredColumns(connection, "station_exits",
-			List.of("id", "station_id", "exit_number"));
+		Set<String> columns = RouteBundleSqliteSchemaReader.requireRequiredColumns(
+			connection, "station_exits", STATION_EXITS_REQUIRED_COLUMNS);
 		boolean hasDescription = columns.contains("description");
 		boolean hasLatitude = columns.contains("latitude");
 		boolean hasLongitude = columns.contains("longitude");
@@ -227,10 +247,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 			log.info("Accessibility bundle table station_car_door_hints does not exist; loaded 0 hints");
 			return List.of();
 		}
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "station_car_door_hints", List.of(
-			"id", "station_id", "line_id", "direction", "target_facility_type", "car_number", "door_number",
-			"source_id", "source_snapshot_id", "provider_record_hash", "provenance_kind", "verification_status",
-			"last_verified_at", "evidence_hash"));
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "station_car_door_hints", CAR_DOOR_HINTS_COLUMNS);
 		var hints = new ArrayList<CarDoorHint>();
 		try (var statement = connection.createStatement();
 			 var rows = statement.executeQuery("""
@@ -270,9 +287,7 @@ final class RouteBundleSqliteAccessibilityLoader {
 			log.info("Accessibility bundle table station_platform_gaps does not exist; loaded 0 platform gaps");
 			return Map.of();
 		}
-		RouteBundleSqliteSchemaReader.requireColumns(connection, "station_platform_gaps", List.of(
-			"id", "station_id", "line_id", "direction", "platform_position", "car_number", "door_number",
-			"gap_grade", "height_diff_grade", "curved", "source_snapshot_id"));
+		RouteBundleSqliteSchemaReader.requireColumns(connection, "station_platform_gaps", PLATFORM_GAPS_COLUMNS);
 		var grouped = new LinkedHashMap<PlatformGapKey, List<PlatformGap>>();
 		int count = 0;
 		try (var statement = connection.createStatement();
@@ -304,12 +319,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 				count++;
 			}
 		}
-		// 노출 순서: 간격 WIDE→NORMAL→NARROW, 같으면 높이차 HIGH→NORMAL→LOW, 그다음 위치 오름차순
-		var order = Comparator.comparing(PlatformGap::gapGrade)
-			.thenComparing(PlatformGap::heightDiffGrade)
-			.thenComparing(PlatformGap::platformPosition);
 		var sorted = new LinkedHashMap<PlatformGapKey, List<PlatformGap>>();
-		grouped.forEach((key, gaps) -> sorted.put(key, gaps.stream().sorted(order).toList()));
+		grouped.forEach((key, gaps) -> sorted.put(key, gaps.stream().sorted(PLATFORM_GAP_ORDER).toList()));
 		log.info("Loaded {} platform gaps from accessibility bundle", count);
 		return sorted;
 	}
@@ -321,8 +332,8 @@ final class RouteBundleSqliteAccessibilityLoader {
 		var edges = new ArrayList<PathwayEdge>();
 		var rules = new ArrayList<TransferRule>();
 		var evidence = new ArrayList<RouteEdgeEvidence>();
-		for (var edge : topology.values().stream().sorted(Comparator.comparing(TopologyEdge::id)).toList()) {
-			if (!Set.of("ENTRY", "EXIT", "IN_STATION_TRANSFER", OUT_OF_STATION_TRANSFER).contains(edge.type())) continue;
+		for (var edge : topology.values().stream().sorted(TOPOLOGY_EDGE_BY_ID).toList()) {
+			if (!PROJECTED_EDGE_TYPES.contains(edge.type())) continue;
 			var evaluation = evaluations.get(edge.id());
 			boolean pass = "PASS".equals(evaluation.state());
 			Endpoint from = endpoint(edge.fromNodeId());

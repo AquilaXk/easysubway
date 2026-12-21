@@ -80,6 +80,36 @@ class RaptorPlannerExtractedModulesTest {
 			.isEmpty();
 		assertThat(RaptorLowerBoundCalculator.computeProfileLowerBoundsFrom(compiled, -1, List.of()))
 			.isEmpty();
+
+		var input = RouteTimetableRaptorPlanner.scanInput(new JourneyRaptorQuery(
+			"01K1Y000000000000000000008", "s1", "s2",
+			new JourneyRaptorQuery.DepartAt(Instant.parse("2026-07-01T00:00:00Z")),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED,
+			JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD,
+			JourneyRequest.ConstraintMode.NONE,
+			2, 2, () -> false));
+		assertThat(RaptorLowerBoundCalculator.forwardRemainingBoardings(
+			compiled, input, RaptorRealtimeOverlay.empty(), 0, 2)).isEmpty();
+
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		RouteTimetable oneLine = new RouteTimetable(
+			List.of(new ServiceCalendar("svc", true, true, true, true, true, true, true, day, day, "Asia/Seoul")),
+			List.of(),
+			List.of(new TransitRoute("r1", "l1", "1", "1호선", "up", "Asia/Seoul")),
+			List.of(new TransitTrip("t1", "r1", "svc", "s2", "up", "LOCAL", 0)),
+			List.of(
+				new TransitStopTime("t1", 1, "s1", "l1", 100, 100, 0, 0),
+				new TransitStopTime("t1", 2, "s2", "l1", 200, 200, 0, 0)),
+			List.of(),
+			List.of(),
+			null,
+			RouteAccessData.empty());
+		RaptorCompiledTimetable compiledOneLine = new RouteTimetableRaptorPlanner().compile(oneLine);
+		assertThat(RaptorLowerBoundCalculator.forwardRemainingBoardings(
+			compiledOneLine, input, RaptorRealtimeOverlay.empty(), -1, 2))
+			.hasSize(compiledOneLine.stationCount() * compiledOneLine.lineCount())
+			.containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
 	}
 
 	@Test

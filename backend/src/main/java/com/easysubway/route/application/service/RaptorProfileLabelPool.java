@@ -311,45 +311,9 @@ final class RaptorProfileLabelPool {
 		return left.toString().compareTo(right.toString());
 	}
 
-	private static int writeDecimalAscii(int value, int terminator, byte[] out) {
-		int pos = 0;
-		long v = value;
-		if (v < 0) {
-			out[pos++] = (byte) '-';
-			v = -v;
-		}
-		int start = pos;
-		do {
-			long q = v / 10;
-			out[pos++] = (byte) ('0' + (v - q * 10));
-			v = q;
-		} while (v != 0);
-		for (int i = start, j = pos - 1; i < j; i += 1, j -= 1) {
-			byte tmp = out[i];
-			out[i] = out[j];
-			out[j] = tmp;
-		}
-		if (terminator >= 0) {
-			out[pos++] = (byte) terminator;
-		}
-		return pos;
-	}
-
 	/** {@code (a + termA)}와 {@code (b + termB)}의 ASCII 사전순 비교와 동치인 무할당 비교기. */
 	static int compareDecimalAscii(int a, int b, int termA, int termB, byte[] bufA, byte[] bufB) {
-		if (a == b && termA == termB) {
-			return 0;
-		}
-		int lenA = writeDecimalAscii(a, termA, bufA);
-		int lenB = writeDecimalAscii(b, termB, bufB);
-		int minLen = Math.min(lenA, lenB);
-		for (int i = 0; i < minLen; i += 1) {
-			int diff = (bufA[i] & 0xFF) - (bufB[i] & 0xFF);
-			if (diff != 0) {
-				return diff;
-			}
-		}
-		return Integer.compare(lenA, lenB);
+		return ReverseRaptorPrimitivePools.compareDecimalAscii(a, termA, b, termB, bufA, bufB);
 	}
 
 	private static int compareSegment(RaptorProfileLabelPool pool, int l, int r) {

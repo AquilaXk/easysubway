@@ -118,15 +118,6 @@ final class RaptorProfileForwardScan {
 		void truncate(int newSize) {
 			size = newSize;
 		}
-
-		boolean contains(int value) {
-			for (int i = 0; i < size; i++) {
-				if (data[i] == value) {
-					return true;
-				}
-			}
-			return false;
-		}
 	}
 
 	/**
@@ -142,6 +133,7 @@ final class RaptorProfileForwardScan {
 		private final ProfileLimitTracker limits;
 		private final RaptorProfileLabelPool pool = new RaptorProfileLabelPool(1024);
 		private final PrimitiveLongObjectMap<IntArrayList> labelsByState = new PrimitiveLongObjectMap<>(16);
+		private long[] activeBits = new long[16];
 		/** 도착 + 하한이 작은 라벨부터 꺼낸다. 대안 창 상한이 빨리 좁혀져 같은 결과를 더 적은 확장으로 얻는다. */
 		private final LongMinHeap pending = new LongMinHeap(256);
 		/** 도착역까지 노선 최소 주행 시간 하한. 환승 시간을 빼므로 실제보다 크지 않다. */
@@ -433,11 +425,20 @@ final class RaptorProfileForwardScan {
 				| ((long) (incomingLine + 1) & 0x0FFF_FFFFL);
 		}
 
+		private void markActive(int label) {
+			int word = label >>> 6;
+			if (word >= activeBits.length) {
+				activeBits = Arrays.copyOf(activeBits, Math.max(word + 1, activeBits.length << 1));
+			}
+			activeBits[word] |= 1L << label;
+		}
+
+		private void clearActive(int label) {
+			activeBits[label >>> 6] &= ~(1L << label);
+		}
+
 		private boolean isCurrent(int label) {
-			long stateKey = packProfileStateKey(
-				pool.boardings[label], pool.station[label], pool.incomingLine[label]);
-			IntArrayList labels = labelsByState.get(stateKey);
-			return labels != null && labels.contains(label);
+			return (activeBits[label >>> 6] & (1L << label)) != 0L;
 		}
 
 		List<JourneyItinerary> destinationItineraries(
@@ -450,9 +451,6 @@ final class RaptorProfileForwardScan {
 			for (int idx = 0, count = labelsByState.touchedCount(); idx < count; idx += 1) {
 				int slot = labelsByState.touchedSlotAt(idx);
 				long stateKey = labelsByState.keyAt(slot);
-				if (stateKey == PrimitiveLongObjectMap.EMPTY_KEY) {
-					continue;
-				}
 				int stateStation = (int) ((stateKey >>> 28) & 0x0FFF_FFFFL);
 				int stateBoardings = (int) (stateKey >>> 56);
 				// #454: 도착역의 어느 승강장(역-노선)에 내려도 도착이다. 하차 시간·거리를 더하지 않는다.
@@ -525,6 +523,7 @@ final class RaptorProfileForwardScan {
 				int existing = labels.get(read);
 				if (outsideWindow(pool.arrivalSeconds[existing], pool.station[existing])) {
 					limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+					clearActive(existing);
 					continue;
 				}
 				if (!rejected) {
@@ -536,10 +535,12 @@ final class RaptorProfileForwardScan {
 						if (RaptorProfileLabelPool.compareTrace(pool, existing, candidate) <= 0) {
 							rejected = true;
 						} else {
+							clearActive(existing);
 							continue;
 						}
 					} else if (RaptorProfileLabelPool.dominates(pool, candidate, existing)) {
 						limits.count("FORWARD_STATE_DOMINANCE_V1");
+						clearActive(existing);
 						continue;
 					}
 				}
@@ -548,6 +549,7 @@ final class RaptorProfileForwardScan {
 			labels.truncate(kept);
 			if (rejected) return false;
 			labels.add(candidate);
+			markActive(candidate);
 			limits.observeStateLabels(labels.size());
 			if (labels.size() > limits.maxLabelsPerState()) {
 				limits.count("FAIL_CLOSED_FRONTIER_CAPACITY_V1");

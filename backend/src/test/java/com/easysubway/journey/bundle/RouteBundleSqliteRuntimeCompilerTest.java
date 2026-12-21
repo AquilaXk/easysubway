@@ -1346,6 +1346,95 @@ class RouteBundleSqliteRuntimeCompilerTest {
 			.hasMessageContaining("SQLite table schema mismatch: station_platform_gaps");
 	}
 
+	@Test
+	void deduplicatesRepeatedTimetableStringsAndProducesDeterministicCompilationOutput() throws Exception {
+		var timetableBytes = sqlite("timetable-dedup", connection -> {
+			common(connection, identitySql());
+			execute(connection, """
+				CREATE TABLE service_calendars (service_id TEXT PRIMARY KEY, monday INTEGER NOT NULL,
+				 tuesday INTEGER NOT NULL, wednesday INTEGER NOT NULL, thursday INTEGER NOT NULL,
+				 friday INTEGER NOT NULL, saturday INTEGER NOT NULL, sunday INTEGER NOT NULL,
+				 start_date TEXT NOT NULL, end_date TEXT NOT NULL, timezone TEXT NOT NULL);
+				CREATE TABLE service_calendar_dates (service_id TEXT NOT NULL, date TEXT NOT NULL,
+				 exception_type INTEGER NOT NULL, PRIMARY KEY(service_id,date));
+				CREATE TABLE transit_routes (id TEXT PRIMARY KEY, line_id TEXT NOT NULL,
+				 route_short_name TEXT NOT NULL, route_long_name TEXT NOT NULL,
+				 direction_name TEXT NOT NULL, timezone TEXT NOT NULL);
+				CREATE TABLE transit_trips (id TEXT PRIMARY KEY, route_id TEXT NOT NULL,
+				 service_id TEXT NOT NULL, trip_headsign TEXT NOT NULL, direction_id TEXT NOT NULL,
+				 service_pattern TEXT NOT NULL, service_class TEXT NOT NULL, train_no TEXT,
+				 service_day_start_seconds INTEGER NOT NULL);
+				CREATE TABLE transit_stop_times (trip_id TEXT NOT NULL, stop_sequence INTEGER NOT NULL,
+				 station_id TEXT NOT NULL, line_id TEXT NOT NULL, arrival_seconds INTEGER NOT NULL,
+				 departure_seconds INTEGER NOT NULL, pickup_type INTEGER NOT NULL,
+				 drop_off_type INTEGER NOT NULL, PRIMARY KEY(trip_id,stop_sequence));
+				CREATE TABLE transit_frequencies (trip_id TEXT NOT NULL, start_time_seconds INTEGER NOT NULL,
+				 end_time_seconds INTEGER NOT NULL, headway_seconds INTEGER NOT NULL,
+				 exact_times INTEGER NOT NULL, PRIMARY KEY(trip_id,start_time_seconds));
+				CREATE TABLE transit_feed_info (id INTEGER PRIMARY KEY, feed_end_date TEXT NOT NULL)
+				""");
+			insert(connection, "INSERT INTO service_calendars VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+				"weekday", 1, 1, 1, 1, 1, 1, 1, "20260801", "20261231", "Asia/Seoul");
+			insert(connection, "INSERT INTO service_calendar_dates VALUES(?,?,?)",
+				"weekday", "20260815", 1);
+			insert(connection, "INSERT INTO transit_routes VALUES(?,?,?,?,?,?)",
+				"route-1", "line-1", "1", "Line 1", "station-b", "Asia/Seoul");
+			insert(connection, "INSERT INTO transit_trips VALUES(?,?,?,?,?,?,?,?,?)",
+				"trip-1", "route-1", "weekday", "station-b", "0", "LOCAL", "SUBWAY", "K1001", 0);
+			insert(connection, "INSERT INTO transit_trips VALUES(?,?,?,?,?,?,?,?,?)",
+				"trip-2", "route-1", "weekday", "station-b", "0", "LOCAL", "SUBWAY", "K1002", 0);
+			insert(connection, "INSERT INTO transit_stop_times VALUES(?,?,?,?,?,?,?,?)",
+				"trip-1", 1, "station-a", "line-1", 36000, 36000, 0, 0);
+			insert(connection, "INSERT INTO transit_stop_times VALUES(?,?,?,?,?,?,?,?)",
+				"trip-1", 2, "station-b", "line-1", 36600, 36600, 0, 0);
+			insert(connection, "INSERT INTO transit_stop_times VALUES(?,?,?,?,?,?,?,?)",
+				"trip-2", 1, "station-a", "line-1", 37200, 37200, 0, 0);
+			insert(connection, "INSERT INTO transit_stop_times VALUES(?,?,?,?,?,?,?,?)",
+				"trip-2", 2, "station-b", "line-1", 37800, 37800, 0, 0);
+			insert(connection, "INSERT INTO transit_feed_info VALUES(?,?)", 1, "20261231");
+		});
+		var payloads = payloads();
+		payloads.put(RouteBundleSqliteRuntimeCompiler.TIMETABLE_PATH, Zstd.compress(timetableBytes, 10));
+
+		var compiler = new RouteBundleSqliteRuntimeCompiler();
+		var first = compiler.readTimetable(input(payloads));
+		var second = compiler.readTimetable(input(payloads));
+
+		assertThat(first).isEqualTo(second);
+
+		String canonicalServiceId = first.serviceCalendars().getFirst().serviceId();
+		String canonicalRouteId = first.transitRoutes().getFirst().id();
+		String canonicalLineId = first.transitRoutes().getFirst().lineId();
+		assertThat(first.serviceCalendarDates()).singleElement()
+			.satisfies(date -> assertThat(date.serviceId()).isSameAs(canonicalServiceId));
+		assertThat(first.transitTrips()).hasSize(2).allSatisfy(trip -> {
+			assertThat(trip.routeId()).isSameAs(canonicalRouteId);
+			assertThat(trip.serviceId()).isSameAs(canonicalServiceId);
+		});
+
+		var stops = first.transitStopTimes();
+		assertThat(stops).hasSize(4);
+		assertThat(stops.get(1).tripId()).isSameAs(stops.get(0).tripId());
+		assertThat(stops.get(3).tripId()).isSameAs(stops.get(2).tripId());
+		assertThat(stops.get(2).stationId()).isSameAs(stops.get(0).stationId());
+		assertThat(stops.get(3).stationId()).isSameAs(stops.get(1).stationId());
+		assertThat(stops).allSatisfy(stop -> assertThat(stop.lineId()).isSameAs(canonicalLineId));
+	}
+
+	@Test
+	void reusedThreadLocalSha256MatchesFreshMessageDigestAcrossRepeatedCalls() throws Exception {
+		List<byte[]> samples = List.of(
+			new byte[0],
+			"edge-1".getBytes(StandardCharsets.UTF_8),
+			"edge-2".getBytes(StandardCharsets.UTF_8),
+			"a".repeat(8192).getBytes(StandardCharsets.UTF_8),
+			"edge-1".getBytes(StandardCharsets.UTF_8)
+		);
+		for (byte[] sample : samples) {
+			assertThat(RouteBundleSqliteSchemaReader.sha256(sample)).isEqualTo(sha256(sample));
+		}
+	}
+
 	private record GapRow(String id, String stationId, String lineId, String direction, String position,
 		Integer car, Integer door, String gapGrade, String heightDiffGrade, int curved) {
 	}

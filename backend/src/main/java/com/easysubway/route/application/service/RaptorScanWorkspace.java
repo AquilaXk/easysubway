@@ -1,6 +1,7 @@
 package com.easysubway.route.application.service;
 
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PARETO_LIMIT;
+import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PROPER_SUBMASK_MASK;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PROPER_SUPERMASK_MASK;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHED;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.WARNING_STATE_COUNT;
@@ -258,28 +259,14 @@ final class RaptorScanWorkspace {
 	void clearBag() {
 		bagActiveMask = 0;
 		Arrays.fill(bagTripSlots, -1);
-		Arrays.fill(bagBoardPositions, -1);
-		Arrays.fill(bagEarliestDepartureSeconds, UNREACHED);
-		Arrays.fill(bagAccessTransitions, -1);
-		Arrays.fill(bagReadySlots, -1);
-		Arrays.fill(bagWarningBits, (byte) 0);
 	}
 
 	void clearReady() {
 		readyActiveMask = 0;
-		Arrays.fill(readyEarliestDepartureSeconds, UNREACHED);
-		Arrays.fill(readyAccessTransitions, -1);
-		Arrays.fill(readySlots, -1);
-		Arrays.fill(readyWarningBits, (byte) 0);
 	}
 
 	void clearRealtimeBag() {
 		rtActiveMask = 0;
-		Arrays.fill(rtBoardingPositions, -1);
-		Arrays.fill(rtEarliestDepartureSeconds, UNREACHED);
-		Arrays.fill(rtAccessTransitions, -1);
-		Arrays.fill(rtReadySlots, -1);
-		Arrays.fill(rtWarningBits, (byte) 0);
 	}
 
 	private void pruneSlot(int slot) {
@@ -543,23 +530,25 @@ final class RaptorScanWorkspace {
 				return;
 			}
 		}
-		int sub = candidateWarningState;
-		while (true) {
-			if (sub != candidateWarningState && arrivalSeconds[candidateBase + sub] <= candidateArrivalSeconds) {
+		int subMask = PROPER_SUBMASK_MASK[candidateWarningState];
+		int candidateReached = reachedMaskAtBase(candidateBase);
+		for (int rem = candidateReached & subMask; rem != 0; rem &= rem - 1) {
+			int w = Integer.numberOfTrailingZeros(rem);
+			if (arrivalSeconds[candidateBase + w] <= candidateArrivalSeconds) {
 				return;
 			}
-			for (int fewerBoardings = 0; fewerBoardings < boardings; fewerBoardings += 1) {
-				int fewerBase = (stationSlot * LABEL_SLOT_COUNT + fewerBoardings) * WARNING_STATE_COUNT;
-				if (arrivalSeconds[fewerBase + sub] <= candidateArrivalSeconds) {
+		}
+		int selfOrSubMask = subMask | (1 << candidateWarningState);
+		for (int fewerBoardings = 0; fewerBoardings < boardings; fewerBoardings += 1) {
+			int fewerBase = (stationSlot * LABEL_SLOT_COUNT + fewerBoardings) * WARNING_STATE_COUNT;
+			for (int rem = reachedMaskAtBase(fewerBase) & selfOrSubMask; rem != 0; rem &= rem - 1) {
+				int w = Integer.numberOfTrailingZeros(rem);
+				if (arrivalSeconds[fewerBase + w] <= candidateArrivalSeconds) {
 					return;
 				}
 			}
-			if (sub == 0) {
-				break;
-			}
-			sub = (sub - 1) & candidateWarningState;
 		}
-		for (int rem = PROPER_SUPERMASK_MASK[candidateWarningState]; rem != 0; rem &= rem - 1) {
+		for (int rem = candidateReached & PROPER_SUPERMASK_MASK[candidateWarningState]; rem != 0; rem &= rem - 1) {
 			int warningState = Integer.numberOfTrailingZeros(rem);
 			int supSlot = candidateBase + warningState;
 			if (candidateArrivalSeconds <= arrivalSeconds[supSlot]) {

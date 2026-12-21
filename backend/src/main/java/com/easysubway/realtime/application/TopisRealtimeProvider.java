@@ -212,7 +212,7 @@ final class TopisRealtimeProvider implements RealtimeProvider {
 					REQUEST_TIMEOUT.minusNanos(System.nanoTime() - startedAt),
 					() -> new RealtimeProviderException("PROVIDER_UNAVAILABLE")
 				);
-				JsonNode payload = objectMapper.readTree(new String(bytes, StandardCharsets.UTF_8));
+				JsonNode payload = objectMapper.readTree(bytes);
 				validateTopisStatus(payload);
 				return payload;
 			}

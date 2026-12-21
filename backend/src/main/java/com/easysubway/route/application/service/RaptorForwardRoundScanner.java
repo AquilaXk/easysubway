@@ -30,13 +30,11 @@ import static com.easysubway.route.application.service.RouteTimetableRaptorPlann
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.PROPER_SUPERMASK_MASK;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.SERVICE_ZONE;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.UNREACHED;
-import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.WARNING_STATE_COUNT;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.journeyTransferSeconds;
 import static com.easysubway.route.application.service.RouteTimetableRaptorPlanner.throwIfCancelled;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -702,7 +700,7 @@ final class RaptorForwardRoundScanner {
 		// 질의마다 할당하지 않도록 작업 공간의 칸을 다시 쓴다.
 		int[] bestByWarningState = workspace.alternativeTransitions;
 		int[] bestSeconds = workspace.alternativeSeconds;
-		Arrays.fill(bestByWarningState, -1);
+		int activeMask = 0;
 		for (int candidate : candidates) {
 			if ((realtimeOverlay != null && realtimeOverlay.isTransitionBlocked(candidate))
 				|| !timetable.isTransitionEligible(candidate, context.accessProfileBit, context.ignoreAccessBlocks,
@@ -713,14 +711,17 @@ final class RaptorForwardRoundScanner {
 				timetable.transitionWarningCodes(candidate, context.accessProfileBit, context.ignoreAccessBlocks));
 			int seconds = journeyTransferSeconds(input, timetable.transitionDurationSeconds(candidate),
 				timetable.transitionDistanceMeters(candidate));
-			if (bestByWarningState[state] < 0 || seconds < bestSeconds[state]) {
+			int bit = 1 << state;
+			if ((activeMask & bit) == 0 || seconds < bestSeconds[state]) {
+				activeMask |= bit;
 				bestByWarningState[state] = candidate;
 				bestSeconds[state] = seconds;
 			}
 		}
-		for (int state = 0; state < WARNING_STATE_COUNT; state += 1) {
+		for (int rem = activeMask; rem != 0; rem &= rem - 1) {
+			int state = Integer.numberOfTrailingZeros(rem);
 			int alternative = bestByWarningState[state];
-			if (alternative >= 0 && alternative != canonicalTransition) {
+			if (alternative != canonicalTransition) {
 				evaluateTransitionIntoReadyAtBase(
 					context, station, readyBaseSlot, alternative, boardingDeadlineSeconds);
 			}

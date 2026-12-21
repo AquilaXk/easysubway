@@ -29,12 +29,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 final class RaptorCompiledTimetable {
 
 	private static final int ACTIVE_SERVICE_DAY_CACHE_SIZE = 8;
+	private static final int MAX_RIDES_BEFORE_CACHE_SIZE = 16_384;
 
 	private final RouteTimetable source;
 	private final String routeBundleSha256;
@@ -60,6 +62,7 @@ final class RaptorCompiledTimetable {
 	private final OutOfStationFootpath[][] footpathsByToStation;
 	private final int[][] minPatternRunningTimes;
 	private final int[][] lineByPatternPosition;
+	private final boolean[] singleLineByPattern;
 	private final int[][] stopOccurrences;
 	private final int[][] packedFirstPatternPosByStop;
 	private final int[][] slotOfStopInPattern;
@@ -78,6 +81,9 @@ final class RaptorCompiledTimetable {
 	 * 세대 교체로 이 시간표를 놓으면 행도 함께 회수된다.
 	 */
 	private final AtomicReferenceArray<int[]> destinationLowerBounds;
+	private final AtomicReferenceArray<int[]> staticProfileLowerBoundsToward;
+	private final AtomicReferenceArray<int[]> staticProfileLowerBoundsFrom;
+	private final ConcurrentHashMap<RidesBeforeKey, int[]> ridesBeforeCache = new ConcurrentHashMap<>();
 	private final Map<CarDoorStationLineKey, List<LoadRouteTimetablePort.CarDoorHint>> carDoorHintsByStationLine;
 
 	RaptorCompiledTimetable(RouteTimetable source) {
@@ -129,6 +135,7 @@ final class RaptorCompiledTimetable {
 		// 패턴 키에 노선 순서가 들어 있어 같은 패턴의 열차는 위치마다 노선이 같다. 탐색 내부 루프가 노선 ID 문자열로
 		// 색인을 찾지 않도록 (패턴, 위치)별 노선 색인을 미리 둔다(#462).
 		lineByPatternPosition = new int[stopsByPattern.length][];
+		singleLineByPattern = new boolean[stopsByPattern.length];
 		for (int pattern = 0; pattern < stopsByPattern.length; pattern += 1) {
 			ScheduledTrip representative = tripsByPattern.get(pattern).getFirst();
 			int[] lines = new int[stopsByPattern[pattern].length];
@@ -136,6 +143,14 @@ final class RaptorCompiledTimetable {
 				lines[position] = lineIndex.getOrDefault(representative.lineId(position), -1);
 			}
 			lineByPatternPosition[pattern] = lines;
+			boolean single = true;
+			for (int position = 1; position < lines.length; position += 1) {
+				if (lines[position] != lines[0]) {
+					single = false;
+					break;
+				}
+			}
+			singleLineByPattern[pattern] = single;
 		}
 		// 역마다 (패턴, 위치) 쌍을 패턴 번호·위치 순으로 2패스 단일 할당으로 미리 둔다(16비트 패킹).
 		if (stopsByPattern.length > 65_535) {
@@ -343,6 +358,8 @@ final class RaptorCompiledTimetable {
 			slotOfStopInPattern[pattern] = patternSlots;
 		}
 		destinationLowerBounds = new AtomicReferenceArray<>(numStations);
+		staticProfileLowerBoundsToward = new AtomicReferenceArray<>(numStations);
+		staticProfileLowerBoundsFrom = new AtomicReferenceArray<>(numStations);
 		carDoorHintsByStationLine = RaptorTimetableCompiler.indexCarDoorHintsByStationLine(
 			source.routeAccessData().carDoorHints());
 
@@ -358,7 +375,7 @@ final class RaptorCompiledTimetable {
 		Map<String, List<StationDepartureOccurrence>> depTemp = new HashMap<>();
 		for (ScheduledTrip trip : scheduledTrips) {
 			String trainNo = trip.trip().trainNo();
-			if (trainNo == null || trainNo.isBlank()) continue;
+			if (trainNo == null) continue;
 			List<TransitStopTime> stopTimes = trip.stopTimes();
 			for (int stopIndex = 0; stopIndex < stopTimes.size(); stopIndex++) {
 				if (!trip.allowsPickup(stopIndex)) continue;
@@ -401,6 +418,45 @@ final class RaptorCompiledTimetable {
 			row = destinationLowerBounds.get(destination);
 		}
 		return row;
+	}
+
+	/**
+	 * 실시간 단축이 없는 정적 프로필 하한 배열 캐시. {@code towardAnchor == true}면 각 역 → 기준역,
+	 * {@code false}면 기준역 → 각 역(역외 환승 보행 시간 0)이다.
+	 */
+	int[] staticProfileLowerBounds(int anchorStation, boolean towardAnchor) {
+		AtomicReferenceArray<int[]> cache = towardAnchor ? staticProfileLowerBoundsToward : staticProfileLowerBoundsFrom;
+		int[] row = cache.get(anchorStation);
+		if (row == null) {
+			cache.compareAndSet(anchorStation, null,
+				RaptorLowerBoundCalculator.computeStaticProfileLowerBounds(this, anchorStation, towardAnchor));
+			row = cache.get(anchorStation);
+		}
+		return row;
+	}
+
+	/**
+	 * 출발역에서 (역, 승차 노선)으로 타기 전 필요한 최소 승차 수 캐시. 실시간·날짜·시각·보행 속도에 무관하고
+	 * {@code (origin, accessProfileBit, requiresVerifiedJourneyDistance, maxRides)}만으로 정해진다.
+	 */
+	int[] ridesBeforeBoarding(ReverseTimetableRaptorPlanner.Query query, int origin, int maxRides) {
+		if (origin < 0 || origin >= stationCount()) {
+			return ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(this, query, origin, maxRides);
+		}
+		RidesBeforeKey key = new RidesBeforeKey(
+			origin, query.accessProfileBit(), query.requiresVerifiedJourneyDistance(), maxRides);
+		int[] cached = ridesBeforeCache.get(key);
+		if (cached != null) {
+			return cached;
+		}
+		int[] computed = ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(this, query, origin, maxRides);
+		if (ridesBeforeCache.size() < MAX_RIDES_BEFORE_CACHE_SIZE) {
+			int[] existing = ridesBeforeCache.putIfAbsent(key, computed);
+			if (existing != null) {
+				return existing;
+			}
+		}
+		return computed;
 	}
 
 	int[] stationLineOffsetsDirect() {
@@ -760,6 +816,11 @@ final class RaptorCompiledTimetable {
 		return lineByPatternPosition[pattern][position];
 	}
 
+	/** 패턴의 모든 정차 위치가 동일한 유효 노선(색인 {@code >= 0})인지 반환한다. */
+	boolean isSingleLinePattern(int pattern) {
+		return singleLineByPattern[pattern];
+	}
+
 	/** 없는 역(음수 포함)은 빈 배열이다(#462 배열 전환 전 계약). */
 	int[] patternsByStop(int station) {
 		return Integer.compareUnsigned(station, patternsByStop.length) < 0 ? patternsByStop[station] : NO_PATTERNS;
@@ -881,6 +942,14 @@ final class RaptorCompiledTimetable {
 
 	int activeTripCount(LocalDate serviceDate) {
 		return activeServiceDay(serviceDate).trips().size();
+	}
+
+	private record RidesBeforeKey(
+		int origin,
+		int accessProfileBit,
+		boolean requiresVerifiedJourneyDistance,
+		int maxTransfers
+	) {
 	}
 
 	private record CachedServiceDay(LocalDate date, RaptorActiveServiceDay day) {

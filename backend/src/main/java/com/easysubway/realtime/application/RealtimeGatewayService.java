@@ -19,6 +19,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -400,7 +401,7 @@ public class RealtimeGatewayService {
 		List<RealtimeTrainPosition> trainPositions,
 		Instant receivedAt
 	) {
-		List<RealtimeTrainPosition> freshTrainPositions = new ArrayList<>();
+		List<TimestampedTrainPosition> freshTrainPositions = new ArrayList<>(trainPositions.size());
 		boolean sawStaleItem = false;
 		for (RealtimeTrainPosition trainPosition : trainPositions) {
 			Instant providerReceivedAt = parseProviderReceivedAt(trainPosition.providerReceivedAt());
@@ -410,45 +411,42 @@ public class RealtimeGatewayService {
 				}
 				continue;
 			}
-			freshTrainPositions.add(trainPosition.withProviderReceivedAt(providerReceivedAt.toString()));
+			freshTrainPositions.add(new TimestampedTrainPosition(
+				trainPosition.withProviderReceivedAt(providerReceivedAt.toString()),
+				providerReceivedAt
+			));
 		}
 		return new ProcessedTrainPositions(List.copyOf(freshTrainPositions), sawStaleItem);
 	}
 
 	private List<RealtimeTrainPosition> orderedTrainPositions(
-		List<RealtimeTrainPosition> trainPositions,
+		List<TimestampedTrainPosition> trainPositions,
 		Instant receivedAt
 	) {
 		if (trainPositions.isEmpty()) {
 			return List.of();
 		}
-		// freshTrainPositions가 파싱할 수 없는 providerReceivedAt 항목을 이미 버렸으므로 여기서는 항상 파싱된다.
-		Map<String, RealtimeTrainPosition> deduplicated = new java.util.LinkedHashMap<>();
-		Map<String, Instant> deduplicatedAt = new java.util.HashMap<>();
-		for (RealtimeTrainPosition position : trainPositions) {
-			Instant parsed = Objects.requireNonNull(
-				parseProviderReceivedAt(position.providerReceivedAt()),
-				"fresh train positions must carry a parseable providerReceivedAt"
-			);
-			String key = trainPositionKey(position);
-			Instant existingTime = deduplicatedAt.get(key);
-			if (existingTime == null || parsed.isAfter(existingTime)) {
-				deduplicated.put(key, position);
-				deduplicatedAt.put(key, parsed);
+		Map<String, TimestampedTrainPosition> deduplicated = LinkedHashMap.newLinkedHashMap(trainPositions.size());
+		for (TimestampedTrainPosition item : trainPositions) {
+			String key = trainPositionKey(item.position());
+			TimestampedTrainPosition existing = deduplicated.get(key);
+			if (existing == null || item.providerReceivedAt().isAfter(existing.providerReceivedAt())) {
+				deduplicated.put(key, item);
 			}
 		}
 
-		List<RealtimeTrainPosition> kept = new ArrayList<>();
-		for (RealtimeTrainPosition position : deduplicated.values()) {
-			String key = trainPositionKey(position);
-			Instant parsed = parseProviderReceivedAt(position.providerReceivedAt());
+		List<RealtimeTrainPosition> kept = new ArrayList<>(deduplicated.size());
+		for (Map.Entry<String, TimestampedTrainPosition> entry : deduplicated.entrySet()) {
+			String key = entry.getKey();
+			TimestampedTrainPosition item = entry.getValue();
+			Instant parsed = item.providerReceivedAt();
 			Instant lastServed = lastServedPositionAt.get(key);
 			if (lastServed != null && parsed.isBefore(lastServed)) {
 				providerMetrics.recordOutOfOrderDrop();
 				outOfOrderPositionDropCounter.increment();
 				continue;
 			}
-			kept.add(position);
+			kept.add(item.position());
 			if (lastServed == null || parsed.isAfter(lastServed)) {
 				lastServedPositionAt.put(key, parsed);
 			}
@@ -459,11 +457,10 @@ public class RealtimeGatewayService {
 	}
 
 	private String trainPositionKey(RealtimeTrainPosition position) {
-		return "%s|%s|%s".formatted(
-			position.lineId() == null ? "" : position.lineId(),
-			position.trainNo() == null ? "" : position.trainNo(),
-			position.direction() == null ? "" : position.direction()
-		);
+		String lineId = position.lineId() == null ? "" : position.lineId();
+		String trainNo = position.trainNo() == null ? "" : position.trainNo();
+		String direction = position.direction() == null ? "" : position.direction();
+		return lineId + "|" + trainNo + "|" + direction;
 	}
 
 	private void cleanExpiredLastServedPositions(Instant now) {
@@ -530,13 +527,16 @@ public class RealtimeGatewayService {
 		return !age.isNegative() && age.compareTo(PROVIDER_FRESHNESS_TTL) <= 0;
 	}
 
-	private Instant parseProviderReceivedAt(String providerReceivedAt) {
+	static Instant parseProviderReceivedAt(String providerReceivedAt) {
 		if (providerReceivedAt == null || providerReceivedAt.isBlank()) {
 			return null;
 		}
-		try {
-			return Instant.parse(providerReceivedAt);
-		} catch (DateTimeParseException ignored) {
+		if (providerReceivedAt.length() == 19
+			&& providerReceivedAt.charAt(4) == '-'
+			&& providerReceivedAt.charAt(7) == '-'
+			&& providerReceivedAt.charAt(10) == ' '
+			&& providerReceivedAt.charAt(13) == ':'
+			&& providerReceivedAt.charAt(16) == ':') {
 			try {
 				return LocalDateTime.parse(providerReceivedAt, PROVIDER_TIMESTAMP_FORMATTER)
 					.atZone(PROVIDER_ZONE)
@@ -545,6 +545,14 @@ public class RealtimeGatewayService {
 				return null;
 			}
 		}
+		if (providerReceivedAt.indexOf('T') >= 0) {
+			try {
+				return Instant.parse(providerReceivedAt);
+			} catch (DateTimeParseException exception) {
+				return null;
+			}
+		}
+		return null;
 	}
 
 	private RealtimeArrivalResult joinArrival(CompletableFuture<RealtimeArrivalResult> request) {
@@ -807,8 +815,14 @@ public class RealtimeGatewayService {
 	) {
 	}
 
+	private record TimestampedTrainPosition(
+		RealtimeTrainPosition position,
+		Instant providerReceivedAt
+	) {
+	}
+
 	private record ProcessedTrainPositions(
-		List<RealtimeTrainPosition> positions,
+		List<TimestampedTrainPosition> positions,
 		boolean sawStaleItem
 	) {
 	}

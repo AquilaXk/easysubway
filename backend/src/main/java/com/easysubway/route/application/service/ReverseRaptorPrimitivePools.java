@@ -22,11 +22,15 @@ final class ReverseRaptorPrimitivePools {
 			| line;
 	}
 
-	static int compareIntWithNextChar(
-		int a, char nextA, int b, char nextB, byte[] digitsA, byte[] digitsB
+	/**
+	 * {@code (a + optional termA)}와 {@code (b + optional termB)}의 부호 있는 ASCII 사전순 비교와 동치인 무할당 비교기.
+	 * {@code termA}/{@code termB}가 음수면 구분자 없음(문자열 끝)으로 보고, {@code 0..0xFFFF}면 뒤따르는 문자로 비교한다.
+	 */
+	static int compareDecimalAscii(
+		int a, int termA, int b, int termB, byte[] digitsA, byte[] digitsB
 	) {
 		if (a == b) {
-			return Character.compare(nextA, nextB);
+			return Integer.compare(termA, termB);
 		}
 		int lenA = writeDecimalBytes(a, digitsA);
 		int lenB = writeDecimalBytes(b, digitsB);
@@ -38,27 +42,31 @@ final class ReverseRaptorPrimitivePools {
 			}
 		}
 		if (lenA < lenB) {
-			return nextA - (digitsB[lenA] & 0xFF);
+			return termA < 0 ? -1 : termA - (digitsB[lenA] & 0xFF);
 		}
-		return (digitsA[lenB] & 0xFF) - nextB;
+		return termB < 0 ? 1 : (digitsA[lenB] & 0xFF) - termB;
+	}
+
+	static int compareIntWithNextChar(
+		int a, char nextA, int b, char nextB, byte[] digitsA, byte[] digitsB
+	) {
+		return compareDecimalAscii(
+			a, nextA == '\0' ? -1 : nextA, b, nextB == '\0' ? -1 : nextB, digitsA, digitsB);
 	}
 
 	private static int writeDecimalBytes(int value, byte[] buf) {
-		if (value == 0) {
-			buf[0] = '0';
-			return 1;
-		}
+		int pos = 0;
 		long v = value;
-		int start = 0;
 		if (v < 0L) {
-			buf[start++] = '-';
+			buf[pos++] = '-';
 			v = -v;
 		}
-		int pos = start;
-		while (v > 0L) {
-			buf[pos++] = (byte) ('0' + (v % 10L));
-			v /= 10L;
-		}
+		int start = pos;
+		do {
+			long q = v / 10L;
+			buf[pos++] = (byte) ('0' + (v - q * 10L));
+			v = q;
+		} while (v != 0L);
 		for (int left = start, right = pos - 1; left < right; left += 1, right -= 1) {
 			byte tmp = buf[left];
 			buf[left] = buf[right];
@@ -140,13 +148,6 @@ final class ReverseRaptorPrimitivePools {
 				data = Arrays.copyOf(data, data.length << 1);
 			}
 			data[size++] = value;
-		}
-
-		boolean contains(int value) {
-			for (int i = 0; i < size; i += 1) {
-				if (data[i] == value) return true;
-			}
-			return false;
 		}
 	}
 

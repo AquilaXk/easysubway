@@ -627,6 +627,26 @@ class TopisRealtimeProviderTest {
 		assertThat(provider(fivePageClient).trainPositions(LINE_3_POSITIONS)).hasSize(1000);
 	}
 
+	@Test
+	@DisplayName("UTF-8 바이트 응답은 중간 문자열 없이 직접 JSON으로 파싱하고 깨진 JSON은 원천 불가로 닫는다")
+	void parsesUtf8JsonBytesDirectlyAndRejectsMalformedJson() {
+		List<RealtimeArrival> arrivals = provider(ChunkedBodyHttpClient.ok(ONE_ARRIVAL_PAYLOAD))
+			.arrivals(EULJIRO_3GA_LINE_3_ARRIVALS);
+		assertThat(arrivals)
+			.extracting(
+				RealtimeArrival::stationName,
+				RealtimeArrival::destination,
+				RealtimeArrival::message,
+				RealtimeArrival::providerReceivedAt
+			)
+			.containsExactly(tuple("을지로3가", "오금행 - 충무로방면", "2분 후", "2026-09-29 08:00:00"));
+
+		assertThatThrownBy(() -> provider(ChunkedBodyHttpClient.ok("{not-valid-json"))
+			.arrivals(EULJIRO_3GA_LINE_3_ARRIVALS))
+			.isInstanceOf(RealtimeProviderException.class)
+			.hasMessage("PROVIDER_UNAVAILABLE");
+	}
+
 	private static TopisRealtimeProvider provider(HttpClient httpClient) {
 		return new TopisRealtimeProvider("backend-key", JSON, httpClient);
 	}

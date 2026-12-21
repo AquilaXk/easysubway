@@ -204,6 +204,131 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		assertThat(workspace.bagTripSlots[1]).isZero();
 	}
 
+	@Test
+	@DisplayName("updateBagWithTableCandidateMasked 동률 도착·출발 및 기존 슬롯 교체 경계 분기 검증")
+	void testUpdateBagWithCandidateTieBreakBranches() {
+		var routes = List.of(new LoadRouteTimetablePort.TransitRoute("r1", "l1", "r1", "l1", "Line 1", "Asia/Seoul"));
+		var trips = List.of(
+			new LoadRouteTimetablePort.TransitTrip("t0", "r1", "daily", "t0", "0", "LOCAL", 0),
+			new LoadRouteTimetablePort.TransitTrip("t1", "r1", "daily", "t1", "0", "LOCAL", 0),
+			new LoadRouteTimetablePort.TransitTrip("t2", "r1", "daily", "t2", "0", "LOCAL", 0),
+			new LoadRouteTimetablePort.TransitTrip("t3", "r1", "daily", "t3", "0", "LOCAL", 0));
+		var stops = List.of(
+			new LoadRouteTimetablePort.TransitStopTime("t0", 1, ORIGIN, "l1", 29_000, 29_010, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t0", 2, DESTINATION, "l1", 29_600, 29_600, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t1", 1, ORIGIN, "l1", 29_000, 29_020, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t1", 2, DESTINATION, "l1", 29_610, 29_610, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t2", 1, ORIGIN, "l1", 29_005, 29_020, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t2", 2, DESTINATION, "l1", 29_620, 29_620, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t3", 1, ORIGIN, "l1", 29_010, 29_030, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime("t3", 2, DESTINATION, "l1", 29_630, 29_630, 0, 0));
+		var daily = new LoadRouteTimetablePort.ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			SERVICE_DATE, SERVICE_DATE.plusDays(7), "Asia/Seoul");
+		var timetable = new RouteTimetable(
+			List.of(daily), List.of(), routes, trips, stops,
+			List.of(), List.of(), null, LoadRouteTimetablePort.RouteAccessData.empty());
+		var compiled = new RouteTimetableRaptorPlanner().compile(timetable);
+		assertThat(compiled.routePatternCount()).isEqualTo(1);
+		var table = compiled.activeServiceDay(SERVICE_DATE).patternTripTable(0, 2);
+
+		var workspace = new RaptorScanWorkspace();
+		workspace.prepare(2, 1, 1);
+
+		// 부분집합 동률 도착(arr=29000): subDep(29010) <= candDep(29020)이면 지배되어 거절.
+		seedReady(workspace, 0, 29_000, 0, 0, (byte) 0);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 0, 0, 0);
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(-1);
+
+		// 부분집합 동률 도착(arr=29000)이지만 subDep(29020) > candDep(29010)이면 지배되지 않아 채택.
+		workspace.clearBag();
+		seedReady(workspace, 0, 29_000, 0, 0, (byte) 0);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 0, 1, 0);
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
+		assertThat(workspace.bagTripSlots[1]).isZero();
+
+		// 부분집합이 더 늦은 도착(arr=29010 > candArr=29000)이면 지배되지 않는다.
+		workspace.clearBag();
+		seedReady(workspace, 0, 29_000, 0, 0, (byte) 0);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 0, 3, 0);
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
+		assertThat(workspace.bagTripSlots[1]).isZero();
+
+		// 상위집합 동률 도착(arr=29000): candDep(29010) <= supDep(29020)이면 상위집합 축출.
+		workspace.clearBag();
+		seedReady(workspace, 3, 29_000, 0, 0, (byte) 3);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 3, 1, 0);
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
+		assertThat(workspace.bagTripSlots[1]).isZero();
+		assertThat(workspace.bagTripSlots[3]).isEqualTo(-1);
+
+		// 상위집합 동률 도착(arr=29000)이나 candDep(29020) > supDep(29010)이면 상위집합 유지.
+		workspace.clearBag();
+		seedReady(workspace, 3, 29_000, 0, 0, (byte) 3);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 3, 0, 0);
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(1);
+		assertThat(workspace.bagTripSlots[3]).isZero();
+
+		// 상위집합이 더 이른 도착(supArr=29000 < candArr=29010)이면 상위집합 유지.
+		workspace.clearBag();
+		seedReady(workspace, 3, 29_000, 0, 0, (byte) 3);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 3, 0, 0);
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 3, 0);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(3);
+		assertThat(workspace.bagTripSlots[3]).isZero();
+
+		// 동일 경고 상태 기존 슬롯과 출발 동률(dep=29020): 도착이 더 이른 t1(29000)이 t2(29005)를 교체하고 역순은 유지.
+		workspace.clearBag();
+		seedReady(workspace, 1, 29_000, 0, 0, (byte) 1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 2, 0);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(2);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 1, 0);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 2, 0);
+		assertThat(workspace.bagTripSlots[1]).isEqualTo(1);
+		RaptorForwardRoundScanner.updateBagWithTableCandidateMasked(workspace, table, 1, 0, 0);
+		assertThat(workspace.bagTripSlots[1]).isZero();
+	}
+
+	@Test
+	@DisplayName("ScanWorkspace 활성 플래그 해제·UNREACHED 초기화·범위 초과 슬롯 무시·미설정 부모 동률 처리 검증")
+	void testWorkspaceMaskResetAndRelaxEdgeGuards() {
+		var workspace = new RaptorScanWorkspace();
+		workspace.prepare(3, 1, 1);
+
+		workspace.setReadyActive(2, true);
+		assertThat(workspace.isReadyActive(2)).isTrue();
+		workspace.setReadyActive(2, false);
+		assertThat(workspace.isReadyActive(2)).isFalse();
+
+		int base = workspace.stationSlotBase(1, 1, 0);
+		int slot = base + 1;
+		workspace.setArrivalSeconds(slot, 900);
+		assertThat(workspace.reachedMaskAtBase(base) & (1 << 1)).isNotZero();
+		workspace.setArrivalSeconds(slot, RouteTimetableRaptorPlanner.UNREACHED);
+		assertThat(workspace.arrivalSeconds[slot]).isEqualTo(RouteTimetableRaptorPlanner.UNREACHED);
+		assertThat(workspace.reachedMaskAtBase(base) & (1 << 1)).isZero();
+
+		// totalSlots 경계 이상 stationSlot은 예외 없이 무시한다.
+		workspace.relaxAtStationSlot(1, workspace.totalSlots(), 0, 500, 0, 0, 1, 0, 0, (byte) 0);
+		assertThat(workspace.nextMarkedStopCount).isZero();
+
+		// parentTripAndStops가 미설정(-1L, existingBoard=0xFFFF -> -1)인 슬롯에 동일 도착 시각 relax 시 기존 라벨을 유지한다.
+		int tieSlot = workspace.slot(1, 1, 0, 0);
+		workspace.setArrivalSeconds(tieSlot, 1_000);
+		workspace.relax(1, 1, 0, 1_000, 0, 0, 1, 0, 0, (byte) 0);
+		assertThat(workspace.parentTrip(tieSlot)).isEqualTo(-1);
+		assertThat(workspace.parentBoardStop(tieSlot)).isEqualTo(-1);
+	}
+
 	private static void seedReady(
 		RaptorScanWorkspace workspace,
 		int warningState,
@@ -291,6 +416,146 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		assertThat(workspace.arrivalSeconds[workspace.slot(1, 1, 0, 3)]).isEqualTo(RouteTimetableRaptorPlanner.UNREACHED);
 
 		workspace.relax(1, 1, 0, 400, 0, 0, 1, 0, 0, (byte) 1);
+	}
+
+	@Test
+	@DisplayName("relaxAtStationSlot 비트마스크 지배·축출은 무작위 동률·부분집합·상위집합 시퀀스에서 비마스크 참조와 동일하다")
+	void relaxAtStationSlotMatchesUnmaskedReference() {
+		int maxBoardings = 4;
+		int wCount = RouteTimetableRaptorPlanner.WARNING_STATE_COUNT;
+		var workspace = new RaptorScanWorkspace();
+		workspace.prepare(3, 1, 1);
+		int[] refArr = new int[maxBoardings * wCount];
+		int[] refTrip = new int[maxBoardings * wCount];
+		int[] refBoard = new int[maxBoardings * wCount];
+		byte[] refWarn = new byte[maxBoardings * wCount];
+		java.util.Arrays.fill(refArr, RouteTimetableRaptorPlanner.UNREACHED);
+		java.util.Arrays.fill(refTrip, -1);
+		java.util.Arrays.fill(refBoard, -1);
+
+		var rng = new java.util.Random(20261221L);
+		int station = 1;
+		int stationSlot = workspace.findStationSlot(station, 0);
+		for (int step = 0; step < 2_000; step += 1) {
+			int boardings = rng.nextInt(maxBoardings);
+			int arrival = 500 + rng.nextInt(10) * 10;
+			int trip = rng.nextInt(5);
+			int boardStop = rng.nextInt(4);
+			byte warn = (byte) rng.nextInt(wCount);
+			int w = Byte.toUnsignedInt(warn);
+
+			workspace.relaxAtStationSlot(station, stationSlot, boardings, arrival, trip, boardStop, boardStop + 1, 0, 0, warn);
+
+			int idx = boardings * wCount + w;
+			boolean dominated = false;
+			if (refArr[idx] < arrival) {
+				dominated = true;
+			} else if (refArr[idx] == arrival && (refTrip[idx] < trip || (refTrip[idx] == trip && refBoard[idx] <= boardStop))) {
+				dominated = true;
+			}
+			for (int sub = 0; !dominated && sub < wCount; sub += 1) {
+				if ((sub & w) != sub) {
+					continue;
+				}
+				if (sub != w && refArr[boardings * wCount + sub] <= arrival) {
+					dominated = true;
+					break;
+				}
+				for (int fb = 0; fb < boardings; fb += 1) {
+					if (refArr[fb * wCount + sub] <= arrival) {
+						dominated = true;
+						break;
+					}
+				}
+			}
+			if (!dominated) {
+				for (int sup = 0; sup < wCount; sup += 1) {
+					if (sup != w && (w & sup) == w && arrival <= refArr[boardings * wCount + sup]) {
+						int sIdx = boardings * wCount + sup;
+						refArr[sIdx] = RouteTimetableRaptorPlanner.UNREACHED;
+						refTrip[sIdx] = -1;
+						refBoard[sIdx] = -1;
+						refWarn[sIdx] = 0;
+					}
+				}
+				refArr[idx] = arrival;
+				refTrip[idx] = trip;
+				refBoard[idx] = boardStop;
+				refWarn[idx] = warn;
+				int active = 0;
+				for (int k = 0; k < wCount; k += 1) {
+					if (refArr[boardings * wCount + k] != RouteTimetableRaptorPlanner.UNREACHED) active += 1;
+				}
+				while (active > RouteTimetableRaptorPlanner.PARETO_LIMIT) {
+					int worstW = -1;
+					int worstA = -1;
+					int worstWc = -1;
+					for (int k = 0; k < wCount; k += 1) {
+						int kIdx = boardings * wCount + k;
+						if (refArr[kIdx] == RouteTimetableRaptorPlanner.UNREACHED) continue;
+						int wc = RaptorDestinationComposition.warningCount(refWarn[kIdx]);
+						if (worstW < 0 || refArr[kIdx] > worstA
+							|| (refArr[kIdx] == worstA && (wc > worstWc || (wc == worstWc && k > worstW)))) {
+							worstW = k;
+							worstA = refArr[kIdx];
+							worstWc = wc;
+						}
+					}
+					int wIdx = boardings * wCount + worstW;
+					refArr[wIdx] = RouteTimetableRaptorPlanner.UNREACHED;
+					refTrip[wIdx] = -1;
+					refBoard[wIdx] = -1;
+					refWarn[wIdx] = 0;
+					active -= 1;
+				}
+			}
+
+			int base = workspace.stationSlotBase(boardings, station, 0);
+			int expectedMask = 0;
+			for (int k = 0; k < wCount; k += 1) {
+				int kIdx = boardings * wCount + k;
+				int slot = base + k;
+				if (refArr[kIdx] != RouteTimetableRaptorPlanner.UNREACHED) {
+					expectedMask |= (1 << k);
+				}
+				assertThat(workspace.arrivalSeconds[slot]).as("step=%d b=%d w=%d", step, boardings, k).isEqualTo(refArr[kIdx]);
+				assertThat(workspace.parentTrip(slot)).isEqualTo(refTrip[kIdx]);
+				assertThat(workspace.parentBoardStop(slot)).isEqualTo(refBoard[kIdx]);
+				assertThat(workspace.warningBits[slot]).isEqualTo(refWarn[kIdx]);
+			}
+			assertThat(workspace.reachedMaskAtBase(base)).isEqualTo(expectedMask);
+		}
+	}
+
+	@Test
+	@DisplayName("clearBag·clearReady·clearRealtimeBag는 마스크를 비우고 bagTripSlots만 -1로 되돌린다")
+	void clearHelpersResetMasksAndIgnoreStaleData() {
+		var workspace = new RaptorScanWorkspace();
+		workspace.prepare(2, 1, 1);
+
+		workspace.bagTripSlots[2] = 7;
+		workspace.bagEarliestDepartureSeconds[2] = 100;
+		workspace.bagWarningBits[2] = (byte) 2;
+		workspace.bagActiveMask = 1 << 2;
+		workspace.clearBag();
+		assertThat(workspace.bagActiveMask).isZero();
+		assertThat(workspace.bagTripSlots).containsOnly(-1);
+
+		workspace.setReadyActive(2, true);
+		workspace.readyEarliestDepartureSeconds[2] = 100;
+		workspace.readyWarningBits[2] = (byte) 2;
+		workspace.clearReady();
+		assertThat(workspace.readyActiveMask).isZero();
+		RaptorForwardRoundScanner.updateReadyBoarding(workspace, 3, 1, 0, 500, (byte) 3, false);
+		assertThat(workspace.isReadyActive(3)).isTrue();
+
+		workspace.setRtActive(2, true);
+		workspace.rtEarliestDepartureSeconds[2] = 100;
+		workspace.rtWarningBits[2] = (byte) 2;
+		workspace.clearRealtimeBag();
+		assertThat(workspace.rtActiveMask).isZero();
+		RaptorForwardRoundScanner.updateRealtimeBagWithCandidate(workspace, 3, 0, 500, 0, 1, (byte) 3);
+		assertThat(workspace.isRtActive(3)).isTrue();
 	}
 
 	@Test

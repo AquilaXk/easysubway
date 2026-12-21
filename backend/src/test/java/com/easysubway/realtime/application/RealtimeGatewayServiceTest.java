@@ -1673,6 +1673,64 @@ class RealtimeGatewayServiceTest {
 		assertThat(cachedHit.arrivals().getFirst().etaSeconds()).isNull();
 	}
 
+	@Test
+	@DisplayName("parseProviderReceivedAt은 TOPIS 로컬 시각, ISO 시각, 잘못된 시각 문자열을 예외 제어 흐름 없이 정확히 판별한다")
+	void parseProviderReceivedAtHandlesTopisIsoAndInvalidTimestamps() {
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-06-26 17:00:00"))
+			.isEqualTo(Instant.parse("2026-06-26T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-06-26T08:00:00Z"))
+			.isEqualTo(Instant.parse("2026-06-26T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-06-26T08:00:00.250Z"))
+			.isEqualTo(Instant.parse("2026-06-26T08:00:00.250Z"));
+
+		for (String invalid : List.of(
+			"",
+			"   ",
+			"2026/06-26 17:00:00",
+			"2026-06/26 17:00:00",
+			"2026-06-26_17:00:00",
+			"2026-06-26 17-00:00",
+			"2026-06-26 17:00-00",
+			"2026-99-99 17:00:00",
+			"2026-06-26 25:00:00",
+			"2026-99-99T08:00:00Z",
+			"not-a-Time",
+			"not-a-time"
+		)) {
+			assertThat(RealtimeGatewayService.parseProviderReceivedAt(invalid)).as(invalid).isNull();
+		}
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt(null)).isNull();
+	}
+
+	@Test
+	@DisplayName("orderedTrainPositions는 TOPIS·ISO 혼합 시각에서도 첫 등장 순서·동일 시각 타이브레이킹·최신 중복 선택을 유지한다")
+	void orderedTrainPositionsPreservesInsertionOrderAndTieBreakingAcrossMixedTimestamps() {
+		MutableClock clock = new MutableClock(Instant.parse("2026-06-26T08:01:00Z"));
+		CountingProvider provider = new CountingProvider();
+		RealtimeGatewayService service = serviceWithAlwaysAvailableQuota(provider, clock);
+
+		provider.trainPositionsResponse = List.of(
+			new RealtimeTrainPosition("4", "한대앞", "3101", "운행중", "상행", "당고개", "2026-06-26 17:00:40"),
+			new RealtimeTrainPosition("4", "중앙", "3102", "운행중", "하행", "오이도", "2026-06-26T08:00:45Z"),
+			new RealtimeTrainPosition("4", "고잔", "3102", "운행중", "하행", "오이도", "2026-06-26 17:00:45"),
+			new RealtimeTrainPosition("4", "상록수", "3101", "운행중", "상행", "당고개", "2026-06-26 17:00:50")
+		);
+
+		RealtimeTrainPositionResult result = service.trainPositions(line4Query());
+
+		assertThat(result.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(result.trainPositions())
+			.extracting(
+				RealtimeTrainPosition::trainNo,
+				RealtimeTrainPosition::stationName,
+				RealtimeTrainPosition::providerReceivedAt
+			)
+			.containsExactly(
+				org.assertj.core.api.Assertions.tuple("3101", "상록수", "2026-06-26T08:00:50Z"),
+				org.assertj.core.api.Assertions.tuple("3102", "중앙", "2026-06-26T08:00:45Z")
+			);
+	}
+
 	private RealtimeQuery sangnoksuQuery() {
 		return new RealtimeQuery("station-sangnoksu", "seoul-4", "1004", "상록수", null);
 	}

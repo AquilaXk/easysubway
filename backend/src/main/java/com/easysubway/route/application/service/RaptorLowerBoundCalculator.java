@@ -91,6 +91,14 @@ final class RaptorLowerBoundCalculator {
 		return profileLowerBounds(timetable, originStation, overlays, false);
 	}
 
+	static int[] computeStaticProfileLowerBounds(
+		RaptorCompiledTimetable timetable,
+		int anchorStation,
+		boolean towardAnchor
+	) {
+		return computeProfileLowerBounds(timetable, anchorStation, null, towardAnchor);
+	}
+
 	private static int[] profileLowerBounds(
 		RaptorCompiledTimetable timetable,
 		int anchorStation,
@@ -98,10 +106,27 @@ final class RaptorLowerBoundCalculator {
 		boolean towardAnchor
 	) {
 		int stationCount = timetable.stationCount();
+		if (anchorStation < 0 || anchorStation >= stationCount) {
+			int[] lb = new int[stationCount];
+			Arrays.fill(lb, Integer.MAX_VALUE / 2);
+			return lb;
+		}
+		int[][] realtimeHops = realtimeMinimumHops(timetable, overlays);
+		if (realtimeHops == null) {
+			return timetable.staticProfileLowerBounds(anchorStation, towardAnchor);
+		}
+		return computeProfileLowerBounds(timetable, anchorStation, realtimeHops, towardAnchor);
+	}
+
+	private static int[] computeProfileLowerBounds(
+		RaptorCompiledTimetable timetable,
+		int anchorStation,
+		int[][] realtimeHops,
+		boolean towardAnchor
+	) {
+		int stationCount = timetable.stationCount();
 		int[] lb = new int[stationCount];
 		Arrays.fill(lb, Integer.MAX_VALUE / 2);
-		if (anchorStation < 0 || anchorStation >= stationCount) return lb;
-		int[][] realtimeHops = realtimeMinimumHops(timetable, overlays);
 		lb[anchorStation] = 0;
 		RaptorStationHeap pq = new RaptorStationHeap(lb);
 		pq.decreased(anchorStation);
@@ -200,19 +225,6 @@ final class RaptorLowerBoundCalculator {
 		long[] updatedBits = new long[wordCount];
 		int[] updatedList = new int[totalStates];
 		int patternCount = timetable.routePatternCount();
-		// 단일 노선 패턴 fast-path용 선계산: >=0이면 단일 노선 id, -2이면 다중/혼합 노선 패턴.
-		int[] singleLineByPattern = new int[patternCount];
-		for (int pattern = 0; pattern < patternCount; pattern += 1) {
-			int[] stops = timetable.patternStops(pattern);
-			int single = timetable.patternLine(pattern, 0);
-			for (int pos = 1; pos < stops.length; pos += 1) {
-				if (timetable.patternLine(pattern, pos) != single) {
-					single = -2;
-					break;
-				}
-			}
-			singleLineByPattern[pattern] = single;
-		}
 		int accessProfileBit = input.accessProfileBit();
 		boolean requireVerified = input.requiresVerifiedJourneyDistance();
 		for (int boardings = 1; boardings <= maxBoardings; boardings += 1) {
@@ -222,8 +234,8 @@ final class RaptorLowerBoundCalculator {
 			for (int pattern = 0; pattern < patternCount; pattern += 1) {
 				int[] stops = timetable.patternStops(pattern);
 				ScheduledTrip representative = timetable.patternRepresentative(pattern);
-				int singleLine = singleLineByPattern[pattern];
-				if (singleLine >= 0) {
+				if (timetable.isSingleLinePattern(pattern)) {
+					int singleLine = timetable.patternLine(pattern, 0);
 					boolean reachedAfter = false;
 					for (int pos = stops.length - 1; pos >= 0; pos -= 1) {
 						int stateIdx = stops[pos] * lines + singleLine;
@@ -275,7 +287,7 @@ final class RaptorLowerBoundCalculator {
 					for (int localIn = 0; localIn < localLineCount; localIn += 1) {
 						int incoming = timetable.stationLine(station, localIn);
 						int index = stationBase + incoming;
-						if (remaining[index] <= boardings || (updatedBits[index >>> 6] & (1L << index)) != 0L) continue;
+						if (remaining[index] <= boardings) continue;
 						for (int local = 0; local < localLineCount; local += 1) {
 							int boardingLine = timetable.stationLine(station, local);
 							int bIdx = stationBase + boardingLine;

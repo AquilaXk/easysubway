@@ -6,10 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.easysubway.journey.application.JourneyRaptorQuery;
 import com.easysubway.journey.application.JourneyRequest;
 import com.easysubway.journey.application.ServiceDayResolver;
+import com.easysubway.profile.domain.MobilityType;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
 import com.easysubway.route.application.service.JourneyEngineDifferentialHarness.Mobility;
+import com.easysubway.route.domain.ConstraintMode;
+import com.easysubway.route.domain.ProfileWalkTimeCalculator.MobilityPreset;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
@@ -140,6 +145,186 @@ class RouteTimetableRaptorPlannerDestinationLowerBoundCacheTest {
 		int[] row = compiled.destinationLowerBounds(0);
 		assertThat(row).isNotEmpty();
 		return List.of(new WeakReference<>(row), new WeakReference<>(compiled));
+	}
+
+	@Test
+	@DisplayName("정적 프로필 하한 캐시는 양방향 모두 새 계산과 같고 동시 첫 접근 시 한 행만 게시한다")
+	void staticProfileLowerBoundsCacheMatchesFreshAndIsThreadSafe() throws Exception {
+		RaptorCompiledTimetable compiled = planner.compile(CapitalRealDerivedFixture.load());
+		for (boolean towardAnchor : new boolean[] {true, false}) {
+			int anchor = compiled.stationCount() / 2;
+			int[] first = compiled.staticProfileLowerBounds(anchor, towardAnchor);
+			assertThat(compiled.staticProfileLowerBounds(anchor, towardAnchor)).isSameAs(first);
+			assertThat(compiled.staticProfileLowerBounds(anchor, !towardAnchor)).isNotSameAs(first);
+			assertThat(first)
+				.containsExactly(RaptorLowerBoundCalculator.computeStaticProfileLowerBounds(
+					compiled, anchor, towardAnchor));
+			List<RaptorRealtimeOverlay> emptyOverlays = List.of(RaptorRealtimeOverlay.empty());
+			int[] viaCalculator = towardAnchor
+				? RaptorLowerBoundCalculator.computeProfileLowerBounds(compiled, anchor, emptyOverlays)
+				: RaptorLowerBoundCalculator.computeProfileLowerBoundsFrom(compiled, anchor, emptyOverlays);
+			assertThat(viaCalculator).isSameAs(first);
+
+			int[] outOfRange = towardAnchor
+				? RaptorLowerBoundCalculator.computeProfileLowerBounds(compiled, compiled.stationCount(), emptyOverlays)
+				: RaptorLowerBoundCalculator.computeProfileLowerBoundsFrom(compiled, -1, emptyOverlays);
+			assertThat(outOfRange).hasSize(compiled.stationCount()).containsOnly(Integer.MAX_VALUE / 2);
+			assertThatThrownBy(() -> compiled.staticProfileLowerBounds(-1, towardAnchor))
+				.isInstanceOf(IndexOutOfBoundsException.class);
+			assertThatThrownBy(() -> compiled.staticProfileLowerBounds(compiled.stationCount(), towardAnchor))
+				.isInstanceOf(IndexOutOfBoundsException.class);
+
+			int concurrentAnchor = towardAnchor ? 0 : compiled.stationCount() - 1;
+			CountDownLatch start = new CountDownLatch(1);
+			try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+				List<Future<int[]>> rows = new ArrayList<>();
+				for (int i = 0; i < 32; i += 1) {
+					rows.add(executor.submit(() -> {
+						start.await();
+						return compiled.staticProfileLowerBounds(concurrentAnchor, towardAnchor);
+					}));
+				}
+				start.countDown();
+				int[] winner = rows.getFirst().get();
+				for (Future<int[]> row : rows) {
+					assertThat(row.get()).isSameAs(winner);
+				}
+				assertThat(winner)
+					.containsExactly(RaptorLowerBoundCalculator.computeStaticProfileLowerBounds(
+						compiled, concurrentAnchor, towardAnchor));
+			}
+		}
+
+		for (int pattern = 0; pattern < compiled.routePatternCount(); pattern += 1) {
+			int stopCount = compiled.patternStopCount(pattern);
+			int firstLine = compiled.patternLine(pattern, 0);
+			boolean expected = firstLine >= 0;
+			for (int pos = 1; expected && pos < stopCount; pos += 1) {
+				if (compiled.patternLine(pattern, pos) != firstLine) {
+					expected = false;
+				}
+			}
+			assertThat(compiled.isSingleLinePattern(pattern)).isEqualTo(expected);
+		}
+	}
+
+	@Test
+	@DisplayName("ridesBeforeBoarding 캐시는 날짜·시각·보행속도·도착역 차이를 무시하고 적격성 키별로 단일 행을 게시한다")
+	void ridesBeforeBoardingCacheMatchesFreshAndIsThreadSafe() throws Exception {
+		RaptorCompiledTimetable compiled = planner.compile(JourneyEngineSyntheticBundles.generate(7).timetable());
+		int origin = 0;
+		String originId = compiled.stationId(origin);
+		String destA = compiled.stationId(1);
+		String destB = compiled.stationId(Math.min(2, compiled.stationCount() - 1));
+		if (destB.equals(originId)) {
+			destB = destA;
+		}
+		int profileStd = RouteTimetableRaptorPlanner.profileBit(
+			MobilityType.LUGGAGE, ConstraintMode.ALLOW_WITH_WARNINGS);
+		int profileStrict = RouteTimetableRaptorPlanner.profileBit(
+			MobilityType.WHEELCHAIR, ConstraintMode.STRICT_STEP_FREE);
+
+		var q1 = new ReverseTimetableRaptorPlanner.Query(
+			originId, destA, LocalDate.of(2026, 7, 1), 0, 50_000, 2,
+			profileStd, 30, MobilityPreset.STANDARD, 4_000, false, () -> false);
+		var q2SameKey = new ReverseTimetableRaptorPlanner.Query(
+			originId, destB, LocalDate.of(2026, 7, 2), 1_000, 60_000, 2,
+			profileStd, 90, MobilityPreset.SLOW, 3_500, false, () -> false);
+		var qDiffVerified = new ReverseTimetableRaptorPlanner.Query(
+			originId, destA, LocalDate.of(2026, 7, 1), 0, 50_000, 2,
+			profileStd, 30, MobilityPreset.STANDARD, 4_000, true, () -> false);
+		var qDiffProfile = new ReverseTimetableRaptorPlanner.Query(
+			originId, destA, LocalDate.of(2026, 7, 1), 0, 50_000, 2,
+			profileStrict, 30, MobilityPreset.STEP_FREE, 3_500, false, () -> false);
+		var qDiffTransfers = new ReverseTimetableRaptorPlanner.Query(
+			originId, destA, LocalDate.of(2026, 7, 1), 0, 50_000, 3,
+			profileStd, 30, MobilityPreset.STANDARD, 4_000, false, () -> false);
+
+		int[] r1 = ReverseRaptorWindowedSearch.ridesBeforeBoarding(compiled, q1, origin, 2);
+		assertThat(ReverseRaptorWindowedSearch.ridesBeforeBoarding(compiled, q2SameKey, origin, 2))
+			.isSameAs(r1);
+		assertThat(r1).containsExactly(
+			ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(compiled, q1, origin, 2));
+		assertThat(ReverseRaptorWindowedSearch.ridesBeforeBoarding(compiled, qDiffVerified, origin, 2))
+			.isNotSameAs(r1)
+			.containsExactly(ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(
+				compiled, qDiffVerified, origin, 2));
+		assertThat(ReverseRaptorWindowedSearch.ridesBeforeBoarding(compiled, qDiffProfile, origin, 2))
+			.isNotSameAs(r1)
+			.containsExactly(ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(
+				compiled, qDiffProfile, origin, 2));
+		assertThat(ReverseRaptorWindowedSearch.ridesBeforeBoarding(compiled, qDiffTransfers, origin, 3))
+			.isNotSameAs(r1)
+			.containsExactly(ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(
+				compiled, qDiffTransfers, origin, 3));
+
+		int[] invalid = ReverseRaptorWindowedSearch.ridesBeforeBoarding(compiled, q1, -1, 2);
+		assertThat(invalid).containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
+		int[] outOfBounds = ReverseRaptorWindowedSearch.ridesBeforeBoarding(
+			compiled, q1, compiled.stationCount(), 2);
+		assertThat(outOfBounds).containsOnly(RouteTimetableRaptorPlanner.UNREACHABLE_BOARDINGS);
+
+		int concurrentOrigin = compiled.stationCount() - 1;
+		CountDownLatch start = new CountDownLatch(1);
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<int[]>> rows = new ArrayList<>();
+			for (int i = 0; i < 32; i += 1) {
+				rows.add(executor.submit(() -> {
+					start.await();
+					return compiled.ridesBeforeBoarding(q1, concurrentOrigin, 2);
+				}));
+			}
+			start.countDown();
+			int[] winner = rows.getFirst().get();
+			for (Future<int[]> row : rows) {
+				assertThat(row.get()).isSameAs(winner);
+			}
+			assertThat(winner).containsExactly(
+				ReverseRaptorWindowedSearch.computeRidesBeforeBoarding(compiled, q1, concurrentOrigin, 2));
+		}
+	}
+
+	@Test
+	@DisplayName("승차 불가 정차역·범위 밖 역 색인·null 연단 간격·슬롯 오프셋 방어 복사 계약을 지킨다")
+	void compiledTimetableHandlesNoPickupDeparturesOutOfRangePatternsAndNullPlatformGaps() {
+		LocalDate day = LocalDate.of(2026, 7, 1);
+		var timetable = new LoadRouteTimetablePort.RouteTimetable(
+			List.of(new LoadRouteTimetablePort.ServiceCalendar(
+				"svc", true, true, true, true, true, true, true, day, day.plusDays(7), "Asia/Seoul")),
+			List.of(),
+			List.of(new LoadRouteTimetablePort.TransitRoute("r1", "l1", "1", "Line 1", "up", "Asia/Seoul")),
+			List.of(new LoadRouteTimetablePort.TransitTrip(
+				"t-no-pickup", "r1", "svc", "s2", "up", "SUBWAY", "LOCAL", "K101", 0)),
+			List.of(
+				new LoadRouteTimetablePort.TransitStopTime("t-no-pickup", 1, "s1", "l1", 28_800, 28_800, 0, 0),
+				new LoadRouteTimetablePort.TransitStopTime("t-no-pickup", 2, "s2", "l1", 29_100, 29_100, 1, 0)),
+			List.of(),
+			List.of(),
+			null,
+			LoadRouteTimetablePort.RouteAccessData.empty());
+		RaptorCompiledTimetable compiled = planner.compile(timetable);
+
+		assertThat(compiled.stationDepartures("s1"))
+			.singleElement()
+			.satisfies(dep -> {
+				assertThat(dep.trainNo()).isEqualTo("K101");
+				assertThat(dep.stopIndex()).isZero();
+			});
+		assertThat(compiled.stationDepartures("s2")).isEmpty();
+
+		int[] slotOffsetsCopy = compiled.stationSlotOffsets();
+		int[] directSlotOffsets = compiled.stationSlotOffsetsDirect();
+		assertThat(slotOffsetsCopy).containsExactly(directSlotOffsets);
+		int originalFirst = directSlotOffsets[0];
+		slotOffsetsCopy[0] = -99;
+		assertThat(compiled.stationSlotOffsetsDirect()[0]).isEqualTo(originalFirst);
+
+		assertThat(compiled.platformGaps(null, "l1", "up")).isEmpty();
+		assertThat(compiled.platformGaps("s1", null, "up")).isEmpty();
+		assertThat(compiled.platformGaps("s1", "l1", "invalid")).isEmpty();
+
+		assertThat(compiled.packedFirstPatternPosByStop(-1)).isEmpty();
+		assertThat(compiled.packedFirstPatternPosByStop(compiled.stationCount())).isEmpty();
 	}
 
 	private static void assertCachedEqualsFresh(RaptorCompiledTimetable compiled, String label) {

@@ -57,6 +57,7 @@ final class ReverseRaptorWindowedSearch {
 	private final ReverseSeedPool seedPool = new ReverseSeedPool();
 	private final ReverseLabelPool labelPool = new ReverseLabelPool();
 	private final PrimitiveLongObjectMap<ReverseIntList> labelsByState = new PrimitiveLongObjectMap<>(16);
+	private long[] activeBits = new long[16];
 	private final List<Candidate> candidates = new ArrayList<>();
 	private byte[] traceDigitsA;
 	private byte[] traceDigitsB;
@@ -93,6 +94,15 @@ final class ReverseRaptorWindowedSearch {
 	 * 줄이기만 하므로 빼도 완화다). 결과는 {@code station * lineCount + line} 색인이고 {@code maxRides}를 넘으면 도달 불가 값이다.
 	 */
 	static int[] ridesBeforeBoarding(
+		RaptorCompiledTimetable timetable,
+		Query query,
+		int origin,
+		int maxRides
+	) {
+		return timetable.ridesBeforeBoarding(query, origin, maxRides);
+	}
+
+	static int[] computeRidesBeforeBoarding(
 		RaptorCompiledTimetable timetable,
 		Query query,
 		int origin,
@@ -360,13 +370,13 @@ final class ReverseRaptorWindowedSearch {
 		if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
 		// #454: 도착역 승강장에 내리는 시각이 도착이다. 하차 간선·시간을 쓰지 않는다.
 		int arrival = patternTrips.arrivalSeconds(index, alight);
-		ReversePatternView view = new ReversePatternView(pattern, patternTrips, timetable.patternStops(pattern));
+		int[] stops = timetable.patternStops(pattern);
 		offerScratch.setOriginAndAccess(arrival, 0L, 0L, 0L, NO_TRANSFER_SLACK);
 		offerScratch.setTransferLink(-1, null, null, -1);
 		for (int board = 0; board < alight; board += 1) {
 			limits.consumeWork();
 			if (!trip.allowsPickup(board)) continue;
-			offer(0, view, index, board, alight);
+			offer(0, pattern, patternTrips, stops, index, board, alight);
 		}
 	}
 
@@ -447,8 +457,6 @@ final class ReverseRaptorWindowedSearch {
 					long latestArrival = (long) labelDeparture - seconds - query.boardingSlackSeconds();
 					int transition = match.transition();
 					String fromStationId = match.fromStationId();
-					ReversePatternView view = new ReversePatternView(pattern, patternTrips, stops);
-					UpstreamTransfer transfer = new UpstreamTransfer(transition, seconds, fromStationId, stationId);
 					if (patternTrips.ordered(block)) {
 						int last = patternTrips.lastArrivingAtOrBefore(start, end, alight, latestArrival);
 						for (int index = last; index >= start; index -= 1) {
@@ -459,7 +467,8 @@ final class ReverseRaptorWindowedSearch {
 								limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 								break;
 							}
-							boardUpstream(label, view, index, alight, arrival, transfer);
+							boardUpstream(label, pattern, patternTrips, stops, index, alight, arrival,
+								transition, seconds, fromStationId, stationId);
 						}
 					} else {
 						for (int index = start; index < end; index += 1) {
@@ -470,7 +479,8 @@ final class ReverseRaptorWindowedSearch {
 								limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
 								continue;
 							}
-							boardUpstream(label, view, index, alight, arrival, transfer);
+							boardUpstream(label, pattern, patternTrips, stops, index, alight, arrival,
+								transition, seconds, fromStationId, stationId);
 						}
 					}
 				}
@@ -480,44 +490,51 @@ final class ReverseRaptorWindowedSearch {
 
 	private void boardUpstream(
 		int label,
-		ReversePatternView view,
+		int pattern,
+		ReversePatternTrips patternTrips,
+		int[] stops,
 		int index,
 		int alight,
 		int arrival,
-		UpstreamTransfer transfer
+		int transferTransition,
+		int transferSeconds,
+		String transferFromStationId,
+		String transferToStationId
 	) {
-		DatedScheduledTrip trip = view.patternTrips().trip(index);
+		DatedScheduledTrip trip = patternTrips.trip(index);
 		if (trip.realtimeOverlay().cancelled(trip.scheduledTrip())) return;
-		long transferSlack = (long) labelPool.departure[label] - arrival - transfer.seconds() - query.boardingSlackSeconds();
+		long transferSlack = (long) labelPool.departure[label] - arrival - transferSeconds - query.boardingSlackSeconds();
 		long labelSlack = labelPool.slack[label];
 		long slack = labelSlack == NO_TRANSFER_SLACK ? transferSlack : Math.min(labelSlack, transferSlack);
-		long accessSeconds = Math.addExact(labelPool.accessSeconds[label], transfer.seconds());
+		long accessSeconds = Math.addExact(labelPool.accessSeconds[label], transferSeconds);
 		long accessMeters = Math.addExact(
-			labelPool.accessMeters[label], timetable.transitionDistanceMeters(transfer.transition()));
+			labelPool.accessMeters[label], timetable.transitionDistanceMeters(transferTransition));
 		long stairs = Math.addExact(
-			labelPool.stairs[label], timetable.transitionIncludesStairs(transfer.transition()) ? 1L : 0L);
+			labelPool.stairs[label], timetable.transitionIncludesStairs(transferTransition) ? 1L : 0L);
 		int nextTransfersUsed = labelPool.transfersUsed(label) + 1;
 		offerScratch.setOriginAndAccess(
 			labelPool.arrivalAtDestination[label], accessSeconds, accessMeters, stairs, slack);
 		offerScratch.setTransferLink(
-			transfer.transition(), transfer.fromStationId(), transfer.toStationId(), label);
+			transferTransition, transferFromStationId, transferToStationId, label);
 		for (int board = 0; board < alight; board += 1) {
 			limits.consumeWork();
 			if (!trip.allowsPickup(board)) continue;
-			offer(nextTransfersUsed, view, index, board, alight);
+			offer(nextTransfersUsed, pattern, patternTrips, stops, index, board, alight);
 		}
 	}
 
 	private void offer(
 		int transfersUsed,
-		ReversePatternView view,
+		int pattern,
+		ReversePatternTrips patternTrips,
+		int[] stops,
 		int index,
 		int board,
 		int alight
 	) {
-		int departure = view.patternTrips().departureSeconds(index, board);
-		int station = view.stops()[board];
-		DatedScheduledTrip datedTrip = view.patternTrips().trip(index);
+		int departure = patternTrips.departureSeconds(index, board);
+		int station = stops[board];
+		DatedScheduledTrip datedTrip = patternTrips.trip(index);
 		ReverseOffer candidate = offerScratch;
 		if (station == origin) {
 			// #454: 출발역 승강장에서 바로 탄다. 준비 시각 = 출발 - 승차 여유(진입 간선·시간 없음).
@@ -562,7 +579,7 @@ final class ReverseRaptorWindowedSearch {
 			return;
 		}
 		if (transfersUsed >= query.maxTransfers()) return;
-		int line = timetable.patternLine(view.pattern(), board);
+		int line = timetable.patternLine(pattern, board);
 		if (line < 0) return;
 		if ((long) transfersUsed + ridesBefore(station, line) > query.maxTransfers()) {
 			limits.count(JourneyRaptorPruningInventoryV1.PROFILE_TRANSFER_BUDGET);
@@ -579,6 +596,7 @@ final class ReverseRaptorWindowedSearch {
 		ReverseIntList labels = labelsByState.get(candidate.stateKey);
 		if (labels == null) {
 			int label = labelPool.allocate(candidate);
+			markActive(label);
 			labels = new ReverseIntList(4);
 			labels.add(label);
 			labelsByState.put(candidate.stateKey, labels);
@@ -599,6 +617,7 @@ final class ReverseRaptorWindowedSearch {
 			int existing = labels.get(read);
 			if (labelPool.potential[existing] < windowStart) {
 				limits.count(JourneyRaptorPruningInventoryV1.PROFILE_ALTERNATIVE_WINDOW);
+				clearActive(existing);
 				continue;
 			}
 			if (!rejected) {
@@ -610,10 +629,12 @@ final class ReverseRaptorWindowedSearch {
 					if (compareExistingToCandidateTrace(existing, candidate) <= 0) {
 						rejected = true;
 					} else {
+						clearActive(existing);
 						continue;
 					}
 				} else if (candidateDominatesPoolEntry(candidate, existing)) {
 					limits.count("REVERSE_STATE_DOMINANCE_V1");
+					clearActive(existing);
 					continue;
 				}
 			}
@@ -624,6 +645,7 @@ final class ReverseRaptorWindowedSearch {
 		}
 		if (rejected) return;
 		int label = labelPool.allocate(candidate);
+		markActive(label);
 		labels.add(label);
 		limits.observeStateLabels(labels.size());
 		if (labels.size() > limits.maxLabelsPerState()) {
@@ -634,9 +656,21 @@ final class ReverseRaptorWindowedSearch {
 		queue.add(candidate.potential, sequence++, label);
 	}
 
+	private void markActive(int label) {
+		int word = label >>> 6;
+		if (word >= activeBits.length) {
+			activeBits = Arrays.copyOf(activeBits, Math.max(word + 1, activeBits.length << 1));
+		}
+		activeBits[word] |= 1L << label;
+	}
+
+	private void clearActive(int label) {
+		activeBits[label >>> 6] &= ~(1L << label);
+	}
+
 	private boolean isCurrent(int label) {
-		ReverseIntList labels = labelsByState.get(labelPool.stateKey[label]);
-		return labels != null && labels.contains(label);
+		int word = label >>> 6;
+		return word < activeBits.length && (activeBits[word] & (1L << label)) != 0L;
 	}
 
 	private int compareExistingToCandidateTrace(int existingLabel, ReverseOffer candidate) {
@@ -765,24 +799,5 @@ final class ReverseRaptorWindowedSearch {
 			&& labelPool.accessMeters[existing] == cand.accessMeters
 			&& labelPool.stairs[existing] == cand.stairs
 			&& labelPool.slack[existing] == cand.slack;
-	}
-
-	private static final class ReversePatternView {
-		private final int pattern;
-		private final ReversePatternTrips patternTrips;
-		private final int[] stops;
-
-		private ReversePatternView(int pattern, ReversePatternTrips patternTrips, int[] stops) {
-			this.pattern = pattern;
-			this.patternTrips = patternTrips;
-			this.stops = stops;
-		}
-
-		private int pattern() { return pattern; }
-		private ReversePatternTrips patternTrips() { return patternTrips; }
-		private int[] stops() { return stops; }
-	}
-
-	private record UpstreamTransfer(int transition, int seconds, String fromStationId, String toStationId) {
 	}
 }
