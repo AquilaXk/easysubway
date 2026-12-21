@@ -362,6 +362,39 @@ void main() {
     });
   });
 
+  test('현재 스키마 버전 팩을 열 때 마이그레이션과 기준선 재해시가 없다', () async {
+    final directory = await _temporaryDirectory('no-rehash-');
+    final catalogDirectory = Directory('${directory.path}/catalog');
+    await catalogDirectory.create(recursive: true);
+    final pack = File('${catalogDirectory.path}/capital-v19.sqlite');
+    await _buildInstalledPack(pack, activePack: 'capital-v19');
+    final installedSha256 = sha256.convert(await pack.readAsBytes()).toString();
+    final baseline = File('${pack.path}.sha256');
+    await baseline.writeAsString('$installedSha256\n', flush: true);
+    final sentinel = DateTime.utc(2020);
+    await baseline.setLastModified(sentinel);
+    await _writeCurrentPointer(catalogDirectory, version: '19', file: pack);
+
+    final opener = CatalogDatabaseOpener(
+      databaseDirectory: directory,
+      assetBundle: rootBundle,
+    );
+    final database = await opener.open();
+    addTearDown(database.close);
+
+    expect(opener.openedBundledDataPack, isFalse);
+    expect(database.didRunSchemaMigration, isFalse);
+    expect(
+      sha256.convert(await pack.readAsBytes()).toString(),
+      installedSha256,
+    );
+    expect(await baseline.readAsString(), '$installedSha256\n');
+    expect(
+      (await baseline.lastModified()).millisecondsSinceEpoch,
+      sentinel.millisecondsSinceEpoch,
+    );
+  });
+
   test('구제 DDL이 팩 파일을 바꾸면 무결성 기준선을 함께 갱신한다', () async {
     // 구제는 활성 팩 파일에 DDL을 쓴다(#2527). 기록된 기대 해시를 그대로 두면
     // 재활성화 해시 대조(#2532)가 정상 팩을 거부한다.
