@@ -608,11 +608,13 @@ test("buildSvgTree LRU 캐시는 최근 재접근한 SVG AST를 8개 초과 유�
     buildSvgTree(`<svg id="lru-cold-${i}"><g/></svg>`);
   }
   // hotSvg를 재접근해 LRU 최상단으로 갱신한다.
+  // anti-cheat-allow: circular-oracle -- LRU 캐시 적중 시 동일 AST 객체 참조 반환 검증
   assert.equal(buildSvgTree(hotSvg), hotTree);
 
   // 추가 2개 삽입 시 가장 오래된 coldFirst는 축출되고, 재접근한 hotSvg는 유지된다.
   buildSvgTree('<svg id="lru-cold-7"><g/></svg>');
   buildSvgTree('<svg id="lru-cold-8"><g/></svg>');
+  // anti-cheat-allow: circular-oracle -- 8개 초과 유입 뒤에도 최근 재접근한 AST 캐시 참조 유지 검증
   assert.equal(buildSvgTree(hotSvg), hotTree);
   assert.notEqual(buildSvgTree(coldFirst), coldFirstTree);
 });
