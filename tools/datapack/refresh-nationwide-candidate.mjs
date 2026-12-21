@@ -62,6 +62,8 @@ const LEDGER_FIELDS = Object.freeze([
   ["approvedOverrideSetHash", "override"],
 ]);
 
+export const BUNDLED_DATAPACK_INDEX_PATH = "apps/mobile/assets/datapacks/index.json";
+const UTC_MILLIS_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/u;
 export const NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS = Object.freeze([
   CURRENT_FIVE_REGION_SOURCE_FAN_IN_PATH,
   OWNERSHIP_LEDGER_PATH,
@@ -77,6 +79,7 @@ export const NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS = Object.freeze([
   ...CANDIDATE_RELEASE_OUTPUTS,
   ROUTE_EDGE_POLICY_PATH,
   CANDIDATE_INPUT_MANIFEST_PATH,
+  BUNDLED_DATAPACK_INDEX_PATH,
 ]);
 const PREPARATION_PATH = "tools/datapack/release/nationwide-candidate-preparation.json";
 const STEPS = Object.freeze([
@@ -240,6 +243,48 @@ export async function runNodeScript(repositoryRoot, script, args, scriptDirector
   }
 }
 
+export function deriveBundledDatapackFreshnessExpiresAt(buildSpec) {
+  const snapshots = buildSpec?.sourceSnapshots;
+  if (!Array.isArray(snapshots) || snapshots.length === 0) {
+    throw new Error("bundled datapack freshness requires candidate source snapshots");
+  }
+  let earliest = null;
+  for (const snapshot of snapshots) {
+    const value = snapshot?.freshnessExpiresAt;
+    if (typeof value !== "string" || !UTC_MILLIS_PATTERN.test(value)) {
+      throw new Error(`candidate source snapshot freshness is invalid: ${String(snapshot?.sourceId ?? "")}`);
+    }
+    const millis = Date.parse(value);
+    if (!Number.isFinite(millis) || new Date(millis).toISOString() !== value) {
+      throw new Error(`candidate source snapshot freshness is invalid: ${String(snapshot?.sourceId ?? "")}`);
+    }
+    if (earliest == null || millis < earliest.millis) earliest = { millis, value };
+  }
+  return earliest.value;
+}
+
+export function nextBundledDatapackIndex(index, buildSpec) {
+  if (index == null || typeof index !== "object" || Array.isArray(index)) {
+    throw new Error("bundled datapack index is missing");
+  }
+  const freshnessExpiresAt = deriveBundledDatapackFreshnessExpiresAt(buildSpec);
+  const qualityAsOfMillis = Date.parse(index.qualityAsOf);
+  if (!Number.isFinite(qualityAsOfMillis) || Date.parse(freshnessExpiresAt) <= qualityAsOfMillis) {
+    throw new Error("bundled datapack freshness must be after qualityAsOf");
+  }
+  return { ...index, freshnessExpiresAt };
+}
+
+export async function writeBundledDatapackIndexFreshness({ repositoryRoot, buildSpec }) {
+  const indexPath = path.join(repositoryRoot, BUNDLED_DATAPACK_INDEX_PATH);
+  const currentBytes = await readFile(indexPath);
+  const current = JSON.parse(currentBytes.toString("utf8"));
+  const next = nextBundledDatapackIndex(current, buildSpec);
+  const nextBytes = Buffer.from(`${JSON.stringify(next, null, 2)}\n`);
+  if (!nextBytes.equals(currentBytes)) await writeFile(indexPath, nextBytes);
+  return { freshnessExpiresAt: next.freshnessExpiresAt, changed: !nextBytes.equals(currentBytes) };
+}
+
 export async function runNationwideCandidateRefreshStep({ name, repositoryRoot, evaluatedAt, releaseSequence, requestedBy, approvedBy, gateRunPath }) {
   if (name === "five-region fan-in") {
     const temporary = await mkdtemp(path.join(os.tmpdir(), "nationwide-fan-in-"));
@@ -332,10 +377,13 @@ export async function refreshNationwideCandidate({
       await runStep({ name, repositoryRoot: repository, evaluatedAt, releaseSequence, requestedBy, approvedBy, gateRunPath });
     }
     step = "binding verification";
+    const state = await readNationwideCandidateRefreshState(repository);
     const violations = nationwideCandidateRefreshViolations({
-      ...(await readNationwideCandidateRefreshState(repository)), evaluatedAt, requestedBy, approvedBy, gateRun,
+      ...state, evaluatedAt, requestedBy, approvedBy, gateRun,
     });
     if (violations.length > 0) throw new Error(violations.join("; "));
+    step = "bundled datapack index refresh";
+    await writeBundledDatapackIndexFreshness({ repositoryRoot: repository, buildSpec: state.buildSpec });
     for (const name of INPUT_STEPS) {
       step = name;
       await runStep({ name, repositoryRoot: repository, evaluatedAt, releaseSequence, requestedBy, approvedBy, gateRunPath });

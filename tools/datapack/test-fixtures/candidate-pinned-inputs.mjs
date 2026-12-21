@@ -25,6 +25,7 @@ export async function committedCandidateInputManifest(root = ROOT) {
 // production 상수를 import하지 않고 여기 고정한다. 갱신 도구 출력 목록(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS)과 같은지는
 // nationwide-candidate-pin-consistency.test.mjs가 확인한다.
 export const CANDIDATE_OUTPUT_PATHS = Object.freeze([
+  "apps/mobile/assets/datapacks/index.json",
   "release/product-gates/production-datapack-scope.json",
   "release/product-gates/route-edge-evaluation-policy.json",
   "tools/datapack/release/candidate-build-spec.json",

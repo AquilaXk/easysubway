@@ -7,8 +7,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  BUNDLED_DATAPACK_INDEX_PATH,
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS,
+  deriveBundledDatapackFreshnessExpiresAt,
   nationwideCandidateRefreshViolations,
+  nextBundledDatapackIndex,
   parseRefreshNationwideCandidateArgs,
   readNationwideCandidateRefreshState,
   refreshNationwideCandidate,
@@ -239,6 +242,63 @@ test("결속 검증은 fan-in head·시계·ledger 해시·request 결속이 하
   const staleHashEvidence = consistent();
   staleHashEvidence.hashEvidence.sourceSnapshotSetHash.value = "2".repeat(64);
   assert.ok(evaluate(staleHashEvidence).some((violation) => violation.startsWith("hash evidence sourceSnapshotSetHash mismatch")));
+});
+
+test("번들 freshnessExpiresAt은 후보 원천 snapshot 중 가장 이른 만료 시각으로 파생하고 qualityAsOf 뒤여야 한다", () => {
+  const buildSpec = {
+    sourceSnapshots: [
+      { sourceId: "later", freshnessExpiresAt: "2027-03-21T05:55:41.409Z" },
+      { sourceId: "earlier", freshnessExpiresAt: "2026-12-26T12:49:58.046Z" },
+    ],
+  };
+  assert.equal(deriveBundledDatapackFreshnessExpiresAt(buildSpec), "2026-12-26T12:49:58.046Z");
+  assert.throws(() => deriveBundledDatapackFreshnessExpiresAt({ sourceSnapshots: [] }), /requires candidate source snapshots/);
+  assert.throws(
+    () => deriveBundledDatapackFreshnessExpiresAt({ sourceSnapshots: [{ sourceId: "bad", freshnessExpiresAt: "2026-12-26T12:49:58Z" }] }),
+    /freshness is invalid/,
+  );
+  const index = {
+    qualityAsOf: "2026-09-09T03:16:08.098Z",
+    freshnessExpiresAt: "2026-10-09T03:16:08.098Z",
+    packs: [{ id: "nationwide" }],
+  };
+  assert.deepEqual(nextBundledDatapackIndex(index, buildSpec), { ...index, freshnessExpiresAt: "2026-12-26T12:49:58.046Z" });
+  assert.throws(
+    () => nextBundledDatapackIndex({ ...index, qualityAsOf: "2026-12-27T00:00:00.000Z" }, buildSpec),
+    /freshness must be after qualityAsOf/,
+  );
+});
+
+test("전국 후보 갱신은 번들 index freshnessExpiresAt을 자동 갱신하고 실패 시 이전 값으로 되돌린다", async (t) => {
+  assert.ok(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.includes(BUNDLED_DATAPACK_INDEX_PATH));
+  const repositoryRoot = await copiedRepository(t);
+  const indexPath = path.join(repositoryRoot, BUNDLED_DATAPACK_INDEX_PATH);
+  const previous = JSON.parse(await readFile(indexPath, "utf8"));
+  const stale = { ...previous, freshnessExpiresAt: "2026-10-09T03:16:08.098Z" };
+  await writeFile(indexPath, jsonBytes(stale));
+  const fanIn = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/current-five-region-source-fan-in.json")));
+  const request = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/release-request.json")));
+  const buildSpec = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/candidate-build-spec.json")));
+  const expected = deriveBundledDatapackFreshnessExpiresAt(buildSpec);
+
+  await refreshNationwideCandidate({
+    repositoryRoot,
+    ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),
+    assertCleanWorktree: async () => {},
+    runStep: async () => {},
+  });
+  assert.deepEqual(JSON.parse(await readFile(indexPath, "utf8")), { ...previous, freshnessExpiresAt: expected });
+
+  await writeFile(indexPath, jsonBytes(stale));
+  await assert.rejects(refreshNationwideCandidate({
+    repositoryRoot,
+    ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),
+    assertCleanWorktree: async () => {},
+    runStep: async ({ name }) => {
+      if (name === "candidate input publish") throw new Error("injected failure");
+    },
+  }), /전국 후보 갱신 실패 \(candidate input publish\): injected failure/);
+  assert.deepEqual(JSON.parse(await readFile(indexPath, "utf8")), stale);
 });
 
 const ROUTE_EDGE_POLICY = "release/product-gates/route-edge-evaluation-policy.json";
