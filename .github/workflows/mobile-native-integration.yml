@@ -205,7 +205,8 @@ jobs:
   ios-native:
     name: iOS Journey native smoke
     runs-on: macos-15
-    timeout-minutes: 40
+    # 실측 근거(run 50720529575): cold cache 시 주 시뮬레이터 ~26분 + iOS 18.5 구버전 스모크 ~8분 + 캐시 저장 ~2분 = ~36~37분.
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       NATIVE_TARGETS: native_test core_screen_a11y_smoke_test core_screen_a11y_smoke_test:3.12

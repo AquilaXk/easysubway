@@ -86,7 +86,7 @@ test("native workflow runs bounded Android API matrix and iOS primary+legacy sim
   assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/adb-logcat\.log$/m);
   assert.match(workflow, /^            \$\{\{ runner\.temp \}\}\/mobile-native-android\/failure-screen\.png$/m);
 
-  assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n    timeout-minutes: 40\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
+  assert.match(workflow, /^  ios-native:\n    name: iOS Journey native smoke\n    runs-on: macos-15\n(?:    # .+\n)*    timeout-minutes: 50\n    env:\n      DEVELOPER_DIR: \/Applications\/Xcode_26\.3\.app\/Contents\/Developer\n      NATIVE_TARGETS: /m);
   assert.equal((workflow.match(/flutter-version-file: \.fvmrc/gu) ?? []).length, 2);
   assert.doesNotMatch(workflow, /flutter-version:/u);
   assert.equal((workflow.match(/flutter pub get --enforce-lockfile/gu) ?? []).length, 2);
@@ -267,6 +267,17 @@ function runDriveScript({
   stub("dart", "exit 0");
   stub("sleep", "exit 0");
   stub("timeout", `[ "$2" = flutter ] && echo "drive-timeout $1" >> "${root}/calls"\nshift\nexec "$@"`);
+  stub(
+    "perl",
+    [
+      'if [ "$1" = "-e" ] && [ "$2" = "alarm shift; exec @ARGV" ]; then',
+      `  [ "$4" = flutter ] && echo "drive-timeout \${3}s" >> "${root}/calls"`,
+      "  shift 3",
+      '  exec "$@"',
+      "fi",
+      'exec /usr/bin/perl "$@"',
+    ].join("\n"),
+  );
   stub(
     "flutter",
     [
@@ -909,6 +920,7 @@ test("iOS clean run sets the content size once per scale, drives the shared entr
   );
   assert.deepEqual(run.contentSizes, ["large", iosAx5]);
   assert.equal(run.driveCalls, 2);
+  assert.deepEqual(run.timeouts, ["1200s", "300s"]);
   for (const log of ["flutter-drive-scale-1.0.log", "flutter-drive-scale-3.12.log"]) {
     assert.ok(run.exists(log), log);
   }
@@ -1385,16 +1397,27 @@ test("Android failure collects device-scoped crash log, logcat tail, and screens
   assert.equal(passed.exists("failure-screen.png"), false);
 });
 
-test("REUSE_APP_BINARY=1 reuses the prebuilt binary on the first drive with reuse timeout and fails closed when missing", () => {
-  const reused = runDriveScript({
+test("REUSE_APP_BINARY=1 uses full-suite timeout for default scale, keeps short timeout for large-text subset, and fails closed when missing", () => {
+  const reusedFull = runDriveScript({
     binary: "stale",
     drives: [passDrive()],
     env: { REUSE_APP_BINARY: "1" },
   });
-  assert.equal(reused.status, 0);
-  assert.equal(reused.driveCalls, 1);
-  assert.ok(reused.driveArgs[0].includes(`--use-application-binary=${reused.appBinary}`));
-  assert.deepEqual(reused.timeouts, ["300s"]);
+  assert.equal(reusedFull.status, 0);
+  assert.equal(reusedFull.driveCalls, 1);
+  assert.ok(reusedFull.driveArgs[0].includes(`--use-application-binary=${reusedFull.appBinary}`));
+  assert.deepEqual(reusedFull.timeouts, ["600s"]);
+
+  const reusedLargeText = runDriveScript({
+    binary: "stale",
+    targets: "core_screen_a11y_smoke_test:2.0",
+    drives: [passA11y("2.0")],
+    env: { REUSE_APP_BINARY: "1" },
+  });
+  assert.equal(reusedLargeText.status, 0);
+  assert.equal(reusedLargeText.driveCalls, 1);
+  assert.ok(reusedLargeText.driveArgs[0].includes(`--use-application-binary=${reusedLargeText.appBinary}`));
+  assert.deepEqual(reusedLargeText.timeouts, ["300s"]);
 
   const missing = runDriveScript({
     binary: "none",
@@ -1404,6 +1427,22 @@ test("REUSE_APP_BINARY=1 reuses the prebuilt binary on the first drive with reus
   assert.equal(missing.status, 1);
   assert.deepEqual(missing.receipt, failedReceipt({ target: "native_test", step: "build" }, { native_test: "NOT_RUN" }));
   assert.equal(missing.driveCalls, 0);
+});
+
+test("drive and job timeout budgets reserve distinct headroom for full-scale reuse and sequential iOS primary+legacy runs", () => {
+  const buildSeconds = Number(commonDriveScript.match(/^build_drive_timeout_seconds=(\d+)$/mu)?.[1]);
+  const reuseFullSeconds = Number(commonDriveScript.match(/^reuse_full_drive_timeout_seconds=(\d+)$/mu)?.[1]);
+  const reuseLargeTextSeconds = Number(commonDriveScript.match(/^reuse_large_text_drive_timeout_seconds=(\d+)$/mu)?.[1]);
+  const iosJobTimeoutMinutes = Number(iosJob.match(/^    timeout-minutes: (\d+)$/mu)?.[1]);
+
+  assert.ok(reuseLargeTextSeconds >= 300, "large-text reuse timeout must stay bounded");
+  assert.ok(reuseFullSeconds >= 600, "default-scale reuse runs the full 53-test suite and needs >=600s");
+  assert.ok(reuseLargeTextSeconds < reuseFullSeconds && reuseFullSeconds < buildSeconds);
+  const minSequentialMinutes = Math.ceil((buildSeconds + reuseLargeTextSeconds + reuseFullSeconds) / 60) + 10;
+  assert.ok(
+    iosJobTimeoutMinutes >= minSequentialMinutes,
+    `ios-native timeout-minutes (${iosJobTimeoutMinutes}) must cover primary+legacy drives plus setup/cache (${minSequentialMinutes}m)`,
+  );
 });
 
 const legacySimctlDevices = {
@@ -1446,6 +1485,7 @@ test("iOS legacy runtime mode picks the oldest matching iOS 18.x runtime, shuts 
   assert.ok(run.calls.includes("xcrun simctl shutdown iPhone 17 Pro"));
   assert.deepEqual(run.bootstatusArgs, ["UDID-18-5-16PRO -b", "UDID-18-5-16PRO -b"]);
   assert.equal(run.driveCalls, 1);
+  assert.deepEqual(run.timeouts, ["600s"]);
   assert.ok(run.driveArgs[0].includes(`--use-application-binary=${run.appBinary}`));
   assert.ok(run.driveArgs[0].includes("-d UDID-18-5-16PRO"));
   assert.match(run.stdout, /iOS 구버전 시뮬레이터 선택: com\.apple\.CoreSimulator\.SimRuntime\.iOS-18-5 \/ iPhone 16 Pro \(UDID-18-5-16PRO\)/u);

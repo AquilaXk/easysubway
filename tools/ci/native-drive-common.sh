@@ -38,11 +38,15 @@
 # shellcheck disable=SC2154 # lane·evidence·app_binary 등 어댑터가 정하는 변수를 참조한다.
 set -uo pipefail
 
-# 첫 drive는 패키지 내려받기와 앱 빌드(Xcode·Gradle)를 포함하므로 시간 제한이 넉넉해야 한다. 산출물을 재사용하는
-# drive는 설치·실행·테스트만 하므로(CI 실측 1~2분) 제한을 짧게 둬, 앱 실행 뒤 멈춘 drive를 오래 붙들지 않는다.
-# 첫 drive는 성공한 iOS run도 13~15분이 걸려 15분 제한은 여유가 없었다(12-17 timeout 실패). 20분으로 둔다.
+# 첫 drive는 패키지 내려받기와 앱 빌드(Xcode·Gradle)를 포함하므로 시간 제한이 넉넉해야 한다.
+# - build_drive_timeout_seconds=1200 (실측 근거): 성공한 iOS 첫 drive가 13~15분(run 50720529575 864s)이라 15분 제한은 여유가 없어 20분으로 둔다.
+# - reuse_full_drive_timeout_seconds=600 (실측 근거): 기본 배율(1.0) 전체 스모크(53건)는 산출물 재사용 시에도 iOS 18.5에서
+#   테스트 243초 + 설치·구동·정리 ~57초로 300초 경계에 걸려(run 50720529575) ~2배 여유인 10분으로 둔다.
+# - reuse_large_text_drive_timeout_seconds=300 (실측 근거): 큰 글자 배율(2.0/3.12)은 핵심 6화면만 실행해 테스트 19초·전체 63초라
+#   앱 실행 뒤 멈춘 drive를 조기 차단하도록 5분을 유지한다.
 build_drive_timeout_seconds=1200
-reuse_drive_timeout_seconds=300
+reuse_full_drive_timeout_seconds=600
+reuse_large_text_drive_timeout_seconds=300
 # shellcheck disable=SC2034 # 어댑터의 platform_drive가 쓴다.
 drive_timeout_seconds="${build_drive_timeout_seconds}"
 timeout_exit_codes=(124 142) # coreutils timeout 124, perl alarm(SIGALRM) 142
@@ -295,11 +299,23 @@ settle_drive() {
   fail "${unconfirmed}" drive "${reason}"
 }
 
+drive_timeout_for_scale() {
+  if [ "${#drive_reuse_args[@]}" -eq 0 ]; then
+    echo "${build_drive_timeout_seconds}"
+  elif [ "$1" = "${default_font_scale}" ]; then
+    echo "${reuse_full_drive_timeout_seconds}"
+  else
+    echo "${reuse_large_text_drive_timeout_seconds}"
+  fi
+}
+
 drive_scale() {
   local scale="$1" label log results exit_code reason
   label="$(specs_at_scale "${scale}")"
   log="$(scale_log "${scale}")"
   results="$(scale_results "${scale}")"
+  # shellcheck disable=SC2034 # 어댑터의 platform_drive가 쓴다.
+  drive_timeout_seconds="$(drive_timeout_for_scale "${scale}")"
   ensure_device "${label}"
   run_drive "${scale}" "${log}"
   exit_code=$?
@@ -318,12 +334,10 @@ drive_scale() {
   settle_drive "${scale}" "${exit_code}" "${log}" "${results}"
 }
 
-# 첫 drive가 만든 앱 산출물을 나머지 배율의 drive가 재사용하도록 한다. 산출물이 없으면 빌드 실패로 끝낸다.
+# 첫 drive가 만든 앱 산출물을 나머지 배율이나 후속 런타임의 drive가 재사용하도록 한다. 산출물이 없으면 빌드 실패로 끝낸다.
 reuse_built_app() {
   [ -e "${app_binary}" ] || fail "$1" build
   drive_reuse_args=("--use-application-binary=${app_binary}")
-  # shellcheck disable=SC2034 # 어댑터의 platform_drive가 쓴다.
-  drive_timeout_seconds="${reuse_drive_timeout_seconds}"
 }
 
 # 모든 항목이 PASS인지 명시적으로 단언한다. PASS 영수증은 이 단언 뒤에만 쓴다.
