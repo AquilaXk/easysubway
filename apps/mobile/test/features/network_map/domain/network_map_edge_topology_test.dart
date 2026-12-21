@@ -142,5 +142,22 @@ void main() {
     expect(pair.rightName, '명학');
     expect(pair.leftStationId, 'gwanak');
     expect(pair.rightStationId, 'myeonghak');
+
+    // 동일 List 재호출(캐시 히트)과 비-List Iterable 경로 모두 동일 결과를 낸다.
+    final cachedPair = networkMapAdjacentStationPair(
+      stations: stations,
+      edges: edges,
+      stationId: 'anyang',
+      lineId: 'line-472a81add377',
+    );
+    expect(cachedPair, pair);
+
+    final iterablePair = networkMapAdjacentStationPair(
+      stations: stations.where((_) => true),
+      edges: edges.where((_) => true),
+      stationId: 'anyang',
+      lineId: 'line-472a81add377',
+    );
+    expect(iterablePair, pair);
   });
 }

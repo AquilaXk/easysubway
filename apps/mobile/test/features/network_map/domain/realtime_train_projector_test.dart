@@ -2316,6 +2316,110 @@ void main() {
         ),
       );
       expect(noEdgesTrains.single.sourcePosition.dx, greaterThan(100));
+
+      // 단절된 컴포넌트 행선지(_firstHopCache null) 및 동일 좌표 인접 역(chordLen <= 0) 경계 처리.
+      const edgeCaseData = NetworkMapData(
+        regions: [NetworkMapRegion(name: '수도권')],
+        selectedRegion: '수도권',
+        lines: [
+          NetworkMapLine(
+            id: 'seoul-4',
+            name: '수도권 4호선',
+            color: '#00A5DE',
+            region: '수도권',
+          ),
+        ],
+        stations: [
+          NetworkMapStation(
+            id: 'st-same-a',
+            nameKo: '동일좌표A',
+            nameEn: 'SameA',
+            region: '수도권',
+            lineId: 'seoul-4',
+            stationCode: '401',
+            sequence: 1,
+            position: NetworkMapPosition(
+              x: 150,
+              y: 150,
+              labelDx: 0,
+              labelDy: 0,
+              upPath: '',
+              downPath: '',
+              sourceId: 'test',
+            ),
+          ),
+          NetworkMapStation(
+            id: 'st-same-b',
+            nameKo: '동일좌표B',
+            nameEn: 'SameB',
+            region: '수도권',
+            lineId: 'seoul-4',
+            stationCode: '402',
+            sequence: 2,
+            position: NetworkMapPosition(
+              x: 150,
+              y: 150,
+              labelDx: 0,
+              labelDy: 0,
+              upPath: '',
+              downPath: '',
+              sourceId: 'test',
+            ),
+          ),
+          NetworkMapStation(
+            id: 'st-island',
+            nameKo: '고립역',
+            nameEn: 'Island',
+            region: '수도권',
+            lineId: 'seoul-4',
+            stationCode: '499',
+            sequence: 99,
+            position: NetworkMapPosition(
+              x: 500,
+              y: 500,
+              labelDx: 0,
+              labelDy: 0,
+              upPath: '',
+              downPath: '',
+              sourceId: 'test',
+            ),
+          ),
+        ],
+        edges: [
+          NetworkMapEdge(
+            id: 'e-same-ab',
+            lineId: 'seoul-4',
+            fromStationId: 'st-same-a',
+            toStationId: 'st-same-b',
+            accessibilityStatus: 'GOOD',
+            reliabilityScore: 100,
+          ),
+        ],
+        positionSources: [],
+      );
+      final edgeCaseProjector = RealtimeTrainProjector.fromMapData(
+        data: edgeCaseData,
+        structuredMap: edgeCaseData.toStructuredRouteMap(),
+        lineColors: const {'seoul-4': Color(0xFF00A5DE)},
+      );
+      final edgeCaseTrains = edgeCaseProjector.projectLine(
+        canonicalLineId: 'seoul-4',
+        snapshot: const RealtimeTrainPositionSnapshot(
+          status: RealtimeSnapshotStatus.fresh,
+          trainPositions: [
+            RealtimeTrainPosition(
+              lineId: '1004',
+              stationName: '동일좌표A',
+              trainNo: '4851',
+              trainStatus: '2',
+              direction: '1',
+              destination: '고립역',
+            ),
+          ],
+        ),
+      );
+      expect(edgeCaseTrains.single.sourcePosition, const Offset(150, 150));
+      expect(edgeCaseTrains.single.headingRadians, 0.0);
     });
   });
 }

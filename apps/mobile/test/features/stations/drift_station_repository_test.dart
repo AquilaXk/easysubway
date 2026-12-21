@@ -909,6 +909,8 @@ void main() {
       fullMap.lineTracks.map((track) => track.lineId),
       containsAll(['seoul-4', 'seoul-2']),
     );
+    final defaultRegionMap = await repository.getNetworkMap();
+    expect(defaultRegionMap.selectedRegion, '수도권');
 
     repository.invalidateStationSummaryCache();
     final afterInvalidate = await repository.getStationDetail('station-sadang');
