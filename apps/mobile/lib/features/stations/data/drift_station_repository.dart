@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import '../../../core/database/catalog/canonical_station_id.dart';
 import '../../../core/database/catalog/catalog_database.dart';
 import '../../../core/perf/easy_subway_perf.dart';
+import '../../network_map/domain/network_map_edge_topology.dart';
 import '../../network_map/domain/network_map_models.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
@@ -277,8 +278,8 @@ class DriftStationRepository
       regions: regions,
       selectedRegion: selectedRegion,
       lines: lines,
-      stations: List<NetworkMapStation>.unmodifiable(stations),
-      edges: await edgesFuture,
+      stations: freezeNetworkMapList(stations),
+      edges: freezeNetworkMapList(await edgesFuture),
       positionSources: positionSources,
       stationLineMemberships:
           List<NetworkMapStationLineMembership>.unmodifiable(

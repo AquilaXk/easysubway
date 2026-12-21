@@ -884,10 +884,14 @@ void main() {
       final secureDelete = await database
           .customSelect('PRAGMA secure_delete')
           .getSingle();
+      final synchronous = await database
+          .customSelect('PRAGMA synchronous')
+          .getSingle();
 
       expect(journalMode.read<String>('journal_mode').toLowerCase(), 'wal');
       expect(busyTimeout.read<int>('timeout'), 5000);
       expect(secureDelete.read<int>('secure_delete'), 1);
+      expect(synchronous.read<int>('synchronous'), 1);
     },
   );
 

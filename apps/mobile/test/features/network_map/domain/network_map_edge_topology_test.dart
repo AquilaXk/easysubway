@@ -143,18 +143,49 @@ void main() {
     expect(pair.leftStationId, 'gwanak');
     expect(pair.rightStationId, 'myeonghak');
 
-    // 동일 List 재호출(캐시 히트)과 비-List Iterable 경로 모두 동일 결과를 낸다.
-    final cachedPair = networkMapAdjacentStationPair(
+    // freezeNetworkMapList 재호출(Expando 캐시 히트)과 비-List Iterable 경로 모두 동일 결과를 낸다.
+    final frozenStations = freezeNetworkMapList(stations);
+    final frozenEdges = freezeNetworkMapList(edges);
+    expect(
+      identical(freezeNetworkMapList(frozenStations), frozenStations),
+      isTrue,
+    );
+    final unmodifiablePair1 = networkMapAdjacentStationPair(
+      stations: frozenStations,
+      edges: frozenEdges,
+      stationId: 'anyang',
+      lineId: 'line-472a81add377',
+    );
+    final unmodifiablePair2 = networkMapAdjacentStationPair(
+      stations: frozenStations,
+      edges: frozenEdges,
+      stationId: 'anyang',
+      lineId: 'line-472a81add377',
+    );
+    expect(unmodifiablePair1, pair);
+    expect(unmodifiablePair2, pair);
+
+    // 가변 List의 중간 원소를 제자리 교체해도 스테일 캐시를 돌려주지 않는다.
+    stations[3] = station(
+      id: 'anyang',
+      name: '안양신역',
+      sequence: 51,
+      x: 1282,
+      y: 2122,
+    );
+    edges[2] = ride('anyang', 'bucheon');
+    final mutatedPair = networkMapAdjacentStationPair(
       stations: stations,
       edges: edges,
       stationId: 'anyang',
       lineId: 'line-472a81add377',
     );
-    expect(cachedPair, pair);
+    expect(mutatedPair.rightStationId, 'bucheon');
+    expect(mutatedPair.rightName, '부천');
 
     final iterablePair = networkMapAdjacentStationPair(
-      stations: stations.where((_) => true),
-      edges: edges.where((_) => true),
+      stations: frozenStations.where((_) => true),
+      edges: frozenEdges.where((_) => true),
       stationId: 'anyang',
       lineId: 'line-472a81add377',
     );
