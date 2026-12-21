@@ -11,7 +11,6 @@ void main() {
       dataPackSigningPublicKeyExponent: ' AQAB ',
       dataPackSigningKeyId: ' production-v2 ',
       dataPackChannel: ' production ',
-      reportApiBaseUrl: 'https://api.easysubway.example',
     );
 
     expect(
@@ -33,10 +32,6 @@ void main() {
       'production-v2',
     );
     expect(endpoints.expectedDataPackChannel, 'production');
-    expect(
-      endpoints.realtimeApiBaseUri,
-      Uri.parse('https://api.easysubway.example/'),
-    );
   });
 
   test('앱 endpoint는 slash가 없는 데이터팩 base URL도 directory로 처리한다', () {
@@ -44,7 +39,6 @@ void main() {
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks',
       dataPackSigningPublicKeyModulus: '',
       dataPackSigningPublicKeyExponent: '',
-      reportApiBaseUrl: 'https://api.easysubway.example',
     );
 
     expect(
@@ -61,7 +55,6 @@ void main() {
         dataPackBaseUrl: '',
         dataPackSigningPublicKeyModulus: '',
         dataPackSigningPublicKeyExponent: '',
-        reportApiBaseUrl: 'https://api.easysubway.example',
       ).dataPackManifestUri,
       isNull,
     );
@@ -70,7 +63,6 @@ void main() {
         dataPackBaseUrl: 'not-a-url',
         dataPackSigningPublicKeyModulus: '',
         dataPackSigningPublicKeyExponent: '',
-        reportApiBaseUrl: 'https://api.easysubway.example',
       ).dataPackManifestUri,
       isNull,
     );
@@ -82,21 +74,9 @@ void main() {
       dataPackSigningPublicKeyModulus: '',
       dataPackSigningPublicKeyExponent: '',
       dataPackChannel: ' ',
-      reportApiBaseUrl: 'https://api.easysubway.example',
     );
 
     expect(endpoints.expectedDataPackChannel, 'production');
-  });
-
-  test('앱 endpoint는 모바일 TOPIS service key 환경값을 노출하지 않는다', () {
-    const endpoints = AppEndpoints(
-      dataPackBaseUrl: '',
-      dataPackSigningPublicKeyModulus: '',
-      dataPackSigningPublicKeyExponent: '',
-      reportApiBaseUrl: '',
-    );
-
-    expect(endpoints.realtimeApiBaseUri, isNull);
   });
 
   test('앱 endpoint는 production 빌드에 공개키가 없으면 업데이트를 시작하지 않는다', () {
@@ -105,7 +85,6 @@ void main() {
       dataPackSigningPublicKeyModulus: '',
       dataPackSigningPublicKeyExponent: '',
       dataPackChannel: 'production',
-      reportApiBaseUrl: 'https://api.easysubway.example',
     );
 
     expect(endpoints.dataPackManifestUri, isNotNull);
@@ -128,13 +107,11 @@ void main() {
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
       dataPackSigningPublicKeyModulus: '   ',
       dataPackSigningPublicKeyExponent: 'AQAB',
-      reportApiBaseUrl: '',
     );
     const malformed = AppEndpoints(
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
       dataPackSigningPublicKeyModulus: 'not-a-2048-bit-modulus',
       dataPackSigningPublicKeyExponent: 'AQAB',
-      reportApiBaseUrl: '',
     );
 
     expect(
@@ -156,7 +133,6 @@ void main() {
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
       dataPackSigningPublicKeyModulus: _rsaModulusBase64Url,
       dataPackSigningPublicKeyExponent: 'AQAB',
-      reportApiBaseUrl: '',
     );
 
     expect(
@@ -180,7 +156,6 @@ void main() {
       dataPackSigningPublicKeyModulus: '',
       dataPackSigningPublicKeyExponent: '',
       dataPackChannel: '',
-      reportApiBaseUrl: '',
     );
 
     expect(
@@ -198,7 +173,6 @@ void main() {
       dataPackSigningPublicKeyModulus: '',
       dataPackSigningPublicKeyExponent: '',
       dataPackChannel: 'staging',
-      reportApiBaseUrl: '',
     );
 
     expect(
@@ -213,7 +187,6 @@ void main() {
       dataPackBaseUrl: '',
       dataPackSigningPublicKeyModulus: '',
       dataPackSigningPublicKeyExponent: '',
-      reportApiBaseUrl: '',
     );
 
     expect(
@@ -235,7 +208,6 @@ void main() {
       dataPackNextSigningPublicKeyModulus: _nextRsaModulusBase64Url,
       dataPackNextSigningPublicKeyExponent: 'AQAB',
       dataPackNextSigningKeyId: 'production-v2',
-      reportApiBaseUrl: '',
     );
 
     expect(
@@ -261,7 +233,6 @@ void main() {
       dataPackNextSigningPublicKeyModulus: _nextRsaModulusBase64Url,
       dataPackNextSigningPublicKeyExponent: 'AQAB',
       dataPackNextSigningKeyId: '   ',
-      reportApiBaseUrl: '',
     );
     final missingNextModulus = AppEndpoints(
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
@@ -271,7 +242,6 @@ void main() {
       dataPackNextSigningPublicKeyModulus: '',
       dataPackNextSigningPublicKeyExponent: 'AQAB',
       dataPackNextSigningKeyId: 'production-v2',
-      reportApiBaseUrl: '',
     );
     final malformedNextKey = AppEndpoints(
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
@@ -281,7 +251,6 @@ void main() {
       dataPackNextSigningPublicKeyModulus: 'not-a-2048-bit-modulus',
       dataPackNextSigningPublicKeyExponent: 'AQAB',
       dataPackNextSigningKeyId: 'production-v2',
-      reportApiBaseUrl: '',
     );
     final duplicateKeyId = AppEndpoints(
       dataPackBaseUrl: 'https://cdn.easysubway.example/datapacks/',
@@ -291,7 +260,6 @@ void main() {
       dataPackNextSigningPublicKeyModulus: _nextRsaModulusBase64Url,
       dataPackNextSigningPublicKeyExponent: 'AQAB',
       dataPackNextSigningKeyId: 'production-v1',
-      reportApiBaseUrl: '',
     );
 
     for (final endpoint in [

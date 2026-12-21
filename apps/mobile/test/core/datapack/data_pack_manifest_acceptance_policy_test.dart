@@ -116,6 +116,5 @@ AppEndpoints _endpoints({
     dataPackSigningPublicKeyModulus: keyInjected ? 'AQ' : '',
     dataPackSigningPublicKeyExponent: keyInjected ? 'AQAB' : '',
     dataPackChannel: channel,
-    reportApiBaseUrl: 'https://api.example.test',
   );
 }

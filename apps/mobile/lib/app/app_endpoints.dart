@@ -56,7 +56,6 @@ class AppEndpoints {
     required this.dataPackBaseUrl,
     required this.dataPackSigningPublicKeyModulus,
     required this.dataPackSigningPublicKeyExponent,
-    required this.reportApiBaseUrl,
     this.dataPackSigningKeyId = 'production-v1',
     this.dataPackNextSigningPublicKeyModulus = '',
     this.dataPackNextSigningPublicKeyExponent = '',
@@ -98,10 +97,6 @@ class AppEndpoints {
         'EASYSUBWAY_DATAPACK_CHANNEL',
         defaultValue: 'production',
       ),
-      reportApiBaseUrl: String.fromEnvironment(
-        'EASYSUBWAY_REPORT_API_BASE_URL',
-        defaultValue: '',
-      ),
     );
   }
 
@@ -113,7 +108,6 @@ class AppEndpoints {
   final String dataPackNextSigningPublicKeyExponent;
   final String dataPackNextSigningKeyId;
   final String dataPackChannel;
-  final String reportApiBaseUrl;
 
   Uri? get dataPackManifestUri {
     final trimmed = dataPackBaseUrl.trim();
@@ -249,17 +243,5 @@ class AppEndpoints {
   String get expectedDataPackChannel {
     final trimmed = dataPackChannel.trim();
     return trimmed.isEmpty ? 'production' : trimmed;
-  }
-
-  Uri? get realtimeApiBaseUri {
-    final trimmed = reportApiBaseUrl.trim();
-    if (trimmed.isEmpty) {
-      return null;
-    }
-    final base = Uri.tryParse(trimmed.endsWith('/') ? trimmed : '$trimmed/');
-    if (base == null || !base.hasScheme || base.host.isEmpty) {
-      return null;
-    }
-    return base;
   }
 }

@@ -1774,7 +1774,6 @@ void main() {
               dataPackSigningPublicKeyModulus: '',
               dataPackSigningPublicKeyExponent: '',
               dataPackChannel: 'staging',
-              reportApiBaseUrl: '',
             ),
             enablePushNotifications: false,
           );
