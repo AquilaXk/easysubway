@@ -14,6 +14,7 @@ import { KRIC_API_EXPECTED_OBSERVATION, KRIC_API_STATION_TIMETABLE_BINDINGS, ass
 import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { isRetryAfterExceedsCap, isTransientKricResultCode, kricJsonResultCodeOf, withSourceCollectionRetry } from "./lib/source-collection-retry.mjs";
+import { errorCodeOf } from "./lib/source-fetch-telemetry.mjs";
 import { isTransientTransportError, unwrapTransientRetryFailure } from "./lib/transient-retry.mjs";
 
 export const KRIC_SUBWAY_TIMETABLE_ENDPOINT = "https://openapi.kric.go.kr/openapi/trainUseInfo/subwayTimetable";
@@ -41,12 +42,21 @@ export function formatCollectionError(error, env = process.env) {
 }
 
 // 전송 오류 문구에는 요청 URL(키 포함)이 들어갈 수 있어 원문을 버리고 식별자만 남긴다. transient는 재시도 여부 판정용이다.
-const kricFailure = (code, label, transient) => Object.assign(new Error(`${code}: ${label}`), { kricTransient: transient });
+// 안전한 오류 코드(code)만 보존해 source-fetch-telemetry가 UNKNOWN 대신 실제 전송 단계·원인 코드를 기록할 수 있게 한다.
+const kricFailure = (code, label, transient, transportCode) => Object.assign(
+  new Error(`${code}: ${label}`),
+  {
+    kricTransient: transient,
+    ...(transportCode && transportCode !== "UNKNOWN" ? { code: transportCode } : {}),
+  },
+);
 const isTimeoutFailure = (error) => error?.name === "TimeoutError" || error?.name === "AbortError";
 // 본문 데드라인 초과(kricTimeout, 처리량 하한 #997의 계약)는 재시도하지 않는다. 같은 하한으로 다시 받아도 같은 결과이고, 형제 수집기(KORAIL·KRIC 전국)도 같은 규칙이다.
-const transportFailure = (error, label) => (error?.kricTimeout === true ? kricFailure("KRIC_TIMEOUT", label, false) : isTimeoutFailure(error)
-  ? kricFailure("KRIC_TIMEOUT", label, true)
-  : kricFailure("KRIC_FETCH_FAILED", label, isTransientTransportError(error)));
+const transportFailure = (error, label) => (error?.kricTimeout === true
+  ? kricFailure("KRIC_TIMEOUT", label, false, "UND_ERR_BODY_TIMEOUT")
+  : isTimeoutFailure(error)
+    ? kricFailure("KRIC_TIMEOUT", label, true, errorCodeOf(error))
+    : kricFailure("KRIC_FETCH_FAILED", label, isTransientTransportError(error), errorCodeOf(error)));
 
 async function readResponseBytes(response, label, bodyTimeoutMs) {
   let bodyTimer = null;
@@ -99,7 +109,7 @@ async function requestHeaders({ url, label, fetchImpl, headerTimeoutMs }) {
   try {
     return await fetchImpl(url, { redirect: "error", signal: controller.signal });
   } catch (error) {
-    throw headerTimedOut ? kricFailure("KRIC_TIMEOUT", label, true) : transportFailure(error, label);
+    throw headerTimedOut ? kricFailure("KRIC_TIMEOUT", label, true, "UND_ERR_HEADERS_TIMEOUT") : transportFailure(error, label);
   } finally {
     clearTimeout(headerTimer);
   }

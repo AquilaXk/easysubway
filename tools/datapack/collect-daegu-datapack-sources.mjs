@@ -431,7 +431,11 @@ async function readLineRawFiles(config, args, fetchImpl, retry) {
 export async function runDaeguSourceCollector(argv, { fetchImpl = fetch, now = () => new Date(), sleepImpl, randomImpl } = {}) {
   const args = parseDownloadModeArgs(argv, ARG_SPEC);
   // 선택한 노선의 공식 FILE이 모두 있어야 capture가 성립하므로 받기·파싱을 끝낸 뒤에만 쓴다.
-  const raws = await Promise.all(DAEGU_LINES.map((config) => readLineRawFiles(config, args, fetchImpl, { sleepImpl, randomImpl })));
+  // --download 모드에서는 3개 노선 × 3개 파일(9건)을 한 번에 몰아 보내지 않고 노선별로 나눠 www.data.go.kr 연결 폭주를 피한다.
+  const raws = [];
+  for (const config of DAEGU_LINES) {
+    raws.push(await readLineRawFiles(config, args, fetchImpl, { sleepImpl, randomImpl }));
+  }
   const capturedAt = resolveCapturedAt(args, now).toISOString();
   const prepared = DAEGU_LINES.map((config, index) => {
     const { bytesByDatasetId, provenanceByDatasetId } = raws[index];

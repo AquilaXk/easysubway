@@ -658,8 +658,10 @@ function parseArgs(argv) {
 
 // 요청과 본문 읽기를 한 번의 시도로 묶어 원천 수집 표준 정책(lib/source-collection-retry.mjs, Refs #870)으로 재시도하고 본문 텍스트를 돌려준다.
 // 일시 오류는 HTTP 429·500·502·503·504, 전송 오류, KRIC 일시 resultCode(01·02·04·05·99)다. 그 밖의 HTTP 상태는 즉시 실패하고, 소진해도 원문 없이 분류된 코드만 남긴다.
+export const DEFAULT_KRIC_TIMETABLE_TIMEOUT_MS = 15_000;
+
 export async function fetchWithRetry(url, {
-  timeoutMs = 3_000,
+  timeoutMs = DEFAULT_KRIC_TIMETABLE_TIMEOUT_MS,
   fetchImpl = fetch,
   sleep,
   budget,

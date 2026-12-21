@@ -295,7 +295,9 @@ function nativeRequestFailure(error, secureConnected, diagnostic) {
     : "KASI native HTTPS connect timed out");
   failure.name = secureConnected ? "AbortError" : "Error";
   failure.code = secureConnected ? "ABORT_ERR" : "UND_ERR_CONNECT_TIMEOUT";
-  failure.cause = error;
+  // 연결 전 timeout은 generic ABORT_ERR 대신 UND_ERR_CONNECT_TIMEOUT으로 정제했다.
+  // generic ABORT_ERR을 cause로 남기면 source-fetch-telemetry(errorCodeOf)가 더 깊은 ABORT_ERR을 우선 골라 connect 단계가 가려진다.
+  if (secureConnected) failure.cause = error;
   failure.transportDiagnostic = transportDiagnostic;
   return failure;
 }

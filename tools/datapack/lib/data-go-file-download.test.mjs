@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
 import test from "node:test";
@@ -12,12 +13,14 @@ import {
   OBSERVED_FILE_BYTES,
   REQUEST_TIMEOUT_MS,
   downloadDataGoFile,
+  downloadDataGoFiles,
   isCanonicalDataGoDownloadUrl,
   parseDataGoDownloadAction,
   resolveDataGoFileDownload,
   verifyDataGoDownloadProvenance,
 } from "./data-go-file-download.mjs";
 import { defineSourceCollectionRetryTests } from "./source-collection-retry-test-support.mjs";
+import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./transient-retry.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
@@ -487,4 +490,52 @@ test("#997 헤더 timeout과 본문 수신 한도를 분리하고 본문 데드�
     await assert.rejects(resolveDataGoFileDownload(fetchImpl, "15065526", { headerTimeoutMs: bad }), /headerTimeoutMs/u);
     await assert.rejects(downloadDataGoFile(fetchImpl, "15065526", { bodyTimeoutMs: bad }), /bodyTimeoutMs/u);
   }
+});
+
+test("전송 실패 시 계측에 www.data.go.kr 호스트를 기록하고 raw fetch failed 대신 데이터셋과 오류 코드를 남긴다", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "data-go-download-telemetry-"));
+  const telemetryFile = path.join(dir, "telemetry.jsonl");
+  const previous = process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+  process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryFile;
+  try {
+    const connectTimeoutFetch = async () => {
+      throw Object.assign(new TypeError("fetch failed"), {
+        cause: Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+    };
+    const error = await downloadDataGoFile(connectTimeoutFetch, "15065526", retryFast()).catch((caught) => caught);
+    assert.ok(error instanceof TypeError);
+    assert.equal(error.code, "UND_ERR_CONNECT_TIMEOUT");
+    assert.equal(error.message, "data.go.kr 15065526 detail transport failure; code=UND_ERR_CONNECT_TIMEOUT");
+    const records = (await readFile(telemetryFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(records.length, 3);
+    assert.deepEqual(records.map((record) => [record.sourceId, record.host, record.errorCode, record.stage]), [
+      ["data-go-kr-15065526-detail", "www.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect"],
+      ["data-go-kr-15065526-detail", "www.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect"],
+      ["data-go-kr-15065526-detail", "www.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect"],
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+    else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("downloadDataGoFiles는 동시 다운로드 수를 제한하고 datasetIds 순서를 유지한다", async () => {
+  const { fetchImpl } = await realPortal();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const boundedFetch = async (url, init) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    try {
+      return await fetchImpl(url, init);
+    } finally {
+      inFlight -= 1;
+    }
+  };
+  const result = await downloadDataGoFiles(boundedFetch, ["15065526", "15149872", "15065526"], { concurrency: 2 });
+  assert.ok(maxInFlight <= 2, `동시 요청 수가 제한(2)을 넘었다: ${maxInFlight}`);
+  assert.deepEqual(result.downloadProvenance.map(({ datasetId }) => datasetId), ["15065526", "15149872", "15065526"]);
 });

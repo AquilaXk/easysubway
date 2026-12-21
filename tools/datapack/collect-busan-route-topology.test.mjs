@@ -647,3 +647,18 @@ defineTelemetrySourceIdTests({
     randomImpl: () => 0,
   }),
 });
+
+test("부산 topology collector는 전송 실패 시 시크릿 없이 안전한 오류 코드를 메시지에 포함한다", async () => {
+  await assert.rejects(collect({
+    ...retryFast(),
+    fetchImpl: async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); },
+  }), /Busan route topology transport failure; code=TimeoutError$/);
+  await assert.rejects(collect({
+    ...retryFast(),
+    fetchImpl: async () => {
+      throw Object.assign(new TypeError("fetch failed"), {
+        cause: Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+    },
+  }), /Busan route topology transport failure; code=UND_ERR_CONNECT_TIMEOUT$/);
+});

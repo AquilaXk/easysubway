@@ -346,3 +346,17 @@ defineSourceCollectionRetryTests({
     stationScope, now: new Date("2026-10-04T00:00:00.000Z"), fetchImpl, sleepImpl, randomImpl: () => 0,
   }),
 });
+
+test("광주 topology collector는 DOMException TimeoutError를 숫자 code=23 대신 code=TimeoutError로 드러낸다", async () => {
+  await assert.rejects(collectGwangjuRouteTopology({
+    stationScope, ...retryFast(),
+    fetchImpl: async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); },
+  }), /Gwangju route topology transport failure; code=TimeoutError$/);
+});
+
+test("광주 topology collector는 비-UTF-8 JSON(HTML 오류 등) 응답에 station_id·contentType·rawBytes·rawSha256 진단을 남긴다", async () => {
+  await assert.rejects(collectGwangjuRouteTopology({
+    stationScope, ...retryFast(),
+    fetchImpl: async () => new Response("<html>maintenance</html>", { status: 200, headers: { "content-type": "text/html; charset=UTF-8" } }),
+  }), /Gwangju route topology schema mismatch: response is not UTF-8 JSON; station_id=1; contentType=text\/html; rawBytes=24; rawSha256=[a-f0-9]{64}$/);
+});

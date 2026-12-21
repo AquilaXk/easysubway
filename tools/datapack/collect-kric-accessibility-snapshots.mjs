@@ -680,7 +680,7 @@ async function requestRows({ operation, tuple, serviceKey, fetchImpl, requestTim
         if (classifyKricTransportFailure(error) != null) throw error;
         return { response: received, schemaInvalid: true };
       }
-    }, { label: `KRIC accessibility ${requestIdentity}`, sleep: retrySleepImpl, budget: retryBudget, random: retryRandomImpl });
+    }, { label: `KRIC accessibility ${requestIdentity}`, url, sleep: retrySleepImpl, budget: retryBudget, random: retryRandomImpl });
   } catch (error) {
     if (isRetryAfterExceedsCap(error)) throw error;
     throw new Error(`KRIC accessibility request failed: ${classifyKricTransportFailure(error) ?? "NETWORK_UNKNOWN"}: ${requestIdentity}`);

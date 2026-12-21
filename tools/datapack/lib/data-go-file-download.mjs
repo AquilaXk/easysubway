@@ -2,9 +2,11 @@
 // detail 페이지의 다운로드 버튼 → /tcs/dss/selectFileDataDownload.do → /cmm/cmm/fileDownload.do.
 // 어느 단계든 기대한 형태가 아니면 명시적으로 실패하며 이전·추정 URL이나 본문으로 대체하지 않는다.
 
-import { withSourceCollectionRetry } from "./source-collection-retry.mjs";
+import { isRetryAfterExceedsCap, withSourceCollectionRetry } from "./source-collection-retry.mjs";
+import { errorCodeOf } from "./source-fetch-telemetry.mjs";
 import { readResponseTextWithLimit } from "./bounded-zlib.mjs";
 import { unwrapTransientRetryFailure } from "./transient-retry.mjs";
+import { isSafeToken } from "../../lib/safe-token.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 
 const ORIGIN = "https://www.data.go.kr";
@@ -149,9 +151,18 @@ async function requestGet(
         return { response };
       }
       return { response, value: await readWithBodyDeadline(response, label, bodyTimeout, read) };
-    }, { label: `data.go.kr ${label}`, sleep: sleepImpl, budget: retryBudget, random: randomImpl });
+    }, { label: `data.go.kr ${label}`, url, sleep: sleepImpl, budget: retryBudget, random: randomImpl });
   } catch (error) {
-    throw unwrapTransientRetryFailure(error);
+    const unwrapped = unwrapTransientRetryFailure(error);
+    if (isRetryAfterExceedsCap(unwrapped) || String(unwrapped?.message ?? "").startsWith("data.go.kr ")) {
+      throw unwrapped;
+    }
+    const code = errorCodeOf(unwrapped);
+    const ErrorCtor = unwrapped instanceof TypeError ? TypeError : Error;
+    const wrapped = new ErrorCtor(`data.go.kr ${label} transport failure; code=${code}`);
+    if (isSafeToken(unwrapped?.code)) wrapped.code = unwrapped.code;
+    else if (code !== "UNKNOWN") wrapped.code = code;
+    throw wrapped;
   }
   if (!outcome.response.ok) throw new Error(`data.go.kr ${label} HTTP ${outcome.response.status}`);
   return outcome.value;
@@ -255,9 +266,32 @@ export async function downloadDataGoFile(fetchImpl, datasetId, { maxBytes = MAX_
   return { datasetId, detailUrl, downloadUrl, rawSha256: sha256(bytes), bytes };
 }
 
+const DEFAULT_FILE_DOWNLOAD_CONCURRENCY = 2;
+
 // 같은 수집기의 FILE을 모두 받는다. 하나라도 실패하면 전체가 실패하고, provenance는 datasetIds 순서를 따른다.
+// 동시에 많은 TCP/TLS 연결을 www.data.go.kr에 몰아 보내면 연결 시간 초과가 연쇄 발생하므로 동시성을 제한한다.
 export async function downloadDataGoFiles(fetchImpl, datasetIds, retry = {}) {
-  const downloads = await Promise.all(datasetIds.map((datasetId) => downloadDataGoFile(fetchImpl, datasetId, retry)));
+  const requestedConcurrency = retry.concurrency ?? DEFAULT_FILE_DOWNLOAD_CONCURRENCY;
+  if (!Number.isSafeInteger(requestedConcurrency) || requestedConcurrency < 1) {
+    throw new TypeError("data.go.kr concurrency is invalid");
+  }
+  const concurrency = Math.min(requestedConcurrency, datasetIds.length || 1);
+  const downloads = new Array(datasetIds.length);
+  let nextIndex = 0;
+  let failure;
+  const worker = async () => {
+    while (failure === undefined && nextIndex < datasetIds.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      try {
+        downloads[index] = await downloadDataGoFile(fetchImpl, datasetIds[index], retry);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  if (failure !== undefined) throw failure;
   return {
     bytes: downloads.map(({ bytes }) => bytes),
     downloadProvenance: downloads.map(({ datasetId, detailUrl, downloadUrl, rawSha256 }) => (

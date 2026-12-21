@@ -503,7 +503,7 @@ export async function collectMolitFullRouteCsv({ fetchImpl = fetch, sleepImpl, r
 
 // 요청과 본문 읽기(read)를 한 번의 시도로 묶어 원천 수집 표준 정책(lib/source-collection-retry.mjs: 최대 3회, full jitter, HTTP 429·502·503·504와
 // 연결·요청·본문 timeout·소켓 끊김)으로 같은 요청을 다시 보낸다(#1099, #1334). 인증·내용 오류(그 밖의 HTTP 4xx·5xx)는 재시도하지 않는다. 한도를 다 쓰면 마지막 응답(호출자가 기존 HTTP 오류로 던진다)이나 마지막 전송 오류를 돌려준다.
-async function getWithTransientRetry(request, read, { sleepImpl, retryBudget, randomImpl } = {}) {
+async function getWithTransientRetry(request, read, { url, sleepImpl, retryBudget, randomImpl } = {}) {
   try {
     return await withSourceCollectionRetry(async () => {
       const response = await request();
@@ -512,7 +512,7 @@ async function getWithTransientRetry(request, read, { sleepImpl, retryBudget, ra
         return { response };
       }
       return { response, value: await read(response) };
-    }, { label: "Capital route topology", sleep: sleepImpl, budget: retryBudget, random: randomImpl });
+    }, { label: "Capital route topology", url, sleep: sleepImpl, budget: retryBudget, random: randomImpl });
   } catch (error) {
     throw unwrapTransientRetryFailure(error);
   }
@@ -727,7 +727,7 @@ async function downloadBytes(fetchImpl, source, requestTimeoutMs, downloadDetail
         },
       }, requestTimeoutMs),
       async (fileResponse) => readResponseBytesWithLimit(fileResponse, { label: `${source.slug} CSV` }),
-      retry,
+      { ...retry, url: source.downloadUrl },
     );
     if (!response.ok) throw new Error(`${source.slug} CSV HTTP ${response.status}`);
     return {
@@ -780,9 +780,9 @@ function capitalTopologyTransportCode(error) {
         "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
         "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
       ].includes(code)) return "NETWORK_TLS";
-    if (timeoutCodes.has(code) || name === "AbortError" || name === "TimeoutError") return "NETWORK_TIMEOUT";
+    if (timeoutCodes.has(code) || code === "TimeoutError" || code === "AbortError" || name === "AbortError" || name === "TimeoutError") return "NETWORK_TIMEOUT";
     if (socketCodes.has(code)) return "NETWORK_SOCKET";
-    if (name === "TypeError" && message === "fetch failed") rejectedFetch = true;
+    if (name === "TypeError" && (message === "fetch failed" || /transport failure; code=/u.test(message))) rejectedFetch = true;
     current = cause;
   }
   return rejectedFetch ? "NETWORK_UNKNOWN" : null;

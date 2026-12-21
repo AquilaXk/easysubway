@@ -260,6 +260,11 @@ test("transportFailureWithCode는 안전한 형식의 오류 코드만 남기고
   assert.equal(toFailure({ code: "SOURCE_FETCH_TELEMETRY_WRITE_FAILED" }).message, "Sample transport failure; code=SOURCE_FETCH_TELEMETRY_WRITE_FAILED");
   assert.equal(toFailure({ code: "has space&key=SECRET" }).message, "Sample transport failure; code=UNKNOWN");
   assert.equal(toFailure(undefined).message, "Sample transport failure; code=UNKNOWN");
+  const domTimeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  assert.equal(domTimeout.code, 23);
+  assert.equal(toFailure(domTimeout).message, "Sample transport failure; code=TimeoutError");
+  const deepCause = new TypeError("fetch failed", { cause: new Error("outer", { cause: Object.assign(new Error("connect"), { code: "UND_ERR_CONNECT_TIMEOUT" }) }) });
+  assert.equal(toFailure(deepCause).message, "Sample transport failure; code=UND_ERR_CONNECT_TIMEOUT");
 });
 
 // 공용 비밀 노출 검사 헬퍼의 자기 검증: 비밀이 어디에 있든(메시지·cause·열거 속성) 잡고, 없으면 통과한다.

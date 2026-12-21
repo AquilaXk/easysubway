@@ -19,6 +19,7 @@ import {
 } from "./collect-kric-station-timetables.mjs";
 import { buildApiStationTimetableTrips } from "./lib/kric-station-timetable-api-trips.mjs";
 import { defineKricResultCodeRetryTests, defineSourceCollectionRetryTests } from "./lib/source-collection-retry-test-support.mjs";
+import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./lib/source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
 
 const KEY = "SECRET-KRIC-KEY-123";
@@ -286,4 +287,38 @@ test("Retry-After가 cap(20초)을 넘으면 기다리지 않고 실패하고, �
   assert.match(error.message, /^KRIC subwayTimetable T1 T01 dayCd=7 HTTP 429: RETRY_AFTER_EXCEEDS_CAP retryAfterSeconds=300 capSeconds=20/u);
   assert.deepEqual([calls, sleeps], [1, []]);
   for (const form of credentialForms(KEY)) assert.equal(inspect(error, { depth: 8, showHidden: true }).includes(form), false);
+});
+
+test("KRIC 역별 시간표 수집기 전송 오류·타임아웃은 계측에 UNKNOWN 대신 실제 오류 코드와 단계를 남긴다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "kric-station-telemetry-"));
+  const telemetryFile = path.join(dir, "telemetry.jsonl");
+  const previous = process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+  process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryFile;
+  try {
+    const err = await collectWithRetry(async () => { throw connectionReset(); }).catch((caught) => caught);
+    assert.equal(err.message, "KRIC_FETCH_FAILED: T1 T01 dayCd=7");
+    assert.equal(err.code, "ECONNRESET");
+    for (const form of credentialForms(KEY)) assert.equal(inspect(err, { depth: 6, showHidden: true }).includes(form), false);
+
+    await collectKricStationTimetables({
+      bindings: [BINDING], serviceKey: KEY, now: clock(), headerTimeoutMs: 20, bodyTimeoutMs: 1_000, ...retryOptions(),
+      fetchImpl: (_url, init) => new Promise((_, reject) => {
+        init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+    }).catch(() => {});
+
+    const records = (await readFile(telemetryFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(
+      records.slice(0, 3).map((record) => [record.sourceId, record.host, record.errorCode]),
+      Array.from({ length: 3 }, () => ["kric-station-timetable", "openapi.kric.go.kr", "ECONNRESET"]),
+    );
+    assert.deepEqual(
+      records.slice(3, 6).map((record) => [record.sourceId, record.host, record.errorCode, record.stage]),
+      Array.from({ length: 3 }, () => ["kric-station-timetable", "openapi.kric.go.kr", "UND_ERR_HEADERS_TIMEOUT", "headers"]),
+    );
+  } finally {
+    if (previous === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+    else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
 });

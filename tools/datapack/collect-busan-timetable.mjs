@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 import { sha256 } from "../lib/hash.mjs";
-import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
+import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, transportFailureWithCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
 import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
 
 const ENDPOINT = "http://data.humetro.busan.kr/voc/api/open_api_process.tnn"; // NOSONAR -- provider contract is HTTP-only
@@ -218,10 +218,7 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, randomImpl, recordTelemetry =
     sourceId: SOURCE_ID,
     resultCodeOf: ({ bytes }) => providerResultCode(bytes),
     isTransientResult: ({ response, bytes }) => response.ok && isTransientDataGoKrResultCode(providerResultCode(bytes)),
-    transportFailure: (failure) => {
-      const code = failure?.code ?? failure?.cause?.code ?? "UNKNOWN";
-      return new Error(`Busan timetable transport failure; code=${safeToken(String(code))}`);
-    },
+    transportFailure: transportFailureWithCode("Busan timetable"),
     recordTelemetry,
     sleep: sleepImpl,
     random: randomImpl,

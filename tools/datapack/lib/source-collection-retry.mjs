@@ -20,7 +20,7 @@ import {
   withTransientRetry,
 } from "./transient-retry.mjs";
 import { readResponseBytesWithLimit } from "./bounded-zlib.mjs";
-import { SourceFetchTelemetryWriteError, buildAttemptRecord, emitAttemptRecord, sourceIdFromLabel } from "./source-fetch-telemetry.mjs";
+import { SourceFetchTelemetryWriteError, buildAttemptRecord, emitAttemptRecord, errorCodeOf, sourceIdFromLabel } from "./source-fetch-telemetry.mjs";
 
 export const SOURCE_COLLECTION_RETRY_POLICY = Object.freeze({
   maxAttempts: 3,
@@ -314,10 +314,7 @@ export function withRequestInterval(fetchImpl, { intervalMs, sleep = defaultSlee
  * fetchBytesWithSourceRetry의 transportFailure용: 소진했거나 일시 아닌 전송 오류를 `<label> transport failure; code=<오류 코드>`로 바꾼다.
  * 원본 오류(URL·Response가 실릴 수 있다)는 싣지 않고, 형식이 안전한 오류 코드만 남긴다.
  */
-export const transportFailureWithCode = (label) => (failure) => {
-  const code = String(failure?.code ?? failure?.cause?.code ?? "UNKNOWN");
-  return new Error(`${label} transport failure; code=${isSafeToken(code) ? code : "UNKNOWN"}`);
-};
+export const transportFailureWithCode = (label) => (failure) => new Error(`${label} transport failure; code=${errorCodeOf(failure)}`);
 
 /**
  * 요청과 본문 바이트 읽기를 한 번의 시도로 묶어 표준 정책으로 재시도하는 HTTP GET 수집 공용 함수.

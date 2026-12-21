@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { defineSourceCollectionRetryTests } from "./lib/source-collection-retry-test-support.mjs";
+import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./lib/source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./lib/transient-retry.mjs";
 import { decodeXml, readKasiHolidayCalendarFiles, collectKasiHolidayCalendarFiles, collectKasiHolidayCalendarWindowFiles, fetchKasiPublicHolidayCalendar, fetchKasiPublicHolidayCalendarObservation, parseRetainedKasiHolidayMonth } from "./fetch-kasi-public-holiday-calendar.mjs";
 
@@ -832,4 +833,43 @@ defineSourceCollectionRetryTests({
   run: async ({ fetchImpl, sleepImpl }) => [...await fetchKasiPublicHolidayCalendar({
     serviceKey: "test-key", year: 2026, months: [7], fetchImpl, sleepImpl, randomImpl: () => 0,
   })],
+});
+
+test("KASI native HTTPS 연결 전 abort는 계측에도 ABORT_ERR 대신 UND_ERR_CONNECT_TIMEOUT과 connect 단계로 남는다", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "kasi-telemetry-"));
+  const telemetryFile = path.join(dir, "telemetry.jsonl");
+  const previous = process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+  process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = telemetryFile;
+  try {
+    await assert.rejects(fetchKasiPublicHolidayCalendar({
+      ...retryFast(),
+      serviceKey: "test-key",
+      year: 2026,
+      months: [7],
+      httpsRequestImpl: () => {
+        const requestListeners = new Map();
+        const request = {
+          once(event, listener) { requestListeners.set(event, listener); return request; },
+          end() {
+            queueMicrotask(() => {
+              const socket = { secureConnecting: true, once() { return socket; } };
+              requestListeners.get("socket")?.(socket);
+              requestListeners.get("error")?.(Object.assign(new Error("abort"), { name: "AbortError", code: "ABORT_ERR" }));
+            });
+          },
+        };
+        return request;
+      },
+    }), /NETWORK_CONNECT_TIMEOUT$/);
+    const records = (await readFile(telemetryFile, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(records.length, 3);
+    assert.deepEqual(
+      records.map((record) => [record.sourceId, record.host, record.errorCode, record.stage]),
+      Array.from({ length: 3 }, () => ["kasi-public-holiday", "apis.data.go.kr", "UND_ERR_CONNECT_TIMEOUT", "connect"]),
+    );
+  } finally {
+    if (previous === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
+    else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
 });

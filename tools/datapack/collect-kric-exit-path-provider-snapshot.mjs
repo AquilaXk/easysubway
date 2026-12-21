@@ -404,6 +404,7 @@ async function requestProviderBytes({ fetchImpl, queryId, requestTimeoutMs, retr
         : { response };
     }, {
       label: `KRIC EXIT ${queryId}`,
+      url,
       isTransientResult: ({ bytes }) => bytes !== undefined && isTransientKricResultCode(kricJsonResultCodeOf(bytes)),
       ...retry,
     });

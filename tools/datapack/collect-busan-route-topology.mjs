@@ -6,7 +6,7 @@ import { normalizeDataGoKrServiceKey } from "./lib/provider-call-integrity.mjs";
 
 import { scanXmlStructure } from "./lib/source-candidate-evidence-collector.mjs";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
-import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
+import { fetchBytesWithSourceRetry, HUMETRO_REQUEST_INTERVAL_MS, isTransientDataGoKrResultCode, transportFailureWithCode, withRequestInterval } from "./lib/source-collection-retry.mjs";
 import { decodeXmlBytes, decodeXmlEntities } from "./lib/xml-decode.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
@@ -535,7 +535,7 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, reco
     label: "Busan route topology",
     sourceId: SOURCE_ID,
     isTransientResult: ({ response, bytes }) => response.ok && isTransientProviderBody(bytes),
-    transportFailure: (failure) => new Error("Busan route topology transport failure", { cause: failure }),
+    transportFailure: transportFailureWithCode("Busan route topology"),
     recordTelemetry,
     sleep: sleepImpl,
     budget: retryBudget,

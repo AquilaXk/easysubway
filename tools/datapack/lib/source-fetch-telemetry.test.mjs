@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -316,4 +316,39 @@ test("계측 파일이 쓸 수 있으면 같은 래퍼가 결과를 그대로 �
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("재발 방지 가드: tools/datapack 프로덕션 수집기의 모든 withSourceCollectionRetry 호출은 url 옵션을 전달해 host: unknown 계측을 막는다", () => {
+  const datapackRoot = path.resolve(import.meta.dirname, "..");
+  const candidateFiles = [];
+  for (const dir of [datapackRoot, import.meta.dirname]) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".mjs") || entry.name.endsWith(".test.mjs")) continue;
+      if (entry.name === "source-collection-retry.mjs" || entry.name === "source-collection-retry-test-support.mjs") continue;
+      candidateFiles.push(path.join(dir, entry.name));
+    }
+  }
+  const missing = [];
+  for (const file of candidateFiles) {
+    const source = readFileSync(file, "utf8");
+    const callPattern = /withSourceCollectionRetry\s*\(/gu;
+    for (const match of source.matchAll(callPattern)) {
+      const start = match.index;
+      // 호출 끝(괄호 깊이 0)까지 스캔해 옵션 객체에 url 키(shorthand `url,` / `url }` 또는 `url:`)가 있는지 확인한다.
+      let depth = 0;
+      let end = source.length;
+      for (let i = start; i < source.length; i += 1) {
+        if (source[i] === "(") depth += 1;
+        else if (source[i] === ")") {
+          depth -= 1;
+          if (depth === 0) { end = i + 1; break; }
+        }
+      }
+      const callSnippet = source.slice(start, end);
+      if (!/\burl\s*(?::|,|\})/u.test(callSnippet)) {
+        missing.push(path.relative(datapackRoot, file));
+      }
+    }
+  }
+  assert.deepEqual(missing, [], `withSourceCollectionRetry 호출에 url 옵션이 누락된 수집기: ${missing.join(", ")}`);
 });

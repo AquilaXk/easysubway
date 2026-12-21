@@ -17,6 +17,7 @@ import {
   buildRawResponseRecord,
   buildServicePatternObservation,
   filterRowsByTrainNumbers,
+  DEFAULT_KRIC_TIMETABLE_TIMEOUT_MS,
   fetchKricRequest,
   fetchWithRetry,
   redactKricCredential,
@@ -601,6 +602,7 @@ test("KRIC provider 실패·schema mismatch·부분 수집을 성공 artifact로
 });
 
 test("KRIC provider request는 timeout도 3회까지 시도한 뒤 원문 없이 분류된 오류로 실패한다", async () => {
+  assert.equal(DEFAULT_KRIC_TIMETABLE_TIMEOUT_MS, 15_000);
   let calls = 0;
   await assert.rejects(
     () => fetchWithRetry("https://provider.invalid/timetable", {

@@ -243,6 +243,7 @@ async function fetchSeoulPage({ url, fetchImpl, requestTimeoutMs, requestAttempt
       return response.ok ? { response, raw: await readBodyOrTransportError(response) } : { response };
     }, {
       label: "Seoul accessibility API",
+      url,
       maxAttempts: requestAttempts,
       budget: createTransientRetryBudget(),
       sleep: sleepImpl,

@@ -3,7 +3,7 @@ import { lstat, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
-import { fetchBytesWithSourceRetry } from "./lib/source-collection-retry.mjs";
+import { fetchBytesWithSourceRetry, transportFailureWithCode } from "./lib/source-collection-retry.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const SOURCE_ID = "gwangju-transportation-route-topology";
@@ -47,7 +47,8 @@ export async function collectGwangjuRouteTopology({
     try {
       rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch {
-      throw new Error("Gwangju route topology schema mismatch: response is not UTF-8 JSON");
+      const contentType = response.headers?.get?.("content-type")?.split(";", 1)[0].trim().toLowerCase() ?? "";
+      throw new Error(`Gwangju route topology schema mismatch: response is not UTF-8 JSON; station_id=${stationId}; contentType=${safeToken(contentType || "missing")}; rawBytes=${bytes.length}; rawSha256=${responses.at(-1)}`);
     }
     if (!Array.isArray(rows) || rows.length !== scopeInput.length - 1) {
       throw new Error(`Gwangju route topology OD row count mismatch: station_id=${stationId}`);
@@ -191,10 +192,7 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, reco
     fetchImpl,
     accept: "application/json",
     label: "Gwangju route topology",
-    transportFailure: (failure) => {
-      const code = failure?.code ?? failure?.cause?.code ?? "UNKNOWN";
-      return new Error(`Gwangju route topology transport failure; code=${safeToken(String(code))}`);
-    },
+    transportFailure: transportFailureWithCode("Gwangju route topology"),
     recordTelemetry,
     sleep: sleepImpl,
     budget: retryBudget,
@@ -202,7 +200,7 @@ function fetchWithRetry(url, fetchImpl, sleepImpl, retryBudget, randomImpl, reco
   });
 }
 
-function safeToken(value) { return /^[A-Za-z0-9._-]{1,32}$/.test(value) ? value : "UNKNOWN"; }
+function safeToken(value) { return /^[A-Za-z0-9._/+:-]{1,64}$/.test(value) ? value : "UNKNOWN"; }
 
 export async function runGwangjuRouteTopologyCollector(args = process.argv.slice(2), {
   repositoryRoot = path.resolve(import.meta.dirname, "../.."), fetchImpl = fetch, sleepImpl = sleep, retryBudget, randomImpl, now = new Date(),
