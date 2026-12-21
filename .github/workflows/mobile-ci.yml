@@ -300,7 +300,8 @@ jobs:
           node tools/ci/check-map-attribution.mjs
           node tools/ci/audit-mobile-datapack-assets.mjs \
             --index apps/mobile/assets/datapacks/index.json \
-            --root apps/mobile
+            --root apps/mobile \
+            --fail-on-expired
       - name: Run Journey V3 generator checks
         run: |
           node --test tools/mobile/stage-journey-v3-contract.test.mjs

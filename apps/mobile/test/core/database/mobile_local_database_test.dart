@@ -477,12 +477,20 @@ void main() {
     expect(exits.single.read<int>('last_verified_at'), 1781827200);
     expect(facilities.map((row) => row.read<String>('type')).toSet(), {
       'ELEVATOR',
+      'ESCALATOR',
     });
     expect(
       facilities.map((row) => row.read<String>('name')),
-      containsAll(['상록수역 ELEVATOR 1', '상록수역 ELEVATOR 2']),
+      containsAll([
+        '상록수역 ELEVATOR 1',
+        '상록수역 ELEVATOR 2',
+        '상록수역 ESCALATOR 1',
+        '상록수역 ESCALATOR 2',
+        '상록수역 ESCALATOR 3',
+        '상록수역 ESCALATOR 4',
+      ]),
     );
-    expect(facilities, hasLength(2));
+    expect(facilities, hasLength(6));
     expect(facilityQualityCount.read<int>('count'), 0);
     expect(
       fieldValidationRecords

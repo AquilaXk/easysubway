@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -192,4 +193,12 @@ test("replaceFacilityEvidenceInDatabase refuses when another table references bu
   } finally {
     database.close();
   }
+});
+
+test("tracked bundled pack facility evidence matches the canonical production pack", () => {
+  execFileSync(
+    process.execPath,
+    [path.resolve(import.meta.dirname, "apply-facility-evidence-to-bundled-pack.mjs"), "--check"],
+    { stdio: "pipe" },
+  );
 });

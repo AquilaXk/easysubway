@@ -383,7 +383,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/release-gate"
-          node tools/ci/audit-mobile-datapack-assets.mjs --index apps/mobile/assets/datapacks/index.json --root apps/mobile > "${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json"
+          node tools/ci/audit-mobile-datapack-assets.mjs --index apps/mobile/assets/datapacks/index.json --root apps/mobile --fail-on-expired > "${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json"
           echo "EASYSUBWAY_MOBILE_DATAPACK_ASSET_AUDIT=${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json" >> "${GITHUB_ENV}"
 
       - name: Android Release Artifact / Restore Crashlytics google-services.json
@@ -635,7 +635,7 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/release-gate"
           # 라이브 모바일 번들(nationwide.sqlite.gz)은 audit-mobile-datapack-assets.mjs가 index·압축/SQLite SHA-256·접근성 행 수를 검증한다.
           # 구 capital ITX 픽스처 정체성(verify-production-pack-artifact-identity.mjs --evidence)은 data-ci.yml 격리 픽스처 잡이 전담한다.
-          node tools/ci/audit-mobile-datapack-assets.mjs --index apps/mobile/assets/datapacks/index.json --root apps/mobile > "${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json"
+          node tools/ci/audit-mobile-datapack-assets.mjs --index apps/mobile/assets/datapacks/index.json --root apps/mobile --fail-on-expired > "${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json"
           echo "EASYSUBWAY_MOBILE_DATAPACK_ASSET_AUDIT=${RUNNER_TEMP}/release-gate/mobile-datapack-asset-audit.json" >> "${GITHUB_ENV}"
 
       - name: Android Production RC Artifact / Build production signed app bundle
