@@ -23,8 +23,8 @@ export function insertRows(database, table, columns, rows, mapRow) {
     throw error;
   };
 
-  // 파라미터 상한(999) 내에서 배치 크기 결정 (최대 250행)
-  const batchSize = Math.min(250, Math.floor(999 / colCount));
+  // SQLite 3.32+ 기본 파라미터 상한(32766) 내에서 배치 크기 결정 (최대 250행)
+  const batchSize = Math.min(250, Math.floor(32766 / colCount));
 
   if (total < batchSize || batchSize < 2) {
     for (let i = 0; i < total; i += 1) {

@@ -1089,12 +1089,27 @@ function insertAccessibilityAndPathwayTables(database, pack, isProductionPack) {
   );
 }
 
+function splitSchemaIndexStatements(schema) {
+  const indexStatements = [];
+  const tableSchema = schema.replace(
+    /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*;/gim,
+    (statement) => {
+      indexStatements.push(statement.trim());
+      return "";
+    },
+  );
+  return { tableSchema, indexStatements };
+}
+
 export function buildSqlitePack(sqlitePath, schema, pack, officialOdFareAdmissions, { repositoryRoot = root } = {}) {
   const database = new DatabaseSync(sqlitePath);
   const isProductionPack = pack.artifactKind === "production";
   const networkEdges = routeGraphNetworkEdges(pack);
+  const { tableSchema, indexStatements } = splitSchemaIndexStatements(schema);
   try {
-    database.exec(schema);
+    // 빌드 전용 PRAGMA로 대량 적재 지연을 줄이고, VACUUM 전 synchronous를 복원해 결정론적 바이트를 유지한다.
+    database.exec("PRAGMA synchronous = OFF; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536;");
+    database.exec(tableSchema);
     database.exec("BEGIN IMMEDIATE");
     try {
       insertCoreCatalogAndGuideTables(database, pack);
@@ -1104,7 +1119,12 @@ export function buildSqlitePack(sqlitePath, schema, pack, officialOdFareAdmissio
       insertAccessibilityAndPathwayTables(database, pack, isProductionPack);
       insertCongestionTables(database, pack, isProductionPack, repositoryRoot);
 
+      for (const indexSql of indexStatements) {
+        database.exec(indexSql);
+      }
+
       database.exec("COMMIT");
+      database.exec("PRAGMA synchronous = FULL;");
       // ponytail: ANALYZE/optimize statistics differ across SQLite builds; the release artifact must not embed them.
       database.exec("VACUUM");
     } catch (error) {

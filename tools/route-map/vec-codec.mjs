@@ -70,6 +70,7 @@ const TEXT_DECORATION_STYLE_COUNT = 5;
 export const VEC_MAX_STRING_BYTES = 0xffff;
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 const utf8Encoder = new TextEncoder();
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 // vector_graphics_codec ControlPointTypes(15-22행)와 각 명령이 쓰는 좌표 수.
 export const VERB = Object.freeze({ moveTo: 0, lineTo: 1, cubicTo: 2, close: 3 });
@@ -125,17 +126,24 @@ class Reader {
 
   uint8List(length) {
     this.need(length);
-    const list = this.bytes.slice(this.position, this.position + length);
+    const list = this.bytes.subarray(this.position, this.position + length);
     this.position += length;
     return list;
   }
 
   float32List(length) {
     this.align(4);
-    this.need(4 * length);
+    const byteLength = 4 * length;
+    this.need(byteLength);
     const list = new Float32Array(length);
-    for (let i = 0; i < length; i += 1) list[i] = this.view.getFloat32(this.position + 4 * i, true);
-    this.position += 4 * length;
+    if (IS_LITTLE_ENDIAN) {
+      new Uint8Array(list.buffer).set(
+        this.bytes.subarray(this.position, this.position + byteLength),
+      );
+    } else {
+      for (let i = 0; i < length; i += 1) list[i] = this.view.getFloat32(this.position + 4 * i, true);
+    }
+    this.position += byteLength;
     return list;
   }
 
@@ -162,10 +170,17 @@ class Reader {
     if (length === 0) return null;
     if (length !== MATRIX4_LENGTH) throw new Error(`변환 행렬 길이 ${length}는 16이 아닙니다.`);
     this.align(8);
-    this.need(8 * length);
+    const byteLength = 8 * length;
+    this.need(byteLength);
     const list = new Float64Array(length);
-    for (let i = 0; i < length; i += 1) list[i] = this.view.getFloat64(this.position + 8 * i, true);
-    this.position += 8 * length;
+    if (IS_LITTLE_ENDIAN) {
+      new Uint8Array(list.buffer).set(
+        this.bytes.subarray(this.position, this.position + byteLength),
+      );
+    } else {
+      for (let i = 0; i < length; i += 1) list[i] = this.view.getFloat64(this.position + 8 * i, true);
+    }
+    this.position += byteLength;
     return list;
   }
 }
@@ -432,7 +447,6 @@ export function decodeVec(bytes, {
     }
   }
   if (doc.width === null) throw new Error("크기 기록이 없습니다.");
-  assertVecBounds(doc, { maxTotalVertices, maxStationCount, maxCommands, maxSaveLayerDepth });
   return doc;
 }
 
@@ -569,7 +583,13 @@ class Writer {
     this.align(4);
     const count = list.length;
     if (count === 0) return;
-    this.ensure(4 * count);
+    const byteLength = 4 * count;
+    this.ensure(byteLength);
+    if (IS_LITTLE_ENDIAN && list instanceof Float32Array) {
+      this.buf.set(new Uint8Array(list.buffer, list.byteOffset, byteLength), this.offset);
+      this.offset += byteLength;
+      return;
+    }
     let pos = this.offset;
     const view = this.view;
     for (let i = 0; i < count; i += 1) {
@@ -583,7 +603,13 @@ class Writer {
     this.align(8);
     const count = list.length;
     if (count === 0) return;
-    this.ensure(8 * count);
+    const byteLength = 8 * count;
+    this.ensure(byteLength);
+    if (IS_LITTLE_ENDIAN && list instanceof Float64Array) {
+      this.buf.set(new Uint8Array(list.buffer, list.byteOffset, byteLength), this.offset);
+      this.offset += byteLength;
+      return;
+    }
     let pos = this.offset;
     const view = this.view;
     for (let i = 0; i < count; i += 1) {

@@ -661,3 +661,44 @@ test("groupOfficialOdFareQuotesByAdmission: 단일 패스로 admission별 행을
   assert.deepEqual(grouped.get(admA), [{ id: 1 }, { id: 3 }]);
   assert.deepEqual(grouped.get(admB), [{ id: 2 }]);
 });
+
+test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반복 빌드가 바이트 단위 결정론적 SHA-256을 유지한다", async () => {
+  const schema = await readFile(path.join(root, "tools/datapack/schema/catalog-schema.sql"), "utf8");
+  const dir = await mkdtemp(path.join(tmpdir(), "dp-deterministic-"));
+  try {
+    const pack = {
+      id: "capital",
+      version: "1",
+      schemaVersion: "19",
+      artifactKind: "fixture",
+      operators: [{ id: "op1", nameKo: "서울교통공사" }],
+      lines: [{ id: "l1", operatorId: "op1", nameKo: "1호선" }],
+      stations: [{ id: "st1", nameKo: "서울역", normalizedName: "서울역" }],
+      stationAliases: [{ stationId: "st1", alias: "station-old-1", normalizedAlias: "stationold1" }],
+      stationLines: [{ stationId: "st1", lineId: "l1", lineSequence: 1 }],
+    };
+    const pathA = path.join(dir, "a.sqlite");
+    const pathB = path.join(dir, "b.sqlite");
+    buildSqlitePack(pathA, schema, pack, new Map(), { repositoryRoot: root });
+    buildSqlitePack(pathB, schema, pack, new Map(), { repositoryRoot: root });
+    const bytesA = await readFile(pathA);
+    const bytesB = await readFile(pathB);
+    assert.equal(sha256(bytesA), sha256(bytesB), "repeated builds must produce identical SQLite SHA-256");
+
+    const db = new DatabaseSync(pathA, { readOnly: true });
+    try {
+      const indexNames = new Set(
+        db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL").all().map((row) => row.name),
+      );
+      assert.ok(indexNames.has("idx_service_calendar_dates_date"));
+      assert.ok(indexNames.has("idx_station_aliases_alias"));
+      assert.equal(indexNames.has("idx_transit_stop_times_trip_sequence"), false);
+      assert.equal(indexNames.has("idx_station_facility_evidence_station"), false);
+      assert.equal(indexNames.has("idx_route_map_line_tracks_region_line"), false);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

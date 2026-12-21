@@ -46,9 +46,17 @@ export function readReferenceFontBytes(fontPath, expectedSha256) {
   return buffer;
 }
 
+const SVG_TREE_CACHE_MAX_ENTRIES = 8;
+const svgTreeCache = new Map();
+
 // SVG 요소 트리(여는 태그 스트림 기반). 컴파일러의 표장 전수 수집·장식 bbox 판정과
 // 윤곽선 굽기가 쓴다. 기존 레이어 슬라이스 경로(extractGroup)는 이 트리를 쓰지 않는다.
+// 반환 트리는 읽기 전용이므로 동일 svgText의 반복 재파싱을 소형 LRU 캐시로 공유한다.
 export function buildSvgTree(svgText) {
+  const cached = svgTreeCache.get(svgText);
+  if (cached !== undefined) {
+    return cached;
+  }
   const root = {
     name: "#root",
     openTag: "",
@@ -80,6 +88,11 @@ export function buildSvgTree(svgText) {
     stack.at(-1).children.push(node);
     if (!selfClosing) stack.push(node);
   }
+  if (svgTreeCache.size >= SVG_TREE_CACHE_MAX_ENTRIES) {
+    const oldestKey = svgTreeCache.keys().next().value;
+    svgTreeCache.delete(oldestKey);
+  }
+  svgTreeCache.set(svgText, root);
   return root;
 }
 
