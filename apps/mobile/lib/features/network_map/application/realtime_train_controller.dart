@@ -127,6 +127,7 @@ class RealtimeTrainController extends ChangeNotifier {
       <String, ({Offset position, double heading})>{};
 
   List<RealtimeTrainTransition> _transitions = const [];
+  List<ProjectedRealtimeTrain> _settledTargets = const [];
   int _transitionGeneration = 0;
   bool _hasMovementInLatestTransition = false;
   Timer? _pollTimer;
@@ -144,6 +145,9 @@ class RealtimeTrainController extends ChangeNotifier {
   List<ProjectedRealtimeTrain> evaluateAt(double t) {
     if (_transitions.isEmpty) {
       return const [];
+    }
+    if (t >= 1.0 || !_hasMovementInLatestTransition) {
+      return _settledTargets;
     }
     return [for (final item in _transitions) item.evaluate(t)];
   }
@@ -590,6 +594,11 @@ class RealtimeTrainController extends ChangeNotifier {
       ..clear()
       ..addAll(nextRendered);
     _transitions = List<RealtimeTrainTransition>.unmodifiable(nextTransitions);
+    _settledTargets = nextTransitions.isEmpty
+        ? const []
+        : List<ProjectedRealtimeTrain>.unmodifiable([
+            for (final item in nextTransitions) item.target,
+          ]);
     _hasMovementInLatestTransition = hasMovement;
     _transitionGeneration++;
     if (notify && !_disposed) {

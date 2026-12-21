@@ -40,20 +40,30 @@ List<VisibleRealtimeTrainMarker> cullRealtimeTrainsForViewport({
             markerSize.height * markerSize.height,
       ) *
       0.55;
-  final cullRect = (Offset.zero & camera.viewportSize).inflate(maxRadius);
+  final halfW = camera.viewportSize.width * 0.5;
+  final halfH = camera.viewportSize.height * 0.5;
+  final scale = camera.scale;
+  final originPlusCenterX = sourceOrigin.dx + camera.center.dx;
+  final originPlusCenterY = sourceOrigin.dy + camera.center.dy;
+  final maxDx = (halfW + maxRadius) / scale;
+  final maxDy = (halfH + maxRadius) / scale;
   final visible = <VisibleRealtimeTrainMarker>[];
   for (final train in trains) {
-    final screenCenter = camera.sourceToViewportPoint(
-      train.sourcePosition - sourceOrigin,
-    );
-    if (!screenCenter.dx.isFinite || !screenCenter.dy.isFinite) {
+    final relX = train.sourcePosition.dx - originPlusCenterX;
+    final relY = train.sourcePosition.dy - originPlusCenterY;
+    if (!relX.isFinite || !relY.isFinite) {
       continue;
     }
-    if (!cullRect.contains(screenCenter)) {
+    if (relX.abs() > maxDx || relY.abs() > maxDy) {
       continue;
     }
+    final screenX = halfW + relX * scale;
+    final screenY = halfH + relY * scale;
     visible.add(
-      VisibleRealtimeTrainMarker(train: train, screenCenter: screenCenter),
+      VisibleRealtimeTrainMarker(
+        train: train,
+        screenCenter: Offset(screenX, screenY),
+      ),
     );
   }
   return visible;
@@ -118,6 +128,12 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
   final Map<String, TextPainter> _badgePainters = <String, TextPainter>{};
   double _badgePaintersFontSize = 0;
   int _lastGeneration = -1;
+  List<VisibleRealtimeTrainMarker> _cachedVisible = const [];
+  int _cachedGeneration = -1;
+  double _cachedProgress = -1;
+  MapCameraState? _cachedCamera;
+  Offset? _cachedSourceOrigin;
+  Size? _cachedMarkerSize;
 
   @override
   void initState() {
@@ -224,13 +240,30 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
         child: AnimatedBuilder(
           animation: _curvedProgress,
           builder: (context, _) {
-            final trains = widget.controller.evaluateAt(_curvedProgress.value);
-            final visible = cullRealtimeTrainsForViewport(
-              trains: trains,
-              camera: widget.camera,
-              sourceOrigin: widget.sourceOrigin,
-              markerSize: markerSize,
-            );
+            final progress = _curvedProgress.value;
+            final generation = widget.controller.transitionGeneration;
+            final List<VisibleRealtimeTrainMarker> visible;
+            if (_cachedGeneration == generation &&
+                _cachedProgress == progress &&
+                _cachedCamera == widget.camera &&
+                _cachedSourceOrigin == widget.sourceOrigin &&
+                _cachedMarkerSize == markerSize) {
+              visible = _cachedVisible;
+            } else {
+              final trains = widget.controller.evaluateAt(progress);
+              visible = cullRealtimeTrainsForViewport(
+                trains: trains,
+                camera: widget.camera,
+                sourceOrigin: widget.sourceOrigin,
+                markerSize: markerSize,
+              );
+              _cachedGeneration = generation;
+              _cachedProgress = progress;
+              _cachedCamera = widget.camera;
+              _cachedSourceOrigin = widget.sourceOrigin;
+              _cachedMarkerSize = markerSize;
+              _cachedVisible = visible;
+            }
             if (visible.isEmpty) {
               return const SizedBox.shrink();
             }
@@ -250,6 +283,101 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
       ),
     );
   }
+}
+
+class _RealtimeTrainMarkerGeometry {
+  _RealtimeTrainMarkerGeometry._({
+    required this.markerSize,
+    required this.bodyRRect,
+    required this.shadowRRect,
+    required this.selectedRingRRect,
+    required this.stoppedRingRRect,
+    required this.stripeRect,
+    required this.windshieldPath,
+    required this.badgeRadius,
+    required this.badgeCenterLocal,
+  });
+
+  factory _RealtimeTrainMarkerGeometry.forSize(Size markerSize) {
+    final cached = _last;
+    if (cached != null && cached.markerSize == markerSize) {
+      return cached;
+    }
+    final w = markerSize.width;
+    final h = markerSize.height;
+    final halfH = h * 0.5;
+    final bodyRect = Rect.fromCenter(center: Offset.zero, width: w, height: h);
+    final bodyRRect = RRect.fromRectAndRadius(bodyRect, Radius.circular(halfH));
+    final ringRadius = Radius.circular(halfH + 2.2);
+    final glassBack = w * 0.25;
+    final glassTip = w * 0.425;
+    final windshield = Path()
+      ..moveTo(glassBack, -halfH * 0.62)
+      ..cubicTo(
+        glassBack + w * 0.09,
+        -halfH * 0.58,
+        glassTip - w * 0.015,
+        -halfH * 0.34,
+        glassTip,
+        0,
+      )
+      ..cubicTo(
+        glassTip - w * 0.015,
+        halfH * 0.34,
+        glassBack + w * 0.09,
+        halfH * 0.58,
+        glassBack,
+        halfH * 0.62,
+      )
+      ..cubicTo(
+        glassBack + w * 0.035,
+        halfH * 0.35,
+        glassBack + w * 0.045,
+        halfH * 0.18,
+        glassBack + w * 0.045,
+        0,
+      )
+      ..cubicTo(
+        glassBack + w * 0.045,
+        -halfH * 0.18,
+        glassBack + w * 0.035,
+        -halfH * 0.35,
+        glassBack,
+        -halfH * 0.62,
+      )
+      ..close();
+    final built = _RealtimeTrainMarkerGeometry._(
+      markerSize: markerSize,
+      bodyRRect: bodyRRect,
+      shadowRRect: bodyRRect.shift(const Offset(0, 1.2)),
+      selectedRingRRect: RRect.fromRectAndRadius(
+        bodyRect.inflate(2.4),
+        ringRadius,
+      ),
+      stoppedRingRRect: RRect.fromRectAndRadius(
+        bodyRect.inflate(1.6),
+        ringRadius,
+      ),
+      stripeRect: Rect.fromLTWH(w * 0.09, -halfH, w * 0.08, h),
+      windshieldPath: windshield,
+      badgeRadius: h * 0.36,
+      badgeCenterLocal: Offset(-w * 0.14, 0),
+    );
+    _last = built;
+    return built;
+  }
+
+  static _RealtimeTrainMarkerGeometry? _last;
+
+  final Size markerSize;
+  final RRect bodyRRect;
+  final RRect shadowRRect;
+  final RRect selectedRingRRect;
+  final RRect stoppedRingRRect;
+  final Rect stripeRect;
+  final Path windshieldPath;
+  final double badgeRadius;
+  final Offset badgeCenterLocal;
 }
 
 /// 참조 앱 실측 비율(약 2.4:1)·형태를 1:1로 맞춘 실시간 열차 마커 페인터.
@@ -293,22 +421,25 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
     ..strokeWidth = 1.1
     ..isAntiAlias = true;
 
+  static final Paint _accentPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
+  static final Paint _ringPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..isAntiAlias = true;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final w = markerSize.width;
-    final h = markerSize.height;
-    final halfH = h * 0.5;
-    final bodyRect = Rect.fromCenter(center: Offset.zero, width: w, height: h);
-    final bodyRRect = RRect.fromRectAndRadius(bodyRect, Radius.circular(halfH));
-    final badgeRadius = h * 0.36;
-    final badgeCenterLocal = Offset(-w * 0.14, 0);
-
-    final accentPaint = Paint()
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    final ringPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..isAntiAlias = true;
+    final geometry = _RealtimeTrainMarkerGeometry.forSize(markerSize);
+    final bodyRRect = geometry.bodyRRect;
+    final shadowRRect = geometry.shadowRRect;
+    final selectedRingRRect = geometry.selectedRingRRect;
+    final stoppedRingRRect = geometry.stoppedRingRRect;
+    final stripeRect = geometry.stripeRect;
+    final windshield = geometry.windshieldPath;
+    final badgeRadius = geometry.badgeRadius;
+    final badgeCenterLocal = geometry.badgeCenterLocal;
 
     for (final marker in markers) {
       final train = marker.train;
@@ -321,20 +452,17 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
 
       // 1) 정차 중 또는 선택 강조 외곽 링
       if (isSelected || isStopped) {
-        ringPaint
+        _ringPaint
           ..color = train.lineColor.withValues(alpha: isSelected ? 0.9 : 0.45)
           ..strokeWidth = isSelected ? 2.2 : 1.5;
         canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            bodyRect.inflate(isSelected ? 2.4 : 1.6),
-            Radius.circular(halfH + 2.2),
-          ),
-          ringPaint,
+          isSelected ? selectedRingRRect : stoppedRingRRect,
+          _ringPaint,
         );
       }
 
       // 2) 하단 드롭 섀도
-      canvas.drawRRect(bodyRRect.shift(const Offset(0, 1.2)), _shadowPaint);
+      canvas.drawRRect(shadowRRect, _shadowPaint);
 
       // 3) 흰색 캡슐형 차체
       canvas.drawRRect(bodyRRect, _bodyFillPaint);
@@ -343,47 +471,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.save();
       canvas.clipRRect(bodyRRect);
 
-      accentPaint.color = train.lineColor;
-      final stripeRect = Rect.fromLTWH(w * 0.09, -halfH, w * 0.08, h);
-      canvas.drawRect(stripeRect, accentPaint);
-
-      final glassBack = w * 0.25;
-      final glassTip = w * 0.425;
-      final windshield = Path()
-        ..moveTo(glassBack, -halfH * 0.62)
-        ..cubicTo(
-          glassBack + w * 0.09,
-          -halfH * 0.58,
-          glassTip - w * 0.015,
-          -halfH * 0.34,
-          glassTip,
-          0,
-        )
-        ..cubicTo(
-          glassTip - w * 0.015,
-          halfH * 0.34,
-          glassBack + w * 0.09,
-          halfH * 0.58,
-          glassBack,
-          halfH * 0.62,
-        )
-        ..cubicTo(
-          glassBack + w * 0.035,
-          halfH * 0.35,
-          glassBack + w * 0.045,
-          halfH * 0.18,
-          glassBack + w * 0.045,
-          0,
-        )
-        ..cubicTo(
-          glassBack + w * 0.045,
-          -halfH * 0.18,
-          glassBack + w * 0.035,
-          -halfH * 0.35,
-          glassBack,
-          -halfH * 0.62,
-        )
-        ..close();
+      _accentPaint.color = train.lineColor;
+      canvas.drawRect(stripeRect, _accentPaint);
       canvas.drawPath(windshield, _windshieldPaint);
       canvas.restore();
 
@@ -394,8 +483,7 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.save();
       canvas.translate(badgeCenterLocal.dx, badgeCenterLocal.dy);
       canvas.rotate(-train.headingRadians);
-      accentPaint.color = train.lineColor;
-      canvas.drawCircle(Offset.zero, badgeRadius, accentPaint);
+      canvas.drawCircle(Offset.zero, badgeRadius, _accentPaint);
       canvas.drawCircle(Offset.zero, badgeRadius, _badgeBorderPaint);
       final labelPainter = badgePainters[train.lineBadgeLabel];
       if (labelPainter != null) {
@@ -412,9 +500,28 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant RealtimeTrainOverlayPainter oldDelegate) {
-    return !identical(oldDelegate.markers, markers) ||
-        oldDelegate.markerSize != markerSize ||
-        oldDelegate.selectedTrainId != selectedTrainId;
+    if (oldDelegate.markerSize != markerSize ||
+        oldDelegate.selectedTrainId != selectedTrainId) {
+      return true;
+    }
+    if (identical(oldDelegate.markers, markers)) {
+      return false;
+    }
+    if (oldDelegate.markers.length != markers.length) {
+      return true;
+    }
+    for (var i = 0; i < markers.length; i += 1) {
+      final a = oldDelegate.markers[i];
+      final b = markers[i];
+      if (a.screenCenter != b.screenCenter ||
+          a.train.id != b.train.id ||
+          a.train.headingRadians != b.train.headingRadians ||
+          a.train.motionState != b.train.motionState ||
+          a.train.lineColor != b.train.lineColor) {
+        return true;
+      }
+    }
+    return false;
   }
 }
 

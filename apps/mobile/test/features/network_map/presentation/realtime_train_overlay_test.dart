@@ -871,6 +871,88 @@ void main() {
     await tester.pumpWidget(buildCanvas(data: busanData, repo: repo2));
     await tester.pumpAndSettle();
   });
+
+  test('RealtimeTrainOverlayPainter.shouldRepaint는 정지 동일 마커에서 false를 반환한다', () {
+    const trainA = ProjectedRealtimeTrain(
+      id: 'seoul-4|4001',
+      canonicalLineId: 'seoul-4',
+      lineName: '수도권 4호선',
+      lineBadgeLabel: '4',
+      lineColor: Color(0xFF00A5DE),
+      trainNo: '4001',
+      stationId: 'st-1',
+      stationName: '상록수',
+      destination: '당고개',
+      direction: RealtimeTrainDirection.up,
+      motionState: RealtimeTrainMotionState.arrived,
+      sourcePosition: Offset(200, 200),
+      headingRadians: 0,
+      providerReceivedAt: '',
+      sourceNotice: '',
+    );
+    final markers1 = [
+      const VisibleRealtimeTrainMarker(
+        train: trainA,
+        screenCenter: Offset(100, 120),
+      ),
+    ];
+    final markers2 = [
+      const VisibleRealtimeTrainMarker(
+        train: trainA,
+        screenCenter: Offset(100, 120),
+      ),
+    ];
+    final markersMoved = [
+      VisibleRealtimeTrainMarker(
+        train: trainA.copyWith(headingRadians: 1.0),
+        screenCenter: const Offset(100, 120),
+      ),
+    ];
+
+    final base = RealtimeTrainOverlayPainter(
+      markers: markers1,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+    );
+    final sameRef = RealtimeTrainOverlayPainter(
+      markers: markers1,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+    );
+    final valueEqual = RealtimeTrainOverlayPainter(
+      markers: markers2,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+    );
+    final differentLength = RealtimeTrainOverlayPainter(
+      markers: const [],
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+    );
+    final differentHeading = RealtimeTrainOverlayPainter(
+      markers: markersMoved,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+    );
+    final differentSize = RealtimeTrainOverlayPainter(
+      markers: markers1,
+      markerSize: kRealtimeTrainMarkerMaxSize,
+      badgePainters: const {},
+    );
+    final differentSelection = RealtimeTrainOverlayPainter(
+      markers: markers1,
+      markerSize: kRealtimeTrainMarkerMinSize,
+      badgePainters: const {},
+      selectedTrainId: 'seoul-4|4001',
+    );
+
+    expect(sameRef.shouldRepaint(base), isFalse);
+    expect(valueEqual.shouldRepaint(base), isFalse);
+    expect(differentLength.shouldRepaint(base), isTrue);
+    expect(differentHeading.shouldRepaint(base), isTrue);
+    expect(differentSize.shouldRepaint(base), isTrue);
+    expect(differentSelection.shouldRepaint(base), isTrue);
+  });
 }
 
 class _DynamicTrainPositionRepository
