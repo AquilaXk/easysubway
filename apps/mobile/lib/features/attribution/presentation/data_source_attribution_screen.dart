@@ -52,9 +52,9 @@ class _DataSourceAttributionScreenState
     try {
       return await repository.loadSources();
     } on Object catch (error, stackTrace) {
-      // 출처 카드 하나를 못 읽어도 나머지 출처 목록은 보여 준다.
+      // 출처 목록을 못 읽은 상태를 빈 목록으로 숨기지 않고 화면 오류 상태로 드러낸다.
       unawaited(recordNonFatalError(error, stackTrace));
-      return const [];
+      rethrow;
     }
   }
 

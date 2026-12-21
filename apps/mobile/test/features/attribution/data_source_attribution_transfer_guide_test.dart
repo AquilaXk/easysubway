@@ -102,6 +102,7 @@ void main() {
       find.byKey(const Key('dataSourceAttributionScreen')),
       findsOneWidget,
     );
+    expect(find.text('자료 제공 정보를 불러오지 못했어요'), findsOneWidget);
     expect(find.text('출처 표기'), findsNothing);
   });
 
