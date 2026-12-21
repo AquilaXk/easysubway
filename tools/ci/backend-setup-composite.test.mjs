@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BASELINE_CANDIDATE_LIMIT, BASELINE_RUN_LIMIT } from './journey-benchmark-previous.mjs';
-import { stepNames, step, steps, stepUses, withoutComments } from './workflow-structure.mjs';
+import { jobBlock, stepNames, step, steps, stepUses, withoutComments } from './workflow-structure.mjs';
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8');
 const composite = read('../../.github/actions/backend-setup/action.yml');
 const COMPOSITE_PATH = './.github/actions/backend-setup';
-const SETUP_STEPS_PER_WORKFLOW = { 'backend-ci': 3, 'journey-benchmark-trend': 1, 'journey-load': 1, 'journey-mutation-trend': 1 };
+const SETUP_STEPS_PER_WORKFLOW = { 'backend-ci': 3, 'journey-nightly': 3 };
 const SETUP_STEP = 'Set up backend build environment';
-const TREND_WORKFLOWS = ['journey-benchmark-trend', 'journey-load', 'journey-mutation-trend'];
+const TREND_WORKFLOWS = ['journey-nightly'];
 const BACKEND_WORKFLOWS = ['backend-ci', ...TREND_WORKFLOWS];
 const workflowOf = (name) => read(`../../.github/workflows/${name}.yml`);
 // 저장소 설정의 artifact 최대 보존 기간. 더 길게 요청하면 실행마다 "Retention days cannot be greater than ..." 경고가 난다.
@@ -73,18 +73,22 @@ test('every backend workflow reaches setup through the composite and keeps no in
 });
 
 test('mutation trend never caches Gradle, so a nightly run cannot feed the required CI cache', () => {
-  const mutation = workflowOf('journey-mutation-trend');
+  const nightly = workflowOf('journey-nightly');
+  const mutation = jobBlock(nightly, 'mutation');
   assert.ok(step(mutation, SETUP_STEP).includes(`uses: ${COMPOSITE_PATH}\n        with:\n          gradle-cache: "false"\n`));
   assert.doesNotMatch(withoutComments(mutation), /actions\/cache|gradle-build-action|setup-gradle|cache: gradle/);
-  for (const name of ['journey-benchmark-trend', 'journey-load']) assert.doesNotMatch(step(workflowOf(name), SETUP_STEP), /gradle-cache/, `${name} keeps the default cache`);
+  for (const jobId of ['benchmark', 'load']) {
+    assert.doesNotMatch(step(jobBlock(nightly, jobId), SETUP_STEP), /gradle-cache/, `journey-nightly.${jobId} keeps the default cache`);
+  }
   assert.doesNotMatch(workflowOf('backend-ci'), /gradle-cache/);
 });
 
 test('the trend workflows request no longer artifact retention than the repository allows', () => {
-  for (const name of TREND_WORKFLOWS) {
-    const retentions = [...workflowOf(name).matchAll(/^\s+retention-days: (\d+)$/gm)].map(([, days]) => Number(days));
-    assert.ok(retentions.length > 0, name);
-    for (const days of retentions) assert.ok(days <= REPO_MAX_RETENTION_DAYS, `${name} requests ${days} days`);
+  const nightly = workflowOf('journey-nightly');
+  for (const jobId of ['benchmark', 'load', 'mutation']) {
+    const retentions = [...jobBlock(nightly, jobId).matchAll(/^\s+retention-days: (\d+)$/gm)].map(([, days]) => Number(days));
+    assert.ok(retentions.length > 0, `journey-nightly.${jobId}`);
+    for (const days of retentions) assert.ok(days <= REPO_MAX_RETENTION_DAYS, `journey-nightly.${jobId} requests ${days} days`);
   }
 });
 

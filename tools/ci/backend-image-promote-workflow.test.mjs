@@ -128,7 +128,11 @@ function extractJobNeeds(block) {
   return [];
 }
 
-function computeWorkflowCriticalPathMinutes(workflow, label, { failureOnlyJobs = new Set() } = {}) {
+function computeWorkflowCriticalPathMinutes(
+  workflow,
+  label,
+  { failureOnlyJobs = new Set(), nonPushJobs = new Set() } = {},
+) {
   const jobIds = listJobIds(workflow);
   assert.ok(jobIds.length > 0, `no jobs found in ${label}`);
   const graph = new Map();
@@ -136,6 +140,14 @@ function computeWorkflowCriticalPathMinutes(workflow, label, { failureOnlyJobs =
     const block = jobBlock(workflow, id);
     if (failureOnlyJobs.has(id)) {
       assert.match(block, /contains\(needs\.\*\.result,\s*'failure'\)/u, `${label}.${id} must remain failure-only`);
+      continue;
+    }
+    if (nonPushJobs.has(id)) {
+      assert.match(
+        block,
+        /^\s+if:\s*\$\{\{\s*github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\s*\}\}\s*$/mu,
+        `${label}.${id} must remain gated off push events`,
+      );
       continue;
     }
     graph.set(id, {
@@ -259,6 +271,7 @@ test("promote-verified-image wait budget exceeds required CI critical-path timeo
   const backendCiCriticalPathMin = computeWorkflowCriticalPathMinutes(backendCiWorkflow, "backend-ci");
   const securityScanCriticalPathMin = computeWorkflowCriticalPathMinutes(securityScanWorkflow, "security-scan", {
     failureOnlyJobs: new Set(["notify-slack-security-failure"]),
+    nonPushJobs: new Set(["osv-scan"]),
   });
 
   const promoteJobTimeoutMin = extractTimeoutMinutes(promoteJob, "promote-verified-image");

@@ -306,47 +306,10 @@ test("CLI diagnostics are sanitized and an existing output remains unaltered", a
   assert.equal(await absent(fixture.outputPath), true);
 });
 
-function validateImmutableEngineCheckoutBoundary(workflow) {
-  const validationName = "- name: Validate immutable D13 engine identity";
-  const checkoutName = "- name: Checkout immutable D13 engine";
-  assert.equal(workflow.split(validationName).length - 1, 1);
-  assert.ok(workflow.indexOf(validationName) < workflow.indexOf(checkoutName));
-  assert.equal(
-    (workflow.match(/fromJSON\(toJSON\(job\)\)\[format\('workflow_\{0\}', 'repository'\)\]/g) ?? []).length,
-    1,
-  );
-  assert.equal(
-    (workflow.match(/fromJSON\(toJSON\(job\)\)\[format\('workflow_\{0\}', 'sha'\)\]/g) ?? []).length,
-    1,
-  );
-  assert.ok(workflow.includes('if [[ ! "${D13_ENGINE_REPOSITORY}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then'));
-  assert.ok(workflow.includes('if [[ ! "${D13_ENGINE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then'));
-  assert.ok(workflow.includes("printf 'repository=%s\\n' \"${D13_ENGINE_REPOSITORY}\""));
-  assert.ok(workflow.includes("printf 'sha=%s\\n' \"${D13_ENGINE_SHA}\""));
-  assert.match(workflow, /repository: \$\{\{ steps\.d13-engine-identity\.outputs\.repository \}\}\n          ref: \$\{\{ steps\.d13-engine-identity\.outputs\.sha \}\}\n          path: d13-engine\n          persist-credentials: false/);
-
-  const checkoutBlock = workflow.match(/- name: Checkout immutable D13 engine[\s\S]*?persist-credentials: false/)?.[0] ?? "";
-  assert.doesNotMatch(checkoutBlock, /fromJSON\(toJSON\(job\)\)|github\.(?:repository|sha)/);
-}
-
-function validateOwnerSourceCheckoutBoundary(workflow) {
-  const checkoutBlocks = workflow.match(/      - name: Checkout caller source\n[\s\S]*?(?=\n      - name:)/g) ?? [];
-  assert.equal(checkoutBlocks.length, 1);
-  assert.equal(checkoutBlocks[0], `      - name: Checkout caller source
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          repository: \${{ github.repository }}
-          ref: \${{ github.sha }}
-          path: owner-source
-          persist-credentials: false
-          fetch-depth: 0
-`);
-  assert.equal((workflow.match(/^\s+fetch-depth:/gm) ?? []).length, 1);
-}
-
-test("reusable workflow and composite action freeze the dual-checkout single-artifact boundary", async () => {
+// (clean-checkout-reproducibility-owner-receipt.yml reusable workflow is retired in solo-project mode;
+// composite action and producer boundary tests remain below.)
+test("composite action and producer freeze the single-artifact boundary", async () => {
   const action = await readFile(path.join(root, ".github/actions/clean-checkout-reproducibility-owner-receipt/action.yml"), "utf8");
-  const workflow = await readFile(path.join(root, ".github/workflows/clean-checkout-reproducibility-owner-receipt.yml"), "utf8");
   assert.match(action, /^name: Clean Checkout Reproducibility Owner Receipt$/m);
   assert.match(action, /^inputs:\n  owner-root:\n    description: [^\n]+\n    required: true\n  contract-path:\n    description: [^\n]+\n    required: true\n  repository:\n    description: [^\n]+\n    required: true\n  source-sha:\n    description: [^\n]+\n    required: true\n  runner-image:\n    description: [^\n]+\n    required: true\n  output:\n    description: [^\n]+\n    required: true$/m);
   assert.match(action, /^runs:\n  using: composite$/m);
@@ -355,26 +318,6 @@ test("reusable workflow and composite action freeze the dual-checkout single-art
   assert.match(action, /--receipt-schema "\$\{GITHUB_ACTION_PATH\}\/\.\.\/\.\.\/\.\.\/contracts\/documentation\/clean-checkout-reproducibility-owner-receipt\.schema\.json"/);
   assert.doesNotMatch(action, /secrets|inherit|cache|continue-on-error|curl|gh api/i);
 
-  assert.match(workflow, /^on:\n  workflow_call:\n    inputs:\n      contract_path:\n        required: true\n        type: string$/m);
-  assert.match(workflow, /^permissions: \{\}$/m);
-  assert.match(workflow, /permissions:\n      contents: read/);
-  assert.match(workflow, /runs-on: ubuntu-24\.04/);
-  assert.match(workflow, /actions\/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1/);
-  assert.match(workflow, /python-version: "3\.13\.15"/);
-  validateOwnerSourceCheckoutBoundary(workflow);
-  validateImmutableEngineCheckoutBoundary(workflow);
-  assert.match(workflow, /uses: \.\/d13-engine\/\.github\/actions\/clean-checkout-reproducibility-owner-receipt/);
-  assert.match(workflow, /contract-path: \$\{\{ inputs\.contract_path \}\}/);
-  assert.match(workflow, /repository: \$\{\{ github\.repository \}\}/);
-  assert.match(workflow, /source-sha: \$\{\{ github\.sha \}\}/);
-  assert.match(workflow, /runner-image: ubuntu-24\.04/);
-  assert.equal((workflow.match(/actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/g) ?? []).length, 1);
-  assert.match(workflow, /name: clean-checkout-reproducibility-owner-receipt-\$\{\{ github\.sha \}\}/);
-  assert.match(workflow, /path: \$\{\{ runner\.temp \}\}\/clean-checkout-reproducibility-owner-receipt\.json/);
-  assert.match(workflow, /if-no-files-found: error/);
-  assert.match(workflow, /overwrite: false/);
-  assert.match(workflow, /retention-days: 14/);
-  assert.doesNotMatch(workflow, /secrets:|secrets\.|inherit|actions\/cache|continue-on-error|previous|fallback|git (?:add|commit|push)/i);
   const producer = await readFile(producerPath, "utf8");
   assert.match(producer, /PR_SET_CHILD_SUBREAPER = 36/);
   assert.match(producer, /ctypes\.CDLL\(None, use_errno=True\)/);
@@ -384,35 +327,4 @@ test("reusable workflow and composite action freeze the dual-checkout single-art
   assert.doesNotMatch(producer, /snapshotLinuxProcesses|PROCESS_SCOPE_ENV/);
   assert.match(producer, /await snapshotEntrypoint\(ownerRoot, prepared\.contract\.entrypoint\)/);
   assert.match(producer, /await snapshotWorkingDirectory\(ownerRoot, prepared\.contract\.workingDirectory\)/);
-});
-
-test("reusable workflow rejects unvalidated or weak D13 engine identities", async () => {
-  const workflow = await readFile(path.join(root, ".github/workflows/clean-checkout-reproducibility-owner-receipt.yml"), "utf8");
-  const mutations = [
-    workflow.replace("- name: Validate immutable D13 engine identity", "- name: Skip immutable D13 engine identity validation"),
-    workflow.replace("repository: ${{ steps.d13-engine-identity.outputs.repository }}", "repository: ${{ fromJSON(toJSON(job))[format('workflow_{0}', 'repository')] }}"),
-    workflow.replace("ref: ${{ steps.d13-engine-identity.outputs.sha }}", "ref: ${{ fromJSON(toJSON(job))[format('workflow_{0}', 'sha')] }}"),
-    workflow.replace("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "^.+$"),
-    workflow.replace("^[0-9a-f]{40}$", "^.+$"),
-    workflow.replace("printf 'repository=%s\\n' \"${D13_ENGINE_REPOSITORY}\"", "printf 'repository=%s\\n' \"${GITHUB_REPOSITORY}\""),
-  ];
-  for (const mutation of mutations) {
-    assert.throws(() => validateImmutableEngineCheckoutBoundary(mutation));
-  }
-});
-
-test("reusable workflow rejects shallow or misplaced owner-source history", async () => {
-  const workflow = await readFile(path.join(root, ".github/workflows/clean-checkout-reproducibility-owner-receipt.yml"), "utf8");
-  validateOwnerSourceCheckoutBoundary(workflow);
-  const mutations = [
-    workflow.replace("          fetch-depth: 0\n", ""),
-    workflow.replace("fetch-depth: 0", "fetch-depth: 1"),
-    workflow.replace("fetch-depth: 0", 'fetch-depth: "0"'),
-    workflow
-      .replace("          fetch-depth: 0\n", "")
-      .replace("          path: d13-engine\n", "          path: d13-engine\n          fetch-depth: 0\n"),
-  ];
-  for (const mutation of mutations) {
-    assert.throws(() => validateOwnerSourceCheckoutBoundary(mutation));
-  }
 });
