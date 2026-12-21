@@ -20,7 +20,7 @@ import { collectKricStandardAccessibilityObservation } from "./collect-kric-acce
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { buildIncheonSnapshotLedgerRow, prepareIncheonDatapackSourceRegistration } from "./register-incheon-datapack-sources.mjs";
 import { validateLineage } from "./source-snapshot-policy.mjs";
-import { admitOutOfStationTransferLinks, rematerializeIncheonAccessibilityIntoFixture, resolveIncheonAccessibilityRematerialization, resolveKricEscalatorSnapshot, withCapitalKricFacilities, officialTransferEndpointRecords, packOutOfStationTransferLinks, applyMeasuredTransferTimePrecedence, assertCandidateClockAfterRawStorage, prepareNationwideCandidate, resolveSeoulMeasuredTransferMetrics, formatPlatformInfo, gwangjuFacilityState, regionalFacilityTypeCounts, busanFacilityState, officialTransferMetricsByDirection, resolveBusanTransferMetrics, resolveMolitTransferSnapshot, resolveNationwideCandidateInputSnapshots } from "./prepare-nationwide-candidate-run.mjs";
+import { admitOutOfStationTransferLinks, projectApprovedItxTopologyIntoBaseFixture, rematerializeIncheonAccessibilityIntoFixture, resolveIncheonAccessibilityRematerialization, resolveKricEscalatorSnapshot, withCapitalKricFacilities, officialTransferEndpointRecords, packOutOfStationTransferLinks, applyMeasuredTransferTimePrecedence, assertCandidateClockAfterRawStorage, prepareNationwideCandidate, resolveSeoulMeasuredTransferMetrics, formatPlatformInfo, gwangjuFacilityState, regionalFacilityTypeCounts, busanFacilityState, officialTransferMetricsByDirection, resolveBusanTransferMetrics, resolveMolitTransferSnapshot, resolveNationwideCandidateInputSnapshots } from "./prepare-nationwide-candidate-run.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -3379,5 +3379,79 @@ test("resolveIncheonAccessibilityRematerialization은 기반 팩이 head와 일�
       read: diskRead,
     }),
     /registration does not match fan-in head/,
+  );
+});
+
+test("projectApprovedItxTopologyIntoBaseFixture는 변경된 승인 ITX topology를 baseFixture에 투영하고 위조를 Fail-Closed 거부한다", async () => {
+  const basePackBytes = await pinnedRead("tools/datapack/release/capital-production-canonical-pack.json");
+  const diskRead = (relative) => readFile(path.join(root, relative));
+
+  // 1. baseFixture의 ITX 간선이 이미 승인 원천과 일치하면 non-ITX 간선 순서를 바꾸지 않는다.
+  const unchangedFixture = JSON.parse(basePackBytes);
+  const unchangedBefore = structuredClone(unchangedFixture);
+  const unchangedResult = await projectApprovedItxTopologyIntoBaseFixture({
+    repositoryRoot: root,
+    baseFixture: unchangedFixture,
+    read: pinnedRead,
+  });
+  assert.equal(unchangedResult.projected, false);
+  assert.deepEqual(unchangedFixture, unchangedBefore);
+
+  // 2. 승인 ITX 원천이 48 -> 52 간선으로 바뀐 경우(동계 주말 백양리 정차 개정), baseFixture의 ITX 간선만 결정적으로 교체한다.
+  const updatedFixture = JSON.parse(basePackBytes);
+  const beforeItxCount = updatedFixture.packs[0].networkEdges.filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length;
+  const updatedSourcePath = "tools/datapack/sources/itx-cheongchun-source-timetable-20261220184248623.json";
+  const updatedEvidencePath = "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json";
+  const [updatedSourceBytes, updatedEvidenceBytes] = await Promise.all([
+    diskRead(updatedSourcePath),
+    diskRead(updatedEvidencePath),
+  ]);
+  const updatedContractBytes = Buffer.from(JSON.stringify({
+    sourceTimetableArtifact: {
+      artifactId: "itx-cheongchun-source-timetable-20261220184248623",
+      artifactPath: updatedSourcePath,
+      sha256: sha256(updatedSourceBytes),
+    },
+  }));
+  const updatedRead = async (relative) => {
+    if (relative === "tools/datapack/itx-cheongchun-coverage-contract.json") return updatedContractBytes;
+    if (relative === updatedEvidencePath) return updatedEvidenceBytes;
+    if (relative === updatedSourcePath) return updatedSourceBytes;
+    return diskRead(relative);
+  };
+  const projectedResult = await projectApprovedItxTopologyIntoBaseFixture({
+    repositoryRoot: root,
+    baseFixture: updatedFixture,
+    read: updatedRead,
+  });
+  assert.equal(beforeItxCount, 48);
+  assert.equal(projectedResult.projected, true);
+  assert.equal(projectedResult.topology.edges.length, 52);
+  assert.equal(
+    updatedFixture.packs[0].networkEdges.filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN").length,
+    52,
+  );
+  assert.equal(updatedFixture.packs[0].minimumTableRows.network_edges, updatedFixture.packs[0].networkEdges.length);
+
+  // 3. 원천 sha256 또는 topology evidence가 불일치하면 Fail-Closed로 거부한다.
+  await assert.rejects(
+    projectApprovedItxTopologyIntoBaseFixture({
+      repositoryRoot: root,
+      baseFixture: JSON.parse(basePackBytes),
+      read: async (relative) => (relative === updatedSourcePath ? Buffer.from("{}\n") : updatedRead(relative)),
+    }),
+    /ITX source artifact sha256 mismatch/,
+  );
+  const tamperedEvidence = JSON.parse(updatedEvidenceBytes);
+  tamperedEvidence.topology.sha256 = "0".repeat(64);
+  await assert.rejects(
+    projectApprovedItxTopologyIntoBaseFixture({
+      repositoryRoot: root,
+      baseFixture: JSON.parse(basePackBytes),
+      read: async (relative) => (
+        relative === updatedEvidencePath ? Buffer.from(JSON.stringify(tamperedEvidence)) : updatedRead(relative)
+      ),
+    }),
+    /does not match approved topology evidence/,
   );
 });

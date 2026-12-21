@@ -1,10 +1,14 @@
 // 전국 후보 데이터팩 준비 파이프라인 오케스트레이터 및 CLI 진입점.
 
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveApprovedItxTopologyEvidencePath } from "./activate-current-source-set.mjs";
+import {
+  deriveTopology as deriveItxTopology,
+  projectItxTopologyIntoCanonicalFixture,
+} from "./apply-itx-topology-to-bundled-pack.mjs";
 import { OFFICIAL_STOP_TIMES_PATH } from "./lib/external-stop-times.mjs";
 import { CAPITAL_TIMETABLE_REPORT_PATH } from "./lib/capital-official-timetable.mjs";
 import { sha256 } from "../lib/hash.mjs";
@@ -68,6 +72,67 @@ export {
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
 const jsonBytes = (value) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+
+function itxEdgeProjectionSignature(edges) {
+  return edges
+    .filter(({ serviceClass }) => serviceClass === "ITX_CHEONGCHUN")
+    .map(({ id, fromNodeId, toNodeId, edgeType, servicePattern, serviceClass }) => (
+      `${id}\0${fromNodeId}\0${toNodeId}\0${edgeType}\0${servicePattern}\0${serviceClass}`
+    ))
+    .sort()
+    .join("\n");
+}
+
+async function readItxSourceBytes({ repositoryRoot, read, artifactPath, expectedSha256 }) {
+  if (typeof artifactPath !== "string"
+    || !/^tools\/datapack\/sources\/itx-cheongchun-source-timetable-\d+\.json$/u.test(artifactPath)) {
+    throw new Error("nationwide candidate ITX source artifact path is invalid");
+  }
+  let bytes;
+  try {
+    bytes = await read(artifactPath);
+  } catch (error) {
+    // 직전 후보 입력 매니페스트에 ITX 원천 파일이 아직 등재되지 않았더라도
+    // 이미 매니페스트에 고정된 coverage contract의 sha256으로 불변 원천 바이트를 대조한다.
+    if (!(error instanceof Error) || !error.message.includes("CANDIDATE_INPUT_NOT_PINNED")) throw error;
+    bytes = await readFile(path.join(repositoryRoot, artifactPath));
+  }
+  if (sha256(bytes) !== expectedSha256) {
+    throw new Error("nationwide candidate ITX source artifact sha256 mismatch");
+  }
+  return bytes;
+}
+
+export async function projectApprovedItxTopologyIntoBaseFixture({ repositoryRoot, baseFixture, read }) {
+  const itxCoverageContractBytes = await read("tools/datapack/itx-cheongchun-coverage-contract.json");
+  const itxContract = JSON.parse(itxCoverageContractBytes);
+  const reference = itxContract?.sourceTimetableArtifact;
+  const itxTopologyEvidencePath = deriveApprovedItxTopologyEvidencePath(reference);
+  const itxTopologyEvidenceBytes = await read(itxTopologyEvidencePath);
+  const itxTopologyEvidence = JSON.parse(itxTopologyEvidenceBytes);
+  if (itxTopologyEvidence?.sourceArtifact?.id !== reference?.artifactId
+    || itxTopologyEvidence?.sourceArtifact?.sha256 !== reference?.sha256) {
+    throw new Error("nationwide candidate ITX topology evidence does not match coverage contract");
+  }
+  const sourceBytes = await readItxSourceBytes({
+    repositoryRoot,
+    read,
+    artifactPath: reference.artifactPath,
+    expectedSha256: reference.sha256,
+  });
+  const topology = deriveItxTopology(JSON.parse(sourceBytes));
+  if (topology.sha256 !== itxTopologyEvidence?.topology?.sha256
+    || topology.edges.length !== itxTopologyEvidence?.topology?.edgeCount) {
+    throw new Error("nationwide candidate ITX topology does not match approved topology evidence");
+  }
+  const currentSignature = itxEdgeProjectionSignature(baseFixture?.packs?.[0]?.networkEdges ?? []);
+  const targetSignature = itxEdgeProjectionSignature(topology.edges);
+  const projected = currentSignature !== targetSignature;
+  if (projected) {
+    projectItxTopologyIntoCanonicalFixture(baseFixture, topology);
+  }
+  return { topology, projected };
+}
 
 function resolveTwoPersonAuthority(requestedByOption, approvedByOption) {
   const requestedBy = requestedByOption
@@ -239,6 +304,8 @@ export async function prepareNationwideCandidate({
     gwangjuTimetable, gwangjuRetainedRecords, capitalTimetable, korailTimetable,
     daegyeongTimetable, stationLinesTimetable,
   } = inputs;
+
+  await projectApprovedItxTopologyIntoBaseFixture({ repositoryRoot, baseFixture, read });
 
   const {
     pairs, stationToLines, measuredTransfer, derivedDistanceDirections,
