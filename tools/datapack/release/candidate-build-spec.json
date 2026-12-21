@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-candidate-build-spec",
-  "candidateId": "nationwide-candidate-20261221-seq214",
-  "publishedAt": "2026-12-21T01:10:29.704Z",
-  "releaseSequence": 214,
-  "builderGitSha": "cda0cfab6121f3e9a28ed6a482e1ca58766f7411",
+  "candidateId": "nationwide-candidate-20261221-seq215",
+  "publishedAt": "2026-12-21T01:35:04.351Z",
+  "releaseSequence": 215,
+  "builderGitSha": "83dcc6885e7474d258ac80be25e0c6965bdc3489",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "372aaa40df651da68c7e929d6829529266268c788f99a4dbf5689986e6fd8c3b",
+  "fixtureSha256": "841aa8b8c62645489abdb34bbbcf6a52c4b7d53d0c81707146fd338f8a8a5151",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -663,8 +663,8 @@
       "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed"
     }
   ],
-  "sourceSnapshotSetHash": "36b678fcd676048ae1a35e291fb23f59a17c8f5a392a26378a15db0c37044ae6",
-  "sourceInventorySha256": "57bb50594212b67e50883325b72ea00f98c32ecf19b8480fbdec3b411be27391",
+  "sourceSnapshotSetHash": "65fb06b387d4a1fe5be2954dab115ee558d5165c98cb06556341a4a732837f58",
+  "sourceInventorySha256": "42ec7c38cdaa1dd11a224ab272285bb1cb8404751b2b8c4a81df86f2c4f48d1f",
   "productionScope": {
     "path": "release/product-gates/production-datapack-scope.json",
     "sha256": "a8405b5fa23ae6b3cc67000d1f8c1b29efaaa3a2e74c009760f1a3cc1b6f7ef3"
@@ -718,7 +718,7 @@
     },
     "sourceInventory": {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "250b1eb2d34fa221711c4c45645ac79fd301ba5c83d76e98fe2753be57e69a71"
+      "sha256": "ac635a18dc4560d73c41c60ee763e43e2984324a85def9b62ab8aa27dd6f284c"
     }
   },
   "officialOdFareEvidence": {
@@ -760,7 +760,7 @@
   "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json",
   "itxTopologyEvidenceSha256": "8c57aa23bb6635cdc72bbfcba30bf664489c244e311694c831888a1d5cda8113",
   "approvedAliasLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
-  "facilityEvidenceLedgerHash": "35719226748db6ce57bec1967fd26d2bba63da749dca2d32a040a052905d16db",
+  "facilityEvidenceLedgerHash": "ac7769bf21e731f889c8c71ab7759d1c12dc04f91407acc66166b9bcf922c62d",
   "routeEvidenceLedgerHash": "bdf0c82069a5a8993ce958fd4ee03259c10886f19286f2e2a5f8e2107ce2c7c4",
   "approvedOverrideSetHash": "ee5364319442d0bb4590d83e149631635c65ab59f1f3254fdbf196e04ec0f3cd"
 }
