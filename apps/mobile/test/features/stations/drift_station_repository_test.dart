@@ -1211,7 +1211,7 @@ void main() {
         final padded = i.toString().padLeft(3, '0');
         final isBoundary = boundaryIndices.contains(i);
         // 접두 매칭을 피하고 substring(rank 2) 경로만 타도록 앞에 고정 접두를 붙인다.
-        final nameKo = isBoundary ? '가${padded}특수타겟' : '가${padded}일반역';
+        final nameKo = isBoundary ? '가$padded특수타겟' : '가$padded일반역';
         await database.customStatement(
           '''
           INSERT INTO stations
