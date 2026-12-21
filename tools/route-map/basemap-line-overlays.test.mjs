@@ -19,9 +19,11 @@ import {
 } from "./compile-basemap-vec.mjs";
 import { cleanupPackDir, openDefaultPack, resolveBundledRouteMapPackPath } from "./pack-io.mjs";
 import { REGION_CONFIGS } from "./sma-region-configs.mjs";
+import { ensureRouteMapFixture } from "./test-fixture.mjs";
 import { decodeVec, encodeVec, VERB } from "./vec-codec.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
+ensureRouteMapFixture();
 const manifest = JSON.parse(
   readFileSync(path.join(import.meta.dirname, "basemap-build-manifest.json"), "utf8"),
 );

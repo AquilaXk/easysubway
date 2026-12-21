@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { cleanupPackDir, openDefaultPack } from "./pack-io.mjs";
+import { ensureRouteMapFixture } from "./test-fixture.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
+ensureRouteMapFixture();
 
 // #1793 분기 데이터 정본(line-branches.json)이 실제 팩과 정합하는지 계약으로 고정한다.
 // junction·spur 역명이 해당 노선에 존재해야 octolinearize 분기가 올바로 그려진다.

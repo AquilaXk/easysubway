@@ -11,9 +11,11 @@ import {
   resolveBundledRouteMapIndexPath,
   resolveBundledRouteMapPackPath,
 } from "./pack-io.mjs";
+import { ensureRouteMapFixture } from "./test-fixture.mjs";
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../..");
+ensureRouteMapFixture();
 
 // #1638/#1639 회귀 가드: 커밋된 오프라인 팩(capital.sqlite.gz / nationwide.sqlite.gz) 안의 각 지역이
 // 구조화 노선도 커버리지(노선 선 path·라벨 폴리곤·환승 그룹·LOD)를 유지하는지

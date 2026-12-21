@@ -35,9 +35,11 @@ import {
   verifyGeometryProvenanceManifest,
   verifySourceElementKeyRotation,
 } from "./generate-geometry-provenance-manifest.mjs";
+import { ensureRouteMapFixture } from "./test-fixture.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const svgDir = path.join(here, "route-map-defs", "svg-sources");
+ensureRouteMapFixture();
 
 const REGIONS = [
   { id: "seoul", svg: "easy-subway-sma-v4.svg" },
