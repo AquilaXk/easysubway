@@ -12,6 +12,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -141,6 +146,91 @@ class JdbcPushNotificationOutboxRepositoryContainerTest {
 		assertThat(repository.loadPushNotificationsByIds(Arrays.asList(null, "push-pg-batch-0", "push-pg-batch-0", null)))
 			.containsExactly(alreadySent);
 		assertThat(observedInPlaceholderCounts).containsExactly(1);
+	}
+
+	@Test
+	@DisplayName("PostgreSQL 동시 배치 클레임은 트랜잭션 잠금 중인 행을 건너뛰어 같은 행을 두 번 잡지 않는다")
+	void concurrentClaimBatchesOnPostgreSqlDoNotClaimSameRows() throws Exception {
+		var dataSource = new DriverManagerDataSource(
+			POSTGRES.getJdbcUrl(),
+			POSTGRES.getUsername(),
+			POSTGRES.getPassword()
+		);
+		Flyway.configure()
+			.configuration(java.util.Map.of("flyway.postgresql.transactional.lock", "false"))
+			.dataSource(dataSource)
+			.locations("classpath:db/migration/postgresql")
+			.load()
+			.migrate();
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+		var repository = new JdbcPushNotificationOutboxRepository(jdbcTemplate);
+		var transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+		for (int index = 0; index < 4; index++) {
+			repository.savePushNotification(new PushNotification(
+				"push-pg-concurrent-" + index,
+				"anonymous-user-postgres",
+				DevicePlatform.ANDROID,
+				"device-token-push-pg-concurrent-" + index,
+				PushNotificationType.REPORT_STATUS,
+				"신고 처리 결과",
+				"제보해 주신 신고가 확인되어 시설 정보에 반영되었습니다.",
+				PushNotificationStatus.PENDING,
+				LocalDateTime.of(2026, 6, 1, 0, index)
+			));
+		}
+		var firstClaimed = new CountDownLatch(1);
+		var releaseFirst = new CountDownLatch(1);
+		var secondFinished = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<List<PushNotification>> first = executor.submit(() -> transactionTemplate.execute(status -> {
+				List<PushNotification> claimed = repository.claimPendingPushNotificationsBatch(2).orElseThrow();
+				firstClaimed.countDown();
+				try {
+					if (!releaseFirst.await(10, TimeUnit.SECONDS)) {
+						throw new IllegalStateException("first claim transaction was not released");
+					}
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(exception);
+				}
+				return claimed;
+			}));
+			Future<List<PushNotification>> second = executor.submit(() -> {
+				try {
+					if (!firstClaimed.await(10, TimeUnit.SECONDS)) {
+						throw new IllegalStateException("first claim did not start");
+					}
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(exception);
+				}
+				List<PushNotification> claimed = transactionTemplate.execute(
+					status -> repository.claimPendingPushNotificationsBatch(2).orElseThrow());
+				secondFinished.countDown();
+				return claimed;
+			});
+
+			assertThat(secondFinished.await(10, TimeUnit.SECONDS)).isTrue();
+			releaseFirst.countDown();
+			List<PushNotification> firstBatch = first.get(10, TimeUnit.SECONDS);
+			List<PushNotification> secondBatch = second.get(10, TimeUnit.SECONDS);
+
+			assertThat(firstBatch).hasSize(2);
+			assertThat(secondBatch).hasSize(2);
+			assertThat(firstBatch)
+				.extracting(PushNotification::notificationId)
+				.doesNotContainAnyElementsOf(secondBatch.stream()
+					.map(PushNotification::notificationId)
+					.toList());
+			assertThat(repository.loadPushNotifications("anonymous-user-postgres"))
+				.filteredOn(item -> item.notificationId().startsWith("push-pg-concurrent-"))
+				.hasSize(4)
+				.allMatch(item -> item.status() == PushNotificationStatus.PROCESSING);
+		} finally {
+			releaseFirst.countDown();
+			executor.shutdownNow();
+		}
 	}
 
 	private PushNotification notification(String notificationId, PushNotificationStatus status) {
