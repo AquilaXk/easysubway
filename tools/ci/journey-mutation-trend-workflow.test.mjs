@@ -3,10 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BASELINE_CANDIDATE_LIMIT, BASELINE_RUN_LIMIT } from './journey-benchmark-previous.mjs';
 import { ARTIFACT_PREFIX, REPORT_FILE_NAME, RUN_FILE_NAME } from './journey-mutation-trend.mjs';
-import { stepNames as stepNamesOf, step, withoutComments } from './workflow-structure.mjs';
+import { jobBlock, stepNames as stepNamesOf, step, withoutComments } from './workflow-structure.mjs';
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8');
-const workflow = read('../../.github/workflows/journey-mutation-trend.yml');
+const workflow = read('../../.github/workflows/journey-nightly.yml');
+const job = jobBlock(workflow, 'mutation');
 const ci = read('../../.github/workflows/backend-ci.yml');
 const initScript = read('./gradle/journey-mutation.init.gradle');
 const buildScript = read('../../backend/build.gradle');
@@ -23,10 +24,11 @@ test('Backend #523 runs on a nightly schedule and manual dispatch only, never pe
   assert.equal((triggers.match(/cron:/g) || []).length, 1, 'exactly one nightly schedule');
   assert.match(triggers, /^  workflow_dispatch:\n/m);
   assert.deepEqual([...triggers.matchAll(/^  ([a-z_]+):/gm)].map(([, name]) => name), ['schedule', 'workflow_dispatch']);
+  assert.match(job, /if: \$\{\{ github\.event_name == 'schedule' \|\| inputs\.target == 'all' \|\| inputs\.target == 'mutation' \}\}/);
 });
 
 test('Backend #523 uses a GitHub-hosted runner with a bounded timeout and never the production self-hosted runner', () => {
-  const code = withoutComments(workflow);
+  const code = withoutComments(job);
   assert.equal((code.match(/^\s+runs-on: ubuntu-latest$/gm) || []).length, 1);
   assert.doesNotMatch(code, /self-hosted|easysubway-production/);
   const timeout = Number(/^    timeout-minutes: (\d+)$/m.exec(code)?.[1]);
@@ -35,23 +37,24 @@ test('Backend #523 uses a GitHub-hosted runner with a bounded timeout and never 
 
 test('Backend #523 is read-only: no secrets, no repository writes, results leave only as an artifact', () => {
   const code = withoutComments(workflow);
+  const jobCode = withoutComments(job);
   assert.match(code, /^permissions:\n  contents: read\n/m);
-  assert.match(code, /^    permissions:\n      contents: read\n      actions: read\n/m);
+  assert.match(jobCode, /^    permissions:\n      contents: read\n      actions: read\n/m);
   assert.doesNotMatch(code, /: write\b/);
   assert.doesNotMatch(code, /\$\{\{\s*secrets\./);
   assert.doesNotMatch(code, /git (?:add|commit|push)|gh (?:pr|issue|api)\b|pull_request/);
-  assert.match(code, /persist-credentials: false/);
+  assert.match(jobCode, /persist-credentials: false/);
 });
 
 test('Backend #523 is observational: a score drop never fails the job, an untrustworthy measurement does', () => {
-  assert.doesNotMatch(withoutComments(workflow), /continue-on-error|\|\| true|\|\| :/);
-  const compare = step(workflow, 'Compare with the previous successful runs');
+  assert.doesNotMatch(withoutComments(job), /continue-on-error|\|\| true|\|\| :/);
+  const compare = step(job, 'Compare with the previous successful runs');
   assert.match(compare, /set -euo pipefail/);
   assert.match(compare, /node tools\/ci\/journey-mutation-trend\.mjs compare --current "\$\{RUNNER_TEMP\}\/journey-mutation\/result\.json" --previous-manifest "\$\{RUNNER_TEMP\}\/previous-mutation\/manifest\.json" --summary "\$GITHUB_STEP_SUMMARY"/);
 });
 
 test('Backend #523 fetches the previous runs through the tested script, authenticated with the workflow token only', () => {
-  const fetch = step(workflow, 'Fetch previous successful runs');
+  const fetch = step(job, 'Fetch previous successful runs');
   assert.match(fetch, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(fetch, /WORKFLOW_NAME: \$\{\{ github\.workflow \}\}/);
   assert.match(fetch, /node tools\/ci\/journey-mutation-trend\.mjs fetch-previous --repo "\$\{GITHUB_REPOSITORY\}" --workflow "\$\{WORKFLOW_NAME\}" --dir "\$\{RUNNER_TEMP\}\/previous-mutation" --output "\$\{RUNNER_TEMP\}\/previous-mutation\/manifest\.json"/);
@@ -59,25 +62,25 @@ test('Backend #523 fetches the previous runs through the tested script, authenti
 });
 
 test('Backend #523 serializes runs without cancelling a measurement in progress', () => {
-  assert.match(workflow, /^concurrency:\n  group: journey-mutation-trend\n  cancel-in-progress: false\n/m);
+  assert.match(workflow, /^concurrency:\n  group: journey-nightly\n  cancel-in-progress: false\n/m);
 });
 
 test('Backend #523 steps run in order from setup to PIT, raw report upload, summary, upload and comparison', () => {
-  assert.deepEqual(stepNamesOf(workflow), [...SETUP_STEPS, 'Scan the PIT toolchain with OSV', 'Run PIT on the routing classes', 'Upload the raw PIT report', 'Summarize the PIT report', 'Upload the mutation result', 'Fetch previous successful runs', 'Compare with the previous successful runs']);
+  assert.deepEqual(stepNamesOf(job), [...SETUP_STEPS, 'Scan the PIT toolchain with OSV', 'Run PIT on the routing classes', 'Upload the raw PIT report', 'Summarize the PIT report', 'Upload the mutation result', 'Fetch previous successful runs', 'Compare with the previous successful runs']);
 });
 
 test('Backend #523 scans the PIT toolchain coordinates with the same OSV action pin the required CI uses', () => {
-  const scan = step(workflow, 'Scan the PIT toolchain with OSV');
+  const scan = step(job, 'Scan the PIT toolchain with OSV');
   const pin = /uses: (google\/osv-scanner-action\/osv-scanner-action@[0-9a-f]{40})/.exec(scan)?.[1];
   assert.ok(pin, 'the scan step uses the osv-scanner action pinned to a commit');
   assert.ok(ci.includes(`uses: ${pin}`), 'the pin matches ci.yml');
   assert.match(scan, /scan-args: \|-\n {12}--lockfile=tools\/ci\/gradle\/journey-mutation\/gradle\.lockfile\n/);
   assert.doesNotMatch(scan, /continue-on-error/, 'a known vulnerability must fail the job');
-  assert.ok(stepNamesOf(workflow).indexOf('Scan the PIT toolchain with OSV') < stepNamesOf(workflow).indexOf('Run PIT on the routing classes'), 'scan before running PIT');
+  assert.ok(stepNamesOf(job).indexOf('Scan the PIT toolchain with OSV') < stepNamesOf(job).indexOf('Run PIT on the routing classes'), 'scan before running PIT');
 });
 
 test('Backend #523 runs the pitest task from the init script only, so test and check never include PIT', () => {
-  const run = step(workflow, 'Run PIT on the routing classes');
+  const run = step(job, 'Run PIT on the routing classes');
   assert.match(run, /working-directory: backend/);
   assert.match(run, /EASYSUBWAY_CONTRACTS_BUNDLE: \$\{\{ runner\.temp \}\}\/backend-contracts\.json/);
   assert.match(run, /\.\/gradlew --init-script \.\.\/tools\/ci\/gradle\/journey-mutation\.init\.gradle pitest --no-daemon/);
@@ -87,10 +90,10 @@ test('Backend #523 runs the pitest task from the init script only, so test and c
 });
 
 test('Backend #523 summarizes the report directory the Gradle task writes, then uploads it under the prefix the previous-run lookup searches for', () => {
-  const summarize = step(workflow, 'Summarize the PIT report');
+  const summarize = step(job, 'Summarize the PIT report');
   assert.match(summarize, new RegExp(`node tools/ci/journey-mutation-trend\\.mjs summarize --report-dir ${REPORT_DIRECTORY} --output "\\$\\{RUNNER_TEMP\\}/journey-mutation/result\\.json"`));
   assert.match(summarize, /cp -R backend\/build\/reports\/pitest "\$\{RUNNER_TEMP\}\/journey-mutation\/report"/);
-  const upload = step(workflow, 'Upload the mutation result');
+  const upload = step(job, 'Upload the mutation result');
   assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/);
   assert.ok(upload.includes(`name: ${ARTIFACT_PREFIX}\${{ github.sha }}`), 'the artifact name must start with ARTIFACT_PREFIX');
   assert.match(upload, /path: \$\{\{ runner\.temp \}\}\/journey-mutation\//);
@@ -206,7 +209,7 @@ test('Backend #523 the init script verifies the toolchain jars before they run a
 });
 
 test('Backend #523 keeps the raw PIT report even when the summary fails, under a name the previous-run lookup does not match', () => {
-  const raw = step(workflow, 'Upload the raw PIT report');
+  const raw = step(job, 'Upload the raw PIT report');
   assert.match(raw, /if: always\(\)/);
   assert.match(raw, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/);
   assert.match(raw, new RegExp(`path: ${REPORT_DIRECTORY}/`));

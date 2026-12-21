@@ -42,6 +42,21 @@ test("security-scan.yml pins Trivy and Semgrep immutably, fails closed, and uplo
   // SARIF 업로드는 실패 시에도 실행되도록 always()를 가진다
   assert.equal((workflow.match(/uses: github\/codeql-action\/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370/g) ?? []).length, 2);
   assert.equal((workflow.match(/if: always\(\) && !cancelled\(\)/g) ?? []).length, 2);
+
+  // 주간·수동 OSV 의존성 취약점 스캔이 security-scan.yml에 통합되어 있다
+  assert.match(workflow, /name: Scheduled OSV Scan/);
+  assert.match(workflow, /if: \$\{\{ github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch' \}\}/);
+  assert.match(workflow, /uses: google\/osv-scanner-action\/\.github\/workflows\/osv-scanner-reusable\.yml@9a96bc4d2b09685b6142bcfe25a3dc17cb2d7347/);
+  assert.match(workflow, /fail-on-vuln: true/);
+  for (const lockfile of [
+    "backend/gradle.lockfile",
+    "tools/qa/package-lock.json",
+    "apps/mobile/pubspec.lock",
+    "apps/mobile/android/app/gradle.lockfile",
+  ]) {
+    assert.match(workflow, new RegExp(`--lockfile=${lockfile.replaceAll(".", "\\.")}`));
+  }
+  assert.match(workflow, /needs:\n      - trivy\n      - semgrep\n      - osv-scan/);
 });
 
 test("backend-release-artifacts.yml scans both preflight and published backend OCI images with Trivy", () => {

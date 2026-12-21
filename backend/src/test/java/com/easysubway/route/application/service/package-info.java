@@ -525,7 +525,7 @@
  * district 0.032 → 0.031로 거의 같다.</p>
  * <p>적용 범위: 이 게이트는 같은 코드의 정상 상태를 동기 JIT에서 상대 비교한다. 콜드 스타트, 예열 도중의 속도, 탈최적화(deoptimization) 반복,
  * C2에 닿기까지의 시간, 운영의 백그라운드 컴파일이 만드는 지연은 재지 않으므로 그런 회귀는 이 게이트를 통과한다. 그 영역은 운영 범위 벤치마크
- * ({@code EASYSUBWAY_BENCHMARK=true})와 부하 workflow({@code journey-load.yml})의 몫이다. 동기 JIT 값이 운영 정상 상태와 얼마나 가까운지는
+ * ({@code EASYSUBWAY_BENCHMARK=true})와 야간 부하 job({@code journey-nightly.yml})의 몫이다. 동기 JIT 값이 운영 정상 상태와 얼마나 가까운지는
  * 같은 러너 유형(보정 96~98 ms)의 CI에서 두 방식을 비교해 기록했다. metro 정규화는 백그라운드 JIT 예열 50회(run 39067304485 시도 1·2)가
  * 1.54~1.60(빠른 상태)과 2.57~2.64(느린 상태), 동기 JIT 예열 30회(run 39069638670 시도 1·5)가 1.73~1.81이다(×0.001). line4 출발 시각 고정은
  * 각각 0.153~0.169(빠른 상태)·0.25~0.31(느린 상태)과 0.140~0.144다. 동기 JIT는 JVM마다 갈리는 두 상태 대신 하나를 재며, metro에서는 빠른
@@ -640,7 +640,7 @@
  *   그대로 통과한다.</li>
  *   <li>절차: (1) 엔진·번들·질의를 바꾼 커밋을 PR에 올린다. 게이트가 실패하면 실패 메시지에, 통과하면 shard 산출물
  *   JUnit XML의 system-out에 "#460 engine performance measured" 다음으로 측정 JSON이 찍힌다. 같은 커밋에서 게이트가
- *   든 shard job이나 {@code journey-benchmark-trend.yml}을 돌려 job별 측정 JSON을 모은다. 러너 CPU 유형이
+ *   든 shard job이나 {@code journey-nightly.yml}을 돌려 job별 측정 JSON을 모은다. 러너 CPU 유형이
  *   섞이므로 {@code method.cpuModel}과 보정 시간으로 유형을 구분한다(6.4절). (2) 결정적 카운터·재현 결과는
  *   모든 JSON이 같은지 확인한다. 지연·할당·컴파일 값은 job별 JVM 측정(보정 시간, 컴파일, 모드별 p50·p99·질의당 할당)과 {@code cpuModel}을
  *   {@code engine-baseline-measurements.json}에 run id와 함께 넣고 {@code JourneyEngineBaselineDerivation}으로 기준선을 다시 쓴다.
@@ -665,7 +665,7 @@
  *   <li>차분 검증 확장 실행: {@code EASYSUBWAY_DIFFERENTIAL_BUNDLES}(기본 150)와 {@code EASYSUBWAY_DIFFERENTIAL_BASE_SEED}로
  *   번들 수와 시작 시드를 바꾼다. 반례에 찍힌 seed가 번들 시드다.</li>
  *   <li>상시 추세 관찰(#516): 게이트는 허용폭이 넓어 완만한 열화를 보여 주지 못하고 측정값도 남기지 않는다. 그래서
- *   {@code .github/workflows/journey-benchmark-trend.yml}이 main push·매일 야간·수동 실행으로 같은 측정 진입점을 판정 없이 새 JVM
+ *   {@code .github/workflows/journey-nightly.yml}이 매일 야간·수동 실행으로 같은 측정 진입점을 판정 없이 새 JVM
  *   3회 돌려 값별 중앙값을 artifact(보존 30일)로 올리고, 직전 성공 run 최대 5개의 중앙값과 비교한 표를 job summary에 쓴다. 보정 후
  *   지연이나 할당이 기준의 1.30배 이상이면 {@code ::warning}만 내고 job은 실패시키지 않는다(관찰형). 기준 run이 3개 미만이면 표만
  *   보이고 경고는 보류한다. 번들·질의 집합 sha256이나 측정 방법(라운드 수, 한도, Java)이 달라진 run은 기준에서 빠진다.

@@ -3,14 +3,15 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ARTIFACT_PREFIX, BASELINE_CANDIDATE_LIMIT, BASELINE_RUN_LIMIT } from './journey-benchmark-previous.mjs';
 import { validateMeasurement } from './journey-benchmark-result.mjs';
-import { stepNames as stepNamesOf, step, withoutComments } from './workflow-structure.mjs';
+import { jobBlock, stepNames as stepNamesOf, step, withoutComments } from './workflow-structure.mjs';
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8');
-const workflow = read('../../.github/workflows/journey-benchmark-trend.yml');
+const workflow = read('../../.github/workflows/journey-nightly.yml');
+const job = jobBlock(workflow, 'benchmark');
 const initScript = read('./gradle/journey-benchmark.init.gradle');
 const gateSource = read('../../backend/src/test/java/com/easysubway/route/application/service/JourneyEnginePerformanceGateTest.java');
 
-const stepNames = stepNamesOf(workflow);
+const stepNames = stepNamesOf(job);
 const SETUP_STEPS = ['Set up backend build environment'];
 
 test('Backend #516 runs on nightly schedule and manual dispatch only', () => {
@@ -20,10 +21,11 @@ test('Backend #516 runs on nightly schedule and manual dispatch only', () => {
   assert.equal((triggers.match(/cron:/g) || []).length, 1, 'exactly one nightly schedule');
   assert.match(triggers, /^  workflow_dispatch:\n/m);
   assert.deepEqual([...triggers.matchAll(/^  ([a-z_]+):/gm)].map(([, name]) => name), ['schedule', 'workflow_dispatch']);
+  assert.match(job, /if: \$\{\{ github\.event_name == 'schedule' \|\| inputs\.target == 'all' \|\| inputs\.target == 'benchmark' \}\}/);
 });
 
 test('Backend #516 uses a GitHub-hosted runner and never the production self-hosted runner', () => {
-  const code = withoutComments(workflow);
+  const code = withoutComments(job);
   assert.equal((code.match(/^\s+runs-on: ubuntu-latest$/gm) || []).length, 1);
   assert.doesNotMatch(code, /self-hosted|easysubway-production/);
   const timeout = Number(/^    timeout-minutes: (\d+)$/m.exec(code)?.[1]);
@@ -32,23 +34,24 @@ test('Backend #516 uses a GitHub-hosted runner and never the production self-hos
 
 test('Backend #516 is read-only: no secrets, no repository writes, results leave only as an artifact', () => {
   const code = withoutComments(workflow);
+  const jobCode = withoutComments(job);
   assert.match(code, /^permissions:\n  contents: read\n/m);
-  assert.match(code, /^    permissions:\n      contents: read\n      actions: read\n/m);
+  assert.match(jobCode, /^    permissions:\n      contents: read\n      actions: read\n/m);
   assert.doesNotMatch(code, /: write\b/);
   assert.doesNotMatch(code, /\$\{\{\s*secrets\./);
   assert.doesNotMatch(code, /git (?:add|commit|push)|gh (?:pr|issue|api)\b|pull_request/);
-  assert.match(code, /persist-credentials: false/);
+  assert.match(jobCode, /persist-credentials: false/);
 });
 
 test('Backend #516 is observational: regressions never fail the job, the measurement does', () => {
-  assert.doesNotMatch(withoutComments(workflow), /continue-on-error|\|\| true|\|\| :/);
-  const compare = step(workflow, 'Compare with the previous successful runs');
+  assert.doesNotMatch(withoutComments(job), /continue-on-error|\|\| true|\|\| :/);
+  const compare = step(job, 'Compare with the previous successful runs');
   assert.match(compare, /set -euo pipefail/);
   assert.match(compare, /node tools\/ci\/journey-benchmark-trend\.mjs compare --current "\$\{RUNNER_TEMP\}\/journey-benchmark\/result\.json" --previous-manifest "\$\{RUNNER_TEMP\}\/previous-benchmark\/manifest\.json" --gate-baseline backend\/src\/test\/resources\/journey-benchmark\/engine-performance-baseline\.json --summary "\$GITHUB_STEP_SUMMARY"/);
 });
 
 test('Backend #516 fetches the previous runs through the tested script, authenticated with the workflow token only', () => {
-  const fetch = step(workflow, 'Fetch previous successful runs');
+  const fetch = step(job, 'Fetch previous successful runs');
   assert.match(fetch, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(fetch, /WORKFLOW_NAME: \$\{\{ github\.workflow \}\}/);
   assert.match(fetch, /node tools\/ci\/journey-benchmark-trend\.mjs fetch-previous --repo "\$\{GITHUB_REPOSITORY\}" --workflow "\$\{WORKFLOW_NAME\}" --dir "\$\{RUNNER_TEMP\}\/previous-benchmark" --output "\$\{RUNNER_TEMP\}\/previous-benchmark\/manifest\.json"/);
@@ -56,7 +59,7 @@ test('Backend #516 fetches the previous runs through the tested script, authenti
 });
 
 test('Backend #516 serializes runs without cancelling a measurement in progress', () => {
-  assert.match(workflow, /^concurrency:\n  group: journey-engine-benchmark-trend\n  cancel-in-progress: false\n/m);
+  assert.match(workflow, /^concurrency:\n  group: journey-nightly\n  cancel-in-progress: false\n/m);
 });
 
 test('Backend #516 steps run in order from setup to measurement, aggregation, upload and comparison', () => {
@@ -64,19 +67,19 @@ test('Backend #516 steps run in order from setup to measurement, aggregation, up
 });
 
 test('Backend #516 measures through the init script task with the repeat count from one named value', () => {
-  assert.match(workflow, /^    env:\n      BENCHMARK_REPEATS: "3"\n/m);
-  const measure = step(workflow, 'Measure the engine benchmark');
+  assert.match(job, /^    env:\n      BENCHMARK_REPEATS: "3"\n/m);
+  const measure = step(job, 'Measure the engine benchmark');
   assert.match(measure, /working-directory: backend/);
   assert.match(measure, /seq 1 "\$\{BENCHMARK_REPEATS\}"/);
   assert.match(measure, /\.\/gradlew --init-script \.\.\/tools\/ci\/gradle\/journey-benchmark\.init\.gradle journeyEngineBenchmark -PjourneyBenchmarkOutput="\$\{RUNNER_TEMP\}\/journey-benchmark\/measured-\$\{repeat\}\.json" --no-daemon/);
   assert.match(measure, /EASYSUBWAY_CONTRACTS_BUNDLE: \$\{\{ runner\.temp \}\}\/backend-contracts\.json/);
-  const aggregate = step(workflow, 'Aggregate the benchmark repeats');
+  const aggregate = step(job, 'Aggregate the benchmark repeats');
   assert.match(aggregate, /node tools\/ci\/journey-benchmark-trend\.mjs aggregate /);
   assert.match(aggregate, /--output "\$\{RUNNER_TEMP\}\/journey-benchmark\/result\.json"/);
 });
 
 test('Backend #516 uploads the result with a bounded retention under the name prefix the previous-run lookup searches for', () => {
-  const upload = step(workflow, 'Upload the benchmark result');
+  const upload = step(job, 'Upload the benchmark result');
   assert.match(upload, /uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/);
   assert.ok(upload.includes(`name: ${ARTIFACT_PREFIX}\${{ github.sha }}`), 'the artifact name must start with ARTIFACT_PREFIX');
   assert.match(upload, /path: \$\{\{ runner\.temp \}\}\/journey-benchmark\//);
