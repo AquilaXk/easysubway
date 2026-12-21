@@ -11,13 +11,15 @@ import com.easysubway.realtime.domain.RealtimeTripMapping;
 import com.google.common.cache.CacheBuilder;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.text.ParsePosition;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,8 +49,6 @@ public class RealtimeGatewayService {
 	private static final int MAX_CACHE_ENTRIES = 4096;
 	private static final int MAX_LAST_SERVED_POSITIONS = 5000;
 	private static final ZoneId PROVIDER_ZONE = ZoneId.of("Asia/Seoul");
-	private static final DateTimeFormatter PROVIDER_TIMESTAMP_FORMATTER =
-		DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 	private static final String PROVIDER_ID = "seoul-topis";
 	private static final Set<String> PUBLIC_UNAVAILABLE_CAUSE_ALLOWLIST = Set.of(
 		"EMPTY_PROVIDER_RESULT",
@@ -631,22 +631,66 @@ public class RealtimeGatewayService {
 			&& providerReceivedAt.charAt(10) == ' '
 			&& providerReceivedAt.charAt(13) == ':'
 			&& providerReceivedAt.charAt(16) == ':') {
-			try {
-				return LocalDateTime.parse(providerReceivedAt, PROVIDER_TIMESTAMP_FORMATTER)
-					.atZone(PROVIDER_ZONE)
-					.toInstant();
-			} catch (DateTimeParseException exception) {
-				return null;
-			}
+			return parseProviderLocalTimestamp(providerReceivedAt);
 		}
 		if (providerReceivedAt.indexOf('T') >= 0) {
-			try {
-				return Instant.parse(providerReceivedAt);
-			} catch (DateTimeParseException exception) {
-				return null;
-			}
+			return parseIsoInstant(providerReceivedAt);
 		}
 		return null;
+	}
+
+	private static Instant parseProviderLocalTimestamp(String text) {
+		int year = parseDigits(text, 0, 4);
+		int month = parseDigits(text, 5, 2);
+		int day = parseDigits(text, 8, 2);
+		int hour = parseDigits(text, 11, 2);
+		int minute = parseDigits(text, 14, 2);
+		int second = parseDigits(text, 17, 2);
+		if (year < 0 || month < 1 || month > 12 || hour < 0 || hour > 23
+			|| minute < 0 || minute > 59 || second < 0 || second > 59) {
+			return null;
+		}
+		int maxDay = switch (month) {
+			case 2 -> isLeapYear(year) ? 29 : 28;
+			case 4, 6, 9, 11 -> 30;
+			default -> 31;
+		};
+		if (day < 1 || day > maxDay) {
+			return null;
+		}
+		return LocalDateTime.of(year, month, day, hour, minute, second)
+			.atZone(PROVIDER_ZONE)
+			.toInstant();
+	}
+
+	private static int parseDigits(String text, int start, int length) {
+		int value = 0;
+		for (int i = start; i < start + length; i += 1) {
+			char digit = text.charAt(i);
+			if (digit < '0' || digit > '9') {
+				return -1;
+			}
+			value = value * 10 + (digit - '0');
+		}
+		return value;
+	}
+
+	private static boolean isLeapYear(int year) {
+		return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+	}
+
+	private static Instant parseIsoInstant(String text) {
+		ParsePosition position = new ParsePosition(0);
+		TemporalAccessor parsed = DateTimeFormatter.ISO_INSTANT.parseUnresolved(text, position);
+		if (parsed == null || position.getErrorIndex() >= 0 || position.getIndex() != text.length()
+			|| !parsed.isSupported(ChronoField.INSTANT_SECONDS)
+			|| !parsed.isSupported(ChronoField.NANO_OF_SECOND)) {
+			return null;
+		}
+		return Instant.ofEpochSecond(
+			parsed.getLong(ChronoField.INSTANT_SECONDS),
+			parsed.getLong(ChronoField.NANO_OF_SECOND)
+		);
 	}
 
 	private RealtimeArrivalResult joinArrival(CompletableFuture<RealtimeArrivalResult> request) {
