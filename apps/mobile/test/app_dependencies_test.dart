@@ -31,18 +31,45 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('최근 검색 빈 상태 경고 일러스트 출처를 라이선스 화면에 등록한다', () async {
-    app.registerBundledAssetLicenses();
+  test(
+    '최근 검색 빈 상태 경고 일러스트 및 번들 오픈소스(Flatbush·Tabler Icons) 출처를 라이선스 화면에 등록한다',
+    () async {
+      app.registerBundledAssetLicenses();
 
-    final entry = await LicenseRegistry.licenses.firstWhere(
-      (entry) =>
-          entry.packages.contains('empty-recent-search-warning-illustration'),
-    );
-    final text = entry.paragraphs.map((paragraph) => paragraph.text).join('\n');
+      final licenses = await LicenseRegistry.licenses.toList();
 
-    expect(text, contains('https://www.svgrepo.com/svg/501793/warning'));
-    expect(text, contains('https://www.svgrepo.com/page/licensing/'));
-  });
+      final warningEntry = licenses.firstWhere(
+        (entry) =>
+            entry.packages.contains('empty-recent-search-warning-illustration'),
+      );
+      final warningText = warningEntry.paragraphs
+          .map((paragraph) => paragraph.text)
+          .join('\n');
+      expect(
+        warningText,
+        contains('https://www.svgrepo.com/svg/501793/warning'),
+      );
+      expect(warningText, contains('https://www.svgrepo.com/page/licensing/'));
+
+      final flatbushEntry = licenses.firstWhere(
+        (entry) => entry.packages.contains('flatbush'),
+      );
+      final flatbushText = flatbushEntry.paragraphs
+          .map((paragraph) => paragraph.text)
+          .join('\n');
+      expect(flatbushText, contains('ISC License'));
+      expect(flatbushText, contains('Vladimir Agafonkin'));
+
+      final tablerEntry = licenses.firstWhere(
+        (entry) => entry.packages.contains('tabler-icons'),
+      );
+      final tablerText = tablerEntry.paragraphs
+          .map((paragraph) => paragraph.text)
+          .join('\n');
+      expect(tablerText, contains('MIT License'));
+      expect(tablerText, contains('Paweł Kuna'));
+    },
+  );
 
   test(
     '광고 repository 주입 identity를 유지하고 기본값은 fetch 전 base URI를 읽지 않는다',
