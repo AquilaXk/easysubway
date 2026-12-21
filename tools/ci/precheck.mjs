@@ -591,6 +591,12 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "workflow-security-contracts",
+      script: "--test",
+      args: ["tools/ci/workflow-security-lint.test.mjs"],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "mirrors",
       script: "tools/repo/sync-component-mirrors.mjs",
       args: ["--check"],
@@ -723,6 +729,13 @@ export function createChecks({
         "tools/ci/mobile-ci-parallel-lanes.test.mjs",
       ],
       pathPrefixes: ["apps/mobile/", ".github/workflows/mobile-ci.yml", "tools/ci/mobile-"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "workflow-security-contracts",
+      script: "--test",
+      args: ["tools/ci/workflow-security-lint.test.mjs"],
+      pathPrefixes: [".github/workflows/", ".github/actions/", "tools/ci/workflow-security-lint"],
       ...shared,
     }),
     nodeCommandCheck({

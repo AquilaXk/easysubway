@@ -106,6 +106,11 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "node",
+        args: ["--test", "tools/ci/workflow-security-lint.test.mjs"],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
         args: ["tools/release/build-system-release-governance-inventory.mjs", "--check"],
         cwd: repositoryRoot,
       },
@@ -153,6 +158,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["platform-observability-contracts", true],
     ["backend-ci-gradle-contracts", true],
     ["mobile-ci-gradle-contracts", true],
+    ["workflow-security-contracts", true],
     ["governance", true],
     ["release-bindings", true],
     ["release-governance-contracts", true],
@@ -175,6 +181,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /UNOWNED_TRACKED_TEST/);
   assert.match(text, /^PASS platform-observability-contracts$/m);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
+  assert.match(text, /^PASS workflow-security-contracts$/m);
   assert.match(text, /^PASS governance$/m);
   assert.match(text, /^PASS release-bindings$/m);
   assert.match(text, /^PASS release-governance-contracts$/m);
@@ -183,7 +190,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/16 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/17 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -218,13 +225,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/16 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/17 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all sixteen checks pass", () => {
+test("precheck succeeds only when all seventeen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -253,6 +260,7 @@ test("precheck succeeds only when all sixteen checks pass", () => {
     "platform-observability-contracts",
     "backend-ci-gradle-contracts",
     "mobile-ci-gradle-contracts",
+    "workflow-security-contracts",
     "governance",
     "release-bindings",
     "release-governance-contracts",
@@ -263,7 +271,7 @@ test("precheck succeeds only when all sixteen checks pass", () => {
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 16 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 17 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -303,7 +311,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/16 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/17 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 
@@ -964,7 +972,7 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
 
   assert.deepEqual(
     createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
-    ["contracts", "boundaries", "mirrors", "governance", "release-bindings", "release-governance-contracts", "documentation-fragment-sync"],
+    ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "governance", "release-bindings", "release-governance-contracts", "documentation-fragment-sync"],
   );
   assert.deepEqual(
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
