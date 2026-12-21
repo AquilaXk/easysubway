@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { createGatedPromotionRoot } from "./test-fixtures/itx-gated-promotion-root.mjs";
 import { assertLagIsContentEquivalent } from "./test-fixtures/ledger-lag-equivalence.mjs";
@@ -2136,9 +2137,10 @@ test("topology-only refresh projects fresh Incheon inputs without relabelling pr
   });
   const expectedIncheonEdges = projectIncheonNetworkEdges(capital, currentIncheonTopology, incheonAdmission);
   const expectedIncheonEdgeIds = new Set(expectedIncheonEdges.map(({ id }) => id));
+  const sortedById = (edges) => [...edges].sort((left, right) => codepointCompare(left.id, right.id));
   assert.deepEqual(
-    capital.networkEdges.filter(({ id }) => expectedIncheonEdgeIds.has(id)),
-    expectedIncheonEdges,
+    sortedById(capital.networkEdges.filter(({ id }) => expectedIncheonEdgeIds.has(id))),
+    sortedById(expectedIncheonEdges),
   );
   assert.doesNotThrow(() => validateProductionIncheonNetworkEdgeFixture(capital, expectedIncheonEdges));
   assert.throws(() => validateProductionIncheonNetworkEdgeFixture({
@@ -2404,6 +2406,13 @@ test("topology source admission은 후보 spec 없이 inventory·reviewed·canon
   };
   const admission = buildCurrentTopologySourceAdmissionOutputs(common);
   assert.equal(Object.hasOwn(admission, "spec"), false);
+  const canonicalCapital = admission.canonical.packs.find(({ id }) => id === "capital");
+  const baseCanonicalCapital = canonical.packs.find(({ id }) => id === "capital");
+  const canonicalEdgeIds = canonicalCapital.networkEdges.map(({ id }) => id);
+  const baseCanonicalEdgeIds = baseCanonicalCapital.networkEdges.map(({ id }) => id);
+  assert.deepEqual(canonicalEdgeIds, [...canonicalEdgeIds].sort(codepointCompare));
+  assert.deepEqual(baseCanonicalEdgeIds, [...baseCanonicalEdgeIds].sort(codepointCompare));
+  assert.deepEqual(canonicalEdgeIds, baseCanonicalEdgeIds);
   const committedReviewedPack = await readJson("tools/datapack/release/capital-production-reviewed-pack.json");
   const omitUpdatedAt = (rows) => rows.map(({ updatedAt: _u, ...rest }) => rest);
   assert.deepEqual(

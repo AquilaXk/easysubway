@@ -606,7 +606,14 @@ function replaceIncheonCanonicalEntitiesAndTopology({
     || retainedNetworkEdges.some(({ id }) => expectedIncheonEdgeIds.has(id))) {
     throw new Error("Incheon canonical networkEdges replacement identity is invalid");
   }
-  pack.networkEdges = [...retainedNetworkEdges, ...expectedIncheonEdges];
+  const nextNetworkEdges = [...retainedNetworkEdges, ...expectedIncheonEdges]
+    .sort((left, right) => codepointCompare(left.id, right.id));
+  if (new Set(nextNetworkEdges.map(({ id }) => id)).size !== nextNetworkEdges.length
+    || nextNetworkEdges.some((edge, index) => index > 0
+      && codepointCompare(nextNetworkEdges[index - 1].id, edge.id) >= 0)) {
+    throw new Error("Incheon canonical networkEdges ordering identity is invalid");
+  }
+  pack.networkEdges = nextNetworkEdges;
   promotedRows.push(...expectedIncheonEdges);
   replace("routeMapPositions", ({ lineId }) => topologyOwnedLineIds.has(lineId),
     ({ stationId, lineId }) => `${stationId}:${lineId}`);
