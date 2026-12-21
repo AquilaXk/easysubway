@@ -1,9 +1,8 @@
 /*
  * Copyright (c) 2026 EasySubway. All rights reserved.
  *
- * This class incorporates architectural patterns and low-level algorithms from:
- * 1. motis-project/nigiri (MIT License, Copyright (c) 2022 Felix Gündling / MOTIS Project)
- *    - Flat contiguous timetable indexing, route pattern grouping, and calendar bitfield compilation.
+ * Timetable compiler producing flat contiguous route-pattern indices,
+ * stop-time arrays, and service-calendar bitfields for RAPTOR search.
  */
 package com.easysubway.route.application.service;
 

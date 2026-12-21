@@ -35,6 +35,7 @@ import com.easysubway.route.application.service.RaptorTimetableModels.ScanResult
 import com.easysubway.route.application.service.RaptorTimetableModels.ServiceDay;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -886,5 +887,223 @@ class RaptorPlannerExtractedModulesTest {
 		RaptorRealtimeOverlay blockedOverlay = RaptorRealtimeOverlay.blockedOnly(blocked);
 		assertThat(compiled.selectTransition(verifiedCandidates, 0, false, false, blockedOverlay)).isEqualTo(-1);
 		assertThat(compiled.selectTransition(verifiedCandidates, 0, false, true, blockedOverlay)).isEqualTo(-1);
+	}
+
+	@Test
+	@DisplayName("PrimitiveLongObjectMap은 HashMap 동치·음수/패킹 키·덮어쓰기·다중 재해시·반복 clear 불변식을 보장한다")
+	void primitiveLongObjectMapMatchesHashMapAcrossSpecialKeysRehashAndClearCycles() {
+		assertThatThrownBy(() -> new PrimitiveLongObjectMap<String>(-1))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new PrimitiveLongObjectMap<String>(Integer.MIN_VALUE))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		PrimitiveLongObjectMap<String> defaultMap = new PrimitiveLongObjectMap<>();
+		assertThat(defaultMap.capacity()).isEqualTo(32);
+		assertThat(defaultMap.touchedCount()).isZero();
+		assertThatThrownBy(() -> defaultMap.get(PrimitiveLongObjectMap.EMPTY_KEY))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> defaultMap.put(PrimitiveLongObjectMap.EMPTY_KEY, "x"))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> defaultMap.put(0L, null))
+			.isInstanceOf(NullPointerException.class);
+
+		PrimitiveLongObjectMap<String> zeroHintMap = new PrimitiveLongObjectMap<>(0);
+		assertThat(zeroHintMap.capacity()).isEqualTo(16);
+		assertThat(zeroHintMap.touchedCount()).isZero();
+
+		// Cycle 1: 음수·경계·순차 키 삽입 -> 다중 rehash(16 -> 32 -> 64 -> 128 -> 256 -> 512) 및 덮어쓰기 검증
+		Map<Long, String> ref = new HashMap<>();
+		long[] boundaryKeys = {Long.MIN_VALUE, Long.MIN_VALUE + 1L, -2L, 0L, 1L, Long.MAX_VALUE};
+		for (long k : boundaryKeys) {
+			defaultMap.put(k, "boundary:" + k);
+			ref.put(k, "boundary:" + k);
+		}
+		assertPrimitiveMapMatchesReference(defaultMap, ref);
+
+		for (long k = 2L; k <= 250L; k += 1) {
+			String value = "seq:" + k;
+			defaultMap.put(k, value);
+			ref.put(k, value);
+		}
+		assertThat(defaultMap.capacity()).isGreaterThanOrEqualTo(512);
+		assertPrimitiveMapMatchesReference(defaultMap, ref);
+
+		int touchedBeforeOverwrite = defaultMap.touchedCount();
+		for (long k : boundaryKeys) {
+			defaultMap.put(k, "updated:" + k);
+			ref.put(k, "updated:" + k);
+		}
+		for (long k = 2L; k <= 250L; k += 3) {
+			String value = "seq-v2:" + k;
+			defaultMap.put(k, value);
+			ref.put(k, value);
+		}
+		assertThat(defaultMap.touchedCount()).isEqualTo(touchedBeforeOverwrite);
+		assertPrimitiveMapMatchesReference(defaultMap, ref);
+		assertThat(defaultMap.get(-3L)).isNull();
+		assertThat(defaultMap.get(10_000L)).isNull();
+
+		// clear #1: 모든 슬롯이 EMPTY_KEY·null로 복원되고 용량은 유지된다.
+		int capacityAfterGrowth = defaultMap.capacity();
+		defaultMap.clear();
+		ref.clear();
+		assertThat(defaultMap.capacity()).isEqualTo(capacityAfterGrowth);
+		assertPrimitiveMapCleared(defaultMap);
+		for (long k : boundaryKeys) {
+			assertThat(defaultMap.get(k)).isNull();
+		}
+
+		// Cycle 2: 클러스터·비트 시프트 패킹 키 삽입/덮어쓰기 후 clear #2
+		for (int round = 0; round < 4; round += 1) {
+			for (int station = 0; station < 16; station += 1) {
+				for (int line = 0; line < 4; line += 1) {
+					long packedKey = ((long) round << 55) | ((long) station << 28) | line;
+					String value = "packed:" + round + ":" + station + ":" + line;
+					defaultMap.put(packedKey, value);
+					ref.put(packedKey, value);
+				}
+			}
+		}
+		for (int i = 1; i <= 64; i += 1) {
+			long highShiftKey = ((long) i) << 32;
+			defaultMap.put(highShiftKey, "hi32:" + i);
+			ref.put(highShiftKey, "hi32:" + i);
+		}
+		assertPrimitiveMapMatchesReference(defaultMap, ref);
+
+		int touchedBeforePackedOverwrite = defaultMap.touchedCount();
+		for (int i = 1; i <= 64; i += 2) {
+			long highShiftKey = ((long) i) << 32;
+			defaultMap.put(highShiftKey, "hi32-v2:" + i);
+			ref.put(highShiftKey, "hi32-v2:" + i);
+		}
+		assertThat(defaultMap.touchedCount()).isEqualTo(touchedBeforePackedOverwrite);
+		assertPrimitiveMapMatchesReference(defaultMap, ref);
+
+		defaultMap.clear();
+		ref.clear();
+		assertPrimitiveMapCleared(defaultMap);
+
+		// Cycle 3: 소용량 맵에서 패킹 키 다중 rehash -> clear -> 음수·패킹 키 재삽입 -> clear
+		PrimitiveLongObjectMap<String> smallMap = new PrimitiveLongObjectMap<>(4);
+		for (int i = 0; i < 180; i += 1) {
+			long key = ((long) (i & 7) << 55) | ((long) (i >>> 3) << 28) | (i * 3L);
+			smallMap.put(key, "s1:" + i);
+			ref.put(key, "s1:" + i);
+		}
+		assertThat(smallMap.capacity()).isGreaterThanOrEqualTo(512);
+		assertPrimitiveMapMatchesReference(smallMap, ref);
+
+		smallMap.clear();
+		ref.clear();
+		assertPrimitiveMapCleared(smallMap);
+
+		long[] cycle3Keys = {Long.MIN_VALUE, -2L, 0L, 1L << 48, (3L << 55) | (12L << 28) | 7L};
+		for (long k : cycle3Keys) {
+			smallMap.put(k, "c3:" + k);
+			ref.put(k, "c3:" + k);
+		}
+		assertPrimitiveMapMatchesReference(smallMap, ref);
+		smallMap.clear();
+		assertPrimitiveMapCleared(smallMap);
+	}
+
+	@Test
+	@DisplayName("PrimitiveLongObjectMap은 비트 시프트·패킹 키에서 퇴화 충돌 없이 슬롯을 고르게 분산한다")
+	void primitiveLongObjectMapDistributesPackedKeysWithoutDegenerateClustering() {
+		long[] highShiftKeys = new long[512];
+		for (int i = 0; i < highShiftKeys.length; i += 1) {
+			highShiftKeys[i] = ((long) i) << 32;
+		}
+		assertWellDistributedInTable(highShiftKeys);
+
+		long[] packedStateKeys = new long[512];
+		int idx = 0;
+		for (int round = 0; round < 4; round += 1) {
+			for (int station = 0; station < 16; station += 1) {
+				for (int line = 0; line < 8; line += 1) {
+					packedStateKeys[idx++] = ((long) round << 55) | ((long) station << 28) | line;
+				}
+			}
+		}
+		assertWellDistributedInTable(packedStateKeys);
+	}
+
+	private static void assertPrimitiveMapMatchesReference(
+		PrimitiveLongObjectMap<String> actual,
+		Map<Long, String> expected
+	) {
+		assertThat(actual.touchedCount()).isEqualTo(expected.size());
+		int cap = actual.capacity();
+		boolean[] touched = new boolean[cap];
+		for (int i = 0; i < actual.touchedCount(); i += 1) {
+			int slot = actual.touchedSlotAt(i);
+			assertThat(slot).isBetween(0, cap - 1);
+			assertThat(touched[slot]).as("duplicate touched slot %d", slot).isFalse();
+			touched[slot] = true;
+			long key = actual.keyAt(slot);
+			assertThat(key).isNotEqualTo(PrimitiveLongObjectMap.EMPTY_KEY);
+			assertThat(expected).containsKey(key);
+			assertThat(actual.valueAt(slot)).isEqualTo(expected.get(key));
+		}
+		for (int slot = 0; slot < cap; slot += 1) {
+			if (!touched[slot]) {
+				assertThat(actual.keyAt(slot)).isEqualTo(PrimitiveLongObjectMap.EMPTY_KEY);
+				assertThat(actual.valueAt(slot)).isNull();
+			}
+		}
+		for (Map.Entry<Long, String> entry : expected.entrySet()) {
+			assertThat(actual.get(entry.getKey())).isEqualTo(entry.getValue());
+		}
+	}
+
+	private static void assertPrimitiveMapCleared(PrimitiveLongObjectMap<String> map) {
+		assertThat(map.touchedCount()).isZero();
+		for (int slot = 0; slot < map.capacity(); slot += 1) {
+			assertThat(map.keyAt(slot)).isEqualTo(PrimitiveLongObjectMap.EMPTY_KEY);
+			assertThat(map.valueAt(slot)).isNull();
+		}
+	}
+
+	private static void assertWellDistributedInTable(long[] keys) {
+		PrimitiveLongObjectMap<String> map = new PrimitiveLongObjectMap<>(keys.length);
+		for (int i = 0; i < keys.length; i += 1) {
+			map.put(keys[i], "v:" + i);
+		}
+		int cap = map.capacity();
+		assertThat(cap).isEqualTo(1024);
+		assertThat(map.touchedCount()).isEqualTo(keys.length);
+
+		boolean[] occupied = new boolean[cap];
+		int[] quarters = new int[4];
+		int quarterSize = cap / 4;
+		for (int i = 0; i < map.touchedCount(); i += 1) {
+			int slot = map.touchedSlotAt(i);
+			occupied[slot] = true;
+			quarters[slot / quarterSize] += 1;
+		}
+		for (int q = 0; q < quarters.length; q += 1) {
+			assertThat(quarters[q])
+				.as("quarter %d occupancy", q)
+				.isGreaterThanOrEqualTo(64);
+		}
+
+		int maxRun = 0;
+		int currentRun = 0;
+		for (int i = 0; i < cap * 2; i += 1) {
+			if (occupied[i % cap]) {
+				currentRun += 1;
+				if (currentRun > maxRun) {
+					maxRun = currentRun;
+				}
+			} else {
+				currentRun = 0;
+			}
+		}
+		assertThat(maxRun).isLessThan(64);
+
+		for (int i = 0; i < keys.length; i += 1) {
+			assertThat(map.get(keys[i])).isEqualTo("v:" + i);
+		}
 	}
 }

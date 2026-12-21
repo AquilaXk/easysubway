@@ -1,9 +1,5 @@
 /*
  * Copyright (c) 2026 EasySubway. All rights reserved.
- *
- * This class incorporates hash mixing and open-addressing patterns from:
- * vigna/fastutil (Apache License 2.0, Copyright (C) 2002-2024 Sebastiano Vigna)
- * - HashCommon.mix(long) 2-step mixing and dirty touched slot tracking.
  */
 package com.easysubway.route.application.service;
 
@@ -11,7 +7,8 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Open-addressed hash map keyed by non-negative packed primitive {@code long} state keys.
+ * Open-addressed hash table keyed by primitive {@code long} state keys using linear probing and
+ * touched-slot tracking for O(size) resets.
  * Uses {@link #EMPTY_KEY} ({@code -1L}) as the sentinel for vacant slots to avoid boxed {@code Long}
  * and composite key record allocations in RAPTOR hot loops.
  */
@@ -158,13 +155,16 @@ final class PrimitiveLongObjectMap<V> {
 	}
 
 	/**
-	 * vigna/fastutil HashCommon.mix(long):
-	 * 2-step bit avalanche mixing for 64-bit keys.
+	 * Public-domain 64-bit avalanche bit-mixer folded to 32 bits for power-of-two table masking.
 	 */
 	private static int mix(long key) {
-		long h = key * 0x9E3779B97F4A7C15L;
-		h ^= h >>> 32;
-		return (int) (h ^ (h >>> 16));
+		long h = key;
+		h ^= h >>> 33;
+		h *= 0xff51afd7ed558ccdL;
+		h ^= h >>> 33;
+		h *= 0xc4ceb9fe1a85ec53L;
+		h ^= h >>> 33;
+		return (int) (h ^ (h >>> 32));
 	}
 
 	private static int tableSizeFor(long target) {

@@ -1,11 +1,8 @@
 /*
  * Copyright (c) 2026 EasySubway. All rights reserved.
  *
- * This class incorporates architectural concepts and low-level designs from:
- * 1. vigna/fastutil (Apache License 2.0, Copyright (C) 2002-2024 Sebastiano Vigna)
- *    - Flat array indexing, shift-mask operations, and primitive open-addressing patterns.
- * 2. motis-project/nigiri (MIT License, Copyright (c) 2022 Felix Gündling / MOTIS Project)
- *    - Bitpacked word matrix and contiguous static indexing design for transit lookup.
+ * Contiguous 64-bit word matrix store for origin-destination official fare lookup
+ * using flat station-pair indexing and bit-packed fare/metadata encoding.
  */
 package com.easysubway.route.application.service;
 

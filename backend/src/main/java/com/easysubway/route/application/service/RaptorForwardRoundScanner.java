@@ -1,11 +1,8 @@
 /*
  * Copyright (c) 2026 EasySubway. All rights reserved.
  *
- * This class incorporates architectural patterns and low-level algorithms from:
- * 1. vigna/fastutil (Apache License 2.0, Copyright (C) 2002-2024 Sebastiano Vigna)
- *    - Touched slot tracking and bitmask frontier pruning for arrival state updates.
- * 2. motis-project/nigiri (MIT License, Copyright (c) 2022 Felix Gündling / MOTIS Project)
- *    - Flat contiguous timetable array scanning and bitmask-filtered round expansion.
+ * Forward RAPTOR round scanner over flat contiguous timetable arrays with
+ * touched-slot frontier tracking and bitmask-filtered state pruning.
  */
 package com.easysubway.route.application.service;
 

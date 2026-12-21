@@ -1,12 +1,8 @@
 /*
  * Copyright (c) 2026 EasySubway. All rights reserved.
  *
- * This class incorporates architectural patterns and low-level algorithms from:
- * 1. vigna/fastutil (Apache License 2.0, Copyright (C) 2002-2024 Sebastiano Vigna)
- *    - HashCommon.mix(long) and touched slot tracking for arrival state pruning.
- * 2. motis-project/nigiri (MIT License, Copyright (c) 2022 Felix Gündling / MOTIS Project)
- *    - Flat contiguous timetable array layout, 64-bit service day bitfield filtering,
- *      and pre-indexed integer lookups removing hot-loop Map queries.
+ * Timetable-based RAPTOR journey planner backed by flat contiguous schedule arrays,
+ * 64-bit service-day bitfields, and pre-indexed primitive station/line lookups.
  */
 package com.easysubway.route.application.service;
 
