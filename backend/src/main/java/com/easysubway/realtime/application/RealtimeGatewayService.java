@@ -78,6 +78,7 @@ public class RealtimeGatewayService {
 	private final Map<TrainPositionCacheKey, CompletableFuture<RealtimeTrainPositionResult>> trainPositionRequests = new ConcurrentHashMap<>();
 	private final Map<String, Instant> lastServedPositionAt = new ConcurrentHashMap<>();
 	private final Counter outOfOrderPositionDropCounter;
+	private final Counter futureTimestampRejectedCounter;
 	private volatile java.time.Instant quotaCircuitOpenUntil;
 
 	@Autowired
@@ -112,6 +113,9 @@ public class RealtimeGatewayService {
 		this.outOfOrderPositionDropCounter = Counter.builder("easysubway.realtime.positions.out_of_order.dropped")
 			.description("Train positions dropped because they are older than a position already served")
 			.register(Objects.requireNonNull(meterRegistry, "meterRegistry must not be null"));
+		this.futureTimestampRejectedCounter = Counter.builder("easysubway.realtime.provider.future_timestamp.rejected")
+			.description("Realtime provider responses rejected because provider timestamps are ahead of gateway clock")
+			.register(meterRegistry);
 		this.provider = provider;
 		this.clock = clock;
 		this.mappingPort = mappingPort;
@@ -176,7 +180,15 @@ public class RealtimeGatewayService {
 			Instant receivedAt = clock.instant();
 			ProcessedArrivals processed = freshArrivals(arrivals, receivedAt, normalizedQuery);
 			if (processed.arrivals().isEmpty()) {
-				if (processed.sawStaleMatchedLineItem()) {
+				if (processed.futureItemCount() > 0) {
+					recordFutureTimestampRejection(
+						"arrivals",
+						normalizedQuery.query().providerLineId(),
+						processed.matchedLineItemCount(),
+						processed.futureItemCount(),
+						processed.maxFutureSkewSeconds()
+					);
+				} else if (processed.sawStaleMatchedLineItem()) {
 					providerMetrics.recordStaleResult();
 				}
 				return RealtimeArrivalResult.unavailable("PROVIDER_ERROR");
@@ -261,7 +273,15 @@ public class RealtimeGatewayService {
 			ProcessedTrainPositions processedPositions = freshTrainPositions(trainPositions, receivedAt);
 			List<RealtimeTrainPosition> orderedTrainPositions = orderedTrainPositions(processedPositions.positions(), receivedAt);
 			if (orderedTrainPositions.isEmpty()) {
-				if (processedPositions.sawStaleItem()) {
+				if (processedPositions.futureItemCount() > 0) {
+					recordFutureTimestampRejection(
+						"trainPositions",
+						normalizedQuery.providerLineId(),
+						processedPositions.matchedItemCount(),
+						processedPositions.futureItemCount(),
+						processedPositions.maxFutureSkewSeconds()
+					);
+				} else if (processedPositions.sawStaleItem()) {
 					providerMetrics.recordStaleResult();
 				}
 				return RealtimeTrainPositionResult.unavailable("PROVIDER_ERROR");
@@ -306,14 +326,35 @@ public class RealtimeGatewayService {
 		return result;
 	}
 
+	private void recordFutureTimestampRejection(
+		String capability,
+		String providerLineId,
+		int matchedItemCount,
+		int futureItemCount,
+		long maxFutureSkewSeconds
+	) {
+		providerMetrics.recordFutureTimestampRejected();
+		futureTimestampRejectedCounter.increment();
+		log.warn(
+			"TOPIS realtime response rejected for future provider timestamp. capability={}, providerLineId={}, matchedItemCount={}, futureItemCount={}, maxFutureSkewSeconds={}",
+			capability,
+			providerLineId,
+			matchedItemCount,
+			futureItemCount,
+			maxFutureSkewSeconds
+		);
+	}
+
 	private ProcessedArrivals freshArrivals(
 		List<RealtimeArrival> arrivals,
 		Instant receivedAt,
 		NormalizedRealtimeQuery normalizedQuery
 	) {
-		List<RealtimeArrival> freshArrivals = new ArrayList<>();
-		List<RealtimeArrivalObservation> observations = new ArrayList<>();
+		List<TimestampedArrival> candidates = new ArrayList<>();
 		boolean sawStaleMatchedLineItem = false;
+		int matchedLineItemCount = 0;
+		int futureItemCount = 0;
+		long maxFutureSkewSeconds = 0;
 		for (RealtimeArrival arrival : arrivals) {
 			// TOPIS 도착은 역 단위라 환승역 응답에 다른 노선 열차도 섞인다. arrival.lineId()는 원천 subwayId이고
 			// normalized query의 providerLineId는 mapping의 provider_line_id(같은 TOPIS subwayId)다.
@@ -321,13 +362,40 @@ public class RealtimeGatewayService {
 			if (!normalizedQuery.query().providerLineId().equals(arrival.lineId())) {
 				continue;
 			}
+			matchedLineItemCount++;
 			Instant providerReceivedAt = parseProviderReceivedAt(arrival.providerReceivedAt());
-			if (providerReceivedAt == null || !isProviderFresh(providerReceivedAt, receivedAt)) {
-				if (providerReceivedAt != null) {
-					sawStaleMatchedLineItem = true;
-				}
+			if (providerReceivedAt == null) {
 				continue;
 			}
+			Duration age = Duration.between(providerReceivedAt, receivedAt);
+			if (age.isNegative()) {
+				futureItemCount++;
+				maxFutureSkewSeconds = Math.max(maxFutureSkewSeconds, age.negated().toSeconds());
+				continue;
+			}
+			if (age.compareTo(PROVIDER_FRESHNESS_TTL) > 0) {
+				sawStaleMatchedLineItem = true;
+				continue;
+			}
+			candidates.add(new TimestampedArrival(arrival, providerReceivedAt));
+		}
+		if (futureItemCount > 0) {
+			// 같은 노선 응답에 미래 시각이 섞이면 해당 노선 원천 시계가 앞으로 어긋난 상태다.
+			// 창 안으로 흘러든 오래된 행을 FRESH로 승격하지 않도록 조회 노선 배치 전체를 Fail-Closed로 닫는다.
+			return new ProcessedArrivals(
+				List.of(),
+				List.of(),
+				false,
+				matchedLineItemCount,
+				futureItemCount,
+				maxFutureSkewSeconds
+			);
+		}
+		List<RealtimeArrival> freshArrivals = new ArrayList<>(candidates.size());
+		List<RealtimeArrivalObservation> observations = new ArrayList<>(candidates.size());
+		for (TimestampedArrival candidate : candidates) {
+			RealtimeArrival arrival = candidate.arrival();
+			Instant providerReceivedAt = candidate.providerReceivedAt();
 			// provider 로컬(예: TOPIS KST "yyyy-MM-dd HH:mm:ss") timestamp를 경계에서 ISO(Instant)로
 			// 정규화해 하류 소비처(route resolver의 Instant.parse)가 파싱 가능하게 한다. 원문 포맷 누출 차단.
 			RealtimeArrival normalized = arrival.withProviderReceivedAt(providerReceivedAt.toString());
@@ -360,7 +428,14 @@ public class RealtimeGatewayService {
 				);
 			}
 		}
-		return new ProcessedArrivals(List.copyOf(freshArrivals), List.copyOf(observations), sawStaleMatchedLineItem);
+		return new ProcessedArrivals(
+			List.copyOf(freshArrivals),
+			List.copyOf(observations),
+			sawStaleMatchedLineItem,
+			matchedLineItemCount,
+			0,
+			0
+		);
 	}
 
 	private void archiveArrivals(List<RealtimeArrivalObservation> observations) {
@@ -403,12 +478,21 @@ public class RealtimeGatewayService {
 	) {
 		List<TimestampedTrainPosition> freshTrainPositions = new ArrayList<>(trainPositions.size());
 		boolean sawStaleItem = false;
+		int futureItemCount = 0;
+		long maxFutureSkewSeconds = 0;
 		for (RealtimeTrainPosition trainPosition : trainPositions) {
 			Instant providerReceivedAt = parseProviderReceivedAt(trainPosition.providerReceivedAt());
-			if (providerReceivedAt == null || !isProviderFresh(providerReceivedAt, receivedAt)) {
-				if (providerReceivedAt != null) {
-					sawStaleItem = true;
-				}
+			if (providerReceivedAt == null) {
+				continue;
+			}
+			Duration age = Duration.between(providerReceivedAt, receivedAt);
+			if (age.isNegative()) {
+				futureItemCount++;
+				maxFutureSkewSeconds = Math.max(maxFutureSkewSeconds, age.negated().toSeconds());
+				continue;
+			}
+			if (age.compareTo(PROVIDER_FRESHNESS_TTL) > 0) {
+				sawStaleItem = true;
 				continue;
 			}
 			freshTrainPositions.add(new TimestampedTrainPosition(
@@ -416,7 +500,22 @@ public class RealtimeGatewayService {
 				providerReceivedAt
 			));
 		}
-		return new ProcessedTrainPositions(List.copyOf(freshTrainPositions), sawStaleItem);
+		if (futureItemCount > 0) {
+			return new ProcessedTrainPositions(
+				List.of(),
+				false,
+				trainPositions.size(),
+				futureItemCount,
+				maxFutureSkewSeconds
+			);
+		}
+		return new ProcessedTrainPositions(
+			List.copyOf(freshTrainPositions),
+			sawStaleItem,
+			trainPositions.size(),
+			0,
+			0
+		);
 	}
 
 	private List<RealtimeTrainPosition> orderedTrainPositions(
@@ -520,11 +619,6 @@ public class RealtimeGatewayService {
 			return "1분 이내";
 		}
 		return "%d분 후".formatted((etaSeconds + 59) / 60);
-	}
-
-	private boolean isProviderFresh(Instant providerReceivedAt, Instant receivedAt) {
-		Duration age = Duration.between(providerReceivedAt, receivedAt);
-		return !age.isNegative() && age.compareTo(PROVIDER_FRESHNESS_TTL) <= 0;
 	}
 
 	static Instant parseProviderReceivedAt(String providerReceivedAt) {
@@ -722,6 +816,7 @@ public class RealtimeGatewayService {
 		private final AtomicLong providerAuthRejectedCount = new AtomicLong();
 		private final AtomicLong providerRequestRejectedCount = new AtomicLong();
 		private final AtomicLong outOfOrderPositionDropCount = new AtomicLong();
+		private final AtomicLong providerFutureTimestampCount = new AtomicLong();
 
 		private void recordProviderCall(Duration latency) {
 			providerCallCount.incrementAndGet();
@@ -748,6 +843,10 @@ public class RealtimeGatewayService {
 
 		private void recordOutOfOrderDrop() {
 			outOfOrderPositionDropCount.incrementAndGet();
+		}
+
+		private void recordFutureTimestampRejected() {
+			providerFutureTimestampCount.incrementAndGet();
 		}
 
 		private void recordEmptyResult() {
@@ -799,7 +898,8 @@ public class RealtimeGatewayService {
 				calls == 0 ? 0 : providerLatencyMsTotal.get() / calls,
 				providerAuthRejectedCount.get(),
 				providerRequestRejectedCount.get(),
-				outOfOrderPositionDropCount.get()
+				outOfOrderPositionDropCount.get(),
+				providerFutureTimestampCount.get()
 			);
 		}
 
@@ -808,10 +908,19 @@ public class RealtimeGatewayService {
 		}
 	}
 
+	private record TimestampedArrival(
+		RealtimeArrival arrival,
+		Instant providerReceivedAt
+	) {
+	}
+
 	private record ProcessedArrivals(
 		List<RealtimeArrival> arrivals,
 		List<RealtimeArrivalObservation> observations,
-		boolean sawStaleMatchedLineItem
+		boolean sawStaleMatchedLineItem,
+		int matchedLineItemCount,
+		int futureItemCount,
+		long maxFutureSkewSeconds
 	) {
 	}
 
@@ -823,7 +932,10 @@ public class RealtimeGatewayService {
 
 	private record ProcessedTrainPositions(
 		List<TimestampedTrainPosition> positions,
-		boolean sawStaleItem
+		boolean sawStaleItem,
+		int matchedItemCount,
+		int futureItemCount,
+		long maxFutureSkewSeconds
 	) {
 	}
 

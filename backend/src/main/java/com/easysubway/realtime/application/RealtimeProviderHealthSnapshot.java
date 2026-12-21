@@ -16,6 +16,7 @@ public record RealtimeProviderHealthSnapshot(
 	long averageProviderLatencyMs,
 	long providerAuthRejectedCount,
 	long providerRequestRejectedCount,
-	long outOfOrderPositionDropCount
+	long outOfOrderPositionDropCount,
+	long providerFutureTimestampCount
 ) {
 }

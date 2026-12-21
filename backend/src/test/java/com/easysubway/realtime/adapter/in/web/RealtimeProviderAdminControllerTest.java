@@ -59,6 +59,7 @@ class RealtimeProviderAdminControllerTest {
 			.andExpect(jsonPath("$.data.staleResultRatio").isNumber())
 			.andExpect(jsonPath("$.data.unsupportedRatio").isNumber())
 			.andExpect(jsonPath("$.data.averageProviderLatencyMs").isNumber())
+			.andExpect(jsonPath("$.data.providerFutureTimestampCount").isNumber())
 			.andExpect(content().string(not(containsString("상록수"))))
 			.andExpect(content().string(not(containsString("4123"))))
 			.andExpect(content().string(not(containsString("1004"))));

@@ -546,6 +546,27 @@ class RealtimeGatewayServiceTest {
 		assertThat(result.fallbackCode()).isEqualTo("PROVIDER_ERROR");
 		assertThat(provider.arrivalCalls).hasValue(1);
 		assertThat(service.providerHealthSnapshot().staleResultRatio()).isEqualTo(1.0);
+		assertThat(service.providerHealthSnapshot().providerFutureTimestampCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("provider timestamp가 오래된 열차 위치는 fresh로 승격하지 않고 stale 비율로 계측한다")
+	void staleProviderTimestampDoesNotReturnFreshTrainPositions() {
+		CountingProvider provider = new CountingProvider();
+		provider.providerReceivedAt = "2026-06-26T07:58:00Z";
+		RealtimeGatewayService service = service(
+			provider,
+			Clock.fixed(Instant.parse("2026-06-26T08:00:00Z"), ZoneOffset.UTC)
+		);
+
+		RealtimeTrainPositionResult result = service.trainPositions(line4Query());
+
+		assertThat(result.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(result.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+		assertThat(result.trainPositions()).isEmpty();
+		assertThat(provider.trainPositionCalls).hasValue(1);
+		assertThat(service.providerHealthSnapshot().staleResultRatio()).isEqualTo(1.0);
+		assertThat(service.providerHealthSnapshot().providerFutureTimestampCount()).isZero();
 	}
 
 	@Test
@@ -1357,6 +1378,156 @@ class RealtimeGatewayServiceTest {
 
 		assertThat(meterRegistry.get("easysubway.realtime.positions.out_of_order.dropped").counter().count())
 			.isEqualTo(1.0);
+	}
+
+	@Test
+	@DisplayName("같은 노선 응답에 미래 시각 관측이 섞여 있으면 창 안으로 흘러든 과거 행도 fresh로 승격하지 않고 미래 시각 거절로 계측한다")
+	void mixedFutureAndDriftedArrivalBatchIsRejectedFailClosedWithoutStaleMisclassification() {
+		MutableClock clock = new MutableClock(Instant.parse("2026-12-21T12:14:07Z"));
+		AtomicInteger providerCalls = new AtomicInteger();
+		RealtimeProvider provider = query -> {
+			providerCalls.incrementAndGet();
+			return List.of(
+				new RealtimeArrival("1077", "신사", "신사", "상행", "17", null, "[3]번째 전역 (강남)", "강남", "2026-12-21 21:17:36", "일반"),
+				new RealtimeArrival("1077", "신사", "신사", "상행", "1", null, "[7]번째 전역 (판교)", "판교", "2026-12-21 21:17:36", "일반"),
+				new RealtimeArrival("1077", "신사", "광교", "하행", "21", null, "신사 진입", "신사", "2026-12-21 21:13:42", "일반")
+			);
+		};
+		CapturingArrivalArchive archive = new CapturingArrivalArchive();
+		SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			new InMemoryRealtimeMappingPort(),
+			new RealtimeProviderControl(),
+			archive,
+			Runnable::run,
+			meterRegistry
+		);
+		RealtimeQuery sinsaShinbundang = new RealtimeQuery(
+			"station-9707f89c740a",
+			"shinbundang",
+			"1077",
+			"신사",
+			null
+		);
+
+		RealtimeArrivalResult first = service.arrivals(sinsaShinbundang);
+		RealtimeArrivalResult second = service.arrivals(sinsaShinbundang);
+
+		assertThat(first.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(first.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+		assertThat(first.arrivals()).isEmpty();
+		assertThat(second.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(second.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+		assertThat(providerCalls).hasValue(2);
+		assertThat(archive.observations).isEmpty();
+		RealtimeProviderHealthSnapshot snapshot = service.providerHealthSnapshot();
+		assertThat(snapshot.providerFutureTimestampCount()).isEqualTo(2);
+		assertThat(snapshot.staleResultRatio()).isZero();
+		assertThat(meterRegistry.get("easysubway.realtime.provider.future_timestamp.rejected").counter().count())
+			.isEqualTo(2.0);
+	}
+
+	@Test
+	@DisplayName("환승역에서 다른 노선의 미래 시각 관측은 정상 시각 조회 노선을 막지 않고 해당 노선만 거절한다")
+	void futureTimestampOnOtherLineAtTransferStationDoesNotRejectQueriedHealthyLine() {
+		Clock clock = Clock.fixed(Instant.parse("2026-12-21T12:12:13Z"), ZoneOffset.UTC);
+		RealtimeProvider provider = query -> List.of(
+			new RealtimeArrival("1002", "강남", "성수", "외선", "8447", 80, "전역 도착", "교대", "2026-12-21 21:11:40", "일반"),
+			new RealtimeArrival("1077", "강남", "광교", "하행", "21", null, "강남 도착", "강남", "2026-12-21 21:17:23", "일반")
+		);
+		SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			new InMemoryRealtimeMappingPort(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			meterRegistry
+		);
+
+		RealtimeArrivalResult line2Result = service.arrivals(new RealtimeQuery(
+			"station-gangnam",
+			"seoul-2",
+			"1002",
+			"강남",
+			null
+		));
+		RealtimeArrivalResult shinbundangResult = service.arrivals(new RealtimeQuery(
+			"station-gangnam",
+			"shinbundang",
+			"1077",
+			"강남",
+			null
+		));
+
+		assertThat(line2Result.status()).isEqualTo(RealtimeStatus.FRESH);
+		assertThat(line2Result.arrivals())
+			.extracting(RealtimeArrival::lineId, RealtimeArrival::trainNo)
+			.containsExactly(org.assertj.core.api.Assertions.tuple("1002", "8447"));
+		assertThat(shinbundangResult.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(shinbundangResult.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+		assertThat(shinbundangResult.arrivals()).isEmpty();
+		RealtimeProviderHealthSnapshot snapshot = service.providerHealthSnapshot();
+		assertThat(snapshot.providerFutureTimestampCount()).isEqualTo(1);
+		assertThat(snapshot.staleResultRatio()).isZero();
+		assertThat(meterRegistry.get("easysubway.realtime.provider.future_timestamp.rejected").counter().count())
+			.isEqualTo(1.0);
+	}
+
+	@Test
+	@DisplayName("열차 위치 응답에 미래 시각 관측이 섞여 있으면 같은 배치의 다른 행도 fresh로 승격하지 않고 미래 시각 거절로 계측한다")
+	void mixedFutureAndDriftedTrainPositionBatchIsRejectedFailClosedAndCounted() {
+		Clock clock = Clock.fixed(Instant.parse("2026-12-21T12:14:07Z"), ZoneOffset.UTC);
+		AtomicInteger providerCalls = new AtomicInteger();
+		RealtimeProvider provider = new RealtimeProvider() {
+			@Override
+			public List<RealtimeArrival> arrivals(RealtimeQuery query) {
+				return List.of();
+			}
+
+			@Override
+			public List<RealtimeTrainPosition> trainPositions(RealtimeQuery query) {
+				providerCalls.incrementAndGet();
+				return List.of(
+					new RealtimeTrainPosition("1077", "신논현", "17", "1", "0", "신사", "2026-12-21 21:17:36"),
+					new RealtimeTrainPosition("1077", "신사", "21", "0", "1", "광교", "2026-12-21 21:13:42")
+				);
+			}
+		};
+		SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+		RealtimeGatewayService service = new RealtimeGatewayService(
+			provider,
+			clock,
+			new InMemoryRealtimeMappingPort(),
+			new RealtimeProviderControl(),
+			RealtimeArrivalArchivePort.NO_OP,
+			Runnable::run,
+			meterRegistry
+		);
+		RealtimeQuery shinbundangPositions = new RealtimeQuery(
+			null,
+			"shinbundang",
+			"1077",
+			null,
+			"신분당선"
+		);
+
+		RealtimeTrainPositionResult first = service.trainPositions(shinbundangPositions);
+		RealtimeTrainPositionResult second = service.trainPositions(shinbundangPositions);
+
+		assertThat(first.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(first.fallbackCode()).isEqualTo("PROVIDER_ERROR");
+		assertThat(first.trainPositions()).isEmpty();
+		assertThat(second.status()).isEqualTo(RealtimeStatus.UNAVAILABLE);
+		assertThat(providerCalls).hasValue(2);
+		RealtimeProviderHealthSnapshot snapshot = service.providerHealthSnapshot();
+		assertThat(snapshot.providerFutureTimestampCount()).isEqualTo(2);
+		assertThat(snapshot.staleResultRatio()).isZero();
+		assertThat(meterRegistry.get("easysubway.realtime.provider.future_timestamp.rejected").counter().count())
+			.isEqualTo(2.0);
 	}
 
 	@Test
