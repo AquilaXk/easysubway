@@ -1190,6 +1190,55 @@ void main() {
       );
     },
   );
+
+  test(
+    '64-bit 워드 순회 substring 검색이 비트 0·31·32·62·63·64·127·128 경계를 정확히 매칭한다',
+    () async {
+      final database = CatalogDatabase.memory();
+      addTearDown(database.close);
+      await database.customStatement('''
+        INSERT INTO operators (id, name_ko, name_en)
+        VALUES ('op-bit', '테스트공사', 'Test')
+      ''');
+      await database.customStatement('''
+        INSERT INTO lines (id, operator_id, name_ko, name_en, color)
+        VALUES ('line-bit', 'op-bit', '테스트선', 'Test Line', '#0052A4')
+      ''');
+      const boundaryIndices = {0, 31, 32, 62, 63, 64, 127, 128};
+      for (var i = 0; i < 130; i++) {
+        final padded = i.toString().padLeft(3, '0');
+        final isBoundary = boundaryIndices.contains(i);
+        // 접두 매칭을 피하고 substring(rank 2) 경로만 타도록 앞에 고정 접두를 붙인다.
+        final nameKo = isBoundary ? '가${padded}특수타겟' : '가${padded}일반역';
+        await database.customStatement(
+          '''
+          INSERT INTO stations
+            (id, name_ko, name_en, name_sub, normalized_name, region, data_quality_level, data_source_type)
+          VALUES (?, ?, '', '', ?, '수도권', 'LEVEL_1', 'OFFICIAL_FILE')
+          ''',
+          ['st-bit-$padded', nameKo, nameKo],
+        );
+        await database.customStatement(
+          '''
+          INSERT INTO station_lines (station_id, line_id, station_code, line_sequence)
+          VALUES (?, 'line-bit', ?, ?)
+          ''',
+          ['st-bit-$padded', padded, i + 1],
+        );
+      }
+
+      final repository = DriftStationRepository(database: database);
+      final results = await repository.searchStationsOnLine(
+        '특수타겟',
+        'line-bit',
+        region: '수도권',
+      );
+      expect(results.map((r) => r.id).toSet(), {
+        for (final idx in boundaryIndices)
+          'st-bit-${idx.toString().padLeft(3, '0')}',
+      });
+    },
+  );
 }
 
 class _StationSqlRecordingInterceptor extends QueryInterceptor {

@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show Color, Offset, Rect, Size;
 
 import '../../../accessible_design.dart';
@@ -261,48 +262,63 @@ double lerpAngleRadians(double a, double b, double t) {
 }
 
 /// 누적 거리 테이블을 사전 계산한 단일 track sub-polyline.
-/// 정점 목록을 한 번 순회해 누적 거리·구간 방향각을 캐시하므로 임의의 거리 `d`
-/// 샘플링이 O(log V) 이진 탐색으로 동작한다.
+/// 정점 목록을 Float64List 평면 배열로 한 번 순회해 누적 거리를 캐시하므로
+/// 임의의 거리 `d` 샘플링이 O(log V) 이진 탐색으로 동작한다.
 class _MeasuredPolyline {
-  _MeasuredPolyline._(this.points, this.cumulativeDistances);
+  _MeasuredPolyline._(this.xs, this.ys, this.cumulativeDistances);
 
   factory _MeasuredPolyline.fromPoints(List<Offset> points) {
-    final cumulative = List<double>.filled(points.length, 0.0);
+    final count = points.length;
+    final xs = Float64List(count);
+    final ys = Float64List(count);
+    final cumulative = Float64List(count);
     var total = 0.0;
-    for (var i = 1; i < points.length; i += 1) {
-      total += (points[i] - points[i - 1]).distance;
-      cumulative[i] = total;
+    for (var i = 0; i < count; i += 1) {
+      final p = points[i];
+      xs[i] = p.dx;
+      ys[i] = p.dy;
+      if (i > 0) {
+        final dx = xs[i] - xs[i - 1];
+        final dy = ys[i] - ys[i - 1];
+        total += math.sqrt(dx * dx + dy * dy);
+        cumulative[i] = total;
+      }
     }
-    return _MeasuredPolyline._(points, cumulative);
+    return _MeasuredPolyline._(xs, ys, cumulative);
   }
 
-  final List<Offset> points;
-  final List<double> cumulativeDistances;
+  final Float64List xs;
+  final Float64List ys;
+  final Float64List cumulativeDistances;
 
   double get totalLength =>
       cumulativeDistances.isEmpty ? 0.0 : cumulativeDistances.last;
 
   /// [target]을 이 폴리라인에 최근접 투영한다. 반환: `(누적거리, 최근접 제곱거리)`.
   ({double distanceAlong, double sqDistance}) project(Offset target) {
+    final tx = target.dx;
+    final ty = target.dy;
     var bestSq = double.infinity;
     var bestAlong = 0.0;
-    for (var i = 1; i < points.length; i += 1) {
-      final a = points[i - 1];
-      final b = points[i];
-      final ab = b - a;
-      final abLenSq = ab.dx * ab.dx + ab.dy * ab.dy;
+    for (var i = 1; i < xs.length; i += 1) {
+      final ax = xs[i - 1];
+      final ay = ys[i - 1];
+      final abx = xs[i] - ax;
+      final aby = ys[i] - ay;
+      final abLenSq = abx * abx + aby * aby;
       double t;
       if (abLenSq <= 0) {
         t = 0.0;
       } else {
-        t =
-            (((target.dx - a.dx) * ab.dx) + ((target.dy - a.dy) * ab.dy)) /
-            abLenSq;
-        t = t.clamp(0.0, 1.0);
+        t = (((tx - ax) * abx) + ((ty - ay) * aby)) / abLenSq;
+        if (t < 0.0) {
+          t = 0.0;
+        } else if (t > 1.0) {
+          t = 1.0;
+        }
       }
-      final proj = Offset(a.dx + ab.dx * t, a.dy + ab.dy * t);
-      final dx = target.dx - proj.dx;
-      final dy = target.dy - proj.dy;
+      final dx = tx - (ax + abx * t);
+      final dy = ty - (ay + aby * t);
       final sq = dx * dx + dy * dy;
       if (sq < bestSq) {
         bestSq = sq;
@@ -319,7 +335,7 @@ class _MeasuredPolyline {
     double distanceAlong, {
     required bool forward,
   }) {
-    assert(points.length >= 2);
+    assert(xs.length >= 2);
     final clamped = distanceAlong.clamp(0.0, totalLength);
     var lo = 0;
     var hi = cumulativeDistances.length - 1;
@@ -331,18 +347,63 @@ class _MeasuredPolyline {
         hi = mid;
       }
     }
-    final a = points[lo];
-    final b = points[hi];
+    final ax = xs[lo];
+    final ay = ys[lo];
+    final dx = xs[hi] - ax;
+    final dy = ys[hi] - ay;
     final segStart = cumulativeDistances[lo];
     final segEnd = cumulativeDistances[hi];
     final segLen = segEnd - segStart;
     final t = segLen <= 0
         ? 0.0
         : ((clamped - segStart) / segLen).clamp(0.0, 1.0);
-    final pos = Offset(a.dx + (b.dx - a.dx) * t, a.dy + (b.dy - a.dy) * t);
-    final dir = forward ? (b - a) : (a - b);
-    final heading = dir.distanceSquared > 0 ? math.atan2(dir.dy, dir.dx) : 0.0;
+    final pos = Offset(ax + dx * t, ay + dy * t);
+    final dirX = forward ? dx : -dx;
+    final dirY = forward ? dy : -dy;
+    final heading = (dirX * dirX + dirY * dirY) > 0
+        ? math.atan2(dirY, dirX)
+        : 0.0;
     return (position: pos, headingRadians: heading);
+  }
+}
+
+class _ResolvedTrackSegment {
+  const _ResolvedTrackSegment.polyline({
+    required this.polyline,
+    required this.distA,
+    required this.distB,
+  }) : start = Offset.zero,
+       chord = Offset.zero,
+       chordHeading = 0.0;
+
+  const _ResolvedTrackSegment.chord({
+    required this.start,
+    required this.chord,
+    required this.chordHeading,
+  }) : polyline = null,
+       distA = 0.0,
+       distB = 0.0;
+
+  final _MeasuredPolyline? polyline;
+  final double distA;
+  final double distB;
+  final Offset start;
+  final Offset chord;
+  final double chordHeading;
+
+  ({Offset position, double headingRadians}) sample(double clampedFraction) {
+    final poly = polyline;
+    if (poly != null) {
+      final targetDist = distA + (distB - distA) * clampedFraction;
+      return poly.sampleAt(targetDist, forward: distB >= distA);
+    }
+    return (
+      position: Offset(
+        start.dx + chord.dx * clampedFraction,
+        start.dy + chord.dy * clampedFraction,
+      ),
+      headingRadians: chordHeading,
+    );
   }
 }
 
@@ -382,6 +443,9 @@ class _LineIndex {
   final Map<String, int> topoOrder;
   final List<_MeasuredPolyline> polylines;
   final Rect bounds;
+  final Map<String, String?> _firstHopCache = <String, String?>{};
+  final Map<String, _ResolvedTrackSegment> _segmentCache =
+      <String, _ResolvedTrackSegment>{};
 
   /// 역명 문자열을 이 노선의 커버리지 내 역으로 해석한다.
   NetworkMapStation? resolveStation(String rawName) {
@@ -627,6 +691,10 @@ class _LineIndex {
   }
 
   String? _firstHopToward(String startId, String targetId) {
+    final cacheKey = '$startId\x00$targetId';
+    if (_firstHopCache.containsKey(cacheKey)) {
+      return _firstHopCache[cacheKey];
+    }
     final queue = Queue<String>()..add(startId);
     final firstHop = <String, String>{};
     final visited = <String>{startId};
@@ -638,12 +706,14 @@ class _LineIndex {
         if (!visited.add(next)) continue;
         final hop = current == startId ? next : firstHop[current]!;
         if (next == targetId) {
+          _firstHopCache[cacheKey] = hop;
           return hop;
         }
         firstHop[next] = hop;
         queue.add(next);
       }
     }
+    _firstHopCache[cacheKey] = null;
     return null;
   }
 
@@ -653,13 +723,24 @@ class _LineIndex {
     NetworkMapStation to,
     double fraction,
   ) {
+    final clamped = fraction.clamp(0.0, 1.0);
+    final cacheKey = '${from.id}\x00${to.id}';
+    final cached = _segmentCache[cacheKey];
+    if (cached != null) {
+      return cached.sample(clamped);
+    }
     final a = _offsetOf(from);
     final b = _offsetOf(to);
     final chord = b - a;
     final chordLen = chord.distance;
-    final clamped = fraction.clamp(0.0, 1.0);
     if (chordLen <= 0) {
-      return (position: a, headingRadians: 0.0);
+      final resolved = _ResolvedTrackSegment.chord(
+        start: a,
+        chord: Offset.zero,
+        chordHeading: 0.0,
+      );
+      _segmentCache[cacheKey] = resolved;
+      return resolved.sample(clamped);
     }
 
     // track polyline 투영 허용 오차: 역 간 직선 거리의 35% 이내.
@@ -685,15 +766,19 @@ class _LineIndex {
       }
     }
 
-    if (bestPoly != null) {
-      final targetDist = bestDistA + (bestDistB - bestDistA) * clamped;
-      return bestPoly.sampleAt(targetDist, forward: bestDistB >= bestDistA);
-    }
-
-    return (
-      position: Offset(a.dx + chord.dx * clamped, a.dy + chord.dy * clamped),
-      headingRadians: math.atan2(chord.dy, chord.dx),
-    );
+    final resolved = bestPoly != null
+        ? _ResolvedTrackSegment.polyline(
+            polyline: bestPoly,
+            distA: bestDistA,
+            distB: bestDistB,
+          )
+        : _ResolvedTrackSegment.chord(
+            start: a,
+            chord: chord,
+            chordHeading: math.atan2(chord.dy, chord.dx),
+          );
+    _segmentCache[cacheKey] = resolved;
+    return resolved.sample(clamped);
   }
 }
 
@@ -1260,8 +1345,10 @@ String? _resolveEdgeStationId(
   return null;
 }
 
+final RegExp _kStationWhitespacePattern = RegExp(r'\s+');
+
 String _normalizeStationKey(String raw) {
-  var value = raw.trim().replaceAll(RegExp(r'\s+'), '');
+  var value = raw.trim().replaceAll(_kStationWhitespacePattern, '');
   if (value.length > 1 && value.endsWith('역')) {
     value = value.substring(0, value.length - 1);
   }

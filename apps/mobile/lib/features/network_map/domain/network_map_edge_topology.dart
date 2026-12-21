@@ -2,11 +2,74 @@ import 'network_map_models.dart';
 
 String _stationLineKey(String stationId, String lineId) => '$stationId:$lineId';
 
+class _CachedStationIndex {
+  const _CachedStationIndex({
+    required this.length,
+    required this.first,
+    required this.last,
+    required this.stationsById,
+    required this.stationByLineKey,
+  });
+
+  final int length;
+  final NetworkMapStation? first;
+  final NetworkMapStation? last;
+  final Map<String, List<NetworkMapStation>> stationsById;
+  final Map<String, NetworkMapStation> stationByLineKey;
+}
+
+class _CachedEdgesByLine {
+  const _CachedEdgesByLine({
+    required this.length,
+    required this.first,
+    required this.last,
+    required this.byLine,
+  });
+
+  final int length;
+  final NetworkMapEdge? first;
+  final NetworkMapEdge? last;
+  final Map<String, List<NetworkMapEdge>> byLine;
+}
+
+final Expando<_CachedStationIndex> _stationIndexCache =
+    Expando<_CachedStationIndex>('networkMapStationEdgeIndex');
+final Expando<_CachedEdgesByLine> _edgesByLineCache =
+    Expando<_CachedEdgesByLine>('networkMapEdgesByLine');
+
 ({
   Map<String, List<NetworkMapStation>> stationsById,
   Map<String, NetworkMapStation> stationByLineKey,
 })
 _indexStations(Iterable<NetworkMapStation> stations) {
+  if (stations is List<NetworkMapStation>) {
+    final cached = _stationIndexCache[stations];
+    final len = stations.length;
+    if (cached != null &&
+        cached.length == len &&
+        (len == 0 ||
+            (identical(cached.first, stations.first) &&
+                identical(cached.last, stations.last)))) {
+      return (
+        stationsById: cached.stationsById,
+        stationByLineKey: cached.stationByLineKey,
+      );
+    }
+    final stationsById = <String, List<NetworkMapStation>>{};
+    final stationByLineKey = <String, NetworkMapStation>{};
+    for (final station in stations) {
+      stationsById.putIfAbsent(station.id, () => []).add(station);
+      stationByLineKey[_stationLineKey(station.id, station.lineId)] = station;
+    }
+    _stationIndexCache[stations] = _CachedStationIndex(
+      length: len,
+      first: len == 0 ? null : stations.first,
+      last: len == 0 ? null : stations.last,
+      stationsById: stationsById,
+      stationByLineKey: stationByLineKey,
+    );
+    return (stationsById: stationsById, stationByLineKey: stationByLineKey);
+  }
   final stationsById = <String, List<NetworkMapStation>>{};
   final stationByLineKey = <String, NetworkMapStation>{};
   for (final station in stations) {
@@ -14,6 +77,35 @@ _indexStations(Iterable<NetworkMapStation> stations) {
     stationByLineKey[_stationLineKey(station.id, station.lineId)] = station;
   }
   return (stationsById: stationsById, stationByLineKey: stationByLineKey);
+}
+
+Iterable<NetworkMapEdge> _edgesForLine(
+  Iterable<NetworkMapEdge> edges,
+  String lineId,
+) {
+  if (edges is List<NetworkMapEdge>) {
+    final cached = _edgesByLineCache[edges];
+    final len = edges.length;
+    if (cached != null &&
+        cached.length == len &&
+        (len == 0 ||
+            (identical(cached.first, edges.first) &&
+                identical(cached.last, edges.last)))) {
+      return cached.byLine[lineId] ?? const <NetworkMapEdge>[];
+    }
+    final byLine = <String, List<NetworkMapEdge>>{};
+    for (final edge in edges) {
+      (byLine[edge.lineId] ??= <NetworkMapEdge>[]).add(edge);
+    }
+    _edgesByLineCache[edges] = _CachedEdgesByLine(
+      length: len,
+      first: len == 0 ? null : edges.first,
+      last: len == 0 ? null : edges.last,
+      byLine: byLine,
+    );
+    return byLine[lineId] ?? const <NetworkMapEdge>[];
+  }
+  return edges;
 }
 
 NetworkMapStation? networkMapStationForMapEdgeEndpoint({
@@ -77,7 +169,7 @@ networkMapAdjacentStationPair({
 
   NetworkMapStation? left;
   NetworkMapStation? right;
-  for (final edge in edges) {
+  for (final edge in _edgesForLine(edges, selected.lineId)) {
     if (edge.lineId != selected.lineId) {
       continue;
     }

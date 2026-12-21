@@ -123,34 +123,81 @@ extension _DriftStationSearch on DriftStationRepository {
         : 0;
     final bloom64 = prepared.bloom64;
     final visited = prepared.visitedBitset;
-    // substring(rank 2) 보존: prefix에 없는 역만 비트마스크·(2글자 이상 시) 64-bit Bloom 필터
-    // 대조 후 단일 패스로 포함 여부를 검사해 랭킹에 바로 추가한다.
-    for (var idx = 0; idx < stations.length; idx++) {
-      final wordIndex = idx >> 6;
-      final bit = 1 << (idx & 63);
-      if ((visited[wordIndex] & bit) != 0) {
+    final count = stations.length;
+    final wordCount = visited.length;
+    final tailBits = count & 63;
+    final lastWordMask = tailBits == 0 ? -1 : (1 << tailBits) - 1;
+
+    // 64-bit 워드 단위로 미방문·필터 교집합 비트만 순회한다.
+    // prefix 인덱스에서 이미 rank 0/1이 visited에 기록되므로 여기서 매칭되는 역은 항상 rank 2다.
+    for (var wordIndex = 0; wordIndex < wordCount; wordIndex++) {
+      var mask = ~visited[wordIndex];
+      if (regionBitset != null) {
+        mask &= regionBitset[wordIndex];
+      }
+      if (lineBitset != null) {
+        mask &= lineBitset[wordIndex];
+      }
+      if (wordIndex == wordCount - 1) {
+        mask &= lastWordMask;
+      }
+      if (mask == 0) {
         continue;
       }
-      if (!_matchesFilterBitsetsWord(
-        wordIndex,
-        bit,
-        regionBitset,
-        lineBitset,
-      )) {
-        continue;
+      final baseIdx = wordIndex << 6;
+      // Dart VM 64-bit signed int의 부호 비트(bit 63)까지 안전하게 순회한다.
+      var low = mask & 0xFFFFFFFF;
+      while (low != 0) {
+        final lsb = low & -low;
+        final idx = baseIdx + _ctz32(lsb);
+        low ^= lsb;
+        if (queryBloom != 0 && (bloom64[idx] & queryBloom) != queryBloom) {
+          continue;
+        }
+        final station = stations[idx];
+        if (station.hasNormalizedContains(normalizedQuery)) {
+          ranked.add((station: station, rank: 2));
+        }
       }
-      if (queryBloom != 0 && (bloom64[idx] & queryBloom) != queryBloom) {
-        continue;
-      }
-      final station = stations[idx];
-      if (!station.hasNormalizedContains(normalizedQuery)) {
-        continue;
-      }
-      final rank = station.matchRank(normalizedQuery);
-      if (rank != null) {
-        ranked.add((station: station, rank: rank));
+      var high = (mask >>> 32) & 0xFFFFFFFF;
+      while (high != 0) {
+        final lsb = high & -high;
+        final idx = baseIdx + 32 + _ctz32(lsb);
+        high ^= lsb;
+        if (queryBloom != 0 && (bloom64[idx] & queryBloom) != queryBloom) {
+          continue;
+        }
+        final station = stations[idx];
+        if (station.hasNormalizedContains(normalizedQuery)) {
+          ranked.add((station: station, rank: 2));
+        }
       }
     }
+  }
+
+  static int _ctz32(int singleBit32) {
+    var n = 0;
+    var v = singleBit32;
+    if ((v & 0x0000FFFF) == 0) {
+      n += 16;
+      v >>>= 16;
+    }
+    if ((v & 0x000000FF) == 0) {
+      n += 8;
+      v >>>= 8;
+    }
+    if ((v & 0x0000000F) == 0) {
+      n += 4;
+      v >>>= 4;
+    }
+    if ((v & 0x00000003) == 0) {
+      n += 2;
+      v >>>= 2;
+    }
+    if ((v & 0x00000001) == 0) {
+      n += 1;
+    }
+    return n;
   }
 
   bool _matchesFilterBitsets(
