@@ -652,7 +652,7 @@ void main() {
     final opener = CatalogDatabaseOpener(
       databaseDirectory: directory,
       assetBundle: rootBundle,
-      now: () => DateTime.utc(2026, 10, 9, 3, 16, 8, 98),
+      now: () => DateTime.utc(2026, 12, 26, 12, 49, 58, 46),
     );
     final database = await opener.open();
     expect(opener.openedBundledDataPack, isTrue);
@@ -670,14 +670,14 @@ void main() {
     expect(state['status'], 'STALE');
     expect(state['reasonCode'], 'BUNDLED_PACK_EXPIRED');
     expect(state['labelKo'], '저장된 데이터 기준 · 갱신 필요');
-    expect(state['freshnessExpiresAt'], '2026-10-09T03:16:08.098Z');
+    expect(state['freshnessExpiresAt'], '2026-12-26T12:49:58.046Z');
     final freshness = await BundledDataPackFreshness.read(directory);
     expect(freshness.staleLabel, '저장된 데이터 기준 · 갱신 필요');
 
     final reopened = await CatalogDatabaseOpener(
       databaseDirectory: directory,
       assetBundle: rootBundle,
-      now: () => DateTime.utc(2026, 10, 9, 3, 16, 8, 98),
+      now: () => DateTime.utc(2026, 12, 26, 12, 49, 58, 46),
     ).open();
     addTearDown(reopened.close);
     expect(sha256.convert(await installedPack.readAsBytes()), firstHash);
