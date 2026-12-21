@@ -750,6 +750,8 @@ test("production callback은 bounded sender 증적을 항상 보존하고 실패
   assert.ok(callbackStep, "release callback 스텝을 찾지 못함");
   assert.match(callbackStep, /id:\s*callback-delivery/);
   assert.match(callbackStep, /continue-on-error:\s*true/);
+  assert.match(callbackStep, /timeout-minutes:\s*10\b/);
+  assert.match(callbackStep, /EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS:\s*"15,45,120"/);
   assert.match(callbackStep, /send-release-callback\.mjs/);
   assert.doesNotMatch(callbackStep, /--(?:payload|output|github-output)/);
   assert.doesNotMatch(

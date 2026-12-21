@@ -6,7 +6,33 @@ import { canonicalCallbackMessage } from "./build-release-callback.mjs";
 import { readResponseBytesWithLimit } from "./lib/bounded-zlib.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
+// 실측·계약 기본값: 백엔드 outage 리허설 계약([60, 480, 3600])과 일치한다.
 export const CALLBACK_RETRY_DELAYS_SECONDS = [60, 480, 3600];
+// 임의(휴리스틱) 상한: 비신뢰 env 배열 폭주를 막기 위한 재시도 횟수 상한.
+const MAX_RETRY_DELAY_COUNT = 10;
+// 실측·계약 상한: 리허설 최대 백오프(3600초)를 넘기지 않도록 고정한다.
+const MAX_RETRY_DELAY_SECONDS = 3600;
+
+export function parseRetryDelaysSeconds(raw) {
+  if (raw === undefined || raw === "") return CALLBACK_RETRY_DELAYS_SECONDS;
+  if (typeof raw !== "string") {
+    throw new Error("EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS must be a comma-separated list of seconds");
+  }
+  const parts = raw.split(",");
+  if (parts.length > MAX_RETRY_DELAY_COUNT) {
+    throw new Error(`EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS exceeds ${MAX_RETRY_DELAY_COUNT} entries`);
+  }
+  return parts.map((part) => {
+    if (!/^\d+$/.test(part)) {
+      throw new Error("EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS must contain non-negative integers");
+    }
+    const seconds = Number(part);
+    if (!Number.isSafeInteger(seconds) || seconds > MAX_RETRY_DELAY_SECONDS) {
+      throw new Error(`EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS entry exceeds ${MAX_RETRY_DELAY_SECONDS}s`);
+    }
+    return seconds;
+  });
+}
 
 const httpClass = (status) => `${Math.floor(status / 100)}XX`;
 const retryable = (status) => status === 408 || status === 429 || status >= 500;
@@ -71,6 +97,7 @@ export async function sendReleaseCallback({
   retryDelaysSeconds = CALLBACK_RETRY_DELAYS_SECONDS,
   sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)),
   fetchImpl = fetch,
+  onProgress,
 }) {
   endpoint = validatedEndpoint(endpoint);
   const payloadBytes = JSON.stringify(payload);
@@ -83,28 +110,36 @@ export async function sendReleaseCallback({
     attempts: [],
     state: "PENDING",
   };
+  const notifyProgress = async (entry) => {
+    if (onProgress) await onProgress(artifact, entry);
+  };
 
   for (let index = 0; index <= retryDelaysSeconds.length; index += 1) {
     const currentState = await currentReleaseState(payload, currentManifestUrl, fetchImpl);
     if (currentState === "STALE_SUPERSEDED") {
       artifact.state = currentState;
       artifact.terminalReason = "CURRENT_RELEASE_ADVANCED";
+      await notifyProgress(null);
       return artifact;
     }
     if (currentState === "IDENTITY_MISMATCH") {
       artifact.state = "RECONCILIATION_REQUIRED";
       artifact.terminalReason = "CURRENT_RELEASE_IDENTITY_MISMATCH";
-      artifact.attempts.push({ attempt: index + 1, httpClass: currentState });
+      const entry = { attempt: index + 1, httpClass: currentState };
+      artifact.attempts.push(entry);
+      await notifyProgress(entry);
       return artifact;
     }
     if (currentState === "CURRENT_UNAVAILABLE") {
-      artifact.attempts.push({
+      const entry = {
         attempt: index + 1,
         httpClass: currentState,
         ...(index < retryDelaysSeconds.length
           ? { nextRetrySeconds: retryDelaysSeconds[index] }
           : {}),
-      });
+      };
+      artifact.attempts.push(entry);
+      await notifyProgress(entry);
       if (index < retryDelaysSeconds.length) {
         await sleep(retryDelaysSeconds[index]);
         continue;
@@ -113,23 +148,27 @@ export async function sendReleaseCallback({
     }
 
     const attempt = await sendAttempt(endpoint, token, payloadBytes, fetchImpl);
-    artifact.attempts.push({
+    const entry = {
       attempt: index + 1,
       httpClass: attempt.httpClass,
       ...(attempt.httpStatus === undefined ? {} : { httpStatus: attempt.httpStatus }),
       ...(attempt.state === "RETRY" && index < retryDelaysSeconds.length
         ? { nextRetrySeconds: retryDelaysSeconds[index] }
         : {}),
-    });
+    };
+    artifact.attempts.push(entry);
     if (attempt.state === "DELIVERED") {
       artifact.state = attempt.state;
+      await notifyProgress(entry);
       return artifact;
     }
+    await notifyProgress(entry);
     if (attempt.state === "STOP") break;
     if (index < retryDelaysSeconds.length) await sleep(retryDelaysSeconds[index]);
   }
 
   artifact.state = "RECONCILIATION_REQUIRED";
+  await notifyProgress(null);
   return artifact;
 }
 
@@ -152,6 +191,18 @@ async function fetchCurrentRelease(url, fetchImpl) {
   };
 }
 
+function formatProgressLine(artifact, entry) {
+  const parts = [`[release-callback]`, `state=${artifact.state}`];
+  if (entry) {
+    parts.push(`attempt=${entry.attempt}`, `httpClass=${entry.httpClass}`);
+    if (entry.httpStatus !== undefined) parts.push(`httpStatus=${entry.httpStatus}`);
+    if (entry.nextRetrySeconds !== undefined) parts.push(`nextRetrySeconds=${entry.nextRetrySeconds}`);
+  } else if (artifact.terminalReason) {
+    parts.push(`terminalReason=${artifact.terminalReason}`);
+  }
+  return `${parts.join(" ")}\n`;
+}
+
 async function main() {
   const { payloadPath, outputPath, githubOutputPath } = runnerPaths(process.env);
   const endpoint = process.env.EASYSUBWAY_DATAPACK_CALLBACK_URL;
@@ -160,11 +211,19 @@ async function main() {
   if (!endpoint || !token || !dataPackBaseUrl) {
     throw new Error("callback endpoint/token and data pack base URL env are required");
   }
+  const retryDelaysSeconds = parseRetryDelaysSeconds(
+    process.env.EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS,
+  );
   const artifact = await sendReleaseCallback({
     payload: JSON.parse(await readFile(payloadPath, "utf8")),
     endpoint,
     token,
     currentManifestUrl: `${dataPackBaseUrl.replace(/\/$/, "")}/catalog/current.json`,
+    retryDelaysSeconds,
+    onProgress: async (snapshot, entry) => {
+      await writeFile(outputPath, `${JSON.stringify(snapshot, null, 2)}\n`);
+      process.stderr.write(formatProgressLine(snapshot, entry));
+    },
   });
   await writeFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`);
   await appendFile(githubOutputPath, `state=${artifact.state}\n`);

@@ -4,7 +4,7 @@
   "files": [
     {
       "path": ".github/workflows/datapack-release.yml",
-      "sha256": "d09c350a1be46ad2c3af11affe81fd238349efa1463b706b27cc05f4af9c50b1"
+      "sha256": "8f82c06bff8a1d63bc5dd2fc9da3d3aedec8fac3f4c3f0f2a6f5b96c097383c7"
     },
     {
       "path": ".github/workflows/release-artifacts.yml",

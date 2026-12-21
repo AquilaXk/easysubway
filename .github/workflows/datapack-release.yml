@@ -1399,8 +1399,11 @@ jobs:
         if: ${{ !cancelled() && (steps.production-publish.outputs.manifestSha256 != '' || steps.no-change-release.outputs.manifestSha256 != '') }}
         id: callback-delivery
         continue-on-error: true
+        # 실측·체인 타임아웃 제약: publish 체인 한도(30분) 안에서 교착 없이 증적을 남기고 종결하도록 10분/3분 백오프로 제한한다.
+        timeout-minutes: 10
         env:
           EASYSUBWAY_DATAPACK_CALLBACK_URL: ${{ format('{0}/admin/api/datapack/release-callbacks', vars.DEPLOY_PUBLIC_API_BASE_URL) }}
+          EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS: "15,45,120"
           RELEASE_REQUEST_ID: ${{ steps.release-mode.outputs.release_request_id }}
           RELEASE_SEQUENCE: ${{ steps.production-publish.outputs.releaseSequence || steps.no-change-release.outputs.releaseSequence }}
           TARGET_CHANNEL: ${{ steps.release-mode.outputs.target_channel }}

@@ -6,7 +6,11 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { sendReleaseCallback } from "./send-release-callback.mjs";
+import {
+  CALLBACK_RETRY_DELAYS_SECONDS,
+  parseRetryDelaysSeconds,
+  sendReleaseCallback,
+} from "./send-release-callback.mjs";
 import { buildReleaseCallback, canonicalCallbackMessage } from "./build-release-callback.mjs";
 
 const secret = "callback-secret-never-log-1234567890";
@@ -455,4 +459,93 @@ test("CLI는 RUNNER_TEMP 밖의 GitHub output 경로를 거부한다", async () 
 
   assert.equal(exitCode, 1);
   assert.match(Buffer.concat(stderr).toString("utf8"), /GITHUB_OUTPUT must be inside RUNNER_TEMP/);
+});
+
+test("parseRetryDelaysSeconds는 미설정 시 기본값을 쓰고 잘못된 입력은 fail-closed 거부한다", () => {
+  assert.deepEqual(parseRetryDelaysSeconds(undefined), CALLBACK_RETRY_DELAYS_SECONDS);
+  assert.deepEqual(parseRetryDelaysSeconds(""), CALLBACK_RETRY_DELAYS_SECONDS);
+  assert.deepEqual(parseRetryDelaysSeconds("15,45,120"), [15, 45, 120]);
+  assert.deepEqual(parseRetryDelaysSeconds("0"), [0]);
+  for (const bad of ["-1", "15,,30", "15,abc", "1.5", "3601", "1,1,1,1,1,1,1,1,1,1,1"]) {
+    assert.throws(() => parseRetryDelaysSeconds(bad), /EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS/);
+  }
+});
+
+test("중간 재시도 대기 중 실패해도 이전 시도 증적이 onProgress로 즉시 기록된다", async () => {
+  const snapshots = [];
+  await assert.rejects(
+    sendReleaseCallback({
+      payload,
+      endpoint: "https://api.example.com/callback",
+      token,
+      retryDelaysSeconds: [60],
+      fetchImpl: async () => new Response(null, { status: 502 }),
+      onProgress: async (artifact) => {
+        snapshots.push(structuredClone(artifact));
+      },
+      sleep: async () => {
+        throw new Error("cancelled during sleep");
+      },
+    }),
+    /cancelled during sleep/,
+  );
+
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0].state, "PENDING");
+  assert.deepEqual(snapshots[0].attempts, [
+    { attempt: 1, httpClass: "5XX", httpStatus: 502, nextRetrySeconds: 60 },
+  ]);
+});
+
+test("CLI는 bounded retry env로 502를 빠르게 종결하고 시크릿 없는 진행 로그와 증적을 남긴다", async () => {
+  const currentBytes = Buffer.from(JSON.stringify({ channel: payload.channel, releaseSequence: payload.releaseSequence }));
+  let callbackRequests = 0;
+  await withServer((request, response) => {
+    if (request.url === "/catalog/current.json") return response.writeHead(200).end(currentBytes);
+    callbackRequests += 1;
+    return response.writeHead(502).end();
+  }, async (endpoint) => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "callback-sender-502-"));
+    const stage = path.join(directory, "easysubway-datapack-stage");
+    const payloadPath = path.join(stage, "release-callback.json");
+    const artifactPath = path.join(stage, "release-callback-delivery.json");
+    const githubOutputPath = path.join(directory, "github-output");
+    await mkdir(stage, { recursive: true });
+    await writeFile(payloadPath, JSON.stringify({
+      ...payload,
+      manifestSha256: createHash("sha256").update(currentBytes).digest("hex"),
+    }));
+
+    const stderr = [];
+    const exitCode = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [
+        new URL("./send-release-callback.mjs", import.meta.url).pathname,
+      ], {
+        env: {
+          ...process.env,
+          RUNNER_TEMP: directory,
+          GITHUB_OUTPUT: githubOutputPath,
+          EASYSUBWAY_DATAPACK_CALLBACK_URL: endpoint,
+          EASYSUBWAY_DATAPACK_WORKFLOW_TOKEN: token,
+          EASYSUBWAY_DATA_PACK_BASE_URL: new URL(endpoint).origin,
+          EASYSUBWAY_DATAPACK_CALLBACK_RETRY_DELAYS_SECONDS: "0,0",
+        },
+      });
+      child.stderr.on("data", (chunk) => stderr.push(chunk));
+      child.once("error", reject);
+      child.once("exit", resolve);
+    });
+
+    const stderrText = Buffer.concat(stderr).toString("utf8");
+    const artifact = JSON.parse(await readFile(artifactPath, "utf8"));
+    assert.equal(exitCode, 2);
+    assert.equal(callbackRequests, 3);
+    assert.equal(await readFile(githubOutputPath, "utf8"), "state=RECONCILIATION_REQUIRED\n");
+    assert.equal(artifact.state, "RECONCILIATION_REQUIRED");
+    assert.equal(artifact.attempts.length, 3);
+    assert.ok(artifact.attempts.every((entry) => entry.httpClass === "5XX" && entry.httpStatus === 502));
+    assert.match(stderrText, /attempt=1.*httpClass=5XX.*httpStatus=502/);
+    assert.equal(stderrText.includes(token), false);
+    assert.equal(stderrText.includes(secret), false);
+  });
 });
