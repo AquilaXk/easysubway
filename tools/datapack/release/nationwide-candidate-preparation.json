@@ -63,7 +63,7 @@
       },
       "itxCoverageContract": {
         "path": "tools/datapack/itx-cheongchun-coverage-contract.json",
-        "sha256": "9eb66fc21047128a151018a0ddc8345cc3dd5367cff8d1bf23e879e00a09d672"
+        "sha256": "d51371e75e5b81e1a6175f4eb81f656d9c86ba63a333659ab9a75b1fbd4cc0c2"
       },
       "incheonTimetables": {
         "line1": {
@@ -114,8 +114,8 @@
         }
       ]
     },
-    "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json",
-    "itxTopologyEvidenceSha256": "88e24c8a8ffc3341294d6ecea04a479f3874e8538de1c02aed51e2a5a0adbd84",
+    "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json",
+    "itxTopologyEvidenceSha256": "8c57aa23bb6635cdc72bbfcba30bf664489c244e311694c831888a1d5cda8113",
     "derivedDistanceDirections": [
       {
         "directionKey": "station-021157f2f07e:line-558d0bd8312d->seoul-4",
@@ -7852,27 +7852,27 @@
     ]
   },
   "releaseIdentity": {
-    "candidateId": "nationwide-candidate-20261220-seq213",
-    "publishedAt": "2026-12-20T12:48:38.569Z",
-    "releaseSequence": 213
+    "candidateId": "nationwide-candidate-20261221-seq214",
+    "publishedAt": "2026-12-21T01:10:29.704Z",
+    "releaseSequence": 214
   },
   "builderIdentity": {
-    "gitSha": "936a16ec89079e3b7742372b5eae75442adf7ed4",
+    "gitSha": "cda0cfab6121f3e9a28ed6a482e1ca58766f7411",
     "version": "build-datapack.mjs@26"
   },
   "authority": {
-    "candidateId": "nationwide-candidate-20261220-seq213",
+    "candidateId": "nationwide-candidate-20261221-seq214",
     "scopeId": "nationwide_routing_android_v1",
-    "approvalId": "release-request-nationwide-candidate-20261220-seq213",
-    "requestedBy": "datapack-scheduled-refresh",
-    "approvedBy": "datapack-release-gates"
+    "approvalId": "release-request-nationwide-candidate-20261221-seq214",
+    "requestedBy": "data-operator-lead",
+    "approvedBy": "data-release-authority"
   },
   "routeEdgeInput": {
     "path": "tools/datapack/release/nationwide-route-edge-input.json",
-    "sha256": "68b3edbce2ceb951e6376d6cfc2542fb0c25adf6b9bf7b000a32cd4eb0ae196b"
+    "sha256": "34a5381b3e10ed3ef2527d0ddd169bc088cb8f3168897b251778ccac7515edfe"
   },
   "stationLineInput": {
     "path": "tools/datapack/release/nationwide-station-line-input.json",
-    "sha256": "f3831848e0ba099682a9c70179f22e5210e20c6d4ab45d6acb3dc03d1fd063f0"
+    "sha256": "318ef3b4e1001ca85038a79a53a4cc5a43b0f539d10d9bb5e7aa8641b6a2d53a"
   }
 }

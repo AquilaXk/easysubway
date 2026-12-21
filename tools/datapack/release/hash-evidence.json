@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "936a16ec89079e3b7742372b5eae75442adf7ed4",
+  "builderGitSha": "cda0cfab6121f3e9a28ed6a482e1ca58766f7411",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -18,9 +18,9 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "routeEvidenceLedgerHash": {
-      "value": "cfe6e6513493770f7095f5e47ccbe6dc3d9f80ac3254d0aedd28ad2ec746e0ec",
+      "value": "bdf0c82069a5a8993ce958fd4ee03259c10886f19286f2e2a5f8e2107ce2c7c4",
       "exporterKind": "route-evidence",
-      "rowCount": 2182,
+      "rowCount": 2186,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "approvedOverrideSetHash": {
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "9c54b35f1b926f47e76f37369ce75eb5cbbe2ffd284e290fc14cb5b64231f410"
+    "value": "36b678fcd676048ae1a35e291fb23f59a17c8f5a392a26378a15db0c37044ae6"
   },
   "sourceInventorySha256": {
-    "value": "adad6e479b3d2d4e6f837eade51278bf4fc439be3b2820b4384684da8c154bab"
+    "value": "57bb50594212b67e50883325b72ea00f98c32ecf19b8480fbdec3b411be27391"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "024472237963d258effcc3c4b22b4368419dd2d40cbdad7bedb93a18306f8bf3"
+    "sha256": "372aaa40df651da68c7e929d6829529266268c788f99a4dbf5689986e6fd8c3b"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261220-seq213"
+      "value": "nationwide-candidate-20261221-seq214"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261220-seq213"
+      "value": "release-request-nationwide-candidate-20261221-seq214"
     }
   },
   "perSourceEvidence": [
@@ -70,7 +70,7 @@
       "snapshotId": "seoul-metro-transfer-distance-duration-20261115T024033480Z",
       "rawSha256": "3d872c9ac390426b5e0e26fa1916ae9d9a44b70077b632d3c85cb8e82381f7cf",
       "adminReviewRecordHash": "f1636fbd2b36b2687fc8d728290158ca934461276936036606bc03a3156d594e",
-      "perSourceSnapshotSetHash": "2f9fc7a512f1392065eeafac3ce990628e6891f2e46ddd3d0b04dbc03cb58ae1"
+      "perSourceSnapshotSetHash": "6f7547aa246fd9e4b8852629f670fbbecf9d4826fe41352c3779b6add7fe3255"
     },
     {
       "sourceId": "incheon-transit-accessibility",
@@ -78,13 +78,6 @@
       "rawSha256": "2e2f0cd3ab20e347d807e848e90cf46eda8196bd5aee839d8baf15ca19c3c16f",
       "adminReviewRecordHash": "3c705c2f2d65bd171d2cd4125266c63d0c3dee506cd76405e727573955f580f4",
       "perSourceSnapshotSetHash": "1016d14ea640effedb07042fb8a771e2c92975389cb4ec39d8dcba915a8662ee"
-    },
-    {
-      "sourceId": "seoul-metro-accessibility",
-      "snapshotId": "seoul-metro-accessibility-20261219T082332844Z",
-      "rawSha256": "f5b4790ee0aa999472a2d2828ff16f27c122c5f8258b92b2acd9a6bf65faa024",
-      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
-      "perSourceSnapshotSetHash": "e19bdf237ffd3220b74105c98e7857dc28aee43970a16565395521d85f919bc7"
     },
     {
       "sourceId": "capital-route-topology",
@@ -97,27 +90,6 @@
         }
       ],
       "perSourceSnapshotSetHash": "982010284cda2d6b02ce07d0f5984f14ed6efd08864a7d29a52250a30f2cf018"
-    },
-    {
-      "sourceId": "kric-subway-timetable-station-lines",
-      "snapshotId": "kric-subway-timetable-station-lines-20261219",
-      "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-      "adminReviewRecordHash": "da17800ea0a5957348ba08dca927b7759f15ad7cc53def517ca29a09a690b215",
-      "perSourceSnapshotSetHash": "55fec65f39a337591a07afa57ade193039429c0cc0db552c4b0f01b6a84a54e8"
-    },
-    {
-      "sourceId": "seoulmetro-station-line-info",
-      "snapshotId": "seoulmetro-station-line-info-revalidated-20261219",
-      "rawSha256": "6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b",
-      "adminReviewRecordHash": "c64feb8bd9bf6db8be936f11d7fe3e8d5a867b16be6e037f13bf55da01e2be4d",
-      "perSourceSnapshotSetHash": "562a45691f5cf35a333f94223aa46df97c2c4b13d4da9d855c05bbe3c1424ba7"
-    },
-    {
-      "sourceId": "kric-subway-timetable",
-      "snapshotId": "kric-subway-timetable-line4-pilot-20261219",
-      "rawSha256": "92f93e4e59f13b57f6fbaa28b6e53c14add6a34696d363365134a7246bc21544",
-      "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
-      "perSourceSnapshotSetHash": "17bccfc9fe2d45e155184938937b8ae8277fc7365201dac6086e005125d5ecff"
     },
     {
       "sourceId": "korail-metropolitan-timetable-file",
@@ -355,6 +327,34 @@
       "rawSha256": "5ac8f3edd6070bc910ff73186f9d6b004a9bb1154f3067fcd521f97c80dcc09c",
       "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
       "perSourceSnapshotSetHash": "1ff3d5db9e0c8120432d2605be0cf965faa8b6b05ef6e89cf7393a7064f3671b"
+    },
+    {
+      "sourceId": "seoul-metro-accessibility",
+      "snapshotId": "seoul-metro-accessibility-20261220T185119790Z",
+      "rawSha256": "6c609cd1d7a26e50617e20b12d28fae1c987e8cfda52218f645355c7ac96f773",
+      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
+      "perSourceSnapshotSetHash": "efec877801a587766c2762e0287c98e29acc876e7f5262d901d92ede4e61d448"
+    },
+    {
+      "sourceId": "kric-subway-timetable-station-lines",
+      "snapshotId": "kric-subway-timetable-station-lines-20261220",
+      "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+      "adminReviewRecordHash": "da17800ea0a5957348ba08dca927b7759f15ad7cc53def517ca29a09a690b215",
+      "perSourceSnapshotSetHash": "0e7efb31c041d9e1c5a9ab43951108ef8e1a96bf31475a8677652d1e15da5a5c"
+    },
+    {
+      "sourceId": "seoulmetro-station-line-info",
+      "snapshotId": "seoulmetro-station-line-info-revalidated-20261220",
+      "rawSha256": "6e6060813eb9d029d5ffc0259a59553b37bfbd902fe1e03ff8246da3453bc29b",
+      "adminReviewRecordHash": "c64feb8bd9bf6db8be936f11d7fe3e8d5a867b16be6e037f13bf55da01e2be4d",
+      "perSourceSnapshotSetHash": "1734fce4a41cb13acb3d1f10ba51241e70d1636c8c9619b2d54cee5e06011844"
+    },
+    {
+      "sourceId": "kric-subway-timetable",
+      "snapshotId": "kric-subway-timetable-line4-pilot-20261220",
+      "rawSha256": "df83a55db8a13b05d366406019f711d0b769179807afb8d3410eb86ac7cda514",
+      "adminReviewRecordHash": "5d153bb7867cc9801b9168477cfe18013e2617adcc8f6e550fa846aaa4beceed",
+      "perSourceSnapshotSetHash": "831bcd304afd225579399dbb93aea311f8fa8a89a03d23f991d6a69a52f5caee"
     }
   ],
   "officialOdFareEvidence": {

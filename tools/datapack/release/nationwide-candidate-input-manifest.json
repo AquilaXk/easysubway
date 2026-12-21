@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "artifactKind": "nationwide-candidate-input-manifest",
-  "candidateId": "nationwide-candidate-20261220-seq213",
-  "candidateBuildSpecSha256": "a66cd0622a2c0b4c56f8106d977b335761a0fcbce4d2b51f9d0d640ca1a936ce",
-  "preparationSha256": "441af9a925904fa90c657b926e1c086b2ea45e1931177ced3c6e2f2f56a546a4",
-  "fanInSha256": "e2bf18e090292a9693c93f7036255a16812714ab4423738e187a7101ec229da7",
+  "candidateId": "nationwide-candidate-20261221-seq214",
+  "candidateBuildSpecSha256": "f91e6676c64430663c842093f6065f2cbe6fd6366c285128ac1e2c8633427514",
+  "preparationSha256": "7fb641cb1046704f391c5bc3539d61e309eac057ff3782e54b84e1c554f9a76a",
+  "fanInSha256": "c09a419d20aa1c8ef7d2dbd2329a7fc8d330a55b2edb97998b2245cec8a55c37",
   "objectKeyPrefix": "candidate-inputs/sha256/",
   "files": [
     {
@@ -19,12 +19,12 @@
     },
     {
       "path": "tools/datapack/itx-cheongchun-coverage-contract.json",
-      "sha256": "9eb66fc21047128a151018a0ddc8345cc3dd5367cff8d1bf23e879e00a09d672",
-      "byteSize": 14856
+      "sha256": "d51371e75e5b81e1a6175f4eb81f656d9c86ba63a333659ab9a75b1fbd4cc0c2",
+      "byteSize": 14469
     },
     {
-      "path": "tools/datapack/itx-cheongchun-topology-evidence-20261217193012194.json",
-      "sha256": "88e24c8a8ffc3341294d6ecea04a479f3874e8538de1c02aed51e2a5a0adbd84",
+      "path": "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json",
+      "sha256": "8c57aa23bb6635cdc72bbfcba30bf664489c244e311694c831888a1d5cda8113",
       "byteSize": 2200
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-      "sha256": "e2bf18e090292a9693c93f7036255a16812714ab4423738e187a7101ec229da7",
+      "sha256": "c09a419d20aa1c8ef7d2dbd2329a7fc8d330a55b2edb97998b2245cec8a55c37",
       "byteSize": 36816
     },
     {
@@ -64,7 +64,7 @@
     },
     {
       "path": "tools/datapack/release/current-transfer-topology-metrics.json",
-      "sha256": "e67e9cb892398ad18453e9054a99a47df91f12f20257dc00ff3f5334bc55e57a",
+      "sha256": "32a553520bfa7c8cf4d43db82ce4847167f2f3bbe31718c291563ed9dfcd10c7",
       "byteSize": 86578
     },
     {
@@ -74,12 +74,12 @@
     },
     {
       "path": "tools/datapack/release/source-snapshots.json",
-      "sha256": "8271284b9ce75edd074be09e694af75d57a38a1357298b9dbb455bc11c79074e",
-      "byteSize": 7740675
+      "sha256": "b3ae13fb7623f78d18a6e9fc5750c9a254972b37d30e1a99febd95d19272acf2",
+      "byteSize": 7770772
     },
     {
       "path": "tools/datapack/reports/nationwide-coverage-tally.json",
-      "sha256": "1c2aa51215c986f95094fa28fd56dd208519e9eb0f8eeb8e2295cdc1fa6d3bdf",
+      "sha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3",
       "byteSize": 222917
     },
     {
@@ -89,8 +89,8 @@
     },
     {
       "path": "tools/datapack/source-inventory.json",
-      "sha256": "d3945560fafbbe5ae8385d79800c65bc9bcd79b39a47c6143b5288ae509b644e",
-      "byteSize": 426822
+      "sha256": "250b1eb2d34fa221711c4c45645ac79fd301ba5c83d76e98fe2753be57e69a71",
+      "byteSize": 432605
     },
     {
       "path": "tools/datapack/sources/busan-transportation-accessibility-7597fd83c8d211bd933d9befe626f0d9f36ad07c5aa515eb21072b5fe2597ba6-20261220.json",
@@ -168,6 +168,11 @@
       "byteSize": 65917
     },
     {
+      "path": "tools/datapack/sources/itx-cheongchun-source-timetable-20261220184248623.json",
+      "sha256": "d481bbba35080316daf12e2fada97d513943b0a8aa08292cdd3c353cc3ed7a2b",
+      "byteSize": 1045375
+    },
+    {
       "path": "tools/datapack/sources/korail-metropolitan-planned-timetable-e3ceb2b32a9b11415db3617eef844a913ab2037bf8860db91d2a26eb2d9b3872.json",
       "sha256": "669b88522c7e32f4e27dc0c518aae55125b63f4ead8257262a2b585707c95f85",
       "byteSize": 614094
@@ -213,8 +218,8 @@
       "byteSize": 797384
     },
     {
-      "path": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-      "sha256": "39c6e6d17c8974f556cc31687bd3154ea81f7306aeb2b5f0351c5195c0f941af",
+      "path": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+      "sha256": "d667236280c1697b79fa912b0e4e945b6b0d249ddf4d3a5d365808e3a48e31db",
       "byteSize": 10461819
     },
     {

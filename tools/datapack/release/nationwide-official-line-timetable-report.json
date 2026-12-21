@@ -9,7 +9,7 @@
       "snapshotId": "kric-nationwide-timetable-file-korail-c186585ec0750b5b2bdbcc27fc38a4a2fa293034c43010b88386e0377c8242de",
       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
       "recordsSha256": "c186585ec0750b5b2bdbcc27fc38a4a2fa293034c43010b88386e0377c8242de",
-      "observedAt": "2026-12-19T18:38:45.118Z",
+      "observedAt": "2026-12-20T23:42:18.464Z",
       "lines": [
         {
           "lineId": "line-051552e50435",
@@ -793,10 +793,10 @@
     {
       "name": "stationLines",
       "sourceId": "kric-subway-timetable-station-lines",
-      "snapshotId": "kric-subway-timetable-station-lines-20261219",
-      "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-      "recordsSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b",
-      "observedAt": "2026-12-19T18:41:16.832Z",
+      "snapshotId": "kric-subway-timetable-station-lines-20261220",
+      "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+      "recordsSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697",
+      "observedAt": "2026-12-20T23:44:52.997Z",
       "lines": [
         {
           "lineId": "line-8604048b6430",

@@ -15,11 +15,11 @@
       },
       "tally": {
         "path": "tools/datapack/reports/nationwide-coverage-tally.json",
-        "sha256": "1c2aa51215c986f95094fa28fd56dd208519e9eb0f8eeb8e2295cdc1fa6d3bdf"
+        "sha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3"
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "d3945560fafbbe5ae8385d79800c65bc9bcd79b39a47c6143b5288ae509b644e"
+        "sha256": "250b1eb2d34fa221711c4c45645ac79fd301ba5c83d76e98fe2753be57e69a71"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,15 +27,15 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "8271284b9ce75edd074be09e694af75d57a38a1357298b9dbb455bc11c79074e"
+        "sha256": "b3ae13fb7623f78d18a6e9fc5750c9a254972b37d30e1a99febd95d19272acf2"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "e2bf18e090292a9693c93f7036255a16812714ab4423738e187a7101ec229da7",
-        "fanInSha256": "a826c814ae09f2fbd3b9863357c459a2e1207ace26f5928c146deb7ff25c9bfb",
+        "sha256": "c09a419d20aa1c8ef7d2dbd2329a7fc8d330a55b2edb97998b2245cec8a55c37",
+        "fanInSha256": "0d8f8cee98d0bc6086596a0a3230dcd95799bf7ed4c26e1ab41b347da44928b9",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
-        "sourceSetSha256": "704fd2e21157e3fa0c166ce15cb275a7fec984dfd8ab77dc15418e6a17a67c7c",
-        "regionalMatrixSha256": "1c2aa51215c986f95094fa28fd56dd208519e9eb0f8eeb8e2295cdc1fa6d3bdf"
+        "sourceSetSha256": "f580f4ad59fec134ea895c84981784d654290a658e3f45f3cbd8de57b3a6aed4",
+        "regionalMatrixSha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3"
       }
     }
   },
@@ -4406,13 +4406,13 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "observedDataUpdatedAt": "2026-12-19",
-              "retrievedAt": "2026-12-19",
+              "observedDataUpdatedAt": "2026-12-20",
+              "retrievedAt": "2026-12-20",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z"
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -4421,8 +4421,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                "freshnessExpiresAt": "2027-01-18T18:41:16.832Z"
+                "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                "freshnessExpiresAt": "2027-01-19T23:44:52.997Z"
               }
             }
           ]
@@ -4439,10 +4439,10 @@
                   "issue": 903,
                   "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
                   "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-                  "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z",
+                  "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z",
                   "lineIds": [
                     "line-8604048b6430",
                     "line-828f04afc588",
@@ -4452,9 +4452,9 @@
                   ],
                   "tripCount": 3956,
                   "stopTimeCount": 50754,
-                  "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
+                  "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
                   "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-                  "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
+                  "contentSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -4479,9 +4479,9 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "snapshotId": "kric-subway-timetable-station-lines-20261219",
-              "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261219/9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735.json"
+              "snapshotId": "kric-subway-timetable-station-lines-20261220",
+              "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261220/11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7.json"
             }
           ]
         },
@@ -5861,27 +5861,12 @@
           ]
         },
         "freshnessLineage": {
-          "state": "EVIDENCED",
-          "refs": [
-            {
-              "sourceId": "incheon-line2-train-timetable",
-              "observedDataUpdatedAt": "2025-06-30",
-              "retrievedAt": "2026-12-19",
-              "admissionEvidence": [
-                {
-                  "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T12:51:01.805Z",
-                  "freshUntil": "2026-12-20T12:51:01.805Z"
-                },
-                {
-                  "kind": "admissionEvidence",
-                  "capturedAt": null,
-                  "freshUntil": null
-                }
-              ],
-              "currentHead": null
-            }
-          ]
+          "state": "PENDING",
+          "reason": "CURRENT_SOURCE_SNAPSHOT_HEAD_REQUIRED",
+          "owner": {
+            "issue": 459,
+            "issueUrl": "https://github.com/AquilaXk/easysubway-data/issues/459"
+          }
         },
         "admissionLineage": {
           "state": "PENDING",
@@ -6587,27 +6572,12 @@
           ]
         },
         "freshnessLineage": {
-          "state": "EVIDENCED",
-          "refs": [
-            {
-              "sourceId": "incheon-line1-train-timetable",
-              "observedDataUpdatedAt": "2025-04-12",
-              "retrievedAt": "2026-12-19",
-              "admissionEvidence": [
-                {
-                  "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T12:51:01.805Z",
-                  "freshUntil": "2026-12-20T12:51:01.805Z"
-                },
-                {
-                  "kind": "admissionEvidence",
-                  "capturedAt": null,
-                  "freshUntil": null
-                }
-              ],
-              "currentHead": null
-            }
-          ]
+          "state": "PENDING",
+          "reason": "CURRENT_SOURCE_SNAPSHOT_HEAD_REQUIRED",
+          "owner": {
+            "issue": 459,
+            "issueUrl": "https://github.com/AquilaXk/easysubway-data/issues/459"
+          }
         },
         "admissionLineage": {
           "state": "PENDING",
@@ -13357,13 +13327,13 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "observedDataUpdatedAt": "2026-12-19",
-              "retrievedAt": "2026-12-19",
+              "observedDataUpdatedAt": "2026-12-20",
+              "retrievedAt": "2026-12-20",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z"
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -13372,8 +13342,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                "freshnessExpiresAt": "2027-01-18T18:41:16.832Z"
+                "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                "freshnessExpiresAt": "2027-01-19T23:44:52.997Z"
               }
             }
           ]
@@ -13390,10 +13360,10 @@
                   "issue": 903,
                   "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
                   "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-                  "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z",
+                  "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z",
                   "lineIds": [
                     "line-8604048b6430",
                     "line-828f04afc588",
@@ -13403,9 +13373,9 @@
                   ],
                   "tripCount": 3956,
                   "stopTimeCount": 50754,
-                  "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
+                  "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
                   "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-                  "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
+                  "contentSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -13430,9 +13400,9 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "snapshotId": "kric-subway-timetable-station-lines-20261219",
-              "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261219/9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735.json"
+              "snapshotId": "kric-subway-timetable-station-lines-20261220",
+              "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261220/11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7.json"
             }
           ]
         },
@@ -14001,13 +13971,13 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "observedDataUpdatedAt": "2026-12-19",
-              "retrievedAt": "2026-12-19",
+              "observedDataUpdatedAt": "2026-12-20",
+              "retrievedAt": "2026-12-20",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z"
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -14016,8 +13986,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                "freshnessExpiresAt": "2027-01-18T18:41:16.832Z"
+                "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                "freshnessExpiresAt": "2027-01-19T23:44:52.997Z"
               }
             }
           ]
@@ -14034,10 +14004,10 @@
                   "issue": 903,
                   "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
                   "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-                  "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z",
+                  "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z",
                   "lineIds": [
                     "line-8604048b6430",
                     "line-828f04afc588",
@@ -14047,9 +14017,9 @@
                   ],
                   "tripCount": 3956,
                   "stopTimeCount": 50754,
-                  "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
+                  "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
                   "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-                  "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
+                  "contentSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -14074,9 +14044,9 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "snapshotId": "kric-subway-timetable-station-lines-20261219",
-              "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261219/9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735.json"
+              "snapshotId": "kric-subway-timetable-station-lines-20261220",
+              "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261220/11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7.json"
             }
           ]
         },
@@ -15783,13 +15753,13 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "observedDataUpdatedAt": "2026-12-19",
-              "retrievedAt": "2026-12-19",
+              "observedDataUpdatedAt": "2026-12-20",
+              "retrievedAt": "2026-12-20",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z"
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -15798,8 +15768,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                "freshnessExpiresAt": "2027-01-18T18:41:16.832Z"
+                "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                "freshnessExpiresAt": "2027-01-19T23:44:52.997Z"
               }
             }
           ]
@@ -15816,10 +15786,10 @@
                   "issue": 903,
                   "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
                   "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-                  "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z",
+                  "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z",
                   "lineIds": [
                     "line-8604048b6430",
                     "line-828f04afc588",
@@ -15829,9 +15799,9 @@
                   ],
                   "tripCount": 3956,
                   "stopTimeCount": 50754,
-                  "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
+                  "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
                   "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-                  "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
+                  "contentSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -15856,9 +15826,9 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "snapshotId": "kric-subway-timetable-station-lines-20261219",
-              "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261219/9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735.json"
+              "snapshotId": "kric-subway-timetable-station-lines-20261220",
+              "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261220/11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7.json"
             }
           ]
         },
@@ -17598,13 +17568,13 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "observedDataUpdatedAt": "2026-12-19",
-              "retrievedAt": "2026-12-19",
+              "observedDataUpdatedAt": "2026-12-20",
+              "retrievedAt": "2026-12-20",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z"
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -17613,8 +17583,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                "freshnessExpiresAt": "2027-01-18T18:41:16.832Z"
+                "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                "freshnessExpiresAt": "2027-01-19T23:44:52.997Z"
               }
             }
           ]
@@ -17631,10 +17601,10 @@
                   "issue": 903,
                   "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
                   "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-                  "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z",
+                  "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z",
                   "lineIds": [
                     "line-8604048b6430",
                     "line-828f04afc588",
@@ -17644,9 +17614,9 @@
                   ],
                   "tripCount": 3956,
                   "stopTimeCount": 50754,
-                  "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
+                  "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
                   "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-                  "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
+                  "contentSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -17671,9 +17641,9 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "snapshotId": "kric-subway-timetable-station-lines-20261219",
-              "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261219/9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735.json"
+              "snapshotId": "kric-subway-timetable-station-lines-20261220",
+              "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261220/11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7.json"
             }
           ]
         },
@@ -18242,13 +18212,13 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "observedDataUpdatedAt": "2026-12-19",
-              "retrievedAt": "2026-12-19",
+              "observedDataUpdatedAt": "2026-12-20",
+              "retrievedAt": "2026-12-20",
               "admissionEvidence": [
                 {
                   "kind": "scheduleAdmissionEvidence",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z"
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -18257,8 +18227,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                "freshnessExpiresAt": "2027-01-18T18:41:16.832Z"
+                "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                "freshnessExpiresAt": "2027-01-19T23:44:52.997Z"
               }
             }
           ]
@@ -18275,10 +18245,10 @@
                   "issue": 903,
                   "materializer": "tools/datapack/lib/kric-station-timetable-api-trips.mjs",
                   "verificationTest": "tools/datapack/register-kric-station-timetables.test.mjs",
-                  "snapshotId": "kric-subway-timetable-station-lines-20261219",
-                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261219.json",
-                  "capturedAt": "2026-12-19T18:39:31.281Z",
-                  "freshUntil": "2027-01-18T18:41:16.832Z",
+                  "snapshotId": "kric-subway-timetable-station-lines-20261220",
+                  "snapshotPath": "tools/datapack/sources/kric-subway-timetable-station-lines-20261220.json",
+                  "capturedAt": "2026-12-20T23:42:56.981Z",
+                  "freshUntil": "2027-01-19T23:44:52.997Z",
                   "lineIds": [
                     "line-8604048b6430",
                     "line-828f04afc588",
@@ -18288,9 +18258,9 @@
                   ],
                   "tripCount": 3956,
                   "stopTimeCount": 50754,
-                  "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
+                  "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
                   "tripsSha256": "0511c2b1e7c4e1481940b5978568249c25d2f5e7f18bcfc171f6d4a97e1fb99b",
-                  "contentSha256": "eefe329e0d0ca568bb2aabc79fa5fb0ebfbedacc721d0755889c1d6a6810697b"
+                  "contentSha256": "0a1fbade4b48f44a2d1179d02902ad4b1334a0252960d85084c367cc5d45e697"
                 },
                 {
                   "kind": "admissionEvidence",
@@ -18315,9 +18285,9 @@
           "refs": [
             {
               "sourceId": "kric-subway-timetable-station-lines",
-              "snapshotId": "kric-subway-timetable-station-lines-20261219",
-              "rawSha256": "9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261219/9c34839769407731dba2c611e8523553c4e68c7b38ba6dfd018137f2215ec735.json"
+              "snapshotId": "kric-subway-timetable-station-lines-20261220",
+              "rawSha256": "11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7",
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/source-raw/kric-subway-timetable-station-lines/20261220/11a292ad82e0e4fd1d3245b4fc1b3856772991245b42b6e1968bbcc131402eb7.json"
             }
           ]
         },
@@ -30999,7 +30969,7 @@
                       "schedule_timetable"
                     ]
                   },
-                  "observedAt": "2026-12-19T18:38:45.118Z",
+                  "observedAt": "2026-12-20T23:42:18.464Z",
                   "reverifications": [
                     {
                       "observedAt": "2026-10-02T15:57:05.773Z",
@@ -31200,6 +31170,11 @@
                       "observedAt": "2026-12-19T18:38:45.118Z",
                       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
                       "collectionReceiptSha256": "b32f5bcfe914478950a6edde692b957bec87bca6c78bd70b2b0fd27d78bd84a9"
+                    },
+                    {
+                      "observedAt": "2026-12-20T23:42:18.464Z",
+                      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+                      "collectionReceiptSha256": "aff8fbfc0304973319e748ecdaecb10ce8e4210c5b89d8597569ecb300279710"
                     }
                   ]
                 },
@@ -31288,7 +31263,7 @@
                       "schedule_timetable"
                     ]
                   },
-                  "observedAt": "2026-12-19T18:38:45.118Z",
+                  "observedAt": "2026-12-20T23:42:18.464Z",
                   "reverifications": [
                     {
                       "observedAt": "2026-10-03T00:11:32.831Z",
@@ -31484,6 +31459,11 @@
                       "observedAt": "2026-12-19T18:38:45.118Z",
                       "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
                       "collectionReceiptSha256": "b32f5bcfe914478950a6edde692b957bec87bca6c78bd70b2b0fd27d78bd84a9"
+                    },
+                    {
+                      "observedAt": "2026-12-20T23:42:18.464Z",
+                      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+                      "collectionReceiptSha256": "aff8fbfc0304973319e748ecdaecb10ce8e4210c5b89d8597569ecb300279710"
                     }
                   ]
                 }
