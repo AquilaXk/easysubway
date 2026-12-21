@@ -39,6 +39,27 @@ FRAGMENT_FILE="contracts/documentation/documentation-fragment.json"
 CATALOG_FILE="contracts/documentation/documentation-system-catalog.json"
 FRAGMENT_TOOL="tools/repo/refresh-documentation-fragment.mjs"
 
+# Filter newline-separated candidate files by regex. grep exit 1 means no match;
+# any other failure must abort instead of silently skipping a guard.
+filter_matching_files() {
+  local pattern="$1"
+  local files="$2"
+  local matches=""
+  local status=0
+  if [[ -z "${files}" ]]; then
+    return 0
+  fi
+  matches="$(grep -E "${pattern}" <<< "${files}")" || status=$?
+  if [[ ${status} -eq 1 ]]; then
+    return 0
+  fi
+  if [[ ${status} -ne 0 ]]; then
+    echo "❌ [PRE-COMMIT] candidate file filtering failed (grep exit ${status}) for pattern: ${pattern}" >&2
+    exit "${status}"
+  fi
+  printf '%s\n' "${matches}"
+}
+
 # 2. Guard release refresh-bindings and governance inventory synchronization
 if [[ -f "${SYNC_BINDINGS_TOOL}" && -f "${POST_LAUNCH_GATE_FILE}" ]]; then
   if ! command -v node >/dev/null 2>&1; then
@@ -176,7 +197,7 @@ MOBILE_CANDIDATE_FILES="$(git -c core.quotepath=false diff --cached --name-only)
 if [[ -z "${MOBILE_CANDIDATE_FILES}" ]] && git rev-parse --verify HEAD >/dev/null 2>&1; then
   MOBILE_CANDIDATE_FILES="$(git -c core.quotepath=false diff --name-only HEAD)"
 fi
-MOBILE_DART_CHANGED="$(grep -E '^apps/mobile/.*\.dart$' <<< "${MOBILE_CANDIDATE_FILES}" || true)"
+MOBILE_DART_CHANGED="$(filter_matching_files '^apps/mobile/.*\.dart$' "${MOBILE_CANDIDATE_FILES}")"
 
 if [[ -n "${MOBILE_DART_CHANGED}" ]]; then
   if [[ -n "${FLUTTER_ROOT:-}" ]]; then
@@ -223,7 +244,7 @@ BACKEND_CANDIDATE_FILES="$(git -c core.quotepath=false diff --cached --name-only
 if [[ -z "${BACKEND_CANDIDATE_FILES}" ]] && git rev-parse --verify HEAD >/dev/null 2>&1; then
   BACKEND_CANDIDATE_FILES="$(git -c core.quotepath=false diff --name-only HEAD)"
 fi
-BACKEND_JAVA_CHANGED="$(grep -E '^backend/src/main/java/.*\.java$' <<< "${BACKEND_CANDIDATE_FILES}" || true)"
+BACKEND_JAVA_CHANGED="$(filter_matching_files '^backend/src/main/java/.*\.java$' "${BACKEND_CANDIDATE_FILES}")"
 
 if [[ -n "${BACKEND_JAVA_CHANGED}" ]]; then
   if ! command -v node >/dev/null 2>&1; then

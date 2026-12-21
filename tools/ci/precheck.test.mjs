@@ -891,6 +891,32 @@ test("precheck release-bindings fails fast with drift details and sync remediati
   assert.match(text, /npm run sync:release-bindings/);
 });
 
+test("runPrecheck emits per-check and total timings when timings are enabled", () => {
+  const checks = [
+    { name: "sync-a", run: () => ({ ok: true }) },
+    { name: "sync-b", run: () => ({ ok: true }) },
+  ];
+  const { lines, output } = collectOutput();
+  const result = runPrecheck({ checks, output, showTimings: true });
+  assert.equal(result.ok, true);
+  const text = lines.join("\n");
+  assert.match(text, /^PASS sync-a \(\d+ms\)$/m);
+  assert.match(text, /^PASS sync-b \(\d+ms\)$/m);
+  assert.match(text, /^PASS all 2 prechecks in \d+ms$/m);
+});
+
+test("check:all delegates to gates-only precheck with unique gate commands", () => {
+  const packageJson = JSON.parse(
+    readFileSync(path.join(repositoryRoot, "package.json"), "utf8"),
+  );
+  assert.equal(packageJson.scripts["check:all"], "node tools/ci/precheck.mjs --gates-only");
+  const noop = () => ({ ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null });
+  const gates = createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop });
+  assert.equal(gates.length, 8);
+  const commands = gates.map((check) => check.command.join(" "));
+  assert.equal(new Set(commands).size, commands.length);
+});
+
 test("runPrecheckAsync executes independent checks concurrently and emits per-check timings", async () => {
   let active = 0;
   let peakActive = 0;
@@ -979,6 +1005,22 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   const precheckSelfEdit = filterChecksForChangedFiles(checks, ["tools/ci/precheck.mjs"]);
   assert.equal(precheckSelfEdit.length, checks.length);
 
+  const packageSelfEdit = filterChecksForChangedFiles(checks, ["package.json"]);
+  assert.equal(packageSelfEdit.length, checks.length);
+
+  assert.deepEqual(
+    filterChecksForChangedFiles(checks, []).map((c) => c.name),
+    ["documentation-fragment-sync"],
+  );
+  assert.deepEqual(
+    filterChecksForChangedFiles(checks, ["README.md"]).map((c) => c.name),
+    ["documentation-fragment-sync"],
+  );
+  assert.deepEqual(
+    filterChecksForChangedFiles(checks, null).map((c) => c.name),
+    checks.map((c) => c.name),
+  );
+
   assert.deepEqual(
     createNodeGateChecks({ repositoryRoot, nodePath: "node", runCommand: noop }).map((c) => c.name),
     ["contracts", "boundaries", "workflow-security-contracts", "mirrors", "governance", "release-bindings", "release-governance-contracts", "documentation-fragment-sync"],
@@ -1009,6 +1051,7 @@ test("CI tooling production modules use an explicit comparator for every sort", 
 test("collectChangedFilesSinceBase disables git quotepath so non-ASCII paths match prefixes", () => {
   const { dir } = createTempCoverageRepo();
   try {
+    assert.deepEqual(collectChangedFilesSinceBase(dir, "origin/main"), []);
     const nonAsciiPath = path.join(dir, "apps/mobile/lib/features/sample/노선_도움.dart");
     writeFileSync(nonAsciiPath, "int helper() => 1;\n");
     const changed = collectChangedFilesSinceBase(dir, "origin/main");
