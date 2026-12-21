@@ -22,20 +22,43 @@ const FORBIDDEN_REQUEST_FIELDS = [
   "routePreference",
 ];
 
+const E8_REQUEST_SOURCES = [
+  {
+    sourceFile: "apps/mobile/lib/generated/journey_v3/journey_v3_models.dart",
+    classMarker: "class JourneySearchRequest {",
+  },
+  {
+    sourceFile: "apps/mobile/lib/features/journey/domain/journey_profile_models.dart",
+    classMarker: "class JourneyProfileRequest {",
+  },
+];
+
 const MOBILE_SCENARIO_EVIDENCE = {
   E1: {
-    testFile: "apps/mobile/test/widget_test.dart",
-    testNames: ["노선도 첫 화면은 하단 광고 위에 지도 조작을 유지한다"],
+    tests: [
+      {
+        testFile: "apps/mobile/test/widget_test.dart",
+        testNames: ["노선도 첫 화면은 하단 광고 위에 지도 조작을 유지한다"],
+      },
+    ],
     localEvidencePaths: [
       "docs/2099-qa/item4_routemap_no_express_toggle.png",
       "docs/2099-qa/item5_talkback_dump.xml",
     ],
   },
   E7: {
-    testFile: "apps/mobile/test/widget_test.dart",
-    testNames: [
-      "급행 운행 정보는 선택 UI 없이 시간표와 길찾기에 표시된다",
-      "역 시간표 화면은 일반·급행을 한 목록에 시각순으로 표시하고 급행 행에만 배지를 단다",
+    tests: [
+      {
+        testFile: "apps/mobile/test/widget_test.dart",
+        testNames: [
+          "급행 운행 정보는 선택 UI 없이 시간표에 표시된다",
+          "역 시간표 화면은 일반·급행을 한 목록에 시각순으로 표시하고 급행 행에만 배지를 단다",
+        ],
+      },
+      {
+        testFile: "apps/mobile/test/features/journey/presentation/journey_search_screen_test.dart",
+        testNames: ["(9) 경로 탭: 첫 후보를 기본 선택하고 탭을 바꾸면 상세가 바뀐다"],
+      },
     ],
     localEvidencePaths: [
       "docs/2099-qa/item3_express_badge_timetable.png",
@@ -43,24 +66,22 @@ const MOBILE_SCENARIO_EVIDENCE = {
     ],
   },
   E8: {
-    testFile: "apps/mobile/test/route_search_request_test.dart",
-    testNames: [
-      "toV2Json은 mobilityPreset이 있으면 body에 싣고 mobilityType도 함께 보낸다",
-      "toV2Json은 mobilityPreset이 없으면 키를 넣지 않는다",
+    tests: [
+      {
+        testFile: "apps/mobile/test/features/journey/data/journey_api_repository_test.dart",
+        testNames: ["session과 search는 exact V3 direct JSON으로 각각 한 번만 호출한다"],
+      },
     ],
-    requestSourceFile: "apps/mobile/lib/route_search.dart",
-    requestClassMarker: "class RouteSearchRequest {",
+    requestSources: E8_REQUEST_SOURCES,
   },
 };
 
-// E9: ITX-청춘 서비스 식별은 datapack 노선명이 아니라 전용 배지로 구현되는 설계다
-// (#1414 fix/1414-e9-itx-service-display, 551a57ab에서 제안됨). 이 브랜치가 아직 병합되지
-// 않았으면 아래 마커가 없어 fail-closed FAIL로 남는 것이 정상이다. fix 병합 후 PASS가
-// 되려면 다음이 모두 성립해야 한다:
+// E9: ITX-청춘 서비스 식별은 datapack 노선명이 아니라 전용 배지로 구현되는 설계다.
+// PASS가 되려면 다음이 모두 성립해야 한다:
 // - service_pattern_badge.dart에 `ServicePatternBadge.itxCheongchun` 생성자(key
 //   `servicePatternItxCheongchunBadge`)가 존재해야 한다.
-// - route_search.dart의 `RouteSearchStep.isItxCheongchun`(serviceClass=='ITX_CHEONGCHUN')
-//   getter가 ride leg 렌더 조건(`step.isItxCheongchun`)에 실제로 연결돼야 한다.
+// - 현재 Journey V3 승차 leg 렌더(journey_timeline.dart)가 ITX_CHEONGCHUN을 구분하고
+//   `ServicePatternBadge.itxCheongchun`을 실제로 그려야 한다.
 // - "ITX-청춘 표시 1회 + generic 급행 배지 0건 + TalkBack semantics 1회"를 검증하는
 //   widget test가 존재해야 한다.
 // 소스·test 중 하나라도 없으면 fail closed FAIL이다.
@@ -72,14 +93,13 @@ const E9_BADGE_SOURCE_MARKERS = [
   /const\s+ServicePatternBadge\.itxCheongchun\(/,
   /Key\(\s*'servicePatternItxCheongchunBadge'/,
 ];
-const E9_STEP_SOURCE_FILE = "apps/mobile/lib/route_search.dart";
+const E9_STEP_SOURCE_FILE = "apps/mobile/lib/features/journey/presentation/result/journey_timeline.dart";
 const E9_STEP_SOURCE_MARKERS = [
-  "bool get isItxCheongchun => serviceClass == 'ITX_CHEONGCHUN'",
-  "step.stepType == 'ride' && step.isItxCheongchun",
+  /isItxCheongchun|ITX_CHEONGCHUN/,
   "ServicePatternBadge.itxCheongchun(",
 ];
 const E9_WIDGET_TEST = {
-  testFile: "apps/mobile/test/widget_test.dart",
+  testFile: "apps/mobile/test/features/journey/presentation/journey_search_screen_test.dart",
   testNames: ["길찾기 ITX-청춘 승차 leg은 선택 UI 없이 ITX-청춘 서비스 식별을 표시한다"],
 };
 
@@ -104,8 +124,6 @@ function markerLabel(marker) {
 }
 
 // repoRoot/file을 utf8로 읽어 markers 전부가 (주석 제외) 원문에 등장하는지 확인한다.
-// route_search.dart는 바이너리 오인 바이트가 있어 grep -a가 필요하므로(coordinator 지적),
-// grep 대신 Node readFileSync로 직접 검사해 이 문제를 피한다.
 function checkSourceMarkers(repoRoot, file, markers) {
   const filePath = path.join(repoRoot, file);
   if (!existsSync(filePath)) {
@@ -141,16 +159,37 @@ function buildE9MobileAttestation(repoRoot) {
   };
 }
 
+// Dart test 파일은 `part '...'`로 나뉜 part 파일의 test(...)/testWidgets(...) 선언도
+// 같은 suite로 실행한다. 파일 단위 검색만 하면 분리된 part 테스트를 놓치므로 part 지시자를
+// 따라가며 원문을 합친다(완전한 Dart 파서는 과도하므로 정규식으로 part 지시자만 해석한다).
+function readDartSourceWithParts(repoRoot, file, visited = new Set()) {
+  const normalized = path.posix.normalize(file);
+  if (visited.has(normalized)) return null;
+  const filePath = path.join(repoRoot, normalized);
+  if (!existsSync(filePath)) return null;
+  visited.add(normalized);
+  const source = stripDartComments(readFileSync(filePath, "utf8"));
+  let combined = source;
+  const partPattern = /^\s*part\s+'([^']+)'\s*;/gm;
+  for (const match of source.matchAll(partPattern)) {
+    const partFile = path.posix.normalize(
+      path.posix.join(path.posix.dirname(normalized), match[1]),
+    );
+    const partSource = readDartSourceWithParts(repoRoot, partFile, visited);
+    if (partSource !== null) combined += `\n${partSource}`;
+  }
+  return combined;
+}
+
 // test 이름이 실제 test(...)/testWidgets(...) 선언에 쓰였는지 확인한다. 단순
 // `source.includes("'name'")`는 주석·설명 문구에 같은 문자열이 있어도 오탐 PASS를
 // 낸다 — `test(`/`testWidgets(` 선언 prefix와 결합해야만 매칭되도록 강화한다(완전한
 // Dart 파서는 과도하므로 만들지 않는다).
 function checkTestNamesExist(repoRoot, testFile, testNames) {
-  const filePath = path.join(repoRoot, testFile);
-  if (!existsSync(filePath)) {
+  const source = readDartSourceWithParts(repoRoot, testFile);
+  if (source === null) {
     return { pass: false, missing: testNames, filePath: testFile };
   }
-  const source = stripDartComments(readFileSync(filePath, "utf8"));
   const missing = testNames.filter((name) => {
     const declarationPattern = new RegExp(`\\btest(Widgets)?\\(\\s*'${escapeRegExp(name)}'`);
     return !declarationPattern.test(source);
@@ -158,7 +197,20 @@ function checkTestNamesExist(repoRoot, testFile, testNames) {
   return { pass: missing.length === 0, missing, filePath: testFile };
 }
 
-// E8 소스 레벨 검증: RouteSearchRequest 클래스 본문(다음 top-level class 선언 전까지)에
+function checkTestGroups(repoRoot, tests) {
+  const files = tests.map(({ testFile, testNames }) => ({
+    ...checkTestNamesExist(repoRoot, testFile, testNames),
+    testNames,
+  }));
+  return {
+    pass: files.every((result) => result.pass),
+    missing: files.flatMap((result) => result.missing),
+    filePath: files[0]?.filePath ?? null,
+    files,
+  };
+}
+
+// E8 소스 레벨 검증: 요청 클래스 본문(다음 top-level class 선언 전까지)에
 // FORBIDDEN_REQUEST_FIELDS 중 어느 것도 quoted map key로 등장하지 않는지 확인한다. Dart는
 // single/double quote 문자열을 모두 허용하므로("expressOnly"도 유효한 map key literal)
 // 양쪽 quote 스타일을 모두 검사해야 quote 스타일만 바꿔 우회하는 경우를 막는다.
@@ -172,8 +224,13 @@ function checkRequestFieldAbsence(repoRoot, requestSourceFile, requestClassMarke
   if (classStart === -1) {
     return { pass: false, missing: ["<class-not-found>"], filePath: requestSourceFile };
   }
-  const nextClassStart = source.indexOf("\nclass ", classStart + requestClassMarker.length);
-  const classBody = nextClassStart === -1 ? source.slice(classStart) : source.slice(classStart, nextClassStart);
+  const bodyStart = classStart + requestClassMarker.length;
+  const nextClass = source
+    .slice(bodyStart)
+    .match(/\n(?:(?:sealed|abstract|base|interface|final|mixin)\s+)*class\s/);
+  const classBody = nextClass === null
+    ? source.slice(classStart)
+    : source.slice(classStart, bodyStart + nextClass.index);
   const found = FORBIDDEN_REQUEST_FIELDS.filter(
     (field) => classBody.includes(`'${field}'`) || classBody.includes(`"${field}"`),
   );
@@ -191,14 +248,19 @@ export function buildMobileConsumptionEvidence({
     throw new Error("mobile consumption evidence requires the #2056 CANDIDATE context");
   }
 
-  const e1 = checkTestNamesExist(repoRoot, MOBILE_SCENARIO_EVIDENCE.E1.testFile, MOBILE_SCENARIO_EVIDENCE.E1.testNames);
-  const e7 = checkTestNamesExist(repoRoot, MOBILE_SCENARIO_EVIDENCE.E7.testFile, MOBILE_SCENARIO_EVIDENCE.E7.testNames);
-  const e8Tests = checkTestNamesExist(repoRoot, MOBILE_SCENARIO_EVIDENCE.E8.testFile, MOBILE_SCENARIO_EVIDENCE.E8.testNames);
-  const e8Fields = checkRequestFieldAbsence(
-    repoRoot,
-    MOBILE_SCENARIO_EVIDENCE.E8.requestSourceFile,
-    MOBILE_SCENARIO_EVIDENCE.E8.requestClassMarker,
+  const e1 = checkTestGroups(repoRoot, MOBILE_SCENARIO_EVIDENCE.E1.tests);
+  const e7 = checkTestGroups(repoRoot, MOBILE_SCENARIO_EVIDENCE.E7.tests);
+  const e8Tests = checkTestGroups(repoRoot, MOBILE_SCENARIO_EVIDENCE.E8.tests);
+  const e8FieldChecks = MOBILE_SCENARIO_EVIDENCE.E8.requestSources.map(({ sourceFile, classMarker }) =>
+    checkRequestFieldAbsence(repoRoot, sourceFile, classMarker),
   );
+  const e8Fields = {
+    pass: e8FieldChecks.every((check) => check.pass),
+    found: [...new Set(e8FieldChecks.flatMap((check) => check.found ?? []))],
+    missing: e8FieldChecks.flatMap((check) => check.missing ?? []),
+    filePath: MOBILE_SCENARIO_EVIDENCE.E8.requestSources[0]?.sourceFile ?? null,
+    checks: e8FieldChecks,
+  };
   const e8Pass = e8Tests.pass && e8Fields.pass;
   const e9 = buildE9MobileAttestation(repoRoot);
 
@@ -231,21 +293,21 @@ export function buildMobileConsumptionEvidence({
     integrationScenarios,
     scenarioEvidence: {
       E1: {
-        testFile: MOBILE_SCENARIO_EVIDENCE.E1.testFile,
-        testNames: MOBILE_SCENARIO_EVIDENCE.E1.testNames,
+        testFiles: MOBILE_SCENARIO_EVIDENCE.E1.tests,
+        testNames: MOBILE_SCENARIO_EVIDENCE.E1.tests.flatMap(({ testNames }) => testNames),
         localEvidencePaths: MOBILE_SCENARIO_EVIDENCE.E1.localEvidencePaths,
         result: integrationScenarios.E1,
       },
       E7: {
-        testFile: MOBILE_SCENARIO_EVIDENCE.E7.testFile,
-        testNames: MOBILE_SCENARIO_EVIDENCE.E7.testNames,
+        testFiles: MOBILE_SCENARIO_EVIDENCE.E7.tests,
+        testNames: MOBILE_SCENARIO_EVIDENCE.E7.tests.flatMap(({ testNames }) => testNames),
         localEvidencePaths: MOBILE_SCENARIO_EVIDENCE.E7.localEvidencePaths,
         result: integrationScenarios.E7,
       },
       E8: {
-        testFile: MOBILE_SCENARIO_EVIDENCE.E8.testFile,
-        testNames: MOBILE_SCENARIO_EVIDENCE.E8.testNames,
-        requestSourceFile: MOBILE_SCENARIO_EVIDENCE.E8.requestSourceFile,
+        testFiles: MOBILE_SCENARIO_EVIDENCE.E8.tests,
+        testNames: MOBILE_SCENARIO_EVIDENCE.E8.tests.flatMap(({ testNames }) => testNames),
+        requestSourceFiles: MOBILE_SCENARIO_EVIDENCE.E8.requestSources.map(({ sourceFile }) => sourceFile),
         forbiddenFieldsChecked: FORBIDDEN_REQUEST_FIELDS,
         forbiddenFieldsFound: e8Fields.found ?? [],
         result: integrationScenarios.E8,

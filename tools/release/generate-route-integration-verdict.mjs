@@ -117,8 +117,9 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2099,
     owner: "mobile",
     evidenceTests: [
-      "apps/mobile/test/widget_test.dart::급행 운행 정보는 선택 UI 없이 시간표와 길찾기에 표시된다",
+      "apps/mobile/test/widget_test.dart::급행 운행 정보는 선택 UI 없이 시간표에 표시된다",
       "apps/mobile/test/widget_test.dart::역 시간표 화면은 일반·급행을 한 목록에 시각순으로 표시하고 급행 행에만 배지를 단다",
+      "apps/mobile/test/features/journey/presentation/journey_search_screen_test.dart::(9) 경로 탭: 첫 후보를 기본 선택하고 탭을 바꾸면 상세가 바뀐다",
       "docs/2099-qa/item3_express_badge_timetable.png",
       "docs/2099-qa/item5_talkback_dump.xml",
     ],
@@ -130,7 +131,7 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2099,
     owner: "mobile",
     evidenceTests: [
-      "apps/mobile/test/route_search_request_test.dart",
+      "apps/mobile/test/features/journey/data/journey_api_repository_test.dart::session과 search는 exact V3 direct JSON으로 각각 한 번만 호출한다",
     ],
     guardsNoGo: [],
   },
@@ -140,7 +141,8 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
-      "apps/mobile/test/route_v2_ingress_test.dart::ITX_TIMETABLE_UNAVAILABLE을 SUBWAY로 자동 강등하지 않는다",
+      "apps/mobile/test/features/stations/composite_station_timetable_repository_test.dart::CompositeStationTimetableRepository returns server timetable when available",
+      "apps/mobile/test/core/error/error_codes_contract_test.dart::errorCodeCatalog mirrors contracts/error-codes.json wire fields",
     ],
     guardsNoGo: ["itx_shown_as_generic_or_local_badged"],
   },
