@@ -1116,6 +1116,39 @@ class AdminDesignGuardTest {
 			.contains(".desk-btn.primary");
 	}
 
+	@Test
+	@DisplayName("관리자 컴포넌트 CSS와 빈 상태·신고 상세 템플릿은 내부 클린룸 선택자만 사용한다")
+	void adminComponentsAndTemplatesUseCleanroomSelectors() throws IOException {
+		String componentsCss = read(CSS_COMPONENTS);
+		String emptyStateHtml = read("backend/src/main/resources/templates/admin/fragments/empty-state.html");
+		String reportDetailHtml = read("backend/src/main/resources/templates/admin/reports/detail.html");
+
+		assertThat(componentsCss)
+			.contains(".admin-v3 .empty-state[data-empty-layout=\"centered\"]")
+			.contains(".admin-v3 .empty-state-badge.empty-state-icon")
+			.contains(".admin-v3 .admin-kv-grid")
+			.contains(".admin-v3 .admin-kv-item")
+			.contains(".admin-v3 .admin-kv-label")
+			.contains(".admin-v3 .admin-kv-value");
+		assertThat(emptyStateHtml)
+			.contains("data-empty-layout=\"centered\"")
+			.contains("empty-state-icon");
+		assertThat(reportDetailHtml)
+			.contains("class=\"admin-kv-grid\"")
+			.contains("class=\"admin-kv-item\"")
+			.contains("class=\"admin-kv-label\"")
+			.contains("class=\"admin-kv-value\"");
+
+		for (String content : List.of(componentsCss, emptyStateHtml, reportDetailHtml)) {
+			String lower = content.toLowerCase(Locale.ROOT);
+			assertThat(lower)
+				.doesNotContain("primer")
+				.doesNotContain("blankslate")
+				.doesNotContain("datagrid")
+				.doesNotContain(".card-table");
+		}
+	}
+
 	private static int count(Pattern pattern, String source) {
 		int count = 0;
 		Matcher matcher = pattern.matcher(source);

@@ -4,61 +4,7 @@ This monorepo incorporates or adapts components, architectural patterns, and alg
 
 ---
 
-## 1. fastutil (`Apache-2.0`)
-
-- **Project**: [vigna/fastutil](https://github.com/vigna/fastutil)
-- **Copyright**: Copyright (C) 2002-2024 Sebastiano Vigna
-- **License**: Apache License, Version 2.0
-- **Notice**:
-  - Hash mixing function `HashCommon.mix(long)` using the 64-bit golden-ratio multiplier (`0x9E3779B97F4A7C15L`) and shift-xor operations.
-  - Open-addressing table indexing, flat array slot mapping, and dirty touched slot tracking patterns.
-  - Applied in `com.easysubway.route.application.service.PrimitiveLongObjectMap` and `com.easysubway.route.application.service.BitPackedOdFareStore`.
-
-```text
-Apache License, Version 2.0, January 2004
-http://www.apache.org/licenses/
-```
-
----
-
-## 2. nigiri (`MIT License`)
-
-- **Project**: [motis-project/nigiri](https://github.com/motis-project/nigiri)
-- **Copyright**: Copyright (c) 2022 Felix Gündling / MOTIS Project
-- **License**: MIT License
-- **Notice**:
-  - Timetable flat contiguous memory layout and static integer indexing for transit entities.
-  - 64-bit service day bitfield masking and active day presence testing without locks.
-  - 64-bit word packing matrix design for origin-destination transit metrics.
-  - Applied in `com.easysubway.route.application.service.RouteTimetableRaptorPlanner` and `com.easysubway.route.application.service.BitPackedOdFareStore`.
-
-```text
-MIT License
-
-Copyright (c) 2022 Felix Gündling / MOTIS Project
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
----
-
-## 3. Guava (Google Core Libraries for Java) (`Apache-2.0`)
+## 1. Guava (Google Core Libraries for Java) (`Apache-2.0`)
 
 - **Project**: [google/guava](https://github.com/google/guava)
 - **Copyright**: Copyright (C) 2011 The Guava Authors
@@ -74,13 +20,13 @@ http://www.apache.org/licenses/
 
 ---
 
-## 4. Tabler UI (`tabler/tabler`) & Tabler Icons (`tabler/tabler-icons`) (`MIT License`)
+## 2. Tabler Icons (`tabler/tabler-icons`) (`MIT License`)
 
-- **Upstream**: https://github.com/tabler/tabler , https://github.com/tabler/tabler-icons (`v3.53.0`)
+- **Upstream**: https://github.com/tabler/tabler-icons (`v3.53.0`)
 - **License**: MIT License
 - **Attribution**: Copyright (c) 2018-2026 The Tabler Authors (Paweł Kuna)
 - **Vendored / Ported Assets & Files**:
-  - Backend: `backend/src/main/resources/static/vendor/tabler-icons-3.53.0/{LICENSE,SHA256SUMS.txt,icons/*.svg}`, `backend/src/main/resources/static/icons/{admin-symbols.svg,tabler-symbols.svg}`, `backend/src/main/resources/static/css/{admin-components.css,admin-data.css,operator-v3.css}`
+  - Backend: `backend/src/main/resources/static/vendor/tabler-icons-3.53.0/{LICENSE,SHA256SUMS.txt,icons/*.svg}`, `backend/src/main/resources/static/icons/{admin-symbols.svg,tabler-symbols.svg}`, `backend/src/main/resources/static/css/{admin-data.css,operator-v3.css}` (vendored SVG icon masks only)
   - Mobile: `apps/mobile/assets/icons/tabler/{LICENSE,*.svg}`, `apps/mobile/assets/icons/*.svg`, `apps/mobile/lib/core/ui/app_svg_icon.dart`
 
 ```text
@@ -109,18 +55,7 @@ SOFTWARE.
 
 ---
 
-## 5. Primer CSS (`primer/css`) (`MIT License`)
-
-- **Upstream**: https://github.com/primer/css
-- **License**: MIT License
-- **Attribution**: Copyright (c) GitHub, Inc.
-- **Ported / Adapted Files**:
-  - `backend/src/main/resources/static/css/{admin-components.css,operator-v3.css}`
-  - `backend/src/main/resources/templates/{admin,operator}/fragments/empty-state.html`
-
----
-
-## 6. flatbush (`ISC License`)
+## 3. flatbush (`ISC License`)
 
 - **Version**: 4.4.0
 - **Upstream**: https://github.com/mourner/flatbush
@@ -148,7 +83,7 @@ THIS SOFTWARE.
 
 ---
 
-## 7. Flutter `vector_graphics_codec` & `vector_graphics_compiler` (`BSD-3-Clause`)
+## 4. Flutter `vector_graphics_codec` & `vector_graphics_compiler` (`BSD-3-Clause`)
 
 - **Upstream**: https://github.com/flutter/packages (`packages/vector_graphics_codec`, `packages/vector_graphics_compiler`)
 - **License**: BSD-3-Clause
@@ -183,7 +118,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 8. Skia Ganesh Op-Batching (`google/skia`) (`BSD-3-Clause`)
+## 5. Skia Ganesh Op-Batching (`google/skia`) (`BSD-3-Clause`)
 
 - **Upstream**: https://github.com/google/skia (`src/gpu/ganesh/ops/OpsTask.cpp`, `src/gpu/ganesh/geometry/GrRect.h`, `src/core/SkStrokeRec.cpp`)
 - **License**: BSD-3-Clause
@@ -222,7 +157,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 9. harfbuzzjs & HarfBuzz (`MIT License` / `Old MIT License`)
+## 6. harfbuzzjs & HarfBuzz (`MIT License` / `Old MIT License`)
 
 - **Upstream**: https://github.com/harfbuzz/harfbuzzjs , https://github.com/harfbuzz/harfbuzz
 - **License**: MIT License (`harfbuzzjs`) / Old MIT License (`HarfBuzz`)
@@ -233,7 +168,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 10. Chart.js (`MIT License`)
+## 7. Chart.js (`MIT License`)
 
 - **Version**: 4.5.1
 - **Upstream**: https://github.com/chartjs/Chart.js
@@ -243,7 +178,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 11. Alpine.js CSP (`MIT License`)
+## 8. Alpine.js CSP (`MIT License`)
 
 - **Version**: 3.15.12
 - **Upstream**: https://github.com/alpinejs/alpine
@@ -253,7 +188,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 12. htmx (`0BSD / Zero-Clause BSD`)
+## 9. htmx (`0BSD / Zero-Clause BSD`)
 
 - **Version**: 2.0.10
 - **Upstream**: https://github.com/bigskysoftware/htmx
@@ -262,7 +197,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 13. Pretendard (`SIL Open Font License 1.1`)
+## 10. Pretendard (`SIL Open Font License 1.1`)
 
 - **Upstream**: https://github.com/orioncactus/pretendard
 - **License**: SIL Open Font License, Version 1.1
@@ -271,7 +206,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 14. NanumGothic (`SIL Open Font License 1.1`)
+## 11. NanumGothic (`SIL Open Font License 1.1`)
 
 - **Upstream**: https://github.com/naver/nanumfont
 - **License**: SIL Open Font License, Version 1.1 (full text in `apps/mobile/test/assets/fonts/OFL-NanumGothic.txt`)
@@ -280,7 +215,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 15. SVG Repo Warning Illustration
+## 12. SVG Repo Warning Illustration
 
 - **Source**: https://www.svgrepo.com/svg/501793/warning
 - **License URL**: https://www.svgrepo.com/page/licensing/

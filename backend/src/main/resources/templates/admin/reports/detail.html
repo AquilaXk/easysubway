@@ -35,64 +35,64 @@
 
 	<section class="admin-panel">
 		<h2>신고 내용</h2>
-		<dl class="datagrid">
-			<div class="datagrid-item">
-				<dt class="datagrid-title">신고 번호</dt>
-				<dd class="datagrid-content" th:text="${report.id}">report-id</dd>
+		<dl class="admin-kv-grid">
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">신고 번호</dt>
+				<dd class="admin-kv-value" th:text="${report.id}">report-id</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">상태</dt>
-				<dd class="datagrid-content"><span th:replace="~{admin/fragments/shell :: statusAuto(${report.statusLabel})}">접수됨</span></dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">상태</dt>
+				<dd class="admin-kv-value"><span th:replace="~{admin/fragments/shell :: statusAuto(${report.statusLabel})}">접수됨</span></dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">유형</dt>
-				<dd class="datagrid-content" th:text="${report.reportTypeLabel}">고장</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">유형</dt>
+				<dd class="admin-kv-value" th:text="${report.reportTypeLabel}">고장</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">내용</dt>
-				<dd class="datagrid-content" th:text="${report.description}">신고 내용</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">내용</dt>
+				<dd class="admin-kv-value" th:text="${report.description}">신고 내용</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">역</dt>
-				<dd class="datagrid-content">
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">역</dt>
+				<dd class="admin-kv-value">
 					<!-- 역 허브 크로스링크: 인간 친화적 역명 -->
 					<a th:href="@{/admin/stations/{stationId}/page(stationId=${report.stationId},tab='reports')}"
 					   th:text="${stationLabel}">상록수</a>
 				</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">시설</dt>
-				<dd class="datagrid-content" th:text="${facilityLabel}">엘리베이터</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">시설</dt>
+				<dd class="admin-kv-value" th:text="${facilityLabel}">엘리베이터</dd>
 			</div>
-			<div class="datagrid-item" th:if="${report.correctionOverrideHref != null}">
-				<dt class="datagrid-title">임시 오버라이드</dt>
-				<dd class="datagrid-content"><a class="admin-btn outline" th:href="@{__${report.correctionOverrideHref}__}">수동 오버라이드 요청</a></dd>
+			<div class="admin-kv-item" th:if="${report.correctionOverrideHref != null}">
+				<dt class="admin-kv-label">임시 오버라이드</dt>
+				<dd class="admin-kv-value"><a class="admin-btn outline" th:href="@{__${report.correctionOverrideHref}__}">수동 오버라이드 요청</a></dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">신고자</dt>
-				<dd class="datagrid-content" th:text="${report.userId}">user-id</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">신고자</dt>
+				<dd class="admin-kv-value" th:text="${report.userId}">user-id</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">좌표</dt>
-				<dd class="datagrid-content" th:text="${report.coordinateLabel}">위치 없음</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">좌표</dt>
+				<dd class="admin-kv-value" th:text="${report.coordinateLabel}">위치 없음</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">접수일</dt>
-				<dd class="datagrid-content" th:text="${report.createdAt != null ? #temporals.format(report.createdAt, 'yyyy-MM-dd HH:mm') : '없음'}">2026-06-15 10:00</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">접수일</dt>
+				<dd class="admin-kv-value" th:text="${report.createdAt != null ? #temporals.format(report.createdAt, 'yyyy-MM-dd HH:mm') : '없음'}">2026-06-15 10:00</dd>
 			</div>
 		</dl>
 	</section>
 
 	<section class="admin-panel">
 		<h2>사진</h2>
-		<dl class="datagrid">
-			<div class="datagrid-item">
-				<dt class="datagrid-title">파일명</dt>
-				<dd class="datagrid-content" th:text="${report.hasPhoto() ? report.photoFileName : '없음'}">없음</dd>
+		<dl class="admin-kv-grid">
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">파일명</dt>
+				<dd class="admin-kv-value" th:text="${report.hasPhoto() ? report.photoFileName : '없음'}">없음</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">미리보기</dt>
-				<dd class="datagrid-content">
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">미리보기</dt>
+				<dd class="admin-kv-value">
 					<span th:if="${!report.hasPhoto()}">없음</span>
 					<!-- 사진 열람 권한(REPORT_PHOTO_READ)이 있을 때만 미리보기, 없으면 '있음' 텍스트(#1740). -->
 					<img th:if="${report.hasPhoto() and canReadPhoto}"
@@ -107,18 +107,18 @@
 
 	<section class="admin-panel">
 		<h2>확인 기록</h2>
-		<dl class="datagrid">
-			<div class="datagrid-item">
-				<dt class="datagrid-title">확인한 사람</dt>
-				<dd class="datagrid-content" th:text="${report.reviewedBy != null ? report.reviewedBy : '없음'}">없음</dd>
+		<dl class="admin-kv-grid">
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">확인한 사람</dt>
+				<dd class="admin-kv-value" th:text="${report.reviewedBy != null ? report.reviewedBy : '없음'}">없음</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">확인일</dt>
-				<dd class="datagrid-content" th:text="${report.reviewedAt != null ? #temporals.format(report.reviewedAt, 'yyyy-MM-dd HH:mm') : '없음'}">없음</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">확인일</dt>
+				<dd class="admin-kv-value" th:text="${report.reviewedAt != null ? #temporals.format(report.reviewedAt, 'yyyy-MM-dd HH:mm') : '없음'}">없음</dd>
 			</div>
-			<div class="datagrid-item">
-				<dt class="datagrid-title">기준 신고</dt>
-				<dd class="datagrid-content" th:text="${report.duplicateOfReportId != null ? report.duplicateOfReportId : '없음'}">없음</dd>
+			<div class="admin-kv-item">
+				<dt class="admin-kv-label">기준 신고</dt>
+				<dd class="admin-kv-value" th:text="${report.duplicateOfReportId != null ? report.duplicateOfReportId : '없음'}">없음</dd>
 			</div>
 		</dl>
 	</section>

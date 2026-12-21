@@ -1,15 +1,10 @@
 @import url("/css/admin-tokens.css");
 
-/* === Operator Portal UI Stylesheet (Tabler / Primer MIT Patterns Adapted to --admin-* Tokens) ===
- * 3-step OSS evaluation:
- * 1) Standalone CSS bundles use Sass/raw hex tokens incompatible with AdminDesignGuardTest / OperatorUiV4ContractTest.
- * 2) No UI table/blankslate primitives exist in vendor/ (SRI-locked to htmx, alpinejs-csp, chartjs).
- * 3) Ported Tabler (.card-table, .empty) & Primer (.blankslate, .Subhead) patterns via --admin-* semantic tokens.
- */
 /*
- * operator-v3.css — operator 콘솔 전용 스타일. V6-04(#2276)에서 admin CSS가 4책임(foundation/shell/
- * components/data)으로 분리됐지만, operator는 그중 어떤 레이어도 공유하지 않고 token 레이어(admin-tokens.css)
- * 만 공유 import한다. 이 shared import 계약은 유지한다(자체 토큰 변수 선언 금지 — OperatorUiV4ContractTest).
+ * operator-v3.css — operator 콘솔 전용 스타일(--admin-* 시맨틱 토큰 소비).
+ * V6-04(#2276)에서 admin CSS가 4책임(foundation/shell/components/data)으로 분리됐지만, operator는
+ * 그중 어떤 레이어도 공유하지 않고 token 레이어(admin-tokens.css)만 공유 import한다.
+ * 이 shared import 계약은 유지한다(자체 토큰 변수 선언 금지 — OperatorUiV4ContractTest).
  */
 
 
@@ -834,8 +829,8 @@ input:focus-visible {
 	color: var(--admin-ink);
 }
 
-/* Primer Blankslate pattern for operator empty states */
-.empty-state[data-blankslate="primer"] {
+/* 운영기관 중앙 정렬 빈 상태 레이아웃 */
+.empty-state[data-empty-layout="centered"] {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -844,7 +839,7 @@ input:focus-visible {
 	padding: 24px 16px;
 }
 
-.empty-state-badge.blankslate-icon {
+.empty-state-badge.empty-state-icon {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -862,7 +857,7 @@ input:focus-visible {
 	height: 18px;
 }
 
-/* Tabler Card-Table flush pattern for report tables inside panels */
+/* 패널 내부 리포트 테이블 테두리 정리 */
 .panel .operator-table-scroll > table,
 .panel .data-table {
 	border: 0;
@@ -1246,8 +1241,7 @@ input:focus-visible {
 	.alert-banner,
 	.chart-data summary,
 	.operator-logout-btn,
-	.empty-state-badge.blankslate-icon,
-	.card-table,
+	.empty-state-badge.empty-state-icon,
 	.login-card,
 	.login-field input {
 		border-color: var(--admin-border-strong);
@@ -1285,8 +1279,7 @@ input:focus-visible {
 	.chart-data summary,
 	.operator-nav-toggle,
 	.operator-logout-btn,
-	.empty-state-badge.blankslate-icon,
-	.card-table,
+	.empty-state-badge.empty-state-icon,
 	.login-card,
 	.login-note,
 	button,
