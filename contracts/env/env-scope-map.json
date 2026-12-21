@@ -17,7 +17,6 @@
     "EASYSUBWAY_BACKEND_ENV_FILE": ["infra"],
     "EASYSUBWAY_API_BASE_URL": ["mobile-build"],
     "EASYSUBWAY_DATA_PACK_BASE_URL": ["mobile-build"],
-    "EASYSUBWAY_REPORT_API_BASE_URL": ["mobile-build"],
     "EASYSUBWAY_ADS_ASSET_ORIGIN": ["backend"],
     "EASYSUBWAY_ADS_EVENT_DAILY_CAP": ["backend"],
     "EASYSUBWAY_TAGO_TRAIN_SERVICE_KEY": ["backend"],
