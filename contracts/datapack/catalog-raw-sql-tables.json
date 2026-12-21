@@ -90,16 +90,8 @@
       "reason": "다국어 문구 'Please update the app to the latest version'(app_localization_foundation.dart)에서 'update the'가 잡히는 오탐이다."
     },
     {
-      "token": "base_stops",
-      "reason": "drift_station_timetable_repository.dart 시간표 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
-    },
-    {
-      "token": "date_exceptions",
-      "reason": "drift_station_timetable_repository.dart 시간표 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
-    },
-    {
-      "token": "next_seq",
-      "reason": "drift_station_timetable_repository.dart 시간표 조회 쿼리의 WITH CTE 별칭이다. 데이터팩 테이블이 아니다."
+      "token": "loss",
+      "reason": "main.dart 라이선스 고지 문장('RESULTING FROM LOSS')에서 'FROM LOSS'가 잡히는 오탐이다."
     },
     {
       "token": "latest_exit_quality",
