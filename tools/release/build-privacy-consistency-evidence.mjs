@@ -70,7 +70,7 @@ const POLICY_BOUNDARIES = [
   {
     id: "gateway_shared_memory_non_persistence",
     descriptionKo:
-      "Nginx IP·Authorization shared-memory rate-limit 처리와 DB·access log 비저장 경계",
+      "게이트웨이 shared memory·백엔드 JVM heap IP rate-limit 처리와 DB·access log 비저장 경계",
     inventoryFact({ gateway, gatewayKeys }) {
       return Boolean(
         gateway
@@ -82,14 +82,14 @@ const POLICY_BOUNDARIES = [
     },
     anchors: [
       "접속 IP 주소(이진 표현)",
-      "세션 인증값을 메모리에서 요청 횟수 계산용 키로만 처리",
+      "메모리에서 요청 횟수 계산용 키로만 처리",
       "이 키 값은 DB나 접속 로그에 저장하지 않습니다",
     ],
   },
   {
     id: "route_v2_raw_hash_boundary",
     descriptionKo:
-      "선택형 ITX-청춘 Route V2 raw token·nonce 미저장과 SHA-256·논리 만료·5분 purge 물리 파기 경계",
+      "Journey V3 세션·nonce raw token 미저장과 SHA-256·논리 만료·세션 발급 시 물리 삭제 경계",
     inventoryFact({ routeV2Integrity }) {
       const stored = routeV2Integrity?.backendStoredFields ?? [];
       const neverPersisted = routeV2Integrity?.backendNeverPersistedOrLogged ?? [];
@@ -107,9 +107,9 @@ const POLICY_BOUNDARIES = [
       );
     },
     anchors: [
-      "선택형 ITX-청춘 경로 검색도 무결성 확인 결과 원본을 저장하지 않고",
-      "임의 값 원본 대신 그 해시를 논리적으로 2분 동안 저장",
-      "기본 5분 주기로 물리 삭제",
+      "서비스 서버는 Google이 발급한 무결성 확인 결과 원본, 임의 값 원본, 세션 인증값 원본을 저장하지 않습니다",
+      "임의 값의 해시와 사용 시각·만료 시각을 논리적으로 2분 동안 저장합니다",
+      "만료된 행은 이후 새 세션을 발급할 때 함께 물리 삭제하며 별도 고정 주기 삭제는 쓰지 않습니다",
     ],
   },
   {
