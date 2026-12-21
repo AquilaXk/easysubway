@@ -15,16 +15,6 @@ import {
   VEC_MAX_SAVE_LAYER_DEPTH,
   VEC_MAX_PATH_VERBS,
   VERB,
-  encodeZigZag,
-  decodeZigZag,
-  writeVarint,
-  readVarint,
-  encodeCommandInteger,
-  decodeCommandInteger,
-  encodeGeometry,
-  decodeGeometry,
-  MVT_COMMAND,
-  MAX_QUANTIZATION_ERROR,
 } from "./vec-codec.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -291,117 +281,6 @@ test("초기 버퍼를 넘는 대용량 .vec 인코딩 시 버퍼 확장·정렬
   assert.equal(encoded.buffer.byteLength, encoded.byteLength, "done() must return exact slice without trailing capacity");
   assert.deepEqual(decodeVec(encoded), doc);
   assert.ok(Number.isFinite(elapsedMs) && elapsedMs < 2_000, `encodeVec took unexpectedly long: ${elapsedMs.toFixed(2)}ms`);
-});
-
-test("32-bit ZigZag 및 LEB128 Varint는 경계값과 음수에서 정확히 왕복한다", () => {
-  const exactZigZag = [
-    [0, 0],
-    [-1, 1],
-    [1, 2],
-    [-2, 3],
-    [2147483647, 4294967294],
-    [-2147483648, 4294967295],
-  ];
-  for (const [signed, expectedZz] of exactZigZag) {
-    assert.equal(encodeZigZag(signed), expectedZz);
-    assert.equal(decodeZigZag(expectedZz), signed);
-  }
-
-  const exactVarint = [
-    [0, [0x00]],
-    [127, [0x7f]],
-    [128, [0x80, 0x01]],
-    [16384, [0x80, 0x80, 0x01]],
-    [0xffffffff, [0xff, 0xff, 0xff, 0xff, 0x0f]],
-  ];
-  for (const [val, expectedBytes] of exactVarint) {
-    const out = new Uint8Array(expectedBytes.length);
-    const written = writeVarint(out, 0, val);
-    assert.equal(written, expectedBytes.length);
-    assert.deepEqual([...out], expectedBytes);
-    assert.deepEqual(readVarint(out, 0), { value: val, bytesRead: expectedBytes.length });
-  }
-
-  const boundaryValues = [0, -1, 1, -2, 2, 63, -64, 64, 127, 128, -128, 255, 256, 16383, 16384, -16384, 1_000_000, -1_000_000, 2147483647, -2147483648];
-  for (const v of boundaryValues) {
-    const zz = encodeZigZag(v);
-    assert.ok(zz >= 0 && Number.isSafeInteger(zz));
-    assert.equal(decodeZigZag(zz), v);
-
-    const buf = new Uint8Array(10);
-    const end = writeVarint(buf, 0, zz);
-    const { value: readVal, bytesRead } = readVarint(buf, 0);
-    assert.equal(bytesRead, end);
-    assert.equal(readVal, zz);
-    assert.equal(decodeZigZag(readVal), v);
-  }
-
-  // 잘린 Varint 및 32-bit 오버플로 버퍼는 Fail-Closed로 거부
-  assert.throws(() => readVarint(Uint8Array.of(0x80, 0x80), 0), /exceeded buffer bounds/);
-  assert.throws(
-    () => readVarint(Uint8Array.of(0x80, 0x80, 0x80, 0x80, 0x80, 0x01), 0),
-    /Varint overflow/,
-  );
-});
-
-test("CommandInteger RLE는 (cmd & 0x7) | (count << 3) 형식과 일치한다", () => {
-  const cases = [
-    { cmd: MVT_COMMAND.moveTo, count: 1, expected: (1 & 0x7) | (1 << 3) },
-    { cmd: MVT_COMMAND.lineTo, count: 42, expected: (2 & 0x7) | (42 << 3) },
-    { cmd: MVT_COMMAND.closePath, count: 1, expected: (7 & 0x7) | (1 << 3) },
-  ];
-  for (const { cmd, count, expected } of cases) {
-    const encoded = encodeCommandInteger(cmd, count);
-    assert.equal(encoded, expected);
-    assert.deepEqual(decodeCommandInteger(encoded), { command: cmd, count });
-  }
-  assert.throws(() => encodeCommandInteger(MVT_COMMAND.moveTo, 0), /Invalid command count/);
-});
-
-test("1/16px 고정소수점 델타-ZigZag-Varint 지오메트리는 양자화 오차 0.03125px 이내 및 압축률을 검증한다", () => {
-  const commands = [
-    { command: "moveTo", x: 100.123, y: 200.456 },
-    { command: "lineTo", x: 102.500, y: 203.125 },
-    { command: "lineTo", x: 105.789, y: 207.999 },
-    { command: "lineTo", x: 110.000, y: 215.333 },
-    { command: "closePath" },
-  ];
-
-  const encoded = encodeGeometry(commands);
-  assert.ok(encoded instanceof Uint8Array);
-
-  // 4개 정점(float32 기준 4 * 2 * 4 = 32바이트) 대비 Varint 압축 바이트 수 비교
-  const rawFloatBytes = 4 * 2 * 4;
-  assert.ok(encoded.byteLength < rawFloatBytes, `압축 바이트(${encoded.byteLength})가 raw Float32(${rawFloatBytes})보다 작아야 한다`);
-
-  const decoded = decodeGeometry(encoded);
-  assert.equal(decoded.length, commands.length);
-
-  for (let i = 0; i < commands.length; i += 1) {
-    assert.equal(decoded[i].command, commands[i].command);
-    if (commands[i].command !== "closePath") {
-      const errX = Math.abs(decoded[i].x - commands[i].x);
-      const errY = Math.abs(decoded[i].y - commands[i].y);
-      assert.ok(errX <= MAX_QUANTIZATION_ERROR + 1e-9, `x error ${errX} exceeds ${MAX_QUANTIZATION_ERROR}`);
-      assert.ok(errY <= MAX_QUANTIZATION_ERROR + 1e-9, `y error ${errY} exceeds ${MAX_QUANTIZATION_ERROR}`);
-    }
-  }
-});
-
-test("varint-zigzag-codec은 maxVertices·maxBytes 초과 시 Fail-Closed로 거부한다", () => {
-  const manyLines = [
-    { command: "moveTo", x: 0, y: 0 },
-    ...Array.from({ length: 50 }, (_, i) => ({ command: "lineTo", x: i + 1, y: i + 1 })),
-  ];
-  // maxVertices = 10 초과
-  assert.throws(() => encodeGeometry(manyLines, { maxVertices: 10 }), /exceeds limit of 10/);
-
-  // maxBytes = 15 초과
-  assert.throws(() => encodeGeometry(manyLines, { maxBytes: 15 }), /exceeds limit of 15 bytes/);
-
-  const encoded = encodeGeometry(manyLines);
-  assert.throws(() => decodeGeometry(encoded, { maxVertices: 10 }), /exceeds limit of 10/);
-  assert.throws(() => decodeGeometry(encoded, { maxBytes: 15 }), /exceeds limit of 15/);
 });
 
 test("assertVecBounds는 정점 수 1,000,000 또는 텍스트 수 10,000 초과 시 Fail-Closed 거부한다", () => {

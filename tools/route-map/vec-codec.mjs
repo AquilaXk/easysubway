@@ -19,22 +19,6 @@ export const VEC_MAX_SAVE_LAYER_DEPTH = 64;
 export const VEC_MAX_PATH_VERBS = 500_000;
 const MATRIX4_LENGTH = 16;
 
-export {
-  COMMAND as MVT_COMMAND,
-  SCALE as GEOMETRY_SCALE,
-  MAX_QUANTIZATION_ERROR,
-  DEFAULT_MAX_VERTICES,
-  DEFAULT_MAX_BYTES,
-  encodeZigZag,
-  decodeZigZag,
-  writeVarint,
-  readVarint,
-  encodeCommandInteger,
-  decodeCommandInteger,
-  encodeGeometry,
-  decodeGeometry,
-} from "./varint-zigzag-codec.mjs";
-
 const TAG = Object.freeze({
   path: 27,
   fillPaint: 28,
