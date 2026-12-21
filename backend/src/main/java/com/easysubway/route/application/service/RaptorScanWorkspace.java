@@ -40,7 +40,7 @@ final class RaptorScanWorkspace {
 	private int targetStation = -1;
 	int[] lowerBounds = null;
 
-	final int[] bagTripSlots = new int[WARNING_STATE_COUNT];
+	final int[] bagTripSlots = filledBagTripSlots();
 	int bagActiveMask;
 	/** #469: 경고 상태별 가장 빠른 대안 동선을 고를 때 쓰는 칸. */
 	final int[] alternativeTransitions = new int[WARNING_STATE_COUNT];
@@ -116,6 +116,12 @@ final class RaptorScanWorkspace {
 
 	private static long packTripAndStops(int trip, int boardStop, int alightStop) {
 		return ((long) trip << 32) | ((boardStop & 0xFFFFL) << 16) | (alightStop & 0xFFFFL);
+	}
+
+	private static int[] filledBagTripSlots() {
+		int[] slots = new int[WARNING_STATE_COUNT];
+		Arrays.fill(slots, -1);
+		return slots;
 	}
 
 	private static long packParentLink(int accessTransition, int previousLabelSlot) {
@@ -258,7 +264,6 @@ final class RaptorScanWorkspace {
 
 	void clearBag() {
 		bagActiveMask = 0;
-		Arrays.fill(bagTripSlots, -1);
 	}
 
 	void clearReady() {

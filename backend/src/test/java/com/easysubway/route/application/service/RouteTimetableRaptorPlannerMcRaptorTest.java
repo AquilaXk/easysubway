@@ -528,7 +528,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 	}
 
 	@Test
-	@DisplayName("clearBag·clearReady·clearRealtimeBag는 마스크를 비우고 bagTripSlots만 -1로 되돌린다")
+	@DisplayName("clearBag·clearReady·clearRealtimeBag는 마스크를 비워 남은 슬롯 값을 무시한다")
 	void clearHelpersResetMasksAndIgnoreStaleData() {
 		var workspace = new RaptorScanWorkspace();
 		workspace.prepare(2, 1, 1);
@@ -539,7 +539,7 @@ class RouteTimetableRaptorPlannerMcRaptorTest {
 		workspace.bagActiveMask = 1 << 2;
 		workspace.clearBag();
 		assertThat(workspace.bagActiveMask).isZero();
-		assertThat(workspace.bagTripSlots).containsOnly(-1);
+		assertThat(workspace.bagTripSlots[2]).isEqualTo(7);
 
 		workspace.setReadyActive(2, true);
 		workspace.readyEarliestDepartureSeconds[2] = 100;
