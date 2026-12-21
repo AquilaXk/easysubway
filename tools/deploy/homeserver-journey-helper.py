@@ -4,7 +4,7 @@
 Responsibilities:
 - inject-defaults: mirrors inject-journey-runtime-settings.mjs without requiring Node.js on the host.
 - prepare-journey-env: validates and emits all mandatory Journey V3 readiness + route-bundle startup env vars.
-- ensure-minio-bucket: idempotently creates the report upload and datapack buckets on local MinIO via AWS SigV4 and applies the datapack public-read-only bucket policy.
+- ensure-minio-bucket: idempotently creates the report upload, datapack, and private map catalog buckets on local MinIO via AWS SigV4 and applies the datapack public-read-only bucket policy.
 - activate-journey: calls loopback /internal/v1/journey/activation and verifies /internal/v1/journey/readiness/active.
 """
 
@@ -45,6 +45,7 @@ OCI_PUBLIC_BASE_RE = re.compile(
 )
 BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 DATAPACK_BUCKET = "easysubway-datapacks"
+MAP_CATALOG_BUCKET = "easysubway-map-catalog"
 DATAPACK_PUBLIC_READ_PREFIXES = (
     "catalog/*",
     "server-route-bundles/*",
@@ -711,7 +712,6 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
         region=region,
     )
     # 데이터팩 버킷은 공개 GET 전용 prefix만 허용하고 매 배포마다 정책을 수렴시킨다.
-    # 지도 카탈로그 버킷(easysubway-map-catalog)은 Phase 2에서 별도로 생성한다.
     ensure_minio_bucket(
         port_num=port_num,
         bucket=DATAPACK_BUCKET,
@@ -722,6 +722,14 @@ def cmd_ensure_minio_bucket(args: list[str]) -> None:
     ensure_datapack_bucket_policy(
         port_num=port_num,
         bucket=DATAPACK_BUCKET,
+        access_key=access_key,
+        secret_key=secret_key,
+        region=region,
+    )
+    # 지도 카탈로그 버킷은 비공개로 생성하고 공개 버킷 정책을 적용하지 않는다.
+    ensure_minio_bucket(
+        port_num=port_num,
+        bucket=MAP_CATALOG_BUCKET,
         access_key=access_key,
         secret_key=secret_key,
         region=region,

@@ -292,6 +292,11 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
         res.end();
         return;
       }
+      if (req.method === "PUT" && req.url === "/easysubway-map-catalog") {
+        res.writeHead(200);
+        res.end();
+        return;
+      }
       res.writeHead(500);
       res.end("unexpected");
     });
@@ -342,6 +347,7 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
       "PUT /easysubway-reports",
       "PUT /easysubway-datapacks",
       "PUT /easysubway-datapacks?policy=",
+      "PUT /easysubway-map-catalog",
     ]);
     for (const request of minioRequests) {
       assert.match(request.authorization, /^AWS4-HMAC-SHA256 Credential=test-access\//);
@@ -362,6 +368,8 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
       "arn:aws:s3:::easysubway-datapacks/server-route-bundle-publication-descriptors/*",
     ]);
     assert.doesNotMatch(policyRequest.body, /source-raw|candidates|s3:PutObject|s3:\*/);
+    assert.equal(minioRequests.filter((request) => request.url.startsWith("/easysubway-map-catalog")).length, 1);
+    assert.equal(minioRequests.filter((request) => request.url === "/easysubway-map-catalog?policy=").length, 0);
 
     writeFileSync(
       backendEnv,
@@ -375,11 +383,12 @@ test("tools/deploy/homeserver-journey-helper.py rejects path traversal, symlinks
     const existing = await execFileAsync("python3", [helperPath, "ensure-minio-bucket", composeEnv, backendEnv], { encoding: "utf8" });
     assert.equal(existing.stderr, "");
     assert.deepEqual(
-      minioRequests.slice(3).map((request) => `${request.method} ${request.url}`),
+      minioRequests.slice(4).map((request) => `${request.method} ${request.url}`),
       [
         "PUT /existing-bucket",
         "PUT /easysubway-datapacks",
         "PUT /easysubway-datapacks?policy=",
+        "PUT /easysubway-map-catalog",
       ],
     );
     assert.equal(minioRequests.filter((request) => request.url === "/easysubway-datapacks?policy=").length, 2);
