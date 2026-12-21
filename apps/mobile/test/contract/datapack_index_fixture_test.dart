@@ -16,7 +16,10 @@ void main() {
     expect(index.schemaVersion, 1);
     expect(index.builtAt, DateTime.utc(2026, 9, 24, 3, 34, 28));
     expect(index.qualityAsOf, DateTime.utc(2026, 9, 9, 3, 16, 8, 98));
-    expect(index.freshnessExpiresAt, DateTime.utc(2026, 12, 26, 12, 49, 58, 46));
+    expect(
+      index.freshnessExpiresAt,
+      DateTime.utc(2026, 12, 26, 12, 49, 58, 46),
+    );
     expect(
       index.sourceSnapshotSetHash,
       'a7b44bed6999142d6b716814a22071f890af2b341e2f27d898ebeb2e55d5716f',
