@@ -2,11 +2,17 @@ package com.easysubway.admin.metric.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.easysubway.admin.metric.adapter.in.web.AnalyticsComparisonCard;
 import com.easysubway.admin.metric.adapter.out.persistence.InMemoryAdminMetricDailyRepository;
+import com.easysubway.admin.metric.application.port.out.AdminMetricDailyRepository;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricChart;
 import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricComparison;
+import com.easysubway.admin.metric.application.service.AdminMetricQueryService.AdminMetricSeries;
 import com.easysubway.admin.metric.domain.AdminMetricDaily;
 import com.easysubway.admin.metric.domain.AdminMetricKeys;
 import java.time.Clock;
@@ -162,6 +168,39 @@ class AdminMetricQueryServiceTest {
 		AdminMetricChart chart = service.chart(List.of(AdminMetricKeys.ROUTE_SEARCHES), 7);
 
 		assertThat(chart.empty()).isFalse();
+	}
+
+	@Test
+	@DisplayName("배치 차트는 저장소를 한 번만 조회하고 누락 키도 요청 순서대로 null 값 시리즈로 채운다")
+	void chartFetchesBatchOnceAndDefaultsMissingKeys() {
+		AdminMetricDailyRepository batchRepository = mock(AdminMetricDailyRepository.class);
+		LocalDate from = TODAY.minusDays(6);
+		List<String> keys = List.of(
+			AdminMetricKeys.REPORTS_PENDING,
+			AdminMetricKeys.PUSH_FAILED,
+			AdminMetricKeys.REPORTS_RECENT_24H);
+		when(batchRepository.findByKeysAndDateRange(keys, from, TODAY))
+			.thenReturn(List.of(
+				AdminMetricDaily.scalar(AdminMetricKeys.REPORTS_RECENT_24H, TODAY, 5),
+				AdminMetricDaily.scalar(AdminMetricKeys.REPORTS_PENDING, TODAY.minusDays(1), 3)));
+		var batchService = new AdminMetricQueryService(
+			batchRepository, Clock.fixed(TODAY.atStartOfDay(ZONE).toInstant(), ZONE));
+
+		AdminMetricChart chart = batchService.chart(keys, 7);
+
+		verify(batchRepository, times(1)).findByKeysAndDateRange(keys, from, TODAY);
+		assertThat(chart.labels()).hasSize(7);
+		assertThat(chart.series()).extracting(AdminMetricSeries::key)
+			.containsExactly(
+				AdminMetricKeys.REPORTS_PENDING,
+				AdminMetricKeys.PUSH_FAILED,
+				AdminMetricKeys.REPORTS_RECENT_24H);
+		assertThat(chart.series().get(0).values())
+			.containsExactly(null, null, null, null, null, 3.0, null);
+		assertThat(chart.series().get(1).values())
+			.containsExactly(null, null, null, null, null, null, null);
+		assertThat(chart.series().get(2).values())
+			.containsExactly(null, null, null, null, null, null, 5.0);
 	}
 
 	@Test
