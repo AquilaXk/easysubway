@@ -167,11 +167,22 @@ export function stageLocalMobileFixture({ repositoryRoot = ROOT, candidatePaths 
       );
     }
     // 입력 팩에 승인 원천 topology를 적용해 커밋된 증거와 같은 팩을 파생한다. Node 24.19.0·SQLite 3.53.3(CI와 같은 런타임)이 필요하다.
-    execFileSync(process.execPath, [
-      path.join(root, "tools/datapack/apply-itx-topology-to-bundled-pack.mjs"),
-      "--derive-fixture",
-      stagedMobileDir,
-    ], { stdio: ["ignore", "inherit", "inherit"] });
+    try {
+      execFileSync(process.execPath, [
+        path.join(root, "tools/datapack/apply-itx-topology-to-bundled-pack.mjs"),
+        "--derive-fixture",
+        stagedMobileDir,
+      ], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+    } catch (deriveError) {
+      const detail = [deriveError?.stderr, deriveError?.stdout]
+        .map((chunk) => (typeof chunk === "string" ? chunk.trim() : ""))
+        .filter(Boolean)
+        .join("\n");
+      throw new Error(
+        `Failed to derive pinned mobile fixture (node=${process.version}): ${detail || deriveError.message}`,
+        { cause: deriveError },
+      );
+    }
     const actualSha = sha256(readFileSync(stagedPack));
     if (actualSha !== expectedDerivedCapitalGzipSha256(root)) {
       throw new Error(

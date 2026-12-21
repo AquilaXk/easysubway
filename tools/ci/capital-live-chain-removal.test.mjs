@@ -115,23 +115,60 @@ test("#866 PR-C 삭제 대상 모듈·테스트·산출물·workflow는 저장�
   assert.deepEqual(present, []);
 });
 
+// 모든 삭제 대상 토큰은 아래 접두 앵커 중 하나를 반드시 포함한다(기동 시 불변식 검증).
+// 1바이트 latin1은 UTF-8 디코딩 없이 원시 바이트를 1:1 매핑하고, 좁은 앵커 정규식이
+// 대형 JSON(예: snapshotId "...-current-2026...")에서 오탐 없이 즉시 탈출하게 한다.
+const ANCHORS = [
+  "current-capital-",
+  "current-live-",
+  "current-active-",
+  "current-exit-",
+  "current-full-capital-",
+  "current-station-line-",
+  "current-route-edge-",
+  "current-transfer-admission",
+  "kric-exit",
+  "live_chain",
+  "live-chain",
+  "-baseline",
+  "exit-path-admission",
+];
+for (const token of TOKENS) {
+  if (!ANCHORS.some((anchor) => token.includes(anchor))) {
+    throw new Error(`capital-live-chain-removal: token missing prefilter anchor: ${token}`);
+  }
+}
+const ANCHOR_PATTERN = new RegExp(
+  ANCHORS.map((anchor) => anchor.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|"),
+);
+
+function findDeletedTokenHits(latin1) {
+  if (!ANCHOR_PATTERN.test(latin1)) return null;
+  let hits = null;
+  for (const token of TOKENS) {
+    if (latin1.includes(token)) {
+      if (hits === null) hits = [];
+      hits.push(token);
+    }
+  }
+  return hits;
+}
+
 test("#866 PR-C tools/·.github/·contracts/·release/ 어디에도 삭제 대상 참조가 남지 않는다", () => {
-  const pattern = new RegExp(TOKENS.map((token) => token.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|"), "u");
   const offenders = [];
   for (const relative of SCAN_ROOTS.flatMap((scanRoot) => scanFiles(scanRoot))) {
     if (relative === SELF) continue;
-    const text = readFileSync(path.join(root, relative), "utf8");
-    if (!pattern.test(text)) continue;
-    const hits = TOKENS.filter((token) => text.includes(token));
-    offenders.push(`${relative}: ${hits.join(", ")}`);
+    const hits = findDeletedTokenHits(readFileSync(path.join(root, relative), "latin1"));
+    if (hits !== null) {
+      offenders.push(`${relative}: ${hits.join(", ")}`);
+    }
   }
   assert.deepEqual(offenders, []);
 });
 
 test("#866 PR-C 검사기는 삭제 대상 참조를 실제로 잡는다", () => {
-  // 토큰 목록이 비거나 정규식이 깨져 검사가 항상 통과하는 일을 막는다.
+  // 토큰 목록이 비거나 바이트 스캐너가 깨져 검사가 항상 통과하는 일을 막는다.
   assert.ok(TOKENS.length >= DELETED_MODULES.length);
-  const pattern = new RegExp(TOKENS.map((token) => token.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("|"), "u");
   for (const sample of [
     'import { x } from "./run-current-capital-live-chain.mjs";',
     "tools/datapack/release/current-capital-accessibility-full/route-edge-input.json",
@@ -139,7 +176,7 @@ test("#866 PR-C 검사기는 삭제 대상 참조를 실제로 잡는다", () =>
     "needs: [contracts_mobile_v19, contracts_live_chain]",
     'import { y } from "./test-fixtures/current-full-capital-production-artifact.mjs";',
   ]) {
-    assert.match(sample, pattern, sample);
+    assert.ok(findDeletedTokenHits(Buffer.from(sample, "utf8").toString("latin1")) !== null, sample);
   }
   // 유지하는 이름은 잡지 않는다(CLI 인자, 정본 팩, 계약 모듈, FACILITY 등록기).
   for (const kept of [
@@ -153,6 +190,6 @@ test("#866 PR-C 검사기는 삭제 대상 참조를 실제로 잡는다", () =>
     // 전국 경로의 서울 환승 증거 재결속 명령(#866). live chain 재결속을 대체하며 삭제 대상이 아니다.
     "tools/datapack/rebind-current-seoul-transfer-source-admission.mjs",
   ]) {
-    assert.doesNotMatch(kept, pattern, kept);
+    assert.equal(findDeletedTokenHits(Buffer.from(kept, "utf8").toString("latin1")), null, kept);
   }
 });

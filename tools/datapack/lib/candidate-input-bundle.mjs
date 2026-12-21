@@ -130,8 +130,9 @@ async function readCappedBody(response, entry) {
   return Buffer.concat(chunks);
 }
 
-async function fetchPinnedObject({ entry, baseUrl, fetchImpl, policy }) {
+async function fetchPinnedObject({ entry, baseUrl, fetchImpl, policy, cacheDirectory = CANDIDATE_INPUT_CACHE_DIRECTORY }) {
   const url = `${baseUrl.replace(/\/+$/u, "")}/${candidateInputObjectKey(entry.sha256)}`;
+  let lastReason = "unknown";
   for (let attempt = 1; attempt <= policy.attempts; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error("CANDIDATE_INPUT_FETCH_TIMEOUT")),
@@ -145,14 +146,19 @@ async function fetchPinnedObject({ entry, baseUrl, fetchImpl, policy }) {
         }
         return bytes;
       }
+      lastReason = `HTTP ${response.status}`;
     } catch (error) {
       if (error?.final) throw error;
+      const cause = error?.cause?.code || error?.cause?.message || error?.code || error?.message;
+      lastReason = cause ? String(cause) : "fetch error";
     } finally {
       clearTimeout(timer);
     }
     if (attempt < policy.attempts && policy.backoffMs > 0) await sleep(policy.backoffMs * attempt);
   }
-  throw new Error(`CANDIDATE_INPUT_FETCH_FAILED: ${entry.path}`);
+  throw new Error(
+    `CANDIDATE_INPUT_FETCH_FAILED: ${entry.path} (attempts=${policy.attempts}, url=${url}, cause=${lastReason}; offline or unreachable — set EASYSUBWAY_DATA_PACK_BASE_URL or populate cache ${cacheDirectory})`,
+  );
 }
 
 async function readCachedObject(cacheDirectory, entry) {
@@ -194,7 +200,7 @@ export function createCandidateInputReader({
         if (typeof baseUrl !== "string" || !/^https:\/\//u.test(baseUrl)) {
           throw new Error("CANDIDATE_INPUT_BASE_URL_REQUIRED: EASYSUBWAY_DATA_PACK_BASE_URL");
         }
-        const fetched = await fetchPinnedObject({ entry, baseUrl, fetchImpl, policy });
+        const fetched = await fetchPinnedObject({ entry, baseUrl, fetchImpl, policy, cacheDirectory });
         await writeCachedObject(cacheDirectory, entry, fetched);
         return fetched;
       })());
