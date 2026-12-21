@@ -6,6 +6,8 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.mjs";
+import { collectPostLaunchRefreshBindingPaths } from "../release/sync-post-launch-refresh-bindings.mjs";
+import { governanceInventoryPaths } from "../release/validate-system-release-manifest.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -601,12 +603,35 @@ export function createNodeGateChecks({
       ...shared,
     }),
     nodeCommandCheck({
+      name: "release-governance-contracts",
+      script: "--test",
+      args: ["tools/ops/validate-production-readiness-evidence.test.mjs"],
+      ...shared,
+    }),
+    nodeCommandCheck({
       name: "documentation-fragment-sync",
       script: "tools/repo/refresh-documentation-fragment.mjs",
       args: ["--worktree", "--check"],
       ...shared,
     }),
   ];
+}
+
+function resolveReleaseGovernancePathPrefixes(repositoryRoot) {
+  const basePrefixes = [
+    "release/",
+    "contracts/",
+    ".github/workflows/",
+    "tools/ops/validate-production-readiness",
+    "tools/release/",
+  ];
+  try {
+    const boundPaths = collectPostLaunchRefreshBindingPaths({ repositoryRoot });
+    return [...new Set([...basePrefixes, ...boundPaths, ...governanceInventoryPaths])];
+  } catch {
+    // Fail closed: if post-launch gate bindings cannot be parsed, run release-governance-contracts unconditionally.
+    return null;
+  }
 }
 
 export function createChecks({
@@ -680,7 +705,7 @@ export function createChecks({
       args: [
         "tools/ops/validate-production-readiness-evidence.test.mjs",
       ],
-      pathPrefixes: ["release/", "contracts/", ".github/workflows/", "tools/ops/validate-production-readiness", "tools/release/"],
+      pathPrefixes: resolveReleaseGovernancePathPrefixes(repositoryRoot),
       ...shared,
     }),
     nodeCommandCheck({

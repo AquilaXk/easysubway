@@ -136,6 +136,7 @@ jobs:
             tools/ci/check-map-attribution.test.mjs \
             tools/ci/guard-anti-cheat.test.mjs
           node tools/release/build-system-release-governance-inventory.mjs --check
+          node --test tools/ops/validate-production-readiness-evidence.test.mjs
           node tools/ci/guard-anti-cheat.mjs
           node tools/ci/journey-n-minus-1-compatibility.mjs
           node tools/repo/refresh-documentation-fragment.mjs --worktree --check

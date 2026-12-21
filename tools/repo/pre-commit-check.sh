@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# EasySubway Pre-commit Hook & Documentation Fragment Synchronization Guard
+# EasySubway Pre-commit Hook & Release/Documentation Synchronization Guard
 # ==============================================================================
-# Verifies that changes to tracked documentation resources (11 documentation families)
-# are properly synchronized with contracts/documentation/documentation-fragment.json.
+# Verifies that changes to:
+#   1. Post-launch refresh-bound release files & governance inventory inputs
+#      are synchronized with release/product-gates/post-launch-operations-review-gate.json
+#      and contracts/release/system-release-governance-inventory.json.
+#   2. Tracked documentation resources (11 documentation families)
+#      are synchronized with contracts/documentation/documentation-fragment.json.
 #
 # Usage:
 #   tools/repo/pre-commit-check.sh [--fix]
@@ -26,16 +30,153 @@ AUTO_FIX="${1:-}"
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "${REPO_ROOT}"
 
+POST_LAUNCH_GATE_FILE="release/product-gates/post-launch-operations-review-gate.json"
+GOVERNANCE_INVENTORY_FILE="contracts/release/system-release-governance-inventory.json"
+SYNC_BINDINGS_TOOL="tools/release/sync-post-launch-refresh-bindings.mjs"
+BUILD_GOVERNANCE_TOOL="tools/release/build-system-release-governance-inventory.mjs"
+
 FRAGMENT_FILE="contracts/documentation/documentation-fragment.json"
 CATALOG_FILE="contracts/documentation/documentation-system-catalog.json"
 FRAGMENT_TOOL="tools/repo/refresh-documentation-fragment.mjs"
 
-# 2. Check if documentation fragment tool and file exist
+# 2. Guard release refresh-bindings and governance inventory synchronization
+if [[ -f "${SYNC_BINDINGS_TOOL}" && -f "${POST_LAUNCH_GATE_FILE}" ]]; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo "❌ [PRE-COMMIT] node is required to verify post-launch release binding synchronization." >&2
+    exit 1
+  fi
+
+  MODIFIED_RELEASE_BOUND=$(node --input-type=module -e '
+import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { collectPostLaunchRefreshBindingPaths, POST_LAUNCH_GATE_PATH } from "./tools/release/sync-post-launch-refresh-bindings.mjs";
+
+const boundFiles = new Set([
+  POST_LAUNCH_GATE_PATH,
+  "contracts/release/system-release-governance-inventory.json",
+  ...collectPostLaunchRefreshBindingPaths({ repositoryRoot: process.cwd() }),
+]);
+
+if (existsSync("tools/release/validate-system-release-manifest.mjs")) {
+  const { governanceInventoryPaths } = await import("./tools/release/validate-system-release-manifest.mjs");
+  for (const entryPath of governanceInventoryPaths) {
+    boundFiles.add(entryPath);
+  }
+}
+
+let candidateFiles = execFileSync("git", ["-c", "core.quotepath=false", "diff", "--cached", "--name-only"], { encoding: "utf8" })
+  .split("\n")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+if (candidateFiles.length === 0) {
+  let hasHead = false;
+  try {
+    execFileSync("git", ["rev-parse", "--verify", "HEAD"], { stdio: "ignore" });
+    hasHead = true;
+  } catch {
+    hasHead = false;
+  }
+  if (hasHead) {
+    candidateFiles = execFileSync("git", ["-c", "core.quotepath=false", "diff", "--name-only", "HEAD"], { encoding: "utf8" })
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+}
+
+const modifiedBound = candidateFiles.filter((f) => boundFiles.has(f));
+if (modifiedBound.length > 0) {
+  console.log(modifiedBound.join(" "));
+}
+')
+
+  if [[ -n "${MODIFIED_RELEASE_BOUND}" || "${AUTO_FIX}" == "--fix" ]]; then
+    if [[ -n "${MODIFIED_RELEASE_BOUND}" ]]; then
+      echo "🔍 [PRE-COMMIT] Release-bound file(s) modified: ${MODIFIED_RELEASE_BOUND}"
+    fi
+
+    RELEASE_DRIFT=false
+    RELEASE_CHECK_OUTPUT=""
+    if ! CHECK_OUT="$(node "${SYNC_BINDINGS_TOOL}" --check 2>&1)"; then
+      RELEASE_DRIFT=true
+      RELEASE_CHECK_OUTPUT="${CHECK_OUT}"
+    fi
+    if [[ -f "${BUILD_GOVERNANCE_TOOL}" && -f "${GOVERNANCE_INVENTORY_FILE}" ]]; then
+      if ! GOV_OUT="$(node "${BUILD_GOVERNANCE_TOOL}" --check 2>&1)"; then
+        RELEASE_DRIFT=true
+        if [[ -n "${RELEASE_CHECK_OUTPUT}" ]]; then
+          RELEASE_CHECK_OUTPUT="${RELEASE_CHECK_OUTPUT}"$'\n'"${GOV_OUT}"
+        else
+          RELEASE_CHECK_OUTPUT="${GOV_OUT}"
+        fi
+      fi
+    fi
+
+    if [[ "${RELEASE_DRIFT}" == "true" ]]; then
+      echo "⚠️  [PRE-COMMIT] Release evidence binding / governance inventory drift detected!"
+      AUTO_REFRESH_RELEASE="${EASYSUBWAY_AUTO_REFRESH_RELEASE_BINDINGS:-${EASYSUBWAY_AUTO_REFRESH_FRAGMENT:-true}}"
+      if [[ "${AUTO_FIX}" == "--fix" || "${AUTO_REFRESH_RELEASE}" == "true" ]]; then
+        UNSTAGED_BOUND=$(node --input-type=module -e '
+import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { collectPostLaunchRefreshBindingPaths } from "./tools/release/sync-post-launch-refresh-bindings.mjs";
+
+const inputFiles = new Set(collectPostLaunchRefreshBindingPaths({ repositoryRoot: process.cwd() }));
+if (existsSync("tools/release/validate-system-release-manifest.mjs")) {
+  const { governanceInventoryPaths } = await import("./tools/release/validate-system-release-manifest.mjs");
+  for (const entryPath of governanceInventoryPaths) {
+    if (entryPath !== "release/product-gates/post-launch-operations-review-gate.json") {
+      inputFiles.add(entryPath);
+    }
+  }
+}
+const unstaged = execFileSync("git", ["-c", "core.quotepath=false", "diff", "--name-only"], { encoding: "utf8" })
+  .split("\n")
+  .map((s) => s.trim())
+  .filter((f) => inputFiles.has(f));
+if (unstaged.length > 0) {
+  console.log(unstaged.join(" "));
+}
+')
+        if [[ -n "${UNSTAGED_BOUND}" ]]; then
+          echo "❌ [PRE-COMMIT] Refusing to auto-sync release bindings while bound input file(s) have unstaged changes: ${UNSTAGED_BOUND}" >&2
+          echo "❌ [PRE-COMMIT] Stage your changes first (or run npm run sync:release-bindings before staging)." >&2
+          exit 1
+        fi
+
+        echo "🔄 [PRE-COMMIT] Auto-synchronizing release refresh bindings and governance inventory..."
+        node "${SYNC_BINDINGS_TOOL}" --write
+        if [[ -f "${BUILD_GOVERNANCE_TOOL}" && -f "${GOVERNANCE_INVENTORY_FILE}" ]]; then
+          node "${BUILD_GOVERNANCE_TOOL}" --write
+        fi
+        node "${SYNC_BINDINGS_TOOL}" --check
+        if [[ -f "${BUILD_GOVERNANCE_TOOL}" && -f "${GOVERNANCE_INVENTORY_FILE}" ]]; then
+          node "${BUILD_GOVERNANCE_TOOL}" --check
+        fi
+        if [[ -f "${GOVERNANCE_INVENTORY_FILE}" ]]; then
+          git add -- "${POST_LAUNCH_GATE_FILE}" "${GOVERNANCE_INVENTORY_FILE}"
+        else
+          git add -- "${POST_LAUNCH_GATE_FILE}"
+        fi
+        echo "✅ [PRE-COMMIT] Release refresh bindings and governance inventory synchronized and staged."
+      else
+        if [[ -n "${RELEASE_CHECK_OUTPUT}" ]]; then
+          echo "${RELEASE_CHECK_OUTPUT}" >&2
+        fi
+        echo "❌ [PRE-COMMIT] Commit blocked. Run: npm run sync:release-bindings (or tools/repo/pre-commit-check.sh --fix)" >&2
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+# 3. Check if documentation fragment tool and file exist
 if [[ ! -f "${FRAGMENT_TOOL}" || ! -f "${FRAGMENT_FILE}" ]]; then
   exit 0
 fi
 
-# 3. Check if any tracked documentation files were modified in staged or working tree
+# 4. Check if any tracked documentation files were modified in staged or working tree
 if ! command -v node >/dev/null 2>&1; then
   echo "❌ [PRE-COMMIT] node is required to verify documentation-fragment.json synchronization." >&2
   exit 1
@@ -90,7 +231,7 @@ if [[ -n "${MODIFIED_TRACKED}" ]]; then
   echo "🔍 [PRE-COMMIT] Tracked documentation resource(s) modified: ${MODIFIED_TRACKED}"
 fi
 
-# 4. Check for documentation fragment drift
+# 5. Check for documentation fragment drift
 CHECK_OUTPUT=""
 if ! CHECK_OUTPUT="$(node "${FRAGMENT_TOOL}" --worktree --check 2>&1)"; then
   echo "⚠️  [PRE-COMMIT] documentation-fragment.json drift detected for tracked files!"

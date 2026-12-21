@@ -128,3 +128,17 @@ test('findAffectedTests avoids substring basename false positives', () => {
   assert.equal(affected.includes('tools/ci/check-boundaries.test.mjs'), false);
   assert.equal(affected.includes('tools/ci/precheck.test.mjs'), true);
 });
+
+test('findAffectedTests includes production readiness evidence test when release-bound files change', () => {
+  for (const boundPath of [
+    '.github/workflows/datapack-release.yml',
+    'apps/mobile/pubspec.yaml',
+    'tools/datapack/lib/manifest-validation.mjs',
+  ]) {
+    const affected = findAffectedTests([boundPath], REPO_ROOT);
+    assert.ok(
+      affected.includes('tools/ops/validate-production-readiness-evidence.test.mjs'),
+      `expected validate-production-readiness-evidence.test.mjs for ${boundPath}, got: ${JSON.stringify(affected)}`,
+    );
+  }
+});
