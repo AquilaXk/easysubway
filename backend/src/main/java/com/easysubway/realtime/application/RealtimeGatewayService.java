@@ -682,9 +682,7 @@ public class RealtimeGatewayService {
 	private static Instant parseIsoInstant(String text) {
 		ParsePosition position = new ParsePosition(0);
 		TemporalAccessor parsed = DateTimeFormatter.ISO_INSTANT.parseUnresolved(text, position);
-		if (parsed == null || position.getErrorIndex() >= 0 || position.getIndex() != text.length()
-			|| !parsed.isSupported(ChronoField.INSTANT_SECONDS)
-			|| !parsed.isSupported(ChronoField.NANO_OF_SECOND)) {
+		if (parsed == null || position.getIndex() != text.length()) {
 			return null;
 		}
 		return Instant.ofEpochSecond(

@@ -1874,6 +1874,73 @@ class RealtimeGatewayServiceTest {
 	}
 
 	@Test
+	@DisplayName("parseProviderReceivedAt은 TOPIS 로컬 시각의 윤년·월별 일수·범위 경계를 정확히 판정한다")
+	void parseProviderReceivedAtValidatesTopisLocalCalendarBoundaries() {
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2024-02-29 17:00:00"))
+			.isEqualTo(Instant.parse("2024-02-29T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2000-02-29 00:00:00"))
+			.isEqualTo(Instant.parse("2000-02-28T15:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-02-28 17:00:00"))
+			.isEqualTo(Instant.parse("2026-02-28T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-01-31 23:59:59"))
+			.isEqualTo(Instant.parse("2026-01-31T14:59:59Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-04-30 17:00:00"))
+			.isEqualTo(Instant.parse("2026-04-30T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-06-30 17:00:00"))
+			.isEqualTo(Instant.parse("2026-06-30T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-09-30 17:00:00"))
+			.isEqualTo(Instant.parse("2026-09-30T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-11-30 17:00:00"))
+			.isEqualTo(Instant.parse("2026-11-30T08:00:00Z"));
+
+		for (String invalid : List.of(
+			"2026-02-29 17:00:00",
+			"1900-02-29 17:00:00",
+			"2026-00-01 17:00:00",
+			"2026-13-01 17:00:00",
+			"2026-06-00 17:00:00",
+			"2026-01-32 17:00:00",
+			"2026-04-31 17:00:00",
+			"2026-06-31 17:00:00",
+			"2026-09-31 17:00:00",
+			"2026-11-31 17:00:00",
+			"2026-06-26 24:00:00",
+			"2026-06-26 17:60:00",
+			"2026-06-26 17:00:60",
+			"20a6-06-26 17:00:00",
+			"2026-0a-26 17:00:00",
+			"2026-06-a6 17:00:00",
+			"2026-06-26 a7:00:00",
+			"2026-06-26 17:a0:00",
+			"2026-06-26 17:00:a0",
+			"2026-06-26 17:00:0/",
+			"/026-06-26 17:00:00"
+		)) {
+			assertThat(RealtimeGatewayService.parseProviderReceivedAt(invalid)).as(invalid).isNull();
+		}
+	}
+
+	@Test
+	@DisplayName("parseProviderReceivedAt은 ISO 시각의 오프셋·소수부와 뒤따르는 문자·파싱 실패를 판정한다")
+	void parseProviderReceivedAtHandlesIsoInstantParseBoundaries() {
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-06-26T17:00:00+09:00"))
+			.isEqualTo(Instant.parse("2026-06-26T08:00:00Z"));
+		assertThat(RealtimeGatewayService.parseProviderReceivedAt("2026-06-26T08:00:00.123456789Z"))
+			.isEqualTo(Instant.parse("2026-06-26T08:00:00.123456789Z"));
+
+		for (String invalid : List.of(
+			"2026-06-26T08:00:00Ztrailing",
+			"2026-06-26T08:00:00",
+			"T",
+			"2026-13-26T08:00:00Z",
+			"2026-06-26T25:00:00Z",
+			"2026-06-26T08:00:00.1234567890Z"
+		)) {
+			assertThat(RealtimeGatewayService.parseProviderReceivedAt(invalid)).as(invalid).isNull();
+		}
+	}
+
+	@Test
 	@DisplayName("orderedTrainPositions는 TOPIS·ISO 혼합 시각에서도 첫 등장 순서·동일 시각 타이브레이킹·최신 중복 선택을 유지한다")
 	void orderedTrainPositionsPreservesInsertionOrderAndTieBreakingAcrossMixedTimestamps() {
 		MutableClock clock = new MutableClock(Instant.parse("2026-06-26T08:01:00Z"));
