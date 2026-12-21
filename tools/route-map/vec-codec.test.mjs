@@ -130,6 +130,38 @@ test("텍스트 위치·설정·그리기를 쓰고 다시 읽으면 같은 문�
   assert.deepEqual(decoded(padded.subarray(8, 8 + encoded.byteLength)), textSample());
 });
 
+test("decodeVec의 path verbs는 입력 버퍼를 복사하지 않고 공유하고 좌표 목록은 복사한다", () => {
+  const encoded = encodeVec(sample());
+  const padded = new Uint8Array(encoded.byteLength + 12);
+  padded.set(encoded, 4);
+  const view = padded.subarray(4, 4 + encoded.byteLength);
+  const doc = decodeVec(view);
+  assert.equal(doc.paths[0].verbs.buffer, padded.buffer);
+  assert.equal(doc.paths[0].points.buffer === padded.buffer, false);
+  assert.deepEqual(Array.from(doc.paths[0].verbs), Array.from(sample().paths[0].verbs));
+});
+
+test("encodeVec는 byteOffset이 0이 아닌 Float32Array·Float64Array 뷰를 값 그대로 쓴다", () => {
+  const pointBacking = Float32Array.of(99, 1, 2, 3, 4, 5, 6, 7.25, 8, 99);
+  const points = pointBacking.subarray(1, 9);
+  const transformBacking = Float64Array.from(
+    { length: 18 },
+    (_, idx) => (idx === 0 || idx === 17 ? 99 : (idx - 1) % 5 === 0 ? 1 : 0),
+  );
+  const transform = transformBacking.subarray(1, 17);
+  const doc = {
+    ...sample(),
+    paths: [{ fillType: 1, verbs: Uint8Array.of(VERB.moveTo, VERB.cubicTo, VERB.close), points }],
+    commands: [
+      { op: "pattern", x: 0, y: 0, width: 44, height: 44, transform },
+      { op: "drawPath", pathId: 0, paintId: 0, patternId: null },
+    ],
+  };
+  const decoded = decodeVec(encodeVec(doc));
+  assert.deepEqual(Array.from(decoded.paths[0].points), Array.from(points));
+  assert.deepEqual(Array.from(decoded.commands[0].transform), Array.from(transform));
+});
+
 // 런타임(vector_graphics 1.2.3 listener.dart 580-614행)은 굵기·장식 모양을 FontWeight.values·
 // TextDecorationStyle.values 색인으로 읽고, 코덱(vector_graphics_codec.dart 629-644행)은 채우기나
 // 선 중 하나는 있는 그리기만 쓴다. 그 밖의 값은 런타임에서 터지므로 읽을 때 거부한다.
