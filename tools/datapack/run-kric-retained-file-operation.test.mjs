@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { chmod, mkdtemp, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +7,6 @@ import test from "node:test";
 
 import { createKricRetainedFilePublisher, parseKricRetainedFileOperationArgs, runKricRetainedFileOperation, sanitizedOperationError } from "./run-kric-retained-file-operation.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const MAIN = "a".repeat(40);
 
 test("parses the closed tracked operation CLI", () => {

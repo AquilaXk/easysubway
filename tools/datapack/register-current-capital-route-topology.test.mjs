@@ -23,9 +23,9 @@ import { evaluateSourceGovernance } from "./source-governance-policy.mjs";
 import { REGISTRATION_INVENTORY_FIELDS } from "../ci/automation-pr-policy.mjs";
 import { recoverPublishedCurrentCapitalRouteTopologyRegistration, runCurrentCapitalRouteTopologyRegistration } from "./run-current-capital-route-topology-registration.mjs";
 import { TOPOLOGY_FRESHNESS_CUTOVER_AT, topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs";
+import { sha256 as sha } from "../lib/hash.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const writeJson = (file, value) => writeFile(file, JSON.stringify(value, null, 2) + "\n");
 
 async function copy(relative, root) {

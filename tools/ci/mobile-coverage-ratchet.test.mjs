@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -343,7 +343,6 @@ test("owner issue retry는 최대 두 번과 제한된 provider backoff만 허�
   await assert.rejects(invoke([{ statusCode: 404, body: "test-token secret-token=never-log" }]), (error) => !error.message.includes("test-token") && !error.message.includes("secret-token"));
 });
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 function discoveryInput(dir, event = "workflow_dispatch") {
   const raw = Buffer.from("SF:lib/accessible_design.dart\nDA:1,0\nLF:1\nLH:0\nend_of_record\nSF:lib/core/database/catalog/catalog_database.g.dart\nDA:1,0\nLF:1\nLH:0\nend_of_record\nSF:lib/core/database/user/user_database.g.dart\nDA:1,0\nLF:1\nLH:0\nend_of_record\n");

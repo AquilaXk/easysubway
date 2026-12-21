@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../../lib/hash.mjs";
 import test from "node:test";
 
 import {
@@ -10,7 +10,6 @@ import {
   verifyReusedRawObject,
 } from "./same-raw-reverification.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const RAW = Buffer.from("PK\x03\x04same-official-file");
 const RAW_SHA = sha(RAW);
 const AUTHORITY = Object.freeze({ namespace: "axvym6vk8g7i", bucket: "easysubway-datapacks" });

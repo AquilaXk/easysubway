@@ -11,6 +11,7 @@ import { topologySnapshotFreshUntil } from "./lib/topology-freshness-cutover.mjs
 import { candidatePinnedWorkspace } from "./test-fixtures/candidate-pinned-inputs.mjs";
 import { bindBuildSpecToCurrentItx } from "./test-fixtures/current-itx-bound-build-spec.mjs";
 import { createGatedPromotionRoot } from "./test-fixtures/itx-gated-promotion-root.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 
 import {
   admittedIncheonTopologyEvidence,
@@ -160,8 +161,7 @@ function networkEdgeEvidenceFixture() {
 test("candidate build spec release identity는 wall clock과 workflow run number에 무관하다", async (context) => {
   // #942: 후보 빌드 재현은 후보가 고정한 입력 바이트를 담은 작업 공간에서 한다(원천만 등록한 PR에서도 같은 결과).
   const { root: candidateRoot } = await candidatePinnedWorkspace();
-  const directory = await mkdtemp(path.join(tmpdir(), "easysubway-release-identity-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "easysubway-release-identity-");
   const buildSpecPath = "tools/datapack/release/candidate-build-spec.json";
   const buildSpecBytes = await readFile(path.join(candidateRoot, buildSpecPath));
   const buildSpec = JSON.parse(buildSpecBytes);
@@ -1336,8 +1336,7 @@ test("tracked current source admission은 게이트 승격을 커밋된 영수�
 });
 
 test("tracked topology admission은 legacy migration evidence를 거부한다", async (context) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "build-current-legacy-itx-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "build-current-legacy-itx-");
   const [buildSpec, fixture, evidence] = await Promise.all([
     readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8").then(JSON.parse),
     readFile(path.join(root, "tools/datapack/release/capital-production-canonical-pack.json"), "utf8").then(JSON.parse),

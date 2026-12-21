@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { classifyRecipeFailure, defaultExecute, evaluateEvidenceChange, runSourceReverification } from "./run-source-reverification.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import { countTelemetryRequests } from "../ci/provider-call-ledger.mjs";
 import { reportReverificationFailures } from "../ci/source-reverification-failures.mjs";
 import { REVERIFICATION_RECIPES, dependencyGroups } from "./source-reverification-recipes.mjs";
@@ -38,8 +39,8 @@ const evidence = (overrides = {}) => ({
 });
 const inventoryWith = (capital, korail) => ({ sources: [{ id: "kric-nationwide-timetable-file", capitalScheduleAdmissionEvidence: capital, korailScheduleAdmissionEvidence: korail }] });
 
-async function fixtureRepository() {
-  const root = await mkdtemp(path.join(os.tmpdir(), "source-reverification-"));
+async function fixtureRepository(t) {
+  const root = await createTempDirectory(t, "source-reverification-", { cleanupOptions: { maxRetries: 5, retryDelay: 50 } });
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.name", "test");
   git(root, "config", "user.email", "test@example.invalid");
@@ -70,7 +71,7 @@ const resetWorktree = (root) => { git(root, "reset", "-q", "--hard", "HEAD"); gi
 const commitSubjects = (root, count) => git(root, "log", "--format=%s", `-${count}`).split("\n");
 
 test("recipe를 의존 순서로 실행하고 recipe마다 바뀐 허용 경로를 한 커밋으로 쌓는다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const order = [];
   const recipes = [meta("first"), meta("second", ["first"]), meta("third")];
   const steps = {
@@ -92,7 +93,7 @@ test("recipe를 의존 순서로 실행하고 recipe마다 바뀐 허용 경로�
 });
 
 test("의존 recipe가 목록에 없거나 알 수 없는 recipe·중복이 있으면 아무것도 실행하지 않고 실패한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   let ran = 0;
   const recipes = [meta("first"), meta("second", ["first"])];
   const steps = { first: stepsOf("register", async () => { ran += 1; }), second: stepsOf("register", async () => { ran += 1; }) };
@@ -104,7 +105,7 @@ test("의존 recipe가 목록에 없거나 알 수 없는 recipe·중복이 있�
 });
 
 test("실행 순서는 목록 순서가 아니라 recipe 표 순서(의존 순서)다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const order = [];
   const recipes = [meta("first"), meta("second", ["first"])];
   const run = (id) => stepsOf("register", async (ctx) => { order.push(id); await writeFile(path.join(ctx.repositoryRoot, `tools/datapack/sources/${id}.json`), "{}\n"); });
@@ -113,7 +114,7 @@ test("실행 순서는 목록 순서가 아니라 recipe 표 순서(의존 순�
 });
 
 test("수집 단계 실패는 SOURCE_FETCH_FAILED, 등록·입력 조립 실패는 SOURCE_REGISTRATION_FAILED로 드러나고 모든 recipe가 실패하면 첫 실패로 멈춘다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   const run = (kind, message) => runSourceReverification(options(root, { recipes: [meta("second")], steps: { second: stepsOf(kind, async () => { throw new Error(message); }) }, recipeIds: ["second"] }));
   await assert.rejects(run("collect", "Gwangju route topology HTTP 503"), /^Error: SOURCE_FETCH_FAILED: second\/only: Gwangju route topology HTTP 503$/u);
@@ -131,7 +132,7 @@ const KEY_FORMS = { 원문: KRIC_TEST_KEY, "percent 인코딩": encodeURICompone
 
 for (const [name, form] of Object.entries(KEY_FORMS)) {
   test(`단계 오류 문구에 KRIC 키가 ${name}으로 실려 있어도 드러나는 실패 문구에서 가려진다 (#1122)`, async (t) => {
-    const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    const root = await fixtureRepository(t);
     await assert.rejects(
       runSourceReverification(options(root, { env: { KRIC_SERVICE_KEY: KRIC_TEST_KEY }, recipes: [meta("second")], recipeIds: ["second"],
         steps: { second: stepsOf("collect", async () => { throw new Error(`KRIC_HTTP_FAILED: A X108 status=500 detail ${form} end`); }) } })),
@@ -166,7 +167,7 @@ test("기본 실행기는 계측 파일 경로를 자식 collector에 넘겨 시
 // #1704: register·glue 단계는 이미 수집된 스냅샷을 로컬에서 재생·결속할 뿐 실제 원천 네트워크를 호출하지 않는다.
 // SOURCE_FETCH_TELEMETRY_PATH를 자식 프로세스에 그대로 넘기면 오프라인 등록 재생까지 하루 호출 예산에 중복 집계된다.
 test("기본 실행기와 runSourceReverification은 register·glue 단계 자식 프로세스 환경에서 SOURCE_FETCH_TELEMETRY_PATH를 제외한다 (#1704)", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const operationRoot = path.join(root, "..", `op-telemetry-${path.basename(root)}`); t.after(() => rm(operationRoot, { recursive: true, force: true }));
   await mkdir(operationRoot, { recursive: true });
   await mkdir(path.join(root, "tools/datapack"), { recursive: true });
@@ -212,7 +213,7 @@ test("기대 관측 변경은 단계 종류와 상관없이 SOURCE_EXPECTATION_C
 });
 
 test("등록하지 못한 recipe는 operation root의 failures.json에 코드와 함께 남고, 실패가 없으면 파일을 만들지 않는다 (#1122)", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const operationRoot = path.join(root, "..", `op-failures-${path.basename(root)}`); t.after(() => rm(operationRoot, { recursive: true, force: true }));
   const recipes = [meta("first"), meta("second")];
   const changed = failing("collect", "EXPECTED_OBSERVATION_CHANGED: line-x weekdayTrips 1");
@@ -235,7 +236,7 @@ const failing = (kind, message) => stepsOf(kind, async () => { throw new Error(m
 
 // #1102: 독립 recipe 하나의 실패가 나머지의 등록을 버리지 않는다. 실패한 recipe는 failures로 드러나고 그 recipe의 부분 출력은 남지 않는다.
 test("독립 recipe 하나가 실패해도 나머지 recipe는 등록하고 실패는 failures로 드러난다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const ran = [];
   const recipes = [meta("first"), meta("second"), meta("third")];
   const steps = {
@@ -261,7 +262,7 @@ test("독립 recipe 하나가 실패해도 나머지 recipe는 등록하고 실�
 
 // 의존 묶음은 전부 아니면 전무다: 의존 대상(topology)만 등록되고 그에 결속되는 recipe가 실패하면 결속이 어긋난 상태가 남고, 그 recipe는 의존 대상 없이는 DUE가 되지 않는다.
 test("의존 묶음의 뒤쪽 recipe가 실패하면 앞쪽 등록도 되돌려 묶음 전체를 실패로 드러낸다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const recipes = [meta("topology"), meta("accessibility", ["topology"]), meta("other")];
   const steps = {
     topology: stepsOf("register", writeSnapshot("topology")),
@@ -281,7 +282,7 @@ test("의존 묶음의 뒤쪽 recipe가 실패하면 앞쪽 등록도 되돌려 
 
 // #1122: 실제 recipe 표의 부산 묶음. 시간표 수집이 실패하면 topology·접근성 등록도 되돌려지고, 롤백이 실패 이슈 경로(source-reverification-failures)까지 이름 붙은 코드로 드러난다.
 test("부산 시간표가 실패하면 실제 recipe 표 기준으로 topology·접근성 등록도 되돌려지고 REVERIFICATION_GROUP_ROLLED_BACK이 실패 주석으로 드러난다 (#1122)", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const busan = ["busan-topology", "busan-accessibility", "busan-timetable"];
   const steps = {
     "busan-topology": stepsOf("register", writeSnapshot("busan-topology")),
@@ -309,7 +310,7 @@ test("부산 시간표가 실패하면 실제 recipe 표 기준으로 topology·
 });
 
 test("의존 대상이 실패하면 그에 결속되는 recipe는 실행하지 않고 건너뛴 것으로 드러낸다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const ran = [];
   const recipes = [meta("topology"), meta("accessibility", ["topology"]), meta("other")];
   const steps = {
@@ -327,7 +328,7 @@ test("의존 대상이 실패하면 그에 결속되는 recipe는 실행하지 �
 });
 
 test("원장·증거 게이트와 출력 범위 위반도 그 recipe만 되돌리고 나머지는 등록한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const recipes = [meta("scoped"), meta("drifted"), meta("fine")];
   const steps = {
     scoped: stepsOf("register", async (ctx) => { await writeSnapshot("scoped")(ctx); await writeFile(path.join(ctx.repositoryRoot, "tools/datapack/release/candidate-build-spec.json"), "{}\n"); }),
@@ -343,7 +344,7 @@ test("원장·증거 게이트와 출력 범위 위반도 그 recipe만 되돌�
 
 // 정본 fixture 입력을 바꾸는 recipe는 골든 갱신까지 한 recipe 트랜잭션에서 실행하고 같은 커밋에 넣는다.
 test("공공 정적 노선망 v2 recipe는 정본 fixture 입력 변경과 커버리지 골든 갱신을 같은 커밋에 넣는다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const golden = "tools/datapack/testdata/official-source-coverage.sha256";
   await mkdir(path.dirname(path.join(root, golden)), { recursive: true });
   await writeFile(path.join(root, golden), `${"0".repeat(64)}\n`);
@@ -397,7 +398,7 @@ test("의존 묶음은 recipe 표의 dependsOn으로 정해진다(실제 표: to
 });
 
 test("모든 recipe가 실패하면 등록할 것이 없으므로 첫 실패 오류로 멈추고 나머지 실패를 덧붙인다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   const recipes = [meta("first"), meta("second")];
   await assert.rejects(
@@ -409,7 +410,7 @@ test("모든 recipe가 실패하면 등록할 것이 없으므로 첫 실패 오
 });
 
 test("작업 디렉터리가 저장소 안이면 실패한 recipe를 되돌릴 때 지워질 수 있으므로 시작하지 않는다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   let ran = 0;
   await assert.rejects(runSourceReverification(options(root, { operationRoot: path.join(root, "operation"), recipes: [meta("first")], steps: { first: stepsOf("register", async () => { ran += 1; }) }, recipeIds: ["first"] })),
     /^Error: REVERIFICATION_ARGUMENTS: the operation root must be outside the repository$/u);
@@ -437,7 +438,7 @@ test("수집·등록을 한 번에 하는 단계는 수집기 오류 코드로 �
 });
 
 test("원본 sha가 고정과 다르면 SOURCE_SHA_DRIFT로 멈춘다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   await assert.rejects(runSourceReverification(options(root, { recipes: [meta("korail")], steps: { korail: stepsOf("collect", async () => { throw new Error("KORAIL_METROPOLITAN_TIMETABLE_FILE_SHA256"); }) }, recipeIds: ["korail"] })),
     /^Error: SOURCE_SHA_DRIFT: korail\/only: KORAIL_METROPOLITAN_TIMETABLE_FILE_SHA256$/u);
   await assert.rejects(runSourceReverification(options(root, { recipes: [meta("korail")], steps: { korail: stepsOf("collect", async () => { throw new Error("KORAIL_METROPOLITAN_TIMETABLE_FILE_URL_DRIFT: expected https://www.korail.com/file/cubedata/COMMON/jfile/old.xlsx but board head is https://www.korail.com/file/cubedata/COMMON/jfile/new.xlsx"); }) }, recipeIds: ["korail"] })),
@@ -445,7 +446,7 @@ test("원본 sha가 고정과 다르면 SOURCE_SHA_DRIFT로 멈춘다", async (t
 });
 
 test("recipe가 아무 등록 결과도 만들지 않으면 조용히 성공하지 않고 SOURCE_REGISTRATION_FAILED로 멈춘다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   await assert.rejects(runSourceReverification(options(root, { recipes: [meta("first")], steps: { first: stepsOf("register", async () => {}) }, recipeIds: ["first"] })),
     /^Error: SOURCE_REGISTRATION_FAILED: first: the recipe produced no registration output$/u);
@@ -453,7 +454,7 @@ test("recipe가 아무 등록 결과도 만들지 않으면 조용히 성공하�
 });
 
 test("허용 경로 밖을 바꾸거나 기존 snapshot 파일을 고치면 커밋하지 않고 REVERIFICATION_OUTPUT_SCOPE로 실패한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   const run = (write) => runSourceReverification(options(root, { recipes: [meta("first")], steps: { first: stepsOf("register", write) }, recipeIds: ["first"] }));
   await assert.rejects(run(async ({ repositoryRoot }) => {
@@ -471,7 +472,7 @@ test("허용 경로 밖을 바꾸거나 기존 snapshot 파일을 고치면 커�
 
 // #987 리뷰 F4: 신선도 정책은 dueAt·주기·허용 오차를 정한다. 등록 도구는 읽기만 해야 하고 바뀌면 같은 신뢰 경로의 조용한 정책 변경이다.
 test("신선도 정책 파일이 바뀌면 커밋하지 않고 REVERIFICATION_OUTPUT_SCOPE로 실패한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   await assert.rejects(runSourceReverification(options(root, { recipes: [meta("first")], steps: { first: stepsOf("register", async ({ repositoryRoot }) => {
     await writeFile(path.join(repositoryRoot, GOVERNANCE), "{\"v\":2}\n");
@@ -481,7 +482,7 @@ test("신선도 정책 파일이 바뀌면 커밋하지 않고 REVERIFICATION_OU
 });
 
 test("시작할 때 작업 트리가 깨끗하지 않거나 경로가 절대 경로가 아니면 실패한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   await writeFile(path.join(root, GOVERNANCE), "dirty\n");
   await assert.rejects(runSourceReverification(options(root, { recipes: [meta("first")], steps: { first: stepsOf("register", async () => {}) }, recipeIds: ["first"] })), /REVERIFICATION_WORKTREE_DIRTY/u);
   await assert.rejects(runSourceReverification(options(root, { repositoryRoot: "relative", recipes: [meta("first")], steps: { first: stepsOf("register", async () => {}) }, recipeIds: ["first"] })), /REVERIFICATION_ARGUMENTS/u);
@@ -493,14 +494,14 @@ const gwangju = (snapshotId, overrides = {}) => ledgerRow("gwangju-transportatio
 const ledgerRecipe = (rows) => ({ recipes: [meta("first")], steps: { first: stepsOf("register", rewriteLedger(rows)) }, recipeIds: ["first"] });
 
 test("원장에 새 행을 덧붙이고 변화가 정책 안이면 통과하고 커밋된다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const next = gwangju("gwangju-2", { previousSnapshotId: "gwangju-1", rowCount: 103, diffSummary: { status: "CHANGED", rowDelta: 3, coverageDelta: 0 } });
   const result = await runSourceReverification(options(root, ledgerRecipe([gwangju("gwangju-1"), next])));
   assert.deepEqual(result.steps, [{ id: "first", changed: true, paths: [LEDGER] }]);
 });
 
 test("원장의 기존 행 원천 식별이 바뀌면 SOURCE_SHA_DRIFT로 멈추고 커밋하지 않는다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   await assert.rejects(runSourceReverification(options(root, ledgerRecipe([gwangju("gwangju-1", { rawSha256: SHA("e") })]))),
     /^Error: SOURCE_SHA_DRIFT: first: gwangju-transportation-route-topology gwangju-1: an existing row changed its source identity \(rawSha256\)$/u);
@@ -508,13 +509,13 @@ test("원장의 기존 행 원천 식별이 바뀌면 SOURCE_SHA_DRIFT로 멈추
 });
 
 test("정책이 내용 변경을 막으면 새 행의 contentSha256이 직전 head와 달라도 SOURCE_SHA_DRIFT다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const next = gwangju("gwangju-2", { previousSnapshotId: "gwangju-1", contentSha256: SHA("f"), diffSummary: { status: "CHANGED", rowDelta: 0, coverageDelta: 0 } });
   await assert.rejects(runSourceReverification(options(root, { ...ledgerRecipe([gwangju("gwangju-1"), next]), policy: STRICT })), /^Error: SOURCE_SHA_DRIFT: first: gwangju-transportation-route-topology gwangju-2: contentSha256 changed from /u);
 });
 
 test("새 행의 행 수 변화가 정책 한도를 넘거나 커버리지가 줄면 SOURCE_COUNT_DELTA로 멈춘다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const grown = gwangju("gwangju-2", { previousSnapshotId: "gwangju-1", rowCount: 130, diffSummary: { status: "CHANGED", rowDelta: 30, coverageDelta: 0 } });
   await assert.rejects(runSourceReverification(options(root, ledgerRecipe([gwangju("gwangju-1"), grown]))), /^Error: SOURCE_COUNT_DELTA: first: gwangju-transportation-route-topology gwangju-2: rowDelta 30 \(30\.0%\) exceeds 5\.0%$/u);
   resetWorktree(root);
@@ -523,11 +524,11 @@ test("새 행의 행 수 변화가 정책 한도를 넘거나 커버리지가 �
 });
 
 test("한도는 정책 파일에서 읽는다(기본 정책 = 저장소의 source-ledger-change-policy.json)", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const grown = gwangju("gwangju-2", { previousSnapshotId: "gwangju-1", rowCount: 130, diffSummary: { status: "CHANGED", rowDelta: 30, coverageDelta: 0 } });
   const loose = { ...POLICY, maxRowDeltaRatio: 0.5 };
   assert.deepEqual((await runSourceReverification(options(root, { ...ledgerRecipe([gwangju("gwangju-1"), grown]), policy: loose }))).steps.map(({ id }) => id), ["first"]);
-  const second = await fixtureRepository(); t.after(() => rm(second, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const second = await fixtureRepository(t);
   await assert.rejects(runSourceReverification(options(second, { ...ledgerRecipe([gwangju("gwangju-1"), grown]), policy: undefined })), /^Error: SOURCE_COUNT_DELTA: first: /u);
 });
 
@@ -540,7 +541,7 @@ const kricRecipe = (write) => ({
 const rewriteInventory = (capital, korail) => async ({ repositoryRoot }) => writeFile(path.join(repositoryRoot, INVENTORY), `${JSON.stringify(inventoryWith(capital, korail), null, 2)}\n`);
 
 test("증거만 바꾸는 recipe는 증거 행(원본 sha·내용 sha·수 변화)을 남기고 같은 원본의 재확인은 NO_CHANGE다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const result = await runSourceReverification(options(root, kricRecipe(rewriteInventory(
     evidence({ reverifiedAt: "2026-10-07T00:00:00.000Z" }), evidence({ snapshotId: "kric-korail-2", rawSha256: SHA("1"), recordsSha256: SHA("2"), recordCount: 1020 }),
   ))));
@@ -552,7 +553,7 @@ test("증거만 바꾸는 recipe는 증거 행(원본 sha·내용 sha·수 변�
 });
 
 test("증거의 원본·내용 sha가 바뀌면 정책이 막을 때 SOURCE_SHA_DRIFT, 수 변화가 한도를 넘거나 노선이 줄면 SOURCE_COUNT_DELTA다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const korail = evidence({ snapshotId: "kric-korail-1" });
   const changedRaw = evidence({ snapshotId: "kric-capital-2", rawSha256: SHA("9"), recordsSha256: SHA("8") });
   await assert.rejects(runSourceReverification(options(root, { ...kricRecipe(rewriteInventory(changedRaw, korail)), policy: STRICT })), /^Error: SOURCE_SHA_DRIFT: kric: kric-nationwide-timetable-file kric-capital-2: /u);
@@ -576,7 +577,7 @@ test("증거 비교는 직전 증거가 없으면 FIRST, 증거를 지우면 BIN
 });
 
 test("실행 기록은 recipe 결과를 그대로 증거 단계로 돌려준다(단계 id = recipe id)", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const root = await fixtureRepository(t);
   const result = await runSourceReverification(options(root, { recipes: [meta("first")], steps: { first: stepsOf("register", async ({ repositoryRoot }) => writeFile(path.join(repositoryRoot, "tools/datapack/sources/a.json"), "{}\n")) }, recipeIds: ["first"] }));
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { steps: [{ id: "first", changed: true, paths: ["tools/datapack/sources/a.json"] }], evidenceSources: [], failures: [] });
   const text = await readFile(path.join(root, "tools/datapack/sources/a.json"), "utf8");

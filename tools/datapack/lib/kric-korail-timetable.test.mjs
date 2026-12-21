@@ -9,8 +9,7 @@ import {
   validateKricKorailTimetableSnapshot,
 } from "./kric-korail-timetable.mjs";
 import { KORAIL_STATION_ROW_BINDINGS } from "./kric-station-row-timetable-trips.mjs";
-
-const sha = (value) => createHash("sha256").update(value).digest("hex");
+import { sha256 as sha } from "../../lib/hash.mjs";
 const clock = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return String((h * 3600 + m * 60) / 86400); };
 let row = 100;
 function trip(routeNumber, trainNumber, weekdayType, stops, serviceType = "일반") {

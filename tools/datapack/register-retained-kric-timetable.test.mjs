@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,7 +21,6 @@ import {
 const root = path.resolve(import.meta.dirname, "../..");
 const outputs = ["tools/datapack/source-inventory.json", "tools/datapack/release/source-snapshots.json", "tools/datapack/source-governance-policy.json", "release/product-gates/datapack-freshness-sla.json"];
 const env = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/test/n/axvym6vk8g7i/b/easysubway-datapacks/o" };
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 test("receipt-bound retained registration projects exactly four CAS outputs and rolls back injected writes", async (context) => {
   const fixture = await registrationFixture(context);

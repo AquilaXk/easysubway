@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -9,12 +9,12 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { DERIVATIVE_STEPS, restoreRetainedGwangjuObservation, runDerivativeRebinding } from "./run-derivative-rebinding.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 
 // #969 P4: 원천 등록·재확인 뒤 입력 결속이 바뀐 파생 산출물을 다시 만드는 controller.
 // 도구는 모두 멱등이라 "다시 실행해 diff가 있으면 갱신 필요"가 판정이다. 단계마다 허용 경로만 바뀌고 단계별 커밋으로 쌓인다.
 // 실패(결속 불일치·원천 읽기 실패)는 이후 단계를 막고 그대로 드러난다. 이전 값으로 대체하지 않는다.
 const repositoryRoot = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 function git(cwd, ...args) {
   const result = spawnSync("/usr/bin/git", args, { cwd, encoding: "utf8" });
@@ -22,8 +22,8 @@ function git(cwd, ...args) {
   return result.stdout.trim();
 }
 
-async function fixtureRepository(files = { "a.json": "A\n", "b.json": "B\n", "c.json": "C\n" }) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "derivative-rebinding-"));
+async function fixtureRepository(t, files = { "a.json": "A\n", "b.json": "B\n", "c.json": "C\n" }) {
+  const root = await createTempDirectory(t, "derivative-rebinding-");
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.name", "test");
   git(root, "config", "user.email", "test@example.invalid");
@@ -38,7 +38,7 @@ const write = (name, content) => async ({ repositoryRoot: root }) => writeFile(p
 const options = (root, steps, extra = {}) => ({ repositoryRoot: root, operationRoot: path.join(root, "..", `op-${path.basename(root)}`), steps, ledgerPath: null, ...extra });
 
 test("단계를 정해진 순서로 실행하고 바뀐 단계만 허용 경로를 그 단계 커밋으로 쌓는다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await fixtureRepository(t);
   const order = [];
   const steps = [
     step("first", ["a.json"], async (context) => { order.push("first"); await write("a.json", "A2\n")(context); }),
@@ -54,7 +54,7 @@ test("단계를 정해진 순서로 실행하고 바뀐 단계만 허용 경로�
 });
 
 test("아무것도 바뀌지 않으면 커밋 없이 모든 단계가 unchanged다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   const result = await runDerivativeRebinding(options(root, [step("first", ["a.json"], async () => {}), step("second", ["b.json"], async () => {})]));
   assert.deepEqual(result.steps.map(({ changed }) => changed), [false, false]);
@@ -62,7 +62,7 @@ test("아무것도 바뀌지 않으면 커밋 없이 모든 단계가 unchanged�
 });
 
 test("단계가 실패하면 BINDING_MISMATCH로 멈추고 이후 단계는 실행하지 않는다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await fixtureRepository(t);
   const ran = [];
   const steps = [
     step("first", ["a.json"], async (context) => { ran.push("first"); await write("a.json", "A2\n")(context); }),
@@ -76,13 +76,13 @@ test("단계가 실패하면 BINDING_MISMATCH로 멈추고 이후 단계는 실�
 });
 
 test("단계가 이미 이름 붙은 이상 코드로 실패하면 그 코드를 그대로 드러낸다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await fixtureRepository(t);
   await assert.rejects(runDerivativeRebinding(options(root, [step("first", ["a.json"], async () => { throw new Error("SOURCE_FETCH_FAILED: object is missing"); })])),
     /^Error: SOURCE_FETCH_FAILED: first: object is missing$/u);
 });
 
 test("허용 경로 밖을 바꾸면 커밋하지 않고 DERIVATIVE_OUTPUT_SCOPE로 실패한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await fixtureRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   await assert.rejects(runDerivativeRebinding(options(root, [step("first", ["a.json"], async (context) => {
     await write("a.json", "A2\n")(context); await write("b.json", "B2\n")(context); await writeFile(path.join(context.repositoryRoot, "new.json"), "x");
@@ -91,7 +91,7 @@ test("허용 경로 밖을 바꾸면 커밋하지 않고 DERIVATIVE_OUTPUT_SCOPE
 });
 
 test("시작할 때 작업 트리가 깨끗하지 않으면 실패한다", async (t) => {
-  const root = await fixtureRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await fixtureRepository(t);
   await writeFile(path.join(root, "a.json"), "dirty\n");
   await assert.rejects(runDerivativeRebinding(options(root, [step("first", ["a.json"], async () => {})])), /DERIVATIVE_WORKTREE_DIRTY/u);
 });
@@ -159,8 +159,8 @@ test("관측을 받지 못하거나 바이트가 원장과 다르면 SOURCE_FETC
 const LEDGER = "tools/datapack/release/source-snapshots.json";
 const POLICY = { schemaVersion: 1, issue: 969, allowContentChange: true, maxRowDeltaRatio: 0.05, allowCoverageDecrease: false, sourceOverrides: {} };
 const ledgerRow = (snapshotId, overrides = {}) => ({ sourceId: "seoul-metro-transfer-distance-duration", snapshotId, previousSnapshotId: null, rawSha256: "a".repeat(64), contentSha256: "b".repeat(64), rowCount: 100, coverageCount: 8, transferTopology: { canonicalPackSha256: "1".repeat(64) }, ...overrides });
-async function ledgerRepository() {
-  const root = await fixtureRepository({ "a.json": "A\n" });
+async function ledgerRepository(t) {
+  const root = await fixtureRepository(t, { "a.json": "A\n" });
   await mkdir(path.join(root, "tools/datapack/release"), { recursive: true });
   await writeFile(path.join(root, LEDGER), `${JSON.stringify([ledgerRow("s1")])}\n`);
   git(root, "add", LEDGER); git(root, "commit", "-q", "-m", "ledger");
@@ -170,13 +170,13 @@ const rewriteLedger = (rows) => async ({ repositoryRoot: root }) => writeFile(pa
 const ledgerStep = (run) => step("ledger-step", [LEDGER], run);
 
 test("원장을 바꾸는 단계가 결속 필드만 바꾸면 통과하고 커밋된다", async (t) => {
-  const root = await ledgerRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await ledgerRepository(t);
   const result = await runDerivativeRebinding(options(root, [ledgerStep(rewriteLedger([ledgerRow("s1", { transferTopology: { canonicalPackSha256: "2".repeat(64) } })]))], { ledgerPath: LEDGER, policy: POLICY }));
   assert.deepEqual(result.steps.map(({ changed }) => changed), [true]);
 });
 
 test("원장의 기존 행 원천 식별을 바꾸면 SOURCE_SHA_DRIFT로 멈추고 커밋하지 않는다", async (t) => {
-  const root = await ledgerRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await ledgerRepository(t);
   const before = git(root, "rev-parse", "HEAD");
   await assert.rejects(runDerivativeRebinding(options(root, [ledgerStep(rewriteLedger([ledgerRow("s1", { contentSha256: "c".repeat(64) })]))], { ledgerPath: LEDGER, policy: POLICY })),
     /^Error: SOURCE_SHA_DRIFT: ledger-step: seoul-metro-transfer-distance-duration s1: an existing row changed its source identity \(contentSha256\)$/u);
@@ -184,16 +184,16 @@ test("원장의 기존 행 원천 식별을 바꾸면 SOURCE_SHA_DRIFT로 멈추
 });
 
 test("새 원장 행의 행 수 변화가 한도를 넘으면 SOURCE_COUNT_DELTA로 멈추고, 한도 안이면 통과한다", async (t) => {
-  const root = await ledgerRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await ledgerRepository(t);
   const next = (rowCount) => ledgerRow("s2", { previousSnapshotId: "s1", rowCount, diffSummary: { status: "CHANGED", rowDelta: rowCount - 100, coverageDelta: 0 } });
   await assert.rejects(runDerivativeRebinding(options(root, [ledgerStep(rewriteLedger([ledgerRow("s1"), next(130)]))], { ledgerPath: LEDGER, policy: POLICY })), /^Error: SOURCE_COUNT_DELTA: ledger-step: seoul-metro-transfer-distance-duration s2: rowDelta 30 \(30\.0%\) exceeds 5\.0%$/u);
-  const fresh = await ledgerRepository(); t.after(() => rm(fresh, { recursive: true, force: true }));
+  const fresh = await ledgerRepository(t);
   const ok = await runDerivativeRebinding(options(fresh, [ledgerStep(rewriteLedger([ledgerRow("s1"), next(103)]))], { ledgerPath: LEDGER, policy: POLICY }));
   assert.equal(ok.steps[0].changed, true);
 });
 
 test("원장 게이트 기본 정책은 저장소의 정책 파일이고, 원장을 바꾸지 않는 단계에는 게이트가 끼지 않는다", async (t) => {
-  const root = await ledgerRepository(); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await ledgerRepository(t);
   const result = await runDerivativeRebinding(options(root, [step("plain", ["a.json"], write("a.json", "A2\n"))], { ledgerPath: LEDGER }));
   assert.equal(result.steps[0].changed, true);
   await assert.rejects(runDerivativeRebinding(options(root, [ledgerStep(rewriteLedger([ledgerRow("s1", { rowCount: 101 })]))], { ledgerPath: LEDGER })), /^Error: SOURCE_SHA_DRIFT: ledger-step: /u);

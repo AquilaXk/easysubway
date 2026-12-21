@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import os from "node:os";
@@ -14,7 +14,6 @@ import { candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.m
 
 const execFile = promisify(execFileCallback);
 const root = path.resolve(import.meta.dirname, "../..");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 let pinnedReaderPromise;
 const readPinned = (relative) => (pinnedReaderPromise ??= candidatePinnedReader({ root })).then((read) => read(relative));
 

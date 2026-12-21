@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { cp, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import os from "node:os";
@@ -13,7 +13,6 @@ import {
 import { validateLineage } from "./source-snapshot-policy.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const deferred = () => { let resolve; return { promise: new Promise((done) => { resolve = done; }), resolve }; };
 async function lease(port = 0) {
   const server = createServer();

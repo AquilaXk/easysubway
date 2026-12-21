@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -24,7 +24,6 @@ import {
 const SOURCE_ID = "gwangju-transportation-accessibility";
 const TOPOLOGY_ID = "gwangju-transportation-route-topology";
 const root = path.resolve(import.meta.dirname, "../..");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const downloadProvenanceOf = (files) => files.map(([datasetId, bytes]) => ({
   datasetId, detailUrl: `https://www.data.go.kr/data/${datasetId}/fileData.do`,
   downloadUrl: `https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_0000000${datasetId}&fileDetailSn=1&insertDataPrcus=N`,

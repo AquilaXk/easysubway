@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +9,6 @@ import { buildKricCurrentStationLineObservation } from "./build-kric-current-sta
 
 const root = path.resolve(import.meta.dirname, "../..");
 const fixture = path.join(root, "tools/datapack/fixtures/capital-wide-rail-route-map-positions-raw/shared/kric-nationwide-urban-rail-station-info-20260701.xlsx");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 async function input() {
   const workbookBytes = await readFile(fixture);

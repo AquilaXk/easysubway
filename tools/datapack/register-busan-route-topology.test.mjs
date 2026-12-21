@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +15,6 @@ import {
   prepareBusanTopologyRegistration,
 } from "./register-busan-route-topology.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const sourceId = "busan-transportation-route-topology";
 const now = new Date("2025-01-02T00:00:00.000Z");
 

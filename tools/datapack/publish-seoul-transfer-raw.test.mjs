@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { publishSeoulTransferRawArtifact } from "./publish-seoul-transfer-raw.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const bytes = (value) => Buffer.from(`${JSON.stringify(value)}\n`);
 const expectedMainSha = "a".repeat(40);
 const gitRunner = async (args) => {

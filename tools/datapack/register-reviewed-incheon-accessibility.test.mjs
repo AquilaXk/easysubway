@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -12,7 +12,6 @@ import { copySyntheticCurrentPublicRouteMapRepository, nextSyntheticCurrentStati
 import { candidateWorkspaceAccess } from "./test-fixtures/candidate-pinned-inputs.mjs";
 
 const candidateWorkspace = candidateWorkspaceAccess();
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const noLease = async () => async () => {};
 const fixed = ["tools/datapack/source-inventory.json", "tools/datapack/release/source-snapshots.json", "tools/datapack/release/candidate-build-spec.json", "tools/datapack/release/release-request.json", "tools/datapack/release/hash-evidence.json", "tools/datapack/source-candidates.json", "tools/datapack/source-governance-policy.json", "release/product-gates/datapack-freshness-sla.json", "release/product-gates/production-datapack-scope.json"];
 

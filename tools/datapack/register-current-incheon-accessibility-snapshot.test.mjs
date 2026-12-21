@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -17,7 +17,6 @@ import { registerCurrentIncheonAccessibilitySnapshot } from "./register-current-
 import { validateLineage } from "./source-snapshot-policy.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 function nextUtcDayInstant(previousRetrievedAt, timeSuffix = "T00:00:00.000Z") {
   const prevMs = Date.parse(previousRetrievedAt);

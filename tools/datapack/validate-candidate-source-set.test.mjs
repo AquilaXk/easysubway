@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import test from "node:test";
 
 import * as candidateSourceSet from "./validate-candidate-source-set.mjs";
@@ -9,7 +9,6 @@ import { fixtureBytes, fixtureLedgerInput, independentFiveRegionFixture, fiveReg
 const { readProductionSourceSet, validateCandidateSourceSet } = candidateSourceSet;
 
 const INVENTORY_PATH = "tools/datapack/source-inventory.json";
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 function snapshot(sourceId, snapshotId, retrievedAt) {
   return {

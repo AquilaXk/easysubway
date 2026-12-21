@@ -8,6 +8,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { promisify } from "node:util";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../..");
@@ -2772,8 +2773,7 @@ test("tools/route-map/*.mjs의 gunzipSync는 128MiB 상한(maxOutputLength)으�
 
   // 실제 129MiB gzip bomb을 pack-io.openPack 및 CLI에 넣어 ERR_BUFFER_TOO_LARGE fail-closed를 검증한다.
   const bombGz = gzipSync(Buffer.alloc(129 * 1024 * 1024), { level: 1 });
-  const bombDir = await mkdtemp(path.join(tmpdir(), "easysubway-bomb-test-"));
-  t.after(() => rm(bombDir, { recursive: true, force: true }));
+  const bombDir = await createTempDirectory(t, "easysubway-bomb-test-");
   const bombAbs = path.join(bombDir, "bomb.sqlite.gz");
   await writeFile(bombAbs, bombGz);
   const { openPack } = await import("./pack-io.mjs");

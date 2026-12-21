@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../../lib/hash.mjs";
 import test from "node:test";
 
 import {
@@ -10,7 +10,6 @@ import {
   validateKricCapitalTimetableSnapshot,
 } from "./kric-capital-timetable-records.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const cell = (value) => ({ value, cellType: "s", styleId: 1 });
 const EMPTY = { value: "", cellType: "n", styleId: 1 };
 let row = 10;

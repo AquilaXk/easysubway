@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import { sha256 } from "../lib/hash.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import {
   admittedTopologySource,
   applyTopology,
@@ -253,8 +254,7 @@ function edgeAdmissionFrom(source) {
 }
 
 async function createFixture(context, { version = 19, legacyEvidence = false } = {}) {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "itx-topology-fixture-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "itx-topology-fixture-");
   const sqlitePath = path.join(directory, "capital.sqlite");
   const schema = await readFile(path.join(root, "tools/datapack/schema/catalog-schema.sql"), "utf8");
   const { contract, source } = await admittedDocuments();
@@ -476,8 +476,7 @@ function validateEvidenceCandidate(candidate, topology, gzipBytes, inputByteSize
 }
 
 test("--migrate-current-v18은 current-only CLI에서 거부되고 산출물을 변경하지 않는다", async (context) => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "itx-current-only-migration-action-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "itx-current-only-migration-action-");
   const packPath = path.join(directory, "capital.sqlite.gz");
   const indexPath = path.join(directory, "index.json");
   const evidencePath = path.join(directory, "evidence.json");
@@ -495,8 +494,7 @@ test("--migrate-current-v18은 current-only CLI에서 거부되고 산출물을 
 });
 
 test("current-only check는 migration evidence를 거부하고 산출물을 변경하지 않는다", async (context) => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "itx-current-only-migration-evidence-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "itx-current-only-migration-evidence-");
   const packPath = path.join(directory, "capital.sqlite.gz");
   const indexPath = path.join(directory, "index.json");
   const evidencePath = path.join(directory, "evidence.json");
@@ -530,8 +528,7 @@ test("current-only CLI는 --require-fresh 우회 플래그를 등호·공백 형
 });
 
 test("custom contract는 legacy tracked source를 승인하지 않고 sentinel 산출물을 변경하지 않는다", async (context) => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "itx-current-admission-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "itx-current-admission-");
   const { contract } = await trackedLegacyDocuments();
   contract.sourceTimetableArtifact.promotion.mode = "UNCHANGED_AUTO";
   const contractPath = path.join(directory, "contract.json");
@@ -926,8 +923,7 @@ test("serialization-only readmission 없는 64 KiB 초과 gzip은 evidence seam�
 // 같으면 통과하고, 증거의 한 자리만 바뀌어도 달라진 필드(pack.outputSha256)를 적어 거부한다.
 test("--derive-fixture는 커밋된 증거와 같을 때만 통과하고 한 자리 변조를 필드명과 함께 거부한다", async (context) => {
   const inputFixture = path.join(root, ".external/mobile/apps/mobile/assets/datapacks");
-  const directory = await mkdtemp(path.join(os.tmpdir(), "itx-derive-mismatch-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "itx-derive-mismatch-");
   const stage = async (name) => {
     const target = path.join(directory, name);
     await mkdir(path.join(target, "assets/datapacks"), { recursive: true });

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { fetchDatapackCandidateOciHandoff } from "./fetch-datapack-candidate-oci-handoff.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const bytes = (value) => Buffer.from(JSON.stringify(value));
 const identity = {
   repository: "AquilaXk/easysubway",

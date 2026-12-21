@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,7 +33,6 @@ const LIVE_HEAD = LIVE_LEDGER.find(({ snapshotId }) => snapshotId === validateLi
 const COLLECTED_AT = new Date(Date.parse(LIVE_HEAD.retrievedAt) + 24 * 60 * 60 * 1_000).toISOString();
 const COLLECTED_DATE = COLLECTED_AT.slice(0, 10);
 const NOW = new Date(Date.parse(COLLECTED_AT) + 30 * 60 * 1_000);
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const gitRunner = async (args) => (args[0] === "rev-parse" ? `${HEAD}\n` : "");
 
 function distributePositive(total, count) {

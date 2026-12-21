@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { sha256 as sha } from "../../lib/hash.mjs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -462,7 +463,6 @@ test("release 게이트 validateCandidateSourceSet은 후보 pin이 원장 head�
   const universe = await refreshedLedgerUniverse("kric-station-convenience-standard");
   const baseLedger = universe.snapshots.filter(({ snapshotId }) => snapshotId !== universe.successor.snapshotId);
   // 지금 원장·inventory에 맞게 결속한 후보(pin이 head)를 만든다. 커밋된 후보가 정기 갱신 직후 이전 pin을 가리켜도 이 테스트는 같다.
-  const sha = (value) => createHash("sha256").update(value).digest("hex");
   const rolled = structuredClone(universe.candidate);
   rollCandidateToLedgerHeads({ ...universe, candidate: rolled, snapshots: baseLedger, now: new Date("2099-12-31T00:01:00.000Z"), inventory: universe.inventory });
   const selectedIds = new Set(rolled.sourceSnapshotIds);

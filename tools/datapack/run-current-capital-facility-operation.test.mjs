@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import test from "node:test";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import { cp, mkdtemp, mkdir, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -28,7 +29,6 @@ const OCI_ENV = Object.freeze({ EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "htt
 process.env.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL = OCI_ENV.EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL;
 const EXACT_MAIN = "e8c391ffd051fa2ccd7a275a7865aa65b94f6523";
 const EXACT_FACILITY_HEAD = "f".repeat(40);
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const jsonSha = (value) => sha(Buffer.from(JSON.stringify(value)));
 const FIXTURE_INPUTS = [
   "tools/datapack/release/candidate-build-spec.json", "tools/datapack/release/release-request.json",
@@ -210,8 +210,7 @@ async function currentReleaseFixture(t) {
 
 async function finalizeFixture(t, { prepared = false, observationFreshUntil } = {}) {
   const root = await currentReleaseFixture(t);
-  const operationRoot = await mkdtemp(path.join(tmpdir(), "facility-finalize-operation-"));
-  t.after(() => rm(operationRoot, { recursive: true, force: true }));
+  const operationRoot = await createTempDirectory(t, "facility-finalize-operation-");
   const load = (relative) => readFile(path.join(root, relative));
   const [canonicalPackBytes, coverageTargetsBytes, providerCodeCatalogBytes, routeRostersBytes, sourceInventoryBytes] = await Promise.all([
     load("tools/datapack/release/capital-production-canonical-pack.json"), load("tools/datapack/nationwide-coverage-targets.json"),
@@ -317,8 +316,7 @@ async function finalizedPublishedRecoveryFixture(t) {
 }
 
 test("collect records failure after COLLECTION_STARTED and never resumes a provider call", async (t) => {
-  const temporaryRoot = await mkdtemp(path.join(tmpdir(), "facility-operation-"));
-  t.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+  const temporaryRoot = await createTempDirectory(t, "facility-operation-");
   const root = path.join(temporaryRoot, "operation");
   const repositoryRoot = await currentReleaseFixture(t);
   const sha = EXACT_MAIN;
@@ -332,8 +330,7 @@ test("collect records failure after COLLECTION_STARTED and never resumes a provi
 });
 
 test("collect journals a complete exact terminal observation as COLLECTED without replay", async (t) => {
-  const temporaryRoot = await mkdtemp(path.join(tmpdir(), "facility-operation-"));
-  t.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+  const temporaryRoot = await createTempDirectory(t, "facility-operation-");
   const operationRoot = path.join(temporaryRoot, "operation");
   const repositoryRoot = await currentReleaseFixture(t);
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -348,8 +345,7 @@ test("collect journals a complete exact terminal observation as COLLECTED withou
 
 test("collection preflight accepts the scope-bound expanded source set", async (t) => {
   const repositoryRoot = await currentReleaseFixture(t);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-source-set-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-source-set-");
   const operationRoot = path.join(parent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot,
     expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN,
@@ -396,8 +392,7 @@ test("collection preflight accepts the committed nationwide candidate order with
   assert.equal(candidate.productionScopeId, "nationwide_routing_android_v1");
   assert.ok(candidate.sourceSnapshots.some(({ sourceId }) => sourceId === "seoul-metro-transfer-distance-duration"));
   assert.notEqual(candidate.sourceSnapshots.at(-1).sourceId, "seoul-metro-transfer-distance-duration");
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-nationwide-preflight-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-nationwide-preflight-");
 
   // credentialRedacted 표시가 없는 선택 원천 head는 엄격 검사가 막는다(capital-route-topology head에서 표시를 지워 재현).
   const ledgerPath = path.join(repositoryRoot, "tools/datapack/release/source-snapshots.json");
@@ -451,8 +446,7 @@ test("collection preflight still rejects a nationwide candidate without the TRAN
   candidate.networkEdgeEvidence.sourceInventory.sha256 = sha(await readFile(inventoryPath));
   await writeJson(candidatePath, candidate);
   await bindReleaseRequestToCandidate(repositoryRoot);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-nationwide-transfer-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-nationwide-transfer-");
   const operationRoot = path.join(parent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot,
     expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -492,8 +486,7 @@ test("collection preflight judges fan-in selected ledger heads instead of the ca
   await bindReleaseRequestToCandidate(repositoryRoot);
   assert.ok(candidate.sourceSnapshotIds.includes(priorId));
 
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-fan-in-heads-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-fan-in-heads-");
   const freshRoot = path.join(parent, "fresh");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot: freshRoot,
     expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -600,8 +593,7 @@ test("terminal source preflight may replace only an expired KRIC predecessor", a
   await writeJson(ledgerPath, ledger);
   await bindReleaseRequestToCandidate(repositoryRoot);
 
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-terminal-source-preflight-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-terminal-source-preflight-");
   const operationRoot = path.join(parent, "kric-only");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID,
     repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW,
@@ -649,8 +641,7 @@ test("terminal source preflight may replace only an expired KRIC predecessor", a
 
 test("selected FACILITY collection binds exact main, head, and ancestry before provider access", async (t) => {
   const repositoryRoot = await currentReleaseFixture(t);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-selected-head-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-selected-head-");
   const operationRoot = path.join(parent, "operation");
   const exactTupleExec = async (file, args) => {
     assert.equal(file, "git");
@@ -716,8 +707,7 @@ test("published observation recovery adopts exact bytes into a clean prepared ro
   const sourceSnapshotPath = path.join(source.operationRoot, "observation", `${source.snapshot.snapshotId}.json`);
   const sourceSnapshotBytes = await readFile(sourceSnapshotPath);
 
-  const targetParent = await mkdtemp(path.join(tmpdir(), "facility-recovery-target-"));
-  t.after(() => rm(targetParent, { recursive: true, force: true }));
+  const targetParent = await createTempDirectory(t, "facility-recovery-target-");
   const targetRoot = path.join(targetParent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot: targetRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
   const result = await recoverPublishedCurrentCapitalFacilityOperation({
@@ -807,8 +797,7 @@ test("published observation recovery adopts exact bytes into a clean prepared ro
 test("published recovery accepts a complete finalized source journal without replay", async (t) => {
   const { source, receiptBytes, journal } = await finalizedPublishedRecoveryFixture(t);
   const repositoryRoot = await currentReleaseFixture(t);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-finalized-recovery-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-finalized-recovery-");
   const operationRoot = path.join(parent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
 
@@ -828,8 +817,7 @@ test("retained FINALIZED publication recovery performs one OCI GET and reconstru
   await rm(path.join(source.operationRoot, "observation"), { recursive: true, force: true });
   await rm(path.join(source.operationRoot, "plan.json"));
   const repositoryRoot = await currentReleaseFixture(t);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-retained-publication-recovery-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-retained-publication-recovery-");
   const operationRoot = path.join(parent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
   let getCalls = 0;
@@ -858,8 +846,7 @@ test("published recovery runs current release preflight and rejects an expired o
   // 전체 candidate 시계를 전진시키지 않고 복구 대상만 만료 경계에 둔다.
   const { source } = await publishedRecoveryFixture(t, { observationFreshUntil: NOW.toISOString() });
   const repositoryRoot = await currentReleaseFixture(t);
-  const targetParent = await mkdtemp(path.join(tmpdir(), "facility-recovery-preflight-"));
-  t.after(() => rm(targetParent, { recursive: true, force: true }));
+  const targetParent = await createTempDirectory(t, "facility-recovery-preflight-");
   const prepareTarget = async (name) => {
     const target = path.join(targetParent, name);
     await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot: target, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -900,8 +887,7 @@ test("published recovery runs current release preflight and rejects an expired o
 test("published recovery serializes collection and resumes its own staged durable create", async (t) => {
   const { source } = await publishedRecoveryFixture(t);
   const repositoryRoot = await currentReleaseFixture(t);
-  const targetParent = await mkdtemp(path.join(tmpdir(), "facility-recovery-claim-"));
-  t.after(() => rm(targetParent, { recursive: true, force: true }));
+  const targetParent = await createTempDirectory(t, "facility-recovery-claim-");
 
   const claimedTarget = path.join(targetParent, "claimed");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot: claimedTarget, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -953,8 +939,7 @@ test("published recovery serializes collection and resumes its own staged durabl
 test("published recovery rejects escaped observation inventory and a resealed noncanonical plan before target mutation", async (t) => {
   const escaped = await publishedRecoveryFixture(t);
   const escapedRepositoryRoot = await currentReleaseFixture(t);
-  const escapedParent = await mkdtemp(path.join(tmpdir(), "facility-recovery-escaped-"));
-  t.after(() => rm(escapedParent, { recursive: true, force: true }));
+  const escapedParent = await createTempDirectory(t, "facility-recovery-escaped-");
   const escapedTarget = path.join(escapedParent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot: escapedRepositoryRoot, operationRoot: escapedTarget, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
   const manifestPath = path.join(escaped.source.operationRoot, "observation", "observation.json");
@@ -989,8 +974,7 @@ test("published recovery rejects escaped observation inventory and a resealed no
 test("published recovery reconciles every exact partial copy and a failed journal transition without replay", async (t) => {
   const { source } = await publishedRecoveryFixture(t);
   const repositoryRoot = await currentReleaseFixture(t);
-  const targetParent = await mkdtemp(path.join(tmpdir(), "facility-recovery-resume-"));
-  t.after(() => rm(targetParent, { recursive: true, force: true }));
+  const targetParent = await createTempDirectory(t, "facility-recovery-resume-");
   for (let failAt = 1; failAt <= 4; failAt += 1) {
     const target = path.join(targetParent, `copy-${failAt}`);
     await prepareCurrentCapitalFacilityOperation({ sourceId: STANDARD_SOURCE_ID, repositoryRoot, operationRoot: target, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -1191,8 +1175,7 @@ test("#3036 prepare names exactly one refreshed KRIC facility source and later p
 
 test("#3036 prepare records the source in the journal and refuses an unrefreshed source before creating the operation root", async (t) => {
   const repositoryRoot = await currentReleaseFixture(t);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-source-id-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-source-id-");
   const refused = path.join(parent, "refused");
   await assert.rejects(prepareCurrentCapitalFacilityOperation({ sourceId: "kric-station-escalator", repositoryRoot, operationRoot: refused, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW }),
     /KRIC facility source is not refreshed by this operation: kric-station-escalator$/);
@@ -1204,8 +1187,7 @@ test("#3036 prepare records the source in the journal and refuses an unrefreshed
 
 test("#3036 collect asks the collector for the journal source and fails an observation of another source", async (t) => {
   const repositoryRoot = await currentReleaseFixture(t);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-source-collect-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-source-collect-");
   const operationRoot = path.join(parent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: ESCALATOR_SOURCE_ID, repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
   const plan = JSON.parse(await readFile(path.join(operationRoot, "plan.json"), "utf8"));
@@ -1248,8 +1230,7 @@ function memoryOci() {
 async function collectedEscalatorOperation(t, { beforePrepare = async () => {} } = {}) {
   const repositoryRoot = await currentReleaseFixture(t);
   await beforePrepare(repositoryRoot);
-  const parent = await mkdtemp(path.join(tmpdir(), "facility-escalator-first-"));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  const parent = await createTempDirectory(t, "facility-escalator-first-");
   const operationRoot = path.join(parent, "operation");
   await main(["--phase", "prepare", "--source-id", ESCALATOR_SOURCE_ID, "--operation-root", operationRoot, "--expected-main-sha", EXACT_MAIN, "--expected-facility-head-sha", EXACT_MAIN],
     { repositoryRoot, execFileImpl: exactMainExec, now: NOW });
@@ -1367,8 +1348,7 @@ test("#3036 collection preflight refuses an unregistered facility source that al
   ];
   for (const [term, tamper, pattern] of cases) {
     const repositoryRoot = await currentReleaseFixture(t);
-    const parent = await mkdtemp(path.join(tmpdir(), "facility-escalator-preflight-"));
-    t.after(() => rm(parent, { recursive: true, force: true }));
+    const parent = await createTempDirectory(t, "facility-escalator-preflight-");
     const operationRoot = path.join(parent, "operation");
     await tamper(repositoryRoot);
     await prepareCurrentCapitalFacilityOperation({ sourceId: ESCALATOR_SOURCE_ID, repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
@@ -1385,8 +1365,7 @@ test("#3036 collection preflight refuses an unregistered facility source that al
 test("#3036 published recovery refuses a target prepared for another facility source before any copy", async (t) => {
   const { source } = await publishedRecoveryFixture(t);
   const repositoryRoot = await currentReleaseFixture(t);
-  const targetParent = await mkdtemp(path.join(tmpdir(), "facility-recovery-source-"));
-  t.after(() => rm(targetParent, { recursive: true, force: true }));
+  const targetParent = await createTempDirectory(t, "facility-recovery-source-");
   const targetRoot = path.join(targetParent, "operation");
   await prepareCurrentCapitalFacilityOperation({ sourceId: ESCALATOR_SOURCE_ID, repositoryRoot, operationRoot: targetRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });
   await assert.rejects(recoverPublishedCurrentCapitalFacilityOperation({
@@ -1425,8 +1404,7 @@ test("#3036 the registrar refuses a first registration when the ledger gained a 
 test("#3036 a retained journal without a sourceId is read as the standard source, and any present sourceId is judged as written", async (t) => {
   const { source, journalPath, journal } = await publishedRecoveryFixture(t);
   const repositoryRoot = await currentReleaseFixture(t);
-  const targetParent = await mkdtemp(path.join(tmpdir(), "facility-legacy-journal-"));
-  t.after(() => rm(targetParent, { recursive: true, force: true }));
+  const targetParent = await createTempDirectory(t, "facility-legacy-journal-");
   const prepare = async (name, sourceId) => {
     const operationRoot = path.join(targetParent, name);
     await prepareCurrentCapitalFacilityOperation({ sourceId, repositoryRoot, operationRoot, expectedMainSha: EXACT_MAIN, expectedFacilityHeadSha: EXACT_MAIN, execFileImpl: exactMainExec, now: NOW });

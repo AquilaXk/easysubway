@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { zstdDecompressSync } from "node:zlib";
 
 import { canonicalJson } from "./lib/manifest-validation.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import { loadStationElevatorPathInputs } from "./build-station-elevator-paths.mjs";
 import { loadStationPlatformGapInputs } from "./build-station-platform-gaps.mjs";
 import { collectSeoulStationLineInfo } from "./collect-seoul-station-line-info.mjs";
@@ -229,8 +230,7 @@ test("전국 후보 준비가 결속한 route·station-line 입력은 RIDE 정�
 });
 
 test("server-route-bundle은 current #8/#9 evidence를 accessibility bytes에만 결속한다", async (t) => {
-  const temp = await mkdtemp(path.join(os.tmpdir(), "artifact-emitter-"));
-  t.after(() => rm(temp, { recursive: true, force: true }));
+  const temp = await createTempDirectory(t, "artifact-emitter-");
   const fixtureRoot = path.join(temp, "repository");
   for (const relative of ["contracts/datapack", "tools/datapack/release", "tools/datapack/schema", "tools/datapack/source-governance-policy.json", "tools/datapack/source-inventory.json", "release/product-gates/datapack-freshness-sla.json", "release/product-gates/route-edge-evaluation-policy.json", "tools/route-map/basemap-build-manifest.json", "tools/route-map/route-map-defs/svg-sources/easy-subway-sma-v4.svg"]) await cp(relative, path.join(fixtureRoot, relative), { recursive: true });
   await copySyntheticCurrentPublicRouteMapRepository(process.cwd(), fixtureRoot, {

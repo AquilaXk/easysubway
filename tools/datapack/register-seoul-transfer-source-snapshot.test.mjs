@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import test from "node:test";
 import { registerSeoulTransferSourceSnapshot } from "./register-seoul-transfer-source-snapshot.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const hex = (seed) => sha(Buffer.from(seed));
 const canonical = (value) => Buffer.from(`${canonicalJson(value)}\n`);
 test("registration derives topology counts when canonical membership adds a non-transfer station", () => {

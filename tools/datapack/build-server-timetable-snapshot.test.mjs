@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { sha256 } from "../lib/hash.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 
 import { buildServerTimetableSnapshot } from "./build-server-timetable-snapshot.mjs";
 import {
@@ -663,8 +664,7 @@ test("canonical gzip transport는 zlib encoder가 달라도 normalized SQL ident
 });
 
 test("CLI는 current station-catalog admission으로 snapshot/evidence를 생성하고 --check에서 byte identity를 검증한다", async (context) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "server-timetable-snapshot-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "server-timetable-snapshot-");
   const outputPath = path.join(directory, "snapshot.sql.gz");
   const evidencePath = path.join(directory, "evidence.json");
   const runtimeEvidencePath = path.join(directory, "runtime-evidence.json");
@@ -718,8 +718,7 @@ test("CLI는 current station-catalog admission으로 snapshot/evidence를 생성
 });
 
 test("CLI --check는 current station-catalog input과 생성 snapshot/evidence의 최신성을 검증한다", async (context) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "server-timetable-snapshot-check-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "server-timetable-snapshot-check-");
   const { contractFilePath, topologyEvidenceFilePath, baselineFilePath, topologyPackFilePath } =
     await writeCurrentCliInputs(directory);
   const args = [
@@ -936,8 +935,7 @@ test("동일 current station-catalog와 topology evidence 입력은 byte-identic
 });
 
 test("CLI는 source와 contract station-catalog identity 불일치를 fail closed 한다", async (context) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "server-timetable-snapshot-freshness-"));
-  context.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(context, "server-timetable-snapshot-freshness-");
   const value = await inputs();
   const { contract, sourceBytes } = staleCanonicalInputs(value);
   const staleContractPath = path.join(directory, "contract.json");

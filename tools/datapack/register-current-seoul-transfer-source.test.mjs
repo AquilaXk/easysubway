@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import os from "node:os";
@@ -12,7 +12,6 @@ import { buildApplicability } from "./build-current-capital-transfer-topology-ap
 import { deriveReleaseProjection } from "./rebind-current-candidate-source-snapshots.mjs";
 import { copySyntheticCurrentPublicRouteMapRepository, nextSyntheticCurrentStaticNetworkNow } from "./test-fixtures/current-public-route-map-successor.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const bytes = (value) => Buffer.from(`${JSON.stringify(value)}\n`);
 const transferSnapshotId = (capturedAt) => `seoul-metro-transfer-distance-duration-${capturedAt.replaceAll(/[-:.]/gu, "")}`;
 // journal 테스트는 합성 출력만 쓰므로 epoch 시각에서 파생한 snapshot 이름을 한 곳에서 정한다(실제 수집 시각 리터럴 없음).

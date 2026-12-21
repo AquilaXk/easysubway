@@ -8,6 +8,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import {
   E_SERVER_BUNDLE_DECOMPRESSED_BUDGET,
   buildServerRouteBundleFinalEvidence,
@@ -981,8 +982,7 @@ test("#945 번들 provenance.json#sourceSnapshotIds와 FINAL 신선도 검사는
 });
 
 async function createFixture(t, options = {}) {
-  const temp = await mkdtemp(path.join(os.tmpdir(), "server-route-final-"));
-  t.after(() => rm(temp, { recursive: true, force: true }));
+  const temp = await createTempDirectory(t, "server-route-final-");
   const repositoryRoot = path.join(temp, "repository");
   await copyRepositoryInputs(repositoryRoot);
   const policyPath = path.join(repositoryRoot, "release/product-gates/route-edge-evaluation-policy.json");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../../lib/hash.mjs";
 import { test } from "node:test";
 
 import {
@@ -16,7 +16,6 @@ import {
   validateRetainedGwangjuProjection,
 } from "./kric-retained-gwangju-projection.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const RETAINED = {
   snapshotId: "kric-nationwide-timetable-file-retained",
   observedAt: "2026-10-01T04:19:25.298Z",

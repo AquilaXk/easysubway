@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, open, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -26,7 +26,6 @@ import { CURRENT_CAPITAL_BASE_SOURCE_IDS, selectedSourceHeadAt } from "./test-fi
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const CURRENT_SOURCE_HEAD_AT = await selectedSourceHeadAt(path.join(ROOT, "tools/datapack"));
 const NOW = new Date(CURRENT_SOURCE_HEAD_AT + 120_000);
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const jsonSha = (value) => sha(Buffer.from(JSON.stringify(value)));
 
 

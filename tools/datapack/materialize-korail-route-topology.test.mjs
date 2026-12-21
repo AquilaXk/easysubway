@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import test from "node:test";
 
 import { canonicalJson } from "./lib/manifest-validation.mjs";
 import { materializeKorailRouteTopology } from "./materialize-korail-route-topology.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const NOW = new Date("2040-01-02T00:00:00.000Z");
 
 test("replaces selected-line RIDE rows while preserving non-RIDE and unrelated-line rows", () => {

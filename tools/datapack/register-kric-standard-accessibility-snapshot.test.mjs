@@ -10,6 +10,7 @@ import { collectKricAccessibilitySnapshots, KRIC_ACCESSIBILITY_OPERATIONS } from
 import { deriveFreshnessExpiresAt } from "./freshness-policy.mjs";
 import { parseKricStandardAccessibilitySnapshotRegistrationArgs, registerKricStandardAccessibilitySnapshot, runKricStandardAccessibilitySnapshotRegistration } from "./register-kric-standard-accessibility-snapshot.mjs";
 import { deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import {
   buildCurrentCapitalFacilityCollectionPlan,
   canonicalCurrentCapitalFacilityCollectionPlanJson,
@@ -71,8 +72,7 @@ async function stageSnapshot(values, snapshot) {
 }
 
 async function fixture(t, now = new Date(CURRENT_SOURCE_HEAD_AT + 60_000)) {
-  const directory = await mkdtemp(path.join(tmpdir(), "easysubway-kric-registration-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(t, "easysubway-kric-registration-");
   await Promise.all(registryPaths.map(async (relativePath) => {
     const target = path.join(directory, relativePath);
     await mkdir(path.dirname(target), { recursive: true });

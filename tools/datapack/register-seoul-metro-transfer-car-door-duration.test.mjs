@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -16,7 +16,6 @@ const SAMPLE = Buffer.from("IrDtwK+5+MijIiwiyK+9wr3DwNu/qiIsIsivvcK9w8Dbv6ogxNq1
 const HEAD = "a".repeat(40);
 const ENV = { EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL: "https://objectstorage.ap-seoul-1.oraclecloud.com/p/fixture-token/n/axvym6vk8g7i/b/easysubway-datapacks/o/" };
 const NOW = new Date("2026-10-02T03:00:00.000Z");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 async function workspace(t, mutateCandidates = (value) => value) {
   const root = await mkdtemp(path.join(os.tmpdir(), "seoul-transfer-registration-"));

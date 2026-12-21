@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +10,6 @@ import { parseRegistrationArguments, runCurrentSeoulAccessibilityRegistration } 
 const SOURCE_ID = "seoul-metro-accessibility";
 const HEAD = "seoul-metro-accessibility-20260813T213842955Z";
 const SNAPSHOT_ID = "seoul-metro-accessibility-20260822T000000000Z";
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const outputsFor = (snapshotId = SNAPSHOT_ID) => [
   `tools/datapack/sources/${snapshotId}.json`,
   "tools/datapack/source-inventory.json",

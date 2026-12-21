@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +9,6 @@ import { parseSeoulRouteMapPositionsCsv } from "./collect-seoul-route-map-positi
 import { deriveRawRetentionExpiresAt } from "./source-governance-policy.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const ids = Object.freeze(["seoul-metro-route-map-positions", "molit-urban-rail-full-route"]);
 
 async function input() {

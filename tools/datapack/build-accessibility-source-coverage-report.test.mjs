@@ -18,6 +18,7 @@ import {
 import { collectKricStandardAccessibilityObservation } from "./collect-kric-accessibility-snapshots.mjs";
 import { withCapitalKricFacilities } from "./prepare-nationwide-candidate-run.mjs";
 import { candidatePinnedJson, candidatePinnedReader } from "./test-fixtures/candidate-pinned-inputs.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 
 const EVALUATED_AT = "2026-07-28T00:00:00.000Z";
 
@@ -445,8 +446,7 @@ test("accessibility 승인 license hash는 source governance 검토 hash와 일�
 });
 
 test("tracked snapshot bytes와 inventory file SHA가 일치해야 한다", async (t) => {
-  const repositoryRoot = await mkdtemp(path.join(tmpdir(), "easysubway-accessibility-snapshot-"));
-  t.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(t, "easysubway-accessibility-snapshot-");
   const snapshotPath = "official-accessibility-20260728.json";
   const snapshot = {
     sourceId: "official-accessibility",
@@ -476,8 +476,7 @@ test("tracked snapshot bytes와 inventory file SHA가 일치해야 한다", asyn
 });
 
 test("remote manifest URL과 bundled index가 같은 gzip SQLite를 가리키면 artifact 하나로 읽는다", async (t) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "easysubway-accessibility-source-report-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(t, "easysubway-accessibility-source-report-");
   const sqlitePath = path.join(directory, "capital.sqlite");
   const gzipPath = path.join(directory, "catalog", "capital.sqlite.gz");
   await mkdir(path.dirname(gzipPath));
@@ -1121,8 +1120,7 @@ test("지역 원천 row가 rowsSha256과 다르면 snapshot identity와 claim �
 });
 
 test("지역 원천 snapshot 파일은 내용 hash와 관측일로 snapshot id를 유도한다", async (t) => {
-  const repositoryRoot = await mkdtemp(path.join(tmpdir(), "easysubway-regional-accessibility-"));
-  t.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(t, "easysubway-regional-accessibility-");
   const { snapshots: [snapshot] } = regionalCountInput("daegu");
   const { snapshotId: _snapshotId, snapshotPath: _snapshotPath, snapshotFileSha256: _fileSha256, ...fileJson } = snapshot;
   const bytes = `${JSON.stringify(fileJson, null, 2)}\n`;
@@ -1365,8 +1363,7 @@ test("지역 FACILITY claim은 설치 상태가 원천 count와 맞을 때만 �
 });
 
 test("facility 행의 설치 상태가 FACILITY claim의 evidenceKind가 된다(F2)", async (t) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "easysubway-facility-installation-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await createTempDirectory(t, "easysubway-facility-installation-");
   const sqlitePath = path.join(directory, "pack.sqlite");
   const database = new DatabaseSync(sqlitePath);
   database.exec(`
@@ -1508,8 +1505,7 @@ async function pinnedKricCoverageInputs(t) {
     candidatePinnedJson(read, "tools/datapack/release/capital-production-canonical-pack.json"),
   ]);
   const { snapshotPath } = inventory.sources.find(({ id }) => id === KRIC_STANDARD).accessibilityAdmissionEvidence;
-  const repositoryRoot = await mkdtemp(path.join(tmpdir(), "easysubway-kric-coverage-"));
-  t.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(t, "easysubway-kric-coverage-");
   await mkdir(path.dirname(path.join(repositoryRoot, snapshotPath)), { recursive: true });
   await writeFile(path.join(repositoryRoot, snapshotPath), await read(snapshotPath));
   const snapshots = await loadAccessibilityAdmissionSnapshots({

@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { requirePublicStaticNetworkV2Admission } from "./public-static-network-v2-admission.mjs";
+import { sha256 as sha } from "../lib/hash.mjs";
 
 function valid() {
   const layoutAlgorithmVersion = "seoul-public-latlon-line-order-layout-v2";
-  const sha = (value) => createHash("sha256").update(value).digest("hex");
   const keys = { layoutAlgorithmVersion, topologySnapshotId: "capital-route-topology-20260823", topologySnapshotSha256: "1".repeat(64), topologySnapshotIdentity: `capital-route-topology-20260823:${"1".repeat(64)}`, lineOrderSha256: "2".repeat(64), aliasLedgerVersion: "v1", aliasLedgerSha256: "3".repeat(64), rawPositionsSha256: "4".repeat(64), layoutPositionsSha256: "5".repeat(64), layoutTracksSha256: "6".repeat(64), semanticInputSha256: "7".repeat(64), semanticOutputSha256: "8".repeat(64), outputSchemaSha256: "9".repeat(64) };
   const artifact = { ...keys, rawSha256: "a".repeat(64) }; const layout = { ...keys, layoutArtifactSha256: sha(Buffer.from(`${JSON.stringify(artifact)}\n`)) };
   const observation = { schemaVersion: 2, artifactKind: "public-static-network-v2-observation", sourceId: "seoul-metro-route-map-positions", snapshotId: "positions-current", capturedAt: "2026-08-25T00:00:00.000Z", rawSha256: artifact.rawSha256, contentSha256: "b".repeat(64), rowCount: 276, routeMapLayoutEvidence: layout, routeMapLayoutArtifact: artifact };

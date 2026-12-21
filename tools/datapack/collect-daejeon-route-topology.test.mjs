@@ -9,6 +9,7 @@ import {
   collectDaejeonRouteTopology,
 } from "./collect-daejeon-route-topology.mjs";
 import { canonicalJson } from "./lib/manifest-validation.mjs";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { defineSourceCollectionRetryTests } from "./lib/source-collection-retry-test-support.mjs";
 import { SOURCE_REGISTRATION_OUTPUTS } from "./lib/source-registration-transaction.mjs";
 import {
@@ -17,7 +18,6 @@ import {
 } from "./register-daejeon-route-topology.mjs";
 import { createCurrentMolitObservationFixture } from "./test-fixtures/current-molit-observation.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 const DAEJEON_MAP_XLSX_PATH = path.join(

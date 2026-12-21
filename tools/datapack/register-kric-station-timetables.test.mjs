@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import os from "node:os";
@@ -28,7 +28,6 @@ const OUTPUTS = [
 ];
 const INPUTS = [...OUTPUTS, "tools/datapack/source-candidates.json", "release/product-gates/production-datapack-scope.json"];
 const COLLECTED_START = Date.parse("2026-10-03T03:00:00.000Z");
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const gitRunner = async (args) => (args[0] === "rev-parse" ? `${HEAD}\n` : "");
 const EXPECTED = syntheticExpectedObservation();
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../../lib/hash.mjs";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
@@ -17,7 +17,6 @@ const clock = (hhmmss) => {
   const [h, m, s = 0] = hhmmss.split(":").map(Number);
   return String((h * 3600 + m * 60 + s) / 86400);
 };
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 
 let nextRow = 1000;
 function trip({ routeNumber = "TEST1", routeName = "테스트선", trainNumber, weekdayType = "평일", serviceType = "일반",

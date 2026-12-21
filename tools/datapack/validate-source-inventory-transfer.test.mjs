@@ -7,7 +7,7 @@ import {
   validateSourceUserDisplayName,
   validateTransferAdmissionEvidence,
 } from "./validate-source-inventory.mjs";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -70,7 +70,6 @@ test("unregistered transfer source retains the exact legacy three-capability sta
   }, { ...SOURCE, requiredForProductionPack: false }, SOURCE.id));
 });
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const admission = () => ({ artifactKind: "transfer-source-admission-evidence", approvalIssue: 350, decision: "APPROVED", approvedBy: "AquilaXk", approvedAt: "2026-08-15T12:00:00.000Z", productionUseAllowed: true, snapshotId: "seoul-metro-transfer-distance-duration-20260712T150000000Z", snapshotPath: "tools/datapack/sources/seoul-metro-transfer-distance-duration-20260712T150000000Z.json", snapshotFileSha256: "a".repeat(64), capturedAt: "2026-07-12T15:00:00.000Z", observedAt: "2026-07-12T15:00:00.000Z", freshUntil: "2027-07-12T15:00:00.000Z", sourceEffectiveDate: "2025-12-31", rawSha256: "b".repeat(64), contentSha256: "c".repeat(64), schemaFingerprint: "d".repeat(64), metricsPath: "tools/datapack/release/current-transfer-topology-metrics.json", metricsArtifactSha256: "e".repeat(64), applicabilityPath: "tools/datapack/release/current-capital-transfer-topology-applicability.json", applicabilityArtifactSha256: "f".repeat(64), rowCount: 145, physicalPairCount: 15, directedMetricCount: 30, officialMetricCount: 28, derivedReciprocalMetricCount: 2, stationLineCount: 213, applicableStationLineCount: 27, notApplicableStationLineCount: 186, durationRole: "REFERENCE_ONLY", licenseEvidenceHash: "0".repeat(64) });
 
 test("transfer admission rejects null, offset, reverse and non-canonical timestamps", () => {

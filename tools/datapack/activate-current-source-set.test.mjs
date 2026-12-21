@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import test from "node:test";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import { createGatedPromotionRoot } from "./test-fixtures/itx-gated-promotion-root.mjs";
 import { assertLagIsContentEquivalent } from "./test-fixtures/ledger-lag-equivalence.mjs";
 import { latestEvidenceObservedDates, packSourceInventoryEntry } from "./import-official-sources.mjs";
@@ -607,8 +608,7 @@ test("activation은 current public route-map admission의 scoped 1–8 authority
 });
 
 test("prepared current candidate 검증은 build를 수행하고 final release eligibility를 선점하지 않는다", async (t) => {
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "prepared-current-candidate-"));
-  t.after(() => rm(temporaryRoot, { recursive: true, force: true }));
+  const temporaryRoot = await createTempDirectory(t, "prepared-current-candidate-");
   const [baseSpec, sourceInventory] = await Promise.all([
     readJson("tools/datapack/release/candidate-build-spec.json"),
     readJson("tools/datapack/source-inventory.json"),
@@ -775,8 +775,7 @@ test("prepared current candidate validation resolves fresh topology only from it
 });
 
 test("activation loader는 historical binding과 서울 공식 current topology position bytes를 함께 로드한다", async (t) => {
-  const repositoryRoot = await mkdtemp(path.join(os.tmpdir(), "current-position-snapshots-"));
-  t.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(t, "current-position-snapshots-");
   const historicalPath = "tools/datapack/sources/historical-position.json";
   const seoulPath = "tools/datapack/sources/seoul-position.json";
   const historicalBytes = Buffer.from("historical");
@@ -1120,8 +1119,7 @@ test("topology refresh without a current ITX admission validates the selected tr
 });
 
 test("prepared candidate validation은 spec-selected current ITX evidence bytes만 stage한다", async (context) => {
-  const workspace = await mkdtemp(path.join(os.tmpdir(), "current-itx-validation-evidence-"));
-  context.after(() => rm(workspace, { recursive: true, force: true }));
+  const workspace = await createTempDirectory(context, "current-itx-validation-evidence-");
   const repositoryRoot = path.join(workspace, "repository");
   const temporaryRoot = path.join(workspace, "validation");
   const evidencePath =
@@ -2683,8 +2681,7 @@ test("current capital topology는 canonical fixture의 admitted capital directio
 });
 
 test("pre-materialization current input은 route-map partial claim 없이 exact OD fare 2건만 importer에 전달한다", async (context) => {
-  const workspace = await mkdtemp(path.join(os.tmpdir(), "current-source-import-"));
-  context.after(() => rm(workspace, { recursive: true, force: true }));
+  const workspace = await createTempDirectory(context, "current-source-import-");
 
   const [inventory, input, quoteBundle, canonical] = await Promise.all([
     readJson("tools/datapack/source-inventory.json"),
@@ -2834,8 +2831,7 @@ test("canonical sync는 current source와 Seoul OD만 교체하고 legacy route 
 });
 
 test("activation transaction은 검증 실패에서 모든 기존 bytes를 복구하고 residue를 남기지 않는다", async (context) => {
-  const repositoryRoot = await mkdtemp(path.join(os.tmpdir(), "current-source-transaction-"));
-  context.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(context, "current-source-transaction-");
   const snapshotPath = "tools/datapack/release/source-snapshots.json";
   const inventoryPath = "tools/datapack/source-inventory.json";
   const originalSnapshotBytes = Buffer.from("old snapshots\n");
@@ -2870,8 +2866,7 @@ test("activation transaction은 검증 실패에서 모든 기존 bytes를 복�
 });
 
 test("topology refresh는 obsolete source-separated topology output을 원자 commit 대상으로 허용하지 않는다", async (context) => {
-  const repositoryRoot = await mkdtemp(path.join(os.tmpdir(), "current-topology-output-"));
-  context.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(context, "current-topology-output-");
   const obsoletePath = "tools/datapack/sources/capital-route-topology-20260823-source-separated.json";
   const rejectedPath = "tools/datapack/sources/unrelated-source-separated.json";
   await mkdir(path.dirname(path.join(repositoryRoot, obsoletePath)), { recursive: true });
@@ -2886,8 +2881,7 @@ test("topology refresh는 obsolete source-separated topology output을 원자 co
 });
 
 test("approved ITX bootstrap transaction은 exact derived evidence path만 원자 commit한다", async (context) => {
-  const repositoryRoot = await mkdtemp(path.join(os.tmpdir(), "approved-itx-transaction-"));
-  context.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(context, "approved-itx-transaction-");
   const relativePath =
     "tools/datapack/itx-cheongchun-topology-evidence-20260830151508786.json";
   const bytes = Buffer.from("approved evidence\n");
@@ -2915,8 +2909,7 @@ test("approved ITX bootstrap transaction은 exact derived evidence path만 원�
 });
 
 test("check mode는 builder code가 같은 output-only descendant만 수용한다", async (context) => {
-  const repositoryRoot = await mkdtemp(path.join(os.tmpdir(), "current-source-builder-"));
-  context.after(() => rm(repositoryRoot, { recursive: true, force: true }));
+  const repositoryRoot = await createTempDirectory(context, "current-source-builder-");
   const runGit = async (...args) => await execFileAsync("git", ["-C", repositoryRoot, ...args]);
   await runGit("init", "-q");
   await runGit("config", "user.name", "EasySubway Test");

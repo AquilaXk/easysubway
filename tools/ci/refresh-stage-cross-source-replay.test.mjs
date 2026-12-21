@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../lib/hash.mjs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -25,7 +25,6 @@ const KRIC = "kric-station-convenience-standard";
 const SEOUL = "seoul-metro-accessibility";
 const STEP_MS = 10 * 60_000;
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const stamp = (millis) => new Date(millis).toISOString().replaceAll(/[-:.]/gu, "");
 const entry = (inventory, id) => inventory.sources.find((source) => source.id === id);

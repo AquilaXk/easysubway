@@ -35,6 +35,7 @@ import {
   projectItxTopologyIntoCanonicalFixture,
 } from "./apply-itx-topology-to-bundled-pack.mjs";
 import { stageLocalMobileFixture } from "../ci/stage-local-mobile-fixture.mjs";
+import { createTempDirectory } from "../lib/test-helpers.mjs";
 import { execFileAsync, startObjectStorageServer } from "./test-fixtures/datapack-tools-support.mjs";
 import { sha256 } from "../lib/hash.mjs";
 import { testPrivateKeyPem, testPublicKeyPem, rsaSha256Signature } from "./test-fixtures/datapack-tools-signing.mjs";
@@ -61,6 +62,7 @@ import {
   writeCoverageCandidate,
 } from "./test-fixtures/datapack-tools-coverage-inventory.mjs";
 import { makeProductionSourceFixtureStrictCoverageValid } from "./test-fixtures/datapack-tools-production-pack.mjs";
+import { minimalFixtureManifest } from "./test-fixtures/datapack-tools-manifest-fixtures.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 stageLocalMobileFixture({ repositoryRoot: root });
@@ -91,8 +93,7 @@ test("route service evidence preservation은 table별 정확히 하나의 ITX ro
 });
 
 test("exploratory fixture 빌드 manifest는 fixture build spec이 선언한 releaseSequence를 fixture 산출물로 싣는다", async (context) => {
-  const workDir = await mkdtemp(path.join(tmpdir(), "easysubway-exploratory-release-sequence-"));
-  context.after(() => rm(workDir, { recursive: true, force: true }));
+  const workDir = await createTempDirectory(context, "easysubway-exploratory-release-sequence-");
   const buildSpec = JSON.parse(await readFile("tools/datapack/fixtures/candidate-build-spec.json", "utf8"));
   assert.equal(buildSpec.fixturePath, "tools/datapack/fixtures/catalog-fixture.json");
   assert.equal(buildSpec.releaseSequence, 1);
@@ -3717,8 +3718,7 @@ test("emergency datapack drill은 rollback, patch, route regression 증거를 �
 });
 
 test("emergency datapack drill은 셸 주입·비허용 바이너리·경로 이탈 입력을 실행 전 fail-closed로 거부한다", async (t) => {
-  const outputDir = await mkdtemp(path.join(tmpdir(), "easysubway-emergency-drill-reject-"));
-  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const outputDir = await createTempDirectory(t, "easysubway-emergency-drill-reject-");
   const inputPath = path.join(outputDir, "drill-input.json");
   const outputPath = path.join(outputDir, "drill-evidence.json");
   const canaryPath = path.join(outputDir, "pwned");
@@ -4118,58 +4118,6 @@ function productionSummaryRideEdges(servicePattern = "EXPRESS") {
     providerRecordHash: sha256(`provider:${edge.id}:${edge.sourceId}`),
     evidenceHash: sha256(`evidence:${edge.id}:${edge.sourceId}:${edge.lastVerifiedAt}`),
   }));
-}
-
-// rollout 검증 단위 테스트용 최소 유효 v1 fixture 매니페스트 생성 헬퍼
-function minimalFixtureManifest() {
-  const hex64 = "a".repeat(64);
-  return {
-    ttlSeconds: 3600,
-    packs: [
-      {
-        id: "test",
-        version: "1",
-        artifactKind: "fixture",
-        url: "catalog/test-v1.sqlite.gz",
-        sha256: hex64,
-        sqliteSha256: hex64,
-        sizeBytes: 1,
-        signature: { algorithm: "sha256-pack-manifest-v1", value: hex64 },
-        schemaVersion: "1",
-        sourceInventory: [
-          {
-            id: "src",
-            owner: "test",
-            url: "https://example.com",
-            license: "fixture",
-            licenseStatus: "fixture-only",
-            redistributionAllowed: false,
-            updateFrequency: "manual",
-            updatedAt: "2026-01-01",
-            fields: ["test"],
-          },
-        ],
-        regionalQualityMetrics: {
-          stationCount: 0,
-          facilityCoverageRatio: 0,
-          requiredFacilityEvidenceCoverageRatio: 0,
-          strictRouteEligibleFacilityRatio: 0,
-          operationalKnownRatio: 0,
-          freshnessValidRatio: 0,
-          fieldVerifiedPathwayRatio: 0,
-          edgeCount: 0,
-          unknownAccessibilityRatio: 0,
-          unknownEdgeRatioByProfile: { wheelchair: 0, stroller: 0, lowMobility: 0 },
-        },
-        representativeRouteRegressions: [],
-        representativeRouteRegressionSignature: {
-          algorithm: "sha256-route-regression-v1",
-          value: hex64,
-        },
-        requiredTables: ["catalog_metadata"],
-      },
-    ],
-  };
 }
 
 test("매니페스트 rollout은 percentage 0~100·seed hex32만 허용한다", () => {
@@ -7068,8 +7016,7 @@ test("서명 키 로테이션은 primary·next 공개키를 검증하고 부분 
   assert.equal(findMatchingPackSigningPublicKey(payload, "invalid-sig", dualEnv), null);
 
   // 5) production datapack 빌드 후 next 키로 회전된 manifest 및 pack 검증, 교차 키 서명 거부 확인
-  const workDir = await mkdtemp(path.join(tmpdir(), "easysubway-key-rotation-pack-"));
-  context.after(() => rm(workDir, { recursive: true, force: true }));
+  const workDir = await createTempDirectory(context, "easysubway-key-rotation-pack-");
   const importedFixture = await importTestOnlyAccessibilityFixture(workDir, productionSourceIngestInput());
   makeProductionSourceFixtureStrictCoverageValid(importedFixture);
   importedFixture.packs[0].artifactKind = "production";

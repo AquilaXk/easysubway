@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { sha256 as sha } from "../../lib/hash.mjs";
 import { test } from "node:test";
 
 import { kricStationLinesOfficialTimetable } from "./kric-station-lines-timetable.mjs";
 import { canonicalJson } from "./manifest-validation.mjs";
 
-const sha = (value) => createHash("sha256").update(value).digest("hex");
 const BINDINGS = [{ lnCd: "B1", lineId: "line-light", stationAliases: { "가역(부역)": "가역" }, aliasEvidence: { "가역(부역)": "부역명 괄호 표기" } }];
 const trip = (trainNumber, dayCd, kind) => ({
   lineId: "line-light", providerTripKey: `B1|${trainNumber}|${dayCd}|ASC`, serviceDayKind: kind, servicePattern: "LOCAL", headsign: "나역",
