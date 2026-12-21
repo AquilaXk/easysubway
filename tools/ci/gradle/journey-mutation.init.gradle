@@ -44,7 +44,7 @@ def TOOLCHAIN_LOCKFILE = 'gradle.lockfile'
 def TOOLCHAIN_SCHEMA_VERSION = 1
 
 // 접근성 제약 라우팅의 판정·어댑터·서비스 클래스. 끝의 *는 중첩 record·enum까지 포함한다.
-// RouteTimetableRaptorPlanner·RouteSearchService의 무거운 탐색·컴파일 루프는 MUTATION_EXCLUDED_METHODS로 분리해 계단·접근성 판정 변이에 집중한다.
+// RouteTimetableRaptorPlanner의 무거운 탐색·컴파일 루프는 MUTATION_EXCLUDED_METHODS로 분리해 계단·접근성 판정 변이에 집중한다.
 def MUTATION_TARGET_CLASSES = [
 	'com.easysubway.route.application.service.JourneyFacilityBlockOverlay*',
 	'com.easysubway.journey.application.JourneyExecutionDisposition*',
@@ -53,7 +53,6 @@ def MUTATION_TARGET_CLASSES = [
 	'com.easysubway.journey.application.JourneyProfileSegmentPolicyV1*',
 	'com.easysubway.route.application.service.RouteTimetableRaptorPlanner*',
 	'com.easysubway.route.application.service.RaptorAccessTransitions*',
-	'com.easysubway.route.application.service.RouteSearchService*',
 	'com.easysubway.route.application.service.JourneyRaptorAdapter*',
 ]
 // 무거운 RAPTOR 라운드 탐색·시간표 컴파일·다중 환승 그래프 탐색 루프는 변이마다 돌리면 실행 시간이 폭증하므로 제외하고,

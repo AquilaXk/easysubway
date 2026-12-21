@@ -648,3 +648,142 @@ final class RouteSearchAccessibilityAndStepBuilder {
 		}
 	}
 }
+
+enum AccessNoPathReason {
+	BLOCKED,
+	UNKNOWN,
+	UNSUPPORTED,
+	NO_DATA
+}
+
+record AccessPath(
+	int estimatedMinutes,
+	int distanceMeters,
+	boolean includesStairs,
+	String stairAccessState,
+	List<String> evidenceSources,
+	AccessNoPathReason noPathReason,
+	List<String> reasonCodes
+) {
+
+	static AccessPath found(
+		int estimatedMinutes,
+		int distanceMeters,
+		boolean includesStairs,
+		String stationId,
+		String lineId,
+		String evidenceKind
+	) {
+		List<String> evidenceSources = new ArrayList<>();
+		evidenceSources.add("station:" + stationId);
+		if (lineId != null && !lineId.isBlank()) {
+			evidenceSources.add("line:" + lineId);
+		}
+		evidenceSources.add("access:" + evidenceKind);
+		return new AccessPath(
+			estimatedMinutes,
+			distanceMeters,
+			includesStairs,
+			includesStairs ? "STAIR_ONLY" : "UNKNOWN",
+			List.copyOf(evidenceSources),
+			null,
+			List.of()
+		);
+	}
+
+	static AccessPath transfer(
+		String stationId,
+		String fromLineId,
+		String toLineId,
+		boolean includesStairs,
+		RouteProfileWeight profileWeight
+	) {
+		return new AccessPath(
+			profileWeight.profiledMinutes(360),
+			260,
+			includesStairs,
+			includesStairs ? "STAIR_ONLY" : "UNKNOWN",
+			List.of("station:" + stationId, "transfer:" + fromLineId + ":" + toLineId, "access:transfer"),
+			null,
+			List.of()
+		);
+	}
+
+	static AccessPath blocked(List<String> reasonCodes) {
+		return noPath(AccessNoPathReason.BLOCKED, reasonCodes);
+	}
+
+	static AccessPath unknown(List<String> reasonCodes) {
+		return noPath(AccessNoPathReason.UNKNOWN, reasonCodes);
+	}
+
+	static AccessPath unsupported(List<String> reasonCodes) {
+		return noPath(AccessNoPathReason.UNSUPPORTED, reasonCodes);
+	}
+
+	static AccessPath noData() {
+		return noPath(AccessNoPathReason.NO_DATA, List.of("NO_DATA"));
+	}
+
+	private static AccessPath noPath(AccessNoPathReason reason, List<String> reasonCodes) {
+		return new AccessPath(0, 0, false, "UNKNOWN", List.of(), reason, List.copyOf(reasonCodes));
+	}
+}
+
+final class AccessGraphRouter {
+
+	AccessPath entryAccess(
+		String stationId,
+		String lineId,
+		boolean includesStairs,
+		RouteProfileWeight profileWeight
+	) {
+		if (profileWeight.blocksStairOnlyAccess() && includesStairs) {
+			return AccessPath.blocked(List.of("STAIR_ONLY_ACCESS"));
+		}
+		return AccessPath.found(profileWeight.profiledMinutes(240), 180, includesStairs, stationId, lineId, "entry");
+	}
+
+	AccessPath egressAccess(
+		String stationId,
+		String lineId,
+		boolean includesStairs,
+		RouteProfileWeight profileWeight
+	) {
+		if (profileWeight.blocksStairOnlyAccess() && includesStairs) {
+			return AccessPath.blocked(List.of("STAIR_ONLY_ACCESS"));
+		}
+		return AccessPath.found(profileWeight.profiledMinutes(180), 120, includesStairs, stationId, lineId, "egress");
+	}
+
+	AccessPath generatedConnector(String edgeId, RouteProfileWeight profileWeight) {
+		if (profileWeight.blocksStairOnlyAccess()) {
+			return AccessPath.unknown(List.of("GENERATED_CONNECTOR_UNVERIFIED"));
+		}
+		return AccessPath.found(0, 0, false, edgeId, "", "generated");
+	}
+}
+
+final class StationPathwayRouter {
+
+	AccessPath transferPath(
+		String stationId,
+		String fromLineId,
+		String toLineId,
+		boolean includesStairs,
+		RouteProfileWeight profileWeight
+	) {
+		if (profileWeight.blocksStairOnlyAccess() && includesStairs) {
+			return AccessPath.blocked(List.of("STAIR_ONLY_ACCESS"));
+		}
+		return AccessPath.transfer(stationId, fromLineId, toLineId, includesStairs, profileWeight);
+	}
+}
+
+final class RouteAssembler {
+
+	List<RouteStep> assemble(List<RouteStep> steps) {
+		// ponytail: keep this boundary thin until E/F add schedule and realtime inputs.
+		return List.copyOf(steps);
+	}
+}

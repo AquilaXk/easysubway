@@ -121,11 +121,10 @@ test('Backend #523 init script pins the PIT tools, writes the run description th
 
 test('Backend #523 every default target class pattern still names a production class, so a rename cannot drop a class silently', () => {
   const patterns = quotedList('MUTATION_TARGET_CLASSES');
-  assert.ok(patterns.length >= 8 && patterns.length <= 12, 'covers core policy, raptor planner, adapter, and route search service classes');
+  assert.ok(patterns.length >= 8 && patterns.length <= 12, 'covers core policy, raptor planner, and adapter classes');
   for (const required of [
     'com.easysubway.route.application.service.RouteTimetableRaptorPlanner*',
     'com.easysubway.route.application.service.RaptorAccessTransitions*',
-    'com.easysubway.route.application.service.RouteSearchService*',
     'com.easysubway.route.application.service.JourneyRaptorAdapter*',
   ]) {
     assert.ok(patterns.includes(required), `missing required target pattern ${required}`);

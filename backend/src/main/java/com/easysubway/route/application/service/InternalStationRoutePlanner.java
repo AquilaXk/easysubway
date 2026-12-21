@@ -2,8 +2,6 @@ package com.easysubway.route.application.service;
 
 import com.easysubway.profile.domain.MobilityType;
 import com.easysubway.route.application.port.in.SearchInternalRouteCommand;
-import com.easysubway.route.application.service.RouteSearchService.InternalRouteCandidate;
-import com.easysubway.route.application.service.RouteSearchService.InternalRouteCost;
 import com.easysubway.route.domain.InternalRouteResult;
 import com.easysubway.route.domain.InternalRouteStep;
 import com.easysubway.route.domain.InvalidRouteSearchException;
@@ -389,5 +387,36 @@ final class InternalStationRoutePlanner {
 			List.of(new RouteWarning(RouteWarningCode.STAIR_ONLY_ACCESS)),
 			List.of("계단 없는 내부 이동 경로를 찾을 수 없습니다.")
 		);
+	}
+
+	record InternalRouteCandidate(
+		String nodeId,
+		InternalRouteCost cost
+	) {
+	}
+
+	record InternalRouteCost(
+		int timeSeconds,
+		int burdenScore
+	) implements Comparable<InternalRouteCost> {
+
+		static final InternalRouteCost ZERO = new InternalRouteCost(0, 0);
+		static final InternalRouteCost MAX = new InternalRouteCost(Integer.MAX_VALUE, Integer.MAX_VALUE);
+
+		InternalRouteCost plus(InternalRouteCost other) {
+			return new InternalRouteCost(
+				Math.addExact(timeSeconds, other.timeSeconds),
+				Math.addExact(burdenScore, other.burdenScore)
+			);
+		}
+
+		@Override
+		public int compareTo(InternalRouteCost other) {
+			int timeComparison = Integer.compare(timeSeconds, other.timeSeconds);
+			if (timeComparison != 0) {
+				return timeComparison;
+			}
+			return Integer.compare(burdenScore, other.burdenScore);
+		}
 	}
 }

@@ -186,7 +186,7 @@ public class InMemoryTransitMasterRepository implements
 		// "448" 같은 노선도 상 공식 역번호 체계와는 다른 provider 고유 코드이지만, 실제로
 		// KRIC API가 발급한 값이라 지어낸 것은 아니다. sequence는 같은 소스의
 		// corridorSequence(광운대·대성리·백양리·김유정 등 완행 전용역을 포함한 경춘선 전체
-		// 정차 순서)를 그대로 썼다 — RouteSearchService의 RAPTOR 그래프는 같은 lineId의
+		// 정차 순서)를 그대로 썼다 — 경로 탐색 RAPTOR 그래프는 같은 lineId의
 		// 역이면 sequence 값과 무관하게 모두 직접 연결(1구간)로 취급하고, sequence는
 		// 비용 추정(Math.abs 차이)에만 쓰인다. 그래서 1..14로 다시 매기지 않고 실제
 		// corridorSequence를 그대로 둔 편이 건너뛴 완행 전용역만큼의 물리적 거리를 더

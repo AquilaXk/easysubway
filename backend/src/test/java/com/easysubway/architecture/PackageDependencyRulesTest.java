@@ -69,8 +69,6 @@ class PackageDependencyRulesTest {
 	static final ArchRule 웹_진입점은_레거시_경로검색을_모른다 = noClasses()
 		.that().resideInAPackage("..adapter.in.web..")
 		.should().dependOnClassesThat()
-		.haveFullyQualifiedName("com.easysubway.route.application.service.RouteSearchService")
-		.orShould().dependOnClassesThat()
 		.haveFullyQualifiedName("com.easysubway.route.application.port.in.RouteSearchUseCase")
 		.because("공개 경로 탐색은 Journey V3 서버 공인 라우팅만 쓴다");
 
