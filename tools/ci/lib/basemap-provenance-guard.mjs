@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { canonicalJson } from "../../datapack/lib/manifest-validation.mjs";
+import { codepointCompare } from "../../lib/codepoint-compare.mjs";
 import { projectCanonicalRouteMapProvenance } from "../../datapack/project-canonical-route-map-provenance.mjs";
 import { sha256 } from "../../lib/hash.mjs";
 import { verifyDisplaySvgProvenance } from "../../route-map/verify-display-svg-provenance.mjs";
@@ -171,7 +172,7 @@ export function scanBasemapFixturePathViolations({
   const files = routeMapFiles ?? collectRouteMapJsFiles(repoRoot, maxSourceBytes);
   const issues = [];
 
-  for (const relPath of Object.keys(files).sort()) {
+  for (const relPath of Object.keys(files).sort(codepointCompare)) {
     const source = files[relPath];
     if (typeof source !== "string") continue;
     const tokens = tokenizeJs(source);

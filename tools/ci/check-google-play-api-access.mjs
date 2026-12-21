@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import {
   defaultApiBaseUrl,
   detectServiceAccountSource,
@@ -88,7 +90,7 @@ export async function runGooglePlayApiAccess({
     const trackIds = trackList
       .map((track) => track.trackId ?? track.track)
       .filter((track) => typeof track === "string" && track.length > 0)
-      .toSorted();
+      .toSorted(codepointCompare);
     const maxTrackVersionCode = maxVersionCode(trackList);
     report.push("tracks_list.ready=true");
     report.push(`tracks.count=${trackList.length}`);

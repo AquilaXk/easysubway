@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
+
 const androidRequiredAny = [
   "EASYSUBWAY_GOOGLE_PLAY_SERVICE_ACCOUNT_JSON",
   "EASYSUBWAY_GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64",
@@ -132,8 +134,8 @@ function renderReport(groups) {
       `${group.label}.ready=${group.ready}`,
       `${group.label}.release_blocker=${group.releaseBlocker}`,
       `${group.label}.status=${group.status}`,
-      `${group.label}.present=${group.present.toSorted().join(",") || "none"}`,
-      `${group.label}.missing=${group.missing.toSorted().join(",") || "none"}`,
+      `${group.label}.present=${group.present.toSorted(codepointCompare).join(",") || "none"}`,
+      `${group.label}.missing=${group.missing.toSorted(codepointCompare).join(",") || "none"}`,
     ]),
     "",
   ].join("\n");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -871,6 +871,23 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     parsePrecheckArgs(["--changed-only", "--gates-only", "--base", "HEAD~1", "--concurrency", "6", "--sequential", "--no-timings"]),
     { changedOnly: true, gatesOnly: true, base: "HEAD~1", concurrency: 6, sequential: true, timings: false },
   );
+});
+
+test("CI tooling production modules use an explicit comparator for every sort", () => {
+  const files = [];
+  const visit = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const fullPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        visit(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".mjs") && !entry.name.endsWith(".test.mjs")) {
+        files.push(fullPath);
+      }
+    }
+  };
+  visit(path.join(repositoryRoot, "tools/ci"));
+  const offenders = files.filter((file) => /\.(?:sort|toSorted)\(\s*\)/u.test(readFileSync(file, "utf8")));
+  assert.deepEqual(offenders, []);
 });
 
 test("collectChangedFilesSinceBase disables git quotepath so non-ASCII paths match prefixes", () => {

@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { listOperations } from "../datapack/source-operation.mjs";
 
 const ROOT_URL = new URL("../../", import.meta.url);
@@ -251,7 +252,7 @@ export async function loadProjectCatalog() {
   const contractDocuments = (await readdir(CONTRACTS_URL))
     .filter((name) => name.endsWith(".openapi.yaml") || name.endsWith(".openapi.yml"))
     .map((name) => `contracts/api/${name}`)
-    .sort();
+    .sort(codepointCompare);
   return validateCatalog(buildCatalog({
     internalDocument: await readJson(INTERNAL_URL),
     providerDocument: await readJson(PROVIDERS_URL),

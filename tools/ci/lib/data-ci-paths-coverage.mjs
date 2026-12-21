@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
+import { codepointCompare } from '../../lib/codepoint-compare.mjs';
 import { tokenizeJs } from './js-tokenizer.mjs';
 
 const MAX_WORKFLOW_BYTES = 2 * 1024 * 1024;
@@ -462,7 +463,7 @@ export function validateDataCiPathsCoverage({
     }
   }
 
-  for (const file of [...closure].sort()) {
+  for (const file of [...closure].sort(codepointCompare)) {
     if (!isCovered(file)) {
       addIssue(
         issues,
@@ -482,7 +483,7 @@ export function validateDataCiPathsCoverage({
     pullRequestPaths,
     pushPaths,
     closureCount: closure.size,
-    scannedRoots: [...scannedRoots].sort(),
+    scannedRoots: [...scannedRoots].sort(codepointCompare),
     issues,
   };
 }

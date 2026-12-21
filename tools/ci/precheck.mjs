@@ -5,6 +5,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { parseBaselineBytes, parsePolicyBytes } from "./mobile-coverage-ratchet.mjs";
 import { collectReleaseBoundPaths } from "../release/sync-post-launch-refresh-bindings.mjs";
 
@@ -410,7 +411,7 @@ export function checkChangedMobileLineCoverage({
     return { ok: true, summary: "no changed mobile production Dart lines" };
   }
 
-  const sortedFiles = [...addedByFile.keys()].sort();
+  const sortedFiles = [...addedByFile.keys()].sort(codepointCompare);
   const ignoreDirectiveFiles = [];
   let newestSourceMtimeMs = 0;
   let newestSourceFile = null;
@@ -789,7 +790,7 @@ export function collectChangedFilesSinceBase(repositoryRoot = REPOSITORY_ROOT, b
       if (cleaned) files.add(cleaned);
     }
   }
-  return [...files].sort();
+  return [...files].sort(codepointCompare);
 }
 
 export function parsePrecheckArgs(argv = process.argv.slice(2)) {

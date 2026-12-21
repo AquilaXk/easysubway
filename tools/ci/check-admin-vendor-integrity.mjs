@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -90,7 +91,7 @@ function vendorManifestFiles(vendorRoot) {
     throw new Error(`vendor root not found: ${vendorRoot}`);
   }
   const files = [];
-  for (const packageDir of readdirSync(vendorRoot).sort()) {
+  for (const packageDir of readdirSync(vendorRoot).sort(codepointCompare)) {
     const absolutePackageDir = path.join(vendorRoot, packageDir);
     if (!statSync(absolutePackageDir).isDirectory()) {
       continue;
@@ -171,7 +172,7 @@ function htmlFiles(roots) {
 }
 
 function collectHtml(dir, files) {
-  for (const entry of readdirSync(dir).sort()) {
+  for (const entry of readdirSync(dir).sort(codepointCompare)) {
     const absolute = path.join(dir, entry);
     const stat = statSync(absolute);
     if (stat.isDirectory()) {
