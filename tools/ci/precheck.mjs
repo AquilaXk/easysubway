@@ -638,7 +638,12 @@ export function createChecks({
     nodeCommandCheck({
       name: "basemap-provenance",
       script: "tools/ci/lib/basemap-provenance-guard.mjs",
-      pathPrefixes: ["apps/mobile/assets/route_map/", "tools/route-map/", "tools/ci/lib/basemap-provenance"],
+      pathPrefixes: [
+        "apps/mobile/assets/route_map/",
+        "tools/route-map/",
+        "tools/ci/lib/basemap-provenance",
+        "contracts/datapack/server-route-bundle-build-contract",
+      ],
       ...shared,
     }),
     nodeCommandCheck({
@@ -735,13 +740,21 @@ export function filterChecksForChangedFiles(checks, changedFiles) {
 
 export function collectChangedFilesSinceBase(repositoryRoot = REPOSITORY_ROOT, baseRef = "origin/main", runCommand = defaultRunCommand) {
   const files = new Set();
-  const diffResult = runGit(repositoryRoot, ["diff", "--name-only", `${baseRef}...HEAD`], runCommand);
+  const diffResult = runGit(
+    repositoryRoot,
+    ["-c", "core.quotepath=false", "diff", "--name-only", `${baseRef}...HEAD`],
+    runCommand,
+  );
   if (!diffResult.ok) return null;
   for (const line of diffResult.stdout.split(/\r?\n/u)) {
     const trimmed = line.trim();
     if (trimmed) files.add(trimmed);
   }
-  const statusResult = runGit(repositoryRoot, ["status", "--porcelain"], runCommand);
+  const statusResult = runGit(
+    repositoryRoot,
+    ["-c", "core.quotepath=false", "status", "--porcelain"],
+    runCommand,
+  );
   if (!statusResult.ok) return null;
   for (const line of statusResult.stdout.split(/\r?\n/u)) {
     if (line.length < 4) continue;

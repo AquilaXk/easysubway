@@ -55,6 +55,8 @@ const svgTreeCache = new Map();
 export function buildSvgTree(svgText) {
   const cached = svgTreeCache.get(svgText);
   if (cached !== undefined) {
+    svgTreeCache.delete(svgText);
+    svgTreeCache.set(svgText, cached);
     return cached;
   }
   const root = {

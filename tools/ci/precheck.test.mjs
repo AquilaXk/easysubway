@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   checkChangedMobileLineCoverage,
+  collectChangedFilesSinceBase,
   createChecks,
   createNodeGateChecks,
   defaultRunCommand,
@@ -837,6 +838,14 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     ["boundaries", "backend-ci-gradle-contracts", "documentation-fragment-sync"],
   );
 
+  const bundleContractScoped = filterChecksForChangedFiles(checks, [
+    "contracts/datapack/server-route-bundle-build-contract.json",
+  ]);
+  assert.ok(
+    bundleContractScoped.some((c) => c.name === "basemap-provenance"),
+    "basemap-provenance must run when server-route-bundle-build-contract changes",
+  );
+
   const precheckSelfEdit = filterChecksForChangedFiles(checks, ["tools/ci/precheck.mjs"]);
   assert.equal(precheckSelfEdit.length, checks.length);
 
@@ -850,13 +859,46 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   );
 });
 
-test("pre-commit-check.sh fails closed when documentation-fragment.json is invalid JSON", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-fail-closed-"));
+test("collectChangedFilesSinceBase disables git quotepath so non-ASCII paths match prefixes", () => {
+  const { dir } = createTempCoverageRepo();
   try {
-    execFileSync("git", ["init", "-q"], { cwd: dir });
+    const nonAsciiPath = path.join(dir, "apps/mobile/lib/features/sample/노선_도움.dart");
+    writeFileSync(nonAsciiPath, "int helper() => 1;\n");
+    const changed = collectChangedFilesSinceBase(dir, "origin/main");
+    assert.ok(
+      changed.includes("apps/mobile/lib/features/sample/노선_도움.dart"),
+      `expected decoded non-ASCII path, got: ${JSON.stringify(changed)}`,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pre-commit-check.sh fails closed on invalid JSON and stages both fragment and catalog on --fix", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-fail-closed-"));
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+  try {
+    git(["init", "-b", "main"]);
     mkdirSync(path.join(dir, "contracts/documentation"), { recursive: true });
     mkdirSync(path.join(dir, "tools/repo"), { recursive: true });
+    mkdirSync(path.join(dir, "tools/lib"), { recursive: true });
+    mkdirSync(path.join(dir, ".github/workflows"), { recursive: true });
     writeFileSync(path.join(dir, "contracts/documentation/documentation-fragment.json"), "{ invalid json");
+    copyFileSync(
+      path.join(repositoryRoot, "tools/lib/git-blob-hash.mjs"),
+      path.join(dir, "tools/lib/git-blob-hash.mjs"),
+    );
     copyFileSync(
       path.join(repositoryRoot, "tools/repo/refresh-documentation-fragment.mjs"),
       path.join(dir, "tools/repo/refresh-documentation-fragment.mjs"),
@@ -869,6 +911,102 @@ test("pre-commit-check.sh fails closed when documentation-fragment.json is inval
       () => execFileSync("bash", ["tools/repo/pre-commit-check.sh"], { cwd: dir, encoding: "utf8", stdio: "pipe" }),
       (error) => error.status !== 0,
     );
+
+    // Valid tracked workflow + fragment + catalog: --fix must stage BOTH fragment and catalog.
+    const workflowPath = path.join(dir, ".github/workflows/backend-ci.yml");
+    writeFileSync(workflowPath, "name: Backend CI\non: push\n");
+    git(["add", ".github/workflows/backend-ci.yml"]);
+    git(["commit", "-m", "initial"]);
+
+    const headSha = git(["rev-parse", "HEAD"]).trim();
+    const workflowBlob = git(["hash-object", ".github/workflows/backend-ci.yml"]).trim();
+    const observedAt = "2026-12-20T00:00:00.000Z";
+    const identity = `git:${headSha}:.github/workflows/backend-ci.yml:${workflowBlob}`;
+    const fragmentPath = path.join(dir, "contracts/documentation/documentation-fragment.json");
+    writeFileSync(
+      fragmentPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          repository: "AquilaXk/easysubway",
+          sourceSha: headSha,
+          status: "ACTIVE",
+          lastVerifiedAt: observedAt,
+          resources: [
+            {
+              resource: "AquilaXk/easysubway:.github/workflows/backend-ci.yml",
+              sourceSurface: "TRACKED",
+              canonicalIdentity: identity,
+              lastVerifiedIdentity: identity,
+              lastVerifiedAt: observedAt,
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    const fragmentBlob = git(["hash-object", "contracts/documentation/documentation-fragment.json"]).trim();
+    writeFileSync(
+      path.join(dir, "contracts/documentation/documentation-system-catalog.json"),
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          repositories: [
+            {
+              repository: "AquilaXk/easysubway",
+              status: "ACTIVE",
+              fragment: {
+                path: "contracts/documentation/documentation-fragment.json",
+                blobSha: fragmentBlob,
+                lastVerifiedAt: observedAt,
+              },
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    git(["add", "contracts/documentation/documentation-fragment.json", "contracts/documentation/documentation-system-catalog.json"]);
+    git(["commit", "-m", "add synced fragment and catalog"]);
+
+    // Modify & stage tracked workflow while auto-refresh is disabled -> must fail closed and emit drift diagnostics.
+    writeFileSync(workflowPath, "name: Backend CI\non: [push, pull_request]\n");
+    git(["add", ".github/workflows/backend-ci.yml"]);
+    assert.throws(
+      () =>
+        execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env: { ...process.env, EASYSUBWAY_AUTO_REFRESH_FRAGMENT: "false" },
+        }),
+      (error) =>
+        error.status !== 0 &&
+        String(error.stderr).includes("Commit blocked") &&
+        String(error.stderr).includes("uncommitted working tree changes"),
+    );
+
+    // Unborn HEAD repository with valid fragment must exit 0 cleanly without crashing on git diff HEAD.
+    const freshDir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-unborn-head-"));
+    try {
+      execFileSync("git", ["init", "-b", "main"], { cwd: freshDir });
+      mkdirSync(path.join(freshDir, "contracts/documentation"), { recursive: true });
+      mkdirSync(path.join(freshDir, "tools/repo"), { recursive: true });
+      copyFileSync(fragmentPath, path.join(freshDir, "contracts/documentation/documentation-fragment.json"));
+      copyFileSync(
+        path.join(repositoryRoot, "tools/repo/refresh-documentation-fragment.mjs"),
+        path.join(freshDir, "tools/repo/refresh-documentation-fragment.mjs"),
+      );
+      copyFileSync(
+        path.join(repositoryRoot, "tools/repo/pre-commit-check.sh"),
+        path.join(freshDir, "tools/repo/pre-commit-check.sh"),
+      );
+      execFileSync("bash", ["tools/repo/pre-commit-check.sh"], { cwd: freshDir, encoding: "utf8", stdio: "pipe" });
+    } finally {
+      rmSync(freshDir, { recursive: true, force: true });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
