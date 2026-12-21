@@ -811,6 +811,16 @@ export function createChecks({
       pathPrefixes: ["apps/mobile/"],
     }),
     commandCheck({
+      name: "mobile-flutter-analyze",
+      executable: flutterPath,
+      args: ["analyze"],
+      cwd: mobileCwd,
+      commandLabel: "flutter analyze",
+      runCommand,
+      runCommandAsync,
+      pathPrefixes: ["apps/mobile/"],
+    }),
+    commandCheck({
       name: "mobile-slop-baseline",
       executable: flutterPath,
       args: ["test", "test/guards/slop_pattern_guard_test.dart"],

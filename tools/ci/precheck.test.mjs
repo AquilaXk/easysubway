@@ -151,6 +151,11 @@ test("precheck runs every check and reports which check failed with its output",
       },
       {
         executable: "flutter",
+        args: ["analyze"],
+        cwd: path.join(repositoryRoot, "apps/mobile"),
+      },
+      {
+        executable: "flutter",
         args: ["test", "test/guards/slop_pattern_guard_test.dart"],
         cwd: path.join(repositoryRoot, "apps/mobile"),
       },
@@ -174,6 +179,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["coverage-ratchet", true],
     ["golden-parity", true],
     ["mobile-dart-format", true],
+    ["mobile-flutter-analyze", true],
     ["mobile-slop-baseline", true],
   ]);
   const text = lines.join("\n");
@@ -197,8 +203,9 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS documentation-fragment-sync$/m);
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
+  assert.match(text, /^PASS mobile-flutter-analyze$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/18 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/19 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -233,13 +240,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/18 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/19 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all eighteen checks pass", () => {
+test("precheck succeeds only when all nineteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -278,9 +285,10 @@ test("precheck succeeds only when all eighteen checks pass", () => {
     "coverage-ratchet",
     "golden-parity",
     "mobile-dart-format",
+    "mobile-flutter-analyze",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 18 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 19 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -316,11 +324,11 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   assert.equal(result.ok, false);
   assert.deepEqual(
     result.results.filter((entry) => !entry.ok).map((entry) => entry.name),
-    ["mobile-cross-feature-boundary", "basemap-provenance", "mobile-dart-format", "mobile-slop-baseline"],
+    ["mobile-cross-feature-boundary", "basemap-provenance", "mobile-dart-format", "mobile-flutter-analyze", "mobile-slop-baseline"],
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/18 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 5\/19 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-flutter-analyze, mobile-slop-baseline$/m,
   );
 });
 
