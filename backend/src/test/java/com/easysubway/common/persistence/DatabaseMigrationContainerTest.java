@@ -7,6 +7,8 @@ import com.easysubway.collection.adapter.out.persistence.JdbcDataCollectionRunRe
 import com.easysubway.collection.domain.DataCollectionSource;
 import com.easysubway.datapack.adapter.out.persistence.JdbcDatapackReleaseDeliveryRepository;
 import com.easysubway.datapack.domain.DatapackReleaseDelivery;
+import com.easysubway.realtime.adapter.out.persistence.JdbcRealtimeMappingRepository;
+import com.easysubway.realtime.application.RealtimeQuery;
 import com.easysubway.train.adapter.out.persistence.JdbcTrainSearchCache;
 import com.easysubway.train.application.TrainSearchCache.CachedLeg;
 import com.zaxxer.hikari.HikariDataSource;
@@ -16,7 +18,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -229,6 +233,142 @@ class DatabaseMigrationContainerTest {
 		assertRouteServiceIdentityHashGuards(jdbcTemplate);
 		assertRouteServiceSourceIssueGuards(jdbcTemplate);
 		assertRouteV2AllowlistSchema(jdbcTemplate);
+	}
+
+	@Test
+	@DisplayName("PostgreSQL V86~V89는 pg_trgm GIN 키워드 인덱스와 실시간 매핑 정규화 컬럼·인덱스를 만든다")
+	void postgresqlKeywordSearchTrigramAndNormalizedMappingSchema() {
+		String schema = "query_trgm_" + System.nanoTime();
+		var dataSource = new DriverManagerDataSource(
+			POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+		flyway(dataSource, "classpath:db/migration/postgresql", schema)
+			.target(MigrationVersion.fromVersion("85"))
+			.load()
+			.migrate();
+
+		migrate(dataSource, "classpath:db/migration/postgresql", schema);
+
+		var jdbcTemplate = new JdbcTemplate(dataSource);
+		assertThat(jdbcTemplate.queryForObject(
+			"SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm'", Integer.class)).isEqualTo(1);
+		assertThat(jdbcTemplate.queryForList(
+			"SELECT version FROM " + schema + ".flyway_schema_history WHERE success = TRUE ORDER BY installed_rank",
+			String.class)).contains("86", "87", "88", "89");
+		assertPostgresqlGinIndexDefinitions(jdbcTemplate, schema);
+		assertPostgresqlNormalizedMappingColumns(jdbcTemplate, schema);
+
+		try (var scoped = new HikariDataSource()) {
+			scoped.setJdbcUrl(POSTGRES.getJdbcUrl());
+			scoped.setUsername(POSTGRES.getUsername());
+			scoped.setPassword(POSTGRES.getPassword());
+			scoped.setSchema(schema);
+			var scopedJdbc = new JdbcTemplate(scoped);
+			seedNormalizedMappingRows(scopedJdbc);
+			assertPostgresqlNormalizedMappingSearch(scopedJdbc, scoped);
+		}
+	}
+
+	private void assertPostgresqlGinIndexDefinitions(JdbcTemplate jdbcTemplate, String schema) {
+		Map<String, String> expectedExpressions = new LinkedHashMap<>();
+		expectedExpressions.put("idx_facility_reports_description_trgm", "lower((description)");
+		expectedExpressions.put("idx_push_notification_outbox_title_trgm", "lower((title)");
+		expectedExpressions.put("idx_push_notification_outbox_body_trgm", "lower((body)");
+		expectedExpressions.put("idx_admin_audit_events_target_id_trgm", "lower((target_id)");
+		expectedExpressions.put("idx_admin_audit_events_target_type_trgm", "lower((target_type)");
+		expectedExpressions.put("idx_data_source_snapshots_snapshot_id_trgm", "lower((snapshot_id)");
+		expectedExpressions.put("idx_data_source_snapshots_source_id_trgm", "lower((source_id)");
+		expectedExpressions.put("idx_data_source_snapshots_provider_trgm", "lower((provider)");
+		expectedExpressions.put("idx_data_source_snapshots_snapshot_status_trgm", "lower((snapshot_status)");
+		expectedExpressions.put("idx_data_source_snapshots_schema_status_trgm", "lower((schema_status)");
+		expectedExpressions.put("idx_data_source_snapshots_license_status_trgm", "lower((license_status)");
+		expectedExpressions.put("idx_data_source_snapshots_fetch_status_trgm", "lower((fetch_status)");
+		expectedExpressions.put("idx_data_source_snapshots_diff_summary_trgm", "lower((coalesce(diff_summary");
+		expectedExpressions.put("idx_rp_line_mapping_line_norm", "line_id_normalized");
+		expectedExpressions.put("idx_rp_station_mapping_line_norm", "line_id_normalized");
+		expectedExpressions.put("idx_rp_station_mapping_station_norm", "provider_station_id_normalized");
+		expectedExpressions.put("idx_rp_trip_mapping_line_norm", "line_id_normalized");
+
+		Map<String, String> ginIndexes = new LinkedHashMap<>();
+		jdbcTemplate.query("""
+			SELECT c.relname AS index_name,
+				LOWER(pg_get_indexdef(i.indexrelid)) AS index_def,
+				am.amname AS access_method,
+				i.indisvalid,
+				i.indisready
+			FROM pg_index i
+			JOIN pg_class c ON c.oid = i.indexrelid
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			JOIN pg_am am ON am.oid = c.relam
+			WHERE n.nspname = ?
+				AND am.amname = 'gin'
+			ORDER BY c.relname
+			""", resultSet -> {
+				assertThat(resultSet.getBoolean("indisvalid")).isTrue();
+				assertThat(resultSet.getBoolean("indisready")).isTrue();
+				ginIndexes.put(
+					resultSet.getString("index_name"),
+					resultSet.getString("index_def").replaceAll("\\s+", " ")
+				);
+			}, schema);
+
+		assertThat(ginIndexes).containsOnlyKeys(expectedExpressions.keySet().toArray(String[]::new));
+		expectedExpressions.forEach((indexName, expression) ->
+			assertThat(ginIndexes.get(indexName))
+				.as(indexName)
+				.contains("using gin", expression, "gin_trgm_ops"));
+	}
+
+	private void assertPostgresqlNormalizedMappingColumns(JdbcTemplate jdbcTemplate, String schema) {
+		assertThat(jdbcTemplate.queryForList("""
+			SELECT table_name || '.' || column_name
+			FROM information_schema.columns
+			WHERE table_schema = ?
+				AND is_generated = 'ALWAYS'
+				AND column_name IN ('line_id_normalized', 'provider_station_id_normalized')
+			ORDER BY table_name, column_name
+			""", String.class, schema)).containsExactly(
+				"realtime_provider_line_mappings.line_id_normalized",
+				"realtime_provider_station_mappings.line_id_normalized",
+				"realtime_provider_station_mappings.provider_station_id_normalized",
+				"realtime_provider_trip_mappings.line_id_normalized"
+			);
+	}
+
+	private void seedNormalizedMappingRows(JdbcTemplate jdbcTemplate) {
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_line_mappings (provider_id, provider_line_id, line_id)
+			VALUES ('p1', 'pl-4', ' Seoul-4 ')
+			""");
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id, query_name
+			) VALUES ('p1', 'pl-4', ' 1004000448 ', 'station-4', ' Seoul-4 ', '상록수')
+			""");
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_trip_mappings (
+				provider_id, provider_line_id, line_id, raw_direction, canonical_direction,
+				raw_destination, canonical_destination
+			) VALUES ('p1', 'pl-4', ' SEOUL-4 ', '상행', '당고개 방면', '', '')
+			""");
+	}
+
+	private void assertPostgresqlNormalizedMappingSearch(JdbcTemplate jdbcTemplate, HikariDataSource dataSource) {
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT line_id_normalized FROM realtime_provider_line_mappings WHERE provider_line_id = 'pl-4'
+			""", String.class)).isEqualTo("seoul-4");
+		assertThat(jdbcTemplate.queryForMap("""
+			SELECT line_id_normalized, provider_station_id_normalized
+			FROM realtime_provider_station_mappings
+			WHERE provider_line_id = 'pl-4'
+			"""))
+			.containsEntry("line_id_normalized", "seoul-4")
+			.containsEntry("provider_station_id_normalized", "1004000448");
+		assertThat(jdbcTemplate.queryForObject("""
+			SELECT line_id_normalized FROM realtime_provider_trip_mappings WHERE provider_line_id = 'pl-4'
+			""", String.class)).isEqualTo("seoul-4");
+		var repository = new JdbcRealtimeMappingRepository(dataSource);
+		assertThat(repository.findArrivalMapping(
+			"p1", new RealtimeQuery("station-4", " 4 ", " 448 ", "상록수", null))).isPresent();
 	}
 
 	@Test

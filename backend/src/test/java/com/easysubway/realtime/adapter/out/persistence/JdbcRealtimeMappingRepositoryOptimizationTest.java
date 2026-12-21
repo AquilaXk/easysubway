@@ -310,6 +310,43 @@ class JdbcRealtimeMappingRepositoryOptimizationTest {
 			.hasValueSatisfying(m -> assertThat(m.canonicalDirection()).isEqualTo("당고개 방면"));
 	}
 
+	@Test
+	@DisplayName("정규화 컬럼 접미어 조회는 대소문자·공백을 정규화해 shorthand와 providerStationId alias를 매칭한다")
+	void normalizedSuffixLookupsTrimCaseAndMatchShorthandAliases() {
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_line_mappings (
+				provider_id, provider_line_id, line_id, provider_line_name,
+				supports_arrivals, supports_train_positions, mapping_confidence,
+				provider_priority, coverage_region, valid_from, valid_until, cache_version
+			)
+			VALUES ('p1', 'pl-4', 'Seoul-4', '4호선', TRUE, TRUE, 'OFFICIAL', 10, '', NULL, NULL, 1)
+			""");
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_station_mappings (
+				provider_id, provider_line_id, provider_station_id, station_id, line_id,
+				query_name, supports_arrivals, supports_train_positions, mapping_confidence, cache_version
+			)
+			VALUES ('p1', 'pl-4', ' 1004000448 ', 'st-norm', 'Seoul-4', '상록수', TRUE, TRUE, 'OFFICIAL', 1)
+			""");
+		jdbcTemplate.update("""
+			INSERT INTO realtime_provider_trip_mappings (
+				provider_id, provider_line_id, line_id, raw_direction, canonical_direction,
+				raw_destination, canonical_destination, raw_service_pattern, canonical_service_pattern,
+				mapping_confidence, valid_from, valid_until, cache_version
+			)
+			VALUES ('p1', 'pl-4', 'Seoul-4', '상행', '당고개 방면', '', '', '', '', 'OFFICIAL', NULL, NULL, 1)
+			""");
+
+		assertThat(repository.findArrivalMapping(
+			"p1", new RealtimeQuery("st-norm", " 4 ", " 448 ", "상록수", "4호선")))
+			.hasValueSatisfying(mapping -> assertThat(mapping.lineId()).isEqualTo("Seoul-4"));
+		assertThat(repository.findTrainPositionMapping(
+			"p1", new RealtimeQuery(null, " 4 ", null, null, "4호선")))
+			.isPresent();
+		assertThat(repository.findTripMapping("p1", " 4 ", "pl-4", "상행", null, null))
+			.isPresent();
+	}
+
 	private static DataSource countingDataSource(DataSource delegate, AtomicInteger counter) {
 		return (DataSource) Proxy.newProxyInstance(
 			DataSource.class.getClassLoader(),

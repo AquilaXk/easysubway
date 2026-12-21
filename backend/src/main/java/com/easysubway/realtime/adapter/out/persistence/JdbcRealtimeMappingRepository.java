@@ -396,6 +396,8 @@ public class JdbcRealtimeMappingRepository implements RealtimeMappingPort {
 		}
 	}
 
+	// 저장값(seoul-4)과 요청 shorthand(4), providerStationId alias(448)의 접미어 매칭을 유지해야 하므로
+	// 정규화 컬럼에서도 LIKE를 쓴다. 동등 비교는 접두어가 다른 shorthand·부분일치 의미를 깨뜨린다.
 	private static String normalizeLikeValue(String value) {
 		return value.trim().toLowerCase(Locale.ROOT);
 	}
