@@ -175,6 +175,8 @@ test("#866 PR-C 검사기는 삭제 대상 참조를 실제로 잡는다", () =>
     "uses: ./.github/workflows/kric-exit-full-capital-refresh.yml",
     "needs: [contracts_mobile_v19, contracts_live_chain]",
     'import { y } from "./test-fixtures/current-full-capital-production-artifact.mjs";',
+    // 한글 UTF-8 바이트 사이에 있는 ASCII 토큰도 원시 바이트 스캔에서 잡아야 한다.
+    '// 수도권 run-current-capital-live-chain 정리',
   ]) {
     assert.ok(findDeletedTokenHits(Buffer.from(sample, "utf8").toString("latin1")) !== null, sample);
   }

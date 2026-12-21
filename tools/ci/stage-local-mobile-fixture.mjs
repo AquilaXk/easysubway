@@ -136,7 +136,8 @@ export function stageLocalMobileFixture({ repositoryRoot = ROOT, candidatePaths 
 
   if (!chosenCandidate) {
     throw new Error(
-      `Could not locate local mobile repository with pinned revision ${PINNED_MOBILE_REVISION}. Checked candidates: ${candidates.join(", ")}`
+      `Could not locate local mobile repository with pinned revision ${PINNED_MOBILE_REVISION}. Checked candidates: ${candidates.join(", ")}. `
+        + "Provide a local checkout containing the pinned commit (set EASYSUBWAY_MOBILE_REPO_DIR); no network fetch is attempted."
     );
   }
 

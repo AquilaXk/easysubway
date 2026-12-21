@@ -198,7 +198,9 @@ export function createCandidateInputReader({
         const cached = await readCachedObject(cacheDirectory, entry);
         if (cached) return cached;
         if (typeof baseUrl !== "string" || !/^https:\/\//u.test(baseUrl)) {
-          throw new Error("CANDIDATE_INPUT_BASE_URL_REQUIRED: EASYSUBWAY_DATA_PACK_BASE_URL");
+          throw new Error(
+            `CANDIDATE_INPUT_BASE_URL_REQUIRED: set EASYSUBWAY_DATA_PACK_BASE_URL or populate cache ${cacheDirectory} for ${entry.path}`,
+          );
         }
         const fetched = await fetchPinnedObject({ entry, baseUrl, fetchImpl, policy, cacheDirectory });
         await writeCachedObject(cacheDirectory, entry, fetched);

@@ -130,6 +130,37 @@ test("고정되지 않은 경로·공개 경로 미설정·받은 바이트 불�
   assert.equal(attempts, CANDIDATE_INPUT_FETCH_POLICY.attempts);
 });
 
+test("받기 실패 진단은 시도 횟수·URL·원인·캐시 경로와 오프라인 안내를 밝힌다", async (t) => {
+  const manifest = await recordedManifest();
+  const entry = manifest.files.find((file) => file.path === "tools/datapack/source-inventory.json");
+  const cacheDirectory = mkdtempSync(path.join(os.tmpdir(), "candidate-input-cache-diagnostic-test-"));
+  t.after(() => rmSync(cacheDirectory, { recursive: true, force: true }));
+  const url = `${BASE_URL}/${candidateInputObjectKey(entry.sha256)}`;
+  const offline = Object.assign(new Error("fetch failed"), { cause: { code: "ENOTFOUND" } });
+  await assert.rejects(createCandidateInputReader({
+    cacheDirectory, manifest, readLocal: async () => Buffer.from("changed\n"), baseUrl: BASE_URL,
+    fetchImpl: async () => { throw offline; },
+    policy: { ...CANDIDATE_INPUT_FETCH_POLICY, backoffMs: 0 },
+  })(entry.path), (error) => {
+    assert.match(error.message, /CANDIDATE_INPUT_FETCH_FAILED: tools\/datapack\/source-inventory\.json/u);
+    assert.ok(error.message.includes(`attempts=${CANDIDATE_INPUT_FETCH_POLICY.attempts}`));
+    assert.ok(error.message.includes(`url=${url}`));
+    assert.match(error.message, /cause=ENOTFOUND/u);
+    assert.ok(error.message.includes(`populate cache ${cacheDirectory}`));
+    assert.match(error.message, /offline or unreachable/u);
+    return true;
+  });
+  await assert.rejects(createCandidateInputReader({
+    cacheDirectory, manifest, readLocal: async () => Buffer.from("changed\n"), baseUrl: "",
+    fetchImpl: async () => { throw new Error("unexpected fetch"); },
+  })(entry.path), (error) => {
+    assert.match(error.message, /CANDIDATE_INPUT_BASE_URL_REQUIRED/u);
+    assert.ok(error.message.includes(cacheDirectory));
+    assert.ok(error.message.includes(entry.path));
+    return true;
+  });
+});
+
 test("받기 실패는 정책 횟수 안에서만 다시 시도하고, 시간 제한을 넘기면 중단한다", async () => {
   // #943 리뷰 F3: 시도마다 30초 + 최저 1MB/s로 받는 데 걸리는 시간. 34MB 입력은 64초다.
   assert.deepEqual(CANDIDATE_INPUT_FETCH_POLICY, { attempts: 3, baseTimeoutMs: 30_000, minBytesPerSecond: 1_000_000, backoffMs: 1_000 });

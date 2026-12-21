@@ -197,6 +197,8 @@ test("defaultMobileRepoCandidates excludes hardcoded host paths and prioritizes 
     (error) => {
       assert.match(error.message, /Could not locate local mobile repository with pinned revision/);
       assert.ok(error.message.includes(customDir));
+      assert.match(error.message, /EASYSUBWAY_MOBILE_REPO_DIR/);
+      assert.match(error.message, /no network fetch is attempted/);
       assert.doesNotMatch(error.message, /\/Volumes\/MACSSD/);
       return true;
     },
