@@ -158,8 +158,15 @@ async function requestGet(
       throw unwrapped;
     }
     const code = errorCodeOf(unwrapped);
-    const ErrorCtor = unwrapped instanceof TypeError ? TypeError : Error;
-    const wrapped = new ErrorCtor(`data.go.kr ${label} transport failure; code=${code}`);
+    // fetch()의 opaque한 `TypeError("fetch failed")`만 데이터셋·요청 단계를 붙여 진단한다.
+    // 그 밖에 던져진 오류는 메시지·cause에 요청 URL이나 비밀 값이 실릴 수 있으므로 요청 식별자를 뺀 고정 문구와 안전한 코드만 남긴다.
+    const isFetchFailure = unwrapped instanceof TypeError;
+    const ErrorCtor = isFetchFailure ? TypeError : Error;
+    const wrapped = new ErrorCtor(
+      isFetchFailure
+        ? `data.go.kr ${label} transport failure; code=${code}`
+        : `data.go.kr transport failure; code=${code}`,
+    );
     if (isSafeToken(unwrapped?.code)) wrapped.code = unwrapped.code;
     else if (code !== "UNKNOWN") wrapped.code = code;
     throw wrapped;

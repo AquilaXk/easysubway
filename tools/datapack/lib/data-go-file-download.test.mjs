@@ -19,7 +19,7 @@ import {
   resolveDataGoFileDownload,
   verifyDataGoDownloadProvenance,
 } from "./data-go-file-download.mjs";
-import { defineSourceCollectionRetryTests } from "./source-collection-retry-test-support.mjs";
+import { assertErrorOmitsSecrets, defineSourceCollectionRetryTests } from "./source-collection-retry-test-support.mjs";
 import { SOURCE_FETCH_TELEMETRY_PATH_ENV } from "./source-fetch-telemetry.mjs";
 import { createTransientRetryBudget } from "./transient-retry.mjs";
 import { sha256 } from "../../lib/hash.mjs";
@@ -518,6 +518,45 @@ test("전송 실패 시 계측에 www.data.go.kr 호스트를 기록하고 raw f
     if (previous === undefined) delete process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV];
     else process.env[SOURCE_FETCH_TELEMETRY_PATH_ENV] = previous;
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("전송 실패 오류는 모든 요청 단계에서 전체 URL·쿼리를 싣지 않고 안전한 코드만 남긴다", async () => {
+  const { fetchImpl } = await realPortal();
+  const phases = [
+    ["detail", (url) => url.pathname.endsWith("/fileData.do")],
+    ["download lookup", (url) => url.pathname === "/tcs/dss/selectFileDataDownload.do"],
+    ["file", (url) => url.pathname === "/cmm/cmm/fileDownload.do"],
+  ];
+  const failureKinds = [
+    ["fetchTypeError", "UND_ERR_CONNECT_TIMEOUT", () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }),
+      });
+    }],
+    ["genericError", "ECONNRESET", () => {
+      throw Object.assign(
+        new Error("connect failed at https://www.data.go.kr/data/15065526/fileData.do?serviceKey=SECRET&atchFileId=SECRET"),
+        { code: "ECONNRESET" },
+      );
+    }],
+  ];
+  const leakedTokens = ["www.data.go.kr", "serviceKey", "SECRET", "fileData.do", "atchFileId"];
+  for (const [phase, matches] of phases) {
+    for (const [kind, expectedCode, failure] of failureKinds) {
+      const failureAtPhase = async (url, init) => (
+        matches(new URL(url)) ? failure() : fetchImpl(url, init)
+      );
+      const wrapped = await downloadDataGoFile(failureAtPhase, "15065526", retryFast()).catch((error) => error);
+      assert.equal(wrapped.code, expectedCode, `${phase} ${kind}`);
+      assertErrorOmitsSecrets(wrapped, leakedTokens);
+      if (kind === "fetchTypeError") {
+        assert.equal(wrapped.message, `data.go.kr 15065526 ${phase} transport failure; code=${expectedCode}`);
+      } else {
+        assertErrorOmitsSecrets(wrapped, ["15065526"]);
+        assert.equal(wrapped.message, `data.go.kr transport failure; code=${expectedCode}`);
+      }
+    }
   }
 });
 
