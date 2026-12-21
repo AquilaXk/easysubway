@@ -60,18 +60,18 @@ test("parsePubspecVersion and checkMonotonicVersionCode enforce strict SemVer an
 
   const liveResult = checkMonotonicVersionCode({
     pubspecPath: path.join(root, "apps/mobile/pubspec.yaml"),
-    minPreviousVersionCode: 10005,
-    expectedVersionName: "v1.0.5",
+    minPreviousVersionCode: 10006,
+    expectedVersionName: "v1.0.7",
   });
   assert.equal(liveResult.monotonic, true);
-  assert.equal(liveResult.versionName, "1.0.5");
-  assert.equal(liveResult.versionCode, 10006);
+  assert.equal(liveResult.versionName, "1.0.7");
+  assert.equal(liveResult.versionCode, 10007);
 
   assert.throws(
     () =>
       checkMonotonicVersionCode({
         pubspecPath: path.join(root, "apps/mobile/pubspec.yaml"),
-        minPreviousVersionCode: 10006,
+        minPreviousVersionCode: 10007,
       }),
     /E_RELEASE_VERSION_CODE_NOT_MONOTONIC/,
   );
@@ -80,7 +80,7 @@ test("parsePubspecVersion and checkMonotonicVersionCode enforce strict SemVer an
     () =>
       checkMonotonicVersionCode({
         pubspecPath: path.join(root, "apps/mobile/pubspec.yaml"),
-        expectedVersionName: "v1.0.6",
+        expectedVersionName: "v1.0.8",
       }),
     /E_RELEASE_VERSION_MISMATCH/,
   );
@@ -149,23 +149,23 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
 
   const pubspecPath = path.join(root, "apps/mobile/pubspec.yaml");
   const decision = evaluateLatestGuard({
-    tag: "v1.0.5",
+    tag: "v1.0.7",
     pubspecPath,
     existingReleases: [
-      { tag_name: "v1.0.4", draft: false, prerelease: false },
-      { tag_name: "v1.0.6", draft: true, prerelease: false },
+      { tag_name: "v1.0.6", draft: false, prerelease: false },
+      { tag_name: "v1.0.8", draft: true, prerelease: false },
     ],
-    minPreviousVersionCode: 10005,
+    minPreviousVersionCode: 10006,
   });
   assert.equal(decision.draft, true);
   assert.equal(decision.makeLatest, false);
-  assert.equal(decision.highestPublishedTag, "v1.0.4");
+  assert.equal(decision.highestPublishedTag, "v1.0.6");
   assert.equal(decision.strictlyHigherThanPublished, true);
   assert.equal(decision.eligibleForLatestOnPublish, true);
 
   // Older tag than published release is not eligible for latest and fails when requireStrictLatest=true
   const backport = evaluateLatestGuard({
-    tag: "v1.0.5",
+    tag: "v1.0.7",
     pubspecPath,
     existingReleases: [{ tag_name: "v1.1.0", draft: false, prerelease: false }],
   });
@@ -175,7 +175,7 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
   assert.throws(
     () =>
       evaluateLatestGuard({
-        tag: "v1.0.5",
+        tag: "v1.0.7",
         pubspecPath,
         existingReleases: [{ tag_name: "v1.1.0", draft: false, prerelease: false }],
         requireStrictLatest: true,
@@ -187,18 +187,18 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
   assert.throws(
     () =>
       evaluateLatestGuard({
-        tag: "v1.0.5",
+        tag: "v1.0.7",
         pubspecPath,
-        existingReleases: [{ tag_name: "v1.0.5", draft: true, prerelease: false }],
+        existingReleases: [{ tag_name: "v1.0.7", draft: true, prerelease: false }],
       }),
     /E_LATEST_GUARD_DUPLICATE_TAG/,
   );
 
   // Rehearsal mode tolerates existing release of current main HEAD but still blocks downgrades
   const rehearsalSameTag = evaluateLatestGuard({
-    tag: "v1.0.5",
+    tag: "v1.0.7",
     pubspecPath,
-    existingReleases: [{ tag_name: "v1.0.5", draft: false, prerelease: false }],
+    existingReleases: [{ tag_name: "v1.0.7", draft: false, prerelease: false }],
     requireStrictLatest: true,
     rehearsal: true,
   });
@@ -209,7 +209,7 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
   assert.throws(
     () =>
       evaluateLatestGuard({
-        tag: "v1.0.5",
+        tag: "v1.0.7",
         pubspecPath,
         existingReleases: [{ tag_name: "v1.1.0", draft: false, prerelease: false }],
         requireStrictLatest: true,
@@ -220,11 +220,11 @@ test("evaluateLatestGuard enforces draft-first creation, SemVer monotonicity, an
 
   // Invalid / prerelease tag fails closed
   assert.throws(
-    () => evaluateLatestGuard({ tag: "v1.0.5-beta.1", pubspecPath, existingReleases: [] }),
+    () => evaluateLatestGuard({ tag: "v1.0.7-beta.1", pubspecPath, existingReleases: [] }),
     /E_LATEST_GUARD_INVALID_TAG/,
   );
   assert.throws(
-    () => evaluateLatestGuard({ tag: "v1.0.5", pubspecPath, draftFirst: false }),
+    () => evaluateLatestGuard({ tag: "v1.0.7", pubspecPath, draftFirst: false }),
     /E_LATEST_GUARD_DRAFT_FIRST_REQUIRED/,
   );
 });
@@ -308,6 +308,19 @@ test("renderBilingualReleaseNotes renders manual Korean+English summary with che
     assert.match(rendered.markdown, /## English/);
     assert.match(rendered.markdown, /SHA256SUMS\.txt/);
     assert.match(rendered.markdown, /THIRD_PARTY_NOTICES\.md/);
+
+    const livePubspec = parsePubspecVersion(readRepo("apps/mobile/pubspec.yaml"));
+    const renderedCurrent = renderBilingualReleaseNotes({
+      catalogPath: path.join(root, "release/mobile-release-notes.json"),
+      version: `v${livePubspec.versionName}`,
+      sumsPath: sums,
+      noticesPath: path.join(root, "THIRD_PARTY_NOTICES.md"),
+      outputPath: renderedPath,
+    });
+    assert.equal(renderedCurrent.version, livePubspec.versionName);
+    assert.equal(renderedCurrent.checksumCount, 1);
+    assert.match(renderedCurrent.markdown, /## 한국어/);
+    assert.match(renderedCurrent.markdown, /## English/);
 
     // Prohibited categories must all fail closed
     const badSamples = [

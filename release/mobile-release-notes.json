@@ -19,6 +19,24 @@
           "Improved error messaging and retry handling during unstable network conditions."
         ]
       }
+    },
+    "1.0.7": {
+      "ko": {
+        "summary": "쉬운 지하철 1.0.7 업데이트에서는 수도권 노선도 실시간 열차 표시와 기차 검색 화면을 개편하고 전국 시간표·역사 시설 데이터를 최신화했습니다.",
+        "changes": [
+          "수도권 노선도에 실시간 열차 위치를 표시하고 역 상세 화면의 실시간 도착 안내를 전체 호선으로 확대했습니다.",
+          "기차 검색과 경로 안내 화면 구성을 정리하고 제외 호선 설정, 보행 속도 반영, 서비스 정보 내 앱 버전 표시를 추가했습니다.",
+          "ITX-청춘 동계 주말 시간표와 전국 역사 화장실·접근성 시설 데이터를 반영하고 오프라인 데이터팩 갱신 안정성을 높였습니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.0.7 adds live train positions on the capital-area route map, refines national train search and route guidance, and updates nationwide timetable and station facility data.",
+        "changes": [
+          "Added a real-time train overlay on the capital-area route map and expanded station detail arrival info across all lines.",
+          "Streamlined national train search and route guidance layouts, and added excluded line filters, walking pace preferences, and app version display in service info.",
+          "Updated nationwide station timetable and accessibility facility data, including winter weekend ITX-Cheongchun schedules, and improved offline data pack refresh reliability."
+        ]
+      }
     }
   }
 }
