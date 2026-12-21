@@ -5,6 +5,7 @@ import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_draft_pin.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _station = NetworkMapStation(
@@ -96,9 +97,9 @@ void main() {
     expect(positioned.height, 62);
 
     final assetNames = tester
-        .widgetList<Image>(find.byType(Image))
-        .map((image) => (image.image as AssetImage).assetName);
-    expect(assetNames, everyElement('assets/illustrations/map_draft_pin.png'));
+        .widgetList<SvgPicture>(find.byType(SvgPicture))
+        .map((svg) => (svg.bytesLoader as SvgAssetLoader).assetName)
+        .where((name) => name == 'assets/illustrations/map_draft_pin.svg');
     expect(assetNames, hasLength(3));
   });
 

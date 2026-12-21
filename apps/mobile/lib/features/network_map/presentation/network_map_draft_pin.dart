@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
@@ -27,7 +28,7 @@ class NetworkMapDraftPin extends StatelessWidget {
     this.ignorePointers = false,
   });
 
-  static const _assetPath = 'assets/illustrations/map_draft_pin.png';
+  static const _assetPath = 'assets/illustrations/map_draft_pin.svg';
   // 에셋은 800², 끝점은 하단 중앙. 표시 크기는 터치·가독 균형.
   static const _pinWidth = 52.0;
   static const _pinHeight = 52.0;
@@ -72,6 +73,16 @@ class NetworkMapDraftPin extends StatelessWidget {
 
   /// 줌/팬 제스처 중 핀치가 핀에 먹히지 않도록 포인터를 통과시킨다.
   final bool ignorePointers;
+
+  Widget _buildPinLayer(Color color) {
+    return SvgPicture.asset(
+      _assetPath,
+      width: _pinWidth,
+      height: _pinHeight,
+      fit: BoxFit.contain,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,50 +139,16 @@ class NetworkMapDraftPin extends StatelessWidget {
                         ),
                         child: Transform.translate(
                           offset: const Offset(0, _shadowOffsetY),
-                          child: ColorFiltered(
-                            colorFilter: const ColorFilter.mode(
-                              EasySubwayFanMenuColors.pinShadow,
-                              BlendMode.srcIn,
-                            ),
-                            child: Image.asset(
-                              _assetPath,
-                              width: _pinWidth,
-                              height: _pinHeight,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.high,
-                            ),
+                          child: _buildPinLayer(
+                            EasySubwayFanMenuColors.pinShadow,
                           ),
                         ),
                       ),
                       Transform.scale(
                         scale: _edgeScale,
-                        child: ColorFiltered(
-                          colorFilter: ColorFilter.mode(
-                            edgeColor,
-                            BlendMode.srcIn,
-                          ),
-                          child: Image.asset(
-                            _assetPath,
-                            width: _pinWidth,
-                            height: _pinHeight,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                          ),
-                        ),
+                        child: _buildPinLayer(edgeColor),
                       ),
-                      ColorFiltered(
-                        colorFilter: ColorFilter.mode(
-                          role.face,
-                          BlendMode.srcIn,
-                        ),
-                        child: Image.asset(
-                          _assetPath,
-                          width: _pinWidth,
-                          height: _pinHeight,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.high,
-                        ),
-                      ),
+                      _buildPinLayer(role.face),
                       // 라벨: 면 위 글자 + 핀색 외곽선.
                       Align(
                         alignment: const Alignment(0, -0.28),

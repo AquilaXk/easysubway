@@ -91,25 +91,16 @@ class StationFacilityCard extends StatelessWidget {
                       ),
                     ),
                     child: Center(
-                      child: style.pngAsset != null
-                          ? Image.asset(
-                              style.pngAsset!,
-                              key: const Key('facilityCardIcon'),
-                              width: 22,
-                              height: 22,
-                              color: style.iconColor,
-                              colorBlendMode: BlendMode.srcIn,
-                            )
-                          : SvgPicture.asset(
-                              style.svgAsset,
-                              key: const Key('facilityCardIcon'),
-                              width: 22,
-                              height: 22,
-                              colorFilter: ColorFilter.mode(
-                                style.iconColor,
-                                BlendMode.srcIn,
-                              ),
-                            ),
+                      child: SvgPicture.asset(
+                        style.svgAsset,
+                        key: const Key('facilityCardIcon'),
+                        width: 22,
+                        height: 22,
+                        colorFilter: ColorFilter.mode(
+                          style.iconColor,
+                          BlendMode.srcIn,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -219,11 +210,9 @@ class _FacilityStyle {
     required this.iconBgColor,
     required this.iconBorderColor,
     required this.svgAsset,
-    this.pngAsset,
   });
 
   final String svgAsset;
-  final String? pngAsset;
   final Color iconColor;
   final Color iconBgColor;
   final Color iconBorderColor;
@@ -238,47 +227,36 @@ String _resolveFacilitySvg(String type) {
     'NURSING_ROOM' => 'assets/icons/nursing.svg',
     'LOST_ITEM' || 'LOST_AND_FOUND' => 'assets/icons/lost_item.svg',
     'WHEELCHAIR_CHARGER' || 'CHARGER' || 'CHARGE' => 'assets/icons/charge.svg',
+    'WHEELCHAIR_LIFT' || 'RAMP' => 'assets/icons/wheelchair_lift.svg',
     'CUSTOMER_CENTER' || 'STATION_OFFICE' => 'assets/icons/tabler/headset.svg',
     _ => 'assets/icons/tabler/info-circle.svg',
   };
 }
 
-String? _resolveFacilityPng(String type) {
-  return switch (type.trim().toUpperCase()) {
-    'WHEELCHAIR_LIFT' || 'RAMP' => 'assets/icons/wheelchair.png',
-    _ => null,
-  };
-}
-
 _FacilityStyle _resolveFacilityStyle(StationFacilityInfo facility) {
   final svgAsset = _resolveFacilitySvg(facility.type);
-  final pngAsset = _resolveFacilityPng(facility.type);
 
   return switch (facility.statusPresentation.severity) {
     FacilityStatusSeverity.blocked => _FacilityStyle(
       svgAsset: svgAsset,
-      pngAsset: pngAsset,
       iconColor: EasySubwayAccessibleColors.red,
       iconBgColor: EasySubwayAccessibleColors.surfaceSubtle,
       iconBorderColor: EasySubwayAccessibleColors.line,
     ),
     FacilityStatusSeverity.caution => _FacilityStyle(
       svgAsset: svgAsset,
-      pngAsset: pngAsset,
       iconColor: EasySubwayAccessibleColors.amber,
       iconBgColor: EasySubwayAccessibleColors.surfaceSubtle,
       iconBorderColor: EasySubwayAccessibleColors.line,
     ),
     FacilityStatusSeverity.needsInfo => _FacilityStyle(
       svgAsset: svgAsset,
-      pngAsset: pngAsset,
       iconColor: EasySubwayAccessibleColors.needsInfo,
       iconBgColor: EasySubwayAccessibleColors.surfaceSubtle,
       iconBorderColor: EasySubwayAccessibleColors.line,
     ),
     FacilityStatusSeverity.normal => _FacilityStyle(
       svgAsset: svgAsset,
-      pngAsset: pngAsset,
       iconColor: EasySubwayAccessibleColors.primary,
       iconBgColor: EasySubwayAccessibleColors.surfaceBrandChrome,
       iconBorderColor: EasySubwayAccessibleColors.line,

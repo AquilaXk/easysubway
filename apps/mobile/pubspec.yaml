@@ -98,7 +98,7 @@ flutter:
   assets:
     - assets/branding/app_icon/app_icon.png
     - assets/illustrations/empty_recent_search_warning.png
-    - assets/illustrations/map_draft_pin.png
+    - assets/illustrations/map_draft_pin.svg
     - assets/datapacks/index.json
     - assets/datapacks/nationwide.sqlite.gz
     - assets/datapacks/source-inventory.json

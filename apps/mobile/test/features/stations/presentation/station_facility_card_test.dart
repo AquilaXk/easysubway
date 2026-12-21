@@ -158,7 +158,13 @@ void main() {
       ),
     );
 
-    expect(find.byType(Image), findsOneWidget);
+    final icon = tester.widget<SvgPicture>(
+      find.byKey(const Key('facilityCardIcon')),
+    );
+    expect(
+      (icon.bytesLoader as SvgAssetLoader).assetName,
+      'assets/icons/wheelchair_lift.svg',
+    );
     expect(find.text('3번 출구 휠체어 리프트'), findsOneWidget);
     expect(find.text('이용할 수 없어요'), findsOneWidget);
     expect(find.text('휠체어 리프트'), findsNothing);
@@ -222,16 +228,16 @@ void main() {
     'StationFacilityCard은 경사로·화장실·수유실·고객센터 등 다양한 시설 유형 아이콘을 정확히 매핑한다',
     (tester) async {
       const types = [
-        ('RAMP', false, true),
-        ('ACCESSIBLE_TOILET', true, false),
-        ('TOILET', true, false),
-        ('NURSING_ROOM', true, false),
-        ('CUSTOMER_CENTER', true, false),
-        ('STATION_OFFICE', true, false),
-        ('UNKNOWN_TYPE', true, false),
+        ('RAMP', 'assets/icons/wheelchair_lift.svg'),
+        ('ACCESSIBLE_TOILET', 'assets/icons/diabled_toilet.svg'),
+        ('TOILET', 'assets/icons/toilet.svg'),
+        ('NURSING_ROOM', 'assets/icons/nursing.svg'),
+        ('CUSTOMER_CENTER', 'assets/icons/tabler/headset.svg'),
+        ('STATION_OFFICE', 'assets/icons/tabler/headset.svg'),
+        ('UNKNOWN_TYPE', 'assets/icons/tabler/info-circle.svg'),
       ];
 
-      for (final (type, isSvg, isPng) in types) {
+      for (final (type, expectedAsset) in types) {
         final facility = StationFacilityInfo(
           id: 'facility-$type',
           stationId: 'station-sangnoksu',
@@ -260,11 +266,8 @@ void main() {
 
         final iconFinder = find.byKey(const Key('facilityCardIcon'));
         expect(iconFinder, findsOneWidget);
-        if (isSvg) {
-          expect(tester.widget<SvgPicture>(iconFinder), isA<SvgPicture>());
-        } else if (isPng) {
-          expect(tester.widget<Image>(iconFinder), isA<Image>());
-        }
+        final icon = tester.widget<SvgPicture>(iconFinder);
+        expect((icon.bytesLoader as SvgAssetLoader).assetName, expectedAsset);
       }
     },
   );
