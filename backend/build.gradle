@@ -74,7 +74,8 @@ dependencyManagement {
 		dependency 'org.apache.commons:commons-configuration2:2.15.0'
 		dependency 'org.apache.commons:commons-lang3:3.18.0'
 		// SpotBugs 도구 classpath도 애플리케이션과 같은 보안 하한을 사용한다(#161).
-		dependency 'org.apache.httpcomponents.client5:httpclient5:5.6.3'
+		// httpclient5 5.6.4 — GHSA-72q8-9rgw-5g6j 패치.
+		dependency 'org.apache.httpcomponents.client5:httpclient5:5.6.4'
 		dependency 'org.apache.httpcomponents.core5:httpcore5:5.4.3'
 		dependency 'org.apache.httpcomponents.core5:httpcore5-h2:5.4.3'
 		dependency 'org.apache.logging.log4j:log4j-api:2.25.5'

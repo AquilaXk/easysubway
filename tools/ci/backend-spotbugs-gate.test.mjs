@@ -15,7 +15,7 @@ const policy = () => ({
   origin: { repository: 'AquilaXk/easysubway-backend', foundationSha: '3a15efb833b37d5ce051e9591161311dd7952c79' },
   toolchain: {
     gradleVersion: null,
-    spotbugsGradlePlugin: { id: 'com.github.spotbugs', requestedVersion: '6.2.2', buildScriptSha256: '8e9b40927411b4baf44e1bc195d4a2453bcb921b4336d530d2e19173d8216447', implementationClass: null, implementationJarSha256: null },
+    spotbugsGradlePlugin: { id: 'com.github.spotbugs', requestedVersion: '6.2.2', buildScriptSha256: 'e4b3f896dca5908a01e80d3568b9afd9dd3da0eb70cd05697974c95fe5175b5f', implementationClass: null, implementationJarSha256: null },
     spotbugsEngine: { toolVersion: null, classpath: null }, javaLauncher: { vendorSpec: 'ADOPTIUM', languageVersion: 21 }, task: 'spotbugsMain'
   },
   analysis: { sourceSet: 'main', sourceRoot: 'backend/src/main/java', classOutputRoot: 'backend/build/classes/java/main', excludeFilter: 'backend/quality/spotbugs-exclude.xml', gradleIgnoreFailures: true },
@@ -36,7 +36,7 @@ test('tracked tests and policy are self-contained reviewed inventory evidence', 
   assert.doesNotMatch(testSource, new RegExp(['easysubway', 'backend', '35', '31323747558'].join('-')));
   assert.match(gateSource, /classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6'/);
   const tracked = JSON.parse(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url), 'utf8'));
-  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), 'a4a6af2804bbd16145dbf01cac76a7d6affcb801020c0d8d49a192e74170fcf2');
+  assert.equal(digest(readFileSync(new URL('../../backend/quality/spotbugs-suppression-policy.json', import.meta.url))), '67b9b662e972a3307a1164d2a0115eae9277dceafb4c847c092f2656ca7851e3');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   assert.equal(tracked.findings[0].identity, '5994a5bb6b4c75a7ae92a4c62d5cb7d3b831c38f264e93c2699ed4e94ed2219e');
   assert.equal(tracked.findings.at(-1).identity, '33589339d5de1740438fbf4e4cd8c74505c776de053b876f93ffe140078bfae4');
@@ -81,7 +81,7 @@ test('tracked enforced policy preserves prior children and projects the current 
   assert.equal(tracked.toolchain.spotbugsEngine.classpath.length, 26);
   assert.equal(tracked.findings.length, 195);
   assert.equal(validatePolicy(tracked, { today: '2026-08-10' }), true);
-  assert.equal(digest(JSON.stringify(tracked.toolchain.spotbugsEngine.classpath)), 'c97898ba01f21977e5301dfecb5a1b46c7f5e65548028d1b49b7bcb86ef547ee');
+  assert.equal(digest(JSON.stringify(tracked.toolchain.spotbugsEngine.classpath)), '0578fc5f5fa326eb3a98a11fa0fd9c5948c4a7fb21e10672c56b1970d1b0afe4');
   assert.equal(digest(JSON.stringify(tracked.findings.map(({ identity, rebinding }) => rebinding?.foundationIdentity ?? identity))), '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0');
   const report = tracked.findings.filter(({ sourcePath }) => sourcePath.includes('/report/'));
   assert.equal(report.length, 28);

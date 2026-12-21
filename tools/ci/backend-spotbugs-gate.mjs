@@ -43,14 +43,14 @@ const REBINDING_DISPOSITIONS = ['FALSE_POSITIVE_EXACT_SUPPRESSION', 'ACCEPTED_BO
 const REBINDING_MEMBER_FIELDS = ['bugPattern', 'category', 'priority', 'rank', 'className', 'methodName', 'methodSignature', 'sourcePath', 'disposition', 'suppression'];
 const REVIEW_ISSUE_URL = /^https:\/\/github\.com\/AquilaXk\/easysubway-backend\/issues\/[1-9]\d*$/;
 const POLICY_PATH = 'backend/quality/spotbugs-suppression-policy.json';
-const REVIEWED_ENGINE_DIGEST = 'c97898ba01f21977e5301dfecb5a1b46c7f5e65548028d1b49b7bcb86ef547ee';
+const REVIEWED_ENGINE_DIGEST = '0578fc5f5fa326eb3a98a11fa0fd9c5948c4a7fb21e10672c56b1970d1b0afe4';
 const FOUNDATION_IDENTITIES_DIGEST = '405bdc428a32ac1c642ff02900e6f5de2bb45a12362ae4a7477f01dcff6e5dd0';
-const REVIEWED_INPUT_DIGESTS = { engineClasspathDigest: '3e7e6a2c1cae35e8e755d359ee41a78fe06f421a2484c574489f3f0c23012974', javaLauncherDigest: '75fc4bd3b528a2058a94fa2249a620c73c0717d652e9a072be1e13ba2fcc10dc', classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6', pluginClasspathDigest: '37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570' };
+const REVIEWED_INPUT_DIGESTS = { engineClasspathDigest: 'da68488375fd258219b8a3648e826ad93ce8b224ca68477213645417633f1257', javaLauncherDigest: '75fc4bd3b528a2058a94fa2249a620c73c0717d652e9a072be1e13ba2fcc10dc', classpathDigest: '2c24b240764bfc67c93a783fe96a93af54d37bfb2b2996dd32b1fe8fe370bdb6', pluginClasspathDigest: '37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570' };
 const FINDING_REASON = 'Exact current SpotBugs finding requires source-level review and remediation in Backend #4.';
 const FINDING_REMOVAL = 'Remove this entry when the finding disappears or Backend #4 records a root-approved exact terminal disposition.';
 const FINDING_TRIGGER = 'Review on any finding identity, source byte, analyzer toolchain, classpath, report schema, or owner-state change.';
 const ISSUE4_TITLE = '[Build][Backend][P1] current SpotBugs findings 정리·enforcement 전환';
-const BUILD_SCRIPT_DIGEST = '8e9b40927411b4baf44e1bc195d4a2453bcb921b4336d530d2e19173d8216447';
+const BUILD_SCRIPT_DIGEST = 'e4b3f896dca5908a01e80d3568b9afd9dd3da0eb70cd05697974c95fe5175b5f';
 // SpotBugs job의 Java·계약 staging 단계가 들어 있는 composite. 내용이 바뀌면 이 digest를 함께 갱신해야 gate가 통과한다.
 const SETUP_COMPOSITE_PATH = '.github/actions/backend-setup/action.yml';
 const SETUP_COMPOSITE_DIGEST = 'ebad2b4a8790481491157e4f9657b09fe5d4faa04a4258b7b41c12d75be2d36a';
