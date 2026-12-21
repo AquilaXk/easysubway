@@ -75,12 +75,14 @@ if (modifiedTracked.length > 0) {
 }
 ')
 
-if [[ -z "${MODIFIED_TRACKED}" ]]; then
+if [[ -z "${MODIFIED_TRACKED}" && "${AUTO_FIX}" != "--fix" ]]; then
   # No tracked documentation resources modified
   exit 0
 fi
 
-echo "🔍 [PRE-COMMIT] Tracked documentation resource(s) modified: ${MODIFIED_TRACKED}"
+if [[ -n "${MODIFIED_TRACKED}" ]]; then
+  echo "🔍 [PRE-COMMIT] Tracked documentation resource(s) modified: ${MODIFIED_TRACKED}"
+fi
 
 # 4. Check for documentation fragment drift
 CHECK_OUTPUT=""

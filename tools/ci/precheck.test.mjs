@@ -988,6 +988,53 @@ test("pre-commit-check.sh fails closed on invalid JSON and stages both fragment 
         String(error.stderr).includes("uncommitted working tree changes"),
     );
 
+    // Commit the tracked workflow change to create committed drift, then run --fix.
+    // --fix must synchronize AND stage BOTH documentation-fragment.json and documentation-system-catalog.json.
+    git(["commit", "-m", "edit workflow without fragment refresh"]);
+    const updatedHeadSha = git(["rev-parse", "HEAD"]).trim();
+    const fixOutput = execFileSync("bash", ["tools/repo/pre-commit-check.sh", "--fix"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, EASYSUBWAY_AUTO_REFRESH_FRAGMENT: "false" },
+    });
+    assert.match(fixOutput, /synchronized and staged/);
+
+    const stagedFiles = git(["diff", "--cached", "--name-only"])
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .sort();
+    assert.deepEqual(stagedFiles, [
+      "contracts/documentation/documentation-fragment.json",
+      "contracts/documentation/documentation-system-catalog.json",
+    ]);
+
+    const syncedFragment = JSON.parse(readFileSync(fragmentPath, "utf8"));
+    const catalogPath = path.join(dir, "contracts/documentation/documentation-system-catalog.json");
+    const syncedCatalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+    const expectedFragmentBlob = git(["hash-object", "contracts/documentation/documentation-fragment.json"]).trim();
+    assert.equal(syncedFragment.sourceSha, updatedHeadSha);
+    assert.equal(syncedCatalog.repositories[0].fragment.blobSha, expectedFragmentBlob);
+    assert.equal(syncedCatalog.repositories[0].fragment.lastVerifiedAt, syncedFragment.lastVerifiedAt);
+
+    // Verify fragment + catalog are now IN SYNC under --worktree --check.
+    execFileSync(
+      process.execPath,
+      ["tools/repo/refresh-documentation-fragment.mjs", "--worktree", "--check"],
+      { cwd: dir, encoding: "utf8", stdio: "pipe" },
+    );
+
+    // Commit the synced files and verify running --fix again is an idempotent no-op.
+    git(["commit", "-m", "sync fragment and catalog"]);
+    execFileSync("bash", ["tools/repo/pre-commit-check.sh", "--fix"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, EASYSUBWAY_AUTO_REFRESH_FRAGMENT: "false" },
+    });
+    assert.equal(git(["diff", "--cached", "--name-only"]).trim(), "");
+
     // Unborn HEAD repository with valid fragment must exit 0 cleanly without crashing on git diff HEAD.
     const freshDir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-unborn-head-"));
     try {
