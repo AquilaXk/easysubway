@@ -16,7 +16,7 @@ const privateKey = pair.privateKey.export({ type: "pkcs8", format: "pem" });
 const publicKey = pair.publicKey.export({ type: "spki", format: "pem" });
 process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = "map-catalog-current-v1";
 
-test("receipt는 descriptor의 정확한 7개 inventory, closed OCI keys, full GET와 self hash·signature를 결속한다", async (t) => {
+test("receipt는 descriptor의 정확한 7개 inventory, closed target keys, full GET와 self hash·signature를 결속한다", async (t) => {
   const descriptor = signedDescriptor(privateKey);
   const parent = await mkdtemp(path.join(os.tmpdir(), "map-catalog-oci-validator-"));
   t.after(() => rm(parent, { recursive: true, force: true }));
@@ -28,13 +28,13 @@ test("receipt는 descriptor의 정확한 7개 inventory, closed OCI keys, full G
     (value) => { value.objects[5].pack = "map-pack"; },
     (value) => { value.objects[0].path = "payload/route.sqlite"; },
     (value) => { value.objects[0].fullGet.sizeBytes += 1; },
-    (value) => { value.target.namespace = ["example"]; },
+    (value) => { value.target.endpoint = ["https://minio.example"]; },
     (value) => { value.operation.headSha = "d".repeat(40); },
     (value) => { value.operation.completedAt = "2099-01-02T00:00:00.000Z"; },
     (value) => { value.signature.value = "invalid"; },
     (value) => { value.objectKey = "receipt.json"; },
   ]) { const changed = structuredClone(receipt); mutate(changed); assert.throws(() => validateMapCatalogSignedCurrentOciPublicationReceipt(changed, { descriptor, publicKey, now: Date.parse("2098-01-01T00:00:00.000Z") })); }
-  const coercedTarget = structuredClone(receipt); coercedTarget.target.namespace = ["example"];
+  const coercedTarget = structuredClone(receipt); coercedTarget.target.endpoint = ["https://minio.example"];
   assert.throws(() => validateMapCatalogSignedCurrentOciPublicationReceipt(coercedTarget, { descriptor, publicKey, now: Date.parse("2098-01-01T00:00:00.000Z") }), /target identity mismatch/);
   const futureCompletion = structuredClone(receipt); futureCompletion.operation.completedAt = "2099-01-02T00:00:00.000Z";
   assert.throws(() => validateMapCatalogSignedCurrentOciPublicationReceipt(futureCompletion, { descriptor, publicKey, now: Date.parse("2098-01-01T00:00:00.000Z") }), /operation identity mismatch/);
@@ -86,7 +86,7 @@ export function signedDescriptor(privatePem, customKeyId = "map-catalog-current-
 }
 
 export function receiptInput(descriptor) {
-  const target = { namespace: "example", bucket: "easysubway-map-catalog", region: "ap-seoul-1", compatEndpoint: "https://example.compat.objectstorage.ap-seoul-1.oraclecloud.com", objectPrefix: "map-catalog" };
+  const target = { endpoint: "https://minio.example", bucket: "easysubway-map-catalog", region: "us-east-1", objectPrefix: "map-catalog" };
   const root = `${target.objectPrefix}/v1/content-descriptors/${descriptor.descriptorSha256}`;
   const descriptorBytes = Buffer.from(canonicalJson(descriptor));
   const objects = [

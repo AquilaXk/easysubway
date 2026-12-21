@@ -450,7 +450,7 @@ export function preauthenticatedObjectStorageClient(baseUrl, { includeErrorBody 
   };
 }
 
-async function signedRequest(options) {
+export async function signedRequest(options) {
   const requestUrl = objectUrl(options.endpoint, options.bucket, options.key);
   const body = options.body ?? Buffer.alloc(0);
   const payloadHash = options.method === "HEAD" ? emptySha256 : sha256(body);

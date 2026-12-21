@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Map and station catalog signed-current OCI publication receipt",
+  "title": "Map and station catalog signed-current object storage publication receipt",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "artifactKind", "producerGitSha", "releaseSequence", "signedFinalDescriptorSha256", "stationSetSha256", "freshUntil", "target", "contentDescriptor", "objects", "operation", "receiptSha256", "keyId", "signature"],
@@ -25,7 +25,7 @@
     "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
     "objectKey": { "type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$)).+" },
     "fullGet": { "type": "object", "additionalProperties": false, "required": ["statusCode", "sizeBytes", "sha256"], "properties": { "statusCode": { "const": 200 }, "sizeBytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }, "sha256": { "$ref": "#/$defs/sha256" } } },
-    "target": { "type": "object", "additionalProperties": false, "required": ["namespace", "bucket", "region", "compatEndpoint", "objectPrefix"], "properties": { "namespace": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" }, "bucket": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" }, "region": { "type": "string", "pattern": "^[a-z]+(?:-[a-z0-9]+)+-[0-9]+$" }, "compatEndpoint": { "type": "string", "pattern": "^https://[a-z0-9-]+\\.compat\\.objectstorage\\.[a-z]+(?:-[a-z0-9]+)+-[0-9]+\\.oraclecloud\\.com$" }, "objectPrefix": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*$" } } },
+    "target": { "type": "object", "additionalProperties": false, "required": ["endpoint", "bucket", "region", "objectPrefix"], "properties": { "endpoint": { "type": "string", "pattern": "^(https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?|http://(?:127\\.0\\.0\\.1|localhost)(?::[0-9]{1,5})?)$" }, "bucket": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" }, "region": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" }, "objectPrefix": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*$" } } },
     "contentDescriptor": { "type": "object", "additionalProperties": false, "required": ["descriptorSha256", "objectKey", "sizeBytes", "rawSha256", "fullGet"], "properties": { "descriptorSha256": { "$ref": "#/$defs/sha256" }, "objectKey": { "$ref": "#/$defs/objectKey" }, "sizeBytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }, "rawSha256": { "$ref": "#/$defs/sha256" }, "fullGet": { "$ref": "#/$defs/fullGet" } } },
     "packObject": { "type": "object", "additionalProperties": false, "required": ["path", "sizeBytes", "sha256"], "properties": { "path": { "type": "string" }, "sizeBytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }, "sha256": { "$ref": "#/$defs/sha256" } } },
     "mapManifest": { "type": "object", "additionalProperties": false, "required": ["manifestVersion", "artifactKind", "mapPackId", "stationSetSha256", "payloadSha256"], "properties": { "manifestVersion": { "const": 1 }, "artifactKind": { "const": "map-pack" }, "mapPackId": { "type": "string", "pattern": ".*\\S.*" }, "stationSetSha256": { "$ref": "#/$defs/sha256" }, "payloadSha256": { "$ref": "#/$defs/sha256" } } },

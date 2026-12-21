@@ -3,7 +3,7 @@ import { lstat, link, mkdtemp, readFile, readdir, realpath, rm, writeFile } from
 import path from "node:path";
 
 import { canonicalJson, signingPublicKey, verifyRsaSha256Signature } from "./lib/manifest-validation.mjs";
-import { createMapCatalogOciPublisher, createMapCatalogOciS3CompatTransport, putCreateOnlyAndFullGet } from "./lib/map-catalog-oci-publisher.mjs";
+import { createMapCatalogObjectStoragePublisher, createMapCatalogObjectStorageTransport, putCreateOnlyAndFullGet } from "./lib/map-catalog-oci-publisher.mjs";
 import { buildMapCatalogSignedCurrentOciPublicationReceipt } from "./build-map-catalog-signed-current-oci-publication-receipt.mjs";
 import { rsaSha256Signature, signingPrivateKey } from "./lib/manifest-signing.mjs";
 import { validateMapCatalogSignedCurrentPublication } from "./validate-map-catalog-signed-current-publication.mjs";
@@ -18,7 +18,7 @@ export async function publishMapCatalogSignedCurrentPublication({ artifactRoot, 
   const signing = validateSigningCapability(privateKey, publicKey);
   const local = await preflight({ artifactRoot, descriptorPath, receiptOutput, publicKey: signing.publicKey, now: startInstant });
   validateOperationIdentity(operation, local.descriptor);
-  const publisher = createMapCatalogOciPublisher({ target, credentials, transport });
+  const publisher = createMapCatalogObjectStoragePublisher({ target, credentials, transport });
   const root = `${target.objectPrefix}/v1/content-descriptors/${local.descriptor.descriptorSha256}`;
   const objectReceipts = [];
   for (const item of local.objects) {
@@ -47,15 +47,14 @@ export async function publishMapCatalogSignedCurrentPublicationCli(argv = proces
   const startInstant = instant(clock(), "publication start instant");
   const { artifactRoot, descriptorPath, receiptOutput } = cliArguments(argv);
   const target = {
-    namespace: environment(env, "OCI_MAP_CATALOG_NAMESPACE"),
-    bucket: environment(env, "OCI_MAP_CATALOG_BUCKET"),
-    region: environment(env, "OCI_MAP_CATALOG_REGION"),
-    compatEndpoint: environment(env, "OCI_MAP_CATALOG_COMPAT_ENDPOINT"),
-    objectPrefix: environment(env, "OCI_MAP_CATALOG_OBJECT_PREFIX"),
+    endpoint: environment(env, "EASYSUBWAY_OBJECT_STORAGE_ENDPOINT"),
+    bucket: environment(env, "EASYSUBWAY_MAP_CATALOG_BUCKET"),
+    region: optionalEnvironment(env, "EASYSUBWAY_OBJECT_STORAGE_REGION", "us-east-1"),
+    objectPrefix: environment(env, "EASYSUBWAY_MAP_CATALOG_OBJECT_PREFIX"),
   };
   const credentials = {
-    accessKey: environment(env, "OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY"),
-    secretKey: environment(env, "OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY"),
+    accessKey: environment(env, "EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY"),
+    secretKey: environment(env, "EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY"),
   };
   const operation = {
     repository: environment(env, "GITHUB_REPOSITORY"),
@@ -63,18 +62,18 @@ export async function publishMapCatalogSignedCurrentPublicationCli(argv = proces
     workflowRunId: positiveEnvironment(env, "GITHUB_RUN_ID"),
     runAttempt: positiveEnvironment(env, "GITHUB_RUN_ATTEMPT"),
   };
-  const publisherTransport = transport ?? createMapCatalogOciS3CompatTransport({ target, credentials });
+  const publisherTransport = transport ?? createMapCatalogObjectStorageTransport({ target, credentials });
   const result = await publishMapCatalogSignedCurrentPublication({ artifactRoot, descriptorPath, receiptOutput, target, credentials, transport: publisherTransport, operation, privateKey, publicKey, now: startInstant, clock });
   const descriptorSha256 = result.receipt.contentDescriptor.descriptorSha256;
   return {
     descriptorSha256,
-    descriptorLocator: `oci://${target.namespace}/${target.bucket}/${target.objectPrefix}/v1/content-descriptors/${descriptorSha256}.json`,
+    descriptorLocator: `s3://${target.bucket}/${target.objectPrefix}/v1/content-descriptors/${descriptorSha256}.json`,
     receiptSha256: result.receipt.receiptSha256,
-    receiptLocator: `oci://${target.namespace}/${target.bucket}/${result.receiptObjectKey}`,
+    receiptLocator: `s3://${target.bucket}/${result.receiptObjectKey}`,
   };
 }
 
-export function formatMapCatalogOciPublicationHandoff({ descriptorSha256, descriptorLocator, receiptSha256, receiptLocator } = {}) {
+export function formatMapCatalogPublicationHandoff({ descriptorSha256, descriptorLocator, receiptSha256, receiptLocator } = {}) {
   for (const value of [descriptorSha256, descriptorLocator, receiptSha256, receiptLocator]) if (typeof value !== "string" || value.length === 0) throw new Error("publication handoff is invalid");
   return `DESCRIPTOR_SHA ${descriptorSha256}\nDESCRIPTOR_LOCATOR ${descriptorLocator}\nRECEIPT_SHA ${receiptSha256}\nRECEIPT_LOCATOR ${receiptLocator}\n`;
 }
@@ -109,17 +108,18 @@ async function absent(target) { try { await lstat(target); throw new Error("rece
 function validateOperationIdentity(value, descriptor) { if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 4 || value.repository !== "AquilaXk/easysubway" || value.headSha !== descriptor.producerGitSha || !/^[a-f0-9]{40}$/u.test(value.headSha) || !Number.isSafeInteger(value.workflowRunId) || value.workflowRunId < 1 || !Number.isSafeInteger(value.runAttempt) || value.runAttempt < 1) throw new Error("operation identity mismatch"); }
 function parseCanonical(bytes, label) { let value; try { value = JSON.parse(bytes.toString("utf8")); } catch { throw new Error(`${label} must be JSON`); } if (!value || typeof value !== "object" || Array.isArray(value) || !bytes.equals(Buffer.from(canonicalJson(value)))) throw new Error(`${label} must be canonical JSON`); return value; }
 function required(value, label) { if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is required`); return value; }
-function validateSigningCapability(privateKey, publicKey) { const resolvedPrivateKey = privateKey === undefined ? signingPrivateKey() : privateKey; const resolvedPublicKey = publicKey === undefined ? signingPublicKey() : publicKey; try { const probe = "map-catalog-signed-current-oci-publication-receipt-v1"; const signature = rsaSha256Signature(resolvedPrivateKey, probe); if (!verifyRsaSha256Signature(resolvedPublicKey, probe, signature)) throw new Error("signature mismatch"); } catch { throw new Error("signing key capability mismatch"); } return { privateKey: resolvedPrivateKey, publicKey: resolvedPublicKey }; }
+function validateSigningCapability(privateKey, publicKey) { const resolvedPrivateKey = privateKey === undefined ? signingPrivateKey() : privateKey; const resolvedPublicKey = publicKey === undefined ? signingPublicKey() : publicKey; try { const probe = "map-catalog-signed-current-object-storage-publication-receipt-v1"; const signature = rsaSha256Signature(resolvedPrivateKey, probe); if (!verifyRsaSha256Signature(resolvedPublicKey, probe, signature)) throw new Error("signature mismatch"); } catch { throw new Error("signing key capability mismatch"); } return { privateKey: resolvedPrivateKey, publicKey: resolvedPublicKey }; }
 function rfc3339(value) { const match = typeof value === "string" && /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/u.exec(value); if (!match) return NaN; const [, year, month, day, hour, minute, second, fraction = "", zone] = match; const [y, mo, d, h, mi, s] = [year, month, day, hour, minute, second].map(Number); const ms = Number(fraction.slice(0, 3).padEnd(3, "0")); const calendar = new Date(Date.UTC(y, mo - 1, d, h, mi, s, ms)); if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || s > 59 || calendar.getUTCFullYear() !== y || calendar.getUTCMonth() !== mo - 1 || calendar.getUTCDate() !== d || (zone !== "Z" && (Number(zone.slice(1, 3)) > 23 || Number(zone.slice(4, 6)) > 59))) return NaN; return Date.parse(value); }
 function cliArguments(argv) { if (!Array.isArray(argv) || argv.length !== 6) throw new Error("usage: --artifact-root <root> --descriptor <descriptor> --receipt-output <output>"); const values = new Map(); for (let index = 0; index < argv.length; index += 2) { const flag = argv[index]; if (!["--artifact-root", "--descriptor", "--receipt-output"].includes(flag) || values.has(flag) || typeof argv[index + 1] !== "string" || !argv[index + 1]) throw new Error("usage: --artifact-root <root> --descriptor <descriptor> --receipt-output <output>"); values.set(flag, argv[index + 1]); } return { artifactRoot: values.get("--artifact-root"), descriptorPath: values.get("--descriptor"), receiptOutput: values.get("--receipt-output") }; }
 function environment(env, name) { const value = env?.[name]; if (typeof value !== "string" || value.length === 0 || value.trim() !== value) throw new Error(`${name} is required`); return value; }
+function optionalEnvironment(env, name, fallback) { const value = env?.[name]; if (value === undefined || value === "") return fallback; if (typeof value !== "string" || value.trim() !== value) throw new Error(`${name} is required`); return value; }
 function positiveEnvironment(env, name) { const value = environment(env, name); if (!/^[1-9][0-9]*$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new Error(`${name} must be a positive integer`); return Number(value); }
 function instant(value, label) { if (!Number.isFinite(value) || Number.isNaN(new Date(value).getTime())) throw new Error(`${label} is invalid`); return value; }
 function compareUtf8(left, right) { return Buffer.compare(Buffer.from(left), Buffer.from(right)); }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   publishMapCatalogSignedCurrentPublicationCli().then((result) => {
-    process.stdout.write(formatMapCatalogOciPublicationHandoff(result));
+    process.stdout.write(formatMapCatalogPublicationHandoff(result));
   }).catch((error) => {
     process.stderr.write(`publish-map-catalog-signed-current-publication: ${error.message}\n`);
     process.exitCode = 1;

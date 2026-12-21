@@ -1543,14 +1543,14 @@ jobs:
           retention-days: 14
 
   map-catalog-publication:
-    name: Map catalog / Immutable OCI publication
+    name: Map catalog / Immutable home object storage publication
     if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'map-catalog-publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     environment:
-      name: production-datapack
+      name: production-deploy
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -1570,15 +1570,18 @@ jobs:
           MODE_INPUT: ${{ github.event.inputs.mode }}
           TARGET_CHANNEL_INPUT: ${{ github.event.inputs.targetChannel }}
           MODE_ARGS_INPUT: ${{ github.event.inputs.modeArgs }}
-          OCI_MAP_CATALOG_NAMESPACE: ${{ vars.OCI_MAP_CATALOG_NAMESPACE }}
-          OCI_MAP_CATALOG_BUCKET: ${{ vars.OCI_MAP_CATALOG_BUCKET }}
-          OCI_MAP_CATALOG_REGION: ${{ vars.OCI_MAP_CATALOG_REGION }}
-          OCI_MAP_CATALOG_COMPAT_ENDPOINT: ${{ vars.OCI_MAP_CATALOG_COMPAT_ENDPOINT }}
-          OCI_MAP_CATALOG_OBJECT_PREFIX: ${{ vars.OCI_MAP_CATALOG_OBJECT_PREFIX }}
           OCI_SERVER_ROUTE_PUBLIC_BASE_URL: ${{ vars.OCI_SERVER_ROUTE_PUBLIC_BASE_URL }}
           EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM }}
           EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM }}
           EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID }}
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+          HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
         run: |
           set -euo pipefail
           [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]
@@ -1588,10 +1591,17 @@ jobs:
           [[ "${GITHUB_REF}" == "refs/heads/main" ]]
           [[ "${GITHUB_SHA}" =~ ^[a-f0-9]{40}$ ]]
           [[ "${GITHUB_RUN_ATTEMPT}" == "1" ]]
-          for name in OCI_MAP_CATALOG_NAMESPACE OCI_MAP_CATALOG_BUCKET OCI_MAP_CATALOG_REGION OCI_MAP_CATALOG_COMPAT_ENDPOINT OCI_MAP_CATALOG_OBJECT_PREFIX; do
-            value="${!name}"
-            [[ -n "${value}" && "${value}" != *$'\n'* && "${value}" != *$'\r'* ]] || { echo "repository variable ${name} must be set to a single-line value" >&2; exit 1; }
+          for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_SERVER_ENV; do
+            [[ -n "${!var_name}" ]] || { echo "missing required home server publication input: ${var_name}" >&2; exit 1; }
           done
+          if [[ ! "${HOME_TAILSCALE_HOST}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$ ]]; then
+            echo "HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in .ts.net" >&2
+            exit 1
+          fi
+          if [[ ! "${HOME_SSH_PORT}" =~ ^[0-9]+$ ]] || (( HOME_SSH_PORT < 1 || HOME_SSH_PORT > 65535 )); then
+            echo "HOME_SSH_PORT must be a valid TCP port (1..65535)" >&2
+            exit 1
+          fi
           for value in "${EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM}" "${EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM}" "${EASYSUBWAY_DATAPACK_SIGNING_KEY_ID}"; do
             [[ -n "${value}" ]]
           done
@@ -1642,23 +1652,92 @@ jobs:
           remote_main="$(gh api repos/AquilaXk/easysubway/git/ref/heads/main --jq '.object.sha')"
           [[ "${remote_main}" == "${GITHUB_SHA}" ]]
 
-      - name: Map catalog publication / Publish immutable OCI objects
+      - name: Map catalog publication / Connect to Tailscale
+        uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: ${{ vars.TS_OAUTH_TAGS || 'tag:ci' }}
+
+      - name: Map catalog publication / Configure SSH credentials
+        shell: bash
+        env:
+          HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+          HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          SSH_DIR="${RUNNER_TEMP}/ssh"
+          rm -rf "${SSH_DIR}"
+          mkdir -p "${SSH_DIR}"
+          chmod 700 "${SSH_DIR}"
+          printf '%s\n' "${HOME_SSH_KEY}" > "${SSH_DIR}/home_key"
+          chmod 600 "${SSH_DIR}/home_key"
+          printf '%s\n' "${HOME_KNOWN_HOSTS}" > "${SSH_DIR}/known_hosts"
+          chmod 600 "${SSH_DIR}/known_hosts"
+          echo "SSH_DIR=${SSH_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Map catalog publication / Publish immutable home server objects
         env:
           EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PRIVATE_KEY_PEM }}
           EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_PUBLIC_KEY_PEM }}
           EASYSUBWAY_DATAPACK_SIGNING_KEY_ID: ${{ secrets.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID }}
-          OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY: ${{ secrets.OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY }}
-          OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY: ${{ secrets.OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY }}
-          OCI_MAP_CATALOG_NAMESPACE: ${{ vars.OCI_MAP_CATALOG_NAMESPACE }}
-          OCI_MAP_CATALOG_BUCKET: ${{ vars.OCI_MAP_CATALOG_BUCKET }}
-          OCI_MAP_CATALOG_REGION: ${{ vars.OCI_MAP_CATALOG_REGION }}
-          OCI_MAP_CATALOG_COMPAT_ENDPOINT: ${{ vars.OCI_MAP_CATALOG_COMPAT_ENDPOINT }}
-          OCI_MAP_CATALOG_OBJECT_PREFIX: ${{ vars.OCI_MAP_CATALOG_OBJECT_PREFIX }}
+          EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:19000
+          EASYSUBWAY_MAP_CATALOG_BUCKET: easysubway-map-catalog
+          EASYSUBWAY_MAP_CATALOG_OBJECT_PREFIX: map-catalog
+          HOME_TAILSCALE_HOST: ${{ vars.HOME_TAILSCALE_HOST }}
+          HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+          HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT || '22' }}
+          HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
         run: |
           set -euo pipefail
+          PORT="${HOME_SSH_PORT:-22}"
+          SSH_OPTS=(
+            -i "${SSH_DIR}/home_key"
+            -o "UserKnownHostsFile=${SSH_DIR}/known_hosts"
+            -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes
+            -o ConnectTimeout=15
+          )
+          RELAY_PORT=19000
+          relay_pid=""
+          env_file=""
+          cleanup_publication_relay() {
+            if [[ -n "${relay_pid:-}" ]]; then
+              kill "${relay_pid}" >/dev/null 2>&1 || true
+              wait "${relay_pid}" 2>/dev/null || true
+            fi
+            if [[ -n "${env_file:-}" ]]; then
+              rm -f -- "${env_file}"
+            fi
+          }
+          trap cleanup_publication_relay EXIT
+          env_file="${RUNNER_TEMP}/map-catalog-home-server.env"
+          umask 077
+          printf '%s\n' "${HOME_SERVER_ENV}" > "${env_file}"
+          chmod 600 "${env_file}"
+          for name in EASYSUBWAY_OBJECT_STORAGE_ACCESS_KEY EASYSUBWAY_OBJECT_STORAGE_SECRET_KEY; do
+            grep -q "^${name}=." "${env_file}" || { echo "${name} is required in HOME_SERVER_ENV" >&2; exit 1; }
+          done
+          ssh "${SSH_OPTS[@]}" -p "${PORT}" \
+            -o ExitOnForwardFailure=yes \
+            -L "127.0.0.1:${RELAY_PORT}:127.0.0.1:${RELAY_PORT}" \
+            "${HOME_SSH_USER}@${HOME_TAILSCALE_HOST}" \
+            'set -euo pipefail; K3S_BINARY="${K3S_BINARY:-/usr/local/bin/k3s}"; KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/easysubway.yaml}"; export KUBECONFIG; exec "${K3S_BINARY}" kubectl -n easysubway port-forward --address 127.0.0.1 svc/object-storage 19000:9000' \
+            >"${RUNNER_TEMP}/map-catalog-home-minio-relay.log" 2>&1 &
+          relay_pid=$!
+          relay_ready=false
+          for _ in $(seq 1 60); do
+            if curl -fsS -m 2 "http://127.0.0.1:${RELAY_PORT}/minio/health/live" >/dev/null 2>&1; then
+              relay_ready=true
+              break
+            fi
+            kill -0 "${relay_pid}" 2>/dev/null || break
+            sleep 1
+          done
+          [[ "${relay_ready}" == "true" ]] || { echo "home MinIO Tailscale relay did not become ready" >&2; exit 1; }
           handoff="${RUNNER_TEMP}/map-catalog-publication-handoff.txt"
           test ! -e "${handoff}"
-          node tools/datapack/publish-map-catalog-signed-current-publication.mjs \
+          node --env-file="${env_file}" tools/datapack/publish-map-catalog-signed-current-publication.mjs \
             --artifact-root "${RUNNER_TEMP}/map-catalog-components" \
             --descriptor "${RUNNER_TEMP}/map-catalog-signed-current-publication.json" \
             --receipt-output "${RUNNER_TEMP}/map-catalog-signed-current-publication-receipt.json" > "${handoff}"

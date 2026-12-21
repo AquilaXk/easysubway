@@ -376,7 +376,7 @@ test("workflow_dispatch 입력은 mode·targetChannel·modeArgs 3개로 통합�
   assert.match(yml, /modeArgs:[\s\S]*?buildSpecPath/);
 });
 
-test("map-catalog production publication은 current main·검증된 server-route descriptor만으로 OCI에 단발 게시한다", () => {
+test("map-catalog production publication은 current main·검증된 server-route descriptor만으로 홈서버 MinIO에 단발 게시한다", () => {
   const jobStart = yml.indexOf("  map-catalog-publication:");
   assert.notEqual(jobStart, -1, "map-catalog publication 전용 job을 찾지 못함");
   const jobEnd = yml.indexOf("\n  notify-slack-datapack-result:", jobStart);
@@ -401,7 +401,7 @@ test("map-catalog production publication은 current main·검증된 server-route
   assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "workflow_dispatch", event: { inputs: { mode: "exploratory" } } }, vars: {} }), true);
   assert.equal(evaluateGithubExpression(releaseIf, { github: { event_name: "workflow_dispatch", event: { inputs: { mode: "map-catalog-publish" } } }, vars: {} }), false);
   assert.match(job, /if: \$\{\{ github\.event_name == 'workflow_dispatch' && github\.event\.inputs\.mode == 'map-catalog-publish' \}\}/);
-  assert.match(job, /environment:\s*\n\s+name: production-datapack/);
+  assert.match(job, /environment:\s*\n\s+name: production-deploy/);
   assert.match(job, /contents: read/);
   assert.match(job, /TARGET_CHANNEL_INPUT.*github\.event\.inputs\.targetChannel/);
   assert.match(job, /GITHUB_RUN_ATTEMPT.*== "1"/);
@@ -468,21 +468,31 @@ test("map-catalog production publication은 current main·검증된 server-route
   const preflight = step("Map catalog publication / Validate immutable inputs");
   const build = step("Map catalog publication / Build signed current publication");
   const currentMain = step("Map catalog publication / Recheck current main");
-  const publish = step("Map catalog publication / Publish immutable OCI objects");
+  const connect = step("Map catalog publication / Connect to Tailscale");
+  const ssh = step("Map catalog publication / Configure SSH credentials");
+  const publish = step("Map catalog publication / Publish immutable home server objects");
   const handoff = step("Map catalog publication / Write safe handoff");
-  assert.ok(preflight.start < build.start && build.start < currentMain.start && currentMain.start < publish.start && publish.start < handoff.start);
-  assert.match(preflight.text, /for name in OCI_MAP_CATALOG_NAMESPACE OCI_MAP_CATALOG_BUCKET OCI_MAP_CATALOG_REGION OCI_MAP_CATALOG_COMPAT_ENDPOINT OCI_MAP_CATALOG_OBJECT_PREFIX; do/);
-  assert.match(preflight.text, /repository variable \$\{name\} must be set to a single-line value/);
+  assert.ok(preflight.start < build.start && build.start < currentMain.start && currentMain.start < connect.start && connect.start < ssh.start && ssh.start < publish.start && publish.start < handoff.start);
+  assert.match(preflight.text, /for var_name in HOME_TAILSCALE_HOST TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET HOME_SSH_USER HOME_SSH_KEY HOME_KNOWN_HOSTS HOME_SERVER_ENV; do/);
+  assert.match(preflight.text, /missing required home server publication input/);
+  assert.match(preflight.text, /HOME_TAILSCALE_HOST must be a full MagicDNS FQDN ending in \.ts\.net/);
+  assert.doesNotMatch(job, /OCI_MAP_CATALOG/);
   assert.match(preflight.text, /node tools\/ci\/datapack-release-steps\.mjs validate-map-catalog-inputs/);
   assert.ok(mapCatalogStepsSource.includes("const serverRoutePublicBasePattern = /^https:\\/\\/objectstorage\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.oraclecloud\\.com\\/n\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/b\\/[A-Za-z0-9_~-](?:[A-Za-z0-9._~-]*[A-Za-z0-9_~-])?\\/o$/;"));
   assert.match(mapCatalogStepsSource, /!serverRoutePublicBasePattern\.test\(serverRoutePublicBaseUrl\) \|\| new URL\(serverRoutePublicBaseUrl\)\.toString\(\) !== serverRoutePublicBaseUrl/);
   assert.match(mapCatalogStepsSource, /descriptor\.descriptorSha256 !== args\.serverRouteDescriptorSha256/);
   assert.match(currentMain.text, /gh api repos\/AquilaXk\/easysubway\/git\/ref\/heads\/main/);
   assert.match(currentMain.text, /GITHUB_SHA/);
-  assert.match(publish.text, /OCI_MAP_CATALOG_PUBLISHER_ACCESS_KEY/);
-  assert.match(publish.text, /OCI_MAP_CATALOG_PUBLISHER_SECRET_KEY/);
-  for (const name of ["OCI_MAP_CATALOG_NAMESPACE", "OCI_MAP_CATALOG_BUCKET", "OCI_MAP_CATALOG_REGION", "OCI_MAP_CATALOG_COMPAT_ENDPOINT", "OCI_MAP_CATALOG_OBJECT_PREFIX"]) assert.match(publish.text, new RegExp(name));
-  assert.match(publish.text, /publish-map-catalog-signed-current-publication\.mjs/);
+  assert.match(connect.text, /uses: tailscale\/github-action@[0-9a-f]{40}/u);
+  assert.match(connect.text, /secrets\.TS_OAUTH_CLIENT_ID/);
+  assert.match(connect.text, /secrets\.TS_OAUTH_SECRET/);
+  assert.match(ssh.text, /SSH_DIR="\$\{RUNNER_TEMP\}\/ssh"/);
+  assert.match(publish.text, /HOME_SERVER_ENV/);
+  assert.match(publish.text, /EASYSUBWAY_OBJECT_STORAGE_ENDPOINT: http:\/\/127\.0\.0\.1:19000/);
+  assert.match(publish.text, /EASYSUBWAY_MAP_CATALOG_BUCKET: easysubway-map-catalog/);
+  assert.match(publish.text, /EASYSUBWAY_MAP_CATALOG_OBJECT_PREFIX: map-catalog/);
+  assert.match(publish.text, /kubectl -n easysubway port-forward --address 127\.0\.0\.1 svc\/object-storage 19000:9000/);
+  assert.match(publish.text, /node --env-file="\$\{env_file\}" tools\/datapack\/publish-map-catalog-signed-current-publication\.mjs/);
   assert.match(publish.text, /node tools\/ci\/datapack-release-steps\.mjs verify-map-catalog-handoff "\$\{handoff\}"/);
   assert.doesNotMatch(publish.text, /AWS_|READER|CANDIDATE|PAR|dotenv|upload-artifact|download-artifact|retry|fallback/i);
   assert.match(handoff.text, /DESCRIPTOR_SHA/);
@@ -1528,9 +1538,9 @@ test("datapack-release-steps.mjs 단위 테스트: parseModeArgs·buildSpec·sch
       handoffPath,
       [
         `DESCRIPTOR_SHA ${"a".repeat(64)}`,
-        "DESCRIPTOR_LOCATOR oci://ns/bucket/desc.json",
+        "DESCRIPTOR_LOCATOR s3://bucket/desc.json",
         `RECEIPT_SHA ${"b".repeat(64)}`,
-        "RECEIPT_LOCATOR oci://ns/bucket/receipt.json",
+        "RECEIPT_LOCATOR s3://bucket/receipt.json",
         "",
       ].join("\n"),
       "utf8",

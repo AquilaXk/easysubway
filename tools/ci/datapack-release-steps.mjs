@@ -764,7 +764,7 @@ export function verifyMapCatalogPublicationHandoff(handoffPath = process.env.HAN
     throw new Error("publication handoff SHA is invalid");
   }
   for (const line of [lines[1], lines[3]]) {
-    if (!line.slice(line.indexOf(" ") + 1).startsWith("oci://")) {
+    if (!line.slice(line.indexOf(" ") + 1).startsWith("s3://")) {
       throw new Error("publication handoff locator is invalid");
     }
   }

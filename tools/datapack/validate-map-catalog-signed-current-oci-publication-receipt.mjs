@@ -45,10 +45,13 @@ function identity(receipt, descriptor, publicKey, now) {
 }
 
 function target(value) {
-  exactKeys(value, ["namespace", "bucket", "region", "compatEndpoint", "objectPrefix"], "target");
-  if ([value.namespace, value.bucket, value.region, value.compatEndpoint, value.objectPrefix].some((item) => typeof item !== "string")) throw new Error("target identity mismatch");
-  if (!/^[a-z0-9][a-z0-9-]{0,62}$/u.test(value.namespace) || !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(value.bucket) || !/^[a-z]+(?:-[a-z0-9]+)+-[0-9]+$/u.test(value.region) || !/^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*$/u.test(value.objectPrefix)) throw new Error("target identity mismatch");
-  if (value.compatEndpoint !== `https://${value.namespace}.compat.objectstorage.${value.region}.oraclecloud.com`) throw new Error("target compat endpoint mismatch");
+  exactKeys(value, ["endpoint", "bucket", "region", "objectPrefix"], "target");
+  if ([value.endpoint, value.bucket, value.region, value.objectPrefix].some((item) => typeof item !== "string")) throw new Error("target identity mismatch");
+  let endpoint;
+  try { endpoint = new URL(value.endpoint); } catch { throw new Error("target identity mismatch"); }
+  const localHttp = endpoint.protocol === "http:" && (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost");
+  if (!((endpoint.protocol === "https:" || localHttp) && endpoint.origin === value.endpoint && !endpoint.username && !endpoint.password && !endpoint.search && !endpoint.hash)) throw new Error("target identity mismatch");
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/u.test(value.bucket) || !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(value.region) || !/^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*$/u.test(value.objectPrefix)) throw new Error("target identity mismatch");
 }
 
 function contentDescriptor(value, descriptor, targetValue) {

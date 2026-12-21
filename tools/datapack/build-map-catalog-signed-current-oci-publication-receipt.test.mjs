@@ -15,7 +15,7 @@ const privateKey = pair.privateKey.export({ type: "pkcs8", format: "pem" });
 const publicKey = pair.publicKey.export({ type: "spki", format: "pem" });
 process.env.EASYSUBWAY_DATAPACK_SIGNING_KEY_ID = "map-catalog-current-v1";
 
-test("서명 content descriptor의 정확한 7개 object GET 증거를 별도 OCI receipt로 생산한다", async (t) => {
+test("서명 content descriptor의 정확한 7개 object GET 증거를 별도 object storage receipt로 생산한다", async (t) => {
   const parent = await mkdtemp(path.join(os.tmpdir(), "map-catalog-oci-receipt-"));
   t.after(() => rm(parent, { recursive: true, force: true }));
   const descriptor = signedDescriptor(privateKey);
@@ -65,7 +65,7 @@ function signedDescriptor(privatePem) {
 }
 
 function receiptInput(descriptor) {
-  const target = { namespace: "example", bucket: "easysubway-map-catalog", region: "ap-seoul-1", compatEndpoint: "https://example.compat.objectstorage.ap-seoul-1.oraclecloud.com", objectPrefix: "map-catalog" };
+  const target = { endpoint: "https://minio.example", bucket: "easysubway-map-catalog", region: "us-east-1", objectPrefix: "map-catalog" };
   const root = `${target.objectPrefix}/v1/content-descriptors/${descriptor.descriptorSha256}`;
   const descriptorBytes = Buffer.from(canonicalJson(descriptor));
   const objects = [
