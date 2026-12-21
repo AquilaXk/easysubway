@@ -218,6 +218,29 @@ if [[ -n "${MOBILE_DART_CHANGED}" ]]; then
   fi
 fi
 
+# 2c. Guard critical backend Java changes against local JaCoCo ratchet regressions
+BACKEND_CANDIDATE_FILES="$(git -c core.quotepath=false diff --cached --name-only)"
+if [[ -z "${BACKEND_CANDIDATE_FILES}" ]] && git rev-parse --verify HEAD >/dev/null 2>&1; then
+  BACKEND_CANDIDATE_FILES="$(git -c core.quotepath=false diff --name-only HEAD)"
+fi
+BACKEND_JAVA_CHANGED="$(grep -E '^backend/src/main/java/.*\.java$' <<< "${BACKEND_CANDIDATE_FILES}" || true)"
+
+if [[ -n "${BACKEND_JAVA_CHANGED}" ]]; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo "❌ [PRE-COMMIT] node is required to verify backend critical coverage guard." >&2
+    exit 1
+  fi
+  if [[ ! -f "${REPO_ROOT}/tools/ci/backend-coverage-local-guard.mjs" ]]; then
+    echo "❌ [PRE-COMMIT] backend critical coverage guard script is missing." >&2
+    exit 1
+  fi
+  if ! BACKEND_COVERAGE_GUARD_OUTPUT="$(cd "${REPO_ROOT}" && node tools/ci/backend-coverage-local-guard.mjs 2>&1)"; then
+    echo "${BACKEND_COVERAGE_GUARD_OUTPUT}" >&2
+    echo "❌ [PRE-COMMIT] Critical backend Java changes must keep local JaCoCo coverage at or above the reviewed baseline." >&2
+    exit 1
+  fi
+fi
+
 # 3. Check if documentation fragment tool and file exist
 if [[ ! -f "${FRAGMENT_TOOL}" || ! -f "${FRAGMENT_FILE}" ]]; then
   exit 0

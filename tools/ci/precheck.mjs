@@ -717,8 +717,21 @@ export function createChecks({
         "tools/ci/backend-ci-workflow.test.mjs",
         "tools/ci/backend-setup-composite.test.mjs",
         "tools/ci/backend-gradle-prefetch.test.mjs",
+        "tools/ci/backend-coverage-gate.test.mjs",
       ],
       pathPrefixes: ["backend/", ".github/workflows/backend-ci.yml", ".github/actions/backend-setup/", "tools/ci/backend-"],
+      ...shared,
+    }),
+    nodeCommandCheck({
+      name: "backend-critical-coverage",
+      script: "tools/ci/backend-coverage-local-guard.mjs",
+      args: ["--base", "origin/main"],
+      pathPrefixes: [
+        "backend/src/main/java/",
+        "backend/quality/jacoco-coverage-",
+        "tools/ci/backend-coverage-gate",
+        "tools/ci/backend-coverage-local-guard",
+      ],
       ...shared,
     }),
     nodeCommandCheck({

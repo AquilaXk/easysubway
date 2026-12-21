@@ -92,7 +92,13 @@ test("precheck runs every check and reports which check failed with its output",
           "tools/ci/backend-ci-workflow.test.mjs",
           "tools/ci/backend-setup-composite.test.mjs",
           "tools/ci/backend-gradle-prefetch.test.mjs",
+          "tools/ci/backend-coverage-gate.test.mjs",
         ],
+        cwd: repositoryRoot,
+      },
+      {
+        executable: "node",
+        args: ["tools/ci/backend-coverage-local-guard.mjs", "--base", "origin/main"],
         cwd: repositoryRoot,
       },
       {
@@ -157,6 +163,7 @@ test("precheck runs every check and reports which check failed with its output",
     ["test-ownership", false],
     ["platform-observability-contracts", true],
     ["backend-ci-gradle-contracts", true],
+    ["backend-critical-coverage", true],
     ["mobile-ci-gradle-contracts", true],
     ["workflow-security-contracts", true],
     ["governance", true],
@@ -181,6 +188,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /UNOWNED_TRACKED_TEST/);
   assert.match(text, /^PASS platform-observability-contracts$/m);
   assert.match(text, /^PASS backend-ci-gradle-contracts$/m);
+  assert.match(text, /^PASS backend-critical-coverage$/m);
   assert.match(text, /^PASS workflow-security-contracts$/m);
   assert.match(text, /^PASS governance$/m);
   assert.match(text, /^PASS release-bindings$/m);
@@ -190,7 +198,7 @@ test("precheck runs every check and reports which check failed with its output",
   assert.match(text, /^PASS golden-parity$/m);
   assert.match(text, /^PASS mobile-dart-format$/m);
   assert.match(text, /^PASS mobile-slop-baseline$/m);
-  assert.match(text, /^FAILED 1\/17 prechecks: test-ownership$/m);
+  assert.match(text, /^FAILED 1\/18 prechecks: test-ownership$/m);
 });
 
 test("precheck reports invalid coverage ratchet pinned inputs", () => {
@@ -225,13 +233,13 @@ test("precheck reports invalid coverage ratchet pinned inputs", () => {
     );
     const text = lines.join("\n");
     assert.match(text, /^FAIL coverage-ratchet: coverage ratchet contract rejected pinned inputs:/m);
-    assert.match(text, /^FAILED 1\/17 prechecks: coverage-ratchet$/m);
+    assert.match(text, /^FAILED 1\/18 prechecks: coverage-ratchet$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-test("precheck succeeds only when all seventeen checks pass", () => {
+test("precheck succeeds only when all eighteen checks pass", () => {
   const runCommand = () => ({
     ok: true,
     exitCode: 0,
@@ -259,6 +267,7 @@ test("precheck succeeds only when all seventeen checks pass", () => {
     "test-ownership",
     "platform-observability-contracts",
     "backend-ci-gradle-contracts",
+    "backend-critical-coverage",
     "mobile-ci-gradle-contracts",
     "workflow-security-contracts",
     "governance",
@@ -271,7 +280,7 @@ test("precheck succeeds only when all seventeen checks pass", () => {
     "mobile-dart-format",
     "mobile-slop-baseline",
   ]);
-  assert.match(lines.join("\n"), /^PASS all 17 prechecks$/m);
+  assert.match(lines.join("\n"), /^PASS all 18 prechecks$/m);
 });
 
 test("precheck fails closed when basemap-provenance, cross-feature boundary, dart format, or slop baseline fails", () => {
@@ -311,7 +320,7 @@ test("precheck fails closed when basemap-provenance, cross-feature boundary, dar
   );
   assert.match(
     lines.join("\n"),
-    /^FAILED 4\/17 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
+    /^FAILED 4\/18 prechecks: mobile-cross-feature-boundary, basemap-provenance, mobile-dart-format, mobile-slop-baseline$/m,
   );
 });
 
@@ -922,7 +931,7 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   const backendScoped = filterChecksForChangedFiles(checks, ["backend/src/main/java/App.java"]);
   assert.deepEqual(
     backendScoped.map((c) => c.name),
-    ["boundaries", "backend-ci-gradle-contracts", "documentation-fragment-sync"],
+    ["boundaries", "backend-ci-gradle-contracts", "backend-critical-coverage", "documentation-fragment-sync"],
   );
 
   const bundleContractScoped = filterChecksForChangedFiles(checks, [
@@ -1310,6 +1319,108 @@ test("pre-commit-check.sh blocks unformatted mobile Dart files and unwired widge
       encoding: "utf8",
       stdio: "pipe",
       env: { ...process.env, FLUTTER_ROOT: fakeSdkRoot },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pre-commit-check.sh blocks critical backend Java changes without fresh ratchet-clean JaCoCo report", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pre-commit-backend-coverage-"));
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+  try {
+    git(["init", "-b", "main"]);
+    mkdirSync(path.join(dir, "tools/repo"), { recursive: true });
+    mkdirSync(path.join(dir, "tools/ci"), { recursive: true });
+    mkdirSync(path.join(dir, "tools/lib"), { recursive: true });
+    mkdirSync(path.join(dir, "backend/quality"), { recursive: true });
+    mkdirSync(path.join(dir, "backend/build/reports/jacoco/test"), { recursive: true });
+    mkdirSync(path.join(dir, "backend/src/main/java/com/easysubway/health/domain"), { recursive: true });
+    copyFileSync(
+      path.join(repositoryRoot, "tools/repo/pre-commit-check.sh"),
+      path.join(dir, "tools/repo/pre-commit-check.sh"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "tools/ci/backend-coverage-local-guard.mjs"),
+      path.join(dir, "tools/ci/backend-coverage-local-guard.mjs"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "tools/ci/backend-coverage-gate.mjs"),
+      path.join(dir, "tools/ci/backend-coverage-gate.mjs"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "tools/lib/codepoint-compare.mjs"),
+      path.join(dir, "tools/lib/codepoint-compare.mjs"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "backend/quality/jacoco-coverage-policy.json"),
+      path.join(dir, "backend/quality/jacoco-coverage-policy.json"),
+    );
+    copyFileSync(
+      path.join(repositoryRoot, "backend/quality/jacoco-coverage-baseline.json"),
+      path.join(dir, "backend/quality/jacoco-coverage-baseline.json"),
+    );
+    const sourcePath = path.join(dir, "backend/src/main/java/com/easysubway/health/domain/HealthStatus.java");
+    writeFileSync(sourcePath, "package com.easysubway.health.domain;\npublic enum HealthStatus { UP }\n");
+    git(["add", "backend/src/main/java/com/easysubway/health/domain/HealthStatus.java"]);
+
+    const nodeBinDir = path.dirname(process.execPath);
+    const env = {
+      ...process.env,
+      PATH: `${nodeBinDir}${path.delimiter}${process.env.PATH ?? ""}`,
+    };
+    assert.throws(
+      () =>
+        execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+          env,
+        }),
+      (error) =>
+        error.status !== 0 && String(error.stderr).includes("local JaCoCo report is missing"),
+    );
+
+    const reportPath = path.join(dir, "backend/build/reports/jacoco/test/jacocoTestReport.xml");
+    writeFileSync(
+      reportPath,
+      [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">',
+        '<report name="fixture">',
+        '<package name="com/easysubway/health/domain">',
+        '<sourcefile name="HealthStatus.java">',
+        '<line nr="1" mi="1" ci="0" mb="0" cb="0"/>',
+        '<line nr="2" mi="0" ci="1" mb="0" cb="0"/>',
+        '<line nr="3" mi="0" ci="1" mb="0" cb="0"/>',
+        '<line nr="4" mi="0" ci="1" mb="0" cb="0"/>',
+        '<line nr="5" mi="0" ci="1" mb="0" cb="0"/>',
+        '<counter type="LINE" missed="1" covered="4"/>',
+        "</sourcefile>",
+        '<counter type="LINE" missed="1" covered="4"/>',
+        "</package>",
+        '<counter type="LINE" missed="1" covered="4"/>',
+        "</report>",
+        "",
+      ].join(""),
+    );
+    utimesSync(reportPath, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+    execFileSync("bash", ["tools/repo/pre-commit-check.sh"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: "pipe",
+      env,
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
