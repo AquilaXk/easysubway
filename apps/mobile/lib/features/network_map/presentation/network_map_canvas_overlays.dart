@@ -217,6 +217,16 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     final lineColors = _structuredLineColorsCache!;
     final labelTextByStationId = _structuredLabelTextCache!;
     final lineBadgeLabelByLineId = _structuredLineBadgeLabelCache!;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final largeText = textScale > 1.01;
+    final basemapAssetId = routeMapBasemapRegionId(data.selectedRegion);
+    final stationLabels = basemapAssetId == null
+        ? null
+        : _ownerLabelsByRegion?[basemapAssetId];
+    final hasStationLabels = stationLabels?.isNotEmpty ?? false;
+    final logoObstacles = basemapAssetId == null
+        ? const <Rect>[]
+        : (_ownerLogoObstacleRectsByRegion?[basemapAssetId] ?? const <Rect>[]);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -228,7 +238,23 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           highlightedLineId: widget.focusedLine?.lineId,
           assets: widget.basemapAssets,
           onFailureMessageChanged: _handleBasemapFailureMessageChanged,
+          stripStationLabels: largeText,
+          stationLabelsByStationName: stationLabels,
         ),
+        if (largeText && hasStationLabels)
+          RouteMapLargeTextLabelsOverlay(
+            labelsByStationName: stationLabels!,
+            map: map,
+            design: RouteMapDesignSpace(
+              designScale: _structuredDesignScaleCache ?? 1.0,
+            ),
+            camera: camera,
+            sourceOrigin: sourceOrigin,
+            labelScale: textScale,
+            logoObstacleRectsSource: logoObstacles,
+            topInset: _obscuredTop,
+            bottomInset: _obscuredBottom,
+          ),
         StructuredRouteMapView(
           map: map,
           camera: camera,

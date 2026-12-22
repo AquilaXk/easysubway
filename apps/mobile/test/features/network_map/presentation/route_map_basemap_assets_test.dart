@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easysubway_mobile/features/network_map/domain/route_map_line_overlay_index.dart';
+import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_assets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -442,5 +444,32 @@ void main() {
       expect(assets.hasAssetFailed(unknownAsset), isTrue);
       expect(errors.single.exception, isA<FormatException>());
     });
+  });
+
+  test('큰 글자용 역명 제거 디코드는 텍스트 변형에서 역명만 빼고 별도 캐시한다', () async {
+    final local = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.outlined,
+      bundle: FakeBasemapBundle(),
+    );
+    addTearDown(local.resetForTest);
+    await local.loadFiles();
+    expect(local.filesFor(stripStationLabels: false), same(local.files));
+    expect(
+      local.filesFor(stripStationLabels: true),
+      same(local.labelFreeFiles),
+    );
+    final textAsset = local.labelFreeFiles!.baseAssetFor('seoul');
+    final labels = parseRouteMapOwnerLabelsForRegion(
+      File(kRouteMapOwnerLabelsAssetPath).readAsStringSync(),
+      'seoul',
+    );
+    final info = await local.decodeLabelFree(
+      textAsset,
+      stationLabels: [for (final list in labels.values) ...list],
+    );
+    expect(info, isNotNull);
+    expect(local.labelFreePicture(textAsset), same(info));
+    // 같은 .text.vec라도 일반 디코드 캐시와 섞이지 않는다.
+    expect(local.picture(textAsset), isNull);
   });
 }

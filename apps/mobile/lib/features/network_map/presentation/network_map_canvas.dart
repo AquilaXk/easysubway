@@ -35,6 +35,7 @@ import 'network_map_unavailable_states.dart';
 import 'realtime_train_overlay.dart';
 import 'route_map_basemap_assets.dart';
 import 'route_map_basemap_view.dart';
+import 'route_map_large_text_labels.dart';
 import 'route_map_owner_label_bounds.dart';
 import 'station_popover_menu.dart';
 import 'station_fan_menu_policy.dart';
@@ -228,6 +229,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   // canonical SVG 바탕층이 담당한다(#2068 SVG 충실도). 로드 전·실패 시 null →
   // 두 소비처 모두 기존(라벨 미반영) 동작으로 안전 폴백한다.
   Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>? _ownerLabelsByRegion;
+  Map<String, List<Rect>>? _ownerLogoObstacleRectsByRegion;
   Map<String, RouteMapOwnerNodesLookup>? _ownerNodesByRegion;
   // 초기 카메라 가독 배율(#2068 트랙 QA 후속) 캐시 — _readableInitialMapScaleFor.
   double? _readableInitialMapScaleCache;
@@ -311,6 +313,11 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     if (_ownerLabelsByRegion == null) {
       unawaited(_loadOwnerLabels());
     }
+    _ownerLogoObstacleRectsByRegion =
+        cachedNetworkMapOwnerLogoObstaclesByRegion;
+    if (_ownerLogoObstacleRectsByRegion == null) {
+      unawaited(_loadOwnerLogoObstacles());
+    }
     _ownerNodesByRegion = cachedNetworkMapOwnerNodesByRegion;
     if (_ownerNodesByRegion == null) {
       unawaited(_loadOwnerNodes());
@@ -353,6 +360,23 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
         error,
         stackTrace,
         context: '노선도 오너 라벨 sidecar를 불러오는 중 예외가 발생했습니다.',
+      );
+    }
+  }
+
+  Future<void> _loadOwnerLogoObstacles() async {
+    try {
+      final byRegion = await loadNetworkMapOwnerLogoObstacleRectsByRegion();
+      if (!mounted) {
+        return;
+      }
+      setState(() => _ownerLogoObstacleRectsByRegion = byRegion);
+    } catch (error, stackTrace) {
+      invalidateNetworkMapOwnerLabelsLoad();
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '노선도 오너 로고 장애물을 불러오는 중 예외가 발생했습니다.',
       );
     }
   }

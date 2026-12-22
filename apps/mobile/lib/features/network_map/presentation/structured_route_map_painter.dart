@@ -104,15 +104,17 @@ const RouteMapStaticLabelLayout kRouteMapBasemapEmptyLabelLayout =
 
 /// 라벨 font-size로 스타일을 만든다. 색·굵기는 [_labelStyle]/[_boldLabelStyle]
 /// 과 동일 — fontSize만 다르게 오버라이드한다.
-TextStyle _labelStyleFor({required bool bold, required double fontSizePx}) =>
-    (bold ? _boldLabelStyle : _labelStyle).copyWith(fontSize: fontSizePx);
+TextStyle routeMapLabelStyleFor({
+  required bool bold,
+  required double fontSizePx,
+}) => (bold ? _boldLabelStyle : _labelStyle).copyWith(fontSize: fontSizePx);
 
 /// 뱃지 font-size([kRouteMapDesignBadgeFontPx])로 스타일을 만든다.
 TextStyle _badgeStyleFor({required double fontSizePx}) =>
     _badgeStyle.copyWith(fontSize: fontSizePx);
 
 /// #2068: 솔버 시드 rect와 렌더가 정확히 같은 폰트 메트릭을 쓰도록, 라벨 실측을
-/// [_labelStyleFor]를 통해 단일화한다. [StructuredRouteMapView]와 게이트 테스트가
+/// [routeMapLabelStyleFor]를 통해 단일화한다. [StructuredRouteMapView]와 게이트 테스트가
 /// 공유한다 — 테스트가 이 함수로 실측하면 앱과 100% 동일한 폭을 얻는다.
 @visibleForTesting
 Size measureRouteMapLabel(
@@ -123,7 +125,7 @@ Size measureRouteMapLabel(
   final painter = TextPainter(
     text: TextSpan(
       text: text,
-      style: _labelStyleFor(bold: bold, fontSizePx: fontSize),
+      style: routeMapLabelStyleFor(bold: bold, fontSizePx: fontSize),
     ),
     textDirection: TextDirection.ltr,
     maxLines: 1,
@@ -384,7 +386,10 @@ ui.Picture recordRouteMapPicture({
     final painter = TextPainter(
       text: TextSpan(
         text: label.text,
-        style: _labelStyleFor(bold: label.bold, fontSizePx: label.fontSizePx),
+        style: routeMapLabelStyleFor(
+          bold: label.bold,
+          fontSizePx: label.fontSizePx,
+        ),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
@@ -677,7 +682,7 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
     _design = design;
     // #2068 9차: fontSize를 인자로 받아 라벨별로 다른 크기로 실측한다 — 솔버
     // 시드 rect와 렌더가 같은 크기를 쓰도록 반드시 이 인자로 측정해야 한다.
-    // 실측·렌더가 [measureRouteMapLabel]/[_labelStyleFor]로 단일화돼 게이트
+    // 실측·렌더가 [measureRouteMapLabel]/[routeMapLabelStyleFor]로 단일화돼 게이트
     // 테스트와도 동일 메트릭을 공유한다.
     Size measureLabel(
       String text, {
