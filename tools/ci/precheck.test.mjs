@@ -968,6 +968,12 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
     ["boundaries", "backend-ci-gradle-contracts", "backend-critical-coverage", "documentation-fragment-sync"],
   );
 
+  const backendTestScoped = filterChecksForChangedFiles(checks, ["backend/src/test/java/AppTest.java"]);
+  assert.ok(
+    backendTestScoped.some((c) => c.name === "backend-critical-coverage"),
+    "backend-critical-coverage must run when backend Java tests change",
+  );
+
   const bundleContractScoped = filterChecksForChangedFiles(checks, [
     "contracts/datapack/server-route-bundle-build-contract.json",
   ]);

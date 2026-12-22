@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   checkBackendCriticalCoverageLocal,
+  isBackendTestSource,
   isCriticalBackendSource,
   runCli,
 } from './backend-coverage-local-guard.mjs';
@@ -52,6 +53,81 @@ function buildReport(sourceFileName, { missedLines, coveredLines, branchMissed =
   ].join('');
 }
 
+function buildBaselineMatchingReport(mutate = (source) => source) {
+  const baseline = JSON.parse(
+    readFileSync(path.join(repositoryRoot, 'backend/quality/jacoco-coverage-baseline.json'), 'utf8'),
+  );
+  const packages = new Map();
+  const lineTotals = { missed: 0, covered: 0 };
+  const branchTotals = { missed: 0, covered: 0 };
+  for (const rawSource of baseline.sources) {
+    if (rawSource.reportPresence !== 'PRESENT') continue;
+    const source = mutate(rawSource);
+    const packageName = source.packageName.replaceAll('.', '/');
+    if (!packages.has(packageName)) packages.set(packageName, []);
+    packages.get(packageName).push(source);
+    lineTotals.missed += source.line.missed;
+    lineTotals.covered += source.line.covered;
+    branchTotals.missed += source.branch.missed;
+    branchTotals.covered += source.branch.covered;
+  }
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">',
+    '<report name="fixture">',
+  ];
+  for (const [packageName, sources] of packages) {
+    lines.push(`<package name="${packageName}">`);
+    const packageLine = { missed: 0, covered: 0 };
+    const packageBranch = { missed: 0, covered: 0 };
+    for (const source of sources) {
+      const missed = source.line.missed;
+      const covered = source.line.covered;
+      packageLine.missed += missed;
+      packageLine.covered += covered;
+      packageBranch.missed += source.branch.missed;
+      packageBranch.covered += source.branch.covered;
+      lines.push(`<sourcefile name="${source.sourceFileName}">`);
+      let nr = 1;
+      let branchRemaining = source.branch.missed > 0 || source.branch.covered > 0;
+      for (let index = 0; index < missed; index += 1) {
+        const mb = branchRemaining ? source.branch.missed : 0;
+        const cb = branchRemaining ? source.branch.covered : 0;
+        branchRemaining = false;
+        lines.push(`<line nr="${nr}" mi="1" ci="0" mb="${mb}" cb="${cb}"/>`);
+        nr += 1;
+      }
+      for (let index = 0; index < covered; index += 1) {
+        const mb = branchRemaining ? source.branch.missed : 0;
+        const cb = branchRemaining ? source.branch.covered : 0;
+        branchRemaining = false;
+        lines.push(`<line nr="${nr}" mi="0" ci="1" mb="${mb}" cb="${cb}"/>`);
+        nr += 1;
+      }
+      if (missed + covered > 0) lines.push(`<counter type="LINE" missed="${missed}" covered="${covered}"/>`);
+      if (source.branch.missed + source.branch.covered > 0) {
+        lines.push(`<counter type="BRANCH" missed="${source.branch.missed}" covered="${source.branch.covered}"/>`);
+      }
+      lines.push('</sourcefile>');
+    }
+    if (packageLine.missed + packageLine.covered > 0) {
+      lines.push(`<counter type="LINE" missed="${packageLine.missed}" covered="${packageLine.covered}"/>`);
+    }
+    if (packageBranch.missed + packageBranch.covered > 0) {
+      lines.push(`<counter type="BRANCH" missed="${packageBranch.missed}" covered="${packageBranch.covered}"/>`);
+    }
+    lines.push('</package>');
+  }
+  if (lineTotals.missed + lineTotals.covered > 0) {
+    lines.push(`<counter type="LINE" missed="${lineTotals.missed}" covered="${lineTotals.covered}"/>`);
+  }
+  if (branchTotals.missed + branchTotals.covered > 0) {
+    lines.push(`<counter type="BRANCH" missed="${branchTotals.missed}" covered="${branchTotals.covered}"/>`);
+  }
+  lines.push('</report>', '');
+  return lines.join('\n');
+}
+
 function createFixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'backend-coverage-local-guard-'));
   mkdirSync(path.join(dir, 'backend/quality'), { recursive: true });
@@ -81,6 +157,8 @@ test('critical backend source classification follows policy scope rules', () => 
   assert.equal(isCriticalBackendSource(REALTIME_PROVIDER, policy), true);
   assert.equal(isCriticalBackendSource('backend/src/main/java/com/easysubway/EasySubwayBackendApplication.java', policy), false);
   assert.equal(isCriticalBackendSource('backend/src/test/java/com/easysubway/health/domain/HealthStatusTest.java', policy), false);
+  assert.equal(isBackendTestSource('backend/src/test/java/com/easysubway/health/domain/HealthStatusTest.java'), true);
+  assert.equal(isBackendTestSource(HEALTH_STATUS), false);
 });
 
 test('local guard passes when no critical backend source changed', () => {
@@ -144,6 +222,56 @@ test('local guard detects line and branch ratchet regressions against the review
     const branchRegression = checkBackendCriticalCoverageLocal({ repositoryRoot: dir, changedFiles: [HEALTH_STATUS] });
     assert.equal(branchRegression.ok, false);
     assert.match(branchRegression.detail, /branch coverage became newly measurable/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('backend test changes validate every reviewed baseline source against local coverage', () => {
+  const dir = createFixture();
+  const testPath = 'backend/src/test/java/com/easysubway/health/domain/HealthStatusTest.java';
+  try {
+    mkdirSync(path.dirname(path.join(dir, testPath)), { recursive: true });
+    writeFileSync(path.join(dir, testPath), 'package com.easysubway.health.domain;\nclass HealthStatusTest {}\n');
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(path.join(dir, testPath), past, past);
+    const reportPath = path.join(dir, REPORT_PATH);
+    writeFileSync(reportPath, buildBaselineMatchingReport());
+    const fresh = new Date(Date.now() + 60_000);
+    utimesSync(reportPath, fresh, fresh);
+
+    const baseline = JSON.parse(
+      readFileSync(path.join(dir, 'backend/quality/jacoco-coverage-baseline.json'), 'utf8'),
+    );
+    const presentSourceCount = baseline.sources.filter((source) => source.reportPresence === 'PRESENT').length;
+    const passing = checkBackendCriticalCoverageLocal({ repositoryRoot: dir, changedFiles: [testPath] });
+    assert.equal(passing.ok, true);
+    assert.match(
+      passing.summary,
+      new RegExp(`checked ${presentSourceCount} baseline critical backend source\\(s\\) after backend test changes`),
+    );
+
+    writeFileSync(reportPath, buildBaselineMatchingReport((source) => source.sourceFileName === 'HealthStatus.java'
+      ? {
+        ...source,
+        line: {
+          ...source.line,
+          missed: source.line.missed + 1,
+          covered: Math.max(0, source.line.covered - 1),
+          total: source.line.total - (source.line.covered > 0 ? 1 : 0),
+        },
+      }
+      : source));
+    utimesSync(reportPath, fresh, fresh);
+    const regression = checkBackendCriticalCoverageLocal({ repositoryRoot: dir, changedFiles: [testPath] });
+    assert.equal(regression.ok, false);
+    assert.match(regression.detail, /HealthStatus\.java: line missed 2 > baseline 1/);
+
+    rmSync(reportPath);
+    const missing = checkBackendCriticalCoverageLocal({ repositoryRoot: dir, changedFiles: [testPath] });
+    assert.equal(missing.ok, false);
+    assert.match(missing.detail, /changed backend test source\(s\): backend\/src\/test\/java/);
+    assert.match(missing.detail, /local JaCoCo report is missing/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

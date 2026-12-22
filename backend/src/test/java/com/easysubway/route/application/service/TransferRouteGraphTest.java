@@ -115,6 +115,53 @@ class TransferRouteGraphTest {
 		assertThat(route.get().transferStation().id()).isEqualTo("high-data-transfer");
 	}
 
+	@Test
+	@DisplayName("같은 노선 짝과 한쪽 노선만 있는 역은 건너뛰고 계단 부담 비용을 반영한다")
+	void findOneTransferRoutesSkipsInvalidPairsAndAppliesStairPenalty() {
+		var graph = new TransferRouteGraph(
+			List.of(line("line-a", "A 노선"), line("line-b", "B 노선")),
+			List.of(
+				station("origin", "출발"),
+				station("partial", "부분환승"),
+				station("stair-transfer", "계단환승"),
+				station("free-transfer", "무단차환승"),
+				station("destination", "도착")
+			),
+			List.of(
+				stationLine("origin", "line-a", 1),
+				stationLine("origin", "line-b", 1),
+				stationLine("partial", "line-a", 2),
+				stationLine("stair-transfer", "line-a", 3),
+				stationLine("stair-transfer", "line-b", 1),
+				stationLine("free-transfer", "line-a", 3),
+				stationLine("free-transfer", "line-b", 1),
+				stationLine("destination", "line-a", 2),
+				stationLine("destination", "line-b", 2)
+			)
+		);
+
+		var routes = graph.findOneTransferRoutes(
+			"origin",
+			"destination",
+			RouteProfileWeight.from(MobilityType.SENIOR),
+			stationId -> stationId.equals("stair-transfer"),
+			stationId -> false
+		);
+
+		assertThat(routes)
+			.extracting(route -> route.transferStation().id())
+			.containsExactly("free-transfer", "free-transfer", "stair-transfer", "stair-transfer");
+		var best = graph.findBestOneTransferRoute(
+			"origin",
+			"destination",
+			RouteProfileWeight.from(MobilityType.SENIOR),
+			stationId -> stationId.equals("stair-transfer"),
+			stationId -> false
+		);
+		assertThat(best).isPresent();
+		assertThat(best.get().transferStation().id()).isEqualTo("free-transfer");
+	}
+
 	private SubwayLine line(String id, String name) {
 		return new SubwayLine(id, "operator", name, "#111111", "수도권", id, true);
 	}

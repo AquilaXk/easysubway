@@ -728,6 +728,7 @@ export function createChecks({
       args: ["--base", "origin/main"],
       pathPrefixes: [
         "backend/src/main/java/",
+        "backend/src/test/java/",
         "backend/quality/jacoco-coverage-",
         "tools/ci/backend-coverage-gate",
         "tools/ci/backend-coverage-local-guard",

@@ -18,6 +18,7 @@ const POLICY_PATH = 'backend/quality/jacoco-coverage-policy.json';
 const BASELINE_PATH = 'backend/quality/jacoco-coverage-baseline.json';
 const REPORT_PATH = 'backend/build/reports/jacoco/test/jacocoTestReport.xml';
 const SOURCE_PREFIX = 'backend/src/main/java/com/easysubway/';
+const TEST_SOURCE_PREFIX = 'backend/src/test/java/';
 const REMEDIATION = 'Run the affected backend tests with jacocoTestReport (JAVA_HOME set to Temurin 21) and retry.';
 
 function runGit(repositoryRoot, args) {
@@ -87,6 +88,11 @@ export function isCriticalBackendSource(relPath, policy) {
   return policy.scopeRules.some(({ prefixes }) => prefixes.some((prefix) => local.startsWith(prefix)));
 }
 
+export function isBackendTestSource(relPath) {
+  const normalized = relPath.replaceAll('\\', '/');
+  return normalized.startsWith(TEST_SOURCE_PREFIX) && normalized.endsWith('.java');
+}
+
 export function checkBackendCriticalCoverageLocal({
   repositoryRoot = REPOSITORY_ROOT,
   changedFiles = null,
@@ -110,15 +116,19 @@ export function checkBackendCriticalCoverageLocal({
   }
   const candidates = changedFiles ?? collectChangedFiles(root, baseRef);
   const critical = candidates.filter((file) => isCriticalBackendSource(file, policy));
-  if (critical.length === 0) {
+  const changedTests = candidates.filter(isBackendTestSource);
+  if (critical.length === 0 && changedTests.length === 0) {
     return { ok: true, summary: 'no changed critical backend Java sources' };
   }
   const reportPath = path.join(root, REPORT_PATH);
   if (!existsSync(reportPath) || !statSync(reportPath).isFile()) {
+    const changedLabel = critical.length > 0
+      ? `changed critical backend Java source(s): ${critical.join(', ')}`
+      : `changed backend test source(s): ${changedTests.join(', ')}`;
     return {
       ok: false,
       detail: [
-        `changed critical backend Java source(s): ${critical.join(', ')}`,
+        changedLabel,
         `local JaCoCo report is missing (${REPORT_PATH}).`,
         REMEDIATION,
       ].join('\n'),
@@ -126,16 +136,19 @@ export function checkBackendCriticalCoverageLocal({
   }
   const reportStat = statSync(reportPath);
   const stale = [];
-  for (const file of critical) {
+  for (const file of [...critical, ...changedTests]) {
     const sourcePath = path.join(root, file);
     if (!existsSync(sourcePath)) continue;
     if (statSync(sourcePath).mtimeMs > reportStat.mtimeMs) stale.push(file);
   }
   if (stale.length > 0) {
+    const staleLabel = critical.length > 0
+      ? 'changed critical backend source(s)'
+      : 'changed backend test source(s)';
     return {
       ok: false,
       detail: [
-        `local JaCoCo report is older than changed critical backend source(s): ${stale.join(', ')}`,
+        `local JaCoCo report is older than ${staleLabel}: ${stale.join(', ')}`,
         REMEDIATION,
       ].join('\n'),
     };
@@ -150,8 +163,12 @@ export function checkBackendCriticalCoverageLocal({
     report.sources.map((source) => [`${source.packageName}/${source.sourceFileName}`, source]),
   );
   const regressions = [];
-  for (const file of critical) {
-    const reviewed = baseline.sources.find(({ path: sourcePath }) => sourcePath === file);
+  const baselineByPath = new Map(baseline.sources.map((source) => [source.path, source]));
+  const targets = changedTests.length > 0
+    ? baseline.sources.filter(({ reportPresence }) => reportPresence === 'PRESENT').map(({ path: sourcePath }) => sourcePath)
+    : critical;
+  for (const file of targets) {
+    const reviewed = baselineByPath.get(file);
     if (!reviewed) {
       regressions.push(`${file}: new or untracked critical source is absent from the reviewed baseline`);
       continue;
@@ -202,7 +219,9 @@ export function checkBackendCriticalCoverageLocal({
   }
   return {
     ok: true,
-    summary: `checked ${critical.length} changed critical backend source(s) against the reviewed baseline`,
+    summary: changedTests.length > 0
+      ? `checked ${targets.length} baseline critical backend source(s) after backend test changes against the reviewed baseline`
+      : `checked ${critical.length} changed critical backend source(s) against the reviewed baseline`,
   };
 }
 
