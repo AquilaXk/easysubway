@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_line_overlay_index.dart';
+import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_canvas.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_assets.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_view.dart';
@@ -53,6 +54,9 @@ Widget _view(
   Key? key,
   MapCameraState camera = _camera,
   ValueChanged<String?>? onFailureMessageChanged,
+  String? attributionText,
+  bool stripStationLabels = false,
+  Map<String, List<RouteMapOwnerLabelEntry>>? stationLabelsByStationName,
 }) => Directionality(
   textDirection: TextDirection.ltr,
   child: RouteMapBasemapView(
@@ -60,8 +64,11 @@ Widget _view(
     region: region,
     camera: camera,
     highlightedLineId: lineId,
+    attributionText: attributionText,
     assets: assets,
     onFailureMessageChanged: onFailureMessageChanged,
+    stripStationLabels: stripStationLabels,
+    stationLabelsByStationName: stationLabelsByStationName,
   ),
 );
 
@@ -636,5 +643,37 @@ void main() {
         expect(find.text('노선도 배경 이미지를 불러오지 못했어요.'), findsOneWidget);
       });
     });
+  });
+
+  testWidgets('큰 글자 모드에서는 역명 제거 텍스트 자산과 출처 표기를 함께 그린다', (tester) async {
+    final localAssets = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.text,
+    );
+    addTearDown(localAssets.resetForTest);
+    final labels = routeMapOwnerLabelsByRegionFrom(
+      File(kRouteMapOwnerLabelsAssetPath).readAsStringSync(),
+    );
+    final errors = await _errorsDuring((_) async {
+      await tester.pumpWidget(
+        _view(
+          localAssets,
+          region: '수도권',
+          camera: _smallCamera,
+          attributionText: '출처 표기',
+          stripStationLabels: true,
+          stationLabelsByStationName: labels['seoul'] ?? const {},
+        ),
+      );
+      await pumpUntilBasemapPainted(tester);
+      final labelFree = localAssets.labelFreePicture(
+        _files(localAssets).baseAssetFor('seoul'),
+      );
+      expect(labelFree, isNotNull);
+      await tester.pump(kRouteMapBasemapRasterSettleDelay);
+      await bakeAllBasemapTiles(tester);
+      await pumpUntilQuiet(tester, localAssets);
+    });
+    expect(errors, isEmpty);
+    expect(paintedBasemapPictures(tester), isNotEmpty);
   });
 }

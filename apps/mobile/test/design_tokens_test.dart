@@ -393,4 +393,64 @@ void main() {
       );
     });
   });
+
+  test('EasySubwayPalette 호환 별칭과 copyWith 기본값이 모든 필드를 보존한다', () {
+    for (final palette in [EasySubwayPalette.light, EasySubwayPalette.dark]) {
+      expect(palette.caption, palette.inkMuted);
+      expect(palette.interactionPrimaryPressed, palette.accentPressed);
+      expect(palette.interactionOnPrimary, palette.onLine);
+      expect(palette.brandSignatureMedium, palette.interactionSecondaryBorder);
+      expect(palette.brandSignatureSoft, palette.surfaceBrandStrong);
+      expect(palette.brandSignatureSurface, palette.surfaceSignature);
+      expect(palette.statusDestructive, palette.danger);
+      expect(palette.needsInfo, palette.info);
+      expect(palette.mint, palette.good);
+      expect(palette.mintBorder, palette.good);
+      expect(palette.mintSoft, palette.statusSuccessSurface);
+      expect(palette.amberBorder, palette.warn);
+      expect(palette.amberSoft, palette.statusWarningSurface);
+      expect(palette.redSoft, palette.statusDangerSurface);
+      expect(palette.searchMatchHighlight, palette.mapRegionAccent);
+      expect(palette.nearbyToggleIdleFill, palette.surfaceSubtle);
+      expect(palette.nearbyToggleIdleText, palette.inkSecondary);
+
+      final copied = palette.copyWith();
+      expect(copied.ink, palette.ink);
+      expect(copied.inkSecondary, palette.inkSecondary);
+      expect(copied.inkMuted, palette.inkMuted);
+      expect(copied.line, palette.line);
+      expect(copied.surface, palette.surface);
+      expect(copied.scaffold, palette.scaffold);
+      expect(copied.accent, palette.accent);
+      expect(copied.accentPressed, palette.accentPressed);
+      expect(copied.onPrimary, palette.onPrimary);
+      expect(copied.onLine, palette.onLine);
+      expect(copied.surfaceSubtle, palette.surfaceSubtle);
+      expect(copied.surfaceBrandChrome, palette.surfaceBrandChrome);
+      expect(copied.surfaceBrand, palette.surfaceBrand);
+      expect(copied.surfaceBrandStrong, palette.surfaceBrandStrong);
+      expect(copied.surfaceSignature, palette.surfaceSignature);
+      expect(
+        copied.interactionSecondarySurface,
+        palette.interactionSecondarySurface,
+      );
+      expect(
+        copied.interactionSecondaryBorder,
+        palette.interactionSecondaryBorder,
+      );
+      expect(
+        copied.interactionOnSignatureBorder,
+        palette.interactionOnSignatureBorder,
+      );
+      expect(copied.interactionOnBrand, palette.interactionOnBrand);
+      expect(copied.focusDefault, palette.focusDefault);
+      expect(copied.focusOnSignature, palette.focusOnSignature);
+      expect(copied.decorativeDivider, palette.decorativeDivider);
+      expect(copied.topBarSurface, palette.topBarSurface);
+      expect(copied.topBarForeground, palette.topBarForeground);
+      expect(copied.highContrastText, palette.highContrastText);
+      expect(copied.highContrastPrimary, palette.highContrastPrimary);
+      expect(copied.highContrastSecondary, palette.highContrastSecondary);
+    }
+  });
 }

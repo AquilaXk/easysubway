@@ -1,10 +1,13 @@
 import 'dart:ui';
 
+import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_design_space.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:easysubway_mobile/features/network_map/domain/structured_route_map.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_label_layout.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_large_text_labels.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/structured_route_map_painter.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Size _measureLabel(
@@ -186,6 +189,176 @@ void main() {
         }
       }
     }
+  });
+
+  test('다줄 오너 라벨은 각 줄을 배율에 맞춰 키우고 전체 경계를 합친다', () {
+    final layout = solveRouteMapLargeTextLabelLayout(
+      map: _map(),
+      design: const RouteMapDesignSpace(designScale: 1),
+      entries: [
+        _entry(
+          '서울역',
+          x: 100,
+          y: 100,
+          lines: const [
+            RouteMapOwnerLabelLine(text: '서울역', position: Offset(100, 100)),
+            RouteMapOwnerLabelLine(text: 'Seoul', position: Offset(100, 116)),
+          ],
+        ),
+      ],
+      labelScale: 1.5,
+      logoObstacleRectsSource: const [],
+      measureLabel: _measureLabel,
+    );
+    expect(layout.labels, hasLength(1));
+    expect(layout.labels.single.lines, hasLength(2));
+    expect(
+      layout.labels.single.bounds.height,
+      greaterThanOrEqualTo(
+        layout.labels.single.lines[1].rect.bottom -
+            layout.labels.single.lines[0].rect.top,
+      ),
+    );
+  });
+
+  testWidgets('큰 글자 역명 오버레이는 표시 가능한 라벨만 그리고 갱신·정리한다', (tester) async {
+    const viewport = Size(400, 800);
+    final camera = MapCameraState(
+      sourceBounds: const Rect.fromLTWH(0, 0, 1200, 1200),
+      viewportSize: viewport,
+      center: const Offset(500, 500),
+      scale: 1,
+      minScale: 0.5,
+      maxScale: 4,
+      revision: 0,
+    );
+    const design = RouteMapDesignSpace(designScale: 1);
+    final map = _map(
+      stations: const [
+        RouteMapStructuredStation(
+          stationId: 'center',
+          lineId: 'L1',
+          sequence: 0,
+          position: Offset(500, 500),
+          labelPolygon: [],
+          labelClass: RouteMapLabelClass.regular,
+        ),
+      ],
+    );
+    final labels = {
+      '서울역': [
+        _entry('서울역', x: 500, y: 500, role: 'transfer'),
+        _entry('왼쪽밖', x: -80, y: 500),
+        _entry('위쪽밖', x: 500, y: 20),
+        _entry('오른쪽밖', x: 1000, y: 500),
+        _entry('아래쪽밖', x: 500, y: 900),
+        _entry('버튼근처', x: 600, y: 800),
+      ],
+    };
+    final obstacles = <Rect>[const Rect.fromLTRB(450, 450, 550, 480)];
+    Widget overlay({
+      Map<String, List<RouteMapOwnerLabelEntry>>? source,
+      StructuredRouteMap? sourceMap,
+      RouteMapDesignSpace designSpace = design,
+      double labelScale = 1.5,
+      RouteMapRenderColors colors = RouteMapRenderColors.light,
+      List<Rect> logoObstacles = const [],
+      MapCameraState? cameraState,
+    }) => MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: viewport.width,
+          height: viewport.height,
+          child: RouteMapLargeTextLabelsOverlay(
+            labelsByStationName: source ?? labels,
+            map: sourceMap ?? map,
+            design: designSpace,
+            camera: cameraState ?? camera,
+            sourceOrigin: Offset.zero,
+            labelScale: labelScale,
+            logoObstacleRectsSource: logoObstacles,
+            colors: colors,
+            topInset: 10,
+            bottomInset: 10,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(overlay(logoObstacles: obstacles));
+    expect(find.byType(RouteMapLargeTextLabelsOverlay), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final paint = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .firstWhere((widget) => widget.painter != null);
+    final dynamic painter = paint.painter!;
+    expect(painter.shouldRepaint(painter), isFalse);
+
+    // 같은 입력(별도 Rect 목록, 같은 값)은 다시 만들지 않는다.
+    await tester.pumpWidget(
+      overlay(logoObstacles: <Rect>[const Rect.fromLTRB(450, 450, 550, 480)]),
+    );
+    // 다른 값의 Rect 목록은 다시 만든다.
+    await tester.pumpWidget(
+      overlay(logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)]),
+    );
+    await tester.pumpWidget(
+      overlay(
+        logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)],
+        colors: RouteMapRenderColors.dark,
+      ),
+    );
+    await tester.pumpWidget(
+      overlay(
+        logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)],
+        colors: RouteMapRenderColors.dark,
+        labelScale: 1.8,
+      ),
+    );
+    await tester.pumpWidget(
+      overlay(
+        logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)],
+        colors: RouteMapRenderColors.dark,
+        labelScale: 1.8,
+        designSpace: const RouteMapDesignSpace(designScale: 2),
+      ),
+    );
+    await tester.pumpWidget(
+      overlay(
+        logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)],
+        colors: RouteMapRenderColors.dark,
+        labelScale: 1.8,
+        designSpace: const RouteMapDesignSpace(designScale: 2),
+        sourceMap: _map(),
+      ),
+    );
+    await tester.pumpWidget(
+      overlay(
+        logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)],
+        colors: RouteMapRenderColors.dark,
+        labelScale: 1.8,
+        designSpace: const RouteMapDesignSpace(designScale: 2),
+        sourceMap: _map(),
+        source: {
+          '새역': [_entry('새역', x: 500, y: 500)],
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      overlay(
+        logoObstacles: <Rect>[const Rect.fromLTRB(440, 440, 540, 470)],
+        colors: RouteMapRenderColors.dark,
+        labelScale: 1.8,
+        designSpace: const RouteMapDesignSpace(designScale: 2),
+        sourceMap: _map(),
+        source: {
+          '새역': [_entry('새역', x: 500, y: 500)],
+        },
+        cameraState: camera.copyWith(scale: 1.2),
+      ),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
   });
 
   test('logoObstacles sidecar를 source rect로 파싱한다', () {

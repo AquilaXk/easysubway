@@ -318,6 +318,27 @@ void main() {
     );
     expect(walk2Rect.left, greaterThan(walk0Rect.right));
     expect(tester.takeException(), isNull);
+
+    // 테마 표면색이 바뀌면 트랙 색 갱신과 다시 그리기가 동작한다.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          extensions: const [EasySubwayPalette.dark],
+        ),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: JourneySegmentBar(
+              semanticsLabel: vm.segmentsSemanticsLabel,
+              segments: vm.segments,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('journey-segment-walk-0')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

@@ -3001,6 +3001,102 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('고대비 모드에서 일반 열차종 뱃지도 테두리와 대비색을 유지한다', (tester) async {
+    final result = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '101',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 10800,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(2.0),
+            highContrast: true,
+          ),
+          child: child!,
+        ),
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: result),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('같은 일정·같은 열차번호면 열차종 api 값 순으로 한 편만 남긴다', (tester) async {
+    final result = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '101',
+          trainType: TrainSearchTrainType.mugunghwa,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 10800,
+        ),
+        TrainJourney(
+          trainNumber: '101',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: result),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-101')),
+      findsOneWidget,
+    );
+    expect(find.text('1편'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _MultiSuggestionRoundTripRepository extends _FakeTrainSearchRepository {

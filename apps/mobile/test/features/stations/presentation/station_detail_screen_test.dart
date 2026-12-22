@@ -559,6 +559,37 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('지원하지 않는 실시간 노선은 상단 상태 뱃지를 시간표 모드로 바꾼다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _FakeStationSearchRepository(),
+            realtimeRepository: _UnsupportedRealtimeRepository(),
+            stationId: 'station-sangnoksu',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('시간표'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _UnsupportedRealtimeRepository implements RealtimeRepository {
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    return const RealtimeSnapshot(
+      status: RealtimeSnapshotStatus.unsupported,
+      message: '지원하지 않는 노선입니다.',
+      receivedAt: '',
+      arrivals: [],
+    );
+  }
 }
 
 class _MutableLinesStationRepository extends _FakeStationSearchRepository {
