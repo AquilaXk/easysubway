@@ -157,7 +157,7 @@ void main() {
     testWidgets('묶음을 회색 상자로 감싸지 않는다', (tester) async {
       await _pump(tester);
 
-      for (final title in ['시설정보', '교통약자 시설']) {
+      for (final title in ['시설정보']) {
         expect(find.text(title), findsOneWidget);
         expect(_tintedBoxAround(title), findsNothing);
       }

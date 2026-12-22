@@ -292,7 +292,8 @@ void main() {
     expect(find.text('내리는 문 오른쪽'), findsOneWidget);
     expect(find.text('화장실 개찰구 밖'), findsOneWidget);
     expect(find.text('반대편 이동 불가능'), findsOneWidget);
-    expect(find.text('교통약자 시설'), findsOneWidget);
+    expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
+    expect(find.text('교통약자 시설'), findsNothing);
   });
 
   testWidgets('공식 platformInfo 응답의 승강장·내리는 문·반대편·화장실을 시설정보에 채운다', (

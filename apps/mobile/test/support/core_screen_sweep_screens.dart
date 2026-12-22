@@ -370,7 +370,7 @@ final sweepScreens = <SweepScreen>[
     // 큰 글자에서는 역정보 그리드 항목이 화면 밖에 있어 지연 생성 목록을 스크롤해 연다.
     await scrollAndTapEntry(
       context.tester,
-      find.byKey(const Key('stationFacilityDetailButton-facility-elevator-1')),
+      find.byKey(const Key('stationFacilityCard-facility-elevator-1')),
       scrollable: verticalScrollableIn(const Key('stationDetailSheet')),
     );
   }, find.byKey(const Key('facilityDetailAppBar'))),
