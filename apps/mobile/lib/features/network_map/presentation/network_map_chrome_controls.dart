@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../search_field.dart';
-import '../../ads/ad_slot.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../domain/network_map_models.dart';
 import '../domain/route_map_min_scale.dart';
