@@ -65,8 +65,86 @@ extension _DriftStationSearch on DriftStationRepository {
           ranked: ranked,
         );
       }
-      return _sortAndLimitRankedStations(ranked);
+      final results = _sortAndLimitRankedStations(ranked);
+      if (ranked.length >= _fuzzyFallbackTriggerCount) {
+        return results;
+      }
+      final fuzzyMatches = _collectFuzzyFallbackMatches(
+        stations: stations,
+        regionBitset: filters.regionBitset,
+        lineBitset: filters.lineBitset,
+        normalizedQuery: normalizedQuery,
+        excludedStationIds: {for (final result in results) result.id},
+      );
+      if (fuzzyMatches.isEmpty) {
+        return results;
+      }
+      return [
+        ...results,
+        for (final station in fuzzyMatches) station.toSearchResult(),
+      ];
     });
+  }
+
+  /// 기존 결과가 적을 때만 자모 편집거리 후보를 거리순으로 모은다.
+  /// 길이 차이와 임계값 초과를 먼저 기각해 전수 비교 비용을 줄인다.
+  List<_LocalStationSummary> _collectFuzzyFallbackMatches({
+    required List<_LocalStationSummary> stations,
+    required Uint64List? regionBitset,
+    required Uint64List? lineBitset,
+    required String normalizedQuery,
+    required Set<String> excludedStationIds,
+  }) {
+    final queryJamo = _jamoKey(normalizedQuery);
+    final maxDistance = _fuzzyDistanceLimit(queryJamo.length);
+    if (maxDistance == 0) {
+      return const [];
+    }
+    final previous = List<int>.filled(queryJamo.length + maxDistance + 1, 0);
+    final current = List<int>.filled(queryJamo.length + maxDistance + 1, 0);
+    final matches = <({_LocalStationSummary station, int distance})>[];
+    for (var idx = 0; idx < stations.length; idx++) {
+      if (!_matchesFilterBitsets(idx, regionBitset, lineBitset)) {
+        continue;
+      }
+      final station = stations[idx];
+      if (excludedStationIds.contains(station.id)) {
+        continue;
+      }
+      var bestDistance = maxDistance + 1;
+      for (final termJamo in station.jamoTerms) {
+        final lengthDelta = termJamo.length - queryJamo.length;
+        if (lengthDelta > maxDistance || lengthDelta < -maxDistance) {
+          continue;
+        }
+        final distance = _boundedJamoDistance(
+          queryJamo,
+          termJamo,
+          maxDistance,
+          previous,
+          current,
+        );
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          if (bestDistance == 0) {
+            break;
+          }
+        }
+      }
+      if (bestDistance <= maxDistance) {
+        matches.add((station: station, distance: bestDistance));
+      }
+    }
+    matches.sort((a, b) {
+      final byDistance = a.distance.compareTo(b.distance);
+      if (byDistance != 0) {
+        return byDistance;
+      }
+      final byName = a.station.nameKo.compareTo(b.station.nameKo);
+      return byName != 0 ? byName : a.station.id.compareTo(b.station.id);
+    });
+    final count = math.min(matches.length, _maxFuzzyFallbackResults);
+    return [for (var i = 0; i < count; i++) matches[i].station];
   }
 
   ({Uint64List? regionBitset, Uint64List? lineBitset})?
@@ -391,6 +469,7 @@ class _LocalStationSummary {
 
   List<String>? _normalizedTermsCache;
   List<String>? _chosungTermsCache;
+  List<List<int>>? _jamoTermsCache;
   int? _bloom64Cache;
 
   /// 검색은 역 이름만 본다(한글명·영문명·부역명).
@@ -409,6 +488,13 @@ class _LocalStationSummary {
         .map(_chosungKey)
         .where((key) => key.isNotEmpty)
         .toList(growable: false);
+  }
+
+  /// 퍼지 폴백용 자모 분해 캐시. 첫 폴백 때만 만든다.
+  List<List<int>> get jamoTerms {
+    return _jamoTermsCache ??= [
+      for (final term in _normalizedTerms) _jamoKey(term),
+    ];
   }
 
   /// 64-bit 2-gram Bloom 서명 캐시.
@@ -517,6 +603,12 @@ class _LocalStationSummary {
 
 final _whitespacePattern = RegExp(r'\s+');
 
+/// 기존 결과가 이 수보다 적을 때만 퍼지 폴백을 붙인다.
+const _fuzzyFallbackTriggerCount = 3;
+
+/// 퍼지 폴백이 추가로 붙일 수 있는 최대 역 수.
+const _maxFuzzyFallbackResults = 5;
+
 /// 음절 초성 인덱스(0–18) → 호환 자모.
 const _hangulChoseongCompat = <String>[
   'ㄱ',
@@ -540,8 +632,160 @@ const _hangulChoseongCompat = <String>[
   'ㅎ',
 ];
 
+/// 음절 중성 인덱스(0–20) → 호환 자모.
+const _hangulJungseongCompat = <String>[
+  'ㅏ',
+  'ㅐ',
+  'ㅑ',
+  'ㅒ',
+  'ㅓ',
+  'ㅔ',
+  'ㅕ',
+  'ㅖ',
+  'ㅗ',
+  'ㅘ',
+  'ㅙ',
+  'ㅚ',
+  'ㅛ',
+  'ㅜ',
+  'ㅝ',
+  'ㅞ',
+  'ㅟ',
+  'ㅠ',
+  'ㅡ',
+  'ㅢ',
+  'ㅣ',
+];
+
+/// 음절 종성 인덱스(0–27) → 호환 자모(0은 종성 없음).
+const _hangulJongseongCompat = <String>[
+  '',
+  'ㄱ',
+  'ㄲ',
+  'ㄳ',
+  'ㄴ',
+  'ㄵ',
+  'ㄶ',
+  'ㄷ',
+  'ㄹ',
+  'ㄺ',
+  'ㄻ',
+  'ㄼ',
+  'ㄽ',
+  'ㄾ',
+  'ㄿ',
+  'ㅀ',
+  'ㅁ',
+  'ㅂ',
+  'ㅄ',
+  'ㅅ',
+  'ㅆ',
+  'ㅇ',
+  'ㅈ',
+  'ㅊ',
+  'ㅋ',
+  'ㅌ',
+  'ㅍ',
+  'ㅎ',
+];
+
 String _normalize(String value) {
   return value.toLowerCase().replaceAll(_whitespacePattern, '').trim();
+}
+
+/// 질의 자모 수에 비례한 편집거리 허용치. 너무 짧은 질의는 퍼지 대상에서 뺀다.
+int _fuzzyDistanceLimit(int jamoLength) {
+  if (jamoLength <= 1) {
+    return 0;
+  }
+  return jamoLength <= 6 ? 1 : 2;
+}
+
+/// 음절을 초·중·종성 호환 자모로 펼치고, 현대 자모는 호환 자모로 맞춘다.
+/// 영문·숫자 등은 코드포인트 그대로 둬 자모 단위 거리 비교에 쓴다.
+List<int> _jamoKey(String value) {
+  final jamo = <int>[];
+  for (final rune in value.runes) {
+    if (rune >= 0xAC00 && rune <= 0xD7A3) {
+      final syllableIndex = rune - 0xAC00;
+      jamo.add(_hangulChoseongCompat[syllableIndex ~/ 588].codeUnitAt(0));
+      jamo.add(
+        _hangulJungseongCompat[(syllableIndex % 588) ~/ 28].codeUnitAt(0),
+      );
+      final jongseongIndex = syllableIndex % 28;
+      if (jongseongIndex != 0) {
+        jamo.add(_hangulJongseongCompat[jongseongIndex].codeUnitAt(0));
+      }
+      continue;
+    }
+    if (rune >= 0x3131 && rune <= 0x318E) {
+      jamo.add(rune);
+      continue;
+    }
+    if (rune >= 0x1100 && rune <= 0x1112) {
+      jamo.add(_hangulChoseongCompat[rune - 0x1100].codeUnitAt(0));
+      continue;
+    }
+    if (rune >= 0x1161 && rune <= 0x1175) {
+      jamo.add(_hangulJungseongCompat[rune - 0x1161].codeUnitAt(0));
+      continue;
+    }
+    if (rune >= 0x11A8 && rune <= 0x11C2) {
+      jamo.add(_hangulJongseongCompat[rune - 0x11A8 + 1].codeUnitAt(0));
+      continue;
+    }
+    jamo.add(rune);
+  }
+  return jamo;
+}
+
+/// [maxDistance]를 넘는 순간 행 최솟값으로 조기 종료하는 Levenshtein 거리.
+/// [previous]·[current]는 질의마다 한 번 할당해 후보 간 재사용한다.
+int _boundedJamoDistance(
+  List<int> query,
+  List<int> term,
+  int maxDistance,
+  List<int> previous,
+  List<int> current,
+) {
+  final queryLength = query.length;
+  final termLength = term.length;
+  if ((queryLength - termLength).abs() > maxDistance) {
+    return maxDistance + 1;
+  }
+  var prev = previous;
+  var curr = current;
+  for (var j = 0; j <= termLength; j++) {
+    prev[j] = j;
+  }
+  for (var i = 1; i <= queryLength; i++) {
+    curr[0] = i;
+    var rowMinimum = i;
+    final queryJamo = query[i - 1];
+    for (var j = 1; j <= termLength; j++) {
+      final substitutionCost = queryJamo == term[j - 1] ? 0 : 1;
+      var value = prev[j] + 1;
+      final deletionCost = curr[j - 1] + 1;
+      if (deletionCost < value) {
+        value = deletionCost;
+      }
+      final substitution = prev[j - 1] + substitutionCost;
+      if (substitution < value) {
+        value = substitution;
+      }
+      curr[j] = value;
+      if (value < rowMinimum) {
+        rowMinimum = value;
+      }
+    }
+    if (rowMinimum > maxDistance) {
+      return maxDistance + 1;
+    }
+    final swap = prev;
+    prev = curr;
+    curr = swap;
+  }
+  return prev[termLength];
 }
 
 bool _isHangulJamoRune(int rune) {
