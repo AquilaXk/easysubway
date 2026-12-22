@@ -25,13 +25,13 @@ import 'core_screen_sweep_fixtures.dart';
 import 'journey_result_fixture.dart';
 import 'sweep_journey.dart';
 
-/// 앱에 다크 테마는 없다(`darkTheme` 미정의). 시스템 다크 모드에서도 같은
-/// 테마로 그려지는지 `systemDark` 조합으로 함께 검사해, 다크 테마를 도입하면
-/// 이 표가 바로 새 테마를 검사하게 한다.
+/// `systemDark` 조합은 시스템 다크 모드에서 앱의 다크 테마가 적용되는지
+/// 함께 검사한다.
 enum SweepTheme {
   standard('기본 테마'),
   highContrast('고대비'),
-  systemDark('시스템 다크 모드');
+  systemDark('시스템 다크 모드'),
+  systemDarkHighContrast('시스템 다크 + 고대비');
 
   const SweepTheme(this.label);
 
@@ -39,12 +39,14 @@ enum SweepTheme {
 
   OnboardingViewPreferences get preferences => OnboardingViewPreferences(
     largeTextEnabled: false,
-    highContrastEnabled: this == highContrast,
+    highContrastEnabled: this == highContrast || this == systemDarkHighContrast,
     simpleViewEnabled: false,
   );
 
   Brightness get platformBrightness =>
-      this == systemDark ? Brightness.dark : Brightness.light;
+      this == systemDark || this == systemDarkHighContrast
+      ? Brightness.dark
+      : Brightness.light;
 }
 
 class SweepScreenContext {
