@@ -1888,6 +1888,62 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('무궁화호 101')), findsWidgets);
   });
 
+  testWidgets('같은 구간·시각의 중복 열차는 열차번호가 낮은 한 편만 표시한다', (tester) async {
+    final duplicateScheduleResult = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T12:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '251',
+          trainType: TrainSearchTrainType.ktxSancheon,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '201',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-20T09:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-20T10:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(
+            result: duplicateScheduleResult,
+          ),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-201')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-251')),
+      findsNothing,
+    );
+    expect(find.text('1편'), findsOneWidget);
+  });
+
   testWidgets('역 입력창에서 키보드 검색 액션 제출 시 즉시 역을 조회하고 일치 역을 선택한다', (tester) async {
     final repository = _FakeTrainSearchRepository();
     await tester.pumpWidget(
@@ -2823,6 +2879,62 @@ void main() {
         home: TrainSearchScreen(
           repository: _FakeTrainSearchRepository(result: result),
           now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-201')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-202')),
+      findsOneWidget,
+    );
+    expect(find.text('1편'), findsOneWidget);
+  });
+
+  testWidgets('오늘 05시대 열차는 UTC 기준 관찰 시각과 비교해 제외하고 현재 이후 열차만 보여 준다', (
+    tester,
+  ) async {
+    final result = TrainSearchResult(
+      observedAt: DateTime.parse('2026-12-22T05:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '201',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-12-22T05:30:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-12-22T06:32:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+        TrainJourney(
+          trainNumber: '202',
+          trainType: TrainSearchTrainType.ktx,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-12-22T14:30:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-12-22T15:32:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 23700,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: result),
+          now: () => DateTime.utc(2026, 12, 22, 5),
         ),
       ),
     );

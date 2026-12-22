@@ -112,6 +112,32 @@ class TrainSearchServiceTest {
 	}
 
 	@Test
+	void deduplicatesSameScheduleAcrossTrainTypesKeepingLowestCanonicalTrainNumber() {
+		provider.catalogTrainTypes = List.of(
+			new TrainType("KTX", "KTX", List.of("00")),
+			new TrainType("KTX_SANCHEON", "KTX-산천", List.of("01"))
+		);
+		provider.searchResponses = query -> List.of(new Journey(
+			"KTX".equals(query.trainType()) ? "251" : "201",
+			query.trainType(),
+			query.departureStationId(), query.departureStationName(),
+			OffsetDateTime.parse(query.departureDate() + "T05:00:00+09:00"),
+			query.arrivalStationId(), query.arrivalStationName(),
+			OffsetDateTime.parse(query.departureDate() + "T06:00:00+09:00"),
+			60, 10_000
+		));
+
+		var result = service.search(new SearchCriteria(
+			"NAT010000", "NAT011668", LocalDate.parse("2026-07-20"), null, null
+		));
+
+		assertThat(result.outbound()).singleElement().satisfies(journey -> {
+			assertThat(journey.trainNumber()).isEqualTo("201");
+			assertThat(journey.trainType()).isEqualTo("KTX_SANCHEON");
+		});
+	}
+
+	@Test
 	void passesEveryProviderCodeAndStationNameInOneCanonicalLegQuery() {
 		service.search(criteria(null));
 
@@ -962,6 +988,7 @@ class TrainSearchServiceTest {
 		private volatile String blockingTrainType;
 		private volatile String failureCode;
 		private volatile String failingTrainType;
+		private volatile java.util.function.Function<LegQuery, List<Journey>> searchResponses;
 		private volatile Runnable beforeCatalogReturn = () -> {};
 		private volatile Runnable beforeSearchReturn = () -> {};
 		private volatile List<Station> catalogStations = List.of(
@@ -1026,14 +1053,30 @@ class TrainSearchServiceTest {
 				}
 			}
 			beforeSearchReturn.run();
+			if (searchResponses != null) return searchResponses.apply(query);
+			int offsetMinutes = switch (query.trainType()) {
+				case "KTX" -> 0;
+				case "KTX_SANCHEON" -> 10;
+				case "ITX_MAUM" -> 20;
+				case "ITX_SAEMAEUL" -> 30;
+				case "SAEMAEUL" -> 40;
+				case "MUGUNGHWA" -> 50;
+				case "NURIRO" -> 60;
+				default -> 70;
+			};
 			return List.of(new Journey(
 				"101", query.trainType(),
 				query.departureStationId(), query.departureStationName(),
-				OffsetDateTime.parse(query.departureDate() + "T09:00:00+09:00"),
+				OffsetDateTime.parse(query.departureDate() + "T" + clockAt(9, offsetMinutes) + "+09:00"),
 				query.arrivalStationId(), query.arrivalStationName(),
-				OffsetDateTime.parse(query.departureDate() + "T10:00:00+09:00"),
+				OffsetDateTime.parse(query.departureDate() + "T" + clockAt(10, offsetMinutes) + "+09:00"),
 				60, 10_000
 			));
+		}
+
+		private static String clockAt(int baseHour, int offsetMinutes) {
+			int totalMinutes = baseHour * 60 + offsetMinutes;
+			return "%02d:%02d:00".formatted(totalMinutes / 60, totalMinutes % 60);
 		}
 	}
 

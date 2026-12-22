@@ -17,6 +17,13 @@ Widget _host(Widget child) => MaterialApp(
   home: Scaffold(body: Center(child: child)),
 );
 
+class _CollapsedAdBannerSlot extends AdBannerSlot {
+  const _CollapsedAdBannerSlot({required super.slotKey});
+
+  @override
+  bool get collapses => true;
+}
+
 void main() {
   testWidgets('lookup toast는 exact surface와 2-line message를 렌더한다', (
     tester,
@@ -1033,6 +1040,21 @@ void main() {
     expect(slot.height, kAdBannerSlotStandardHeight);
     expect(slot.showTopDivider, isTrue);
     expect(slot.child, isNull);
+  });
+
+  testWidgets('bottom-ad banner는 접힌 광고 슬롯이면 안전영역을 예약하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        const NetworkMapBottomAdBanner(
+          slot: _CollapsedAdBannerSlot(
+            slotKey: Key('networkMapBottomAdBanner'),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SafeArea), findsNothing);
+    expect(tester.getSize(find.byType(NetworkMapBottomAdBanner)), Size.zero);
   });
 
   test('root는 direct owner만 소비하고 private compatibility surface가 없다', () {
