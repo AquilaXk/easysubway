@@ -353,4 +353,141 @@ void main() {
       throwsA(isA<RealtimeException>()),
     );
   });
+
+  test('realtime API 저장소는 열차 칸별 혼잡도를 파싱하고 잘못된 칸은 버린다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      expect(request.uri.path, '/api/v1/realtime/train-congestion');
+      expect(request.uri.queryParameters['lineId'], 'seoul-4');
+      expect(request.uri.queryParameters['trainNo'], '4123');
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'status': 'FRESH',
+              'receivedAt': '2026-12-22T13:00:00Z',
+              'providerId': 'seoul-metro-congestion',
+              'lineId': 'seoul-4',
+              'trainNo': '4123',
+              'cars': [
+                {'carNumber': 2, 'grade': '보통', 'ratePercent': 50},
+                {'carNumber': 1, 'grade': '여유', 'ratePercent': 35.5},
+                {'carNumber': 3, 'grade': '알수없음', 'ratePercent': 70},
+                {'carNumber': 4, 'grade': '주의', 'ratePercent': -1},
+              ],
+            },
+          }),
+        );
+      await request.response.close();
+    });
+    final repository = RealtimeApiRepository(
+      baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+
+    final snapshot = await repository.trainCongestion(
+      const RealtimeTrainCongestionQuery(lineId: 'seoul-4', trainNo: '4123'),
+    );
+
+    expect(snapshot.status, RealtimeSnapshotStatus.fresh);
+    expect(snapshot.hasCars, isTrue);
+    expect(snapshot.cars.map((car) => car.carNumber), orderedEquals([1, 2]));
+    expect(snapshot.cars.first.grade, RealtimeTrainCongestionGrade.relaxed);
+    expect(snapshot.cars.first.rateLabel, '35.5%');
+    expect(snapshot.cars.last.rateLabel, '50%');
+  });
+
+  test('RealtimeTrainCongestionQuery 동등성과 Unavailable 저장소 동작', () async {
+    const q1 = RealtimeTrainCongestionQuery(lineId: 'seoul-4', trainNo: '4123');
+    const q2 = RealtimeTrainCongestionQuery(lineId: 'seoul-4', trainNo: '4123');
+    const q3 = RealtimeTrainCongestionQuery(lineId: 'seoul-4', trainNo: '4124');
+    expect(q1, equals(q2));
+    expect(q1.hashCode, equals(q2.hashCode));
+    expect(q1 == q3, isFalse);
+
+    const unavailable = UnavailableRealtimeRepository();
+    final snapshot = await unavailable.trainCongestion(q1);
+    expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+    expect(snapshot.hasCars, isFalse);
+  });
+
+  test('realtime API 저장소는 칸별 혼잡도 파싱 예외를 RealtimeException으로 감싼다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write('not-valid-json');
+      await request.response.close();
+    });
+    final repository = RealtimeApiRepository(
+      baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+
+    await expectLater(
+      repository.trainCongestion(
+        const RealtimeTrainCongestionQuery(lineId: 'seoul-4', trainNo: '4123'),
+      ),
+      throwsA(isA<RealtimeException>()),
+    );
+  });
+
+  test(
+    'realtime API 저장소는 칸별 혼잡도 문자열 혼잡률을 허용하고 오류 응답을 RealtimeException으로 닫는다',
+    () async {
+      var returnError = false;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode(
+              returnError
+                  ? {
+                      'success': false,
+                      'message': '칸별 혼잡도를 불러오지 못했어요.',
+                      'code': 'REALTIME_UNAVAILABLE',
+                      'correlationId': 'test',
+                    }
+                  : {
+                      'success': true,
+                      'data': {
+                        'status': 'FRESH',
+                        'cars': [
+                          {
+                            'carNumber': 1,
+                            'grade': '여유',
+                            'ratePercent': '35.5',
+                          },
+                        ],
+                      },
+                    },
+            ),
+          );
+        await request.response.close();
+      });
+      final repository = RealtimeApiRepository(
+        baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+      );
+      const query = RealtimeTrainCongestionQuery(
+        lineId: 'seoul-4',
+        trainNo: '4123',
+      );
+
+      final snapshot = await repository.trainCongestion(query);
+      expect(snapshot.cars.single.ratePercent, 35.5);
+
+      returnError = true;
+      await expectLater(
+        repository.trainCongestion(query),
+        throwsA(isA<RealtimeException>()),
+      );
+    },
+  );
 }

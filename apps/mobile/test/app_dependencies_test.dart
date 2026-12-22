@@ -811,75 +811,110 @@ void main() {
     },
   );
 
-  test('기본 lazy 실시간 저장소는 baseUri 유무에 따라 trainPositions를 위임·캐시한다', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
-    server.listen((request) async {
-      request.response
-        ..statusCode = HttpStatus.ok
-        ..headers.contentType = ContentType.json
-        ..write(
-          jsonEncode({
-            'success': true,
-            'data': {
-              'status': 'FRESH',
-              'receivedAt': '2026-12-20T09:00:01Z',
-              'trainPositions': <Object?>[],
-            },
-          }),
-        );
-      await request.response.close();
-    });
+  test(
+    '기본 lazy 실시간 저장소는 baseUri 유무에 따라 trainPositions·trainCongestion을 위임·캐시한다',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((request) async {
+        final isCongestion =
+            request.uri.path == '/api/v1/realtime/train-congestion';
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'status': 'FRESH',
+                'receivedAt': '2026-12-20T09:00:01Z',
+                if (isCongestion) ...{
+                  'lineId': 'seoul-4',
+                  'trainNo': '4123',
+                  'cars': [
+                    {'carNumber': 1, 'grade': '여유', 'ratePercent': 30},
+                  ],
+                } else
+                  'trainPositions': <Object?>[],
+              },
+            }),
+          );
+        await request.response.close();
+      });
 
-    final catalogDatabase = CatalogDatabase.memory();
-    addTearDown(catalogDatabase.close);
+      final catalogDatabase = CatalogDatabase.memory();
+      addTearDown(catalogDatabase.close);
 
-    var nullReads = 0;
-    final withoutUri = AppDependencies.resolve(
-      catalogDatabase: catalogDatabase,
-      reportRepository: const UnavailableFacilityReportRepository(),
-      apiBaseUri: () {
-        nullReads += 1;
-        return null;
-      },
-      enablePushNotifications: false,
-    );
-    addTearDown(() => withoutUri.close(force: true));
-    final unavailableSnapshot =
-        await (withoutUri.realtimeRepository as RealtimeTrainPositionRepository)
-            .trainPositions(
-              const RealtimeTrainPositionQuery(
-                lineId: 'seoul-4',
-                lineName: '4호선',
-                providerLineId: '1004',
-              ),
-            );
-    expect(unavailableSnapshot.status, RealtimeSnapshotStatus.unavailable);
-    expect(nullReads, 1);
+      var nullReads = 0;
+      final withoutUri = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        reportRepository: const UnavailableFacilityReportRepository(),
+        apiBaseUri: () {
+          nullReads += 1;
+          return null;
+        },
+        enablePushNotifications: false,
+      );
+      addTearDown(() => withoutUri.close(force: true));
+      final unavailableSnapshot =
+          await (withoutUri.realtimeRepository
+                  as RealtimeTrainPositionRepository)
+              .trainPositions(
+                const RealtimeTrainPositionQuery(
+                  lineId: 'seoul-4',
+                  lineName: '4호선',
+                  providerLineId: '1004',
+                ),
+              );
+      expect(unavailableSnapshot.status, RealtimeSnapshotStatus.unavailable);
+      final unavailableCongestion =
+          await (withoutUri.realtimeRepository
+                  as RealtimeTrainCongestionRepository)
+              .trainCongestion(
+                const RealtimeTrainCongestionQuery(
+                  lineId: 'seoul-4',
+                  trainNo: '4123',
+                ),
+              );
+      expect(unavailableCongestion.status, RealtimeSnapshotStatus.unavailable);
+      expect(unavailableCongestion.cars, isEmpty);
+      expect(nullReads, 1);
 
-    var liveReads = 0;
-    final withUri = AppDependencies.resolve(
-      catalogDatabase: catalogDatabase,
-      reportRepository: const UnavailableFacilityReportRepository(),
-      apiBaseUri: () {
-        liveReads += 1;
-        return Uri.parse('http://${server.address.host}:${server.port}');
-      },
-      enablePushNotifications: false,
-    );
-    addTearDown(() => withUri.close(force: true));
-    final liveSnapshot =
-        await (withUri.realtimeRepository as RealtimeTrainPositionRepository)
-            .trainPositions(
-              const RealtimeTrainPositionQuery(
-                lineId: 'seoul-4',
-                lineName: '4호선',
-                providerLineId: '1004',
-              ),
-            );
-    expect(liveSnapshot.status, RealtimeSnapshotStatus.fresh);
-    expect(liveReads, 1);
-  });
+      var liveReads = 0;
+      final withUri = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        reportRepository: const UnavailableFacilityReportRepository(),
+        apiBaseUri: () {
+          liveReads += 1;
+          return Uri.parse('http://${server.address.host}:${server.port}');
+        },
+        enablePushNotifications: false,
+      );
+      addTearDown(() => withUri.close(force: true));
+      final liveSnapshot =
+          await (withUri.realtimeRepository as RealtimeTrainPositionRepository)
+              .trainPositions(
+                const RealtimeTrainPositionQuery(
+                  lineId: 'seoul-4',
+                  lineName: '4호선',
+                  providerLineId: '1004',
+                ),
+              );
+      expect(liveSnapshot.status, RealtimeSnapshotStatus.fresh);
+      final liveCongestion =
+          await (withUri.realtimeRepository
+                  as RealtimeTrainCongestionRepository)
+              .trainCongestion(
+                const RealtimeTrainCongestionQuery(
+                  lineId: 'seoul-4',
+                  trainNo: '4123',
+                ),
+              );
+      expect(liveCongestion.status, RealtimeSnapshotStatus.fresh);
+      expect(liveCongestion.cars, hasLength(1));
+      expect(liveReads, 1);
+    },
+  );
 }
 
 class _ThrowingWidgetAttestor implements JourneyV3IntegrityAttestor {

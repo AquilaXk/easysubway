@@ -116,6 +116,32 @@ class RealtimeControllerTest {
 	}
 
 	@Test
+	@DisplayName("지원하지 않는 노선의 칸별 혼잡도 조회는 200 UNSUPPORTED로 닫는다")
+	void unsupportedTrainCongestionLineReturnsUnsupported() throws Exception {
+		mockMvc.perform(get("/api/v1/realtime/train-congestion")
+				.param("lineId", "line-41a8c75ec9d8")
+				.param("lineName", "3호선")
+				.param("trainNo", "3123"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data.status").value("UNSUPPORTED"))
+			.andExpect(jsonPath("$.data.fallbackCode").value("UNSUPPORTED_LINE"))
+			.andExpect(jsonPath("$.data.cars").isEmpty());
+	}
+
+	@Test
+	@DisplayName("칸별 혼잡도 API도 provider credential query parameter를 거부한다")
+	void trainCongestionRejectsProviderCredentialParameter() throws Exception {
+		mockMvc.perform(get("/api/v1/realtime/train-congestion")
+				.param("lineId", "seoul-4")
+				.param("trainNo", "4123")
+				.param("serviceKey", "raw-provider-secret"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(content().string(not(containsString("raw-provider-secret"))));
+	}
+
+	@Test
 	@DisplayName("실시간 도착 정보 결측 시 UNAVAILABLE 상태를 명시적으로 반환한다")
 	void missingArrivalsReturnExplicitUnavailableStatus() throws Exception {
 		TestRealtimeProviderConfiguration.returnEmpty = true;

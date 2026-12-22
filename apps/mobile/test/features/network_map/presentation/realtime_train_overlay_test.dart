@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:clock/clock.dart';
+import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/application/realtime_train_controller.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_labels_cache.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_nodes_cache.dart';
@@ -129,6 +130,156 @@ NetworkMapData _capitalCorridorData() => const NetworkMapData(
     ),
   ],
 );
+
+class _StubTrainCongestionRepository
+    implements RealtimeTrainCongestionRepository {
+  _StubTrainCongestionRepository(this.handler);
+
+  final Future<RealtimeTrainCongestionSnapshot> Function(
+    RealtimeTrainCongestionQuery query,
+  )
+  handler;
+  final List<RealtimeTrainCongestionQuery> calls = [];
+
+  @override
+  Future<RealtimeTrainCongestionSnapshot> trainCongestion(
+    RealtimeTrainCongestionQuery query,
+  ) {
+    calls.add(query);
+    return handler(query);
+  }
+}
+
+RealtimeTrainCongestionSnapshot _tenCarCongestionSnapshot() {
+  const grades = RealtimeTrainCongestionGrade.values;
+  return RealtimeTrainCongestionSnapshot(
+    status: RealtimeSnapshotStatus.fresh,
+    cars: [
+      for (var i = 1; i <= 10; i += 1)
+        RealtimeTrainCarCongestion(
+          carNumber: i,
+          grade: grades[(i - 1) % grades.length],
+          ratePercent: 35.5 + i,
+        ),
+    ],
+  );
+}
+
+NetworkMapData _line3CorridorData() => const NetworkMapData(
+  regions: [NetworkMapRegion(name: '수도권')],
+  selectedRegion: '수도권',
+  lines: [
+    NetworkMapLine(
+      id: 'line-41a8c75ec9d8',
+      name: '수도권 3호선',
+      color: '#EF7C1C',
+      region: '수도권',
+    ),
+  ],
+  stations: [
+    NetworkMapStation(
+      id: 'st-line3-1',
+      nameKo: '상록수',
+      nameEn: 'Sangnoksu',
+      region: '수도권',
+      lineId: 'line-41a8c75ec9d8',
+      stationCode: '348',
+      sequence: 1,
+      position: NetworkMapPosition(
+        x: 100,
+        y: 120,
+        labelDx: 0,
+        labelDy: 0,
+        upPath: '',
+        downPath: '',
+        sourceId: 'test',
+      ),
+    ),
+    NetworkMapStation(
+      id: 'st-line3-2',
+      nameKo: '한대앞',
+      nameEn: 'Handaeap',
+      region: '수도권',
+      lineId: 'line-41a8c75ec9d8',
+      stationCode: '349',
+      sequence: 2,
+      position: NetworkMapPosition(
+        x: 200,
+        y: 120,
+        labelDx: 0,
+        labelDy: 0,
+        upPath: '',
+        downPath: '',
+        sourceId: 'test',
+      ),
+    ),
+    NetworkMapStation(
+      id: 'st-line3-3',
+      nameKo: '중앙',
+      nameEn: 'Jungang',
+      region: '수도권',
+      lineId: 'line-41a8c75ec9d8',
+      stationCode: '350',
+      sequence: 3,
+      position: NetworkMapPosition(
+        x: 300,
+        y: 120,
+        labelDx: 0,
+        labelDy: 0,
+        upPath: '',
+        downPath: '',
+        sourceId: 'test',
+      ),
+    ),
+  ],
+  edges: [
+    NetworkMapEdge(
+      id: 'e1',
+      lineId: 'line-41a8c75ec9d8',
+      fromStationId: 'st-line3-1',
+      toStationId: 'st-line3-2',
+      accessibilityStatus: 'GOOD',
+      reliabilityScore: 100,
+    ),
+    NetworkMapEdge(
+      id: 'e2',
+      lineId: 'line-41a8c75ec9d8',
+      fromStationId: 'st-line3-2',
+      toStationId: 'st-line3-3',
+      accessibilityStatus: 'GOOD',
+      reliabilityScore: 100,
+    ),
+  ],
+  positionSources: [],
+  lineTracks: [
+    NetworkMapLineTrack(
+      lineId: 'line-41a8c75ec9d8',
+      paths: ['M 100 120 L 200 120 L 300 120'],
+    ),
+  ],
+);
+
+void _expectTrainCongestionCarLabel(
+  WidgetTester tester,
+  int carNumber,
+  RealtimeTrainCongestionGrade grade,
+  String rateLabel,
+) {
+  final cell = find.byKey(Key('realtimeTrainCarCongestion-$carNumber'));
+  expect(cell, findsOneWidget);
+  expect(
+    find.descendant(of: cell, matching: find.text('$carNumber칸')),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(of: cell, matching: find.text(grade.label)),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(of: cell, matching: find.text(rateLabel)),
+    findsOneWidget,
+  );
+}
 
 void main() {
   setUp(() {
@@ -274,6 +425,310 @@ void main() {
     expect(
       find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
       findsNothing,
+    );
+  });
+
+  testWidgets('지원 노선 열차를 탭하면 칸별 혼잡도 등급·혼잡률·등급 색상을 표시한다', (tester) async {
+    final positionRepo = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1004',
+        stationName: '한대앞',
+        trainNo: '4612',
+        trainStatus: '2',
+        direction: '1',
+        destination: '중앙',
+      ),
+    ]);
+    final congestionRepo = _StubTrainCongestionRepository(
+      (_) async => _tenCarCongestionSnapshot(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapObscuredTop(
+            inset: const NetworkMapTopInsetMeasured(0),
+            child: NetworkMapCanvas(
+              data: _capitalCorridorData(),
+              initialViewport: null,
+              focusedStationId: null,
+              preserveFocusedStationScale: false,
+              selectedStationId: null,
+              selectionClearRevision: 0,
+              onSetOrigin: (_) {},
+              onSetWaypoint: (_) {},
+              onSetDestination: (_) {},
+              onClearOrigin: () {},
+              onClearWaypoint: () {},
+              onClearDestination: () {},
+              onViewportChanged: (_) {},
+              onSelectionDismissed: () {},
+              onStationTapped: (_) {},
+              realtimeTrainPositionRepository: positionRepo,
+              realtimeTrainCongestionRepository: congestionRepo,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('realtimeTrainHitTarget-seoul-4|4612')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(congestionRepo.calls, hasLength(1));
+    expect(congestionRepo.calls.single.lineId, 'seoul-4');
+    expect(congestionRepo.calls.single.trainNo, '4612');
+    expect(
+      find.byKey(const Key('realtimeTrainCongestionSection')),
+      findsOneWidget,
+    );
+    expect(find.text('칸별 혼잡도'), findsOneWidget);
+    _expectTrainCongestionCarLabel(
+      tester,
+      1,
+      RealtimeTrainCongestionGrade.relaxed,
+      '36.5%',
+    );
+    _expectTrainCongestionCarLabel(
+      tester,
+      2,
+      RealtimeTrainCongestionGrade.normal,
+      '37.5%',
+    );
+    _expectTrainCongestionCarLabel(
+      tester,
+      3,
+      RealtimeTrainCongestionGrade.caution,
+      '38.5%',
+    );
+    _expectTrainCongestionCarLabel(
+      tester,
+      4,
+      RealtimeTrainCongestionGrade.crowded,
+      '39.5%',
+    );
+    _expectTrainCongestionCarLabel(
+      tester,
+      10,
+      RealtimeTrainCongestionGrade.normal,
+      '45.5%',
+    );
+    final firstCellDecorations = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byKey(const Key('realtimeTrainCarCongestion-1')),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .toList();
+    expect(
+      firstCellDecorations
+          .map((box) => (box.decoration as ShapeDecoration).color)
+          .toList(),
+      contains(EasySubwayCongestionColors.relaxedSurface),
+    );
+  });
+
+  testWidgets('비지원 노선 열차는 혼잡도를 조회하지 않고 혼잡도 UI·없음 문구도 표시하지 않는다', (tester) async {
+    final positionRepo = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1003',
+        stationName: '한대앞',
+        trainNo: '3612',
+        trainStatus: '2',
+        direction: '1',
+        destination: '중앙',
+      ),
+    ]);
+    final congestionRepo = _StubTrainCongestionRepository(
+      (_) async => _tenCarCongestionSnapshot(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapObscuredTop(
+            inset: const NetworkMapTopInsetMeasured(0),
+            child: NetworkMapCanvas(
+              data: _line3CorridorData(),
+              initialViewport: null,
+              focusedStationId: null,
+              preserveFocusedStationScale: false,
+              selectedStationId: null,
+              selectionClearRevision: 0,
+              onSetOrigin: (_) {},
+              onSetWaypoint: (_) {},
+              onSetDestination: (_) {},
+              onClearOrigin: () {},
+              onClearWaypoint: () {},
+              onClearDestination: () {},
+              onViewportChanged: (_) {},
+              onSelectionDismissed: () {},
+              onStationTapped: (_) {},
+              realtimeTrainPositionRepository: positionRepo,
+              realtimeTrainCongestionRepository: congestionRepo,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('realtimeTrainHitTarget-line-41a8c75ec9d8|3612')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-line-41a8c75ec9d8|3612')),
+      findsOneWidget,
+    );
+    expect(congestionRepo.calls, isEmpty);
+    expect(
+      find.byKey(const Key('realtimeTrainCongestionSection')),
+      findsNothing,
+    );
+    expect(find.textContaining('혼잡도'), findsNothing);
+  });
+
+  testWidgets('지원 노선이라도 혼잡도 조회가 실패하거나 데이터가 없으면 혼잡도 UI만 숨기고 열차 정보는 표시한다', (
+    tester,
+  ) async {
+    final positionRepo = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1004',
+        stationName: '한대앞',
+        trainNo: '4612',
+        trainStatus: '2',
+        direction: '1',
+        destination: '중앙',
+      ),
+    ]);
+    final congestionRepo = _StubTrainCongestionRepository(
+      (_) async => const RealtimeTrainCongestionSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'PROVIDER_UNAVAILABLE',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkMapObscuredTop(
+            inset: const NetworkMapTopInsetMeasured(0),
+            child: NetworkMapCanvas(
+              data: _capitalCorridorData(),
+              initialViewport: null,
+              focusedStationId: null,
+              preserveFocusedStationScale: false,
+              selectedStationId: null,
+              selectionClearRevision: 0,
+              onSetOrigin: (_) {},
+              onSetWaypoint: (_) {},
+              onSetDestination: (_) {},
+              onClearOrigin: () {},
+              onClearWaypoint: () {},
+              onClearDestination: () {},
+              onViewportChanged: (_) {},
+              onSelectionDismissed: () {},
+              onStationTapped: (_) {},
+              realtimeTrainPositionRepository: positionRepo,
+              realtimeTrainCongestionRepository: congestionRepo,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('realtimeTrainHitTarget-seoul-4|4612')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(congestionRepo.calls, hasLength(1));
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
+      findsOneWidget,
+    );
+    expect(find.text('4612열차'), findsOneWidget);
+    expect(find.text('한대앞역 출발'), findsOneWidget);
+    expect(
+      find.byKey(const Key('realtimeTrainCongestionSection')),
+      findsNothing,
+    );
+    expect(find.textContaining('혼잡도'), findsNothing);
+  });
+
+  testWidgets('혼잡도 저장소가 교체되면 열린 열차 팝오버의 혼잡도 영역을 비운다', (tester) async {
+    final positionRepo = _StubTrainPositionRepository(const [
+      RealtimeTrainPosition(
+        lineId: '1004',
+        stationName: '한대앞',
+        trainNo: '4612',
+        trainStatus: '2',
+        direction: '1',
+        destination: '중앙',
+      ),
+    ]);
+    final congestionRepo1 = _StubTrainCongestionRepository(
+      (_) async => _tenCarCongestionSnapshot(),
+    );
+    final congestionRepo2 = _StubTrainCongestionRepository(
+      (_) async => _tenCarCongestionSnapshot(),
+    );
+    Widget build(RealtimeTrainCongestionRepository congestionRepo) {
+      return MaterialApp(
+        home: Scaffold(
+          body: NetworkMapObscuredTop(
+            inset: const NetworkMapTopInsetMeasured(0),
+            child: NetworkMapCanvas(
+              data: _capitalCorridorData(),
+              initialViewport: null,
+              focusedStationId: null,
+              preserveFocusedStationScale: false,
+              selectedStationId: null,
+              selectionClearRevision: 0,
+              onSetOrigin: (_) {},
+              onSetWaypoint: (_) {},
+              onSetDestination: (_) {},
+              onClearOrigin: () {},
+              onClearWaypoint: () {},
+              onClearDestination: () {},
+              onViewportChanged: (_) {},
+              onSelectionDismissed: () {},
+              onStationTapped: (_) {},
+              realtimeTrainPositionRepository: positionRepo,
+              realtimeTrainCongestionRepository: congestionRepo,
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(build(congestionRepo1));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('realtimeTrainHitTarget-seoul-4|4612')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('realtimeTrainCongestionSection')),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(build(congestionRepo2));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('realtimeTrainCongestionSection')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('realtimeTrainPopover-seoul-4|4612')),
+      findsOneWidget,
     );
   });
 

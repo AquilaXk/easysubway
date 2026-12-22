@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
+import '../../realtime/realtime_repository.dart';
 import '../application/realtime_train_controller.dart';
 import '../domain/map_camera.dart';
 import '../domain/realtime_train_projector.dart';
@@ -533,15 +534,20 @@ class RealtimeTrainPopover extends StatelessWidget {
   const RealtimeTrainPopover({
     required this.train,
     required this.onClose,
+    this.congestion,
     super.key,
   });
 
   final ProjectedRealtimeTrain train;
+  final RealtimeTrainCongestionSnapshot? congestion;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final destinationText = train.destinationLabel;
+    final cars = congestion?.status == RealtimeSnapshotStatus.fresh
+        ? congestion!.cars
+        : const <RealtimeTrainCarCongestion>[];
     return Semantics(
       container: true,
       label:
@@ -645,6 +651,10 @@ class RealtimeTrainPopover extends StatelessWidget {
                   fontSize: 12,
                 ),
               ),
+              if (cars.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _TrainCarCongestionSection(cars: cars),
+              ],
               const SizedBox(height: 4),
               Text(
                 '운행 정보 기준 위치',
@@ -660,6 +670,216 @@ class RealtimeTrainPopover extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+({Color surface, Color content}) _congestionPalette(
+  RealtimeTrainCongestionGrade grade,
+) {
+  return switch (grade) {
+    RealtimeTrainCongestionGrade.relaxed => (
+      surface: EasySubwayCongestionColors.relaxedSurface,
+      content: EasySubwayCongestionColors.relaxedContent,
+    ),
+    RealtimeTrainCongestionGrade.normal => (
+      surface: EasySubwayCongestionColors.normalSurface,
+      content: EasySubwayCongestionColors.normalContent,
+    ),
+    RealtimeTrainCongestionGrade.caution => (
+      surface: EasySubwayCongestionColors.cautionSurface,
+      content: EasySubwayCongestionColors.cautionContent,
+    ),
+    RealtimeTrainCongestionGrade.crowded => (
+      surface: EasySubwayCongestionColors.crowdedSurface,
+      content: EasySubwayCongestionColors.crowdedContent,
+    ),
+  };
+}
+
+class _TrainCarCongestionSection extends StatelessWidget {
+  const _TrainCarCongestionSection({required this.cars});
+
+  final List<RealtimeTrainCarCongestion> cars;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = cars
+        .map((car) => '${car.carNumber}칸 ${car.grade.label} ${car.rateLabel}')
+        .join(', ');
+    return Semantics(
+      container: true,
+      label: '칸별 혼잡도 $summary',
+      child: ExcludeSemantics(
+        child: Column(
+          key: const Key('realtimeTrainCongestionSection'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(
+              height: 1,
+              width: double.infinity,
+              child: ColoredBox(color: EasySubwayPopoverColors.actionSurface),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '칸별 혼잡도',
+              style: TextStyle(
+                color: EasySubwayPopoverColors.onSurface,
+                fontSize: 11,
+                fontWeight: EasySubwayFontWeight.emphasis,
+                height: 1.1,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 3,
+              children: [
+                for (final grade in RealtimeTrainCongestionGrade.values)
+                  _CongestionLegendItem(grade: grade),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 2.0;
+                final cellWidth =
+                    (constraints.maxWidth - gap * (cars.length - 1)) /
+                    cars.length;
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < cars.length; i += 1) ...[
+                      if (i > 0) const SizedBox(width: gap),
+                      SizedBox(
+                        width: cellWidth,
+                        child: _TrainCarCongestionCell(car: cars[i]),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CongestionLegendItem extends StatelessWidget {
+  const _CongestionLegendItem({required this.grade});
+
+  final RealtimeTrainCongestionGrade grade;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = _congestionPalette(grade);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 6,
+          height: 6,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: palette.content,
+              shape: const CircleBorder(),
+            ),
+          ),
+        ),
+        const SizedBox(width: 3),
+        Text(
+          grade.label,
+          style: TextStyle(
+            color: EasySubwayPopoverColors.onSurface.withValues(alpha: 0.78),
+            fontSize: 8.5,
+            height: 1.0,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TrainCarCongestionCell extends StatelessWidget {
+  const _TrainCarCongestionCell({required this.car});
+
+  final RealtimeTrainCarCongestion car;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = _congestionPalette(car.grade);
+    final secondary = EasySubwayPopoverColors.onSurface.withValues(alpha: 0.85);
+    return KeyedSubtree(
+      key: Key('realtimeTrainCarCongestion-${car.carNumber}'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            height: 12,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${car.carNumber}칸',
+                maxLines: 1,
+                style: TextStyle(
+                  color: secondary,
+                  fontSize: 9,
+                  fontWeight: EasySubwayFontWeight.emphasis,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          SizedBox(
+            width: double.infinity,
+            height: 22,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: palette.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+                ),
+              ),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Text(
+                      car.grade.label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: palette.content,
+                        fontSize: 9,
+                        fontWeight: EasySubwayFontWeight.emphasis,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          SizedBox(
+            width: double.infinity,
+            height: 12,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                car.rateLabel,
+                maxLines: 1,
+                style: TextStyle(color: secondary, fontSize: 8.5, height: 1.0),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

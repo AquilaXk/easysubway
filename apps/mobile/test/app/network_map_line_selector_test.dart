@@ -5,8 +5,10 @@ import 'package:easysubway_mobile/features/network_map/data/network_map_owner_la
 import 'package:easysubway_mobile/features/network_map/application/network_map_region_bridge.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_nodes_cache.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/network_map_canvas.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_assets.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_view.dart';
+import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/route_draft/application/route_draft_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,9 +128,27 @@ class _TwoRegionRepository implements NetworkMapRepository {
         );
 }
 
+class _RealtimeRepositoryStub
+    implements RealtimeRepository, RealtimeTrainCongestionRepository {
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    return const RealtimeSnapshot.unavailable();
+  }
+
+  @override
+  Future<RealtimeTrainCongestionSnapshot> trainCongestion(
+    RealtimeTrainCongestionQuery query,
+  ) async {
+    return const RealtimeTrainCongestionSnapshot(
+      status: RealtimeSnapshotStatus.unavailable,
+    );
+  }
+}
+
 Widget _screen(
   NetworkMapRepository repository, {
   NetworkMapRegionBridge? regionBridge,
+  RealtimeRepository? realtimeRepository,
 }) => MaterialApp(
   home: Scaffold(
     body: NetworkMapScreen(
@@ -136,6 +156,7 @@ Widget _screen(
       routeDraftController: RouteDraftController(),
       onOpenStationSearch: (_, _) {},
       regionBridge: regionBridge,
+      realtimeRepository: realtimeRepository,
     ),
   ),
 );
@@ -180,6 +201,19 @@ void main() {
   setUp(() {
     primeNetworkMapOwnerLabelsCacheForTest(const {});
     primeNetworkMapOwnerNodesCacheForTest(const {});
+  });
+
+  testWidgets('실시간 저장소가 혼잡도 조회를 지원하면 노선도 캔버스에 전달한다', (tester) async {
+    final realtimeRepository = _RealtimeRepositoryStub();
+    await tester.pumpWidget(
+      _screen(_Repository(), realtimeRepository: realtimeRepository),
+    );
+    await tester.pumpAndSettle();
+
+    final canvas = tester.widget<NetworkMapCanvas>(
+      find.byType(NetworkMapCanvas),
+    );
+    expect(canvas.realtimeTrainCongestionRepository, same(realtimeRepository));
   });
 
   tearDown(() {

@@ -5,7 +5,10 @@ import com.easysubway.common.web.ApiResponse;
 import com.easysubway.realtime.application.RealtimeArrivalResult;
 import com.easysubway.realtime.application.RealtimeGatewayService;
 import com.easysubway.realtime.application.RealtimeQuery;
+import com.easysubway.realtime.application.RealtimeTrainCongestionResult;
 import com.easysubway.realtime.application.RealtimeTrainPositionResult;
+import com.easysubway.realtime.application.TrainCongestionGatewayService;
+import com.easysubway.realtime.application.TrainCongestionQuery;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
 import java.util.Set;
@@ -30,9 +33,14 @@ class RealtimeController {
 	);
 
 	private final RealtimeGatewayService realtimeGatewayService;
+	private final TrainCongestionGatewayService trainCongestionGatewayService;
 
-	RealtimeController(RealtimeGatewayService realtimeGatewayService) {
+	RealtimeController(
+		RealtimeGatewayService realtimeGatewayService,
+		TrainCongestionGatewayService trainCongestionGatewayService
+	) {
 		this.realtimeGatewayService = realtimeGatewayService;
+		this.trainCongestionGatewayService = trainCongestionGatewayService;
 	}
 
 	@GetMapping("/api/v1/realtime/arrivals")
@@ -67,6 +75,23 @@ class RealtimeController {
 			providerLineId,
 			null,
 			lineName
+		)));
+	}
+
+	@GetMapping("/api/v1/realtime/train-congestion")
+	ApiResponse<RealtimeTrainCongestionResult> trainCongestion(
+		@RequestParam String lineId,
+		@RequestParam(required = false) String providerLineId,
+		@RequestParam(required = false) String lineName,
+		@RequestParam String trainNo,
+		HttpServletRequest request
+	) {
+		rejectSecretBearingProviderParameters(request);
+		return ApiResponse.ok(trainCongestionGatewayService.trainCongestion(new TrainCongestionQuery(
+			lineId,
+			providerLineId,
+			lineName,
+			trainNo
 		)));
 	}
 

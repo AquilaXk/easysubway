@@ -195,6 +195,154 @@ class RealtimeArrival {
   final String providerReceivedAt;
 }
 
+class RealtimeTrainCongestionQuery {
+  const RealtimeTrainCongestionQuery({
+    required this.lineId,
+    required this.trainNo,
+  });
+
+  final String lineId;
+  final String trainNo;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RealtimeTrainCongestionQuery &&
+          runtimeType == other.runtimeType &&
+          lineId == other.lineId &&
+          trainNo == other.trainNo;
+
+  @override
+  int get hashCode => Object.hash(lineId, trainNo);
+}
+
+enum RealtimeTrainCongestionGrade {
+  relaxed('여유'),
+  normal('보통'),
+  caution('주의'),
+  crowded('혼잡');
+
+  const RealtimeTrainCongestionGrade(this.label);
+
+  final String label;
+
+  static RealtimeTrainCongestionGrade? fromLabel(String value) {
+    return switch (value.trim()) {
+      '여유' => RealtimeTrainCongestionGrade.relaxed,
+      '보통' => RealtimeTrainCongestionGrade.normal,
+      '주의' => RealtimeTrainCongestionGrade.caution,
+      '혼잡' => RealtimeTrainCongestionGrade.crowded,
+      _ => null,
+    };
+  }
+}
+
+class RealtimeTrainCarCongestion {
+  const RealtimeTrainCarCongestion({
+    required this.carNumber,
+    required this.grade,
+    required this.ratePercent,
+  });
+
+  factory RealtimeTrainCarCongestion.fromJson(Map<String, Object?> json) {
+    final carNumber = _optionalInt(json, 'carNumber');
+    final grade = RealtimeTrainCongestionGrade.fromLabel(
+      _stringOrEmpty(json, 'grade'),
+    );
+    final ratePercent = _optionalDouble(json, 'ratePercent');
+    if (carNumber == null ||
+        carNumber < 1 ||
+        carNumber > 10 ||
+        grade == null ||
+        ratePercent == null ||
+        !ratePercent.isFinite ||
+        ratePercent < 0) {
+      throw const FormatException('Invalid train congestion car payload.');
+    }
+    return RealtimeTrainCarCongestion(
+      carNumber: carNumber,
+      grade: grade,
+      ratePercent: ratePercent,
+    );
+  }
+
+  final int carNumber;
+  final RealtimeTrainCongestionGrade grade;
+  final double ratePercent;
+
+  String get rateLabel {
+    final rounded = ratePercent.roundToDouble();
+    if ((ratePercent - rounded).abs() < 0.05) {
+      return '${rounded.toInt()}%';
+    }
+    return '${ratePercent.toStringAsFixed(1)}%';
+  }
+}
+
+class RealtimeTrainCongestionSnapshot {
+  const RealtimeTrainCongestionSnapshot({
+    required this.status,
+    this.fallbackCode = '',
+    this.message = '',
+    this.receivedAt = '',
+    this.providerId = '',
+    this.lineId = '',
+    this.trainNo = '',
+    this.direction = '',
+    this.currentStationName = '',
+    this.nextStationName = '',
+    this.dataUpdatedAt = '',
+    this.cars = const [],
+  });
+
+  factory RealtimeTrainCongestionSnapshot.fromJson(Map<String, Object?> json) {
+    final rawCars = json['cars'];
+    final cars = <RealtimeTrainCarCongestion>[];
+    if (rawCars is List<Object?>) {
+      for (final item in rawCars) {
+        if (item is! Map<String, Object?>) {
+          continue;
+        }
+        try {
+          cars.add(RealtimeTrainCarCongestion.fromJson(item));
+        } on FormatException {
+          // 형식이 깨진 칸은 추정으로 채우지 않고 그 칸만 버린다.
+        }
+      }
+    }
+    cars.sort((a, b) => a.carNumber.compareTo(b.carNumber));
+    return RealtimeTrainCongestionSnapshot(
+      status: _statusFrom(_string(json, 'status')),
+      fallbackCode: _stringOrEmpty(json, 'fallbackCode'),
+      message: _stringOrEmpty(json, 'message'),
+      receivedAt: _stringOrEmpty(json, 'receivedAt'),
+      providerId: _stringOrEmpty(json, 'providerId'),
+      lineId: _stringOrEmpty(json, 'lineId'),
+      trainNo: _stringOrEmpty(json, 'trainNo'),
+      direction: _stringOrEmpty(json, 'direction'),
+      currentStationName: _stringOrEmpty(json, 'currentStationName'),
+      nextStationName: _stringOrEmpty(json, 'nextStationName'),
+      dataUpdatedAt: _stringOrEmpty(json, 'dataUpdatedAt'),
+      cars: List<RealtimeTrainCarCongestion>.unmodifiable(cars),
+    );
+  }
+
+  final RealtimeSnapshotStatus status;
+  final String fallbackCode;
+  final String message;
+  final String receivedAt;
+  final String providerId;
+  final String lineId;
+  final String trainNo;
+  final String direction;
+  final String currentStationName;
+  final String nextStationName;
+  final String dataUpdatedAt;
+  final List<RealtimeTrainCarCongestion> cars;
+
+  bool get hasCars => status == RealtimeSnapshotStatus.fresh && cars.isNotEmpty;
+}
+
 class RealtimeSnapshot {
   const RealtimeSnapshot({
     required this.status,
@@ -260,8 +408,17 @@ abstract interface class RealtimeTrainPositionRepository {
   );
 }
 
+abstract interface class RealtimeTrainCongestionRepository {
+  Future<RealtimeTrainCongestionSnapshot> trainCongestion(
+    RealtimeTrainCongestionQuery query,
+  );
+}
+
 class RealtimeApiRepository
-    implements RealtimeRepository, RealtimeTrainPositionRepository {
+    implements
+        RealtimeRepository,
+        RealtimeTrainPositionRepository,
+        RealtimeTrainCongestionRepository {
   RealtimeApiRepository({
     required this.baseUri,
     ApiClient? apiClient,
@@ -340,10 +497,43 @@ class RealtimeApiRepository
       throw const RealtimeException('실시간 열차 위치를 불러오지 못했어요.');
     }
   }
+
+  @override
+  Future<RealtimeTrainCongestionSnapshot> trainCongestion(
+    RealtimeTrainCongestionQuery query,
+  ) async {
+    final path = Uri(
+      path: '/api/v1/realtime/train-congestion',
+      queryParameters: {'lineId': query.lineId, 'trainNo': query.trainNo},
+    ).toString();
+    try {
+      final response = await _apiClient.getJson(path);
+      final data = response.requireSuccessData(
+        errorFactory: () => const RealtimeException('칸별 혼잡도를 불러오지 못했어요.'),
+        expectedStatusCode: HttpStatus.ok,
+      );
+      if (data is! Map<String, Object?>) {
+        throw const RealtimeException('칸별 혼잡도를 불러오지 못했어요.');
+      }
+      return RealtimeTrainCongestionSnapshot.fromJson(data);
+    } on RealtimeException {
+      rethrow;
+    } catch (error, stackTrace) {
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '열차 칸별 혼잡도 조회 중 예외가 발생했습니다.',
+      );
+      throw const RealtimeException('칸별 혼잡도를 불러오지 못했어요.');
+    }
+  }
 }
 
 class UnavailableRealtimeRepository
-    implements RealtimeRepository, RealtimeTrainPositionRepository {
+    implements
+        RealtimeRepository,
+        RealtimeTrainPositionRepository,
+        RealtimeTrainCongestionRepository {
   const UnavailableRealtimeRepository();
 
   @override
@@ -360,6 +550,16 @@ class UnavailableRealtimeRepository
     RealtimeTrainPositionQuery query,
   ) async {
     return const RealtimeTrainPositionSnapshot.unavailable();
+  }
+
+  @override
+  Future<RealtimeTrainCongestionSnapshot> trainCongestion(
+    RealtimeTrainCongestionQuery query,
+  ) async {
+    return const RealtimeTrainCongestionSnapshot(
+      status: RealtimeSnapshotStatus.unavailable,
+      fallbackCode: 'PROVIDER_ERROR',
+    );
   }
 }
 
@@ -402,6 +602,17 @@ int? _optionalInt(Map<String, Object?> json, String key) {
   }
   if (value is num) {
     return value.toInt();
+  }
+  return null;
+}
+
+double? _optionalDouble(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value is num) {
+    return value.toDouble();
+  }
+  if (value is String) {
+    return double.tryParse(value.trim());
   }
   return null;
 }
