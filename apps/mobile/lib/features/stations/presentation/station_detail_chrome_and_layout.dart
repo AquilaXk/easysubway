@@ -272,8 +272,8 @@ class _StationDetailSectionTitle extends StatelessWidget {
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
           fontWeight: EasySubwayFontWeight.emphasis,
           color: EasySubwayAccessibleColors.text,
-          fontSize: 20,
-          letterSpacing: -0.3,
+          fontSize: 15,
+          letterSpacing: 0,
           height: 1.25,
         ),
       ),

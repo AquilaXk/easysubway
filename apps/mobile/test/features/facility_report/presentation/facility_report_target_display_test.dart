@@ -126,7 +126,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final detailButton = find.byKey(
-        const Key('stationFacilityDetailButton-facility-sadang-elevator-1'),
+        const Key('stationFacilityCard-facility-sadang-elevator-1'),
       );
       expect(detailButton, findsOneWidget);
       await tester.tap(detailButton);

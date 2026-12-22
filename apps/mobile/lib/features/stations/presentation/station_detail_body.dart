@@ -16,7 +16,6 @@ import '../../../core/ui/nearby_station_line_bar.dart';
 import '../../realtime/realtime_repository.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
-import '../domain/facility_status.dart';
 import '../domain/station_direction_context.dart';
 import '../domain/station_line.dart';
 import '../domain/station_models.dart';
@@ -24,7 +23,6 @@ import '../domain/station_repositories.dart';
 import 'station_detail_route_actions.dart';
 import 'station_exit_section.dart';
 import 'station_facility_card.dart';
-import 'station_facility_detail_screen.dart';
 import 'station_layout_summary.dart';
 import 'station_line_badges.dart';
 import 'station_realtime_summary.dart';
@@ -69,7 +67,7 @@ class StationDetailNeighbor {
 ///
 /// 특정 역에 하드코딩되지 않고 [StationDetail], [StationFacilityInfo], [StationExitInfo]
 /// 도메인 데이터에 기반하여 방향 문맥, 실시간 도착, 액션 줄([출발], [도착],
-/// [시간표], 즐겨찾기), 출구 정보, 시설 정보(시설정보·편의시설·교통약자 시설),
+/// [시간표], 즐겨찾기), 출구 정보, 시설 정보(2열 태그·설치 시설 요약),
 /// 주소·전화·안내·그 밖의 시설·역 안 이동을 표준 규격으로 렌더링한다.
 class StationDetailBody extends StatelessWidget {
   const StationDetailBody({
@@ -322,10 +320,9 @@ class _StationDetailContent extends StatelessWidget {
     ];
 
     final hasExits = exits.isNotEmpty;
-    final stationInfoGroups = _StationInfoSection.groupsOf(
+    final stationInfo = _StationInfoSection.contentOf(
       station: detail,
       facilities: facilities,
-      onOpenFacilityReport: onOpenFacilityReport,
       platformInfo: primaryLine?.platformInfo ?? const StationPlatformInfo(),
     );
     final extraFacilities = _StationInfoSection.extraFacilitiesOf(
@@ -340,8 +337,7 @@ class _StationDetailContent extends StatelessWidget {
           mapLauncher: mapLauncher,
           mapPreviewBuilder: mapPreviewBuilder,
         ),
-      if (stationInfoGroups.isNotEmpty)
-        _StationInfoSection(groups: stationInfoGroups),
+      if (!stationInfo.isEmpty) _StationInfoSection(content: stationInfo),
       if (detail.contacts.isNotEmpty)
         _StationOfficeContactSection(detail: detail),
       if (detail.nameSub.trim().isNotEmpty)
@@ -552,34 +548,4 @@ class _StationDetailScrollToTopButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DisabledIconWithSlash extends StatelessWidget {
-  const _DisabledIconWithSlash({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(foregroundPainter: const _SlashPainter(), child: child);
-  }
-}
-
-class _SlashPainter extends CustomPainter {
-  const _SlashPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = EasySubwayAccessibleColors.mutedText
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(size.width * 0.15, size.height * 0.85),
-      Offset(size.width * 0.85, size.height * 0.15),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

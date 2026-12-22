@@ -224,7 +224,7 @@ void main() {
     expect(find.text('시설 상세 및 고장 신고'), findsNothing);
     expect(find.text('시설 제보'), findsNothing);
 
-    final gridItem = find.byKey(const Key('stationFacilityDetailButton-ev-1'));
+    final gridItem = find.byKey(const Key('stationFacilityCard-ev-1'));
     expect(gridItem, findsOneWidget);
     await tester.tap(gridItem);
     await tester.pumpAndSettle();
@@ -270,7 +270,7 @@ void main() {
     }
   });
 
-  testWidgets('그리드가 나타내지 않은 시설은 출구·안내 뒤에 압축 목록으로 두고 출구를 밀지 않는다', (
+  testWidgets('개별 시설 카드는 출구·안내 뒤에 압축 목록으로 두고 출구를 밀지 않는다', (
     tester,
   ) async {
     final facilities = [
@@ -291,7 +291,7 @@ void main() {
         .getTopLeft(find.byKey(const Key('stationFacilityCard-ev-2')))
         .dy;
     expect(exitTop, lessThan(extraTop));
-    expect(find.byKey(const Key('stationFacilityCard-ev-1')), findsNothing);
+    expect(find.byKey(const Key('stationFacilityCard-ev-1')), findsOneWidget);
     expect(
       find.byKey(const Key('stationFacilityCard-toilet-0')),
       findsOneWidget,

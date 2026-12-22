@@ -142,17 +142,15 @@ void _registerStationDetailWidgetTests() {
         );
         await tester.pumpAndSettle();
         expect(find.text('시설정보'), findsOneWidget);
-        expect(find.text('교통약자 시설'), findsOneWidget);
+        expect(find.text('교통약자 시설'), findsNothing);
         expect(
-          find.byKey(
-            const Key(
-              'stationFacilityDetailButton-facility-sangnoksu-elevator-2',
-            ),
-          ),
-          findsOneWidget,
+          tester
+              .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
+              .data,
+          '엘리베이터',
         );
 
-        // 그리드가 대표로 보여 주지 않은 시설만 아래 압축 목록에 둔다.
+        // 개별 시설은 아래 압축 목록의 카드로 둔다.
         expect(find.text('시설 제보'), findsNothing);
         await tester.scrollUntilVisible(
           find.text('1번 출구 엘리베이터'),
@@ -160,6 +158,14 @@ void _registerStationDetailWidgetTests() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
+        expect(
+          find.byKey(
+            const Key(
+              'stationFacilityCard-facility-sangnoksu-elevator-2',
+            ),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
         expect(find.text('1번 출구 앞'), findsOneWidget);
         expect(
@@ -367,7 +373,7 @@ void _registerStationDetailWidgetTests() {
     );
     expect(
       find.byKey(
-        const Key('stationFacilityDetailButton-facility-sangnoksu-elevator-1'),
+        const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
       ),
       findsOneWidget,
     );
@@ -380,7 +386,7 @@ void _registerStationDetailWidgetTests() {
     );
     final facilityRect = tester.getRect(
       find.byKey(
-        const Key('stationFacilityDetailButton-facility-sangnoksu-elevator-1'),
+        const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
       ),
     );
 
@@ -459,7 +465,7 @@ void _registerStationDetailWidgetTests() {
       );
       // 정상 시설은 조용히, 문제(고장·주의)만 상태 필로 렌더링.
       final gridItem = find.byKey(
-        const Key('stationFacilityDetailButton-facility-broken'),
+        const Key('stationFacilityCard-facility-broken'),
       );
       await tester.scrollUntilVisible(
         gridItem,
@@ -531,7 +537,7 @@ void _registerStationDetailWidgetTests() {
       await tester.scrollUntilVisible(
         find.byKey(
           const Key(
-            'stationFacilityDetailButton-facility-sangnoksu-elevator-2',
+            'stationFacilityCard-facility-sangnoksu-elevator-2',
           ),
         ),
         120,
@@ -541,7 +547,7 @@ void _registerStationDetailWidgetTests() {
       await tester.tap(
         find.byKey(
           const Key(
-            'stationFacilityDetailButton-facility-sangnoksu-elevator-2',
+            'stationFacilityCard-facility-sangnoksu-elevator-2',
           ),
         ),
       );
@@ -703,7 +709,7 @@ void _registerStationDetailWidgetTests() {
       expect(
         find.byKey(
           const Key(
-            'stationFacilityDetailButton-facility-sangnoksu-elevator-1',
+            'stationFacilityCard-facility-sangnoksu-elevator-1',
           ),
         ),
         findsNothing,
@@ -755,11 +761,27 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
       expect(find.text('시설정보'), findsOneWidget);
-      expect(find.text('교통약자 시설'), findsOneWidget);
+      expect(find.text('교통약자 시설'), findsNothing);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
+            .data,
+        '엘리베이터',
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(
+          const Key(
+            'stationFacilityCard-facility-sangnoksu-elevator-1',
+          ),
+        ),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(
           const Key(
-            'stationFacilityDetailButton-facility-sangnoksu-elevator-1',
+            'stationFacilityCard-facility-sangnoksu-elevator-1',
           ),
         ),
         findsOneWidget,
@@ -1505,7 +1527,7 @@ void _registerStationDetailWidgetTests() {
     expect(find.text('지도 앱을 열었어요.'), findsOneWidget);
   });
 
-  testWidgets('역 상세는 역정보(시설정보, 편의시설, 교통약자 시설 2열 격자)를 노출한다', (tester) async {
+  testWidgets('역 상세는 역정보(시설정보 2열 태그와 설치 시설 요약)를 노출한다', (tester) async {
     final stationRepository = FakeStationSearchRepository(
       stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
       stationFacilities: const [
@@ -1558,7 +1580,11 @@ void _registerStationDetailWidgetTests() {
     // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 묶음째 뺀다.
     expect(find.text('편의시설'), findsNothing);
     expect(find.text('자전거보관소'), findsNothing);
-    expect(find.text('교통약자 시설'), findsOneWidget);
+    expect(find.text('교통약자 시설'), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('stationFacilitySummary'))).data,
+      '엘리베이터',
+    );
     expect(find.text('엘리베이터'), findsWidgets);
   });
 

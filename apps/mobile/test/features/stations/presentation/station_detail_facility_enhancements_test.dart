@@ -250,7 +250,7 @@ void main() {
     expect(find.textContaining('한대앞 방면'), findsNothing);
   });
 
-  testWidgets('시설정보(시설정보, 편의시설, 교통약자 시설 2열 격자) 및 상단 액션 줄이 렌더링된다', (
+  testWidgets('시설정보 2열 태그, 설치 시설 요약 목록 및 상단 액션 줄이 렌더링된다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -271,14 +271,19 @@ void main() {
     expect(find.textContaining('반대편'), findsNothing);
     expect(find.text('-'), findsNothing);
 
-    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 묶음째 뺀다.
+    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 목록에 넣지 않는다.
     expect(find.text('편의시설'), findsNothing);
     expect(find.text('자전거보관소'), findsNothing);
 
-    expect(find.text('교통약자 시설'), findsOneWidget);
-    expect(find.text('장애인화장실'), findsOneWidget);
+    expect(find.text('교통약자 시설'), findsNothing);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
+          .data,
+      '엘리베이터',
+    );
+    expect(find.text('장애인화장실'), findsNothing);
     expect(find.text('엘리베이터'), findsWidgets);
-    expect(find.text('수유실'), findsWidgets);
     expect(find.text('휠체어 리프트'), findsNothing);
 
     // 상단 액션 줄 4칸 버튼 검증
@@ -603,7 +608,7 @@ void main() {
     expect(find.text('시간표'), findsOneWidget);
   });
 
-  testWidgets('교통약자 시설 2x2 그리드 아이템 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (
+  testWidgets('개별 시설 카드 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -623,7 +628,12 @@ void main() {
 
     // 엘리베이터 탭 → 상세 화면 → 제보
     final evButton = find.byKey(
-      const Key('stationFacilityDetailButton-facility-ev-1'),
+      const Key('stationFacilityCard-facility-ev-1'),
+    );
+    await tester.scrollUntilVisible(
+      evButton,
+      120,
+      scrollable: find.byType(Scrollable).last,
     );
     expect(evButton, findsOneWidget);
     expect(
@@ -652,7 +662,7 @@ void main() {
     // 장애인화장실 탭 → 상세 화면 → 제보
     reportedTarget = null;
     final toiletButton = find.byKey(
-      const Key('stationFacilityDetailButton-facility-toilet-2'),
+      const Key('stationFacilityCard-facility-toilet-2'),
     );
     expect(toiletButton, findsOneWidget);
     await tester.tap(toiletButton);
@@ -803,7 +813,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final liftButton = find.byKey(
-      const Key('stationFacilityDetailButton-facility-lift-1'),
+      const Key('stationFacilityCard-facility-lift-1'),
     );
     expect(liftButton, findsOneWidget);
     await tester.tap(liftButton);
@@ -1302,14 +1312,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('이용할 수 없어요'), findsWidgets);
+      final bikeCard = find.byKey(
+        const Key('stationFacilityCard-facility-bike-1'),
+      );
       expect(
-        find.bySemanticsLabel(RegExp('자전거보관소 있음, 이용할 수 없어요')),
-        findsOneWidget,
+        tester.getSemantics(bikeCard).label,
+        contains('이용할 수 없어요'),
       );
 
-      await tester.tap(
-        find.byKey(const Key('stationFacilityDetailButton-facility-bike-1')),
+      await tester.scrollUntilVisible(
+        bikeCard,
+        120,
+        scrollable: find.byType(Scrollable).last,
       );
+      await tester.tap(bikeCard);
       await tester.pumpAndSettle();
       expect(find.byType(FacilityDetailScreen), findsOneWidget);
 

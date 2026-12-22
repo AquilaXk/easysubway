@@ -232,7 +232,7 @@ Future<void> _openFacilityDetailFromStation(
   String facilityId,
 ) async {
   final detailButton = find.byKey(
-    Key('stationFacilityDetailButton-$facilityId'),
+    Key('stationFacilityCard-$facilityId'),
   );
   if (detailButton.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
