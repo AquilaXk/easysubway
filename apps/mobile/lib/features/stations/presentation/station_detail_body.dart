@@ -553,33 +553,3 @@ class _StationDetailScrollToTopButton extends StatelessWidget {
     );
   }
 }
-
-class _DisabledIconWithSlash extends StatelessWidget {
-  const _DisabledIconWithSlash({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(foregroundPainter: const _SlashPainter(), child: child);
-  }
-}
-
-class _SlashPainter extends CustomPainter {
-  const _SlashPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = EasySubwayAccessibleColors.mutedText
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(size.width * 0.15, size.height * 0.85),
-      Offset(size.width * 0.85, size.height * 0.15),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}

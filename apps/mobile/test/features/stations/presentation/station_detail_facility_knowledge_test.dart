@@ -113,13 +113,14 @@ void main() {
     expect(_announced('엘리베이터 있음'), findsOneWidget);
   });
 
-  testWidgets('원천이 미설치를 확인한 유형만 없음으로 그리고 읽는다', (tester) async {
+  testWidgets('원천이 미설치를 확인한 유형은 그리지도 읽지도 않는다', (tester) async {
     await _pumpDetail(tester, detail: _withAbsences(const {'WHEELCHAIR_LIFT'}));
 
-    expect(find.text('휠체어 리프트'), findsOneWidget);
-    expect(_announced('휠체어 리프트 없음'), findsOneWidget);
+    expect(find.text('휠체어 리프트'), findsNothing);
+    expect(_announced('휠체어 리프트 없음'), findsNothing);
     expect(_announced('휠체어 리프트 있음'), findsNothing);
     expect(_announced('엘리베이터 있음'), findsOneWidget);
+    expect(find.text('교통약자 시설'), findsOneWidget);
   });
 
   testWidgets('신고할 수 있는 시설 칸만 탭 동작을 가지고 시설정보 묶음은 탭되지 않는다', (tester) async {
@@ -127,14 +128,15 @@ void main() {
 
     final heading = tester.getSemantics(find.text('시설정보'));
     final elevatorCell = tester.getSemantics(_announced('엘리베이터 있음'));
-    final liftCell = tester.getSemantics(_announced('휠체어 리프트 없음'));
 
     expect(heading.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
     expect(
       elevatorCell.getSemanticsData().hasAction(SemanticsAction.tap),
       isTrue,
     );
-    expect(liftCell.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+    expect(find.text('휠체어 리프트'), findsNothing);
+    expect(_announced('휠체어 리프트 없음'), findsNothing);
+    expect(_announced('휠체어 리프트 있음'), findsNothing);
   });
 
   testWidgets('설치 기록이 있는 유형은 미설치 증거보다 있음이 앞선다', (tester) async {
@@ -167,19 +169,51 @@ void main() {
     );
   });
 
-  testWidgets('시설 행이 없어도 미설치 증거가 있는 역은 없음 칸을 보인다', (tester) async {
+  testWidgets('시설 행이 없고 미설치 증거만 있는 역은 교통약자 시설 제목까지 뺀다', (tester) async {
     await _pumpDetail(
       tester,
       detail: _withAbsences(const {'ELEVATOR', 'WHEELCHAIR_LIFT'}),
       facilities: const [],
     );
 
-    expect(find.text('교통약자 시설'), findsOneWidget);
-    expect(_announced('엘리베이터 없음'), findsOneWidget);
-    expect(_announced('휠체어 리프트 없음'), findsOneWidget);
+    expect(find.text('시설정보'), findsNothing);
+    expect(find.text('교통약자 시설'), findsNothing);
+    expect(find.text('엘리베이터'), findsNothing);
+    expect(find.text('휠체어 리프트'), findsNothing);
+    expect(_announced('엘리베이터 없음'), findsNothing);
+    expect(_announced('휠체어 리프트 없음'), findsNothing);
     for (final label in _uncoveredLabels) {
       expect(find.text(label), findsNothing, reason: label);
     }
+  });
+
+  testWidgets('교통약자 시설 중 설치가 확인된 항목만 남고 모두 미설치면 제목까지 뺀다', (tester) async {
+    await _pumpDetail(
+      tester,
+      detail: _withAbsences(const {'ELEVATOR', 'WHEELCHAIR_LIFT'}),
+      facilities: [
+        _installed('ACCESSIBLE_TOILET', '장애인 화장실'),
+        _installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보'),
+      ],
+    );
+
+    expect(find.text('교통약자 시설'), findsOneWidget);
+    expect(_announced('장애인화장실 있음'), findsOneWidget);
+    expect(find.text('엘리베이터'), findsNothing);
+    expect(find.text('휠체어 리프트'), findsNothing);
+    expect(_announced('엘리베이터 없음'), findsNothing);
+    expect(_announced('휠체어 리프트 없음'), findsNothing);
+
+    await _pumpDetail(
+      tester,
+      detail: _withAbsences(const {'ELEVATOR', 'WHEELCHAIR_LIFT'}),
+      facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
+    );
+
+    expect(find.text('교통약자 시설'), findsNothing);
+    expect(find.text('장애인화장실'), findsNothing);
+    expect(find.text('엘리베이터'), findsNothing);
+    expect(find.text('휠체어 리프트'), findsNothing);
   });
 
   testWidgets('원천이 확인한 편의시설과 교통약자 시설은 있음으로 그린다', (tester) async {
@@ -239,9 +273,9 @@ void main() {
         reason: label,
       );
     }
-    expect(_announced('휠체어 리프트 없음'), findsOneWidget);
-    expect(_announced('휠체어 리프트'), findsNothing);
-    expect(tester.getSemantics(_announced('휠체어 리프트 없음')).label, '휠체어 리프트 없음');
+    expect(find.text('휠체어 리프트'), findsNothing);
+    expect(_announced('휠체어 리프트 없음'), findsNothing);
+    expect(_announced('휠체어 리프트 있음'), findsNothing);
   });
 
   testWidgets('화면에 그릴 칸이 없는 미설치 증거만 있는 역은 시설정보 구역과 여백을 두지 않는다', (tester) async {
