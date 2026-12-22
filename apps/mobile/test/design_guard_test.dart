@@ -212,6 +212,15 @@ void main() {
         '0xFF5AC466',
         '0xFF8F949D',
         '0xFFE0482F',
+        // 열차 칸별 혼잡도 등급 토큰(면·글자). 등급별 의미색 쌍이다.
+        '0xFFDCFCE7',
+        '0xFF166534',
+        '0xFFFEF9C3',
+        '0xFF854D0E',
+        '0xFFFFEDD5',
+        '0xFF9A3412',
+        '0xFFFEE2E2',
+        '0xFF991B1B',
       },
       'lib/features/stations/domain/station_line.dart': {
         '0xFF006D77',
