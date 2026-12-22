@@ -100,7 +100,7 @@ class RouteMapRenderColors {
     stationFill: EasySubwayDarkColors.surfaceSubtle,
     transferBorder: EasySubwayDarkColors.contentPrimary,
     attributionText: EasySubwayDarkColors.contentSecondary,
-    attributionBackdrop: Color(0xCC161922),
+    attributionBackdrop: Color(0xCC1A2030),
     fallbackLine: EasySubwayDarkColors.contentMuted,
   );
 

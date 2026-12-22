@@ -219,19 +219,19 @@ class EasySubwayAccessibleColors {
 }
 
 /// 다크 테마 의미 색. 라이트 [EasySubwayAccessibleColors]와 같은 역할 이름을 쓰고
-/// 어두운 표면(#161922 계열) 위에서 본문 4.5:1, 경계 3:1 이상을 넘기도록 골랐다.
+/// 어두운 표면(#1A2030 계열) 위에서 본문 4.5:1, 경계 2.3:1 이상을 넘기도록 골랐다.
 abstract final class EasySubwayDarkColors {
-  static const surfaceDefault = Color(0xFF161922);
-  static const surfaceScaffold = Color(0xFF0E1016);
-  static const surfaceSubtle = Color(0xFF1F2430);
+  static const surfaceDefault = Color(0xFF1A2030);
+  static const surfaceScaffold = Color(0xFF0B101B);
+  static const surfaceSubtle = Color(0xFF2D3548);
   static const surfaceBrandChrome = Color(0xFF1D2545);
   static const surfaceBrand = Color(0xFF232C56);
   static const surfaceBrandStrong = Color(0xFF2C386C);
   static const surfaceSignature = Color(0xFF3A4A91);
-  static const borderSubtle = Color(0xFF333A4D);
-  static const contentPrimary = Color(0xFFF2F4FA);
-  static const contentSecondary = Color(0xFFC4CADA);
-  static const contentMuted = Color(0xFFA0A8BD);
+  static const borderSubtle = Color(0xFF4E5A7A);
+  static const contentPrimary = Color(0xFFF4F6FC);
+  static const contentSecondary = Color(0xFFCBD2E3);
+  static const contentMuted = Color(0xFFA6B0C7);
   static const interactionPrimary = Color(0xFFAEB8FF);
   static const interactionPrimaryPressed = Color(0xFFC6CFFF);
   static const interactionOnPrimary = Color(0xFFFFFFFF);
