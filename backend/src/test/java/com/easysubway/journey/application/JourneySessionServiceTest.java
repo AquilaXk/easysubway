@@ -8,12 +8,19 @@ import com.easysubway.journey.application.JourneySessionIntegrityPort.ProviderUn
 import com.easysubway.journey.application.JourneySessionIntegrityPort.Verdict;
 import com.easysubway.journey.application.JourneySessionStore.AuthorizationStatus;
 import com.easysubway.journey.application.JourneySessionStore.SessionUse;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.UnaryOperator;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.Test;
 
 class JourneySessionServiceTest {
@@ -22,6 +29,7 @@ class JourneySessionServiceTest {
 	private static final String NONCE = "AAAAAAAAAAAAAAAAAAAAAA";
 	private static final String REQUEST_HASH = "oiyD4z8SIUGWUKR8znsbTQ1Z26WO43JHm3RUZLuwErU";
 	private static final String CERTIFICATE_DIGEST = "A".repeat(43);
+	private static final String REJECTION_METRIC = "easysubway.journey.session.attestation.rejected";
 	private static final int MAX_SEARCHES_PER_SESSION = 50;
 
 	@Test
@@ -98,7 +106,8 @@ class JourneySessionServiceTest {
 			verdict -> copy(verdict, verdict.requestPackageName(), "wrong", verdict.requestTimestamp(),
 				verdict.appPackageName(), verdict.appRecognitionVerdict(), verdict.certificateSha256Digests(),
 				verdict.appLicensingVerdict(), verdict.deviceRecognitionVerdicts()),
-			verdict -> copy(verdict, verdict.requestPackageName(), verdict.requestHash(), NOW.plusSeconds(1),
+			// 60초 미래 허용 오차를 넘는 timestamp는 거절한다.
+			verdict -> copy(verdict, verdict.requestPackageName(), verdict.requestHash(), NOW.plusSeconds(61),
 				verdict.appPackageName(), verdict.appRecognitionVerdict(), verdict.certificateSha256Digests(),
 				verdict.appLicensingVerdict(), verdict.deviceRecognitionVerdicts()),
 			verdict -> copy(verdict, verdict.requestPackageName(), verdict.requestHash(), NOW.minusSeconds(121),
@@ -204,7 +213,8 @@ class JourneySessionServiceTest {
 				Clock.fixed(NOW, ZoneOffset.UTC),
 				new FixedSecureRandom(),
 				invalidCertDigest,
-				MAX_SEARCHES_PER_SESSION
+				MAX_SEARCHES_PER_SESSION,
+				new SimpleMeterRegistry()
 			))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessage("certificateDigest is invalid");
@@ -215,7 +225,8 @@ class JourneySessionServiceTest {
 			Clock.fixed(NOW, ZoneOffset.UTC),
 			new FixedSecureRandom(),
 			null,
-			MAX_SEARCHES_PER_SESSION
+			MAX_SEARCHES_PER_SESSION,
+			new SimpleMeterRegistry()
 		))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("certificateDigest is invalid");
@@ -234,6 +245,103 @@ class JourneySessionServiceTest {
 		assertFailure(() -> duplicate.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
 		assertThat(duplicate.decodeCalls).isEqualTo(1);
 		assertThat(duplicate.claimCalls).isEqualTo(1);
+		assertThat(duplicate.rejectionCount("nonce_already_claimed")).isEqualTo(1.0);
+	}
+
+	@Test
+	void allowsFutureClockSkewUpToSixtySecondsAndRejectsBeyondIt() {
+		for (long skewSeconds : List.of(30L, 60L)) {
+			Fakes fakes = new Fakes();
+			fakes.verdict = withTimestamp(fakes.verdict, NOW.plusSeconds(skewSeconds));
+			JourneySessionService.IssuedSession issued = fakes.service().issue("integrity-token", NONCE);
+			assertThat(issued.scope()).isEqualTo("journey:v3");
+			assertThat(fakes.claimCalls).isOne();
+			assertThat(fakes.rejectionCount("request_timestamp_too_future")).isZero();
+		}
+
+		Fakes tooFuture = new Fakes();
+		tooFuture.verdict = withTimestamp(tooFuture.verdict, NOW.plusSeconds(61));
+		assertFailure(() -> tooFuture.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+		assertThat(tooFuture.claimCalls).isZero();
+		assertThat(tooFuture.rejectionCount("request_timestamp_too_future")).isEqualTo(1.0);
+		assertThat(tooFuture.rejectionCount("request_timestamp_too_old")).isZero();
+	}
+
+	@Test
+	void keepsFreshnessBoundaryAtOneHundredTwentySecondsAndRecordsTooOldReason() {
+		Fakes fresh = new Fakes();
+		fresh.verdict = withTimestamp(fresh.verdict, NOW.minusSeconds(120));
+		assertThat(fresh.service().issue("integrity-token", NONCE).scope()).isEqualTo("journey:v3");
+		assertThat(fresh.claimCalls).isOne();
+
+		Fakes stale = new Fakes();
+		stale.verdict = withTimestamp(stale.verdict, NOW.minusSeconds(121));
+		assertFailure(() -> stale.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+		assertThat(stale.claimCalls).isZero();
+		assertThat(stale.rejectionCount("request_timestamp_too_old")).isEqualTo(1.0);
+		assertThat(stale.rejectionCount("request_timestamp_too_future")).isZero();
+	}
+
+	@Test
+	void logsAndCountsRejectionReasonsWithoutTokenOrSensitiveVerdictValues() {
+		CapturingAppender appender = new CapturingAppender();
+		appender.start();
+		org.apache.logging.log4j.core.Logger logger =
+			(org.apache.logging.log4j.core.Logger) LogManager.getLogger(JourneySessionService.class);
+		// 순수 단위 테스트에는 logging.level 바인딩이 없어 기본 ERROR로 필터링되므로 WARN을 연다.
+		org.apache.logging.log4j.core.config.Configurator.setLevel(
+			JourneySessionService.class.getName(), Level.WARN);
+		logger.addAppender(appender);
+		try {
+			Fakes tooFuture = new Fakes();
+			tooFuture.verdict = withTimestamp(tooFuture.verdict, NOW.plusSeconds(61));
+			assertFailure(() -> tooFuture.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+
+			Fakes tooOld = new Fakes();
+			tooOld.verdict = withTimestamp(tooOld.verdict, NOW.minusSeconds(121));
+			assertFailure(() -> tooOld.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+
+			Fakes wrongApp = new Fakes();
+			wrongApp.verdict = copy(
+				wrongApp.verdict,
+				wrongApp.verdict.requestPackageName(),
+				wrongApp.verdict.requestHash(),
+				wrongApp.verdict.requestTimestamp(),
+				"other.app",
+				wrongApp.verdict.appRecognitionVerdict(),
+				wrongApp.verdict.certificateSha256Digests(),
+				wrongApp.verdict.appLicensingVerdict(),
+				wrongApp.verdict.deviceRecognitionVerdicts()
+			);
+			assertFailure(() -> wrongApp.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+
+			assertThat(tooFuture.rejectionCount("request_timestamp_too_future")).isEqualTo(1.0);
+			assertThat(tooOld.rejectionCount("request_timestamp_too_old")).isEqualTo(1.0);
+			assertThat(wrongApp.rejectionCount("app_package_mismatch")).isEqualTo(1.0);
+
+			List<String> messages = appender.events().stream()
+				.map(event -> event.getMessage().getFormattedMessage())
+				.toList();
+			assertThat(messages).hasSize(3);
+			assertThat(messages).anySatisfy(message -> assertThat(message)
+				.contains("Journey session attestation rejected", "reason=request_timestamp_too_future",
+					"clockSkewMillis=61000"));
+			assertThat(messages).anySatisfy(message -> assertThat(message)
+				.contains("Journey session attestation rejected", "reason=request_timestamp_too_old",
+					"clockSkewMillis=-121000"));
+			assertThat(messages).anySatisfy(message -> assertThat(message)
+				.contains("Journey session attestation rejected", "reason=app_package_mismatch"));
+			assertThat(messages).allSatisfy(message -> assertThat(message)
+				.doesNotContain("integrity-token")
+				.doesNotContain(NONCE)
+				.doesNotContain(REQUEST_HASH)
+				.doesNotContain(CERTIFICATE_DIGEST));
+		} finally {
+			logger.removeAppender(appender);
+			org.apache.logging.log4j.core.config.Configurator.setLevel(
+				JourneySessionService.class.getName(), (Level) null);
+			appender.stop();
+		}
 	}
 
 	@Test
@@ -309,6 +417,20 @@ class JourneySessionServiceTest {
 		);
 	}
 
+	private static Verdict withTimestamp(Verdict verdict, Instant requestTimestamp) {
+		return copy(
+			verdict,
+			verdict.requestPackageName(),
+			verdict.requestHash(),
+			requestTimestamp,
+			verdict.appPackageName(),
+			verdict.appRecognitionVerdict(),
+			verdict.certificateSha256Digests(),
+			verdict.appLicensingVerdict(),
+			verdict.deviceRecognitionVerdicts()
+		);
+	}
+
 	private static Verdict copy(
 		Verdict ignored,
 		String requestPackageName,
@@ -374,6 +496,7 @@ class JourneySessionServiceTest {
 		private String requiredScope;
 		private int costUnits;
 		private int maxCostUnitsPerSession;
+		private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
 		private JourneySessionService service() {
 			return service(MAX_SEARCHES_PER_SESSION);
@@ -391,8 +514,14 @@ class JourneySessionServiceTest {
 				Clock.fixed(NOW, ZoneOffset.UTC),
 				new FixedSecureRandom(),
 				CERTIFICATE_DIGEST,
-				maxSearches
+				maxSearches,
+				meterRegistry
 			);
+		}
+
+		private double rejectionCount(String reason) {
+			var counter = meterRegistry.find(REJECTION_METRIC).tag("reason", reason).counter();
+			return counter == null ? 0.0 : counter.count();
 		}
 
 		private JourneySessionStore store() {
@@ -435,6 +564,23 @@ class JourneySessionServiceTest {
 		@Override
 		public void nextBytes(byte[] bytes) {
 			java.util.Arrays.fill(bytes, (byte) 0);
+		}
+	}
+
+	private static final class CapturingAppender extends AbstractAppender {
+		private final List<LogEvent> events = new CopyOnWriteArrayList<>();
+
+		private CapturingAppender() {
+			super("journey-session-service-test-appender", null, null, false, Property.EMPTY_ARRAY);
+		}
+
+		@Override
+		public void append(LogEvent event) {
+			events.add(event.toImmutable());
+		}
+
+		private List<LogEvent> events() {
+			return events;
 		}
 	}
 }

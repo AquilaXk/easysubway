@@ -6,6 +6,8 @@ import com.easysubway.journey.application.JourneySessionIntegrityPort.Verdict;
 import com.easysubway.journey.application.JourneySessionStore.AuthorizationStatus;
 import com.easysubway.journey.application.JourneySessionStore.Session;
 import com.easysubway.journey.application.JourneySessionStore.SessionUse;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -16,13 +18,24 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class JourneySessionService {
 	static final String PACKAGE_NAME = "com.easysubway.app";
 	static final String SCOPE = "journey:v3";
+	private static final Logger LOG = LoggerFactory.getLogger(JourneySessionService.class);
+	private static final String REJECTION_METRIC = "easysubway.journey.session.attestation.rejected";
 	private static final int MAX_INTEGRITY_TOKEN_LENGTH = 16_384;
 	private static final Duration VERDICT_MAX_AGE = Duration.ofSeconds(120);
+	// 2026-12-22 Play 빌드 1.0.8 전 기능 검증에서 세션 재발급이 간헐 403으로 거절됐다.
+	// 당시 로그 근거가 없어 원인을 확정할 수 없었지만, 기기·클라이언트 시계가 서버보다
+	// 조금 빠른 경우 verdict.requestTimestamp가 now보다 미래라 즉시 거절되는 경로가
+	// 있었다. 미래 방향만 60초까지 허용해 기존 120초 신선도 경계를 유지하면서 재생 창
+	// 확대를 최대 60초로 제한한다. nonce 1회성·패키지·다이제스트·verdict 검증은 그대로다.
+	private static final Duration VERDICT_MAX_FUTURE_SKEW = Duration.ofSeconds(60);
 	private static final Duration NONCE_CLAIM_TTL = Duration.ofSeconds(120);
 	private static final Duration SESSION_TTL = Duration.ofSeconds(600);
 	private static final Pattern NONCE = Pattern.compile("^[A-Za-z0-9_-]{21}[AQgw]$");
@@ -40,6 +53,9 @@ public final class JourneySessionService {
 	private final SecureRandom secureRandom;
 	private final String certificateDigest;
 	private final int maxCostUnitsPerSession;
+	private final MeterRegistry meterRegistry;
+	private final ConcurrentHashMap<VerdictRejectionReason, Counter> rejectionCounters =
+		new ConcurrentHashMap<>();
 
 	public JourneySessionService(
 		JourneySessionIntegrityPort integrityPort,
@@ -47,7 +63,8 @@ public final class JourneySessionService {
 		Clock clock,
 		SecureRandom secureRandom,
 		String certificateDigest,
-		int maxCostUnitsPerSession
+		int maxCostUnitsPerSession,
+		MeterRegistry meterRegistry
 	) {
 		this.integrityPort = Objects.requireNonNull(integrityPort, "integrityPort");
 		this.store = Objects.requireNonNull(store, "store");
@@ -59,6 +76,7 @@ public final class JourneySessionService {
 		}
 		// 검증된 운영 정책의 유한 예산을 그대로 사용하고, 원자적 차감은 store가 담당한다.
 		this.maxCostUnitsPerSession = maxCostUnitsPerSession;
+		this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
 	}
 
 	public IssuedSession issue(String integrityToken, String clientNonce) {
@@ -70,6 +88,7 @@ public final class JourneySessionService {
 		} catch (ProviderUnavailableException exception) {
 			throw failure(Kind.ATTESTATION_UNAVAILABLE);
 		} catch (RuntimeException exception) {
+			recordRejection(VerdictRejectionReason.VERDICT_DECODE_FAILED, null, now);
 			throw failure(Kind.ATTESTATION_REJECTED);
 		}
 		validateVerdict(verdict, clientNonce, now);
@@ -87,7 +106,10 @@ public final class JourneySessionService {
 		} catch (RuntimeException exception) {
 			throw failure(Kind.ATTESTATION_UNAVAILABLE);
 		}
-		if (!claimed) throw failure(Kind.ATTESTATION_REJECTED);
+		if (!claimed) {
+			recordRejection(VerdictRejectionReason.NONCE_ALREADY_CLAIMED, verdict, now);
+			throw failure(Kind.ATTESTATION_REJECTED);
+		}
 		return new IssuedSession(token, SCOPE, now, expiresAt);
 	}
 
@@ -146,20 +168,86 @@ public final class JourneySessionService {
 	}
 
 	private void validateVerdict(Verdict verdict, String clientNonce, Instant now) {
-		if (verdict == null
-			|| !PACKAGE_NAME.equals(verdict.requestPackageName())
-			|| !requestHashMatches(clientNonce, verdict.requestHash())
-			|| verdict.requestTimestamp() == null
-			|| verdict.requestTimestamp().isAfter(now)
-			|| Duration.between(verdict.requestTimestamp(), now).compareTo(VERDICT_MAX_AGE) > 0
-			|| !PACKAGE_NAME.equals(verdict.appPackageName())
-			|| !"PLAY_RECOGNIZED".equals(verdict.appRecognitionVerdict())
-			|| verdict.certificateSha256Digests() == null
-			|| !verdict.certificateSha256Digests().contains(certificateDigest)
-			|| !"LICENSED".equals(verdict.appLicensingVerdict())
-			|| verdict.deviceRecognitionVerdicts() == null
-			|| !verdict.deviceRecognitionVerdicts().contains("MEETS_DEVICE_INTEGRITY")) {
+		VerdictRejectionReason rejection = verdictRejection(verdict, clientNonce, now);
+		if (rejection != null) {
+			recordRejection(rejection, verdict, now);
 			throw failure(Kind.ATTESTATION_REJECTED);
+		}
+	}
+
+	private VerdictRejectionReason verdictRejection(
+		Verdict verdict, String clientNonce, Instant now
+	) {
+		if (verdict == null) return VerdictRejectionReason.VERDICT_MISSING;
+		if (!PACKAGE_NAME.equals(verdict.requestPackageName())) {
+			return VerdictRejectionReason.REQUEST_PACKAGE_MISMATCH;
+		}
+		if (!requestHashMatches(clientNonce, verdict.requestHash())) {
+			return VerdictRejectionReason.REQUEST_HASH_MISMATCH;
+		}
+		Instant requestTimestamp = verdict.requestTimestamp();
+		if (requestTimestamp == null) return VerdictRejectionReason.REQUEST_TIMESTAMP_MISSING;
+		if (requestTimestamp.isAfter(now.plus(VERDICT_MAX_FUTURE_SKEW))) {
+			return VerdictRejectionReason.REQUEST_TIMESTAMP_TOO_FUTURE;
+		}
+		if (Duration.between(requestTimestamp, now).compareTo(VERDICT_MAX_AGE) > 0) {
+			return VerdictRejectionReason.REQUEST_TIMESTAMP_TOO_OLD;
+		}
+		if (!PACKAGE_NAME.equals(verdict.appPackageName())) {
+			return VerdictRejectionReason.APP_PACKAGE_MISMATCH;
+		}
+		if (!"PLAY_RECOGNIZED".equals(verdict.appRecognitionVerdict())) {
+			return VerdictRejectionReason.APP_RECOGNITION_REJECTED;
+		}
+		if (verdict.certificateSha256Digests() == null
+			|| !verdict.certificateSha256Digests().contains(certificateDigest)) {
+			return VerdictRejectionReason.CERTIFICATE_DIGEST_MISMATCH;
+		}
+		if (!"LICENSED".equals(verdict.appLicensingVerdict())) {
+			return VerdictRejectionReason.APP_LICENSING_REJECTED;
+		}
+		if (verdict.deviceRecognitionVerdicts() == null
+			|| !verdict.deviceRecognitionVerdicts().contains("MEETS_DEVICE_INTEGRITY")) {
+			return VerdictRejectionReason.DEVICE_INTEGRITY_REJECTED;
+		}
+		return null;
+	}
+
+	private void recordRejection(
+		VerdictRejectionReason reason, Verdict verdict, Instant now
+	) {
+		rejectionCounters.computeIfAbsent(reason, key -> Counter.builder(REJECTION_METRIC)
+			.description("Journey V3 session issuance rejections by verdict check reason")
+			.tag("reason", key.metricTag)
+			.register(meterRegistry)).increment();
+		if (verdict != null && verdict.requestTimestamp() != null) {
+			long clockSkewMillis = Duration.between(now, verdict.requestTimestamp()).toMillis();
+			LOG.warn("Journey session attestation rejected: reason={}, clockSkewMillis={}",
+				reason.metricTag, clockSkewMillis);
+		} else {
+			LOG.warn("Journey session attestation rejected: reason={}", reason.metricTag);
+		}
+	}
+
+	enum VerdictRejectionReason {
+		VERDICT_DECODE_FAILED("verdict_decode_failed"),
+		VERDICT_MISSING("verdict_missing"),
+		REQUEST_PACKAGE_MISMATCH("request_package_mismatch"),
+		REQUEST_HASH_MISMATCH("request_hash_mismatch"),
+		REQUEST_TIMESTAMP_MISSING("request_timestamp_missing"),
+		REQUEST_TIMESTAMP_TOO_FUTURE("request_timestamp_too_future"),
+		REQUEST_TIMESTAMP_TOO_OLD("request_timestamp_too_old"),
+		APP_PACKAGE_MISMATCH("app_package_mismatch"),
+		APP_RECOGNITION_REJECTED("app_recognition_rejected"),
+		CERTIFICATE_DIGEST_MISMATCH("certificate_digest_mismatch"),
+		APP_LICENSING_REJECTED("app_licensing_rejected"),
+		DEVICE_INTEGRITY_REJECTED("device_integrity_rejected"),
+		NONCE_ALREADY_CLAIMED("nonce_already_claimed");
+
+		private final String metricTag;
+
+		VerdictRejectionReason(String metricTag) {
+			this.metricTag = metricTag;
 		}
 	}
 

@@ -9,6 +9,7 @@ import 'package:easysubway_mobile/features/network_map/presentation/network_map_
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/search_field.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -150,7 +151,9 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('search-entry button은 1.3x 글자 확대에서 한 줄로 유지된다', (tester) async {
+  testWidgets('search-entry button은 1.3x 글자 확대에서 두 줄로 힌트 전체를 표시한다', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: MediaQuery(
@@ -168,12 +171,71 @@ void main() {
     );
 
     final hint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
-    expect(hint.maxLines, 1);
-    expect(hint.overflow, TextOverflow.ellipsis);
+    expect(hint.maxLines, 2);
+    expect(hint.softWrap, isTrue);
+    expect(hint.overflow, TextOverflow.visible);
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.text('역명 검색 · 즐겨찾기'),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(
+      tester.getSize(find.byKey(const Key('heroStationSearchButton'))).height,
+      greaterThan(easySubwaySearchFieldVisualHeight),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search-entry button은 1.0x와 1.5x 글자 확대에서 기존 레이아웃을 유지한다', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.0)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                child: NetworkMapSearchEntryButton(onTap: _noop),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final defaultHint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    expect(defaultHint.maxLines, 1);
+    expect(defaultHint.overflow, TextOverflow.ellipsis);
     expect(
       tester.getSize(find.byKey(const Key('heroStationSearchButton'))).height,
       easySubwaySearchFieldVisualHeight,
     );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 320,
+                child: NetworkMapSearchEntryButton(onTap: _noop),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final largeHint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    expect(largeHint.maxLines, 2);
+    expect(largeHint.overflow, TextOverflow.visible);
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.text('역명 검색 · 즐겨찾기'),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('search-entry button은 72px 미만에서 visual만 compact하다', (

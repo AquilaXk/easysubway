@@ -240,6 +240,114 @@ void main() {
     });
   });
 
+  testWidgets('환승역 시간표에서 공항철도 탭을 선택하면 선택한 노선의 방면 이름을 유지한다', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(_kst(2026, 7, 6, 10, 0, 0)), () async {
+      const line4 = StationSearchLine(
+        id: 'seoul-4',
+        name: '4호선',
+        color: '#00A4E3',
+        stationCode: '426',
+      );
+      const airportLine = StationSearchLine(
+        id: 'seoul-airport',
+        name: '공항철도',
+        color: '#0090D2',
+        stationCode: 'A01',
+      );
+
+      const line4Timetable = StationTimetable(
+        stationId: 'station-seoul',
+        lineId: 'seoul-4',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '회현 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '회현 방면',
+                destination: '오이도',
+                seconds: 36060,
+              ),
+            ],
+          ),
+          StationTimetableDirection(
+            name: '숙대입구 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '숙대입구 방면',
+                destination: '진접',
+                seconds: 36120,
+              ),
+            ],
+          ),
+        ],
+      );
+      const airportTimetable = StationTimetable(
+        stationId: 'station-seoul',
+        lineId: 'seoul-airport',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(
+            name: '공덕 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '공덕 방면',
+                destination: '인천공항2터미널',
+                seconds: 36060,
+              ),
+            ],
+          ),
+          StationTimetableDirection(
+            name: '인천공항1터미널 방면',
+            departures: [
+              StationTimetableDeparture(
+                directionName: '인천공항1터미널 방면',
+                destination: '인천공항1터미널',
+                seconds: 36120,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final repo = _FakeTimetableRepo(
+        const {},
+        lineTimetables: const {
+          'seoul-4': {StationTimetableDayType.weekday: line4Timetable},
+          'seoul-airport': {StationTimetableDayType.weekday: airportTimetable},
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationTimetableScreen(
+            stationId: 'station-seoul',
+            stationName: '서울역',
+            lines: const [line4, airportLine],
+            repository: repo,
+            previousStation: '회현',
+            nextStation: '숙대입구',
+            initialLineId: 'seoul-4',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('회현 방면'), findsOneWidget);
+      expect(find.text('숙대입구 방면'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('stationTimetableLine-seoul-airport')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('공덕 방면'), findsOneWidget);
+      expect(find.text('인천공항1터미널 방면'), findsOneWidget);
+      expect(find.text('회현 방면'), findsNothing);
+      expect(find.text('숙대입구 방면'), findsNothing);
+    });
+  });
+
   testWidgets(
     '심야 시간대(00:00~03:59)에도 24시 이후(86400+ 초) 열차 카운트다운과 곧 도착이 정상 동작한다',
     (tester) async {

@@ -117,8 +117,10 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 72;
+              // 힌트 글자(17sp)가 1.3x(22.1px)부터 커지면 2줄로 전체 문구를 보여 준다.
+              // 1.0x는 기존 한 줄을 유지하고, 1.5x 이상은 기존 두 줄 전환과 같다.
               final isScaledUp =
-                  MediaQuery.textScalerOf(context).scale(16) > 22;
+                  MediaQuery.textScalerOf(context).scale(17) > 22;
               return ConstrainedBox(
                 constraints: const BoxConstraints(
                   minHeight: EasySubwayTouchTarget.general,

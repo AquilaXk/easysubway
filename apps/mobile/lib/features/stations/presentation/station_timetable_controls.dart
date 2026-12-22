@@ -356,10 +356,16 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     StationTimetableDirection direction,
     int index,
   ) {
+    // 환승역에서 다른 노선 탭으로 바꾸면 역 상세의 이전/다음 역은 주 노선 이름이다.
+    // 시간표 노선이 처음 열린 노선과 같을 때만 그 인접역 문맥을 보조 이름으로 쓰고,
+    // 다른 노선에서는 해당 시간표가 준 노선별 방면 이름을 그대로 유지한다.
+    final sameLineAsDetailNeighbors = _lineId == _initialLineId();
     final displayName = formatStationDirectionName(
       direction.name,
-      previousStation: widget.previousStation,
-      nextStation: widget.nextStation,
+      previousStation: sameLineAsDetailNeighbors
+          ? widget.previousStation
+          : null,
+      nextStation: sameLineAsDetailNeighbors ? widget.nextStation : null,
       directionIndex: index,
     );
     final isSelected =
