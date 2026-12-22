@@ -35,6 +35,27 @@ void main() {
     expect(realtimeCoveredLineById('line-62096860ab09'), isNull);
   });
 
+  test('실시간 칸별 혼잡도 지원 노선은 2·4·5·7호선뿐이다', () {
+    final supported = [
+      for (final line in kRealtimeCoveredLines)
+        if (line.supportsTrainCongestion) line.lineId,
+    ]..sort();
+    expect(
+      supported,
+      orderedEquals(
+        ['line-15b3b8a93259', 'line-80fc4d5350d4', 'seoul-2', 'seoul-4']
+          ..sort(),
+      ),
+    );
+    expect(supportsRealtimeTrainCongestion('seoul-2'), isTrue);
+    expect(supportsRealtimeTrainCongestion('seoul-4'), isTrue);
+    expect(supportsRealtimeTrainCongestion('line-80fc4d5350d4'), isTrue);
+    expect(supportsRealtimeTrainCongestion('line-15b3b8a93259'), isTrue);
+    expect(supportsRealtimeTrainCongestion('line-41a8c75ec9d8'), isFalse);
+    expect(supportsRealtimeTrainCongestion('line-472a81add377'), isFalse);
+    expect(supportsRealtimeTrainCongestion('unknown'), isFalse);
+  });
+
   test('시드 제외 역(경의중앙선 도라산역)은 커버리지 밖으로 판정한다', () {
     expect(
       isRealtimeTrainCoveredStation(

@@ -190,8 +190,9 @@ class NearbyStationLineBar extends StatelessWidget {
                                   ),
                                 ),
                                 decoration: BoxDecoration(
-                                  color:
-                                      EasySubwayAccessibleColors.surfaceDefault,
+                                  color: EasySubwayPalette.of(
+                                    context,
+                                  ).surfaceDefault,
                                   borderRadius: BorderRadius.circular(24),
                                   border: Border.all(
                                     color: lineColor,
@@ -269,7 +270,7 @@ class _StationNameLabel extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: EasySubwayAccessibleColors.contentPrimary,
+            color: EasySubwayPalette.of(context).contentPrimary,
             fontSize: fontSize,
             fontWeight: EasySubwayFontWeight.emphasis,
             height: 1.1,

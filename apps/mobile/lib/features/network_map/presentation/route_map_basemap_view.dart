@@ -3,11 +3,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 
 import '../domain/map_camera.dart';
 import '../domain/route_map_line_overlay_index.dart';
+import '../domain/route_map_owner_labels.dart';
 import 'route_map_basemap_assets.dart';
 import 'route_map_basemap_tiles.dart';
 
@@ -30,6 +31,31 @@ export 'route_map_basemap_tiles.dart' show kRouteMapFadedBasemapOpacity;
 /// 시간으로 옮긴 값이다. 핀치 중에는 매 프레임 배율이 바뀌어 굽지 않는다. 같은 배율의
 /// 팬은 격자를 그대로 쓰고 새로 드러난 타일을 바로 굽는다(#517).
 const Duration kRouteMapBasemapRasterSettleDelay = Duration(milliseconds: 50);
+
+/// 다크 모드 바탕층 색 변환. 흰 배경은 어두운 표면 토큰으로, 어두운 글자·윤곽은
+/// 밝은 잉크 토큰으로 뒤집으면서 노선의 채도는 유지하도록 휘도를 채널마다 뺀다.
+const List<double> kRouteMapDarkBasemapColorMatrix = <double>[
+  0.6118,
+  -1.3322,
+  -0.1345,
+  0,
+  244,
+  -0.3756,
+  -0.3294,
+  -0.1342,
+  0,
+  246,
+  -0.3456,
+  -1.3210,
+  0.8666,
+  0,
+  252,
+  0,
+  0,
+  0,
+  1,
+  0,
+];
 
 const TextStyle _attributionStyle = TextStyle(
   color: Color(0xFF466467),
@@ -145,6 +171,8 @@ class RouteMapBasemapView extends StatelessWidget {
     this.highlightedLineId,
     this.assets,
     this.onFailureMessageChanged,
+    this.stripStationLabels = false,
+    this.stationLabelsByStationName,
     super.key,
   });
 
@@ -167,6 +195,13 @@ class RouteMapBasemapView extends StatelessWidget {
   /// 바탕·강조 레이어 색인/디코드/무결성 실패 상태 메시지 변경 알림.
   final ValueChanged<String?>? onFailureMessageChanged;
 
+  /// 큰 글자 모드에서 바탕층에 구운 역명 텍스트를 걷어내고 앱 라벨 오버레이가
+  /// 대신 그리게 한다. false면 기존 그대로.
+  final bool stripStationLabels;
+
+  /// 역명 제거 판정에 쓸 오너 라벨 엔트리(역명 키). null/빈 맵이면 걷어내지 않는다.
+  final Map<String, List<RouteMapOwnerLabelEntry>>? stationLabelsByStationName;
+
   @override
   Widget build(BuildContext context) {
     final source = assets ?? RouteMapBasemapAssets.shared;
@@ -182,6 +217,8 @@ class RouteMapBasemapView extends StatelessWidget {
       highlightedLineId: highlightedLineId,
       assets: source,
       onFailureMessageChanged: onFailureMessageChanged,
+      stripStationLabels: stripStationLabels,
+      stationLabelsByStationName: stationLabelsByStationName,
     );
   }
 }
@@ -199,6 +236,8 @@ class _RouteMapBasemapLayers extends StatefulWidget {
     required this.highlightedLineId,
     required this.assets,
     required this.onFailureMessageChanged,
+    required this.stripStationLabels,
+    required this.stationLabelsByStationName,
     super.key,
   });
 
@@ -213,6 +252,8 @@ class _RouteMapBasemapLayers extends StatefulWidget {
   final String? highlightedLineId;
   final RouteMapBasemapAssets assets;
   final ValueChanged<String?>? onFailureMessageChanged;
+  final bool stripStationLabels;
+  final Map<String, List<RouteMapOwnerLabelEntry>>? stationLabelsByStationName;
 
   @override
   State<_RouteMapBasemapLayers> createState() => _RouteMapBasemapLayersState();
@@ -254,9 +295,43 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
   @override
   void didUpdateWidget(_RouteMapBasemapLayers oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final stripChanged =
+        oldWidget.stripStationLabels != widget.stripStationLabels ||
+        !identical(
+          oldWidget.stationLabelsByStationName,
+          widget.stationLabelsByStationName,
+        );
+    if (stripChanged) {
+      for (final key in _pinKeys.values) {
+        _assets.release(key);
+      }
+      _pinKeys.clear();
+      _baseAsset = null;
+      _overlayAsset = null;
+      _syncLayers();
+      return;
+    }
     if (oldWidget.highlightedLineId != widget.highlightedLineId) {
       _syncLayers();
     }
+  }
+
+  final Map<String, String> _pinKeys = <String, String>{};
+
+  bool get _stripLabels =>
+      widget.stripStationLabels &&
+      (widget.stationLabelsByStationName?.isNotEmpty ?? false);
+
+  String _pinKeyFor(String asset) =>
+      _stripLabels ? RouteMapBasemapAssets.labelFreeKey(asset) : asset;
+
+  void _retainAsset(String asset, String? previousAsset) {
+    if (asset == previousAsset) {
+      return;
+    }
+    final key = _pinKeyFor(asset);
+    _assets.retain(key);
+    _pinKeys[asset] = key;
   }
 
   /// 권역과 고른 노선에서 그릴 바탕·노선 레이어 자산을 정하고 아직 없는 그림을 디코드한다.
@@ -275,7 +350,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
       _releaseIfChanged(prevOverlayAsset, null);
       return;
     }
-    final files = _assets.files;
+    final files = _assets.filesFor(stripStationLabels: _stripLabels);
     if (files == null) {
       _baseAsset = null;
       _overlayAsset = null;
@@ -285,9 +360,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
       return;
     }
     nextBaseAsset = files.baseAssetFor(regionId);
-    if (nextBaseAsset != prevBaseAsset) {
-      _assets.retain(nextBaseAsset);
-    }
+    _retainAsset(nextBaseAsset, prevBaseAsset);
     _baseAsset = nextBaseAsset;
     _decodeIfMissing(nextBaseAsset);
 
@@ -299,9 +372,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
           regionId: regionId,
           lineId: lineId,
         );
-        if (resolvedOverlayAsset != prevOverlayAsset) {
-          _assets.retain(resolvedOverlayAsset);
-        }
+        _retainAsset(resolvedOverlayAsset, prevOverlayAsset);
         nextOverlayAsset = resolvedOverlayAsset;
         _decodeIfMissing(resolvedOverlayAsset);
       } on RouteMapLineOverlayMissing catch (error, stack) {
@@ -320,7 +391,8 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
 
   void _releaseIfChanged(String? previous, String? next) {
     if (previous != null && previous != next) {
-      _assets.release(previous);
+      final key = _pinKeys.remove(previous);
+      _assets.release(key ?? previous);
     }
   }
 
@@ -351,12 +423,33 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
 
   /// [asset]을 아직 디코드하지 않았으면 디코드하고, 끝났을 때 이 뷰가 아직 [asset]을
   /// 그리려 하면 다시 그린다. 실패는 [_assets]가 보고한다.
+  bool get _stripCurrentLabels =>
+      widget.stripStationLabels &&
+      (widget.stationLabelsByStationName?.isNotEmpty ?? false);
+
+  PictureInfo? _pictureForAsset(String? asset) {
+    if (asset == null) return null;
+    return _stripCurrentLabels
+        ? _assets.labelFreePicture(asset)
+        : _assets.picture(asset);
+  }
+
   void _decodeIfMissing(String asset) {
-    if (_assets.picture(asset) != null) {
+    if (_pictureForAsset(asset) != null) {
       return;
     }
+    final strip = _stripCurrentLabels;
+    final future = strip
+        ? _assets.decodeLabelFree(
+            asset,
+            stationLabels: [
+              for (final list in widget.stationLabelsByStationName!.values)
+                ...list,
+            ],
+          )
+        : _assets.decode(asset);
     unawaited(
-      _assets.decode(asset).then((_) {
+      future.then((_) {
         if (mounted && (asset == _baseAsset || asset == _overlayAsset)) {
           setState(() {});
         }
@@ -364,8 +457,7 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
     );
   }
 
-  PictureInfo? _pictureOf(String? asset) =>
-      asset == null ? null : _assets.picture(asset);
+  PictureInfo? _pictureOf(String? asset) => _pictureForAsset(asset);
 
   void _ensureAttributionPainter() {
     final text = widget.attributionText;
@@ -574,38 +666,48 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
         ? '노선도 배경 이미지를 불러오지 못했어요.'
         : (overlayFailed ? '선택한 노선 강조 표시를 불러오지 못했어요.' : null);
     _scheduleFailureNotification(failureMessage);
+    final Widget layers;
     if (grid == null) {
-      return RepaintBoundary(
+      layers = RepaintBoundary(
         child: _vectorLayers(basemapInfo?.picture, highlight, attributed: true),
       );
-    }
-    final frame = _tileFrame(grid);
-    final gaps = frame.gaps;
-    return RepaintBoundary(
-      child: Stack(
-        children: [
-          // 아직 굽지 않은 타일 자리만 벡터로 그린다.
-          if (gaps != null)
-            ClipPath(
-              clipper: _TileGapClipper(gaps),
-              clipBehavior: Clip.hardEdge,
-              child: _vectorLayers(
-                basemapInfo!.picture,
-                highlight,
-                attributed: false,
+    } else {
+      final frame = _tileFrame(grid);
+      final gaps = frame.gaps;
+      layers = RepaintBoundary(
+        child: Stack(
+          children: [
+            // 아직 굽지 않은 타일 자리만 벡터로 그린다.
+            if (gaps != null)
+              ClipPath(
+                clipper: _TileGapClipper(gaps),
+                clipBehavior: Clip.hardEdge,
+                child: _vectorLayers(
+                  basemapInfo!.picture,
+                  highlight,
+                  attributed: false,
+                ),
+              ),
+            CustomPaint(
+              size: widget.camera.viewportSize,
+              painter: RouteMapBasemapTilePainter(
+                tiles: frame.tiles,
+                gridOrigin: frame.gridOrigin,
+                devicePixelRatio: grid.content.devicePixelRatio,
               ),
             ),
-          CustomPaint(
-            size: widget.camera.viewportSize,
-            painter: RouteMapBasemapTilePainter(
-              tiles: frame.tiles,
-              gridOrigin: frame.gridOrigin,
-              devicePixelRatio: grid.content.devicePixelRatio,
-            ),
-          ),
-          if (_attributionPainter != null) _layerPaint(null, attributed: true),
-        ],
-      ),
+            if (_attributionPainter != null)
+              _layerPaint(null, attributed: true),
+          ],
+        ),
+      );
+    }
+    if (Theme.of(context).brightness != Brightness.dark) {
+      return layers;
+    }
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(kRouteMapDarkBasemapColorMatrix),
+      child: layers,
     );
   }
 

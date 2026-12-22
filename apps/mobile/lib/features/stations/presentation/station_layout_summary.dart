@@ -64,15 +64,15 @@ class _StationLayoutStep extends StatelessWidget {
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayPalette.of(context).surface,
         borderRadius: _stationLayoutSummaryRadius,
-        border: Border.all(color: EasySubwayAccessibleColors.line),
+        border: Border.all(color: EasySubwayPalette.of(context).line),
       ),
       child: Row(
         children: [
           AppSvgIcon.tabler(
             item.svgIconName,
-            color: EasySubwayAccessibleColors.primary,
+            color: EasySubwayPalette.of(context).primary,
             size: 22,
           ),
           const SizedBox(width: 10),
@@ -80,7 +80,7 @@ class _StationLayoutStep extends StatelessWidget {
             child: Text(
               item.text,
               style: textTheme.bodyLarge?.copyWith(
-                color: EasySubwayAccessibleColors.text,
+                color: EasySubwayPalette.of(context).text,
                 height: 1.2,
               ),
             ),

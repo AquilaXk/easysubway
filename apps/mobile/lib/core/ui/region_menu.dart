@@ -157,8 +157,8 @@ class EasySubwayRegionMenuPanel extends StatelessWidget {
                         region.label,
                         style: TextStyle(
                           color: isSelected
-                              ? EasySubwayAccessibleColors.interactionPrimary
-                              : EasySubwayAccessibleColors.listRowText,
+                              ? EasySubwayPalette.of(context).interactionPrimary
+                              : EasySubwayPalette.of(context).listRowText,
                           fontSize: 16,
                           fontWeight: isSelected
                               ? EasySubwayFontWeight.emphasis
@@ -167,14 +167,14 @@ class EasySubwayRegionMenuPanel extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (isSelected) ...const [
+                    if (isSelected) ...[
                       // #404: 큰 글자에서 권역명이 행 폭을 다 채워도 체크 아이콘과
                       // 붙지 않도록 선택 행에만 간격을 둔다.
-                      SizedBox(width: EasySubwaySpacing.sm),
+                      const SizedBox(width: EasySubwaySpacing.sm),
                       AppSvgIcon.tabler(
                         'check',
-                        key: Key('regionSelectedCheckmark'),
-                        color: EasySubwayAccessibleColors.interactionPrimary,
+                        key: const Key('regionSelectedCheckmark'),
+                        color: EasySubwayPalette.of(context).interactionPrimary,
                         size: 20,
                       ),
                     ],
@@ -188,14 +188,14 @@ class EasySubwayRegionMenuPanel extends StatelessWidget {
     }
 
     return Material(
-      color: EasySubwayAccessibleColors.surfaceDefault,
+      color: EasySubwayPalette.of(context).surfaceDefault,
       elevation: 0,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         side: BorderSide(
-          color: EasySubwayAccessibleColors.borderSubtle,
+          color: EasySubwayPalette.of(context).borderSubtle,
           width: 1,
         ),
-        borderRadius: BorderRadius.only(
+        borderRadius: const BorderRadius.only(
           topLeft: Radius.zero,
           bottomLeft: Radius.zero,
           topRight: Radius.circular(8),

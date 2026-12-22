@@ -332,6 +332,17 @@ function prepareRegion(region) {
       ...extractServiceTagObstacles(sourceText),
       ...extractRailTransferChipObstacles(sourceText),
     ],
+    // 루트에 직접 놓인 고속철 로고 표장(수도권·부산 등)은 위 layer 인식기 밖이라
+    // collectServiceMarks의 최종 root bbox로 따로 낸다. 큰 글자 지도 라벨이
+    // 표장 위에 겹치지 않도록 앱 라벨 오버레이가 장애물로 소비한다.
+    logoObstacles: collectServiceMarks(sourceText)
+      .filter((mark) => mark.bounds)
+      .map(({ bounds }) => ({
+        x: (bounds.minX + bounds.maxX) / 2,
+        y: (bounds.minY + bounds.maxY) / 2,
+        halfWidth: (bounds.maxX - bounds.minX) / 2,
+        halfHeight: (bounds.maxY - bounds.minY) / 2,
+      })),
     lineOverlays: buildBasemapLineOverlays(normalizedSvg, REGION_CONFIGS[region.id]),
   };
 }
@@ -477,6 +488,9 @@ async function main() {
   const serviceTagObstaclesByRegion = Object.fromEntries(
     prepared.map(({ region, serviceTagObstacles }) => [region.id, serviceTagObstacles]),
   );
+  const logoObstaclesByRegion = Object.fromEntries(
+    prepared.map(({ region, logoObstacles }) => [region.id, logoObstacles]),
+  );
   const lineOverlayRegions = prepared.map(({ region, lineOverlays }) => ({
     id: region.id,
     overlays: lineOverlays,
@@ -493,6 +507,7 @@ async function main() {
       // #2068 마감 라운드 item 3: KTX·SRT·AIR 표장 장애물(라벨 회피용) —
       // 추가 필드라 기존 파서(regions만 읽음)와 하위호환.
       serviceTagObstacles: serviceTagObstaclesByRegion,
+      logoObstacles: logoObstaclesByRegion,
     },
     null,
     2,

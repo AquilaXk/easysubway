@@ -179,7 +179,7 @@ class StationLineBadgeTab extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: ShapeDecoration(
                           color: selected
-                              ? EasySubwayAccessibleColors.secondaryText
+                              ? EasySubwayPalette.of(context).secondaryText
                               : Colors.transparent,
                           shape: const RoundedRectangleBorder(
                             borderRadius: BorderRadius.all(
@@ -224,9 +224,9 @@ class _StationLineOverflowBadge extends StatelessWidget {
       height: markSize,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: EasySubwayAccessibleColors.scaffoldSurface,
+        color: EasySubwayPalette.of(context).scaffoldSurface,
         shape: BoxShape.circle,
-        border: Border.all(color: EasySubwayAccessibleColors.line),
+        border: Border.all(color: EasySubwayPalette.of(context).line),
       ),
       child: Text(
         '+$count',
@@ -234,7 +234,7 @@ class _StationLineOverflowBadge extends StatelessWidget {
         textScaler: TextScaler.noScaling,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontWeight: EasySubwayFontWeight.emphasis,
-          color: EasySubwayAccessibleColors.mutedText,
+          color: EasySubwayPalette.of(context).mutedText,
           fontSize: 13 * (markSize / 32),
           height: 1.0,
         ),

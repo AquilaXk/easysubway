@@ -27,13 +27,15 @@ bool _isHighSpeedTrain(TrainSearchTrainType type) =>
     type == TrainSearchTrainType.ktx ||
     type == TrainSearchTrainType.ktxSancheon;
 
-Color _trainActionColor({required bool highContrast}) => highContrast
-    ? EasySubwayAccessibleColors.highContrastPrimary
-    : EasySubwayAccessibleColors.interactionPrimary;
+Color _trainActionColor({
+  required bool highContrast,
+  required EasySubwayPalette colors,
+}) => highContrast ? colors.highContrastPrimary : colors.accent;
 
-Color _trainEmphasisColor({required bool highContrast}) => highContrast
-    ? EasySubwayAccessibleColors.highContrastPrimary
-    : EasySubwayAccessibleColors.interactionOnBrand;
+Color _trainEmphasisColor({
+  required bool highContrast,
+  required EasySubwayPalette colors,
+}) => highContrast ? colors.highContrastPrimary : colors.interactionOnBrand;
 
 enum _StationSlot { departure, arrival }
 
@@ -95,13 +97,16 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
-    final brandActionColor = _trainActionColor(highContrast: highContrast);
+    final brandActionColor = _trainActionColor(
+      highContrast: highContrast,
+      colors: EasySubwayPalette.of(context),
+    );
     final borderColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).borderSubtle;
 
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
+      backgroundColor: EasySubwayPalette.of(context).surfaceScaffold,
       appBar: easySubwayPageAppBar(
         context,
         title: '기차 조회',
@@ -143,7 +148,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
             // 통합 조회 조건 카드: 출발·도착 선택 + 일정·시각·열차종류
             DecoratedBox(
               decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surfaceDefault,
+                color: EasySubwayPalette.of(context).surfaceDefault,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EasySubwayRadius.control),
                   side: BorderSide(
@@ -159,14 +164,14 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   _suggestionList(_StationSlot.departure),
                   _suggestionList(_StationSlot.arrival),
                   Divider(height: 1, thickness: 1, color: borderColor),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                     child: Text(
                       '일정 및 열차',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: EasySubwayFontWeight.emphasis,
-                        color: EasySubwayAccessibleColors.contentPrimary,
+                        color: EasySubwayPalette.of(context).contentPrimary,
                         letterSpacing: -0.2,
                       ),
                     ),
@@ -228,7 +233,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                 onPressed: _loading ? null : _submit,
                 style: FilledButton.styleFrom(
                   backgroundColor: brandActionColor,
-                  foregroundColor: EasySubwayAccessibleColors.onPrimary,
+                  foregroundColor: EasySubwayPalette.of(context).onPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
                       EasySubwayRadius.control,
@@ -236,12 +241,12 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                   ),
                   elevation: 0,
                 ),
-                child: const Text(
+                child: Text(
                   '열차 조회',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayAccessibleColors.onPrimary,
+                    color: EasySubwayPalette.of(context).onPrimary,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -398,7 +403,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
     final result = await showModalBottomSheet<({bool chosen, int? hour})>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+      backgroundColor: EasySubwayPalette.of(context).surfaceDefault,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(EasySubwayRadius.control),
@@ -406,7 +411,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
       ),
       builder: (modalContext) {
         final highContrast = MediaQuery.highContrastOf(modalContext);
-        final selectedColor = _trainEmphasisColor(highContrast: highContrast);
+        final selectedColor = _trainEmphasisColor(
+          highContrast: highContrast,
+          colors: EasySubwayPalette.of(context),
+        );
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -423,9 +431,9 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                     closeKey: const Key('trainSearchDepartureTimeCloseButton'),
                     onClose: () => Navigator.of(modalContext).pop(),
                   ),
-                  const Divider(
+                  Divider(
                     height: 1,
-                    color: EasySubwayAccessibleColors.borderSubtle,
+                    color: EasySubwayPalette.of(context).borderSubtle,
                   ),
                   Flexible(
                     child: ListView(
@@ -475,7 +483,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
         await showModalBottomSheet<({bool chosen, TrainSearchTrainType? type})>(
           context: context,
           isScrollControlled: true,
-          backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+          backgroundColor: EasySubwayPalette.of(context).surfaceDefault,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(EasySubwayRadius.control),
@@ -485,6 +493,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
             final highContrast = MediaQuery.highContrastOf(modalContext);
             final selectedColor = _trainEmphasisColor(
               highContrast: highContrast,
+              colors: EasySubwayPalette.of(context),
             );
             return SafeArea(
               child: Padding(
@@ -498,9 +507,9 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                       closeKey: const Key('trainSearchTrainTypeCloseButton'),
                       onClose: () => Navigator.of(modalContext).pop(),
                     ),
-                    const Divider(
+                    Divider(
                       height: 1,
-                      color: EasySubwayAccessibleColors.borderSubtle,
+                      color: EasySubwayPalette.of(context).borderSubtle,
                     ),
                     Flexible(
                       child: SingleChildScrollView(
@@ -558,10 +567,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: EasySubwayFontWeight.emphasis,
-                color: EasySubwayAccessibleColors.contentPrimary,
+                color: EasySubwayPalette.of(context).contentPrimary,
               ),
             ),
           ),
@@ -572,10 +581,10 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               padding: EdgeInsets.zero,
             ),
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'x',
               size: 22,
-              color: EasySubwayAccessibleColors.contentPrimary,
+              color: EasySubwayPalette.of(context).contentPrimary,
             ),
             onPressed: onClose,
             tooltip: '닫기',
@@ -616,7 +625,7 @@ class _TrainSearchScreenState extends State<TrainSearchScreen> {
                         : EasySubwayFontWeight.regular,
                     color: selected
                         ? selectedColor
-                        : EasySubwayAccessibleColors.contentPrimary,
+                        : EasySubwayPalette.of(context).contentPrimary,
                   ),
                 ),
               ),

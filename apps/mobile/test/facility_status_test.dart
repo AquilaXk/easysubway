@@ -182,6 +182,13 @@ void main() {
       formatFacilityDisplayName(name: '계단 리프트', type: 'WHEELCHAIR_LIFT'),
       '계단 리프트',
     );
+    expect(
+      formatFacilityDisplayName(
+        name: '교대역 휠체어리프트 설치 정보',
+        type: 'WHEELCHAIR_LIFT',
+      ),
+      '교대역 휠체어 리프트 설치 정보',
+    );
 
     // 11. 비표준 층 정보 포맷
     expect(

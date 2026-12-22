@@ -21,8 +21,8 @@ abstract final class EasySubwayRadius {
 
 /// v4 의미 색 토큰. 라이트 값은 [EasySubwayAccessibleColors]를 원천으로 한다.
 ///
-/// #1917(다크 모드)이 dark 인스턴스를 추가한다 — 필드를 늘릴 때는
-/// 다크 대응 값을 함께 정의할 수 있는지 확인할 것.
+/// 다크 테마는 [dark] 인스턴스를 쓴다 — 필드를 늘릴 때는 다크 대응 값을
+/// 함께 정의할 수 있는지 확인할 것.
 @immutable
 class EasySubwayTokens extends ThemeExtension<EasySubwayTokens> {
   const EasySubwayTokens({
@@ -55,6 +55,21 @@ class EasySubwayTokens extends ThemeExtension<EasySubwayTokens> {
     // (network_map의 기존 설계 의도 승계).
     mapSelectionAccent: EasySubwayAccessibleColors.mapSelectionAccent,
     mapRegionAccent: EasySubwayAccessibleColors.mapRegionAccent,
+  );
+
+  static const dark = EasySubwayTokens(
+    ink: EasySubwayDarkColors.contentPrimary,
+    inkSecondary: EasySubwayDarkColors.contentSecondary,
+    inkMuted: EasySubwayDarkColors.contentMuted,
+    line: EasySubwayDarkColors.borderSubtle,
+    surface: EasySubwayDarkColors.surfaceDefault,
+    scaffold: EasySubwayDarkColors.surfaceScaffold,
+    accent: EasySubwayDarkColors.interactionPrimary,
+    good: EasySubwayDarkColors.statusSuccessContent,
+    warn: EasySubwayDarkColors.statusWarningContent,
+    danger: EasySubwayDarkColors.statusDangerContent,
+    mapSelectionAccent: EasySubwayDarkColors.mapSelectionAccent,
+    mapRegionAccent: EasySubwayDarkColors.mapRegionAccent,
   );
 
   /// 본문 텍스트.
@@ -230,6 +245,18 @@ abstract final class EasySubwayPopoverColors {
   static const originPin = Color(0xFF5AC466);
   static const waypointPin = Color(0xFF8F949D);
   static const destinationPin = Color(0xFFE0482F);
+}
+
+/// 열차 칸별 혼잡도 등급 색. 혼잡도 셀 면과 그 위 글자, 범례 점이 같은 등급 색을 쓴다.
+abstract final class EasySubwayCongestionColors {
+  static const relaxedSurface = Color(0xFFDCFCE7);
+  static const relaxedContent = Color(0xFF166534);
+  static const normalSurface = Color(0xFFFEF9C3);
+  static const normalContent = Color(0xFF854D0E);
+  static const cautionSurface = Color(0xFFFFEDD5);
+  static const cautionContent = Color(0xFF9A3412);
+  static const crowdedSurface = Color(0xFFFEE2E2);
+  static const crowdedContent = Color(0xFF991B1B);
 }
 
 /// 출발·경유·도착 입력 칸의 역할 점(#509). 상용 지하철 서비스의 입력 칸처럼 출발은

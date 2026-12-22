@@ -378,11 +378,15 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final timetable = _timetable;
     final currentLine =
         widget.lines.where((l) => l.id == _lineId).firstOrNull ??
         widget.lines.firstOrNull;
-    final lineColor = lineInkOnWhite(_parseLineColor(currentLine?.color));
+    final lineColor = lineInkOnSurface(
+      _parseLineColor(currentLine?.color),
+      colors.surface,
+    );
     final lineDisplayName = currentLine != null
         ? _formatLineName(currentLine.name)
         : '';
@@ -419,9 +423,9 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     }
 
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: AppBar(
-        backgroundColor: EasySubwayAccessibleColors.surface,
+        backgroundColor: EasySubwayPalette.of(context).surface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
@@ -438,7 +442,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                     _stationDisplayName,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       fontSize: 18,
                     ),
@@ -466,20 +470,20 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           IconButton(
             key: const Key('stationTimetableCloseButton'),
             tooltip: '닫기',
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'x',
               size: 22,
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
             ),
             onPressed: () => unawaited(Navigator.maybePop(context)),
           ),
         ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1.0),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1.0),
           child: Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
         ),
       ),
@@ -489,7 +493,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           children: [
             if (widget.lines.length > 1) ...[
               Container(
-                color: EasySubwayAccessibleColors.surface,
+                color: EasySubwayPalette.of(context).surface,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 8,
@@ -512,21 +516,24 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                                     ? EasySubwayFontWeight.boldForContrast
                                     : EasySubwayFontWeight.regular,
                                 color: _lineId == line.id
-                                    ? EasySubwayAccessibleColors.onPrimary
-                                    : EasySubwayAccessibleColors.text,
+                                    ? EasySubwayAccessibleColors
+                                          .interactionOnPrimary
+                                    : colors.ink,
                               ),
                             ),
                             selected: _lineId == line.id,
                             selectedColor: lineInkOnWhite(
                               _parseLineColor(line.color),
                             ),
-                            backgroundColor:
-                                EasySubwayAccessibleColors.surfaceSubtle,
+                            backgroundColor: EasySubwayPalette.of(
+                              context,
+                            ).surfaceSubtle,
                             side: _lineId == line.id
                                 ? BorderSide.none
-                                : const BorderSide(
-                                    color:
-                                        EasySubwayAccessibleColors.borderSubtle,
+                                : BorderSide(
+                                    color: EasySubwayPalette.of(
+                                      context,
+                                    ).borderSubtle,
                                   ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(
@@ -548,26 +555,26 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                   ),
                 ),
               ),
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
             ],
 
             _buildDayAndFilterBar(),
-            const Divider(
+            Divider(
               height: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
             ),
             ?_buildServiceDayNote(timetable),
 
             _buildHourSelector(availableHours, renderedHours),
-            const Divider(
+            Divider(
               height: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
             ),
 
             if (_loading)
@@ -603,10 +610,10 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
               )
             else ...[
               _buildDirectionHeader(directions: visibleDirections),
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
 
               Expanded(
@@ -642,24 +649,24 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ExcludeSemantics(
+          ExcludeSemantics(
             child: Text(
               '지금은 시간표를 불러올 수 없어요',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: EasySubwayFontWeight.emphasis,
-                color: EasySubwayAccessibleColors.text,
+                color: EasySubwayPalette.of(context).text,
               ),
               textAlign: TextAlign.center,
             ),
           ),
           const SizedBox(height: 8),
-          const ExcludeSemantics(
+          ExcludeSemantics(
             child: Text(
               '잠시 후 다시 시도해 주세요.',
               style: TextStyle(
                 fontSize: 14,
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
                 height: 1.4,
               ),
               textAlign: TextAlign.center,
@@ -677,18 +684,18 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                       unawaited(_loadInitialAvailableLine(_effectiveNow));
                     }
                   },
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'refresh',
               size: 18,
-              color: EasySubwayAccessibleColors.primary,
+              color: EasySubwayPalette.of(context).primary,
             ),
             label: const Text(
               '다시 시도',
               style: TextStyle(fontWeight: EasySubwayFontWeight.regular),
             ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: EasySubwayAccessibleColors.primary,
-              side: const BorderSide(color: EasySubwayAccessibleColors.primary),
+              foregroundColor: EasySubwayPalette.of(context).primary,
+              side: BorderSide(color: EasySubwayPalette.of(context).primary),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -712,34 +719,34 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           Container(
             width: 56,
             height: 56,
-            decoration: const BoxDecoration(
-              color: EasySubwayAccessibleColors.surfaceSubtle,
+            decoration: BoxDecoration(
+              color: EasySubwayPalette.of(context).surfaceSubtle,
               shape: BoxShape.circle,
             ),
-            child: const Center(
+            child: Center(
               child: AppSvgIcon.tabler(
                 'wifi-off',
                 size: 26,
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
               ),
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             '네트워크 연결 불안정',
             style: TextStyle(
               fontSize: 16,
               fontWeight: EasySubwayFontWeight.emphasis,
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
             ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             '시간표 정보를 불러올 수 없어요.\n네트워크 상태를 확인하고 다시 시도해 주세요.',
             style: TextStyle(
               fontSize: 14,
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
               height: 1.4,
             ),
             textAlign: TextAlign.center,
@@ -756,18 +763,18 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                       unawaited(_loadInitialAvailableLine(_effectiveNow));
                     }
                   },
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'refresh',
               size: 18,
-              color: EasySubwayAccessibleColors.primary,
+              color: EasySubwayPalette.of(context).primary,
             ),
             label: const Text(
               '다시 시도',
               style: TextStyle(fontWeight: EasySubwayFontWeight.regular),
             ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: EasySubwayAccessibleColors.primary,
-              side: const BorderSide(color: EasySubwayAccessibleColors.primary),
+              foregroundColor: EasySubwayPalette.of(context).primary,
+              side: BorderSide(color: EasySubwayPalette.of(context).primary),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -795,16 +802,16 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     final dayLabel = _dayTypeLabel(timetable.dayType);
     return Container(
       width: double.infinity,
-      color: EasySubwayAccessibleColors.surfaceSubtle,
+      color: EasySubwayPalette.of(context).surfaceSubtle,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Text(
         '${date.month}월 ${date.day}일(${weekdays[date.weekday - 1]})은 '
         '$dayLabel 시간표로 운행해요',
         key: const Key('station-timetable-service-day-note'),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: EasySubwayFontWeight.regular,
-          color: EasySubwayAccessibleColors.text,
+          color: EasySubwayPalette.of(context).text,
         ),
       ),
     );

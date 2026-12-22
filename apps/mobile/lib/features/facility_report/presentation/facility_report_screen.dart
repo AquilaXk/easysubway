@@ -109,7 +109,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
 
     return Scaffold(
       key: const Key('facilityReportScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
+      backgroundColor: EasySubwayPalette.of(context).surfaceScaffold,
       appBar: const EasySubwayFamilyAppBar(
         key: Key('facilityReportAppBar'),
         title: Text('시설 제보'),
@@ -141,14 +141,14 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
               const SizedBox(height: EasySubwaySpacing.lg),
               const FacilityReportSectionTitle(title: '내용 (필수)'),
               DecoratedBox(
-                decoration: const ShapeDecoration(
-                  color: EasySubwayAccessibleColors.surfaceDefault,
+                decoration: ShapeDecoration(
+                  color: EasySubwayPalette.of(context).surfaceDefault,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(
+                    borderRadius: const BorderRadius.all(
                       Radius.circular(EasySubwayRadius.card),
                     ),
                     side: BorderSide(
-                      color: EasySubwayAccessibleColors.borderSubtle,
+                      color: EasySubwayPalette.of(context).borderSubtle,
                     ),
                   ),
                 ),
@@ -168,38 +168,43 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                           maxLines: 5,
                           maxLength: _facilityReportDescriptionMaxLength,
                           textInputAction: TextInputAction.newline,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                             height: 1.4,
                           ),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             hintText: '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
                             hintMaxLines: 3,
                             hintStyle: TextStyle(
-                              color: EasySubwayAccessibleColors.mutedText,
+                              color: EasySubwayPalette.of(context).mutedText,
                               fontSize: 16,
                             ),
                             filled: true,
-                            fillColor:
-                                EasySubwayAccessibleColors.surfaceScaffold,
-                            contentPadding: EdgeInsets.all(12),
+                            fillColor: EasySubwayPalette.of(
+                              context,
+                            ).surfaceScaffold,
+                            contentPadding: const EdgeInsets.all(12),
                             border: OutlineInputBorder(
                               borderRadius: facilityReportCardRadius,
                               borderSide: BorderSide(
-                                color: EasySubwayAccessibleColors.borderSubtle,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).borderSubtle,
                               ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: facilityReportCardRadius,
                               borderSide: BorderSide(
-                                color: EasySubwayAccessibleColors.borderSubtle,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).borderSubtle,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: facilityReportCardRadius,
                               borderSide: BorderSide(
-                                color: EasySubwayAccessibleColors.primary,
+                                color: EasySubwayPalette.of(context).primary,
                                 width: 1.5,
                               ),
                             ),
@@ -209,14 +214,15 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               '사진 (선택)',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: EasySubwayFontWeight.emphasis,
-                                color:
-                                    EasySubwayAccessibleColors.contentSecondary,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).contentSecondary,
                                 height: 1.25,
                               ),
                             ),
@@ -224,9 +230,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                           Text(
                             '${_photoAttachment == null ? 0 : 1}/1 (최대 1장)',
                             key: const Key('facilityReportPhotoCount'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: EasySubwayAccessibleColors.mutedText,
+                              color: EasySubwayPalette.of(context).mutedText,
                               height: 1.25,
                             ),
                           ),
@@ -245,9 +251,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                               ? null
                               : _pickPhoto,
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: EasySubwayAccessibleColors.text,
-                            side: const BorderSide(
-                              color: EasySubwayAccessibleColors.line,
+                            foregroundColor: EasySubwayPalette.of(context).text,
+                            side: BorderSide(
+                              color: EasySubwayPalette.of(context).line,
                             ),
                             minimumSize: const Size(0, 48),
                             padding: const EdgeInsets.symmetric(
@@ -266,11 +272,12 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                                     strokeWidth: 2.5,
                                   ),
                                 )
-                              : const AppSvgIcon.tabler(
+                              : AppSvgIcon.tabler(
                                   'camera',
                                   size: 19,
-                                  color:
-                                      EasySubwayAccessibleColors.secondaryText,
+                                  color: EasySubwayPalette.of(
+                                    context,
+                                  ).secondaryText,
                                 ),
                           label: Text(
                             _photoAttachment == null ? '사진 추가' : '사진 바꾸기',
@@ -315,14 +322,14 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
         ),
       ),
       bottomNavigationBar: ColoredBox(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayPalette.of(context).surface,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Divider(
+            Divider(
               height: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
             ),
             SafeArea(
               top: false,
@@ -340,7 +347,7 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                       minimumSize: const Size.fromHeight(
                         EasySubwayTouchTarget.primary,
                       ),
-                      backgroundColor: EasySubwayAccessibleColors.primary,
+                      backgroundColor: EasySubwayPalette.of(context).primary,
                       shape: const RoundedRectangleBorder(
                         borderRadius: facilityReportCardRadius,
                       ),
@@ -356,12 +363,12 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             height: 22,
                             child: CircularProgressIndicator(strokeWidth: 2.5),
                           )
-                        : const Padding(
-                            padding: EdgeInsets.only(right: 4),
+                        : Padding(
+                            padding: const EdgeInsets.only(right: 4),
                             child: AppSvgIcon.tabler(
                               'send',
                               size: 19,
-                              color: EasySubwayAccessibleColors.onPrimary,
+                              color: EasySubwayPalette.of(context).onPrimary,
                             ),
                           ),
                     label: Text(hasSubmittedReport ? '제보 완료' : '보내기'),
@@ -412,10 +419,10 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('facilityReportDescriptionRequiredDialog'),
-        icon: const AppSvgIcon.tabler(
+        icon: AppSvgIcon.tabler(
           'alert-circle',
           size: 36,
-          color: EasySubwayAccessibleColors.red,
+          color: EasySubwayPalette.of(context).red,
         ),
         content: const Text(
           facilityReportDescriptionRequiredMessage,
@@ -664,19 +671,19 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const AppSvgIcon.tabler(
+              leading: AppSvgIcon.tabler(
                 'camera',
                 size: 20,
-                color: EasySubwayAccessibleColors.contentSecondary,
+                color: EasySubwayPalette.of(context).contentSecondary,
               ),
               title: const Text('사진 찍기'),
               onTap: () => Navigator.of(context).pop(takePhoto),
             ),
             ListTile(
-              leading: const AppSvgIcon.tabler(
+              leading: AppSvgIcon.tabler(
                 'photo',
                 size: 20,
-                color: EasySubwayAccessibleColors.contentSecondary,
+                color: EasySubwayPalette.of(context).contentSecondary,
               ),
               title: const Text('앨범에서 선택'),
               onTap: () => Navigator.of(context).pop(pickFromGallery),

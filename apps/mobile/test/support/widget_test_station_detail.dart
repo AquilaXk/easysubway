@@ -142,12 +142,10 @@ void _registerStationDetailWidgetTests() {
         );
         await tester.pumpAndSettle();
         expect(find.text('시설정보'), findsOneWidget);
-        expect(find.text('교통약자 시설'), findsNothing);
+        expect(find.text('교통약자 시설'), findsOneWidget);
         expect(
-          tester
-              .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
-              .data,
-          '엘리베이터',
+          find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+          findsOneWidget,
         );
 
         // 개별 시설은 아래 압축 목록의 카드로 둔다.
@@ -753,12 +751,10 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.pumpAndSettle();
       expect(find.text('시설정보'), findsOneWidget);
-      expect(find.text('교통약자 시설'), findsNothing);
+      expect(find.text('교통약자 시설'), findsOneWidget);
       expect(
-        tester
-            .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
-            .data,
-        '엘리베이터',
+        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+        findsOneWidget,
       );
       await tester.scrollUntilVisible(
         find.byKey(
@@ -1568,10 +1564,10 @@ void _registerStationDetailWidgetTests() {
     // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 묶음째 뺀다.
     expect(find.text('편의시설'), findsNothing);
     expect(find.text('자전거보관소'), findsNothing);
-    expect(find.text('교통약자 시설'), findsNothing);
+    expect(find.text('교통약자 시설'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('stationFacilitySummary'))).data,
-      '엘리베이터',
+      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+      findsOneWidget,
     );
     expect(find.text('엘리베이터'), findsWidgets);
   });

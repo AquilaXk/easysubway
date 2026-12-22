@@ -145,13 +145,14 @@ void main() {
     }
   });
 
-  test('Stations 테이블은 다국어 역명 컬럼 정의를 노출한다', () {
+  test('Stations 테이블은 다국어 역명과 중요도 컬럼 정의를 노출한다', () {
     final table = Stations();
 
     for (final read in <Object? Function()>[
       () => table.nameJa,
       () => table.nameZhHans,
       () => table.nameZhHant,
+      () => table.importanceScore,
     ]) {
       expect(read, throwsUnsupportedError);
     }

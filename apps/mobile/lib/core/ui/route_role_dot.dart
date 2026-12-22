@@ -20,7 +20,7 @@ class RouteRoleDot extends StatelessWidget {
         dimension: _diameter,
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surface,
+            color: EasySubwayPalette.of(context).surface,
             shape: CircleBorder(
               side: BorderSide(color: color, width: _ringWidth),
             ),

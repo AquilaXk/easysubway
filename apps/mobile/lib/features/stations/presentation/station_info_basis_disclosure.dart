@@ -39,7 +39,7 @@ class _StationInfoBasisDisclosureState
           icon: AppSvgIcon.tabler(
             _expanded ? 'chevron-up' : 'chevron-down',
             size: 20,
-            color: EasySubwayAccessibleColors.primary,
+            color: EasySubwayPalette.of(context).primary,
           ),
           label: Text(_expanded ? '안내 확인 방법 접기' : '안내 확인 방법 보기'),
         ),
@@ -47,9 +47,9 @@ class _StationInfoBasisDisclosureState
           const SizedBox(height: 10),
           Container(
             decoration: BoxDecoration(
-              color: EasySubwayAccessibleColors.surfaceDefault,
+              color: EasySubwayPalette.of(context).surfaceDefault,
               borderRadius: _stationInfoBasisCardRadius,
-              border: Border.all(color: EasySubwayAccessibleColors.line),
+              border: Border.all(color: EasySubwayPalette.of(context).line),
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -60,7 +60,7 @@ class _StationInfoBasisDisclosureState
                     '안내 확인 방법',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: EasySubwayFontWeight.emphasis,
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -68,7 +68,7 @@ class _StationInfoBasisDisclosureState
                     Text(
                       label,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: EasySubwayAccessibleColors.mutedText,
+                        color: EasySubwayPalette.of(context).mutedText,
                         height: 1.3,
                       ),
                     ),

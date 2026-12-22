@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "30230d46978fc617c0a452daf2e895abdbbe5e7c",
+  "builderGitSha": "862b1c392e472c74efad113386142a633ff61ece",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "9c7693df28a6c39c65e0e232a12c497f6db7a7ce2469a0aa0cb1002e6f171ad2",
+      "value": "9d838c9236f196ce0816b219580d1e0dad7bf00e8b3594209522b8d43e6fcb60",
       "exporterKind": "facility-evidence",
       "rowCount": 1591,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -31,14 +31,14 @@
     }
   },
   "sourceSnapshotSetHash": {
-    "value": "17d6d28b0d63b5adac096ec9866107a99e7942427e0a9aa9420fe6cb80e6b994"
+    "value": "871db9ebfaabfd42ce6ebe8d1c1f59fdebcb443fe3080f7d1c42320d26baedec"
   },
   "sourceInventorySha256": {
-    "value": "ddb479bd981fd76e78fcc5336eacc6f0f62c73bbcaed1890383c3c26abfc311a"
+    "value": "ace4b99a188e4e3b99466eee3c0dc77565e07ecc3d2afb305e3f88cd390377a4"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "6368dcaf49217ce7d2de6a94228243c3a0a98ee0c5d5e7d6ab444202f6385b24"
+    "sha256": "a632f0f9646ce159e2f1049462b68a79e65cd4b48f1aa77856603dab4162cdb7"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261221-seq218"
+      "value": "nationwide-candidate-20261222-seq219"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261221-seq218"
+      "value": "release-request-nationwide-candidate-20261222-seq219"
     }
   },
   "perSourceEvidence": [
@@ -319,32 +319,6 @@
       "perSourceSnapshotSetHash": "058af5561965ef79409e91efeba86587e149630b7c0637d7e3ad70d71b88321e"
     },
     {
-      "sourceId": "kric-nationwide-timetable-file",
-      "snapshotId": "kric-nationwide-timetable-file-393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
-      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
-      "admissionRecordSha256s": [
-        {
-          "kind": "retainedScheduleAdmissionEvidence",
-          "sha256": "24ba877f40a876dd14c13448ec6cb78532f7da55b520309f5ed3419d7f951481"
-        }
-      ],
-      "perSourceSnapshotSetHash": "1895614bf275d7f72027453ae39aa449b5bc24e85da12bf9ef2432e6c8da02d1"
-    },
-    {
-      "sourceId": "kric-station-convenience-standard",
-      "snapshotId": "kric-station-convenience-standard-20261221T085009770Z",
-      "rawSha256": "442d78152ae6649fa9f674d8e7850af5c89ac0e7624e886d5b66898198c6ab61",
-      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
-      "perSourceSnapshotSetHash": "695d1ed05abdd7f800d988638d3b4a31284ab945445e1badc3cf036a5f532687"
-    },
-    {
-      "sourceId": "seoul-metro-accessibility",
-      "snapshotId": "seoul-metro-accessibility-20261221T155747482Z",
-      "rawSha256": "e451a9d42d8f68cfb701b15f62fbbfc4d2050c07b949b9260eabd47c5693b68c",
-      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
-      "perSourceSnapshotSetHash": "020f90b834b81a255a4635ca2dbc3d84eebdb3bb9ff79de19b171e8e19dab437"
-    },
-    {
       "sourceId": "capital-route-topology",
       "snapshotId": "capital-route-topology-20261221",
       "rawSha256": "91c0a6f2d66ddbd174ea4db2019f1b3ae382185fc2777d02410c7ad840462e92",
@@ -355,6 +329,32 @@
         }
       ],
       "perSourceSnapshotSetHash": "5ddb0b0d4e429b31de66c90046d9781da7302615c1383abe2ae4adbb57204ae1"
+    },
+    {
+      "sourceId": "kric-nationwide-timetable-file",
+      "snapshotId": "kric-nationwide-timetable-file-61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
+      "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
+      "admissionRecordSha256s": [
+        {
+          "kind": "retainedScheduleAdmissionEvidence",
+          "sha256": "f40db80f6a8ff1ad555731433edfd5252ef27b5c0e335950624587337892bfbc"
+        }
+      ],
+      "perSourceSnapshotSetHash": "b4c951ddefcd57a16a6b6de09dbfcc8c51b0ebc6db8c26cd68c54fed20d5a1f3"
+    },
+    {
+      "sourceId": "kric-station-convenience-standard",
+      "snapshotId": "kric-station-convenience-standard-20261222T115417039Z",
+      "rawSha256": "463f86edafdb45afef8744b00c06fa07ab24c90c779595cba9ecc50918fb0510",
+      "adminReviewRecordHash": "96bf75ccd91ac4c519fb98e198804eef53423badfae334603082027173c2e407",
+      "perSourceSnapshotSetHash": "6ee5e578f1b25566f780607edbb3d2b4a75084811900d975ccffeb8324bd97cc"
+    },
+    {
+      "sourceId": "seoul-metro-accessibility",
+      "snapshotId": "seoul-metro-accessibility-20261222T160234143Z",
+      "rawSha256": "0f461e7585ece2fff2d797f29b5be75084c6357789cadc1508736d588b59fbae",
+      "adminReviewRecordHash": "9ccbf78e88d905207134ca3ad08ef7e99fbbdff16c4503b13c4ed925a99b5303",
+      "perSourceSnapshotSetHash": "7dab3bbfd50276ee1e234b9e68511333549a7edccdf85d0770a9be45283f3c91"
     }
   ],
   "officialOdFareEvidence": {

@@ -28,7 +28,8 @@ class StationFacilityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final style = _resolveFacilityStyle(facility);
+    final colors = EasySubwayPalette.of(context);
+    final style = _resolveFacilityStyle(facility, colors);
     final isToilet =
         facility.type == 'TOILET' ||
         facility.type == 'ACCESSIBLE_TOILET' ||
@@ -64,10 +65,10 @@ class StationFacilityCard extends StatelessWidget {
       label: facility.cardSemanticLabel,
       button: true,
       child: Material(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayPalette.of(context).surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -113,7 +114,7 @@ class StationFacilityCard extends StatelessWidget {
                           style: textTheme.titleMedium?.copyWith(
                             fontSize: 15,
                             fontWeight: EasySubwayFontWeight.emphasis,
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                             height: 1.25,
                           ),
                         ),
@@ -150,7 +151,7 @@ class StationFacilityCard extends StatelessWidget {
                         Text(
                           facility.locationLabel,
                           style: textTheme.bodySmall?.copyWith(
-                            color: EasySubwayAccessibleColors.secondaryText,
+                            color: EasySubwayPalette.of(context).secondaryText,
                             height: 1.3,
                           ),
                         ),
@@ -158,9 +159,9 @@ class StationFacilityCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const AppSvgIcon.tabler(
+                  AppSvgIcon.tabler(
                     'chevron-right',
-                    color: EasySubwayAccessibleColors.mutedText,
+                    color: EasySubwayPalette.of(context).mutedText,
                     size: 18,
                   ),
                 ],
@@ -233,33 +234,33 @@ String _resolveFacilitySvg(String type) {
   };
 }
 
-_FacilityStyle _resolveFacilityStyle(StationFacilityInfo facility) {
+_FacilityStyle _resolveFacilityStyle(
+  StationFacilityInfo facility,
+  EasySubwayPalette colors,
+) {
   final svgAsset = _resolveFacilitySvg(facility.type);
 
-  return switch (facility.statusPresentation.severity) {
+  final severity = facility.statusPresentation.severity;
+  final needsInfo = severity == FacilityStatusSeverity.needsInfo;
+  return switch (severity) {
     FacilityStatusSeverity.blocked => _FacilityStyle(
       svgAsset: svgAsset,
-      iconColor: EasySubwayAccessibleColors.red,
-      iconBgColor: EasySubwayAccessibleColors.surfaceSubtle,
-      iconBorderColor: EasySubwayAccessibleColors.line,
+      iconColor: colors.red,
+      iconBgColor: colors.surfaceSubtle,
+      iconBorderColor: colors.line,
     ),
     FacilityStatusSeverity.caution => _FacilityStyle(
       svgAsset: svgAsset,
-      iconColor: EasySubwayAccessibleColors.amber,
-      iconBgColor: EasySubwayAccessibleColors.surfaceSubtle,
-      iconBorderColor: EasySubwayAccessibleColors.line,
+      iconColor: colors.amber,
+      iconBgColor: colors.surfaceSubtle,
+      iconBorderColor: colors.line,
     ),
-    FacilityStatusSeverity.needsInfo => _FacilityStyle(
-      svgAsset: svgAsset,
-      iconColor: EasySubwayAccessibleColors.needsInfo,
-      iconBgColor: EasySubwayAccessibleColors.surfaceSubtle,
-      iconBorderColor: EasySubwayAccessibleColors.line,
-    ),
+    FacilityStatusSeverity.needsInfo ||
     FacilityStatusSeverity.normal => _FacilityStyle(
       svgAsset: svgAsset,
-      iconColor: EasySubwayAccessibleColors.primary,
-      iconBgColor: EasySubwayAccessibleColors.surfaceBrandChrome,
-      iconBorderColor: EasySubwayAccessibleColors.line,
+      iconColor: needsInfo ? colors.needsInfo : colors.primary,
+      iconBgColor: needsInfo ? colors.surfaceSubtle : colors.surfaceBrandChrome,
+      iconBorderColor: colors.line,
     ),
   };
 }

@@ -1540,4 +1540,42 @@ void main() {
       expect(find.text('시간표 정보가 없어요'), findsOneWidget);
     });
   });
+
+  testWidgets('양방향 시간표에 운행 열차가 없으면 빈 안내를 보여 준다', (tester) async {
+    await withClock(Clock.fixed(_kst(2026, 7, 6, 10, 0, 0)), () async {
+      const line = StationSearchLine(
+        id: 'seoul-2',
+        name: '2호선',
+        color: '#00A84D',
+        stationCode: '222',
+      );
+      const emptyTimetable = StationTimetable(
+        stationId: 'station-gangnam',
+        lineId: 'seoul-2',
+        dayType: StationTimetableDayType.weekday,
+        directions: [
+          StationTimetableDirection(name: '외선순환', departures: []),
+          StationTimetableDirection(name: '내선순환', departures: []),
+        ],
+      );
+      final repo = _FakeTimetableRepo({
+        StationTimetableDayType.weekday: emptyTimetable,
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StationTimetableScreen(
+            stationId: 'station-gangnam',
+            stationName: '강남',
+            lines: const [line],
+            repository: repo,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('해당하는 열차가 없습니다'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

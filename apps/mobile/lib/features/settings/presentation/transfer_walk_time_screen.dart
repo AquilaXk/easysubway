@@ -63,7 +63,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('transferWalkTimeScreen'),
-      backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
+      backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('transferWalkTimeAppBar'),
@@ -74,12 +74,12 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Text(
                 _introText,
                 style: TextStyle(
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 14,
                   height: 1.5,
                 ),
@@ -87,10 +87,10 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
             ),
             for (var index = 0; index < _paces.length; index++) ...[
               if (index > 0)
-                const Divider(
+                Divider(
                   height: 1,
                   thickness: 1,
-                  color: EasySubwayAccessibleColors.line,
+                  color: EasySubwayPalette.of(context).line,
                 ),
               _buildPaceRow(_paces[index]),
             ],
@@ -113,7 +113,7 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
       onTap: () => _select(speed),
       child: ExcludeSemantics(
         child: Material(
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayPalette.of(context).surface,
           child: InkWell(
             onTap: () => _select(speed),
             child: ConstrainedBox(
@@ -137,8 +137,8 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                             displayName,
                             style: TextStyle(
                               color: selected
-                                  ? EasySubwayAccessibleColors.primary
-                                  : EasySubwayAccessibleColors.text,
+                                  ? EasySubwayPalette.of(context).primary
+                                  : EasySubwayPalette.of(context).text,
                               fontSize: 17,
                               fontWeight: selected
                                   ? EasySubwayFontWeight.emphasis
@@ -147,8 +147,8 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                           ),
                           Text(
                             speedLabel,
-                            style: const TextStyle(
-                              color: EasySubwayAccessibleColors.mutedText,
+                            style: TextStyle(
+                              color: EasySubwayPalette.of(context).mutedText,
                               fontSize: 15,
                               fontWeight: EasySubwayFontWeight.regular,
                             ),
@@ -158,10 +158,10 @@ class _TransferWalkTimeScreenState extends State<TransferWalkTimeScreen> {
                     ),
                     const SizedBox(width: 8),
                     if (selected)
-                      const AppSvgIcon.tabler(
+                      AppSvgIcon.tabler(
                         'check',
                         size: 22,
-                        color: EasySubwayAccessibleColors.primary,
+                        color: EasySubwayPalette.of(context).primary,
                       )
                     else
                       const SizedBox(width: 22),

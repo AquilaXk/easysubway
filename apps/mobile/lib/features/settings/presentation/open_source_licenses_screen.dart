@@ -100,45 +100,46 @@ class _NoticeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          color: EasySubwayAccessibleColors.primary,
+          color: colors.accent,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-          child: const Text(
+          child: Text(
             'OSS Notice | EasySubway',
             style: TextStyle(
-              color: EasySubwayAccessibleColors.interactionOnPrimary,
+              color: colors.onPrimary,
               fontSize: 20,
               fontWeight: EasySubwayFontWeight.emphasis,
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 18),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '© 2026 아퀼라 소프트웨어',
                 style: TextStyle(
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayPalette.of(context).text,
                   fontWeight: EasySubwayFontWeight.regular,
                 ),
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
                 '쉬운 지하철은 아래 오픈 소스 소프트웨어를 사용합니다.',
                 style: TextStyle(
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   height: 1.5,
                 ),
               ),
             ],
           ),
         ),
-        const Divider(height: 1, color: EasySubwayAccessibleColors.line),
+        Divider(height: 1, color: EasySubwayPalette.of(context).line),
       ],
     );
   }
@@ -171,8 +172,8 @@ class _PackageLicenseTileState extends State<_PackageLicenseTile> {
       childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       title: Text(
         widget.package.name,
-        style: const TextStyle(
-          color: EasySubwayAccessibleColors.text,
+        style: TextStyle(
+          color: EasySubwayPalette.of(context).text,
           fontWeight: EasySubwayFontWeight.regular,
         ),
       ),
@@ -191,8 +192,8 @@ class _PackageLicenseTileState extends State<_PackageLicenseTile> {
                     widget.package.entries[index].paragraphs
                         .map((paragraph) => paragraph.text)
                         .join('\n\n'),
-                    style: const TextStyle(
-                      color: EasySubwayAccessibleColors.secondaryText,
+                    style: TextStyle(
+                      color: EasySubwayPalette.of(context).secondaryText,
                       fontSize: 14,
                       height: 1.5,
                     ),

@@ -111,11 +111,11 @@ class _DataSourceAttributionScreenState
                 if (snapshot.hasError) {
                   return ListView(
                     padding: mainPagePadding,
-                    children: const [
+                    children: [
                       AppCard(
                         child: AppInfoRow(
                           svgIconName: 'alert-circle',
-                          iconColor: EasySubwayAccessibleColors.amber,
+                          iconColor: EasySubwayPalette.of(context).amber,
                           title: '자료 제공 정보를 불러오지 못했어요',
                           subtitle: '앱을 다시 열고, 계속 보이지 않으면 고객지원에 알려 주세요.',
                         ),
@@ -137,10 +137,10 @@ class _DataSourceAttributionScreenState
                 return ListView(
                   padding: mainPagePadding,
                   children: [
-                    const AppCard(
+                    AppCard(
                       child: AppInfoRow(
                         svgIconName: 'checklist',
-                        iconColor: EasySubwayAccessibleColors.amber,
+                        iconColor: EasySubwayPalette.of(context).amber,
                         title: '자료 안내',
                         subtitle: '지도와 길·시설 안내는 공식·공개 자료 기준입니다.',
                       ),
@@ -265,7 +265,7 @@ class _AttributionCard extends StatelessWidget {
                 title,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayPalette.of(context).text,
                   height: 1.25,
                 ),
               ),
@@ -274,7 +274,7 @@ class _AttributionCard extends StatelessWidget {
                 Text(
                   subtitle,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.mutedText,
+                    color: EasySubwayPalette.of(context).mutedText,
                     height: 1.3,
                   ),
                 ),
@@ -319,7 +319,7 @@ class _AttributionRow extends StatelessWidget {
             label,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
               fontWeight: EasySubwayFontWeight.regular,
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
               height: 1.25,
             ),
           ),
@@ -327,7 +327,7 @@ class _AttributionRow extends StatelessWidget {
           Text(
             value,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
               height: 1.3,
             ),
           ),

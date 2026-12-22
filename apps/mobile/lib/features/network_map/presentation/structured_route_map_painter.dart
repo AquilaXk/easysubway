@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/perf/easy_subway_perf.dart';
 import '../../stations/domain/station_line.dart' show stationLineColor;
@@ -42,8 +42,6 @@ Map<String, Color> routeMapLineColors(Map<String, String> hexColorByLineId) {
 /// - 그 외는 노선 표기 앞 4자: "수인분당"→"수인분당", "부산김해경전철"→"부산김해".
 /// 순수 함수라 전 노선 입력→출력을 스냅샷 테스트로 고정한다.
 final RegExp _hosunLineNumberPattern = RegExp(r'^(\D*?)(\d+)호선');
-final Paint _structuredAttributionBackdropPaint = Paint()
-  ..color = const Color(0xCCFFFFFF);
 
 String routeMapLineBadgeLabel(String nameKo) {
   final trimmed = nameKo.trim();
@@ -72,19 +70,60 @@ String routeMapStationLabel(String nameKo) {
   return i <= 0 ? nameKo : nameKo.substring(0, i);
 }
 
-// 스타일 상수 (design px — 캘리브레이션 상수 소비).
-const TextStyle _labelStyle = TextStyle(
-  color: Color(0xFF102A2C),
-  fontSize: kRouteMapDesignLabelFontPx,
-  fontWeight: EasySubwayFontWeight.regular,
-);
-const TextStyle _boldLabelStyle = TextStyle(
-  color: Color(0xFF102A2C),
-  fontSize: kRouteMapDesignLabelFontPx,
-  fontWeight: EasySubwayFontWeight.emphasis,
-);
-const TextStyle _badgeStyle = TextStyle(
-  color: Color(0xFFFFFFFF),
+/// 노선도 캔버스 렌더 색. 라이트 기본값은 기존 실측 색을 그대로 두고,
+/// 다크에서는 어두운 바탕 위에서 읽히는 잉크·표면 색을 쓴다.
+@immutable
+class RouteMapRenderColors {
+  const RouteMapRenderColors({
+    required this.label,
+    required this.badgeText,
+    required this.stationFill,
+    required this.transferBorder,
+    required this.attributionText,
+    required this.attributionBackdrop,
+    required this.fallbackLine,
+  });
+
+  static const light = RouteMapRenderColors(
+    label: Color(0xFF102A2C),
+    badgeText: Color(0xFFFFFFFF),
+    stationFill: Color(0xFFFFFFFF),
+    transferBorder: Color(0xFF102A2C),
+    attributionText: Color(0xFF466467),
+    attributionBackdrop: Color(0xCCFFFFFF),
+    fallbackLine: Color(0xFF8D8D8D),
+  );
+
+  static const dark = RouteMapRenderColors(
+    label: EasySubwayDarkColors.contentPrimary,
+    badgeText: EasySubwayColorPrimitives.neutralWhite,
+    stationFill: EasySubwayDarkColors.surfaceSubtle,
+    transferBorder: EasySubwayDarkColors.contentPrimary,
+    attributionText: EasySubwayDarkColors.contentSecondary,
+    attributionBackdrop: Color(0xCC1A2030),
+    fallbackLine: EasySubwayDarkColors.contentMuted,
+  );
+
+  final Color label;
+  final Color badgeText;
+  final Color stationFill;
+  final Color transferBorder;
+  final Color attributionText;
+  final Color attributionBackdrop;
+  final Color fallbackLine;
+}
+
+TextStyle _labelStyle(RouteMapRenderColors colors, {required bool bold}) =>
+    TextStyle(
+      color: colors.label,
+      fontSize: kRouteMapDesignLabelFontPx,
+      fontWeight: bold
+          ? EasySubwayFontWeight.emphasis
+          : EasySubwayFontWeight.regular,
+    );
+
+TextStyle _badgeStyle(RouteMapRenderColors colors) => TextStyle(
+  color: colors.badgeText,
   fontSize: kRouteMapDesignBadgeFontPx,
   fontWeight: EasySubwayFontWeight.markGlyph,
 );
@@ -104,15 +143,20 @@ const RouteMapStaticLabelLayout kRouteMapBasemapEmptyLabelLayout =
 
 /// 라벨 font-size로 스타일을 만든다. 색·굵기는 [_labelStyle]/[_boldLabelStyle]
 /// 과 동일 — fontSize만 다르게 오버라이드한다.
-TextStyle _labelStyleFor({required bool bold, required double fontSizePx}) =>
-    (bold ? _boldLabelStyle : _labelStyle).copyWith(fontSize: fontSizePx);
+TextStyle routeMapLabelStyleFor({
+  required bool bold,
+  required double fontSizePx,
+  RouteMapRenderColors colors = RouteMapRenderColors.light,
+}) => _labelStyle(colors, bold: bold).copyWith(fontSize: fontSizePx);
 
 /// 뱃지 font-size([kRouteMapDesignBadgeFontPx])로 스타일을 만든다.
-TextStyle _badgeStyleFor({required double fontSizePx}) =>
-    _badgeStyle.copyWith(fontSize: fontSizePx);
+TextStyle _badgeStyleFor({
+  required double fontSizePx,
+  RouteMapRenderColors colors = RouteMapRenderColors.light,
+}) => _badgeStyle(colors).copyWith(fontSize: fontSizePx);
 
 /// #2068: 솔버 시드 rect와 렌더가 정확히 같은 폰트 메트릭을 쓰도록, 라벨 실측을
-/// [_labelStyleFor]를 통해 단일화한다. [StructuredRouteMapView]와 게이트 테스트가
+/// [routeMapLabelStyleFor]를 통해 단일화한다. [StructuredRouteMapView]와 게이트 테스트가
 /// 공유한다 — 테스트가 이 함수로 실측하면 앱과 100% 동일한 폭을 얻는다.
 @visibleForTesting
 Size measureRouteMapLabel(
@@ -123,7 +167,7 @@ Size measureRouteMapLabel(
   final painter = TextPainter(
     text: TextSpan(
       text: text,
-      style: _labelStyleFor(bold: bold, fontSizePx: fontSize),
+      style: routeMapLabelStyleFor(bold: bold, fontSizePx: fontSize),
     ),
     textDirection: TextDirection.ltr,
     maxLines: 1,
@@ -153,40 +197,10 @@ Size measureRouteMapBadge(String text, {required double fontSize}) {
   return size;
 }
 
-const TextStyle _attributionStyle = TextStyle(
-  color: Color(0xFF466467),
-  fontSize: 10,
-);
-
-const Color _fallbackLineColor = Color(0xFF8D8D8D);
-const Color _transferFill = Color(0xFFFFFFFF);
-const Color _transferBorder = Color(0xFF102A2C);
-const Color _regularStationFill = Color(0xFFFFFFFF);
 // 환승 캡슐 실측 비율(선8·도트10·캡슐짧은축19·간격13 → 선 4px 환산, #1792 G3).
 // 도트 크기 상수는 route_map_transfer_marker.dart의 kRouteMapTransferDot*Px 재사용.
 const double _transferBorderWidth = 1.5;
 const double _regularStationBorderWidth = 1.6;
-
-final Paint _regularStationFillPaint = Paint()
-  ..style = PaintingStyle.fill
-  ..color = _regularStationFill
-  ..isAntiAlias = true;
-final Paint _regularStationBorderPaint = Paint()
-  ..style = PaintingStyle.stroke
-  ..strokeWidth = _regularStationBorderWidth
-  ..isAntiAlias = true;
-final Paint _transferFillPaint = Paint()
-  ..style = PaintingStyle.fill
-  ..color = _transferFill
-  ..isAntiAlias = true;
-final Paint _transferBorderPaint = Paint()
-  ..style = PaintingStyle.stroke
-  ..strokeWidth = _transferBorderWidth
-  ..color = _transferBorder
-  ..isAntiAlias = true;
-final Paint _transferDotPaint = Paint()
-  ..style = PaintingStyle.fill
-  ..isAntiAlias = true;
 
 // 환승 국소 corridor 우세 방향(design px) → 도트 가로/세로 결정. 멤버 노선들의
 // centroid 최근접 선분 방향을 반원으로 접어(반대 방향 상쇄 방지) 평균한다.
@@ -284,6 +298,7 @@ ui.Picture recordRouteMapPicture({
   required Map<String, List<List<Offset>>> lineOffsets,
   bool drawLines = true,
   bool drawStationSymbols = true,
+  RouteMapRenderColors colors = RouteMapRenderColors.light,
 }) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -297,7 +312,7 @@ ui.Picture recordRouteMapPicture({
 
     // 1) 선: 정점을 design으로 투영 + G4 평행 오프셋(design px 그대로 적용).
     for (final line in map.lines) {
-      linePaint.color = lineColors[line.lineId] ?? _fallbackLineColor;
+      linePaint.color = lineColors[line.lineId] ?? colors.fallbackLine;
       final offsetsByPolyline = lineOffsets[line.lineId];
       for (var p = 0; p < line.polylines.length; p += 1) {
         final polyline = line.polylines[p];
@@ -322,21 +337,41 @@ ui.Picture recordRouteMapPicture({
   }
 
   if (drawStationSymbols) {
-    // 2) 일반역 노드(흰 채움 + 노선색 테두리) — 상시 표시(스펙 S5).
+    final regularStationFillPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..color = colors.stationFill
+      ..isAntiAlias = true;
+    final regularStationBorderPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _regularStationBorderWidth
+      ..isAntiAlias = true;
+    final transferFillPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..color = colors.stationFill
+      ..isAntiAlias = true;
+    final transferBorderPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _transferBorderWidth
+      ..color = colors.transferBorder
+      ..isAntiAlias = true;
+    final transferDotPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    // 2) 일반역 노드(표면 채움 + 노선색 테두리) — 상시 표시(스펙 S5).
     for (final station in map.stations) {
       if (station.labelClass == RouteMapLabelClass.transfer) continue;
       final center = design.toDesign(station.position);
       canvas.drawCircle(
         center,
         kRouteMapDesignStationRadiusPx,
-        _regularStationFillPaint,
+        regularStationFillPaint,
       );
-      _regularStationBorderPaint.color =
-          lineColors[station.lineId] ?? _fallbackLineColor;
+      regularStationBorderPaint.color =
+          lineColors[station.lineId] ?? colors.fallbackLine;
       canvas.drawCircle(
         center,
         kRouteMapDesignStationRadiusPx,
-        _regularStationBorderPaint,
+        regularStationBorderPaint,
       );
     }
 
@@ -352,7 +387,7 @@ ui.Picture recordRouteMapPicture({
           for (final p in group.memberPositions) design.toDesign(p),
         ],
         colors: [
-          for (final id in group.lineIds) lineColors[id] ?? _fallbackLineColor,
+          for (final id in group.lineIds) lineColors[id] ?? colors.fallbackLine,
         ],
         designSpread:
             offsetsMaxPairwiseDistance(group.memberPositions) *
@@ -363,14 +398,14 @@ ui.Picture recordRouteMapPicture({
         horizontalDots: _transferDotsHorizontal(lineById, group, design),
       );
       for (final marker in markers) {
-        canvas.drawRRect(marker.capsule, _transferFillPaint);
-        canvas.drawRRect(marker.capsule, _transferBorderPaint);
+        canvas.drawRRect(marker.capsule, transferFillPaint);
+        canvas.drawRRect(marker.capsule, transferBorderPaint);
         for (final dot in marker.dots) {
-          _transferDotPaint.color = dot.color;
+          transferDotPaint.color = dot.color;
           canvas.drawCircle(
             dot.center,
             kRouteMapTransferDotRadiusPx,
-            _transferDotPaint,
+            transferDotPaint,
           );
         }
       }
@@ -384,7 +419,11 @@ ui.Picture recordRouteMapPicture({
     final painter = TextPainter(
       text: TextSpan(
         text: label.text,
-        style: _labelStyleFor(bold: label.bold, fontSizePx: label.fontSizePx),
+        style: routeMapLabelStyleFor(
+          bold: label.bold,
+          fontSizePx: label.fontSizePx,
+          colors: colors,
+        ),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
@@ -398,7 +437,7 @@ ui.Picture recordRouteMapPicture({
     ..style = PaintingStyle.fill
     ..isAntiAlias = true;
   for (final badge in layout.badges) {
-    badgeFill.color = lineColors[badge.lineId] ?? _fallbackLineColor;
+    badgeFill.color = lineColors[badge.lineId] ?? colors.fallbackLine;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         badge.rect,
@@ -409,7 +448,7 @@ ui.Picture recordRouteMapPicture({
     final painter = TextPainter(
       text: TextSpan(
         text: badge.label,
-        style: _badgeStyleFor(fontSizePx: badge.fontSizePx),
+        style: _badgeStyleFor(fontSizePx: badge.fontSizePx, colors: colors),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
@@ -432,9 +471,11 @@ class StructuredRouteMapPainter extends CustomPainter {
     this.sourceOrigin = Offset.zero,
     this.attributionText,
     this.attributionPainter,
+    this.colors = RouteMapRenderColors.light,
   });
 
   final ui.Picture picture;
+  final RouteMapRenderColors colors;
   final double designScale;
   final MapCameraState camera;
 
@@ -500,7 +541,7 @@ class StructuredRouteMapPainter extends CustomPainter {
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(background, const Radius.circular(3)),
-      _structuredAttributionBackdropPaint,
+      Paint()..color = colors.attributionBackdrop,
     );
     painter.paint(canvas, origin);
   }
@@ -512,6 +553,7 @@ class StructuredRouteMapPainter extends CustomPainter {
         oldDelegate.designScale != designScale ||
         oldDelegate.sourceOrigin != sourceOrigin ||
         oldDelegate.attributionText != attributionText ||
+        oldDelegate.colors != colors ||
         !identical(oldDelegate.attributionPainter, attributionPainter);
   }
 }
@@ -563,6 +605,8 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
   // TextPainter 생성·layout 할당을 제거하기 위한 캐시(#1973). State가 dispose를 소유한다.
   TextPainter? _attributionPainter;
   String? _attributionPainterText;
+  Color? _attributionPainterColor;
+  RouteMapRenderColors _renderColors = RouteMapRenderColors.light;
   int _pictureBuildGeneration = 0;
 
   bool _pictureInputsDiffer(
@@ -584,6 +628,21 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
         identical(_lineColors, current.lineColors) &&
         identical(_labelTextByStationId, current.labelTextByStationId) &&
         identical(_lineBadgeLabelByLineId, current.lineBadgeLabelByLineId);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextColors = Theme.of(context).brightness == Brightness.dark
+        ? RouteMapRenderColors.dark
+        : RouteMapRenderColors.light;
+    if (!identical(_renderColors, nextColors)) {
+      _renderColors = nextColors;
+      _picture?.dispose();
+      _picture = null;
+      _sourceMap = null;
+      _schedulePictureBuild();
+    }
   }
 
   @override
@@ -677,7 +736,7 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
     _design = design;
     // #2068 9차: fontSize를 인자로 받아 라벨별로 다른 크기로 실측한다 — 솔버
     // 시드 rect와 렌더가 같은 크기를 쓰도록 반드시 이 인자로 측정해야 한다.
-    // 실측·렌더가 [measureRouteMapLabel]/[_labelStyleFor]로 단일화돼 게이트
+    // 실측·렌더가 [measureRouteMapLabel]/[routeMapLabelStyleFor]로 단일화돼 게이트
     // 테스트와도 동일 메트릭을 공유한다.
     Size measureLabel(
       String text, {
@@ -717,6 +776,7 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
       lineOffsets: routeMapParallelLineOffsets(widget.map.lines),
       drawLines: widget.drawLines,
       drawStationSymbols: widget.drawStationSymbols,
+      colors: _renderColors,
     );
     if (easySubwayPerfLogsEnabled) {
       debugStructuredRouteMapPictureBuildCount++;
@@ -729,23 +789,31 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
 
   void _ensureAttributionPainter() {
     final text = widget.attributionText;
+    final color = _renderColors.attributionText;
     if (text == null || text.isEmpty) {
       if (_attributionPainter != null) {
         _attributionPainter!.dispose();
         _attributionPainter = null;
         _attributionPainterText = null;
+        _attributionPainterColor = null;
       }
       return;
     }
-    if (_attributionPainterText == text && _attributionPainter != null) {
+    if (_attributionPainterText == text &&
+        _attributionPainterColor == color &&
+        _attributionPainter != null) {
       return;
     }
     _attributionPainter?.dispose();
     _attributionPainter = TextPainter(
-      text: TextSpan(text: text, style: _attributionStyle),
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: color, fontSize: 10),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     _attributionPainterText = text;
+    _attributionPainterColor = color;
   }
 
   @override
@@ -777,6 +845,7 @@ class _StructuredRouteMapViewState extends State<StructuredRouteMapView> {
         isComplex: true,
         willChange: false,
         painter: StructuredRouteMapPainter(
+          colors: _renderColors,
           picture: picture,
           designScale: design.designScale,
           camera: widget.camera,

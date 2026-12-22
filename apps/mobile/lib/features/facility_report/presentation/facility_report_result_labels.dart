@@ -4,14 +4,13 @@ import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
 import '../domain/facility_report_result.dart';
 
-Color facilityReportStatusColor(String status) {
+Color facilityReportStatusColor(String status, EasySubwayPalette colors) {
   return switch (facilityReportStatusTone(status)) {
-    FacilityReportStatusTone.info =>
-      EasySubwayAccessibleColors.statusInfoContent,
-    FacilityReportStatusTone.caution => EasySubwayAccessibleColors.amber,
-    FacilityReportStatusTone.positive => EasySubwayAccessibleColors.mintDark,
-    FacilityReportStatusTone.negative => EasySubwayAccessibleColors.red,
-    FacilityReportStatusTone.muted => EasySubwayAccessibleColors.mutedText,
+    FacilityReportStatusTone.info => colors.info,
+    FacilityReportStatusTone.caution => colors.warn,
+    FacilityReportStatusTone.positive => colors.good,
+    FacilityReportStatusTone.negative => colors.danger,
+    FacilityReportStatusTone.muted => colors.inkMuted,
   };
 }
 

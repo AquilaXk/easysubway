@@ -33,11 +33,11 @@ class FacilityReportStatusPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+      decoration: ShapeDecoration(
+        color: EasySubwayPalette.of(context).surface,
         shape: RoundedRectangleBorder(
           borderRadius: facilityReportCardRadius,
-          side: BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
       ),
       child: Padding(
@@ -62,7 +62,10 @@ class FacilityReportStatusPanel extends StatelessWidget {
                     _FacilityReportStatusRow(
                       label: '진행 상황',
                       value: result.statusLabel,
-                      valueColor: facilityReportStatusColor(result.status),
+                      valueColor: facilityReportStatusColor(
+                        result.status,
+                        EasySubwayPalette.of(context),
+                      ),
                       emphasized: true,
                     ),
                   ],
@@ -106,7 +109,7 @@ class _FacilityReportStatusRow extends StatelessWidget {
           label,
           style: textTheme.labelLarge?.copyWith(
             fontWeight: EasySubwayFontWeight.regular,
-            color: EasySubwayAccessibleColors.mutedText,
+            color: EasySubwayPalette.of(context).mutedText,
           ),
         ),
         const SizedBox(height: 4),
@@ -116,7 +119,7 @@ class _FacilityReportStatusRow extends StatelessWidget {
             fontWeight: emphasized
                 ? EasySubwayFontWeight.emphasis
                 : EasySubwayFontWeight.regular,
-            color: valueColor ?? EasySubwayAccessibleColors.text,
+            color: valueColor ?? EasySubwayPalette.of(context).text,
             height: 1.25,
           ),
         ),
@@ -140,13 +143,15 @@ class FacilityReportHeader extends StatelessWidget {
           '$stationDisplayName, ${target.facilityName}, ${target.facilityTypeLabel}, 현재 ${target.facilityStatusLabel}',
       child: ExcludeSemantics(
         child: DecoratedBox(
-          decoration: const ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceDefault,
+          decoration: ShapeDecoration(
+            color: EasySubwayPalette.of(context).surfaceDefault,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(
+              borderRadius: const BorderRadius.all(
                 Radius.circular(EasySubwayRadius.card),
               ),
-              side: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
+              side: BorderSide(
+                color: EasySubwayPalette.of(context).borderSubtle,
+              ),
             ),
           ),
           child: Padding(
@@ -157,7 +162,7 @@ class FacilityReportHeader extends StatelessWidget {
                 Text(
                   stationDisplayName,
                   style: textTheme.bodyLarge?.copyWith(
-                    color: EasySubwayAccessibleColors.text,
+                    color: EasySubwayPalette.of(context).text,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     height: 1.25,
                   ),
@@ -166,7 +171,7 @@ class FacilityReportHeader extends StatelessWidget {
                 Text(
                   target.facilityName,
                   style: textTheme.bodyLarge?.copyWith(
-                    color: EasySubwayAccessibleColors.text,
+                    color: EasySubwayPalette.of(context).text,
                     height: 1.3,
                   ),
                 ),
@@ -201,10 +206,10 @@ class FacilityReportSectionTitle extends StatelessWidget {
         header: true,
         child: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.contentSecondary,
+            color: EasySubwayPalette.of(context).contentSecondary,
             height: 1.25,
           ),
         ),
@@ -228,8 +233,8 @@ class FacilityReportTypeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textColor = selected
-        ? EasySubwayAccessibleColors.primary
-        : EasySubwayAccessibleColors.text;
+        ? EasySubwayPalette.of(context).primary
+        : EasySubwayPalette.of(context).text;
     final enabled = onTap != null;
     final stateLabel = !enabled ? '선택 불가' : (selected ? '선택됨' : '선택 가능');
     final semanticsLabel = '${option.label} $stateLabel';
@@ -253,16 +258,16 @@ class FacilityReportTypeRow extends StatelessWidget {
             horizontal: isLargeScale ? 12 : 16,
           ),
           tileColor: selected
-              ? EasySubwayAccessibleColors.surfaceBrandChrome
-              : EasySubwayAccessibleColors.surface,
+              ? EasySubwayPalette.of(context).surfaceBrandChrome
+              : EasySubwayPalette.of(context).surface,
           leading: SizedBox(
             width: 34,
             height: 34,
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: selected
-                    ? EasySubwayAccessibleColors.surfaceDefault
-                    : EasySubwayAccessibleColors.surfaceSubtle,
+                    ? EasySubwayPalette.of(context).surfaceDefault
+                    : EasySubwayPalette.of(context).surfaceSubtle,
                 shape: const RoundedRectangleBorder(
                   borderRadius: BorderRadius.all(
                     Radius.circular(EasySubwayRadius.control),
@@ -289,15 +294,15 @@ class FacilityReportTypeRow extends StatelessWidget {
             ),
           ),
           trailing: selected
-              ? const AppSvgIcon.tabler(
+              ? AppSvgIcon.tabler(
                   'circle-check',
                   size: 20,
-                  color: EasySubwayAccessibleColors.primary,
+                  color: EasySubwayPalette.of(context).primary,
                 )
-              : const AppSvgIcon.tabler(
+              : AppSvgIcon.tabler(
                   'circle',
                   size: 20,
-                  color: EasySubwayAccessibleColors.disclosure,
+                  color: EasySubwayPalette.of(context).disclosure,
                 ),
         ),
       ),
@@ -314,8 +319,8 @@ class FacilityReportMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final isFailure = state.status == FacilityReportViewStatus.failure;
     final color = isFailure
-        ? EasySubwayAccessibleColors.red
-        : EasySubwayAccessibleColors.primary;
+        ? EasySubwayPalette.of(context).red
+        : EasySubwayPalette.of(context).primary;
     final svgIconName = isFailure ? 'alert-circle' : 'circle-check';
     final shouldShowNextAction = _shouldShowFailureNextAction(state);
 
@@ -335,7 +340,7 @@ class FacilityReportMessage extends StatelessWidget {
                   child: Text(
                     state.message,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                       height: 1.3,
                     ),
                   ),
@@ -355,7 +360,7 @@ class FacilityReportMessage extends StatelessWidget {
             child: Text(
               _facilityReportFailureNextAction,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.mutedText,
+                color: EasySubwayPalette.of(context).mutedText,
                 height: 1.35,
               ),
             ),
@@ -384,8 +389,8 @@ class FacilityReportFormMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = isFailure
-        ? EasySubwayAccessibleColors.red
-        : EasySubwayAccessibleColors.primary;
+        ? EasySubwayPalette.of(context).red
+        : EasySubwayPalette.of(context).primary;
     final svgIconName = isFailure ? 'alert-circle' : 'circle-check';
 
     return Semantics(
@@ -400,7 +405,7 @@ class FacilityReportFormMessage extends StatelessWidget {
               child: Text(
                 message,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayPalette.of(context).text,
                   height: 1.3,
                 ),
               ),

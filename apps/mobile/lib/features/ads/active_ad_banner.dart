@@ -321,15 +321,15 @@ class _ActiveAdBannerState extends State<ActiveAdBanner>
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const SizedBox(
-                    key: Key('activeAdBannerExternalCta'),
+                  SizedBox(
+                    key: const Key('activeAdBannerExternalCta'),
                     width: 48,
                     height: 48,
                     child: Center(
                       child: AppSvgIcon.tabler(
                         'external-link',
                         size: 20,
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                        color: EasySubwayPalette.of(context).contentSecondary,
                       ),
                     ),
                   ),

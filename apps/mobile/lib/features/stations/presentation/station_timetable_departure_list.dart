@@ -57,13 +57,13 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
       final sortedHours = _sortSubwayHours(hoursWithDeps);
 
       if (sortedHours.isEmpty) {
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: 48),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
           child: Center(
             child: Text(
               '해당하는 열차가 없습니다',
               style: TextStyle(
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
                 fontSize: 14,
               ),
             ),
@@ -75,10 +75,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
         children: [
           for (int idx = 0; idx < sortedHours.length; idx++) ...[
             if (idx > 0)
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
             () {
               final hour = sortedHours[idx];
@@ -97,11 +97,12 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                           children: [
                             for (int i = 0; i < leftList.length; i++) ...[
                               if (i > 0)
-                                const Divider(
+                                Divider(
                                   height: 1,
                                   thickness: 1,
-                                  color:
-                                      EasySubwayAccessibleColors.surfaceSubtle,
+                                  color: EasySubwayPalette.of(
+                                    context,
+                                  ).surfaceSubtle,
                                 ),
                               _buildDepartureItem(
                                 departure: leftList[i],
@@ -123,10 +124,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                           ],
                         ),
                       ),
-                      const VerticalDivider(
+                      VerticalDivider(
                         width: 1,
                         thickness: 1,
-                        color: EasySubwayAccessibleColors.line,
+                        color: EasySubwayPalette.of(context).line,
                       ),
                       Expanded(
                         child: Column(
@@ -134,11 +135,12 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                           children: [
                             for (int i = 0; i < rightList.length; i++) ...[
                               if (i > 0)
-                                const Divider(
+                                Divider(
                                   height: 1,
                                   thickness: 1,
-                                  color:
-                                      EasySubwayAccessibleColors.surfaceSubtle,
+                                  color: EasySubwayPalette.of(
+                                    context,
+                                  ).surfaceSubtle,
                                 ),
                               _buildDepartureItem(
                                 departure: rightList[i],
@@ -200,13 +202,13 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
     final sortedHours = _sortSubwayHours(hoursWithDeps);
 
     if (sortedHours.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 48),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48),
         child: Center(
           child: Text(
             '해당하는 열차가 없습니다',
             style: TextStyle(
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
               fontSize: 14,
             ),
           ),
@@ -218,10 +220,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
       children: [
         for (int idx = 0; idx < sortedHours.length; idx++) ...[
           if (idx > 0)
-            const Divider(
+            Divider(
               height: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
             ),
           () {
             final hour = sortedHours[idx];
@@ -234,10 +236,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                 children: [
                   for (int i = 0; i < list.length; i++) ...[
                     if (i > 0)
-                      const Divider(
+                      Divider(
                         height: 1,
                         thickness: 1,
-                        color: EasySubwayAccessibleColors.surfaceSubtle,
+                        color: EasySubwayPalette.of(context).surfaceSubtle,
                       ),
                     _buildDepartureItem(
                       departure: list[i],
@@ -279,8 +281,8 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
       child: ExcludeSemantics(
         child: ColoredBox(
           color: isNext
-              ? EasySubwayAccessibleColors.surfaceBrandChrome
-              : EasySubwayAccessibleColors.surface,
+              ? EasySubwayPalette.of(context).surfaceBrandChrome
+              : EasySubwayPalette.of(context).surface,
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: MediaQuery.textScalerOf(context).scale(13) > 18
@@ -305,10 +307,10 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                             : EasySubwayFontWeight.regular,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: isNext
-                            ? EasySubwayAccessibleColors.primary
+                            ? EasySubwayPalette.of(context).primary
                             : isPast
-                            ? EasySubwayAccessibleColors.mutedText
-                            : EasySubwayAccessibleColors.text,
+                            ? EasySubwayPalette.of(context).mutedText
+                            : EasySubwayPalette.of(context).text,
                       ),
                     ),
                     if (isFirst)
@@ -352,8 +354,8 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                       final Color countdownColor = isImminent
                           ? EasySubwayColorPrimitives.statusDanger
                           : (isWarning
-                                ? EasySubwayAccessibleColors.amber
-                                : EasySubwayAccessibleColors.primary);
+                                ? EasySubwayPalette.of(context).amber
+                                : EasySubwayPalette.of(context).primary);
                       final FontWeight countdownWeight =
                           (isImminent || isWarning)
                           ? EasySubwayFontWeight.emphasis
@@ -388,8 +390,8 @@ extension _StationTimetableDepartureList on _StationTimetableScreenState {
                   style: TextStyle(
                     fontSize: 13,
                     color: isPast
-                        ? EasySubwayAccessibleColors.mutedText
-                        : EasySubwayAccessibleColors.secondaryText,
+                        ? EasySubwayPalette.of(context).mutedText
+                        : EasySubwayPalette.of(context).secondaryText,
                   ),
                 ),
               ],

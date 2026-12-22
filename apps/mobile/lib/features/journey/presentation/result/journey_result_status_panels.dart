@@ -11,18 +11,20 @@ class JourneyBasisRow extends StatelessWidget {
   final String label;
   final double horizontalPadding;
 
-  static const _style = TextStyle(
+  static TextStyle _style(EasySubwayPalette colors) => TextStyle(
     fontSize: 14,
-    color: EasySubwayAccessibleColors.mutedText,
-    fontFeatures: [FontFeature.tabularFigures()],
+    color: colors.inkMuted,
+    fontFeatures: [const FontFeature.tabularFigures()],
   );
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final style = _style(colors);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(height: 1, color: EasySubwayAccessibleColors.line),
+        Divider(height: 1, color: colors.line),
         Padding(
           padding: EdgeInsets.symmetric(
             horizontal: horizontalPadding,
@@ -32,9 +34,7 @@ class JourneyBasisRow extends StatelessWidget {
             builder: (context, constraints) {
               final scaler = MediaQuery.textScalerOf(context);
               final isScaledUp = scaler.scale(1.0) > 1.01;
-              final baseStyle = DefaultTextStyle.of(
-                context,
-              ).style.merge(_style);
+              final baseStyle = DefaultTextStyle.of(context).style.merge(style);
               final fits = JourneyResultSummaryView._fitsSummarySingleLine(
                 label,
                 baseStyle,
@@ -45,7 +45,7 @@ class JourneyBasisRow extends StatelessWidget {
                 return Text(
                   label,
                   key: const Key('journey-basis-row'),
-                  style: _style,
+                  style: style,
                 );
               }
               return Wrap(
@@ -54,13 +54,13 @@ class JourneyBasisRow extends StatelessWidget {
                 runSpacing: 2,
                 children: [
                   for (final token in _basisTokens(label))
-                    Text(token, style: _style),
+                    Text(token, style: style),
                 ],
               );
             },
           ),
         ),
-        const Divider(height: 1, color: EasySubwayAccessibleColors.line),
+        Divider(height: 1, color: colors.line),
       ],
     );
   }
@@ -101,14 +101,15 @@ class JourneyStairStatusNotices extends StatelessWidget {
       children: [
         for (var index = 0; index < notices.length; index++) ...[
           if (index > 0) const SizedBox(height: 8),
-          _notice(notices[index]),
+          _notice(context, notices[index]),
         ],
       ],
     );
   }
 
-  Widget _notice(JourneyStairStatusNotice notice) {
-    const content = EasySubwayAccessibleColors.statusWarningContent;
+  Widget _notice(BuildContext context, JourneyStairStatusNotice notice) {
+    final colors = EasySubwayPalette.of(context);
+    final content = colors.warn;
     return Semantics(
       container: true,
       label: notice.semanticsLabel,
@@ -117,7 +118,7 @@ class JourneyStairStatusNotices extends StatelessWidget {
           key: Key('journey-stair-status-${notice.kind.name}'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.statusWarningSurface,
+            color: colors.statusWarningSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             ),
@@ -127,7 +128,7 @@ class JourneyStairStatusNotices extends StatelessWidget {
             children: [
               Text(
                 notice.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   color: content,
@@ -136,10 +137,7 @@ class JourneyStairStatusNotices extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 notice.body,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: EasySubwayAccessibleColors.contentSecondary,
-                ),
+                style: TextStyle(fontSize: 13, color: colors.inkSecondary),
               ),
             ],
           ),
@@ -167,6 +165,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final detail = copy.detail;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -182,10 +181,10 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
                 Text(
                   copy.message,
                   key: const Key('journey-failure-message'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayAccessibleColors.text,
+                    color: EasySubwayPalette.of(context).text,
                   ),
                 ),
                 if (detail != null) ...[
@@ -193,10 +192,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
                   Text(
                     detail,
                     key: const Key('journey-failure-detail'),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: EasySubwayAccessibleColors.contentSecondary,
-                    ),
+                    style: TextStyle(fontSize: 13, color: colors.inkSecondary),
                   ),
                 ],
               ],
@@ -208,7 +204,7 @@ class JourneyStepFreeUnavailablePanel extends StatelessWidget {
           key: const Key('journey-show-standard-routes-button'),
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            backgroundColor: EasySubwayAccessibleColors.primary,
+            backgroundColor: EasySubwayPalette.of(context).primary,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             ),
@@ -274,10 +270,10 @@ class JourneyTransferGuideSteps extends StatelessWidget {
                   Flexible(
                     child: Text(
                       label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.secondaryText,
+                        color: EasySubwayPalette.of(context).secondaryText,
                       ),
                     ),
                   ),
@@ -285,7 +281,7 @@ class JourneyTransferGuideSteps extends StatelessWidget {
                   AppSvgIcon.tabler(
                     expanded ? 'chevron-up' : 'chevron-down',
                     size: 18,
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                   ),
                 ],
               ),
@@ -302,10 +298,10 @@ class JourneyTransferGuideSteps extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
                     step,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       height: 1.35,
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                     ),
                   ),
                 ),

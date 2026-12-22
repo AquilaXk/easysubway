@@ -11,18 +11,18 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
     required VoidCallback onTap,
   }) {
     final iconColor = enabled
-        ? EasySubwayAccessibleColors.contentPrimary
+        ? EasySubwayPalette.of(context).contentPrimary
         : (highContrast
-              ? EasySubwayAccessibleColors.highContrastSecondary
-              : EasySubwayAccessibleColors.contentMuted);
+              ? EasySubwayPalette.of(context).highContrastSecondary
+              : EasySubwayPalette.of(context).contentMuted);
     final circleBgColor = enabled
-        ? EasySubwayAccessibleColors.surfaceDefault
-        : EasySubwayAccessibleColors.surfaceSubtle;
+        ? EasySubwayPalette.of(context).surfaceDefault
+        : EasySubwayPalette.of(context).surfaceSubtle;
     final circleBorderColor = enabled
         ? borderColor
         : (highContrast
-              ? EasySubwayAccessibleColors.highContrastSecondary
-              : EasySubwayAccessibleColors.borderSubtle);
+              ? EasySubwayPalette.of(context).highContrastSecondary
+              : EasySubwayPalette.of(context).borderSubtle);
 
     return Semantics(
       button: true,
@@ -76,10 +76,13 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
     required bool highContrast,
     required VoidCallback onTap,
   }) {
-    final selectedFill = _trainEmphasisColor(highContrast: highContrast);
+    final selectedFill = _trainEmphasisColor(
+      highContrast: highContrast,
+      colors: EasySubwayPalette.of(context),
+    );
     final unselectedBorder = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).borderSubtle;
     return Semantics(
       button: true,
       selected: isSelected,
@@ -104,7 +107,7 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
                 decoration: ShapeDecoration(
                   color: isSelected
                       ? selectedFill
-                      : EasySubwayAccessibleColors.surfaceDefault,
+                      : EasySubwayPalette.of(context).surfaceDefault,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
                       EasySubwayRadius.control,
@@ -128,8 +131,8 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,
                       color: isSelected
-                          ? EasySubwayAccessibleColors.onPrimary
-                          : EasySubwayAccessibleColors.contentSecondary,
+                          ? EasySubwayPalette.of(context).onPrimary
+                          : EasySubwayPalette.of(context).contentSecondary,
                     ),
                   ),
                 ),
@@ -144,21 +147,24 @@ extension _TrainSearchResultControls on _TrainSearchScreenState {
   Widget _trainTypeBadge(TrainJourney journey, {required bool highContrast}) {
     final highSpeed = _isHighSpeedTrain(journey.trainType);
     final bgColor = highSpeed
-        ? _trainEmphasisColor(highContrast: highContrast)
+        ? _trainEmphasisColor(
+            highContrast: highContrast,
+            colors: EasySubwayPalette.of(context),
+          )
         : (highContrast
-              ? EasySubwayAccessibleColors.surfaceDefault
-              : EasySubwayAccessibleColors.surfaceBrandChrome);
+              ? EasySubwayPalette.of(context).surfaceDefault
+              : EasySubwayPalette.of(context).surfaceBrandChrome);
     final fgColor = highSpeed
-        ? EasySubwayAccessibleColors.onPrimary
+        ? EasySubwayPalette.of(context).onPrimary
         : (highContrast
-              ? EasySubwayAccessibleColors.highContrastText
-              : EasySubwayAccessibleColors.interactionOnBrand);
+              ? EasySubwayPalette.of(context).highContrastText
+              : EasySubwayPalette.of(context).interactionOnBrand);
     final borderSide = highSpeed
         ? BorderSide.none
         : BorderSide(
             color: highContrast
-                ? EasySubwayAccessibleColors.highContrastText
-                : EasySubwayAccessibleColors.interactionSecondaryBorder,
+                ? EasySubwayPalette.of(context).highContrastText
+                : EasySubwayPalette.of(context).interactionSecondaryBorder,
             width: highContrast ? 1.5 : 1,
           );
 

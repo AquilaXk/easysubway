@@ -194,6 +194,8 @@ class EasySubwayApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       scrollBehavior: const EasySubwayScrollBehavior(),
       theme: _buildEasySubwayTheme(),
+      darkTheme: _buildEasySubwayTheme(brightness: Brightness.dark),
+      themeMode: ThemeMode.system,
       builder: (context, child) {
         return ValueListenableBuilder<OnboardingViewPreferences>(
           valueListenable: _viewPreferencesNotifier,

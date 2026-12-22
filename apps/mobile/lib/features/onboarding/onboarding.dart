@@ -235,7 +235,7 @@ class _StartScreenState extends State<StartScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -260,17 +260,19 @@ class _StartScreenState extends State<StartScreen>
                           opacity: _glyphOpacity,
                           child: SlideTransition(
                             position: _glyphSlide,
-                            child: const Padding(
-                              padding: EdgeInsets.only(
+                            child: Padding(
+                              padding: const EdgeInsets.only(
                                 bottom: EasySubwaySpacing.lg,
                               ),
                               child: CustomPaint(
-                                size: Size(54, 20),
+                                size: const Size(54, 20),
                                 painter: _RouteGlyphMotifPainter(
-                                  lineColor:
-                                      EasySubwayAccessibleColors.brandSignature,
-                                  stationColor:
-                                      EasySubwayAccessibleColors.surface,
+                                  lineColor: EasySubwayPalette.of(
+                                    context,
+                                  ).brandSignature,
+                                  stationColor: EasySubwayPalette.of(
+                                    context,
+                                  ).surface,
                                 ),
                               ),
                             ),
@@ -283,23 +285,25 @@ class _StartScreenState extends State<StartScreen>
                             position: _titleSlide,
                             child: Semantics(
                               header: true,
-                              child: const Text.rich(
+                              child: Text.rich(
                                 TextSpan(
                                   children: [
-                                    TextSpan(text: '빠른 길보다\n'),
+                                    const TextSpan(text: '빠른 길보다\n'),
                                     TextSpan(
                                       text: '갈 수 있는 길',
                                       style: TextStyle(
-                                        color: EasySubwayAccessibleColors
-                                            .brandSignature,
+                                        color: EasySubwayPalette.of(
+                                          context,
+                                        ).accent,
                                       ),
                                     ),
-                                    TextSpan(text: '을\n안내합니다'),
+                                    const TextSpan(text: '을\n안내합니다'),
                                   ],
                                 ),
                                 style: TextStyle(
-                                  color:
-                                      EasySubwayAccessibleColors.secondaryText,
+                                  color: EasySubwayPalette.of(
+                                    context,
+                                  ).secondaryText,
                                   fontSize: 40,
                                   fontWeight: EasySubwayFontWeight.emphasis,
                                   letterSpacing: -0.8,
@@ -319,10 +323,12 @@ class _StartScreenState extends State<StartScreen>
                               key: const Key('startScreenStartButton'),
                               onPressed: widget.onStart,
                               style: FilledButton.styleFrom(
-                                backgroundColor:
-                                    EasySubwayAccessibleColors.brandSignature,
-                                foregroundColor:
-                                    EasySubwayAccessibleColors.surface,
+                                backgroundColor: EasySubwayPalette.of(
+                                  context,
+                                ).brandSignature,
+                                foregroundColor: EasySubwayPalette.of(
+                                  context,
+                                ).surface,
                                 minimumSize: const Size.fromHeight(58),
                                 textStyle: Theme.of(context)
                                     .textTheme
@@ -432,8 +438,8 @@ class _OnboardingStepDots extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: step == currentStep
-                    ? EasySubwayAccessibleColors.primary
-                    : EasySubwayAccessibleColors.line,
+                    ? EasySubwayPalette.of(context).primary
+                    : EasySubwayPalette.of(context).line,
               ),
               child: SizedBox.square(dimension: step == currentStep ? 10 : 8),
             ),
@@ -476,10 +482,10 @@ class _PermissionInfoList extends StatelessWidget {
           onChanged: onLocationChanged,
         ),
         if (notificationAvailable) ...[
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
           _PermissionInfoRow(
             svgIconName: 'bell',
@@ -527,7 +533,7 @@ class _PermissionInfoRow extends StatelessWidget {
               children: [
                 AppSvgIcon.tabler(
                   svgIconName,
-                  color: EasySubwayAccessibleColors.mutedText,
+                  color: EasySubwayPalette.of(context).mutedText,
                   size: 24,
                 ),
                 const SizedBox(width: EasySubwaySpacing.lg),
@@ -535,7 +541,7 @@ class _PermissionInfoRow extends StatelessWidget {
                   child: Text(
                     title,
                     style: textTheme.bodyLarge?.copyWith(
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                       fontSize: 18,
                       height: 1.25,
                     ),
@@ -547,11 +553,14 @@ class _PermissionInfoRow extends StatelessWidget {
                   onChanged: onChanged,
                   activeThumbColor:
                       EasySubwayAccessibleColors.interactionOnPrimary,
-                  activeTrackColor: EasySubwayAccessibleColors.brandSignature,
+                  activeTrackColor: EasySubwayPalette.of(
+                    context,
+                  ).brandSignature,
                   inactiveThumbColor:
                       EasySubwayAccessibleColors.interactionOnPrimary,
-                  inactiveTrackColor:
-                      EasySubwayAccessibleColors.switchInactiveTrack,
+                  inactiveTrackColor: EasySubwayPalette.of(
+                    context,
+                  ).switchInactiveTrack,
                   materialTapTargetSize: MaterialTapTargetSize.padded,
                 ),
               ],
@@ -621,8 +630,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 key: const Key('onboardingDoneButton'),
                 onPressed: onNext,
                 style: FilledButton.styleFrom(
-                  backgroundColor: EasySubwayAccessibleColors.brandSignature,
-                  foregroundColor: EasySubwayAccessibleColors.surface,
+                  backgroundColor: EasySubwayPalette.of(context).brandSignature,
+                  foregroundColor: EasySubwayPalette.of(context).surface,
                   minimumSize: const Size.fromHeight(58),
                   textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                     fontSize: 22,
@@ -659,7 +668,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           // 질문 한 줄, 설명 문장 없음(#1936).
                           '어떻게 걸으세요?',
                           style: textTheme.titleLarge?.copyWith(
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                             fontWeight: EasySubwayFontWeight.emphasis,
                             fontSize: 26,
                             height: 1.2,
@@ -673,10 +682,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         i++
                       ) ...[
                         if (i != 0)
-                          const Divider(
+                          Divider(
                             height: 1,
                             thickness: 1,
-                            color: EasySubwayAccessibleColors.line,
+                            color: EasySubwayPalette.of(context).line,
                           ),
                         AccessibleSelectableOptionRow(
                           controlKey: Key(
@@ -748,7 +757,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           : '가까운 역을 바로 찾습니다.',
                                       // 프로필 질문과 같은 타이포 위계(titleLarge)로 통일(#1936 일관성).
                                       style: textTheme.titleLarge?.copyWith(
-                                        color: EasySubwayAccessibleColors.text,
+                                        color: EasySubwayPalette.of(
+                                          context,
+                                        ).text,
                                         fontWeight:
                                             EasySubwayFontWeight.emphasis,
                                         fontSize: 26,
@@ -786,8 +797,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       child: Text(
                                         _onboardingNotificationFailureNextAction,
                                         style: textTheme.bodyMedium?.copyWith(
-                                          color: EasySubwayAccessibleColors
-                                              .mutedText,
+                                          color: EasySubwayPalette.of(
+                                            context,
+                                          ).inkMuted,
                                           height: 1.35,
                                         ),
                                       ),
@@ -801,11 +813,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                     onPressed: _handlePermissionAllow,
                                     style: FilledButton.styleFrom(
-                                      backgroundColor:
-                                          EasySubwayAccessibleColors
-                                              .brandSignature,
-                                      foregroundColor:
-                                          EasySubwayAccessibleColors.surface,
+                                      backgroundColor: EasySubwayPalette.of(
+                                        context,
+                                      ).accent,
+                                      foregroundColor: EasySubwayPalette.of(
+                                        context,
+                                      ).onPrimary,
                                       minimumSize: const Size.fromHeight(58),
                                       textStyle: const TextStyle(
                                         fontSize: 22,
@@ -827,8 +840,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                     onPressed: _completeOnboarding,
                                     style: TextButton.styleFrom(
-                                      foregroundColor:
-                                          EasySubwayAccessibleColors.text,
+                                      foregroundColor: EasySubwayPalette.of(
+                                        context,
+                                      ).text,
                                       minimumSize: const Size.fromHeight(48),
                                       textStyle: const TextStyle(
                                         fontSize: 18,
@@ -855,15 +869,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   tooltip: '이전 단계',
                   onPressed: _goBack,
                   style: IconButton.styleFrom(
-                    foregroundColor: EasySubwayAccessibleColors.text,
+                    foregroundColor: EasySubwayPalette.of(context).text,
                     minimumSize: const Size.square(
                       EasySubwayTouchTarget.general,
                     ),
                   ),
-                  icon: const AppSvgIcon.tabler(
+                  icon: AppSvgIcon.tabler(
                     'arrow-left',
                     size: 24,
-                    color: EasySubwayAccessibleColors.text,
+                    color: EasySubwayPalette.of(context).text,
                   ),
                 ),
               ),

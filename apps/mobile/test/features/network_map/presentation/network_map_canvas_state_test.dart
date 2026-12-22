@@ -1,8 +1,10 @@
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_labels_cache.dart';
 import 'package:easysubway_mobile/features/network_map/data/network_map_owner_nodes_cache.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
+import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_canvas.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_view.dart';
+import 'package:easysubway_mobile/features/network_map/presentation/route_map_large_text_labels.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/station_popover_menu.dart';
 import 'package:easysubway_mobile/features/route_draft/domain/route_draft.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
@@ -75,27 +77,31 @@ Widget _host({
   VoidCallback? onClearOrigin,
   VoidCallback? onClearWaypoint,
   VoidCallback? onClearDestination,
+  double textScale = 1,
 }) => MaterialApp(
-  home: Scaffold(
-    body: NetworkMapCanvas(
-      data: data,
-      initialViewport: null,
-      focusedStationId: null,
-      preserveFocusedStationScale: false,
-      selectedStationId: selectedStationId,
-      selectionClearRevision: 0,
-      originStationId: originStationId,
-      waypointStationId: waypointStationId,
-      destinationStationId: destinationStationId,
-      onSetOrigin: (_) {},
-      onSetWaypoint: (_) {},
-      onSetDestination: (_) {},
-      onClearOrigin: onClearOrigin ?? () {},
-      onClearWaypoint: onClearWaypoint ?? () {},
-      onClearDestination: onClearDestination ?? () {},
-      onViewportChanged: onViewportChanged ?? (_) {},
-      onSelectionDismissed: () {},
-      onStationTapped: (_) {},
+  home: MediaQuery(
+    data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+    child: Scaffold(
+      body: NetworkMapCanvas(
+        data: data,
+        initialViewport: null,
+        focusedStationId: null,
+        preserveFocusedStationScale: false,
+        selectedStationId: selectedStationId,
+        selectionClearRevision: 0,
+        originStationId: originStationId,
+        waypointStationId: waypointStationId,
+        destinationStationId: destinationStationId,
+        onSetOrigin: (_) {},
+        onSetWaypoint: (_) {},
+        onSetDestination: (_) {},
+        onClearOrigin: onClearOrigin ?? () {},
+        onClearWaypoint: onClearWaypoint ?? () {},
+        onClearDestination: onClearDestination ?? () {},
+        onViewportChanged: onViewportChanged ?? (_) {},
+        onSelectionDismissed: () {},
+        onStationTapped: (_) {},
+      ),
     ),
   ),
 );
@@ -366,5 +372,29 @@ void main() {
       isSemantics(hasDismissAction: true, isLiveRegion: true),
     );
     handle.dispose();
+  });
+
+  testWidgets('큰 글자 모드에서 오너 라벨이 있으면 큰 글자 라벨 오버레이를 올린다', (tester) async {
+    primeNetworkMapOwnerLabelsCacheForTest({
+      'seoul': {
+        '캔버스': [
+          const RouteMapOwnerLabelEntry(
+            station: '캔버스',
+            role: 'ordinary',
+            position: Offset(160, 160),
+            anchor: RouteMapOwnerLabelAnchor.start,
+            fontSizePx: 16,
+          ),
+        ],
+      },
+    });
+    primeNetworkMapOwnerLogoObstaclesCacheForTest(const {});
+    expect(cachedNetworkMapOwnerLogoObstaclesByRegion, isNotNull);
+
+    await tester.pumpWidget(_host(data: _data, textScale: 1.3));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RouteMapLargeTextLabelsOverlay), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

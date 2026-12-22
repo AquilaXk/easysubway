@@ -79,7 +79,7 @@ int _compactHorizontalItemCount({
   required bool hasTimetable,
   required bool hasDetail,
 }) =>
-    _roleSpecs.length +
+    _roleSpecs(EasySubwayPalette.light).length +
     (hasRealtime ? 1 : 0) +
     (hasTimetable ? 1 : 0) +
     (hasDetail ? 1 : 0);

@@ -19,7 +19,7 @@ const double kAdBannerSlotStandardHeight = 96;
 ///
 /// 실광고 SDK를 연동하면 로드된 배너를 [child]로 전달한다. 로드 실패·무재고면
 /// 상위에서 이 위젯을 렌더링하지 않거나 [child]를 null로 두면 슬롯이 collapse된다.
-class AdBannerSlot extends StatelessWidget {
+class AdBannerSlot extends StatelessWidget implements CollapsibleBannerSlot {
   const AdBannerSlot({
     required this.slotKey,
     this.height = kAdBannerSlotStandardHeight,
@@ -33,11 +33,16 @@ class AdBannerSlot extends StatelessWidget {
   final bool showTopDivider;
   final Widget? child;
 
+  /// 실광고가 없고 release 빌드라 슬롯 자체가 접히는지. 슬롯을 감싸는
+  /// 안전영역 래퍼도 이때는 하단 인셋을 예약하지 않게 판정한다.
+  @override
+  bool get collapses => child == null && kReleaseMode;
+
   @override
   Widget build(BuildContext context) {
     final ad = child;
     // 실광고가 없는 상태에서 release면 슬롯 자체를 숨긴다(collapse).
-    if (ad == null && kReleaseMode) {
+    if (collapses) {
       return const SizedBox.shrink();
     }
     return Semantics(
@@ -46,10 +51,10 @@ class AdBannerSlot extends StatelessWidget {
         key: slotKey,
         height: height,
         decoration: BoxDecoration(
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayPalette.of(context).surface,
           border: showTopDivider
-              ? const Border(
-                  top: BorderSide(color: EasySubwayAccessibleColors.line),
+              ? Border(
+                  top: BorderSide(color: EasySubwayPalette.of(context).line),
                 )
               : null,
         ),
@@ -78,25 +83,25 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
           Container(
             width: 64,
             height: 64,
-            decoration: const ShapeDecoration(
-              color: EasySubwayAccessibleColors.line,
-              shape: RoundedRectangleBorder(
+            decoration: ShapeDecoration(
+              color: EasySubwayPalette.of(context).line,
+              shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadius.all(
                   Radius.circular(EasySubwayRadius.control),
                 ),
               ),
             ),
             alignment: Alignment.center,
-            child: const AppSvgIcon.tabler(
+            child: AppSvgIcon.tabler(
               'photo',
               size: 24,
-              color: EasySubwayAccessibleColors.mutedText,
+              color: EasySubwayPalette.of(context).mutedText,
             ),
           ),
           const SizedBox(width: EasySubwaySpacing.md),
           // 제목/부제 플레이스홀더. 시스템 글자 크기가 커도 슬롯 높이를 넘지 않도록
           // 각 줄을 FittedBox로 축소한다(장식용 자리표시 텍스트, 실제 정보 없음).
-          const Expanded(
+          Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,21 +112,21 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
                   child: Text(
                     '광고 미리보기 (개발용)',
                     style: TextStyle(
-                      color: EasySubwayAccessibleColors.mutedText,
+                      color: EasySubwayPalette.of(context).mutedText,
                       fontSize: 13,
                       fontWeight: EasySubwayFontWeight.regular,
                     ),
                     maxLines: 1,
                   ),
                 ),
-                SizedBox(height: EasySubwaySpacing.xs),
+                const SizedBox(height: EasySubwaySpacing.xs),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     '표준 배너 규격 자리표시 텍스트',
                     style: TextStyle(
-                      color: EasySubwayAccessibleColors.mutedText,
+                      color: EasySubwayPalette.of(context).mutedText,
                       fontSize: 12,
                     ),
                     maxLines: 1,
@@ -136,7 +141,7 @@ class _AdBannerSlotDevPlaceholder extends StatelessWidget {
             width: 64,
             height: 32,
             decoration: BoxDecoration(
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             ),
           ),

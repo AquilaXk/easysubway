@@ -323,7 +323,8 @@ String formatFacilityDisplayName({
     if (unitMatch != null) {
       return '휠체어 리프트 ${unitMatch.group(1)}호기';
     }
-    return cleanName.isNotEmpty ? cleanName : '휠체어 리프트';
+    final normalizedName = cleanName.replaceAll('휠체어리프트', '휠체어 리프트');
+    return normalizedName.isNotEmpty ? normalizedName : '휠체어 리프트';
   }
 
   return cleanName.isNotEmpty ? cleanName : '시설';

@@ -2,8 +2,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../accessible_design.dart';
-
 /// Vendored @tabler/icons SVG 자산을 시맨틱 색 토큰과 함께 렌더하는 공용 아이콘 위젯.
 class AppSvgIcon extends StatelessWidget {
   const AppSvgIcon(
@@ -29,10 +27,7 @@ class AppSvgIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedColor =
-        color ??
-        IconTheme.of(context).color ??
-        EasySubwayAccessibleColors.contentPrimary;
+    final resolvedColor = color ?? IconTheme.of(context).color!;
     return SvgPicture.asset(
       assetPath,
       width: size,

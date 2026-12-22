@@ -45,7 +45,7 @@ void main() {
     );
 
     // 슬롯 검색 진입에서도 placeholder는 일반 역 검색과 같은 문구를 쓴다.
-    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.text('역명 검색'), findsOneWidget);
     expect(find.text('출발역'), findsNothing);
 
     // 입력 필드 탭 타깃(병합된 터치타겟 SizedBox)은 최소 탭 타깃(≥48)을 유지한다.

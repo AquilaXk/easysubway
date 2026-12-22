@@ -35,6 +35,7 @@ import 'network_map_unavailable_states.dart';
 import 'realtime_train_overlay.dart';
 import 'route_map_basemap_assets.dart';
 import 'route_map_basemap_view.dart';
+import 'route_map_large_text_labels.dart';
 import 'route_map_owner_label_bounds.dart';
 import 'station_popover_menu.dart';
 import 'station_fan_menu_policy.dart';
@@ -79,6 +80,7 @@ class NetworkMapCanvas extends StatefulWidget {
     this.focusedLine,
     this.basemapAssets,
     this.realtimeTrainPositionRepository,
+    this.realtimeTrainCongestionRepository,
   });
 
   final NetworkMapData data;
@@ -132,6 +134,9 @@ class NetworkMapCanvas extends StatefulWidget {
 
   /// 실시간 열차 위치 저장소. null이면 열차 오버레이 조회를 생략한다.
   final RealtimeTrainPositionRepository? realtimeTrainPositionRepository;
+
+  /// 실시간 열차 칸별 혼잡도 저장소. null이면 혼잡도 영역을 표시하지 않는다.
+  final RealtimeTrainCongestionRepository? realtimeTrainCongestionRepository;
 
   @override
   State<NetworkMapCanvas> createState() => _NetworkMapCanvasState();
@@ -215,6 +220,9 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   RealtimeTrainProjector? _realtimeTrainProjectorCache;
   RealtimeTrainController? _realtimeTrainController;
   String? _selectedTrainId;
+  RealtimeTrainCongestionSnapshot? _selectedTrainCongestion;
+  String? _selectedTrainCongestionTrainId;
+  int _trainCongestionRequestId = 0;
   bool _appResumed = true;
   bool _routeVisible = true;
   String? _lastRealtimeSyncKey;
@@ -228,6 +236,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   // canonical SVG 바탕층이 담당한다(#2068 SVG 충실도). 로드 전·실패 시 null →
   // 두 소비처 모두 기존(라벨 미반영) 동작으로 안전 폴백한다.
   Map<String, Map<String, List<RouteMapOwnerLabelEntry>>>? _ownerLabelsByRegion;
+  Map<String, List<Rect>>? _ownerLogoObstacleRectsByRegion;
   Map<String, RouteMapOwnerNodesLookup>? _ownerNodesByRegion;
   // 초기 카메라 가독 배율(#2068 트랙 QA 후속) 캐시 — _readableInitialMapScaleFor.
   double? _readableInitialMapScaleCache;
@@ -311,6 +320,11 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     if (_ownerLabelsByRegion == null) {
       unawaited(_loadOwnerLabels());
     }
+    _ownerLogoObstacleRectsByRegion =
+        cachedNetworkMapOwnerLogoObstaclesByRegion;
+    if (_ownerLogoObstacleRectsByRegion == null) {
+      unawaited(_loadOwnerLogoObstacles());
+    }
     _ownerNodesByRegion = cachedNetworkMapOwnerNodesByRegion;
     if (_ownerNodesByRegion == null) {
       unawaited(_loadOwnerNodes());
@@ -357,6 +371,23 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     }
   }
 
+  Future<void> _loadOwnerLogoObstacles() async {
+    try {
+      final byRegion = await loadNetworkMapOwnerLogoObstacleRectsByRegion();
+      if (!mounted) {
+        return;
+      }
+      setState(() => _ownerLogoObstacleRectsByRegion = byRegion);
+    } catch (error, stackTrace) {
+      invalidateNetworkMapOwnerLabelsLoad();
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '노선도 오너 로고 장애물을 불러오는 중 예외가 발생했습니다.',
+      );
+    }
+  }
+
   Future<void> _loadOwnerNodes() async {
     try {
       final byRegion = await loadNetworkMapOwnerNodesByRegion();
@@ -396,6 +427,9 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     _realtimeTrainController?.dispose();
     _realtimeTrainController = null;
     _lastRealtimeSyncKey = null;
+    _trainCongestionRequestId++;
+    _selectedTrainCongestion = null;
+    _selectedTrainCongestionTrainId = null;
     final repo = widget.realtimeTrainPositionRepository;
     if (repo == null) {
       return;
@@ -449,6 +483,12 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
       _initRealtimeTrainController();
       _selectedTrainId = null;
     }
+    if (widget.realtimeTrainCongestionRepository !=
+        oldWidget.realtimeTrainCongestionRepository) {
+      _trainCongestionRequestId++;
+      _selectedTrainCongestion = null;
+      _selectedTrainCongestionTrainId = null;
+    }
     if (widget.data.selectedRegion != oldWidget.data.selectedRegion ||
         widget.basemapAssets != oldWidget.basemapAssets) {
       _basemapFailureMessage = null;
@@ -484,8 +524,8 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   Widget build(BuildContext context) {
     return Container(
       key: const Key('networkMapSurface'),
-      decoration: const BoxDecoration(
-        color: EasySubwayAccessibleColors.surfaceDefault,
+      decoration: BoxDecoration(
+        color: EasySubwayPalette.of(context).surfaceDefault,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {

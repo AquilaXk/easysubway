@@ -65,10 +65,10 @@ class _NextTrainWidgetConfigurationScreenState
                   enabled: !_submitting,
                   title: Text(selection.stationName),
                   subtitle: Text(selection.lineName),
-                  trailing: const AppSvgIcon.tabler(
+                  trailing: AppSvgIcon.tabler(
                     'chevron-right',
                     size: 20,
-                    color: EasySubwayAccessibleColors.disclosure,
+                    color: EasySubwayPalette.of(context).disclosure,
                   ),
                   onTap: () => _configure(selection),
                 ),

@@ -103,13 +103,14 @@ export function validateOpenApiFixtures(errors, contractsDirectory) {
     "report-confirm.ok.json",
     "realtime-arrivals.ok.json",
     "realtime-train-positions.ok.json",
+    "realtime-train-congestion.ok.json",
   ];
   for (const fixture of fixtures) {
     if (!existsSync(join(apiDirectory, "fixtures", fixture))) errors.push(`${join(apiDirectory, "fixtures", fixture)} 누락`);
   }
   for (const [file, paths] of Object.entries({
     "report-api.openapi.yaml": ["/api/v1/report-uploads", "/api/v1/reports", "/api/v1/reports/{reportId}"],
-    "realtime-api.openapi.yaml": ["/api/v1/realtime/arrivals", "/api/v1/realtime/train-positions"],
+    "realtime-api.openapi.yaml": ["/api/v1/realtime/arrivals", "/api/v1/realtime/train-positions", "/api/v1/realtime/train-congestion"],
     "train-api.openapi.yaml": ["/api/v1/trains/stations", "/api/v1/trains/search"],
   })) {
     const docPath = join(apiDirectory, file);

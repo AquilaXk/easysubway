@@ -241,7 +241,7 @@ class _StationTimetableEmptyMessage extends StatelessWidget {
     return Text(
       message,
       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-        color: EasySubwayAccessibleColors.secondaryText,
+        color: EasySubwayPalette.of(context).secondaryText,
         height: 1.35,
       ),
     );
@@ -363,13 +363,13 @@ String formatStationDirectionName(
 
 Color _parseLineColor(String? colorStr) {
   if (colorStr == null || colorStr.isEmpty) {
-    return EasySubwayAccessibleColors.text;
+    return EasySubwayAccessibleColors.contentPrimary;
   }
   try {
     final hex = colorStr.replaceAll('#', '');
     return Color(int.parse(hex.length == 6 ? '0xFF$hex' : '0x$hex'));
   } on FormatException {
-    return EasySubwayAccessibleColors.text;
+    return EasySubwayAccessibleColors.contentPrimary;
   }
 }
 

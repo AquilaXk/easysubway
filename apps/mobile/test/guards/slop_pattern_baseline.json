@@ -33,13 +33,12 @@
       "lib/search_field.dart": 1
     },
     "raw_color": {
-      "lib/app/accessibility_theme.dart": 5,
       "lib/app/network_map_screen.dart": 1,
       "lib/core/ui/region_menu.dart": 1,
       "lib/features/network_map/presentation/network_map_chrome_overlays.dart": 1,
       "lib/features/network_map/presentation/route_map_basemap_view.dart": 2,
       "lib/features/network_map/presentation/route_map_label_layout.dart": 1,
-      "lib/features/network_map/presentation/structured_route_map_painter.dart": 9,
+      "lib/features/network_map/presentation/structured_route_map_painter.dart": 8,
       "lib/features/stations/domain/station_line.dart": 1
     },
     "box_decoration": {

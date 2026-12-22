@@ -218,6 +218,473 @@ class EasySubwayAccessibleColors {
   static const highContrastSecondary = Color(0xFF3A4143);
 }
 
+/// 하단 배너 슬롯이 렌더 자체를 접어 안전영역을 예약하지 않아도 되는지 알려 주는 계약.
+/// 기능 경계를 넘지 않도록 광고 기능은 이 중립 인터페이스를 구현하고, 지도 화면은 이 계약만 본다.
+abstract interface class CollapsibleBannerSlot {
+  bool get collapses;
+}
+
+/// 다크 테마 의미 색. 라이트 [EasySubwayAccessibleColors]와 같은 역할 이름을 쓰고
+/// 어두운 표면(#1A2030 계열) 위에서 본문 4.5:1, 경계 2.3:1 이상을 넘기도록 골랐다.
+abstract final class EasySubwayDarkColors {
+  static const surfaceDefault = Color(0xFF1A2030);
+  static const surfaceScaffold = Color(0xFF0B101B);
+  static const surfaceSubtle = Color(0xFF2D3548);
+  static const surfaceBrandChrome = Color(0xFF1D2545);
+  static const surfaceBrand = Color(0xFF232C56);
+  static const surfaceBrandStrong = Color(0xFF2C386C);
+  static const surfaceSignature = Color(0xFF3A4A91);
+  static const borderSubtle = Color(0xFF4E5A7A);
+  static const contentPrimary = Color(0xFFF4F6FC);
+  static const contentSecondary = Color(0xFFCBD2E3);
+  static const contentMuted = Color(0xFFA6B0C7);
+  static const interactionPrimary = Color(0xFFAEB8FF);
+  static const interactionPrimaryPressed = Color(0xFFC6CFFF);
+  static const interactionOnPrimary = Color(0xFFFFFFFF);
+  static const interactionOnPrimaryAccent = Color(0xFF10121A);
+  static const interactionSecondarySurface = Color(0xFF252D52);
+  static const interactionSecondaryBorder = Color(0xFF8C98E8);
+  static const interactionSecondaryPressedSurface = Color(0xFF2F3A6B);
+  static const interactionSecondaryPressedBorder = Color(0xFFA6B0F5);
+  static const interactionOnSignatureBorder = Color(0xFFC7D0FF);
+  static const interactionOnBrand = Color(0xFFC7D0FF);
+  static const focusDefault = Color(0xFFAEB8FF);
+  static const focusOnSignature = Color(0xFFD5DBFF);
+  static const decorativeDivider = Color(0xFF3B456B);
+  static const statusSuccessContent = Color(0xFF6FE0C0);
+  static const statusSuccessSurface = Color(0xFF123029);
+  static const statusWarningContent = Color(0xFFFFC56B);
+  static const statusWarningSurface = Color(0xFF33280F);
+  static const statusDangerContent = Color(0xFFFF9A91);
+  static const statusDangerSurface = Color(0xFF3A1D1C);
+  static const statusInfoContent = Color(0xFF8FC1FF);
+  static const statusInfoSurface = Color(0xFF172B45);
+  static const mapSelectionAccent = Color(0xFF5FD6E8);
+  static const mapRegionAccent = Color(0xFF8AB4FF);
+  static const cardShadow = Color(0x33000000);
+  static const switchActiveTrack = Color(0xFF5C6BC0);
+  static const switchInactiveTrack = Color(0xFF3A4055);
+  static const topBarSurface = Color(0xFF232B56);
+  static const topBarForeground = Color(0xFFF5F7FF);
+  static const highContrastText = Color(0xFFFFFFFF);
+  static const highContrastPrimary = Color(0xFFFFFFFF);
+  static const highContrastSecondary = Color(0xFFD0D6E4);
+}
+
+/// 화면이 [BuildContext]로 읽는 의미 색 팔레트. 라이트 값은
+/// [EasySubwayAccessibleColors], 다크 값은 [EasySubwayDarkColors]를 원천으로 하고
+/// [Theme]의 `extensions`에 등록한다.
+@immutable
+class EasySubwayPalette extends ThemeExtension<EasySubwayPalette> {
+  const EasySubwayPalette({
+    required this.ink,
+    required this.inkSecondary,
+    required this.inkMuted,
+    required this.line,
+    required this.surface,
+    required this.scaffold,
+    required this.accent,
+    required this.accentPressed,
+    required this.onPrimary,
+    required this.onLine,
+    required this.good,
+    required this.warn,
+    required this.danger,
+    required this.info,
+    required this.surfaceSubtle,
+    required this.surfaceBrandChrome,
+    required this.surfaceBrand,
+    required this.surfaceBrandStrong,
+    required this.surfaceSignature,
+    required this.interactionSecondarySurface,
+    required this.interactionSecondaryBorder,
+    required this.interactionSecondaryPressedSurface,
+    required this.interactionSecondaryPressedBorder,
+    required this.interactionOnSignatureBorder,
+    required this.interactionOnBrand,
+    required this.focusDefault,
+    required this.focusOnSignature,
+    required this.decorativeDivider,
+    required this.statusSuccessSurface,
+    required this.statusWarningSurface,
+    required this.statusDangerSurface,
+    required this.statusInfoSurface,
+    required this.mapSelectionAccent,
+    required this.mapRegionAccent,
+    required this.cardShadow,
+    required this.switchActiveTrack,
+    required this.switchInactiveTrack,
+    required this.topBarSurface,
+    required this.topBarForeground,
+    required this.highContrastText,
+    required this.highContrastPrimary,
+    required this.highContrastSecondary,
+  });
+
+  static const light = EasySubwayPalette(
+    ink: EasySubwayAccessibleColors.contentPrimary,
+    inkSecondary: EasySubwayAccessibleColors.contentSecondary,
+    inkMuted: EasySubwayAccessibleColors.contentMuted,
+    line: EasySubwayAccessibleColors.borderSubtle,
+    surface: EasySubwayAccessibleColors.surfaceDefault,
+    scaffold: EasySubwayAccessibleColors.surfaceScaffold,
+    accent: EasySubwayAccessibleColors.interactionPrimary,
+    accentPressed: EasySubwayAccessibleColors.interactionPrimaryPressed,
+    onPrimary: EasySubwayAccessibleColors.interactionOnPrimary,
+    onLine: EasySubwayAccessibleColors.interactionOnPrimary,
+    good: EasySubwayAccessibleColors.statusSuccessContent,
+    warn: EasySubwayAccessibleColors.statusWarningContent,
+    danger: EasySubwayAccessibleColors.statusDangerContent,
+    info: EasySubwayAccessibleColors.statusInfoContent,
+    surfaceSubtle: EasySubwayAccessibleColors.surfaceSubtle,
+    surfaceBrandChrome: EasySubwayAccessibleColors.surfaceBrandChrome,
+    surfaceBrand: EasySubwayAccessibleColors.surfaceBrand,
+    surfaceBrandStrong: EasySubwayAccessibleColors.surfaceBrandStrong,
+    surfaceSignature: EasySubwayAccessibleColors.surfaceSignature,
+    interactionSecondarySurface:
+        EasySubwayAccessibleColors.interactionSecondarySurface,
+    interactionSecondaryBorder:
+        EasySubwayAccessibleColors.interactionSecondaryBorder,
+    interactionSecondaryPressedSurface:
+        EasySubwayAccessibleColors.interactionSecondaryPressedSurface,
+    interactionSecondaryPressedBorder:
+        EasySubwayAccessibleColors.interactionSecondaryPressedBorder,
+    interactionOnSignatureBorder:
+        EasySubwayAccessibleColors.interactionOnSignatureBorder,
+    interactionOnBrand: EasySubwayAccessibleColors.interactionOnBrand,
+    focusDefault: EasySubwayAccessibleColors.focusDefault,
+    focusOnSignature: EasySubwayAccessibleColors.focusOnSignature,
+    decorativeDivider: EasySubwayAccessibleColors.decorativeDivider,
+    statusSuccessSurface: EasySubwayAccessibleColors.statusSuccessSurface,
+    statusWarningSurface: EasySubwayAccessibleColors.statusWarningSurface,
+    statusDangerSurface: EasySubwayAccessibleColors.statusDangerSurface,
+    statusInfoSurface: EasySubwayAccessibleColors.statusInfoSurface,
+    mapSelectionAccent: EasySubwayAccessibleColors.mapSelectionAccent,
+    mapRegionAccent: EasySubwayAccessibleColors.mapRegionAccent,
+    cardShadow: EasySubwayAccessibleColors.cardShadow,
+    switchActiveTrack: EasySubwayAccessibleColors.switchActiveTrack,
+    switchInactiveTrack: EasySubwayAccessibleColors.switchInactiveTrack,
+    topBarSurface: EasySubwayAccessibleColors.topBarSurface,
+    topBarForeground: EasySubwayAccessibleColors.interactionOnPrimary,
+    highContrastText: EasySubwayAccessibleColors.highContrastText,
+    highContrastPrimary: EasySubwayAccessibleColors.highContrastPrimary,
+    highContrastSecondary: EasySubwayAccessibleColors.highContrastSecondary,
+  );
+
+  static const dark = EasySubwayPalette(
+    ink: EasySubwayDarkColors.contentPrimary,
+    inkSecondary: EasySubwayDarkColors.contentSecondary,
+    inkMuted: EasySubwayDarkColors.contentMuted,
+    line: EasySubwayDarkColors.borderSubtle,
+    surface: EasySubwayDarkColors.surfaceDefault,
+    scaffold: EasySubwayDarkColors.surfaceScaffold,
+    accent: EasySubwayDarkColors.interactionPrimary,
+    accentPressed: EasySubwayDarkColors.interactionPrimaryPressed,
+    onPrimary: EasySubwayDarkColors.interactionOnPrimaryAccent,
+    onLine: EasySubwayDarkColors.interactionOnPrimary,
+    good: EasySubwayDarkColors.statusSuccessContent,
+    warn: EasySubwayDarkColors.statusWarningContent,
+    danger: EasySubwayDarkColors.statusDangerContent,
+    info: EasySubwayDarkColors.statusInfoContent,
+    surfaceSubtle: EasySubwayDarkColors.surfaceSubtle,
+    surfaceBrandChrome: EasySubwayDarkColors.surfaceBrandChrome,
+    surfaceBrand: EasySubwayDarkColors.surfaceBrand,
+    surfaceBrandStrong: EasySubwayDarkColors.surfaceBrandStrong,
+    surfaceSignature: EasySubwayDarkColors.surfaceSignature,
+    interactionSecondarySurface:
+        EasySubwayDarkColors.interactionSecondarySurface,
+    interactionSecondaryBorder: EasySubwayDarkColors.interactionSecondaryBorder,
+    interactionSecondaryPressedSurface:
+        EasySubwayDarkColors.interactionSecondaryPressedSurface,
+    interactionSecondaryPressedBorder:
+        EasySubwayDarkColors.interactionSecondaryPressedBorder,
+    interactionOnSignatureBorder:
+        EasySubwayDarkColors.interactionOnSignatureBorder,
+    interactionOnBrand: EasySubwayDarkColors.interactionOnBrand,
+    focusDefault: EasySubwayDarkColors.focusDefault,
+    focusOnSignature: EasySubwayDarkColors.focusOnSignature,
+    decorativeDivider: EasySubwayDarkColors.decorativeDivider,
+    statusSuccessSurface: EasySubwayDarkColors.statusSuccessSurface,
+    statusWarningSurface: EasySubwayDarkColors.statusWarningSurface,
+    statusDangerSurface: EasySubwayDarkColors.statusDangerSurface,
+    statusInfoSurface: EasySubwayDarkColors.statusInfoSurface,
+    mapSelectionAccent: EasySubwayDarkColors.mapSelectionAccent,
+    mapRegionAccent: EasySubwayDarkColors.mapRegionAccent,
+    cardShadow: EasySubwayDarkColors.cardShadow,
+    switchActiveTrack: EasySubwayDarkColors.switchActiveTrack,
+    switchInactiveTrack: EasySubwayDarkColors.switchInactiveTrack,
+    topBarSurface: EasySubwayDarkColors.topBarSurface,
+    topBarForeground: EasySubwayDarkColors.topBarForeground,
+    highContrastText: EasySubwayDarkColors.highContrastText,
+    highContrastPrimary: EasySubwayDarkColors.highContrastPrimary,
+    highContrastSecondary: EasySubwayDarkColors.highContrastSecondary,
+  );
+
+  final Color ink;
+  final Color inkSecondary;
+  final Color inkMuted;
+  final Color line;
+  final Color surface;
+  final Color scaffold;
+  final Color accent;
+  final Color accentPressed;
+  final Color onPrimary;
+  final Color onLine;
+  final Color good;
+  final Color warn;
+  final Color danger;
+  final Color info;
+  final Color surfaceSubtle;
+  final Color surfaceBrandChrome;
+  final Color surfaceBrand;
+  final Color surfaceBrandStrong;
+  final Color surfaceSignature;
+  final Color interactionSecondarySurface;
+  final Color interactionSecondaryBorder;
+  final Color interactionSecondaryPressedSurface;
+  final Color interactionSecondaryPressedBorder;
+  final Color interactionOnSignatureBorder;
+  final Color interactionOnBrand;
+  final Color focusDefault;
+  final Color focusOnSignature;
+  final Color decorativeDivider;
+  final Color statusSuccessSurface;
+  final Color statusWarningSurface;
+  final Color statusDangerSurface;
+  final Color statusInfoSurface;
+  final Color mapSelectionAccent;
+  final Color mapRegionAccent;
+  final Color cardShadow;
+  final Color switchActiveTrack;
+  final Color switchInactiveTrack;
+  final Color topBarSurface;
+  final Color topBarForeground;
+  final Color highContrastText;
+  final Color highContrastPrimary;
+  final Color highContrastSecondary;
+
+  // 라이트 팔레트 시절 이름과의 호환 별칭.
+  Color get text => ink;
+  Color get contentPrimary => ink;
+  Color get contentSecondary => inkSecondary;
+  Color get contentMuted => inkMuted;
+  Color get secondaryText => inkSecondary;
+  Color get mutedText => inkMuted;
+  Color get caption => inkMuted;
+  Color get iconMuted => inkMuted;
+  Color get disclosure => inkMuted;
+  Color get listRowText => ink;
+  Color get borderSubtle => line;
+  Color get arrivalColumnDivider => line;
+  Color get surfaceDefault => surface;
+  Color get searchFieldSurface => surface;
+  Color get surfaceScaffold => scaffold;
+  Color get scaffoldSurface => scaffold;
+  Color get primary => accent;
+  Color get brand => accent;
+  Color get brandSignature => accent;
+  Color get interactionPrimary => accent;
+  Color get interactionPrimaryPressed => accentPressed;
+  Color get interactionOnPrimary => onLine;
+  Color get brandSignatureMedium => interactionSecondaryBorder;
+  Color get brandSignatureSoft => surfaceBrandStrong;
+  Color get brandSignatureSurface => surfaceSignature;
+  Color get statusSuccessContent => good;
+  Color get statusWarningContent => warn;
+  Color get statusDangerContent => danger;
+  Color get statusDestructive => danger;
+  Color get statusInfoContent => info;
+  Color get needsInfo => info;
+  Color get mint => good;
+  Color get mintDark => good;
+  Color get mintBorder => good;
+  Color get mintSoft => statusSuccessSurface;
+  Color get amber => warn;
+  Color get amberBorder => warn;
+  Color get amberSoft => statusWarningSurface;
+  Color get red => danger;
+  Color get redSoft => statusDangerSurface;
+  Color get searchMatchHighlight => mapRegionAccent;
+  Color get noticeBarSurface => statusWarningSurface;
+  Color get noticeBarBorder => warn;
+  Color get noticeBarText => warn;
+  Color get noticeBarAccent => warn;
+  Color get nearbyToggleIdleFill => surfaceSubtle;
+  Color get nearbyToggleIdleText => inkSecondary;
+
+  static EasySubwayPalette of(BuildContext context) =>
+      Theme.of(context).extension<EasySubwayPalette>() ?? light;
+
+  @override
+  EasySubwayPalette copyWith({
+    Color? ink,
+    Color? inkSecondary,
+    Color? inkMuted,
+    Color? line,
+    Color? surface,
+    Color? scaffold,
+    Color? accent,
+    Color? accentPressed,
+    Color? onPrimary,
+    Color? onLine,
+    Color? good,
+    Color? warn,
+    Color? danger,
+    Color? info,
+    Color? surfaceSubtle,
+    Color? surfaceBrandChrome,
+    Color? surfaceBrand,
+    Color? surfaceBrandStrong,
+    Color? surfaceSignature,
+    Color? interactionSecondarySurface,
+    Color? interactionSecondaryBorder,
+    Color? interactionSecondaryPressedSurface,
+    Color? interactionSecondaryPressedBorder,
+    Color? interactionOnSignatureBorder,
+    Color? interactionOnBrand,
+    Color? focusDefault,
+    Color? focusOnSignature,
+    Color? decorativeDivider,
+    Color? statusSuccessSurface,
+    Color? statusWarningSurface,
+    Color? statusDangerSurface,
+    Color? statusInfoSurface,
+    Color? mapSelectionAccent,
+    Color? mapRegionAccent,
+    Color? cardShadow,
+    Color? switchActiveTrack,
+    Color? switchInactiveTrack,
+    Color? topBarSurface,
+    Color? topBarForeground,
+    Color? highContrastText,
+    Color? highContrastPrimary,
+    Color? highContrastSecondary,
+  }) {
+    return EasySubwayPalette(
+      ink: ink ?? this.ink,
+      inkSecondary: inkSecondary ?? this.inkSecondary,
+      inkMuted: inkMuted ?? this.inkMuted,
+      line: line ?? this.line,
+      surface: surface ?? this.surface,
+      scaffold: scaffold ?? this.scaffold,
+      accent: accent ?? this.accent,
+      accentPressed: accentPressed ?? this.accentPressed,
+      onPrimary: onPrimary ?? this.onPrimary,
+      onLine: onLine ?? this.onLine,
+      good: good ?? this.good,
+      warn: warn ?? this.warn,
+      danger: danger ?? this.danger,
+      info: info ?? this.info,
+      surfaceSubtle: surfaceSubtle ?? this.surfaceSubtle,
+      surfaceBrandChrome: surfaceBrandChrome ?? this.surfaceBrandChrome,
+      surfaceBrand: surfaceBrand ?? this.surfaceBrand,
+      surfaceBrandStrong: surfaceBrandStrong ?? this.surfaceBrandStrong,
+      surfaceSignature: surfaceSignature ?? this.surfaceSignature,
+      interactionSecondarySurface:
+          interactionSecondarySurface ?? this.interactionSecondarySurface,
+      interactionSecondaryBorder:
+          interactionSecondaryBorder ?? this.interactionSecondaryBorder,
+      interactionSecondaryPressedSurface:
+          interactionSecondaryPressedSurface ??
+          this.interactionSecondaryPressedSurface,
+      interactionSecondaryPressedBorder:
+          interactionSecondaryPressedBorder ??
+          this.interactionSecondaryPressedBorder,
+      interactionOnSignatureBorder:
+          interactionOnSignatureBorder ?? this.interactionOnSignatureBorder,
+      interactionOnBrand: interactionOnBrand ?? this.interactionOnBrand,
+      focusDefault: focusDefault ?? this.focusDefault,
+      focusOnSignature: focusOnSignature ?? this.focusOnSignature,
+      decorativeDivider: decorativeDivider ?? this.decorativeDivider,
+      statusSuccessSurface: statusSuccessSurface ?? this.statusSuccessSurface,
+      statusWarningSurface: statusWarningSurface ?? this.statusWarningSurface,
+      statusDangerSurface: statusDangerSurface ?? this.statusDangerSurface,
+      statusInfoSurface: statusInfoSurface ?? this.statusInfoSurface,
+      mapSelectionAccent: mapSelectionAccent ?? this.mapSelectionAccent,
+      mapRegionAccent: mapRegionAccent ?? this.mapRegionAccent,
+      cardShadow: cardShadow ?? this.cardShadow,
+      switchActiveTrack: switchActiveTrack ?? this.switchActiveTrack,
+      switchInactiveTrack: switchInactiveTrack ?? this.switchInactiveTrack,
+      topBarSurface: topBarSurface ?? this.topBarSurface,
+      topBarForeground: topBarForeground ?? this.topBarForeground,
+      highContrastText: highContrastText ?? this.highContrastText,
+      highContrastPrimary: highContrastPrimary ?? this.highContrastPrimary,
+      highContrastSecondary:
+          highContrastSecondary ?? this.highContrastSecondary,
+    );
+  }
+
+  @override
+  EasySubwayPalette lerp(EasySubwayPalette? other, double t) {
+    if (other == null) {
+      return this;
+    }
+    Color c(Color a, Color b) => Color.lerp(a, b, t)!;
+    return EasySubwayPalette(
+      ink: c(ink, other.ink),
+      inkSecondary: c(inkSecondary, other.inkSecondary),
+      inkMuted: c(inkMuted, other.inkMuted),
+      line: c(line, other.line),
+      surface: c(surface, other.surface),
+      scaffold: c(scaffold, other.scaffold),
+      accent: c(accent, other.accent),
+      accentPressed: c(accentPressed, other.accentPressed),
+      onPrimary: c(onPrimary, other.onPrimary),
+      onLine: c(onLine, other.onLine),
+      good: c(good, other.good),
+      warn: c(warn, other.warn),
+      danger: c(danger, other.danger),
+      info: c(info, other.info),
+      surfaceSubtle: c(surfaceSubtle, other.surfaceSubtle),
+      surfaceBrandChrome: c(surfaceBrandChrome, other.surfaceBrandChrome),
+      surfaceBrand: c(surfaceBrand, other.surfaceBrand),
+      surfaceBrandStrong: c(surfaceBrandStrong, other.surfaceBrandStrong),
+      surfaceSignature: c(surfaceSignature, other.surfaceSignature),
+      interactionSecondarySurface: c(
+        interactionSecondarySurface,
+        other.interactionSecondarySurface,
+      ),
+      interactionSecondaryBorder: c(
+        interactionSecondaryBorder,
+        other.interactionSecondaryBorder,
+      ),
+      interactionSecondaryPressedSurface: c(
+        interactionSecondaryPressedSurface,
+        other.interactionSecondaryPressedSurface,
+      ),
+      interactionSecondaryPressedBorder: c(
+        interactionSecondaryPressedBorder,
+        other.interactionSecondaryPressedBorder,
+      ),
+      interactionOnSignatureBorder: c(
+        interactionOnSignatureBorder,
+        other.interactionOnSignatureBorder,
+      ),
+      interactionOnBrand: c(interactionOnBrand, other.interactionOnBrand),
+      focusDefault: c(focusDefault, other.focusDefault),
+      focusOnSignature: c(focusOnSignature, other.focusOnSignature),
+      decorativeDivider: c(decorativeDivider, other.decorativeDivider),
+      statusSuccessSurface: c(statusSuccessSurface, other.statusSuccessSurface),
+      statusWarningSurface: c(statusWarningSurface, other.statusWarningSurface),
+      statusDangerSurface: c(statusDangerSurface, other.statusDangerSurface),
+      statusInfoSurface: c(statusInfoSurface, other.statusInfoSurface),
+      mapSelectionAccent: c(mapSelectionAccent, other.mapSelectionAccent),
+      mapRegionAccent: c(mapRegionAccent, other.mapRegionAccent),
+      cardShadow: c(cardShadow, other.cardShadow),
+      switchActiveTrack: c(switchActiveTrack, other.switchActiveTrack),
+      switchInactiveTrack: c(switchInactiveTrack, other.switchInactiveTrack),
+      topBarSurface: c(topBarSurface, other.topBarSurface),
+      topBarForeground: c(topBarForeground, other.topBarForeground),
+      highContrastText: c(highContrastText, other.highContrastText),
+      highContrastPrimary: c(highContrastPrimary, other.highContrastPrimary),
+      highContrastSecondary: c(
+        highContrastSecondary,
+        other.highContrastSecondary,
+      ),
+    );
+  }
+}
+
 class EasySubwayTouchTarget {
   const EasySubwayTouchTarget._();
 

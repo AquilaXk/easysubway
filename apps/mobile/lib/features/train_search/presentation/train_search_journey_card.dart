@@ -9,8 +9,8 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
   }) {
     final highContrast = MediaQuery.highContrastOf(context);
     final borderColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).borderSubtle;
     final fare = _formatFare(journey.adultFareWon);
     final fareSemantics = journey.adultFareWon > 0
         ? '성인 1인 $fare'
@@ -35,8 +35,8 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
     ].join(', ');
     final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
 
-    const focalRouteStyle = TextStyle(
-      color: EasySubwayAccessibleColors.contentPrimary,
+    final focalRouteStyle = TextStyle(
+      color: EasySubwayPalette.of(context).contentPrimary,
       fontSize: 19,
       fontWeight: EasySubwayFontWeight.emphasis,
       letterSpacing: -0.4,
@@ -45,11 +45,11 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
     );
 
     final bookingFgColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.interactionOnBrand;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).interactionOnBrand;
     final bookingBgColor = highContrast
-        ? EasySubwayAccessibleColors.surfaceDefault
-        : EasySubwayAccessibleColors.surfaceBrandChrome;
+        ? EasySubwayPalette.of(context).surfaceDefault
+        : EasySubwayPalette.of(context).surfaceBrandChrome;
 
     final upperSummary = Semantics(
       button: true,
@@ -84,9 +84,10 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                             ),
                             Text(
                               journey.trainNumber,
-                              style: const TextStyle(
-                                color:
-                                    EasySubwayAccessibleColors.contentSecondary,
+                              style: TextStyle(
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).contentSecondary,
                                 fontSize: 14,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 fontFeatures: _tabularFigures,
@@ -96,22 +97,22 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Row(
+                      Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             '상세',
                             style: TextStyle(
-                              color: EasySubwayAccessibleColors.contentMuted,
+                              color: EasySubwayPalette.of(context).contentMuted,
                               fontSize: 12,
                               fontWeight: EasySubwayFontWeight.regular,
                             ),
                           ),
-                          SizedBox(width: 2),
+                          const SizedBox(width: 2),
                           AppSvgIcon.tabler(
                             'chevron-right',
                             size: 14,
-                            color: EasySubwayAccessibleColors.contentMuted,
+                            color: EasySubwayPalette.of(context).contentMuted,
                           ),
                         ],
                       ),
@@ -127,10 +128,10 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                         '${journey.departureStationName}($departureTime)',
                         style: focalRouteStyle,
                       ),
-                      const AppSvgIcon.tabler(
+                      AppSvgIcon.tabler(
                         'arrow-right',
                         size: 18,
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                        color: EasySubwayPalette.of(context).contentSecondary,
                       ),
                       Text(
                         '${journey.arrivalStationName}($arrivalTime)',
@@ -143,18 +144,19 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const AppSvgIcon.tabler(
+                        AppSvgIcon.tabler(
                           'clock',
                           size: 14,
-                          color: EasySubwayAccessibleColors.contentMuted,
+                          color: EasySubwayPalette.of(context).contentMuted,
                         ),
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
                             durationLabel,
-                            style: const TextStyle(
-                              color:
-                                  EasySubwayAccessibleColors.contentSecondary,
+                            style: TextStyle(
+                              color: EasySubwayPalette.of(
+                                context,
+                              ).contentSecondary,
                               fontSize: 13,
                               fontWeight: EasySubwayFontWeight.regular,
                               fontFeatures: _tabularFigures,
@@ -198,11 +200,11 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       '어른 일반실',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                        color: EasySubwayPalette.of(context).contentSecondary,
                         fontSize: 12,
                         fontWeight: EasySubwayFontWeight.regular,
                         height: 1.2,
@@ -212,8 +214,8 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                     Text(
                       fare,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: EasySubwayAccessibleColors.contentPrimary,
+                      style: TextStyle(
+                        color: EasySubwayPalette.of(context).contentPrimary,
                         fontSize: 16,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         fontFeatures: _tabularFigures,
@@ -255,11 +257,11 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       '공식 예매',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                        color: EasySubwayPalette.of(context).contentSecondary,
                         fontSize: 12,
                         fontWeight: EasySubwayFontWeight.regular,
                         height: 1.2,
@@ -300,7 +302,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
       child: DecoratedBox(
         key: Key('trainSearchJourneyCard-$legPrefix-$keySuffix'),
         decoration: ShapeDecoration(
-          color: EasySubwayAccessibleColors.surfaceDefault,
+          color: EasySubwayPalette.of(context).surfaceDefault,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(EasySubwayRadius.control),
           ),
@@ -367,7 +369,7 @@ extension _TrainSearchJourneyCard on _TrainSearchScreenState {
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+        backgroundColor: EasySubwayPalette.of(context).surfaceDefault,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(EasySubwayRadius.control),

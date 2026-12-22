@@ -175,13 +175,15 @@ class _NearbyDirectionCard extends StatelessWidget {
   final NearbyPanelColumn column;
   final VoidCallback? onOpen;
 
-  static const _shape = RoundedRectangleBorder(
-    side: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
-    borderRadius: BorderRadius.all(Radius.circular(EasySubwayRadius.control)),
-  );
-
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final shape = RoundedRectangleBorder(
+      side: BorderSide(color: colors.line),
+      borderRadius: const BorderRadius.all(
+        Radius.circular(EasySubwayRadius.control),
+      ),
+    );
     final title = column.title;
     final onTap = title.isEmpty ? null : onOpen;
     return Semantics(
@@ -191,8 +193,8 @@ class _NearbyDirectionCard extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: EasySubwayAccessibleColors.surfaceDefault,
-        shape: _shape,
+        color: EasySubwayPalette.of(context).surfaceDefault,
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -209,9 +211,9 @@ class _NearbyDirectionCard extends StatelessWidget {
                     label: title,
                     showChevron: onTap != null,
                   ),
-                  const Divider(
+                  Divider(
                     height: EasySubwaySpacing.md,
-                    color: EasySubwayAccessibleColors.borderSubtle,
+                    color: EasySubwayPalette.of(context).borderSubtle,
                   ),
                 ],
                 if (column.hasData)
@@ -233,8 +235,8 @@ class _NearbyDirectionCard extends StatelessWidget {
 class NearbyPanelMessage extends StatelessWidget {
   const NearbyPanelMessage({required this.lines, super.key});
 
-  static const style = TextStyle(
-    color: EasySubwayAccessibleColors.contentMuted,
+  static TextStyle style(EasySubwayPalette colors) => TextStyle(
+    color: colors.inkMuted,
     fontSize: 15,
     fontWeight: EasySubwayFontWeight.regular,
     height: 1.4,
@@ -244,6 +246,8 @@ class NearbyPanelMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final style = NearbyPanelMessage.style(colors);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,

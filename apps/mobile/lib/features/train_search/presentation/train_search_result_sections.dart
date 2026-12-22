@@ -6,12 +6,12 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
       return Semantics(
         label: '기차 검색 중',
         liveRegion: true,
-        child: const Center(
+        child: Center(
           child: Padding(
-            padding: EdgeInsets.all(32),
+            padding: const EdgeInsets.all(32),
             child: CircularProgressIndicator(
-              key: Key('trainSearchLoading'),
-              color: EasySubwayAccessibleColors.primary,
+              key: const Key('trainSearchLoading'),
+              color: EasySubwayPalette.of(context).primary,
             ),
           ),
         ),
@@ -24,27 +24,27 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           key: const Key('trainSearchError'),
           padding: const EdgeInsets.all(20),
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceDefault,
+            color: EasySubwayPalette.of(context).surfaceDefault,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-              side: const BorderSide(
-                color: EasySubwayAccessibleColors.statusDangerContent,
+              side: BorderSide(
+                color: EasySubwayPalette.of(context).statusDangerContent,
               ),
             ),
           ),
           child: Column(
             children: [
-              const AppSvgIcon.tabler(
+              AppSvgIcon.tabler(
                 'alert-circle',
-                color: EasySubwayAccessibleColors.statusDangerContent,
+                color: EasySubwayPalette.of(context).statusDangerContent,
                 size: 28,
               ),
               const SizedBox(height: 8),
               Text(
                 error,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: EasySubwayAccessibleColors.contentPrimary,
+                style: TextStyle(
+                  color: EasySubwayPalette.of(context).contentPrimary,
                   fontWeight: EasySubwayFontWeight.regular,
                 ),
               ),
@@ -53,12 +53,14 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 key: const Key('trainSearchRetryButton'),
                 onPressed: _submit,
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(
-                    color:
-                        EasySubwayAccessibleColors.interactionSecondaryBorder,
+                  side: BorderSide(
+                    color: EasySubwayPalette.of(
+                      context,
+                    ).interactionSecondaryBorder,
                   ),
-                  foregroundColor:
-                      EasySubwayAccessibleColors.interactionOnBrand,
+                  foregroundColor: EasySubwayPalette.of(
+                    context,
+                  ).interactionOnBrand,
                   minimumSize: const Size(
                     EasySubwayTouchTarget.iconOnly,
                     EasySubwayTouchTarget.iconOnly,
@@ -86,15 +88,15 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
             unavailableNotice,
             const SizedBox(height: 12),
           ],
-          const Center(
+          Center(
             child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
+              padding: const EdgeInsets.symmetric(vertical: 28),
               child: Text(
                 '선택한 조건에 운행 열차가 없습니다.',
-                key: Key('trainSearchEmpty'),
+                key: const Key('trainSearchEmpty'),
                 style: TextStyle(
                   fontSize: 14,
-                  color: EasySubwayAccessibleColors.contentSecondary,
+                  color: EasySubwayPalette.of(context).contentSecondary,
                   fontWeight: EasySubwayFontWeight.regular,
                 ),
               ),
@@ -131,19 +133,17 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: ShapeDecoration(
-          color: EasySubwayAccessibleColors.surfaceDefault,
+          color: EasySubwayPalette.of(context).surfaceDefault,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-            side: const BorderSide(
-              color: EasySubwayAccessibleColors.borderSubtle,
-            ),
+            side: BorderSide(color: EasySubwayPalette.of(context).borderSubtle),
           ),
         ),
         child: Text(
           '일부 열차종($labels)은 제공기관 응답을 받지 못해 결과에서 제외했습니다.',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
-            color: EasySubwayAccessibleColors.contentPrimary,
+            color: EasySubwayPalette.of(context).contentPrimary,
             fontWeight: EasySubwayFontWeight.regular,
           ),
         ),
@@ -158,8 +158,8 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
   }) {
     final highContrast = MediaQuery.highContrastOf(context);
     final borderColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).borderSubtle;
     final fromName = isOutbound
         ? (_departure?.name ?? '')
         : (_arrival?.name ?? '');
@@ -195,7 +195,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         '${_resultIsRoundTrip ? (isOutbound ? '가는 날' : '오는 날') : '출발일'} '
         '${_formatDateWithWeekday(legDate)}, 날짜 변경';
 
-    var filteredJourneys = journeys;
+    var filteredJourneys = _dedupeJourneys(journeys);
     if (isOutbound && _departureMinHour != null) {
       final baseKstDay = _legBaseKstDay(journeys, legDate);
       filteredJourneys = filteredJourneys
@@ -223,7 +223,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         // 결과 헤더: 날짜 이동 + 구간·편수 요약 + 열차종 필터
         DecoratedBox(
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceDefault,
+            color: EasySubwayPalette.of(context).surfaceDefault,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
               side: BorderSide(
@@ -293,12 +293,13 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                                         _formatDateWithWeekday(legDate),
                                         maxLines: 1,
                                         softWrap: false,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 17,
                                           fontWeight:
                                               EasySubwayFontWeight.emphasis,
-                                          color: EasySubwayAccessibleColors
-                                              .contentPrimary,
+                                          color: EasySubwayPalette.of(
+                                            context,
+                                          ).ink,
                                           letterSpacing: -0.3,
                                           fontFeatures: _tabularFigures,
                                         ),
@@ -308,10 +309,12 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                                         'calendar',
                                         size: 18,
                                         color: highContrast
-                                            ? EasySubwayAccessibleColors
-                                                  .highContrastText
-                                            : EasySubwayAccessibleColors
-                                                  .contentSecondary,
+                                            ? EasySubwayPalette.of(
+                                                context,
+                                              ).highContrastText
+                                            : EasySubwayPalette.of(
+                                                context,
+                                              ).inkSecondary,
                                       ),
                                     ],
                                   ),
@@ -337,7 +340,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 const SizedBox(height: 10),
                 DecoratedBox(
                   decoration: ShapeDecoration(
-                    color: EasySubwayAccessibleColors.surfaceSubtle,
+                    color: EasySubwayPalette.of(context).surfaceSubtle,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(
                         EasySubwayRadius.control,
@@ -369,36 +372,40 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                               size: 14,
                               color: _trainActionColor(
                                 highContrast: highContrast,
+                                colors: EasySubwayPalette.of(context),
                               ),
                             ),
                             Text(
                               fromName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: EasySubwayFontWeight.emphasis,
-                                color:
-                                    EasySubwayAccessibleColors.contentPrimary,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).contentPrimary,
                               ),
                             ),
-                            const AppSvgIcon.tabler(
+                            AppSvgIcon.tabler(
                               'arrow-right',
                               size: 14,
-                              color: EasySubwayAccessibleColors.contentMuted,
+                              color: EasySubwayPalette.of(context).contentMuted,
                             ),
                             AppSvgIcon.tabler(
                               'map-pin',
                               size: 14,
                               color: _trainActionColor(
                                 highContrast: highContrast,
+                                colors: EasySubwayPalette.of(context),
                               ),
                             ),
                             Text(
                               toName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: EasySubwayFontWeight.emphasis,
-                                color:
-                                    EasySubwayAccessibleColors.contentPrimary,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).contentPrimary,
                               ),
                             ),
                           ],
@@ -413,17 +420,19 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 color: _trainEmphasisColor(
                                   highContrast: highContrast,
+                                  colors: EasySubwayPalette.of(context),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 6),
                             Text(
                               '${filteredJourneys.length}편',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: EasySubwayFontWeight.regular,
-                                color:
-                                    EasySubwayAccessibleColors.contentSecondary,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).contentSecondary,
                                 fontFeatures: _tabularFigures,
                               ),
                             ),
@@ -478,11 +487,11 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 28),
             alignment: Alignment.center,
-            child: const Text(
+            child: Text(
               '운행 열차가 없습니다.',
               style: TextStyle(
                 fontSize: 14,
-                color: EasySubwayAccessibleColors.contentSecondary,
+                color: EasySubwayPalette.of(context).contentSecondary,
                 fontWeight: EasySubwayFontWeight.regular,
               ),
             ),
@@ -495,6 +504,34 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           ),
       ],
     );
+  }
+
+  List<TrainJourney> _dedupeJourneys(List<TrainJourney> journeys) {
+    final unique = <String, TrainJourney>{};
+    for (final journey in journeys) {
+      final key = [
+        journey.departureStationId,
+        journey.departureAt.toUtc().millisecondsSinceEpoch,
+        journey.arrivalStationId,
+        journey.arrivalAt.toUtc().millisecondsSinceEpoch,
+      ].join('|');
+      final existing = unique[key];
+      if (existing == null || _preferDuplicate(journey, existing)) {
+        unique[key] = journey;
+      }
+    }
+    return unique.values.toList();
+  }
+
+  bool _preferDuplicate(TrainJourney candidate, TrainJourney existing) {
+    final byLength = candidate.trainNumber.length.compareTo(
+      existing.trainNumber.length,
+    );
+    if (byLength != 0) return byLength < 0;
+    final byNumber = candidate.trainNumber.compareTo(existing.trainNumber);
+    if (byNumber != 0) return byNumber < 0;
+    return candidate.trainType.apiValue.compareTo(existing.trainType.apiValue) <
+        0;
   }
 
   List<Widget> _buildJourneyCards(

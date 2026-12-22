@@ -60,16 +60,16 @@ class ServicePatternBadge extends StatelessWidget {
       child: Container(
         key: _badgeKey,
         decoration: BoxDecoration(
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayPalette.of(context).surface,
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          border: Border.all(color: EasySubwayAccessibleColors.line),
+          border: Border.all(color: EasySubwayPalette.of(context).line),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: Text(
           label,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
             fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.secondaryText,
+            color: EasySubwayPalette.of(context).secondaryText,
             height: 1.2,
           ),
         ),

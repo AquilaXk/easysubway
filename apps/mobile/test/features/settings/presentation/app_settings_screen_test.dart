@@ -7,9 +7,14 @@ import 'package:easysubway_mobile/features/onboarding/onboarding_preferences.dar
 import 'package:easysubway_mobile/features/settings/presentation/app_settings_screen.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../support/korean_test_font.dart';
+
 void main() {
+  setUpAll(loadKoreanTestFont);
+
   Widget buildTestHost({
     MobilityPreset currentPreset = MobilityPreset.standard,
     WalkingPace? initialWalkingPace,
@@ -24,8 +29,10 @@ void main() {
     VoidCallback? onOpenServiceInfo,
     VoidCallback? onOpenMyReports,
     VoidCallback? onShellBack,
+    String? fontFamily,
   }) {
     return MaterialApp(
+      theme: fontFamily == null ? null : ThemeData(fontFamily: fontFamily),
       home: AppSettingsScreen(
         currentPreset: currentPreset,
         initialWalkingPace: initialWalkingPace,
@@ -379,6 +386,64 @@ void main() {
       find.byKey(const Key('facilitySegment-stepFree')),
     );
     expect(noStairsRect.bottom, lessThanOrEqualTo(stepFreeRect.top));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('1.3x 설정 이동 조건 부제는 단어 중간을 끊지 않고 어절 단위로 줄바꿈한다', (tester) async {
+    tester.view.physicalSize = const Size(384, 844);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    await tester.pumpWidget(buildTestHost(fontFamily: koreanTestFontFamily));
+    await tester.pumpAndSettle();
+
+    final subtitleFinder = find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          (widget.data ?? '').replaceAll('\u2060', '').contains('4.5km/h'),
+    );
+    expect(subtitleFinder, findsOneWidget);
+    final paragraph = tester.renderObject<RenderParagraph>(subtitleFinder);
+    expect(
+      paragraph.text.toPlainText().replaceAll('\u2060', ''),
+      '보통 걸음 (4.5km/h) · 일반 (계단 포함)',
+    );
+    final lineTops = <int>{};
+    var wordTops = <int>{};
+    var hasWordChar = false;
+    void finishWord() {
+      if (hasWordChar) {
+        expect(wordTops, hasLength(1), reason: '단어 중간에서 줄이 바뀌었다');
+        wordTops = <int>{};
+        hasWordChar = false;
+      }
+    }
+
+    final rendered = paragraph.text.toPlainText();
+    for (var i = 0; i < rendered.length; i++) {
+      final char = rendered[i];
+      if (char == '\u2060') continue;
+      if (char == ' ') {
+        finishWord();
+        continue;
+      }
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: i, extentOffset: i + 1),
+      );
+      if (boxes.isEmpty) continue;
+      final top = boxes.first.top.round();
+      hasWordChar = true;
+      wordTops.add(top);
+      lineTops.add(top);
+    }
+    finishWord();
+
+    expect(lineTops.length, greaterThanOrEqualTo(2));
     expect(tester.takeException(), isNull);
   });
 

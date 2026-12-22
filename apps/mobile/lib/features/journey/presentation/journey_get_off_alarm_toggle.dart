@@ -218,8 +218,8 @@ class _JourneyGetOffAlarmToggleState extends State<JourneyGetOffAlarmToggle> {
               enabled ? 'bell-ringing' : 'bell',
               size: 22,
               color: enabled
-                  ? EasySubwayAccessibleColors.interactionPrimary
-                  : EasySubwayAccessibleColors.contentSecondary,
+                  ? EasySubwayPalette.of(context).interactionPrimary
+                  : EasySubwayPalette.of(context).contentSecondary,
             ),
             title: const Text('하차 알림'),
             subtitle: _busy ? const Text('알림을 준비하고 있어요.') : null,

@@ -1,6 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:vector_graphics_codec/vector_graphics_codec.dart';
 
 import 'package:easysubway_mobile/features/network_map/domain/route_map_line_overlay_index.dart';
+import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_basemap_assets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +56,109 @@ class _ScriptedReadsAssets extends RouteMapBasemapAssets {
     return value;
   }
 }
+
+class _SyntheticIndexBundle extends FakeBasemapBundle {
+  _SyntheticIndexBundle(this.assetBytes) : assetName = 'synthetic.vec';
+
+  final Uint8List assetBytes;
+  final String assetName;
+
+  String get assetKey => '$kRouteMapBasemapAssetDir/$assetName';
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    if (key == kRouteMapLineOverlayIndexAssetPath) {
+      final digest = crypto.sha256.convert(assetBytes).toString();
+      Map<String, Object?> region(String variant, String id) => {
+        'baseVector': '$variant-$id.vec',
+        'baseVectorSha256': digest,
+        'lines': <String, Object?>{},
+      };
+      final ids = ['seoul', 'busan', 'gwangju', 'daegu', 'daejeon'];
+      return jsonEncode({
+        'schemaVersion': 2,
+        'artifactKind': 'route-map-basemap-line-overlays',
+        'variants': {
+          'outlined': {
+            'labels': 'outlined-into-vec',
+            'regions': {for (final id in ids) id: region('outlined', id)},
+          },
+          'text': {
+            'labels': 'text-into-vec',
+            'regions': {
+              for (final id in ids)
+                id: id == 'seoul'
+                    ? {
+                        'baseVector': assetName,
+                        'baseVectorSha256': digest,
+                        'lines': <String, Object?>{},
+                      }
+                    : region('text', id),
+            },
+          },
+        },
+      });
+    }
+    return super.loadString(key, cache: cache);
+  }
+
+  @override
+  Future<ByteData> load(String key) async {
+    if (key == assetKey) {
+      requests.add(key);
+      return ByteData.sublistView(assetBytes);
+    }
+    return super.load(key);
+  }
+}
+
+Uint8List _pngBytes() => base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+);
+
+Uint8List _encodedImageVector() {
+  final buffer = VectorGraphicsBuffer();
+  const codec = VectorGraphicsCodec();
+  codec.writeSize(buffer, 24, 24);
+  final imageId = codec.writeImage(buffer, ImageFormatTypes.png, _pngBytes());
+  codec.writeDrawImage(buffer, imageId, 0, 0, 24, 24, null);
+  final data = buffer.done();
+  return Uint8List.fromList(
+    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+  );
+}
+
+Uint8List _pendingDoubleImageVector() {
+  final image = _pngBytes();
+  final out = BytesBuilder()
+    ..add([0x62, 0x2d, 0x88, 0x00, 1]) // magic + version
+    ..addByte(41) // size
+    ..add(_float32(24))
+    ..add(_float32(24))
+    ..addByte(46) // first image config
+    ..add([0, 0, 0])
+    ..add(_uint32(image.length))
+    ..add(image)
+    ..addByte(48) // first beginCommands (어느 쪽을 읽을지 정한다)
+    ..addByte(46) // second image config
+    ..add([1, 0, 0])
+    ..add(_uint32(image.length))
+    ..add(image)
+    ..addByte(48); // second beginCommands -> 다시 미완료
+  return out.toBytes();
+}
+
+List<int> _float32(double value) {
+  final data = ByteData(4)..setFloat32(0, value, Endian.little);
+  return data.buffer.asUint8List();
+}
+
+List<int> _uint32(int value) => [
+  value & 0xFF,
+  (value >> 8) & 0xFF,
+  (value >> 16) & 0xFF,
+  (value >> 24) & 0xFF,
+];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -442,5 +552,205 @@ void main() {
       expect(assets.hasAssetFailed(unknownAsset), isTrue);
       expect(errors.single.exception, isA<FormatException>());
     });
+  });
+
+  test('큰 글자용 역명 제거 디코드는 텍스트 변형에서 역명만 빼고 별도 캐시한다', () async {
+    final local = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.outlined,
+      bundle: FakeBasemapBundle(),
+    );
+    addTearDown(local.resetForTest);
+    await local.loadFiles();
+    expect(local.filesFor(stripStationLabels: false), same(local.files));
+    expect(
+      local.filesFor(stripStationLabels: true),
+      same(local.labelFreeFiles),
+    );
+    final textAsset = local.labelFreeFiles!.baseAssetFor('seoul');
+    final labels = parseRouteMapOwnerLabelsForRegion(
+      File(kRouteMapOwnerLabelsAssetPath).readAsStringSync(),
+      'seoul',
+    );
+    final info = await local.decodeLabelFree(
+      textAsset,
+      stationLabels: [for (final list in labels.values) ...list],
+    );
+    expect(info, isNotNull);
+    expect(local.labelFreePicture(textAsset), same(info));
+    // 같은 .text.vec라도 일반 디코드 캐시와 섞이지 않는다.
+    expect(local.picture(textAsset), isNull);
+    final again = await local.decodeLabelFree(
+      textAsset,
+      stationLabels: [for (final list in labels.values) ...list],
+    );
+    expect(again, same(info));
+  });
+
+  test('초기화된 세대의 그림은 캐시하지 않고 즉시 버린다', () {
+    final local = RouteMapBasemapAssets(variant: RouteMapBasemapVariant.text);
+    addTearDown(local.resetForTest);
+    final info = RouteMapLabelFilteringListener.forTest().toPicture();
+
+    expect(local.cacheDecodedPictureForTest(info, -1), isFalse);
+    expect(local.picture('test'), isNull);
+  });
+
+  testWidgets('역명 제거 리스너는 모든 벡터 명령을 안쪽 리스너로 전달한다', (tester) async {
+    final listener = RouteMapLabelFilteringListener.forTest(
+      labelSizesByText: const {
+        '역': [16.0],
+      },
+    );
+    listener.onSize(100, 100);
+    listener.onPaintObject(
+      color: 0xFF000000,
+      strokeCap: null,
+      strokeJoin: null,
+      blendMode: 0,
+      strokeMiterLimit: null,
+      strokeWidth: null,
+      paintStyle: 0,
+      id: 0,
+      shaderId: null,
+    );
+    listener.onLinearGradient(
+      0,
+      0,
+      10,
+      0,
+      Int32List.fromList([0xFF000000, 0xFFFFFFFF]),
+      Float32List.fromList([0, 1]),
+      0,
+      0,
+    );
+    listener.onRadialGradient(
+      0,
+      0,
+      10,
+      null,
+      null,
+      Int32List.fromList([0xFF000000, 0xFFFFFFFF]),
+      Float32List.fromList([0, 1]),
+      null,
+      0,
+      1,
+    );
+    listener.onPaintObject(
+      color: 0xFF000000,
+      strokeCap: null,
+      strokeJoin: null,
+      blendMode: 0,
+      strokeMiterLimit: null,
+      strokeWidth: 2,
+      paintStyle: 1,
+      id: 1,
+      shaderId: 0,
+    );
+    listener.onPathStart(0, 0);
+    listener.onPathMoveTo(0, 0);
+    listener.onPathLineTo(10, 0);
+    listener.onPathCubicTo(10, 0, 10, 10, 0, 10);
+    listener.onPathClose();
+    listener.onPathFinished();
+    listener.onDrawPath(0, 0, null);
+    listener.onDrawVertices(
+      Float32List.fromList([0, 0, 10, 0, 0, 10]),
+      Uint16List.fromList([0, 1, 2]),
+      0,
+    );
+    listener.onSaveLayer(0);
+    listener.onRestoreLayer();
+    listener.onMask();
+    listener.onRestoreLayer();
+    listener.onClipPath(0);
+    listener.onRestoreLayer();
+    listener.onTextConfig('역', null, 0, 0, 16, 0, 0, 0xFF000000, 0);
+    listener.onTextConfig('문장', null, 0, 0, 12, 0, 0, 0xFF000000, 1);
+    listener.onTextPosition(0, 0, 0, null, null, true, null);
+    listener.onUpdateTextPosition(0);
+    listener.onDrawText(0, 0, null, null);
+    listener.onDrawText(1, 0, null, null);
+    listener.onImage(
+      7,
+      0,
+      Uint8List(0),
+      onError: (Object error, StackTrace? stackTrace) {},
+    );
+    await expectLater(listener.waitForImageDecode(), completes);
+    expect(
+      () => listener.onDrawImage(7, 0, 0, 10, 10, null),
+      throwsAssertionError,
+    );
+    final transform = Float64List.fromList([
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+    ]);
+    listener.onPatternStart(0, 0, 0, 2, 2, transform);
+    listener.onRestoreLayer();
+    listener.onDrawPath(0, 1, 0);
+    final info = listener.toPicture();
+    info.picture.dispose();
+  });
+
+  testWidgets('역명 제거 디코드는 이미지가 있는 벡터를 재개해 디코드한다', (tester) async {
+    final bytes = _encodedImageVector();
+    final bundle = _SyntheticIndexBundle(bytes);
+    final local = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.text,
+      bundle: bundle,
+    );
+    addTearDown(local.resetForTest);
+    await local.loadFiles();
+    final asset = local.labelFreeFiles!.baseAssetFor('seoul');
+    final info = await tester.runAsync(
+      () => local.decodeLabelFree(asset, stationLabels: const []),
+    );
+    expect(info, isNotNull);
+    expect(local.labelFreePicture(asset), same(info));
+  });
+
+  test('역명 제거 디코드의 검증 실패와 미완료 재개는 null로 닫고 보고한다', () async {
+    final valid = _encodedImageVector();
+    final tampered = Uint8List.fromList(valid)..[valid.length - 1] ^= 0xFF;
+    final local = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.text,
+      bundle: _SyntheticIndexBundle(tampered),
+    );
+    addTearDown(local.resetForTest);
+    await local.loadFiles();
+    final asset = local.labelFreeFiles!.baseAssetFor('seoul');
+    expect(await local.decodeLabelFree(asset, stationLabels: const []), isNull);
+    expect(errors, isNotEmpty);
+    expect(local.hasAssetFailed(asset), isTrue);
+
+    errors.clear();
+    // 이미지 설정과 명령 구간을 번갈아 두어 한 번 재개한 뒤에도 미완료로 남긴다.
+    final pending = _pendingDoubleImageVector();
+    final second = RouteMapBasemapAssets(
+      variant: RouteMapBasemapVariant.text,
+      bundle: _SyntheticIndexBundle(pending),
+    );
+    addTearDown(second.resetForTest);
+    await second.loadFiles();
+    final secondAsset = second.labelFreeFiles!.baseAssetFor('seoul');
+    expect(
+      await second.decodeLabelFree(secondAsset, stationLabels: const []),
+      isNull,
+    );
+    expect(errors, isNotEmpty);
   });
 }

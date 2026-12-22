@@ -17,6 +17,13 @@ Widget _host(Widget child) => MaterialApp(
   home: Scaffold(body: Center(child: child)),
 );
 
+class _CollapsedAdBannerSlot extends AdBannerSlot {
+  const _CollapsedAdBannerSlot({required super.slotKey});
+
+  @override
+  bool get collapses => true;
+}
+
 void main() {
   testWidgets('lookup toast는 exact surface와 2-line message를 렌더한다', (
     tester,
@@ -123,7 +130,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.text('역명 검색'), findsOneWidget);
 
     final container = tester.widget<Container>(surface);
     expect(
@@ -137,7 +144,7 @@ void main() {
       BoxDecoration(
         color: EasySubwayAccessibleColors.searchFieldSurface,
         border: Border.all(
-          color: easySubwaySearchFieldBorderColor,
+          color: easySubwaySearchFieldBorderColor(EasySubwayPalette.light),
           width: easySubwaySearchFieldBorderWidth,
         ),
         borderRadius: easySubwaySearchFieldRadius,
@@ -145,7 +152,7 @@ void main() {
     );
 
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
     await tester.tap(button);
     expect(tapCount, 1);
     semantics.dispose();
@@ -170,13 +177,11 @@ void main() {
       ),
     );
 
-    final hint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    final hint = tester.widget<Text>(find.text('역명 검색'));
     expect(hint.maxLines, 2);
     expect(hint.softWrap, isTrue);
     expect(hint.overflow, TextOverflow.visible);
-    final paragraph = tester.renderObject<RenderParagraph>(
-      find.text('역명 검색 · 즐겨찾기'),
-    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('역명 검색'));
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(
       tester.getSize(find.byKey(const Key('heroStationSearchButton'))).height,
@@ -184,6 +189,54 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'search-entry button은 실기기 Android 비선형 1.0x/1.3x/1.5x 배율에서 힌트를 자르지 않는다',
+    (tester) async {
+      for (final probe in const [
+        (factor: 1.0, scale16: 16.0, scale17: 17.0, maxLines: 1),
+        (factor: 1.3, scale16: 20.2, scale17: 20.9, maxLines: 2),
+        (factor: 1.5, scale16: 23.0, scale17: 23.5, maxLines: 2),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                textScaler: _MeasuredAndroidTextScaler(
+                  factor: probe.factor,
+                  scale16: probe.scale16,
+                  scale17: probe.scale17,
+                ),
+              ),
+              child: const Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 200,
+                    child: NetworkMapSearchEntryButton(onTap: _noop),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final hint = tester.widget<Text>(find.text('역명 검색'));
+        expect(hint.maxLines, probe.maxLines);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text('역명 검색'),
+        );
+        expect(paragraph.textScaler.scale(17), probe.scale17);
+        if (probe.maxLines == 2) {
+          expect(hint.softWrap, isTrue);
+          expect(hint.overflow, TextOverflow.visible);
+          expect(paragraph.didExceedMaxLines, isFalse);
+        } else {
+          expect(hint.overflow, TextOverflow.ellipsis);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 
   testWidgets('search-entry button은 1.0x와 1.5x 글자 확대에서 기존 레이아웃을 유지한다', (
     tester,
@@ -204,7 +257,7 @@ void main() {
       ),
     );
 
-    final defaultHint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    final defaultHint = tester.widget<Text>(find.text('역명 검색'));
     expect(defaultHint.maxLines, 1);
     expect(defaultHint.overflow, TextOverflow.ellipsis);
     expect(
@@ -228,12 +281,10 @@ void main() {
       ),
     );
 
-    final largeHint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    final largeHint = tester.widget<Text>(find.text('역명 검색'));
     expect(largeHint.maxLines, 2);
     expect(largeHint.overflow, TextOverflow.visible);
-    final paragraph = tester.renderObject<RenderParagraph>(
-      find.text('역명 검색 · 즐겨찾기'),
-    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('역명 검색'));
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
   });
@@ -259,9 +310,9 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('역명 검색 · 즐겨찾기'), findsNothing);
+    expect(find.text('역명 검색'), findsNothing);
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -372,6 +423,67 @@ void main() {
     expect(find.byKey(const Key('stationSearchButton')), findsNothing);
     semantics.dispose();
     draftChanges.dispose();
+  });
+
+  testWidgets('top-bar는 실기기 Android 비선형 1.3x 배율에서 검색 버튼을 전폭 둘째 줄로 배치한다', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        MediaQuery(
+          data: const MediaQueryData(
+            textScaler: _MeasuredAndroidTextScaler(
+              factor: 1.3,
+              scale16: 20.2,
+              scale17: 20.9,
+            ),
+          ),
+          child: SizedBox(
+            width: 384,
+            child: NetworkMapTopBar(
+              regions: const [
+                NetworkMapRegion(name: '수도권'),
+                NetworkMapRegion(name: '부산권'),
+              ],
+              selectedRegion: '수도권',
+              onMenuTap: _noop,
+              onSearchTap: _noop,
+              onRegionSelected: (_) {},
+              routeDraftListenable: ValueNotifier<int>(0),
+              routeDraft: () => const RouteDraft.empty(),
+              isWaypointRowVisible: () => false,
+              onOpenWaypointSlot: _noop,
+              onClearOrigin: _noop,
+              onClearDestination: _noop,
+              onClearWaypoint: _noop,
+              onReorderDraft: (_, _) {},
+              roleColorForSlot: (_) => Colors.black,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final regionRect = tester.getRect(
+      find.byKey(const Key('networkMapRegionDropdown')),
+    );
+    final searchRect = tester.getRect(
+      find.byKey(const Key('stationSearchButton')),
+    );
+    expect(regionRect.bottom, lessThanOrEqualTo(searchRect.top));
+    expect(searchRect.width, greaterThan(340));
+
+    final heroRect = tester.getRect(
+      find.byKey(const Key('heroStationSearchButton')),
+    );
+    final hintParagraph = tester.renderObject<RenderParagraph>(
+      find.text('역명 검색'),
+    );
+    expect(hintParagraph.didExceedMaxLines, isFalse);
+    final hintRect = tester.getRect(find.text('역명 검색'));
+    expect(hintRect.top, greaterThanOrEqualTo(heroRect.top));
+    expect(hintRect.bottom, lessThanOrEqualTo(heroRect.bottom));
   });
 
   testWidgets('top-bar searchMode는 뒤로가기 버튼과 검색 입력필드를 렌더한다', (tester) async {
@@ -930,6 +1042,21 @@ void main() {
     expect(slot.child, isNull);
   });
 
+  testWidgets('bottom-ad banner는 접힌 광고 슬롯이면 안전영역을 예약하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        const NetworkMapBottomAdBanner(
+          slot: _CollapsedAdBannerSlot(
+            slotKey: Key('networkMapBottomAdBanner'),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SafeArea), findsNothing);
+    expect(tester.getSize(find.byType(NetworkMapBottomAdBanner)), Size.zero);
+  });
+
   test('root는 direct owner만 소비하고 private compatibility surface가 없다', () {
     final root = File('lib/app/network_map_screen.dart').readAsStringSync();
     final owner = File(
@@ -1108,3 +1235,31 @@ void main() {
 }
 
 void _noop() {}
+
+/// 실기기 Android 16 비선형 배율 실측값(17sp: 1.0x=17.0, 1.3x=20.9, 1.5x=23.5)을
+/// 재현한다. `scale(17)`이 임계값 이하로 낮아지는 회귀를 잡기 위한 테스트용 배율.
+class _MeasuredAndroidTextScaler extends TextScaler {
+  const _MeasuredAndroidTextScaler({
+    required this.factor,
+    this.scale16,
+    required this.scale17,
+  });
+
+  final double factor;
+  final double? scale16;
+  final double scale17;
+
+  @override
+  double scale(double fontSize) {
+    if (fontSize == 16 && scale16 != null) {
+      return scale16!;
+    }
+    if (fontSize == 17) {
+      return scale17;
+    }
+    return fontSize * factor;
+  }
+
+  @override
+  double get textScaleFactor => factor;
+}

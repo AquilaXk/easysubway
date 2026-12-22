@@ -41,13 +41,13 @@ class _MobilityHeroBlock extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: EasySubwaySpacing.lg),
       child: DecoratedBox(
         key: const Key('settingsHeroBlock-mobility'),
-        decoration: const ShapeDecoration(
-          color: EasySubwayAccessibleColors.surface,
+        decoration: ShapeDecoration(
+          color: EasySubwayPalette.of(context).surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(
+            borderRadius: const BorderRadius.all(
               Radius.circular(EasySubwayRadius.card),
             ),
-            side: BorderSide(color: EasySubwayAccessibleColors.line),
+            side: BorderSide(color: EasySubwayPalette.of(context).line),
           ),
         ),
         child: Padding(
@@ -59,7 +59,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 '이동 조건',
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 11.5,
                 ),
               ),
@@ -84,10 +84,11 @@ class _MobilityHeroBlock extends StatelessWidget {
                         child: Row(
                           children: [
                             DecoratedBox(
-                              decoration: const ShapeDecoration(
-                                color: EasySubwayAccessibleColors
-                                    .surfaceBrandChrome,
-                                shape: RoundedRectangleBorder(
+                              decoration: ShapeDecoration(
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).surfaceBrandChrome,
+                                shape: const RoundedRectangleBorder(
                                   borderRadius: BorderRadius.all(
                                     Radius.circular(EasySubwayRadius.control),
                                   ),
@@ -102,7 +103,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                                     facilityConstraint,
                                   ),
                                   size: 20,
-                                  color: EasySubwayAccessibleColors.primary,
+                                  color: EasySubwayPalette.of(context).primary,
                                 ),
                               ),
                             ),
@@ -115,7 +116,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                                     summaryName,
                                     style: textTheme.titleMedium?.copyWith(
                                       fontWeight: EasySubwayFontWeight.emphasis,
-                                      color: EasySubwayAccessibleColors.text,
+                                      color: EasySubwayPalette.of(context).text,
                                       fontSize: 16,
                                       height: 1.2,
                                     ),
@@ -127,8 +128,9 @@ class _MobilityHeroBlock extends StatelessWidget {
                                       facilityConstraint,
                                     ),
                                     style: textTheme.bodySmall?.copyWith(
-                                      color:
-                                          EasySubwayAccessibleColors.mutedText,
+                                      color: EasySubwayPalette.of(
+                                        context,
+                                      ).mutedText,
                                       fontSize: 12,
                                       height: 1.25,
                                     ),
@@ -137,10 +139,10 @@ class _MobilityHeroBlock extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            const AppSvgIcon.tabler(
+                            AppSvgIcon.tabler(
                               'chevron-right',
                               size: 20,
-                              color: EasySubwayAccessibleColors.disclosure,
+                              color: EasySubwayPalette.of(context).disclosure,
                             ),
                           ],
                         ),
@@ -149,16 +151,16 @@ class _MobilityHeroBlock extends StatelessWidget {
                   ),
                 ),
               ),
-              const Divider(
+              Divider(
                 height: 14,
                 thickness: 1,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
               Text(
                 '걷는 속도',
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 11.5,
                 ),
               ),
@@ -193,17 +195,17 @@ class _MobilityHeroBlock extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 4),
-              const Divider(
+              Divider(
                 height: 12,
                 thickness: 1,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
               const SizedBox(height: 2),
               Text(
                 '이동 편의',
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 11.5,
                 ),
               ),
@@ -284,8 +286,13 @@ class _MobilityHeroBlock extends StatelessWidget {
         '${walkingPaceDisplayName(pace)} (${walkingPaceSpeedLabel(pace)})';
     final facilityText =
         '${facilityConstraintDisplayName(constraint)} (${facilityConstraintDescription(constraint)})';
-    return '$paceText · $facilityText';
+    return _keepWordsWhole('$paceText · $facilityText');
   }
+
+  /// 줄바꿈은 어절 사이 공백에서만 일어나게 단어 안에 WORD JOINER를 둔다.
+  /// 큰 글자에서 `계단 포`/`함)`처럼 단어 중간이 끊기는 것을 막는다.
+  static String _keepWordsWhole(String text) =>
+      text.split(' ').map((word) => word.split('').join('\u2060')).join(' ');
 }
 
 class _SegmentButtonGroup extends StatelessWidget {
@@ -320,12 +327,10 @@ class _SegmentButtonGroup extends StatelessWidget {
 
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surfaceSubtle,
+        color: EasySubwayPalette.of(context).surfaceSubtle,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          side: const BorderSide(
-            color: EasySubwayAccessibleColors.borderSubtle,
-          ),
+          side: BorderSide(color: EasySubwayPalette.of(context).borderSubtle),
         ),
       ),
       child: Padding(padding: const EdgeInsets.all(2), child: inner),
@@ -354,8 +359,8 @@ class _SegmentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final foreground = selected
-        ? EasySubwayAccessibleColors.interactionOnBrand
-        : EasySubwayAccessibleColors.contentSecondary;
+        ? EasySubwayPalette.of(context).interactionOnBrand
+        : EasySubwayPalette.of(context).contentSecondary;
 
     final semanticLabel = '$title, $subtitle';
     final label = Text(
@@ -381,7 +386,7 @@ class _SegmentButton extends StatelessWidget {
         child: Material(
           key: buttonKey,
           color: selected
-              ? EasySubwayAccessibleColors.surfaceDefault
+              ? EasySubwayPalette.of(context).surfaceDefault
               : Colors.transparent,
           borderRadius: BorderRadius.circular(EasySubwayRadius.control - 2),
           child: InkWell(
@@ -400,9 +405,10 @@ class _SegmentButton extends StatelessWidget {
                     EasySubwayRadius.control - 2,
                   ),
                   side: selected
-                      ? const BorderSide(
-                          color: EasySubwayAccessibleColors
-                              .interactionSecondaryBorder,
+                      ? BorderSide(
+                          color: EasySubwayPalette.of(
+                            context,
+                          ).interactionSecondaryBorder,
                         )
                       : BorderSide.none,
                 ),
@@ -475,7 +481,7 @@ class _AppSettingsActionTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: SubwayTile(
           leadingIconName: svgIconName,
-          leadingColor: EasySubwayAccessibleColors.contentSecondary,
+          leadingColor: EasySubwayPalette.of(context).contentSecondary,
           title: title,
           onTap: onTap,
         ),
@@ -510,7 +516,7 @@ class _AppSettingsPreferenceTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: SubwayTile(
           leadingIconName: svgIconName,
-          leadingColor: EasySubwayAccessibleColors.contentSecondary,
+          leadingColor: EasySubwayPalette.of(context).contentSecondary,
           title: title,
           showChevron: false,
           onTap: () => onChanged(!enabled),

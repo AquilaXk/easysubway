@@ -22,22 +22,22 @@ class SubwayTileGroup extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: EasySubwaySpacing.sm),
             child: Text(
               header!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: EasySubwayFontWeight.emphasis,
-                color: EasySubwayAccessibleColors.contentSecondary,
+                color: EasySubwayPalette.of(context).contentSecondary,
               ),
             ),
           ),
         Material(
-          color: EasySubwayAccessibleColors.surfaceDefault,
+          color: EasySubwayPalette.of(context).surfaceDefault,
           elevation: 0,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(
               Radius.circular(EasySubwayRadius.card),
             ),
             side: BorderSide(
-              color: EasySubwayAccessibleColors.borderSubtle,
+              color: EasySubwayPalette.of(context).borderSubtle,
               width: 1,
             ),
           ),
@@ -48,12 +48,12 @@ class SubwayTileGroup extends StatelessWidget {
             children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0)
-                  const Divider(
+                  Divider(
                     height: 1,
                     thickness: 1,
                     indent: EasySubwaySpacing.lg,
                     endIndent: EasySubwaySpacing.lg,
-                    color: EasySubwayAccessibleColors.borderSubtle,
+                    color: EasySubwayPalette.of(context).borderSubtle,
                   ),
                 children[i],
               ],
@@ -85,7 +85,7 @@ class SubwaySettingsSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       key: boxKey,
-      color: EasySubwayAccessibleColors.scaffoldSurface,
+      color: EasySubwayPalette.of(context).scaffoldSurface,
       child: SizedBox(
         width: double.infinity,
         child: Padding(
@@ -100,7 +100,7 @@ class SubwaySettingsSectionHeader extends StatelessWidget {
             child: Text(
               title,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 height: 1.25,
               ),
@@ -129,12 +129,12 @@ class SubwaySwitch extends StatelessWidget {
       value: value,
       onChanged: onChanged,
       activeThumbColor: EasySubwayAccessibleColors.interactionOnPrimary,
-      activeTrackColor: EasySubwayAccessibleColors.switchActiveTrack,
+      activeTrackColor: EasySubwayPalette.of(context).switchActiveTrack,
       inactiveThumbColor: EasySubwayAccessibleColors.interactionOnPrimary,
-      inactiveTrackColor: EasySubwayAccessibleColors.switchInactiveTrack,
+      inactiveTrackColor: EasySubwayPalette.of(context).switchInactiveTrack,
       trackOutlineColor: WidgetStatePropertyAll(
         highContrast
-            ? EasySubwayAccessibleColors.highContrastText
+            ? EasySubwayPalette.of(context).highContrastText
             : Colors.transparent,
       ),
       trackOutlineWidth: WidgetStatePropertyAll(highContrast ? 1.5 : 0),
@@ -178,11 +178,11 @@ class SubwayTile extends StatelessWidget {
     final leadingGap = isScaledUp ? EasySubwaySpacing.sm : EasySubwaySpacing.md;
     final effectiveOnTap = enabled ? onTap : null;
     final titleColor = enabled
-        ? EasySubwayAccessibleColors.contentPrimary
-        : EasySubwayAccessibleColors.contentMuted;
+        ? EasySubwayPalette.of(context).contentPrimary
+        : EasySubwayPalette.of(context).contentMuted;
     final subtitleColor = enabled
-        ? EasySubwayAccessibleColors.contentSecondary
-        : EasySubwayAccessibleColors.contentMuted;
+        ? EasySubwayPalette.of(context).contentSecondary
+        : EasySubwayPalette.of(context).contentMuted;
     final rowContent = ConstrainedBox(
       constraints: const BoxConstraints(
         minHeight: EasySubwayTouchTarget.general,
@@ -199,7 +199,7 @@ class SubwayTile extends StatelessWidget {
                 decoration: ShapeDecoration(
                   color:
                       leadingSurfaceColor ??
-                      EasySubwayAccessibleColors.surfaceSubtle,
+                      EasySubwayPalette.of(context).surfaceSubtle,
                   shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(
                       Radius.circular(EasySubwayRadius.control),
@@ -213,7 +213,7 @@ class SubwayTile extends StatelessWidget {
                     size: 18,
                     color:
                         leadingColor ??
-                        EasySubwayAccessibleColors.interactionPrimary,
+                        EasySubwayPalette.of(context).interactionPrimary,
                   ),
                 ),
               ),
@@ -253,10 +253,10 @@ class SubwayTile extends StatelessWidget {
               trailing!,
             ] else if (effectiveOnTap != null && showChevron) ...[
               const SizedBox(width: EasySubwaySpacing.sm),
-              const AppSvgIcon.tabler(
+              AppSvgIcon.tabler(
                 'chevron-right',
                 size: 18,
-                color: EasySubwayAccessibleColors.contentMuted,
+                color: EasySubwayPalette.of(context).contentMuted,
               ),
             ],
           ],

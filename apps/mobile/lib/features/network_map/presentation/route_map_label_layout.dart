@@ -115,11 +115,32 @@ class _Candidate {
 /// (색은 캡슐 기하에 영향이 없어 placeholder를 넘긴다).
 List<Rect> routeMapTransferObstacleRects(
   StructuredRouteMap map,
-  RouteMapDesignSpace design,
-) {
+  RouteMapDesignSpace design, {
+  bool basemap = false,
+}) {
   final rects = <Rect>[];
   for (final group in map.transferGroups) {
     final centers = [for (final p in group.memberPositions) design.toDesign(p)];
+    if (basemap) {
+      // basemap 모드의 화면 캡슐은 오너 SVG 것(구조화 캡슐 아님)이라 실측 반폭이
+      // 크다. SVG 캡슐은 멤버 배지 중심을 잇는 직선 스타디움이므로, 멤버 design
+      // 좌표 bounding box를 실측 반폭만큼 부풀린 rect가 실기 캡슐에 더 가깝다.
+      if (centers.isEmpty) {
+        continue;
+      }
+      var bounds = Rect.fromCenter(center: centers.first, width: 0, height: 0);
+      for (final center in centers.skip(1)) {
+        bounds = bounds.expandToInclude(
+          Rect.fromCenter(center: center, width: 0, height: 0),
+        );
+      }
+      rects.add(
+        bounds.inflate(
+          routeMapBasemapTransferCapsuleHalfWidthFor(centers.length),
+        ),
+      );
+      continue;
+    }
     final markers = routeMapTransferMarkers(
       memberCenters: centers,
       colors: List<Color>.filled(centers.length, const Color(0xFF000000)),

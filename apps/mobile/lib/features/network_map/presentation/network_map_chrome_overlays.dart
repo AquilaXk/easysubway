@@ -7,6 +7,11 @@ class NetworkMapBottomAdBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bannerSlot = slot;
+    if (bannerSlot is CollapsibleBannerSlot &&
+        (bannerSlot as CollapsibleBannerSlot).collapses) {
+      return const SizedBox.shrink();
+    }
     return SafeArea(top: false, child: slot);
   }
 }
@@ -66,25 +71,25 @@ class NetworkMapCurrentLocationButton extends StatelessWidget {
       child: ExcludeSemantics(
         child: Material(
           key: const Key('nearbyStationButton'),
-          color: EasySubwayAccessibleColors.surfaceDefault,
+          color: EasySubwayPalette.of(context).surfaceDefault,
           elevation: 0,
-          shape: const CircleBorder(
+          shape: CircleBorder(
             side: BorderSide(
-              color: EasySubwayAccessibleColors.borderSubtle,
+              color: EasySubwayPalette.of(context).borderSubtle,
               width: 1,
             ),
           ),
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onTap,
-            child: const SizedBox(
+            child: SizedBox(
               width: 56,
               height: 56,
               child: Center(
                 child: AppSvgIcon.tabler(
                   'current-location',
                   size: 24,
-                  color: EasySubwayAccessibleColors.contentSecondary,
+                  color: EasySubwayPalette.of(context).contentSecondary,
                 ),
               ),
             ),
@@ -104,7 +109,7 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '역명 검색 · 즐겨찾기',
+      label: '역명 검색',
       onTap: onTap,
       child: ExcludeSemantics(
         // 입력 필드처럼 보이되 탭 시 어떤 ink 하이라이트/사각형도 뜨지 않게
@@ -117,10 +122,11 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 72;
-              // 힌트 글자(17sp)가 1.3x(22.1px)부터 커지면 2줄로 전체 문구를 보여 준다.
-              // 1.0x는 기존 한 줄을 유지하고, 1.5x 이상은 기존 두 줄 전환과 같다.
+              // 실기기(Android 16 비선형 배율) 실측: 17sp는 1.0x=17.0px,
+              // 1.3x=20.9px, 1.5x=23.5px다. 1.0x는 기존 한 줄을 유지하고
+              // 1.3x부터 두 줄로 전체 문구를 보여 준다.
               final isScaledUp =
-                  MediaQuery.textScalerOf(context).scale(17) > 22;
+                  MediaQuery.textScalerOf(context).scale(17) > 18;
               return ConstrainedBox(
                 constraints: const BoxConstraints(
                   minHeight: EasySubwayTouchTarget.general,
@@ -138,9 +144,11 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                           )
                         : null,
                     decoration: BoxDecoration(
-                      color: EasySubwayAccessibleColors.searchFieldSurface,
+                      color: EasySubwayPalette.of(context).searchFieldSurface,
                       border: Border.all(
-                        color: easySubwaySearchFieldBorderColor,
+                        color: easySubwaySearchFieldBorderColor(
+                          EasySubwayPalette.of(context),
+                        ),
                         width: easySubwaySearchFieldBorderWidth,
                       ),
                       borderRadius: easySubwaySearchFieldRadius,
@@ -155,23 +163,25 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                         ? const SizedBox.shrink()
                         : Row(
                             children: [
-                              const AppSvgIcon.tabler(
+                              AppSvgIcon.tabler(
                                 'search',
                                 size: easySubwaySearchFieldIconSize,
-                                color: EasySubwayAccessibleColors.iconMuted,
+                                color: EasySubwayPalette.of(context).iconMuted,
                               ),
                               const SizedBox(
                                 width: easySubwaySearchFieldIconGap,
                               ),
                               Expanded(
                                 child: Text(
-                                  '역명 검색 · 즐겨찾기',
+                                  '역명 검색',
                                   maxLines: isScaledUp ? 2 : 1,
                                   softWrap: isScaledUp,
                                   overflow: isScaledUp
                                       ? TextOverflow.visible
                                       : TextOverflow.ellipsis,
-                                  style: easySubwaySearchFieldHintStyle,
+                                  style: easySubwaySearchFieldHintStyle(
+                                    EasySubwayPalette.of(context),
+                                  ),
                                 ),
                               ),
                             ],

@@ -65,12 +65,12 @@ class NearbyDataSourceToggle extends StatelessWidget {
             child: Container(
               key: const Key('networkMapNearbyDataSourceToggleTrack'),
               width: constraints.hasBoundedWidth ? constraints.maxWidth : null,
-              decoration: const ShapeDecoration(
-                color: EasySubwayAccessibleColors.surfaceSubtle,
+              decoration: ShapeDecoration(
+                color: EasySubwayPalette.of(context).surfaceSubtle,
                 shape: RoundedRectangleBorder(
                   borderRadius: _trackRadius,
                   side: BorderSide(
-                    color: EasySubwayAccessibleColors.borderSubtle,
+                    color: EasySubwayPalette.of(context).borderSubtle,
                   ),
                 ),
               ),
@@ -92,12 +92,12 @@ class NearbyDataSourceToggle extends StatelessWidget {
             children: [
               Container(
                 key: const Key('networkMapNearbyDataSourceToggleTrack'),
-                decoration: const ShapeDecoration(
-                  color: EasySubwayAccessibleColors.surfaceSubtle,
+                decoration: ShapeDecoration(
+                  color: EasySubwayPalette.of(context).surfaceSubtle,
                   shape: RoundedRectangleBorder(
                     borderRadius: _trackRadius,
                     side: BorderSide(
-                      color: EasySubwayAccessibleColors.borderSubtle,
+                      color: EasySubwayPalette.of(context).borderSubtle,
                     ),
                   ),
                 ),
@@ -271,23 +271,25 @@ class _SegmentVisual extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = selected && enabled;
     final foreground = !enabled
-        ? EasySubwayAccessibleColors.mutedText
+        ? EasySubwayPalette.of(context).mutedText
         : active
-        ? EasySubwayAccessibleColors.interactionOnBrand
-        : EasySubwayAccessibleColors.contentSecondary;
+        ? EasySubwayPalette.of(context).interactionOnBrand
+        : EasySubwayPalette.of(context).contentSecondary;
 
     return Container(
       key: segmentKey,
       padding: padding,
       decoration: ShapeDecoration(
         color: active
-            ? EasySubwayAccessibleColors.surfaceDefault
+            ? EasySubwayPalette.of(context).surfaceDefault
             : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: active
-              ? const BorderSide(
-                  color: EasySubwayAccessibleColors.interactionSecondaryBorder,
+              ? BorderSide(
+                  color: EasySubwayPalette.of(
+                    context,
+                  ).interactionSecondaryBorder,
                 )
               : BorderSide.none,
         ),

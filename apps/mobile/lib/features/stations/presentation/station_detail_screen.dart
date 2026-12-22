@@ -56,7 +56,7 @@ Future<T?> showStationDetailSheet<T>({
     context: context,
     isScrollControlled: true,
     useSafeArea: false,
-    backgroundColor: EasySubwayAccessibleColors.surface,
+    backgroundColor: EasySubwayPalette.of(context).surface,
     builder: (sheetContext) {
       final mediaQuery = MediaQuery.of(sheetContext);
       final platformView = View.maybeOf(sheetContext);
@@ -308,13 +308,13 @@ class _StationDetailScreenState extends State<StationDetailScreen>
             state.status == StationDetailStatus.success &&
             topBarSnapshot.status != RealtimeSnapshotStatus.loading;
         return Scaffold(
-          backgroundColor: EasySubwayAccessibleColors.surface,
+          backgroundColor: EasySubwayPalette.of(context).surface,
           appBar: PreferredSize(
             preferredSize: const Size.fromHeight(57),
             child: AppBar(
               key: const Key('stationDetailAppBar'),
-              backgroundColor: EasySubwayAccessibleColors.surface,
-              foregroundColor: EasySubwayAccessibleColors.text,
+              backgroundColor: EasySubwayPalette.of(context).surface,
+              foregroundColor: EasySubwayPalette.of(context).text,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               scrolledUnderElevation: 0,
@@ -331,13 +331,13 @@ class _StationDetailScreenState extends State<StationDetailScreen>
                     : null,
                 onClose: () => Navigator.of(context).maybePop(),
               ),
-              bottom: const PreferredSize(
-                preferredSize: Size.fromHeight(1),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
                 child: Divider(
-                  key: Key('stationDetailHeaderDivider'),
+                  key: const Key('stationDetailHeaderDivider'),
                   height: 1,
                   thickness: 1,
-                  color: EasySubwayAccessibleColors.line,
+                  color: EasySubwayPalette.of(context).line,
                 ),
               ),
             ),
@@ -396,14 +396,14 @@ class _StationDetailTopBar extends StatelessWidget {
     final timetableMode = snapshot.status == RealtimeSnapshotStatus.unsupported;
     final badgeLabel = timetableMode ? '시간표' : '실시간';
     final badgeColor = timetableMode
-        ? EasySubwayAccessibleColors.secondaryText
-        : EasySubwayAccessibleColors.red;
+        ? EasySubwayPalette.of(context).secondaryText
+        : EasySubwayPalette.of(context).red;
     final badgeFill = timetableMode
-        ? EasySubwayAccessibleColors.surface
-        : EasySubwayAccessibleColors.statusDangerSurface;
+        ? EasySubwayPalette.of(context).surface
+        : EasySubwayPalette.of(context).statusDangerSurface;
     final badgeBorder = timetableMode
-        ? EasySubwayAccessibleColors.line
-        : EasySubwayAccessibleColors.statusDangerSurface;
+        ? EasySubwayPalette.of(context).line
+        : EasySubwayPalette.of(context).statusDangerSurface;
     return Row(
       children: [
         Expanded(
@@ -461,10 +461,10 @@ class _StationDetailTopBar extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: EdgeInsets.zero,
           ),
-          icon: const AppSvgIcon(
+          icon: AppSvgIcon(
             'assets/icons/station_refresh.svg',
             size: 28,
-            color: EasySubwayAccessibleColors.secondaryText,
+            color: EasySubwayPalette.of(context).secondaryText,
           ),
         ),
         IconButton(
@@ -476,10 +476,10 @@ class _StationDetailTopBar extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: EdgeInsets.zero,
           ),
-          icon: const AppSvgIcon(
+          icon: AppSvgIcon(
             'assets/icons/station_close.svg',
             size: 26,
-            color: EasySubwayAccessibleColors.secondaryText,
+            color: EasySubwayPalette.of(context).secondaryText,
           ),
         ),
         const SizedBox(width: 4),
@@ -597,7 +597,7 @@ class _StationDetailExpandHostState extends State<StationDetailExpandHost> {
       animation: _controller,
       builder: (context, _) {
         return ColoredBox(
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayPalette.of(context).surface,
           child: StationDetailBody(
             state: _controller.state,
             onRetryRealtime: _controller.retryRealtime,

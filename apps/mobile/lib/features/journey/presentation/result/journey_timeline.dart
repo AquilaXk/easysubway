@@ -59,9 +59,14 @@ class JourneyTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final isScaledUp = scaler.scale(16) > 22;
-    final railWidth = _railWidth(DefaultTextStyle.of(context).style, scaler);
+    final railWidth = _railWidth(
+      DefaultTextStyle.of(context).style,
+      scaler,
+      colors,
+    );
     final railGap = isScaledUp ? 6.0 : 10.0;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -103,9 +108,10 @@ class JourneyTimeline extends StatelessWidget {
                   ),
                   JourneyTransferNode() => [
                     _row(
+                      context,
                       railWidth: railWidth,
                       railGap: railGap,
-                      rail: const _RailSpec.walk(),
+                      rail: _RailSpec.walk(colors.inkMuted),
                       showDivider: true,
                       topPadding: 14.0,
                       bottomPadding: 14.0,
@@ -124,10 +130,11 @@ class JourneyTimeline extends StatelessWidget {
                   ) =>
                     [
                       _row(
+                        context,
                         railWidth: railWidth,
                         railGap: railGap,
                         rail: _RailSpec(
-                          below: const _Track.walk(),
+                          below: _Track.walk(colors.inkMuted),
                           marker: _StepMarker.endpoint(
                             svgIconName: 'map-pin',
                             color: EasySubwayFanMenuColors.pinEdgeDeparture,
@@ -154,10 +161,11 @@ class JourneyTimeline extends StatelessWidget {
                   ) =>
                     [
                       _row(
+                        context,
                         railWidth: railWidth,
                         railGap: railGap,
                         rail: _RailSpec(
-                          above: const _Track.walk(),
+                          above: _Track.walk(colors.inkMuted),
                           marker: _StepMarker.endpoint(
                             svgIconName: 'flag',
                             color: EasySubwayFanMenuColors.pinEdgeArrival,
@@ -197,8 +205,10 @@ class JourneyTimeline extends StatelessWidget {
     String? waitLabel,
     bool emphasizeMinutes = false,
   }) {
+    final colors = EasySubwayPalette.of(context);
+    final secondaryStyle = _secondaryStyle(colors);
     final scaler = MediaQuery.textScalerOf(context);
-    final baseStyle = DefaultTextStyle.of(context).style.merge(_secondaryStyle);
+    final baseStyle = DefaultTextStyle.of(context).style.merge(secondaryStyle);
     final fitsWalk = _fitsTimelineSingleLine(
       walkLabel,
       baseStyle,
@@ -208,16 +218,16 @@ class JourneyTimeline extends StatelessWidget {
     final Widget displayWalk;
     if (fitsWalk) {
       displayWalk = emphasizeMinutes
-          ? _walkRichText(walkLabel)
-          : Text(walkLabel, style: _secondaryStyle);
+          ? _walkRichText(walkLabel, colors)
+          : Text(walkLabel, style: secondaryStyle);
     } else {
       displayWalk = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final token in _splitWalkTokens(walkLabel))
             emphasizeMinutes
-                ? _walkRichText(token)
-                : Text(token, style: _secondaryStyle),
+                ? _walkRichText(token, colors)
+                : Text(token, style: secondaryStyle),
         ],
       );
     }
@@ -232,25 +242,25 @@ class JourneyTimeline extends StatelessWidget {
         displayWalk,
         if (displayWait != null) ...[
           const SizedBox(height: 2),
-          Text(displayWait, style: _secondaryStyle),
+          Text(displayWait, style: secondaryStyle),
         ],
       ],
     );
   }
 
-  static Widget _walkRichText(String text) {
+  static Widget _walkRichText(String text, EasySubwayPalette colors) {
     final match = _walkMinutePattern.firstMatch(text);
     final start = match?.start ?? text.length;
     final end = match?.end ?? text.length;
     return Text.rich(
       TextSpan(
-        style: _secondaryStyle,
+        style: _secondaryStyle(colors),
         children: [
           if (start > 0) TextSpan(text: text.substring(0, start)),
           if (end > start)
             TextSpan(
               text: text.substring(start, end),
-              style: _emphasisBodyStyle,
+              style: _emphasisBodyStyle(colors),
             ),
           if (end < text.length) TextSpan(text: text.substring(end)),
         ],
@@ -306,6 +316,7 @@ class JourneyTimeline extends StatelessWidget {
     required String walkLabel,
     required String semanticsLabel,
   }) {
+    final colors = EasySubwayPalette.of(context);
     return Semantics(
       label: semanticsLabel,
       child: ExcludeSemantics(
@@ -314,9 +325,9 @@ class JourneyTimeline extends StatelessWidget {
           children: [
             Text(
               stationTitle,
-              style: _bodyStyle.copyWith(
-                fontWeight: EasySubwayFontWeight.emphasis,
-              ),
+              style: _bodyStyle(
+                colors,
+              ).copyWith(fontWeight: EasySubwayFontWeight.emphasis),
             ),
             const SizedBox(height: 2),
             _walkTextBlock(context, walkLabel, contentWidth: contentWidth),
@@ -336,6 +347,7 @@ class JourneyTimeline extends StatelessWidget {
     required bool leavesOnWalk,
     required bool isFirst,
   }) {
+    final colors = EasySubwayPalette.of(context);
     final lineColor = journeyLineColor(node.lineId);
     final ride = _Track.solid(lineColor);
     final expanded = isRideExpanded(node.legIndex);
@@ -343,10 +355,11 @@ class JourneyTimeline extends StatelessWidget {
     final stopCount = node.intermediateStops.length;
     return [
       _row(
+        context,
         railWidth: railWidth,
         railGap: railGap,
         rail: _RailSpec(
-          above: arrivesFromWalk ? const _Track.walk() : null,
+          above: arrivesFromWalk ? _Track.walk(colors.inkMuted) : null,
           below: ride,
           marker: _StepMarker.boarding(
             color: lineColor,
@@ -364,6 +377,7 @@ class JourneyTimeline extends StatelessWidget {
         ),
       ),
       _row(
+        context,
         railWidth: railWidth,
         railGap: railGap,
         rail: _RailSpec(above: ride, below: ride),
@@ -375,20 +389,25 @@ class JourneyTimeline extends StatelessWidget {
       if (expanded)
         for (var i = 0; i < stopCount; i++)
           _row(
+            context,
             railWidth: railWidth,
             railGap: railGap,
             rail: _RailSpec(above: ride, below: ride, stopDot: true),
             topPadding: i == 0 ? 0.0 : 4.0,
             bottomPadding: i == stopCount - 1 ? 12.0 : 4.0,
-            content: _stopContent(node.intermediateStops[i]),
+            content: _stopContent(context, node.intermediateStops[i]),
           ),
       _row(
+        context,
         railWidth: railWidth,
         railGap: railGap,
         rail: _RailSpec(
           above: ride,
-          below: leavesOnWalk ? const _Track.walk() : null,
-          marker: _StepMarker.alighting(time: node.arrivalTime),
+          below: leavesOnWalk ? _Track.walk(colors.inkMuted) : null,
+          marker: _StepMarker.alighting(
+            color: colors.inkMuted,
+            time: node.arrivalTime,
+          ),
         ),
         showDivider: true,
         topPadding: stationTapTop,
@@ -404,8 +423,10 @@ class JourneyTimeline extends StatelessWidget {
     Color lineColor, {
     required double contentWidth,
   }) {
+    final colors = EasySubwayPalette.of(context);
+    final bodyStyle = _bodyStyle(colors);
     final scaler = MediaQuery.textScalerOf(context);
-    final bodyBaseStyle = DefaultTextStyle.of(context).style.merge(_bodyStyle);
+    final bodyBaseStyle = DefaultTextStyle.of(context).style.merge(bodyStyle);
     final isScaledUp = scaler.scale(16) > 22;
     final hasChips = onOpenStation != null || onOpenStationTimetable != null;
     final inlineChips = hasChips && !isScaledUp && contentWidth >= 240;
@@ -442,14 +463,15 @@ class JourneyTimeline extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (node.directionLabel case final direction?)
-              Text(direction, style: _bodyStyle),
+              Text(direction, style: bodyStyle),
             if (node.isItxCheongchun)
               const ServicePatternBadge.itxCheongchun()
             else if (node.isExpress)
-              const Text('급행', style: _expressStyle),
+              Text('급행', style: _expressStyle(colors)),
             for (final line in node.carDoorLines)
               _carDoorLine(
                 line,
+                colors: colors,
                 baseStyle: bodyBaseStyle,
                 scaler: scaler,
                 contentWidth: infoWidth,
@@ -464,7 +486,7 @@ class JourneyTimeline extends StatelessWidget {
         _StationHeading(
           key: Key('journey-ride-heading-${node.legIndex}'),
           lineName: node.lineName,
-          lineInk: lineInkOnWhite(lineColor),
+          lineInk: lineInkOnSurface(lineColor, colors.surface),
           stationHeading: node.boardingHeading,
           semanticsLabel: '${node.lineName} ${node.boardingHeading}',
           onTap: _openStation(node.boardingStationId),
@@ -516,18 +538,19 @@ class JourneyTimeline extends StatelessWidget {
 
   static Widget _carDoorLine(
     String line, {
+    required EasySubwayPalette colors,
     required TextStyle baseStyle,
     required TextScaler scaler,
     required double contentWidth,
   }) {
+    final bodyStyle = _bodyStyle(colors);
     if (_fitsTimelineSingleLine(line, baseStyle, scaler, contentWidth)) {
-      return Text(line, style: _bodyStyle);
+      return Text(line, style: bodyStyle);
     }
     return Wrap(
       spacing: 4,
       children: [
-        for (final token in _carDoorTokens(line))
-          Text(token, style: _bodyStyle),
+        for (final token in _carDoorTokens(line)) Text(token, style: bodyStyle),
       ],
     );
   }
@@ -551,10 +574,13 @@ class JourneyTimeline extends StatelessWidget {
   }) {
     return Builder(
       builder: (context) {
+        final colors = EasySubwayPalette.of(context);
+        final secondaryStyle = _secondaryStyle(colors);
+        final emphasisStyle = _emphasisBodyStyle(colors);
         final scaler = MediaQuery.textScalerOf(context);
         final baseStyle = DefaultTextStyle.of(
           context,
-        ).style.merge(_secondaryStyle);
+        ).style.merge(secondaryStyle);
         final hasChevron = node.intermediateStops.isNotEmpty;
         final maxLabelWidth = hasChevron ? contentWidth - 18.0 : contentWidth;
         final fits = _fitsTimelineSingleLine(
@@ -567,7 +593,7 @@ class JourneyTimeline extends StatelessWidget {
             ? AppSvgIcon.tabler(
                 expanded ? 'chevron-up' : 'chevron-down',
                 size: 15,
-                color: EasySubwayAccessibleColors.text,
+                color: colors.ink,
               )
             : null;
         final Widget content;
@@ -577,13 +603,10 @@ class JourneyTimeline extends StatelessWidget {
               children: [
                 TextSpan(
                   text: '${node.stopCount}개 역 이동',
-                  style: _secondaryStyle,
+                  style: secondaryStyle,
                 ),
-                const TextSpan(text: ' · ', style: _mutedDotStyle),
-                TextSpan(
-                  text: '${node.rideMinutes}분',
-                  style: _emphasisBodyStyle,
-                ),
+                TextSpan(text: ' · ', style: _mutedDotStyle(colors)),
+                TextSpan(text: '${node.rideMinutes}분', style: emphasisStyle),
               ],
             ),
           );
@@ -608,9 +631,7 @@ class JourneyTimeline extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Text(tokens[i], style: _emphasisBodyStyle),
-                      ),
+                      Flexible(child: Text(tokens[i], style: emphasisStyle)),
                       const SizedBox(width: 2),
                       chevron,
                     ],
@@ -619,8 +640,8 @@ class JourneyTimeline extends StatelessWidget {
                   Text(
                     tokens[i],
                     style: i == tokens.length - 1
-                        ? _emphasisBodyStyle
-                        : _secondaryStyle,
+                        ? emphasisStyle
+                        : secondaryStyle,
                   ),
             ],
           );
@@ -667,14 +688,16 @@ class JourneyTimeline extends StatelessWidget {
     return [bound];
   }
 
-  Widget _stopContent(JourneyIntermediateStop stop) {
+  Widget _stopContent(BuildContext context, JourneyIntermediateStop stop) {
+    final colors = EasySubwayPalette.of(context);
     return MergeSemantics(
       child: Wrap(
         spacing: EasySubwaySpacing.sm,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (stop.time case final time?) Text(time, style: _stopTimeStyle),
-          Text(stop.heading, style: _bodyStyle),
+          if (stop.time case final time?)
+            Text(time, style: _stopTimeStyle(colors)),
+          Text(stop.heading, style: _bodyStyle(colors)),
         ],
       ),
     );
@@ -725,7 +748,8 @@ class JourneyTimeline extends StatelessWidget {
     null => null,
   };
 
-  Widget _row({
+  Widget _row(
+    BuildContext context, {
     required double railWidth,
     required _RailSpec rail,
     required Widget content,
@@ -752,10 +776,10 @@ class JourneyTimeline extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (showDivider)
-                  const Divider(
+                  Divider(
                     height: 1,
                     thickness: 1,
-                    color: EasySubwayAccessibleColors.line,
+                    color: EasySubwayPalette.of(context).line,
                   ),
                 Padding(
                   padding: EdgeInsets.only(
@@ -773,9 +797,13 @@ class JourneyTimeline extends StatelessWidget {
     );
   }
 
-  static double _railWidth(TextStyle baseStyle, TextScaler scaler) {
+  static double _railWidth(
+    TextStyle baseStyle,
+    TextScaler scaler,
+    EasySubwayPalette colors,
+  ) {
     final painter = TextPainter(
-      text: TextSpan(text: '00:00', style: baseStyle.merge(_chipStyle)),
+      text: TextSpan(text: '00:00', style: baseStyle.merge(_chipStyle(colors))),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
       maxLines: 1,
@@ -794,43 +822,34 @@ const _walkDotRadius = 2.2;
 const _walkDotGap = 8.5;
 const _stopDotRadius = 2.0;
 
-const _bodyStyle = TextStyle(
-  fontSize: 14,
-  height: 1.4,
-  color: EasySubwayAccessibleColors.text,
-);
-const _emphasisBodyStyle = TextStyle(
+TextStyle _bodyStyle(EasySubwayPalette colors) =>
+    TextStyle(fontSize: 14, height: 1.4, color: colors.ink);
+TextStyle _emphasisBodyStyle(EasySubwayPalette colors) => TextStyle(
   fontSize: 14,
   height: 1.4,
   fontWeight: EasySubwayFontWeight.emphasis,
-  color: EasySubwayAccessibleColors.text,
-  fontFeatures: [FontFeature.tabularFigures()],
+  color: colors.ink,
+  fontFeatures: const [FontFeature.tabularFigures()],
 );
-const _secondaryStyle = TextStyle(
-  fontSize: 14,
-  height: 1.4,
-  color: EasySubwayAccessibleColors.secondaryText,
-);
-const _mutedDotStyle = TextStyle(
-  fontSize: 14,
-  height: 1.4,
-  color: EasySubwayAccessibleColors.contentMuted,
-);
-const _stopTimeStyle = TextStyle(
+TextStyle _secondaryStyle(EasySubwayPalette colors) =>
+    TextStyle(fontSize: 14, height: 1.4, color: colors.inkSecondary);
+TextStyle _mutedDotStyle(EasySubwayPalette colors) =>
+    TextStyle(fontSize: 14, height: 1.4, color: colors.inkMuted);
+TextStyle _stopTimeStyle(EasySubwayPalette colors) => TextStyle(
   fontSize: 13,
   height: 1.4,
-  color: EasySubwayAccessibleColors.secondaryText,
-  fontFeatures: [FontFeature.tabularFigures()],
+  color: colors.inkSecondary,
+  fontFeatures: const [FontFeature.tabularFigures()],
 );
-const _expressStyle = TextStyle(
+TextStyle _expressStyle(EasySubwayPalette colors) => TextStyle(
   fontSize: 14,
   height: 1.4,
   fontWeight: EasySubwayFontWeight.emphasis,
-  color: EasySubwayAccessibleColors.statusDangerContent,
+  color: colors.danger,
 );
-const _chipStyle = TextStyle(
+TextStyle _chipStyle(EasySubwayPalette colors) => TextStyle(
   fontSize: 11,
   height: 1.2,
-  color: EasySubwayAccessibleColors.secondaryText,
-  fontFeatures: [FontFeature.tabularFigures()],
+  color: colors.inkSecondary,
+  fontFeatures: const [FontFeature.tabularFigures()],
 );

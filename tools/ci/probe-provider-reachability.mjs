@@ -53,7 +53,7 @@ export async function buildProbes({ repositoryRoot }) {
     { provider: "korail.com", id: "timetable-page", kind: "http", required: false, url: "https://www.korail.com/ticket/reserve/train-timeTable", expect: "any-response" },
     { provider: "korail.com", id: "timetable-file", kind: "http", required: true, url: korailUrl, expect: "xlsx" },
     { provider: "kric", id: "station-line-file", kind: "http", required: true, url: KRIC_STATION_LINE_FILE_URL, expect: "xlsx" },
-    { provider: "kric", id: "open-api-host", kind: "http", required: false, url: "https://openapi.kric.go.kr/openapi/convenientInfo/stationInfo", expect: "any-response" },
+    { provider: "kric", id: "open-api-host", kind: "http", required: true, url: "https://openapi.kric.go.kr/openapi/convenientInfo/stationInfo", expect: "any-response" },
   ];
 }
 

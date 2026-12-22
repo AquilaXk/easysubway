@@ -79,7 +79,7 @@ class SupportAccessScreen extends StatelessWidget {
 
     return Scaffold(
       key: const Key('supportAccessScreen'),
-      backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
+      backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('supportAccessAppBar'),
@@ -149,7 +149,7 @@ class _SupportSettingsSection extends StatelessWidget {
       children: [
         ColoredBox(
           key: Key('supportSectionHeader-$title'),
-          color: EasySubwayAccessibleColors.scaffoldSurface,
+          color: EasySubwayPalette.of(context).scaffoldSurface,
           child: SizedBox(
             width: double.infinity,
             child: Padding(
@@ -159,7 +159,7 @@ class _SupportSettingsSection extends StatelessWidget {
                 child: Text(
                   title,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     height: 1.25,
                   ),
@@ -219,7 +219,7 @@ class _SupportAccessItem extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 60),
           child: SubwayTile(
             leadingIconName: 'send',
-            leadingColor: EasySubwayAccessibleColors.contentSecondary,
+            leadingColor: EasySubwayPalette.of(context).contentSecondary,
             title: title,
             subtitle: displayValue,
             onTap: onTap,
@@ -271,8 +271,8 @@ class _SupportGuideTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
     final leadingColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.interactionOnBrand;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).interactionOnBrand;
     return Semantics(
       container: true,
       label: '$title, $subtitle',
@@ -280,7 +280,7 @@ class _SupportGuideTile extends StatelessWidget {
         child: SubwayTile(
           leadingIconName: iconName,
           leadingColor: leadingColor,
-          leadingSurfaceColor: EasySubwayAccessibleColors.surfaceBrandChrome,
+          leadingSurfaceColor: EasySubwayPalette.of(context).surfaceBrandChrome,
           title: title,
           subtitle: subtitle,
           showChevron: false,
@@ -308,8 +308,8 @@ class _SupportRouteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final highContrast = MediaQuery.highContrastOf(context);
     final leadingColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.interactionOnBrand;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).interactionOnBrand;
     return Semantics(
       button: true,
       container: true,
@@ -321,7 +321,9 @@ class _SupportRouteTile extends StatelessWidget {
           child: SubwayTile(
             leadingIconName: iconName,
             leadingColor: leadingColor,
-            leadingSurfaceColor: EasySubwayAccessibleColors.surfaceBrandChrome,
+            leadingSurfaceColor: EasySubwayPalette.of(
+              context,
+            ).surfaceBrandChrome,
             title: title,
             subtitle: subtitle,
             onTap: onTap,

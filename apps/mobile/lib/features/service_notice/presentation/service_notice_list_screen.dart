@@ -32,7 +32,7 @@ class ServiceNoticeListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('serviceNoticeAppBar'),
@@ -66,10 +66,10 @@ class ServiceNoticeListScreen extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
               itemCount: notices.length,
-              separatorBuilder: (context, index) => const Divider(
+              separatorBuilder: (context, index) => Divider(
                 height: 1,
                 thickness: 1,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
               itemBuilder: (context, index) =>
                   _NoticeItem(notice: notices[index]),
@@ -137,7 +137,7 @@ class _NoticeItemState extends State<_NoticeItem> {
       onTap: _toggle,
       child: ExcludeSemantics(
         child: Material(
-          color: EasySubwayAccessibleColors.surfaceDefault,
+          color: EasySubwayPalette.of(context).surfaceDefault,
           child: InkWell(
             onTap: _toggle,
             child: Column(
@@ -172,8 +172,8 @@ class _NoticeItemState extends State<_NoticeItem> {
                                 Expanded(
                                   child: Text(
                                     notice.title,
-                                    style: const TextStyle(
-                                      color: EasySubwayAccessibleColors.text,
+                                    style: TextStyle(
+                                      color: EasySubwayPalette.of(context).text,
                                       fontSize: 16,
                                       fontWeight: EasySubwayFontWeight.regular,
                                       height: 1.3,
@@ -184,8 +184,8 @@ class _NoticeItemState extends State<_NoticeItem> {
                             ),
                             Text(
                               publishedLabel,
-                              style: const TextStyle(
-                                color: EasySubwayAccessibleColors.mutedText,
+                              style: TextStyle(
+                                color: EasySubwayPalette.of(context).mutedText,
                                 fontSize: 11,
                                 fontWeight: EasySubwayFontWeight.regular,
                                 height: 1.3,
@@ -202,8 +202,8 @@ class _NoticeItemState extends State<_NoticeItem> {
                               : 'assets/icons/notice_chevron_down.svg',
                           size: 19,
                           color: open
-                              ? EasySubwayAccessibleColors.primary
-                              : EasySubwayAccessibleColors.disclosure,
+                              ? EasySubwayPalette.of(context).primary
+                              : EasySubwayPalette.of(context).disclosure,
                         ),
                       ),
                     ],
@@ -214,18 +214,18 @@ class _NoticeItemState extends State<_NoticeItem> {
                     key: Key('serviceNoticeBodyDivider-${notice.id}'),
                     height: 1,
                     thickness: 1,
-                    color: EasySubwayAccessibleColors.line,
+                    color: EasySubwayPalette.of(context).line,
                   ),
                   ColoredBox(
-                    color: EasySubwayAccessibleColors.scaffoldSurface,
+                    color: EasySubwayPalette.of(context).scaffoldSurface,
                     child: SizedBox(
                       width: double.infinity,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
                         child: Text(
                           notice.body,
-                          style: const TextStyle(
-                            color: EasySubwayAccessibleColors.text,
+                          style: TextStyle(
+                            color: EasySubwayPalette.of(context).text,
                             fontSize: 15,
                             fontWeight: EasySubwayFontWeight.regular,
                             height: 1.5,

@@ -47,9 +47,9 @@ class JourneyCriterionTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const ShapeDecoration(
+      decoration: ShapeDecoration(
         shape: Border(
-          bottom: BorderSide(color: EasySubwayAccessibleColors.line),
+          bottom: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
       ),
       child: Padding(
@@ -58,6 +58,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
           builder: (context, constraints) {
             final isScaledUp = MediaQuery.textScalerOf(context).scale(15) > 22;
             final lastTrainTab = _tab(
+              context,
               key: const Key('journey-last-train-tab'),
               label: '막차',
               svgIconName: 'clock',
@@ -75,6 +76,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
                   children: [
                     for (final tab in tabs)
                       _tab(
+                        context,
                         key: Key('journey-criterion-${tab.criterion.name}'),
                         label: tab.label,
                         selected: tab.criterion == selected,
@@ -100,6 +102,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
                     children: [
                       for (final tab in tabs)
                         _tab(
+                          context,
                           key: Key('journey-criterion-${tab.criterion.name}'),
                           label: tab.label,
                           selected: tab.criterion == selected,
@@ -121,7 +124,8 @@ class JourneyCriterionTabBar extends StatelessWidget {
     );
   }
 
-  Widget _tab({
+  Widget _tab(
+    BuildContext context, {
     required Key key,
     required String label,
     required bool selected,
@@ -129,9 +133,8 @@ class JourneyCriterionTabBar extends StatelessWidget {
     String? svgIconName,
     double fontSize = 15,
   }) {
-    final color = selected
-        ? EasySubwayAccessibleColors.text
-        : EasySubwayAccessibleColors.secondaryText;
+    final colors = EasySubwayPalette.of(context);
+    final color = selected ? colors.ink : colors.inkSecondary;
     return Semantics(
       button: true,
       selected: selected,
@@ -145,9 +148,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
           decoration: ShapeDecoration(
             shape: Border(
               bottom: BorderSide(
-                color: selected
-                    ? EasySubwayAccessibleColors.text
-                    : Colors.transparent,
+                color: selected ? colors.ink : Colors.transparent,
                 width: _selectedUnderline,
               ),
             ),
@@ -214,27 +215,31 @@ class JourneyResultSummaryView extends StatelessWidget {
   /// 요약 첫 줄 오른쪽(경로 저장 별표 등).
   final Widget? trailing;
 
-  static const _number = TextStyle(
+  static TextStyle _number(EasySubwayPalette colors) => TextStyle(
     fontSize: 32,
     height: 1.15,
     fontWeight: EasySubwayFontWeight.emphasis,
-    color: EasySubwayAccessibleColors.text,
-    fontFeatures: [FontFeature.tabularFigures()],
+    color: colors.ink,
+    fontFeatures: [const FontFeature.tabularFigures()],
   );
-  static const _unit = TextStyle(
+  static TextStyle _unit(EasySubwayPalette colors) => TextStyle(
     fontSize: 16,
     fontWeight: EasySubwayFontWeight.regular,
-    color: EasySubwayAccessibleColors.text,
+    color: colors.ink,
   );
-  static const _meta = TextStyle(
+  static TextStyle _meta(EasySubwayPalette colors) => TextStyle(
     fontSize: 15,
     height: 1.35,
-    color: EasySubwayAccessibleColors.text,
-    fontFeatures: [FontFeature.tabularFigures()],
+    color: colors.ink,
+    fontFeatures: [const FontFeature.tabularFigures()],
   );
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final numberStyle = _number(colors);
+    final unitStyle = _unit(colors);
+    final metaStyle = _meta(colors);
     final fare = summary.fareLabel;
     final showStairFree = showStairStatus && summary.isStairFree;
     return Column(
@@ -260,9 +265,9 @@ class JourneyResultSummaryView extends StatelessWidget {
                             for (final (index, (number, unit))
                                 in summary.durationParts.indexed) ...[
                               if (index > 0)
-                                const TextSpan(text: ' ', style: _unit),
-                              TextSpan(text: number, style: _number),
-                              TextSpan(text: unit, style: _unit),
+                                TextSpan(text: ' ', style: unitStyle),
+                              TextSpan(text: number, style: numberStyle),
+                              TextSpan(text: unit, style: unitStyle),
                             ],
                           ],
                         ),
@@ -272,7 +277,7 @@ class JourneyResultSummaryView extends StatelessWidget {
                         builder: (context, constraints) {
                           final baseStyle = DefaultTextStyle.of(
                             context,
-                          ).style.merge(_meta);
+                          ).style.merge(metaStyle);
                           final scaler = MediaQuery.textScalerOf(context);
                           final fitsSingleLine = _fitsSummarySingleLine(
                             summary.timesLabel,
@@ -281,13 +286,15 @@ class JourneyResultSummaryView extends StatelessWidget {
                             constraints.maxWidth,
                           );
                           final timeWidgets = fitsSingleLine
-                              ? <Widget>[Text(summary.timesLabel, style: _meta)]
+                              ? <Widget>[
+                                  Text(summary.timesLabel, style: metaStyle),
+                                ]
                               : <Widget>[
                                   for (final token
                                       in _nonBreakingSummaryTimeTokens(
                                         summary.timesLabel,
                                       ))
-                                    Text(token, style: _meta),
+                                    Text(token, style: metaStyle),
                                 ];
                           return Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -299,15 +306,17 @@ class JourneyResultSummaryView extends StatelessWidget {
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const SizedBox(
+                                    SizedBox(
                                       height: 13,
                                       child: VerticalDivider(
                                         width: 1,
-                                        color: EasySubwayAccessibleColors.line,
+                                        color: colors.line,
                                       ),
                                     ),
                                     const SizedBox(width: EasySubwaySpacing.sm),
-                                    Flexible(child: Text(fare, style: _meta)),
+                                    Flexible(
+                                      child: Text(fare, style: metaStyle),
+                                    ),
                                   ],
                                 ),
                             ],
@@ -392,17 +401,17 @@ class JourneySegmentBar extends StatelessWidget {
     color: EasySubwayColorPrimitives.neutralWhite,
     fontFeatures: [FontFeature.tabularFigures()],
   );
-  static const _walkMinutesStyle = TextStyle(
+  static TextStyle _walkMinutesStyle(EasySubwayPalette colors) => TextStyle(
     fontSize: 11,
     fontWeight: EasySubwayFontWeight.regular,
-    color: EasySubwayAccessibleColors.contentSecondary,
-    fontFeatures: [FontFeature.tabularFigures()],
+    color: colors.inkSecondary,
+    fontFeatures: [const FontFeature.tabularFigures()],
   );
-  static const _timeStyle = TextStyle(
+  static TextStyle _timeStyle(EasySubwayPalette colors) => TextStyle(
     fontSize: 12,
     height: 1.25,
-    color: EasySubwayAccessibleColors.secondaryText,
-    fontFeatures: [FontFeature.tabularFigures()],
+    color: colors.inkSecondary,
+    fontFeatures: [const FontFeature.tabularFigures()],
   );
   static const _stationStyle = TextStyle(
     fontSize: 12,
@@ -412,11 +421,12 @@ class JourneySegmentBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final barHeight = scaler.scale(_barHeight);
     // 걷는 막대를 탑승 막대와 같은 높이에 두려고 출발 시각 줄과 3dp 간격만큼 내린다.
     final timeLine = (TextPainter(
-      text: const TextSpan(text: '00:00', style: _timeStyle),
+      text: TextSpan(text: '00:00', style: _timeStyle(colors)),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
       maxLines: 1,
@@ -432,10 +442,11 @@ class JourneySegmentBar extends StatelessWidget {
           isWalkFlags: [for (final segment in segments) segment.lineId == null],
           barHeight: barHeight,
           walkTop: walkTop,
+          trackColor: colors.surfaceSubtle,
           children: [
             for (final (index, segment) in segments.indexed)
               switch (segment.lineId) {
-                final lineId? => _ride(segment, lineId, barHeight),
+                final lineId? => _ride(segment, lineId, barHeight, colors),
                 null => Padding(
                   padding: EdgeInsets.only(top: walkTop),
                   child: _WalkSegmentBar(
@@ -455,12 +466,17 @@ class JourneySegmentBar extends StatelessWidget {
 
   static const double _barVerticalGap = 3;
 
-  Widget _ride(JourneyResultSegment segment, String lineId, double barHeight) {
+  Widget _ride(
+    JourneyResultSegment segment,
+    String lineId,
+    double barHeight,
+    EasySubwayPalette colors,
+  ) {
     final color = journeyLineColor(lineId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(segment.departureTime!, maxLines: 1, style: _timeStyle),
+        Text(segment.departureTime!, maxLines: 1, style: _timeStyle(colors)),
         const SizedBox(height: _barVerticalGap),
         Container(
           height: barHeight,
@@ -500,7 +516,9 @@ class JourneySegmentBar extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
-          style: _stationStyle.copyWith(color: lineInkOnWhite(color)),
+          style: _stationStyle.copyWith(
+            color: lineInkOnSurface(color, colors.surface),
+          ),
         ),
       ],
     );

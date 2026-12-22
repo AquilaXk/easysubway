@@ -5,18 +5,20 @@ import '../../design_tokens.dart';
 import 'app_svg_icon.dart';
 
 /// 상태·우선순위·환승 정보를 간결하게 표시하는 시맨틱 배지.
+enum _SubwayBadgeTone { neutral, primary, good, warn, danger }
+
 class SubwayBadge extends StatelessWidget {
   const SubwayBadge({
     super.key,
     required this.label,
     this.iconName,
-    this.backgroundColor = EasySubwayAccessibleColors.surfaceSubtle,
-    this.foregroundColor = EasySubwayAccessibleColors.contentSecondary,
-    this.borderColor = EasySubwayAccessibleColors.borderSubtle,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.borderColor,
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     this.fontSize = 12,
     this.iconSize = 14,
-  });
+  }) : _tone = _SubwayBadgeTone.neutral;
 
   const SubwayBadge.primary({
     super.key,
@@ -25,9 +27,10 @@ class SubwayBadge extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     this.fontSize = 12,
     this.iconSize = 14,
-  }) : backgroundColor = EasySubwayAccessibleColors.surfaceBrandChrome,
-       foregroundColor = EasySubwayAccessibleColors.interactionPrimary,
-       borderColor = EasySubwayAccessibleColors.interactionSecondaryBorder;
+  }) : backgroundColor = null,
+       foregroundColor = null,
+       borderColor = null,
+       _tone = _SubwayBadgeTone.primary;
 
   const SubwayBadge.good({
     super.key,
@@ -36,9 +39,10 @@ class SubwayBadge extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     this.fontSize = 12,
     this.iconSize = 14,
-  }) : backgroundColor = EasySubwayAccessibleColors.statusSuccessSurface,
-       foregroundColor = EasySubwayAccessibleColors.statusSuccessContent,
-       borderColor = EasySubwayAccessibleColors.borderSubtle;
+  }) : backgroundColor = null,
+       foregroundColor = null,
+       borderColor = null,
+       _tone = _SubwayBadgeTone.good;
 
   const SubwayBadge.warn({
     super.key,
@@ -47,9 +51,10 @@ class SubwayBadge extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     this.fontSize = 12,
     this.iconSize = 14,
-  }) : backgroundColor = EasySubwayAccessibleColors.statusWarningSurface,
-       foregroundColor = EasySubwayAccessibleColors.statusWarningContent,
-       borderColor = EasySubwayAccessibleColors.borderSubtle;
+  }) : backgroundColor = null,
+       foregroundColor = null,
+       borderColor = null,
+       _tone = _SubwayBadgeTone.warn;
 
   const SubwayBadge.danger({
     super.key,
@@ -58,29 +63,62 @@ class SubwayBadge extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     this.fontSize = 12,
     this.iconSize = 14,
-  }) : backgroundColor = EasySubwayAccessibleColors.statusDangerSurface,
-       foregroundColor = EasySubwayAccessibleColors.statusDangerContent,
-       borderColor = EasySubwayAccessibleColors.borderSubtle;
+  }) : backgroundColor = null,
+       foregroundColor = null,
+       borderColor = null,
+       _tone = _SubwayBadgeTone.danger;
 
   final String label;
   final String? iconName;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final Color borderColor;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final Color? borderColor;
   final EdgeInsetsGeometry padding;
   final double fontSize;
   final double iconSize;
+  final _SubwayBadgeTone _tone;
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final resolved = switch (_tone) {
+      _SubwayBadgeTone.neutral => (
+        colors.surfaceSubtle,
+        colors.inkSecondary,
+        colors.line,
+      ),
+      _SubwayBadgeTone.primary => (
+        colors.surfaceBrandChrome,
+        colors.accent,
+        colors.interactionSecondaryBorder,
+      ),
+      _SubwayBadgeTone.good => (
+        colors.statusSuccessSurface,
+        colors.good,
+        colors.line,
+      ),
+      _SubwayBadgeTone.warn => (
+        colors.statusWarningSurface,
+        colors.warn,
+        colors.line,
+      ),
+      _SubwayBadgeTone.danger => (
+        colors.statusDangerSurface,
+        colors.danger,
+        colors.line,
+      ),
+    };
+    final resolvedBackground = backgroundColor ?? resolved.$1;
+    final resolvedForeground = foregroundColor ?? resolved.$2;
+    final resolvedBorder = borderColor ?? resolved.$3;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: backgroundColor,
+        color: resolvedBackground,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(
             Radius.circular(EasySubwayRadius.control),
           ),
-          side: BorderSide(color: borderColor, width: 1),
+          side: BorderSide(color: resolvedBorder, width: 1),
         ),
       ),
       child: Padding(
@@ -92,7 +130,7 @@ class SubwayBadge extends StatelessWidget {
               AppSvgIcon.tabler(
                 iconName!,
                 size: iconSize,
-                color: foregroundColor,
+                color: resolvedForeground,
               ),
               const SizedBox(width: 4),
             ],
@@ -102,7 +140,7 @@ class SubwayBadge extends StatelessWidget {
                 style: TextStyle(
                   fontSize: fontSize,
                   fontWeight: EasySubwayFontWeight.emphasis,
-                  color: foregroundColor,
+                  color: resolvedForeground,
                   height: 1.25,
                 ),
               ),

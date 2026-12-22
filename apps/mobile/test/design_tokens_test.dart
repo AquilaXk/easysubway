@@ -5,6 +5,10 @@ import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
+import 'package:easysubway_mobile/features/onboarding/onboarding.dart';
+
+import 'support/core_screen_sweep_fixtures.dart';
 import 'support/easy_subway_app_fixture.dart';
 
 void main() {
@@ -261,5 +265,192 @@ void main() {
         greaterThanOrEqualTo(normalTextRatio),
       );
     });
+  });
+
+  group('다크 테마', () {
+    testWidgets('시스템 다크 모드에서 앱 테마와 다크 팔레트를 적용한다', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        buildSweepApp(
+          navigatorKey: navigatorKey,
+          onboardingState: const OnboardingState.completed(
+            result: OnboardingResult(
+              preset: MobilityPreset.standard,
+              preferences: OnboardingViewPreferences.defaults(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = navigatorKey.currentContext!;
+      expect(Theme.of(context).brightness, Brightness.dark);
+      expect(EasySubwayPalette.of(context), EasySubwayPalette.dark);
+      expect(
+        Theme.of(context).scaffoldBackgroundColor,
+        EasySubwayDarkColors.surfaceScaffold,
+      );
+      expect(EasySubwayTokens.of(context), EasySubwayTokens.dark);
+    });
+
+    testWidgets('시스템 다크 + 고대비는 검은 표면과 흰 글자로 유지된다', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        buildSweepApp(
+          navigatorKey: navigatorKey,
+          onboardingState: const OnboardingState.completed(
+            result: OnboardingResult(
+              preset: MobilityPreset.standard,
+              preferences: OnboardingViewPreferences(
+                largeTextEnabled: false,
+                highContrastEnabled: true,
+                simpleViewEnabled: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = navigatorKey.currentContext!;
+      final theme = Theme.of(context);
+      final palette = EasySubwayPalette.of(context);
+      expect(theme.brightness, Brightness.dark);
+      expect(theme.scaffoldBackgroundColor, const Color(0xFF000000));
+      expect(palette.surface, const Color(0xFF000000));
+      expect(palette.ink, EasySubwayColorPrimitives.neutralWhite);
+      expect(palette.highContrastText, EasySubwayColorPrimitives.neutralWhite);
+      expect(palette.topBarForeground, EasySubwayColorPrimitives.neutralWhite);
+    });
+
+    test('다크 팔레트의 의미색은 표면과 4.5:1 이상 대비를 유지한다', () {
+      const normalTextRatio = 4.5;
+      double contrast(Color a, Color b) {
+        final lighter = math.max(a.computeLuminance(), b.computeLuminance());
+        final darker = math.min(a.computeLuminance(), b.computeLuminance());
+        return (lighter + 0.05) / (darker + 0.05);
+      }
+
+      final dark = EasySubwayPalette.dark;
+      final pairs = <(String, Color, Color)>[
+        ('본문/표면', dark.ink, dark.surface),
+        ('보조/표면', dark.inkSecondary, dark.surface),
+        ('흐림/표면', dark.inkMuted, dark.surface),
+        ('흐림/보조표면', dark.inkMuted, dark.surfaceSubtle),
+        ('액센트/표면', dark.accent, dark.surface),
+        ('정상/표면', dark.good, dark.surface),
+        ('주의/표면', dark.warn, dark.surface),
+        ('오류/표면', dark.danger, dark.surface),
+        ('안내/표면', dark.info, dark.surface),
+        ('정상/정상표면', dark.good, dark.statusSuccessSurface),
+        ('주의/주의표면', dark.warn, dark.statusWarningSurface),
+        ('오류/오류표면', dark.danger, dark.statusDangerSurface),
+        ('안내/안내표면', dark.info, dark.statusInfoSurface),
+        ('상단바 전경/배경', dark.topBarForeground, dark.topBarSurface),
+        ('버튼 전경/액센트', dark.onPrimary, dark.accent),
+      ];
+      for (final (name, foreground, background) in pairs) {
+        final ratio = contrast(foreground, background);
+        expect(
+          ratio,
+          greaterThanOrEqualTo(normalTextRatio),
+          reason: '$name 대비 ${ratio.toStringAsFixed(2)}:1',
+        );
+      }
+    });
+
+    test('다크 표면 단계와 경계는 밝기 차이로 구분된다', () {
+      double contrast(Color a, Color b) {
+        final lighter = math.max(a.computeLuminance(), b.computeLuminance());
+        final darker = math.min(a.computeLuminance(), b.computeLuminance());
+        return (lighter + 0.05) / (darker + 0.05);
+      }
+
+      final dark = EasySubwayPalette.dark;
+      expect(
+        dark.scaffold.computeLuminance(),
+        lessThan(dark.surface.computeLuminance()),
+      );
+      expect(
+        dark.surface.computeLuminance(),
+        lessThan(dark.surfaceSubtle.computeLuminance()),
+      );
+      expect(contrast(dark.surface, dark.scaffold), greaterThanOrEqualTo(1.15));
+      expect(
+        contrast(dark.surfaceSubtle, dark.surface),
+        greaterThanOrEqualTo(1.25),
+      );
+      expect(
+        contrast(dark.surfaceSubtle, dark.scaffold),
+        greaterThanOrEqualTo(1.45),
+      );
+      expect(contrast(dark.line, dark.surface), greaterThanOrEqualTo(2.0));
+      expect(
+        contrast(dark.line, dark.surfaceSubtle),
+        greaterThanOrEqualTo(1.5),
+      );
+    });
+  });
+
+  test('EasySubwayPalette 호환 별칭과 copyWith 기본값이 모든 필드를 보존한다', () {
+    for (final palette in [EasySubwayPalette.light, EasySubwayPalette.dark]) {
+      expect(palette.caption, palette.inkMuted);
+      expect(palette.interactionPrimaryPressed, palette.accentPressed);
+      expect(palette.interactionOnPrimary, palette.onLine);
+      expect(palette.brandSignatureMedium, palette.interactionSecondaryBorder);
+      expect(palette.brandSignatureSoft, palette.surfaceBrandStrong);
+      expect(palette.brandSignatureSurface, palette.surfaceSignature);
+      expect(palette.statusDestructive, palette.danger);
+      expect(palette.needsInfo, palette.info);
+      expect(palette.mint, palette.good);
+      expect(palette.mintBorder, palette.good);
+      expect(palette.mintSoft, palette.statusSuccessSurface);
+      expect(palette.amberBorder, palette.warn);
+      expect(palette.amberSoft, palette.statusWarningSurface);
+      expect(palette.redSoft, palette.statusDangerSurface);
+      expect(palette.searchMatchHighlight, palette.mapRegionAccent);
+      expect(palette.nearbyToggleIdleFill, palette.surfaceSubtle);
+      expect(palette.nearbyToggleIdleText, palette.inkSecondary);
+
+      final copied = palette.copyWith();
+      expect(copied.ink, palette.ink);
+      expect(copied.inkSecondary, palette.inkSecondary);
+      expect(copied.inkMuted, palette.inkMuted);
+      expect(copied.line, palette.line);
+      expect(copied.surface, palette.surface);
+      expect(copied.scaffold, palette.scaffold);
+      expect(copied.accent, palette.accent);
+      expect(copied.accentPressed, palette.accentPressed);
+      expect(copied.onPrimary, palette.onPrimary);
+      expect(copied.onLine, palette.onLine);
+      expect(copied.surfaceSubtle, palette.surfaceSubtle);
+      expect(copied.surfaceBrandChrome, palette.surfaceBrandChrome);
+      expect(copied.surfaceBrand, palette.surfaceBrand);
+      expect(copied.surfaceBrandStrong, palette.surfaceBrandStrong);
+      expect(copied.surfaceSignature, palette.surfaceSignature);
+      expect(
+        copied.interactionSecondarySurface,
+        palette.interactionSecondarySurface,
+      );
+      expect(
+        copied.interactionSecondaryBorder,
+        palette.interactionSecondaryBorder,
+      );
+      expect(
+        copied.interactionOnSignatureBorder,
+        palette.interactionOnSignatureBorder,
+      );
+      expect(copied.interactionOnBrand, palette.interactionOnBrand);
+      expect(copied.focusDefault, palette.focusDefault);
+      expect(copied.focusOnSignature, palette.focusOnSignature);
+      expect(copied.decorativeDivider, palette.decorativeDivider);
+      expect(copied.topBarSurface, palette.topBarSurface);
+      expect(copied.topBarForeground, palette.topBarForeground);
+      expect(copied.highContrastText, palette.highContrastText);
+      expect(copied.highContrastPrimary, palette.highContrastPrimary);
+      expect(copied.highContrastSecondary, palette.highContrastSecondary);
+    }
   });
 }

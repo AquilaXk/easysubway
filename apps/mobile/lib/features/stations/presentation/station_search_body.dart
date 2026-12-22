@@ -8,8 +8,6 @@ import '../domain/station_line.dart';
 import '../domain/station_models.dart';
 import 'station_line_badges.dart';
 
-const _searchMatchHighlight = EasySubwayAccessibleColors.searchMatchHighlight;
-
 /// 결과 행 최소 높이.
 const _rowMinHeight = 52.0;
 
@@ -126,10 +124,10 @@ class _StationSearchEmptyState extends StatelessWidget {
 
   // 최근 검색 빈 상태와 동일 토큰(아이콘 56·글자 16·disclosure·정렬 -0.55).
   static const _iconSize = 56.0;
-  static const _emptyTone = EasySubwayAccessibleColors.disclosure;
 
   @override
   Widget build(BuildContext context) {
+    final emptyTone = EasySubwayPalette.of(context).inkMuted;
     final media = MediaQuery.of(context);
     final keyboardOpen = media.viewInsets.bottom > 0;
     final minHeight =
@@ -158,7 +156,7 @@ class _StationSearchEmptyState extends StatelessWidget {
                 key: const Key('stationSearchEmptyImage'),
                 width: _iconSize,
                 height: _iconSize,
-                color: _emptyTone,
+                color: emptyTone,
                 colorBlendMode: BlendMode.srcIn,
                 excludeFromSemantics: true,
               ),
@@ -167,7 +165,7 @@ class _StationSearchEmptyState extends StatelessWidget {
                 message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: _emptyTone,
+                  color: emptyTone,
                   height: 1.35,
                   fontSize: 16,
                 ),
@@ -194,7 +192,7 @@ class _StationSearchMessage extends StatelessWidget {
       child: Text(
         message,
         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-          color: EasySubwayAccessibleColors.secondaryText,
+          color: EasySubwayPalette.of(context).secondaryText,
           height: 1.35,
         ),
       ),
@@ -220,23 +218,19 @@ class _StationSearchResultLineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final line = this.line;
-    const nameStyle = TextStyle(
-      color: EasySubwayAccessibleColors.text,
+    final nameStyle = TextStyle(
+      color: colors.ink,
       fontSize: _stationNameFontSize,
       fontWeight: EasySubwayFontWeight.regular,
       height: 1.2,
     );
-    final highlightStyle = nameStyle.copyWith(color: _searchMatchHighlight);
+    final highlightStyle = nameStyle.copyWith(color: colors.mapRegionAccent);
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: EasySubwayAccessibleColors.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: EasySubwayAccessibleColors.borderSubtle,
-            width: 1,
-          ),
-        ),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.line, width: 1)),
       ),
       child: Semantics(
         label: semanticLabel,

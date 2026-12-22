@@ -30,7 +30,7 @@ class _StationDetailContextChrome extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-        color: EasySubwayAccessibleColors.text,
+        color: EasySubwayPalette.of(context).text,
         fontWeight: EasySubwayFontWeight.emphasis,
         height: 1.2,
       ),
@@ -70,10 +70,10 @@ class _StationDetailContextChrome extends StatelessWidget {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
                 ),
-                icon: const AppSvgIcon(
+                icon: AppSvgIcon(
                   'assets/icons/station_close.svg',
                   size: 26,
-                  color: EasySubwayAccessibleColors.contentSecondary,
+                  color: EasySubwayPalette.of(context).contentSecondary,
                 ),
               ),
           ],
@@ -96,7 +96,7 @@ class _StationDetailContextChrome extends StatelessWidget {
                   detail.displayName,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: EasySubwayFontWeight.emphasis,
-                    color: EasySubwayAccessibleColors.text,
+                    color: EasySubwayPalette.of(context).text,
                     height: 1.2,
                   ),
                 ),
@@ -143,7 +143,7 @@ class _NeighborStationButton extends StatelessWidget {
         style: TextButton.styleFrom(
           minimumSize: const Size(48, EasySubwayTouchTarget.general),
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          foregroundColor: EasySubwayAccessibleColors.secondaryText,
+          foregroundColor: EasySubwayPalette.of(context).secondaryText,
         ),
         child: Text(
           alignment == Alignment.centerRight
@@ -196,7 +196,7 @@ class _StationDetailDirectionBar extends StatelessWidget {
           rightName: nextName,
           stationName: detail.nameKo,
           badgeText: '',
-          lineColor: line?.badgeColor ?? EasySubwayAccessibleColors.primary,
+          lineColor: line?.badgeColor ?? EasySubwayPalette.of(context).primary,
           onLeftNameTap: prev != null && onSelect != null
               ? () => onSelect(prev)
               : null,
@@ -271,7 +271,7 @@ class _StationDetailSectionTitle extends StatelessWidget {
         title,
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
           fontWeight: EasySubwayFontWeight.emphasis,
-          color: EasySubwayAccessibleColors.text,
+          color: EasySubwayPalette.of(context).text,
           fontSize: 15,
           letterSpacing: 0,
           height: 1.25,

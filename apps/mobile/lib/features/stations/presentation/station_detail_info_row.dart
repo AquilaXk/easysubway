@@ -21,9 +21,9 @@ class StationDetailInfoRow extends StatelessWidget {
         ? AppSvgIcon.tabler(
             svgIconName!,
             size: 20,
-            color: EasySubwayAccessibleColors.primary,
+            color: EasySubwayPalette.of(context).primary,
           )
-        : Icon(icon, size: 22, color: EasySubwayAccessibleColors.primary);
+        : Icon(icon, size: 22, color: EasySubwayPalette.of(context).primary);
     return Row(
       children: [
         leading,
@@ -32,7 +32,7 @@ class StationDetailInfoRow extends StatelessWidget {
           child: Text(
             text,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
               height: 1.3,
             ),
           ),

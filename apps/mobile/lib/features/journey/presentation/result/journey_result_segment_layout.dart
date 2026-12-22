@@ -12,6 +12,7 @@ class _WalkSegmentBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return SizedBox(
       height: barHeight,
       child: minutesLabel == null
@@ -22,7 +23,7 @@ class _WalkSegmentBar extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 textAlign: TextAlign.center,
-                style: JourneySegmentBar._walkMinutesStyle,
+                style: JourneySegmentBar._walkMinutesStyle(colors),
               ),
             ),
     );
@@ -94,6 +95,7 @@ class _ProportionalWrap extends MultiChildRenderObjectWidget {
     required this.isWalkFlags,
     required this.barHeight,
     required this.walkTop,
+    required this.trackColor,
     required super.children,
     super.key,
   });
@@ -102,10 +104,17 @@ class _ProportionalWrap extends MultiChildRenderObjectWidget {
   final List<bool> isWalkFlags;
   final double barHeight;
   final double walkTop;
+  final Color trackColor;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderProportionalWrap(weights, isWalkFlags, barHeight, walkTop);
+      _RenderProportionalWrap(
+        weights,
+        isWalkFlags,
+        barHeight,
+        walkTop,
+        trackColor,
+      );
 
   @override
   void updateRenderObject(
@@ -116,7 +125,8 @@ class _ProportionalWrap extends MultiChildRenderObjectWidget {
       ..weights = weights
       ..isWalkFlags = isWalkFlags
       ..barHeight = barHeight
-      ..walkTop = walkTop;
+      ..walkTop = walkTop
+      ..trackColor = trackColor;
   }
 }
 
@@ -134,6 +144,7 @@ class _RenderProportionalWrap extends RenderBox
     this._isWalkFlags,
     this._barHeight,
     this._walkTop,
+    this._trackColor,
   );
 
   static const _gap = JourneySegmentBar._gap;
@@ -143,6 +154,7 @@ class _RenderProportionalWrap extends RenderBox
   List<bool> _isWalkFlags;
   double _barHeight;
   double _walkTop;
+  Color _trackColor;
 
   set weights(List<int> value) {
     if (listEquals(value, _weights)) return;
@@ -165,6 +177,12 @@ class _RenderProportionalWrap extends RenderBox
   set walkTop(double value) {
     if (_walkTop == value) return;
     _walkTop = value;
+    markNeedsPaint();
+  }
+
+  set trackColor(Color value) {
+    if (_trackColor == value) return;
+    _trackColor = value;
     markNeedsPaint();
   }
 
@@ -230,8 +248,7 @@ class _RenderProportionalWrap extends RenderBox
   @override
   void paint(PaintingContext context, Offset offset) {
     final children = _children;
-    final trackPaint = Paint()
-      ..color = EasySubwayAccessibleColors.surfaceSubtle;
+    final trackPaint = Paint()..color = _trackColor;
     final radius = Radius.circular(_barHeight / 2);
     for (var index = 0; index < children.length; index++) {
       if (index >= _isWalkFlags.length || !_isWalkFlags[index]) continue;

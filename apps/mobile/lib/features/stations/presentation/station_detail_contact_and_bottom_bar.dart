@@ -1,5 +1,17 @@
 part of 'station_detail_body.dart';
 
+double _contactLabelWidth(BuildContext context, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: '전화번호', style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width <= 64 ? 64.0 : painter.width + 8;
+  painter.dispose();
+  return width;
+}
+
 class _StationOfficeContactSection extends StatelessWidget {
   const _StationOfficeContactSection({required this.detail});
 
@@ -78,6 +90,12 @@ class _StationOfficeContactButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasLineName = lineName.isNotEmpty;
+    final labelStyle = const TextStyle(
+      fontSize: 15,
+      fontWeight: EasySubwayFontWeight.regular,
+      color: EasySubwayAccessibleColors.secondaryText,
+    );
+    final labelWidth = _contactLabelWidth(context, labelStyle);
     final semanticLabel = hasLineName
         ? '$lineName, 역무실에 전화하기, ${contact.spokenPhone}'
         : '역무실에 전화하기, ${contact.spokenPhone}';
@@ -92,18 +110,23 @@ class _StationOfficeContactButton extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 64,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                showLabel ? '전화번호' : '',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: EasySubwayFontWeight.regular,
-                  color: EasySubwayAccessibleColors.secondaryText,
-                ),
-              ),
-            ),
+            width: labelWidth,
+            child: showLabel
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      '전화번호',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: EasySubwayFontWeight.regular,
+                        color: EasySubwayPalette.of(context).secondaryText,
+                      ),
+                    ),
+                  )
+                : null,
           ),
           Expanded(
             child: InkWell(
@@ -121,21 +144,23 @@ class _StationOfficeContactButton extends StatelessWidget {
                     children: [
                       Text(
                         contact.phone,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: EasySubwayFontWeight.regular,
-                          color: EasySubwayAccessibleColors.primary,
+                          color: EasySubwayPalette.of(context).primary,
                           decoration: TextDecoration.underline,
-                          decorationColor: EasySubwayAccessibleColors.primary,
+                          decorationColor: EasySubwayPalette.of(
+                            context,
+                          ).primary,
                         ),
                       ),
                       if (hasLineName)
                         Text(
                           lineName,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: EasySubwayFontWeight.regular,
-                            color: EasySubwayAccessibleColors.secondaryText,
+                            color: EasySubwayPalette.of(context).secondaryText,
                           ),
                         ),
                     ],

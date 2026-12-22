@@ -10,12 +10,12 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           label: message,
           child: ExcludeSemantics(
             child: Material(
-              color: EasySubwayAccessibleColors.surfaceDefault,
+              color: EasySubwayPalette.of(context).surfaceDefault,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                side: const BorderSide(
-                  color: EasySubwayAccessibleColors.statusDangerContent,
+                side: BorderSide(
+                  color: EasySubwayPalette.of(context).statusDangerContent,
                 ),
               ),
               child: Padding(
@@ -26,8 +26,8 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                 child: Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: EasySubwayAccessibleColors.statusDangerContent,
+                  style: TextStyle(
+                    color: EasySubwayPalette.of(context).statusDangerContent,
                     fontSize: 13,
                     fontWeight: EasySubwayFontWeight.emphasis,
                   ),
@@ -74,7 +74,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
               return;
             }
             if (_selectedTrainId != null) {
-              _updateCanvasState(() => _selectedTrainId = null);
+              _updateCanvasState(() {
+                _selectedTrainId = null;
+                _clearSelectedTrainCongestion();
+              });
             }
             _openNearestStation(details.localPosition, hitGeometry, camera);
           },
@@ -217,6 +220,16 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     final lineColors = _structuredLineColorsCache!;
     final labelTextByStationId = _structuredLabelTextCache!;
     final lineBadgeLabelByLineId = _structuredLineBadgeLabelCache!;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final largeText = textScale > 1.01;
+    final basemapAssetId = routeMapBasemapRegionId(data.selectedRegion);
+    final stationLabels = basemapAssetId == null
+        ? null
+        : _ownerLabelsByRegion?[basemapAssetId];
+    final hasStationLabels = stationLabels?.isNotEmpty ?? false;
+    final logoObstacles = basemapAssetId == null
+        ? const <Rect>[]
+        : (_ownerLogoObstacleRectsByRegion?[basemapAssetId] ?? const <Rect>[]);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -228,7 +241,26 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           highlightedLineId: widget.focusedLine?.lineId,
           assets: widget.basemapAssets,
           onFailureMessageChanged: _handleBasemapFailureMessageChanged,
+          stripStationLabels: largeText,
+          stationLabelsByStationName: stationLabels,
         ),
+        if (largeText && hasStationLabels)
+          RouteMapLargeTextLabelsOverlay(
+            labelsByStationName: stationLabels!,
+            map: map,
+            design: RouteMapDesignSpace(
+              designScale: _structuredDesignScaleCache ?? 1.0,
+            ),
+            camera: camera,
+            sourceOrigin: sourceOrigin,
+            labelScale: textScale,
+            logoObstacleRectsSource: logoObstacles,
+            colors: Theme.of(context).brightness == Brightness.dark
+                ? RouteMapRenderColors.dark
+                : RouteMapRenderColors.light,
+            topInset: _obscuredTop,
+            bottomInset: _obscuredBottom,
+          ),
         StructuredRouteMapView(
           map: map,
           camera: camera,
@@ -318,7 +350,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
         priorityLineId: priorityLineId,
       );
       if (!visibleByZoom && _selectedTrainId != null) {
-        _updateCanvasState(() => _selectedTrainId = null);
+        _updateCanvasState(() {
+          _selectedTrainId = null;
+          _clearSelectedTrainCongestion();
+        });
       }
     });
   }
@@ -352,16 +387,58 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     if (hit == null) {
       return false;
     }
-    _selectRealtimeTrain(hit.train.id);
+    _selectRealtimeTrain(hit.train);
     return true;
   }
 
-  void _selectRealtimeTrain(String trainId) {
+  void _clearSelectedTrainCongestion() {
+    _trainCongestionRequestId++;
+    _selectedTrainCongestion = null;
+    _selectedTrainCongestionTrainId = null;
+  }
+
+  void _selectRealtimeTrain(ProjectedRealtimeTrain train) {
+    final requestId = _trainCongestionRequestId + 1;
     _updateCanvasState(() {
       _selectedStation = null;
-      _selectedTrainId = trainId;
+      _selectedTrainId = train.id;
+      _trainCongestionRequestId = requestId;
+      _selectedTrainCongestion = null;
+      _selectedTrainCongestionTrainId = null;
     });
     widget.onSelectionDismissed();
+    final repository = widget.realtimeTrainCongestionRepository;
+    if (repository != null &&
+        supportsRealtimeTrainCongestion(train.canonicalLineId)) {
+      unawaited(_loadTrainCongestion(repository, train, requestId));
+    }
+  }
+
+  Future<void> _loadTrainCongestion(
+    RealtimeTrainCongestionRepository repository,
+    ProjectedRealtimeTrain train,
+    int requestId,
+  ) async {
+    try {
+      final snapshot = await repository.trainCongestion(
+        RealtimeTrainCongestionQuery(
+          lineId: train.canonicalLineId,
+          trainNo: train.trainNo,
+        ),
+      );
+      if (!mounted ||
+          requestId != _trainCongestionRequestId ||
+          _selectedTrainId != train.id ||
+          !snapshot.hasCars) {
+        return;
+      }
+      _updateCanvasState(() {
+        _selectedTrainCongestion = snapshot;
+        _selectedTrainCongestionTrainId = train.id;
+      });
+    } catch (_) {
+      // 조회 실패 시 혼잡도 영역만 숨기고 열차 정보 팝오버는 그대로 둔다.
+    }
   }
 
   List<Widget> _buildRealtimeTrainHitTargets(
@@ -415,7 +492,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                       child: GestureDetector(
                         key: Key('realtimeTrainHitTarget-${marker.train.id}'),
                         behavior: HitTestBehavior.translucent,
-                        onTap: () => _selectRealtimeTrain(marker.train.id),
+                        onTap: () => _selectRealtimeTrain(marker.train),
                       ),
                     ),
                   ),
@@ -454,6 +531,11 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           if (train == null) {
             return const SizedBox.shrink();
           }
+          final congestion = _selectedTrainCongestionTrainId == train.id
+              ? _selectedTrainCongestion
+              : null;
+          final hasCongestion =
+              congestion != null && congestion.cars.isNotEmpty;
           final anchor = camera.sourceToViewportPoint(
             train.sourcePosition - geometry.origin,
           );
@@ -463,9 +545,9 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           const margin = 12.0;
           final cardWidth = math.min(
             constraints.maxWidth - margin * 2,
-            188.0 * textScale,
+            (hasCongestion ? 328.0 : 188.0) * textScale,
           );
-          final cardHeight = 104.0 * textScale;
+          final cardHeight = (hasCongestion ? 212.0 : 104.0) * textScale;
           final maxLeft = math.max(
             margin,
             constraints.maxWidth - cardWidth - margin,
@@ -488,8 +570,11 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                 width: cardWidth,
                 child: RealtimeTrainPopover(
                   train: train,
-                  onClose: () =>
-                      _updateCanvasState(() => _selectedTrainId = null),
+                  congestion: congestion,
+                  onClose: () => _updateCanvasState(() {
+                    _selectedTrainId = null;
+                    _clearSelectedTrainCongestion();
+                  }),
                 ),
               ),
             ],

@@ -654,4 +654,18 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();
   });
+
+  testWidgets('고대비 가로 compact 스트립에서도 동작 타일을 강조 테두리로 그린다', (tester) async {
+    await _pump(
+      tester,
+      width: 366,
+      maxHeight: 110,
+      textScale: 2.0,
+      highContrast: true,
+    );
+
+    expect(find.text('실시간'), findsOneWidget);
+    expect(find.text('전체 시간표'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

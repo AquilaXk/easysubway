@@ -27,8 +27,8 @@ const easySubwaySearchFieldBorderWidth = 1.0;
 
 /// 검색·출발/도착/경유 박스 외곽선.
 /// secondary border 역할색으로 일반 구분선과 분리한다.
-const easySubwaySearchFieldBorderColor =
-    EasySubwayAccessibleColors.interactionSecondaryBorder;
+Color easySubwaySearchFieldBorderColor(EasySubwayPalette colors) =>
+    colors.interactionSecondaryBorder;
 
 /// 페이지 검색 필드([EasySubwaySearchField.pageStyle])의 시각 박스 높이(48).
 const easySubwayPageSearchFieldHeight = 48.0;
@@ -43,8 +43,8 @@ const easySubwaySearchFieldIconSize = 22.0;
 const easySubwaySearchFieldIconGap = 8.0;
 
 /// hint(placeholder) 텍스트 스타일. secondaryText·17·regular·height 미지정.
-const easySubwaySearchFieldHintStyle = TextStyle(
-  color: EasySubwayAccessibleColors.secondaryText,
+TextStyle easySubwaySearchFieldHintStyle(EasySubwayPalette colors) => TextStyle(
+  color: colors.inkSecondary,
   fontSize: 17,
   fontWeight: EasySubwayFontWeight.regular,
 );
@@ -54,11 +54,12 @@ const easySubwaySearchFieldHintStyle = TextStyle(
 /// height를 지정하면 hint와 glyph 중심이 어긋나 편집 텍스트가 시각 박스 중앙
 /// 보다 위로 뜨는 회귀가 있었다. hint와 동일 메트릭을 공유해 중앙 정합을
 /// 보장한다.
-const easySubwaySearchFieldInputStyle = TextStyle(
-  color: EasySubwayAccessibleColors.text,
-  fontSize: 17,
-  fontWeight: EasySubwayFontWeight.regular,
-);
+TextStyle easySubwaySearchFieldInputStyle(EasySubwayPalette colors) =>
+    TextStyle(
+      color: colors.ink,
+      fontSize: 17,
+      fontWeight: EasySubwayFontWeight.regular,
+    );
 
 /// 홈 편집 모드와 역 검색 화면이 공유하는 편집 가능한 검색 입력 필드. 바깥
 /// 터치타겟(56)은 확보하되, 안쪽 시각 박스는 고정 높이(홈 40px, [pageStyle]
@@ -111,6 +112,7 @@ class EasySubwaySearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final editController = controller;
     // #2090: 시스템 글자 배율을 키우면 고정 높이(시각 박스 40·입력 필드 48/56)가
     // 확대된 입력 줄을 세로로 잘라 WCAG 1.4.4를 위반한다. 배율에 비례해 시각 박스와
@@ -158,11 +160,11 @@ class EasySubwaySearchField extends StatelessWidget {
             key: const Key('heroStationSearchInputBox'),
             height: visualBoxHeight,
             decoration: BoxDecoration(
-              color: EasySubwayAccessibleColors.searchFieldSurface,
+              color: colors.surface,
               border: Border.all(
                 color: isPageField
-                    ? EasySubwayAccessibleColors.line
-                    : easySubwaySearchFieldBorderColor,
+                    ? colors.line
+                    : easySubwaySearchFieldBorderColor(colors),
                 width: easySubwaySearchFieldBorderWidth,
               ),
               borderRadius: easySubwaySearchFieldRadius,
@@ -178,10 +180,10 @@ class EasySubwaySearchField extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const AppSvgIcon.tabler(
+                  AppSvgIcon.tabler(
                     'search',
                     size: easySubwaySearchFieldIconSize,
-                    color: EasySubwayAccessibleColors.iconMuted,
+                    color: colors.inkMuted,
                   ),
                   const SizedBox(width: easySubwaySearchFieldIconGap),
                   Expanded(
@@ -235,7 +237,7 @@ class EasySubwaySearchField extends StatelessWidget {
                               // 메트릭(fontSize 17·regular·height 미지정)으로 두고 색만
                               // 본문색으로 바꾼다. 두 style이 다른 height를 가지면
                               // hint와 편집 텍스트의 glyph 중심이 어긋난다.
-                              style: easySubwaySearchFieldInputStyle,
+                              style: easySubwaySearchFieldInputStyle(colors),
                               // isDense + contentPadding 0 으로 필드 고유 높이를 글자
                               // 줄 높이로 만들고 Center로 중앙 정렬한다. isCollapsed·
                               // floatingLabelBehavior는 각각 탭 타깃·부유 라벨 회귀
@@ -245,7 +247,9 @@ class EasySubwaySearchField extends StatelessWidget {
                                     ? hintText
                                     : null,
                                 hint: _buildSemanticsExcludedHint(context),
-                                hintStyle: easySubwaySearchFieldHintStyle,
+                                hintStyle: easySubwaySearchFieldHintStyle(
+                                  colors,
+                                ),
                                 isDense: true,
                                 contentPadding: EdgeInsets.zero,
                                 border: InputBorder.none,
@@ -286,7 +290,7 @@ class EasySubwaySearchField extends StatelessWidget {
                           icon: AppSvgIcon.tabler(
                             isPageField ? 'circle-x' : 'x',
                             size: easySubwaySearchFieldIconSize,
-                            color: EasySubwayAccessibleColors.iconMuted,
+                            color: colors.inkMuted,
                           ),
                         );
                       },
@@ -310,9 +314,10 @@ class EasySubwaySearchField extends StatelessWidget {
     if (semanticsLabel == null) {
       return null;
     }
+    final colors = EasySubwayPalette.of(context);
     final style = Theme.of(context).textTheme.bodyLarge!
-        .merge(easySubwaySearchFieldInputStyle)
-        .merge(easySubwaySearchFieldHintStyle);
+        .merge(easySubwaySearchFieldInputStyle(colors))
+        .merge(easySubwaySearchFieldHintStyle(colors));
     return ExcludeSemantics(
       child: Text(
         hintText,
@@ -365,8 +370,9 @@ class EasySubwaySearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return ColoredBox(
-      color: EasySubwayAccessibleColors.topBarSurface,
+      color: colors.topBarSurface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -389,10 +395,10 @@ class EasySubwaySearchBar extends StatelessWidget {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         padding: EdgeInsets.zero,
                       ),
-                      icon: const AppSvgIcon.tabler(
+                      icon: AppSvgIcon.tabler(
                         'arrow-left',
                         size: 26,
-                        color: EasySubwayAccessibleColors.onPrimary,
+                        color: colors.topBarForeground,
                       ),
                     ),
                   Expanded(

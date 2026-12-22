@@ -3,6 +3,7 @@ import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_exit_section.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -193,6 +194,59 @@ void main() {
       expect(presentExit.semanticLabel, contains('계단만 있는 길 있음'));
     },
   );
+
+  for (final scale in [1.0, 1.3, 1.5]) {
+    testWidgets('지도 실패 안내 문구는 글자 $scale배에서도 지도 확대 버튼에 가리지 않는다', (tester) async {
+      tester.view.physicalSize = const Size(384, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(384, 900),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: StationExitSection(
+                  station: _station,
+                  exits: [_exits.first],
+                  mapLauncher: _RecordingMapLauncher(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final messageFinder = find.text('지도 미리보기를 표시하지 못했습니다.');
+      final detailFinder = find.text('지도 서비스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+      expect(messageFinder, findsOneWidget);
+      expect(detailFinder, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(detailFinder).didExceedMaxLines,
+        isFalse,
+      );
+
+      final buttonRect = tester.getRect(
+        find.byKey(const Key('stationExitMapExpandButton')),
+      );
+      final panelRect = tester.getRect(
+        find.byKey(const Key('stationExitMapPreview')),
+      );
+      final messageRect = tester.getRect(messageFinder);
+      final detailRect = tester.getRect(detailFinder);
+      expect(panelRect.contains(buttonRect.center), isTrue);
+      expect(messageRect.overlaps(buttonRect), isFalse);
+      expect(detailRect.overlaps(buttonRect), isFalse);
+      expect(detailRect.bottom, lessThanOrEqualTo(buttonRect.top));
+    });
+  }
 
   testWidgets(
     'stationExitMapExpandButton은 48dp 이상 히트 박스와 출구정보 제목과 분리된 독립 버튼 시맨틱스를 가진다',

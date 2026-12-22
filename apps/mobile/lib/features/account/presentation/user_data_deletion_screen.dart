@@ -48,8 +48,10 @@ class UserDataDeletionAccessItem extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 60),
           child: SubwayTile(
             leadingIconName: 'trash',
-            leadingColor: EasySubwayAccessibleColors.statusDangerContent,
-            leadingSurfaceColor: EasySubwayAccessibleColors.statusDangerSurface,
+            leadingColor: EasySubwayPalette.of(context).statusDangerContent,
+            leadingSurfaceColor: EasySubwayPalette.of(
+              context,
+            ).statusDangerSurface,
             title: copy.title,
             subtitle: copy.helperText,
             onTap: openDeletionScreen,
@@ -166,7 +168,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
     ];
     return Scaffold(
       key: const Key('userDataDeletionScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('userDataDeletionAppBar'),
@@ -186,15 +188,15 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
                   height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2.5),
                 )
-              : const AppSvgIcon.tabler(
+              : AppSvgIcon.tabler(
                   'trash',
                   size: 20,
-                  color: EasySubwayAccessibleColors.surface,
+                  color: EasySubwayPalette.of(context).surface,
                 ),
           label: Text(_isDeleting ? '삭제 중' : copy.title),
           style: FilledButton.styleFrom(
-            backgroundColor: EasySubwayAccessibleColors.red,
-            foregroundColor: EasySubwayAccessibleColors.surface,
+            backgroundColor: EasySubwayPalette.of(context).red,
+            foregroundColor: EasySubwayPalette.of(context).surface,
           ),
         ),
       ),
@@ -204,7 +206,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
           children: [
             ColoredBox(
               key: const Key('userDataDeletionSectionHeader'),
-              color: EasySubwayAccessibleColors.scaffoldSurface,
+              color: EasySubwayPalette.of(context).scaffoldSurface,
               child: SizedBox(
                 width: double.infinity,
                 child: Padding(
@@ -214,7 +216,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
                     child: Text(
                       '삭제 전에 확인해 주세요',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: EasySubwayAccessibleColors.secondaryText,
+                        color: EasySubwayPalette.of(context).secondaryText,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         height: 1.25,
                       ),
@@ -224,7 +226,7 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
               ),
             ),
             ColoredBox(
-              color: EasySubwayAccessibleColors.surface,
+              color: EasySubwayPalette.of(context).surface,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
                 child: Column(
@@ -262,8 +264,8 @@ class _UserDataDeletionScreenState extends State<UserDataDeletionScreen> {
                   key: const Key('dataDeletionConfirmButton'),
                   onPressed: () => Navigator.of(context).pop(true),
                   style: FilledButton.styleFrom(
-                    backgroundColor: EasySubwayAccessibleColors.red,
-                    foregroundColor: EasySubwayAccessibleColors.surface,
+                    backgroundColor: EasySubwayPalette.of(context).red,
+                    foregroundColor: EasySubwayPalette.of(context).surface,
                   ),
                   child: const Text('삭제'),
                 ),
@@ -326,7 +328,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       key: const Key('userDataDeletionResultScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('userDataDeletionResultAppBar'),
@@ -339,10 +341,10 @@ class UserDataDeletionResultScreen extends StatelessWidget {
         child: FilledButton.icon(
           key: const Key('dataDeletionResultStartButton'),
           onPressed: onRestart,
-          icon: const AppSvgIcon.tabler(
+          icon: AppSvgIcon.tabler(
             'refresh',
             size: 20,
-            color: EasySubwayAccessibleColors.onPrimary,
+            color: EasySubwayPalette.of(context).onPrimary,
           ),
           label: const Text('처음부터 시작'),
         ),
@@ -352,21 +354,21 @@ class UserDataDeletionResultScreen extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 32),
           children: [
             ColoredBox(
-              color: EasySubwayAccessibleColors.surface,
+              color: EasySubwayPalette.of(context).surface,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 28, 20, 18),
                 child: Column(
                   children: [
-                    const AppSvgIcon.tabler(
+                    AppSvgIcon.tabler(
                       'circle-check',
-                      color: EasySubwayAccessibleColors.mintDark,
+                      color: EasySubwayPalette.of(context).mintDark,
                       size: 56,
                     ),
                     const SizedBox(height: 16),
                     Text(
                       '내 정보가 삭제됐어요',
                       style: textTheme.titleLarge?.copyWith(
-                        color: EasySubwayAccessibleColors.text,
+                        color: EasySubwayPalette.of(context).text,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         height: 1.25,
                       ),
@@ -376,7 +378,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                     Text(
                       '앱이 처음 사용하는 상태로 돌아갑니다.',
                       style: textTheme.bodyLarge?.copyWith(
-                        color: EasySubwayAccessibleColors.mutedText,
+                        color: EasySubwayPalette.of(context).mutedText,
                         height: 1.35,
                       ),
                       textAlign: TextAlign.center,
@@ -386,7 +388,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
               ),
             ),
             ColoredBox(
-              color: EasySubwayAccessibleColors.scaffoldSurface,
+              color: EasySubwayPalette.of(context).scaffoldSurface,
               child: SizedBox(
                 width: double.infinity,
                 child: Padding(
@@ -396,7 +398,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                     child: Text(
                       '이용 안내',
                       style: textTheme.bodyMedium?.copyWith(
-                        color: EasySubwayAccessibleColors.secondaryText,
+                        color: EasySubwayPalette.of(context).secondaryText,
                         fontWeight: EasySubwayFontWeight.emphasis,
                         height: 1.25,
                       ),
@@ -406,15 +408,15 @@ class UserDataDeletionResultScreen extends StatelessWidget {
               ),
             ),
             ColoredBox(
-              color: EasySubwayAccessibleColors.surface,
+              color: EasySubwayPalette.of(context).surface,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const AppSvgIcon.tabler(
+                    AppSvgIcon.tabler(
                       'map',
-                      color: EasySubwayAccessibleColors.primary,
+                      color: EasySubwayPalette.of(context).primary,
                       size: 24,
                     ),
                     const SizedBox(width: 12),
@@ -422,7 +424,7 @@ class UserDataDeletionResultScreen extends StatelessWidget {
                       child: Text(
                         '노선도와 역 정보는 계속 제공합니다',
                         style: textTheme.bodyLarge?.copyWith(
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                           height: 1.35,
                         ),
                       ),
@@ -452,10 +454,10 @@ class _UserDataNoticeBullet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = emphasis
-        ? EasySubwayAccessibleColors.red
+        ? EasySubwayPalette.of(context).red
         : muted
-        ? EasySubwayAccessibleColors.mutedText
-        : EasySubwayAccessibleColors.text;
+        ? EasySubwayPalette.of(context).mutedText
+        : EasySubwayPalette.of(context).text;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -466,8 +468,8 @@ class _UserDataNoticeBullet extends StatelessWidget {
             height: 5,
             decoration: ShapeDecoration(
               color: emphasis
-                  ? EasySubwayAccessibleColors.red
-                  : EasySubwayAccessibleColors.secondaryText,
+                  ? EasySubwayPalette.of(context).red
+                  : EasySubwayPalette.of(context).secondaryText,
               shape: const CircleBorder(),
             ),
           ),

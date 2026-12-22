@@ -191,7 +191,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
 
   /// 입력 필드 placeholder는 진입 경로(일반 검색·출발/도착/경유 슬롯)와 무관하게
   /// 동일한 문구를 쓴다.
-  String get _searchInputHint => '역명 검색 · 즐겨찾기';
+  String get _searchInputHint => '역명 검색';
 
   /// 큰 타이틀 화면을 없앤 대신, 입력 필드 자체의 시맨틱에 "무엇을 고르는 중인지"를
   /// 인코딩해 TalkBack이 출발/도착/일반 검색 의도를 그대로 전달하게 한다.
@@ -269,7 +269,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     final topPadding = MediaQuery.paddingOf(context).top;
     return Scaffold(
       key: const Key('stationSearchScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: PreferredSize(
         preferredSize: Size.fromHeight(
           topPadding + topBarHeight + easySubwaySearchBarDividerHeight,
@@ -278,7 +278,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
           value: SystemUiOverlayStyle.light,
           child: Material(
             key: const Key('stationSearchAppBar'),
-            color: EasySubwayAccessibleColors.topBarSurface,
+            color: EasySubwayPalette.of(context).topBarSurface,
             elevation: 0,
             child: EasySubwaySearchBar(
               field: searchInputField,
