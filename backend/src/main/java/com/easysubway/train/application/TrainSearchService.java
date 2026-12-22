@@ -159,12 +159,16 @@ public class TrainSearchService {
 		}
 		if (trainType != null) requireSupported(trainType);
 		String folded = normalizedQuery.toLowerCase(Locale.ROOT);
+		String foldedWithoutSuffix = folded.endsWith("역") && folded.length() > 1
+			? folded.substring(0, folded.length() - 1)
+			: null;
 		CatalogEntry catalog = catalogWithMetadata(requestDeadline());
 		List<IndexedStation> indexedStations = catalog.sortedIndexedStations();
 		List<Station> stations = new ArrayList<>();
 		for (int i = 0, size = indexedStations.size(); i < size; i++) {
 			IndexedStation indexed = indexedStations.get(i);
-			if (indexed.foldedName().contains(folded)) {
+			if (indexed.foldedName().contains(folded)
+				|| (foldedWithoutSuffix != null && indexed.foldedName().contains(foldedWithoutSuffix))) {
 				stations.add(indexed.station());
 			}
 		}

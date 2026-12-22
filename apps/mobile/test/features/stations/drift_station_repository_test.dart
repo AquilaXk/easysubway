@@ -14,6 +14,59 @@ import 'package:easysubway_mobile/features/stations/domain/station_repositories.
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('로컬 역 검색은 초성 ㅅㅇ 질의에서 역명 기준 서울역을 상위에 포함한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.customStatement('''
+      INSERT INTO stations
+        (id, name_ko, name_en, name_sub, normalized_name, region,
+         data_quality_level, data_source_type)
+      VALUES
+        ('station-seoul', '서울역', 'Seoul Station', '', '서울역', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-sau', '사우', '', '', '사우', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-samyang', '삼양', '', '', '삼양', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-seowon', '서원', '', '', '서원', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-suwon', '수원', '', '', '수원', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-suyu', '수유', '', '', '수유', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-sungui', '숭의', '', '', '숭의', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-siu', '시우', '', '', '시우', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-sinwon', '신원', '', '', '신원', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-gongneung', '공릉', '', '서울과학기술대', '공릉', '수도권', 'LEVEL_1', 'OFFICIAL_FILE')
+    ''');
+    final repository = DriftStationRepository(database: database);
+
+    final results = await repository.searchStations('ㅅㅇ');
+    final names = results.map((station) => station.nameKo).toList();
+
+    expect(names, contains('서울역'));
+    expect(names.take(3), contains('서울역'));
+  });
+
+  test('로컬 영문 검색 seoul은 서울역을 1순위로 두고 접두 일치를 부분 일치보다 앞세운다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.customStatement('''
+      INSERT INTO stations
+        (id, name_ko, name_en, name_sub, normalized_name, region,
+         data_quality_level, data_source_type)
+      VALUES
+        ('station-seoul', '서울역', 'Seoul Station', '', '서울역', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-gyeongma', '경마공원', 'Seoul Racecourse Park', '', '경마공원', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-gyodae', '교대', 'Seoul Nat''l Univ. of Education', '', '교대', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-seoulforest', '서울숲', 'Seoul Forest', '', '서울숲', '수도권', 'LEVEL_1', 'OFFICIAL_FILE'),
+        ('station-gangbyeon', '강변', 'Gangbyeon(Dongseoul Bus Terminal)', '', '강변', '수도권', 'LEVEL_1', 'OFFICIAL_FILE')
+    ''');
+    final repository = DriftStationRepository(database: database);
+
+    final results = await repository.searchStations('seoul');
+    final names = results.map((station) => station.nameKo).toList();
+
+    expect(names.first, '서울역');
+    expect(names.last, '강변');
+    expect(names.indexOf('강변'), greaterThan(names.indexOf('경마공원')));
+    expect(names.indexOf('강변'), greaterThan(names.indexOf('서울숲')));
+  });
+
   test('로컬 역 검색은 역명·역 suffix·영문명만으로 찾는다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);

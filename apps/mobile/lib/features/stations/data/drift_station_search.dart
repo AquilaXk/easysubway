@@ -479,11 +479,12 @@ class _LocalStationSummary {
   int? _bloom64Cache;
 
   /// 검색은 역 이름만 본다(한글명·영문명·일본어명·중국어명·부역명).
+  /// `서울역`·`Seoul Station`처럼 `역`/`Station`이 이름에 포함된 역도
+  /// 접미사를 뗀 기본 이름으로 정확 일치·초성 일치를 인식한다.
   List<String> get _normalizedTerms {
     return _normalizedTermsCache ??= [
-      nameKo,
-      '$nameKo역',
-      nameEn,
+      ..._koreanNameSearchTerms(nameKo),
+      ..._englishNameSearchTerms(nameEn),
       nameJa,
       nameZhHans,
       nameZhHant,
@@ -523,13 +524,12 @@ class _LocalStationSummary {
   }
 
   StationSearchIndexStationRow toIndexRow() {
-    final korean = <String>[
-      _normalize(nameKo),
-      _normalize('$nameKo역'),
-    ].where((term) => term.isNotEmpty).toList(growable: false);
-    final english = <String>[
-      _normalize(nameEn),
-    ].where((term) => term.isNotEmpty).toList(growable: false);
+    final korean = _koreanNameSearchTerms(
+      nameKo,
+    ).map(_normalize).where((term) => term.isNotEmpty).toList(growable: false);
+    final english = _englishNameSearchTerms(
+      nameEn,
+    ).where((term) => term.isNotEmpty).toList(growable: false);
     final japanese = <String>[
       _normalize(nameJa),
     ].where((term) => term.isNotEmpty).toList(growable: false);
@@ -712,6 +712,40 @@ const _hangulJongseongCompat = <String>[
 
 String _normalize(String value) {
   return value.toLowerCase().replaceAll(_whitespacePattern, '').trim();
+}
+
+/// 한글 역명 검색 term. 이름에 이미 `역`이 있으면 뗀 기본 이름을,
+/// 없으면 `역`을 붙인 이름을 함께 둬 `서울`·`서울역` 질의 모두 같은 역을 찾는다.
+List<String> _koreanNameSearchTerms(String nameKo) {
+  final normalized = _normalize(nameKo);
+  if (normalized.isEmpty) {
+    return const [];
+  }
+  if (normalized.endsWith('역') && normalized.length > 1) {
+    return [normalized, normalized.substring(0, normalized.length - 1)];
+  }
+  return [normalized, '$normalized역'];
+}
+
+/// 영문 역명 검색 term. 끝의 `Station`을 뗀 기본 이름도 함께 둬
+/// `Seoul Station`이 `seoul` 정확 일치로 최상위에 오게 한다.
+List<String> _englishNameSearchTerms(String nameEn) {
+  final normalized = _normalize(nameEn);
+  if (normalized.isEmpty) {
+    return const [];
+  }
+  const stationSuffix = 'station';
+  if (normalized.length > stationSuffix.length &&
+      normalized.endsWith(stationSuffix)) {
+    final base = normalized.substring(
+      0,
+      normalized.length - stationSuffix.length,
+    );
+    if (base.isNotEmpty) {
+      return [normalized, base];
+    }
+  }
+  return [normalized];
 }
 
 /// 질의 자모 수에 비례한 편집거리 허용치. 너무 짧은 질의는 퍼지 대상에서 뺀다.

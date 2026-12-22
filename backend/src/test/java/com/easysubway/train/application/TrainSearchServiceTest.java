@@ -624,6 +624,19 @@ class TrainSearchServiceTest {
 	}
 
 	@Test
+	void stationSearchMatchesNamesWithTrailingStationSuffix() {
+		provider.catalogStations = List.of(
+			new Station("NAT010000", "서울"),
+			new Station("NAT011668", "대전"),
+			new Station("NAT014445", "부산")
+		);
+
+		assertThat(service.stations("부산역", null)).extracting(Station::name).containsExactly("부산");
+		assertThat(service.stations("서울역", null)).extracting(Station::name).containsExactly("서울");
+		assertThat(service.stations("대전", null)).extracting(Station::name).containsExactly("대전");
+	}
+
+	@Test
 	void rejectsStructurallyInvalidSearchBeforeCatalogLookup() {
 		assertThatThrownBy(() -> service.search(null))
 			.isInstanceOf(TrainSearchService.TrainSearchFailure.class)
@@ -951,6 +964,10 @@ class TrainSearchServiceTest {
 		private volatile String failingTrainType;
 		private volatile Runnable beforeCatalogReturn = () -> {};
 		private volatile Runnable beforeSearchReturn = () -> {};
+		private volatile List<Station> catalogStations = List.of(
+			new Station("NAT010000", "서울"),
+			new Station("NAT011668", "대전")
+		);
 		private volatile List<TrainType> catalogTrainTypes = List.of(
 			new TrainType("KTX", "KTX", List.of("00", "10")),
 			new TrainType("ITX_CHEONGCHUN", "ITX-청춘", List.of("09"))
@@ -970,7 +987,7 @@ class TrainSearchServiceTest {
 			beforeCatalogReturn.run();
 			return new Catalog(
 				NOW,
-				List.of(new Station("NAT010000", "서울"), new Station("NAT011668", "대전")),
+				catalogStations,
 				catalogTrainTypes
 			);
 		}
