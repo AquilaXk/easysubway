@@ -566,28 +566,29 @@ _FacilitySeverityAccent _facilitySeverityAccent(
   FacilityStatusSeverity severity,
   EasySubwayPalette colors,
 ) {
-  return switch (severity) {
-    FacilityStatusSeverity.blocked => _FacilitySeverityAccent(
+  final accents = <FacilityStatusSeverity, _FacilitySeverityAccent>{
+    FacilityStatusSeverity.blocked: _FacilitySeverityAccent(
       backgroundColor: colors.statusDangerSurface,
       borderColor: colors.danger,
       iconColor: colors.danger,
     ),
-    FacilityStatusSeverity.caution => _FacilitySeverityAccent(
+    FacilityStatusSeverity.caution: _FacilitySeverityAccent(
       backgroundColor: colors.statusWarningSurface,
       borderColor: colors.warn,
       iconColor: colors.warn,
     ),
-    FacilityStatusSeverity.needsInfo => _FacilitySeverityAccent(
+    FacilityStatusSeverity.needsInfo: _FacilitySeverityAccent(
       backgroundColor: colors.statusInfoSurface,
       borderColor: colors.info,
       iconColor: colors.info,
     ),
-    FacilityStatusSeverity.normal => _FacilitySeverityAccent(
+    FacilityStatusSeverity.normal: _FacilitySeverityAccent(
       backgroundColor: colors.surface,
       borderColor: colors.line,
       iconColor: colors.good,
     ),
   };
+  return accents[severity]!;
 }
 
 String _facilitySvgIcon(String type) {

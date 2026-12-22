@@ -218,6 +218,12 @@ class EasySubwayAccessibleColors {
   static const highContrastSecondary = Color(0xFF3A4143);
 }
 
+/// 하단 배너 슬롯이 렌더 자체를 접어 안전영역을 예약하지 않아도 되는지 알려 주는 계약.
+/// 기능 경계를 넘지 않도록 광고 기능은 이 중립 인터페이스를 구현하고, 지도 화면은 이 계약만 본다.
+abstract interface class CollapsibleBannerSlot {
+  bool get collapses;
+}
+
 /// 다크 테마 의미 색. 라이트 [EasySubwayAccessibleColors]와 같은 역할 이름을 쓰고
 /// 어두운 표면(#1A2030 계열) 위에서 본문 4.5:1, 경계 2.3:1 이상을 넘기도록 골랐다.
 abstract final class EasySubwayDarkColors {

@@ -223,6 +223,10 @@ class RouteMapBasemapAssets {
     }
   }
 
+  @visibleForTesting
+  bool cacheDecodedPictureForTest(PictureInfo info, int generation) =>
+      _cacheIfCurrent('test', info, generation);
+
   bool _cacheIfCurrent(String asset, PictureInfo info, int generation) {
     if (generation != _generation) {
       info.picture.dispose();

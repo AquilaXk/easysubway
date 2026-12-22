@@ -81,8 +81,8 @@ void main() {
   });
 
   testWidgets('구조화 노선도는 출처 표기가 사라지면 그리기를 정리한다', (tester) async {
-    final map = StructuredRouteMap(
-      lines: const [
+    const map = StructuredRouteMap(
+      lines: [
         RouteMapLineGeometry(
           lineId: 'l1',
           polylines: [
@@ -90,8 +90,8 @@ void main() {
           ],
         ),
       ],
-      stations: const [],
-      transferGroups: const [],
+      stations: [],
+      transferGroups: [],
     );
     const camera = MapCameraState(
       sourceBounds: Rect.fromLTWH(0, 0, 100, 100),

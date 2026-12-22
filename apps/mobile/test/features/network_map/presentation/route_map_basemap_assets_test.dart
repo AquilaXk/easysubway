@@ -586,6 +586,15 @@ void main() {
     expect(again, same(info));
   });
 
+  test('초기화된 세대의 그림은 캐시하지 않고 즉시 버린다', () {
+    final local = RouteMapBasemapAssets(variant: RouteMapBasemapVariant.text);
+    addTearDown(local.resetForTest);
+    final info = RouteMapLabelFilteringListener.forTest().toPicture();
+
+    expect(local.cacheDecodedPictureForTest(info, -1), isFalse);
+    expect(local.picture('test'), isNull);
+  });
+
   testWidgets('역명 제거 리스너는 모든 벡터 명령을 안쪽 리스너로 전달한다', (tester) async {
     final listener = RouteMapLabelFilteringListener.forTest(
       labelSizesByText: const {

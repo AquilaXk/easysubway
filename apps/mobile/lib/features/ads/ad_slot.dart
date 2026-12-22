@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../accessible_design.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../../design_tokens.dart';
-import '../../core/ui/collapsible_banner_slot.dart';
 
 /// 표준 배너 규격(아이콘 + 제목/부제 + CTA) 기준 슬롯 높이 (#1931).
 const double kAdBannerSlotStandardHeight = 96;
@@ -36,6 +35,7 @@ class AdBannerSlot extends StatelessWidget implements CollapsibleBannerSlot {
 
   /// 실광고가 없고 release 빌드라 슬롯 자체가 접히는지. 슬롯을 감싸는
   /// 안전영역 래퍼도 이때는 하단 인셋을 예약하지 않게 판정한다.
+  @override
   bool get collapses => child == null && kReleaseMode;
 
   @override

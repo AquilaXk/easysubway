@@ -240,7 +240,9 @@ _FacilityStyle _resolveFacilityStyle(
 ) {
   final svgAsset = _resolveFacilitySvg(facility.type);
 
-  return switch (facility.statusPresentation.severity) {
+  final severity = facility.statusPresentation.severity;
+  final needsInfo = severity == FacilityStatusSeverity.needsInfo;
+  return switch (severity) {
     FacilityStatusSeverity.blocked => _FacilityStyle(
       svgAsset: svgAsset,
       iconColor: colors.red,
@@ -253,16 +255,11 @@ _FacilityStyle _resolveFacilityStyle(
       iconBgColor: colors.surfaceSubtle,
       iconBorderColor: colors.line,
     ),
-    FacilityStatusSeverity.needsInfo => _FacilityStyle(
-      svgAsset: svgAsset,
-      iconColor: colors.needsInfo,
-      iconBgColor: colors.surfaceSubtle,
-      iconBorderColor: colors.line,
-    ),
+    FacilityStatusSeverity.needsInfo ||
     FacilityStatusSeverity.normal => _FacilityStyle(
       svgAsset: svgAsset,
-      iconColor: colors.primary,
-      iconBgColor: colors.surfaceBrandChrome,
+      iconColor: needsInfo ? colors.needsInfo : colors.primary,
+      iconBgColor: needsInfo ? colors.surfaceSubtle : colors.surfaceBrandChrome,
       iconBorderColor: colors.line,
     ),
   };

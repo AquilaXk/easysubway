@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:easysubway_mobile/features/network_map/domain/map_camera.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_design_space.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_owner_labels.dart';
@@ -223,10 +221,10 @@ void main() {
 
   testWidgets('큰 글자 역명 오버레이는 표시 가능한 라벨만 그리고 갱신·정리한다', (tester) async {
     const viewport = Size(400, 800);
-    final camera = MapCameraState(
-      sourceBounds: const Rect.fromLTWH(0, 0, 1200, 1200),
+    const camera = MapCameraState(
+      sourceBounds: Rect.fromLTWH(0, 0, 1200, 1200),
       viewportSize: viewport,
-      center: const Offset(500, 500),
+      center: Offset(500, 500),
       scale: 1,
       minScale: 0.5,
       maxScale: 4,
@@ -252,7 +250,7 @@ void main() {
         _entry('위쪽밖', x: 500, y: 20),
         _entry('오른쪽밖', x: 1000, y: 500),
         _entry('아래쪽밖', x: 500, y: 900),
-        _entry('버튼근처', x: 600, y: 800),
+        _entry('버튼근처', x: 600, y: 820),
       ],
     };
     final obstacles = <Rect>[const Rect.fromLTRB(450, 450, 550, 480)];

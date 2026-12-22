@@ -337,6 +337,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('journey-segment-walk-0')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
-import '../../../core/ui/collapsible_banner_slot.dart';
 import '../../../search_field.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../domain/network_map_models.dart';
