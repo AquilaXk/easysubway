@@ -655,6 +655,7 @@
     {"path":"tools/datapack/build-source-snapshot.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":400},
     {"path":"tools/datapack/plan-kric-route-graph-collection.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":500},
     {"path":"tools/datapack/apply-official-od-fares.test.mjs","semanticOwner":"data447","classes":["required-pr"],"executionProfile":"mobile-v19","durationMs":1500},
+    {"path":"tools/datapack/lib/fare-source-rules.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":120},
     {"path":"tools/datapack/validate-tago-schedule-sample.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":400},
     {"path":"tools/datapack/apply-admin-review-overrides.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":350},
     {"path":"tools/datapack/export-publish-env.datapack-tools.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":300},
