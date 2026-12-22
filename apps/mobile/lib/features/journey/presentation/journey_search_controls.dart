@@ -161,6 +161,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final firstBoarding = JourneyResultViewModel.fromJourney(
       snapshot.journey,
       stationName: _stationName,
+      l10n: context.l10n,
     ).firstBoardingTime;
     return _applyDeparture(
       JourneyDepartAt(firstBoarding.add(const Duration(minutes: 1))),
@@ -180,23 +181,25 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     required JourneySelectedSnapshot? snapshot,
     bool compact = false,
   }) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final canNext = enabled && _departure is! JourneyLastTrain;
-    final label = journeyDepartureBarLabel(_departure, _now());
+    final label = journeyDepartureBarLabel(_departure, _now(), l10n: l10n);
     final buttonStyle = compact
         ? _compactBarButtonStyle(colors)
         : _barButtonStyle(colors);
     final labelFontSize = compact ? 14.0 : 16.0;
     final isScaledUp =
         MediaQuery.textScalerOf(context).scale(labelFontSize) > 22;
-    final hasDepartSuffix = label.endsWith(' 출발');
+    final departureWord = l10n.journeyDepartureWord;
+    final hasDepartSuffix = label.endsWith(departureWord);
     final accentText = hasDepartSuffix
-        ? label.substring(0, label.length - 3)
+        ? label.substring(0, label.length - departureWord.length)
         : label;
-    final suffixText = hasDepartSuffix ? ' 출발' : '';
+    final suffixText = hasDepartSuffix ? departureWord : '';
     final timeButton = Semantics(
       button: true,
-      label: '출발 시각 설정, $label',
+      label: l10n.journeyDepartureTimeSemantics(label),
       excludeSemantics: true,
       onTap: enabled ? _openDepartureSheet : null,
       child: TextButton(
@@ -252,7 +255,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
       },
       style: buttonStyle,
       child: Text(
-        '다음열차',
+        l10n.journeyNextTrain,
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: labelFontSize),
       ),
@@ -336,7 +339,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
       if (!mounted) return false;
       _updateState(() {
         _isAlarmTransitioning = false;
-        _alarmTransitionError = '기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.';
+        _alarmTransitionError = context.l10n.journeyAlarmTransitionFailed;
       });
       return false;
     }
@@ -400,9 +403,16 @@ extension _JourneySearchControls on _JourneySearchScreenState {
   }
 
   Widget _resultRouteHeader() {
-    final originName = _draft.origin?.displayName ?? '출발역';
-    final waypointName = _draft.waypoint?.displayName;
-    final destinationName = _draft.destination?.displayName ?? '도착역';
+    final l10n = context.l10n;
+    final originName = _draft.origin == null
+        ? l10n.searchSlotOrigin
+        : localizedStationNameWithSuffix(l10n, _draft.origin!.nameKo);
+    final waypointName = _draft.waypoint == null
+        ? null
+        : localizedStationNameWithSuffix(l10n, _draft.waypoint!.nameKo);
+    final destinationName = _draft.destination == null
+        ? l10n.searchSlotDestination
+        : localizedStationNameWithSuffix(l10n, _draft.destination!.nameKo);
     return Container(
       key: const Key('journey-result-route-header'),
       padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
@@ -485,7 +495,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   size: 15,
                   color: EasySubwayPalette.of(context).interactionPrimary,
                 ),
-                label: const Text('변경'),
+                label: Text(l10n.journeyChange),
               ),
             ],
           ),
@@ -507,7 +517,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '경유 $waypointName',
+                      l10n.journeyViaLabel(waypointName),
                       semanticsLabel: _draft.waypointLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -534,9 +544,16 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     required bool controlsEnabled,
     bool compact = false,
   }) {
-    final originName = _draft.origin?.displayName ?? '출발역 선택';
-    final destinationName = _draft.destination?.displayName ?? '도착역 선택';
-    final waypointName = waypoint?.displayName ?? '경유역 선택';
+    final l10n = context.l10n;
+    final originName = _draft.origin == null
+        ? l10n.searchSlotOrigin
+        : localizedStationNameWithSuffix(l10n, _draft.origin!.nameKo);
+    final destinationName = _draft.destination == null
+        ? l10n.searchSlotDestination
+        : localizedStationNameWithSuffix(l10n, _draft.destination!.nameKo);
+    final waypointName = waypoint == null
+        ? l10n.searchSlotWaypoint
+        : localizedStationNameWithSuffix(l10n, waypoint.nameKo);
     final canSwap =
         controlsEnabled && _draft.origin != null && _draft.destination != null;
     final stationFontSize = compact ? 16.0 : 18.0;
@@ -563,7 +580,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
             children: [
               IconButton(
                 key: const Key('journeyRouteSwapButton'),
-                tooltip: '출발·도착역 바꾸기',
+                tooltip: l10n.journeySwapStationsTooltip,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(48, 48),
@@ -650,7 +667,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                           ),
                           IconButton(
                             key: const Key('journeyWaypointClearButton'),
-                            tooltip: '경유역 지우기',
+                            tooltip: l10n.journeyClearWaypointTooltip,
                             constraints: const BoxConstraints(
                               minWidth: 48,
                               minHeight: 48,
@@ -708,7 +725,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
           if (!valid) ...[
             const SizedBox(height: 8),
             Text(
-              '출발역과 도착역을 다시 확인해 주세요.',
+              l10n.journeyCheckStations,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: EasySubwayFontWeight.regular,

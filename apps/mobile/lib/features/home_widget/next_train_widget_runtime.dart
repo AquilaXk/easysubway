@@ -15,7 +15,8 @@ import '../../core/database/catalog/catalog_database_opener.dart';
 import '../../core/database/user/user_database.dart';
 import '../../core/database/user/user_database_opener.dart';
 import '../../core/datapack/emergency_override_repository.dart';
-import '../../app/app_components.dart';
+import '../../core/l10n/app_localization_foundation.dart';
+import '../../core/l10n/l10n.dart';
 import '../../mobile_error_reporter.dart';
 import '../get_off_alarm/get_off_alarm_reconcile_worker.dart';
 import '../stations/domain/station_repositories.dart';
@@ -528,10 +529,9 @@ Future<void> configureMain({
     launch: (appWidgetId) async {
       (runWidgetApp ?? runApp)(
         MaterialApp(
-          title: '쉬운 지하철 위젯',
-          locale: appLocale,
-          supportedLocales: appSupportedLocales,
-          localizationsDelegates: appLocalizationsDelegates,
+          onGenerateTitle: (context) => context.l10n.appTitle,
+          supportedLocales: AppLocalePolicy.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: NextTrainWidgetConfigurationScreen(
             loadSelections: () => _withConfigurationDatabases(
               (databases) => _withDisposableTimetableRepository(

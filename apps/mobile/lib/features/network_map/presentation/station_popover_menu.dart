@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
@@ -62,44 +63,50 @@ class _RoleTileSpec {
   final Color selectedEdge;
 }
 
-List<_RoleTileSpec> _roleSpecs(EasySubwayPalette colors) => [
-  const _RoleTileSpec(
-    slot: RouteDraftSlot.origin,
-    iconName: 'map-pin',
-    idleLabel: '출발',
-    clearLabel: '출발 해제',
-    idleVerb: '출발역으로 설정',
-    clearVerb: '출발역 해제',
-    idleIconInk: EasySubwayFanMenuColors.pinEdgeDeparture,
-    selectedFill: EasySubwayFanMenuColors.departure,
-    selectedInk: EasySubwayAccessibleColors.interactionOnPrimary,
-    selectedEdge: EasySubwayFanMenuColors.pinEdgeDeparture,
-  ),
-  _RoleTileSpec(
-    slot: RouteDraftSlot.waypoint,
-    iconName: 'route',
-    idleLabel: '경유',
-    clearLabel: '경유 해제',
-    idleVerb: '경유지로 추가',
-    clearVerb: '경유지 해제',
-    idleIconInk: colors.warn,
-    selectedFill: EasySubwayFanMenuColors.waypoint,
-    selectedInk: EasySubwayFanMenuColors.ink,
-    selectedEdge: EasySubwayFanMenuColors.pinEdgeWaypoint,
-  ),
-  const _RoleTileSpec(
-    slot: RouteDraftSlot.destination,
-    iconName: 'flag',
-    idleLabel: '도착',
-    clearLabel: '도착 해제',
-    idleVerb: '도착역으로 설정',
-    clearVerb: '도착역 해제',
-    idleIconInk: EasySubwayFanMenuColors.pinEdgeArrival,
-    selectedFill: EasySubwayFanMenuColors.arrival,
-    selectedInk: EasySubwayAccessibleColors.interactionOnPrimary,
-    selectedEdge: EasySubwayFanMenuColors.pinEdgeArrival,
-  ),
-];
+List<_RoleTileSpec> _roleSpecs(BuildContext context, EasySubwayPalette colors) {
+  final l10n = context.l10n;
+  final origin = l10n.networkMapRouteSlotOrigin;
+  final waypoint = l10n.networkMapRouteSlotWaypoint;
+  final destination = l10n.networkMapRouteSlotDestination;
+  return [
+    _RoleTileSpec(
+      slot: RouteDraftSlot.origin,
+      iconName: 'map-pin',
+      idleLabel: origin,
+      clearLabel: l10n.networkMapRoleClearLabel(origin),
+      idleVerb: l10n.networkMapRoleSetOriginVerb,
+      clearVerb: l10n.networkMapRoleClearOriginVerb,
+      idleIconInk: EasySubwayFanMenuColors.pinEdgeDeparture,
+      selectedFill: EasySubwayFanMenuColors.departure,
+      selectedInk: EasySubwayAccessibleColors.interactionOnPrimary,
+      selectedEdge: EasySubwayFanMenuColors.pinEdgeDeparture,
+    ),
+    _RoleTileSpec(
+      slot: RouteDraftSlot.waypoint,
+      iconName: 'route',
+      idleLabel: waypoint,
+      clearLabel: l10n.networkMapRoleClearLabel(waypoint),
+      idleVerb: l10n.networkMapRoleSetWaypointVerb,
+      clearVerb: l10n.networkMapRoleClearWaypointVerb,
+      idleIconInk: colors.warn,
+      selectedFill: EasySubwayFanMenuColors.waypoint,
+      selectedInk: EasySubwayFanMenuColors.ink,
+      selectedEdge: EasySubwayFanMenuColors.pinEdgeWaypoint,
+    ),
+    _RoleTileSpec(
+      slot: RouteDraftSlot.destination,
+      iconName: 'flag',
+      idleLabel: destination,
+      clearLabel: l10n.networkMapRoleClearLabel(destination),
+      idleVerb: l10n.networkMapRoleSetDestinationVerb,
+      clearVerb: l10n.networkMapRoleClearDestinationVerb,
+      idleIconInk: EasySubwayFanMenuColors.pinEdgeArrival,
+      selectedFill: EasySubwayFanMenuColors.arrival,
+      selectedInk: EasySubwayAccessibleColors.interactionOnPrimary,
+      selectedEdge: EasySubwayFanMenuColors.pinEdgeArrival,
+    ),
+  ];
+}
 
 /// 노선도에서 역을 누르면 그 역 바로 위에 뜨는 앵커드 액션 팝오버.
 class StationPopoverMenu extends StatelessWidget {
@@ -177,7 +184,7 @@ class StationPopoverMenu extends StatelessWidget {
         mode != StationPopoverLayoutMode.ultraCompact;
     final isCompactStacked = mode == StationPopoverLayoutMode.compactStacked;
     final colors = EasySubwayPalette.of(context);
-    final roleSpecs = _roleSpecs(colors);
+    final roleSpecs = _roleSpecs(context, colors);
 
     final borderColor = highContrast
         ? EasySubwayPalette.of(context).highContrastText
@@ -228,6 +235,7 @@ class StationPopoverMenu extends StatelessWidget {
           if (hasStationActions) ...[
             Divider(height: 1, thickness: 1, color: dividerColor),
             _buildStationActionRow(
+              context,
               colors: colors,
               realtime: realtime,
               timetable: timetable,
@@ -251,6 +259,7 @@ class StationPopoverMenu extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: _buildCompactHorizontalStrip(
+              context,
               colors: colors,
               highContrast: highContrast,
               primaryInk: primaryInk,
@@ -266,7 +275,9 @@ class StationPopoverMenu extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      label: hasStationName ? '$name 메뉴' : null,
+      label: hasStationName
+          ? context.l10n.networkMapStationMenuSemantics(name)
+          : null,
       onDismiss: onClose,
       child: SizedBox(
         width: width,
@@ -348,7 +359,8 @@ class StationPopoverMenu extends StatelessWidget {
     );
   }
 
-  Widget _buildCompactHorizontalStrip({
+  Widget _buildCompactHorizontalStrip(
+    BuildContext context, {
     required EasySubwayPalette colors,
     required bool highContrast,
     required Color primaryInk,
@@ -356,8 +368,9 @@ class StationPopoverMenu extends StatelessWidget {
     required VoidCallback? timetable,
     required VoidCallback? detail,
   }) {
+    final l10n = context.l10n;
     final items = <({int flex, Widget child})>[
-      for (final spec in _roleSpecs(colors))
+      for (final spec in _roleSpecs(context, colors))
         (
           flex: _compactRoleFlex,
           child: _buildRoleTile(
@@ -375,7 +388,7 @@ class StationPopoverMenu extends StatelessWidget {
           child: _buildCompactActionTile(
             colors: colors,
             iconName: 'clock',
-            label: '실시간',
+            label: l10n.networkMapPopoverRealtime,
             onTap: realtime,
             highContrast: highContrast,
             primaryInk: primaryInk,
@@ -387,7 +400,7 @@ class StationPopoverMenu extends StatelessWidget {
           child: _buildCompactActionTile(
             colors: colors,
             iconName: 'calendar',
-            label: '전체 시간표',
+            label: l10n.networkMapPopoverTimetable,
             onTap: timetable,
             highContrast: highContrast,
             primaryInk: primaryInk,
@@ -399,8 +412,8 @@ class StationPopoverMenu extends StatelessWidget {
           child: _buildCompactActionTile(
             colors: colors,
             iconName: 'info-circle',
-            label: '상세',
-            semanticsLabel: '상세 보기',
+            label: l10n.networkMapPopoverDetail,
+            semanticsLabel: l10n.networkMapPopoverDetailSemantics,
             onTap: detail,
             highContrast: highContrast,
             primaryInk: primaryInk,
@@ -619,7 +632,8 @@ class StationPopoverMenu extends StatelessWidget {
     );
   }
 
-  Widget _buildStationActionRow({
+  Widget _buildStationActionRow(
+    BuildContext context, {
     required EasySubwayPalette colors,
     required VoidCallback? realtime,
     required VoidCallback? timetable,
@@ -628,6 +642,7 @@ class StationPopoverMenu extends StatelessWidget {
     required Color primaryInk,
     required bool highContrast,
   }) {
+    final l10n = context.l10n;
     final hasDetail = detail != null;
     final actions = <Widget>[];
     void addAction({required int flex, required Widget child}) {
@@ -651,7 +666,7 @@ class StationPopoverMenu extends StatelessWidget {
         child: _buildStationAction(
           colors: colors,
           iconName: 'clock',
-          label: '실시간',
+          label: l10n.networkMapPopoverRealtime,
           onTap: realtime,
           primaryInk: primaryInk,
           highContrast: highContrast,
@@ -664,7 +679,7 @@ class StationPopoverMenu extends StatelessWidget {
         child: _buildStationAction(
           colors: colors,
           iconName: 'calendar',
-          label: '전체 시간표',
+          label: l10n.networkMapPopoverTimetable,
           onTap: timetable,
           primaryInk: primaryInk,
           highContrast: highContrast,
@@ -677,8 +692,8 @@ class StationPopoverMenu extends StatelessWidget {
         child: _buildStationAction(
           colors: colors,
           iconName: 'info-circle',
-          label: '상세',
-          semanticsLabel: '상세 보기',
+          label: l10n.networkMapPopoverDetail,
+          semanticsLabel: l10n.networkMapPopoverDetailSemantics,
           onTap: detail,
           primaryInk: primaryInk,
           highContrast: highContrast,

@@ -37,9 +37,13 @@ import '../features/notifications/notification_settings.dart';
 import '../features/onboarding/onboarding.dart';
 import '../features/stations/domain/station_repositories.dart';
 import '../features/account/user_data_deletion.dart';
+import '../core/l10n/app_locale_preference.dart';
+import '../core/l10n/app_localization_foundation.dart';
+import '../core/l10n/l10n.dart';
 import 'accessibility_theme.dart';
 import 'app_components.dart';
 import 'app_dependencies.dart';
+import 'app_locale_host.dart';
 import 'demo_dependencies.dart';
 
 part 'easy_subway_app_theme.dart';
@@ -69,6 +73,10 @@ class EasySubwayApp extends StatelessWidget {
     BundledDataPackFreshness? bundledDataPackFreshness,
     bool isUsingBundledDataPack = false,
     OnboardingState initialOnboardingState = const OnboardingState.initial(),
+    AppLocalePreferenceStore? localePreferenceStore,
+    AppLocaleMode initialLocaleMode = AppLocaleMode.system,
+    AppLocaleController? localeController,
+    List<Locale> Function()? systemLocalesProvider,
     GlobalKey<NavigatorState>? navigatorKey,
     Future<void> Function()? clearHomeWidgetData,
     Key? key,
@@ -88,6 +96,10 @@ class EasySubwayApp extends StatelessWidget {
          dataPackUpdate: dataPackUpdate,
          bundledDataPackFreshness: bundledDataPackFreshness,
          isUsingBundledDataPack: isUsingBundledDataPack,
+         localePreferenceStore: localePreferenceStore,
+         initialLocaleMode: initialLocaleMode,
+         localeController: localeController,
+         systemLocalesProvider: systemLocalesProvider,
          recentRoutesFuture:
              recentRoutesFuture ??
              (defaultDemoHomeDataEnabled
@@ -112,6 +124,10 @@ class EasySubwayApp extends StatelessWidget {
     required this.dataPackUpdate,
     required this.bundledDataPackFreshness,
     this.isUsingBundledDataPack = false,
+    required this.localePreferenceStore,
+    required this.initialLocaleMode,
+    required this.localeController,
+    required this.systemLocalesProvider,
     required this.recentRoutesFuture,
     this.navigatorKey,
     this.clearHomeWidgetData,
@@ -180,77 +196,87 @@ class EasySubwayApp extends StatelessWidget {
   final Future<void>? dataPackUpdate;
   final BundledDataPackFreshness? bundledDataPackFreshness;
   final bool isUsingBundledDataPack;
+  final AppLocalePreferenceStore? localePreferenceStore;
+  final AppLocaleMode initialLocaleMode;
+  final AppLocaleController? localeController;
+  final List<Locale> Function()? systemLocalesProvider;
   final Future<List<FavoriteRoute>>? recentRoutesFuture;
   final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      title: 'EasySubway',
-      locale: appLocale,
-      supportedLocales: appSupportedLocales,
-      localizationsDelegates: appLocalizationsDelegates,
-      debugShowCheckedModeBanner: false,
-      scrollBehavior: const EasySubwayScrollBehavior(),
-      theme: _buildEasySubwayTheme(),
-      darkTheme: _buildEasySubwayTheme(brightness: Brightness.dark),
-      themeMode: ThemeMode.system,
-      builder: (context, child) {
-        return ValueListenableBuilder<OnboardingViewPreferences>(
-          valueListenable: _viewPreferencesNotifier,
-          builder: (context, livePreferences, _) {
-            if (!livePreferences.highContrastEnabled &&
-                !livePreferences.largeTextEnabled) {
-              return child ?? const SizedBox.shrink();
-            }
-            return OnboardingPreferenceScope(
-              preferences: livePreferences,
-              applyPlatformBoldText: false,
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
-        );
-      },
-      home: DataPackMeteredConsentGate(
-        stateRepository: dataPackUpdateStateRepository,
-        onAccept: onDataPackMeteredConsent,
-        recheckAfter: dataPackUpdate,
-        child: _EasySubwayHome(
-          repository: repository,
-          reportRepository: reportRepository,
-          journeyRepository: journeyRepository,
-          journeyAttestor: journeyAttestor,
-          journeySessionProvider: journeySessionProvider,
-          stationTimetableRepository: stationTimetableRepository,
-          getOffAlarmController: getOffAlarmController,
-          transferGuideRepository: transferGuideRepository,
-          favoriteRepository: favoriteRepository,
-          favoriteFacilityRepository: favoriteFacilityRepository,
-          favoriteRouteRepository: favoriteRouteRepository,
-          adRepository: adRepository,
-          searchHistoryRepository: searchHistoryRepository,
-          networkMapRepository: networkMapRepository,
-          networkMapViewportRepository: networkMapViewportRepository,
-          realtimeRepository: realtimeRepository,
-          notificationRepository: notificationRepository,
-          notificationPermissionProvider: notificationPermissionProvider,
-          locationProvider: locationProvider,
-          trainSearchRepository: trainSearchRepository,
-          initialOnboardingState: initialOnboardingState,
-          viewPreferencesNotifier: _viewPreferencesNotifier,
-          onboardingStore: onboardingStore,
-          facilityReportDraftTargetStore: facilityReportDraftTargetStore,
-          facilityReportLostPhotoRestorer: facilityReportLostPhotoRestorer,
-          legacyCredentialCleaner: legacyCredentialCleaner,
-          clearHomeWidgetData: clearHomeWidgetData,
-          supportAccessInfo: supportAccessInfo,
-          supportAccessLauncher: supportAccessLauncher,
-          userDataDeletionRepository: userDataDeletionRepository,
-          noticeRepository: noticeRepository,
-          recentRoutesFuture: recentRoutesFuture,
-          bundledDataPackFreshness: bundledDataPackFreshness,
-          isUsingBundledDataPack: isUsingBundledDataPack,
+    return AppLocaleHost(
+      store: localePreferenceStore,
+      initialMode: initialLocaleMode,
+      controller: localeController,
+      systemLocalesProvider: systemLocalesProvider,
+      builder: (context, localeController) => MaterialApp(
+        navigatorKey: navigatorKey,
+        onGenerateTitle: (context) => context.l10n.appTitle,
+        locale: localeController.locale,
+        supportedLocales: AppLocalePolicy.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        debugShowCheckedModeBanner: false,
+        scrollBehavior: const EasySubwayScrollBehavior(),
+        theme: _buildEasySubwayTheme(),
+        darkTheme: _buildEasySubwayTheme(brightness: Brightness.dark),
+        themeMode: ThemeMode.system,
+        builder: (context, child) {
+          return ValueListenableBuilder<OnboardingViewPreferences>(
+            valueListenable: _viewPreferencesNotifier,
+            builder: (context, livePreferences, _) {
+              if (!livePreferences.highContrastEnabled &&
+                  !livePreferences.largeTextEnabled) {
+                return child ?? const SizedBox.shrink();
+              }
+              return OnboardingPreferenceScope(
+                preferences: livePreferences,
+                applyPlatformBoldText: false,
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+          );
+        },
+        home: DataPackMeteredConsentGate(
+          stateRepository: dataPackUpdateStateRepository,
+          onAccept: onDataPackMeteredConsent,
+          recheckAfter: dataPackUpdate,
+          child: _EasySubwayHome(
+            repository: repository,
+            reportRepository: reportRepository,
+            journeyRepository: journeyRepository,
+            journeyAttestor: journeyAttestor,
+            journeySessionProvider: journeySessionProvider,
+            stationTimetableRepository: stationTimetableRepository,
+            getOffAlarmController: getOffAlarmController,
+            transferGuideRepository: transferGuideRepository,
+            favoriteRepository: favoriteRepository,
+            favoriteFacilityRepository: favoriteFacilityRepository,
+            favoriteRouteRepository: favoriteRouteRepository,
+            adRepository: adRepository,
+            searchHistoryRepository: searchHistoryRepository,
+            networkMapRepository: networkMapRepository,
+            networkMapViewportRepository: networkMapViewportRepository,
+            realtimeRepository: realtimeRepository,
+            notificationRepository: notificationRepository,
+            notificationPermissionProvider: notificationPermissionProvider,
+            locationProvider: locationProvider,
+            trainSearchRepository: trainSearchRepository,
+            initialOnboardingState: initialOnboardingState,
+            viewPreferencesNotifier: _viewPreferencesNotifier,
+            onboardingStore: onboardingStore,
+            facilityReportDraftTargetStore: facilityReportDraftTargetStore,
+            facilityReportLostPhotoRestorer: facilityReportLostPhotoRestorer,
+            legacyCredentialCleaner: legacyCredentialCleaner,
+            clearHomeWidgetData: clearHomeWidgetData,
+            supportAccessInfo: supportAccessInfo,
+            supportAccessLauncher: supportAccessLauncher,
+            userDataDeletionRepository: userDataDeletionRepository,
+            noticeRepository: noticeRepository,
+            recentRoutesFuture: recentRoutesFuture,
+            bundledDataPackFreshness: bundledDataPackFreshness,
+            isUsingBundledDataPack: isUsingBundledDataPack,
+          ),
         ),
       ),
     );

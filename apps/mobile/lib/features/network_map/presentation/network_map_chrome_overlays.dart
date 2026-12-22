@@ -66,7 +66,7 @@ class NetworkMapCurrentLocationButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '현재 위치에서 가장 가까운 역 찾기',
+      label: context.l10n.networkMapCurrentLocationSemantics,
       onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
@@ -109,7 +109,7 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '역명 검색',
+      label: context.l10n.searchHint,
       onTap: onTap,
       child: ExcludeSemantics(
         // 입력 필드처럼 보이되 탭 시 어떤 ink 하이라이트/사각형도 뜨지 않게
@@ -173,7 +173,7 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                               ),
                               Expanded(
                                 child: Text(
-                                  '역명 검색',
+                                  context.l10n.searchHint,
                                   maxLines: isScaledUp ? 2 : 1,
                                   softWrap: isScaledUp,
                                   overflow: isScaledUp

@@ -6,18 +6,24 @@ import '../../user_copy_guard.dart';
 
 void main() {
   group('AppLocalePolicy 시스템 로케일 해석 및 결정론적 폴백', () {
-    test('지원 로케일은 ko와 en 두 가지이며 순서가 고정된다', () {
+    test('지원 로케일은 ko·en·ja·zh 네 가지이며 순서가 고정된다', () {
       expect(AppLocalePolicy.supportedLocales, const [
         Locale('ko'),
         Locale('en'),
+        Locale('ja'),
+        Locale('zh'),
       ]);
       expect(SupportedAppLocale.ko.locale, const Locale('ko'));
       expect(SupportedAppLocale.en.locale, const Locale('en'));
+      expect(SupportedAppLocale.ja.locale, const Locale('ja'));
+      expect(SupportedAppLocale.zh.locale, const Locale('zh'));
       expect(SupportedAppLocale.ko.isKorean, isTrue);
       expect(SupportedAppLocale.en.isEnglish, isTrue);
+      expect(SupportedAppLocale.ja.isJapanese, isTrue);
+      expect(SupportedAppLocale.zh.isChinese, isTrue);
     });
 
-    test('시스템 로케일 목록에서 첫 번째로 일치하는 ko 또는 en을 선택한다', () {
+    test('시스템 로케일 목록에서 첫 번째로 일치하는 지원 언어를 선택한다', () {
       expect(
         AppLocalePolicy.resolveSystemLocales(const [
           Locale('en', 'US'),
@@ -33,16 +39,30 @@ void main() {
         SupportedAppLocale.ko,
       );
       expect(
+        AppLocalePolicy.resolveSystemLocales(const [Locale('ja', 'JP')]),
+        SupportedAppLocale.ja,
+      );
+      expect(
+        AppLocalePolicy.resolveSystemLocales(const [Locale('zh', 'CN')]),
+        SupportedAppLocale.zh,
+      );
+      expect(
         AppLocalePolicy.resolveSystemLocales(const [
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+        ]),
+        SupportedAppLocale.zh,
+      );
+      expect(
+        AppLocalePolicy.resolveSystemLocales(const [
+          Locale('fr', 'FR'),
           Locale('ja', 'JP'),
-          Locale('en', 'GB'),
           Locale('ko', 'KR'),
         ]),
-        SupportedAppLocale.en,
+        SupportedAppLocale.ja,
       );
     });
 
-    test('미지원 로케일만 있거나 빈 목록·null이면 결정론적으로 ko로 폴백한다', () {
+    test('미지원·번체 중국어 로케일만 있으면 한국어로 폴백한다', () {
       expect(AppLocalePolicy.resolveSystemLocales(null), SupportedAppLocale.ko);
       expect(
         AppLocalePolicy.resolveSystemLocales(const []),
@@ -50,16 +70,19 @@ void main() {
       );
       expect(
         AppLocalePolicy.resolveSystemLocales(const [
-          Locale('ja', 'JP'),
           Locale('zh', 'TW'),
+          Locale('zh', 'HK'),
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
           Locale('fr', 'FR'),
         ]),
         SupportedAppLocale.ko,
       );
-      expect(AppLocalePolicy.resolveLocale(null), SupportedAppLocale.ko);
       expect(
-        AppLocalePolicy.resolveLocale(const Locale('de', 'DE')),
-        SupportedAppLocale.ko,
+        AppLocalePolicy.resolveSystemLocales(const [
+          Locale('zh', 'TW'),
+          Locale('ja', 'JP'),
+        ]),
+        SupportedAppLocale.ja,
       );
       expect(
         AppLocalePolicy.localeListResolutionCallback(const [

@@ -1,8 +1,13 @@
+import 'package:flutter/widgets.dart' show Locale;
+
 import '../../../../generated/journey_v3/journey_v3_contract.dart';
 import '../../../route_draft/domain/route_draft.dart';
 import '../../../stations/domain/station_line.dart';
 import '../../../../core/format/date_time_labels.dart';
+import '../../../../core/l10n/l10n.dart';
 import '../../domain/journey_line_options.dart';
+
+final _koL10n = lookupAppLocalizations(const Locale('ko'));
 
 /// Journey V3 승차 leg에는 serviceClass가 없어, 경춘선 EXPRESS 승차를 ITX-청춘으로 식별한다.
 const String itxCheongchunLineId = 'line-54a7b980b7c3';
@@ -18,6 +23,7 @@ class JourneyResultViewModel {
     required this.timeline,
     required this.firstBoardingTime,
     required this.basisLabel,
+    required this.l10n,
   });
 
   /// [basis]는 서버가 검색에 쓴 기준 시각(`effectiveDepartureTime`)이다. 막차처럼
@@ -27,7 +33,9 @@ class JourneyResultViewModel {
     Journey journey, {
     required JourneyStationNameLookup stationName,
     DateTime? basis,
+    AppLocalizations? l10n,
   }) {
+    final t = l10n ?? _koL10n;
     final departure =
         journey.realtimeDepartureTime ?? journey.plannedDepartureTime;
     final arrival = journey.realtimeArrivalTime ?? journey.plannedArrivalTime;
@@ -48,7 +56,9 @@ class JourneyResultViewModel {
               legIndex: index,
               stationName: stationName(fromStationId),
               departureTime: kstTime(departure),
-              walkLabel: '승강장까지 도보 ${_minutesLabel(durationSeconds)}',
+              walkLabel: t.journeyWalkToPlatform(
+                _minutesLabel(durationSeconds, l10n: t),
+              ),
             ),
           );
         case final JourneyRideLeg leg:
@@ -71,7 +81,7 @@ class JourneyResultViewModel {
             JourneyTransferNode._(
               legIndex: index,
               stationName: stationName(leg.fromStationId),
-              walkMinutesLabel: _minutesLabel(leg.durationSeconds),
+              walkMinutesLabel: _minutesLabel(leg.durationSeconds, l10n: t),
               waitSeconds: _transferWaitSeconds(legs, index),
               leg: leg,
             ),
@@ -88,7 +98,9 @@ class JourneyResultViewModel {
               legIndex: index,
               stationName: stationName(fromStationId),
               arrivalTime: kstTime(arrival),
-              walkLabel: '출구까지 도보 ${_minutesLabel(durationSeconds)}',
+              walkLabel: t.journeyWalkToExit(
+                _minutesLabel(durationSeconds, l10n: t),
+              ),
             ),
           );
       }
@@ -104,23 +116,26 @@ class JourneyResultViewModel {
         durationMinutes: _minutes(journey.durationSeconds),
         departure: departure,
         arrival: arrival,
-        transferLabel: journeyTransferLabel(journey.transferCount),
-        fareLabel: journeyFareLabel(journey.fare),
+        transferLabel: journeyTransferLabel(journey.transferCount, l10n: t),
+        fareLabel: journeyFareLabel(journey.fare, l10n: t),
         isStairFree: journey.accessibility.stairFree,
+        l10n: t,
       ),
       segments: List.unmodifiable(segments),
       timeline: List.unmodifiable(timeline),
       firstBoardingTime: firstBoarding,
       basisLabel: switch (basis) {
-        final DateTime value => _basisLabel(value, firstBoarding),
+        final DateTime value => _basisLabel(value, firstBoarding, l10n: t),
         null => null,
       },
+      l10n: t,
     );
   }
 
   final JourneyResultSummary summary;
   final List<JourneyResultSegment> segments;
   final List<JourneyTimelineNode> timeline;
+  final AppLocalizations l10n;
 
   /// 첫 열차의 출발 시각(실시간 ?? 계획). `다음열차`는 이 시각 1분 뒤로 다시 찾는다.
   final DateTime firstBoardingTime;
@@ -132,23 +147,33 @@ class JourneyResultViewModel {
   String get segmentsSemanticsLabel {
     final parts = segments.map(
       (segment) => switch (segment.kind) {
-        JourneyResultSegmentKind.entry ||
-        JourneyResultSegmentKind.exit => '도보 ${segment.minutesLabel}',
-        JourneyResultSegmentKind.ride =>
-          '${journeyLineName(segment.lineId!)} ${segment.boardingStationName} '
-              '${segment.departureTime} 출발 ${segment.minutesLabel}',
-        JourneyResultSegmentKind.transfer => '환승 도보 ${segment.minutesLabel}',
+        JourneyResultSegmentKind.entry || JourneyResultSegmentKind.exit =>
+          l10n.journeyWalkSegment(segment.minutesLabelWith(l10n)),
+        JourneyResultSegmentKind.ride => l10n.journeyRideSegmentSemantics(
+          journeyLineName(segment.lineId!, l10n: l10n),
+          segment.boardingStationName!,
+          segment.departureTime!,
+          segment.minutesLabelWith(l10n),
+        ),
+        JourneyResultSegmentKind.transfer => l10n.journeyTransferWalkSegment(
+          segment.minutesLabelWith(l10n),
+        ),
       },
     );
-    return '구간: ${parts.join(', ')}';
+    return l10n.journeySegmentsSemantics(parts.join(', '));
   }
 }
 
-String _basisLabel(DateTime basis, DateTime firstBoarding) {
+String _basisLabel(
+  DateTime basis,
+  DateTime firstBoarding, {
+  AppLocalizations? l10n,
+}) {
+  final t = l10n ?? _koL10n;
   final waitSeconds = firstBoarding.difference(basis).inSeconds;
-  final label = '${kstClock(basis)} 기준';
+  final label = t.journeyBasisLabel(kstClock(basis));
   if (waitSeconds < Duration.secondsPerMinute) return label;
-  return '$label (출발 대기 ${journeyDurationLabel(_minutes(waitSeconds))})';
+  return '$label ${t.journeyBasisWait(journeyDurationLabel(_minutes(waitSeconds), l10n: t))}';
 }
 
 DateTime _effectiveDeparture(JourneyRideLeg leg) =>
@@ -179,6 +204,7 @@ class JourneyResultSummary {
     required this.transferLabel,
     required this.fareLabel,
     required this.isStairFree,
+    required this.l10n,
   });
 
   final int durationMinutes;
@@ -189,13 +215,14 @@ class JourneyResultSummary {
   final String transferLabel;
   final String? fareLabel;
   final bool isStairFree;
+  final AppLocalizations l10n;
 
   /// `2시간 17분`, 1시간 미만이면 `45분`.
-  String get durationLabel => journeyDurationLabel(durationMinutes);
+  String get durationLabel => journeyDurationLabel(durationMinutes, l10n: l10n);
 
   /// 숫자와 단위 쌍. 숫자만 크게 그리고 단위는 작게 그린다.
   List<(String, String)> get durationParts =>
-      journeyDurationParts(durationMinutes);
+      journeyDurationParts(durationMinutes, l10n: l10n);
 
   /// `HH:mm` 도착 시각(공유 문구용).
   String get arrivalTime => kstTime(arrival);
@@ -204,9 +231,9 @@ class JourneyResultSummary {
   String get timesLabel => '${kstClock(departure)} - ${kstClock(arrival)}';
 
   String get semanticsLabel => [
-    '$durationLabel 소요',
-    '${kstSpokenClock(departure)} 출발',
-    '${kstSpokenClock(arrival)} 도착',
+    l10n.journeySummaryDuration(durationLabel),
+    l10n.journeySummaryDepart(kstSpokenClock(departure)),
+    l10n.journeySummaryArrive(kstSpokenClock(arrival)),
     transferLabel,
     ?fareLabel,
   ].join(', ');
@@ -243,6 +270,9 @@ class JourneyResultSegment {
   final String? boardingStationName;
 
   String get minutesLabel => _minutesLabel(seconds);
+
+  String minutesLabelWith(AppLocalizations l10n) =>
+      _minutesLabel(seconds, l10n: l10n);
 }
 
 sealed class JourneyTimelineNode {
@@ -503,16 +533,13 @@ enum JourneyCriterion { fastest, fewestTransfers, stairFree }
 /// 기준 탭 하나. 상용 지하철 서비스의 `최단시간`·`최소환승` 탭처럼 기준마다 한
 /// 탭이고, 탭은 그 기준을 대표하는 서버 여정 하나를 가리킨다.
 class JourneyCriterionTab {
-  const JourneyCriterionTab._(this.criterion, this.journeyId);
+  const JourneyCriterionTab._(this.criterion, this.journeyId, this._label);
 
   final JourneyCriterion criterion;
   final String journeyId;
+  final String _label;
 
-  String get label => switch (criterion) {
-    JourneyCriterion.fastest => '최단시간',
-    JourneyCriterion.fewestTransfers => '최소환승',
-    JourneyCriterion.stairFree => journeyStairFreeCategoryLabel,
-  };
+  String get label => _label;
 }
 
 /// 계단 없는 경로 라벨. 상용 지하철 서비스의 계단 없는 경로 분류를 쉬운 말로 쓴다(#441 QA).
@@ -535,8 +562,10 @@ bool journeyShowsStairStatus(JourneyRequestPolicy policy) =>
 List<JourneyCriterionTab> journeyCriterionTabs(
   List<Journey> journeys, {
   required bool showStairStatus,
+  AppLocalizations? l10n,
 }) {
   if (journeys.isEmpty) return const [];
+  final t = l10n ?? _koL10n;
   final criteria = [
     JourneyCriterion.fastest,
     JourneyCriterion.fewestTransfers,
@@ -557,7 +586,11 @@ List<JourneyCriterionTab> journeyCriterionTabs(
   return List.unmodifiable([
     for (final criterion in criteria)
       if (pick(criterion) case final journey?)
-        JourneyCriterionTab._(criterion, journey.journeyId),
+        JourneyCriterionTab._(criterion, journey.journeyId, switch (criterion) {
+          JourneyCriterion.fastest => t.journeyCriterionFastest,
+          JourneyCriterion.fewestTransfers => t.journeyCriterionFewestTransfers,
+          JourneyCriterion.stairFree => t.journeyCriterionStairFree,
+        }),
   ]);
 }
 
@@ -608,12 +641,19 @@ const _stairFreeNotFoundNotice = JourneyStairStatusNotice._(
 /// 알린다. 확인되지 않은 것(계단 정보 없음, 엘리베이터 운행 여부 미관측)은
 /// 상용 지하철 서비스처럼 아무 말도 하지 않는다(#443 QA).
 List<JourneyStairStatusNotice> journeyStairStatusNotices(
-  JourneyStairFreeAlternative? alternative,
-) {
+  JourneyStairFreeAlternative? alternative, {
+  AppLocalizations? l10n,
+}) {
   if (alternative == null) return const [];
   return List.unmodifiable([
     if (alternative.status == JourneyStairFreeAlternativeStatus.notFound)
-      _stairFreeNotFoundNotice,
+      l10n == null
+          ? _stairFreeNotFoundNotice
+          : JourneyStairStatusNotice._(
+              JourneyStairStatusNoticeKind.stairFreeNotFound,
+              l10n.journeyStairFreeUnavailableTitle,
+              l10n.journeyStairFreeUnavailableBody,
+            ),
   ]);
 }
 
@@ -642,15 +682,25 @@ const journeyAllJourneysExcludedFailureCopy = JourneyFailureCopy._(
   message: '제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.',
 );
 
-JourneyFailureCopy journeyFailureCopy(JourneyErrorDisposition? disposition) {
+JourneyFailureCopy journeyExcludedLinesFailureCopy([AppLocalizations? l10n]) {
+  return JourneyFailureCopy._(
+    message: (l10n ?? _koL10n).journeyFailureExcludedLines,
+  );
+}
+
+JourneyFailureCopy journeyFailureCopy(
+  JourneyErrorDisposition? disposition, {
+  AppLocalizations? l10n,
+}) {
+  final t = l10n ?? _koL10n;
   if (disposition == null) {
-    return const JourneyFailureCopy._(message: '경로를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
+    return JourneyFailureCopy._(message: t.journeyFailureDefault);
   }
   if (disposition.mobileResourceKey ==
       _accessibilityConstraintUnsatisfiedResourceKey) {
-    return const JourneyFailureCopy._(
-      message: '계단 없이 갈 수 있는 경로를 찾지 못했어요.',
-      detail: '일반 경로도 함께 찾습니다. 환승 구간의 계단 여부를 표시합니다.',
+    return JourneyFailureCopy._(
+      message: t.journeyFailureStairFree,
+      detail: t.journeyFailureStairFreeDetail,
       offersStandardRoutes: true,
     );
   }
@@ -659,35 +709,45 @@ JourneyFailureCopy journeyFailureCopy(JourneyErrorDisposition? disposition) {
 
 /// 숫자와 단위 쌍(`[('2', '시간'), ('17', '분')]`). 1시간 미만은 분만, 정시는
 /// 시간만 쓴다.
-List<(String, String)> journeyDurationParts(int minutes) {
+List<(String, String)> journeyDurationParts(
+  int minutes, {
+  AppLocalizations? l10n,
+}) {
+  final t = l10n ?? _koL10n;
   final hours = minutes ~/ Duration.minutesPerHour;
   final rest = minutes % Duration.minutesPerHour;
   return [
-    if (hours > 0) ('$hours', '시간'),
-    if (rest > 0 || hours == 0) ('$rest', '분'),
+    if (hours > 0) ('$hours', t.durationHoursUnit),
+    if (rest > 0 || hours == 0) ('$rest', t.durationMinutesUnit),
   ];
 }
 
 /// `2시간 17분`, `45분`, `1시간`.
-String journeyDurationLabel(int minutes) => journeyDurationParts(
-  minutes,
-).map((part) => '${part.$1}${part.$2}').join(' ');
+String journeyDurationLabel(int minutes, {AppLocalizations? l10n}) =>
+    journeyDurationParts(
+      minutes,
+      l10n: l10n,
+    ).map((part) => '${part.$1}${part.$2}').join(' ');
 
-String journeyTransferLabel(int transferCount) =>
-    transferCount == 0 ? '환승없음' : '환승 $transferCount회';
+String journeyTransferLabel(int transferCount, {AppLocalizations? l10n}) {
+  final t = l10n ?? _koL10n;
+  return transferCount == 0
+      ? t.journeyTransferNone
+      : t.journeyTransferCount(transferCount);
+}
 
 /// 성인 카드 운임(`2,850원`). 서버가 운임을 제공하지 않으면 null이다.
-String? journeyFareLabel(JourneyFare fare) {
+String? journeyFareLabel(JourneyFare fare, {AppLocalizations? l10n}) {
   final won = fare.adultCardWon;
   if (fare.status != JourneyFareStatus.available || won == null) return null;
-  return '카드 ${_groupThousands(won)}원';
+  return (l10n ?? _koL10n).journeyFareCard(_groupThousands(won));
 }
 
 final _lineIdPrefixPattern = RegExp(r'^line-|^seoul-|^korail-');
 
 /// 노선 ID를 사용자에게 보일 노선명으로 바꾼다. 모르는 ID는 원시 값을 노출하지
 /// 않고 `노선`으로 대체한다.
-String journeyLineName(String lineId) {
+String journeyLineName(String lineId, {AppLocalizations? l10n}) {
   final trimmed = lineId.trim();
   if (trimmed.isEmpty) return '';
   final clean = trimmed.replaceAll(_lineIdPrefixPattern, '');
@@ -715,7 +775,8 @@ String journeyLineName(String lineId) {
 
 int _minutes(int seconds) => (seconds + 59) ~/ 60;
 
-String _minutesLabel(int seconds) => '${_minutes(seconds)}분';
+String _minutesLabel(int seconds, {AppLocalizations? l10n}) =>
+    (l10n ?? _koL10n).journeyMinutesLabel(_minutes(seconds));
 
 String _groupThousands(int value) {
   final digits = value.toString();

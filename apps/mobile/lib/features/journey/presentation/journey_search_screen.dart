@@ -10,6 +10,7 @@ import '../../route_draft/domain/route_draft.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 import '../../mobility_profile/mobility_profile_policy.dart';
 import '../../../app/easy_subway_family_app_bar.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/route_role_dot.dart';
 import '../application/journey_search_controller.dart';
@@ -24,6 +25,8 @@ import 'result/journey_result_widgets.dart';
 import 'result/journey_timeline.dart';
 import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../../../core/crashlytics/mobile_crash_reporting.dart';
+import '../../../core/l10n/station_name_l10n.dart';
+
 import '../../../accessible_design.dart';
 import '../../../design_tokens.dart';
 
@@ -256,9 +259,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
             _savedFavoriteRouteIds.remove(routeKey);
           }
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('경로 저장을 해제했어요.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.journeySaveRemoved)),
+        );
       } else {
         final routeId = await repository.saveFavoriteRoute(
           originStationId: origin.id,
@@ -269,14 +272,14 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
         setState(() => _savedFavoriteRouteIds[routeKey] = routeId);
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('경로를 저장했어요.')));
+        ).showSnackBar(SnackBar(content: Text(context.l10n.journeySaved)));
       }
     } catch (error, stackTrace) {
       unawaited(recordNonFatalError(error, stackTrace));
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('경로를 저장하지 못했어요.')));
+        ).showSnackBar(SnackBar(content: Text(context.l10n.journeySaveFailed)));
       }
     } finally {
       if (mounted) {
@@ -439,7 +442,8 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   }
 
   String _stationName(String stationId) =>
-      _resolvedStationNames[stationId] ?? '역';
+      _resolvedStationNames[stationId] ??
+      context.l10n.journeyFallbackStationName;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -484,10 +488,11 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     }
     if (state.status == _lastAnnouncedStatus) return;
     _lastAnnouncedStatus = state.status;
+    final l10n = context.l10n;
     final message = <JourneySearchStatus, String Function()>{
-      JourneySearchStatus.searching: () => '경로를 찾고 있어요.',
+      JourneySearchStatus.searching: () => l10n.journeySearching,
       JourneySearchStatus.success: () =>
-          '경로 ${state.response!.journeys.length}개를 찾았어요.',
+          l10n.journeyFoundCount(state.response!.journeys.length),
       JourneySearchStatus.failure: () {
         final copy = _failureCopyFor(state);
         return [copy.message, ?copy.detail].join(' ');
@@ -507,10 +512,11 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   void _updateState(VoidCallback fn) => setState(fn);
 
   JourneyFailureCopy _failureCopyFor(JourneySearchState state) {
+    final l10n = context.l10n;
     if (state.failure == JourneySearchFailure.allJourneysExcluded) {
-      return journeyAllJourneysExcludedFailureCopy;
+      return journeyExcludedLinesFailureCopy(l10n);
     }
-    return journeyFailureCopy(state.rejection?.disposition);
+    return journeyFailureCopy(state.rejection?.disposition, l10n: l10n);
   }
 
   Widget _criterionTabs(JourneySearchState state) {
@@ -518,6 +524,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     final tabs = journeyCriterionTabs(
       response.journeys,
       showStairStatus: journeyShowsStairStatus(response.requestPolicy),
+      l10n: context.l10n,
     );
     final selectedId = state.selectedJourneyId;
     final selected =
@@ -553,24 +560,21 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
     );
   }
 
-  static const _sameOriginDestinationTitle = '출발지와 도착지가 동일합니다.';
-  static const _sameOriginDestinationDescription = '확인 후 다시 지정해주세요.';
-  static const _duplicateWaypointMessage = '경유역에는 출발역·도착역과 다른 역을 골라 주세요.';
-
   ({String title, String? description})? _duplicateStationCopy() {
     final origin = _draft.origin;
     final destination = _draft.destination;
     final waypoint = _draft.waypoint;
+    final l10n = context.l10n;
     if (origin != null && destination != null && origin.id == destination.id) {
       return (
-        title: _sameOriginDestinationTitle,
-        description: _sameOriginDestinationDescription,
+        title: l10n.journeySameOriginTitle,
+        description: l10n.journeySameOriginDescription,
       );
     }
     if (waypoint != null &&
         ((origin != null && waypoint.id == origin.id) ||
             (destination != null && waypoint.id == destination.id))) {
-      return (title: _duplicateWaypointMessage, description: null);
+      return (title: l10n.journeyDuplicateWaypoint, description: null);
     }
     return null;
   }
@@ -674,10 +678,10 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                       color: EasySubwayPalette.of(context).onPrimary,
                     ),
                     const SizedBox(width: 8),
-                    const Flexible(
+                    Flexible(
                       child: Text(
-                        '경로 찾기',
-                        style: TextStyle(
+                        context.l10n.journeySearchTitle,
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: EasySubwayFontWeight.emphasis,
                         ),
@@ -784,7 +788,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                               ),
                             ),
                             onPressed: _isAlarmTransitioning ? null : _retry,
-                            child: const Text('다시 시도'),
+                            child: Text(context.l10n.commonRetry),
                           )
                         else
                           OutlinedButton(
@@ -798,7 +802,9 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                               ),
                             ),
                             onPressed: widget.onShellBackToHome,
-                            child: const Text('출발·도착역 다시 선택'),
+                            child: Text(
+                              context.l10n.journeyActionChangeStations,
+                            ),
                           ),
                       ],
                     );
@@ -809,6 +815,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
             if (state.status == JourneySearchStatus.success) ...[
               if (journeyStairStatusNotices(
                     state.response!.stairFreeAlternative,
+                    l10n: context.l10n,
                   )
                   case final notices
                   when notices.isNotEmpty &&
@@ -841,11 +848,11 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       appBar: EasySubwayFamilyAppBar(
         backButtonKey: const Key('journeySearchBackButton'),
         onBack: widget.onShellBackToHome,
-        title: const Text('경로 찾기'),
+        title: Text(context.l10n.journeySearchTitle),
         leading: hasResult
             ? IconButton(
                 key: const Key('journeySearchBackButton'),
-                tooltip: '경로 찾기 닫기',
+                tooltip: context.l10n.journeySearchCloseTooltip,
                 onPressed: widget.onShellBackToHome,
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(EasySubwayTouchTarget.general),
@@ -863,7 +870,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
           if (hasResult)
             IconButton(
               key: const Key('journey-result-swap-button'),
-              tooltip: '출발·도착역 바꾸기',
+              tooltip: context.l10n.journeySwapStationsTooltip,
               onPressed: _isAlarmTransitioning
                   ? null
                   : () => unawaited(_swapOriginAndDestination()),

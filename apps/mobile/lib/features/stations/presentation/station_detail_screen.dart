@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../core/error/error_feedback.dart';
 import '../../../core/external/kakao_map_launcher.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
@@ -20,7 +21,6 @@ import '../domain/station_repositories.dart';
 import 'station_detail_body.dart';
 import 'station_line_badges.dart';
 
-const _realtimeUnavailableToastMessage = '네트워크 연결 상태를 확인 후 다시 시도해주세요.';
 const _realtimeUnavailableToastDuration = Duration(seconds: 3);
 
 /// 검색·즐겨찾기용 거의 전체 높이 모달 시트. 본문은 [StationDetailScreen]/[StationDetailBody].
@@ -219,7 +219,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
       }
       showAnnouncedErrorSnackBar(
         context,
-        _realtimeUnavailableToastMessage,
+        context.l10n.stationDetailRealtimeUnavailable,
         duration: _realtimeUnavailableToastDuration,
       );
     });
@@ -394,7 +394,9 @@ class _StationDetailTopBar extends StatelessWidget {
     final lines = detail?.lines ?? const <StationSearchLine>[];
     final selectedId = selectedLine?.id;
     final timetableMode = snapshot.status == RealtimeSnapshotStatus.unsupported;
-    final badgeLabel = timetableMode ? '시간표' : '실시간';
+    final badgeLabel = timetableMode
+        ? context.l10n.stationDetailBadgeTimetable
+        : context.l10n.stationDetailBadgeRealtime;
     final badgeColor = timetableMode
         ? EasySubwayPalette.of(context).secondaryText
         : EasySubwayPalette.of(context).red;
@@ -454,7 +456,7 @@ class _StationDetailTopBar extends StatelessWidget {
         ],
         IconButton(
           key: const Key('stationDetailRefreshButton'),
-          tooltip: '새로고침',
+          tooltip: context.l10n.commonRefresh,
           onPressed: onRefreshRealtime,
           style: IconButton.styleFrom(
             minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
@@ -469,7 +471,7 @@ class _StationDetailTopBar extends StatelessWidget {
         ),
         IconButton(
           key: const Key('stationDetailCloseButton'),
-          tooltip: '닫기',
+          tooltip: context.l10n.commonClose,
           onPressed: onClose,
           style: IconButton.styleFrom(
             minimumSize: const Size.square(EasySubwayTouchTarget.iconOnly),
@@ -628,6 +630,8 @@ Future<void> _showFacilityReportUnavailable(BuildContext context) async {
     return;
   }
   ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('시설 제보 화면을 열 수 없어요. 잠시 후 다시 시도해 주세요.')),
+    SnackBar(
+      content: Text(context.l10n.stationDetailFacilityReportUnavailable),
+    ),
   );
 }

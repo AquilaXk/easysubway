@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/subway_badge.dart';
@@ -366,19 +368,16 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     });
   }
 
-  String get _stationDisplayName {
-    final name = widget.stationName.trim();
-    if (name.endsWith('역')) {
-      return name;
-    }
-    return '$name역';
-  }
-
   void _updateState(VoidCallback fn) => setState(fn);
 
   @override
   Widget build(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
+    final l10n = context.l10n;
+    final stationDisplayName = localizedStationNameWithSuffix(
+      l10n,
+      widget.stationName,
+    );
     final timetable = _timetable;
     final currentLine =
         widget.lines.where((l) => l.id == _lineId).firstOrNull ??
@@ -432,14 +431,14 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         automaticallyImplyLeading: false,
         title: Semantics(
           header: true,
-          label: '${widget.stationName} 시간표',
+          label: l10n.stationTimetableTitleSemantics(widget.stationName),
           child: ExcludeSemantics(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(
                   child: Text(
-                    _stationDisplayName,
+                    stationDisplayName,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: EasySubwayPalette.of(context).text,
@@ -469,7 +468,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         actions: [
           IconButton(
             key: const Key('stationTimetableCloseButton'),
-            tooltip: '닫기',
+            tooltip: l10n.commonClose,
             icon: AppSvgIcon.tabler(
               'x',
               size: 22,
@@ -598,12 +597,12 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                 ),
               )
             else if (timetable == null || !timetable.isAvailable)
-              const Expanded(
+              Expanded(
                 child: Center(
                   child: Padding(
-                    padding: EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(32),
                     child: _StationTimetableEmptyMessage(
-                      message: '시간표 정보가 없어요',
+                      message: l10n.stationTimetableEmpty,
                     ),
                   ),
                 ),
@@ -641,9 +640,10 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       error.reason == 'STATION_LINE_NOT_FOUND';
 
   Widget _buildServerErrorView() {
+    final l10n = context.l10n;
     return Semantics(
       container: true,
-      label: '지금은 시간표를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.',
+      label: l10n.stationTimetableServerErrorSemantics,
       child: Column(
         key: const Key('station-timetable-server-error-view'),
         mainAxisAlignment: MainAxisAlignment.center,
@@ -651,7 +651,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         children: [
           ExcludeSemantics(
             child: Text(
-              '지금은 시간표를 불러올 수 없어요',
+              l10n.stationTimetableUnavailableTitle,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: EasySubwayFontWeight.emphasis,
@@ -663,7 +663,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           const SizedBox(height: 8),
           ExcludeSemantics(
             child: Text(
-              '잠시 후 다시 시도해 주세요.',
+              l10n.stationTimetableUnavailableBody,
               style: TextStyle(
                 fontSize: 14,
                 color: EasySubwayPalette.of(context).secondaryText,
@@ -689,9 +689,9 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
               size: 18,
               color: EasySubwayPalette.of(context).primary,
             ),
-            label: const Text(
-              '다시 시도',
-              style: TextStyle(fontWeight: EasySubwayFontWeight.regular),
+            label: Text(
+              l10n.commonRetry,
+              style: const TextStyle(fontWeight: EasySubwayFontWeight.regular),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: EasySubwayPalette.of(context).primary,
@@ -708,9 +708,10 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   }
 
   Widget _buildNetworkErrorView() {
+    final l10n = context.l10n;
     return Semantics(
       container: true,
-      label: '네트워크 연결 불안정, 시간표 정보를 불러오지 못했습니다. 다시 시도해 주세요.',
+      label: l10n.stationTimetableNetworkSemantics,
       child: Column(
         key: const Key('station-timetable-network-error-view'),
         mainAxisAlignment: MainAxisAlignment.center,
@@ -733,7 +734,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           ),
           const SizedBox(height: 16),
           Text(
-            '네트워크 연결 불안정',
+            l10n.stationTimetableNetworkTitle,
             style: TextStyle(
               fontSize: 16,
               fontWeight: EasySubwayFontWeight.emphasis,
@@ -743,7 +744,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            '시간표 정보를 불러올 수 없어요.\n네트워크 상태를 확인하고 다시 시도해 주세요.',
+            l10n.stationTimetableNetworkBody,
             style: TextStyle(
               fontSize: 14,
               color: EasySubwayPalette.of(context).secondaryText,
@@ -768,9 +769,9 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
               size: 18,
               color: EasySubwayPalette.of(context).primary,
             ),
-            label: const Text(
-              '다시 시도',
-              style: TextStyle(fontWeight: EasySubwayFontWeight.regular),
+            label: Text(
+              l10n.commonRetry,
+              style: const TextStyle(fontWeight: EasySubwayFontWeight.regular),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: EasySubwayPalette.of(context).primary,
@@ -798,15 +799,28 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
     }
     final parts = serviceDate.split('-').map(int.parse).toList();
     final date = DateTime.utc(parts[0], parts[1], parts[2]);
-    const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-    final dayLabel = _dayTypeLabel(timetable.dayType);
+    final l10n = context.l10n;
+    final dayLabel = _dayTypeLabel(_dayType);
+    final weekday = switch (date.weekday) {
+      DateTime.monday => l10n.weekdayShortMon,
+      DateTime.tuesday => l10n.weekdayShortTue,
+      DateTime.wednesday => l10n.weekdayShortWed,
+      DateTime.thursday => l10n.weekdayShortThu,
+      DateTime.friday => l10n.weekdayShortFri,
+      DateTime.saturday => l10n.weekdayShortSat,
+      _ => l10n.weekdayShortSun,
+    };
     return Container(
       width: double.infinity,
       color: EasySubwayPalette.of(context).surfaceSubtle,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Text(
-        '${date.month}월 ${date.day}일(${weekdays[date.weekday - 1]})은 '
-        '$dayLabel 시간표로 운행해요',
+        l10n.stationTimetableServiceDayNote(
+          date.month,
+          date.day,
+          weekday,
+          dayLabel,
+        ),
         key: const Key('station-timetable-service-day-note'),
         style: TextStyle(
           fontSize: 13,

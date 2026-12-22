@@ -26,6 +26,8 @@ import '../core/database/user/user_database.dart';
 import '../core/database/user/user_database_opener.dart';
 import 'app_endpoints.dart';
 import 'app_dependencies.dart';
+import '../core/l10n/app_locale_preference.dart';
+import '../features/settings/data/drift_app_locale_preference_store.dart';
 
 typedef DataPackUpdateRunner =
     Future<void> Function({
@@ -45,6 +47,8 @@ class AppBootstrap {
     required this.bundledDataPackFreshness,
     this.isUsingBundledDataPack = false,
     this.closeDataPackUpdater,
+    this.localePreferenceStore,
+    this.initialLocaleMode = AppLocaleMode.system,
   });
 
   final AppDependencies dependencies;
@@ -56,6 +60,8 @@ class AppBootstrap {
   final BundledDataPackFreshness? bundledDataPackFreshness;
   final bool isUsingBundledDataPack;
   final Future<void> Function()? closeDataPackUpdater;
+  final AppLocalePreferenceStore? localePreferenceStore;
+  final AppLocaleMode initialLocaleMode;
 
   static Future<AppBootstrap> initialize({
     Directory? databaseDirectory,
@@ -153,6 +159,20 @@ class AppBootstrap {
       // 함께 열린 동일 DB를 유지해 기능별로 서로 다른 데이터팩을 노출하지 않는다.
       dataPackUpdate = trackDataPackUpdate(UpdateTrigger.appStart);
 
+      final localePreferenceStore = DriftAppLocalePreferenceStore(
+        userDatabase: userDatabase,
+      );
+      var initialLocaleMode = AppLocaleMode.system;
+      try {
+        initialLocaleMode = await localePreferenceStore.readMode();
+      } catch (error, stackTrace) {
+        reportMobileError(
+          error,
+          stackTrace,
+          context: '저장된 앱 언어 설정을 읽지 못해 시스템 언어 따르기로 시작합니다.',
+        );
+      }
+
       return AppBootstrap(
         dependencies: dependencies,
         catalogDatabase: catalogDatabase,
@@ -164,6 +184,8 @@ class AppBootstrap {
             trackDataPackUpdate(UpdateTrigger.userConsent),
         bundledDataPackFreshness: bundledDataPackFreshness,
         isUsingBundledDataPack: catalogDatabaseOpener.openedBundledDataPack,
+        localePreferenceStore: localePreferenceStore,
+        initialLocaleMode: initialLocaleMode,
         closeDataPackUpdater: () async {
           while (pendingDataPackUpdates.isNotEmpty) {
             await Future.wait(pendingDataPackUpdates.toList(growable: false));

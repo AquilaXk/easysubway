@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import '../../../accessible_design.dart';
 import '../../../adaptive_layout.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../mobile_error_reporter.dart';
 import '../../../search_field.dart';
 import '../../facility_report/domain/facility_report_repository.dart';
@@ -22,7 +23,6 @@ import 'station_detail_screen.dart';
 import 'station_recent_search_section.dart';
 import 'station_search_body.dart';
 
-const _searchHistoryChangeErrorMessage = '최근 검색을 지우지 못했어요.';
 const _stationSearchPagePadding = EdgeInsets.fromLTRB(20, 8, 20, 20);
 const _stationSearchLargePagePadding = EdgeInsets.fromLTRB(24, 12, 24, 24);
 
@@ -138,6 +138,12 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.l10n = context.l10n;
+  }
+
+  @override
   void dispose() {
     _controller
       ..removeListener(_handleControllerChanged)
@@ -191,16 +197,17 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
 
   /// 입력 필드 placeholder는 진입 경로(일반 검색·출발/도착/경유 슬롯)와 무관하게
   /// 동일한 문구를 쓴다.
-  String get _searchInputHint => '역명 검색';
+  String _searchInputHint(BuildContext context) => context.l10n.searchHint;
 
   /// 큰 타이틀 화면을 없앤 대신, 입력 필드 자체의 시맨틱에 "무엇을 고르는 중인지"를
   /// 인코딩해 TalkBack이 출발/도착/일반 검색 의도를 그대로 전달하게 한다.
-  String get _searchSemanticsLabel => switch (widget.pickSlot) {
-    RouteDraftSlot.origin => '출발역',
-    RouteDraftSlot.destination => '도착역',
-    RouteDraftSlot.waypoint => '경유역',
-    null => _searchInputHint,
-  };
+  String _searchSemanticsLabel(BuildContext context) =>
+      switch (widget.pickSlot) {
+        RouteDraftSlot.origin => context.l10n.searchSlotOrigin,
+        RouteDraftSlot.destination => context.l10n.searchSlotDestination,
+        RouteDraftSlot.waypoint => context.l10n.searchSlotWaypoint,
+        null => _searchInputHint(context),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -211,12 +218,12 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     final searchInputField = EasySubwaySearchField(
       controller: _queryController,
       focusNode: _searchFocusNode,
-      hintText: _searchInputHint,
+      hintText: _searchInputHint(context),
       // #2090: hint는 입력이 있으면 InputDecorator가 지워 "출발/도착/경유역" 슬롯 맥락이
       // 입력 후 스크린리더에서 소실된다. floating label 회귀(#1933) 없이 맥락을 유지하도록
       // 슬롯별 semantics 라벨을 전달해 필드를 감싼다. 홈 검색은 이 파라미터를 쓰지 않아
       // 라벨 이중 낭독이 없다.
-      semanticsLabel: _searchSemanticsLabel,
+      semanticsLabel: _searchSemanticsLabel(context),
       autofocus: true,
       onSubmitted: _submit,
       onClear: _queryController.clear,
@@ -371,9 +378,9 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     final controller = widget.routeDraftController;
     if (controller == null) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('경로를 다시 찾을 수 없어요.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.searchRouteUnavailable)),
+        );
       }
       return;
     }
@@ -426,7 +433,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       reportMobileError(error, stackTrace, context: '최근 검색 삭제 중 예외가 발생했습니다.');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(_searchHistoryChangeErrorMessage)),
+          SnackBar(content: Text(context.l10n.searchRecentClearFailed)),
         );
       }
     }
@@ -463,7 +470,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(_searchHistoryChangeErrorMessage)),
+          SnackBar(content: Text(context.l10n.searchRecentClearFailed)),
         );
       }
     }

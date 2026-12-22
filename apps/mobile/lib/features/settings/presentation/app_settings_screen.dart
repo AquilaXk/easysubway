@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import '../../../accessible_design.dart';
 import '../../../app/accessibility_theme.dart';
 import '../../../app/app_components.dart';
+import '../../../core/l10n/app_locale_preference.dart';
+import '../../../core/l10n/app_localization_foundation.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
 import '../../../design_tokens.dart';
@@ -14,6 +17,7 @@ import '../../notifications/notification_settings.dart';
 import '../../onboarding/onboarding_preferences.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 import '../../mobility_profile/mobility_profile_policy.dart';
+import 'app_language_screen.dart';
 import 'journey_excluded_lines_screen.dart';
 import 'transfer_walk_time_screen.dart';
 
@@ -36,6 +40,7 @@ class AppSettingsScreen extends StatefulWidget {
     required this.onOpenInquiry,
     required this.onOpenServiceInfo,
     required this.onOpenMyReports,
+    this.localeController,
     this.onShellBack,
     this.bottomNavigationBar,
     super.key,
@@ -55,6 +60,7 @@ class AppSettingsScreen extends StatefulWidget {
   final VoidCallback onOpenInquiry;
   final VoidCallback onOpenServiceInfo;
   final VoidCallback onOpenMyReports;
+  final AppLocaleController? localeController;
 
   /// 루트 탭으로 열린 설정에서 Navigator.pop이 안 될 때 이전 탭(없으면 홈)으로 돌아간다.
   final VoidCallback? onShellBack;
@@ -69,6 +75,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   late OnboardingViewPreferences _viewPreferences;
   late WalkingPace _walkingPace;
   late FacilityConstraint _facilityConstraint;
+  late final AppLocaleController _fallbackLocaleController;
 
   @override
   void initState() {
@@ -79,6 +86,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         widget.initialWalkingPace ??
         walkingPaceFromPreset(widget.currentPreset);
     _facilityConstraint = facilityConstraintFromPreset(widget.currentPreset);
+    _fallbackLocaleController = AppLocaleController.inMemory();
+  }
+
+  @override
+  void dispose() {
+    _fallbackLocaleController.dispose();
+    super.dispose();
   }
 
   @override
@@ -190,197 +204,227 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final localeController =
+        widget.localeController ??
+        AppLocaleScope.maybeOf(context) ??
+        _fallbackLocaleController;
     return OnboardingPreferenceScope(
       preferences: _viewPreferences,
       child: Builder(
-        builder: (context) => Scaffold(
-          key: const Key('settingsScreen'),
-          backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
-          appBar: easySubwayPageAppBar(
-            context,
-            key: const Key('settingsAppBar'),
-            title: '설정',
-            dividerKey: const Key('settingsHeaderDivider'),
-            backButtonKey: const Key('settingsBackButton'),
-            onBack: () {
-              final navigator = Navigator.of(context);
-              if (navigator.canPop()) {
-                navigator.pop();
-                return;
-              }
-              widget.onShellBack?.call();
-            },
-          ),
-          body: SafeArea(
-            child: ListView(
-              padding: _settingsPagePadding,
-              children: [
-                const _AppSettingsSectionHeader(title: '길찾기 설정'),
-                _MobilityHeroBlock(
-                  preset: _preset,
-                  walkingPace: _walkingPace,
-                  facilityConstraint: _facilityConstraint,
-                  onWalkingPaceSelected: (pace) {
-                    unawaited(_handleWalkingPaceSelected(pace));
-                  },
-                  onFacilityConstraintSelected: (constraint) {
-                    unawaited(_handleFacilityConstraintSelected(constraint));
-                  },
-                  onOpenMobilityProfile: () {
-                    unawaited(_handleOpenMobilityProfile());
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    EasySubwaySpacing.lg,
-                    EasySubwaySpacing.md,
-                    EasySubwaySpacing.lg,
-                    0,
-                  ),
-                  child: SubwayTileGroup(
-                    key: const Key('settingsSection-journey'),
-                    children: [
-                      _AppSettingsActionTile(
-                        key: const Key('journeyExcludedLinesButton'),
-                        svgIconName: 'route',
-                        title: '길찾기 제외 노선',
-                        onTap: () {
-                          unawaited(
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => JourneyExcludedLinesScreen(
-                                  excludedLineIds:
-                                      _viewPreferences.excludedLineIds,
-                                  onChanged: _applyExcludedLines,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      _AppSettingsActionTile(
-                        key: const Key('transferWalkTimeButton'),
-                        svgIconName: 'walk',
-                        title: '환승 도보 시간',
-                        onTap: () {
-                          unawaited(
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => TransferWalkTimeScreen(
-                                  initialSpeedKmh:
-                                      _viewPreferences.transferWalkSpeedKmh ??
-                                      4.5,
-                                  onChanged: _applyTransferWalkSpeed,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                _AppSettingsSection(
-                  key: const Key('settingsSection-reading'),
-                  title: '화면 및 접근성',
-                  children: [
-                    _AppSettingsPreferenceTile(
-                      key: const Key('simpleViewSettingsButton'),
-                      svgIconName: 'adjustments-horizontal',
-                      title: '간편 보기',
-                      enabled: _viewPreferences.simpleViewEnabled,
-                      onChanged: (value) {
-                        unawaited(
-                          _updateViewPreferences(
-                            _viewPreferences.copyWith(simpleViewEnabled: value),
-                          ),
-                        );
-                      },
-                    ),
-                    _AppSettingsPreferenceTile(
-                      key: const Key('highContrastSettingsButton'),
-                      svgIconName: 'circle-dot',
-                      title: '고대비',
-                      enabled: _viewPreferences.highContrastEnabled,
-                      onChanged: (value) {
-                        unawaited(
-                          _updateViewPreferences(
-                            _viewPreferences.copyWith(
-                              highContrastEnabled: value,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                // 오프라인 안내 섹션·화면은 완전히 제거됐다(#1570): 오프라인 동작은
-                // 설명 없이 그냥 되는 것이고, 데이터·지도 출처는 도움말·서비스 정보에 있다.
-                if (widget.notificationRepository != null)
-                  _AppSettingsSection(
-                    key: const Key('settingsSection-notification'),
-                    title: '알림',
-                    children: [
-                      _AppSettingsActionTile(
-                        key: const Key('notificationSettingsButton'),
-                        svgIconName: 'bell',
-                        title: '알림 설정',
-                        onTap: () {
-                          unawaited(
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => NotificationSettingsScreen(
-                                  repository: widget.notificationRepository!,
-                                  notificationPermissionProvider:
-                                      widget.notificationPermissionProvider,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                _AppSettingsSection(
-                  key: const Key('settingsSection-activity'),
-                  title: '내 활동',
-                  children: [
-                    _AppSettingsActionTile(
-                      key: const Key('myReportsSettingsButton'),
-                      svgIconName: 'flag',
-                      title: '내 제보',
-                      onTap: widget.onOpenMyReports,
-                    ),
-                  ],
-                ),
-                _AppSettingsSection(
-                  key: const Key('settingsSection-help-privacy'),
-                  title: '서비스 정보 및 도움말',
-                  children: [
-                    _AppSettingsActionTile(
-                      key: const Key('settingsServiceInfoButton'),
-                      svgIconName: 'info-circle',
-                      title: '서비스 정보',
-                      onTap: widget.onOpenServiceInfo,
-                    ),
-                    _AppSettingsActionTile(
-                      key: const Key('settingsSupportPrivacyButton'),
-                      svgIconName: 'headset',
-                      title: '도움말',
-                      onTap: widget.onOpenSupportAccess,
-                    ),
-                    _AppSettingsActionTile(
-                      key: const Key('settingsInquiryButton'),
-                      svgIconName: 'edit',
-                      title: '문의하기',
-                      onTap: widget.onOpenInquiry,
-                    ),
-                  ],
-                ),
-              ],
+        builder: (context) {
+          final l10n = context.l10n;
+          return Scaffold(
+            key: const Key('settingsScreen'),
+            backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
+            appBar: easySubwayPageAppBar(
+              context,
+              key: const Key('settingsAppBar'),
+              title: l10n.settingsTitle,
+              dividerKey: const Key('settingsHeaderDivider'),
+              backButtonKey: const Key('settingsBackButton'),
+              onBack: () {
+                final navigator = Navigator.of(context);
+                if (navigator.canPop()) {
+                  navigator.pop();
+                  return;
+                }
+                widget.onShellBack?.call();
+              },
             ),
-          ),
-        ),
+            body: SafeArea(
+              child: ListView(
+                padding: _settingsPagePadding,
+                children: [
+                  _AppSettingsSectionHeader(title: l10n.settingsSectionJourney),
+                  _MobilityHeroBlock(
+                    preset: _preset,
+                    walkingPace: _walkingPace,
+                    facilityConstraint: _facilityConstraint,
+                    onWalkingPaceSelected: (pace) {
+                      unawaited(_handleWalkingPaceSelected(pace));
+                    },
+                    onFacilityConstraintSelected: (constraint) {
+                      unawaited(_handleFacilityConstraintSelected(constraint));
+                    },
+                    onOpenMobilityProfile: () {
+                      unawaited(_handleOpenMobilityProfile());
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      EasySubwaySpacing.lg,
+                      EasySubwaySpacing.md,
+                      EasySubwaySpacing.lg,
+                      0,
+                    ),
+                    child: SubwayTileGroup(
+                      key: const Key('settingsSection-journey'),
+                      children: [
+                        _AppSettingsActionTile(
+                          key: const Key('journeyExcludedLinesButton'),
+                          svgIconName: 'route',
+                          title: l10n.settingsExcludedLines,
+                          onTap: () {
+                            unawaited(
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => JourneyExcludedLinesScreen(
+                                    excludedLineIds:
+                                        _viewPreferences.excludedLineIds,
+                                    onChanged: _applyExcludedLines,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        _AppSettingsActionTile(
+                          key: const Key('transferWalkTimeButton'),
+                          svgIconName: 'walk',
+                          title: l10n.settingsTransferWalkTime,
+                          onTap: () {
+                            unawaited(
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => TransferWalkTimeScreen(
+                                    initialSpeedKmh:
+                                        _viewPreferences.transferWalkSpeedKmh ??
+                                        4.5,
+                                    onChanged: _applyTransferWalkSpeed,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  _AppSettingsSection(
+                    key: const Key('settingsSection-reading'),
+                    title: l10n.settingsSectionReading,
+                    children: [
+                      _AppSettingsPreferenceTile(
+                        key: const Key('simpleViewSettingsButton'),
+                        svgIconName: 'adjustments-horizontal',
+                        title: l10n.settingsSimpleView,
+                        enabled: _viewPreferences.simpleViewEnabled,
+                        onChanged: (value) {
+                          unawaited(
+                            _updateViewPreferences(
+                              _viewPreferences.copyWith(
+                                simpleViewEnabled: value,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      _AppSettingsPreferenceTile(
+                        key: const Key('highContrastSettingsButton'),
+                        svgIconName: 'circle-dot',
+                        title: l10n.settingsHighContrast,
+                        enabled: _viewPreferences.highContrastEnabled,
+                        onChanged: (value) {
+                          unawaited(
+                            _updateViewPreferences(
+                              _viewPreferences.copyWith(
+                                highContrastEnabled: value,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  _AppSettingsSection(
+                    key: const Key('settingsSection-app'),
+                    title: l10n.settingsSectionApp,
+                    children: [
+                      _LanguageSettingsActionTile(
+                        key: const Key('settingsLanguageButton'),
+                        controller: localeController,
+                        onTap: () {
+                          unawaited(
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => AppLanguageScreen(
+                                  controller: localeController,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  // 오프라인 안내 섹션·화면은 완전히 제거됐다(#1570): 오프라인 동작은
+                  // 설명 없이 그냥 되는 것이고, 데이터·지도 출처는 도움말·서비스 정보에 있다.
+                  if (widget.notificationRepository != null)
+                    _AppSettingsSection(
+                      key: const Key('settingsSection-notification'),
+                      title: l10n.settingsSectionNotification,
+                      children: [
+                        _AppSettingsActionTile(
+                          key: const Key('notificationSettingsButton'),
+                          svgIconName: 'bell',
+                          title: l10n.settingsNotificationSettings,
+                          onTap: () {
+                            unawaited(
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => NotificationSettingsScreen(
+                                    repository: widget.notificationRepository!,
+                                    notificationPermissionProvider:
+                                        widget.notificationPermissionProvider,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  _AppSettingsSection(
+                    key: const Key('settingsSection-activity'),
+                    title: l10n.settingsSectionActivity,
+                    children: [
+                      _AppSettingsActionTile(
+                        key: const Key('myReportsSettingsButton'),
+                        svgIconName: 'flag',
+                        title: l10n.settingsMyReports,
+                        onTap: widget.onOpenMyReports,
+                      ),
+                    ],
+                  ),
+                  _AppSettingsSection(
+                    key: const Key('settingsSection-help-privacy'),
+                    title: l10n.settingsSectionHelp,
+                    children: [
+                      _AppSettingsActionTile(
+                        key: const Key('settingsServiceInfoButton'),
+                        svgIconName: 'info-circle',
+                        title: l10n.settingsServiceInfo,
+                        onTap: widget.onOpenServiceInfo,
+                      ),
+                      _AppSettingsActionTile(
+                        key: const Key('settingsSupportPrivacyButton'),
+                        svgIconName: 'headset',
+                        title: l10n.settingsHelp,
+                        onTap: widget.onOpenSupportAccess,
+                      ),
+                      _AppSettingsActionTile(
+                        key: const Key('settingsInquiryButton'),
+                        svgIconName: 'edit',
+                        title: l10n.settingsInquiry,
+                        onTap: widget.onOpenInquiry,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -430,7 +474,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.')),
+          SnackBar(content: Text(l10nOf(context).settingsSaveFailed)),
         );
       }
       return false;
@@ -461,7 +505,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         });
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.')),
+        SnackBar(content: Text(l10nOf(context).settingsSaveFailed)),
       );
     }
   }

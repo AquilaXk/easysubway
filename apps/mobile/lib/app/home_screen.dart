@@ -27,6 +27,7 @@ import '../features/mobility_profile/mobility_preset_picker.dart';
 import '../features/mobility_profile/mobility_profile_policy.dart';
 import '../features/network_map/application/network_map_region_bridge.dart';
 import '../features/network_map/domain/network_map_models.dart';
+import '../core/l10n/l10n.dart';
 import '../core/ui/region_menu.dart';
 import '../features/notifications/notification_settings.dart';
 import '../features/notifications/presentation/new_notification_bar.dart';
@@ -288,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(
         SemanticsService.sendAnnouncement(
           View.of(context),
-          '출발과 도착이 정해져 경로 결과를 표시합니다.',
+          context.l10n.homeAutoRouteAnnouncement,
           Directionality.of(context),
         ),
       );

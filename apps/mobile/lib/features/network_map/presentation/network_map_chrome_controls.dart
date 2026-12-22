@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../search_field.dart';
 import '../../route_draft/domain/route_draft.dart';
@@ -16,6 +18,24 @@ import 'network_map_overlay_inset.dart';
 
 part 'network_map_chrome_overlays.dart';
 part 'network_map_route_draft_field.dart';
+
+String _routeSlotLabel(BuildContext context, RouteDraftSlot slot) {
+  final l10n = context.l10n;
+  return switch (slot) {
+    RouteDraftSlot.origin => l10n.searchSlotOrigin,
+    RouteDraftSlot.waypoint => l10n.searchSlotWaypoint,
+    RouteDraftSlot.destination => l10n.searchSlotDestination,
+  };
+}
+
+String _routeSlotShortLabel(BuildContext context, RouteDraftSlot slot) {
+  final l10n = context.l10n;
+  return switch (slot) {
+    RouteDraftSlot.origin => l10n.networkMapRouteSlotOrigin,
+    RouteDraftSlot.waypoint => l10n.networkMapRouteSlotWaypoint,
+    RouteDraftSlot.destination => l10n.networkMapRouteSlotDestination,
+  };
+}
 
 /// 테스트 전용: [NetworkMapChrome]가 build될 때마다 증가한다. 검색 중 키
 /// 입력이 지도 chrome 전체를 재빌드하지 않는지 검증할 때만 읽는다.
@@ -314,7 +334,7 @@ class NetworkMapTopBar extends StatelessWidget {
             field: EasySubwaySearchField(
               controller: searchQueryController,
               focusNode: searchFocusNode,
-              hintText: '역명 검색',
+              hintText: context.l10n.searchHint,
               autofocus: true,
               onSubmitted: onSearchSubmitted,
               onClear: onSearchClear,
@@ -407,8 +427,8 @@ class NetworkMapTopBar extends StatelessWidget {
           container: true,
           button: canChangeRegion,
           label: canChangeRegion
-              ? '지역: $currentRegion, 지역 변경'
-              : '지역: $currentRegion',
+              ? context.l10n.networkMapSearchRegionSemantics(currentRegion)
+              : context.l10n.networkMapSearchRegionOnly(currentRegion),
           onTap: onRegionTap,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -465,7 +485,7 @@ class NetworkMapTopBar extends StatelessWidget {
 
     final menuButton = IconButton(
       key: const Key('networkMapMenuButton'),
-      tooltip: '메뉴',
+      tooltip: context.l10n.networkMapMenuTooltip,
       onPressed: onMenuTap,
       style: IconButton.styleFrom(
         minimumSize: const Size.square(EasySubwayTouchTarget.general),
@@ -622,7 +642,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
         leading: _draftIconButton(
           color: EasySubwayPalette.of(context).topBarForeground,
           key: const Key('networkMapRouteDraftSwapButton'),
-          tooltip: '출발역, 도착역 전환',
+          tooltip: context.l10n.networkMapRouteSwapTooltip,
           svgIconName: 'arrows-up-down',
           onPressed: onSwapOriginDestination,
         ),
@@ -648,7 +668,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
             ? _draftIconButton(
                 color: EasySubwayPalette.of(context).topBarForeground,
                 key: const Key('networkMapRouteDraftAddWaypoint'),
-                tooltip: '경유역 칸 추가',
+                tooltip: context.l10n.networkMapRouteAddWaypointTooltip,
                 svgIconName: 'plus',
                 onPressed: onOpenWaypointSlot,
               )

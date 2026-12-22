@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/external/kakao_map_launcher.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
@@ -109,7 +110,9 @@ class _StationExitSectionState extends State<StationExitSection> {
                 child: Semantics(
                   container: true,
                   button: true,
-                  label: '${selectedExit.name} 지도 크게 보기',
+                  label: context.l10n.stationExitMapExpandSemantics(
+                    selectedExit.name,
+                  ),
                   excludeSemantics: true,
                   onTap: () => _openSelectedExit(context),
                   child: SizedBox(
@@ -190,10 +193,12 @@ class _StationExitSectionState extends State<StationExitSection> {
     if (!context.mounted) {
       return;
     }
+    final l10n = context.l10n;
     final message = switch (result) {
-      KakaoMapLaunchResult.app || KakaoMapLaunchResult.web => '지도 앱을 열었어요.',
-      KakaoMapLaunchResult.copied => '좌표를 복사했습니다. 지도 앱에서 붙여넣어 주세요.',
-      KakaoMapLaunchResult.failed => '지도 앱을 열지 못했어요. 잠시 후 다시 시도해 주세요.',
+      KakaoMapLaunchResult.app ||
+      KakaoMapLaunchResult.web => l10n.stationExitMapOpened,
+      KakaoMapLaunchResult.copied => l10n.stationExitCoordinatesCopied,
+      KakaoMapLaunchResult.failed => l10n.stationExitMapOpenFailed,
     };
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
@@ -239,7 +244,7 @@ class _ExitSelector extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             IconButton(
-              tooltip: '이전 출구',
+              tooltip: context.l10n.stationExitPrevious,
               onPressed: hasPrevious ? () => onSelect(selectedIndex - 1) : null,
               style: IconButton.styleFrom(
                 foregroundColor: EasySubwayPalette.of(context).secondaryText,
@@ -265,7 +270,7 @@ class _ExitSelector extends StatelessWidget {
                 builder: (context, controller, _) => Semantics(
                   container: true,
                   button: true,
-                  label: '${exit.name}, 출구 목록 열기',
+                  label: context.l10n.stationExitListSemantics(exit.name),
                   excludeSemantics: true,
                   onTap: controller.open,
                   child: InkWell(
@@ -285,7 +290,10 @@ class _ExitSelector extends StatelessWidget {
                         spacing: 2,
                         children: [
                           _ExitNumberBadge(number: exit.exitNumber),
-                          Text('번 출구', style: labelStyle),
+                          Text(
+                            context.l10n.stationExitNumberSuffix,
+                            style: labelStyle,
+                          ),
                           AppSvgIcon(
                             'assets/icons/station_caret_down.svg',
                             size: 10,
@@ -303,7 +311,7 @@ class _ExitSelector extends StatelessWidget {
               color: EasySubwayPalette.of(context).borderSubtle,
             ),
             IconButton(
-              tooltip: '다음 출구',
+              tooltip: context.l10n.stationExitNext,
               onPressed: hasNext ? () => onSelect(selectedIndex + 1) : null,
               style: IconButton.styleFrom(
                 foregroundColor: EasySubwayPalette.of(context).secondaryText,

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/rendering.dart';
 
 import '../../../../accessible_design.dart';
+import '../../../../core/l10n/l10n.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../core/ui/subway_badge.dart';
@@ -60,7 +61,7 @@ class JourneyCriterionTabBar extends StatelessWidget {
             final lastTrainTab = _tab(
               context,
               key: const Key('journey-last-train-tab'),
-              label: '막차',
+              label: context.l10n.journeyLastTrainTab,
               svgIconName: 'clock',
               fontSize: 14,
               selected: lastTrainSelected,
@@ -241,6 +242,7 @@ class JourneyResultSummaryView extends StatelessWidget {
     final unitStyle = _unit(colors);
     final metaStyle = _meta(colors);
     final fare = summary.fareLabel;
+    final stairFreeLabel = context.l10n.journeyCriterionStairFree;
     final showStairFree = showStairStatus && summary.isStairFree;
     return Column(
       key: const Key('journey-summary'),
@@ -253,7 +255,7 @@ class JourneyResultSummaryView extends StatelessWidget {
               child: Semantics(
                 label: [
                   summary.semanticsLabel,
-                  if (showStairFree) journeyStairFreeCategoryLabel,
+                  if (showStairFree) stairFreeLabel,
                 ].join(', '),
                 child: ExcludeSemantics(
                   child: Column(
@@ -333,9 +335,9 @@ class JourneyResultSummaryView extends StatelessWidget {
         ),
         if (showStairFree) ...[
           const SizedBox(height: 8),
-          const ExcludeSemantics(
+          ExcludeSemantics(
             child: SubwayBadge.good(
-              label: journeyStairFreeCategoryLabel,
+              label: stairFreeLabel,
               iconName: 'wheelchair',
             ),
           ),

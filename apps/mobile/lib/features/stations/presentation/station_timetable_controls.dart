@@ -1,11 +1,15 @@
 part of 'station_timetable_screen.dart';
 
 extension _StationTimetableControls on _StationTimetableScreenState {
-  String _dayTypeLabel(StationTimetableDayType dayType) => switch (dayType) {
-    StationTimetableDayType.weekday => '평일',
-    StationTimetableDayType.saturday => '토요일',
-    StationTimetableDayType.sundayHoliday => '공휴일',
-  };
+  String _dayTypeLabel(StationTimetableDayType dayType) {
+    final l10n = context.l10n;
+    return switch (dayType) {
+      StationTimetableDayType.weekday => l10n.stationTimetableWeekday,
+      StationTimetableDayType.saturday => l10n.stationTimetableSaturday,
+      StationTimetableDayType.sundayHoliday =>
+        l10n.stationTimetableSundayHoliday,
+    };
+  }
 
   /// 요일 탭과 필터 칩. 큰 글자에서 한 줄에 다 들어가지 않으면 필터 칩이 다음
   /// 줄로 내려가 잘리지 않고 위쪽 선택 밑줄과도 간격을 둔다.

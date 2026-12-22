@@ -1,0 +1,755 @@
+{
+  "@@locale": "ko",
+  "appTitle": "쉬운 지하철",
+  "@appTitle": {
+    "description": "Application display name shown in the app bar and task switcher."
+  },
+  "commonBack": "뒤로",
+  "commonClose": "닫기",
+  "commonCancel": "취소",
+  "commonRetry": "다시 시도",
+  "commonRefresh": "새로고침",
+  "settingsTitle": "설정",
+  "settingsSectionJourney": "길찾기 설정",
+  "settingsSectionReading": "화면 및 접근성",
+  "settingsSectionApp": "앱 설정",
+  "settingsSectionNotification": "알림",
+  "settingsSectionActivity": "내 활동",
+  "settingsSectionHelp": "서비스 정보 및 도움말",
+  "settingsSimpleView": "간편 보기",
+  "settingsHighContrast": "고대비",
+  "settingsExcludedLines": "길찾기 제외 노선",
+  "settingsTransferWalkTime": "환승 도보 시간",
+  "settingsNotificationSettings": "알림 설정",
+  "settingsMyReports": "내 제보",
+  "settingsServiceInfo": "서비스 정보",
+  "settingsHelp": "도움말",
+  "settingsInquiry": "문의하기",
+  "settingsLanguage": "언어",
+  "settingsSaveFailed": "설정을 저장하지 못했어요. 이전 값으로 되돌렸어요.",
+  "settingsOn": "켜짐",
+  "settingsOff": "꺼짐",
+  "settingsTurnOn": "켜기",
+  "settingsTurnOff": "끄기",
+  "settingsToggleSemantics": "{title}, {value}, 두 번 탭해 {action}",
+  "@settingsToggleSemantics": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "mobilityCondition": "이동 조건",
+  "mobilityWalkingSpeed": "걷는 속도",
+  "mobilityPaceSlow": "느린 걸음",
+  "mobilityPaceStandard": "보통 걸음",
+  "mobilityPaceFast": "빠른 걸음",
+  "mobilityConvenience": "이동 편의",
+  "mobilityFacilityStandard": "일반",
+  "mobilityFacilityStandardDetail": "계단 포함",
+  "mobilityFacilityNoStairs": "계단 없이",
+  "mobilityFacilityNoStairsDetail": "에스컬레이터·승강기",
+  "mobilityFacilityStepFree": "휠체어·유모차",
+  "mobilityFacilityStepFreeDetail": "승강기 전용",
+  "mobilityPresetSlowShort": "천천히",
+  "mobilityPresetStandard": "보통 걸음",
+  "mobilityPresetSlow": "천천히",
+  "mobilityPresetNoStairs": "계단 없이",
+  "mobilityPresetStepFree": "휠체어 이용",
+  "mobilityPresetStandardDescription": "일반적인 걸음 속도",
+  "mobilityPresetSlowDescription": "여유 있는 걸음 속도",
+  "mobilityPresetNoStairsDescription": "에스컬레이터·엘리베이터 우선",
+  "mobilityPresetStepFreeDescription": "엘리베이터 전용 경로\n유모차 동반 가능",
+  "languageScreenTitle": "언어",
+  "languageFollowSystem": "시스템 언어 따르기",
+  "languageFollowSystemDescription": "기기 언어가 지원 언어면 그 언어로, 아니면 한국어로 표시해요.",
+  "languageCurrentResolved": "현재 표시 언어: {language}",
+  "@languageCurrentResolved": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "languageNativeKorean": "한국어",
+  "languageNativeEnglish": "English",
+  "languageNativeJapanese": "日本語",
+  "languageNativeChineseSimplified": "中文 (简体)",
+  "languageOptionSemantics": "{language} 선택",
+  "@languageOptionSemantics": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "languageOptionSelectedSemantics": "{language} 선택됨",
+  "@languageOptionSelectedSemantics": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "languageSaveFailed": "언어 설정을 저장하지 못했어요. 이전 언어로 되돌렸어요.",
+  "languageSummaryFollowSystem": "시스템 언어 따르기 ({language})",
+  "@languageSummaryFollowSystem": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "homeAutoRouteAnnouncement": "출발과 도착이 정해져 경로 결과를 표시합니다.",
+  "homeMobilityChanged": "{preset} 조건으로 변경했습니다",
+  "@homeMobilityChanged": {
+    "description": "{preset} 조건으로 변경했습니다",
+    "placeholders": {
+      "preset": {
+        "type": "String"
+      }
+    }
+  },
+  "homeMobilitySaveFailed": "이동 조건을 저장하지 못했어요. 이전 조건으로 되돌렸어요.",
+  "homeStationLookupFailed": "역 정보를 불러오지 못했어요.",
+  "networkMapServiceNotice": "운행 공지",
+  "networkMapNotifications": "알림",
+  "networkMapCloseMenu": "메뉴 닫기",
+  "networkMapRegionUnavailable": "이 지역은 아직 노선도를 제공하지 않아요.",
+  "networkMapLoadFailedTitle": "노선도를 불러오지 못했어요",
+  "networkMapLoadFailedSubtitle": "네트워크 상태를 확인한 뒤 다시 시도하거나 역명으로 검색해 주세요.",
+  "networkMapMenuSearch": "역 검색",
+  "networkMapMenuTrainSearch": "기차 조회",
+  "networkMapMenuFavorites": "즐겨찾기",
+  "networkMapMenuNotices": "공지사항",
+  "networkMapMenuTooltip": "메뉴",
+  "networkMapSearchRegionSemantics": "지역: {region}, 지역 변경",
+  "@networkMapSearchRegionSemantics": {
+    "description": "지역: {region}, 지역 변경",
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapSearchRegionOnly": "지역: {region}",
+  "@networkMapSearchRegionOnly": {
+    "description": "지역: {region}",
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapCurrentLocationSemantics": "현재 위치에서 가장 가까운 역 찾기",
+  "networkMapRouteSwapTooltip": "출발역, 도착역 전환",
+  "networkMapRouteAddWaypointTooltip": "경유역 칸 추가",
+  "networkMapRouteSlotOrigin": "출발",
+  "networkMapRouteSlotWaypoint": "경유",
+  "networkMapRouteSlotDestination": "도착",
+  "networkMapRouteSlotClear": "{label} 지우기",
+  "@networkMapRouteSlotClear": {
+    "description": "{label} 지우기",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapRouteSlotClose": "{label} 칸 닫기",
+  "@networkMapRouteSlotClose": {
+    "description": "{label} 칸 닫기",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapRouteMoveTo": "{label}으로 이동",
+  "@networkMapRouteMoveTo": {
+    "description": "{label}으로 이동",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "regionMenuCloseBarrier": "지역 메뉴 닫기",
+  "networkMapPopoverRealtime": "실시간",
+  "networkMapPopoverTimetable": "전체 시간표",
+  "networkMapPopoverDetail": "상세",
+  "networkMapStationMenuSemantics": "{name} 메뉴",
+  "@networkMapStationMenuSemantics": {
+    "description": "{name} 메뉴",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "searchHint": "역명 검색",
+  "searchSlotOrigin": "출발역",
+  "searchSlotDestination": "도착역",
+  "searchSlotWaypoint": "경유역",
+  "searchSlotAny": "출발/도착/경유역",
+  "searchRecentClearFailed": "최근 검색을 지우지 못했어요.",
+  "searchRouteUnavailable": "경로를 다시 찾을 수 없어요.",
+  "searchRecentClearTitle": "최근 검색 모두 지우기",
+  "searchRecentClearMessage": "이 지역의 최근 검색·경로 기록을 모두 지울까요?",
+  "searchRecentClearConfirm": "지우기",
+  "recentSearchTitle": "최근 검색",
+  "recentSearchClearAll": "모두 지우기",
+  "recentSearchEmpty": "최근 검색 내역이 없습니다.",
+  "recentSearchFavoriteSelect": "즐겨찾기 역, {name} 선택",
+  "@recentSearchFavoriteSelect": {
+    "description": "즐겨찾기 역, {name} 선택",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchFavoriteSelectWithLines": "즐겨찾기 역, {name}, {lines} 선택",
+  "@recentSearchFavoriteSelectWithLines": {
+    "description": "즐겨찾기 역, {name}, {lines} 선택",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchRemoveStation": "{query} 최근 검색 삭제",
+  "@recentSearchRemoveStation": {
+    "description": "{query} 최근 검색 삭제",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchRemoveRoute": "{route} 최근 경로 삭제",
+  "@recentSearchRemoveRoute": {
+    "description": "{route} 최근 경로 삭제",
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchRouteSemantics": "최근 경로 {route} 다시 찾기",
+  "@recentSearchRouteSemantics": {
+    "description": "최근 경로 {route} 다시 찾기",
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchStationSemantics": "최근 검색어 {query} 검색",
+  "@recentSearchStationSemantics": {
+    "description": "최근 검색어 {query} 검색",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchStationLinesSemantics": "최근 검색어 {query}, {lines} 검색",
+  "@recentSearchStationLinesSemantics": {
+    "description": "최근 검색어 {query}, {lines} 검색",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      },
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "recentSearchSearchedOn": "{label}, {date} 검색",
+  "@recentSearchSearchedOn": {
+    "description": "{label}, {date} 검색",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "searchSearching": "역 검색 중",
+  "searchResultCount": "검색 결과 {count}개",
+  "@searchResultCount": {
+    "description": "검색 결과 {count}개",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchResultSelect": "{name}, 선택",
+  "@searchResultSelect": {
+    "description": "{name}, 선택",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "searchResultSelectWithLine": "{name}, {line}, 선택",
+  "@searchResultSelectWithLine": {
+    "description": "{name}, {line}, 선택",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "line": {
+        "type": "String"
+      }
+    }
+  },
+  "stationSuffix": "역",
+  "searchNoResults": "검색 결과가 없습니다.",
+  "searchNearbyEmpty": "주변 역을 찾지 못했어요.",
+  "searchLocationUnavailable": "현재 위치를 사용할 수 없어요.",
+  "searchLocationCheckFailed": "현재 위치를 확인하지 못했어요.",
+  "searchStationLoadFailed": "역 정보를 불러오지 못했어요.",
+  "networkMapPopoverDetailSemantics": "상세 보기",
+  "searchForSlot": "{slot} 검색",
+  "@searchForSlot": {
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapDraftPinSuffix": "{role} 지정됨",
+  "@networkMapDraftPinSuffix": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapRoleClearLabel": "{role} 해제",
+  "@networkMapRoleClearLabel": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "networkMapRoleSetOriginVerb": "출발역으로 설정",
+  "networkMapRoleSetWaypointVerb": "경유지로 추가",
+  "networkMapRoleSetDestinationVerb": "도착역으로 설정",
+  "networkMapRoleClearOriginVerb": "출발역 해제",
+  "networkMapRoleClearWaypointVerb": "경유지 해제",
+  "networkMapRoleClearDestinationVerb": "도착역 해제",
+  "stationDetailLoading": "역 안내 불러오는 중",
+  "stationDetailBadgeTimetable": "시간표",
+  "stationDetailBadgeRealtime": "실시간",
+  "stationDetailRealtimeUnavailable": "네트워크 연결 상태를 확인 후 다시 시도해주세요.",
+  "stationDetailFacilityReportUnavailable": "시설 제보 화면을 열 수 없어요. 잠시 후 다시 시도해 주세요.",
+  "stationDetailInfoTitle": "안내",
+  "stationDetailOtherFacilities": "그 밖의 시설",
+  "stationDetailInsideMove": "역 안 이동",
+  "stationDetailScrollToTop": "맨위로 이동",
+  "stationExitMapOpened": "지도 앱을 열었어요.",
+  "stationExitCoordinatesCopied": "좌표를 복사했습니다. 지도 앱에서 붙여넣어 주세요.",
+  "stationExitMapOpenFailed": "지도 앱을 열지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "stationExitPrevious": "이전 출구",
+  "stationExitNext": "다음 출구",
+  "stationExitNumberSuffix": "번 출구",
+  "stationExitMapExpandSemantics": "{name} 지도 크게 보기",
+  "@stationExitMapExpandSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "stationExitListSemantics": "{name}, 출구 목록 열기",
+  "@stationExitListSemantics": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "stationTimetableTitleSemantics": "{stationName} 시간표",
+  "@stationTimetableTitleSemantics": {
+    "placeholders": {
+      "stationName": {
+        "type": "String"
+      }
+    }
+  },
+  "stationTimetableUnavailableTitle": "지금은 시간표를 불러올 수 없어요",
+  "stationTimetableUnavailableBody": "잠시 후 다시 시도해 주세요.",
+  "stationTimetableServerErrorSemantics": "지금은 시간표를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.",
+  "stationTimetableNetworkTitle": "네트워크 연결 불안정",
+  "stationTimetableNetworkBody": "시간표 정보를 불러올 수 없어요.\n네트워크 상태를 확인하고 다시 시도해 주세요.",
+  "stationTimetableNetworkSemantics": "네트워크 연결 불안정, 시간표 정보를 불러오지 못했습니다. 다시 시도해 주세요.",
+  "stationTimetableEmpty": "시간표 정보가 없어요",
+  "stationTimetableServiceDayNote": "{month}월 {day}일({weekday})은 {dayLabel} 시간표로 운행해요",
+  "@stationTimetableServiceDayNote": {
+    "placeholders": {
+      "month": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      },
+      "weekday": {
+        "type": "String"
+      },
+      "dayLabel": {
+        "type": "String"
+      }
+    }
+  },
+  "stationTimetableWeekday": "평일",
+  "stationTimetableSaturday": "토요일",
+  "stationTimetableSundayHoliday": "공휴일",
+  "weekdayShortMon": "월",
+  "weekdayShortTue": "화",
+  "weekdayShortWed": "수",
+  "weekdayShortThu": "목",
+  "weekdayShortFri": "금",
+  "weekdayShortSat": "토",
+  "weekdayShortSun": "일",
+  "journeySaveRemoved": "경로 저장을 해제했어요.",
+  "journeySaved": "경로를 저장했어요.",
+  "journeySaveFailed": "경로를 저장하지 못했어요.",
+  "journeySearching": "경로를 찾고 있어요.",
+  "journeyFoundCount": "경로 {count}개를 찾았어요.",
+  "@journeyFoundCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journeySameOriginTitle": "출발지와 도착지가 동일합니다.",
+  "journeySameOriginDescription": "확인 후 다시 지정해주세요.",
+  "journeyDuplicateWaypoint": "경유역에는 출발역·도착역과 다른 역을 골라 주세요.",
+  "journeySearchTitle": "경로 찾기",
+  "journeySearchCloseTooltip": "경로 찾기 닫기",
+  "journeySwapStationsTooltip": "출발·도착역 바꾸기",
+  "journeyChange": "변경",
+  "journeyNextTrain": "다음열차",
+  "journeyDepartureTimeSemantics": "출발 시각 설정, {label}",
+  "@journeyDepartureTimeSemantics": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyAlarmTransitionFailed": "기존 하차 알림을 끄지 못해 경로를 바꾸지 않았어요.",
+  "journeyViaLabel": "경유 {name}",
+  "@journeyViaLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "journeySelectOrigin": "출발역 선택",
+  "journeySelectDestination": "도착역 선택",
+  "journeySelectWaypoint": "경유역 선택",
+  "journeyClearWaypointTooltip": "경유역 지우기",
+  "journeyCheckStations": "출발역과 도착역을 다시 확인해 주세요.",
+  "journeyActionChangeStations": "출발·도착역 다시 선택",
+  "journeyFallbackStationName": "역",
+  "journeyShare": "공유",
+  "journeySaveRoute": "경로 저장",
+  "journeyUnsaveRoute": "경로 저장 해제",
+  "journeyShareFailed": "경로 요약을 공유하지 못했어요.",
+  "journeyCriterionFastest": "최단시간",
+  "journeyCriterionFewestTransfers": "최소환승",
+  "journeyCriterionStairFree": "계단 없는 경로",
+  "journeyTransferNone": "환승없음",
+  "journeyTransferCount": "환승 {count}회",
+  "@journeyTransferCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyFareCard": "카드 {amount}원",
+  "@journeyFareCard": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "durationHoursUnit": "시간",
+  "durationMinutesUnit": "분",
+  "journeyToday": "오늘",
+  "journeyTomorrow": "내일",
+  "journeyMonthDayWeekday": "{month}월 {day}일({weekday})",
+  "@journeyMonthDayWeekday": {
+    "placeholders": {
+      "month": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      },
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyDepartureAtLabel": "{day} {clock} 출발",
+  "@journeyDepartureAtLabel": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "clock": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyLastTrainLabel": "{day} 막차",
+  "@journeyLastTrainLabel": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyDepartureWord": " 출발",
+  "journeyBoardingPlatform": "탑승 승강장",
+  "journeyAlightingPlatform": "하차 승강장",
+  "journeyBoardingWord": "탑승",
+  "journeyAlightingWord": "하차",
+  "journeyStationPlatformSemantics": "{station} {action} 승강장",
+  "@journeyStationPlatformSemantics": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyBasisLabel": "{clock} 기준",
+  "@journeyBasisLabel": {
+    "placeholders": {
+      "clock": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyBasisWait": "(출발 대기 {duration})",
+  "@journeyBasisWait": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeySummaryDuration": "{duration} 소요",
+  "@journeySummaryDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeySummaryDepart": "{time} 출발",
+  "@journeySummaryDepart": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "journeySummaryArrive": "{time} 도착",
+  "@journeySummaryArrive": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyWalkSegment": "도보 {duration}",
+  "@journeyWalkSegment": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyTransferWalkSegment": "환승 도보 {duration}",
+  "@journeyTransferWalkSegment": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyRideSegmentSemantics": "{line} {station} {time} 출발 {duration}",
+  "@journeyRideSegmentSemantics": {
+    "placeholders": {
+      "line": {
+        "type": "String"
+      },
+      "station": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeySegmentsSemantics": "구간: {segments}",
+  "@journeySegmentsSemantics": {
+    "placeholders": {
+      "segments": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyStairFreeUnavailableTitle": "계단 없이 갈 수 있는 경로가 없어요",
+  "journeyStairFreeUnavailableBody": "찾은 경로는 모두 환승할 때 계단을 지나요.",
+  "journeyFailureDefault": "경로를 찾지 못했어요. 잠시 후 다시 시도해 주세요.",
+  "journeyFailureStairFree": "계단 없이 갈 수 있는 경로를 찾지 못했어요.",
+  "journeyFailureStairFreeDetail": "일반 경로도 함께 찾습니다. 환승 구간의 계단 여부를 표시합니다.",
+  "journeyFailureExcludedLines": "제외한 노선만 이용하는 경로예요. 제외 노선 설정을 변경해 주세요.",
+  "journeyLastTrainTab": "막차",
+  "journeyWalkToPlatform": "승강장까지 도보 {duration}",
+  "@journeyWalkToPlatform": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyWalkToExit": "출구까지 도보 {duration}",
+  "@journeyWalkToExit": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyWalkLabel": "도보 {duration}",
+  "@journeyWalkLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyTransferWait": "환승 대기 {duration}",
+  "@journeyTransferWait": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyStationTransferSemantics": "{station} 환승",
+  "@journeyStationTransferSemantics": {
+    "placeholders": {
+      "station": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyMinutesLabel": "{minutes}분",
+  "@journeyMinutesLabel": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyRemainingMinutes": "{minutes}분 남음",
+  "@journeyRemainingMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyRemainingShort": "{minutes}분",
+  "@journeyRemainingShort": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyStopCount": "{count}개 역 이동",
+  "@journeyStopCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyStopCountWithMinutes": "{count}개 역 이동 · {minutes}분",
+  "@journeyStopCountWithMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyRideMinutes": "{minutes}분",
+  "@journeyRideMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyRemainingSuffix": "{label} 남음",
+  "@journeyRemainingSuffix": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "journeyRemainingLabel": "{minutes}분",
+  "@journeyRemainingLabel": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "journeyTrainDepartureSemantics": "{time} 출발 열차",
+  "@journeyTrainDepartureSemantics": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
+}

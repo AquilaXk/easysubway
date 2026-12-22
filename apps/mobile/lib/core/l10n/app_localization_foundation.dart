@@ -1,24 +1,40 @@
 import 'package:flutter/material.dart';
 
-/// 앱이 지원하는 표시 언어 로케일(`ko`, `en`).
+/// 앱이 지원하는 표시 언어 로케일(`ko`, `en`, `ja`, `zh`).
 enum SupportedAppLocale {
-  ko(Locale('ko'), 'ko'),
-  en(Locale('en'), 'en');
+  ko(Locale('ko'), 'ko', '한국어', 'Korean'),
+  en(Locale('en'), 'en', 'English', 'English'),
+  ja(Locale('ja'), 'ja', '日本語', 'Japanese'),
+  zh(Locale('zh'), 'zh', '中文 (简体)', 'Chinese (Simplified)');
 
-  const SupportedAppLocale(this.locale, this.languageCode);
+  const SupportedAppLocale(
+    this.locale,
+    this.languageCode,
+    this.nativeName,
+    this.englishName,
+  );
 
   final Locale locale;
   final String languageCode;
 
+  /// 언어 선택 목록처럼 언어를 그 언어로 표기해야 하는 곳에 쓰는 자국어 이름.
+  final String nativeName;
+
+  /// 시맨틱·진단용 영문 이름.
+  final String englishName;
+
   bool get isKorean => this == SupportedAppLocale.ko;
   bool get isEnglish => this == SupportedAppLocale.en;
+  bool get isJapanese => this == SupportedAppLocale.ja;
+  bool get isChinese => this == SupportedAppLocale.zh;
 }
 
-/// 시스템 로케일 목록을 받아 지원 로케일(`ko`, `en`)을 선택하고
+/// 시스템 로케일 목록을 받아 지원 로케일(`ko`, `en`, `ja`, `zh`)을 선택하고
 /// 나머지 언어는 제품 정책에 따라 `ko`로 결정론적으로 폴백하는 해석기.
 ///
-/// 현재 앱 루트(`MaterialApp`)는 `appLocale` (`ko_KR` 단일 지원)을 고정 사용하며,
-/// 이 정책은 다국어 역명 해석(`OfficialStationDisplayNamePolicy`) 및 향후 EN 확장용 계약을 제공한다.
+/// 중국어는 초기 범위에 간체(`zh`)만 포함한다. 번체 로케일(`zh-Hant`,
+/// `zh-TW`/`zh-HK`/`zh-MO`)은 지원하지 않는 것으로 보고 다음 후보나 `ko`로
+/// 폴백한다(초기 간체·번체 지원 범위는 QA 미결정 항목).
 abstract final class AppLocalePolicy {
   /// 비정상 대량 로케일 목록을 차단하기 위한 후보 수 상한.
   static const int maxLocaleCandidates = 64;
@@ -28,9 +44,12 @@ abstract final class AppLocalePolicy {
   static const List<Locale> supportedLocales = <Locale>[
     Locale('ko'),
     Locale('en'),
+    Locale('ja'),
+    Locale('zh'),
   ];
 
-  /// 기기 시스템 로케일 목록을 순서대로 순회해 첫 번째로 일치하는 `ko` 또는 `en`을 선택한다.
+  /// 기기 시스템 로케일 목록을 순서대로 순회해 첫 번째로 일치하는
+  /// `ko`·`en`·`ja`·간체 `zh` 중 하나를 선택한다.
   /// 목록이 비어 있거나 일치하는 언어가 없으면 [defaultFallbackLocale](`ko`)을 반환한다.
   static SupportedAppLocale resolveSystemLocales(List<Locale>? systemLocales) {
     if (systemLocales == null || systemLocales.isEmpty) {
@@ -44,15 +63,29 @@ abstract final class AppLocalePolicy {
       );
     }
     for (var i = 0; i < systemLocales.length; i++) {
-      final code = systemLocales[i].languageCode.toLowerCase();
-      if (code == 'ko') {
-        return SupportedAppLocale.ko;
-      }
-      if (code == 'en') {
-        return SupportedAppLocale.en;
+      final candidate = systemLocales[i];
+      final code = candidate.languageCode.toLowerCase();
+      final resolved = switch (code) {
+        'ko' => SupportedAppLocale.ko,
+        'en' => SupportedAppLocale.en,
+        'ja' => SupportedAppLocale.ja,
+        'zh' => _isTraditionalChinese(candidate) ? null : SupportedAppLocale.zh,
+        _ => null,
+      };
+      if (resolved != null) {
+        return resolved;
       }
     }
     return defaultFallbackLocale;
+  }
+
+  static bool _isTraditionalChinese(Locale locale) {
+    final script = locale.scriptCode?.toLowerCase();
+    if (script == 'hant') {
+      return true;
+    }
+    final country = locale.countryCode?.toUpperCase();
+    return country == 'TW' || country == 'HK' || country == 'MO';
   }
 
   /// 단일 [Locale]을 해석한다.
@@ -115,6 +148,8 @@ abstract final class OfficialStationDisplayNamePolicy {
     required String stationId,
     required String koreanName,
     String? officialEnglishName,
+    String? officialJapaneseName,
+    String? officialChineseSimplifiedName,
     required SupportedAppLocale locale,
     bool isFabricatedRomanization = false,
   }) {
@@ -141,6 +176,48 @@ abstract final class OfficialStationDisplayNamePolicy {
 
     final cleanKorean = koreanName.trim();
     if (locale == SupportedAppLocale.ko) {
+      return StationLocalizedIdentity(
+        stationId: stationId,
+        displayName: cleanKorean,
+        semanticsLabel: _koreanStationSemantics(cleanKorean),
+        resolvedLocale: locale,
+        usedOfficialEnglishName: false,
+      );
+    }
+    if (locale == SupportedAppLocale.ja) {
+      final cleanJapanese = officialJapaneseName?.trim() ?? '';
+      if (cleanJapanese.isNotEmpty &&
+          cleanJapanese.length <= maxStationNameLength &&
+          !_containsControlChars(cleanJapanese)) {
+        return StationLocalizedIdentity(
+          stationId: stationId,
+          displayName: cleanJapanese,
+          semanticsLabel: _japaneseStationSemantics(cleanJapanese),
+          resolvedLocale: locale,
+          usedOfficialEnglishName: false,
+        );
+      }
+      return StationLocalizedIdentity(
+        stationId: stationId,
+        displayName: cleanKorean,
+        semanticsLabel: _koreanStationSemantics(cleanKorean),
+        resolvedLocale: locale,
+        usedOfficialEnglishName: false,
+      );
+    }
+    if (locale == SupportedAppLocale.zh) {
+      final cleanChinese = officialChineseSimplifiedName?.trim() ?? '';
+      if (cleanChinese.isNotEmpty &&
+          cleanChinese.length <= maxStationNameLength &&
+          !_containsControlChars(cleanChinese)) {
+        return StationLocalizedIdentity(
+          stationId: stationId,
+          displayName: cleanChinese,
+          semanticsLabel: _chineseStationSemantics(cleanChinese),
+          resolvedLocale: locale,
+          usedOfficialEnglishName: false,
+        );
+      }
       return StationLocalizedIdentity(
         stationId: stationId,
         displayName: cleanKorean,
@@ -180,6 +257,12 @@ abstract final class OfficialStationDisplayNamePolicy {
 
   static String _englishStationSemantics(String name) =>
       name.toLowerCase().endsWith('station') ? name : '$name Station';
+
+  static String _japaneseStationSemantics(String name) =>
+      name.endsWith('駅') ? name : '$name駅';
+
+  static String _chineseStationSemantics(String name) =>
+      name.endsWith('站') ? name : '$name站';
 
   static void _validateBoundedCleanText(
     String value, {
@@ -351,6 +434,74 @@ abstract final class JourneyV3LocalizedCatalog {
       locale: SupportedAppLocale.en,
       label: 'Find route',
       semanticsLabel: 'Find route button',
+    ),
+  };
+
+  static const Map<JourneyV3AppAction, JourneyV3LocalizedActionEntry>
+  _jaActions = <JourneyV3AppAction, JourneyV3LocalizedActionEntry>{
+    JourneyV3AppAction.retry: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.retry,
+      locale: SupportedAppLocale.ja,
+      label: 'もう一度試す',
+      semanticsLabel: 'もう一度試すボタン',
+    ),
+    JourneyV3AppAction.changeStations: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.changeStations,
+      locale: SupportedAppLocale.ja,
+      label: '出発・到着駅を選び直す',
+      semanticsLabel: '出発駅と到着駅を選び直すボタン',
+    ),
+    JourneyV3AppAction.editMobilityProfile: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.editMobilityProfile,
+      locale: SupportedAppLocale.ja,
+      label: '移動条件を変える',
+      semanticsLabel: '移動条件を変えるボタン',
+    ),
+    JourneyV3AppAction.close: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.close,
+      locale: SupportedAppLocale.ja,
+      label: '閉じる',
+      semanticsLabel: '閉じるボタン',
+    ),
+    JourneyV3AppAction.searchRoute: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.searchRoute,
+      locale: SupportedAppLocale.ja,
+      label: '経路を検索',
+      semanticsLabel: '経路を検索ボタン',
+    ),
+  };
+
+  static const Map<JourneyV3AppAction, JourneyV3LocalizedActionEntry>
+  _zhActions = <JourneyV3AppAction, JourneyV3LocalizedActionEntry>{
+    JourneyV3AppAction.retry: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.retry,
+      locale: SupportedAppLocale.zh,
+      label: '重试',
+      semanticsLabel: '重试按钮',
+    ),
+    JourneyV3AppAction.changeStations: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.changeStations,
+      locale: SupportedAppLocale.zh,
+      label: '重新选择出发·到达站',
+      semanticsLabel: '重新选择出发站和到达站按钮',
+    ),
+    JourneyV3AppAction.editMobilityProfile: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.editMobilityProfile,
+      locale: SupportedAppLocale.zh,
+      label: '更改出行条件',
+      semanticsLabel: '更改出行条件按钮',
+    ),
+    JourneyV3AppAction.close: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.close,
+      locale: SupportedAppLocale.zh,
+      label: '关闭',
+      semanticsLabel: '关闭按钮',
+    ),
+    JourneyV3AppAction.searchRoute: JourneyV3LocalizedActionEntry(
+      action: JourneyV3AppAction.searchRoute,
+      locale: SupportedAppLocale.zh,
+      label: '查找路线',
+      semanticsLabel: '查找路线按钮',
     ),
   };
 
@@ -552,12 +703,200 @@ abstract final class JourneyV3LocalizedCatalog {
     ),
   };
 
+  static const Map<String, JourneyV3LocalizedErrorEntry> _jaErrors =
+      <String, JourneyV3LocalizedErrorEntry>{
+        'INVALID_REQUEST': JourneyV3LocalizedErrorEntry(
+          code: 'INVALID_REQUEST',
+          locale: SupportedAppLocale.ja,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.changeStations,
+          title: '出発駅と到着駅をもう一度確認してください',
+          guidance: '同じ駅を選んだか、入力条件が合っていません。駅を選び直してから検索してください。',
+          actionLabel: '出発・到着駅を選び直す',
+          semanticsLabel:
+              '出発駅と到着駅をもう一度確認してください。同じ駅を選んだか、入力条件が合っていません。駅を選び直してから検索してください。',
+        ),
+        'ROUTE_SCOPE_INVALID': JourneyV3LocalizedErrorEntry(
+          code: 'ROUTE_SCOPE_INVALID',
+          locale: SupportedAppLocale.ja,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.changeStations,
+          title: '列車でつながる経路が見つけにくい区間です',
+          guidance: '出発駅と到着駅が同じ都市鉄道・広域鉄道の圏内にあるか確認してください。',
+          actionLabel: '出発・到着駅を選び直す',
+          semanticsLabel:
+              '列車でつながる経路が見つけにくい区間です。出発駅と到着駅が同じ都市鉄道・広域鉄道の圏内にあるか確認してください。',
+        ),
+        'NO_ROUTE_FOUND': JourneyV3LocalizedErrorEntry(
+          code: 'NO_ROUTE_FOUND',
+          locale: SupportedAppLocale.ja,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.editMobilityProfile,
+          title: '条件に合う経路が見つかりませんでした',
+          guidance: '出発時刻や移動条件を変えて検索し直してください。',
+          actionLabel: '移動条件を変える',
+          semanticsLabel: '条件に合う経路が見つかりませんでした。出発時刻や移動条件を変えて検索し直してください。',
+        ),
+        'SERVICE_ENDED': JourneyV3LocalizedErrorEntry(
+          code: 'SERVICE_ENDED',
+          locale: SupportedAppLocale.ja,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.changeStations,
+          title: '選択した時刻には列車の運行が終わっています',
+          guidance: '始発以降の時刻に変えるか、別の出発時刻を選んでください。',
+          actionLabel: '出発・到着駅を選び直す',
+          semanticsLabel: '選択した時刻には列車の運行が終わっています。始発以降の時刻に変えるか、別の出発時刻を選んでください。',
+        ),
+        'ARTIFACT_UNAVAILABLE': JourneyV3LocalizedErrorEntry(
+          code: 'ARTIFACT_UNAVAILABLE',
+          locale: SupportedAppLocale.ja,
+          retryable: true,
+          correctiveActionRequired: false,
+          primaryAction: JourneyV3AppAction.retry,
+          title: '運行時刻表の資料を今読み込めません',
+          guidance: 'しばらくしてからもう一度お試しください。',
+          actionLabel: 'もう一度試す',
+          semanticsLabel: '運行時刻表の資料を今読み込めません。しばらくしてからもう一度お試しください。',
+        ),
+        'NETWORK_TIMEOUT': JourneyV3LocalizedErrorEntry(
+          code: 'NETWORK_TIMEOUT',
+          locale: SupportedAppLocale.ja,
+          retryable: true,
+          correctiveActionRequired: false,
+          primaryAction: JourneyV3AppAction.retry,
+          title: '接続に時間がかかっています',
+          guidance: 'ネットワーク接続を確認してからもう一度お試しください。',
+          actionLabel: 'もう一度試す',
+          semanticsLabel: '接続に時間がかかっています。ネットワーク接続を確認してからもう一度お試しください。',
+        ),
+        'UPGRADE_REQUIRED': JourneyV3LocalizedErrorEntry(
+          code: 'UPGRADE_REQUIRED',
+          locale: SupportedAppLocale.ja,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.close,
+          title: 'アプリを最新版に更新してください',
+          guidance: 'ストアから最新版に更新してから経路検索をご利用ください。',
+          actionLabel: '閉じる',
+          semanticsLabel: 'アプリを最新版に更新してください。ストアから最新版に更新してから経路検索をご利用ください。',
+        ),
+        'UNKNOWN_FAILURE': JourneyV3LocalizedErrorEntry(
+          code: 'UNKNOWN_FAILURE',
+          locale: SupportedAppLocale.ja,
+          retryable: true,
+          correctiveActionRequired: false,
+          primaryAction: JourneyV3AppAction.retry,
+          title: '経路が見つかりませんでした',
+          guidance: '一時的な問題が発生しました。しばらくしてからもう一度お試しください。',
+          actionLabel: 'もう一度試す',
+          semanticsLabel: '経路が見つかりませんでした。一時的な問題が発生しました。しばらくしてからもう一度お試しください。',
+        ),
+      };
+
+  static const Map<String, JourneyV3LocalizedErrorEntry> _zhErrors =
+      <String, JourneyV3LocalizedErrorEntry>{
+        'INVALID_REQUEST': JourneyV3LocalizedErrorEntry(
+          code: 'INVALID_REQUEST',
+          locale: SupportedAppLocale.zh,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.changeStations,
+          title: '请重新确认出发站和到达站',
+          guidance: '选择了相同的车站或输入条件不匹配。请重新选择车站后再搜索。',
+          actionLabel: '重新选择出发·到达站',
+          semanticsLabel: '请重新确认出发站和到达站。选择了相同的车站或输入条件不匹配。请重新选择车站后再搜索。',
+        ),
+        'ROUTE_SCOPE_INVALID': JourneyV3LocalizedErrorEntry(
+          code: 'ROUTE_SCOPE_INVALID',
+          locale: SupportedAppLocale.zh,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.changeStations,
+          title: '该区间难以找到列车可连通的路线',
+          guidance: '请确认出发站和到达站是否在同一城市轨道·广域铁路范围内。',
+          actionLabel: '重新选择出发·到达站',
+          semanticsLabel: '该区间难以找到列车可连通的路线。请确认出发站和到达站是否在同一城市轨道·广域铁路范围内。',
+        ),
+        'NO_ROUTE_FOUND': JourneyV3LocalizedErrorEntry(
+          code: 'NO_ROUTE_FOUND',
+          locale: SupportedAppLocale.zh,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.editMobilityProfile,
+          title: '没有找到符合条件的路线',
+          guidance: '请更改出发时间或出行条件后重新搜索。',
+          actionLabel: '更改出行条件',
+          semanticsLabel: '没有找到符合条件的路线。请更改出发时间或出行条件后重新搜索。',
+        ),
+        'SERVICE_ENDED': JourneyV3LocalizedErrorEntry(
+          code: 'SERVICE_ENDED',
+          locale: SupportedAppLocale.zh,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.changeStations,
+          title: '所选时间已没有列车运行',
+          guidance: '请改为首班车之后的时间，或选择其他出发时间。',
+          actionLabel: '重新选择出发·到达站',
+          semanticsLabel: '所选时间已没有列车运行。请改为首班车之后的时间，或选择其他出发时间。',
+        ),
+        'ARTIFACT_UNAVAILABLE': JourneyV3LocalizedErrorEntry(
+          code: 'ARTIFACT_UNAVAILABLE',
+          locale: SupportedAppLocale.zh,
+          retryable: true,
+          correctiveActionRequired: false,
+          primaryAction: JourneyV3AppAction.retry,
+          title: '暂时无法加载运行时刻表资料',
+          guidance: '请稍后重试。',
+          actionLabel: '重试',
+          semanticsLabel: '暂时无法加载运行时刻表资料。请稍后重试。',
+        ),
+        'NETWORK_TIMEOUT': JourneyV3LocalizedErrorEntry(
+          code: 'NETWORK_TIMEOUT',
+          locale: SupportedAppLocale.zh,
+          retryable: true,
+          correctiveActionRequired: false,
+          primaryAction: JourneyV3AppAction.retry,
+          title: '连接超时',
+          guidance: '请检查网络连接后重试。',
+          actionLabel: '重试',
+          semanticsLabel: '连接超时。请检查网络连接后重试。',
+        ),
+        'UPGRADE_REQUIRED': JourneyV3LocalizedErrorEntry(
+          code: 'UPGRADE_REQUIRED',
+          locale: SupportedAppLocale.zh,
+          retryable: false,
+          correctiveActionRequired: true,
+          primaryAction: JourneyV3AppAction.close,
+          title: '请将应用更新到最新版本',
+          guidance: '请在应用商店更新到最新版本后再使用路线搜索。',
+          actionLabel: '关闭',
+          semanticsLabel: '请将应用更新到最新版本。请在应用商店更新到最新版本后再使用路线搜索。',
+        ),
+        'UNKNOWN_FAILURE': JourneyV3LocalizedErrorEntry(
+          code: 'UNKNOWN_FAILURE',
+          locale: SupportedAppLocale.zh,
+          retryable: true,
+          correctiveActionRequired: false,
+          primaryAction: JourneyV3AppAction.retry,
+          title: '无法找到路线',
+          guidance: '发生了临时问题。请稍后重试。',
+          actionLabel: '重试',
+          semanticsLabel: '无法找到路线。发生了临时问题。请稍后重试。',
+        ),
+      };
+
   static JourneyV3LocalizedActionEntry actionEntry(
     JourneyV3AppAction action, {
     required SupportedAppLocale locale,
   }) => switch (locale) {
     SupportedAppLocale.ko => _koActions[action]!,
     SupportedAppLocale.en => _enActions[action]!,
+    SupportedAppLocale.ja => _jaActions[action]!,
+    SupportedAppLocale.zh => _zhActions[action]!,
   };
 
   /// 오류 코드를 로케일별 안내 문구로 매핑한다.
@@ -572,6 +911,8 @@ abstract final class JourneyV3LocalizedCatalog {
     final table = switch (locale) {
       SupportedAppLocale.ko => _koErrors,
       SupportedAppLocale.en => _enErrors,
+      SupportedAppLocale.ja => _jaErrors,
+      SupportedAppLocale.zh => _zhErrors,
     };
     if (rawErrorCode == null) {
       return table['UNKNOWN_FAILURE']!;
@@ -629,6 +970,30 @@ abstract final class LocaleValueFormatter {
         locale: locale,
       );
     }
+    if (locale == SupportedAppLocale.ja) {
+      final visual = switch ((hours, rest)) {
+        (0, final m) => '$m分',
+        (final h, 0) => '$h時間',
+        (final h, final m) => '$h時間$m分',
+      };
+      return LocalizedFormattedValue(
+        visualText: visual,
+        semanticsLabel: '所要時間 $visual',
+        locale: locale,
+      );
+    }
+    if (locale == SupportedAppLocale.zh) {
+      final visual = switch ((hours, rest)) {
+        (0, final m) => '$m分钟',
+        (final h, 0) => '$h小时',
+        (final h, final m) => '$h小时$m分钟',
+      };
+      return LocalizedFormattedValue(
+        visualText: visual,
+        semanticsLabel: '所需时间 $visual',
+        locale: locale,
+      );
+    }
 
     final visual = switch ((hours, rest)) {
       (0, final m) => '$m min',
@@ -663,6 +1028,20 @@ abstract final class LocaleValueFormatter {
         locale: locale,
       );
     }
+    if (locale == SupportedAppLocale.ja) {
+      return LocalizedFormattedValue(
+        visualText: '$grouped m',
+        semanticsLabel: '移動距離 $groupedメートル',
+        locale: locale,
+      );
+    }
+    if (locale == SupportedAppLocale.zh) {
+      return LocalizedFormattedValue(
+        visualText: '$grouped m',
+        semanticsLabel: '移动距离 $grouped米',
+        locale: locale,
+      );
+    }
     final unit = meters == 1 ? 'meter' : 'meters';
     return LocalizedFormattedValue(
       visualText: '$grouped m',
@@ -683,6 +1062,20 @@ abstract final class LocaleValueFormatter {
       return LocalizedFormattedValue(
         visualText: '$grouped원',
         semanticsLabel: '요금 $grouped원',
+        locale: locale,
+      );
+    }
+    if (locale == SupportedAppLocale.ja) {
+      return LocalizedFormattedValue(
+        visualText: '$groupedウォン',
+        semanticsLabel: '運賃 $groupedウォン',
+        locale: locale,
+      );
+    }
+    if (locale == SupportedAppLocale.zh) {
+      return LocalizedFormattedValue(
+        visualText: '$grouped韩元',
+        semanticsLabel: '票价 $grouped韩元',
         locale: locale,
       );
     }
@@ -713,6 +1106,22 @@ abstract final class LocaleValueFormatter {
       return LocalizedFormattedValue(
         visualText: '$period $twelveHour:$paddedMinute',
         semanticsLabel: '$period $twelveHour시 $minute분',
+        locale: locale,
+      );
+    }
+    if (locale == SupportedAppLocale.ja) {
+      final period = hour < 12 ? '午前' : '午後';
+      return LocalizedFormattedValue(
+        visualText: '$period $twelveHour:$paddedMinute',
+        semanticsLabel: '$period$twelveHour時$minute分',
+        locale: locale,
+      );
+    }
+    if (locale == SupportedAppLocale.zh) {
+      final period = hour < 12 ? '上午' : '下午';
+      return LocalizedFormattedValue(
+        visualText: '$period $twelveHour:$paddedMinute',
+        semanticsLabel: '$period$twelveHour时$minute分',
         locale: locale,
       );
     }

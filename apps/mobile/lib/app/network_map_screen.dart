@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../accessible_design.dart';
 import '../core/format/date_time_labels.dart';
+import '../core/l10n/l10n.dart';
 import '../features/ads/active_ad_banner.dart';
 import '../features/ads/ad_slot.dart';
 import '../design_tokens.dart';
@@ -550,9 +551,9 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     }
     if (isRequestedRegionUnavailable && !restoringSavedRegion && mounted) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('이 지역은 아직 노선도를 제공하지 않아요.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.networkMapRegionUnavailable)),
+      );
     }
     // #2082/#2083 후속: 저장된(persisted) 지역이 있는 사용자는 세션 중
     // 지역 선택기를 조작하지 않는 한 _selectedRegion이 계속 null이라, 로드된
@@ -755,7 +756,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
     return showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: '메뉴 닫기',
+      barrierLabel: context.l10n.networkMapCloseMenu,
       barrierColor: const Color(0x99000000),
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (context, animation, secondaryAnimation) {

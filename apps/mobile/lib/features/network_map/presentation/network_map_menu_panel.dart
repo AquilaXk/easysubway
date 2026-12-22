@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../design_tokens.dart';
 
@@ -31,6 +32,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Align(
       alignment: Alignment.centerRight,
       child: Material(
@@ -58,7 +60,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
                           _NetworkMapMenuTile(
                             key: const Key('networkMapMenuStationSearchButton'),
                             svgIconName: 'search',
-                            label: '역 검색',
+                            label: l10n.networkMapMenuSearch,
                             onTap: () =>
                                 _runAction(context, onOpenStationSearch),
                           ),
@@ -69,7 +71,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
                             _NetworkMapMenuTile(
                               key: const Key('networkMapMenuTrainSearchButton'),
                               svgIconName: 'train',
-                              label: '기차 조회',
+                              label: l10n.networkMapMenuTrainSearch,
                               onTap: () =>
                                   _runAction(context, onOpenTrainSearch!),
                             ),
@@ -92,7 +94,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
                               _NetworkMapMenuTile(
                                 key: const Key('networkMapMenuSavedButton'),
                                 svgIconName: 'star',
-                                label: '즐겨찾기',
+                                label: l10n.networkMapMenuFavorites,
                                 onTap: () =>
                                     _runAction(context, onOpenSavedItems!),
                               ),
@@ -104,7 +106,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
                                   'networkMapMenuNotificationsButton',
                                 ),
                                 svgIconName: 'bell',
-                                label: '알림',
+                                label: l10n.networkMapNotifications,
                                 onTap: () => _runAction(
                                   context,
                                   onOpenNotificationInbox!,
@@ -114,7 +116,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
                               _NetworkMapMenuTile(
                                 key: const Key('networkMapMenuSettingsButton'),
                                 svgIconName: 'settings',
-                                label: '설정',
+                                label: l10n.settingsTitle,
                                 onTap: () =>
                                     _runAction(context, onOpenSettings!),
                               ),
@@ -137,7 +139,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
                                 'networkMapMenuServiceNoticesButton',
                               ),
                               svgIconName: 'info-circle',
-                              label: '공지사항',
+                              label: l10n.networkMapMenuNotices,
                               onTap: () =>
                                   _runAction(context, onOpenServiceNotices!),
                             ),

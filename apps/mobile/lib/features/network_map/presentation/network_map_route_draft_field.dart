@@ -25,13 +25,11 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
   final VoidCallback? onPick;
   final bool showClearWhenEmpty;
 
-  String get _roleLabel => slot.displayLabel;
-  String get _valuePlaceholder => switch (kind) {
-    _RouteDraftFieldKind.origin => '출발',
-    _RouteDraftFieldKind.waypoint => '경유',
-    _RouteDraftFieldKind.destination => '도착',
-  };
-  String get _searchLabel => '${slot.displayLabel} 검색';
+  String _roleLabel(BuildContext context) => _routeSlotLabel(context, slot);
+  String _valuePlaceholder(BuildContext context) =>
+      _routeSlotShortLabel(context, slot);
+  String _searchLabel(BuildContext context) =>
+      context.l10n.searchForSlot(_roleLabel(context));
 
   String get _rowKey => switch (kind) {
     _RouteDraftFieldKind.origin => 'networkMapRouteDraftOriginRow',
@@ -53,22 +51,26 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roleLabel = _roleLabel;
+    final l10n = context.l10n;
+    final roleLabel = _roleLabel(context);
+    final valuePlaceholder = _valuePlaceholder(context);
     final filled = station != null;
     final filledStation = station;
     final showLineBadge = filledStation != null && filledStation.hasLine;
-    final valueText = filled ? filledStation!.displayName : _valuePlaceholder;
+    final valueText = filled
+        ? localizedStationNameWithSuffix(l10n, filledStation!.nameKo)
+        : valuePlaceholder;
     final lineNameLabel =
         showLineBadge && filledStation.lineName.trim().isNotEmpty
         ? filledStation.lineName.trim()
         : null;
-    final searchLabel = _searchLabel;
+    final searchLabel = _searchLabel(context);
     final filledSemanticsCore = lineNameLabel == null
         ? '$roleLabel $valueText'
         : '$roleLabel $lineNameLabel $valueText';
     final pickSemanticsLabel = filled
         ? '$filledSemanticsCore, $searchLabel'
-        : '$roleLabel, $_valuePlaceholder, $searchLabel';
+        : '$roleLabel, $valuePlaceholder, $searchLabel';
 
     // 상용 지하철 서비스의 입력 칸처럼 역할 글자와 노선 마크 없이 역할 점과 역
     // 이름만 둔다(#509). 역할과 노선은 칸의 Semantics 라벨이 읽는다.
@@ -101,7 +103,7 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
 
     final Widget pickArea = onPick == null
         ? Semantics(
-            label: filled ? filledSemanticsCore : _valuePlaceholder,
+            label: filled ? filledSemanticsCore : valuePlaceholder,
             child: ExcludeSemantics(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: _draftRowHeight),
@@ -168,7 +170,9 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
               if (filled || showClearWhenEmpty)
                 Semantics(
                   button: true,
-                  label: filled ? '$roleLabel 지우기' : '$roleLabel 칸 닫기',
+                  label: filled
+                      ? l10n.networkMapRouteSlotClear(roleLabel)
+                      : l10n.networkMapRouteSlotClose(roleLabel),
                   onTap: onClear,
                   child: ExcludeSemantics(
                     child: IconButton(
@@ -267,7 +271,11 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
         container: true,
         customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
           for (final target in reorderTargets)
-            CustomSemanticsAction(label: '${target.displayLabel}으로 이동'): () =>
+            CustomSemanticsAction(
+              label: context.l10n.networkMapRouteMoveTo(
+                _routeSlotLabel(context, target),
+              ),
+            ): () =>
                 onReorder(slot, target),
         },
         child: content,

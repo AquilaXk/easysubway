@@ -5,10 +5,69 @@
 /// #1703에서 확정된 표시명·부가설명만 사용한다(창작 금지).
 library;
 
+import '../../core/l10n/l10n.dart';
 import '../../generated/journey_v3/journey_v3_enums.dart';
 import 'mobility_profile_policy.dart';
 
 export '../../generated/journey_v3/journey_v3_enums.dart' show WalkingPace;
+
+/// 이동 프리셋 표시명의 로케일별 문구.
+String localizedMobilityPresetDisplayName(
+  AppLocalizations l10n,
+  MobilityPreset preset,
+) {
+  return switch (preset) {
+    MobilityPreset.standard => l10n.mobilityPresetStandard,
+    MobilityPreset.slow => l10n.mobilityPresetSlow,
+    MobilityPreset.noStairs => l10n.mobilityPresetNoStairs,
+    MobilityPreset.stepFree => l10n.mobilityPresetStepFree,
+  };
+}
+
+String localizedMobilityPresetDescription(
+  AppLocalizations l10n,
+  MobilityPreset preset,
+) {
+  return switch (preset) {
+    MobilityPreset.standard => l10n.mobilityPresetStandardDescription,
+    MobilityPreset.slow => l10n.mobilityPresetSlowDescription,
+    MobilityPreset.noStairs => l10n.mobilityPresetNoStairsDescription,
+    MobilityPreset.stepFree => l10n.mobilityPresetStepFreeDescription,
+  };
+}
+
+String localizedWalkingPaceDisplayName(
+  AppLocalizations l10n,
+  WalkingPace pace,
+) {
+  return switch (pace) {
+    WalkingPace.slow => l10n.mobilityPaceSlow,
+    WalkingPace.standard => l10n.mobilityPaceStandard,
+    WalkingPace.fast => l10n.mobilityPaceFast,
+  };
+}
+
+String localizedFacilityConstraintDisplayName(
+  AppLocalizations l10n,
+  FacilityConstraint constraint,
+) {
+  return switch (constraint) {
+    FacilityConstraint.none => l10n.mobilityFacilityStandard,
+    FacilityConstraint.noStairs => l10n.mobilityFacilityNoStairs,
+    FacilityConstraint.elevatorOnly => l10n.mobilityFacilityStepFree,
+  };
+}
+
+String localizedFacilityConstraintDescription(
+  AppLocalizations l10n,
+  FacilityConstraint constraint,
+) {
+  return switch (constraint) {
+    FacilityConstraint.none => l10n.mobilityFacilityStandardDetail,
+    FacilityConstraint.noStairs => l10n.mobilityFacilityNoStairsDetail,
+    FacilityConstraint.elevatorOnly => l10n.mobilityFacilityStepFreeDetail,
+  };
+}
 
 /// 선택 UI에 노출하는 프리셋 순서(표준 → 천천히 → 계단 없이 → 휠체어).
 const List<MobilityPreset> mobilityPresetDisplayOrder = <MobilityPreset>[

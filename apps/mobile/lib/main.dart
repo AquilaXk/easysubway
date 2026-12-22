@@ -227,6 +227,8 @@ Future<void> main() async {
           dataPackUpdate: bootstrap.dataPackUpdate,
           bundledDataPackFreshness: bootstrap.bundledDataPackFreshness,
           isUsingBundledDataPack: bootstrap.isUsingBundledDataPack,
+          localePreferenceStore: bootstrap.localePreferenceStore,
+          initialLocaleMode: bootstrap.initialLocaleMode,
         ),
       ),
     ),

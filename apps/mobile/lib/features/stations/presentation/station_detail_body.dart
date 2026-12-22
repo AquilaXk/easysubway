@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../accessible_design.dart';
 import '../../../adaptive_layout.dart';
 import '../../../core/external/kakao_map_launcher.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
@@ -115,7 +116,7 @@ class StationDetailBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (state.status) {
       StationDetailStatus.loading => Semantics(
-        label: '역 안내 불러오는 중',
+        label: context.l10n.stationDetailLoading,
         liveRegion: true,
         child: const Center(child: CircularProgressIndicator()),
       ),
@@ -344,7 +345,9 @@ class _StationDetailContent extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _StationDetailSectionTitle(title: '안내'),
+            _StationDetailSectionTitle(
+              title: context.l10n.stationDetailInfoTitle,
+            ),
             const SizedBox(height: 8),
             Text(
               detail.nameSub.trim(),
@@ -359,7 +362,9 @@ class _StationDetailContent extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _StationDetailSectionTitle(title: '그 밖의 시설'),
+            _StationDetailSectionTitle(
+              title: context.l10n.stationDetailOtherFacilities,
+            ),
             const SizedBox(height: 8),
             for (final facility in extraFacilities)
               Padding(
@@ -381,7 +386,9 @@ class _StationDetailContent extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _StationDetailSectionTitle(title: '역 안 이동'),
+            _StationDetailSectionTitle(
+              title: context.l10n.stationDetailInsideMove,
+            ),
             const SizedBox(height: 12),
             StationLayoutSummary(
               items: layoutSummaryItems,
@@ -515,7 +522,7 @@ class _StationDetailScrollToTopButton extends StatelessWidget {
     return Center(
       child: Semantics(
         button: true,
-        label: '맨위로 이동',
+        label: context.l10n.stationDetailScrollToTop,
         excludeSemantics: true,
         onTap: scrollToTop,
         child: InkWell(

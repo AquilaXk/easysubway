@@ -113,6 +113,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       basis: _departure is JourneyLastTrain
           ? null
           : snapshot.effectiveDepartureTime,
+      l10n: context.l10n,
     );
     final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
     return Column(
@@ -139,7 +140,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                     ? null
                     : IconButton(
                         key: const Key('journey-save-route-button'),
-                        tooltip: _routeSaved ? '경로 저장 해제' : '경로 저장',
+                        tooltip: _routeSaved
+                            ? context.l10n.journeyUnsaveRoute
+                            : context.l10n.journeySaveRoute,
                         onPressed: _isSavingRoute ? null : _toggleSaveRoute,
                         style: IconButton.styleFrom(
                           minimumSize: const Size.square(
@@ -250,7 +253,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                     size: 18,
                     color: EasySubwayPalette.of(context).interactionPrimary,
                   ),
-                  label: const Text('공유'),
+                  label: Text(context.l10n.journeyShare),
                 ),
               ),
             ],
@@ -331,7 +334,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       return const SizedBox.shrink();
     }
 
-    final platformLabel = isBoarding ? '탑승 승강장' : '하차 승강장';
+    final platformLabel = isBoarding
+        ? context.l10n.journeyBoardingPlatform
+        : context.l10n.journeyAlightingPlatform;
     final lines = <Widget>[];
 
     if (topNarrow.isNotEmpty) {
@@ -465,7 +470,12 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '$stationName ${isBoarding ? '탑승' : '하차'} 승강장',
+                          context.l10n.journeyStationPlatformSemantics(
+                            stationName,
+                            isBoarding
+                                ? context.l10n.journeyBoardingWord
+                                : context.l10n.journeyAlightingWord,
+                          ),
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: EasySubwayFontWeight.emphasis,
@@ -480,7 +490,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                               context,
                             ).contentSecondary,
                           ),
-                          tooltip: '닫기',
+                          tooltip: context.l10n.commonClose,
                           onPressed: () => Navigator.of(sheetContext).pop(),
                         ),
                       ],
@@ -566,6 +576,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     final summary = JourneyResultViewModel.fromJourney(
       journey,
       stationName: _stationName,
+      l10n: context.l10n,
     ).summary;
     // 계단 표시는 계단 없는 경로가 필요한 사용자에게만 넣는다(#441 QA).
     final stairStatus =
@@ -604,9 +615,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       }
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('경로 요약을 공유하지 못했어요.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.journeyShareFailed)),
+        );
       }
     } finally {
       if (mounted) _updateState(() => _isSharing = false);

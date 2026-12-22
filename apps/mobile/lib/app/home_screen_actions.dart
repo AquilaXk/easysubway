@@ -101,19 +101,22 @@ extension _HomeScreenActions on _HomeScreenState {
         _walkingPace = previousWalkingPace;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('이동 조건을 저장하지 못했어요. 이전 조건으로 되돌렸어요.')),
+        SnackBar(content: Text(context.l10n.homeMobilitySaveFailed)),
       );
       return false;
     }
     if (!mounted) {
       return true;
     }
+    final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          '${mobilityPresetDisplayName(selectedPreset)} 조건으로 변경했습니다',
+          l10n.homeMobilityChanged(
+            localizedMobilityPresetDisplayName(l10n, selectedPreset),
+          ),
         ),
       ),
     );

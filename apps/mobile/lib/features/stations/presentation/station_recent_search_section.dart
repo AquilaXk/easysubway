@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
@@ -17,18 +19,19 @@ Future<bool?> confirmClearRecentSearches(BuildContext context) {
   return showDialog<bool>(
     context: context,
     builder: (context) {
+      final l10n = context.l10n;
       return AlertDialog(
-        title: const Text('최근 검색 모두 지우기'),
-        content: const Text('이 지역의 최근 검색·경로 기록을 모두 지울까요?'),
+        title: Text(l10n.searchRecentClearTitle),
+        content: Text(l10n.searchRecentClearMessage),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('취소'),
+            child: Text(l10n.commonCancel),
           ),
           TextButton(
             key: const Key('stationRecentSearchClearAllConfirm'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('지우기'),
+            child: Text(l10n.searchRecentClearConfirm),
           ),
         ],
       );
@@ -122,9 +125,10 @@ class _FavoriteStationItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final onSelected = this.onSelected;
     final isEnabled = enabled && onSelected != null;
-    final name = _withStationSuffix(favorite.nameKo);
+    final name = localizedStationNameWithSuffix(l10n, favorite.nameKo);
     final lineId = favorite.lineId.trim();
     final lines = lineId.isEmpty
         ? favorite.lines
@@ -134,8 +138,8 @@ class _FavoriteStationItem extends StatelessWidget {
     final displayLines = lines.isEmpty ? favorite.lines : lines;
     final lineNames = displayLines.map((line) => line.name).join(', ');
     final semanticsLabel = lineNames.isEmpty
-        ? '즐겨찾기 역, $name 선택'
-        : '즐겨찾기 역, $name, $lineNames 선택';
+        ? l10n.recentSearchFavoriteSelect(name)
+        : l10n.recentSearchFavoriteSelectWithLines(name, lineNames);
     final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
       fontWeight: EasySubwayFontWeight.regular,
       color: EasySubwayPalette.of(context).text,
@@ -203,6 +207,7 @@ class _RecentSearchHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final titleStyle = TextStyle(
       fontSize: 16,
@@ -224,11 +229,11 @@ class _RecentSearchHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(child: Text('최근 검색', style: titleStyle)),
+          Expanded(child: Text(l10n.recentSearchTitle, style: titleStyle)),
           Semantics(
             button: true,
             enabled: enabled,
-            label: '모두 지우기',
+            label: l10n.recentSearchClearAll,
             onTap: enabled ? onClearAll : null,
             child: ExcludeSemantics(
               child: InkWell(
@@ -239,7 +244,9 @@ class _RecentSearchHeader extends StatelessWidget {
                     minWidth: EasySubwayTouchTarget.iconOnly,
                     minHeight: EasySubwayTouchTarget.iconOnly,
                   ),
-                  child: Center(child: Text('모두 지우기', style: clearStyle)),
+                  child: Center(
+                    child: Text(l10n.recentSearchClearAll, style: clearStyle),
+                  ),
                 ),
               ),
             ),
@@ -253,12 +260,12 @@ class _RecentSearchHeader extends StatelessWidget {
 class _RecentSearchEmptyState extends StatelessWidget {
   const _RecentSearchEmptyState();
 
-  static const _message = '최근 검색 내역이 없습니다.';
   // 상용 지하철 서비스 빈 상태와 같은 연회색. 크기는 살짝 더 큼(아이콘 56·글자 16).
   static const _iconSize = 56.0;
 
   @override
   Widget build(BuildContext context) {
+    final message = context.l10n.recentSearchEmpty;
     final emptyTone = EasySubwayPalette.of(context).inkMuted;
     final media = MediaQuery.of(context);
     final keyboardOpen = media.viewInsets.bottom > 0;
@@ -273,7 +280,7 @@ class _RecentSearchEmptyState extends StatelessWidget {
     return Semantics(
       key: const Key('stationRecentSearchEmptyState'),
       container: true,
-      label: _message,
+      label: message,
       child: SizedBox(
         width: double.infinity,
         height: minHeight,
@@ -294,7 +301,7 @@ class _RecentSearchEmptyState extends StatelessWidget {
               ),
               const SizedBox(height: EasySubwaySpacing.md),
               Text(
-                _message,
+                message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: emptyTone,
@@ -329,6 +336,7 @@ class _RecentSearchItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final dateStyle = TextStyle(
       color: colors.inkMuted,
@@ -351,8 +359,8 @@ class _RecentSearchItem extends StatelessWidget {
       RecentStationSearchEntry() => (
         Key('stationRecentSearchQuery-${entry.query}'),
         Key('stationRecentSearchRemove-${entry.query}'),
-        '${entry.query} 최근 검색 삭제',
-        _recentStationSemanticsLabel(entry),
+        l10n.recentSearchRemoveStation(entry.query),
+        _recentStationSemanticsLabel(l10n, entry),
         _StationQueryLabel(entry: entry, textStyle: titleStyle),
       ),
       RecentRouteSearchEntry() => (
@@ -364,8 +372,8 @@ class _RecentSearchItem extends StatelessWidget {
           'recentRouteSearchRemove-${entry.originStationId}-'
           '${entry.waypointStationId ?? ''}-${entry.destinationStationId}',
         ),
-        '${entry.displayLabel} 최근 경로 삭제',
-        '최근 경로 ${entry.displayLabel} 다시 찾기',
+        l10n.recentSearchRemoveRoute(entry.displayLabel),
+        l10n.recentSearchRouteSemantics(entry.displayLabel),
         _RouteStationsLabel(entry: entry, textStyle: titleStyle),
       ),
     };
@@ -396,7 +404,7 @@ class _RecentSearchItem extends StatelessWidget {
       children: [
         Expanded(
           child: Semantics(
-            label: '$semanticsLabel, $searchedOn 검색',
+            label: l10n.recentSearchSearchedOn(semanticsLabel, searchedOn),
             button: true,
             enabled: enabled,
             onTap: enabled ? onTap : null,
@@ -481,6 +489,7 @@ class _RouteStationsLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final colors = EasySubwayPalette.of(context);
     final arrowStyle = TextStyle(
       color: colors.inkMuted,
@@ -494,26 +503,30 @@ class _RouteStationsLabel extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          _station(entry.originStationName, entry.originLines),
+          _station(l10n, entry.originStationName, entry.originLines),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text('→', style: arrowStyle),
           ),
           if (hasWaypoint) ...[
-            _station(waypointName, entry.waypointLines),
+            _station(l10n, waypointName, entry.waypointLines),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text('→', style: arrowStyle),
             ),
           ],
-          _station(entry.destinationStationName, entry.destinationLines),
+          _station(l10n, entry.destinationStationName, entry.destinationLines),
         ],
       ),
     );
   }
 
-  Widget _station(String name, List<StationSearchLine> lines) {
-    final label = _withStationSuffix(name);
+  Widget _station(
+    AppLocalizations l10n,
+    String name,
+    List<StationSearchLine> lines,
+  ) {
+    final label = localizedStationNameWithSuffix(l10n, name);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -531,18 +544,13 @@ class _RouteStationsLabel extends StatelessWidget {
   }
 }
 
-String _recentStationSemanticsLabel(RecentStationSearchEntry entry) {
+String _recentStationSemanticsLabel(
+  AppLocalizations l10n,
+  RecentStationSearchEntry entry,
+) {
   if (entry.lines.isEmpty) {
-    return '최근 검색어 ${entry.query} 검색';
+    return l10n.recentSearchStationSemantics(entry.query);
   }
   final lineNames = entry.lines.map((line) => line.name).join(', ');
-  return '최근 검색어 ${entry.query}, $lineNames 검색';
-}
-
-String _withStationSuffix(String name) {
-  final trimmed = name.trim();
-  if (trimmed.isEmpty || trimmed.endsWith('역')) {
-    return trimmed;
-  }
-  return '$trimmed역';
+  return l10n.recentSearchStationLinesSemantics(entry.query, lineNames);
 }

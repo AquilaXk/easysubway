@@ -12,7 +12,7 @@
     },
     {
       "path": "apps/mobile/pubspec.yaml",
-      "sha256": "a306a187ff91d6db54d03e7a532a2256039fccab69866e22f297d0cb020c2c83"
+      "sha256": "4918c6e70768dba6b91e1f7362b2fb23d34d0419d5b64910278742d2044074ad"
     },
     {
       "path": "apps/mobile/release/signed-release-artifact-gate.json",
@@ -88,7 +88,7 @@
     },
     {
       "path": "release/product-gates/post-launch-operations-review-gate.json",
-      "sha256": "f929dcae1c7e2fc3133e9040619165a3dea4a1dd9d980b317defc450f023eff5"
+      "sha256": "9e419e58890810baafd55e46056d7be5eaca212314dd6ae58eb05915e693d828"
     },
     {
       "path": "release/product-gates/production-datapack-scope.json",

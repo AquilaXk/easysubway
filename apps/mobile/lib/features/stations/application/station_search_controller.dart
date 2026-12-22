@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 
+import '../../../l10n/app_localizations.dart';
 import '../../../mobile_error_reporter.dart';
 import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
-
-const _currentLocationPermissionMessage = '현재 위치를 사용할 수 없어요.';
 
 enum StationSearchStatus { idle, loading, success, empty, failure }
 
@@ -38,6 +38,13 @@ class StationSearchController extends ChangeNotifier {
 
   final StationSearchRepository repository;
   final SearchHistoryRepository? searchHistoryRepository;
+
+  AppLocalizations _l10n = lookupAppLocalizations(const Locale('ko'));
+
+  /// 화면이 현재 로케일의 카탈로그를 주입한다. 직접 생성한 테스트는 한국어로 시작한다.
+  set l10n(AppLocalizations value) {
+    _l10n = value;
+  }
 
   StationSearchState _state = const StationSearchState.idle();
   int _searchRequestId = 0;
@@ -129,10 +136,10 @@ class StationSearchController extends ChangeNotifier {
         await _recordSearch(trimmedQuery, recordRegion ?? region);
       }
       if (filtered.isEmpty) {
-        _state = const StationSearchState(
+        _state = StationSearchState(
           status: StationSearchStatus.empty,
-          results: [],
-          message: '검색 결과가 없습니다.',
+          results: const [],
+          message: _l10n.searchNoResults,
         );
       } else {
         _state = StationSearchState(
@@ -155,10 +162,10 @@ class StationSearchController extends ChangeNotifier {
       if (!_isActiveRequest(requestId)) {
         return;
       }
-      _state = const StationSearchState(
+      _state = StationSearchState(
         status: StationSearchStatus.failure,
-        results: [],
-        message: '역 정보를 불러오지 못했어요.',
+        results: const [],
+        message: _l10n.searchStationLoadFailed,
       );
     }
     _notifyIfActive(requestId);
@@ -204,10 +211,10 @@ class StationSearchController extends ChangeNotifier {
         return;
       }
       if (results.isEmpty) {
-        _state = const StationSearchState(
+        _state = StationSearchState(
           status: StationSearchStatus.empty,
-          results: [],
-          message: '주변 역을 찾지 못했어요.',
+          results: const [],
+          message: _l10n.searchNearbyEmpty,
         );
       } else {
         _state = StationSearchState(
@@ -223,7 +230,7 @@ class StationSearchController extends ChangeNotifier {
       _state = StationSearchState(
         status: StationSearchStatus.failure,
         results: const [],
-        message: _friendlyCurrentLocationErrorMessage(error.message),
+        message: _friendlyCurrentLocationErrorMessage(error.message, _l10n),
       );
     } on StationSearchException catch (error) {
       if (!_isActiveRequest(requestId)) {
@@ -243,10 +250,10 @@ class StationSearchController extends ChangeNotifier {
       if (!_isActiveRequest(requestId)) {
         return;
       }
-      _state = const StationSearchState(
+      _state = StationSearchState(
         status: StationSearchStatus.failure,
-        results: [],
-        message: '역 정보를 불러오지 못했어요.',
+        results: const [],
+        message: _l10n.searchStationLoadFailed,
       );
     }
     _notifyIfActive(requestId);
@@ -283,9 +290,12 @@ class StationSearchController extends ChangeNotifier {
   }
 }
 
-String _friendlyCurrentLocationErrorMessage(String message) {
+String _friendlyCurrentLocationErrorMessage(
+  String message,
+  AppLocalizations l10n,
+) {
   if (message.contains('권한')) {
-    return _currentLocationPermissionMessage;
+    return l10n.searchLocationUnavailable;
   }
-  return message.isEmpty ? '현재 위치를 확인하지 못했어요.' : message;
+  return message.isEmpty ? l10n.searchLocationCheckFailed : message;
 }

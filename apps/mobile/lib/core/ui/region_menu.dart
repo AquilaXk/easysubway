@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../accessible_design.dart';
+import '../../core/l10n/l10n.dart';
 import '../../design_tokens.dart';
 import 'app_svg_icon.dart';
 
@@ -53,7 +54,7 @@ Future<void> showEasySubwayRegionMenu({
   await showGeneralDialog<void>(
     context: triggerContext,
     barrierDismissible: true,
-    barrierLabel: '지역 메뉴 닫기',
+    barrierLabel: triggerContext.l10n.regionMenuCloseBarrier,
     barrierColor: const Color(0x99000000),
     pageBuilder: (context, animation, secondaryAnimation) {
       // #404: 큰 글자에서 행이 자라도 패널은 트리거 아래 남은 화면 높이(하단

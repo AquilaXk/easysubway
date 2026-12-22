@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:easysubway_mobile/app/app_dependencies.dart';
 import 'package:easysubway_mobile/app/easy_subway_app.dart';
 import 'package:easysubway_mobile/core/datapack/bundled_data_pack_freshness.dart';
@@ -20,6 +22,23 @@ import 'package:easysubway_mobile/features/stations/domain/station_repositories.
 import 'package:easysubway_mobile/features/train_search/domain/train_search_models.dart';
 import 'package:easysubway_mobile/features/account/user_data_deletion.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// 테스트가 `tester.platformDispatcher.localesTestValue`로 시스템 로케일을
+/// 명시하지 않았으면 기존 한국어 계약을 위해 `ko_KR`로 본다. 명시한 경우에는
+/// 그 값이 테스트 러너 실제 로케일과 달라지므로 그대로 사용한다.
+List<Locale> _defaultTestSystemLocales() {
+  final binding = TestWidgetsFlutterBinding.instance;
+  final testLocales = binding.platformDispatcher.locales;
+  final realLocales = ui.PlatformDispatcher.instance.locales;
+  final overridden =
+      testLocales.length != realLocales.length ||
+      [
+        for (var i = 0; i < testLocales.length; i++)
+          if (testLocales[i] != realLocales[i]) true,
+      ].isNotEmpty;
+  return overridden ? testLocales : const [Locale('ko', 'KR')];
+}
 
 EasySubwayApp buildEasySubwayTestApp({
   AppDependencies? dependencies,
@@ -57,6 +76,7 @@ EasySubwayApp buildEasySubwayTestApp({
   OnboardingState initialOnboardingState = const OnboardingState.initial(),
   bool enablePushNotifications = false,
   bool isUsingBundledDataPack = false,
+  List<Locale> Function()? systemLocalesProvider,
   GlobalKey<NavigatorState>? navigatorKey,
   Key? key,
 }) {
@@ -108,6 +128,7 @@ EasySubwayApp buildEasySubwayTestApp({
     dataPackUpdate: dataPackUpdate,
     bundledDataPackFreshness: bundledDataPackFreshness,
     isUsingBundledDataPack: isUsingBundledDataPack,
+    systemLocalesProvider: systemLocalesProvider ?? _defaultTestSystemLocales,
     initialOnboardingState: initialOnboardingState,
     navigatorKey: navigatorKey,
     key: key,

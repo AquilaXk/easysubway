@@ -33,8 +33,14 @@ class _MobilityHeroBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
-    final summaryName = _summaryTitle(preset, walkingPace, facilityConstraint);
+    final summaryName = _summaryTitle(
+      l10n,
+      preset,
+      walkingPace,
+      facilityConstraint,
+    );
     final stackSegments = MediaQuery.textScalerOf(context).scale(13.5) > 22;
 
     return Padding(
@@ -56,7 +62,7 @@ class _MobilityHeroBlock extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '이동 조건',
+                l10n.mobilityCondition,
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayPalette.of(context).secondaryText,
@@ -124,6 +130,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                                   const SizedBox(height: 3),
                                   Text(
                                     _summarySubtitle(
+                                      l10n,
                                       walkingPace,
                                       facilityConstraint,
                                     ),
@@ -157,7 +164,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 color: EasySubwayPalette.of(context).line,
               ),
               Text(
-                '걷는 속도',
+                l10n.mobilityWalkingSpeed,
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayPalette.of(context).secondaryText,
@@ -170,7 +177,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                 children: [
                   _SegmentButton(
                     buttonKey: const Key('walkingSpeedSegment-slow'),
-                    title: '느린 걸음',
+                    title: l10n.mobilityPaceSlow,
                     subtitle: '3.5km/h',
                     selected: walkingPace == WalkingPace.slow,
                     allowShrink: !stackSegments,
@@ -178,7 +185,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                   ),
                   _SegmentButton(
                     buttonKey: const Key('walkingSpeedSegment-standard'),
-                    title: '보통 걸음',
+                    title: l10n.mobilityPaceStandard,
                     subtitle: '4.5km/h',
                     selected: walkingPace == WalkingPace.standard,
                     allowShrink: !stackSegments,
@@ -186,7 +193,7 @@ class _MobilityHeroBlock extends StatelessWidget {
                   ),
                   _SegmentButton(
                     buttonKey: const Key('walkingSpeedSegment-fast'),
-                    title: '빠른 걸음',
+                    title: l10n.mobilityPaceFast,
                     subtitle: '6.0km/h',
                     selected: walkingPace == WalkingPace.fast,
                     allowShrink: !stackSegments,
@@ -202,7 +209,7 @@ class _MobilityHeroBlock extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '이동 편의',
+                l10n.mobilityConvenience,
                 style: textTheme.labelLarge?.copyWith(
                   fontWeight: EasySubwayFontWeight.regular,
                   color: EasySubwayPalette.of(context).secondaryText,
@@ -215,8 +222,8 @@ class _MobilityHeroBlock extends StatelessWidget {
                 children: [
                   _SegmentButton(
                     buttonKey: const Key('facilitySegment-standard'),
-                    title: '일반',
-                    subtitle: '계단 포함',
+                    title: l10n.mobilityFacilityStandard,
+                    subtitle: l10n.mobilityFacilityStandardDetail,
                     selected: facilityConstraint == FacilityConstraint.none,
                     allowShrink: !stackSegments,
                     onTap: () =>
@@ -224,8 +231,8 @@ class _MobilityHeroBlock extends StatelessWidget {
                   ),
                   _SegmentButton(
                     buttonKey: const Key('facilitySegment-noStairs'),
-                    title: '계단 없이',
-                    subtitle: '에스컬레이터·승강기',
+                    title: l10n.mobilityFacilityNoStairs,
+                    subtitle: l10n.mobilityFacilityNoStairsDetail,
                     selected: facilityConstraint == FacilityConstraint.noStairs,
                     allowShrink: !stackSegments,
                     onTap: () => onFacilityConstraintSelected(
@@ -234,8 +241,8 @@ class _MobilityHeroBlock extends StatelessWidget {
                   ),
                   _SegmentButton(
                     buttonKey: const Key('facilitySegment-stepFree'),
-                    title: '휠체어·유모차',
-                    subtitle: '승강기 전용',
+                    title: l10n.mobilityFacilityStepFree,
+                    subtitle: l10n.mobilityFacilityStepFreeDetail,
                     selected:
                         facilityConstraint == FacilityConstraint.elevatorOnly,
                     allowShrink: !stackSegments,
@@ -253,18 +260,19 @@ class _MobilityHeroBlock extends StatelessWidget {
   }
 
   static String _summaryTitle(
+    AppLocalizations l10n,
     MobilityPreset preset,
     WalkingPace pace,
     FacilityConstraint constraint,
   ) {
     if (constraint == FacilityConstraint.none) {
       return switch (pace) {
-        WalkingPace.slow => '천천히',
-        WalkingPace.standard => '보통 걸음',
-        WalkingPace.fast => '빠른 걸음',
+        WalkingPace.slow => l10n.mobilityPresetSlowShort,
+        WalkingPace.standard => l10n.mobilityPaceStandard,
+        WalkingPace.fast => l10n.mobilityPaceFast,
       };
     }
-    return mobilityPresetDisplayName(preset);
+    return localizedMobilityPresetDisplayName(l10n, preset);
   }
 
   static String _heroSvgIcon(
@@ -279,13 +287,14 @@ class _MobilityHeroBlock extends StatelessWidget {
   }
 
   static String _summarySubtitle(
+    AppLocalizations l10n,
     WalkingPace pace,
     FacilityConstraint constraint,
   ) {
     final paceText =
-        '${walkingPaceDisplayName(pace)} (${walkingPaceSpeedLabel(pace)})';
+        '${localizedWalkingPaceDisplayName(l10n, pace)} (${walkingPaceSpeedLabel(pace)})';
     final facilityText =
-        '${facilityConstraintDisplayName(constraint)} (${facilityConstraintDescription(constraint)})';
+        '${localizedFacilityConstraintDisplayName(l10n, constraint)} (${localizedFacilityConstraintDescription(l10n, constraint)})';
     return _keepWordsWhole('$paceText · $facilityText');
   }
 
@@ -465,27 +474,71 @@ class _AppSettingsActionTile extends StatelessWidget {
     required this.svgIconName,
     required this.title,
     required this.onTap,
+    this.subtitle,
     super.key,
   });
 
   final String svgIconName;
   final String title;
+  final String? subtitle;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    final semanticLabel = subtitle == null || subtitle.isEmpty
+        ? title
+        : '$title, $subtitle';
     return Semantics(
       button: true,
-      label: title,
+      label: semanticLabel,
       onTap: onTap,
       child: ExcludeSemantics(
         child: SubwayTile(
           leadingIconName: svgIconName,
           leadingColor: EasySubwayPalette.of(context).contentSecondary,
           title: title,
+          subtitle: subtitle,
           onTap: onTap,
         ),
       ),
+    );
+  }
+}
+
+class _LanguageSettingsActionTile extends StatelessWidget {
+  const _LanguageSettingsActionTile({
+    required this.controller,
+    required this.onTap,
+    super.key,
+  });
+
+  final AppLocaleController controller;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final l10n = context.l10n;
+        final resolved = controller.resolvedLocale;
+        final nativeName = switch (resolved) {
+          SupportedAppLocale.ko => l10n.languageNativeKorean,
+          SupportedAppLocale.en => l10n.languageNativeEnglish,
+          SupportedAppLocale.ja => l10n.languageNativeJapanese,
+          SupportedAppLocale.zh => l10n.languageNativeChineseSimplified,
+        };
+        final summary = controller.mode == AppLocaleMode.system
+            ? l10n.languageSummaryFollowSystem(nativeName)
+            : nativeName;
+        return _AppSettingsActionTile(
+          svgIconName: 'compass',
+          title: l10n.settingsLanguage,
+          subtitle: summary,
+          onTap: onTap,
+        );
+      },
     );
   }
 }
@@ -506,9 +559,10 @@ class _AppSettingsPreferenceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final value = enabled ? '켜짐' : '꺼짐';
-    final action = enabled ? '끄기' : '켜기';
-    final semanticLabel = '$title, $value, 두 번 탭해 $action';
+    final l10n = context.l10n;
+    final value = enabled ? l10n.settingsOn : l10n.settingsOff;
+    final action = enabled ? l10n.settingsTurnOff : l10n.settingsTurnOn;
+    final semanticLabel = l10n.settingsToggleSemantics(title, value, action);
     return Semantics(
       label: semanticLabel,
       toggled: enabled,

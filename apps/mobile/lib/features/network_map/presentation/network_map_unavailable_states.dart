@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 
 class NetworkMapLoadFailure extends StatelessWidget {
@@ -10,13 +11,14 @@ class NetworkMapLoadFailure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: AccessibleStateCard(
           svgIconName: 'map',
-          title: '노선도를 불러오지 못했어요',
-          subtitle: '네트워크 상태를 확인한 뒤 다시 시도하거나 역명으로 검색해 주세요.',
+          title: l10n.networkMapLoadFailedTitle,
+          subtitle: l10n.networkMapLoadFailedSubtitle,
           actions: [
             FilledButton.icon(
               key: const Key('networkMapRetryButton'),
@@ -26,7 +28,7 @@ class NetworkMapLoadFailure extends StatelessWidget {
                 size: 18,
                 color: EasySubwayPalette.of(context).onPrimary,
               ),
-              label: const Text('다시 시도'),
+              label: Text(l10n.commonRetry),
             ),
           ],
         ),
@@ -42,10 +44,10 @@ class OriginalRouteMapUnavailable extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: EasySubwayPalette.of(context).surfaceDefault,
-      child: const Center(
+      child: Center(
         child: Text(
-          '노선도를 불러오지 못했어요',
-          style: TextStyle(
+          context.l10n.networkMapLoadFailedTitle,
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: EasySubwayFontWeight.emphasis,
           ),

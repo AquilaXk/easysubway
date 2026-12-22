@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
 import '../application/station_search_controller.dart';
@@ -34,9 +36,9 @@ class StationSearchBody extends StatelessWidget {
       StationSearchStatus.idle => const SizedBox.shrink(),
       // 재검색 중에도 이전 결과가 있으면 목록을 유지한다(스피너 깜빡임 방지).
       StationSearchStatus.loading when state.results.isNotEmpty =>
-        _buildResults(announceCount: false),
+        _buildResults(context, announceCount: false),
       StationSearchStatus.loading => Semantics(
-        label: '역 검색 중',
+        label: context.l10n.searchSearching,
         liveRegion: true,
         child: const Center(
           child: Padding(
@@ -54,11 +56,15 @@ class StationSearchBody extends StatelessWidget {
         message: state.message,
         liveRegion: true,
       ),
-      StationSearchStatus.success => _buildResults(announceCount: true),
+      StationSearchStatus.success => _buildResults(
+        context,
+        announceCount: true,
+      ),
     };
   }
 
-  Widget _buildResults({required bool announceCount}) {
+  Widget _buildResults(BuildContext context, {required bool announceCount}) {
+    final l10n = context.l10n;
     final rows = _resultRows(state.results);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,13 +72,13 @@ class StationSearchBody extends StatelessWidget {
         if (announceCount)
           Semantics(
             container: true,
-            label: '검색 결과 ${rows.length}개',
+            label: l10n.searchResultCount(rows.length),
             liveRegion: true,
             child: const SizedBox(width: 1, height: 1),
           ),
         if (!announceCount)
           Semantics(
-            label: '역 검색 중',
+            label: l10n.searchSearching,
             liveRegion: true,
             child: const SizedBox(width: 1, height: 1),
           ),
@@ -81,12 +87,20 @@ class StationSearchBody extends StatelessWidget {
             key: Key(
               'stationSearchResult-${row.result.id}-${row.line?.id ?? 'none'}',
             ),
-            stationName: _stationResultDisplayName(row.result.nameKo),
+            stationName: localizedStationNameWithSuffix(
+              l10n,
+              row.result.nameKo,
+            ),
             query: query,
             line: row.line,
             semanticLabel: row.line == null
-                ? '${_stationResultDisplayName(row.result.nameKo)}, 선택'
-                : '${_stationResultDisplayName(row.result.nameKo)}, ${row.line!.name}, 선택',
+                ? l10n.searchResultSelect(
+                    localizedStationNameWithSuffix(l10n, row.result.nameKo),
+                  )
+                : l10n.searchResultSelectWithLine(
+                    localizedStationNameWithSuffix(l10n, row.result.nameKo),
+                    row.line!.name,
+                  ),
             onTap: () => onResultTap(row.result, row.line),
           ),
       ],
@@ -312,13 +326,4 @@ List<InlineSpan> _highlightedNameSpans(
     start = matchIndex + lowerQuery.length;
   }
   return spans;
-}
-
-String _stationResultDisplayName(String name) {
-  final trimmedName = name.trim();
-  // 백엔드 역 이름은 접미사 없이 내려올 수 있어 검색 결과 화면에서만 보정한다.
-  if (trimmedName.endsWith('역')) {
-    return trimmedName;
-  }
-  return '$trimmedName역';
 }

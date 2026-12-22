@@ -167,7 +167,7 @@ extension _HomeScreenNavigation on _HomeScreenState {
   }
 
   Future<void> _openStationTimetable(String stationId) async {
-    const lookupFailureMessage = '역 정보를 불러오지 못했어요.';
+    final lookupFailureMessage = context.l10n.homeStationLookupFailed;
     final StationDetail detail;
     try {
       detail = await widget.repository.getStationDetail(stationId);

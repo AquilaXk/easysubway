@@ -79,10 +79,8 @@ int _compactHorizontalItemCount({
   required bool hasTimetable,
   required bool hasDetail,
 }) =>
-    _roleSpecs(EasySubwayPalette.light).length +
-    (hasRealtime ? 1 : 0) +
-    (hasTimetable ? 1 : 0) +
-    (hasDetail ? 1 : 0);
+    // 출발·경유·도착 역할 타일 3개.
+    3 + (hasRealtime ? 1 : 0) + (hasTimetable ? 1 : 0) + (hasDetail ? 1 : 0);
 
 double _compactHorizontalMinWidth(int itemCount) =>
     itemCount * EasySubwayTouchTarget.iconOnly +

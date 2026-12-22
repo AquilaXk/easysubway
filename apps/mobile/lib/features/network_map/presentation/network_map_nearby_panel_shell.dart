@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 
 /// 주변역 패널의 공용 chrome과 collapsed/expanded layout을 소유한다.
@@ -75,7 +76,7 @@ class NetworkMapNearbyPanelShell extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 2),
                     child: IconButton(
                       key: const Key('networkMapNearbyPanelCloseButton'),
-                      tooltip: '닫기',
+                      tooltip: context.l10n.commonClose,
                       onPressed: onClose,
                       constraints: const BoxConstraints.tightFor(
                         width: 48,
