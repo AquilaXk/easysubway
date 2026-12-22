@@ -150,6 +150,32 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('search-entry button은 1.3x 글자 확대에서 한 줄로 유지된다', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.3)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                child: NetworkMapSearchEntryButton(onTap: _noop),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final hint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    expect(hint.maxLines, 1);
+    expect(hint.overflow, TextOverflow.ellipsis);
+    expect(
+      tester.getSize(find.byKey(const Key('heroStationSearchButton'))).height,
+      easySubwaySearchFieldVisualHeight,
+    );
+  });
+
   testWidgets('search-entry button은 72px 미만에서 visual만 compact하다', (
     tester,
   ) async {

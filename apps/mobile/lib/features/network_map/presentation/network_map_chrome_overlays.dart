@@ -118,7 +118,7 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 72;
               final isScaledUp =
-                  MediaQuery.textScalerOf(context).scale(17) > 18;
+                  MediaQuery.textScalerOf(context).scale(16) > 22;
               return ConstrainedBox(
                 constraints: const BoxConstraints(
                   minHeight: EasySubwayTouchTarget.general,
