@@ -6,7 +6,6 @@ import '../../../../accessible_design.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../design_tokens.dart';
-import '../../../stations/presentation/service_pattern_badge.dart';
 import 'journey_result_view_model.dart';
 import 'journey_result_widgets.dart';
 
@@ -465,7 +464,7 @@ class JourneyTimeline extends StatelessWidget {
             if (node.directionLabel case final direction?)
               Text(direction, style: bodyStyle),
             if (node.isItxCheongchun)
-              const ServicePatternBadge.itxCheongchun()
+              _itxCheongchunBadge(context, colors)
             else if (node.isExpress)
               Text('급행', style: _expressStyle(colors)),
             for (final line in node.carDoorLines)
@@ -533,6 +532,28 @@ class JourneyTimeline extends StatelessWidget {
         if (!inlineChips) const SizedBox(height: 10),
         _TrainCard(node: node),
       ],
+    );
+  }
+
+  Widget _itxCheongchunBadge(BuildContext context, EasySubwayPalette colors) {
+    return ExcludeSemantics(
+      child: Container(
+        key: const Key('servicePatternItxCheongchunBadge'),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+          border: Border.all(color: colors.line),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          'ITX-청춘',
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontWeight: EasySubwayFontWeight.emphasis,
+            color: colors.secondaryText,
+            height: 1.2,
+          ),
+        ),
+      ),
     );
   }
 
