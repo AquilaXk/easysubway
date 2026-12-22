@@ -255,6 +255,9 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             sourceOrigin: sourceOrigin,
             labelScale: textScale,
             logoObstacleRectsSource: logoObstacles,
+            colors: Theme.of(context).brightness == Brightness.dark
+                ? RouteMapRenderColors.dark
+                : RouteMapRenderColors.light,
             topInset: _obscuredTop,
             bottomInset: _obscuredBottom,
           ),

@@ -333,6 +333,7 @@ class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
     required this.sourceOrigin,
     required this.labelScale,
     required this.logoObstacleRectsSource,
+    this.colors = RouteMapRenderColors.light,
     this.topInset = 0,
     this.bottomInset = 0,
   });
@@ -344,6 +345,7 @@ class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
   final Offset sourceOrigin;
   final double labelScale;
   final List<Rect> logoObstacleRectsSource;
+  final RouteMapRenderColors colors;
   final double topInset;
   final double bottomInset;
 
@@ -370,6 +372,7 @@ class _RouteMapLargeTextLabelsOverlayState
         !identical(oldWidget.map, widget.map) ||
         oldWidget.design.designScale != widget.design.designScale ||
         oldWidget.labelScale != widget.labelScale ||
+        oldWidget.colors != widget.colors ||
         !_sameRects(
           oldWidget.logoObstacleRectsSource,
           widget.logoObstacleRectsSource,
@@ -411,6 +414,7 @@ class _RouteMapLargeTextLabelsOverlayState
             style: routeMapLabelStyleFor(
               bold: line.bold,
               fontSizePx: line.fontSizePx,
+              colors: widget.colors,
             ),
           ),
           textDirection: TextDirection.ltr,
