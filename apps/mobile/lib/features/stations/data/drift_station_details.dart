@@ -271,7 +271,10 @@ extension _DriftStationDetails on DriftStationRepository {
             f.floor_to,
             f.description,
             s.data_source_type,
-            CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value,
+            COALESCE(
+              CAST(NULLIF(f.verified_at, 0) AS INTEGER),
+              CAST(s.last_verified_at AS INTEGER)
+            ) AS last_verified_at_value,
             q.quality_level AS field_quality_level,
             q.checked_at AS field_checked_at_value
           FROM facilities f

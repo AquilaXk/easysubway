@@ -764,6 +764,9 @@ final _locationClosingParenPattern = RegExp(r'\)\s*(?=\S)');
 final _locationFloorParenPrefixPattern = RegExp(
   r'(\S)\s*(?=\((?:B\d+|\d+(?:\.\d+)?F|\d+층|지하\s*\d+층|지상\s*\d+층)\))',
 );
+final _locationLineNumberPattern = RegExp(r'(\d+호선)\s*(?=[가-힣])');
+final _locationTransferPassagePattern = RegExp(r'(환승통로)\s*(?=[가-힣])');
+final _locationPlatformNumberPattern = RegExp(r'(승강장)\s*(\d+)');
 final _locationDirectionPrefixPattern = RegExp(r'(\S)\s*(방면|방향)');
 final _locationDirectionSuffixPattern = RegExp(r'(방면|방향)\s*(?=[가-힣0-9])');
 final _locationNounsPattern = RegExp(
@@ -842,6 +845,18 @@ String _applyFacilityLocationSpacing(String label) {
   value = value.replaceAllMapped(
     _locationFloorParenPrefixPattern,
     (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _locationLineNumberPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _locationTransferPassagePattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _locationPlatformNumberPattern,
+    (match) => '${match[1]} ${match[2]}',
   );
   value = value.replaceAllMapped(
     _locationDirectionPrefixPattern,

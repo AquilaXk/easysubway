@@ -193,5 +193,15 @@ void main() {
       ),
       '승강기 1호기 (M1 ↔ M2)',
     );
+
+    // 12. 호선명과 역 방면이 붙어 있는 원천 설명
+    expect(
+      formatFacilityDisplayName(
+        name: '강남역 ELEVATOR 7',
+        type: 'ELEVATOR',
+        description: '(B2)2호선교대방향승강장4-4출입문근처,(B3)환승통로교대방면근처',
+      ),
+      '2호선 교대 방면 승강기 7호기',
+    );
   });
 }

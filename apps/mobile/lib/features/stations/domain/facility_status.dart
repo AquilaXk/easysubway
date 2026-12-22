@@ -161,6 +161,7 @@ final _elevatorUnitPattern = RegExp(
   r'(?:ELEVATOR|elevator|승강기|호기)\s*#?\s*(\d+)',
 );
 final _directionLabelPattern = RegExp(r'([가-힣a-zA-Z0-9]+)\s*(?:방향|방면)');
+final _directionLineNumberPattern = RegExp(r'^(\d+호선)(?=\S)');
 final _parentheticalPattern = RegExp(r'\([^)]*\)');
 final _directionPrefixNoisePattern = RegExp(r'^(?:.*[내외]|대합실|승강장|개찰구|표내는곳)+');
 final _descExitNumberPattern = RegExp(r'(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구');
@@ -231,6 +232,10 @@ String formatFacilityDisplayName({
       if (dirMatch != null) {
         var dir = dirMatch.group(1)!;
         dir = dir.replaceAll(_directionPrefixNoisePattern, '');
+        dir = dir.replaceFirstMapped(
+          _directionLineNumberPattern,
+          (match) => '${match[1]} ',
+        );
         if (dir.isNotEmpty) {
           if (unitNumber != null) {
             return '$dir 방면 승강기 $unitNumber호기';

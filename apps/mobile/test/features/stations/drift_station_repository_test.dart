@@ -612,6 +612,27 @@ void main() {
     expect(toilet.semanticLabel, isNot(contains('최신 상태를 준비 중이에요')));
   });
 
+  test('현장 검증 기록이 없는 시설은 역 기준일이 아니라 시설 자체 검증일을 쓴다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement('''
+      UPDATE facilities
+      SET verified_at = 1781913600
+      WHERE id = 'facility-sangnoksu-escalator-1'
+    ''');
+    final repository = DriftStationRepository(database: database);
+
+    final facilities = await repository.listStationFacilities(
+      'station-sangnoksu',
+    );
+
+    final escalator = facilities.singleWhere(
+      (facility) => facility.id == 'facility-sangnoksu-escalator-1',
+    );
+    expect(escalator.lastUpdatedAt, '2026-06-20');
+  });
+
   test('상록수역 시설은 최신 현장 검증 record를 선택한다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);
