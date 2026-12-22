@@ -1,5 +1,6 @@
 package com.easysubway.route.application.service;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 
@@ -25,7 +26,7 @@ public final class FareCatalog {
 	}
 
 	public Map<String, OfficialFareQuote> quotes() {
-		return quotes;
+		return Collections.unmodifiableMap(quotes);
 	}
 
 	public SubwayFareTable subwayFareTable() {
