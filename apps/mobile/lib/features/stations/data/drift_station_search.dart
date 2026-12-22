@@ -445,6 +445,9 @@ class _LocalStationSummary {
     required this.id,
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     required this.nameSub,
     required this.region,
     required this.latitude,
@@ -458,6 +461,9 @@ class _LocalStationSummary {
   final String id;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String nameSub;
   final String region;
   final double? latitude;
@@ -472,12 +478,15 @@ class _LocalStationSummary {
   List<List<int>>? _jamoTermsCache;
   int? _bloom64Cache;
 
-  /// 검색은 역 이름만 본다(한글명·영문명·부역명).
+  /// 검색은 역 이름만 본다(한글명·영문명·일본어명·중국어명·부역명).
   List<String> get _normalizedTerms {
     return _normalizedTermsCache ??= [
       nameKo,
       '$nameKo역',
       nameEn,
+      nameJa,
+      nameZhHans,
+      nameZhHant,
       if (nameSub.isNotEmpty) nameSub,
     ].map(_normalize).where((term) => term.isNotEmpty).toList(growable: false);
   }
@@ -521,6 +530,13 @@ class _LocalStationSummary {
     final english = <String>[
       _normalize(nameEn),
     ].where((term) => term.isNotEmpty).toList(growable: false);
+    final japanese = <String>[
+      _normalize(nameJa),
+    ].where((term) => term.isNotEmpty).toList(growable: false);
+    final chinese = <String>[
+      _normalize(nameZhHans),
+      _normalize(nameZhHant),
+    ].where((term) => term.isNotEmpty).toList(growable: false);
     final subname = <String>[
       if (nameSub.isNotEmpty) _normalize(nameSub),
     ].where((term) => term.isNotEmpty).toList(growable: false);
@@ -528,6 +544,8 @@ class _LocalStationSummary {
       stationId: id,
       koreanTerms: korean,
       englishTerms: english,
+      japaneseTerms: japanese,
+      chineseTerms: chinese,
       subnameTerms: subname,
       chosungTerms: _chosungTerms,
     );
@@ -590,6 +608,9 @@ class _LocalStationSummary {
       id: id,
       nameKo: nameKo,
       nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
+      nameZhHant: nameZhHant,
       nameSub: nameSub,
       region: region,
       dataQualityLevel: dataQualityLevel,

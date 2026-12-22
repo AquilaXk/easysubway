@@ -904,6 +904,40 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _nameJaMeta = const VerificationMeta('nameJa');
+  @override
+  late final GeneratedColumn<String> nameJa = GeneratedColumn<String>(
+    'name_ja',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nameZhHansMeta = const VerificationMeta(
+    'nameZhHans',
+  );
+  @override
+  late final GeneratedColumn<String> nameZhHans = GeneratedColumn<String>(
+    'name_zh_hans',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nameZhHantMeta = const VerificationMeta(
+    'nameZhHant',
+  );
+  @override
+  late final GeneratedColumn<String> nameZhHant = GeneratedColumn<String>(
+    'name_zh_hant',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _nameSubMeta = const VerificationMeta(
     'nameSub',
   );
@@ -1000,6 +1034,9 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
     id,
     nameKo,
     nameEn,
+    nameJa,
+    nameZhHans,
+    nameZhHant,
     nameSub,
     normalizedName,
     region,
@@ -1038,6 +1075,30 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
       context.handle(
         _nameEnMeta,
         nameEn.isAcceptableOrUnknown(data['name_en']!, _nameEnMeta),
+      );
+    }
+    if (data.containsKey('name_ja')) {
+      context.handle(
+        _nameJaMeta,
+        nameJa.isAcceptableOrUnknown(data['name_ja']!, _nameJaMeta),
+      );
+    }
+    if (data.containsKey('name_zh_hans')) {
+      context.handle(
+        _nameZhHansMeta,
+        nameZhHans.isAcceptableOrUnknown(
+          data['name_zh_hans']!,
+          _nameZhHansMeta,
+        ),
+      );
+    }
+    if (data.containsKey('name_zh_hant')) {
+      context.handle(
+        _nameZhHantMeta,
+        nameZhHant.isAcceptableOrUnknown(
+          data['name_zh_hant']!,
+          _nameZhHantMeta,
+        ),
       );
     }
     if (data.containsKey('name_sub')) {
@@ -1123,6 +1184,18 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
         DriftSqlType.string,
         data['${effectivePrefix}name_en'],
       )!,
+      nameJa: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_ja'],
+      )!,
+      nameZhHans: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_zh_hans'],
+      )!,
+      nameZhHant: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_zh_hant'],
+      )!,
       nameSub: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name_sub'],
@@ -1168,6 +1241,9 @@ class Station extends DataClass implements Insertable<Station> {
   final String id;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String nameSub;
   final String normalizedName;
   final String region;
@@ -1180,6 +1256,9 @@ class Station extends DataClass implements Insertable<Station> {
     required this.id,
     required this.nameKo,
     required this.nameEn,
+    required this.nameJa,
+    required this.nameZhHans,
+    required this.nameZhHant,
     required this.nameSub,
     required this.normalizedName,
     required this.region,
@@ -1195,6 +1274,9 @@ class Station extends DataClass implements Insertable<Station> {
     map['id'] = Variable<String>(id);
     map['name_ko'] = Variable<String>(nameKo);
     map['name_en'] = Variable<String>(nameEn);
+    map['name_ja'] = Variable<String>(nameJa);
+    map['name_zh_hans'] = Variable<String>(nameZhHans);
+    map['name_zh_hant'] = Variable<String>(nameZhHant);
     map['name_sub'] = Variable<String>(nameSub);
     map['normalized_name'] = Variable<String>(normalizedName);
     map['region'] = Variable<String>(region);
@@ -1217,6 +1299,9 @@ class Station extends DataClass implements Insertable<Station> {
       id: Value(id),
       nameKo: Value(nameKo),
       nameEn: Value(nameEn),
+      nameJa: Value(nameJa),
+      nameZhHans: Value(nameZhHans),
+      nameZhHant: Value(nameZhHant),
       nameSub: Value(nameSub),
       normalizedName: Value(normalizedName),
       region: Value(region),
@@ -1243,6 +1328,9 @@ class Station extends DataClass implements Insertable<Station> {
       id: serializer.fromJson<String>(json['id']),
       nameKo: serializer.fromJson<String>(json['nameKo']),
       nameEn: serializer.fromJson<String>(json['nameEn']),
+      nameJa: serializer.fromJson<String>(json['nameJa']),
+      nameZhHans: serializer.fromJson<String>(json['nameZhHans']),
+      nameZhHant: serializer.fromJson<String>(json['nameZhHant']),
       nameSub: serializer.fromJson<String>(json['nameSub']),
       normalizedName: serializer.fromJson<String>(json['normalizedName']),
       region: serializer.fromJson<String>(json['region']),
@@ -1260,6 +1348,9 @@ class Station extends DataClass implements Insertable<Station> {
       'id': serializer.toJson<String>(id),
       'nameKo': serializer.toJson<String>(nameKo),
       'nameEn': serializer.toJson<String>(nameEn),
+      'nameJa': serializer.toJson<String>(nameJa),
+      'nameZhHans': serializer.toJson<String>(nameZhHans),
+      'nameZhHant': serializer.toJson<String>(nameZhHant),
       'nameSub': serializer.toJson<String>(nameSub),
       'normalizedName': serializer.toJson<String>(normalizedName),
       'region': serializer.toJson<String>(region),
@@ -1275,6 +1366,9 @@ class Station extends DataClass implements Insertable<Station> {
     String? id,
     String? nameKo,
     String? nameEn,
+    String? nameJa,
+    String? nameZhHans,
+    String? nameZhHant,
     String? nameSub,
     String? normalizedName,
     String? region,
@@ -1287,6 +1381,9 @@ class Station extends DataClass implements Insertable<Station> {
     id: id ?? this.id,
     nameKo: nameKo ?? this.nameKo,
     nameEn: nameEn ?? this.nameEn,
+    nameJa: nameJa ?? this.nameJa,
+    nameZhHans: nameZhHans ?? this.nameZhHans,
+    nameZhHant: nameZhHant ?? this.nameZhHant,
     nameSub: nameSub ?? this.nameSub,
     normalizedName: normalizedName ?? this.normalizedName,
     region: region ?? this.region,
@@ -1303,6 +1400,13 @@ class Station extends DataClass implements Insertable<Station> {
       id: data.id.present ? data.id.value : this.id,
       nameKo: data.nameKo.present ? data.nameKo.value : this.nameKo,
       nameEn: data.nameEn.present ? data.nameEn.value : this.nameEn,
+      nameJa: data.nameJa.present ? data.nameJa.value : this.nameJa,
+      nameZhHans: data.nameZhHans.present
+          ? data.nameZhHans.value
+          : this.nameZhHans,
+      nameZhHant: data.nameZhHant.present
+          ? data.nameZhHant.value
+          : this.nameZhHant,
       nameSub: data.nameSub.present ? data.nameSub.value : this.nameSub,
       normalizedName: data.normalizedName.present
           ? data.normalizedName.value
@@ -1328,6 +1432,9 @@ class Station extends DataClass implements Insertable<Station> {
           ..write('id: $id, ')
           ..write('nameKo: $nameKo, ')
           ..write('nameEn: $nameEn, ')
+          ..write('nameJa: $nameJa, ')
+          ..write('nameZhHans: $nameZhHans, ')
+          ..write('nameZhHant: $nameZhHant, ')
           ..write('nameSub: $nameSub, ')
           ..write('normalizedName: $normalizedName, ')
           ..write('region: $region, ')
@@ -1345,6 +1452,9 @@ class Station extends DataClass implements Insertable<Station> {
     id,
     nameKo,
     nameEn,
+    nameJa,
+    nameZhHans,
+    nameZhHant,
     nameSub,
     normalizedName,
     region,
@@ -1361,6 +1471,9 @@ class Station extends DataClass implements Insertable<Station> {
           other.id == this.id &&
           other.nameKo == this.nameKo &&
           other.nameEn == this.nameEn &&
+          other.nameJa == this.nameJa &&
+          other.nameZhHans == this.nameZhHans &&
+          other.nameZhHant == this.nameZhHant &&
           other.nameSub == this.nameSub &&
           other.normalizedName == this.normalizedName &&
           other.region == this.region &&
@@ -1375,6 +1488,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
   final Value<String> id;
   final Value<String> nameKo;
   final Value<String> nameEn;
+  final Value<String> nameJa;
+  final Value<String> nameZhHans;
+  final Value<String> nameZhHant;
   final Value<String> nameSub;
   final Value<String> normalizedName;
   final Value<String> region;
@@ -1388,6 +1504,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
     this.id = const Value.absent(),
     this.nameKo = const Value.absent(),
     this.nameEn = const Value.absent(),
+    this.nameJa = const Value.absent(),
+    this.nameZhHans = const Value.absent(),
+    this.nameZhHant = const Value.absent(),
     this.nameSub = const Value.absent(),
     this.normalizedName = const Value.absent(),
     this.region = const Value.absent(),
@@ -1402,6 +1521,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
     required String id,
     required String nameKo,
     this.nameEn = const Value.absent(),
+    this.nameJa = const Value.absent(),
+    this.nameZhHans = const Value.absent(),
+    this.nameZhHant = const Value.absent(),
     this.nameSub = const Value.absent(),
     required String normalizedName,
     this.region = const Value.absent(),
@@ -1418,6 +1540,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
     Expression<String>? id,
     Expression<String>? nameKo,
     Expression<String>? nameEn,
+    Expression<String>? nameJa,
+    Expression<String>? nameZhHans,
+    Expression<String>? nameZhHant,
     Expression<String>? nameSub,
     Expression<String>? normalizedName,
     Expression<String>? region,
@@ -1432,6 +1557,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
       if (id != null) 'id': id,
       if (nameKo != null) 'name_ko': nameKo,
       if (nameEn != null) 'name_en': nameEn,
+      if (nameJa != null) 'name_ja': nameJa,
+      if (nameZhHans != null) 'name_zh_hans': nameZhHans,
+      if (nameZhHant != null) 'name_zh_hant': nameZhHant,
       if (nameSub != null) 'name_sub': nameSub,
       if (normalizedName != null) 'normalized_name': normalizedName,
       if (region != null) 'region': region,
@@ -1448,6 +1576,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
     Value<String>? id,
     Value<String>? nameKo,
     Value<String>? nameEn,
+    Value<String>? nameJa,
+    Value<String>? nameZhHans,
+    Value<String>? nameZhHant,
     Value<String>? nameSub,
     Value<String>? normalizedName,
     Value<String>? region,
@@ -1462,6 +1593,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
       id: id ?? this.id,
       nameKo: nameKo ?? this.nameKo,
       nameEn: nameEn ?? this.nameEn,
+      nameJa: nameJa ?? this.nameJa,
+      nameZhHans: nameZhHans ?? this.nameZhHans,
+      nameZhHant: nameZhHant ?? this.nameZhHant,
       nameSub: nameSub ?? this.nameSub,
       normalizedName: normalizedName ?? this.normalizedName,
       region: region ?? this.region,
@@ -1485,6 +1619,15 @@ class StationsCompanion extends UpdateCompanion<Station> {
     }
     if (nameEn.present) {
       map['name_en'] = Variable<String>(nameEn.value);
+    }
+    if (nameJa.present) {
+      map['name_ja'] = Variable<String>(nameJa.value);
+    }
+    if (nameZhHans.present) {
+      map['name_zh_hans'] = Variable<String>(nameZhHans.value);
+    }
+    if (nameZhHant.present) {
+      map['name_zh_hant'] = Variable<String>(nameZhHant.value);
     }
     if (nameSub.present) {
       map['name_sub'] = Variable<String>(nameSub.value);
@@ -1522,6 +1665,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
           ..write('id: $id, ')
           ..write('nameKo: $nameKo, ')
           ..write('nameEn: $nameEn, ')
+          ..write('nameJa: $nameJa, ')
+          ..write('nameZhHans: $nameZhHans, ')
+          ..write('nameZhHant: $nameZhHant, ')
           ..write('nameSub: $nameSub, ')
           ..write('normalizedName: $normalizedName, ')
           ..write('region: $region, ')
@@ -20537,6 +20683,9 @@ typedef $$StationsTableCreateCompanionBuilder =
       required String id,
       required String nameKo,
       Value<String> nameEn,
+      Value<String> nameJa,
+      Value<String> nameZhHans,
+      Value<String> nameZhHant,
       Value<String> nameSub,
       required String normalizedName,
       Value<String> region,
@@ -20552,6 +20701,9 @@ typedef $$StationsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> nameKo,
       Value<String> nameEn,
+      Value<String> nameJa,
+      Value<String> nameZhHans,
+      Value<String> nameZhHant,
       Value<String> nameSub,
       Value<String> normalizedName,
       Value<String> region,
@@ -20584,6 +20736,21 @@ class $$StationsTableFilterComposer
 
   ColumnFilters<String> get nameEn => $composableBuilder(
     column: $table.nameEn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameJa => $composableBuilder(
+    column: $table.nameJa,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameZhHans => $composableBuilder(
+    column: $table.nameZhHans,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameZhHant => $composableBuilder(
+    column: $table.nameZhHant,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20652,6 +20819,21 @@ class $$StationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nameJa => $composableBuilder(
+    column: $table.nameJa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameZhHans => $composableBuilder(
+    column: $table.nameZhHans,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameZhHant => $composableBuilder(
+    column: $table.nameZhHant,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get nameSub => $composableBuilder(
     column: $table.nameSub,
     builder: (column) => ColumnOrderings(column),
@@ -20710,6 +20892,19 @@ class $$StationsTableAnnotationComposer
 
   GeneratedColumn<String> get nameEn =>
       $composableBuilder(column: $table.nameEn, builder: (column) => column);
+
+  GeneratedColumn<String> get nameJa =>
+      $composableBuilder(column: $table.nameJa, builder: (column) => column);
+
+  GeneratedColumn<String> get nameZhHans => $composableBuilder(
+    column: $table.nameZhHans,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nameZhHant => $composableBuilder(
+    column: $table.nameZhHant,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get nameSub =>
       $composableBuilder(column: $table.nameSub, builder: (column) => column);
@@ -20775,6 +20970,9 @@ class $$StationsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> nameKo = const Value.absent(),
                 Value<String> nameEn = const Value.absent(),
+                Value<String> nameJa = const Value.absent(),
+                Value<String> nameZhHans = const Value.absent(),
+                Value<String> nameZhHant = const Value.absent(),
                 Value<String> nameSub = const Value.absent(),
                 Value<String> normalizedName = const Value.absent(),
                 Value<String> region = const Value.absent(),
@@ -20788,6 +20986,9 @@ class $$StationsTableTableManager
                 id: id,
                 nameKo: nameKo,
                 nameEn: nameEn,
+                nameJa: nameJa,
+                nameZhHans: nameZhHans,
+                nameZhHant: nameZhHant,
                 nameSub: nameSub,
                 normalizedName: normalizedName,
                 region: region,
@@ -20803,6 +21004,9 @@ class $$StationsTableTableManager
                 required String id,
                 required String nameKo,
                 Value<String> nameEn = const Value.absent(),
+                Value<String> nameJa = const Value.absent(),
+                Value<String> nameZhHans = const Value.absent(),
+                Value<String> nameZhHant = const Value.absent(),
                 Value<String> nameSub = const Value.absent(),
                 required String normalizedName,
                 Value<String> region = const Value.absent(),
@@ -20816,6 +21020,9 @@ class $$StationsTableTableManager
                 id: id,
                 nameKo: nameKo,
                 nameEn: nameEn,
+                nameJa: nameJa,
+                nameZhHans: nameZhHans,
+                nameZhHant: nameZhHant,
                 nameSub: nameSub,
                 normalizedName: normalizedName,
                 region: region,

@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:easysubway_mobile/app/app_dependencies.dart';
 import 'package:easysubway_mobile/core/database/catalog/canonical_station_id.dart';
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
+import 'package:easysubway_mobile/core/database/catalog/catalog_tables.dart';
 import 'package:easysubway_mobile/features/stations/data/drift_station_repository.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
@@ -27,6 +28,58 @@ void main() {
       expect(results.single.nameKo, '상록수', reason: query);
       expect(results.single.lines.single.stationCode, '448', reason: query);
     }
+  });
+
+  test('로컬 역 검색은 영어·일본어·중국어 역명으로 같은 역을 찾는다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.seedBaselineIfEmpty();
+    await database.customStatement(
+      "UPDATE stations SET name_ja = 'サンノクス', name_zh_hans = '常绿树', "
+      "name_zh_hant = '常綠樹' WHERE id = 'station-sangnoksu'",
+    );
+    final repository = DriftStationRepository(database: database);
+
+    for (final query in ['Sangnoksu', 'サンノクス', '常绿树', '常綠樹', '상록수']) {
+      final results = await repository.searchStations(query);
+
+      expect(results, hasLength(1), reason: query);
+      expect(results.single.id, 'station-sangnoksu', reason: query);
+      expect(results.single.nameJa, 'サンノクス', reason: query);
+      expect(results.single.nameZhHans, '常绿树', reason: query);
+      expect(results.single.nameZhHant, '常綠樹', reason: query);
+    }
+  });
+
+  test('Stations 테이블은 다국어 역명 컬럼 정의를 노출한다', () {
+    final table = Stations();
+
+    for (final read in <Object? Function()>[
+      () => table.nameJa,
+      () => table.nameZhHans,
+      () => table.nameZhHant,
+    ]) {
+      expect(read, throwsUnsupportedError);
+    }
+  });
+
+  test('StationSearchResult.fromJson은 다국어 역명을 보존한다', () {
+    final result = StationSearchResult.fromJson({
+      'id': 'station-seoul',
+      'nameKo': '서울역',
+      'nameEn': 'Seoul Station',
+      'nameJa': 'ソウル駅',
+      'nameZhHans': '首尔站',
+      'nameZhHant': '首爾驛',
+      'region': '수도권',
+      'dataQualityLevel': 'LEVEL_1',
+      'lastVerifiedAt': '2026-12-22',
+      'lines': <Object?>[],
+    });
+
+    expect(result.nameJa, 'ソウル駅');
+    expect(result.nameZhHans, '首尔站');
+    expect(result.nameZhHant, '首爾驛');
   });
 
   test('로컬 역 검색은 초성 질의로 역명 접두를 찾는다', () async {

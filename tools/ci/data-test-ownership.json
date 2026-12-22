@@ -893,6 +893,7 @@
     {"path":"tools/datapack/source-governance.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":704},
     {"path":"tools/datapack/source-operation.test.mjs","semanticOwner":"data447","classes":["required-pr"],"durationMs":72},
     {"path":"tools/datapack/split-station-subnames.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":2},
+    {"path":"tools/datapack/station-i18n-names.test.mjs","semanticOwner":"data455","classes":["required-pr"],"durationMs":500},
     {"path":"tools/datapack/stage-contracts.test.mjs","semanticOwner":"data38","classes":["required-pr"],"durationMs":29},
     {"path":"tools/datapack/stage-current-server-route-bundle-candidate.test.mjs","semanticOwner":"data530","classes":["required-pr"],"durationMs":253},
     {"path":"tools/datapack/sync-current-route-edge-policy.test.mjs","semanticOwner":"data308","classes":["required-pr"],"durationMs":78},

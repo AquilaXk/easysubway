@@ -33,7 +33,10 @@ CREATE TABLE stations (
   longitude REAL,
   data_quality_level TEXT NOT NULL DEFAULT 'LEVEL_1',
   data_source_type TEXT NOT NULL DEFAULT 'OFFICIAL_FILE',
-  last_verified_at INTEGER
+  last_verified_at INTEGER,
+  name_ja TEXT NOT NULL DEFAULT '',
+  name_zh_hans TEXT NOT NULL DEFAULT '',
+  name_zh_hant TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE station_aliases (

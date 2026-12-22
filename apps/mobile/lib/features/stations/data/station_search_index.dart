@@ -4,7 +4,14 @@
 import 'dart:collection';
 import 'dart:typed_data';
 
-enum StationSearchTermKind { korean, english, subname, chosung }
+enum StationSearchTermKind {
+  korean,
+  english,
+  japanese,
+  chinese,
+  subname,
+  chosung,
+}
 
 /// 검색 질의 및 정규화 문자열의 64-bit 2-gram Bloom 필터 서명을 계산한다.
 ///
@@ -60,6 +67,8 @@ class StationSearchIndexStationRow {
     required this.stationId,
     required this.koreanTerms,
     required this.englishTerms,
+    this.japaneseTerms = const [],
+    this.chineseTerms = const [],
     required this.subnameTerms,
     required this.chosungTerms,
   });
@@ -67,6 +76,8 @@ class StationSearchIndexStationRow {
   final String stationId;
   final List<String> koreanTerms;
   final List<String> englishTerms;
+  final List<String> japaneseTerms;
+  final List<String> chineseTerms;
   final List<String> subnameTerms;
   final List<String> chosungTerms;
 }
@@ -75,85 +86,107 @@ class StationSearchIndex {
   StationSearchIndex._({
     required this.sortedKoreanTerms,
     required this.sortedEnglishTerms,
+    required this.sortedJapaneseTerms,
+    required this.sortedChineseTerms,
     required this.sortedSubnameTerms,
     required this.sortedChosungTerms,
   });
 
   final List<StationSearchTermEntry> sortedKoreanTerms;
   final List<StationSearchTermEntry> sortedEnglishTerms;
+  final List<StationSearchTermEntry> sortedJapaneseTerms;
+  final List<StationSearchTermEntry> sortedChineseTerms;
   final List<StationSearchTermEntry> sortedSubnameTerms;
   final List<StationSearchTermEntry> sortedChosungTerms;
 
   factory StationSearchIndex.build(List<StationSearchIndexStationRow> rows) {
     final korean = <StationSearchTermEntry>[];
     final english = <StationSearchTermEntry>[];
+    final japanese = <StationSearchTermEntry>[];
+    final chinese = <StationSearchTermEntry>[];
     final subname = <StationSearchTermEntry>[];
     final chosung = <StationSearchTermEntry>[];
 
-    for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-      final row = rows[rowIndex];
-      for (final term in row.koreanTerms) {
+    void addTerms(
+      List<String> terms,
+      List<StationSearchTermEntry> sink,
+      StationSearchTermKind kind,
+      String stationId,
+      int rowIndex,
+    ) {
+      for (final term in terms) {
         if (term.isEmpty) {
           continue;
         }
-        korean.add(
+        sink.add(
           StationSearchTermEntry(
             normalizedKey: term,
-            stationId: row.stationId,
-            termKind: StationSearchTermKind.korean,
-            stationIndex: rowIndex,
-          ),
-        );
-      }
-      for (final term in row.englishTerms) {
-        if (term.isEmpty) {
-          continue;
-        }
-        english.add(
-          StationSearchTermEntry(
-            normalizedKey: term,
-            stationId: row.stationId,
-            termKind: StationSearchTermKind.english,
-            stationIndex: rowIndex,
-          ),
-        );
-      }
-      for (final term in row.subnameTerms) {
-        if (term.isEmpty) {
-          continue;
-        }
-        subname.add(
-          StationSearchTermEntry(
-            normalizedKey: term,
-            stationId: row.stationId,
-            termKind: StationSearchTermKind.subname,
-            stationIndex: rowIndex,
-          ),
-        );
-      }
-      for (final term in row.chosungTerms) {
-        if (term.isEmpty) {
-          continue;
-        }
-        chosung.add(
-          StationSearchTermEntry(
-            normalizedKey: term,
-            stationId: row.stationId,
-            termKind: StationSearchTermKind.chosung,
+            stationId: stationId,
+            termKind: kind,
             stationIndex: rowIndex,
           ),
         );
       }
     }
 
+    for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      final row = rows[rowIndex];
+      addTerms(
+        row.koreanTerms,
+        korean,
+        StationSearchTermKind.korean,
+        row.stationId,
+        rowIndex,
+      );
+      addTerms(
+        row.englishTerms,
+        english,
+        StationSearchTermKind.english,
+        row.stationId,
+        rowIndex,
+      );
+      addTerms(
+        row.japaneseTerms,
+        japanese,
+        StationSearchTermKind.japanese,
+        row.stationId,
+        rowIndex,
+      );
+      addTerms(
+        row.chineseTerms,
+        chinese,
+        StationSearchTermKind.chinese,
+        row.stationId,
+        rowIndex,
+      );
+      addTerms(
+        row.subnameTerms,
+        subname,
+        StationSearchTermKind.subname,
+        row.stationId,
+        rowIndex,
+      );
+      addTerms(
+        row.chosungTerms,
+        chosung,
+        StationSearchTermKind.chosung,
+        row.stationId,
+        rowIndex,
+      );
+    }
+
     korean.sort();
     english.sort();
+    japanese.sort();
+    chinese.sort();
     subname.sort();
     chosung.sort();
 
     return StationSearchIndex._(
       sortedKoreanTerms: UnmodifiableListView(korean),
       sortedEnglishTerms: UnmodifiableListView(english),
+      sortedJapaneseTerms: UnmodifiableListView(japanese),
+      sortedChineseTerms: UnmodifiableListView(chinese),
       sortedSubnameTerms: UnmodifiableListView(subname),
       sortedChosungTerms: UnmodifiableListView(chosung),
     );
@@ -191,6 +224,8 @@ class StationSearchIndex {
     }
     collectPrefixMatches(sortedKoreanTerms, query, sink);
     collectPrefixMatches(sortedEnglishTerms, query, sink);
+    collectPrefixMatches(sortedJapaneseTerms, query, sink);
+    collectPrefixMatches(sortedChineseTerms, query, sink);
     collectPrefixMatches(sortedSubnameTerms, query, sink);
   }
 
@@ -245,6 +280,8 @@ class StationSearchIndex {
     }
     collectPrefixIndices(sortedKoreanTerms, query, visitedBitset, onMatch);
     collectPrefixIndices(sortedEnglishTerms, query, visitedBitset, onMatch);
+    collectPrefixIndices(sortedJapaneseTerms, query, visitedBitset, onMatch);
+    collectPrefixIndices(sortedChineseTerms, query, visitedBitset, onMatch);
     collectPrefixIndices(sortedSubnameTerms, query, visitedBitset, onMatch);
   }
 

@@ -57,6 +57,9 @@ function insertCoreCatalogAndGuideTables(database, pack) {
       "data_quality_level",
       "data_source_type",
       "last_verified_at",
+      "name_ja",
+      "name_zh_hans",
+      "name_zh_hant",
     ],
     pack.stations,
     (row) => [
@@ -71,6 +74,9 @@ function insertCoreCatalogAndGuideTables(database, pack) {
       row.dataQualityLevel ?? "LEVEL_1",
       row.dataSourceType ?? "OFFICIAL_FILE",
       timestamp(row.lastVerifiedAt),
+      row.nameJa ?? "",
+      row.nameZhHans ?? "",
+      row.nameZhHant ?? "",
     ],
   );
   insertRows(database, "station_aliases", ["station_id", "alias", "normalized_alias"], pack.stationAliases ?? [], (row) => [

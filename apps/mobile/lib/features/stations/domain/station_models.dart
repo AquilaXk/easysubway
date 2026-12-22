@@ -60,6 +60,9 @@ class StationSearchResult {
     required this.id,
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     this.nameSub = '',
     required this.region,
     required this.dataQualityLevel,
@@ -79,6 +82,9 @@ class StationSearchResult {
       id: _requiredString(json, 'id'),
       nameKo: _requiredString(json, 'nameKo'),
       nameEn: _requiredString(json, 'nameEn'),
+      nameJa: _stringOrEmpty(json, 'nameJa'),
+      nameZhHans: _stringOrEmpty(json, 'nameZhHans'),
+      nameZhHant: _stringOrEmpty(json, 'nameZhHant'),
       nameSub: _stringOrEmpty(json, 'nameSub'),
       region: _requiredString(json, 'region'),
       dataQualityLevel: _requiredString(json, 'dataQualityLevel'),
@@ -99,6 +105,9 @@ class StationSearchResult {
   final String id;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String nameSub;
   final String region;
   final String dataQualityLevel;

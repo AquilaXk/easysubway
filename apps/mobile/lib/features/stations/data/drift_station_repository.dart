@@ -33,11 +33,13 @@ class DriftStationRepository
   Future<_PreparedStationSearchIndex>? _searchIndexFuture;
   Map<String, _LocalStationSummary>? _stationByIdCache;
   final Map<String, bool> _tableExistsCache = <String, bool>{};
+  Set<String>? _stationNameColumnsCache;
 
   void invalidateStationSummaryCache() {
     _stationSummaryCache = null;
     _searchIndexFuture = null;
     _stationByIdCache = null;
+    _stationNameColumnsCache = null;
     _tableExistsCache.clear();
   }
 
@@ -509,10 +511,32 @@ class DriftStationRepository
     return _readStationSummaries(stationId: stationId);
   }
 
+  Future<Set<String>> _stationNameColumns() async {
+    final cached = _stationNameColumnsCache;
+    if (cached != null) {
+      return cached;
+    }
+    final columns = await database
+        .customSelect('PRAGMA table_info(stations)')
+        .get();
+    final names = {for (final row in columns) row.read<String>('name')};
+    return _stationNameColumnsCache = names;
+  }
+
   Future<List<_LocalStationSummary>> _readStationSummaries({
     String? stationId,
   }) async {
     final stationFilter = stationId == null ? '' : 'WHERE s.id = ?';
+    final stationColumns = await _stationNameColumns();
+    final nameJaColumn = stationColumns.contains('name_ja')
+        ? 's.name_ja AS name_ja'
+        : "'' AS name_ja";
+    final nameZhHansColumn = stationColumns.contains('name_zh_hans')
+        ? 's.name_zh_hans AS name_zh_hans'
+        : "'' AS name_zh_hans";
+    final nameZhHantColumn = stationColumns.contains('name_zh_hant')
+        ? 's.name_zh_hant AS name_zh_hant'
+        : "'' AS name_zh_hant";
     final rows = await database
         .customSelect(
           '''
@@ -520,6 +544,9 @@ class DriftStationRepository
             s.id,
             s.name_ko,
             s.name_en,
+            $nameJaColumn,
+            $nameZhHansColumn,
+            $nameZhHantColumn,
             s.name_sub,
             s.region,
             s.latitude,
@@ -551,6 +578,9 @@ class DriftStationRepository
           id: stationId,
           nameKo: row.read<String>('name_ko'),
           nameEn: row.read<String?>('name_en') ?? '',
+          nameJa: row.read<String?>('name_ja') ?? '',
+          nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+          nameZhHant: row.read<String?>('name_zh_hant') ?? '',
           nameSub: row.read<String?>('name_sub') ?? '',
           region: row.read<String>('region'),
           latitude: row.read<double?>('latitude'),

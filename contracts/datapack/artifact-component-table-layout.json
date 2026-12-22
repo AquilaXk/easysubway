@@ -64,7 +64,7 @@
     "sourceSchema": {
       "path": "tools/datapack/schema/catalog-schema.sql",
       "sqliteUserVersion": 19,
-      "sha256": "811b9945946d1ecd7f67383655148cc98a889bf303e48430c973bd1a9df3f8d5"
+      "sha256": "2fd6e93db1d7451e816e417d693b3780a5dbcf8e299f11dd35c8acec411733c8"
     },
     "payloadPaths": ["payload/topology.sqlite.zst", "payload/timetable.sqlite.zst", "payload/accessibility.sqlite.zst", "payload/fare.sqlite.zst"],
     "metadataPaths": ["manifest.json", "manifest.signing-input.json", "provenance.json", "compatibility.json"],

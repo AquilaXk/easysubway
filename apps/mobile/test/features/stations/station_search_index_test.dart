@@ -34,6 +34,25 @@ void main() {
     expect(index.lookupNamePrefix('없는'), isEmpty);
   });
 
+  test('일본어·중국어 이름 term도 prefix 조회에 포함한다', () {
+    final index = StationSearchIndex.build(const [
+      StationSearchIndexStationRow(
+        stationId: 'seoul',
+        koreanTerms: ['서울역'],
+        englishTerms: ['seoulstation'],
+        japaneseTerms: ['ソウル駅'],
+        chineseTerms: ['首尔站', '首爾驛'],
+        subnameTerms: [],
+        chosungTerms: ['ㅅㅇ'],
+      ),
+    ]);
+
+    expect(index.lookupNamePrefix('ソウル'), {'seoul'});
+    expect(index.lookupNamePrefix('ソウル駅'), {'seoul'});
+    expect(index.lookupNamePrefix('首尔'), {'seoul'});
+    expect(index.lookupNamePrefix('首爾'), {'seoul'});
+  });
+
   test('동일 역의 여러 term은 station id로 중복 제거된다', () {
     final index = StationSearchIndex.build(const [
       StationSearchIndexStationRow(

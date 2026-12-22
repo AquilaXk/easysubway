@@ -37,11 +37,41 @@ const XLSX_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const STATION_LINE_SHEET = "1.역사정보";
 const STATION_LINE_HEADER = ["철도운영기관명", "운영노선", "역 종류", "역 번호", "역명(한글)", "역명(영어)", "역명(로마자)", "역명(일본어)", "역명(중국어간체)", "역명(중국어번체)", "역명(부역명)", "환승역 여부", "환승노선명", "유실물 취급여부", "안전발판 유무", "스크린도어 설치유무", "승강장 연결여부", "승강장 유형", "역 위치(경도)", "역 위치(위도)", "역 주소(지번주소)", "역 주소(도로명 주소)", "역사 전화번호", "신설일자", "폐지일자", "상행거리", "하행거리", "데이터 기준일자", "참고사항"];
 const REQUIRED_STATION_LINE_FIELDS = ["철도운영기관명", "운영노선", "역 번호", "역명(한글)"];
+const LOCALIZED_STATION_LINE_FIELDS = Object.freeze({
+  nameEn: "역명(영어)",
+  nameJa: "역명(일본어)",
+  nameZhHans: "역명(중국어간체)",
+  nameZhHant: "역명(중국어번체)",
+});
 const MAX_STATION_LINE_COLUMNS = STATION_LINE_HEADER.length;
 const MAX_STATION_LINE_ROWS = 1_109;
 const MAX_STATION_LINE_CELLS = MAX_STATION_LINE_ROWS * MAX_STATION_LINE_COLUMNS;
 
 export function parseKricCurrentStationLineWorkbook(bytes, { maximumInflatedBytes = DEFAULT_MAXIMUM_BYTES } = {}) {
+  return parseStationLineRows(bytes, { maximumInflatedBytes }, (row, indexes) => ({
+    operator: requiredWorkbookText(row[indexes[0]], indexes.rowNumber),
+    line: requiredWorkbookText(row[indexes[1]], indexes.rowNumber),
+    stationCode: requiredWorkbookText(row[indexes[2]], indexes.rowNumber),
+    stationName: requiredWorkbookText(row[indexes[3]], indexes.rowNumber),
+  }));
+}
+
+// 다국어 역명 컬럼(영어·일본어·중국어 간체·번체)을 원문 그대로 보존한다. 기존
+// 관측 해시 계약을 깨지 않도록 parseKricCurrentStationLineWorkbook과 분리한다.
+export function parseKricCurrentStationLineWorkbookLocalized(bytes, { maximumInflatedBytes = DEFAULT_MAXIMUM_BYTES } = {}) {
+  return parseStationLineRows(bytes, { maximumInflatedBytes }, (row, indexes) => ({
+    operator: requiredWorkbookText(row[indexes[0]], indexes.rowNumber),
+    line: requiredWorkbookText(row[indexes[1]], indexes.rowNumber),
+    stationCode: requiredWorkbookText(row[indexes[2]], indexes.rowNumber),
+    stationName: requiredWorkbookText(row[indexes[3]], indexes.rowNumber),
+    nameEn: optionalWorkbookText(row[indexes.localized.nameEn]),
+    nameJa: optionalWorkbookText(row[indexes.localized.nameJa]),
+    nameZhHans: optionalWorkbookText(row[indexes.localized.nameZhHans]),
+    nameZhHant: optionalWorkbookText(row[indexes.localized.nameZhHant]),
+  }));
+}
+
+function parseStationLineRows(bytes, { maximumInflatedBytes }, projectRow) {
   const entries = xlsxEntries(Buffer.from(bytes), positiveSafeInteger(maximumInflatedBytes, "maximumInflatedBytes"));
   const strings = xlsxSharedStrings(entries.get("xl/sharedStrings.xml")?.toString("utf8") ?? "");
   const workbook = entries.get("xl/workbook.xml")?.toString("utf8");
@@ -54,12 +84,12 @@ export function parseKricCurrentStationLineWorkbook(bytes, { maximumInflatedByte
   const indexes = REQUIRED_STATION_LINE_FIELDS.map((name) => rows[0].indexOf(name));
   if (indexes.some((index) => index < 0) || new Set(indexes).size !== indexes.length
     || REQUIRED_STATION_LINE_FIELDS.some((name) => rows[0].filter((value) => value === name).length !== 1)) fail("HEADER");
-  return rows.slice(1).map((row, index) => ({
-    operator: requiredWorkbookText(row[indexes[0]], index + 2),
-    line: requiredWorkbookText(row[indexes[1]], index + 2),
-    stationCode: requiredWorkbookText(row[indexes[2]], index + 2),
-    stationName: requiredWorkbookText(row[indexes[3]], index + 2),
+  const localized = Object.fromEntries(Object.entries(LOCALIZED_STATION_LINE_FIELDS).map(([key, name]) => {
+    const index = rows[0].indexOf(name);
+    if (index < 0 || rows[0].filter((value) => value === name).length !== 1) fail("HEADER");
+    return [key, index];
   }));
+  return rows.slice(1).map((row, index) => projectRow(row, { ...indexes, localized, rowNumber: index + 2 }));
 }
 
 export async function collectKricNationwideTimetableFile({
@@ -325,12 +355,12 @@ function xlsxRow(body, strings, initialCellCount) {
   const row = new Array(MAX_STATION_LINE_COLUMNS).fill("");
   const populatedColumns = new Set();
   let cellCount = initialCellCount;
-  for (const [, raw, value] of body.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+  for (const [, raw, value] of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi)) {
     if (cellCount >= MAX_STATION_LINE_CELLS) fail("WORKSHEET");
     const attributes = xmlAttributes(raw);
     const column = xlsxColumn(attributes.r);
     if (column >= MAX_STATION_LINE_COLUMNS || populatedColumns.has(column)) fail("WORKSHEET");
-    const cell = xlsxCell(attributes.t, value, strings);
+    const cell = value === undefined ? "" : xlsxCell(attributes.t, value, strings);
     if (cell == null) fail("WORKBOOK");
     populatedColumns.add(column);
     row[column] = cell;
@@ -345,7 +375,7 @@ function xlsxCell(type, value, strings) {
     return [...value.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gi)]
       .map(([, text]) => decodeXmlEntities(text)).join("");
   }
-  if (type === "s") return strings[Number(rawValue)];
+  if (type === "s") return rawValue === "" ? "" : strings[Number(rawValue)];
   return decodeXmlEntities(rawValue);
 }
 
@@ -364,6 +394,10 @@ function requiredWorkbookText(value, row) {
   const normalized = String(value ?? "").normalize("NFC").trim();
   if (normalized === "") throw new Error(`KRIC_TIMETABLE_FILE_ROW_${row}`);
   return normalized;
+}
+
+function optionalWorkbookText(value) {
+  return String(value ?? "").normalize("NFC").trim();
 }
 
 function sameTextArray(left, right) {
