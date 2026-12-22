@@ -59,7 +59,9 @@ import {
 } from "./datapack-pinned-inputs.mjs";
 import {
   admittedItxNetworkEdgeEvidence,
+  admittedItxTimetableSource,
   applyItxNetworkEdgeEvidence,
+  buildItxTimetableRows,
   projectedItxDirectionalPairs,
   validateItxCurrentTopologyAdmission,
   validateTrackedItxTopologyEvidence,
@@ -938,4 +940,124 @@ test("buildSqlitePack: 지연 인덱스 생성과 빌드 PRAGMA 적용 후 반�
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("datapack-itx-admission: ITX 서버 시간표 행은 namespaced 달력·공휴일 예외·정차 노선을 보존해 정렬한다", async () => {
+  const buildSpec = JSON.parse(await readFile(path.join(root, "tools/datapack/release/candidate-build-spec.json"), "utf8"));
+  const admitted = await admittedItxTimetableSource({
+    buildSpec,
+    repositoryRoot: root,
+    now: new Date(buildSpec.publishedAt),
+  });
+  const { source } = admitted;
+  const rows = buildItxTimetableRows(source, admitted);
+
+  assert.equal(admitted.source.transitTrips.length > 0, true);
+  assert.equal(admitted.source.transitStopTimes.length > 0, true);
+  const dates = Object.values(source.selectedServiceDates).sort();
+  const startDate = dates[0];
+  const endDate = dates.at(-1);
+
+  assert.deepEqual(rows.serviceCalendars.map((row) => row.serviceId).sort(), [
+    "itx-cheongchun-holiday-kric",
+    "itx-cheongchun-saturday-kric",
+    "itx-cheongchun-weekday-kric",
+  ]);
+  for (const calendar of rows.serviceCalendars) {
+    assert.equal(calendar.startDate, startDate);
+    assert.equal(calendar.endDate, endDate);
+    assert.equal(calendar.timezone, "Asia/Seoul");
+  }
+  const byService = new Map(rows.serviceCalendars.map((row) => [row.serviceId, row]));
+  assert.deepEqual(
+    {
+      monday: byService.get("itx-cheongchun-weekday-kric").monday,
+      tuesday: byService.get("itx-cheongchun-weekday-kric").tuesday,
+      wednesday: byService.get("itx-cheongchun-weekday-kric").wednesday,
+      thursday: byService.get("itx-cheongchun-weekday-kric").thursday,
+      friday: byService.get("itx-cheongchun-weekday-kric").friday,
+      saturday: byService.get("itx-cheongchun-weekday-kric").saturday,
+      sunday: byService.get("itx-cheongchun-weekday-kric").sunday,
+    },
+    { monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false },
+  );
+  assert.equal(byService.get("itx-cheongchun-saturday-kric").saturday, true);
+  assert.equal(byService.get("itx-cheongchun-saturday-kric").monday, false);
+  assert.equal(byService.get("itx-cheongchun-holiday-kric").sunday, true);
+  assert.equal(byService.get("itx-cheongchun-holiday-kric").saturday, false);
+
+  const holidayExceptions = rows.serviceCalendarDates.filter((row) => row.date === "20261225");
+  if (startDate <= "20261225" && "20261225" <= endDate) {
+    assert.deepEqual(
+      holidayExceptions.map(({ serviceId, exceptionType }) => ({ serviceId, exceptionType }))
+        .sort((left, right) => left.serviceId.localeCompare(right.serviceId)),
+      [
+        { serviceId: "itx-cheongchun-holiday-kric", exceptionType: 1 },
+        { serviceId: "itx-cheongchun-weekday-kric", exceptionType: 2 },
+      ],
+    );
+  } else {
+    assert.deepEqual(holidayExceptions, []);
+  }
+  assert.equal(
+    rows.serviceCalendarDates.every((row) => row.date >= startDate && row.date <= endDate),
+    true,
+  );
+
+  assert.deepEqual(
+    rows.transitRoutes.map(({ id, lineId, routeShortName, directionName }) => ({
+      id, lineId, routeShortName, directionName,
+    })),
+    [
+      { id: "route-line-54a7b980b7c3-down", lineId: "line-54a7b980b7c3", routeShortName: "ITX-청춘", directionName: "용산" },
+      { id: "route-line-54a7b980b7c3-up", lineId: "line-54a7b980b7c3", routeShortName: "ITX-청춘", directionName: "춘천" },
+    ],
+  );
+
+  assert.equal(rows.transitTrips.length, source.transitTrips.length);
+  assert.deepEqual(
+    rows.transitTrips.map((trip) => trip.id),
+    source.transitTrips.map((trip) => trip.id).sort(),
+  );
+  assert.equal(new Set(rows.transitTrips.map((trip) => trip.id)).size, rows.transitTrips.length);
+  for (const trip of rows.transitTrips) {
+    assert.equal(trip.serviceClass, "ITX_CHEONGCHUN");
+    assert.equal(trip.servicePattern, "EXPRESS");
+    assert.match(trip.serviceId, /^itx-cheongchun-(weekday|saturday|holiday)-kric$/u);
+    assert.equal(trip.serviceDayStartSeconds, 0);
+    assert.equal(typeof trip.trainNo, "string");
+    assert.ok(trip.trainNo.length > 0);
+  }
+
+  assert.equal(rows.transitStopTimes.length, source.transitStopTimes.length);
+  const sourceStopLineById = new Map(
+    source.transitStopTimes.map((stop) => [`${stop.tripId}:${stop.stopSequence}`, stop.lineId]),
+  );
+  const outputStopLines = new Set();
+  for (const stop of rows.transitStopTimes) {
+    assert.equal(stop.lineId, sourceStopLineById.get(`${stop.tripId}:${stop.stopSequence}`));
+    assert.equal(stop.pickupType, 0);
+    assert.equal(stop.dropOffType, 0);
+    outputStopLines.add(stop.lineId);
+  }
+  assert.equal(outputStopLines.has("line-54a7b980b7c3"), true);
+  assert.equal(outputStopLines.has("line-6e39be0cb6e2"), true);
+  const stopOrder = rows.transitStopTimes.map((stop) => `${stop.tripId}\u0000${String(stop.stopSequence).padStart(6, "0")}`);
+  assert.deepEqual(stopOrder, [...stopOrder].sort());
+
+  const clone = () => structuredClone(source);
+  assert.throws(() => buildItxTimetableRows({ ...clone(), transitTrips: [] }, admitted), /ITX timetable source is invalid/u);
+  assert.throws(() => buildItxTimetableRows({ ...clone(), serviceId: "SUBWAY" }, admitted), /ITX timetable source is invalid/u);
+  const unknownService = clone();
+  unknownService.transitTrips[0].serviceId = "holiday-other";
+  assert.throws(() => buildItxTimetableRows(unknownService, admitted), /ITX timetable service(?: calendar)? is unsupported/u);
+  const localPattern = clone();
+  localPattern.transitTrips[0].servicePattern = "LOCAL";
+  assert.throws(() => buildItxTimetableRows(localPattern, admitted), /ITX timetable trip must be EXPRESS/u);
+  const invalidRoute = clone();
+  invalidRoute.transitTrips[0].routeId = "route-bad";
+  assert.throws(() => buildItxTimetableRows(invalidRoute, admitted), /ITX timetable route id is invalid/u);
+  const duplicatedTrip = clone();
+  duplicatedTrip.transitTrips.push({ ...duplicatedTrip.transitTrips[0] });
+  assert.throws(() => buildItxTimetableRows(duplicatedTrip, admitted), /ITX timetable trip id is duplicated/u);
 });

@@ -25,7 +25,7 @@ import {
 } from "./collect-seoul-accessibility-evidence.mjs";
 import { planKricExitPathCollection } from "./plan-kric-exit-path-collection.mjs";
 import { canonicalCurrentCapitalRouteEdgeInputJson } from "./current-capital-station-line-contract.mjs";
-import { GENERATED_ACCESSIBILITY_EVIDENCE_TABLE_DDL, emitArtifactComponents, insertTransferStairEvidence, nationwideTopologyEdgeStairColumns, populateNationwideTopologyEdges, projectTransferStairAccess, serializeArtifactComponents, validateInputBinding } from "./emit-artifact-components.mjs";
+import { GENERATED_ACCESSIBILITY_EVIDENCE_TABLE_DDL, emitArtifactComponents, hasItxRouteServiceEvidence, insertItxTimetableRows, insertTransferStairEvidence, nationwideTopologyEdgeStairColumns, populateNationwideTopologyEdges, projectTransferStairAccess, serializeArtifactComponents, validateInputBinding } from "./emit-artifact-components.mjs";
 import { loadTransferStairAccessInputs } from "./build-transfer-stair-access.mjs";
 import { candidateSelectedLedgerHeads } from "./test-fixtures/selected-source-head-clock.mjs";
 import { summarizeBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
@@ -1273,5 +1273,194 @@ test("#925 환승 계단 판정은 역 안 환승 간선에만 STEP_FREE로 투�
   } finally {
     topology.close();
     accessibility.close();
+  }
+});
+
+// ITX-청춘 시간표는 서버 경로 번들의 timetable 구성요소에만 주입한다. 합성 fixture처럼 ITX admission 증거가 없는 원천은
+// 건드리지 않고, 증거가 일부만 있거나 시간표 원천이 어긋나면 조용히 넘기지 않고 실패한다.
+test("server-route-bundle timetable은 ITX route_service admission 증거가 있을 때만 ITX 시간표를 주입한다", async (t) => {
+  const readPinned = await candidatePinnedReader();
+  const contract = await candidatePinnedJson(
+    readPinned,
+    "tools/datapack/itx-cheongchun-coverage-contract.json",
+  );
+  const source = await candidatePinnedJson(
+    readPinned,
+    contract.sourceTimetableArtifact.artifactPath,
+  );
+  const itxTimetable = {
+    source,
+    artifactId: source.artifactId,
+    evidenceHash: source.evidenceHash,
+    observedAt: source.observedAt,
+  };
+  const temp = await createTempDirectory(t, "itx-timetable-emitter-");
+  const evidenceDatabase = (name, { edges = 0, artifacts = 0, catalogs = 0 }) => {
+    const file = path.join(temp, name);
+    const db = new DatabaseSync(file);
+    db.exec("CREATE TABLE network_edges(service_class TEXT); CREATE TABLE route_service_artifact_evidence(service_class TEXT); CREATE TABLE route_service_station_catalog_evidence(service_class TEXT);");
+    const insert = (table, count) => {
+      const statement = db.prepare(`INSERT INTO ${table}(service_class) VALUES ('ITX_CHEONGCHUN')`);
+      for (let index = 0; index < count; index += 1) statement.run();
+    };
+    insert("network_edges", edges);
+    insert("route_service_artifact_evidence", artifacts);
+    insert("route_service_station_catalog_evidence", catalogs);
+    db.close();
+    return file;
+  };
+
+  assert.equal(hasItxRouteServiceEvidence(evidenceDatabase("none.sqlite", {})), false);
+  assert.equal(hasItxRouteServiceEvidence(evidenceDatabase("complete.sqlite", { edges: 52, artifacts: 1, catalogs: 1 })), true);
+  assert.throws(
+    () => hasItxRouteServiceEvidence(evidenceDatabase("edge-only.sqlite", { edges: 52 })),
+    /ITX route service admission evidence mismatch/u,
+  );
+  assert.throws(
+    () => hasItxRouteServiceEvidence(evidenceDatabase("evidence-only.sqlite", { artifacts: 1, catalogs: 1 })),
+    /ITX route service admission evidence mismatch/u,
+  );
+
+  const sourceDb = new DatabaseSync(":memory:");
+  sourceDb.exec("CREATE TABLE network_edges(service_class TEXT);");
+  const insertEdge = sourceDb.prepare("INSERT INTO network_edges(service_class) VALUES ('ITX_CHEONGCHUN')");
+  for (let index = 0; index < 52; index += 1) insertEdge.run();
+
+  const createTarget = ({ evidence = true, missingStationLine = null } = {}) => {
+    const target = new DatabaseSync(":memory:");
+    target.exec(`
+      CREATE TABLE stations(id TEXT PRIMARY KEY);
+      CREATE TABLE lines(id TEXT PRIMARY KEY);
+      CREATE TABLE station_lines(station_id TEXT, line_id TEXT, PRIMARY KEY(station_id, line_id));
+      CREATE TABLE service_calendars(service_id TEXT PRIMARY KEY, monday INTEGER, tuesday INTEGER, wednesday INTEGER, thursday INTEGER, friday INTEGER, saturday INTEGER, sunday INTEGER, start_date TEXT, end_date TEXT, timezone TEXT);
+      CREATE TABLE service_calendar_dates(service_id TEXT, date TEXT, exception_type INTEGER, PRIMARY KEY(service_id, date));
+      CREATE TABLE transit_routes(id TEXT PRIMARY KEY, line_id TEXT, route_short_name TEXT, route_long_name TEXT, direction_name TEXT, timezone TEXT);
+      CREATE TABLE transit_trips(id TEXT PRIMARY KEY, route_id TEXT, service_id TEXT, trip_headsign TEXT, direction_id TEXT, service_pattern TEXT, service_class TEXT, train_no TEXT, service_day_start_seconds INTEGER);
+      CREATE TABLE transit_stop_times(trip_id TEXT, stop_sequence INTEGER, station_id TEXT, line_id TEXT, arrival_seconds INTEGER, departure_seconds INTEGER, pickup_type INTEGER, drop_off_type INTEGER, PRIMARY KEY(trip_id, stop_sequence));
+      CREATE TABLE route_service_artifact_evidence(service_class TEXT);
+      CREATE TABLE route_service_station_catalog_evidence(service_class TEXT);
+    `);
+    const stations = new Set(source.transitStopTimes.map((stop) => stop.stationId));
+    const lines = new Set(source.transitStopTimes.map((stop) => stop.lineId));
+    const stationLines = new Map();
+    for (const stop of source.transitStopTimes) stationLines.set(`${stop.stationId}\u0000${stop.lineId}`, [stop.stationId, stop.lineId]);
+    const insertStation = target.prepare("INSERT INTO stations(id) VALUES (?)");
+    for (const id of stations) insertStation.run(id);
+    const insertLine = target.prepare("INSERT INTO lines(id) VALUES (?)");
+    for (const id of lines) insertLine.run(id);
+    const insertStationLine = target.prepare("INSERT INTO station_lines(station_id, line_id) VALUES (?, ?)");
+    for (const [stationId, lineId] of stationLines.values()) {
+      if (missingStationLine === `${stationId}\u0000${lineId}`) continue;
+      insertStationLine.run(stationId, lineId);
+    }
+    if (evidence) {
+      target.exec("INSERT INTO route_service_artifact_evidence(service_class) VALUES ('ITX_CHEONGCHUN'); INSERT INTO route_service_station_catalog_evidence(service_class) VALUES ('ITX_CHEONGCHUN');");
+    }
+    return target;
+  };
+
+  try {
+    // 증거가 전혀 없으면 합성 fixture 경로는 아무 행도 바꾸지 않는다.
+    const noEvidenceSource = new DatabaseSync(":memory:");
+    noEvidenceSource.exec("CREATE TABLE network_edges(service_class TEXT);");
+    const emptyTarget = createTarget({ evidence: false });
+    insertItxTimetableRows(emptyTarget, noEvidenceSource, null);
+    assert.equal(emptyTarget.prepare("SELECT count(*) AS count FROM transit_trips").get().count, 0);
+    assert.equal(emptyTarget.prepare("SELECT count(*) AS count FROM service_calendars").get().count, 0);
+    noEvidenceSource.close();
+    emptyTarget.close();
+
+    const incompleteTarget = createTarget({ evidence: false });
+    assert.throws(
+      () => insertItxTimetableRows(incompleteTarget, sourceDb, itxTimetable),
+      /ITX route service admission evidence mismatch/u,
+    );
+    assert.equal(incompleteTarget.prepare("SELECT count(*) AS count FROM transit_trips").get().count, 0);
+    incompleteTarget.close();
+
+    const target = createTarget();
+    insertItxTimetableRows(target, sourceDb, itxTimetable);
+    assert.equal(
+      target.prepare("SELECT count(*) AS count FROM transit_trips WHERE service_class='ITX_CHEONGCHUN' AND service_pattern='EXPRESS'").get().count,
+      source.transitTrips.length,
+    );
+    assert.equal(
+      target.prepare("SELECT count(*) AS count FROM transit_stop_times").get().count,
+      source.transitStopTimes.length,
+    );
+    assert.equal(target.prepare("SELECT count(*) AS count FROM service_calendars").get().count, 3);
+    assert.equal(target.prepare("SELECT count(*) AS count FROM transit_routes").get().count, 2);
+    assert.deepEqual(
+      target.prepare("SELECT id FROM transit_routes ORDER BY id").all().map((row) => row.id),
+      ["route-line-54a7b980b7c3-down", "route-line-54a7b980b7c3-up"],
+    );
+    assert.deepEqual(
+      target.prepare("SELECT id, line_id, route_short_name, direction_name FROM transit_routes ORDER BY id").all().map((row) => ({ ...row })),
+      [
+        { id: "route-line-54a7b980b7c3-down", line_id: "line-54a7b980b7c3", route_short_name: "ITX-청춘", direction_name: "용산" },
+        { id: "route-line-54a7b980b7c3-up", line_id: "line-54a7b980b7c3", route_short_name: "ITX-청춘", direction_name: "춘천" },
+      ],
+    );
+    assert.deepEqual(
+      target.prepare("SELECT id FROM transit_trips ORDER BY id").all().map((row) => row.id),
+      source.transitTrips.map((trip) => trip.id).sort(),
+    );
+    assert.equal(
+      target.prepare("SELECT count(*) AS count FROM transit_trips WHERE service_day_start_seconds <> 0 OR service_pattern <> 'EXPRESS' OR service_class <> 'ITX_CHEONGCHUN'").get().count,
+      0,
+    );
+    assert.equal(
+      target.prepare("SELECT count(*) AS count FROM transit_trips WHERE service_id NOT LIKE 'itx-cheongchun-%'").get().count,
+      0,
+    );
+    const dates = Object.values(source.selectedServiceDates).sort();
+    assert.deepEqual(
+      { ...target.prepare("SELECT min(start_date) AS startDate, max(end_date) AS endDate FROM service_calendars").get() },
+      { startDate: dates[0], endDate: dates.at(-1) },
+    );
+    if (dates[0] <= "20261225" && "20261225" <= dates.at(-1)) {
+      assert.deepEqual(
+        target.prepare("SELECT service_id, exception_type FROM service_calendar_dates WHERE date='20261225' ORDER BY service_id").all().map((row) => ({ ...row })),
+        [
+          { service_id: "itx-cheongchun-holiday-kric", exception_type: 1 },
+          { service_id: "itx-cheongchun-weekday-kric", exception_type: 2 },
+        ],
+      );
+    }
+    const sourceStops = new Map(source.transitStopTimes.map((stop) => [`${stop.tripId}:${stop.stopSequence}`, stop]));
+    const insertedStops = target.prepare("SELECT trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds, pickup_type, drop_off_type FROM transit_stop_times").all();
+    for (const stop of insertedStops) {
+      const expected = sourceStops.get(`${stop.trip_id}:${stop.stop_sequence}`);
+      assert.ok(expected);
+      assert.equal(stop.station_id, expected.stationId);
+      assert.equal(stop.line_id, expected.lineId);
+      assert.equal(stop.arrival_seconds, expected.arrivalSeconds);
+      assert.equal(stop.departure_seconds, expected.departureSeconds);
+      assert.equal(stop.pickup_type, 0);
+      assert.equal(stop.drop_off_type, 0);
+    }
+    assert.equal(new Set(target.prepare("SELECT DISTINCT line_id FROM transit_stop_times").all().map((row) => row.line_id)).has("line-6e39be0cb6e2"), true);
+    assert.throws(
+      () => insertItxTimetableRows(target, sourceDb, itxTimetable),
+      /ITX timetable rows must not already exist in source/u,
+    );
+    target.close();
+
+    const missingTimetable = createTarget();
+    assert.throws(
+      () => insertItxTimetableRows(missingTimetable, sourceDb, null),
+      /ITX timetable source is required/u,
+    );
+    missingTimetable.close();
+
+    const missingStop = source.transitStopTimes[0];
+    const missingStationLineTarget = createTarget({ missingStationLine: `${missingStop.stationId}\u0000${missingStop.lineId}` });
+    assert.throws(
+      () => insertItxTimetableRows(missingStationLineTarget, sourceDb, itxTimetable),
+      /ITX timetable stop station-line is missing/u,
+    );
+    missingStationLineTarget.close();
+  } finally {
+    sourceDb.close();
   }
 });

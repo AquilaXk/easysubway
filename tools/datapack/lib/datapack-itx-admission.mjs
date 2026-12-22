@@ -8,12 +8,14 @@ import {
 } from "../collect-korail-itx-cheongchun-timetable.mjs";
 import { validateItxServiceDates } from "../collect-tago-itx-cheongchun-od.mjs";
 import {
+  readPinnedBuildJson,
   requiredStationCatalogPackIdentity,
   requiredTopologyInputPackIdentity,
   resolveBuildInputPath,
   sameStationCatalogPackIdentity,
   sameTopologyInputPackIdentity,
 } from "./datapack-pinned-inputs.mjs";
+import { HOLIDAYS_2026 } from "../materialize-incheon-timetable.mjs";
 import {
   assertExactKeys,
   candidateBuildNow,
@@ -485,6 +487,214 @@ export function applyItxNetworkEdgeEvidence(pack, admission) {
       },
     });
   }
+}
+
+export const ITX_TIMETABLE_SOURCE_ID = "itx-cheongchun-source-timetable";
+const ITX_SERVICE_CALENDAR_IDS = Object.freeze({
+  "weekday-kric": "itx-cheongchun-weekday-kric",
+  "saturday-kric": "itx-cheongchun-saturday-kric",
+  "holiday-kric": "itx-cheongchun-holiday-kric",
+});
+const ITX_SERVICE_CALENDAR_DAYS = Object.freeze({
+  "weekday-kric": Object.freeze({
+    monday: true, tuesday: true, wednesday: true, thursday: true, friday: true, saturday: false, sunday: false,
+  }),
+  "saturday-kric": Object.freeze({
+    monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: true, sunday: false,
+  }),
+  "holiday-kric": Object.freeze({
+    monday: false, tuesday: false, wednesday: false, thursday: false, friday: false, saturday: false, sunday: true,
+  }),
+});
+
+function utcDay(date) {
+  return new Date(Date.UTC(
+    Number(date.slice(0, 4)),
+    Number(date.slice(4, 6)) - 1,
+    Number(date.slice(6, 8)),
+  )).getUTCDay();
+}
+
+// ITX 원천 시간표는 날짜별 표본 3일(평일·토·일/휴일)을 한 주의 운행일 창으로 싣는다.
+// 공휴일은 주말 시간표와 겹치지 않게 해당 요일 달력에서 빼고 휴일 달력에 더한다.
+export function buildItxTimetableRows(source, { artifactId, evidenceHash, observedAt }) {
+  if (source?.artifactId !== artifactId || source?.serviceId !== "ITX_CHEONGCHUN"
+    || !Array.isArray(source.transitTrips) || source.transitTrips.length === 0
+    || !Array.isArray(source.transitStopTimes) || source.transitStopTimes.length === 0) {
+    throw new Error("ITX timetable source is invalid");
+  }
+  const serviceDates = Object.values(source.selectedServiceDates ?? {}).sort(codepointCompare);
+  if (serviceDates.length === 0 || serviceDates.some((date) => !/^\d{8}$/u.test(date))) {
+    throw new Error("ITX timetable source service dates are invalid");
+  }
+  const startDate = serviceDates[0];
+  const endDate = serviceDates.at(-1);
+  const provenance = {
+    sourceId: ITX_TIMETABLE_SOURCE_ID,
+    sourceSnapshotId: artifactId,
+    evidenceHash,
+    provenanceKind: "OFFICIAL_SOURCE",
+    derivationKind: "GENERATED",
+    updatedAt: observedAt,
+  };
+  const serviceIds = [...new Set(source.transitTrips.map((trip) => trip.serviceId))].sort(codepointCompare);
+  const serviceCalendars = serviceIds.map((serviceId) => {
+    const calendarId = ITX_SERVICE_CALENDAR_IDS[serviceId];
+    const days = ITX_SERVICE_CALENDAR_DAYS[serviceId];
+    if (!calendarId || !days) throw new Error(`ITX timetable service calendar is unsupported: ${serviceId}`);
+    return {
+      serviceId: calendarId,
+      ...days,
+      startDate,
+      endDate,
+      timezone: "Asia/Seoul",
+      ...provenance,
+    };
+  });
+  const activeCalendars = new Set(serviceCalendars.map((calendar) => calendar.serviceId));
+  const calendarDates = [];
+  for (const date of HOLIDAYS_2026.filter((value) => value >= startDate && value <= endDate).sort(codepointCompare)) {
+    const weekday = utcDay(date);
+    if (weekday >= 1 && weekday <= 5 && activeCalendars.has(ITX_SERVICE_CALENDAR_IDS["weekday-kric"])) {
+      calendarDates.push({
+        serviceId: ITX_SERVICE_CALENDAR_IDS["weekday-kric"],
+        date,
+        exceptionType: 2,
+        ...provenance,
+      });
+      if (activeCalendars.has(ITX_SERVICE_CALENDAR_IDS["holiday-kric"])) {
+        calendarDates.push({
+          serviceId: ITX_SERVICE_CALENDAR_IDS["holiday-kric"],
+          date,
+          exceptionType: 1,
+          ...provenance,
+        });
+      }
+    } else if (weekday === 6 && activeCalendars.has(ITX_SERVICE_CALENDAR_IDS["saturday-kric"])) {
+      calendarDates.push({
+        serviceId: ITX_SERVICE_CALENDAR_IDS["saturday-kric"],
+        date,
+        exceptionType: 2,
+        ...provenance,
+      });
+      if (activeCalendars.has(ITX_SERVICE_CALENDAR_IDS["holiday-kric"])) {
+        calendarDates.push({
+          serviceId: ITX_SERVICE_CALENDAR_IDS["holiday-kric"],
+          date,
+          exceptionType: 1,
+          ...provenance,
+        });
+      }
+    }
+  }
+  calendarDates.sort((left, right) => codepointCompare(left.serviceId, right.serviceId)
+    || codepointCompare(left.date, right.date));
+
+  const routeHeadsigns = new Map();
+  for (const trip of source.transitTrips) {
+    requiredString(trip.routeId, "ITX timetable trip routeId");
+    if (trip.servicePattern !== "EXPRESS") {
+      throw new Error(`ITX timetable trip must be EXPRESS: ${trip.id}`);
+    }
+    const headsigns = routeHeadsigns.get(trip.routeId) ?? new Set();
+    headsigns.add(requiredString(trip.tripHeadsign, "ITX timetable trip tripHeadsign"));
+    routeHeadsigns.set(trip.routeId, headsigns);
+  }
+  const transitRoutes = [...routeHeadsigns.entries()].sort(([left], [right]) => codepointCompare(left, right))
+    .map(([id, headsigns]) => {
+      const match = /^route-(.+)-(up|down)$/u.exec(id);
+      if (!match) throw new Error(`ITX timetable route id is invalid: ${id}`);
+      if (headsigns.size !== 1) throw new Error(`ITX timetable route direction is ambiguous: ${id}`);
+      return {
+        id,
+        lineId: match[1],
+        routeShortName: "ITX-청춘",
+        routeLongName: "ITX-청춘",
+        directionName: [...headsigns][0],
+        timezone: "Asia/Seoul",
+        ...provenance,
+      };
+    });
+  const transitTrips = source.transitTrips.map((trip) => {
+    const serviceId = ITX_SERVICE_CALENDAR_IDS[trip.serviceId];
+    if (!serviceId) throw new Error(`ITX timetable service is unsupported: ${trip.serviceId}`);
+    return {
+      id: requiredString(trip.id, "ITX timetable trip id"),
+      routeId: trip.routeId,
+      serviceId,
+      tripHeadsign: trip.tripHeadsign,
+      directionId: trip.directionId,
+      servicePattern: "EXPRESS",
+      serviceClass: "ITX_CHEONGCHUN",
+      trainNo: requiredString(trip.trainNo, "ITX timetable trip trainNo"),
+      serviceDayStartSeconds: 0,
+      ...provenance,
+    };
+  }).sort((left, right) => codepointCompare(left.id, right.id));
+  const tripIds = new Set(transitTrips.map((trip) => trip.id));
+  if (tripIds.size !== transitTrips.length) throw new Error("ITX timetable trip id is duplicated");
+  const transitStopTimes = source.transitStopTimes.map((stop) => {
+    if (!tripIds.has(stop.tripId)) throw new Error(`ITX timetable stop references missing trip: ${stop.tripId}`);
+    return {
+      tripId: stop.tripId,
+      stopSequence: stop.stopSequence,
+      stationId: requiredString(stop.stationId, "ITX timetable stop stationId"),
+      lineId: requiredString(stop.lineId, "ITX timetable stop lineId"),
+      arrivalSeconds: stop.arrivalSeconds,
+      departureSeconds: stop.departureSeconds,
+      pickupType: 0,
+      dropOffType: 0,
+      ...provenance,
+    };
+  }).sort((left, right) => codepointCompare(left.tripId, right.tripId)
+    || left.stopSequence - right.stopSequence);
+  return { serviceCalendars, serviceCalendarDates: calendarDates, transitRoutes, transitTrips, transitStopTimes };
+}
+
+// 서버 경로 번들 생성은 후보 팩에 실린 ITX 네트워크 간선·admission 증거를 확인한 뒤에만 시간표를 싣는다.
+// 합성 fixture처럼 ITX 간선과 증거가 모두 없는 입력은 건드리지 않는다.
+export async function admittedItxTimetableSource({
+  buildSpec,
+  repositoryRoot = defaultRepositoryRoot,
+  now = candidateBuildNow(),
+} = {}) {
+  const contract = await readPinnedBuildJson(
+    buildSpec?.networkEdgeEvidence?.itxCoverageContract,
+    "buildSpec.networkEdgeEvidence.itxCoverageContract",
+    undefined,
+    repositoryRoot,
+  );
+  const topologyAdmission = await validateTrackedItxTopologyEvidence(buildSpec, {
+    packs: [{
+      transitTrips: [],
+      networkEdges: [{
+        id: "itx-admission-probe",
+        fromNodeId: "station-probe:line-54a7b980b7c3:EXPRESS",
+        toNodeId: "station-probe:line-54a7b980b7c3:EXPRESS",
+        durationSeconds: 0,
+        distanceMeters: 0,
+        edgeType: "RIDE",
+        servicePattern: "EXPRESS",
+        serviceClass: "ITX_CHEONGCHUN",
+      }],
+    }],
+  }, repositoryRoot);
+  if (topologyAdmission == null) throw new Error("ITX timetable requires tracked topology evidence");
+  await admittedItxNetworkEdgeEvidence(contract.value, topologyAdmission, null, repositoryRoot, now, true);
+  const reference = contract.value.sourceTimetableArtifact;
+  const sourceBytes = await readFile(await resolveBuildInputPath(
+    reference.artifactPath,
+    "ITX timetable source artifact",
+    repositoryRoot,
+  ));
+  if (sha256(sourceBytes) !== reference.sha256) throw new Error("ITX timetable source artifact bytes mismatch");
+  const source = JSON.parse(sourceBytes);
+  return {
+    source,
+    artifactId: reference.artifactId,
+    evidenceHash: source.evidenceHash,
+    observedAt: source.observedAt,
+  };
 }
 
 export async function validateTrackedItxTopologyEvidence(buildSpec, fixture, repositoryRoot = defaultRepositoryRoot) {

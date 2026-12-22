@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { constants, zstdCompressSync } from "node:zlib";
 
 import { deriveBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
+import { admittedItxTimetableSource, buildItxTimetableRows } from "./lib/datapack-itx-admission.mjs";
+import { serviceDaySeconds } from "./lib/service-day-seconds.mjs";
 import { networkEdgeStairColumns } from "./lib/network-edge-stair-columns.mjs";
 import { canonicalJson, selectEffectiveDataPack, validateArtifactComponentManifest, withoutSignature } from "./lib/manifest-validation.mjs";
 import { requiredUtcInstant } from "./lib/utc-instant.mjs";
@@ -135,20 +137,46 @@ export async function emitArtifactComponents(input) {
   const stationPlatformGaps = await loadStationPlatformGapInputs({ repositoryRoot: root });
   // #925: 운영 빌드 경로에서 커밋된 MOLIT 환승 이동경로 스냅샷을 승인·hash·신선도로 검증해 읽는다. 어긋나면 실패한다.
   const transferStairAccess = await loadTransferStairAccessInputs({ repositoryRoot: root, evaluationAt: ids.builtAt });
+  const itxTimetable = hasItxRouteServiceEvidence(source)
+    ? await admittedItxTimetableSource({ buildSpec, repositoryRoot: root, now: new Date(ids.builtAt) })
+    : null;
 
   return serializeArtifactComponents({
     output, sourceBytes, sourceSchema, sourceSchemaBytes, ids, buildSpec, buildSpecBytes,
     layout, buildContract, mapAssets, evaluationAt, stationLineInput: input.stationLineInput,
     routeEdgeInput: input.routeEdgeInput, routeEdgePolicy, stationElevatorPaths, stationPlatformGaps, transferStairAccess,
+    itxTimetable,
     skipSourceProjection: input.skipSourceProjection ?? false,
   });
+}
+
+export function hasItxRouteServiceEvidence(sourcePath) {
+  const database = new DatabaseSync(sourcePath, { readOnly: true });
+  try {
+    const edgeCount = database.prepare(
+      "SELECT count(*) AS count FROM network_edges WHERE service_class = 'ITX_CHEONGCHUN'",
+    ).get().count;
+    const artifactCount = database.prepare(
+      "SELECT count(*) AS count FROM route_service_artifact_evidence WHERE service_class = 'ITX_CHEONGCHUN'",
+    ).get().count;
+    const stationCatalogCount = database.prepare(
+      "SELECT count(*) AS count FROM route_service_station_catalog_evidence WHERE service_class = 'ITX_CHEONGCHUN'",
+    ).get().count;
+    if (edgeCount === 0 && artifactCount === 0 && stationCatalogCount === 0) return false;
+    if (edgeCount === 0 || artifactCount !== 1 || stationCatalogCount !== 1) {
+      throw new Error("ITX route service admission evidence mismatch");
+    }
+    return true;
+  } finally {
+    database.close();
+  }
 }
 
 // 검증을 마친 입력만 세 component artifact bytes로 직렬화하고 원자적으로 공개한다.
 export async function serializeArtifactComponents({
   output, sourceBytes, sourceSchema, sourceSchemaBytes, ids, buildSpec, buildSpecBytes,
   layout, buildContract, mapAssets, evaluationAt, stationLineInput, routeEdgeInput, routeEdgePolicy,
-  stationElevatorPaths, stationPlatformGaps, transferStairAccess, skipSourceProjection = false,
+  stationElevatorPaths, stationPlatformGaps, transferStairAccess, itxTimetable = null, skipSourceProjection = false,
 } = {}) {
   requireStationElevatorPaths(stationElevatorPaths);
   requireStationPlatformGaps(stationPlatformGaps);
@@ -176,6 +204,7 @@ export async function serializeArtifactComponents({
       stationElevatorPaths,
       stationPlatformGaps,
       transferStairAccess,
+      itxTimetable,
     });
     sourceDb.close(); sourceDb = undefined;
     await Promise.all([snapshot, `${snapshot}-wal`, `${snapshot}-shm`].map((file) => rm(file, { force: true })));
@@ -308,6 +337,7 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
     const requiredKeys = requiredUniqueKeys(source, present, selected);
     for (const [table, columns] of Object.entries(REFERENCES)) copyTable(source, target, table, columns, present, selected, requiredKeys.get(table));
     for (const table of owned) copyTable(source, target, table, undefined, present, selected, requiredKeys.get(table));
+    if (name === "timetable") insertItxTimetableRows(target, source, evidenceInput.itxTimetable);
     if (name === "topology") {
       if (evidenceInput.skipSourceProjection && evidenceInput.routeEdgeInput?.routeEdges?.length) {
         populateNationwideTopologyEdges(target, sourceBackedRouteEdges(source, evidenceInput.routeEdgeInput.routeEdges));
@@ -348,6 +378,94 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
   const compatibility = { schemaVersion: 1, artifactKind: "server-route-bundle-compatibility", bundleId: ids.bundleId, releaseSequence: ids.releaseSequence, stationSetSha256, serviceTimezone: "Asia/Seoul", manifestVersion: 1, tableLayoutSchemaVersion: layout.schemaVersion, sourceSchemaPath: sourceSchema.path, sourceSqliteUserVersion: sourceSchema.sqliteUserVersion, sourceSchemaSha256: sourceSchema.sha256, schemaCompatibility: build.manifestLifecycle.schemaCompatibility, compressionProfile: build.compressionProfile, encoderRuntime: { node: process.versions.node, zstd: process.versions.zstd } };
   await json(path.join(artifact, "compatibility.json"), compatibility); manifest.compatibilitySha256 = sha(await readFile(path.join(artifact, "compatibility.json")));
   validateArtifactComponentManifest(manifest, stationSetSha256); await json(path.join(artifact, "manifest.signing-input.json"), withoutSignature(manifest));
+}
+
+// ITX-청춘 시간표는 후보 팩의 source SQLite에 아직 실리지 않으므로(모바일 팩은 ITX timetable 0건 고정),
+// 서버 경로 번들의 timetable 구성요소에만 admitted 원천에서 결정적으로 채운다.
+export function insertItxTimetableRows(target, source, itxTimetable) {
+  const edgeCount = source.prepare(
+    "SELECT count(*) AS count FROM network_edges WHERE service_class = 'ITX_CHEONGCHUN'",
+  ).get().count;
+  const artifactEvidenceCount = target.prepare(
+    "SELECT count(*) AS count FROM route_service_artifact_evidence WHERE service_class = 'ITX_CHEONGCHUN'",
+  ).get().count;
+  const stationCatalogEvidenceCount = target.prepare(
+    "SELECT count(*) AS count FROM route_service_station_catalog_evidence WHERE service_class = 'ITX_CHEONGCHUN'",
+  ).get().count;
+  if (edgeCount === 0 && artifactEvidenceCount === 0 && stationCatalogEvidenceCount === 0) return;
+  if (edgeCount === 0 || artifactEvidenceCount !== 1 || stationCatalogEvidenceCount !== 1) {
+    throw new Error("ITX route service admission evidence mismatch");
+  }
+  if (!itxTimetable) throw new Error("ITX timetable source is required");
+  if (target.prepare(
+    "SELECT count(*) AS count FROM transit_trips WHERE service_class = 'ITX_CHEONGCHUN'",
+  ).get().count !== 0) {
+    throw new Error("ITX timetable rows must not already exist in source");
+  }
+  const rows = buildItxTimetableRows(itxTimetable.source, itxTimetable);
+  const stations = new Set(target.prepare("SELECT id FROM stations").all().map((row) => row.id));
+  const lines = new Set(target.prepare("SELECT id FROM lines").all().map((row) => row.id));
+  const stationLines = new Set(target.prepare("SELECT station_id, line_id FROM station_lines").all()
+    .map((row) => `${row.station_id}\u0000${row.line_id}`));
+  for (const route of rows.transitRoutes) {
+    if (!lines.has(route.lineId)) throw new Error(`ITX timetable route line is missing: ${route.lineId}`);
+  }
+  for (const stop of rows.transitStopTimes) {
+    if (!stations.has(stop.stationId) || !lines.has(stop.lineId)
+      || !stationLines.has(`${stop.stationId}\u0000${stop.lineId}`)) {
+      throw new Error(`ITX timetable stop station-line is missing: ${stop.stationId}/${stop.lineId}`);
+    }
+  }
+  const insertCalendar = target.prepare(
+    "INSERT INTO service_calendars (service_id, monday, tuesday, wednesday, thursday, friday, saturday, sunday, start_date, end_date, timezone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  const insertCalendarDate = target.prepare(
+    "INSERT INTO service_calendar_dates (service_id, date, exception_type) VALUES (?, ?, ?)",
+  );
+  const insertRoute = target.prepare(
+    "INSERT INTO transit_routes (id, line_id, route_short_name, route_long_name, direction_name, timezone) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  const insertTrip = target.prepare(
+    "INSERT INTO transit_trips (id, route_id, service_id, trip_headsign, direction_id, service_pattern, service_class, train_no, service_day_start_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  const insertStopTime = target.prepare(
+    "INSERT INTO transit_stop_times (trip_id, stop_sequence, station_id, line_id, arrival_seconds, departure_seconds, pickup_type, drop_off_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  target.exec("BEGIN");
+  try {
+    for (const row of rows.serviceCalendars) {
+      insertCalendar.run(
+        row.serviceId, row.monday ? 1 : 0, row.tuesday ? 1 : 0, row.wednesday ? 1 : 0,
+        row.thursday ? 1 : 0, row.friday ? 1 : 0, row.saturday ? 1 : 0, row.sunday ? 1 : 0,
+        row.startDate, row.endDate, row.timezone,
+      );
+    }
+    for (const row of rows.serviceCalendarDates) {
+      insertCalendarDate.run(row.serviceId, row.date, row.exceptionType);
+    }
+    for (const row of rows.transitRoutes) {
+      insertRoute.run(
+        row.id, row.lineId, row.routeShortName, row.routeLongName, row.directionName, row.timezone,
+      );
+    }
+    for (const row of rows.transitTrips) {
+      insertTrip.run(
+        row.id, row.routeId, row.serviceId, row.tripHeadsign, row.directionId,
+        row.servicePattern, row.serviceClass, row.trainNo, row.serviceDayStartSeconds,
+      );
+    }
+    for (const row of rows.transitStopTimes) {
+      insertStopTime.run(
+        row.tripId, row.stopSequence, row.stationId, row.lineId,
+        serviceDaySeconds(row.arrivalSeconds), serviceDaySeconds(row.departureSeconds),
+        row.pickupType, row.dropOffType,
+      );
+    }
+    target.exec("COMMIT");
+  } catch (error) {
+    target.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 // #951: route-edge 입력은 출처 칸이 없는 정본 입력이라, 원천 팩(source SQLite)이 간선 값을 실제로 뒷받침하는 간선에만 그 원천의 출처·검증 상태를 싣는다.
