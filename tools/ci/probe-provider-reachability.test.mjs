@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { PROBE_PROVIDERS, buildProbes, main, probeProviders, renderSummary, runProbe, summarizeProbes } from "./probe-provider-reachability.mjs";
+import { KRIC_ACCESSIBILITY_OPERATIONS } from "../datapack/collect-kric-accessibility-snapshots.mjs";
 
 // #984: P7D 재확인 recipe가 부르는 공급자(grtc·humetro·data.go.kr·korail.com·kric)가 GitHub 호스팅 runner에서 열리는지 읽기 전용으로 잰다.
 // 키·토큰을 보내지 않고 GET만 한다. 닿지 않는 공급자는 대체 경로 없이 그대로 보고한다(인프라 결정은 이 도구가 하지 않는다).
@@ -49,11 +50,23 @@ test("프로브 목록은 저장소의 실제 원천 증거(광주 역 범위·�
   assert.match(byId.get("grtc/station-time-info").url, /^https:\/\/www\.grtc\.co\.kr\/subway\/openapi\/json\/stationTimeInfomation\?station_id=[A-Za-z0-9]+$/u);
   assert.match(byId.get("korail.com/timetable-file").url, /^https:\/\/www\.korail\.com\/file\/cubedata\/COMMON\/jfile\/.+\.xlsx$/u);
   assert.equal(byId.get("kric/station-line-file").url, "https://data.kric.go.kr/rips/dataset/download.file?type=filedata&id=1294&operation=1");
+  assert.equal(byId.get("kric/open-api-host").required, true);
   assert.equal(byId.get("data.go.kr/file-download").kind, "data-go-download");
   assert.equal(byId.get("data.go.kr/file-download").datasetId, "15041384");
   assert.equal(byId.get("humetro/open-api-host").url.startsWith("http://data.humetro.busan.kr/"), true);
   // 키·토큰을 URL에 넣지 않는다.
   for (const { url } of probes.filter(({ url: value }) => value)) assert.doesNotMatch(url, /service[_-]?key|api[_-]?key|token|authorization/iu, url);
+});
+
+test("KRIC 시설 갱신이 부르는 OpenAPI 호스트는 필수 도달성 점검에 포함된다", async () => {
+  const probes = await buildProbes({ repositoryRoot: root });
+  const requiredHosts = new Set(probes.filter(({ required, url }) => required && url).map(({ url }) => new URL(url).hostname));
+  for (const operation of KRIC_ACCESSIBILITY_OPERATIONS) {
+    assert.equal(requiredHosts.has(new URL(operation.endpoint).hostname), true, operation.sourceId);
+  }
+  const { fetchImpl } = providerFetch({ down: ["openapi.kric.go.kr"] });
+  const kric = summarizeProbes(await probeProviders({ probes, fetchImpl })).providers.find(({ provider }) => provider === "kric");
+  assert.equal(kric.verdict, "UNREACHABLE");
 });
 
 test("모든 공급자가 열리면 REACHABLE이고, 요청에는 인증 정보가 없다", async () => {
