@@ -123,7 +123,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.text('역명 검색'), findsOneWidget);
 
     final container = tester.widget<Container>(surface);
     expect(
@@ -145,7 +145,7 @@ void main() {
     );
 
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
     await tester.tap(button);
     expect(tapCount, 1);
     semantics.dispose();
@@ -170,13 +170,11 @@ void main() {
       ),
     );
 
-    final hint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    final hint = tester.widget<Text>(find.text('역명 검색'));
     expect(hint.maxLines, 2);
     expect(hint.softWrap, isTrue);
     expect(hint.overflow, TextOverflow.visible);
-    final paragraph = tester.renderObject<RenderParagraph>(
-      find.text('역명 검색 · 즐겨찾기'),
-    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('역명 검색'));
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(
       tester.getSize(find.byKey(const Key('heroStationSearchButton'))).height,
@@ -204,7 +202,7 @@ void main() {
       ),
     );
 
-    final defaultHint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    final defaultHint = tester.widget<Text>(find.text('역명 검색'));
     expect(defaultHint.maxLines, 1);
     expect(defaultHint.overflow, TextOverflow.ellipsis);
     expect(
@@ -228,12 +226,10 @@ void main() {
       ),
     );
 
-    final largeHint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+    final largeHint = tester.widget<Text>(find.text('역명 검색'));
     expect(largeHint.maxLines, 2);
     expect(largeHint.overflow, TextOverflow.visible);
-    final paragraph = tester.renderObject<RenderParagraph>(
-      find.text('역명 검색 · 즐겨찾기'),
-    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('역명 검색'));
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
   });
@@ -259,9 +255,9 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('역명 검색 · 즐겨찾기'), findsNothing);
+    expect(find.text('역명 검색'), findsNothing);
     final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
     semantics.dispose();
   });
 

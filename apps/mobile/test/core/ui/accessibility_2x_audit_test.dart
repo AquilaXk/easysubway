@@ -413,7 +413,7 @@ void main() {
       '메뉴 버튼',
     );
 
-    final hintFinder = find.text('역명 검색 · 즐겨찾기');
+    final hintFinder = find.text('역명 검색');
     expect(hintFinder, findsOneWidget);
     final hintParagraph = tester.renderObject<RenderParagraph>(hintFinder);
     expect(hintParagraph.didExceedMaxLines, isFalse);

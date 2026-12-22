@@ -783,7 +783,7 @@ void _registerAppShellWidgetTests() {
       expect(find.text('즐겨찾기 시설'), findsNothing);
       expect(find.textContaining('빠른 길보다'), findsNothing);
       expect(find.text('이동 조건: 천천히 이동 〉'), findsNothing);
-      expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+      expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
       expect(find.textContaining('휠체어'), findsNothing);
 
       final stationButtonSize = tester.getSize(
