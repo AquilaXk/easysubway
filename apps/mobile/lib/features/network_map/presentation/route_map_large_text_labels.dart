@@ -1,0 +1,550 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../domain/map_camera.dart';
+import '../domain/route_map_design_space.dart';
+import '../domain/route_map_owner_labels.dart';
+import '../domain/structured_route_map.dart';
+import 'route_map_label_layout.dart';
+import 'route_map_label_placement.dart';
+import 'structured_route_map_painter.dart';
+
+// 큰 글자(1.3x/1.5x) 홈 노선도 역명 라벨 레이어.
+//
+// 바탕층(.vec)의 오너 SVG 역명은 고정 크기·고정 좌표로 구워져 있어 글자 배율을
+// 따르지 않고, 대신 지도 배율이 조금이라도 줄면 주변 캡슐·표장과 빽빽하게 붙어
+// 읽기 어려워진다. 1.0x 기본 경로는 기존 바탕층 라벨을 그대로 두고, 글자 배율이
+// 1.0을 넘을 때만 바탕층 역명 텍스트를 걷어낸 뒤 이 레이어가 오너 앵커를 기준으로
+// 배율만큼 키운 역명을 충돌 없이 다시 배치한다. 자리가 없는 낮은 우선순위 라벨은
+// 숨기고(겹침 0 우선), 화면 밖으로 일부가 걸친 라벨은 그리지 않는다(잘림 0).
+
+/// 배치된 역명 한 줄(design space px).
+class RouteMapLargeTextLabelLine {
+  const RouteMapLargeTextLabelLine({
+    required this.text,
+    required this.rect,
+    required this.bold,
+    required this.fontSizePx,
+  });
+
+  final String text;
+  final Rect rect;
+  final bool bold;
+
+  /// 렌더 font-size(design px, 글자 배율 반영).
+  final double fontSizePx;
+}
+
+class RouteMapLargeTextLabel {
+  const RouteMapLargeTextLabel({
+    required this.id,
+    required this.priority,
+    required this.bounds,
+    required this.lines,
+  });
+
+  final String id;
+  final int priority;
+  final Rect bounds;
+  final List<RouteMapLargeTextLabelLine> lines;
+}
+
+Size _measureLargeTextLabel(
+  String text, {
+  required bool bold,
+  required double fontSize,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: routeMapLabelStyleFor(bold: bold, fontSizePx: fontSize),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+  final size = painter.size;
+  painter.dispose();
+  return size;
+}
+
+class RouteMapLargeTextLabelLayout {
+  const RouteMapLargeTextLabelLayout({
+    required this.labels,
+    required this.hiddenCount,
+  });
+
+  final List<RouteMapLargeTextLabel> labels;
+
+  /// 충돌 없이 배치할 자리가 없어 숨긴 라벨 수(우선순위 숨김).
+  final int hiddenCount;
+}
+
+const double _kNodeRadiusSourcePx = 2.5;
+const double _kLabelClearanceSourcePx = 1.5;
+const List<double> _kShiftStepsSourcePx = <double>[
+  0,
+  2,
+  4,
+  7,
+  10,
+  14,
+  20,
+  28,
+  38,
+  50,
+  64,
+];
+
+int _priorityForRole(String role) => switch (role) {
+  'transfer' => 0,
+  'terminal' => 1,
+  _ => 2,
+};
+
+Offset _unitForAnchor(RouteMapLabelAnchor anchor) => switch (anchor) {
+  RouteMapLabelAnchor.right => const Offset(1, 0),
+  RouteMapLabelAnchor.left => const Offset(-1, 0),
+  RouteMapLabelAnchor.above => const Offset(0, -1),
+  RouteMapLabelAnchor.below => const Offset(0, 1),
+  RouteMapLabelAnchor.aboveRight => const Offset(0.7071, -0.7071),
+  RouteMapLabelAnchor.belowRight => const Offset(0.7071, 0.7071),
+  RouteMapLabelAnchor.aboveLeft => const Offset(-0.7071, -0.7071),
+  RouteMapLabelAnchor.belowLeft => const Offset(-0.7071, 0.7071),
+};
+
+bool _overlapsOpen(Rect a, Rect b) =>
+    a.left < b.right &&
+    a.right > b.left &&
+    a.top < b.bottom &&
+    a.bottom > b.top;
+
+Rect _lineRectFor({
+  required Offset anchorDesign,
+  required Size size,
+  required RouteMapOwnerLabelAnchor anchor,
+  required double fontSizeDesign,
+}) {
+  final top = anchorDesign.dy - 0.8 * fontSizeDesign;
+  final left = switch (anchor) {
+    RouteMapOwnerLabelAnchor.middle => anchorDesign.dx - size.width / 2,
+    RouteMapOwnerLabelAnchor.end => anchorDesign.dx - size.width,
+    RouteMapOwnerLabelAnchor.start => anchorDesign.dx,
+  };
+  return Rect.fromLTWH(left, top, size.width, size.height);
+}
+
+/// 큰 글자 역명 배치를 푼다. [entries]의 오너 SVG 앵커·글자 크기·줄 구성을
+/// [labelScale]배로 키우고, 환승 캡슐·역 노드·로고 표장·앞서 배치한 라벨과
+/// 겹치지 않는 첫 shift를 고른다. 어느 shift에도 자리가 없으면 숨긴다.
+RouteMapLargeTextLabelLayout solveRouteMapLargeTextLabelLayout({
+  required StructuredRouteMap map,
+  required RouteMapDesignSpace design,
+  required Iterable<RouteMapOwnerLabelEntry> entries,
+  required double labelScale,
+  required List<Rect> logoObstacleRectsSource,
+  required Size Function(
+    String text, {
+    required bool bold,
+    required double fontSize,
+  })
+  measureLabel,
+}) {
+  final scale = design.designScale;
+  final factor = labelScale.isFinite && labelScale > 1.0 ? labelScale : 1.0;
+  final obstacles = <Rect>[
+    ...routeMapTransferObstacleRects(map, design, basemap: true),
+    for (final station in map.stations)
+      if (station.labelClass != RouteMapLabelClass.transfer)
+        Rect.fromCenter(
+          center: design.toDesign(station.position),
+          width: _kNodeRadiusSourcePx * scale * 2,
+          height: _kNodeRadiusSourcePx * scale * 2,
+        ),
+    for (final rect in logoObstacleRectsSource)
+      Rect.fromLTRB(
+        rect.left * scale,
+        rect.top * scale,
+        rect.right * scale,
+        rect.bottom * scale,
+      ),
+  ];
+
+  final candidates = <({RouteMapLargeTextLabel label, Rect bounds})>[];
+  var index = 0;
+  for (final entry in entries) {
+    final bold = entry.role != 'ordinary';
+    final fontSizeDesign = entry.fontSizePx * factor * scale;
+    final rawLines = entry.lines.isNotEmpty
+        ? entry.lines
+        : <RouteMapOwnerLabelLine>[
+            RouteMapOwnerLabelLine(
+              text: entry.station,
+              position: entry.position,
+            ),
+          ];
+    final basePosition = rawLines.first.position;
+    final lines = <RouteMapLargeTextLabelLine>[];
+    for (final rawLine in rawLines) {
+      final position = Offset(
+        basePosition.dx + (rawLine.position.dx - basePosition.dx) * factor,
+        basePosition.dy + (rawLine.position.dy - basePosition.dy) * factor,
+      );
+      final size = measureLabel(
+        rawLine.text,
+        bold: bold,
+        fontSize: fontSizeDesign,
+      );
+      lines.add(
+        RouteMapLargeTextLabelLine(
+          text: rawLine.text,
+          rect: _lineRectFor(
+            anchorDesign: position * scale,
+            size: size,
+            anchor: entry.anchor,
+            fontSizeDesign: fontSizeDesign,
+          ),
+          bold: bold,
+          fontSizePx: fontSizeDesign,
+        ),
+      );
+    }
+    if (lines.isEmpty) {
+      continue;
+    }
+    var bounds = lines.first.rect;
+    for (final line in lines.skip(1)) {
+      bounds = bounds.expandToInclude(line.rect);
+    }
+    candidates.add((
+      label: RouteMapLargeTextLabel(
+        id: '${entry.station}:${index++}',
+        priority: _priorityForRole(entry.role),
+        bounds: bounds,
+        lines: lines,
+      ),
+      bounds: bounds,
+    ));
+  }
+
+  candidates.sort((a, b) {
+    final byPriority = a.label.priority.compareTo(b.label.priority);
+    if (byPriority != 0) {
+      return byPriority;
+    }
+    final byTop = a.bounds.top.compareTo(b.bounds.top);
+    if (byTop != 0) {
+      return byTop;
+    }
+    final byLeft = a.bounds.left.compareTo(b.bounds.left);
+    return byLeft != 0 ? byLeft : a.label.id.compareTo(b.label.id);
+  });
+
+  final mapCenter = _entriesCenter(candidates);
+  final clearance = _kLabelClearanceSourcePx * factor * scale;
+  final placedBounds = <Rect>[];
+  final labels = <RouteMapLargeTextLabel>[];
+  var hidden = 0;
+  for (final candidate in candidates) {
+    final bounds = candidate.bounds;
+    final order = routeMapMapOutwardAnchorOrder(bounds.center, mapCenter);
+    RouteMapLargeTextLabel? placed;
+    for (final step in _kShiftStepsSourcePx) {
+      final shiftDistance = step * factor * scale;
+      for (final anchor in order) {
+        final unit = _unitForAnchor(anchor);
+        final shift = step == 0 ? Offset.zero : unit * shiftDistance;
+        final movedBounds = bounds.shift(shift);
+        final probe = movedBounds.inflate(clearance);
+        var collides = false;
+        for (final obstacle in obstacles) {
+          if (_overlapsOpen(probe, obstacle)) {
+            collides = true;
+            break;
+          }
+        }
+        if (!collides) {
+          for (final other in placedBounds) {
+            if (_overlapsOpen(probe, other)) {
+              collides = true;
+              break;
+            }
+          }
+        }
+        if (collides) {
+          continue;
+        }
+        placed = RouteMapLargeTextLabel(
+          id: candidate.label.id,
+          priority: candidate.label.priority,
+          bounds: movedBounds,
+          lines: [
+            for (final line in candidate.label.lines)
+              RouteMapLargeTextLabelLine(
+                text: line.text,
+                rect: line.rect.shift(shift),
+                bold: line.bold,
+                fontSizePx: line.fontSizePx,
+              ),
+          ],
+        );
+        break;
+      }
+      if (placed != null) {
+        break;
+      }
+    }
+    if (placed == null) {
+      hidden += 1;
+      continue;
+    }
+    placedBounds.add(placed.bounds);
+    labels.add(placed);
+  }
+  return RouteMapLargeTextLabelLayout(labels: labels, hiddenCount: hidden);
+}
+
+Offset _entriesCenter(
+  List<({RouteMapLargeTextLabel label, Rect bounds})> candidates,
+) {
+  if (candidates.isEmpty) {
+    return Offset.zero;
+  }
+  var minX = double.infinity, minY = double.infinity;
+  var maxX = -double.infinity, maxY = -double.infinity;
+  for (final candidate in candidates) {
+    final b = candidate.bounds;
+    minX = math.min(minX, b.left);
+    minY = math.min(minY, b.top);
+    maxX = math.max(maxX, b.right);
+    maxY = math.max(maxY, b.bottom);
+  }
+  return Offset((minX + maxX) / 2, (minY + maxY) / 2);
+}
+
+/// 바탕층 위에 큰 글자 역명을 그리는 오버레이. [labelScale]은 1.0보다 커야 한다.
+class RouteMapLargeTextLabelsOverlay extends StatefulWidget {
+  const RouteMapLargeTextLabelsOverlay({
+    super.key,
+    required this.labelsByStationName,
+    required this.map,
+    required this.design,
+    required this.camera,
+    required this.sourceOrigin,
+    required this.labelScale,
+    required this.logoObstacleRectsSource,
+    this.topInset = 0,
+    this.bottomInset = 0,
+  });
+
+  final Map<String, List<RouteMapOwnerLabelEntry>> labelsByStationName;
+  final StructuredRouteMap map;
+  final RouteMapDesignSpace design;
+  final MapCameraState camera;
+  final Offset sourceOrigin;
+  final double labelScale;
+  final List<Rect> logoObstacleRectsSource;
+  final double topInset;
+  final double bottomInset;
+
+  @override
+  State<RouteMapLargeTextLabelsOverlay> createState() =>
+      _RouteMapLargeTextLabelsOverlayState();
+}
+
+class _RouteMapLargeTextLabelsOverlayState
+    extends State<RouteMapLargeTextLabelsOverlay> {
+  RouteMapLargeTextLabelLayout? _layout;
+  List<({TextPainter painter, Rect rect, Rect bounds})>? _painters;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuild();
+  }
+
+  @override
+  void didUpdateWidget(covariant RouteMapLargeTextLabelsOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.labelsByStationName, widget.labelsByStationName) ||
+        !identical(oldWidget.map, widget.map) ||
+        oldWidget.design.designScale != widget.design.designScale ||
+        oldWidget.labelScale != widget.labelScale ||
+        !_sameRects(
+          oldWidget.logoObstacleRectsSource,
+          widget.logoObstacleRectsSource,
+        )) {
+      _rebuild();
+    }
+  }
+
+  bool _sameRects(List<Rect> a, List<Rect> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i += 1) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void _rebuild() {
+    for (final item in _painters ?? const []) {
+      item.painter.dispose();
+    }
+    final entries = [
+      for (final list in widget.labelsByStationName.values) ...list,
+    ];
+    final layout = solveRouteMapLargeTextLabelLayout(
+      map: widget.map,
+      design: widget.design,
+      entries: entries,
+      labelScale: widget.labelScale,
+      logoObstacleRectsSource: widget.logoObstacleRectsSource,
+      measureLabel: _measureLargeTextLabel,
+    );
+    final painters = <({TextPainter painter, Rect rect, Rect bounds})>[];
+    for (final label in layout.labels) {
+      for (final line in label.lines) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: line.text,
+            style: routeMapLabelStyleFor(
+              bold: line.bold,
+              fontSizePx: line.fontSizePx,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        painters.add((painter: painter, rect: line.rect, bounds: label.bounds));
+      }
+    }
+    _layout = layout;
+    _painters = painters;
+  }
+
+  @override
+  void dispose() {
+    for (final item in _painters ?? const []) {
+      item.painter.dispose();
+    }
+    _painters = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_layout == null || _painters == null) {
+      return const SizedBox.shrink();
+    }
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: widget.camera.viewportSize,
+          painter: _RouteMapLargeTextLabelsPainter(
+            items: _painters!,
+            camera: widget.camera,
+            designScale: widget.design.designScale,
+            sourceOrigin: widget.sourceOrigin,
+            topInset: widget.topInset,
+            bottomInset: widget.bottomInset,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RouteMapLargeTextLabelsPainter extends CustomPainter {
+  _RouteMapLargeTextLabelsPainter({
+    required this.items,
+    required this.camera,
+    required this.designScale,
+    required this.sourceOrigin,
+    required this.topInset,
+    required this.bottomInset,
+  });
+
+  final List<({TextPainter painter, Rect rect, Rect bounds})> items;
+  final MapCameraState camera;
+  final double designScale;
+  final Offset sourceOrigin;
+  final double topInset;
+  final double bottomInset;
+
+  bool _fitsVisibleViewport(Rect designBounds) {
+    final vc = camera.viewportSize.center(Offset.zero);
+    final centerX = camera.center.dx + sourceOrigin.dx;
+    final centerY = camera.center.dy + sourceOrigin.dy;
+    final left =
+        vc.dx + (designBounds.left / designScale - centerX) * camera.scale;
+    final top =
+        vc.dy + (designBounds.top / designScale - centerY) * camera.scale;
+    final right =
+        vc.dx + (designBounds.right / designScale - centerX) * camera.scale;
+    final bottom =
+        vc.dy + (designBounds.bottom / designScale - centerY) * camera.scale;
+    final width = camera.viewportSize.width;
+    final height = camera.viewportSize.height;
+    if (left < 0 ||
+        top < topInset ||
+        right > width ||
+        bottom > height - bottomInset) {
+      return false;
+    }
+    // 오른쪽 아래 떠 있는 현재 위치 버튼(56dp, right 20, bottom 32)과 겹치면
+    // 라벨을 그리지 않는다 — 버튼 아래 글자가 반쯤 가리지 않게.
+    const buttonSize = 56.0;
+    const buttonRight = 20.0;
+    const buttonBottom = 32.0;
+    const buttonGap = 4.0;
+    final buttonLeft = width - buttonRight - buttonSize - buttonGap;
+    final buttonRightEdge = width - buttonRight + buttonGap;
+    final buttonTop = height - buttonBottom - buttonSize - buttonGap;
+    final buttonBottomEdge = height - buttonBottom + buttonGap;
+    final hitsButton =
+        right > buttonLeft &&
+        left < buttonRightEdge &&
+        bottom > buttonTop &&
+        top < buttonBottomEdge;
+    return !hitsButton;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final vc = camera.viewportSize.center(Offset.zero);
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(
+      vc.dx - (camera.center.dx + sourceOrigin.dx) * camera.scale,
+      vc.dy - (camera.center.dy + sourceOrigin.dy) * camera.scale,
+    );
+    canvas.scale(camera.scale / designScale);
+    Rect? lastLabelBounds;
+    var labelVisible = false;
+    for (final item in items) {
+      if (lastLabelBounds != item.bounds) {
+        lastLabelBounds = item.bounds;
+        labelVisible = _fitsVisibleViewport(item.bounds);
+      }
+      if (!labelVisible) {
+        continue;
+      }
+      item.painter.paint(canvas, item.rect.topLeft);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _RouteMapLargeTextLabelsPainter oldDelegate) {
+    return !identical(oldDelegate.items, items) ||
+        oldDelegate.designScale != designScale ||
+        oldDelegate.sourceOrigin != sourceOrigin ||
+        oldDelegate.camera.center != camera.center ||
+        oldDelegate.camera.scale != camera.scale ||
+        oldDelegate.camera.viewportSize != camera.viewportSize ||
+        oldDelegate.camera.revision != camera.revision ||
+        oldDelegate.topInset != topInset ||
+        oldDelegate.bottomInset != bottomInset;
+  }
+}

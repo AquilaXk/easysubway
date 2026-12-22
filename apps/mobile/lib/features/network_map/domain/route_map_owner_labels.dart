@@ -11,7 +11,7 @@
 // 좌표계, RouteMapBasemapPainter가 그대로 재생하는 좌표)다. 호출부가
 // design.toDesign()으로 design px로 변환한다(기존 station.position과 동일 경로).
 import 'dart:convert' show jsonDecode;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 /// SVG `text-anchor` 값. `middle`/`end` 외 전부 `start`로 정규화한다.
 enum RouteMapOwnerLabelAnchor { start, middle, end }
@@ -188,3 +188,56 @@ routeMapOwnerLabelsByRegionFrom(String sidecarJson) {
 /// 승계하지 않는다 — 스키마 제거는 schemaVersion 정책과 함께 #2571 m12에서 다룬다.
 const String kRouteMapOwnerLabelsAssetPath =
     'assets/datapacks/metro_map_pack/basemap/labels.json';
+
+/// `logoObstacles`(루트 고속철 로고 표장 장애물)를 source/viewBox 좌표 rect로
+/// 파싱한다. 큰 글자 지도 라벨 오버레이가 로고 위에 역명을 겹치지 않게
+/// 회피할 때 소비한다. 필드가 없으면 빈 목록(하위호환).
+List<Rect> parseRouteMapLogoObstacleRectsForRegion(
+  String sidecarJson,
+  String regionId,
+) {
+  final decoded = jsonDecode(sidecarJson);
+  if (decoded is! Map) {
+    throw const FormatException('Invalid route map owner labels payload');
+  }
+  final obstacles = decoded['logoObstacles'];
+  if (obstacles == null) {
+    return const [];
+  }
+  if (obstacles is! Map) {
+    throw const FormatException('Invalid route map logo obstacles');
+  }
+  final regionEntries = obstacles[regionId];
+  if (regionEntries == null) {
+    return const [];
+  }
+  if (regionEntries is! List) {
+    throw const FormatException('Invalid route map logo obstacle region');
+  }
+  final rects = <Rect>[];
+  for (final raw in regionEntries) {
+    if (raw is! Map) {
+      throw const FormatException('Invalid route map logo obstacle');
+    }
+    final x = raw['x'];
+    final y = raw['y'];
+    final halfWidth = raw['halfWidth'];
+    final halfHeight = raw['halfHeight'];
+    if (x is! num ||
+        y is! num ||
+        halfWidth is! num ||
+        halfHeight is! num ||
+        halfWidth < 0 ||
+        halfHeight < 0) {
+      throw const FormatException('Invalid route map logo obstacle bounds');
+    }
+    rects.add(
+      Rect.fromCenter(
+        center: Offset(x.toDouble(), y.toDouble()),
+        width: halfWidth.toDouble() * 2,
+        height: halfHeight.toDouble() * 2,
+      ),
+    );
+  }
+  return rects;
+}
