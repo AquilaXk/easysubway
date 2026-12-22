@@ -33,11 +33,15 @@ class AdBannerSlot extends StatelessWidget {
   final bool showTopDivider;
   final Widget? child;
 
+  /// 실광고가 없고 release 빌드라 슬롯 자체가 접히는지. 슬롯을 감싸는
+  /// 안전영역 래퍼도 이때는 하단 인셋을 예약하지 않게 판정한다.
+  bool get collapses => child == null && kReleaseMode;
+
   @override
   Widget build(BuildContext context) {
     final ad = child;
     // 실광고가 없는 상태에서 release면 슬롯 자체를 숨긴다(collapse).
-    if (ad == null && kReleaseMode) {
+    if (collapses) {
       return const SizedBox.shrink();
     }
     return Semantics(

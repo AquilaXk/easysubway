@@ -292,7 +292,6 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 	private String scheduleKey(Journey journey) {
 		return String.join(
 			"|",
-			journey.trainType(),
 			journey.departureStationId(),
 			journey.departureAt().toString(),
 			journey.arrivalStationId(),

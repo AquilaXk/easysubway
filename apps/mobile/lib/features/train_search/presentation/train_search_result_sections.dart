@@ -195,7 +195,7 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
         '${_resultIsRoundTrip ? (isOutbound ? '가는 날' : '오는 날') : '출발일'} '
         '${_formatDateWithWeekday(legDate)}, 날짜 변경';
 
-    var filteredJourneys = journeys;
+    var filteredJourneys = _dedupeJourneys(journeys);
     if (isOutbound && _departureMinHour != null) {
       final baseKstDay = _legBaseKstDay(journeys, legDate);
       filteredJourneys = filteredJourneys
@@ -495,6 +495,34 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
           ),
       ],
     );
+  }
+
+  List<TrainJourney> _dedupeJourneys(List<TrainJourney> journeys) {
+    final unique = <String, TrainJourney>{};
+    for (final journey in journeys) {
+      final key = [
+        journey.departureStationId,
+        journey.departureAt.toUtc().millisecondsSinceEpoch,
+        journey.arrivalStationId,
+        journey.arrivalAt.toUtc().millisecondsSinceEpoch,
+      ].join('|');
+      final existing = unique[key];
+      if (existing == null || _preferDuplicate(journey, existing)) {
+        unique[key] = journey;
+      }
+    }
+    return unique.values.toList();
+  }
+
+  bool _preferDuplicate(TrainJourney candidate, TrainJourney existing) {
+    final byLength = candidate.trainNumber.length.compareTo(
+      existing.trainNumber.length,
+    );
+    if (byLength != 0) return byLength < 0;
+    final byNumber = candidate.trainNumber.compareTo(existing.trainNumber);
+    if (byNumber != 0) return byNumber < 0;
+    return candidate.trainType.apiValue.compareTo(existing.trainType.apiValue) <
+        0;
   }
 
   List<Widget> _buildJourneyCards(

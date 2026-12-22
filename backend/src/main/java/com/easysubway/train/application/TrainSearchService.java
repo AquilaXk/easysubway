@@ -485,7 +485,7 @@ public class TrainSearchService {
 			.thenComparing(Journey::trainNumber));
 		Map<String, Journey> unique = new LinkedHashMap<>();
 		for (Journey journey : allJourneys) {
-			unique.putIfAbsent(scheduleKey(journey), journey);
+			unique.merge(scheduleKey(journey), journey, TrainSearchService::preferredDuplicate);
 		}
 		return new LegResult(
 			observedAt,
@@ -737,12 +737,23 @@ public class TrainSearchService {
 	private String scheduleKey(Journey journey) {
 		return String.join(
 			"|",
-			journey.trainType(),
 			journey.departureStationId(),
 			journey.departureAt().toString(),
 			journey.arrivalStationId(),
 			journey.arrivalAt().toString()
 		);
+	}
+
+	private static Journey preferredDuplicate(Journey left, Journey right) {
+		int byLength = Integer.compare(left.trainNumber().length(), right.trainNumber().length());
+		if (byLength != 0) {
+			return byLength < 0 ? left : right;
+		}
+		int byNumber = left.trainNumber().compareTo(right.trainNumber());
+		if (byNumber != 0) {
+			return byNumber < 0 ? left : right;
+		}
+		return left.toString().compareTo(right.toString()) <= 0 ? left : right;
 	}
 
 	private Catalog decodeCatalog(CachedCatalog cached) {
