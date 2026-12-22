@@ -300,11 +300,52 @@ void main() {
     final ride = _viewModel(journey).timeline[1] as JourneyRideNode;
 
     expect(ride.isExpress, isTrue);
+    expect(ride.isItxCheongchun, isFalse);
     expect(ride.stopCount, 2);
     expect(ride.stopToggleLabel, '2개 역 이동 · 10분');
     expect(ride.intermediateStops.single.name, '고속터미널');
     expect(ride.intermediateStops.single.time, '08:23');
     expect(ride.semanticsLabel, '9호선 급행 중앙보훈병원역 방면 탑승, 08:20 출발, 2개 역 이동, 10분');
+  });
+
+  test('(2-1) ITX-청춘: 경춘선 EXPRESS 승차는 급행이 아니라 ITX-청춘으로 표시한다', () {
+    final journey = _journey(
+      departure: _kst(8, 50),
+      arrival: _kst(10, 8),
+      durationSeconds: 4680,
+      legs: <JourneyLeg>[
+        const JourneyEntryLeg(
+          fromStationId: 'st-sinnonhyeon',
+          durationSeconds: 120,
+        ),
+        _ride(
+          lineId: 'line-54a7b980b7c3',
+          directionStationId: 'st-dongjak',
+          from: 'st-sinnonhyeon',
+          to: 'st-dongjak',
+          departure: _kst(8, 50),
+          arrival: _kst(10, 8),
+          servicePattern: JourneyServicePattern.express,
+          stops: [
+            _stop('st-sinnonhyeon', plannedDeparture: _kst(8, 50)),
+            _stop(
+              'st-express-mid',
+              plannedArrival: _kst(9, 20),
+              plannedDeparture: _kst(9, 21),
+            ),
+            _stop('st-dongjak', plannedArrival: _kst(10, 8)),
+          ],
+        ),
+        const JourneyExitLeg(fromStationId: 'st-dongjak', durationSeconds: 60),
+      ],
+    );
+
+    final ride = _viewModel(journey).timeline[1] as JourneyRideNode;
+
+    expect(ride.isExpress, isTrue);
+    expect(ride.isItxCheongchun, isTrue);
+    expect(ride.lineName, '경춘선');
+    expect(ride.semanticsLabel, '경춘선 ITX-청춘 동작역 방면 탑승, 08:50 출발, 2개 역 이동, 78분');
   });
 
   test('(3) 환승 1회: 타임라인 노드 순서가 출발·탑승·환승·탑승·도착이다', () {
@@ -944,11 +985,13 @@ void main() {
     });
   });
 
-  test('노선명은 알려진 노선 ID만 이름으로 바꾸고 모르는 ID는 노선으로 대체한다', () {
+  test('노선명은 알려진 노선 ID와 카탈로그 별칭을 이름으로 바꾸고 모르는 ID는 노선으로 대체한다', () {
     expect(journeyLineName('line-2'), '2호선');
     expect(journeyLineName('seoul-9'), '9호선');
     expect(journeyLineName('gyeonggang'), '경강선');
     expect(journeyLineName('korail-gyeongui-jungang'), '경의중앙선');
+    expect(journeyLineName('line-54a7b980b7c3'), '경춘선');
+    expect(journeyLineName('line-472a81add377'), '1호선');
     expect(journeyLineName('line-private'), '노선');
   });
 

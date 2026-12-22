@@ -6,6 +6,7 @@ import '../../../../accessible_design.dart';
 import '../../../../core/ui/app_svg_icon.dart';
 import '../../../../core/ui/line_mark.dart';
 import '../../../../design_tokens.dart';
+import '../../../stations/presentation/service_pattern_badge.dart';
 import 'journey_result_view_model.dart';
 import 'journey_result_widgets.dart';
 
@@ -442,7 +443,10 @@ class JourneyTimeline extends StatelessWidget {
           children: [
             if (node.directionLabel case final direction?)
               Text(direction, style: _bodyStyle),
-            if (node.isExpress) const Text('급행', style: _expressStyle),
+            if (node.isItxCheongchun)
+              const ServicePatternBadge.itxCheongchun()
+            else if (node.isExpress)
+              const Text('급행', style: _expressStyle),
             for (final line in node.carDoorLines)
               _carDoorLine(
                 line,

@@ -2,6 +2,10 @@ import '../../../../generated/journey_v3/journey_v3_contract.dart';
 import '../../../route_draft/domain/route_draft.dart';
 import '../../../stations/domain/station_line.dart';
 import '../../../../core/format/date_time_labels.dart';
+import '../../domain/journey_line_options.dart';
+
+/// Journey V3 승차 leg에는 serviceClass가 없어, 경춘선 EXPRESS 승차를 ITX-청춘으로 식별한다.
+const String itxCheongchunLineId = 'line-54a7b980b7c3';
 
 /// 역 ID를 화면에 보일 역 이름으로 바꾼다.
 typedef JourneyStationNameLookup = String Function(String stationId);
@@ -274,6 +278,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
     required this.departureTime,
     required this.arrivalTime,
     required this.isExpress,
+    required this.isItxCheongchun,
     required this.carDoorLines,
     required this.carDoorSemanticsLabel,
     required this.stopCount,
@@ -311,6 +316,9 @@ final class JourneyRideNode extends JourneyTimelineNode {
       departureTime: kstTime(departure),
       arrivalTime: kstTime(arrival),
       isExpress: leg.servicePattern == JourneyServicePattern.express,
+      isItxCheongchun:
+          leg.lineId == itxCheongchunLineId &&
+          leg.servicePattern == JourneyServicePattern.express,
       carDoorLines: List.unmodifiable(
         doors.map(
           (door) =>
@@ -372,6 +380,9 @@ final class JourneyRideNode extends JourneyTimelineNode {
   final String arrivalTime;
   final bool isExpress;
 
+  /// 경춘선 EXPRESS 승차를 ITX-청춘으로 표시한다.
+  final bool isItxCheongchun;
+
   /// 칸-문 안내 줄(`빠른 환승: 3-2`, `엘리베이터 가까운 문: 4-1`). 서버 순서 앞 2개.
   final List<String> carDoorLines;
 
@@ -411,7 +422,12 @@ final class JourneyRideNode extends JourneyTimelineNode {
   String get stopToggleLabel => '$stopCount개 역 이동 · $rideMinutes분';
 
   String get semanticsLabel => [
-    [lineName, if (isExpress) '급행', ?directionLabel, '탑승'].join(' '),
+    [
+      lineName,
+      if (isItxCheongchun) 'ITX-청춘' else if (isExpress) '급행',
+      ?directionLabel,
+      '탑승',
+    ].join(' '),
     '$departureTime 출발',
     ?carDoorSemanticsLabel,
     '$stopCount개 역 이동',
@@ -691,6 +707,9 @@ String journeyLineName(String lineId) {
   };
   if (knownLines[clean] case final name?) return name;
   if (int.tryParse(clean) != null) return '$clean호선';
+  if (journeyLineCanonicalKey(trimmed) case final key?) {
+    if (journeyLineLabelForKey(key) case final label?) return label;
+  }
   return '노선';
 }
 
