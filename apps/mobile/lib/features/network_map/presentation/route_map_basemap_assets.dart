@@ -554,7 +554,7 @@ class _LabelFilteringListener extends VectorGraphicsCodecListener {
   @override
   void onTextConfig(
     String text,
-    String? fontFamily,
+    String? familyName,
     double xAnchorMultiplier,
     int fontWeight,
     double fontSize,
@@ -568,7 +568,7 @@ class _LabelFilteringListener extends VectorGraphicsCodecListener {
     }
     inner.onTextConfig(
       text,
-      fontFamily,
+      familyName,
       xAnchorMultiplier,
       fontWeight,
       fontSize,
