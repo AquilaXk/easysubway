@@ -2787,6 +2787,60 @@ void main() {
     }
   });
 
+  testWidgets('오늘 열차 목록 첫 진입은 현재 시각 이후 출발 열차부터 보여 준다', (tester) async {
+    final result = TrainSearchResult(
+      observedAt: DateTime.parse('2026-07-19T03:00:00Z'),
+      outbound: [
+        TrainJourney(
+          trainNumber: '201',
+          trainType: TrainSearchTrainType.ktxSancheon,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-19T05:03:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-19T06:02:00+09:00'),
+          durationMinutes: 59,
+          adultFareWon: 21600,
+        ),
+        TrainJourney(
+          trainNumber: '202',
+          trainType: TrainSearchTrainType.ktxSancheon,
+          departureStationId: 'NAT010000',
+          departureStationName: '서울',
+          departureAt: DateTime.parse('2026-07-19T13:00:00+09:00'),
+          arrivalStationId: 'NAT011668',
+          arrivalStationName: '대전',
+          arrivalAt: DateTime.parse('2026-07-19T14:02:00+09:00'),
+          durationMinutes: 62,
+          adultFareWon: 21600,
+        ),
+      ],
+      inbound: const [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainSearchScreen(
+          repository: _FakeTrainSearchRepository(result: result),
+          now: () => DateTime.utc(2026, 7, 19, 3),
+        ),
+      ),
+    );
+    await _selectStations(tester);
+    await _tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-201')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('trainSearchJourneyCard-outbound-202')),
+      findsOneWidget,
+    );
+    expect(find.text('1편'), findsOneWidget);
+  });
+
   testWidgets('심야(03시 미만) 열차만 있는 결과에서도 legDate 기준 출발 시각 필터가 동작한다', (
     tester,
   ) async {

@@ -212,6 +212,7 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 			throw new ProviderFailure("TRAIN_SEARCH_PROVIDER_ERROR");
 		}
 		Map<String, Journey> unique = new LinkedHashMap<>();
+		Map<String, Journey> uniqueBySchedule = new LinkedHashMap<>();
 		for (String providerCode : providerCodes) {
 			var providerKeys = new HashSet<String>();
 			for (Journey journey : search(query, providerCode, deadline)) {
@@ -223,9 +224,10 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 				if (existing != null && !existing.equals(journey)) {
 					throw new ProviderFailure("TRAIN_SEARCH_PROVIDER_ERROR");
 				}
+				uniqueBySchedule.merge(scheduleKey(journey), journey, TagoTrainSearchProvider::preferredDuplicate);
 			}
 		}
-		return unique.values().stream()
+		return uniqueBySchedule.values().stream()
 			.sorted(Comparator.comparing(Journey::departureAt)
 				.thenComparing(Journey::arrivalAt)
 				.thenComparing(Journey::trainType)
@@ -285,6 +287,29 @@ public final class TagoTrainSearchProvider implements TrainSearchProvider {
 			journey.arrivalStationId(),
 			journey.arrivalAt().toString()
 		);
+	}
+
+	private String scheduleKey(Journey journey) {
+		return String.join(
+			"|",
+			journey.trainType(),
+			journey.departureStationId(),
+			journey.departureAt().toString(),
+			journey.arrivalStationId(),
+			journey.arrivalAt().toString()
+		);
+	}
+
+	private static Journey preferredDuplicate(Journey left, Journey right) {
+		int byLength = Integer.compare(left.trainNumber().length(), right.trainNumber().length());
+		if (byLength != 0) {
+			return byLength < 0 ? left : right;
+		}
+		int byNumber = left.trainNumber().compareTo(right.trainNumber());
+		if (byNumber != 0) {
+			return byNumber < 0 ? left : right;
+		}
+		return left.toString().compareTo(right.toString()) <= 0 ? left : right;
 	}
 
 	List<Journey> parseJourneys(JsonNode payload, LegQuery query) {

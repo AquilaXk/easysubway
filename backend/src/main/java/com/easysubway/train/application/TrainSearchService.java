@@ -485,7 +485,7 @@ public class TrainSearchService {
 			.thenComparing(Journey::trainNumber));
 		Map<String, Journey> unique = new LinkedHashMap<>();
 		for (Journey journey : allJourneys) {
-			unique.putIfAbsent(journeyKey(journey), journey);
+			unique.putIfAbsent(scheduleKey(journey), journey);
 		}
 		return new LegResult(
 			observedAt,
@@ -734,11 +734,10 @@ public class TrainSearchService {
 		return sha256(write(canonical(query)));
 	}
 
-	private String journeyKey(Journey journey) {
+	private String scheduleKey(Journey journey) {
 		return String.join(
 			"|",
 			journey.trainType(),
-			journey.trainNumber(),
 			journey.departureStationId(),
 			journey.departureAt().toString(),
 			journey.arrivalStationId(),

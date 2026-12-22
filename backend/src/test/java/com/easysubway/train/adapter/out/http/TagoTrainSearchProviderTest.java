@@ -246,9 +246,11 @@ class TagoTrainSearchProviderTest {
 			String providerCode = query(exchange.getRequestURI()).get("trainGradeCode");
 			requestedCodes.add(providerCode);
 			String trainNumber = "01".equals(providerCode) ? "101" : "102";
+			String departureAt = "01".equals(providerCode) ? "20260720090000" : "20260720093000";
+			String arrivalAt = "01".equals(providerCode) ? "20260720100200" : "20260720103200";
 			respond(exchange, paginatedResponse("""
-				{"trainno":"%s","traingradename":"KTX-산천","depplandtime":"20260720090000","arrplandtime":"20260720100200","depplacename":"서울","arrplacename":"대전","adultcharge":"23700"}
-				""".formatted(trainNumber), 1));
+				{"trainno":"%s","traingradename":"KTX-산천","depplandtime":"%s","arrplandtime":"%s","depplacename":"서울","arrplacename":"대전","adultcharge":"23700"}
+				""".formatted(trainNumber, departureAt, arrivalAt), 1));
 		});
 		try {
 			var query = new LegQuery(
@@ -265,6 +267,40 @@ class TagoTrainSearchProviderTest {
 				.extracting(Journey::trainNumber)
 				.containsExactly("101", "102");
 			assertThat(requestedCodes).containsExactlyInAnyOrder("01", "10");
+		} finally {
+			server.stop(0);
+		}
+	}
+
+	@Test
+	void deduplicatesSameScheduleRowsWithDifferentTrainNumbers() throws Exception {
+		var server = server(exchange -> {
+			if (respondEmptyForNextDay(exchange)) return;
+			String providerCode = query(exchange.getRequestURI()).get("trainGradeCode");
+			String rows = "0A".equals(providerCode)
+				? """
+					[
+					  {"trainno":"00251","traingradename":"KTX-산천","depplandtime":"20260720050300","arrplandtime":"20260720060200","depplacename":"서울","arrplacename":"대전","adultcharge":"21600"},
+					  {"trainno":"00201","traingradename":"KTX-산천","depplandtime":"20260720050300","arrplandtime":"20260720060200","depplacename":"서울","arrplacename":"대전","adultcharge":"21600"}
+					]
+					"""
+				: """
+					[
+					  {"trainno":"00101","traingradename":"KTX-산천","depplandtime":"20260720080800","arrplandtime":"20260720091800","depplacename":"서울","arrplacename":"대전","adultcharge":"21600"},
+					  {"trainno":"00257","traingradename":"KTX-산천","depplandtime":"20260720080800","arrplandtime":"20260720091800","depplacename":"서울","arrplacename":"대전","adultcharge":"21600"}
+					]
+					""";
+			respond(exchange, paginatedResponse(rows, 2));
+		});
+		try {
+			var query = new LegQuery(
+				"NAT010000", "NAT011668", LocalDate.parse("2026-07-20"), "KTX_SANCHEON",
+				java.util.List.of("07", "0A"), "서울", "대전"
+			);
+
+			assertThat(provider(server, "test-key").search(query))
+				.extracting(Journey::trainNumber)
+				.containsExactly("201", "101");
 		} finally {
 			server.stop(0);
 		}
@@ -322,7 +358,7 @@ class TagoTrainSearchProviderTest {
 			Map<String, String> parameters = query(exchange.getRequestURI());
 			requestedPages.add(parameters.get("pageNo"));
 			int page = Integer.parseInt(parameters.get("pageNo"));
-			String items = page == 1 ? journeyRows(1, 100) : journeyRow(101);
+			String items = page == 1 ? journeyRowsDistinct(1, 100) : journeyRowDistinct(101);
 			respond(exchange, paginatedResponse(items, 101, page));
 		});
 		try {
@@ -1144,6 +1180,23 @@ class TagoTrainSearchProviderTest {
 			+ "\",\"traingradename\":\"KTX\",\"depplandtime\":\"20260720090000\","
 			+ "\"arrplandtime\":\"20260720100200\",\"depplacename\":\"서울\","
 			+ "\"arrplacename\":\"대전\",\"adultcharge\":\"23700\"}";
+	}
+
+	private String journeyRowsDistinct(int start, int count) {
+		return IntStream.range(start, start + count)
+			.mapToObj(this::journeyRowDistinct)
+			.collect(java.util.stream.Collectors.joining(",", "[", "]"));
+	}
+
+	private String journeyRowDistinct(int offsetMinutes) {
+		int departure = 9 * 60 + offsetMinutes;
+		int arrival = departure + 62;
+		return "{\"trainno\":\"" + offsetMinutes
+			+ "\",\"traingradename\":\"KTX\",\"depplandtime\":\"20260720"
+			+ "%02d%02d00".formatted(departure / 60, departure % 60)
+			+ "\",\"arrplandtime\":\"20260720"
+			+ "%02d%02d00".formatted(arrival / 60, arrival % 60)
+			+ "\",\"depplacename\":\"서울\",\"arrplacename\":\"대전\",\"adultcharge\":\"23700\"}";
 	}
 
 	private Map<String, String> query(URI uri) {

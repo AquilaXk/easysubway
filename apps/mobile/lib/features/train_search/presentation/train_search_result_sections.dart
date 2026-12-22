@@ -205,6 +205,11 @@ extension _TrainSearchResultSections on _TrainSearchScreenState {
                 _departureMinHour!,
           )
           .toList();
+    } else {
+      final nowUtc = (_result?.observedAt ?? widget.now()).toUtc();
+      filteredJourneys = filteredJourneys
+          .where((j) => !j.departureAt.toUtc().isBefore(nowUtc))
+          .toList();
     }
     if (selectedFilter != null) {
       filteredJourneys = filteredJourneys
