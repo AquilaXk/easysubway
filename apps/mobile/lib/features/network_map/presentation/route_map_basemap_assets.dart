@@ -223,6 +223,16 @@ class RouteMapBasemapAssets {
     }
   }
 
+  bool _cacheIfCurrent(String asset, PictureInfo info, int generation) {
+    if (generation != _generation) {
+      info.picture.dispose();
+      return false;
+    }
+    _failedAssets.remove(asset);
+    _putPicture(asset, info);
+    return true;
+  }
+
   void _putPicture(String asset, PictureInfo info) {
     _pictures[asset] = info;
     _evictIfNeeded();
@@ -288,13 +298,7 @@ class RouteMapBasemapAssets {
         _VerifiedVectorBytesLoader(asset, bytes),
         null,
       );
-      if (generation != _generation) {
-        info.picture.dispose();
-        return null;
-      }
-      _failedAssets.remove(asset);
-      _putPicture(asset, info);
-      return info;
+      return _cacheIfCurrent(asset, info, generation) ? info : null;
     } catch (error, stack) {
       if (generation == _generation) {
         _failedAssets.add(asset);
@@ -320,7 +324,7 @@ class RouteMapBasemapAssets {
         return null;
       }
       _verifyBytes(files, asset, bytes);
-      final listener = _LabelFilteringListener(
+      final listener = RouteMapLabelFilteringListener(
         inner: FlutterVectorGraphicsListener(
           id: cacheKey.hashCode,
           locale: null,
@@ -339,13 +343,7 @@ class RouteMapBasemapAssets {
         throw StateError('노선도 .vec 디코드가 끝나지 않았습니다($asset)');
       }
       final info = listener.toPicture();
-      if (generation != _generation) {
-        info.picture.dispose();
-        return null;
-      }
-      _failedAssets.remove(asset);
-      _putPicture(cacheKey, info);
-      return info;
+      return _cacheIfCurrent(cacheKey, info, generation) ? info : null;
     } catch (error, stack) {
       if (generation == _generation) {
         _failedAssets.add(asset);
@@ -404,11 +402,25 @@ class RouteMapBasemapAssets {
 
 /// 벡터 그래픽 텍스트 중 역명(오너 라벨) drawText만 건너뛰는 디코드 리스너.
 /// 표장 안 숫자·노선명 텍스트는 남겨 바탕층 심벌을 그대로 유지한다.
-class _LabelFilteringListener extends VectorGraphicsCodecListener {
-  _LabelFilteringListener({
+@visibleForTesting
+class RouteMapLabelFilteringListener extends VectorGraphicsCodecListener {
+  RouteMapLabelFilteringListener({
     required this.inner,
     required this.labelSizesByText,
   });
+
+  @visibleForTesting
+  factory RouteMapLabelFilteringListener.forTest({
+    Map<String, List<double>> labelSizesByText = const {},
+  }) => RouteMapLabelFilteringListener(
+    inner: FlutterVectorGraphicsListener(
+      id: 0,
+      locale: null,
+      textDirection: ui.TextDirection.ltr,
+      clipViewbox: true,
+    ),
+    labelSizesByText: labelSizesByText,
+  );
 
   final FlutterVectorGraphicsListener inner;
   final Map<String, List<double>> labelSizesByText;
