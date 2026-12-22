@@ -37,6 +37,24 @@
           "Updated nationwide station timetable and accessibility facility data, including winter weekend ITX-Cheongchun schedules, and improved offline data pack refresh reliability."
         ]
       }
+    },
+    "1.0.8": {
+      "ko": {
+        "summary": "쉬운 지하철 1.0.8 업데이트에서는 역사 시설 정보를 최신 데이터팩과 동기화하고 시설 제보 개인정보 처리와 큰 글자 화면 표시를 정비했습니다.",
+        "changes": [
+          "화장실·엘리베이터 등 전국 역사 시설 정보를 최신 데이터팩과 동기화하고 오프라인 데이터팩 갱신 안정성을 보강했습니다.",
+          "시설 제보에서 위치정보 수집을 중단하고 개인정보 처리방침과 스토어 등록정보를 정리했습니다.",
+          "큰 글자 설정에서 홈 노선도 검색창이 잘리지 않도록 수정하고 지도·역 상세 화면의 조회 성능을 개선했습니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.0.8 syncs station facility information with the latest data pack and refines facility report privacy and large-text display.",
+        "changes": [
+          "Synced nationwide station facility information, including restrooms and elevators, with the latest data pack and strengthened offline data pack refresh reliability.",
+          "Stopped collecting location data from facility reports and updated privacy policy and store listing information accordingly.",
+          "Fixed home route map search hint clipping at large text sizes and improved query performance on route map and station detail screens."
+        ]
+      }
     }
   }
 }
