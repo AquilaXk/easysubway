@@ -19,7 +19,7 @@
       },
       "inventory": {
         "path": "tools/datapack/source-inventory.json",
-        "sha256": "83f105d4cdd13f03bf7ca9134e0f0d746cdd66f649166a967aa2496fdcd21807"
+        "sha256": "c63b199a3edbaa25ac7b39aa7964ce606fb84aa8591a42288d59d80192ef6ad8"
       },
       "ownership": {
         "path": "tools/datapack/release/nationwide-requirement-ownership.json",
@@ -27,14 +27,14 @@
       },
       "sourceSnapshots": {
         "path": "tools/datapack/release/source-snapshots.json",
-        "sha256": "62c9446df8a513e1e7833b2229b391c5c0b5c6bf573884f350bc29292a159e01"
+        "sha256": "d2098db6c840f20357585a06245e9a8b40b1bb3604ec6b54e3962e0703215013"
       },
       "fanIn": {
         "path": "tools/datapack/release/current-five-region-source-fan-in.json",
-        "sha256": "f3c9148fddc6faa917d726a13f153715d10ede1f584b19bbfc2289e8ef5b46b0",
-        "fanInSha256": "10d3f0849fd6711a88d6034526af299c538e06de060355d3869305643f3a88ee",
+        "sha256": "fa92f6e5c8de46b038e217f538d65d402cbbc8fc0b4bd5f1803218755b011556",
+        "fanInSha256": "10514fe431133c845662e8137d3965cf4740d76ddadc28e6cfec342003f02de1",
         "scopeSha256": "90c96778b58985429a700bcbe18e162cf6a5564aec12809304c1aa27219b00f6",
-        "sourceSetSha256": "4d252e5fd958ac2a06e57cb5640f1d3793305147919e3771b86c12acb61dd739",
+        "sourceSetSha256": "e4570138b1d43b07d2a04b482c381729081f47d0c7805d1123890618ec8b09a4",
         "regionalMatrixSha256": "8c5a65a1207730ef8c390174f3a891b8f60c5215e7618f149c650ccf7ffd70b3"
       }
     }
@@ -30790,7 +30790,7 @@
             {
               "sourceId": "kric-nationwide-timetable-file",
               "observedDataUpdatedAt": "2026-07-06",
-              "retrievedAt": "2026-12-21",
+              "retrievedAt": "2026-12-22",
               "admissionEvidence": [
                 {
                   "kind": "retainedScheduleAdmissionEvidence",
@@ -30814,8 +30814,8 @@
                 }
               ],
               "currentHead": {
-                "snapshotId": "kric-nationwide-timetable-file-393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
-                "freshnessExpiresAt": "2026-12-28T06:22:51.156Z"
+                "snapshotId": "kric-nationwide-timetable-file-61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
+                "freshnessExpiresAt": "2026-12-29T07:02:19.077Z"
               }
             }
           ]
@@ -30829,13 +30829,13 @@
               "admissions": [
                 {
                   "kind": "retainedScheduleAdmissionEvidence",
-                  "snapshotId": "kric-nationwide-timetable-file-393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
+                  "snapshotId": "kric-nationwide-timetable-file-61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
                   "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
                   "recordsSha256": "a0cb4d3f89bdcb2710d3bf54691a1a2854e82affe18b764f30f4d2454fdc0a7c",
-                  "observationIdentitySha256": "393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
-                  "receiptSha256": "9056c8420f1e47fd87043981d16535adf4f356271642b5140702f59e2a5eb5a4",
-                  "observedAt": "2026-12-21T06:22:51.156Z",
-                  "retainedContractSha256": "4ed74745e3adb686d4f4ba39c140e3f55b3fedea56ef569afee102386daa6efe",
+                  "observationIdentitySha256": "61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
+                  "receiptSha256": "0c12c828ce528c9a8e33caa35fcc46d5c62d3ab9159c37d40e2a841f4356003a",
+                  "observedAt": "2026-12-22T07:02:19.077Z",
+                  "retainedContractSha256": "6ade1c828b5f668accf1ac4e23190b8329bfaac587c442ce62733c3e1e24cf7a",
                   "topologySourceId": "gwangju-transportation-route-topology",
                   "topologySnapshotId": "gwangju-transportation-route-topology-c5a14034980819e9b792c57f36e4ce82682a9893ffec60b2fba99f10194b491a",
                   "topologyContentSha256": "da091f53c84771b0e0924d054e118557e58cea95e960be5614c29fe33846643a"
@@ -31506,9 +31506,9 @@
           "refs": [
             {
               "sourceId": "kric-nationwide-timetable-file",
-              "snapshotId": "kric-nationwide-timetable-file-393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
+              "snapshotId": "kric-nationwide-timetable-file-61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
               "rawSha256": "218f76dd53c4b9e1f248a8e07ab6879763495958714ee377761944e40cd94bc4",
-              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/sources/kric-nationwide-timetable-file/16bd6ffaff4d69e6a82460313860f99344c27395a14886a76a257b4338e50b75/observation.json"
+              "rawObjectUri": "oci://axvym6vk8g7i/easysubway-datapacks/sources/kric-nationwide-timetable-file/dba5dcc2f1494eb50c0cf65f323024a9be7de6344c17f749c5b580cec59e577e/observation.json"
             }
           ]
         },
