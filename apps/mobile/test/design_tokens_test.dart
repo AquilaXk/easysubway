@@ -360,5 +360,37 @@ void main() {
         );
       }
     });
+
+    test('다크 표면 단계와 경계는 밝기 차이로 구분된다', () {
+      double contrast(Color a, Color b) {
+        final lighter = math.max(a.computeLuminance(), b.computeLuminance());
+        final darker = math.min(a.computeLuminance(), b.computeLuminance());
+        return (lighter + 0.05) / (darker + 0.05);
+      }
+
+      final dark = EasySubwayPalette.dark;
+      expect(
+        dark.scaffold.computeLuminance(),
+        lessThan(dark.surface.computeLuminance()),
+      );
+      expect(
+        dark.surface.computeLuminance(),
+        lessThan(dark.surfaceSubtle.computeLuminance()),
+      );
+      expect(contrast(dark.surface, dark.scaffold), greaterThanOrEqualTo(1.15));
+      expect(
+        contrast(dark.surfaceSubtle, dark.surface),
+        greaterThanOrEqualTo(1.25),
+      );
+      expect(
+        contrast(dark.surfaceSubtle, dark.scaffold),
+        greaterThanOrEqualTo(1.45),
+      );
+      expect(contrast(dark.line, dark.surface), greaterThanOrEqualTo(2.0));
+      expect(
+        contrast(dark.line, dark.surfaceSubtle),
+        greaterThanOrEqualTo(1.5),
+      );
+    });
   });
 }
