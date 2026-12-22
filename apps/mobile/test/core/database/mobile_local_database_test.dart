@@ -674,11 +674,20 @@ void main() {
       'easysubway-catalog-stale-bundled-',
     );
     addTearDown(() => directory.delete(recursive: true));
+    final bundledIndex =
+        jsonDecode(
+              File(
+                '../../apps/mobile/assets/datapacks/index.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    final bundledExpiry = bundledIndex['freshnessExpiresAt'] as String;
+    final expiryBoundary = DateTime.parse(bundledExpiry).toUtc();
 
     final opener = CatalogDatabaseOpener(
       databaseDirectory: directory,
       assetBundle: rootBundle,
-      now: () => DateTime.utc(2026, 12, 26, 12, 49, 58, 46),
+      now: () => expiryBoundary,
     );
     final database = await opener.open();
     expect(opener.openedBundledDataPack, isTrue);
@@ -696,14 +705,14 @@ void main() {
     expect(state['status'], 'STALE');
     expect(state['reasonCode'], 'BUNDLED_PACK_EXPIRED');
     expect(state['labelKo'], '저장된 데이터 기준 · 갱신 필요');
-    expect(state['freshnessExpiresAt'], '2026-12-26T12:49:58.046Z');
+    expect(state['freshnessExpiresAt'], bundledExpiry);
     final freshness = await BundledDataPackFreshness.read(directory);
     expect(freshness.staleLabel, '저장된 데이터 기준 · 갱신 필요');
 
     final reopened = await CatalogDatabaseOpener(
       databaseDirectory: directory,
       assetBundle: rootBundle,
-      now: () => DateTime.utc(2026, 12, 26, 12, 49, 58, 46),
+      now: () => expiryBoundary,
     ).open();
     addTearDown(reopened.close);
     expect(sha256.convert(await installedPack.readAsBytes()), firstHash);

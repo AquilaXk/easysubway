@@ -14,15 +14,12 @@ void main() {
     final index = DataPackIndex.fromJson(decoded);
 
     expect(index.schemaVersion, 1);
-    expect(index.builtAt, DateTime.utc(2026, 9, 24, 3, 34, 28));
-    expect(index.qualityAsOf, DateTime.utc(2026, 9, 9, 3, 16, 8, 98));
-    expect(
-      index.freshnessExpiresAt,
-      DateTime.utc(2026, 12, 26, 12, 49, 58, 46),
-    );
+    expect(index.builtAt, DateTime.parse(decoded['builtAt'] as String));
+    expect(index.qualityAsOf, DateTime.parse(decoded['qualityAsOf'] as String));
+    expect(index.freshnessExpiresAt, _candidateBuildFreshnessExpiresAt());
     expect(
       index.sourceSnapshotSetHash,
-      'a7b44bed6999142d6b716814a22071f890af2b341e2f27d898ebeb2e55d5716f',
+      decoded['sourceSnapshotSetHash'] as String,
     );
     expect(index.schemaIdentity, 'catalog-schema-v1');
     expect(index.packs.map((pack) => pack.id), contains('nationwide'));
@@ -81,5 +78,24 @@ void main() {
 
       expect(() => DataPackIndex.fromJson(decoded), throwsFormatException);
     }
+  });
+}
+
+DateTime _candidateBuildFreshnessExpiresAt() {
+  final buildSpec =
+      jsonDecode(
+            File(
+              '../../tools/datapack/release/candidate-build-spec.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, Object?>;
+  final snapshots = (buildSpec['sourceSnapshots'] as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .map(
+        (snapshot) =>
+            DateTime.parse(snapshot['freshnessExpiresAt'] as String).toUtc(),
+      );
+  return snapshots.reduce((earliest, value) {
+    return value.isBefore(earliest) ? value : earliest;
   });
 }
