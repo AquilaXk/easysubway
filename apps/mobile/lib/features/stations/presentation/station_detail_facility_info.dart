@@ -520,8 +520,8 @@ class _FacilityIconCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 26,
-      height: 26,
+      width: 25,
+      height: 25,
       alignment: Alignment.center,
       decoration: const ShapeDecoration(
         shape: CircleBorder(
