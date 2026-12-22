@@ -55,6 +55,26 @@
           "Fixed home route map search hint clipping at large text sizes and improved query performance on route map and station detail screens."
         ]
       }
+    },
+    "1.0.9": {
+      "ko": {
+        "summary": "쉬운 지하철 1.0.9 업데이트에서는 ITX-청춘 시간표를 경로 탐색에 연결하고 경로별 운임 합산과 역 검색·노선도 표시를 개선했습니다.",
+        "changes": [
+          "ITX-청춘 시간표를 서버 경로 안내에 연결해 용산·청량리·왕십리·서울역 등에서 ITX 직행과 일반 전철 환승 경로를 안내합니다.",
+          "경로 결과에 ITX-청춘 운임과 수도권 지하철 거리비례 요금을 구간별로 계산해 하나의 총액으로 표시합니다.",
+          "역 검색 동순위에 승하차 중요도를 반영하고 초성·영문 검색과 기차역 이름 처리를 개선했습니다.",
+          "노선도 다크 테마와 칸별 실시간 혼잡도 표시, 큰 글자 라벨과 역사 시설 정보 최신화를 반영했습니다."
+        ]
+      },
+      "en": {
+        "summary": "EasySubway 1.0.9 connects ITX-Cheongchun timetables to route search and improves combined fare calculation, station search, and route map display.",
+        "changes": [
+          "Added ITX-Cheongchun timetables to server route guidance for direct ITX and subway-transfer journeys via Yongsan, Cheongnyangni, Wangsimni, and Seoul Station.",
+          "Calculates ITX-Cheongchun fares and capital-area subway distance-based fares separately by leg and shows one combined total.",
+          "Uses station ridership importance for tied search results and improves Korean initial-consonant, English, and train station name handling.",
+          "Adds dark theme, per-car real-time congestion on the route map, large-text label improvements, and refreshed station facility data."
+        ]
+      }
     }
   }
 }
