@@ -250,7 +250,7 @@ void main() {
     expect(find.textContaining('한대앞 방면'), findsNothing);
   });
 
-  testWidgets('시설정보 2열 태그, 설치 시설 요약 목록 및 상단 액션 줄이 렌더링된다', (tester) async {
+  testWidgets('시설정보 2열 태그, 설치 시설 묶음 및 상단 액션 줄이 렌더링된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -269,17 +269,28 @@ void main() {
     expect(find.textContaining('반대편'), findsNothing);
     expect(find.text('-'), findsNothing);
 
-    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 목록에 넣지 않는다.
+    // 원천에 행이 없는 편의시설은 없음으로 단정하지 않고 묶음째 뺀다.
     expect(find.text('편의시설'), findsNothing);
     expect(find.text('자전거보관소'), findsNothing);
 
-    expect(find.text('교통약자 시설'), findsNothing);
+    expect(find.text('교통약자 시설'), findsOneWidget);
+    expect(find.byKey(const Key('stationFacilitySummary')), findsOneWidget);
     expect(
-      tester.widget<Text>(find.byKey(const Key('stationFacilitySummary'))).data,
-      '엘리베이터',
+      find.byKey(const Key('stationFacilitySummaryItem-장애인화장실')),
+      findsOneWidget,
     );
-    expect(find.text('장애인화장실'), findsNothing);
-    expect(find.text('엘리베이터'), findsWidgets);
+    expect(
+      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('stationFacilitySummaryItem-수유실')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('stationFacilitySummaryItem-휠체어 리프트')),
+      findsNothing,
+    );
     expect(find.text('휠체어 리프트'), findsNothing);
 
     // 상단 액션 줄 4칸 버튼 검증

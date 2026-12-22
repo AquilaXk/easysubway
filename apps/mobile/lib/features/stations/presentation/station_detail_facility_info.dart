@@ -3,11 +3,12 @@ part of 'station_detail_body.dart';
 /// 상용 지하철 서비스와 같은 역정보 섹션.
 ///
 /// 1. 시설정보 2열 태그 (승강장, 화장실, 내리는 문, 반대편 연결)
-/// 2. 태그 아래 구분선과 쉼표로 이은 설치 시설 이름 목록
+/// 2. 구분선 아래 편의시설·교통약자 시설 2열 묶음
 ///
-/// 태그와 목록 모두 원천이 설치를 확인한 항목만 그린다. 미설치로 확인된 유형과
-/// 설치 여부를 모르는 유형은 그리지 않으며, 표시할 항목이 없으면 구역 제목까지 뺀다.
-/// 목록은 읽기 전용이고, 개별 시설 상세는 `그 밖의 시설` 카드에서 연다.
+/// 태그와 묶음 모두 원천이 설치를 확인한 항목만 그린다. 미설치로 확인된 유형과
+/// 설치 여부를 모르는 유형은 그리지 않으며, 표시할 항목이 없으면 묶음 제목과
+/// 구역 제목까지 뺀다. 묶음은 읽기 전용이고, 개별 시설 상세는 `그 밖의 시설`
+/// 카드에서 연다.
 class _StationInfoSection extends StatelessWidget {
   const _StationInfoSection({required this.content});
 
@@ -62,62 +63,87 @@ class _StationInfoSection extends StatelessWidget {
     'CULTURE_SPOT',
   };
 
-  /// 시설정보 목록에 표시하는 시설 이름 순서. 참조 앱의 나열 순서를 따른다.
-  /// 에스컬레이터는 참조 앱처럼 요약 목록에 넣지 않고 `그 밖의 시설` 카드로만 보여 준다.
-  static const _summaryKinds = [
-    _FacilityKind(
-      label: '엘리베이터',
-      types: ['ELEVATOR'],
-      keywords: ['엘리베이터'],
-      absenceType: 'ELEVATOR',
-    ),
+  /// 설치 시설 요약에 표시하는 편의시설 이름과 아이콘 순서.
+  static const _amenitySummaryKinds = [
     _FacilityKind(
       label: '환승주차장',
+      assetPath: 'assets/icons/tabler/parking.svg',
       types: ['PARKING'],
       keywords: ['주차장'],
       matchesDescription: true,
     ),
     _FacilityKind(
       label: '자전거보관소',
+      assetPath: 'assets/icons/tabler/bike.svg',
       types: ['BICYCLE', 'BICYCLE_RACK'],
       keywords: ['자전거'],
       matchesDescription: true,
     ),
     _FacilityKind(
       label: '무인민원발급기',
+      assetPath: 'assets/icons/tabler/file-search.svg',
       types: ['DOCUMENT_MACHINE', 'MINWON_KIOSK'],
       keywords: ['무인민원발급기'],
     ),
     _FacilityKind(
       label: '고객안내센터',
+      assetPath: 'assets/icons/tabler/headset.svg',
       types: ['CUSTOMER_CENTER', 'STATION_OFFICE'],
       keywords: ['고객안내센터', '고객센터', '역무실'],
     ),
     _FacilityKind(
-      label: '휠체어',
-      types: ['WHEELCHAIR_LIFT'],
-      keywords: ['리프트'],
-      absenceType: 'WHEELCHAIR_LIFT',
-    ),
-    _FacilityKind(
       label: '관광안내소',
+      assetPath: 'assets/icons/tabler/compass.svg',
       types: ['TOURIST_CENTER', 'TOURIST_INFORMATION'],
       keywords: ['관광안내소'],
     ),
     _FacilityKind(
       label: '기차표예매소',
+      assetPath: 'assets/icons/tabler/receipt.svg',
       types: ['TRAIN_OFFICE'],
       keywords: ['기차표예매소'],
     ),
     _FacilityKind(
       label: '만남의장소',
+      assetPath: 'assets/icons/tabler/flag.svg',
       types: ['MEETING_POINT', 'MEETING_AREA'],
       keywords: ['만남의장소', '만남의 장소'],
     ),
     _FacilityKind(
       label: '문화공간',
+      assetPath: 'assets/icons/tabler/building.svg',
       types: ['CULTURE_SPACE', 'CULTURE_SPOT'],
       keywords: ['문화공간'],
+    ),
+  ];
+
+  /// 참조 앱의 `교통약자 시설` 묶음과 같은 순서·이름·아이콘.
+  static const _accessibleSummaryKinds = [
+    _FacilityKind(
+      label: '장애인화장실',
+      assetPath: 'assets/icons/diabled_toilet.svg',
+      types: ['ACCESSIBLE_TOILET'],
+      keywords: ['장애인화장실', '장애인 화장실'],
+    ),
+    _FacilityKind(
+      label: '엘리베이터',
+      assetPath: 'assets/icons/elevator.svg',
+      types: ['ELEVATOR'],
+      keywords: ['엘리베이터'],
+      absenceType: 'ELEVATOR',
+    ),
+    _FacilityKind(
+      label: '수유실',
+      assetPath: 'assets/icons/nursing.svg',
+      types: ['NURSING_ROOM'],
+      keywords: ['수유실'],
+    ),
+    _FacilityKind(
+      label: '휠체어 리프트',
+      assetPath: 'assets/icons/wheelchair_lift.svg',
+      types: ['WHEELCHAIR_LIFT'],
+      keywords: ['리프트'],
+      absenceType: 'WHEELCHAIR_LIFT',
     ),
   ];
 
@@ -133,18 +159,28 @@ class _StationInfoSection extends StatelessWidget {
       firstByType.putIfAbsent(facility.type, () => facility);
     }
     final absentTypes = station.confirmedAbsentFacilityTypes;
-    final summaryLabels = <String>[];
-    for (final kind in _summaryKinds) {
-      final installed = kind.findInstalled(facilities, firstByType);
-      if (kind.knowledgeOf(installed, absentTypes) ==
-          _FacilityKnowledge.exists) {
-        summaryLabels.add(kind.label);
-      }
-    }
-    return _StationInfoContent(
-      tags: tags,
-      facilitySummary: summaryLabels.join(', '),
-    );
+    List<Widget> itemsOf(List<_FacilityKind> kinds) => [
+      for (final kind in kinds)
+        if (kind.knowledgeOf(
+              kind.findInstalled(facilities, firstByType),
+              absentTypes,
+            ) ==
+            _FacilityKnowledge.exists)
+          _FacilityTagItem(
+            key: Key('stationFacilitySummaryItem-${kind.label}'),
+            assetPath: kind.assetPath,
+            label: kind.label,
+          ),
+    ];
+    final summaryGroups = <_StationInfoSummaryGroup>[
+      for (final (title, kinds) in [
+        ('편의시설', _amenitySummaryKinds),
+        ('교통약자 시설', _accessibleSummaryKinds),
+      ])
+        if (itemsOf(kinds) case final items when items.isNotEmpty)
+          _StationInfoSummaryGroup(title: title, items: items),
+    ];
+    return _StationInfoContent(tags: tags, summaryGroups: summaryGroups);
   }
 
   /// 요약 목록에 넣지 않은 개별 시설. 탭하면 시설 상세를 연다.
@@ -321,7 +357,7 @@ class _StationInfoSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasTags = content.tags.isNotEmpty;
-    final hasSummary = content.facilitySummary.isNotEmpty;
+    final hasSummary = content.summaryGroups.isNotEmpty;
     return Column(
       key: const Key('stationInfoSection'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -342,15 +378,25 @@ class _StationInfoSection extends StatelessWidget {
             const SizedBox(height: 14),
           ] else
             const SizedBox(height: EasySubwaySpacing.md),
-          Text(
-            content.facilitySummary,
+          Column(
             key: const Key('stationFacilitySummary'),
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: EasySubwayFontWeight.regular,
-              color: EasySubwayAccessibleColors.secondaryText,
-              height: 1.5,
-            ),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, group) in content.summaryGroups.indexed) ...[
+                if (index > 0) ...[
+                  const SizedBox(height: 18),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: EasySubwayAccessibleColors.borderSubtle,
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                _StationDetailSectionTitle(title: group.title),
+                const SizedBox(height: 12),
+                _FacilityTagGrid(items: group.items),
+              ],
+            ],
           ),
         ],
       ],
@@ -359,15 +405,19 @@ class _StationInfoSection extends StatelessWidget {
 }
 
 class _StationInfoContent {
-  const _StationInfoContent({
-    required this.tags,
-    required this.facilitySummary,
-  });
+  const _StationInfoContent({required this.tags, required this.summaryGroups});
 
   final List<Widget> tags;
-  final String facilitySummary;
+  final List<_StationInfoSummaryGroup> summaryGroups;
 
-  bool get isEmpty => tags.isEmpty && facilitySummary.isEmpty;
+  bool get isEmpty => tags.isEmpty && summaryGroups.isEmpty;
+}
+
+class _StationInfoSummaryGroup {
+  const _StationInfoSummaryGroup({required this.title, required this.items});
+
+  final String title;
+  final List<Widget> items;
 }
 
 /// 시설 유형 하나에 대해 이 역이 아는 상태.
@@ -375,10 +425,11 @@ class _StationInfoContent {
 /// 확인한 유형이 [confirmedAbsent]가 된다. 그 밖에는 모르는 값이라 목록에 넣지 않는다.
 enum _FacilityKnowledge { exists, confirmedAbsent, unknown }
 
-/// 원천 시설 목록에서 한 유형을 찾는 규칙과 그 이름.
+/// 원천 시설 목록에서 한 유형을 찾는 규칙과 그 칸의 표시 정보.
 class _FacilityKind {
   const _FacilityKind({
     required this.label,
+    required this.assetPath,
     required this.types,
     required this.keywords,
     this.matchesDescription = false,
@@ -386,6 +437,7 @@ class _FacilityKind {
   });
 
   final String label;
+  final String assetPath;
   final List<String> types;
   final List<String> keywords;
   final bool matchesDescription;
@@ -442,23 +494,25 @@ class _TagRule {
 
 class _FacilityTagItem extends StatelessWidget {
   const _FacilityTagItem({
+    super.key,
     required this.assetPath,
     required this.label,
-    required this.tag,
+    this.tag,
     this.announcement,
   });
 
   final String assetPath;
   final String label;
-  final String tag;
+  final String? tag;
   final String? announcement;
 
   @override
   Widget build(BuildContext context) {
+    final text = tag == null ? label : '$label $tag';
     // 상용 지하철 서비스처럼 `승강장 중앙` 한 줄 글자로 쓴다. 값을 상자로 감싸지 않는다.
     return Semantics(
       container: true,
-      label: announcement ?? '$label $tag',
+      label: announcement ?? text,
       excludeSemantics: true,
       child: Row(
         children: [
@@ -472,7 +526,7 @@ class _FacilityTagItem extends StatelessWidget {
           const SizedBox(width: EasySubwaySpacing.md),
           Flexible(
             child: Text(
-              '$label $tag',
+              text,
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: EasySubwayFontWeight.regular,
