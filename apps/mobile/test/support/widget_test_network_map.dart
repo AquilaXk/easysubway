@@ -3011,8 +3011,8 @@ void _registerNetworkMapWidgetTests() {
     await _openSavedItemsScreen(tester);
     // 카테고리 진입·알림 카드 없이 시설이 인라인 행으로 바로 보인다(#1569).
     expect(find.text('시설'), findsOneWidget);
-    expect(find.text('3번 출구 엘리베이터'), findsOneWidget);
-    expect(find.text('2번 출구 엘리베이터'), findsOneWidget);
+    expect(find.text(keepWordsWhole('3번 출구 엘리베이터')), findsOneWidget);
+    expect(find.text(keepWordsWhole('2번 출구 엘리베이터')), findsOneWidget);
     expectNoForbiddenUserCopy(tester);
   });
 

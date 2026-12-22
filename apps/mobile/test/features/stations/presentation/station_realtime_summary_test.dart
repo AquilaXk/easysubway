@@ -51,12 +51,42 @@ void main() {
     );
     expect(find.text('실시간 정보 확인 중'), findsOneWidget);
 
-    // unavailable: 조회 실패는 제목·오류 블록 없이 영역을 비운다.
+    // unavailable: 제공자 안내 문구를 제목·오류 블록 없이 영역에 보여 준다.
     await pump(
       tester,
-      const RealtimeSnapshot(status: RealtimeSnapshotStatus.unavailable),
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'EMPTY_PROVIDER_RESULT',
+        message: '지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.',
+      ),
     );
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.text('지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.'), findsOneWidget);
+
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'PROVIDER_ERROR',
+        message: '실시간 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. 역 정보와 경로 검색은 계속 제공합니다.',
+      ),
+    );
+    expect(
+      find.text('실시간 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요. 역 정보와 경로 검색은 계속 제공합니다.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('네트워크 전송 실패는 영역을 비워 스낵바와 중복 안내하지 않는다', (tester) async {
+    await pump(
+      tester,
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'NETWORK_ERROR',
+        message: '인터넷 연결을 확인하지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.',
+        isNetworkFailure: true,
+      ),
+    );
     expect(find.byType(Text), findsNothing);
   });
 
@@ -545,17 +575,18 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('실시간 오류 상태는 오류 라벨과 다시 시도 안내를 남기지 않는다', (tester) async {
+  testWidgets('제공자 오류 상태는 오류 라벨과 다시 시도 버튼 없이 안내 문구만 남긴다', (tester) async {
     final handle = tester.ensureSemantics();
-    await pump(
-      tester,
-      const RealtimeSnapshot(status: RealtimeSnapshotStatus.unavailable),
-    );
+    await pump(tester, const RealtimeSnapshot.unavailable());
 
-    expect(find.bySemanticsLabel(RegExp('^실시간 열차')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^실시간 열차')), findsOneWidget);
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     expect(find.textContaining('다시 시도할 수 있어요'), findsNothing);
     expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    expect(
+      find.text('실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.'),
+      findsOneWidget,
+    );
     handle.dispose();
   });
 

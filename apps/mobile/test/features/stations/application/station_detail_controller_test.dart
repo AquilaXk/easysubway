@@ -329,6 +329,77 @@ void main() {
     expect(snapshot.message, serverMessage);
     expect(snapshot.message, isNot(contains('PROVIDER_ERROR')));
     expect(snapshot.message, isNot(contains('MAPPING_MISSING')));
+    expect(snapshot.isNetworkFailure, isFalse);
+    expect(controller.realtimeFailureCount, 0);
+  });
+
+  test('서버 EMPTY_PROVIDER_RESULT는 네트워크 실패로 세지 않고 안내 문구를 유지한다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '23',
+      ),
+    ]);
+    const serverMessage = '지금 확인되는 실시간 도착 정보가 없습니다. 시간표를 확인해 주세요.';
+    final realtimeRepo = _PerLineRealtimeRepo({
+      'seoul-2': RealtimeSnapshot.fromJson({
+        'status': 'UNAVAILABLE',
+        'fallbackCode': 'EMPTY_PROVIDER_RESULT',
+        'message': serverMessage,
+        'arrivals': <Object?>[],
+      }),
+    });
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-gangnam');
+
+    final snapshot = controller.state.realtimeSnapshot;
+    expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+    expect(snapshot.fallbackCode, 'EMPTY_PROVIDER_RESULT');
+    expect(snapshot.message, serverMessage);
+    expect(snapshot.isNetworkFailure, isFalse);
+    expect(controller.realtimeFailureCount, 0);
+  });
+
+  test('전송 예외만 네트워크 실패로 세고 스낵바용 상태를 남긴다', () async {
+    final searchRepo = _TransferStationSearchRepo(const [
+      StationSearchLine(
+        id: 'seoul-2',
+        name: '수도권 2호선',
+        color: '#00A84D',
+        stationCode: '23',
+      ),
+    ]);
+    final realtimeRepo = _PerLineRealtimeRepo(
+      const {},
+      errorByLineId: {
+        'seoul-2': const RealtimeException(
+          '인터넷 연결을 확인하지 못했어요.',
+          isNetworkFailure: true,
+        ),
+      },
+    );
+    final controller = StationDetailController(
+      repository: searchRepo,
+      realtimeRepository: realtimeRepo,
+      enableRealtimePolling: false,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.load('station-gangnam');
+
+    final snapshot = controller.state.realtimeSnapshot;
+    expect(snapshot.status, RealtimeSnapshotStatus.unavailable);
+    expect(snapshot.fallbackCode, 'NETWORK_ERROR');
+    expect(snapshot.isNetworkFailure, isTrue);
+    expect(controller.realtimeFailureCount, 1);
   });
 
   test(
@@ -558,7 +629,12 @@ void main() {
           ),
         ],
       ),
-      const RealtimeSnapshot.unavailable(),
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'NETWORK_ERROR',
+        message: '인터넷 연결을 확인하지 못했어요.',
+        isNetworkFailure: true,
+      ),
     ]);
     final controller = StationDetailController(
       repository: searchRepo,

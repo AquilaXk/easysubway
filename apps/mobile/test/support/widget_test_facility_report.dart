@@ -108,7 +108,7 @@ void _registerFacilityReportWidgetTests() {
         findsOneWidget,
       );
       expect(find.text('상록수역'), findsOneWidget);
-      expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
+      expect(find.text(keepWordsWhole('1번 출구 엘리베이터')), findsOneWidget);
       expect(find.text('대상'), findsOneWidget);
       expect(find.text('어떤 일인가요?'), findsOneWidget);
       expect(find.bySemanticsLabel('고장 선택됨'), findsOneWidget);
@@ -275,7 +275,7 @@ void _registerFacilityReportWidgetTests() {
     expect(find.text('시설 알려주기'), findsNothing);
     expect(find.text('대상'), findsOneWidget);
     expect(find.text('상록수역'), findsOneWidget);
-    expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
+    expect(find.text(keepWordsWhole('1번 출구 엘리베이터')), findsOneWidget);
     expect(find.text('어떤 일인가요?'), findsOneWidget);
     expect(find.byKey(const Key('facilityReportType-BROKEN')), findsOneWidget);
     expect(find.byType(ListTile), findsWidgets);

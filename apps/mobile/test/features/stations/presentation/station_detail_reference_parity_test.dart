@@ -370,7 +370,7 @@ void main() {
     expect(find.text('승강장 양쪽'), findsNothing);
   });
 
-  testWidgets('실시간 조회 실패는 고정 오류 블록과 다시 시도 버튼 없이 영역을 비운다', (tester) async {
+  testWidgets('실시간 제공자 오류는 고정 오류 블록과 다시 시도 버튼 없이 안내 문구를 보여 준다', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -392,7 +392,10 @@ void main() {
     expect(find.text('지금 열차'), findsNothing);
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
-    expect(find.textContaining('역 정보와 경로 검색'), findsNothing);
+    expect(
+      find.text('실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.'),
+      findsOneWidget,
+    );
   });
 }
 

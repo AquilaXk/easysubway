@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import '../../core/network/api_client.dart';
@@ -350,6 +351,7 @@ class RealtimeSnapshot {
     this.message = '',
     this.receivedAt = '',
     this.arrivals = const [],
+    this.isNetworkFailure = false,
   });
 
   const RealtimeSnapshot.loading()
@@ -357,14 +359,16 @@ class RealtimeSnapshot {
       fallbackCode = '',
       message = '',
       receivedAt = '',
-      arrivals = const [];
+      arrivals = const [],
+      isNetworkFailure = false;
 
   const RealtimeSnapshot.unavailable()
     : status = RealtimeSnapshotStatus.unavailable,
       fallbackCode = 'PROVIDER_ERROR',
       message = '실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.',
       receivedAt = '',
-      arrivals = const [];
+      arrivals = const [],
+      isNetworkFailure = false;
 
   factory RealtimeSnapshot.fromJson(Map<String, Object?> json) {
     final status = _statusFrom(_string(json, 'status'));
@@ -388,6 +392,10 @@ class RealtimeSnapshot {
   final String message;
   final String receivedAt;
   final List<RealtimeArrival> arrivals;
+
+  /// 소켓·타임아웃 같은 전송 계층 실패인지 구분한다. 서버가 정상 응답으로
+  /// 돌려준 UNAVAILABLE(운행 종료·제공자 오류)은 false다.
+  final bool isNetworkFailure;
 
   String get summaryText {
     if (arrivals.isEmpty) {
@@ -453,6 +461,16 @@ class RealtimeApiRepository
       return RealtimeSnapshot.fromJson(data);
     } on RealtimeException {
       rethrow;
+    } on ApiException catch (error, stackTrace) {
+      if (_isRealtimeTransportFailure(error)) {
+        throw RealtimeException(error.message, isNetworkFailure: true);
+      }
+      reportMobileError(
+        error,
+        stackTrace,
+        context: '실시간 도착 정보 조회 중 예외가 발생했습니다.',
+      );
+      throw const RealtimeException('실시간 정보를 불러오지 못했어요.');
     } catch (error, stackTrace) {
       reportMobileError(
         error,
@@ -564,12 +582,20 @@ class UnavailableRealtimeRepository
 }
 
 class RealtimeException implements Exception {
-  const RealtimeException(this.message);
+  const RealtimeException(this.message, {this.isNetworkFailure = false});
 
   final String message;
 
+  /// 실제 소켓·타임아웃 전송 실패일 때만 true다.
+  final bool isNetworkFailure;
+
   @override
   String toString() => message;
+}
+
+bool _isRealtimeTransportFailure(ApiException error) {
+  final cause = error.cause;
+  return cause is SocketException || cause is TimeoutException;
 }
 
 RealtimeSnapshotStatus _statusFrom(String status) {

@@ -456,6 +456,7 @@ RealtimeSnapshot _filterRealtimeSnapshot(
     fallbackCode: snapshot.fallbackCode,
     message: snapshot.message,
     receivedAt: snapshot.receivedAt,
+    isNetworkFailure: snapshot.isNetworkFailure,
     arrivals: [
       for (final arrival in snapshot.arrivals)
         if (arrival.lineId == lineId || arrival.lineId.isEmpty) arrival,

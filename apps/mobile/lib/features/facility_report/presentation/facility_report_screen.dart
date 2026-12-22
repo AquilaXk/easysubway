@@ -5,6 +5,7 @@ import '../../../accessible_design.dart';
 import '../../../app/easy_subway_family_app_bar.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_tile_group.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../application/facility_report_controller.dart';
@@ -174,7 +175,9 @@ class _FacilityReportScreenState extends State<FacilityReportScreen> {
                             height: 1.4,
                           ),
                           decoration: InputDecoration(
-                            hintText: '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
+                            hintText: keepWordsWhole(
+                              '예: 4번 출구 엘리베이터가 멈춰 있어요. (최대 1000자)',
+                            ),
                             hintMaxLines: 3,
                             hintStyle: TextStyle(
                               color: EasySubwayPalette.of(context).mutedText,

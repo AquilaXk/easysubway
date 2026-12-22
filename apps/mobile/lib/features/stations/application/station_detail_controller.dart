@@ -418,7 +418,8 @@ class StationDetailController extends ChangeNotifier {
     }
     final failed =
         realtimeRepository != null &&
-        realtime.merged.status == RealtimeSnapshotStatus.unavailable;
+        realtime.merged.status == RealtimeSnapshotStatus.unavailable &&
+        realtime.merged.isNetworkFailure;
     final retained = retainedSnapshot;
     final retainedLines =
         retainedLineSnapshots ?? const <String, RealtimeSnapshot>{};
@@ -551,10 +552,12 @@ class StationDetailController extends ChangeNotifier {
         ),
       );
     } on RealtimeException catch (error) {
+      final networkFailure = error.isNetworkFailure;
       return RealtimeSnapshot(
         status: RealtimeSnapshotStatus.unavailable,
-        fallbackCode: 'PROVIDER_ERROR',
+        fallbackCode: networkFailure ? 'NETWORK_ERROR' : 'PROVIDER_ERROR',
         message: '${error.message} 역 정보와 경로 검색은 계속 제공합니다.',
+        isNetworkFailure: networkFailure,
       );
     } catch (error, stackTrace) {
       reportMobileError(
@@ -603,12 +606,16 @@ class StationDetailController extends ChangeNotifier {
       );
     }
 
-    final unavailable = snapshots
+    final unavailableSnapshots = snapshots
         .where(
           (snapshot) => snapshot.status == RealtimeSnapshotStatus.unavailable,
         )
-        .firstOrNull;
+        .toList(growable: false);
+    final unavailable = unavailableSnapshots.firstOrNull;
     if (unavailable != null) {
+      final networkFailure = unavailableSnapshots.any(
+        (snapshot) => snapshot.isNetworkFailure,
+      );
       return RealtimeSnapshot(
         status: RealtimeSnapshotStatus.unavailable,
         fallbackCode: unavailable.fallbackCode.isEmpty
@@ -617,6 +624,7 @@ class StationDetailController extends ChangeNotifier {
         message: unavailable.message.trim().isEmpty
             ? const RealtimeSnapshot.unavailable().message
             : unavailable.message,
+        isNetworkFailure: networkFailure,
       );
     }
 

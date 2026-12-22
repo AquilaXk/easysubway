@@ -65,8 +65,10 @@ void main() {
     );
     final descriptionField = tester.widget<TextField>(descriptionInput);
     expect(descriptionField.maxLength, 1000);
-    expect(descriptionField.decoration?.hintText, contains('예:'));
-    expect(descriptionField.decoration?.hintText, contains('1000'));
+    final hintText =
+        descriptionField.decoration?.hintText?.replaceAll('\u2060', '') ?? '';
+    expect(hintText, contains('예:'));
+    expect(hintText, contains('1000'));
     expect(find.text('0/1000'), findsOneWidget);
     expect(find.text('사진 (선택)'), findsOneWidget);
     expect(find.text('0/1 (최대 1장)'), findsOneWidget);

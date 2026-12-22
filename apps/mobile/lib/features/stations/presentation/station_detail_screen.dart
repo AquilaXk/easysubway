@@ -221,6 +221,7 @@ class _StationDetailScreenState extends State<StationDetailScreen>
         context,
         context.l10n.stationDetailRealtimeUnavailable,
         duration: _realtimeUnavailableToastDuration,
+        keepWordsWholeMessage: true,
       );
     });
   }

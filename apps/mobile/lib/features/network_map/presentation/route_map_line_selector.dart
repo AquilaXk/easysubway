@@ -21,6 +21,10 @@ const _sheetButtonVisualSize = 28.0;
 
 const _revealDuration = Duration(milliseconds: 200);
 
+/// 가로 스크롤 노선 칩 줄 오른쪽 끝의 페이드 폭. 칩 글자가 경계에서
+/// 반토막 나 보이지 않게 가장자리를 부드럽게 가린다.
+const _chipFadeWidth = 24.0;
+
 /// 시트 격자의 가장 큰 열 수. 이름이 한 줄에 안 들어가면 2열, 1열로 줄인다.
 const _maxSheetColumns = 3;
 const _sheetTitleFontSize = 18.0;
@@ -102,28 +106,43 @@ class _RouteMapLineStripState extends State<RouteMapLineStrip> {
             child: Row(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(
-                      left: EasySubwaySpacing.md,
-                      right: EasySubwaySpacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        for (final choice in widget.choices)
-                          KeyedSubtree(
-                            key: _chipKeys.putIfAbsent(
-                              choice.lineId,
-                              GlobalKey.new,
-                            ),
-                            child: _LineChip(
-                              choice: choice,
-                              selected: choice.lineId == widget.selectedLineId,
-                              onTap: () => widget.onSelected(choice.lineId),
+                  child: Stack(
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(
+                          left: EasySubwaySpacing.md,
+                          right: _chipFadeWidth,
+                        ),
+                        child: Row(
+                          children: [
+                            for (final choice in widget.choices)
+                              KeyedSubtree(
+                                key: _chipKeys.putIfAbsent(
+                                  choice.lineId,
+                                  GlobalKey.new,
+                                ),
+                                child: _LineChip(
+                                  choice: choice,
+                                  selected:
+                                      choice.lineId == widget.selectedLineId,
+                                  onTap: () => widget.onSelected(choice.lineId),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            key: const Key('routeMapLineStripFade'),
+                            painter: _ChipEdgeMaskPainter(
+                              color: EasySubwayPalette.of(context).surface,
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 SizedBox(
@@ -212,6 +231,42 @@ class _LineChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 가로 스크롤 칩 줄 오른쪽 끝을 패널 바탕색으로 부드럽게 덮는 가장자리 마스크.
+/// 경계에 걸린 칩 글자가 반토막 나 보이지 않게 한다.
+class _ChipEdgeMaskPainter extends CustomPainter {
+  const _ChipEdgeMaskPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final maskWidth = math.min(_chipFadeWidth, size.width);
+    if (maskWidth <= 0 || size.height <= 0) {
+      return;
+    }
+    const steps = 16;
+    final stepWidth = maskWidth / steps;
+    for (var i = 0; i < steps; i++) {
+      final t = (i + 1) / steps;
+      final alpha = t * t * (3 - 2 * t);
+      final paint = Paint()..color = color.withValues(alpha: alpha);
+      canvas.drawRect(
+        Rect.fromLTWH(
+          size.width - maskWidth + i * stepWidth,
+          0,
+          stepWidth + 0.5,
+          size.height,
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChipEdgeMaskPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _SheetButton extends StatelessWidget {

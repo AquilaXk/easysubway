@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
 import '../../../core/ui/app_svg_icon.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../favorite_facility.dart';
 import '../../../mobile_error_reporter.dart';
@@ -798,7 +799,7 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            facility.displayName,
+                            keepWordsWhole(facility.displayName),
                             style: textTheme.bodyLarge?.copyWith(
                               color: EasySubwayPalette.of(context).text,
                               height: 1.25,

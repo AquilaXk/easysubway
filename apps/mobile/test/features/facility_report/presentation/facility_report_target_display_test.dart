@@ -1,4 +1,5 @@
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_repository.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_request.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_result.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
@@ -122,7 +123,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('사당역'), findsOneWidget);
-      expect(find.text('엘리베이터 1호기'), findsOneWidget);
+      expect(find.text(keepWordsWhole('엘리베이터 1호기')), findsOneWidget);
       expect(find.text('엘리베이터'), findsOneWidget);
       expect(find.text('정상 운행'), findsOneWidget);
       expect(find.text('ELEVATOR'), findsNothing);

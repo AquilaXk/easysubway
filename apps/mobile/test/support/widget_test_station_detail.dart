@@ -505,6 +505,7 @@ void _registerStationDetailWidgetTests() {
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
+
       expect(find.text('이용할 수 없어요'), findsOneWidget);
       expect(tester.getSemantics(summary).label, contains('이용할 수 없어요'));
       expectNoForbiddenUserCopy(tester);
@@ -1626,7 +1627,10 @@ void _registerStationDetailWidgetTests() {
     await tester.pumpAndSettle();
 
     // 첫 조회는 실패해 고정 오류 블록 없이 토스트만 보여준다.
-    expect(find.text('네트워크 연결 상태를 확인 후 다시 시도해주세요.'), findsOneWidget);
+    expect(
+      find.text(keepWordsWhole('네트워크 연결 상태를 확인 후 다시 시도해주세요.')),
+      findsOneWidget,
+    );
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     final retryButton = find.byKey(const Key('stationRealtimeRetryButton'));
     expect(retryButton, findsNothing);

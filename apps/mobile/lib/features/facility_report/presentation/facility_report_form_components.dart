@@ -4,6 +4,7 @@ import '../../../accessible_design.dart';
 import '../../../core/format/station_name_format.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../application/facility_report_state.dart';
 import '../domain/facility_report_result.dart';
@@ -169,7 +170,7 @@ class FacilityReportHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  target.facilityName,
+                  keepWordsWhole(target.facilityName),
                   style: textTheme.bodyLarge?.copyWith(
                     color: EasySubwayPalette.of(context).text,
                     height: 1.3,

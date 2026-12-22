@@ -2614,7 +2614,7 @@ void _registerSettingsWidgetTests() {
       // 시설도 카테고리 진입 없이 인라인 행으로 흡수됐다(#1569).
       expect(find.text('즐겨찾기한 시설'), findsNothing);
       expect(find.text('시설'), findsOneWidget);
-      expect(find.text('1번 출구 엘리베이터'), findsOneWidget);
+      expect(find.text(keepWordsWhole('1번 출구 엘리베이터')), findsOneWidget);
       expect(find.text('상록수역'), findsOneWidget);
       expect(find.text('정보 신뢰도 높음'), findsNothing);
       expect(find.text('출처 공식 파일'), findsNothing);

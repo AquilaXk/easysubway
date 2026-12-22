@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
+import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_line_choices.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_line_selector.dart';
 import 'package:flutter/material.dart';
@@ -226,6 +227,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(stripRect.contains(tester.getCenter(_chip('gtx-a'))), isTrue);
+    });
+
+    testWidgets('노선 칩 줄 오른쪽 끝은 잘린 글자 대신 24dp 페이드로 가린다', (tester) async {
+      useLogicalViewport(tester, const Size(360, 800));
+      await tester.pumpWidget(_app(_strip()));
+
+      expect(find.byKey(const Key('routeMapLineStripFade')), findsOneWidget);
+      final scrollView = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      expect(
+        scrollView.padding,
+        const EdgeInsets.only(left: EasySubwaySpacing.md, right: 24),
+      );
     });
 
     testWidgets('노선 칩 스크롤 영역과 전체 노선 버튼 사이에 1px 세로 구분선을 표시한다', (tester) async {

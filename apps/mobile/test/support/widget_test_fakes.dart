@@ -1564,7 +1564,10 @@ class _RetryRealtimeRepository implements RealtimeRepository {
   Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
     callCount++;
     if (callCount == 1) {
-      throw const RealtimeException('실시간 정보를 불러오지 못했어요.');
+      throw const RealtimeException(
+        '실시간 정보를 불러오지 못했어요.',
+        isNetworkFailure: true,
+      );
     }
     return const RealtimeSnapshot(
       status: RealtimeSnapshotStatus.fresh,

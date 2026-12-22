@@ -54,7 +54,7 @@ class StationRealtimeSummary extends StatelessWidget {
 
     final showArrivals =
         (isRealtimeResult || isUnavailable) && groups.isNotEmpty;
-    if (isUnavailable && !showArrivals) {
+    if (snapshot.isNetworkFailure) {
       return const SizedBox.shrink();
     }
     final rawSummary = isRealtimeResult
@@ -93,15 +93,17 @@ class StationRealtimeSummary extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: EasySubwayFontWeight.emphasis,
-                  color: EasySubwayPalette.of(context).text,
-                  height: 1.25,
+              if (title.isNotEmpty) ...[
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    color: EasySubwayPalette.of(context).text,
+                    height: 1.25,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
+                const SizedBox(height: 6),
+              ],
               Text(
                 summary,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/core/ui/route_role_dot.dart';
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/app/app_dependencies.dart';

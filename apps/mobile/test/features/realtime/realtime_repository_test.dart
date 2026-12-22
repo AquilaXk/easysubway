@@ -278,6 +278,35 @@ void main() {
     expect(snapshot.trainPositions.single.destination, '당고개');
   });
 
+  test('realtime API 저장소는 소켓 전송 예외를 네트워크 실패로 표시한다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final port = server.port;
+    await server.close();
+
+    final repository = RealtimeApiRepository(
+      baseUri: Uri.parse(
+        'http://${InternetAddress.loopbackIPv4.address}:$port',
+      ),
+    );
+
+    await expectLater(
+      repository.arrivals(
+        const RealtimeStationQuery(
+          stationId: 'station-gangnam',
+          lineId: 'seoul-2',
+          stationQueryName: '강남',
+        ),
+      ),
+      throwsA(
+        isA<RealtimeException>().having(
+          (error) => error.isNetworkFailure,
+          'isNetworkFailure',
+          isTrue,
+        ),
+      ),
+    );
+  });
+
   test('RealtimeTrainPositionQuery 동등성과 Unavailable 저장소 동작', () async {
     const q1 = RealtimeTrainPositionQuery(
       lineId: 'seoul-4',

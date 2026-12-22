@@ -43,7 +43,8 @@ void main() {
     for (final label in expectedLabels) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('제외하기'), findsNWidgets(expectedLabels.length));
+    expect(find.text('제외하기'), findsNWidgets(expectedLabels.length - 1));
+    expect(find.text('제외 해제'), findsOneWidget);
 
     for (var index = 1; index < expectedLabels.length; index++) {
       final previous = tester.getTopLeft(find.text(expectedLabels[index - 1]));
@@ -69,6 +70,12 @@ void main() {
     );
     expect(airportLabelSemantics.id, isNot(airportToggleSemantics.id));
     expect(airportToggleSemantics.label, '공항철도, 제외하기');
+    expect(
+      tester
+          .getSemantics(find.byKey(const Key('excludedLineToggle-1-express')))
+          .label,
+      '1호선 급행, 제외 해제',
+    );
     expect(
       airportToggleSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
       isTrue,

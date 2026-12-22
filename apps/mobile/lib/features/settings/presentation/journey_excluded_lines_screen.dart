@@ -218,12 +218,13 @@ class _ExcludeLineButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final actionLabel = selected ? '제외 해제' : '제외하기';
     return Semantics(
       key: controlKey,
       container: true,
       button: true,
       selected: selected,
-      label: '$label, 제외하기',
+      label: '$label, $actionLabel',
       onTap: onTap,
       child: ExcludeSemantics(
         child: SizedBox(
@@ -254,7 +255,7 @@ class _ExcludeLineButton extends StatelessWidget {
                     child: Center(
                       widthFactor: 1,
                       child: Text(
-                        '제외하기',
+                        actionLabel,
                         style: TextStyle(
                           color: selected
                               ? EasySubwayPalette.of(context).onPrimary

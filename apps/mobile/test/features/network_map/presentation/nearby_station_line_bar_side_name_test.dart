@@ -108,4 +108,27 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(_renderedFontSize(tester, '동대문역사문화공원'), greaterThanOrEqualTo(14));
   });
+
+  testWidgets('기본 글자 배율에서 6자 이웃역 이름도 말줄임 없이 끝까지 보인다', (tester) async {
+    await tester.pumpWidget(
+      _bar(
+        leftName: '양재시민의숲',
+        rightName: '판교',
+        stationName: '청계산입구',
+        width: 402,
+      ),
+    );
+
+    final capsuleRect = tester.getRect(
+      find.byKey(const Key('nearbyStationLineBarCapsule')),
+    );
+    final leftFinder = find.text('양재시민의숲');
+    final paragraph = _paragraph(tester, '양재시민의숲');
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(
+      tester.getRect(leftFinder).right,
+      lessThanOrEqualTo(capsuleRect.left),
+    );
+    expect(paragraph.textScaler.scale(14), lessThan(14));
+  });
 }

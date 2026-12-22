@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
@@ -105,7 +106,7 @@ class NetworkMapNearbyPanelShell extends StatelessWidget {
       ),
     );
 
-    return Material(
+    final panelMaterial = Material(
       key: const Key('networkMapNearbyStationPanel'),
       color: surfaceColor,
       elevation: 0,
@@ -120,6 +121,19 @@ class NetworkMapNearbyPanelShell extends StatelessWidget {
               child: panel,
             )
           : panel,
+    );
+    if (!expanded) {
+      return panelMaterial;
+    }
+    // 확장 패널이 상태바까지 덮으므로 패널 바탕 밝기에 맞춰 아이콘을 어둡게
+    // 또는 밝게 그린다. 흰 패널 위 흰 아이콘으로 시계·신호가 사라지지 않게 한다.
+    final overlayStyle =
+        ThemeData.estimateBrightnessForColor(surfaceColor) == Brightness.dark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: panelMaterial,
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:easysubway_mobile/features/favorites/favorite_facility.dart';
 import 'package:easysubway_mobile/features/favorites/presentation/favorite_home_screen.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -360,7 +361,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final nameRect = tester.getRect(find.text('교통약자용 3번 출구 휠체어리프트'));
+      final nameRect = tester.getRect(
+        find.text(keepWordsWhole('교통약자용 3번 출구 휠체어리프트')),
+      );
       final removeFinder = find.byKey(
         const Key('favoriteFacilityRemoveButton-fac-long'),
       );

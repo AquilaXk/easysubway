@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import '../../../core/network/api_client.dart';
 import '../../../mobile_error_reporter.dart';
 import '../domain/train_search_models.dart';
@@ -24,7 +27,7 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
     if (type != null) parameters['trainType'] = type.apiValue;
 
     try {
-      final response = await _apiClient.getJson(
+      final response = await _getWithTransportRetry(
         Uri(
           path: '/api/v1/trains/stations',
           queryParameters: parameters,
@@ -69,7 +72,7 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
     }
 
     try {
-      final response = await _apiClient.getJson(
+      final response = await _getWithTransportRetry(
         Uri(
           path: '/api/v1/trains/search',
           queryParameters: parameters,
@@ -95,6 +98,29 @@ class ApiTrainSearchRepository implements TrainSearchRepository {
         '기차 시간표 응답을 확인하지 못했습니다.',
       );
     }
+  }
+
+  /// 첫 요청이 소켓·타임아웃으로 끊기면 한 번만 다시 요청한다. 조회는 읽기
+  /// 전용이라 중복 요청 부작용이 없고, 직후 재시도에서 성공하는 일시적 전송
+  /// 실패를 사용자 오류 화면으로 노출하지 않는다.
+  Future<ApiResponse> _getWithTransportRetry(String path) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await _apiClient.getJson(path);
+      } on ApiException catch (error) {
+        if (attempt == 0 && _isRetryableTransportFailure(error)) {
+          continue;
+        }
+        rethrow;
+      }
+    }
+  }
+
+  bool _isRetryableTransportFailure(ApiException error) {
+    final cause = error.cause;
+    return cause is SocketException ||
+        cause is TimeoutException ||
+        cause is HttpException;
   }
 
   Object? _requireSuccessData(ApiResponse response) {

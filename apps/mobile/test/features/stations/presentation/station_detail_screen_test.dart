@@ -11,9 +11,13 @@ import 'package:easysubway_mobile/features/stations/presentation/station_detail_
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _realtimeUnavailableToastMessage = '네트워크 연결 상태를 확인 후 다시 시도해주세요.';
+final _realtimeUnavailableToastText = keepWordsWhole(
+  _realtimeUnavailableToastMessage,
+);
 
 void main() {
   testWidgets('StationDetailScreen은 앱 라이프사이클 변화 시 실시간 폴링을 중단 및 재개한다', (
@@ -265,7 +269,11 @@ void main() {
 
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
-    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(find.text(_realtimeUnavailableToastText), findsNothing);
+    expect(
+      find.text('실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.'),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
     await tester.pump();
 
@@ -300,9 +308,31 @@ void main() {
     expect(find.text('성수(외선)행'), findsOneWidget);
   });
 
-  testWidgets('실시간 조회 실패는 고정 오류 블록 대신 3초 토스트를 보여 주고 스크린리더에 공지한다', (
-    tester,
-  ) async {
+  testWidgets('제공자 오류 안내는 영역에 표시하고 네트워크 오류 토스트는 띄우지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StationDetailScreen(
+            repository: _FakeStationSearchRepository(),
+            realtimeRepository: _AlwaysUnavailableRealtimeRepository(),
+            stationId: 'station-sangnoksu',
+            enableRealtimePolling: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(_realtimeUnavailableToastText), findsNothing);
+    expect(find.text('실시간 정보 확인 불가'), findsNothing);
+    expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
+    expect(
+      find.text('실시간 정보를 불러오지 못했어요. 역 정보와 경로 검색은 계속 제공합니다.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('네트워크 전송 실패는 3초 토스트를 보여 주고 스크린리더에 공지한다', (tester) async {
     final announcements = <Object?>[];
     tester.binding.defaultBinaryMessenger.setMockMessageHandler(
       SystemChannels.accessibility.name,
@@ -323,7 +353,7 @@ void main() {
         home: Scaffold(
           body: StationDetailScreen(
             repository: _FakeStationSearchRepository(),
-            realtimeRepository: _AlwaysUnavailableRealtimeRepository(),
+            realtimeRepository: _NetworkFailureRealtimeRepository(),
             stationId: 'station-sangnoksu',
             enableRealtimePolling: false,
           ),
@@ -332,7 +362,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(find.text(_realtimeUnavailableToastText), findsOneWidget);
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
     expect(find.textContaining('역 정보와 경로 검색'), findsNothing);
@@ -347,7 +377,7 @@ void main() {
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text(_realtimeUnavailableToastMessage), findsNothing);
+    expect(find.text(_realtimeUnavailableToastText), findsNothing);
   });
 
   testWidgets('실시간 새로고침 실패는 기존 도착 정보를 유지하고 같은 토스트를 중복 없이 다시 보여 준다', (
@@ -369,8 +399,18 @@ void main() {
           ),
         ],
       ),
-      const RealtimeSnapshot.unavailable(),
-      const RealtimeSnapshot.unavailable(),
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'NETWORK_ERROR',
+        message: '인터넷 연결을 확인하지 못했어요.',
+        isNetworkFailure: true,
+      ),
+      const RealtimeSnapshot(
+        status: RealtimeSnapshotStatus.unavailable,
+        fallbackCode: 'NETWORK_ERROR',
+        message: '인터넷 연결을 확인하지 못했어요.',
+        isNetworkFailure: true,
+      ),
     ]);
     await tester.pumpWidget(
       MaterialApp(
@@ -387,7 +427,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('성수(외선)행'), findsOneWidget);
-    expect(find.text(_realtimeUnavailableToastMessage), findsNothing);
+    expect(find.text(_realtimeUnavailableToastText), findsNothing);
 
     await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
     await tester.pumpAndSettle();
@@ -396,14 +436,14 @@ void main() {
     expect(find.text('2분'), findsOneWidget);
     expect(find.text('실시간 정보 확인 불가'), findsNothing);
     expect(find.byKey(const Key('stationRealtimeRetryButton')), findsNothing);
-    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(find.text(_realtimeUnavailableToastText), findsOneWidget);
     expect(realtimeRepository.callCount, 2);
 
     await tester.tap(find.byKey(const Key('stationDetailRefreshButton')));
     await tester.pumpAndSettle();
 
     expect(find.text('성수(외선)행'), findsOneWidget);
-    expect(find.text(_realtimeUnavailableToastMessage), findsOneWidget);
+    expect(find.text(_realtimeUnavailableToastText), findsOneWidget);
     expect(realtimeRepository.callCount, 3);
     expect(tester.takeException(), isNull);
   });
@@ -711,6 +751,13 @@ class _AlwaysUnavailableRealtimeRepository implements RealtimeRepository {
   @override
   Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
     return const RealtimeSnapshot.unavailable();
+  }
+}
+
+class _NetworkFailureRealtimeRepository implements RealtimeRepository {
+  @override
+  Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) async {
+    throw const RealtimeException('인터넷 연결을 확인하지 못했어요.', isNetworkFailure: true);
   }
 }
 

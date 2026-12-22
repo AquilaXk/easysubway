@@ -157,19 +157,20 @@ class AppDependencies {
         enablePushNotifications ||
         notificationRepository != null ||
         notificationPermissionProvider != null;
-    // 로컬 Drift 알림 설정 저장소는 기기 내 SQLite(app_preferences)만 사용하므로
-    // 원격 푸시 토큰 수집 플래그(enablePushNotifications)와 무관하게 연결한다.
+    // 푸시 수집이 꺼진 릴리즈 빌드에서는 알림 설정 토글이 저장돼도 실제 알림
+    // 경로가 없으므로 설정 진입 자체를 숨긴다. 원격 API 저장소 대신 로컬 Drift를
+    // 쓰는 빌드도 푸시가 켜져 있을 때만 연결한다.
     final resolvedNotificationRepository =
         notificationRepository ??
-        (userDatabase != null
+        (!pushNotificationsEnabled
+            ? null
+            : userDatabase != null
             ? DriftNotificationSettingsRepository(userDatabase: userDatabase)
-            : (pushNotificationsEnabled
-                  ? _defaultNotificationSettingsRepository(
-                      baseUri: requireBaseUri,
-                      authProvider: notificationSettingsAuthProvider,
-                      createApiClient: ownApiClient,
-                    )
-                  : null));
+            : _defaultNotificationSettingsRepository(
+                baseUri: requireBaseUri,
+                authProvider: notificationSettingsAuthProvider,
+                createApiClient: ownApiClient,
+              ));
     final resolvedNotificationPermissionProvider = pushNotificationsEnabled
         ? notificationPermissionProvider
         : null;

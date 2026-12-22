@@ -176,7 +176,7 @@ void main() {
   });
 
   test(
-    '로컬 userDatabase가 있으면 enablePushNotifications가 false여도 로컬 알림 설정 저장소를 연결한다',
+    'enablePushNotifications가 false면 로컬 userDatabase가 있어도 알림 설정 저장소를 연결하지 않는다',
     () async {
       final catalogDatabase = CatalogDatabase.memory();
       final userDatabase = user_db.UserDatabase.memory();
@@ -196,8 +196,31 @@ void main() {
         },
         enablePushNotifications: false,
       );
+      addTearDown(() => dependencies.close(force: true));
 
       expect(apiBaseReads, 0);
+      expect(dependencies.notificationRepository, isNull);
+      expect(dependencies.notificationPermissionProvider, isNull);
+    },
+  );
+
+  test(
+    'enablePushNotifications가 true이고 로컬 userDatabase가 있으면 로컬 알림 설정 저장소를 연결한다',
+    () async {
+      final catalogDatabase = CatalogDatabase.memory();
+      final userDatabase = user_db.UserDatabase.memory();
+      addTearDown(catalogDatabase.close);
+      addTearDown(userDatabase.close);
+      await catalogDatabase.seedBaselineIfEmpty();
+
+      final dependencies = AppDependencies.resolve(
+        catalogDatabase: catalogDatabase,
+        userDatabase: userDatabase,
+        apiBaseUri: () => null,
+        enablePushNotifications: true,
+      );
+      addTearDown(() => dependencies.close(force: true));
+
       expect(
         dependencies.notificationRepository,
         isA<DriftNotificationSettingsRepository>(),

@@ -4,6 +4,7 @@ import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_data_source_toggle.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/network_map_nearby_panel_shell.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(NetworkMapNearbyPanelShell shell) => MaterialApp(
@@ -122,6 +123,36 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('expanded shell은 패널 바탕 밝기에 맞는 상태바 아이콘 스타일을 지정한다', (tester) async {
+    for (final (surfaceColor, expectedStyle) in [
+      (EasySubwayAccessibleColors.surfaceDefault, SystemUiOverlayStyle.dark),
+      (const Color(0xFF101828), SystemUiOverlayStyle.light),
+    ]) {
+      await tester.pumpWidget(
+        _host(
+          NetworkMapNearbyPanelShell(
+            expanded: true,
+            lineTabs: const [],
+            onClose: () {},
+            body: const SizedBox(key: Key('nearbyBody'), height: 132),
+            surfaceColor: surfaceColor,
+            borderColor: EasySubwayAccessibleColors.borderSubtle,
+            contentPrimaryColor: EasySubwayAccessibleColors.contentPrimary,
+            expandedDetail: const SizedBox(key: Key('nearbyDetail')),
+          ),
+        ),
+      );
+
+      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.ancestor(
+          of: find.byKey(const Key('networkMapNearbyStationPanelExpanded')),
+          matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        ),
+      );
+      expect(region.value, expectedStyle);
+    }
   });
 
   test('root는 public nearby panel shell을 사용하고 private shell이 없다', () {

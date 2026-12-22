@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../accessible_design.dart';
 import '../ui/app_svg_icon.dart';
+import '../ui/word_joiner_text.dart';
 
 /// 에러 문구를 스크린리더에 즉시 공지한다.
 Future<void> announceErrorMessage(
@@ -31,17 +32,21 @@ void showAnnouncedErrorSnackBar(
   String? correlationId,
   SnackBarAction? action,
   Duration duration = const Duration(seconds: 4),
+  bool keepWordsWholeMessage = false,
 }) {
   unawaited(announceErrorMessage(message, context: context));
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) {
     return;
   }
+  final visualMessage = keepWordsWholeMessage
+      ? keepWordsWhole(message)
+      : message;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(visualMessage),
         duration: duration,
         action:
             action ??

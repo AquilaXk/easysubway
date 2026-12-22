@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:easysubway_mobile/core/network/api_client.dart';
 import 'package:easysubway_mobile/features/train_search/data/train_search_repository.dart';
 import 'package:easysubway_mobile/features/train_search/domain/train_search_models.dart';
@@ -66,6 +68,33 @@ TrainSearchCriteria _criteria({DateTime? returnDate}) => TrainSearchCriteria(
   returnDate: returnDate,
   trainType: TrainSearchTrainType.ktx,
 );
+
+class _RetryingTransportApiClient extends ApiClient {
+  _RetryingTransportApiClient({
+    required this.responses,
+    this.failuresBeforeSuccess = 1,
+  }) : super(baseUri: Uri.parse('https://example.test'));
+
+  final List<ApiResponse> responses;
+  final int failuresBeforeSuccess;
+  int calls = 0;
+
+  @override
+  Future<ApiResponse> getJson(
+    String path, {
+    Map<String, String> headers = const {},
+  }) async {
+    calls++;
+    if (calls <= failuresBeforeSuccess) {
+      throw ApiException(
+        '인터넷 연결을 확인하지 못했어요.',
+        path: path,
+        cause: const SocketException('Connection reset by peer'),
+      );
+    }
+    return responses.removeAt(0);
+  }
+}
 
 void main() {
   test('역 검색 query와 열차종을 URI encode하고 strict station을 반환한다', () async {
@@ -376,6 +405,45 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('첫 조회의 소켓 전송 실패는 한 번 자동 재시도해 성공 결과를 돌려준다', () async {
+    final api = _RetryingTransportApiClient(
+      responses: [
+        _response(
+          200,
+          _success({
+            'observedAt': '2026-07-19T12:00:00Z',
+            'outbound': [_journey()],
+            'inbound': <Object?>[],
+          }),
+        ),
+      ],
+    );
+
+    final result = await ApiTrainSearchRepository(api).search(_criteria());
+
+    expect(result.outbound.single.trainNumber, '101');
+    expect(api.calls, 2);
+  });
+
+  test('전송 실패가 재시도에서도 이어지면 network failure로 종료한다', () async {
+    final api = _RetryingTransportApiClient(
+      failuresBeforeSuccess: 2,
+      responses: const [],
+    );
+
+    await expectLater(
+      ApiTrainSearchRepository(api).search(_criteria()),
+      throwsA(
+        isA<TrainSearchException>().having(
+          (error) => error.kind,
+          'kind',
+          TrainSearchFailureKind.network,
+        ),
+      ),
+    );
+    expect(api.calls, 2);
   });
 
   test('base URI가 없으면 명시적 unavailable repository로 종료한다', () async {

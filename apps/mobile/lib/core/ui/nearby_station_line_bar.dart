@@ -395,7 +395,7 @@ class _SideName extends StatelessWidget {
   ) {
     final scaler = MediaQuery.textScalerOf(context);
     final scale = scaler.scale(_style.fontSize!) / _style.fontSize!;
-    if (scale <= 1 || !maxWidth.isFinite) {
+    if (!maxWidth.isFinite) {
       return scaler;
     }
     final painter = TextPainter(
@@ -418,8 +418,17 @@ class _SideName extends StatelessWidget {
     }
     // 글자 폭은 배율에 정확히 비례하지 않아(자간·반올림) 약간 여유를 둔다.
     final fitting = scale * fitRatio * _fitMargin;
-    return scaler.clamp(maxScaleFactor: fitting < 1 ? 1 : fitting);
+    // 기본 글자 배율에서는 14pt 아래로도 줄여 `양재시민의숲` 같은 6자 역명을
+    // 말줄임 없이 보여 준다. 큰 글자 설정에서는 대비 기준을 지키도록 14pt를
+    // 하한으로 두고 넘치면 말줄임한다.
+    final minimumScale = scale <= 1.0 ? _normalScaleMinimum : 1.0;
+    final targetScale = fitting < minimumScale ? minimumScale : fitting;
+    if (targetScale >= scale) {
+      return scaler;
+    }
+    return scaler.clamp(maxScaleFactor: targetScale);
   }
 
   static const _fitMargin = 0.97;
+  static const _normalScaleMinimum = 0.75;
 }
