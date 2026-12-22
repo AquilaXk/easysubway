@@ -20,15 +20,15 @@ const REPORT_PATH = 'backend/build/reports/jacoco/test/jacocoTestReport.xml';
 const SOURCE_PREFIX = 'backend/src/main/java/com/easysubway/';
 const TEST_SOURCE_PREFIX = 'backend/src/test/java/';
 const REMEDIATION = 'Run the affected backend tests with jacocoTestReport (JAVA_HOME set to Temurin 21) and retry.';
+const GIT_EXECUTABLE = '/usr/bin/git';
 
 function runGit(repositoryRoot, args) {
   try {
     return {
       ok: true,
-      stdout: execFileSync('git', args, {
+      stdout: execFileSync(GIT_EXECUTABLE, args, {
         cwd: repositoryRoot,
         encoding: 'utf8',
-        env: process.env,
         maxBuffer: 16 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'ignore'],
       }),
