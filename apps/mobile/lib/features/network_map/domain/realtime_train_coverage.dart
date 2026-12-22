@@ -11,6 +11,7 @@ class RealtimeCoveredLine {
     required this.providerLineId,
     required this.providerLineName,
     required this.badgeShortLabel,
+    this.supportsTrainCongestion = false,
   });
 
   final String lineId;
@@ -19,6 +20,9 @@ class RealtimeCoveredLine {
 
   /// 열차 지붕 원형 배지에 들어가는 1~3자 약칭(바탕층 원형 환승 배지 표기와 일치).
   final String badgeShortLabel;
+
+  /// 이 노선이 실시간 칸별 혼잡도 조회를 지원하는지 여부.
+  final bool supportsTrainCongestion;
 }
 
 /// 수도권 실시간 열차 위치 지원 19개 노선.
@@ -34,6 +38,7 @@ const List<RealtimeCoveredLine> kRealtimeCoveredLines = <RealtimeCoveredLine>[
     providerLineId: '1002',
     providerLineName: '2호선',
     badgeShortLabel: '2',
+    supportsTrainCongestion: true,
   ),
   RealtimeCoveredLine(
     lineId: 'line-41a8c75ec9d8',
@@ -46,12 +51,14 @@ const List<RealtimeCoveredLine> kRealtimeCoveredLines = <RealtimeCoveredLine>[
     providerLineId: '1004',
     providerLineName: '4호선',
     badgeShortLabel: '4',
+    supportsTrainCongestion: true,
   ),
   RealtimeCoveredLine(
     lineId: 'line-80fc4d5350d4',
     providerLineId: '1005',
     providerLineName: '5호선',
     badgeShortLabel: '5',
+    supportsTrainCongestion: true,
   ),
   RealtimeCoveredLine(
     lineId: 'line-3f41718e0833',
@@ -64,6 +71,7 @@ const List<RealtimeCoveredLine> kRealtimeCoveredLines = <RealtimeCoveredLine>[
     providerLineId: '1007',
     providerLineName: '7호선',
     badgeShortLabel: '7',
+    supportsTrainCongestion: true,
   ),
   RealtimeCoveredLine(
     lineId: 'line-2b2d9eaa53d0',
@@ -164,6 +172,10 @@ RealtimeCoveredLine? realtimeCoveredLineById(String lineId) =>
 /// 제공기관 노선 ID(예: '1004')로 지원 노선 정보를 찾는다. 비지원 노선이면 null.
 RealtimeCoveredLine? realtimeCoveredLineByProviderId(String providerLineId) =>
     _coveredByProviderLineId[providerLineId];
+
+/// 실시간 칸별 혼잡도 표시 대상 노선(2·4·5·7호선)인지 판정한다.
+bool supportsRealtimeTrainCongestion(String lineId) =>
+    _coveredByLineId[lineId]?.supportsTrainCongestion ?? false;
 
 /// 해당 `(stationId, lineId)`가 실시간 열차 위치 커버리지(19개 노선·699역) 안인지 판정한다.
 bool isRealtimeTrainCoveredStation({

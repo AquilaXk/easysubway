@@ -534,13 +534,17 @@ RealtimeRepository _defaultRealtimeRepository({
 }
 
 class _LazyDefaultRealtimeRepository
-    implements RealtimeRepository, RealtimeTrainPositionRepository {
+    implements
+        RealtimeRepository,
+        RealtimeTrainPositionRepository,
+        RealtimeTrainCongestionRepository {
   _LazyDefaultRealtimeRepository(this._baseUri, this._createApiClient);
 
   final Uri? Function() _baseUri;
   final ApiClient Function(Uri baseUri) _createApiClient;
   RealtimeRepository? _delegate;
   RealtimeTrainPositionRepository? _positionDelegate;
+  RealtimeTrainCongestionRepository? _congestionDelegate;
 
   @override
   Future<RealtimeSnapshot> arrivals(RealtimeStationQuery query) {
@@ -555,6 +559,14 @@ class _LazyDefaultRealtimeRepository
     return _positionDelegate!.trainPositions(query);
   }
 
+  @override
+  Future<RealtimeTrainCongestionSnapshot> trainCongestion(
+    RealtimeTrainCongestionQuery query,
+  ) {
+    _resolveDelegate();
+    return _congestionDelegate!.trainCongestion(query);
+  }
+
   RealtimeRepository _resolveDelegate() {
     final cachedDelegate = _delegate;
     if (cachedDelegate != null) {
@@ -565,6 +577,7 @@ class _LazyDefaultRealtimeRepository
       const unavailable = UnavailableRealtimeRepository();
       _delegate = unavailable;
       _positionDelegate = unavailable;
+      _congestionDelegate = unavailable;
       return unavailable;
     }
     final apiRepository = RealtimeApiRepository(
@@ -573,6 +586,7 @@ class _LazyDefaultRealtimeRepository
     );
     _delegate = apiRepository;
     _positionDelegate = apiRepository;
+    _congestionDelegate = apiRepository;
     return apiRepository;
   }
 }

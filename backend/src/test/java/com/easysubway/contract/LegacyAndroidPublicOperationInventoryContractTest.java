@@ -28,6 +28,7 @@ class LegacyAndroidPublicOperationInventoryContractTest {
 		entry("POST", "/api/v1/routes/{routeSearchId}/feedback", "route-v1-feedback", "ROUTE", "MOBILE_CONSUMED_BACKEND_UNMAPPED", "RECONCILE_ORPHAN", "apps/mobile/lib/route_search.dart#_routeFeedbackErrorMessage"),
 		entry("GET", "/api/v1/realtime/arrivals", "realtime-arrivals", "REALTIME", "MOBILE_CONSUMED_BACKEND_EXPOSED", "REVIEW_NON_ROUTE", "apps/mobile/lib/features/realtime/realtime_repository.dart#RealtimeException"),
 		entry("GET", "/api/v1/realtime/train-positions", "realtime-train-positions", "REALTIME", "BACKEND_EXPOSED_MOBILE_UNCONSUMED", "REVIEW_NON_ROUTE", null),
+		entry("GET", "/api/v1/realtime/train-congestion", "realtime-train-congestion", "REALTIME", "MOBILE_CONSUMED_BACKEND_EXPOSED", "REVIEW_NON_ROUTE", "apps/mobile/lib/features/realtime/realtime_repository.dart#RealtimeException"),
 		entry("POST", "/api/v1/report-uploads", "report-upload-intent", "REPORT", "MOBILE_CONSUMED_BACKEND_EXPOSED", "RETAIN_NON_ROUTE", "apps/mobile/lib/facility_report.dart#_facilityReportErrorMessage"),
 		entry("PUT", "/api/v1/report-uploads/{uploadId}", "report-upload-by-intent", "REPORT", "MOBILE_CONDITIONAL_BACKEND_EXPOSED", "RETAIN_NON_ROUTE", "apps/mobile/lib/facility_report.dart#_facilityReportErrorMessage"),
 		entry("POST", "/api/v1/reports", "report-create", "REPORT", "MOBILE_CONSUMED_BACKEND_EXPOSED", "RETAIN_NON_ROUTE", "apps/mobile/lib/facility_report.dart#_facilityReportErrorMessage"),

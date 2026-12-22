@@ -79,6 +79,7 @@ class NetworkMapCanvas extends StatefulWidget {
     this.focusedLine,
     this.basemapAssets,
     this.realtimeTrainPositionRepository,
+    this.realtimeTrainCongestionRepository,
   });
 
   final NetworkMapData data;
@@ -132,6 +133,9 @@ class NetworkMapCanvas extends StatefulWidget {
 
   /// 실시간 열차 위치 저장소. null이면 열차 오버레이 조회를 생략한다.
   final RealtimeTrainPositionRepository? realtimeTrainPositionRepository;
+
+  /// 실시간 열차 칸별 혼잡도 저장소. null이면 혼잡도 영역을 표시하지 않는다.
+  final RealtimeTrainCongestionRepository? realtimeTrainCongestionRepository;
 
   @override
   State<NetworkMapCanvas> createState() => _NetworkMapCanvasState();
@@ -215,6 +219,9 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   RealtimeTrainProjector? _realtimeTrainProjectorCache;
   RealtimeTrainController? _realtimeTrainController;
   String? _selectedTrainId;
+  RealtimeTrainCongestionSnapshot? _selectedTrainCongestion;
+  String? _selectedTrainCongestionTrainId;
+  int _trainCongestionRequestId = 0;
   bool _appResumed = true;
   bool _routeVisible = true;
   String? _lastRealtimeSyncKey;
@@ -396,6 +403,9 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
     _realtimeTrainController?.dispose();
     _realtimeTrainController = null;
     _lastRealtimeSyncKey = null;
+    _trainCongestionRequestId++;
+    _selectedTrainCongestion = null;
+    _selectedTrainCongestionTrainId = null;
     final repo = widget.realtimeTrainPositionRepository;
     if (repo == null) {
       return;
@@ -448,6 +458,12 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
         oldWidget.realtimeTrainPositionRepository) {
       _initRealtimeTrainController();
       _selectedTrainId = null;
+    }
+    if (widget.realtimeTrainCongestionRepository !=
+        oldWidget.realtimeTrainCongestionRepository) {
+      _trainCongestionRequestId++;
+      _selectedTrainCongestion = null;
+      _selectedTrainCongestionTrainId = null;
     }
     if (widget.data.selectedRegion != oldWidget.data.selectedRegion ||
         widget.basemapAssets != oldWidget.basemapAssets) {

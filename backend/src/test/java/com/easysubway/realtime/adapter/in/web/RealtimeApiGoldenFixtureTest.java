@@ -7,9 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.easysubway.realtime.adapter.out.persistence.ContractFixtureRealtimeMappings;
 import com.easysubway.realtime.application.RealtimeProvider;
 import com.easysubway.realtime.application.RealtimeQuery;
+import com.easysubway.realtime.application.TrainCongestionProvider;
 import com.easysubway.realtime.application.port.out.RealtimeMappingPort;
 import com.easysubway.realtime.domain.RealtimeArrival;
 import com.easysubway.realtime.domain.RealtimeTrainPosition;
+import com.easysubway.realtime.domain.TrainCarCongestion;
+import com.easysubway.realtime.domain.TrainCongestionTrain;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -75,12 +78,30 @@ class RealtimeApiGoldenFixtureTest {
 		assertFixture("realtime-train-positions.ok.json", normalizeReceivedAt(body, "trainPositions"));
 	}
 
+	@Test
+	@DisplayName("열차 칸별 혼잡도 응답은 golden fixture와 일치한다")
+	void trainCongestionMatchesGoldenFixture() throws Exception {
+		String body = mockMvc.perform(get("/api/v1/realtime/train-congestion")
+				.param("lineId", "seoul-4")
+				.param("trainNo", "4123"))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString();
+
+		assertFixture("realtime-train-congestion.ok.json", normalizeReceivedAt(body, "cars"));
+	}
+
 	private JsonNode normalizeReceivedAt(String body, String listName) throws Exception {
 		ObjectNode root = (ObjectNode) objectMapper.readTree(body);
 		JsonNode data = root.path("data");
-		if (data instanceof ObjectNode object && object.has("receivedAt")) {
-			requireOffsetDateTime(object, "receivedAt");
-			object.put("receivedAt", "__RECEIVED_AT__");
+		if (data instanceof ObjectNode object) {
+			if (object.has("receivedAt")) {
+				requireOffsetDateTime(object, "receivedAt");
+				object.put("receivedAt", "__RECEIVED_AT__");
+			}
+			if (object.has("dataUpdatedAt")) {
+				requireOffsetDateTime(object, "dataUpdatedAt");
+				object.put("dataUpdatedAt", "__RECEIVED_AT__");
+			}
 		}
 		JsonNode items = root.path("data").path(listName);
 		if (items.isArray()) {
@@ -147,6 +168,30 @@ class RealtimeApiGoldenFixtureTest {
 						"당고개", Instant.now().toString()));
 				}
 			};
+		}
+
+		@Bean
+		@Primary
+		TrainCongestionProvider testTrainCongestionProvider() {
+			return line -> List.of(new TrainCongestionTrain(
+				"4123",
+				"상행",
+				"상록수",
+				"한대앞",
+				Instant.now(),
+				List.of(
+					new TrainCarCongestion(1, "여유", 35.5),
+					new TrainCarCongestion(2, "여유", 41.0),
+					new TrainCarCongestion(3, "보통", 62.5),
+					new TrainCarCongestion(4, "보통", 71.0),
+					new TrainCarCongestion(5, "주의", 84.5),
+					new TrainCarCongestion(6, "주의", 91.0),
+					new TrainCarCongestion(7, "혼잡", 112.5),
+					new TrainCarCongestion(8, "혼잡", 126.0),
+					new TrainCarCongestion(9, "혼잡", 118.5),
+					new TrainCarCongestion(10, "주의", 89.0)
+				)
+			));
 		}
 	}
 }

@@ -232,6 +232,18 @@ abstract final class EasySubwayPopoverColors {
   static const destinationPin = Color(0xFFE0482F);
 }
 
+/// 열차 칸별 혼잡도 등급 색. 혼잡도 셀 면과 그 위 글자, 범례 점이 같은 등급 색을 쓴다.
+abstract final class EasySubwayCongestionColors {
+  static const relaxedSurface = Color(0xFFDCFCE7);
+  static const relaxedContent = Color(0xFF166534);
+  static const normalSurface = Color(0xFFFEF9C3);
+  static const normalContent = Color(0xFF854D0E);
+  static const cautionSurface = Color(0xFFFFEDD5);
+  static const cautionContent = Color(0xFF9A3412);
+  static const crowdedSurface = Color(0xFFFEE2E2);
+  static const crowdedContent = Color(0xFF991B1B);
+}
+
 /// 출발·경유·도착 입력 칸의 역할 점(#509). 상용 지하철 서비스의 입력 칸처럼 출발은
 /// 초록, 도착은 빨강이다. 점은 글자가 아닌 그래픽이라 흰 바탕과 3:1 이상이면
 /// 되고(WCAG 2.1 1.4.11), 세 값 모두 4.5:1을 넘는 기존 토큰을 쓴다.

@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "status": "FRESH",
+    "fallbackCode": null,
+    "message": null,
+    "receivedAt": "__RECEIVED_AT__",
+    "providerId": "seoul-metro-congestion",
+    "lineId": "seoul-4",
+    "trainNo": "4123",
+    "direction": "상행",
+    "currentStationName": "상록수",
+    "nextStationName": "한대앞",
+    "dataUpdatedAt": "__RECEIVED_AT__",
+    "cars": [
+      {"carNumber": 1, "grade": "여유", "ratePercent": 35.5},
+      {"carNumber": 2, "grade": "여유", "ratePercent": 41.0},
+      {"carNumber": 3, "grade": "보통", "ratePercent": 62.5},
+      {"carNumber": 4, "grade": "보통", "ratePercent": 71.0},
+      {"carNumber": 5, "grade": "주의", "ratePercent": 84.5},
+      {"carNumber": 6, "grade": "주의", "ratePercent": 91.0},
+      {"carNumber": 7, "grade": "혼잡", "ratePercent": 112.5},
+      {"carNumber": 8, "grade": "혼잡", "ratePercent": 126.0},
+      {"carNumber": 9, "grade": "혼잡", "ratePercent": 118.5},
+      {"carNumber": 10, "grade": "주의", "ratePercent": 89.0}
+    ]
+  }
+}

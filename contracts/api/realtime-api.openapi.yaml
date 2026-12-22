@@ -99,6 +99,50 @@ paths:
                 $ref: "#/components/schemas/RealtimeTrainPositionEnvelope"
         "400":
           $ref: "#/components/responses/InvalidRealtimeRequest"
+  /api/v1/realtime/train-congestion:
+    get:
+      summary: 열차 칸별 혼잡도 조회
+      description: |
+        노선도 실시간 열차를 선택했을 때 그 열차의 칸별 혼잡도를 조회합니다. 지원 노선은
+        2·4·5·7호선이며 그 밖의 노선은 `status`가 `UNSUPPORTED`인 200 응답입니다.
+        제공기관 응답이 없거나 해당 열차의 데이터가 없으면 `status`가 `UNAVAILABLE`인
+        200 응답이며, 호출자는 혼잡도 영역만 숨기고 열차 정보는 그대로 표시합니다.
+      parameters:
+        - name: lineId
+          in: query
+          required: true
+          description: EasySubway 내부 노선 식별자(지원 노선 예 `seoul-4`).
+          schema:
+            type: string
+            minLength: 1
+        - name: providerLineId
+          in: query
+          required: false
+          description: 제공기관 노선 식별자. 내부 노선 식별자로 찾지 못했을 때 보조로 씁니다.
+          schema:
+            type: string
+        - name: lineName
+          in: query
+          required: false
+          description: 노선 이름. 내부·제공기관 노선 식별자로 찾지 못했을 때 보조로 씁니다.
+          schema:
+            type: string
+        - name: trainNo
+          in: query
+          required: true
+          description: 선택한 열차 번호. 앞뒤 공백·선행 0을 정규화해 매칭합니다.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 칸별 혼잡도 조회 결과. 지원 범위 밖·조회 실패도 `status`로 함께 표현합니다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RealtimeTrainCongestionEnvelope"
+        "400":
+          $ref: "#/components/responses/InvalidRealtimeRequest"
 components:
   responses:
     InvalidRealtimeRequest:
@@ -175,6 +219,17 @@ components:
               enum: [true]
             data:
               $ref: "#/components/schemas/RealtimeTrainPositionResult"
+    RealtimeTrainCongestionEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/ApiResponseEnvelope"
+        - type: object
+          required: [success, data]
+          properties:
+            success:
+              type: boolean
+              enum: [true]
+            data:
+              $ref: "#/components/schemas/RealtimeTrainCongestionResult"
     RealtimeStatus:
       type: string
       description: |
@@ -251,6 +306,83 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RealtimeTrainPosition"
+    RealtimeTrainCongestionResult:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - fallbackCode
+        - message
+        - receivedAt
+        - providerId
+        - lineId
+        - trainNo
+        - direction
+        - currentStationName
+        - nextStationName
+        - dataUpdatedAt
+        - cars
+      properties:
+        status:
+          $ref: "#/components/schemas/RealtimeStatus"
+        fallbackCode:
+          type: string
+          nullable: true
+          description: '`FRESH`가 아닐 때의 사유 코드'
+        message:
+          type: string
+          nullable: true
+        receivedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 서버가 제공기관 응답을 받은 시각(UTC).
+        providerId:
+          type: string
+        lineId:
+          type: string
+          nullable: true
+          description: EasySubway 내부 노선 식별자
+        trainNo:
+          type: string
+          nullable: true
+          description: 정규화해 매칭한 열차 번호
+        direction:
+          type: string
+          nullable: true
+          description: 제공기관 상하행 구분(상행·하행)
+        currentStationName:
+          type: string
+          nullable: true
+        nextStationName:
+          type: string
+          nullable: true
+        dataUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 제공기관 데이터 갱신 시각(UTC).
+        cars:
+          type: array
+          description: 칸 번호 순서의 혼잡도. 데이터가 없으면 빈 배열입니다.
+          items:
+            $ref: "#/components/schemas/RealtimeTrainCarCongestion"
+    RealtimeTrainCarCongestion:
+      type: object
+      additionalProperties: false
+      required: [carNumber, grade, ratePercent]
+      properties:
+        carNumber:
+          type: integer
+          minimum: 1
+          maximum: 10
+        grade:
+          type: string
+          enum: [여유, 보통, 주의, 혼잡]
+        ratePercent:
+          type: number
+          format: double
+          minimum: 0
     RealtimeArrival:
       type: object
       additionalProperties: false

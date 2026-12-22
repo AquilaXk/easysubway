@@ -74,7 +74,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
               return;
             }
             if (_selectedTrainId != null) {
-              _updateCanvasState(() => _selectedTrainId = null);
+              _updateCanvasState(() {
+                _selectedTrainId = null;
+                _clearSelectedTrainCongestion();
+              });
             }
             _openNearestStation(details.localPosition, hitGeometry, camera);
           },
@@ -318,7 +321,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
         priorityLineId: priorityLineId,
       );
       if (!visibleByZoom && _selectedTrainId != null) {
-        _updateCanvasState(() => _selectedTrainId = null);
+        _updateCanvasState(() {
+          _selectedTrainId = null;
+          _clearSelectedTrainCongestion();
+        });
       }
     });
   }
@@ -352,16 +358,58 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     if (hit == null) {
       return false;
     }
-    _selectRealtimeTrain(hit.train.id);
+    _selectRealtimeTrain(hit.train);
     return true;
   }
 
-  void _selectRealtimeTrain(String trainId) {
+  void _clearSelectedTrainCongestion() {
+    _trainCongestionRequestId++;
+    _selectedTrainCongestion = null;
+    _selectedTrainCongestionTrainId = null;
+  }
+
+  void _selectRealtimeTrain(ProjectedRealtimeTrain train) {
+    final requestId = _trainCongestionRequestId + 1;
     _updateCanvasState(() {
       _selectedStation = null;
-      _selectedTrainId = trainId;
+      _selectedTrainId = train.id;
+      _trainCongestionRequestId = requestId;
+      _selectedTrainCongestion = null;
+      _selectedTrainCongestionTrainId = null;
     });
     widget.onSelectionDismissed();
+    final repository = widget.realtimeTrainCongestionRepository;
+    if (repository != null &&
+        supportsRealtimeTrainCongestion(train.canonicalLineId)) {
+      unawaited(_loadTrainCongestion(repository, train, requestId));
+    }
+  }
+
+  Future<void> _loadTrainCongestion(
+    RealtimeTrainCongestionRepository repository,
+    ProjectedRealtimeTrain train,
+    int requestId,
+  ) async {
+    try {
+      final snapshot = await repository.trainCongestion(
+        RealtimeTrainCongestionQuery(
+          lineId: train.canonicalLineId,
+          trainNo: train.trainNo,
+        ),
+      );
+      if (!mounted ||
+          requestId != _trainCongestionRequestId ||
+          _selectedTrainId != train.id ||
+          !snapshot.hasCars) {
+        return;
+      }
+      _updateCanvasState(() {
+        _selectedTrainCongestion = snapshot;
+        _selectedTrainCongestionTrainId = train.id;
+      });
+    } catch (_) {
+      // 조회 실패 시 혼잡도 영역만 숨기고 열차 정보 팝오버는 그대로 둔다.
+    }
   }
 
   List<Widget> _buildRealtimeTrainHitTargets(
@@ -415,7 +463,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                       child: GestureDetector(
                         key: Key('realtimeTrainHitTarget-${marker.train.id}'),
                         behavior: HitTestBehavior.translucent,
-                        onTap: () => _selectRealtimeTrain(marker.train.id),
+                        onTap: () => _selectRealtimeTrain(marker.train),
                       ),
                     ),
                   ),
@@ -454,6 +502,11 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           if (train == null) {
             return const SizedBox.shrink();
           }
+          final congestion = _selectedTrainCongestionTrainId == train.id
+              ? _selectedTrainCongestion
+              : null;
+          final hasCongestion =
+              congestion != null && congestion.cars.isNotEmpty;
           final anchor = camera.sourceToViewportPoint(
             train.sourcePosition - geometry.origin,
           );
@@ -463,9 +516,9 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           const margin = 12.0;
           final cardWidth = math.min(
             constraints.maxWidth - margin * 2,
-            188.0 * textScale,
+            (hasCongestion ? 328.0 : 188.0) * textScale,
           );
-          final cardHeight = 104.0 * textScale;
+          final cardHeight = (hasCongestion ? 212.0 : 104.0) * textScale;
           final maxLeft = math.max(
             margin,
             constraints.maxWidth - cardWidth - margin,
@@ -488,8 +541,11 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                 width: cardWidth,
                 child: RealtimeTrainPopover(
                   train: train,
-                  onClose: () =>
-                      _updateCanvasState(() => _selectedTrainId = null),
+                  congestion: congestion,
+                  onClose: () => _updateCanvasState(() {
+                    _selectedTrainId = null;
+                    _clearSelectedTrainCongestion();
+                  }),
                 ),
               ),
             ],

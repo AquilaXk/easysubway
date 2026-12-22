@@ -686,6 +686,12 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
                         ? widget.realtimeRepository!
                               as RealtimeTrainPositionRepository
                         : null,
+                    realtimeTrainCongestionRepository:
+                        widget.realtimeRepository
+                            is RealtimeTrainCongestionRepository
+                        ? widget.realtimeRepository!
+                              as RealtimeTrainCongestionRepository
+                        : null,
                     onViewportChanged: (viewport) {
                       _saveRecentViewport(data.selectedRegion, viewport);
                     },
