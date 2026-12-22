@@ -22,7 +22,7 @@
   },
   "ownerLabelsSidecar": {
     "path": "apps/mobile/assets/datapacks/metro_map_pack/basemap/labels.json",
-    "sha256": "eb53e40942db47c74938cd34002fecd71f5cd33162815724396c88483cd287bf"
+    "sha256": "dfb0461a1109754a24acc8a22924e8fa335220df3377e33c6470307c585ea509"
   },
   "lineOverlaysSidecar": {
     "path": "apps/mobile/assets/datapacks/metro_map_pack/basemap/line-overlays.json",
