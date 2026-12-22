@@ -89,7 +89,7 @@ void main() {
             ?.fontWeight,
         FontWeight.w700,
       );
-      expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+      expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
 
       final menuSemantics = tester
           .getSemantics(find.byKey(const Key('networkMapMenuButton')))
@@ -102,7 +102,7 @@ void main() {
           .getSemanticsData();
 
       expect(menuSemantics.hasAction(SemanticsAction.tap), isTrue);
-      expect(stationSearchSemantics.label, contains('역명 검색 · 즐겨찾기'));
+      expect(stationSearchSemantics.label, contains('역명 검색'));
       expect(stationSearchSemantics.hasAction(SemanticsAction.tap), isTrue);
       expect(nearbyStationSemantics.label, contains('현재 위치에서 가장 가까운 역 찾기'));
       expect(nearbyStationSemantics.hasAction(SemanticsAction.tap), isTrue);

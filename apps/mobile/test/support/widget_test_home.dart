@@ -87,9 +87,9 @@ void _registerHomeWidgetTests() {
       activeSearchDecoration.color,
       EasySubwayAccessibleColors.searchFieldSurface,
     );
-    expect(find.text('역명 검색 · 즐겨찾기'), findsOneWidget);
+    expect(find.text('역명 검색'), findsOneWidget);
 
-    // hint는 부유 라벨이 아니라 박스 내부에 렌더돼야 한다(idle의 '역명 검색 · 즐겨찾기'
+    // hint는 부유 라벨이 아니라 박스 내부에 렌더돼야 한다(idle의 '역명 검색'
     // 텍스트처럼 박스 안 중앙 부근). 박스 상단 테두리 위로 떠오르는 부유 라벨
     // 회귀를 막는 것이 핵심 계약이다. #2082 실기기 재작업으로 중앙 정렬을
     // 고유 높이 필드 + Center 위젯으로 얻으면서, FlutterTest 테스트 폰트에서는 hint
@@ -99,7 +99,7 @@ void _registerHomeWidgetTests() {
     final activeBoxRect = tester.getRect(
       find.byKey(const Key('heroStationSearchInputBox')),
     );
-    final hintCenterDy = tester.getCenter(find.text('역명 검색 · 즐겨찾기')).dy;
+    final hintCenterDy = tester.getCenter(find.text('역명 검색')).dy;
     expect(hintCenterDy, greaterThan(activeBoxRect.top));
     expect(hintCenterDy, lessThan(activeBoxRect.bottom));
 
@@ -227,7 +227,7 @@ void _registerHomeWidgetTests() {
     final hintText = tester.widget<Text>(
       find.descendant(
         of: find.byKey(const Key('heroStationSearchButton')),
-        matching: find.text('역명 검색 · 즐겨찾기'),
+        matching: find.text('역명 검색'),
       ),
     );
     expect(hintText.style?.fontSize, 17);

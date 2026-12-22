@@ -147,10 +147,10 @@ void _registerSearchWidgetTests() {
       final searchInput = tester.widget<TextField>(
         find.byKey(const Key('stationSearchInput')),
       );
-      expect(searchInput.decoration?.hintText, '역명 검색 · 즐겨찾기');
+      expect(searchInput.decoration?.hintText, '역명 검색');
       expect(searchInput.decoration?.hintText, isNot('예: 상록수'));
       expect(find.text('역 이름을 입력해 주세요.'), findsNothing);
-      expect(find.bySemanticsLabel('역명 검색 · 즐겨찾기'), findsOneWidget);
+      expect(find.bySemanticsLabel('역명 검색'), findsOneWidget);
       expect(find.bySemanticsLabel('역 이름 입력'), findsNothing);
       // #1933 placeholder는 부유 라벨이 아니라 박스 내부 수직 중앙의
       // hintText다. floatingLabelBehavior를 지정하면 실기기에서 hint가
@@ -165,7 +165,7 @@ void _registerSearchWidgetTests() {
       final searchBoxRect = tester.getRect(
         find.byKey(const Key('heroStationSearchInputBox')),
       );
-      final searchHintCenterDy = tester.getCenter(find.text('역명 검색 · 즐겨찾기')).dy;
+      final searchHintCenterDy = tester.getCenter(find.text('역명 검색')).dy;
       expect(searchHintCenterDy, greaterThan(searchBoxRect.top));
       expect(searchHintCenterDy, lessThan(searchBoxRect.bottom));
       expect(find.byKey(const Key('stationSearchSubmitButton')), findsNothing);
