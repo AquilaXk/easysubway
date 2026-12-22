@@ -1045,6 +1045,72 @@ test("filterChecksForChangedFiles scopes checks by area and fails closed on prec
   );
 });
 
+test("mobile format and backend coverage local prechecks mirror the CI enforcement commands", () => {
+  const mobileWorkflow = readFileSync(
+    path.join(repositoryRoot, ".github/workflows/mobile-ci.yml"),
+    "utf8",
+  );
+  assert.match(
+    mobileWorkflow,
+    /- name: Check format\n\s+working-directory: apps\/mobile\n\s+run: dart format --output=none --set-exit-if-changed lib test/u,
+  );
+  const backendWorkflow = readFileSync(
+    path.join(repositoryRoot, ".github/workflows/backend-ci.yml"),
+    "utf8",
+  );
+  for (const literal of [
+    "node tools/ci/backend-coverage-gate.mjs verdict",
+    "--policy backend/quality/jacoco-coverage-policy.json",
+    "--baseline backend/quality/jacoco-coverage-baseline.json",
+    "--raw-xml backend/build/reports/jacoco/test/jacocoTestReport.xml",
+  ]) {
+    assert.ok(backendWorkflow.includes(literal), `backend workflow must keep ${literal}`);
+  }
+
+  const calls = [];
+  const noop = (executable, args, options) => {
+    calls.push({ executable, args, cwd: options.cwd });
+    return { ok: true, exitCode: 0, signal: null, stdout: "", stderr: "", error: null };
+  };
+  const checks = createChecks({
+    repositoryRoot,
+    nodePath: "node",
+    flutterPath: "flutter",
+    dartPath: "dart",
+    runCommand: noop,
+  });
+  const mobileScoped = filterChecksForChangedFiles(checks, ["apps/mobile/lib/features/stations/presentation/station_detail_facility_info.dart"]);
+  assert.ok(mobileScoped.some((c) => c.name === "mobile-dart-format"));
+  const formatCheck = mobileScoped.find((c) => c.name === "mobile-dart-format");
+  assert.deepEqual(formatCheck.command, [
+    "dart",
+    "format",
+    "--output=none",
+    "--set-exit-if-changed",
+    "lib",
+    "test",
+  ]);
+  assert.equal(formatCheck.run().ok, true);
+  assert.deepEqual(calls.at(-1), {
+    executable: "dart",
+    args: ["format", "--output=none", "--set-exit-if-changed", "lib", "test"],
+    cwd: path.join(repositoryRoot, "apps/mobile"),
+  });
+
+  const backendScoped = filterChecksForChangedFiles(checks, [
+    "backend/src/main/java/com/easysubway/journey/application/JourneySessionService.java",
+    "backend/src/test/java/com/easysubway/journey/application/JourneySessionServiceTest.java",
+  ]);
+  const coverageCheck = backendScoped.find((c) => c.name === "backend-critical-coverage");
+  assert.ok(coverageCheck);
+  assert.deepEqual(coverageCheck.command, [
+    "node",
+    "tools/ci/backend-coverage-local-guard.mjs",
+    "--base",
+    "origin/main",
+  ]);
+});
+
 test("CI tooling production modules use an explicit comparator for every sort", () => {
   const files = [];
   const visit = (directory) => {

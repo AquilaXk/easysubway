@@ -249,6 +249,32 @@ class JourneySessionServiceTest {
 	}
 
 	@Test
+	void mapsDecoderFailureAndMissingVerdictWithStructuredRejectionReasons() {
+		Fakes decoderFailure = new Fakes();
+		decoderFailure.decoderFailure = new IllegalStateException("decode failed");
+		assertFailure(() -> decoderFailure.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+		assertThat(decoderFailure.decodeCalls).isEqualTo(1);
+		assertThat(decoderFailure.claimCalls).isZero();
+		assertThat(decoderFailure.rejectionCount("verdict_decode_failed")).isEqualTo(1.0);
+
+		Fakes missingVerdict = new Fakes();
+		missingVerdict.verdict = null;
+		assertFailure(() -> missingVerdict.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+		assertThat(missingVerdict.decodeCalls).isEqualTo(1);
+		assertThat(missingVerdict.claimCalls).isZero();
+		assertThat(missingVerdict.rejectionCount("verdict_missing")).isEqualTo(1.0);
+	}
+
+	@Test
+	void rejectsMissingRequestTimestampWithStructuredRejectionReason() {
+		Fakes fakes = new Fakes();
+		fakes.verdict = withTimestamp(fakes.verdict, null);
+		assertFailure(() -> fakes.service().issue("integrity-token", NONCE), Kind.ATTESTATION_REJECTED);
+		assertThat(fakes.claimCalls).isZero();
+		assertThat(fakes.rejectionCount("request_timestamp_missing")).isEqualTo(1.0);
+	}
+
+	@Test
 	void allowsFutureClockSkewUpToSixtySecondsAndRejectsBeyondIt() {
 		for (long skewSeconds : List.of(30L, 60L)) {
 			Fakes fakes = new Fakes();
