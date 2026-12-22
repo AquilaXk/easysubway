@@ -33,6 +33,8 @@ import com.easysubway.route.application.service.JourneyProfileRaptorAdapter;
 import com.easysubway.route.application.service.JourneyRealtimeAdapter;
 import com.easysubway.route.application.service.JourneyTimetableRealtimeResolver;
 import com.easysubway.route.application.service.RouteTimetableRaptorPlanner.ScanWorkspacePool;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.security.SecureRandom;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -178,6 +180,7 @@ public class JourneyProductionConfiguration {
 		JourneySessionIntegrityPort integrityPort,
 		JourneySessionStore sessionStore,
 		JourneyProfileResourcePolicy resourcePolicy,
+		ObjectProvider<MeterRegistry> meterRegistryProvider,
 		@Value("${easysubway.journey.session.certificate-sha256}") String certificateSha256
 	) {
 		return new JourneySessionService(
@@ -186,7 +189,8 @@ public class JourneyProductionConfiguration {
 			CLOCK,
 			new SecureRandom(),
 			certificateSha256,
-			resourcePolicy.maxCostUnitsPerSession()
+			resourcePolicy.maxCostUnitsPerSession(),
+			meterRegistryProvider.getIfAvailable(SimpleMeterRegistry::new)
 		);
 	}
 
