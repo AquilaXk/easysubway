@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
@@ -6,6 +7,7 @@ import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/domain/route_map_line_choices.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/route_map_line_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../support/datapack_line_colors.dart';
@@ -229,11 +231,30 @@ void main() {
       expect(stripRect.contains(tester.getCenter(_chip('gtx-a'))), isTrue);
     });
 
-    testWidgets('노선 칩 줄 오른쪽 끝은 잘린 글자 대신 24dp 페이드로 가린다', (tester) async {
+    testWidgets('노선 칩 줄 오른쪽 끝은 매끄러운 ShaderMask 페이드로 가리고 스텝 페인터를 쓰지 않는다', (
+      tester,
+    ) async {
       useLogicalViewport(tester, const Size(360, 800));
       await tester.pumpWidget(_app(_strip()));
 
-      expect(find.byKey(const Key('routeMapLineStripFade')), findsOneWidget);
+      final fadeFinder = find.byKey(const Key('routeMapLineStripFade'));
+      expect(fadeFinder, findsOneWidget);
+      final fade = tester.widget<ShaderMask>(fadeFinder);
+      expect(fade.blendMode, BlendMode.dstIn);
+      final strip = find.byKey(const Key('routeMapLineStrip'));
+      expect(
+        find.descendant(
+          of: strip,
+          matching: find.byWidgetPredicate((widget) {
+            if (widget is! Positioned) {
+              return false;
+            }
+            final child = widget.child;
+            return child is IgnorePointer && child.child is CustomPaint;
+          }),
+        ),
+        findsNothing,
+      );
       final scrollView = tester.widget<SingleChildScrollView>(
         find.byType(SingleChildScrollView),
       );
@@ -241,6 +262,68 @@ void main() {
         scrollView.padding,
         const EdgeInsets.only(left: EasySubwaySpacing.md, right: 24),
       );
+    });
+
+    testWidgets('노선 칩 페이드 구간은 세로 줄무늬 없이 연속적으로 바뀐다', (tester) async {
+      useLogicalViewport(tester, const Size(360, 800));
+      final choices = [
+        for (var i = 1; i <= 5; i++)
+          _choice('line-$i', '$i호선', '$i', 0xFF4B3B8F),
+      ];
+      await tester.pumpWidget(
+        _app(
+          RepaintBoundary(
+            key: const Key('routeMapLineStripShot'),
+            child: _strip(choices: choices),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const Key('routeMapLineStripShot')),
+      );
+      final image = await tester.runAsync(
+        () => boundary.toImage(pixelRatio: 1.0),
+      );
+      final bytes = await tester.runAsync(
+        () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      expect(bytes, isNotNull);
+      final fadeRect = tester.getRect(
+        find.byKey(const Key('routeMapLineStripFade')),
+      );
+      final markRect = tester.getRect(
+        find.descendant(of: _chip('line-5'), matching: find.byType(LineMark)),
+      );
+      final boundaryRect = tester.getRect(
+        find.byKey(const Key('routeMapLineStripShot')),
+      );
+      final y = (markRect.top + 2 - boundaryRect.top).round();
+      final startX = math.max(
+        (fadeRect.right - 24 - boundaryRect.left).floor(),
+        (markRect.left - boundaryRect.left).ceil() + 6,
+      );
+      final endX = (fadeRect.right - boundaryRect.left).ceil() - 2;
+      final width = image!.width;
+      final pixels = bytes!.buffer.asUint8List();
+      final colors = <int>[];
+      for (var x = startX; x <= endX; x++) {
+        final i = (y * width + x) * 4;
+        colors.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]);
+      }
+      expect(colors.length, greaterThanOrEqualTo(9));
+      expect(colors.toSet().length, greaterThanOrEqualTo(colors.length - 2));
+      for (var i = 1; i < colors.length; i++) {
+        final previous = colors[i - 1];
+        final current = colors[i];
+        final delta =
+            ((previous >> 16 & 0xFF) - (current >> 16 & 0xFF)).abs() +
+            ((previous >> 8 & 0xFF) - (current >> 8 & 0xFF)).abs() +
+            ((previous & 0xFF) - (current & 0xFF)).abs();
+        expect(delta, lessThanOrEqualTo(30), reason: 'x=$i 페이드 세로 줄무늬');
+      }
+      image.dispose();
     });
 
     testWidgets('노선 칩 스크롤 영역과 전체 노선 버튼 사이에 1px 세로 구분선을 표시한다', (tester) async {

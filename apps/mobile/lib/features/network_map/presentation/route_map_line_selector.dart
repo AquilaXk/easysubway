@@ -106,43 +106,47 @@ class _RouteMapLineStripState extends State<RouteMapLineStrip> {
             child: Row(
               children: [
                 Expanded(
-                  child: Stack(
-                    children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.only(
-                          left: EasySubwaySpacing.md,
-                          right: _chipFadeWidth,
+                  child: ShaderMask(
+                    key: const Key('routeMapLineStripFade'),
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) {
+                      final fadeColor = EasySubwayPalette.of(context).surface;
+                      return easySubwayLinearFadeShader(
+                        from: Offset(
+                          math.max(0, bounds.width - _chipFadeWidth),
+                          bounds.top,
                         ),
-                        child: Row(
-                          children: [
-                            for (final choice in widget.choices)
-                              KeyedSubtree(
-                                key: _chipKeys.putIfAbsent(
-                                  choice.lineId,
-                                  GlobalKey.new,
-                                ),
-                                child: _LineChip(
-                                  choice: choice,
-                                  selected:
-                                      choice.lineId == widget.selectedLineId,
-                                  onTap: () => widget.onSelected(choice.lineId),
-                                ),
+                        to: Offset(bounds.width, bounds.top),
+                        colors: [
+                          fadeColor.withValues(alpha: 1),
+                          fadeColor.withValues(alpha: 0),
+                        ],
+                      );
+                    },
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(
+                        left: EasySubwaySpacing.md,
+                        right: _chipFadeWidth,
+                      ),
+                      child: Row(
+                        children: [
+                          for (final choice in widget.choices)
+                            KeyedSubtree(
+                              key: _chipKeys.putIfAbsent(
+                                choice.lineId,
+                                GlobalKey.new,
                               ),
-                          ],
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: CustomPaint(
-                            key: const Key('routeMapLineStripFade'),
-                            painter: _ChipEdgeMaskPainter(
-                              color: EasySubwayPalette.of(context).surface,
+                              child: _LineChip(
+                                choice: choice,
+                                selected:
+                                    choice.lineId == widget.selectedLineId,
+                                onTap: () => widget.onSelected(choice.lineId),
+                              ),
                             ),
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -231,42 +235,6 @@ class _LineChip extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 가로 스크롤 칩 줄 오른쪽 끝을 패널 바탕색으로 부드럽게 덮는 가장자리 마스크.
-/// 경계에 걸린 칩 글자가 반토막 나 보이지 않게 한다.
-class _ChipEdgeMaskPainter extends CustomPainter {
-  const _ChipEdgeMaskPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final maskWidth = math.min(_chipFadeWidth, size.width);
-    if (maskWidth <= 0 || size.height <= 0) {
-      return;
-    }
-    const steps = 16;
-    final stepWidth = maskWidth / steps;
-    for (var i = 0; i < steps; i++) {
-      final t = (i + 1) / steps;
-      final alpha = t * t * (3 - 2 * t);
-      final paint = Paint()..color = color.withValues(alpha: alpha);
-      canvas.drawRect(
-        Rect.fromLTWH(
-          size.width - maskWidth + i * stepWidth,
-          0,
-          stepWidth + 0.5,
-          size.height,
-        ),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ChipEdgeMaskPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 class _SheetButton extends StatelessWidget {

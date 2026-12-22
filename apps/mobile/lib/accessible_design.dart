@@ -742,6 +742,15 @@ const easySubwayMapChromeHeaderDropColors = <Color>[
   Color(0x00000000),
 ];
 
+/// 단방향 페이드 셰이더. Material 그라데이션 위젯은 design_guard 하드 밴이라
+/// [CustomPaint]·[ShaderMask]가 `dart:ui` 셰이더만 이 공용 함수로 만든다.
+Shader easySubwayLinearFadeShader({
+  required Offset from,
+  required Offset to,
+  required List<Color> colors,
+  List<double>? stops,
+}) => ui.Gradient.linear(from, to, colors, stops);
+
 /// [EasySubwayHeaderDivider.mapChrome] 본체. 1px 톤온톤 선 + 아래로 부드럽게 퍼지는 소프트 섀도우.
 class _EasySubwayMapChromeHeaderDivider extends StatelessWidget {
   const _EasySubwayMapChromeHeaderDivider();
@@ -783,11 +792,11 @@ class _MapChromeHeaderDropPainter extends CustomPainter {
       return;
     }
     final paint = Paint()
-      ..shader = ui.Gradient.linear(
-        Offset.zero,
-        Offset(0, size.height),
-        easySubwayMapChromeHeaderDropColors,
-        const <double>[0, 0.25, 0.5, 0.75, 1],
+      ..shader = easySubwayLinearFadeShader(
+        from: Offset.zero,
+        to: Offset(0, size.height),
+        colors: easySubwayMapChromeHeaderDropColors,
+        stops: const <double>[0, 0.25, 0.5, 0.75, 1],
       );
     canvas.drawRect(Offset.zero & size, paint);
   }
