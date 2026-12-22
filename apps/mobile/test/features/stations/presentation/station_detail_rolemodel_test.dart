@@ -6,8 +6,11 @@ import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../support/korean_test_font.dart';
 
 const _station = StationDetail(
   id: 'station-chungmuro',
@@ -94,6 +97,7 @@ Future<void> _pump(
   List<StationExitInfo>? exits,
   double width = 412,
   double textScale = 1,
+  String? fontFamily,
 }) async {
   tester.view.physicalSize = Size(width, 4000);
   tester.view.devicePixelRatio = 1;
@@ -101,6 +105,7 @@ Future<void> _pump(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
+      theme: fontFamily == null ? null : ThemeData(fontFamily: fontFamily),
       home: MediaQuery(
         data: MediaQueryData(
           size: Size(width, 4000),
@@ -153,6 +158,8 @@ Finder _tintedBoxAround(String text) => find.ancestor(
 );
 
 void main() {
+  setUpAll(loadKoreanTestFont);
+
   group('역정보', () {
     testWidgets('묶음을 회색 상자로 감싸지 않는다', (tester) async {
       await _pump(tester);
@@ -574,6 +581,70 @@ void main() {
       expect(size.height, greaterThanOrEqualTo(48));
       handle.dispose();
     });
+
+    for (final scale in [1.3, 1.5]) {
+      testWidgets('역무실 전화 라벨과 번호는 글자 $scale배에서 줄바꿈·겹침이 없다', (tester) async {
+        await _pump(
+          tester,
+          detail: multiContactStation,
+          width: 384,
+          textScale: scale,
+          fontFamily: koreanTestFontFamily,
+        );
+        expect(tester.takeException(), isNull);
+
+        final labelFinder = find.text('전화번호');
+        expect(labelFinder, findsOneWidget);
+        final labelParagraph = tester.renderObject<RenderParagraph>(
+          labelFinder,
+        );
+        expect(labelParagraph.didExceedMaxLines, isFalse);
+        expect(
+          labelParagraph
+              .getBoxesForSelection(
+                const TextSelection(baseOffset: 0, extentOffset: 4),
+              )
+              .map((box) => box.top.round())
+              .toSet(),
+          hasLength(1),
+          reason: '전화번호 라벨이 여러 줄로 줄바꿈됐다',
+        );
+
+        final labelRect = tester.getRect(labelFinder);
+        final firstPhone = find.text('02-6110-3311');
+        final firstLine = find.text('수도권 3호선');
+        final secondPhone = find.text('02-6110-4231');
+        final secondLine = find.text('수도권 4호선');
+        expect(firstPhone, findsOneWidget);
+        expect(firstLine, findsOneWidget);
+        expect(secondPhone, findsOneWidget);
+        expect(secondLine, findsOneWidget);
+        final firstPhoneRect = tester.getRect(firstPhone);
+        final firstLineRect = tester.getRect(firstLine);
+        final secondPhoneRect = tester.getRect(secondPhone);
+        final secondLineRect = tester.getRect(secondLine);
+
+        expect(labelRect.overlaps(firstPhoneRect), isFalse);
+        expect(labelRect.overlaps(firstLineRect), isFalse);
+        expect(firstPhoneRect.overlaps(firstLineRect), isFalse);
+        expect(secondPhoneRect.overlaps(secondLineRect), isFalse);
+        expect(
+          firstPhoneRect.bottom,
+          lessThanOrEqualTo(secondPhoneRect.top),
+          reason: '첫 연락처와 다음 연락처가 세로로 겹쳤다',
+        );
+        expect(firstPhoneRect.left, greaterThanOrEqualTo(labelRect.right));
+        expect(
+          labelParagraph
+              .getBoxesForSelection(
+                const TextSelection(baseOffset: 0, extentOffset: 4),
+              )
+              .single
+              .right,
+          lessThanOrEqualTo(labelRect.right),
+        );
+      });
+    }
 
     for (final width in [320.0, 412.0]) {
       testWidgets('역무실 전화(단일·복수 노선)가 글자 2.0배, 폭 $width에서 넘치거나 잘리지 않는다', (

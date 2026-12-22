@@ -677,7 +677,9 @@ class _MapMessagePanel extends StatelessWidget {
       child: Container(
         key: const Key('stationExitMapPreview'),
         constraints: const BoxConstraints(minHeight: 168),
-        padding: const EdgeInsets.fromLTRB(16, 28, 16, 16),
+        // 미리보기 오른쪽 아래 지도 확대 버튼(48dp, bottom/right 8) 영역만큼
+        // 아래 여백을 비워 실패 안내 문구가 버튼 아래로 가리지 않게 한다.
+        padding: const EdgeInsets.fromLTRB(16, 28, 16, 64),
         decoration: BoxDecoration(
           color: EasySubwayAccessibleColors.surface,
           borderRadius: BorderRadius.circular(8),

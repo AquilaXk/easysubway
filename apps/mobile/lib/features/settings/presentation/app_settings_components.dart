@@ -284,8 +284,13 @@ class _MobilityHeroBlock extends StatelessWidget {
         '${walkingPaceDisplayName(pace)} (${walkingPaceSpeedLabel(pace)})';
     final facilityText =
         '${facilityConstraintDisplayName(constraint)} (${facilityConstraintDescription(constraint)})';
-    return '$paceText · $facilityText';
+    return _keepWordsWhole('$paceText · $facilityText');
   }
+
+  /// 줄바꿈은 어절 사이 공백에서만 일어나게 단어 안에 WORD JOINER를 둔다.
+  /// 큰 글자에서 `계단 포`/`함)`처럼 단어 중간이 끊기는 것을 막는다.
+  static String _keepWordsWhole(String text) =>
+      text.split(' ').map((word) => word.split('').join('\u2060')).join(' ');
 }
 
 class _SegmentButtonGroup extends StatelessWidget {
