@@ -8,7 +8,8 @@ class NetworkMapBottomAdBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bannerSlot = slot;
-    if (bannerSlot is AdBannerSlot && bannerSlot.collapses) {
+    if (bannerSlot is CollapsibleBannerSlot &&
+        (bannerSlot as CollapsibleBannerSlot).collapses) {
       return const SizedBox.shrink();
     }
     return SafeArea(top: false, child: slot);

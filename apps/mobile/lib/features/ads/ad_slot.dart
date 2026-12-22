@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../accessible_design.dart';
 import '../../core/ui/app_svg_icon.dart';
 import '../../design_tokens.dart';
+import '../../core/ui/collapsible_banner_slot.dart';
 
 /// 표준 배너 규격(아이콘 + 제목/부제 + CTA) 기준 슬롯 높이 (#1931).
 const double kAdBannerSlotStandardHeight = 96;
@@ -19,7 +20,7 @@ const double kAdBannerSlotStandardHeight = 96;
 ///
 /// 실광고 SDK를 연동하면 로드된 배너를 [child]로 전달한다. 로드 실패·무재고면
 /// 상위에서 이 위젯을 렌더링하지 않거나 [child]를 null로 두면 슬롯이 collapse된다.
-class AdBannerSlot extends StatelessWidget {
+class AdBannerSlot extends StatelessWidget implements CollapsibleBannerSlot {
   const AdBannerSlot({
     required this.slotKey,
     this.height = kAdBannerSlotStandardHeight,
