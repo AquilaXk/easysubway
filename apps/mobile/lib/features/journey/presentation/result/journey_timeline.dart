@@ -539,10 +539,12 @@ class JourneyTimeline extends StatelessWidget {
     return ExcludeSemantics(
       child: Container(
         key: const Key('servicePatternItxCheongchunBadge'),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-          border: Border.all(color: colors.line),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+            side: BorderSide(color: colors.line),
+          ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: Text(
