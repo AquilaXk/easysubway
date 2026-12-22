@@ -240,9 +240,7 @@ void main() {
     });
   });
 
-  testWidgets('환승역 시간표에서 공항철도 탭을 선택하면 선택한 노선의 방면 이름을 유지한다', (
-    tester,
-  ) async {
+  testWidgets('환승역 시간표에서 공항철도 탭을 선택하면 선택한 노선의 방면 이름을 유지한다', (tester) async {
     await withClock(Clock.fixed(_kst(2026, 7, 6, 10, 0, 0)), () async {
       const line4 = StationSearchLine(
         id: 'seoul-4',
@@ -338,7 +336,9 @@ void main() {
       expect(find.text('회현 방면'), findsOneWidget);
       expect(find.text('숙대입구 방면'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('stationTimetableLine-seoul-airport')));
+      await tester.tap(
+        find.byKey(const Key('stationTimetableLine-seoul-airport')),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('공덕 방면'), findsOneWidget);

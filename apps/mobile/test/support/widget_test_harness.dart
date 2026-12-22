@@ -231,9 +231,7 @@ Future<void> _openFacilityDetailFromStation(
   WidgetTester tester,
   String facilityId,
 ) async {
-  final detailButton = find.byKey(
-    Key('stationFacilityCard-$facilityId'),
-  );
+  final detailButton = find.byKey(Key('stationFacilityCard-$facilityId'));
   if (detailButton.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       detailButton,

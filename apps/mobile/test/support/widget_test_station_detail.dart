@@ -160,9 +160,7 @@ void _registerStationDetailWidgetTests() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(
-            const Key(
-              'stationFacilityCard-facility-sangnoksu-elevator-2',
-            ),
+            const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
           ),
           findsOneWidget,
         );
@@ -536,9 +534,7 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.scrollUntilVisible(
         find.byKey(
-          const Key(
-            'stationFacilityCard-facility-sangnoksu-elevator-2',
-          ),
+          const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
         ),
         120,
         scrollable: find.byType(Scrollable).last,
@@ -546,9 +542,7 @@ void _registerStationDetailWidgetTests() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(
-          const Key(
-            'stationFacilityCard-facility-sangnoksu-elevator-2',
-          ),
+          const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
         ),
       );
       await tester.pumpAndSettle();
@@ -708,9 +702,7 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('시설정보'), findsNothing);
       expect(
         find.byKey(
-          const Key(
-            'stationFacilityCard-facility-sangnoksu-elevator-1',
-          ),
+          const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
         ),
         findsNothing,
       );
@@ -770,9 +762,7 @@ void _registerStationDetailWidgetTests() {
       );
       await tester.scrollUntilVisible(
         find.byKey(
-          const Key(
-            'stationFacilityCard-facility-sangnoksu-elevator-1',
-          ),
+          const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
         ),
         120,
         scrollable: find.byType(Scrollable).last,
@@ -780,9 +770,7 @@ void _registerStationDetailWidgetTests() {
       await tester.pumpAndSettle();
       expect(
         find.byKey(
-          const Key(
-            'stationFacilityCard-facility-sangnoksu-elevator-1',
-          ),
+          const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
         ),
         findsOneWidget,
       );

@@ -250,9 +250,7 @@ void main() {
     expect(find.textContaining('한대앞 방면'), findsNothing);
   });
 
-  testWidgets('시설정보 2열 태그, 설치 시설 요약 목록 및 상단 액션 줄이 렌더링된다', (
-    tester,
-  ) async {
+  testWidgets('시설정보 2열 태그, 설치 시설 요약 목록 및 상단 액션 줄이 렌더링된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -277,9 +275,7 @@ void main() {
 
     expect(find.text('교통약자 시설'), findsNothing);
     expect(
-      tester
-          .widget<Text>(find.byKey(const Key('stationFacilitySummary')))
-          .data,
+      tester.widget<Text>(find.byKey(const Key('stationFacilitySummary'))).data,
       '엘리베이터',
     );
     expect(find.text('장애인화장실'), findsNothing);
@@ -608,9 +604,7 @@ void main() {
     expect(find.text('시간표'), findsOneWidget);
   });
 
-  testWidgets('개별 시설 카드 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (
-    tester,
-  ) async {
+  testWidgets('개별 시설 카드 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -627,9 +621,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 엘리베이터 탭 → 상세 화면 → 제보
-    final evButton = find.byKey(
-      const Key('stationFacilityCard-facility-ev-1'),
-    );
+    final evButton = find.byKey(const Key('stationFacilityCard-facility-ev-1'));
     await tester.scrollUntilVisible(
       evButton,
       120,
@@ -1315,10 +1307,7 @@ void main() {
       final bikeCard = find.byKey(
         const Key('stationFacilityCard-facility-bike-1'),
       );
-      expect(
-        tester.getSemantics(bikeCard).label,
-        contains('이용할 수 없어요'),
-      );
+      expect(tester.getSemantics(bikeCard).label, contains('이용할 수 없어요'));
 
       await tester.scrollUntilVisible(
         bikeCard,

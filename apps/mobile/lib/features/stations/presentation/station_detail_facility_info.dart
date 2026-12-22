@@ -359,7 +359,10 @@ class _StationInfoSection extends StatelessWidget {
 }
 
 class _StationInfoContent {
-  const _StationInfoContent({required this.tags, required this.facilitySummary});
+  const _StationInfoContent({
+    required this.tags,
+    required this.facilitySummary,
+  });
 
   final List<Widget> tags;
   final String facilitySummary;

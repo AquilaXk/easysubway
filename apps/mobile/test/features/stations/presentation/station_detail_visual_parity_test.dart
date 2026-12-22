@@ -270,9 +270,7 @@ void main() {
     }
   });
 
-  testWidgets('개별 시설 카드는 출구·안내 뒤에 압축 목록으로 두고 출구를 밀지 않는다', (
-    tester,
-  ) async {
+  testWidgets('개별 시설 카드는 출구·안내 뒤에 압축 목록으로 두고 출구를 밀지 않는다', (tester) async {
     final facilities = [
       _facility('ev-1', name: '1번 출구 엘리베이터', description: '1번 출구 앞'),
       _facility('ev-2', name: '2번 출구 엘리베이터', description: '2번 출구 앞'),

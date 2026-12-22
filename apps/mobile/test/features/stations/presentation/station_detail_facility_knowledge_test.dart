@@ -110,9 +110,7 @@ Future<void> _pumpDetail(
 }
 
 void main() {
-  testWidgets('설치 시설만 쉼표 목록으로 그리고 원천에 없는 유형은 없음 문구를 넣지 않는다', (
-    tester,
-  ) async {
+  testWidgets('설치 시설만 쉼표 목록으로 그리고 원천에 없는 유형은 없음 문구를 넣지 않는다', (tester) async {
     await _pumpDetail(tester);
 
     expect(find.text('시설정보'), findsOneWidget);
@@ -134,15 +132,14 @@ void main() {
     expect(find.textContaining('없음'), findsNothing);
   });
 
-  testWidgets('시설정보 목록과 태그는 읽기 전용이고 개별 시설 카드만 탭 동작을 가진다', (
-    tester,
-  ) async {
+  testWidgets('시설정보 목록과 태그는 읽기 전용이고 개별 시설 카드만 탭 동작을 가진다', (tester) async {
     await _pumpDetail(tester, detail: _withAbsences(const {'WHEELCHAIR_LIFT'}));
 
     expect(
-      tester.getSemantics(_summary).getSemanticsData().hasAction(
-        SemanticsAction.tap,
-      ),
+      tester
+          .getSemantics(_summary)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
       isFalse,
     );
     expect(
@@ -157,9 +154,10 @@ void main() {
     );
     expect(card, findsOneWidget);
     expect(
-      tester.getSemantics(card).getSemanticsData().hasAction(
-        SemanticsAction.tap,
-      ),
+      tester
+          .getSemantics(card)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
       isTrue,
     );
   });
@@ -179,9 +177,7 @@ void main() {
     expect(find.text('휠체어'), findsNothing);
   });
 
-  testWidgets('요약 목록에 넣을 시설이 없으면 시설정보 제목을 빼고 개별 시설 카드만 둔다', (
-    tester,
-  ) async {
+  testWidgets('요약 목록에 넣을 시설이 없으면 시설정보 제목을 빼고 개별 시설 카드만 둔다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
@@ -209,9 +205,7 @@ void main() {
     expect(find.textContaining('없음'), findsNothing);
   });
 
-  testWidgets('설치가 확인된 항목만 목록에 남고 모두 미설치면 시설정보 제목까지 뺀다', (
-    tester,
-  ) async {
+  testWidgets('설치가 확인된 항목만 목록에 남고 모두 미설치면 시설정보 제목까지 뺀다', (tester) async {
     await _pumpDetail(
       tester,
       detail: _withAbsences(const {'ELEVATOR', 'WHEELCHAIR_LIFT'}),
@@ -313,9 +307,7 @@ void main() {
     expect(find.text('교통약자 시설'), findsNothing);
   });
 
-  testWidgets('설치 시설 이름은 목록에서 한 번만 읽고 개별 카드와 중복 라벨을 만들지 않는다', (
-    tester,
-  ) async {
+  testWidgets('설치 시설 이름은 목록에서 한 번만 읽고 개별 카드와 중복 라벨을 만들지 않는다', (tester) async {
     await _pumpDetail(
       tester,
       detail: _withAbsences(const {'WHEELCHAIR_LIFT'}),
@@ -583,9 +575,7 @@ void main() {
         }
       }
       if (c.expectedCardId != null) {
-        final card = find.byKey(
-          Key('stationFacilityCard-${c.expectedCardId}'),
-        );
+        final card = find.byKey(Key('stationFacilityCard-${c.expectedCardId}'));
         if (card.evaluate().isEmpty) {
           await tester.scrollUntilVisible(
             card,
@@ -646,7 +636,13 @@ void main() {
               ),
             ],
             expectedTags: ['승강장 양쪽', '내리는 문 오른쪽', '반대편 이동 가능'],
-            unexpectedTags: ['승강장 단선', '승강장 한쪽', '승강장 중앙', '내리는 문 왼쪽', '반대편 이동 불가능'],
+            unexpectedTags: [
+              '승강장 단선',
+              '승강장 한쪽',
+              '승강장 중앙',
+              '내리는 문 왼쪽',
+              '반대편 이동 불가능',
+            ],
           ),
           (
             name: '명시적 PLATFORM 행이 비-PLATFORM 행의 부수 설명보다 우선한다',
