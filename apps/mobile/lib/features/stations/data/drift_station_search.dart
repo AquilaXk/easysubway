@@ -311,9 +311,17 @@ extension _DriftStationSearch on DriftStationRepository {
   ) {
     ranked.sort((a, b) {
       final byRank = a.rank.compareTo(b.rank);
-      return byRank != 0
-          ? byRank
-          : a.station.nameKo.compareTo(b.station.nameKo);
+      if (byRank != 0) {
+        return byRank;
+      }
+      final byImportance = b.station.importanceScore.compareTo(
+        a.station.importanceScore,
+      );
+      if (byImportance != 0) {
+        return byImportance;
+      }
+      final byName = a.station.nameKo.compareTo(b.station.nameKo);
+      return byName != 0 ? byName : a.station.id.compareTo(b.station.id);
     });
     var exactCount = 0;
     while (exactCount < ranked.length && ranked[exactCount].rank == 0) {
@@ -448,6 +456,7 @@ class _LocalStationSummary {
     this.nameJa = '',
     this.nameZhHans = '',
     this.nameZhHant = '',
+    this.importanceScore = 0,
     required this.nameSub,
     required this.region,
     required this.latitude,
@@ -464,6 +473,7 @@ class _LocalStationSummary {
   final String nameJa;
   final String nameZhHans;
   final String nameZhHant;
+  final double importanceScore;
   final String nameSub;
   final String region;
   final double? latitude;

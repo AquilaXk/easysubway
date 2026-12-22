@@ -33,13 +33,13 @@ class DriftStationRepository
   Future<_PreparedStationSearchIndex>? _searchIndexFuture;
   Map<String, _LocalStationSummary>? _stationByIdCache;
   final Map<String, bool> _tableExistsCache = <String, bool>{};
-  Set<String>? _stationNameColumnsCache;
+  Set<String>? _stationColumnsCache;
 
   void invalidateStationSummaryCache() {
     _stationSummaryCache = null;
     _searchIndexFuture = null;
     _stationByIdCache = null;
-    _stationNameColumnsCache = null;
+    _stationColumnsCache = null;
     _tableExistsCache.clear();
   }
 
@@ -511,8 +511,8 @@ class DriftStationRepository
     return _readStationSummaries(stationId: stationId);
   }
 
-  Future<Set<String>> _stationNameColumns() async {
-    final cached = _stationNameColumnsCache;
+  Future<Set<String>> _stationColumns() async {
+    final cached = _stationColumnsCache;
     if (cached != null) {
       return cached;
     }
@@ -520,14 +520,14 @@ class DriftStationRepository
         .customSelect('PRAGMA table_info(stations)')
         .get();
     final names = {for (final row in columns) row.read<String>('name')};
-    return _stationNameColumnsCache = names;
+    return _stationColumnsCache = names;
   }
 
   Future<List<_LocalStationSummary>> _readStationSummaries({
     String? stationId,
   }) async {
     final stationFilter = stationId == null ? '' : 'WHERE s.id = ?';
-    final stationColumns = await _stationNameColumns();
+    final stationColumns = await _stationColumns();
     final nameJaColumn = stationColumns.contains('name_ja')
         ? 's.name_ja AS name_ja'
         : "'' AS name_ja";
@@ -537,6 +537,9 @@ class DriftStationRepository
     final nameZhHantColumn = stationColumns.contains('name_zh_hant')
         ? 's.name_zh_hant AS name_zh_hant'
         : "'' AS name_zh_hant";
+    final importanceScoreColumn = stationColumns.contains('importance_score')
+        ? 's.importance_score AS importance_score'
+        : '0.0 AS importance_score';
     final rows = await database
         .customSelect(
           '''
@@ -547,6 +550,7 @@ class DriftStationRepository
             $nameJaColumn,
             $nameZhHansColumn,
             $nameZhHantColumn,
+            $importanceScoreColumn,
             s.name_sub,
             s.region,
             s.latitude,
@@ -581,6 +585,7 @@ class DriftStationRepository
           nameJa: row.read<String?>('name_ja') ?? '',
           nameZhHans: row.read<String?>('name_zh_hans') ?? '',
           nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+          importanceScore: row.read<double?>('importance_score') ?? 0,
           nameSub: row.read<String?>('name_sub') ?? '',
           region: row.read<String>('region'),
           latitude: row.read<double?>('latitude'),

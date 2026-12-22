@@ -60,6 +60,7 @@ function insertCoreCatalogAndGuideTables(database, pack) {
       "name_ja",
       "name_zh_hans",
       "name_zh_hant",
+      "importance_score",
     ],
     pack.stations,
     (row) => [
@@ -77,6 +78,9 @@ function insertCoreCatalogAndGuideTables(database, pack) {
       row.nameJa ?? "",
       row.nameZhHans ?? "",
       row.nameZhHant ?? "",
+      row.importanceScore == null
+        ? 0
+        : requiredNonNegativeFiniteNumber(row.importanceScore, "stations.importanceScore"),
     ],
   );
   insertRows(database, "station_aliases", ["station_id", "alias", "normalized_alias"], pack.stationAliases ?? [], (row) => [

@@ -54,6 +54,9 @@ class Stations extends Table {
       text().named('name_zh_hans').withDefault(const Constant(''))();
   TextColumn get nameZhHant =>
       text().named('name_zh_hant').withDefault(const Constant(''))();
+  // 역별 일평균 승차+하차 인원(검색 동순위 정렬용). 값이 없는 팩은 0으로 본다.
+  RealColumn get importanceScore =>
+      real().named('importance_score').withDefault(const Constant(0.0))();
   // 부역명(#1789 P0.2). name_ko는 역명만, 부역명은 이 필드로 분리한다.
   TextColumn get nameSub =>
       text().named('name_sub').withDefault(const Constant(''))();

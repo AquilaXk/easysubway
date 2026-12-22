@@ -938,6 +938,18 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _importanceScoreMeta = const VerificationMeta(
+    'importanceScore',
+  );
+  @override
+  late final GeneratedColumn<double> importanceScore = GeneratedColumn<double>(
+    'importance_score',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.0),
+  );
   static const VerificationMeta _nameSubMeta = const VerificationMeta(
     'nameSub',
   );
@@ -1037,6 +1049,7 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
     nameJa,
     nameZhHans,
     nameZhHant,
+    importanceScore,
     nameSub,
     normalizedName,
     region,
@@ -1098,6 +1111,15 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
         nameZhHant.isAcceptableOrUnknown(
           data['name_zh_hant']!,
           _nameZhHantMeta,
+        ),
+      );
+    }
+    if (data.containsKey('importance_score')) {
+      context.handle(
+        _importanceScoreMeta,
+        importanceScore.isAcceptableOrUnknown(
+          data['importance_score']!,
+          _importanceScoreMeta,
         ),
       );
     }
@@ -1196,6 +1218,10 @@ class $StationsTable extends Stations with TableInfo<$StationsTable, Station> {
         DriftSqlType.string,
         data['${effectivePrefix}name_zh_hant'],
       )!,
+      importanceScore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}importance_score'],
+      )!,
       nameSub: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name_sub'],
@@ -1244,6 +1270,7 @@ class Station extends DataClass implements Insertable<Station> {
   final String nameJa;
   final String nameZhHans;
   final String nameZhHant;
+  final double importanceScore;
   final String nameSub;
   final String normalizedName;
   final String region;
@@ -1259,6 +1286,7 @@ class Station extends DataClass implements Insertable<Station> {
     required this.nameJa,
     required this.nameZhHans,
     required this.nameZhHant,
+    required this.importanceScore,
     required this.nameSub,
     required this.normalizedName,
     required this.region,
@@ -1277,6 +1305,7 @@ class Station extends DataClass implements Insertable<Station> {
     map['name_ja'] = Variable<String>(nameJa);
     map['name_zh_hans'] = Variable<String>(nameZhHans);
     map['name_zh_hant'] = Variable<String>(nameZhHant);
+    map['importance_score'] = Variable<double>(importanceScore);
     map['name_sub'] = Variable<String>(nameSub);
     map['normalized_name'] = Variable<String>(normalizedName);
     map['region'] = Variable<String>(region);
@@ -1302,6 +1331,7 @@ class Station extends DataClass implements Insertable<Station> {
       nameJa: Value(nameJa),
       nameZhHans: Value(nameZhHans),
       nameZhHant: Value(nameZhHant),
+      importanceScore: Value(importanceScore),
       nameSub: Value(nameSub),
       normalizedName: Value(normalizedName),
       region: Value(region),
@@ -1331,6 +1361,7 @@ class Station extends DataClass implements Insertable<Station> {
       nameJa: serializer.fromJson<String>(json['nameJa']),
       nameZhHans: serializer.fromJson<String>(json['nameZhHans']),
       nameZhHant: serializer.fromJson<String>(json['nameZhHant']),
+      importanceScore: serializer.fromJson<double>(json['importanceScore']),
       nameSub: serializer.fromJson<String>(json['nameSub']),
       normalizedName: serializer.fromJson<String>(json['normalizedName']),
       region: serializer.fromJson<String>(json['region']),
@@ -1351,6 +1382,7 @@ class Station extends DataClass implements Insertable<Station> {
       'nameJa': serializer.toJson<String>(nameJa),
       'nameZhHans': serializer.toJson<String>(nameZhHans),
       'nameZhHant': serializer.toJson<String>(nameZhHant),
+      'importanceScore': serializer.toJson<double>(importanceScore),
       'nameSub': serializer.toJson<String>(nameSub),
       'normalizedName': serializer.toJson<String>(normalizedName),
       'region': serializer.toJson<String>(region),
@@ -1369,6 +1401,7 @@ class Station extends DataClass implements Insertable<Station> {
     String? nameJa,
     String? nameZhHans,
     String? nameZhHant,
+    double? importanceScore,
     String? nameSub,
     String? normalizedName,
     String? region,
@@ -1384,6 +1417,7 @@ class Station extends DataClass implements Insertable<Station> {
     nameJa: nameJa ?? this.nameJa,
     nameZhHans: nameZhHans ?? this.nameZhHans,
     nameZhHant: nameZhHant ?? this.nameZhHant,
+    importanceScore: importanceScore ?? this.importanceScore,
     nameSub: nameSub ?? this.nameSub,
     normalizedName: normalizedName ?? this.normalizedName,
     region: region ?? this.region,
@@ -1407,6 +1441,9 @@ class Station extends DataClass implements Insertable<Station> {
       nameZhHant: data.nameZhHant.present
           ? data.nameZhHant.value
           : this.nameZhHant,
+      importanceScore: data.importanceScore.present
+          ? data.importanceScore.value
+          : this.importanceScore,
       nameSub: data.nameSub.present ? data.nameSub.value : this.nameSub,
       normalizedName: data.normalizedName.present
           ? data.normalizedName.value
@@ -1435,6 +1472,7 @@ class Station extends DataClass implements Insertable<Station> {
           ..write('nameJa: $nameJa, ')
           ..write('nameZhHans: $nameZhHans, ')
           ..write('nameZhHant: $nameZhHant, ')
+          ..write('importanceScore: $importanceScore, ')
           ..write('nameSub: $nameSub, ')
           ..write('normalizedName: $normalizedName, ')
           ..write('region: $region, ')
@@ -1455,6 +1493,7 @@ class Station extends DataClass implements Insertable<Station> {
     nameJa,
     nameZhHans,
     nameZhHant,
+    importanceScore,
     nameSub,
     normalizedName,
     region,
@@ -1474,6 +1513,7 @@ class Station extends DataClass implements Insertable<Station> {
           other.nameJa == this.nameJa &&
           other.nameZhHans == this.nameZhHans &&
           other.nameZhHant == this.nameZhHant &&
+          other.importanceScore == this.importanceScore &&
           other.nameSub == this.nameSub &&
           other.normalizedName == this.normalizedName &&
           other.region == this.region &&
@@ -1491,6 +1531,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
   final Value<String> nameJa;
   final Value<String> nameZhHans;
   final Value<String> nameZhHant;
+  final Value<double> importanceScore;
   final Value<String> nameSub;
   final Value<String> normalizedName;
   final Value<String> region;
@@ -1507,6 +1548,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
     this.nameJa = const Value.absent(),
     this.nameZhHans = const Value.absent(),
     this.nameZhHant = const Value.absent(),
+    this.importanceScore = const Value.absent(),
     this.nameSub = const Value.absent(),
     this.normalizedName = const Value.absent(),
     this.region = const Value.absent(),
@@ -1524,6 +1566,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
     this.nameJa = const Value.absent(),
     this.nameZhHans = const Value.absent(),
     this.nameZhHant = const Value.absent(),
+    this.importanceScore = const Value.absent(),
     this.nameSub = const Value.absent(),
     required String normalizedName,
     this.region = const Value.absent(),
@@ -1543,6 +1586,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
     Expression<String>? nameJa,
     Expression<String>? nameZhHans,
     Expression<String>? nameZhHant,
+    Expression<double>? importanceScore,
     Expression<String>? nameSub,
     Expression<String>? normalizedName,
     Expression<String>? region,
@@ -1560,6 +1604,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
       if (nameJa != null) 'name_ja': nameJa,
       if (nameZhHans != null) 'name_zh_hans': nameZhHans,
       if (nameZhHant != null) 'name_zh_hant': nameZhHant,
+      if (importanceScore != null) 'importance_score': importanceScore,
       if (nameSub != null) 'name_sub': nameSub,
       if (normalizedName != null) 'normalized_name': normalizedName,
       if (region != null) 'region': region,
@@ -1579,6 +1624,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
     Value<String>? nameJa,
     Value<String>? nameZhHans,
     Value<String>? nameZhHant,
+    Value<double>? importanceScore,
     Value<String>? nameSub,
     Value<String>? normalizedName,
     Value<String>? region,
@@ -1596,6 +1642,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
       nameJa: nameJa ?? this.nameJa,
       nameZhHans: nameZhHans ?? this.nameZhHans,
       nameZhHant: nameZhHant ?? this.nameZhHant,
+      importanceScore: importanceScore ?? this.importanceScore,
       nameSub: nameSub ?? this.nameSub,
       normalizedName: normalizedName ?? this.normalizedName,
       region: region ?? this.region,
@@ -1628,6 +1675,9 @@ class StationsCompanion extends UpdateCompanion<Station> {
     }
     if (nameZhHant.present) {
       map['name_zh_hant'] = Variable<String>(nameZhHant.value);
+    }
+    if (importanceScore.present) {
+      map['importance_score'] = Variable<double>(importanceScore.value);
     }
     if (nameSub.present) {
       map['name_sub'] = Variable<String>(nameSub.value);
@@ -1668,6 +1718,7 @@ class StationsCompanion extends UpdateCompanion<Station> {
           ..write('nameJa: $nameJa, ')
           ..write('nameZhHans: $nameZhHans, ')
           ..write('nameZhHant: $nameZhHant, ')
+          ..write('importanceScore: $importanceScore, ')
           ..write('nameSub: $nameSub, ')
           ..write('normalizedName: $normalizedName, ')
           ..write('region: $region, ')
@@ -20686,6 +20737,7 @@ typedef $$StationsTableCreateCompanionBuilder =
       Value<String> nameJa,
       Value<String> nameZhHans,
       Value<String> nameZhHant,
+      Value<double> importanceScore,
       Value<String> nameSub,
       required String normalizedName,
       Value<String> region,
@@ -20704,6 +20756,7 @@ typedef $$StationsTableUpdateCompanionBuilder =
       Value<String> nameJa,
       Value<String> nameZhHans,
       Value<String> nameZhHant,
+      Value<double> importanceScore,
       Value<String> nameSub,
       Value<String> normalizedName,
       Value<String> region,
@@ -20751,6 +20804,11 @@ class $$StationsTableFilterComposer
 
   ColumnFilters<String> get nameZhHant => $composableBuilder(
     column: $table.nameZhHant,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get importanceScore => $composableBuilder(
+    column: $table.importanceScore,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20834,6 +20892,11 @@ class $$StationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get importanceScore => $composableBuilder(
+    column: $table.importanceScore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get nameSub => $composableBuilder(
     column: $table.nameSub,
     builder: (column) => ColumnOrderings(column),
@@ -20906,6 +20969,11 @@ class $$StationsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<double> get importanceScore => $composableBuilder(
+    column: $table.importanceScore,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get nameSub =>
       $composableBuilder(column: $table.nameSub, builder: (column) => column);
 
@@ -20973,6 +21041,7 @@ class $$StationsTableTableManager
                 Value<String> nameJa = const Value.absent(),
                 Value<String> nameZhHans = const Value.absent(),
                 Value<String> nameZhHant = const Value.absent(),
+                Value<double> importanceScore = const Value.absent(),
                 Value<String> nameSub = const Value.absent(),
                 Value<String> normalizedName = const Value.absent(),
                 Value<String> region = const Value.absent(),
@@ -20989,6 +21058,7 @@ class $$StationsTableTableManager
                 nameJa: nameJa,
                 nameZhHans: nameZhHans,
                 nameZhHant: nameZhHant,
+                importanceScore: importanceScore,
                 nameSub: nameSub,
                 normalizedName: normalizedName,
                 region: region,
@@ -21007,6 +21077,7 @@ class $$StationsTableTableManager
                 Value<String> nameJa = const Value.absent(),
                 Value<String> nameZhHans = const Value.absent(),
                 Value<String> nameZhHant = const Value.absent(),
+                Value<double> importanceScore = const Value.absent(),
                 Value<String> nameSub = const Value.absent(),
                 required String normalizedName,
                 Value<String> region = const Value.absent(),
@@ -21023,6 +21094,7 @@ class $$StationsTableTableManager
                 nameJa: nameJa,
                 nameZhHans: nameZhHans,
                 nameZhHant: nameZhHant,
+                importanceScore: importanceScore,
                 nameSub: nameSub,
                 normalizedName: normalizedName,
                 region: region,

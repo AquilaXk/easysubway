@@ -42,6 +42,47 @@ void main() {
     expect(names.take(3), contains('서울역'));
   });
 
+  test('로컬 역 검색은 같은 rank 안에서 역 중요도 내림차순으로 동순위를 정렬한다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.customStatement('''
+      INSERT INTO stations
+        (id, name_ko, name_en, name_sub, normalized_name, region,
+         data_quality_level, data_source_type, importance_score)
+      VALUES
+        ('station-seoul', '서울역', 'Seoul Station', '', '서울역', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 255914.286),
+        ('station-sau', '사우', '', '', '사우', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 100),
+        ('station-samyang', '삼양', '', '', '삼양', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 5056.786),
+        ('station-seowon', '서원', '', '', '서원', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 50)
+    ''');
+    final repository = DriftStationRepository(database: database);
+
+    final results = await repository.searchStations('ㅅㅇ');
+    final names = results.map((station) => station.nameKo).toList();
+
+    expect(names, ['서울역', '삼양', '사우', '서원']);
+  });
+
+  test('로컬 역 검색은 다른 rank의 순서를 중요도보다 앞세운다', () async {
+    final database = CatalogDatabase.memory();
+    addTearDown(database.close);
+    await database.customStatement('''
+      INSERT INTO stations
+        (id, name_ko, name_en, name_sub, normalized_name, region,
+         data_quality_level, data_source_type, importance_score)
+      VALUES
+        ('station-seoul', '서울역', 'Seoul Station', '', '서울역', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 1),
+        ('station-seoulforest', '서울숲', 'Seoul Forest', '', '서울숲', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 999999),
+        ('station-seouldae', '서울대입구', 'Seoul Nat''l Univ.', '', '서울대입구', '수도권', 'LEVEL_1', 'OFFICIAL_FILE', 500000)
+    ''');
+    final repository = DriftStationRepository(database: database);
+
+    final results = await repository.searchStations('서울');
+    final names = results.map((station) => station.nameKo).toList();
+
+    expect(names, ['서울역', '서울숲', '서울대입구']);
+  });
+
   test('로컬 영문 검색 seoul은 서울역을 1순위로 두고 접두 일치를 부분 일치보다 앞세운다', () async {
     final database = CatalogDatabase.memory();
     addTearDown(database.close);

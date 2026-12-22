@@ -36,7 +36,8 @@ CREATE TABLE stations (
   last_verified_at INTEGER,
   name_ja TEXT NOT NULL DEFAULT '',
   name_zh_hans TEXT NOT NULL DEFAULT '',
-  name_zh_hant TEXT NOT NULL DEFAULT ''
+  name_zh_hant TEXT NOT NULL DEFAULT '',
+  importance_score REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE station_aliases (
