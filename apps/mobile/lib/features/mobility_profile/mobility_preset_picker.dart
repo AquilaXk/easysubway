@@ -25,7 +25,7 @@ Future<MobilityPreset?> showMobilityPresetSheet(
   return showModalBottomSheet<MobilityPreset>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: EasySubwayAccessibleColors.surface,
+    backgroundColor: EasySubwayPalette.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(EasySubwayRadius.control),
@@ -46,9 +46,9 @@ Future<MobilityPreset?> showMobilityPresetSheet(
                   width: 36,
                   height: 4,
                   margin: const EdgeInsets.only(bottom: EasySubwaySpacing.sm),
-                  decoration: const ShapeDecoration(
-                    color: EasySubwayAccessibleColors.line,
-                    shape: RoundedRectangleBorder(
+                  decoration: ShapeDecoration(
+                    color: EasySubwayPalette.of(context).line,
+                    shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(2)),
                     ),
                   ),
@@ -67,7 +67,7 @@ Future<MobilityPreset?> showMobilityPresetSheet(
                     '이동 조건',
                     style: textTheme.titleMedium?.copyWith(
                       fontWeight: EasySubwayFontWeight.emphasis,
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                       height: 1.2,
                     ),
                   ),
@@ -85,10 +85,10 @@ Future<MobilityPreset?> showMobilityPresetSheet(
                         i++
                       ) ...[
                         if (i != 0)
-                          const Divider(
+                          Divider(
                             height: 1,
                             thickness: 1,
-                            color: EasySubwayAccessibleColors.line,
+                            color: EasySubwayPalette.of(context).line,
                           ),
                         Padding(
                           padding: const EdgeInsets.symmetric(

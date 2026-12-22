@@ -46,13 +46,30 @@ const _minTextContrastOnWhite = 4.5;
 /// 그대로 쓰고, 못 넘으면 같은 색상(hue)에서 명도만 낮춘다. 경로 역할색 토큰을
 /// 만든 방식(design_tokens.dart `EasySubwayFanMenuColors`)과 같다.
 Color lineInkOnWhite(Color lineColor) {
-  const white = EasySubwayAccessibleColors.surface;
+  const white = EasySubwayAccessibleColors.surfaceDefault;
   const lightnessStep = 0.01;
   final hsl = HSLColor.fromColor(lineColor);
   var lightness = hsl.lightness;
   var ink = lineColor;
   while (_contrast(ink, white) < _minTextContrastOnWhite && lightness > 0) {
     lightness = math.max(0, lightness - lightnessStep);
+    ink = hsl.withLightness(lightness).toColor();
+  }
+  return ink;
+}
+
+/// [surface] 위에 노선색 글자를 쓸 때의 색. 밝은 표면에서는 [lineInkOnWhite]처럼
+/// 명도를 낮춰 어둡게 하고, 어두운 표면에서는 명도를 높여 4.5:1을 맞춘다.
+Color lineInkOnSurface(Color lineColor, Color surface) {
+  if (surface.computeLuminance() >= 0.5) {
+    return lineInkOnWhite(lineColor);
+  }
+  const lightnessStep = 0.01;
+  final hsl = HSLColor.fromColor(lineColor);
+  var lightness = hsl.lightness;
+  var ink = lineColor;
+  while (_contrast(ink, surface) < _minTextContrastOnWhite && lightness < 1) {
+    lightness = math.min(1, lightness + lightnessStep);
     ink = hsl.withLightness(lightness).toColor();
   }
   return ink;
@@ -123,7 +140,9 @@ class LineMark extends StatelessWidget {
       ),
     );
 
-    final face = onLineColor ? EasySubwayAccessibleColors.surface : color;
+    final face = onLineColor
+        ? EasySubwayAccessibleColors.surfaceDefault
+        : color;
     final ring = onLineColor
         ? Border.all(color: color, width: _onLineRingWidth)
         : null;

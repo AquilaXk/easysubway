@@ -167,7 +167,7 @@ class _StationDetailMessage extends StatelessWidget {
       child: Text(
         message,
         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-          color: EasySubwayAccessibleColors.secondaryText,
+          color: EasySubwayPalette.of(context).secondaryText,
           height: 1.35,
         ),
       ),
@@ -349,7 +349,7 @@ class _StationDetailContent extends StatelessWidget {
             Text(
               detail.nameSub.trim(),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
                 height: 1.2,
               ),
             ),
@@ -488,7 +488,7 @@ class _StationDetailSectionBand extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Container(
         height: 8,
-        color: EasySubwayAccessibleColors.surfaceSubtle,
+        color: EasySubwayPalette.of(context).surfaceSubtle,
       ),
     );
   }
@@ -529,16 +529,16 @@ class _StationDetailScrollToTopButton extends StatelessWidget {
               child: Container(
                 width: 28,
                 height: 28,
-                decoration: const ShapeDecoration(
+                decoration: ShapeDecoration(
                   shape: CircleBorder(
-                    side: BorderSide(color: EasySubwayAccessibleColors.line),
+                    side: BorderSide(color: EasySubwayPalette.of(context).line),
                   ),
                 ),
-                child: const Center(
+                child: Center(
                   child: AppSvgIcon(
                     'assets/icons/station_arrow_up.svg',
                     size: 16,
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                   ),
                 ),
               ),

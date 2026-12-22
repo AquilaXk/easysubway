@@ -43,7 +43,7 @@ class _NotificationSettingsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
+      backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('notificationSettingsAppBar'),
@@ -317,7 +317,9 @@ class _NotificationPermissionSection extends StatelessWidget {
                     child: SubwayTile(
                       key: const Key('notificationPermissionButton'),
                       leadingIconName: 'bell',
-                      leadingColor: EasySubwayAccessibleColors.contentSecondary,
+                      leadingColor: EasySubwayPalette.of(
+                        context,
+                      ).contentSecondary,
                       title: isRequestingNotificationPermission
                           ? '확인 중'
                           : '알림 켜기',
@@ -371,7 +373,7 @@ class _NotificationSettingsMessage extends StatelessWidget {
             message,
             key: const Key('notificationSettingsMessage'),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
               height: 1.35,
             ),
           ),
@@ -387,7 +389,7 @@ class _NotificationSettingsMessage extends StatelessWidget {
             child: Text(
               _notificationRegistrationFailureNextAction,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: EasySubwayAccessibleColors.mutedText,
+                color: EasySubwayPalette.of(context).mutedText,
                 height: 1.35,
               ),
             ),
@@ -495,7 +497,7 @@ class _NotificationSettingsFailure extends StatelessWidget {
             message,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: EasySubwayFontWeight.emphasis,
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
               height: 1.35,
             ),
           ),

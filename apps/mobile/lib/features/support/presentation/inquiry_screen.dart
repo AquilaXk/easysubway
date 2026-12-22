@@ -66,7 +66,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
 
     return Scaffold(
       key: const Key('inquiryScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('inquiryAppBar'),
@@ -124,7 +124,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
                 title: '제목',
                 children: [
                   ColoredBox(
-                    color: EasySubwayAccessibleColors.surface,
+                    color: EasySubwayPalette.of(context).surface,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                       child: TextField(
@@ -132,37 +132,37 @@ class _InquiryScreenState extends State<InquiryScreen> {
                         controller: _subjectController,
                         textInputAction: TextInputAction.next,
                         style: textTheme.bodyLarge?.copyWith(
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                           height: 1.35,
                         ),
                         decoration: InputDecoration(
                           hintText: _defaultSubject,
                           hintStyle: textTheme.bodyLarge?.copyWith(
-                            color: EasySubwayAccessibleColors.mutedText,
+                            color: EasySubwayPalette.of(context).mutedText,
                             height: 1.35,
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               EasySubwayRadius.control,
                             ),
-                            borderSide: const BorderSide(
-                              color: EasySubwayAccessibleColors.line,
+                            borderSide: BorderSide(
+                              color: EasySubwayPalette.of(context).line,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               EasySubwayRadius.control,
                             ),
-                            borderSide: const BorderSide(
-                              color: EasySubwayAccessibleColors.line,
+                            borderSide: BorderSide(
+                              color: EasySubwayPalette.of(context).line,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               EasySubwayRadius.control,
                             ),
-                            borderSide: const BorderSide(
-                              color: EasySubwayAccessibleColors.primary,
+                            borderSide: BorderSide(
+                              color: EasySubwayPalette.of(context).primary,
                               width: 1.5,
                             ),
                           ),
@@ -176,7 +176,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
                 title: '내용 *',
                 children: [
                   ColoredBox(
-                    color: EasySubwayAccessibleColors.surface,
+                    color: EasySubwayPalette.of(context).surface,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                       child: TextField(
@@ -186,13 +186,13 @@ class _InquiryScreenState extends State<InquiryScreen> {
                         maxLines: 12,
                         onChanged: (_) => setState(() {}),
                         style: textTheme.bodyLarge?.copyWith(
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                           height: 1.35,
                         ),
                         decoration: InputDecoration(
                           hintText: '어떤 도움이 필요한지 적어 주세요.',
                           hintStyle: textTheme.bodyLarge?.copyWith(
-                            color: EasySubwayAccessibleColors.mutedText,
+                            color: EasySubwayPalette.of(context).mutedText,
                             height: 1.35,
                           ),
                           alignLabelWithHint: true,
@@ -200,24 +200,24 @@ class _InquiryScreenState extends State<InquiryScreen> {
                             borderRadius: BorderRadius.circular(
                               EasySubwayRadius.control,
                             ),
-                            borderSide: const BorderSide(
-                              color: EasySubwayAccessibleColors.line,
+                            borderSide: BorderSide(
+                              color: EasySubwayPalette.of(context).line,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               EasySubwayRadius.control,
                             ),
-                            borderSide: const BorderSide(
-                              color: EasySubwayAccessibleColors.line,
+                            borderSide: BorderSide(
+                              color: EasySubwayPalette.of(context).line,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               EasySubwayRadius.control,
                             ),
-                            borderSide: const BorderSide(
-                              color: EasySubwayAccessibleColors.primary,
+                            borderSide: BorderSide(
+                              color: EasySubwayPalette.of(context).primary,
                               width: 1.5,
                             ),
                           ),
@@ -239,7 +239,7 @@ class _InquiryScreenState extends State<InquiryScreen> {
                         : 'inquiryMailtoHint',
                   ),
                   style: textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.mutedText,
+                    color: EasySubwayPalette.of(context).mutedText,
                     height: 1.35,
                   ),
                 ),
@@ -305,7 +305,7 @@ class _InquirySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ColoredBox(
-          color: EasySubwayAccessibleColors.scaffoldSurface,
+          color: EasySubwayPalette.of(context).scaffoldSurface,
           child: SizedBox(
             width: double.infinity,
             child: Padding(
@@ -315,7 +315,7 @@ class _InquirySection extends StatelessWidget {
                 child: Text(
                   title,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     height: 1.25,
                   ),
@@ -356,18 +356,18 @@ class _InquiryKindTile extends StatelessWidget {
           onTap: onTap,
           minVerticalPadding: 12,
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          tileColor: EasySubwayAccessibleColors.surface,
+          tileColor: EasySubwayPalette.of(context).surface,
           title: Text(
             title,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
               height: 1.25,
             ),
           ),
           subtitle: Text(
             subtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: EasySubwayAccessibleColors.mutedText,
+              color: EasySubwayPalette.of(context).mutedText,
               height: 1.3,
             ),
           ),
@@ -375,8 +375,8 @@ class _InquiryKindTile extends StatelessWidget {
             selected ? 'circle-dot' : 'circle',
             size: 22,
             color: selected
-                ? EasySubwayAccessibleColors.brand
-                : EasySubwayAccessibleColors.disclosure,
+                ? EasySubwayPalette.of(context).brand
+                : EasySubwayPalette.of(context).disclosure,
           ),
         ),
       ),
@@ -398,7 +398,7 @@ class _InquirySecurityNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ColoredBox(
-          color: EasySubwayAccessibleColors.scaffoldSurface,
+          color: EasySubwayPalette.of(context).scaffoldSurface,
           child: SizedBox(
             width: double.infinity,
             child: Padding(
@@ -408,7 +408,7 @@ class _InquirySecurityNotice extends StatelessWidget {
                 child: Text(
                   _title,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     height: 1.25,
                   ),
@@ -421,10 +421,10 @@ class _InquirySecurityNotice extends StatelessWidget {
           key: const Key('securityContactNotice'),
           container: true,
           label: '$_title, $_contactNotice $_scopeNotice',
-          child: const ExcludeSemantics(
+          child: ExcludeSemantics(
             child: ColoredBox(
-              color: EasySubwayAccessibleColors.surface,
-              child: Padding(
+              color: EasySubwayPalette.of(context).surface,
+              child: const Padding(
                 padding: EdgeInsets.fromLTRB(20, 16, 20, 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,9 +458,9 @@ class _InquiryNoticeBullet extends StatelessWidget {
           child: Container(
             width: 5,
             height: 5,
-            decoration: const ShapeDecoration(
-              color: EasySubwayAccessibleColors.secondaryText,
-              shape: CircleBorder(),
+            decoration: ShapeDecoration(
+              color: EasySubwayPalette.of(context).secondaryText,
+              shape: const CircleBorder(),
             ),
           ),
         ),
@@ -469,7 +469,7 @@ class _InquiryNoticeBullet extends StatelessWidget {
           child: Text(
             text,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
               height: 1.35,
             ),
           ),

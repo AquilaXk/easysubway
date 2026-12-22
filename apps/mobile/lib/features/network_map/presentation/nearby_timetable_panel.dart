@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../../../accessible_design.dart';
+
 import '../../../core/format/date_time_labels.dart';
 import 'nearby_direction_columns.dart';
 import 'nearby_direction_title.dart';
@@ -402,7 +404,12 @@ class _NearbyTimetableDepartureView extends StatelessWidget {
         runSpacing: 2,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(leading, style: NearbyArrivalRow.destinationStyle),
+          Text(
+            leading,
+            style: NearbyArrivalRow.destinationStyle(
+              EasySubwayPalette.of(context),
+            ),
+          ),
           if (departure.isExpress) expressBadgeBuilder(),
         ],
       ),
@@ -414,8 +421,8 @@ class _NearbyTimetableDepartureView extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
           style: isUrgent
-              ? NearbyArrivalRow.etaStyle
-              : NearbyArrivalRow.calmEtaStyle,
+              ? NearbyArrivalRow.etaStyle(EasySubwayPalette.of(context))
+              : NearbyArrivalRow.calmEtaStyle(EasySubwayPalette.of(context)),
         ),
       ),
     );

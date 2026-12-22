@@ -180,9 +180,12 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     required JourneySelectedSnapshot? snapshot,
     bool compact = false,
   }) {
+    final colors = EasySubwayPalette.of(context);
     final canNext = enabled && _departure is! JourneyLastTrain;
     final label = journeyDepartureBarLabel(_departure, _now());
-    final buttonStyle = compact ? _compactBarButtonStyle : _barButtonStyle;
+    final buttonStyle = compact
+        ? _compactBarButtonStyle(colors)
+        : _barButtonStyle(colors);
     final labelFontSize = compact ? 14.0 : 16.0;
     final isScaledUp =
         MediaQuery.textScalerOf(context).scale(labelFontSize) > 22;
@@ -213,7 +216,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       style: TextStyle(
                         fontSize: labelFontSize,
                         fontWeight: EasySubwayFontWeight.emphasis,
-                        color: EasySubwayAccessibleColors.primary,
+                        color: EasySubwayPalette.of(context).primary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -223,7 +226,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         style: TextStyle(
                           fontSize: labelFontSize,
                           fontWeight: EasySubwayFontWeight.emphasis,
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                         ),
                       ),
                   ],
@@ -232,10 +235,10 @@ extension _JourneySearchControls on _JourneySearchScreenState {
               ),
             ),
             const SizedBox(width: 2),
-            const AppSvgIcon.tabler(
+            AppSvgIcon.tabler(
               'chevron-down',
               size: 14,
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
             ),
           ],
         ),
@@ -256,9 +259,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     );
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayPalette.of(context).surface,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
           borderRadius: BorderRadius.circular(EasySubwayRadius.control),
         ),
       ),
@@ -268,10 +271,10 @@ extension _JourneySearchControls on _JourneySearchScreenState {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 timeButton,
-                const Divider(
+                Divider(
                   height: 1,
                   thickness: 1,
-                  color: EasySubwayAccessibleColors.line,
+                  color: EasySubwayPalette.of(context).line,
                 ),
                 nextButton,
               ],
@@ -280,9 +283,9 @@ extension _JourneySearchControls on _JourneySearchScreenState {
               child: Row(
                 children: [
                   Expanded(flex: 3, child: timeButton),
-                  const VerticalDivider(
+                  VerticalDivider(
                     width: 1,
-                    color: EasySubwayAccessibleColors.line,
+                    color: EasySubwayPalette.of(context).line,
                   ),
                   Expanded(flex: 2, child: nextButton),
                 ],
@@ -291,20 +294,22 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     );
   }
 
-  static final _barButtonStyle = TextButton.styleFrom(
-    minimumSize: const Size.fromHeight(EasySubwayTouchTarget.general),
-    foregroundColor: EasySubwayAccessibleColors.text,
-    disabledForegroundColor: EasySubwayAccessibleColors.mutedText,
-    shape: const RoundedRectangleBorder(),
-  );
+  static ButtonStyle _barButtonStyle(EasySubwayPalette colors) =>
+      TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(EasySubwayTouchTarget.general),
+        foregroundColor: colors.ink,
+        disabledForegroundColor: colors.inkMuted,
+        shape: const RoundedRectangleBorder(),
+      );
 
-  static final _compactBarButtonStyle = TextButton.styleFrom(
-    minimumSize: const Size.fromHeight(EasySubwayTouchTarget.iconOnly),
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    foregroundColor: EasySubwayAccessibleColors.text,
-    disabledForegroundColor: EasySubwayAccessibleColors.mutedText,
-    shape: const RoundedRectangleBorder(),
-  );
+  static ButtonStyle _compactBarButtonStyle(EasySubwayPalette colors) =>
+      TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(EasySubwayTouchTarget.iconOnly),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        foregroundColor: colors.ink,
+        disabledForegroundColor: colors.inkMuted,
+        shape: const RoundedRectangleBorder(),
+      );
 
   Future<void> _retry() async {
     if (_isAlarmTransitioning) return;
@@ -401,13 +406,13 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     return Container(
       key: const Key('journey-result-route-header'),
       padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
-      decoration: const ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+      decoration: ShapeDecoration(
+        color: EasySubwayPalette.of(context).surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(
+          borderRadius: const BorderRadius.all(
             Radius.circular(EasySubwayRadius.control),
           ),
-          side: BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
       ),
       child: Column(
@@ -427,19 +432,19 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         originName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: EasySubwayFontWeight.emphasis,
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                         ),
                       ),
                     ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: AppSvgIcon.tabler(
                         'arrow-right',
                         size: 15,
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                        color: EasySubwayPalette.of(context).contentSecondary,
                       ),
                     ),
                     const RouteRoleDot(
@@ -452,10 +457,10 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                         destinationName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: EasySubwayFontWeight.emphasis,
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                         ),
                       ),
                     ),
@@ -475,22 +480,22 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                 ),
                 onPressed: () =>
                     _updateState(() => _showRouteInputAfterResult = true),
-                icon: const AppSvgIcon.tabler(
+                icon: AppSvgIcon.tabler(
                   'edit',
                   size: 15,
-                  color: EasySubwayAccessibleColors.interactionPrimary,
+                  color: EasySubwayPalette.of(context).interactionPrimary,
                 ),
                 label: const Text('변경'),
               ),
             ],
           ),
           if (waypointName != null) ...[
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
               child: Divider(
                 height: 1,
                 thickness: 0.5,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
             ),
             Padding(
@@ -506,10 +511,10 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       semanticsLabel: _draft.waypointLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.secondaryText,
+                        color: EasySubwayPalette.of(context).secondaryText,
                       ),
                     ),
                   ),
@@ -540,10 +545,10 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     return Container(
       key: const Key('journey-route-input-card'),
       decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayPalette.of(context).surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(EasySubwayRadius.card),
-          side: const BorderSide(color: EasySubwayAccessibleColors.line),
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
       ),
       padding: EdgeInsets.symmetric(
@@ -570,14 +575,14 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                     ? () => unawaited(_swapOriginAndDestination())
                     : null,
                 icon: DecoratedBox(
-                  decoration: const ShapeDecoration(
-                    color: EasySubwayAccessibleColors.surfaceSubtle,
+                  decoration: ShapeDecoration(
+                    color: EasySubwayPalette.of(context).surfaceSubtle,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.all(
+                      borderRadius: const BorderRadius.all(
                         Radius.circular(EasySubwayRadius.control),
                       ),
                       side: BorderSide(
-                        color: EasySubwayAccessibleColors.borderSubtle,
+                        color: EasySubwayPalette.of(context).borderSubtle,
                       ),
                     ),
                   ),
@@ -587,8 +592,8 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                       'arrows-up-down',
                       size: 18,
                       color: canSwap
-                          ? EasySubwayAccessibleColors.interactionPrimary
-                          : EasySubwayAccessibleColors.contentMuted,
+                          ? EasySubwayPalette.of(context).interactionPrimary
+                          : EasySubwayPalette.of(context).contentMuted,
                     ),
                   ),
                 ),
@@ -612,7 +617,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                             style: TextStyle(
                               fontSize: stationFontSize,
                               fontWeight: EasySubwayFontWeight.regular,
-                              color: EasySubwayAccessibleColors.text,
+                              color: EasySubwayPalette.of(context).text,
                               letterSpacing: -0.3,
                             ),
                           ),
@@ -638,7 +643,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                               style: TextStyle(
                                 fontSize: stationFontSize,
                                 fontWeight: EasySubwayFontWeight.regular,
-                                color: EasySubwayAccessibleColors.text,
+                                color: EasySubwayPalette.of(context).text,
                                 letterSpacing: -0.3,
                               ),
                             ),
@@ -659,10 +664,12 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                             onPressed: controlsEnabled
                                 ? () => unawaited(_clearWaypoint())
                                 : null,
-                            icon: const AppSvgIcon.tabler(
+                            icon: AppSvgIcon.tabler(
                               'x',
                               size: 18,
-                              color: EasySubwayAccessibleColors.secondaryText,
+                              color: EasySubwayPalette.of(
+                                context,
+                              ).secondaryText,
                             ),
                           ),
                         ],
@@ -686,7 +693,7 @@ extension _JourneySearchControls on _JourneySearchScreenState {
                             style: TextStyle(
                               fontSize: stationFontSize,
                               fontWeight: EasySubwayFontWeight.regular,
-                              color: EasySubwayAccessibleColors.text,
+                              color: EasySubwayPalette.of(context).text,
                               letterSpacing: -0.3,
                             ),
                           ),

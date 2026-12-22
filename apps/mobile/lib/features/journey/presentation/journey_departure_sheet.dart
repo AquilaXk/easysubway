@@ -16,7 +16,7 @@ Future<JourneyDepartureChoice?> showJourneyDepartureSheet(
   return showModalBottomSheet<JourneyDepartureChoice>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: EasySubwayAccessibleColors.surface,
+    backgroundColor: EasySubwayPalette.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(EasySubwayRadius.sheet),
@@ -165,7 +165,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _header(context),
-          const Divider(height: 1, color: EasySubwayAccessibleColors.line),
+          Divider(height: 1, color: EasySubwayPalette.of(context).line),
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: EasySubwaySpacing.lg,
@@ -180,7 +180,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
               ],
             ),
           ),
-          const Divider(height: 1, color: EasySubwayAccessibleColors.line),
+          Divider(height: 1, color: EasySubwayPalette.of(context).line),
           SizedBox(
             height: itemExtent * _visibleWheelItems,
             child: Stack(
@@ -191,10 +191,10 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                   right: EasySubwaySpacing.lg,
                   top: itemExtent * (_visibleWheelItems ~/ 2),
                   height: itemExtent,
-                  child: const DecoratedBox(
+                  child: DecoratedBox(
                     decoration: ShapeDecoration(
-                      color: EasySubwayAccessibleColors.surfaceSubtle,
-                      shape: RoundedRectangleBorder(
+                      color: EasySubwayPalette.of(context).surfaceSubtle,
+                      shape: const RoundedRectangleBorder(
                         borderRadius: BorderRadius.all(
                           Radius.circular(EasySubwayRadius.card),
                         ),
@@ -253,8 +253,11 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                             onChanged: (index) => _hourIndex = index,
                           ),
                         ),
-                        const ExcludeSemantics(
-                          child: Text(':', style: _wheelStyle),
+                        ExcludeSemantics(
+                          child: Text(
+                            ':',
+                            style: _wheelStyle(EasySubwayPalette.of(context)),
+                          ),
                         ),
                         Expanded(
                           child: _wheel(
@@ -289,7 +292,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                   child: _sheetButton(
                     key: 'journey-departure-sheet-now',
                     label: '지금 출발',
-                    background: EasySubwayAccessibleColors.contentMuted,
+                    background: EasySubwayPalette.of(context).contentMuted,
                     onPressed: () =>
                         Navigator.of(context).pop(const JourneyDepartNow()),
                   ),
@@ -299,7 +302,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
                   child: _sheetButton(
                     key: 'journey-departure-sheet-confirm',
                     label: '확인',
-                    background: EasySubwayAccessibleColors.primary,
+                    background: EasySubwayPalette.of(context).primary,
                     onPressed: () =>
                         Navigator.of(context).pop(_confirmedChoice()),
                   ),
@@ -325,13 +328,13 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
           Expanded(
             child: Semantics(
               header: true,
-              child: const Text(
+              child: Text(
                 '출발 시각 설정',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: EasySubwayFontWeight.emphasis,
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayPalette.of(context).text,
                 ),
               ),
             ),
@@ -339,10 +342,10 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
           IconButton(
             tooltip: '닫기',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'x',
               size: 20,
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
             ),
           ),
         ],
@@ -357,14 +360,14 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
       showCheckmark: false,
       selected: selected,
       onSelected: (_) => _selectMode(mode),
-      backgroundColor: EasySubwayAccessibleColors.surface,
-      selectedColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
+      selectedColor: EasySubwayPalette.of(context).surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(EasySubwayRadius.card),
         side: BorderSide(
           color: selected
-              ? EasySubwayAccessibleColors.primary
-              : EasySubwayAccessibleColors.line,
+              ? EasySubwayPalette.of(context).primary
+              : EasySubwayPalette.of(context).line,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -376,17 +379,15 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
               ? EasySubwayFontWeight.emphasis
               : EasySubwayFontWeight.regular,
           color: selected
-              ? EasySubwayAccessibleColors.primary
-              : EasySubwayAccessibleColors.secondaryText,
+              ? EasySubwayPalette.of(context).primary
+              : EasySubwayPalette.of(context).secondaryText,
         ),
       ),
     );
   }
 
-  static const _wheelStyle = TextStyle(
-    fontSize: 20,
-    color: EasySubwayAccessibleColors.text,
-  );
+  static TextStyle _wheelStyle(EasySubwayPalette colors) =>
+      TextStyle(fontSize: 20, color: colors.ink);
 
   Widget _wheel({
     required String key,
@@ -419,7 +420,7 @@ class _JourneyDepartureSheetState extends State<_JourneyDepartureSheet> {
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(EasySubwayTouchTarget.general),
         backgroundColor: background,
-        foregroundColor: EasySubwayAccessibleColors.onPrimary,
+        foregroundColor: EasySubwayPalette.of(context).onPrimary,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(EasySubwayRadius.card),
         ),
@@ -498,8 +499,8 @@ class _Wheel extends StatelessWidget {
                           ? EasySubwayFontWeight.emphasis
                           : EasySubwayFontWeight.regular,
                       color: index == selected
-                          ? EasySubwayAccessibleColors.primary
-                          : EasySubwayAccessibleColors.mutedText,
+                          ? EasySubwayPalette.of(context).primary
+                          : EasySubwayPalette.of(context).mutedText,
                     ),
                   ),
                 ),

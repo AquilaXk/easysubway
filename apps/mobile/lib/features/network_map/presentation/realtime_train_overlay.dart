@@ -280,6 +280,8 @@ class _RealtimeTrainOverlayLayerState extends State<RealtimeTrainOverlayLayer>
                 markerSize: markerSize,
                 badgePainters: _badgePainters,
                 selectedTrainId: widget.selectedTrainId,
+                bodyFillColor: EasySubwayPalette.of(context).surface,
+                bodyStrokeColor: EasySubwayPalette.of(context).ink,
               ),
             );
           },
@@ -390,28 +392,21 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
     required this.markers,
     required this.markerSize,
     required this.badgePainters,
+    this.bodyFillColor = EasySubwayAccessibleColors.surfaceDefault,
+    this.bodyStrokeColor = EasySubwayAccessibleColors.contentPrimary,
     this.selectedTrainId,
   });
 
   final List<VisibleRealtimeTrainMarker> markers;
   final Size markerSize;
   final Map<String, TextPainter> badgePainters;
+  final Color bodyFillColor;
+  final Color bodyStrokeColor;
   final String? selectedTrainId;
 
   static final Paint _shadowPaint = Paint()
     ..style = PaintingStyle.fill
     ..color = EasySubwayFanMenuColors.pinClearShadow
-    ..isAntiAlias = true;
-
-  static final Paint _bodyFillPaint = Paint()
-    ..style = PaintingStyle.fill
-    ..color = EasySubwayAccessibleColors.surfaceDefault
-    ..isAntiAlias = true;
-
-  static final Paint _bodyStrokePaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..color = EasySubwayAccessibleColors.contentPrimary
-    ..strokeWidth = 1.3
     ..isAntiAlias = true;
 
   static final Paint _windshieldPaint = Paint()
@@ -469,7 +464,13 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.drawRRect(shadowRRect, _shadowPaint);
 
       // 3) 흰색 캡슐형 차체
-      canvas.drawRRect(bodyRRect, _bodyFillPaint);
+      canvas.drawRRect(
+        bodyRRect,
+        Paint()
+          ..style = PaintingStyle.fill
+          ..color = bodyFillColor
+          ..isAntiAlias = true,
+      );
 
       // 4) 차체 내부 클립 후 노선색 띠 + 전두부 솔리드 윈드실드
       canvas.save();
@@ -481,7 +482,14 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
       canvas.restore();
 
       // 5) 차체 외곽선
-      canvas.drawRRect(bodyRRect, _bodyStrokePaint);
+      canvas.drawRRect(
+        bodyRRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = bodyStrokeColor
+          ..strokeWidth = 1.3
+          ..isAntiAlias = true,
+      );
 
       // 6) 노선 번호 원형 배지(숫자는 항상 정립 표시)
       canvas.save();
@@ -504,6 +512,8 @@ class RealtimeTrainOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant RealtimeTrainOverlayPainter oldDelegate) {
     if (oldDelegate.markerSize != markerSize ||
         oldDelegate.selectedTrainId != selectedTrainId ||
+        oldDelegate.bodyFillColor != bodyFillColor ||
+        oldDelegate.bodyStrokeColor != bodyStrokeColor ||
         !identical(oldDelegate.badgePainters, badgePainters)) {
       return true;
     }

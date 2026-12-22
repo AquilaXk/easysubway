@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../accessible_design.dart';
+import '../design_tokens.dart';
 import '../features/onboarding/onboarding.dart';
 
 class OnboardingPreferenceScope extends StatelessWidget {
@@ -48,55 +49,99 @@ ThemeData _themeForPreferences(
     return baseTheme;
   }
 
+  final isDark = baseTheme.brightness == Brightness.dark;
+  final basePalette =
+      baseTheme.extension<EasySubwayPalette>() ??
+      (isDark ? EasySubwayPalette.dark : EasySubwayPalette.light);
+  const white = EasySubwayColorPrimitives.neutralWhite;
+  const black = EasySubwayAccessibleColors.highContrastText;
+  final surface = isDark ? black : white;
+  final ink = isDark ? white : black;
+  final secondary = isDark
+      ? EasySubwayDarkColors.highContrastSecondary
+      : EasySubwayAccessibleColors.highContrastSecondary;
+  final primary = isDark
+      ? EasySubwayDarkColors.highContrastPrimary
+      : EasySubwayAccessibleColors.highContrastPrimary;
+  final onPrimary = isDark ? black : white;
+  // 라이트 고대비는 기존 화면 토큰(흰 표면·연회색 스캐폴드)을 유지하고,
+  // 다크 고대비만 검은 표면·흰 잉크로 뒤집는다.
+  final palette = isDark
+      ? basePalette.copyWith(
+          ink: ink,
+          inkSecondary: ink,
+          inkMuted: secondary,
+          line: ink,
+          surface: surface,
+          scaffold: surface,
+          accent: primary,
+          accentPressed: primary,
+          onPrimary: onPrimary,
+          onLine: white,
+          surfaceSubtle: surface,
+          surfaceBrandChrome: surface,
+          surfaceBrand: surface,
+          surfaceBrandStrong: surface,
+          surfaceSignature: surface,
+          interactionSecondarySurface: surface,
+          interactionSecondaryBorder: ink,
+          interactionOnBrand: primary,
+          interactionOnSignatureBorder: primary,
+          focusDefault: primary,
+          focusOnSignature: primary,
+          decorativeDivider: ink,
+          topBarSurface: surface,
+          topBarForeground: ink,
+          highContrastText: ink,
+          highContrastPrimary: primary,
+          highContrastSecondary: secondary,
+        )
+      : basePalette;
   final colorScheme = baseTheme.colorScheme.copyWith(
-    primary: EasySubwayAccessibleColors.highContrastPrimary,
-    onPrimary: Colors.white,
-    secondary: EasySubwayAccessibleColors.highContrastSecondary,
-    onSecondary: Colors.white,
-    surface: Colors.white,
-    onSurface: EasySubwayAccessibleColors.highContrastText,
-    outline: EasySubwayAccessibleColors.highContrastText,
+    brightness: isDark ? Brightness.dark : Brightness.light,
+    primary: primary,
+    onPrimary: onPrimary,
+    secondary: secondary,
+    onSecondary: isDark ? black : white,
+    surface: surface,
+    onSurface: ink,
+    outline: ink,
+    outlineVariant: ink,
+    error: basePalette.danger,
+    onError: onPrimary,
+    errorContainer: basePalette.statusDangerSurface,
+    onErrorContainer: basePalette.danger,
   );
 
   return baseTheme.copyWith(
     colorScheme: colorScheme,
-    scaffoldBackgroundColor: Colors.white,
+    extensions: [
+      baseTheme.extension<EasySubwayTokens>() ??
+          (isDark ? EasySubwayTokens.dark : EasySubwayTokens.light),
+      palette,
+    ],
+    scaffoldBackgroundColor: surface,
     appBarTheme: baseTheme.appBarTheme.copyWith(
-      backgroundColor: Colors.white,
-      foregroundColor: EasySubwayAccessibleColors.highContrastText,
-      iconTheme: const IconThemeData(
-        color: EasySubwayAccessibleColors.highContrastText,
-        size: 26,
-      ),
-      actionsIconTheme: const IconThemeData(
-        color: EasySubwayAccessibleColors.highContrastText,
-        size: 26,
-      ),
+      backgroundColor: surface,
+      foregroundColor: ink,
+      iconTheme: IconThemeData(color: ink, size: 26),
+      actionsIconTheme: IconThemeData(color: ink, size: 26),
       titleTextStyle: baseTheme.appBarTheme.titleTextStyle?.copyWith(
-        color: EasySubwayAccessibleColors.highContrastText,
+        color: ink,
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: baseTheme.filledButtonTheme.style?.copyWith(
         backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.pressed)
-              ? EasySubwayAccessibleColors.highContrastPrimary
-              : null,
+          (states) => states.contains(WidgetState.pressed) ? primary : null,
         ),
       ),
     ),
     // 보조 버튼이 중립 보더로 바뀌었으므로 고대비에서 보더·텍스트 대비를 보정.
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: baseTheme.outlinedButtonTheme.style?.copyWith(
-        foregroundColor: const WidgetStatePropertyAll(
-          EasySubwayAccessibleColors.highContrastPrimary,
-        ),
-        side: const WidgetStatePropertyAll(
-          BorderSide(
-            color: EasySubwayAccessibleColors.highContrastText,
-            width: 1.5,
-          ),
-        ),
+        foregroundColor: WidgetStatePropertyAll(primary),
+        side: WidgetStatePropertyAll(BorderSide(color: ink, width: 1.5)),
       ),
     ),
   );

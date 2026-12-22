@@ -40,7 +40,7 @@ class _MyFacilityReportListScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('myReportsScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('myReportsAppBar'),
@@ -69,7 +69,7 @@ class _MyFacilityReportListScreenState
               children: [
                 ColoredBox(
                   key: const Key('myReportsSectionHeader'),
-                  color: EasySubwayAccessibleColors.scaffoldSurface,
+                  color: EasySubwayPalette.of(context).scaffoldSurface,
                   child: SizedBox(
                     width: double.infinity,
                     child: Padding(
@@ -80,7 +80,9 @@ class _MyFacilityReportListScreenState
                           '접수 내역',
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
-                                color: EasySubwayAccessibleColors.secondaryText,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).secondaryText,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                                 height: 1.25,
                               ),
@@ -92,12 +94,12 @@ class _MyFacilityReportListScreenState
                 for (var index = 0; index < reports.length; index++) ...[
                   _MyReportListItem(report: reports[index], now: widget.now),
                   if (index < reports.length - 1)
-                    const Divider(
+                    Divider(
                       height: 1,
                       thickness: 1,
                       indent: 20,
                       endIndent: 20,
-                      color: EasySubwayAccessibleColors.line,
+                      color: EasySubwayPalette.of(context).line,
                     ),
                 ],
               ],
@@ -133,10 +135,10 @@ class _MyReportEmpty extends StatelessWidget {
 
   // 역 검색 최근 검색 빈 상태와 동일 토큰(아이콘 56·글자 16·disclosure·정렬 -0.55).
   static const _iconSize = 56.0;
-  static const _emptyTone = EasySubwayAccessibleColors.disclosure;
 
   @override
   Widget build(BuildContext context) {
+    final emptyTone = EasySubwayPalette.of(context).inkMuted;
     return Align(
       alignment: const Alignment(0, -0.55),
       child: Padding(
@@ -144,17 +146,13 @@ class _MyReportEmpty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppSvgIcon.tabler(
-              'receipt',
-              size: _iconSize,
-              color: _emptyTone,
-            ),
+            AppSvgIcon.tabler('receipt', size: _iconSize, color: emptyTone),
             const SizedBox(height: EasySubwaySpacing.md),
             Text(
               '접수한 제보가 없습니다.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: _emptyTone,
+                color: emptyTone,
                 height: 1.35,
                 fontSize: 16,
               ),
@@ -183,7 +181,7 @@ class _MyReportError extends StatelessWidget {
               facilityReportListFailureMessage,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: EasySubwayAccessibleColors.text,
+                color: EasySubwayPalette.of(context).text,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 height: 1.3,
               ),
@@ -217,7 +215,7 @@ class _MyReportListItem extends StatelessWidget {
     final createdAtLabel = report.createdAtLabel(now: now());
     final receivedAt = createdAtLabel == null ? null : '$createdAtLabel 접수';
     final metaStyle = textTheme.bodyMedium?.copyWith(
-      color: EasySubwayAccessibleColors.mutedText,
+      color: EasySubwayPalette.of(context).mutedText,
       height: 1.3,
     );
     void openReportDetail() {
@@ -249,11 +247,11 @@ class _MyReportListItem extends StatelessWidget {
           onTap: openReportDetail,
           minVerticalPadding: 12,
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          tileColor: EasySubwayAccessibleColors.surface,
+          tileColor: EasySubwayPalette.of(context).surface,
           title: Text(
             report.reportTypeLabel,
             style: textTheme.bodyLarge?.copyWith(
-              color: EasySubwayAccessibleColors.text,
+              color: EasySubwayPalette.of(context).text,
               height: 1.25,
             ),
           ),
@@ -265,7 +263,7 @@ class _MyReportListItem extends StatelessWidget {
                 Text(
                   description,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.text,
+                    color: EasySubwayPalette.of(context).text,
                     height: 1.3,
                   ),
                 ),
@@ -283,10 +281,10 @@ class _MyReportListItem extends StatelessWidget {
                 label: report.statusLabel,
               ),
               const SizedBox(width: 4),
-              const AppSvgIcon.tabler(
+              AppSvgIcon.tabler(
                 'chevron-right',
                 size: 18,
-                color: EasySubwayAccessibleColors.disclosure,
+                color: EasySubwayPalette.of(context).disclosure,
               ),
             ],
           ),
@@ -316,7 +314,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
 
     return Scaffold(
       key: const Key('myReportDetailScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('myReportDetailAppBar'),
@@ -332,7 +330,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 32),
             children: [
               ColoredBox(
-                color: EasySubwayAccessibleColors.scaffoldSurface,
+                color: EasySubwayPalette.of(context).scaffoldSurface,
                 child: SizedBox(
                   width: double.infinity,
                   child: Padding(
@@ -342,7 +340,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                       child: Text(
                         '진행 상태',
                         style: textTheme.bodyMedium?.copyWith(
-                          color: EasySubwayAccessibleColors.secondaryText,
+                          color: EasySubwayPalette.of(context).secondaryText,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           height: 1.25,
                         ),
@@ -352,7 +350,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                 ),
               ),
               ColoredBox(
-                color: EasySubwayAccessibleColors.surface,
+                color: EasySubwayPalette.of(context).surface,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                   child: Column(
@@ -361,7 +359,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                       Text(
                         report.reportTypeLabel,
                         style: textTheme.bodyLarge?.copyWith(
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           height: 1.25,
                         ),
@@ -376,7 +374,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                 ),
               ),
               ColoredBox(
-                color: EasySubwayAccessibleColors.scaffoldSurface,
+                color: EasySubwayPalette.of(context).scaffoldSurface,
                 child: SizedBox(
                   width: double.infinity,
                   child: Padding(
@@ -386,7 +384,7 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                       child: Text(
                         '제보 정보',
                         style: textTheme.bodyMedium?.copyWith(
-                          color: EasySubwayAccessibleColors.secondaryText,
+                          color: EasySubwayPalette.of(context).secondaryText,
                           fontWeight: EasySubwayFontWeight.emphasis,
                           height: 1.25,
                         ),
@@ -399,21 +397,21 @@ class MyFacilityReportDetailScreen extends StatelessWidget {
                 label: '제보 번호',
                 value: report.displayReceiptCode,
               ),
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
                 indent: 20,
                 endIndent: 20,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
               if (createdAtLabel != null)
                 _MyReportDetailRow(label: '접수 시각', value: createdAtLabel),
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
                 indent: 20,
                 endIndent: 20,
-                color: EasySubwayAccessibleColors.line,
+                color: EasySubwayPalette.of(context).line,
               ),
               _MyReportDetailRow(label: '제보 내용', value: description),
             ],
@@ -432,7 +430,10 @@ class _MyReportDetailStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = facilityReportStatusColor(status);
+    final color = facilityReportStatusColor(
+      status,
+      EasySubwayPalette.of(context),
+    );
     return Align(
       alignment: Alignment.centerLeft,
       child: Row(
@@ -468,7 +469,7 @@ class _MyReportDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return ColoredBox(
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
         child: Column(
@@ -477,7 +478,7 @@ class _MyReportDetailRow extends StatelessWidget {
             Text(
               label,
               style: textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.mutedText,
+                color: EasySubwayPalette.of(context).mutedText,
                 height: 1.25,
               ),
             ),
@@ -485,7 +486,7 @@ class _MyReportDetailRow extends StatelessWidget {
             Text(
               value,
               style: textTheme.bodyLarge?.copyWith(
-                color: EasySubwayAccessibleColors.text,
+                color: EasySubwayPalette.of(context).text,
                 height: 1.35,
               ),
             ),
@@ -504,7 +505,10 @@ class _MyReportStatusLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = facilityReportStatusColor(status);
+    final color = facilityReportStatusColor(
+      status,
+      EasySubwayPalette.of(context),
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

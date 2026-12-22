@@ -370,10 +370,10 @@ class _StationInfoSection extends StatelessWidget {
         if (hasSummary) ...[
           if (hasTags) ...[
             const SizedBox(height: 18),
-            const Divider(
+            Divider(
               height: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.borderSubtle,
+              color: EasySubwayPalette.of(context).borderSubtle,
             ),
             const SizedBox(height: 14),
           ] else
@@ -385,10 +385,10 @@ class _StationInfoSection extends StatelessWidget {
               for (final (index, group) in content.summaryGroups.indexed) ...[
                 if (index > 0) ...[
                   const SizedBox(height: 18),
-                  const Divider(
+                  Divider(
                     height: 1,
                     thickness: 1,
-                    color: EasySubwayAccessibleColors.borderSubtle,
+                    color: EasySubwayPalette.of(context).borderSubtle,
                   ),
                   const SizedBox(height: 14),
                 ],
@@ -520,17 +520,17 @@ class _FacilityTagItem extends StatelessWidget {
             child: AppSvgIcon(
               assetPath,
               size: 18,
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
             ),
           ),
           const SizedBox(width: EasySubwaySpacing.md),
           Flexible(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: EasySubwayFontWeight.regular,
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
               ),
             ),
           ),
@@ -551,9 +551,9 @@ class _FacilityIconCircle extends StatelessWidget {
       width: 25,
       height: 25,
       alignment: Alignment.center,
-      decoration: const ShapeDecoration(
+      decoration: ShapeDecoration(
         shape: CircleBorder(
-          side: BorderSide(color: EasySubwayAccessibleColors.secondaryText),
+          side: BorderSide(color: EasySubwayPalette.of(context).secondaryText),
         ),
       ),
       child: child,

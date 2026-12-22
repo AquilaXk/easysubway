@@ -60,30 +60,23 @@ AppBar buildEasySubwayColoredAppBar(
   VoidCallback? onBack,
 }) {
   assert(titleText != null || titleWidget != null);
+  final colors = EasySubwayPalette.of(context);
   final highContrast = MediaQuery.highContrastOf(context);
   final appBarTheme = Theme.of(context).appBarTheme;
   final backgroundColor = highContrast
-      ? (appBarTheme.backgroundColor ??
-            EasySubwayAccessibleColors.surfaceDefault)
-      : EasySubwayAccessibleColors.primary;
+      ? (appBarTheme.backgroundColor ?? colors.surface)
+      : colors.topBarSurface;
   final foregroundColor = highContrast
-      ? (appBarTheme.foregroundColor ??
-            EasySubwayAccessibleColors.highContrastText)
-      : EasySubwayAccessibleColors.onPrimary;
+      ? (appBarTheme.foregroundColor ?? colors.highContrastText)
+      : colors.topBarForeground;
   final iconTheme = highContrast
       ? (appBarTheme.iconTheme ??
             IconThemeData(color: foregroundColor, size: 26))
-      : const IconThemeData(
-          color: EasySubwayAccessibleColors.onPrimary,
-          size: 26,
-        );
+      : IconThemeData(color: colors.topBarForeground, size: 26);
   final actionsIconTheme = highContrast
       ? (appBarTheme.actionsIconTheme ??
             IconThemeData(color: foregroundColor, size: 26))
-      : const IconThemeData(
-          color: EasySubwayAccessibleColors.onPrimary,
-          size: 26,
-        );
+      : IconThemeData(color: colors.topBarForeground, size: 26);
   final fallbackTitleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
     fontSize: 21,
     fontWeight: EasySubwayFontWeight.emphasis,
@@ -144,9 +137,7 @@ AppBar buildEasySubwayColoredAppBar(
               key: dividerKey,
               height: 1,
               width: double.infinity,
-              child: const ColoredBox(
-                color: EasySubwayAccessibleColors.highContrastText,
-              ),
+              child: ColoredBox(color: colors.highContrastText),
             )
           : EasySubwayHeaderDivider.mapChrome(key: dividerKey),
     ),
@@ -166,7 +157,7 @@ class AppSectionTitle extends StatelessWidget {
         title,
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
           fontWeight: EasySubwayFontWeight.emphasis,
-          color: EasySubwayAccessibleColors.text,
+          color: EasySubwayPalette.of(context).text,
           height: 1.2,
         ),
       ),
@@ -194,7 +185,6 @@ class EasySubwayEmptyState extends StatelessWidget {
   static const iconTextGap = 12.0;
   static const topOffset = 124.0;
   static const fontSize = 14.0;
-  static const tone = EasySubwayAccessibleColors.mutedText;
 
   final String svgAssetPath;
   final String message;
@@ -203,6 +193,7 @@ class EasySubwayEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tone = EasySubwayPalette.of(context).mutedText;
     return Align(
       key: contentKey,
       alignment: Alignment.topCenter,
@@ -216,7 +207,7 @@ class EasySubwayEmptyState extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: tone,
                 fontSize: fontSize,
                 fontWeight: EasySubwayFontWeight.regular,
@@ -289,27 +280,30 @@ class HomeStateCard extends StatelessWidget {
 class AppCard extends StatelessWidget {
   const AppCard({
     required this.child,
-    this.backgroundColor = EasySubwayAccessibleColors.surfaceDefault,
-    this.borderColor = EasySubwayAccessibleColors.line,
+    this.backgroundColor,
+    this.borderColor,
     this.showBorder = true,
     super.key,
   });
 
   final Widget child;
-  final Color backgroundColor;
-  final Color borderColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     // 최소 그림자 원칙: 그림자 대신 얇은 보더로 카드를 구분한다.
     return Card(
       margin: EdgeInsets.zero,
-      color: backgroundColor,
+      color: backgroundColor ?? colors.surface,
       elevation: 0,
-      shadowColor: EasySubwayAccessibleColors.cardShadow,
+      shadowColor: colors.cardShadow,
       shape: RoundedRectangleBorder(
-        side: showBorder ? BorderSide(color: borderColor) : BorderSide.none,
+        side: showBorder
+            ? BorderSide(color: borderColor ?? colors.line)
+            : BorderSide.none,
         borderRadius: BorderRadius.circular(8),
       ),
       clipBehavior: Clip.antiAlias,
@@ -351,8 +345,8 @@ class AppInfoRow extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
-            color: EasySubwayAccessibleColors.text,
+          style: TextStyle(
+            color: EasySubwayPalette.of(context).text,
             fontSize: 15,
             fontWeight: EasySubwayFontWeight.regular,
             height: 1.25,
@@ -362,8 +356,8 @@ class AppInfoRow extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             subtitle,
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.mutedText,
+            style: TextStyle(
+              color: EasySubwayPalette.of(context).mutedText,
               fontSize: 12,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.4,
@@ -404,11 +398,11 @@ class FeatureTile extends StatelessWidget {
         child: ExcludeSemantics(
           child: Card(
             margin: const EdgeInsets.only(bottom: 12),
-            color: EasySubwayAccessibleColors.surfaceDefault,
+            color: EasySubwayPalette.of(context).surfaceDefault,
             elevation: 0,
-            shape: const RoundedRectangleBorder(
+            shape: RoundedRectangleBorder(
               borderRadius: mainThemeControlRadius,
-              side: BorderSide(color: EasySubwayAccessibleColors.line),
+              side: BorderSide(color: EasySubwayPalette.of(context).line),
             ),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -422,7 +416,7 @@ class FeatureTile extends StatelessWidget {
                       title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.text,
+                        color: EasySubwayPalette.of(context).text,
                         height: 1.35,
                       ),
                     ),

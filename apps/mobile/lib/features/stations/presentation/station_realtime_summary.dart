@@ -97,7 +97,7 @@ class StationRealtimeSummary extends StatelessWidget {
                 title,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: EasySubwayFontWeight.emphasis,
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayPalette.of(context).text,
                   height: 1.25,
                 ),
               ),
@@ -105,7 +105,7 @@ class StationRealtimeSummary extends StatelessWidget {
               Text(
                 summary,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   height: 1.35,
                 ),
               ),
@@ -121,13 +121,13 @@ class StationRealtimeSummary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: _RealtimeColumn(group: groups[0])),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: VerticalDivider(
-                    key: Key('stationRealtimeColumnDivider'),
+                    key: const Key('stationRealtimeColumnDivider'),
                     width: 1,
                     thickness: 1,
-                    color: EasySubwayAccessibleColors.arrivalColumnDivider,
+                    color: EasySubwayPalette.of(context).arrivalColumnDivider,
                   ),
                 ),
                 Expanded(child: _RealtimeColumn(group: groups[1])),
@@ -256,8 +256,8 @@ class _RealtimeArrivalLine extends StatelessWidget {
         children: [
           Text(
             _realtimeDestinationLabel(arrival),
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.text,
+            style: TextStyle(
+              color: EasySubwayPalette.of(context).text,
               fontSize: 16,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.3,
@@ -265,12 +265,12 @@ class _RealtimeArrivalLine extends StatelessWidget {
           ),
           Text(
             _realtimeTimeLabel(arrival),
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.red,
+            style: TextStyle(
+              color: EasySubwayPalette.of(context).red,
               fontSize: 16,
               fontWeight: EasySubwayFontWeight.emphasis,
               height: 1.3,
-              fontFeatures: [FontFeature.tabularFigures()],
+              fontFeatures: [const FontFeature.tabularFigures()],
             ),
           ),
         ],

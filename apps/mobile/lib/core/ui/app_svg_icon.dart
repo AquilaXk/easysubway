@@ -32,7 +32,7 @@ class AppSvgIcon extends StatelessWidget {
     final resolvedColor =
         color ??
         IconTheme.of(context).color ??
-        EasySubwayAccessibleColors.contentPrimary;
+        EasySubwayPalette.of(context).contentPrimary;
     return SvgPicture.asset(
       assetPath,
       width: size,

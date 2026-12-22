@@ -64,14 +64,13 @@ class StationRecentSearchSection extends StatelessWidget {
   final ValueChanged<RecentSearchEntry> onRemove;
   final VoidCallback onClearAll;
 
-  static const _divider = Divider(
-    height: 1,
-    thickness: 1,
-    color: EasySubwayAccessibleColors.borderSubtle,
-  );
-
   @override
   Widget build(BuildContext context) {
+    final divider = Divider(
+      height: 1,
+      thickness: 1,
+      color: EasySubwayPalette.of(context).line,
+    );
     final hasEntries = entries.isNotEmpty;
     final hasFavorites = favorites.isNotEmpty;
     final now = clock.now();
@@ -86,7 +85,7 @@ class StationRecentSearchSection extends StatelessWidget {
           const _RecentSearchEmptyState()
         else ...[
           for (final favorite in favorites) ...[
-            _divider,
+            divider,
             _FavoriteStationItem(
               favorite: favorite,
               enabled: enabled,
@@ -94,7 +93,7 @@ class StationRecentSearchSection extends StatelessWidget {
             ),
           ],
           for (final entry in entries) ...[
-            _divider,
+            divider,
             _RecentSearchItem(
               entry: entry,
               enabled: enabled,
@@ -139,14 +138,14 @@ class _FavoriteStationItem extends StatelessWidget {
         : '즐겨찾기 역, $name, $lineNames 선택';
     final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
       fontWeight: EasySubwayFontWeight.regular,
-      color: EasySubwayAccessibleColors.text,
+      color: EasySubwayPalette.of(context).text,
       height: 1.25,
     );
     final marks = displayLines.isEmpty
-        ? const AppSvgIcon.tabler(
+        ? AppSvgIcon.tabler(
             'train',
             size: 18,
-            color: EasySubwayAccessibleColors.iconMuted,
+            color: EasySubwayPalette.of(context).iconMuted,
           )
         : StationLineBadges(
             lines: displayLines,
@@ -167,10 +166,10 @@ class _FavoriteStationItem extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: EasySubwaySpacing.xs),
           child: Row(
             children: [
-              const AppSvgIcon.tabler(
+              AppSvgIcon.tabler(
                 'star-filled',
                 size: 18,
-                color: EasySubwayAccessibleColors.interactionPrimary,
+                color: EasySubwayPalette.of(context).interactionPrimary,
               ),
               const SizedBox(width: EasySubwaySpacing.sm),
               Expanded(
@@ -202,22 +201,21 @@ class _RecentSearchHeader extends StatelessWidget {
   final bool enabled;
   final VoidCallback onClearAll;
 
-  static const _titleStyle = TextStyle(
-    fontSize: 16,
-    fontWeight: EasySubwayFontWeight.emphasis,
-    height: 1.0,
-    color: EasySubwayAccessibleColors.text,
-  );
-
-  static const _clearStyle = TextStyle(
-    fontSize: 14,
-    fontWeight: EasySubwayFontWeight.regular,
-    height: 1.0,
-    color: EasySubwayAccessibleColors.brandSignature,
-  );
-
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final titleStyle = TextStyle(
+      fontSize: 16,
+      fontWeight: EasySubwayFontWeight.emphasis,
+      height: 1.0,
+      color: colors.ink,
+    );
+    final clearStyle = TextStyle(
+      fontSize: 14,
+      fontWeight: EasySubwayFontWeight.regular,
+      height: 1.0,
+      color: colors.accent,
+    );
     // #2419 리뷰: GestureDetector만으로는 버튼 semantics·최소 터치 영역(48px)이
     // 없었다. InkWell + Semantics(button)로 복원하고, baseline 대신 center로
     // 정렬한다(48px 터치 영역이 텍스트보다 커서 baseline이 어긋난다).
@@ -226,7 +224,7 @@ class _RecentSearchHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Expanded(child: Text('최근 검색', style: _titleStyle)),
+          Expanded(child: Text('최근 검색', style: titleStyle)),
           Semantics(
             button: true,
             enabled: enabled,
@@ -241,9 +239,7 @@ class _RecentSearchHeader extends StatelessWidget {
                     minWidth: EasySubwayTouchTarget.iconOnly,
                     minHeight: EasySubwayTouchTarget.iconOnly,
                   ),
-                  child: const Center(
-                    child: Text('모두 지우기', style: _clearStyle),
-                  ),
+                  child: Center(child: Text('모두 지우기', style: clearStyle)),
                 ),
               ),
             ),
@@ -260,10 +256,10 @@ class _RecentSearchEmptyState extends StatelessWidget {
   static const _message = '최근 검색 내역이 없습니다.';
   // 상용 지하철 서비스 빈 상태와 같은 연회색. 크기는 살짝 더 큼(아이콘 56·글자 16).
   static const _iconSize = 56.0;
-  static const _emptyTone = EasySubwayAccessibleColors.disclosure;
 
   @override
   Widget build(BuildContext context) {
+    final emptyTone = EasySubwayPalette.of(context).inkMuted;
     final media = MediaQuery.of(context);
     final keyboardOpen = media.viewInsets.bottom > 0;
     final minHeight =
@@ -292,7 +288,7 @@ class _RecentSearchEmptyState extends StatelessWidget {
                 key: const Key('stationRecentSearchEmptyImage'),
                 width: _iconSize,
                 height: _iconSize,
-                color: _emptyTone,
+                color: emptyTone,
                 colorBlendMode: BlendMode.srcIn,
                 excludeFromSemantics: true,
               ),
@@ -301,7 +297,7 @@ class _RecentSearchEmptyState extends StatelessWidget {
                 _message,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: _emptyTone,
+                  color: emptyTone,
                   height: 1.35,
                   fontSize: 16,
                 ),
@@ -331,18 +327,18 @@ class _RecentSearchItem extends StatelessWidget {
   final ValueChanged<RecentRouteSearchEntry> onRouteSelected;
   final ValueChanged<RecentSearchEntry> onRemove;
 
-  static const _dateStyle = TextStyle(
-    color: EasySubwayAccessibleColors.contentMuted,
-    fontSize: 14,
-    fontWeight: EasySubwayFontWeight.regular,
-  );
-
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final dateStyle = TextStyle(
+      color: colors.inkMuted,
+      fontSize: 14,
+      fontWeight: EasySubwayFontWeight.regular,
+    );
     final entry = this.entry;
     final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
       fontWeight: EasySubwayFontWeight.regular,
-      color: EasySubwayAccessibleColors.text,
+      color: EasySubwayPalette.of(context).text,
       height: 1.25,
     );
     final (
@@ -387,7 +383,7 @@ class _RecentSearchItem extends StatelessWidget {
     final date = ExcludeSemantics(
       child: Text(
         formatShortDate(entry.searchedAt, now: now),
-        style: _dateStyle,
+        style: dateStyle,
       ),
     );
     // 날짜는 상용 지하철 서비스처럼 지우기 버튼 왼쪽에 둔다. 글자가 커서 날짜가 역
@@ -435,10 +431,10 @@ class _RecentSearchItem extends StatelessWidget {
           key: removeKey,
           tooltip: removeTooltip,
           onPressed: enabled ? () => onRemove(entry) : null,
-          icon: const AppSvgIcon.tabler(
+          icon: AppSvgIcon.tabler(
             'x',
             size: 18,
-            color: EasySubwayAccessibleColors.iconMuted,
+            color: EasySubwayPalette.of(context).iconMuted,
           ),
         ),
       ],
@@ -457,10 +453,10 @@ class _StationQueryLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final marks = entry.lines.isEmpty
-        ? const AppSvgIcon.tabler(
+        ? AppSvgIcon.tabler(
             'train',
             size: 18,
-            color: EasySubwayAccessibleColors.iconMuted,
+            color: EasySubwayPalette.of(context).iconMuted,
           )
         : StationLineBadges(
             lines: entry.lines,
@@ -483,15 +479,15 @@ class _RouteStationsLabel extends StatelessWidget {
   final RecentRouteSearchEntry entry;
   final TextStyle? textStyle;
 
-  static const _arrowStyle = TextStyle(
-    color: EasySubwayAccessibleColors.mutedText,
-    fontSize: 15,
-    fontWeight: EasySubwayFontWeight.regular,
-    height: 1.25,
-  );
-
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final arrowStyle = TextStyle(
+      color: colors.inkMuted,
+      fontSize: 15,
+      fontWeight: EasySubwayFontWeight.regular,
+      height: 1.25,
+    );
     final waypointName = entry.waypointStationName?.trim();
     final hasWaypoint = waypointName != null && waypointName.isNotEmpty;
     return SingleChildScrollView(
@@ -499,15 +495,15 @@ class _RouteStationsLabel extends StatelessWidget {
       child: Row(
         children: [
           _station(entry.originStationName, entry.originLines),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text('→', style: _arrowStyle),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text('→', style: arrowStyle),
           ),
           if (hasWaypoint) ...[
             _station(waypointName, entry.waypointLines),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: Text('→', style: _arrowStyle),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text('→', style: arrowStyle),
             ),
           ],
           _station(entry.destinationStationName, entry.destinationLines),

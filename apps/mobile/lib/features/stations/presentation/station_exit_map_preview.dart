@@ -213,8 +213,8 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
             (widget.nativeMapBuilder != null || kakaoMapSdkInitialized));
     final canRetrySdkInit = widget.nativeAppKey.trim().isNotEmpty;
     final retryColor = MediaQuery.highContrastOf(context)
-        ? EasySubwayAccessibleColors.highContrastPrimary
-        : EasySubwayAccessibleColors.interactionOnBrand;
+        ? EasySubwayPalette.of(context).highContrastPrimary
+        : EasySubwayPalette.of(context).interactionOnBrand;
     if (widget.nativeAppKey.trim().isEmpty || !nativeSdkInitialized) {
       return _MapMessagePanel(
         message: _StationExitMapFailure.unavailable.message,
@@ -296,25 +296,27 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: EasySubwayAccessibleColors.surfaceDefault.withValues(
-                      alpha: 0.92,
-                    ),
+                    color: EasySubwayPalette.of(
+                      context,
+                    ).surfaceDefault.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: EasySubwayAccessibleColors.line),
+                    border: Border.all(
+                      color: EasySubwayPalette.of(context).line,
+                    ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       AppSvgIcon.tabler(
                         'external-link',
                         size: 12,
-                        color: EasySubwayAccessibleColors.primary,
+                        color: EasySubwayPalette.of(context).primary,
                       ),
-                      SizedBox(width: 4),
+                      const SizedBox(width: 4),
                       Text(
                         '지도 앱에서 보기',
                         style: TextStyle(
-                          color: EasySubwayAccessibleColors.text,
+                          color: EasySubwayPalette.of(context).text,
                           fontSize: 11,
                           fontWeight: EasySubwayFontWeight.emphasis,
                         ),
@@ -681,9 +683,9 @@ class _MapMessagePanel extends StatelessWidget {
         // 아래 여백을 비워 실패 안내 문구가 버튼 아래로 가리지 않게 한다.
         padding: const EdgeInsets.fromLTRB(16, 28, 16, 64),
         decoration: BoxDecoration(
-          color: EasySubwayAccessibleColors.surface,
+          color: EasySubwayPalette.of(context).surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: EasySubwayAccessibleColors.line),
+          border: Border.all(color: EasySubwayPalette.of(context).line),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -696,14 +698,14 @@ class _MapMessagePanel extends StatelessWidget {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: EasySubwayAccessibleColors.surfaceBrandChrome,
+                      color: EasySubwayPalette.of(context).surfaceBrandChrome,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Center(
+                    child: Center(
                       child: AppSvgIcon.tabler(
                         'map',
                         size: 20,
-                        color: EasySubwayAccessibleColors.primary,
+                        color: EasySubwayPalette.of(context).primary,
                       ),
                     ),
                   ),
@@ -715,10 +717,10 @@ class _MapMessagePanel extends StatelessWidget {
                       maxLines: 1,
                       softWrap: false,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.text,
+                        color: EasySubwayPalette.of(context).text,
                       ),
                     ),
                   ),
@@ -726,9 +728,9 @@ class _MapMessagePanel extends StatelessWidget {
                   Text(
                     detail,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: EasySubwayAccessibleColors.secondaryText,
+                      color: EasySubwayPalette.of(context).secondaryText,
                     ),
                   ),
                 ],

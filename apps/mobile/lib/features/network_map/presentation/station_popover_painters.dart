@@ -114,44 +114,35 @@ class _RoleTilePalette {
     required bool selected,
     required bool disabled,
     required bool highContrast,
+    required EasySubwayPalette colors,
   }) {
     final borderWidth = highContrast
         ? _highContrastBorderWidth
         : (selected ? 1.2 : 1.0);
     if (disabled) {
       return _RoleTilePalette(
-        fillColor: EasySubwayAccessibleColors.surfaceSubtle,
-        borderColor: EasySubwayAccessibleColors.borderSubtle,
+        fillColor: colors.surfaceSubtle,
+        borderColor: colors.borderSubtle,
         borderWidth: borderWidth,
-        textColor: EasySubwayAccessibleColors.contentMuted,
-        iconColor: EasySubwayAccessibleColors.contentMuted,
+        textColor: colors.contentMuted,
+        iconColor: colors.contentMuted,
       );
     }
     if (selected) {
       return _RoleTilePalette(
         fillColor: spec.selectedFill,
-        borderColor: highContrast
-            ? EasySubwayAccessibleColors.highContrastText
-            : spec.selectedEdge,
+        borderColor: highContrast ? colors.highContrastText : spec.selectedEdge,
         borderWidth: borderWidth,
         textColor: spec.selectedInk,
         iconColor: spec.selectedInk,
       );
     }
     return _RoleTilePalette(
-      fillColor: highContrast
-          ? EasySubwayAccessibleColors.surfaceDefault
-          : EasySubwayAccessibleColors.surfaceSubtle,
-      borderColor: highContrast
-          ? EasySubwayAccessibleColors.highContrastText
-          : EasySubwayAccessibleColors.borderSubtle,
+      fillColor: highContrast ? colors.surfaceDefault : colors.surfaceSubtle,
+      borderColor: highContrast ? colors.highContrastText : colors.borderSubtle,
       borderWidth: borderWidth,
-      textColor: highContrast
-          ? EasySubwayAccessibleColors.highContrastText
-          : EasySubwayAccessibleColors.contentPrimary,
-      iconColor: highContrast
-          ? EasySubwayAccessibleColors.highContrastText
-          : spec.idleIconInk,
+      textColor: highContrast ? colors.highContrastText : colors.contentPrimary,
+      iconColor: highContrast ? colors.highContrastText : spec.idleIconInk,
     );
   }
 }

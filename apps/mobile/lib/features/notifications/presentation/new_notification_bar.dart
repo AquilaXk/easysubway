@@ -27,6 +27,7 @@ class NewNotificationBar extends StatelessWidget {
     final changes = disruptionChanges;
     if (changes == null) {
       return _buildBar(
+        context,
         visible: (hasDisruption?.call() ?? false) || hasNotificationItems,
       );
     }
@@ -35,15 +36,16 @@ class NewNotificationBar extends StatelessWidget {
       builder: (context, _) {
         final visible =
             (hasDisruption?.call() ?? false) || hasNotificationItems;
-        return _buildBar(visible: visible);
+        return _buildBar(context, visible: visible);
       },
     );
   }
 
-  Widget _buildBar({required bool visible}) {
+  Widget _buildBar(BuildContext context, {required bool visible}) {
     if (!visible) {
       return const SizedBox.shrink();
     }
+    final colors = EasySubwayPalette.of(context);
     return Semantics(
       button: true,
       label: '새로운 알림이 있어요, 알림 보기',
@@ -51,18 +53,16 @@ class NewNotificationBar extends StatelessWidget {
       child: ExcludeSemantics(
         child: Material(
           key: const Key('newNotificationBar'),
-          color: EasySubwayAccessibleColors.noticeBarSurface,
+          color: colors.noticeBarSurface,
           child: InkWell(
             onTap: onOpenInbox,
             splashFactory: NoSplash.splashFactory,
             splashColor: Colors.transparent,
             highlightColor: Colors.transparent,
             child: DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(
-                  bottom: BorderSide(
-                    color: EasySubwayAccessibleColors.noticeBarBorder,
-                  ),
+                  bottom: BorderSide(color: colors.noticeBarBorder),
                 ),
               ),
               child: ConstrainedBox(
@@ -78,10 +78,10 @@ class NewNotificationBar extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          const AppSvgIcon.tabler(
+                          AppSvgIcon.tabler(
                             'bell',
                             size: 20,
-                            color: EasySubwayAccessibleColors.noticeBarAccent,
+                            color: colors.noticeBarAccent,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -92,15 +92,15 @@ class NewNotificationBar extends StatelessWidget {
                               overflow: isScaledUp
                                   ? TextOverflow.visible
                                   : TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: EasySubwayAccessibleColors.noticeBarText,
+                              style: TextStyle(
+                                color: colors.noticeBarText,
                                 fontSize: 15,
                                 fontWeight: EasySubwayFontWeight.emphasis,
                               ),
                             ),
                           ),
                           const SizedBox(width: 10),
-                          const IntrinsicWidth(
+                          IntrinsicWidth(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,18 +108,16 @@ class NewNotificationBar extends StatelessWidget {
                                 Text(
                                   '알림 보기',
                                   style: TextStyle(
-                                    color: EasySubwayAccessibleColors
-                                        .noticeBarAccent,
+                                    color: colors.noticeBarAccent,
                                     fontSize: 13,
                                     fontWeight: EasySubwayFontWeight.emphasis,
                                   ),
                                 ),
-                                SizedBox(height: 3),
+                                const SizedBox(height: 3),
                                 SizedBox(
                                   height: 1,
                                   child: ColoredBox(
-                                    color: EasySubwayAccessibleColors
-                                        .noticeBarAccent,
+                                    color: colors.noticeBarAccent,
                                   ),
                                 ),
                               ],

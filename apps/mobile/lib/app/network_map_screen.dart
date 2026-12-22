@@ -598,7 +598,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
       },
       child: Scaffold(
         key: const Key('networkMapScreen'),
-        backgroundColor: EasySubwayAccessibleColors.surface,
+        backgroundColor: EasySubwayPalette.of(context).surface,
         body: FutureBuilder<NetworkMapLoadResult>(
           future: _future,
           builder: (context, snapshot) {
@@ -921,9 +921,9 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
           ),
       ],
       onClose: _hideNearbyPanel,
-      surfaceColor: EasySubwayAccessibleColors.surfaceDefault,
-      borderColor: EasySubwayAccessibleColors.borderSubtle,
-      contentPrimaryColor: EasySubwayAccessibleColors.contentPrimary,
+      surfaceColor: EasySubwayPalette.of(context).surfaceDefault,
+      borderColor: EasySubwayPalette.of(context).borderSubtle,
+      contentPrimaryColor: EasySubwayPalette.of(context).contentPrimary,
       body: NetworkMapNearbyPanelContent(
         status: data.status,
         successBuilder: (context) => buildNetworkMapNearbyPanelSuccessContent(

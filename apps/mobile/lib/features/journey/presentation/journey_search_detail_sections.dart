@@ -11,20 +11,20 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
         key: const Key('out-of-station-badge-pass-override'),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: ShapeDecoration(
-          color: EasySubwayAccessibleColors.statusInfoSurface,
+          color: EasySubwayPalette.of(context).statusInfoSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-            side: const BorderSide(
-              color: EasySubwayAccessibleColors.statusInfoContent,
+            side: BorderSide(
+              color: EasySubwayPalette.of(context).statusInfoContent,
             ),
           ),
         ),
-        child: const Text(
+        child: Text(
           '노외 환승 (기후동행카드 적용)',
           style: TextStyle(
             fontSize: 11,
             fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.statusInfoContent,
+            color: EasySubwayPalette.of(context).statusInfoContent,
           ),
         ),
       );
@@ -37,21 +37,21 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
     final Key key;
 
     if (minutes <= 18) {
-      bgColor = EasySubwayAccessibleColors.statusSuccessSurface;
-      textColor = EasySubwayAccessibleColors.statusSuccessContent;
-      borderColor = EasySubwayAccessibleColors.statusSuccessContent;
+      bgColor = EasySubwayPalette.of(context).statusSuccessSurface;
+      textColor = EasySubwayPalette.of(context).statusSuccessContent;
+      borderColor = EasySubwayPalette.of(context).statusSuccessContent;
       label = '노외 환승 (여유)';
       key = const Key('out-of-station-badge-green');
     } else if (minutes <= 30) {
-      bgColor = EasySubwayAccessibleColors.statusWarningSurface;
-      textColor = EasySubwayAccessibleColors.statusWarningContent;
-      borderColor = EasySubwayAccessibleColors.statusWarningContent;
+      bgColor = EasySubwayPalette.of(context).statusWarningSurface;
+      textColor = EasySubwayPalette.of(context).statusWarningContent;
+      borderColor = EasySubwayPalette.of(context).statusWarningContent;
       label = '노외 환승 (주의)';
       key = const Key('out-of-station-badge-amber');
     } else {
-      bgColor = EasySubwayAccessibleColors.statusDangerSurface;
-      textColor = EasySubwayAccessibleColors.statusDangerContent;
-      borderColor = EasySubwayAccessibleColors.statusDangerContent;
+      bgColor = EasySubwayPalette.of(context).statusDangerSurface;
+      textColor = EasySubwayPalette.of(context).statusDangerContent;
+      borderColor = EasySubwayPalette.of(context).statusDangerContent;
       label = '노외 환승 (시간 초과)';
       key = const Key('out-of-station-badge-red');
     }
@@ -87,16 +87,16 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
           key: const Key('reboarding-fare-notice'),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surfaceSubtle,
+            color: EasySubwayPalette.of(context).surfaceSubtle,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(EasySubwayRadius.control),
             ),
           ),
-          child: const Text(
+          child: Text(
             JourneyTransferNode.reboardingFareLabel,
             style: TextStyle(
               fontSize: 11,
-              color: EasySubwayAccessibleColors.contentSecondary,
+              color: EasySubwayPalette.of(context).contentSecondary,
             ),
           ),
         ),
@@ -152,8 +152,8 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                           _routeSaved ? 'star-filled' : 'star',
                           size: 24,
                           color: _routeSaved
-                              ? EasySubwayAccessibleColors.interactionPrimary
-                              : EasySubwayAccessibleColors.contentMuted,
+                              ? EasySubwayPalette.of(context).interactionPrimary
+                              : EasySubwayPalette.of(context).contentMuted,
                         ),
                       ),
               ),
@@ -168,10 +168,10 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
         if (viewModel.basisLabel case final basis?)
           JourneyBasisRow(label: basis, horizontalPadding: EasySubwaySpacing.lg)
         else
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: EasySubwaySpacing.xs),
@@ -207,10 +207,10 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
             onOpenStationTimetable: widget.onOpenStationTimetable,
           ),
         ),
-        const Divider(
+        Divider(
           height: 1,
           thickness: 1,
-          color: EasySubwayAccessibleColors.line,
+          color: EasySubwayPalette.of(context).line,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -245,10 +245,10 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                   onPressed: _isSharing
                       ? null
                       : () => _share(buttonContext, snapshot),
-                  icon: const AppSvgIcon.tabler(
+                  icon: AppSvgIcon.tabler(
                     'share',
                     size: 18,
-                    color: EasySubwayAccessibleColors.interactionPrimary,
+                    color: EasySubwayPalette.of(context).interactionPrimary,
                   ),
                   label: const Text('공유'),
                 ),
@@ -400,12 +400,10 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               margin: const EdgeInsets.symmetric(vertical: 2),
               decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surfaceSubtle,
+                color: EasySubwayPalette.of(context).surfaceSubtle,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                  side: const BorderSide(
-                    color: EasySubwayAccessibleColors.line,
-                  ),
+                  side: BorderSide(color: EasySubwayPalette.of(context).line),
                 ),
               ),
               child: Row(
@@ -413,18 +411,18 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                   Expanded(
                     child: Text(
                       text,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.text,
+                        color: EasySubwayPalette.of(context).text,
                       ),
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const AppSvgIcon.tabler(
+                  AppSvgIcon.tabler(
                     'chevron-right',
                     size: 16,
-                    color: EasySubwayAccessibleColors.mutedText,
+                    color: EasySubwayPalette.of(context).mutedText,
                   ),
                 ],
               ),
@@ -444,7 +442,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        backgroundColor: EasySubwayAccessibleColors.surface,
+        backgroundColor: EasySubwayPalette.of(context).surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(EasySubwayRadius.sheet),
@@ -468,17 +466,19 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                       children: [
                         Text(
                           '$stationName ${isBoarding ? '탑승' : '하차'} 승강장',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: EasySubwayFontWeight.emphasis,
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                           ),
                         ),
                         IconButton(
-                          icon: const AppSvgIcon.tabler(
+                          icon: AppSvgIcon.tabler(
                             'x',
                             size: 20,
-                            color: EasySubwayAccessibleColors.contentSecondary,
+                            color: EasySubwayPalette.of(
+                              context,
+                            ).contentSecondary,
                           ),
                           tooltip: '닫기',
                           onPressed: () => Navigator.of(sheetContext).pop(),
@@ -490,9 +490,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: gaps.length,
-                        separatorBuilder: (_, _) => const Divider(
+                        separatorBuilder: (_, _) => Divider(
                           height: 1,
-                          color: EasySubwayAccessibleColors.line,
+                          color: EasySubwayPalette.of(context).line,
                         ),
                         itemBuilder: (context, i) {
                           final gap = gaps[i];
@@ -540,9 +540,9 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
                                 ),
                                 child: Text(
                                   rowText,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
-                                    color: EasySubwayAccessibleColors.text,
+                                    color: EasySubwayPalette.of(context).text,
                                   ),
                                 ),
                               ),

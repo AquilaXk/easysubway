@@ -269,7 +269,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
     final topPadding = MediaQuery.paddingOf(context).top;
     return Scaffold(
       key: const Key('stationSearchScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: PreferredSize(
         preferredSize: Size.fromHeight(
           topPadding + topBarHeight + easySubwaySearchBarDividerHeight,
@@ -278,7 +278,7 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
           value: SystemUiOverlayStyle.light,
           child: Material(
             key: const Key('stationSearchAppBar'),
-            color: EasySubwayAccessibleColors.topBarSurface,
+            color: EasySubwayPalette.of(context).topBarSurface,
             elevation: 0,
             child: EasySubwaySearchBar(
               field: searchInputField,

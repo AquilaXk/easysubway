@@ -318,8 +318,8 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
       container: true,
       child: ColoredBox(
         color: searching
-            ? EasySubwayAccessibleColors.surface
-            : EasySubwayAccessibleColors.scaffoldSurface,
+            ? EasySubwayPalette.of(context).surface
+            : EasySubwayPalette.of(context).scaffoldSurface,
         child: SafeArea(
           top: false,
           left: !searching,

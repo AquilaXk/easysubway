@@ -112,10 +112,10 @@ class NearbyArrivalPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (isStale) ...[
-          const Text(
+          Text(
             '최근 도착 정보',
             style: TextStyle(
-              color: EasySubwayAccessibleColors.mutedText,
+              color: EasySubwayPalette.of(context).mutedText,
               fontSize: 12,
               fontWeight: EasySubwayFontWeight.regular,
             ),

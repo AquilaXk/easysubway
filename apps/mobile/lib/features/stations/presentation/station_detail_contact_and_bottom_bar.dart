@@ -112,8 +112,8 @@ class _StationOfficeContactButton extends StatelessWidget {
           SizedBox(
             width: labelWidth,
             child: showLabel
-                ? const Padding(
-                    padding: EdgeInsets.only(top: 12),
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
                     child: Text(
                       '전화번호',
                       maxLines: 1,
@@ -122,7 +122,7 @@ class _StationOfficeContactButton extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: EasySubwayFontWeight.regular,
-                        color: EasySubwayAccessibleColors.secondaryText,
+                        color: EasySubwayPalette.of(context).secondaryText,
                       ),
                     ),
                   )
@@ -144,21 +144,23 @@ class _StationOfficeContactButton extends StatelessWidget {
                     children: [
                       Text(
                         contact.phone,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: EasySubwayFontWeight.regular,
-                          color: EasySubwayAccessibleColors.primary,
+                          color: EasySubwayPalette.of(context).primary,
                           decoration: TextDecoration.underline,
-                          decorationColor: EasySubwayAccessibleColors.primary,
+                          decorationColor: EasySubwayPalette.of(
+                            context,
+                          ).primary,
                         ),
                       ),
                       if (hasLineName)
                         Text(
                           lineName,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: EasySubwayFontWeight.regular,
-                            color: EasySubwayAccessibleColors.secondaryText,
+                            color: EasySubwayPalette.of(context).secondaryText,
                           ),
                         ),
                     ],

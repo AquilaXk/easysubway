@@ -61,7 +61,7 @@ class _FavoriteHomeScreenState extends State<FavoriteHomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('favoriteHomeScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('favoriteHomeAppBar'),
@@ -335,7 +335,7 @@ class _FavoriteHomeSectionHeader extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return ColoredBox(
       key: Key('favoriteHomeSectionHeader-$title'),
-      color: EasySubwayAccessibleColors.scaffoldSurface,
+      color: EasySubwayPalette.of(context).scaffoldSurface,
       child: SizedBox(
         width: double.infinity,
         child: Padding(
@@ -345,7 +345,7 @@ class _FavoriteHomeSectionHeader extends StatelessWidget {
             child: Text(
               title,
               style: textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 height: 1.25,
               ),
@@ -362,12 +362,12 @@ class _FavoriteHomeRowDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Divider(
+    return Divider(
       height: 1,
       thickness: 1,
       indent: 20,
       endIndent: 20,
-      color: EasySubwayAccessibleColors.line,
+      color: EasySubwayPalette.of(context).line,
     );
   }
 }
@@ -379,10 +379,10 @@ class _FavoriteHomeEmptyState extends StatelessWidget {
 
   // 역 검색 최근 검색 빈 상태와 동일 토큰(아이콘 56·글자 16·disclosure·정렬 -0.55).
   static const _iconSize = 56.0;
-  static const _emptyTone = EasySubwayAccessibleColors.disclosure;
 
   @override
   Widget build(BuildContext context) {
+    final emptyTone = EasySubwayPalette.of(context).inkMuted;
     // 높이는 호출부가 viewport로 채운다. 내 제보처럼 Align만 둔다.
     return Align(
       alignment: const Alignment(0, -0.55),
@@ -391,13 +391,13 @@ class _FavoriteHomeEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppSvgIcon.tabler('star', size: _iconSize, color: _emptyTone),
+            AppSvgIcon.tabler('star', size: _iconSize, color: emptyTone),
             const SizedBox(height: EasySubwaySpacing.md),
             Text(
               '즐겨찾기한 항목이 없습니다.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: _emptyTone,
+                color: emptyTone,
                 height: 1.35,
                 fontSize: 16,
               ),
@@ -435,7 +435,7 @@ class _FavoriteHomeErrorState extends StatelessWidget {
               '즐겨찾기를 불러오지 못했어요',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: EasySubwayAccessibleColors.text,
+                color: EasySubwayPalette.of(context).text,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 height: 1.3,
               ),
@@ -445,7 +445,7 @@ class _FavoriteHomeErrorState extends StatelessWidget {
               '잠시 후 다시 불러와 주세요.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.mutedText,
+                color: EasySubwayPalette.of(context).mutedText,
                 height: 1.35,
               ),
             ),
@@ -484,26 +484,26 @@ class _FavoriteHomeStationRow extends StatelessWidget {
           key: Key('favoriteHomeStationRow-${station.stationId}'),
           onTap: onTap,
           child: ColoredBox(
-            color: EasySubwayAccessibleColors.surface,
+            color: EasySubwayPalette.of(context).surface,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               child: Row(
                 children: [
-                  const DecoratedBox(
+                  DecoratedBox(
                     decoration: ShapeDecoration(
-                      color: EasySubwayAccessibleColors.surfaceBrandChrome,
-                      shape: RoundedRectangleBorder(
+                      color: EasySubwayPalette.of(context).surfaceBrandChrome,
+                      shape: const RoundedRectangleBorder(
                         borderRadius: BorderRadius.all(
                           Radius.circular(EasySubwayRadius.control),
                         ),
                       ),
                     ),
                     child: Padding(
-                      padding: EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(8),
                       child: AppSvgIcon.tabler(
                         'star-filled',
                         size: 18,
-                        color: EasySubwayAccessibleColors.interactionPrimary,
+                        color: EasySubwayPalette.of(context).interactionPrimary,
                       ),
                     ),
                   ),
@@ -515,7 +515,7 @@ class _FavoriteHomeStationRow extends StatelessWidget {
                         Text(
                           name,
                           style: textTheme.bodyLarge?.copyWith(
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                             height: 1.25,
                           ),
                         ),
@@ -524,7 +524,7 @@ class _FavoriteHomeStationRow extends StatelessWidget {
                           Text(
                             lineLabel,
                             style: textTheme.bodyMedium?.copyWith(
-                              color: EasySubwayAccessibleColors.mutedText,
+                              color: EasySubwayPalette.of(context).mutedText,
                               height: 1.3,
                             ),
                           ),
@@ -532,10 +532,10 @@ class _FavoriteHomeStationRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const AppSvgIcon.tabler(
+                  AppSvgIcon.tabler(
                     'chevron-right',
                     size: 20,
-                    color: EasySubwayAccessibleColors.disclosure,
+                    color: EasySubwayPalette.of(context).disclosure,
                   ),
                 ],
               ),
@@ -586,26 +586,26 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
       label: ['즐겨찾기 경로', ...routeDescriptionParts].join(', '),
       onTap: onTap,
       child: ColoredBox(
-        color: EasySubwayAccessibleColors.surface,
+        color: EasySubwayPalette.of(context).surface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           child: Row(
             children: [
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: ShapeDecoration(
-                  color: EasySubwayAccessibleColors.surfaceSubtle,
-                  shape: RoundedRectangleBorder(
+                  color: EasySubwayPalette.of(context).surfaceSubtle,
+                  shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(
                       Radius.circular(EasySubwayRadius.control),
                     ),
                   ),
                 ),
                 child: Padding(
-                  padding: EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(8),
                   child: AppSvgIcon.tabler(
                     'route',
                     size: 18,
-                    color: EasySubwayAccessibleColors.interactionPrimary,
+                    color: EasySubwayPalette.of(context).interactionPrimary,
                   ),
                 ),
               ),
@@ -620,7 +620,7 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
                         Text(
                           '$originName → $destinationName',
                           style: textTheme.bodyLarge?.copyWith(
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                             height: 1.25,
                           ),
                         ),
@@ -629,7 +629,7 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
                           Text(
                             subtitle,
                             style: textTheme.bodyMedium?.copyWith(
-                              color: EasySubwayAccessibleColors.mutedText,
+                              color: EasySubwayPalette.of(context).mutedText,
                               height: 1.3,
                             ),
                           ),
@@ -658,10 +658,10 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: EdgeInsets.zero,
                     ),
-                    icon: const AppSvgIcon.tabler(
+                    icon: AppSvgIcon.tabler(
                       'trash',
                       size: 20,
-                      color: EasySubwayAccessibleColors.mutedText,
+                      color: EasySubwayPalette.of(context).mutedText,
                     ),
                   ),
                 ),
@@ -718,8 +718,8 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                 onPressed: onReportTap,
                 style: TextButton.styleFrom(
                   foregroundColor: highContrast
-                      ? EasySubwayAccessibleColors.highContrastText
-                      : EasySubwayAccessibleColors.interactionOnBrand,
+                      ? EasySubwayPalette.of(context).highContrastText
+                      : EasySubwayPalette.of(context).interactionOnBrand,
                   minimumSize: const Size(
                     EasySubwayTouchTarget.iconOnly,
                     EasySubwayTouchTarget.iconOnly,
@@ -752,15 +752,15 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                   'trash',
                   size: 20,
                   color: highContrast
-                      ? EasySubwayAccessibleColors.highContrastText
-                      : EasySubwayAccessibleColors.mutedText,
+                      ? EasySubwayPalette.of(context).highContrastText
+                      : EasySubwayPalette.of(context).mutedText,
                 ),
               ),
             ),
           );
 
     return Material(
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: LayoutBuilder(
@@ -773,9 +773,9 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                 Row(
                   children: [
                     DecoratedBox(
-                      decoration: const ShapeDecoration(
-                        color: EasySubwayAccessibleColors.surfaceSubtle,
-                        shape: RoundedRectangleBorder(
+                      decoration: ShapeDecoration(
+                        color: EasySubwayPalette.of(context).surfaceSubtle,
+                        shape: const RoundedRectangleBorder(
                           borderRadius: BorderRadius.all(
                             Radius.circular(EasySubwayRadius.control),
                           ),
@@ -787,8 +787,8 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                           _facilitySvgIconName(facility.type),
                           size: 18,
                           color: highContrast
-                              ? EasySubwayAccessibleColors.highContrastText
-                              : EasySubwayAccessibleColors.contentSecondary,
+                              ? EasySubwayPalette.of(context).highContrastText
+                              : EasySubwayPalette.of(context).contentSecondary,
                         ),
                       ),
                     ),
@@ -800,7 +800,7 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                           Text(
                             facility.displayName,
                             style: textTheme.bodyLarge?.copyWith(
-                              color: EasySubwayAccessibleColors.text,
+                              color: EasySubwayPalette.of(context).text,
                               height: 1.25,
                             ),
                           ),
@@ -809,8 +809,10 @@ class _FavoriteHomeFacilityRow extends StatelessWidget {
                             facility.stationLabel,
                             style: textTheme.bodyMedium?.copyWith(
                               color: highContrast
-                                  ? EasySubwayAccessibleColors.highContrastText
-                                  : EasySubwayAccessibleColors.mutedText,
+                                  ? EasySubwayPalette.of(
+                                      context,
+                                    ).highContrastText
+                                  : EasySubwayPalette.of(context).mutedText,
                               height: 1.3,
                             ),
                           ),

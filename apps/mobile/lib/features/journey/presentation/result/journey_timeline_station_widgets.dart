@@ -18,14 +18,16 @@ class _StationHeading extends StatelessWidget {
   final String semanticsLabel;
   final VoidCallback? onTap;
 
-  static const _style = TextStyle(
+  static TextStyle _style(EasySubwayPalette colors) => TextStyle(
     fontSize: 17,
     fontWeight: EasySubwayFontWeight.emphasis,
-    color: EasySubwayAccessibleColors.text,
+    color: colors.ink,
   );
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final style = _style(colors);
     final isScaledUp = MediaQuery.textScalerOf(context).scale(17) > 24;
     final Widget text = isScaledUp
         ? Wrap(
@@ -34,8 +36,8 @@ class _StationHeading extends StatelessWidget {
             runSpacing: 2,
             children: [
               if (lineName case final name?)
-                Text(name, style: _style.copyWith(color: lineInk)),
-              Text(stationHeading, style: _style),
+                Text(name, style: style.copyWith(color: lineInk)),
+              Text(stationHeading, style: style),
             ],
           )
         : Text.rich(
@@ -44,12 +46,12 @@ class _StationHeading extends StatelessWidget {
                 if (lineName case final name?)
                   TextSpan(
                     text: '$name ',
-                    style: _style.copyWith(color: lineInk),
+                    style: style.copyWith(color: lineInk),
                   ),
                 TextSpan(text: stationHeading),
               ],
             ),
-            style: _style,
+            style: style,
           );
     final tap = onTap;
     return Semantics(
@@ -71,10 +73,10 @@ class _StationHeading extends StatelessWidget {
                   children: [
                     Flexible(child: text),
                     const SizedBox(width: 2),
-                    const AppSvgIcon.tabler(
+                    AppSvgIcon.tabler(
                       'chevron-right',
                       size: 15,
-                      color: EasySubwayAccessibleColors.text,
+                      color: colors.ink,
                     ),
                   ],
                 ),
@@ -101,6 +103,7 @@ class _StationChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return Semantics(
       button: true,
       label: semanticsLabel,
@@ -120,11 +123,9 @@ class _StationChip extends StatelessWidget {
             heightFactor: 1,
             child: DecoratedBox(
               decoration: ShapeDecoration(
-                color: EasySubwayAccessibleColors.surfaceDefault,
+                color: colors.surface,
                 shape: RoundedRectangleBorder(
-                  side: const BorderSide(
-                    color: EasySubwayAccessibleColors.line,
-                  ),
+                  side: BorderSide(color: colors.line),
                   borderRadius: BorderRadius.circular(EasySubwayRadius.sheet),
                 ),
               ),
@@ -135,10 +136,7 @@ class _StationChip extends StatelessWidget {
                 ),
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: EasySubwayAccessibleColors.text,
-                  ),
+                  style: TextStyle(fontSize: 13, color: colors.ink),
                 ),
               ),
             ),
@@ -158,6 +156,7 @@ class _TrainCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return Semantics(
       label: node.trainSemanticsLabel,
       child: ExcludeSemantics(
@@ -166,9 +165,9 @@ class _TrainCard extends StatelessWidget {
           child: DecoratedBox(
             key: Key('journey-train-card-${node.legIndex}'),
             decoration: ShapeDecoration(
-              color: EasySubwayAccessibleColors.surfaceDefault,
+              color: colors.surface,
               shape: RoundedRectangleBorder(
-                side: const BorderSide(color: EasySubwayAccessibleColors.line),
+                side: BorderSide(color: colors.line),
                 borderRadius: BorderRadius.circular(EasySubwayRadius.control),
               ),
             ),
@@ -184,22 +183,22 @@ class _TrainCard extends StatelessWidget {
                 children: [
                   Text(
                     '${node.departureTime} 출발',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: EasySubwayFontWeight.emphasis,
-                      color: EasySubwayAccessibleColors.text,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: colors.ink,
+                      fontFeatures: [const FontFeature.tabularFigures()],
                     ),
                   ),
                   if (node.remainingLabel case final remaining?)
                     Text(
                       remaining,
                       key: Key('journey-train-remaining-${node.legIndex}'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: EasySubwayFontWeight.emphasis,
-                        color: EasySubwayAccessibleColors.statusDangerContent,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: colors.danger,
+                        fontFeatures: [const FontFeature.tabularFigures()],
                       ),
                     ),
                 ],

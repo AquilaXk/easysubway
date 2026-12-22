@@ -61,10 +61,10 @@ class StationDetailRouteActions extends StatelessWidget {
 
     return Material(
       key: const Key('stationDetailActionRow'),
-      color: EasySubwayAccessibleColors.surface,
-      shape: const RoundedRectangleBorder(
+      color: EasySubwayPalette.of(context).surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.zero,
-        side: BorderSide(color: EasySubwayAccessibleColors.line),
+        side: BorderSide(color: EasySubwayPalette.of(context).line),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -73,10 +73,10 @@ class StationDetailRouteActions extends StatelessWidget {
           children: [
             for (var i = 0; i < cells.length; i++) ...[
               if (i > 0)
-                const VerticalDivider(
+                VerticalDivider(
                   width: 1,
                   thickness: 1,
-                  color: EasySubwayAccessibleColors.line,
+                  color: EasySubwayPalette.of(context).line,
                 ),
               Expanded(child: cells[i]),
             ],
@@ -137,10 +137,10 @@ class _StationActionLabel extends StatelessWidget {
     return Text(
       label,
       textAlign: TextAlign.center,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 16,
         fontWeight: EasySubwayFontWeight.regular,
-        color: EasySubwayAccessibleColors.text,
+        color: EasySubwayPalette.of(context).text,
         height: 1.25,
       ),
     );
@@ -220,8 +220,8 @@ class _StationFavoriteCell extends StatelessWidget {
                 }
               };
         final iconColor = isFavorite
-            ? EasySubwayAccessibleColors.statusWarningContent
-            : EasySubwayAccessibleColors.contentSecondary;
+            ? EasySubwayPalette.of(context).statusWarningContent
+            : EasySubwayPalette.of(context).contentSecondary;
         return Semantics(
           container: true,
           button: true,

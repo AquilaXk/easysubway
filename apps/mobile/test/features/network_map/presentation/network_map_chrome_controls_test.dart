@@ -144,7 +144,7 @@ void main() {
       BoxDecoration(
         color: EasySubwayAccessibleColors.searchFieldSurface,
         border: Border.all(
-          color: easySubwaySearchFieldBorderColor,
+          color: easySubwaySearchFieldBorderColor(EasySubwayPalette.light),
           width: easySubwaySearchFieldBorderWidth,
         ),
         borderRadius: easySubwaySearchFieldRadius,

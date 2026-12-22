@@ -16,41 +16,41 @@ class StationExitCard extends StatelessWidget {
 
   final StationExitInfo exit;
 
-  static const _accessStyle = TextStyle(
-    fontSize: 15,
-    fontWeight: EasySubwayFontWeight.emphasis,
-    color: EasySubwayAccessibleColors.text,
-    height: 1.4,
-  );
-  static const _bodyStyle = TextStyle(
-    fontSize: 16,
-    fontWeight: EasySubwayFontWeight.regular,
-    color: EasySubwayAccessibleColors.text,
-    height: 1.5,
-  );
-  static const _titleStyle = TextStyle(
-    fontSize: 15,
-    fontWeight: EasySubwayFontWeight.emphasis,
-    color: EasySubwayAccessibleColors.text,
-  );
-
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final accessStyle = TextStyle(
+      fontSize: 15,
+      fontWeight: EasySubwayFontWeight.emphasis,
+      color: colors.ink,
+      height: 1.4,
+    );
+    final bodyStyle = TextStyle(
+      fontSize: 16,
+      fontWeight: EasySubwayFontWeight.regular,
+      color: colors.ink,
+      height: 1.5,
+    );
+    final titleStyle = TextStyle(
+      fontSize: 15,
+      fontWeight: EasySubwayFontWeight.emphasis,
+      color: colors.ink,
+    );
     final access = exit.stairPathLabel;
     final description = exit.description.trim();
     final doorHint = exit.hasNearbyDoorHint
         ? exit.nearbyDoorHint!.trim()
         : null;
     final lines = <Widget>[
-      if (access != null) Text(access, style: _accessStyle),
-      if (description.isNotEmpty) Text(description, style: _bodyStyle),
+      if (access != null) Text(access, style: accessStyle),
+      if (description.isNotEmpty) Text(description, style: bodyStyle),
       if (doorHint != null)
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('출구와 가까운 하차문', style: _titleStyle),
+            Text('출구와 가까운 하차문', style: titleStyle),
             const SizedBox(height: EasySubwaySpacing.xs),
-            Text(doorHint, style: _bodyStyle),
+            Text(doorHint, style: bodyStyle),
           ],
         ),
     ];

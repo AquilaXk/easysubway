@@ -91,7 +91,7 @@ class _JourneyExcludedLinesScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       key: const Key('journeyExcludedLinesScreen'),
-      backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
+      backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('journeyExcludedLinesAppBar'),
@@ -102,12 +102,12 @@ class _JourneyExcludedLinesScreenState
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Text(
                 _introText,
                 style: TextStyle(
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   fontSize: 14,
                   height: 1.5,
                 ),
@@ -127,10 +127,10 @@ class _JourneyExcludedLinesScreenState
     return [
       for (var index = 0; index < options.length; index++) ...[
         if (index > 0)
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
         _buildOptionRow(options[index]),
       ],
@@ -141,7 +141,7 @@ class _JourneyExcludedLinesScreenState
     final selected = _excluded.contains(option.key);
     return ColoredBox(
       key: Key('excludedLine-${option.key}'),
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       child: ConstrainedBox(
         constraints: const BoxConstraints(
           minHeight: EasySubwayTouchTarget.general,
@@ -156,7 +156,7 @@ class _JourneyExcludedLinesScreenState
                   child: Text(
                     option.label,
                     style: TextStyle(
-                      color: EasySubwayAccessibleColors.text,
+                      color: EasySubwayPalette.of(context).text,
                       fontSize: 17,
                       fontWeight: selected
                           ? EasySubwayFontWeight.emphasis
@@ -190,11 +190,11 @@ class _ExcludedLineSectionHeader extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 44),
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      color: EasySubwayAccessibleColors.scaffoldSurface,
+      color: EasySubwayPalette.of(context).scaffoldSurface,
       child: Text(
         label,
-        style: const TextStyle(
-          color: EasySubwayAccessibleColors.mutedText,
+        style: TextStyle(
+          color: EasySubwayPalette.of(context).mutedText,
           fontSize: 13,
           fontWeight: EasySubwayFontWeight.emphasis,
         ),
@@ -231,14 +231,14 @@ class _ExcludeLineButton extends StatelessWidget {
           child: Center(
             child: Material(
               color: selected
-                  ? EasySubwayAccessibleColors.primary
-                  : EasySubwayAccessibleColors.surface,
+                  ? EasySubwayPalette.of(context).primary
+                  : EasySubwayPalette.of(context).surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(EasySubwayRadius.control),
                 side: BorderSide(
                   color: selected
-                      ? EasySubwayAccessibleColors.primary
-                      : EasySubwayAccessibleColors.line,
+                      ? EasySubwayPalette.of(context).primary
+                      : EasySubwayPalette.of(context).line,
                 ),
               ),
               clipBehavior: Clip.antiAlias,
@@ -257,8 +257,8 @@ class _ExcludeLineButton extends StatelessWidget {
                         '제외하기',
                         style: TextStyle(
                           color: selected
-                              ? EasySubwayAccessibleColors.onPrimary
-                              : EasySubwayAccessibleColors.mutedText,
+                              ? EasySubwayPalette.of(context).onPrimary
+                              : EasySubwayPalette.of(context).mutedText,
                           fontSize: 13,
                           fontWeight: EasySubwayFontWeight.regular,
                         ),

@@ -656,7 +656,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 key: const Key('journey-search-submit-button'),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
-                  backgroundColor: EasySubwayAccessibleColors.primary,
+                  backgroundColor: EasySubwayPalette.of(context).primary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
                       EasySubwayRadius.control,
@@ -664,17 +664,17 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                   ),
                 ),
                 onPressed: submitEnabled ? _search : null,
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AppSvgIcon.tabler(
                       'route',
                       size: 19,
-                      color: EasySubwayAccessibleColors.onPrimary,
+                      color: EasySubwayPalette.of(context).onPrimary,
                     ),
-                    SizedBox(width: 8),
-                    Flexible(
+                    const SizedBox(width: 8),
+                    const Flexible(
                       child: Text(
                         '경로 찾기',
                         style: TextStyle(
@@ -837,7 +837,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
       ),
     );
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+      backgroundColor: EasySubwayPalette.of(context).surfaceDefault,
       appBar: EasySubwayFamilyAppBar(
         backButtonKey: const Key('journeySearchBackButton'),
         onBack: widget.onShellBackToHome,
@@ -852,10 +852,10 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
                 ),
-                icon: const AppSvgIcon.tabler(
+                icon: AppSvgIcon.tabler(
                   'x',
                   size: 26,
-                  color: EasySubwayAccessibleColors.onPrimary,
+                  color: EasySubwayPalette.of(context).topBarForeground,
                 ),
               )
             : null,
@@ -872,10 +872,10 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: EdgeInsets.zero,
               ),
-              icon: const AppSvgIcon.tabler(
+              icon: AppSvgIcon.tabler(
                 'arrows-up-down',
                 size: 26,
-                color: EasySubwayAccessibleColors.onPrimary,
+                color: EasySubwayPalette.of(context).topBarForeground,
               ),
             ),
         ],
@@ -908,18 +908,18 @@ class _JourneyDuplicateStationEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const AppSvgIcon.tabler(
+              AppSvgIcon.tabler(
                 'alert-circle',
-                key: Key('journeyDuplicateStationEmptyIcon'),
+                key: const Key('journeyDuplicateStationEmptyIcon'),
                 size: 56,
-                color: EasySubwayAccessibleColors.disclosure,
+                color: EasySubwayPalette.of(context).disclosure,
               ),
               const SizedBox(height: EasySubwaySpacing.md),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: EasySubwayAccessibleColors.contentPrimary,
+                style: TextStyle(
+                  color: EasySubwayPalette.of(context).contentPrimary,
                   fontSize: 16,
                   fontWeight: EasySubwayFontWeight.emphasis,
                   height: 1.35,
@@ -931,8 +931,8 @@ class _JourneyDuplicateStationEmptyState extends StatelessWidget {
                   child: Text(
                     description,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: EasySubwayAccessibleColors.contentSecondary,
+                    style: TextStyle(
+                      color: EasySubwayPalette.of(context).contentSecondary,
                       fontSize: 14,
                       fontWeight: EasySubwayFontWeight.regular,
                       height: 1.35,

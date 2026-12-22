@@ -21,10 +21,10 @@ class NetworkMapLoadFailure extends StatelessWidget {
             FilledButton.icon(
               key: const Key('networkMapRetryButton'),
               onPressed: onRetry,
-              icon: const AppSvgIcon.tabler(
+              icon: AppSvgIcon.tabler(
                 'refresh',
                 size: 18,
-                color: EasySubwayAccessibleColors.interactionOnPrimary,
+                color: EasySubwayPalette.of(context).onPrimary,
               ),
               label: const Text('다시 시도'),
             ),
@@ -40,9 +40,9 @@ class OriginalRouteMapUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: EasySubwayAccessibleColors.surfaceDefault,
-      child: Center(
+    return ColoredBox(
+      color: EasySubwayPalette.of(context).surfaceDefault,
+      child: const Center(
         child: Text(
           '노선도를 불러오지 못했어요',
           style: TextStyle(

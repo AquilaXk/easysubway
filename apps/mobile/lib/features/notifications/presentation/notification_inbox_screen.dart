@@ -74,7 +74,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     final isEmptyState =
         states.every((state) => state is _SectionLoaded) && items.isEmpty;
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('notificationInboxAppBar'),
@@ -369,6 +369,7 @@ class _NotificationInboxSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final facilityCount = items.where((item) => item.kind == '시설').length;
     final reportCount = items.length - facilityCount;
     final parts = <String>[
@@ -383,8 +384,8 @@ class _NotificationInboxSummary extends StatelessWidget {
       child: Text(
         parts.join(', '),
         key: const Key('notificationInboxSummary'),
-        style: const TextStyle(
-          color: EasySubwayAccessibleColors.mutedText,
+        style: TextStyle(
+          color: colors.inkMuted,
           fontSize: 13,
           fontWeight: EasySubwayFontWeight.regular,
         ),
@@ -406,6 +407,7 @@ class _NotificationInboxRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final report = item.report;
     final facility = item.facility;
     final VoidCallback? onTap;
@@ -418,11 +420,9 @@ class _NotificationInboxRow extends StatelessWidget {
     }
 
     final accent = item.report == null
-        ? _facilitySeverityAccent(item.severity)
-        : _reportStatusAccent(item.report!.statusTone);
-    final titleColor = item.report == null
-        ? EasySubwayAccessibleColors.text
-        : accent.iconColor;
+        ? _facilitySeverityAccent(item.severity, colors)
+        : _reportStatusAccent(item.report!.statusTone, colors);
+    final titleColor = item.report == null ? colors.ink : accent.iconColor;
     final row = Ink(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
@@ -462,8 +462,8 @@ class _NotificationInboxRow extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       item.kind,
-                      style: const TextStyle(
-                        color: EasySubwayAccessibleColors.contentSecondary,
+                      style: TextStyle(
+                        color: colors.inkSecondary,
                         fontSize: 12,
                         fontWeight: EasySubwayFontWeight.regular,
                       ),
@@ -484,8 +484,8 @@ class _NotificationInboxRow extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     item.actionLabel,
-                    style: const TextStyle(
-                      color: EasySubwayAccessibleColors.text,
+                    style: TextStyle(
+                      color: colors.ink,
                       fontSize: 13,
                       fontWeight: EasySubwayFontWeight.regular,
                       height: 1.3,
@@ -497,12 +497,12 @@ class _NotificationInboxRow extends StatelessWidget {
           ),
           if (onTap != null) ...[
             const SizedBox(width: 4),
-            const Padding(
-              padding: EdgeInsets.only(top: 1),
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
               child: AppSvgIcon(
                 'assets/icons/notice_chevron_right.svg',
                 size: 28,
-                color: EasySubwayAccessibleColors.disclosure,
+                color: colors.inkMuted,
               ),
             ),
           ],
@@ -544,45 +544,48 @@ class _FacilitySeverityAccent {
   final Color iconColor;
 }
 
-_FacilitySeverityAccent _reportStatusAccent(FacilityReportStatusTone tone) {
+_FacilitySeverityAccent _reportStatusAccent(
+  FacilityReportStatusTone tone,
+  EasySubwayPalette colors,
+) {
   final iconColor = switch (tone) {
-    FacilityReportStatusTone.info =>
-      EasySubwayAccessibleColors.statusInfoContent,
-    FacilityReportStatusTone.caution => EasySubwayAccessibleColors.amber,
-    FacilityReportStatusTone.positive => EasySubwayAccessibleColors.mintDark,
-    FacilityReportStatusTone.negative => EasySubwayAccessibleColors.red,
-    FacilityReportStatusTone.muted => EasySubwayAccessibleColors.mutedText,
+    FacilityReportStatusTone.info => colors.info,
+    FacilityReportStatusTone.caution => colors.warn,
+    FacilityReportStatusTone.positive => colors.good,
+    FacilityReportStatusTone.negative => colors.danger,
+    FacilityReportStatusTone.muted => colors.inkMuted,
   };
   return _FacilitySeverityAccent(
-    backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
-    borderColor: EasySubwayAccessibleColors.line,
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
     iconColor: iconColor,
   );
 }
 
 _FacilitySeverityAccent _facilitySeverityAccent(
   FacilityStatusSeverity severity,
+  EasySubwayPalette colors,
 ) {
   return switch (severity) {
-    FacilityStatusSeverity.blocked => const _FacilitySeverityAccent(
-      backgroundColor: EasySubwayAccessibleColors.redSoft,
-      borderColor: EasySubwayAccessibleColors.red,
-      iconColor: EasySubwayAccessibleColors.red,
+    FacilityStatusSeverity.blocked => _FacilitySeverityAccent(
+      backgroundColor: colors.statusDangerSurface,
+      borderColor: colors.danger,
+      iconColor: colors.danger,
     ),
-    FacilityStatusSeverity.caution => const _FacilitySeverityAccent(
-      backgroundColor: EasySubwayAccessibleColors.amberSoft,
-      borderColor: EasySubwayAccessibleColors.amberBorder,
-      iconColor: EasySubwayAccessibleColors.amber,
+    FacilityStatusSeverity.caution => _FacilitySeverityAccent(
+      backgroundColor: colors.statusWarningSurface,
+      borderColor: colors.warn,
+      iconColor: colors.warn,
     ),
-    FacilityStatusSeverity.needsInfo => const _FacilitySeverityAccent(
-      backgroundColor: EasySubwayAccessibleColors.statusInfoSurface,
-      borderColor: EasySubwayAccessibleColors.statusInfoContent,
-      iconColor: EasySubwayAccessibleColors.statusInfoContent,
+    FacilityStatusSeverity.needsInfo => _FacilitySeverityAccent(
+      backgroundColor: colors.statusInfoSurface,
+      borderColor: colors.info,
+      iconColor: colors.info,
     ),
-    FacilityStatusSeverity.normal => const _FacilitySeverityAccent(
-      backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
-      borderColor: EasySubwayAccessibleColors.line,
-      iconColor: EasySubwayAccessibleColors.mintDark,
+    FacilityStatusSeverity.normal => _FacilitySeverityAccent(
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      iconColor: colors.good,
     ),
   };
 }

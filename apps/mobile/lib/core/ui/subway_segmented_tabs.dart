@@ -48,15 +48,15 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
     final stackVertically = MediaQuery.textScalerOf(context).scale(14) > 20;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surfaceSubtle,
+        color: EasySubwayPalette.of(context).surfaceSubtle,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(
             Radius.circular(EasySubwayRadius.control),
           ),
           side: BorderSide(
             color: highContrast
-                ? EasySubwayAccessibleColors.highContrastText
-                : EasySubwayAccessibleColors.borderSubtle,
+                ? EasySubwayPalette.of(context).highContrastText
+                : EasySubwayPalette.of(context).borderSubtle,
             width: highContrast ? 1.5 : 1,
           ),
         ),
@@ -75,6 +75,7 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
                   for (var i = 0; i < options.length; i++) ...[
                     if (i > 0) const SizedBox(height: 4),
                     _buildSegment(
+                      context,
                       options[i],
                       expand: true,
                       effectiveMinHeight: enforcedMinHeight,
@@ -89,6 +90,7 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
                 for (final option in options)
                   Expanded(
                     child: _buildSegment(
+                      context,
                       option,
                       expand: true,
                       effectiveMinHeight: enforcedMinHeight,
@@ -104,6 +106,7 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
   }
 
   Widget _buildSegment(
+    BuildContext context,
     SubwaySegmentOption<T> option, {
     required bool expand,
     required double effectiveMinHeight,
@@ -113,13 +116,13 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
     final enabled = onChanged != null;
     final fg = selected
         ? (highContrast
-              ? EasySubwayAccessibleColors.highContrastText
-              : EasySubwayAccessibleColors.interactionPrimary)
+              ? EasySubwayPalette.of(context).highContrastText
+              : EasySubwayPalette.of(context).interactionPrimary)
         : (enabled
               ? (highContrast
-                    ? EasySubwayAccessibleColors.highContrastText
-                    : EasySubwayAccessibleColors.contentSecondary)
-              : EasySubwayAccessibleColors.contentMuted);
+                    ? EasySubwayPalette.of(context).highContrastText
+                    : EasySubwayPalette.of(context).contentSecondary)
+              : EasySubwayPalette.of(context).contentMuted);
 
     return Semantics(
       key: option.itemKey,
@@ -131,7 +134,7 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
       onTap: enabled ? () => onChanged!(option.value) : null,
       child: Material(
         color: selected
-            ? EasySubwayAccessibleColors.surfaceDefault
+            ? EasySubwayPalette.of(context).surfaceDefault
             : Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -141,8 +144,10 @@ class SubwaySegmentedTabs<T> extends StatelessWidget {
           side: selected
               ? BorderSide(
                   color: highContrast
-                      ? EasySubwayAccessibleColors.highContrastText
-                      : EasySubwayAccessibleColors.interactionSecondaryBorder,
+                      ? EasySubwayPalette.of(context).highContrastText
+                      : EasySubwayPalette.of(
+                          context,
+                        ).interactionSecondaryBorder,
                   width: highContrast ? 1.5 : 1,
                 )
               : BorderSide.none,

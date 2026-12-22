@@ -54,8 +54,8 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
                     svgIconName,
                     size: 24,
                     color: selected
-                        ? EasySubwayAccessibleColors.text
-                        : EasySubwayAccessibleColors.mutedText,
+                        ? EasySubwayPalette.of(context).text
+                        : EasySubwayPalette.of(context).mutedText,
                   ),
                   const SizedBox(width: EasySubwaySpacing.lg),
                   Expanded(
@@ -66,7 +66,7 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
                         Text(
                           title,
                           style: textTheme.bodyLarge?.copyWith(
-                            color: EasySubwayAccessibleColors.text,
+                            color: EasySubwayPalette.of(context).text,
                             fontWeight: selected
                                 ? EasySubwayFontWeight.emphasis
                                 : EasySubwayFontWeight.regular,
@@ -79,7 +79,7 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
                           Text(
                             description,
                             style: textTheme.bodyMedium?.copyWith(
-                              color: EasySubwayAccessibleColors.mutedText,
+                              color: EasySubwayPalette.of(context).mutedText,
                               height: 1.3,
                             ),
                           ),
@@ -100,13 +100,14 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: selected
-                            ? EasySubwayAccessibleColors.brandSignature
-                                  .withValues(alpha: 0.12)
+                            ? EasySubwayPalette.of(
+                                context,
+                              ).brandSignature.withValues(alpha: 0.12)
                             : Colors.transparent,
                         border: Border.all(
                           color: selected
-                              ? EasySubwayAccessibleColors.brandSignature
-                              : EasySubwayAccessibleColors.mutedText,
+                              ? EasySubwayPalette.of(context).brandSignature
+                              : EasySubwayPalette.of(context).mutedText,
                           width: 1.5,
                         ),
                       ),
@@ -115,15 +116,17 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
                           ? CustomPaint(
                               key: checkKey,
                               size: const Size.square(12),
-                              painter: const _BrandCheckPainter(),
+                              painter: _BrandCheckPainter(
+                                EasySubwayPalette.of(context).brandSignature,
+                              ),
                             )
                           : null,
                     )
                   else if (selected)
-                    const AppSvgIcon.tabler(
+                    AppSvgIcon.tabler(
                       'check',
                       size: 22,
-                      color: EasySubwayAccessibleColors.primary,
+                      color: EasySubwayPalette.of(context).primary,
                     )
                   else
                     const SizedBox(width: 22),
@@ -138,12 +141,14 @@ class AccessibleSelectableOptionRow extends StatelessWidget {
 }
 
 class _BrandCheckPainter extends CustomPainter {
-  const _BrandCheckPainter();
+  const _BrandCheckPainter(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = EasySubwayAccessibleColors.brandSignature
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round
@@ -156,5 +161,6 @@ class _BrandCheckPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BrandCheckPainter oldDelegate) => false;
+  bool shouldRepaint(_BrandCheckPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

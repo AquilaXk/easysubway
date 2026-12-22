@@ -62,8 +62,8 @@ class _RoleTileSpec {
   final Color selectedEdge;
 }
 
-const List<_RoleTileSpec> _roleSpecs = [
-  _RoleTileSpec(
+List<_RoleTileSpec> _roleSpecs(EasySubwayPalette colors) => [
+  const _RoleTileSpec(
     slot: RouteDraftSlot.origin,
     iconName: 'map-pin',
     idleLabel: '출발',
@@ -82,12 +82,12 @@ const List<_RoleTileSpec> _roleSpecs = [
     clearLabel: '경유 해제',
     idleVerb: '경유지로 추가',
     clearVerb: '경유지 해제',
-    idleIconInk: EasySubwayAccessibleColors.statusWarningContent,
+    idleIconInk: colors.warn,
     selectedFill: EasySubwayFanMenuColors.waypoint,
     selectedInk: EasySubwayFanMenuColors.ink,
     selectedEdge: EasySubwayFanMenuColors.pinEdgeWaypoint,
   ),
-  _RoleTileSpec(
+  const _RoleTileSpec(
     slot: RouteDraftSlot.destination,
     iconName: 'flag',
     idleLabel: '도착',
@@ -176,19 +176,21 @@ class StationPopoverMenu extends StatelessWidget {
         mode != StationPopoverLayoutMode.compactStacked &&
         mode != StationPopoverLayoutMode.ultraCompact;
     final isCompactStacked = mode == StationPopoverLayoutMode.compactStacked;
+    final colors = EasySubwayPalette.of(context);
+    final roleSpecs = _roleSpecs(colors);
 
     final borderColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.interactionSecondaryBorder;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).interactionSecondaryBorder;
     final borderWidth = highContrast
         ? _highContrastBorderWidth
         : _bubbleBorderWidth;
     final dividerColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).borderSubtle;
     final primaryInk = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.contentPrimary;
+        ? EasySubwayPalette.of(context).highContrastText
+        : EasySubwayPalette.of(context).contentPrimary;
 
     final Widget cardContent;
     if (mode == StationPopoverLayoutMode.stacked || isCompactStacked) {
@@ -207,11 +209,12 @@ class StationPopoverMenu extends StatelessWidget {
             padding: EdgeInsets.all(isCompactStacked ? 4 : 6),
             child: Row(
               children: [
-                for (var i = 0; i < _roleSpecs.length; i++) ...[
+                for (var i = 0; i < roleSpecs.length; i++) ...[
                   if (i > 0) const SizedBox(width: 4),
                   Expanded(
                     child: _buildRoleTile(
-                      _roleSpecs[i],
+                      roleSpecs[i],
+                      colors: colors,
                       highContrast: highContrast,
                       iconSize: roleIconSize,
                       compactMode: isCompactStacked,
@@ -225,6 +228,7 @@ class StationPopoverMenu extends StatelessWidget {
           if (hasStationActions) ...[
             Divider(height: 1, thickness: 1, color: dividerColor),
             _buildStationActionRow(
+              colors: colors,
               realtime: realtime,
               timetable: timetable,
               detail: detail,
@@ -247,6 +251,7 @@ class StationPopoverMenu extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: _buildCompactHorizontalStrip(
+              colors: colors,
               highContrast: highContrast,
               primaryInk: primaryInk,
               realtime: realtime,
@@ -293,7 +298,7 @@ class StationPopoverMenu extends StatelessWidget {
                     onTap: () {},
                     child: CustomPaint(
                       painter: _StationPopoverBubbleFillPainter(
-                        fillColor: EasySubwayAccessibleColors.surfaceDefault,
+                        fillColor: EasySubwayPalette.of(context).surfaceDefault,
                         arrowCenterX: arrowCenterX,
                       ),
                       foregroundPainter: _StationPopoverBubbleBorderPainter(
@@ -344,6 +349,7 @@ class StationPopoverMenu extends StatelessWidget {
   }
 
   Widget _buildCompactHorizontalStrip({
+    required EasySubwayPalette colors,
     required bool highContrast,
     required Color primaryInk,
     required VoidCallback? realtime,
@@ -351,11 +357,12 @@ class StationPopoverMenu extends StatelessWidget {
     required VoidCallback? detail,
   }) {
     final items = <({int flex, Widget child})>[
-      for (final spec in _roleSpecs)
+      for (final spec in _roleSpecs(colors))
         (
           flex: _compactRoleFlex,
           child: _buildRoleTile(
             spec,
+            colors: colors,
             highContrast: highContrast,
             iconSize: 15.0,
             compactMode: true,
@@ -366,6 +373,7 @@ class StationPopoverMenu extends StatelessWidget {
         (
           flex: _compactRealtimeFlex,
           child: _buildCompactActionTile(
+            colors: colors,
             iconName: 'clock',
             label: '실시간',
             onTap: realtime,
@@ -377,6 +385,7 @@ class StationPopoverMenu extends StatelessWidget {
         (
           flex: _compactTimetableFlex,
           child: _buildCompactActionTile(
+            colors: colors,
             iconName: 'calendar',
             label: '전체 시간표',
             onTap: timetable,
@@ -388,6 +397,7 @@ class StationPopoverMenu extends StatelessWidget {
         (
           flex: _compactDetailFlex,
           child: _buildCompactActionTile(
+            colors: colors,
             iconName: 'info-circle',
             label: '상세',
             semanticsLabel: '상세 보기',
@@ -457,6 +467,7 @@ class StationPopoverMenu extends StatelessWidget {
 
   Widget _buildRoleTile(
     _RoleTileSpec spec, {
+    required EasySubwayPalette colors,
     required bool highContrast,
     required double iconSize,
     required bool compactMode,
@@ -471,6 +482,7 @@ class StationPopoverMenu extends StatelessWidget {
       selected: selected,
       disabled: disabled,
       highContrast: highContrast,
+      colors: colors,
     );
 
     final tileVisual = Material(
@@ -539,6 +551,7 @@ class StationPopoverMenu extends StatelessWidget {
   }
 
   Widget _buildCompactActionTile({
+    required EasySubwayPalette colors,
     required String iconName,
     required String label,
     String? semanticsLabel,
@@ -547,11 +560,11 @@ class StationPopoverMenu extends StatelessWidget {
     required Color primaryInk,
   }) {
     final borderColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.borderSubtle;
+        ? colors.highContrastText
+        : colors.borderSubtle;
     final iconColor = highContrast
-        ? EasySubwayAccessibleColors.highContrastText
-        : EasySubwayAccessibleColors.interactionOnBrand;
+        ? colors.highContrastText
+        : colors.interactionOnBrand;
 
     return Semantics(
       button: true,
@@ -560,7 +573,7 @@ class StationPopoverMenu extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: EasySubwayAccessibleColors.surfaceDefault,
+        color: colors.surfaceDefault,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.all(
@@ -607,6 +620,7 @@ class StationPopoverMenu extends StatelessWidget {
   }
 
   Widget _buildStationActionRow({
+    required EasySubwayPalette colors,
     required VoidCallback? realtime,
     required VoidCallback? timetable,
     required VoidCallback? detail,
@@ -635,6 +649,7 @@ class StationPopoverMenu extends StatelessWidget {
       addAction(
         flex: hasDetail ? 9 : 1,
         child: _buildStationAction(
+          colors: colors,
           iconName: 'clock',
           label: '실시간',
           onTap: realtime,
@@ -647,6 +662,7 @@ class StationPopoverMenu extends StatelessWidget {
       addAction(
         flex: hasDetail ? 13 : 1,
         child: _buildStationAction(
+          colors: colors,
           iconName: 'calendar',
           label: '전체 시간표',
           onTap: timetable,
@@ -659,6 +675,7 @@ class StationPopoverMenu extends StatelessWidget {
       addAction(
         flex: 8,
         child: _buildStationAction(
+          colors: colors,
           iconName: 'info-circle',
           label: '상세',
           semanticsLabel: '상세 보기',
@@ -670,12 +687,13 @@ class StationPopoverMenu extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: EasySubwayAccessibleColors.surfaceDefault,
+      color: colors.surfaceDefault,
       child: IntrinsicHeight(child: Row(children: actions)),
     );
   }
 
   Widget _buildStationAction({
+    required EasySubwayPalette colors,
     required String iconName,
     required String label,
     String? semanticsLabel,
@@ -714,8 +732,8 @@ class StationPopoverMenu extends StatelessWidget {
                     iconName,
                     size: 15,
                     color: highContrast
-                        ? EasySubwayAccessibleColors.highContrastText
-                        : EasySubwayAccessibleColors.interactionOnBrand,
+                        ? colors.highContrastText
+                        : colors.interactionOnBrand,
                   ),
                   const SizedBox(width: 5),
                   Flexible(

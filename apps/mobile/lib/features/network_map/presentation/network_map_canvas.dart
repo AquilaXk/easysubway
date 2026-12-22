@@ -524,8 +524,8 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
   Widget build(BuildContext context) {
     return Container(
       key: const Key('networkMapSurface'),
-      decoration: const BoxDecoration(
-        color: EasySubwayAccessibleColors.surfaceDefault,
+      decoration: BoxDecoration(
+        color: EasySubwayPalette.of(context).surfaceDefault,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {

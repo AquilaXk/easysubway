@@ -124,26 +124,27 @@ class _StationExitSectionState extends State<StationExitSection> {
                         highlightColor: Colors.transparent,
                         splashFactory: NoSplash.splashFactory,
                         onTap: () => _openSelectedExit(context),
-                        child: const Center(
+                        child: Center(
                           child: Material(
-                            color: EasySubwayAccessibleColors.surface,
+                            color: EasySubwayPalette.of(context).surface,
                             shape: CircleBorder(
                               side: BorderSide(
-                                color: EasySubwayAccessibleColors.line,
+                                color: EasySubwayPalette.of(context).line,
                               ),
                             ),
                             elevation: 1,
                             // 참조 앱 확대 버튼 실측(115px≈44dp)에 맞춘 보이는 원.
                             child: SizedBox(
-                              key: Key('stationExitMapExpandCircle'),
+                              key: const Key('stationExitMapExpandCircle'),
                               width: 44,
                               height: 44,
                               child: Center(
                                 child: AppSvgIcon(
                                   'assets/icons/station_map_view.svg',
                                   size: 24,
-                                  color:
-                                      EasySubwayAccessibleColors.secondaryText,
+                                  color: EasySubwayPalette.of(
+                                    context,
+                                  ).secondaryText,
                                 ),
                               ),
                             ),
@@ -211,20 +212,27 @@ class _ExitSelector extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelect;
 
-  static const _shape = RoundedRectangleBorder(
-    side: BorderSide(color: EasySubwayAccessibleColors.borderSubtle),
-    borderRadius: BorderRadius.all(Radius.circular(EasySubwayRadius.control)),
-  );
-
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final shape = RoundedRectangleBorder(
+      side: BorderSide(color: colors.line),
+      borderRadius: const BorderRadius.all(
+        Radius.circular(EasySubwayRadius.control),
+      ),
+    );
+    final labelStyle = TextStyle(
+      fontSize: 16,
+      fontWeight: EasySubwayFontWeight.regular,
+      color: colors.ink,
+    );
     final exit = exits[selectedIndex];
     final hasPrevious = selectedIndex > 0;
     final hasNext = selectedIndex < exits.length - 1;
     return Material(
       key: const Key('stationExitSelector'),
-      color: EasySubwayAccessibleColors.surfaceDefault,
-      shape: _shape,
+      color: EasySubwayPalette.of(context).surfaceDefault,
+      shape: shape,
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
         child: Row(
@@ -234,16 +242,16 @@ class _ExitSelector extends StatelessWidget {
               tooltip: '이전 출구',
               onPressed: hasPrevious ? () => onSelect(selectedIndex - 1) : null,
               style: IconButton.styleFrom(
-                foregroundColor: EasySubwayAccessibleColors.secondaryText,
+                foregroundColor: EasySubwayPalette.of(context).secondaryText,
               ),
               icon: const AppSvgIcon(
                 'assets/icons/station_chevron_left.svg',
                 size: 24,
               ),
             ),
-            const VerticalDivider(
+            VerticalDivider(
               width: 1,
-              color: EasySubwayAccessibleColors.borderSubtle,
+              color: EasySubwayPalette.of(context).borderSubtle,
             ),
             Expanded(
               child: MenuAnchor(
@@ -277,11 +285,11 @@ class _ExitSelector extends StatelessWidget {
                         spacing: 2,
                         children: [
                           _ExitNumberBadge(number: exit.exitNumber),
-                          const Text('번 출구', style: _labelStyle),
-                          const AppSvgIcon(
+                          Text('번 출구', style: labelStyle),
+                          AppSvgIcon(
                             'assets/icons/station_caret_down.svg',
                             size: 10,
-                            color: EasySubwayAccessibleColors.secondaryText,
+                            color: EasySubwayPalette.of(context).secondaryText,
                           ),
                         ],
                       ),
@@ -290,15 +298,15 @@ class _ExitSelector extends StatelessWidget {
                 ),
               ),
             ),
-            const VerticalDivider(
+            VerticalDivider(
               width: 1,
-              color: EasySubwayAccessibleColors.borderSubtle,
+              color: EasySubwayPalette.of(context).borderSubtle,
             ),
             IconButton(
               tooltip: '다음 출구',
               onPressed: hasNext ? () => onSelect(selectedIndex + 1) : null,
               style: IconButton.styleFrom(
-                foregroundColor: EasySubwayAccessibleColors.secondaryText,
+                foregroundColor: EasySubwayPalette.of(context).secondaryText,
               ),
               icon: const AppSvgIcon(
                 'assets/icons/station_chevron_right.svg',
@@ -310,12 +318,6 @@ class _ExitSelector extends StatelessWidget {
       ),
     );
   }
-
-  static const _labelStyle = TextStyle(
-    fontSize: 16,
-    fontWeight: EasySubwayFontWeight.regular,
-    color: EasySubwayAccessibleColors.text,
-  );
 }
 
 /// 출구 번호 원. 지도 미리보기의 선택 출구 표시와 같은 색이다. 원 안 숫자는 노선
@@ -338,27 +340,27 @@ class _ExitNumberBadge extends StatelessWidget {
       width: side,
       height: side,
       padding: const EdgeInsets.all(0.8),
-      decoration: const ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+      decoration: ShapeDecoration(
+        color: EasySubwayPalette.of(context).surface,
         shape: CircleBorder(
-          side: BorderSide(color: EasySubwayAccessibleColors.contentPrimary),
+          side: BorderSide(color: EasySubwayPalette.of(context).contentPrimary),
         ),
       ),
       alignment: Alignment.center,
       child: Container(
-        decoration: const ShapeDecoration(
-          color: EasySubwayAccessibleColors.primary,
-          shape: CircleBorder(),
+        decoration: ShapeDecoration(
+          color: EasySubwayPalette.of(context).primary,
+          shape: const CircleBorder(),
         ),
         alignment: Alignment.center,
         child: Text(
           number,
           maxLines: 1,
           textScaler: scaler,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayAccessibleColors.onPrimary,
+            color: EasySubwayPalette.of(context).onPrimary,
           ),
         ),
       ),

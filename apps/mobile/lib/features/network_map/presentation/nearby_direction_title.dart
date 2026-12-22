@@ -13,8 +13,8 @@ class NearbyDirectionTitle extends StatelessWidget {
     super.key,
   });
 
-  static const style = TextStyle(
-    color: EasySubwayAccessibleColors.contentPrimary,
+  static TextStyle style(EasySubwayPalette colors) => TextStyle(
+    color: colors.ink,
     fontSize: 16,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.3,
@@ -25,6 +25,8 @@ class NearbyDirectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final style = NearbyDirectionTitle.style(colors);
     final titleText = label.runes.length <= 8
         ? FittedBox(
             fit: BoxFit.scaleDown,
@@ -41,11 +43,7 @@ class NearbyDirectionTitle extends StatelessWidget {
       children: [
         Expanded(child: titleText),
         if (showChevron)
-          const AppSvgIcon.tabler(
-            'chevron-right',
-            size: 18,
-            color: EasySubwayAccessibleColors.contentPrimary,
-          ),
+          AppSvgIcon.tabler('chevron-right', size: 18, color: colors.ink),
       ],
     );
   }
@@ -61,25 +59,25 @@ class NearbyArrivalRow extends StatelessWidget {
     super.key,
   });
 
-  static const destinationStyle = TextStyle(
-    color: EasySubwayAccessibleColors.contentSecondary,
+  static TextStyle destinationStyle(EasySubwayPalette colors) => TextStyle(
+    color: colors.inkSecondary,
     fontSize: 14,
     fontWeight: EasySubwayFontWeight.regular,
     height: 1.4,
   );
-  static const etaStyle = TextStyle(
-    color: EasySubwayAccessibleColors.statusDestructive,
+  static TextStyle etaStyle(EasySubwayPalette colors) => TextStyle(
+    color: colors.danger,
     fontSize: 14,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.4,
-    fontFeatures: [FontFeature.tabularFigures()],
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
-  static const calmEtaStyle = TextStyle(
-    color: EasySubwayAccessibleColors.contentPrimary,
+  static TextStyle calmEtaStyle(EasySubwayPalette colors) => TextStyle(
+    color: colors.ink,
     fontSize: 14,
     fontWeight: EasySubwayFontWeight.emphasis,
     height: 1.4,
-    fontFeatures: [FontFeature.tabularFigures()],
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
 
   final String destination;
@@ -88,10 +86,14 @@ class NearbyArrivalRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: NearbyDirectionRowLayout(
-        leading: Text(destination, style: destinationStyle),
+        leading: Text(
+          destination,
+          style: NearbyArrivalRow.destinationStyle(colors),
+        ),
         trailing: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -99,7 +101,9 @@ class NearbyArrivalRow extends StatelessWidget {
             eta,
             maxLines: 1,
             softWrap: false,
-            style: isUrgent ? etaStyle : calmEtaStyle,
+            style: isUrgent
+                ? NearbyArrivalRow.etaStyle(colors)
+                : NearbyArrivalRow.calmEtaStyle(colors),
           ),
         ),
       ),

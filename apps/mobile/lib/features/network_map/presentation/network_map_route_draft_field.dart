@@ -83,8 +83,8 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: filled
-            ? EasySubwayAccessibleColors.text
-            : EasySubwayAccessibleColors.mutedText,
+            ? EasySubwayPalette.of(context).text
+            : EasySubwayPalette.of(context).mutedText,
         fontSize: filled ? 17 : 15,
         fontWeight: filled
             ? EasySubwayFontWeight.emphasis
@@ -141,10 +141,12 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
               ),
               child: Container(
                 decoration: BoxDecoration(
-                  color: EasySubwayAccessibleColors.searchFieldSurface,
+                  color: EasySubwayPalette.of(context).searchFieldSurface,
                   borderRadius: easySubwaySearchFieldRadius,
                   border: Border.all(
-                    color: easySubwaySearchFieldBorderColor,
+                    color: easySubwaySearchFieldBorderColor(
+                      EasySubwayPalette.of(context),
+                    ),
                     width: easySubwaySearchFieldBorderWidth,
                   ),
                 ),
@@ -183,15 +185,14 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
                         width: 22,
                         height: 22,
                         alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                          color: EasySubwayAccessibleColors.disclosure,
+                        decoration: BoxDecoration(
+                          color: EasySubwayPalette.of(context).disclosure,
                           shape: BoxShape.circle,
                         ),
-                        child: const AppSvgIcon.tabler(
+                        child: AppSvgIcon.tabler(
                           'x',
                           size: 14,
-                          color:
-                              EasySubwayAccessibleColors.interactionOnPrimary,
+                          color: EasySubwayPalette.of(context).surface,
                         ),
                       ),
                       constraints: const BoxConstraints(
@@ -224,10 +225,12 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
                 minHeight: easySubwaySearchFieldVisualHeight,
               ),
               decoration: BoxDecoration(
-                color: EasySubwayAccessibleColors.searchFieldSurface,
+                color: EasySubwayPalette.of(context).searchFieldSurface,
                 borderRadius: easySubwaySearchFieldRadius,
                 border: Border.all(
-                  color: easySubwaySearchFieldBorderColor,
+                  color: easySubwaySearchFieldBorderColor(
+                    EasySubwayPalette.of(context),
+                  ),
                   width: easySubwaySearchFieldBorderWidth,
                 ),
               ),
@@ -238,7 +241,7 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
                   Text(
                     roleLabel,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: EasySubwayAccessibleColors.mutedText,
+                      color: EasySubwayPalette.of(context).mutedText,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -248,7 +251,7 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: EasySubwayAccessibleColors.text,
+                        color: EasySubwayPalette.of(context).text,
                       ),
                     ),
                   ),

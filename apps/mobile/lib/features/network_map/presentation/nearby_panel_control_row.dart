@@ -19,15 +19,16 @@ class NearbyPanelControlRow extends StatelessWidget {
   final ({String visible, String spoken})? receivedAtLabel;
   final VoidCallback? onRefresh;
 
-  static const _timeStyle = TextStyle(
-    color: EasySubwayAccessibleColors.contentSecondary,
+  static TextStyle _timeStyle(EasySubwayPalette colors) => TextStyle(
+    color: colors.inkSecondary,
     fontSize: 14,
     fontWeight: EasySubwayFontWeight.regular,
-    fontFeatures: [FontFeature.tabularFigures()],
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final time = receivedAtLabel;
     final refresh = onRefresh;
     final timeWidget = time == null
@@ -40,7 +41,7 @@ class NearbyPanelControlRow extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               textAlign: TextAlign.end,
-              style: _timeStyle,
+              style: _timeStyle(colors),
             ),
           );
     final refreshWidget = refresh == null
@@ -53,10 +54,8 @@ class NearbyPanelControlRow extends StatelessWidget {
                 kMinInteractiveDimension,
                 kMinInteractiveDimension,
               ),
-              backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
-              side: const BorderSide(
-                color: EasySubwayAccessibleColors.borderSubtle,
-              ),
+              backgroundColor: colors.surface,
+              side: BorderSide(color: colors.line),
               shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadius.all(
                   Radius.circular(EasySubwayRadius.control),
@@ -64,10 +63,10 @@ class NearbyPanelControlRow extends StatelessWidget {
               ),
               splashFactory: NoSplash.splashFactory,
             ),
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'refresh',
               size: 18,
-              color: EasySubwayAccessibleColors.contentSecondary,
+              color: colors.inkSecondary,
             ),
           );
 

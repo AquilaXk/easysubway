@@ -1,57 +1,69 @@
 part of 'easy_subway_app.dart';
 
-ThemeData _buildEasySubwayTheme() {
+ThemeData _buildEasySubwayTheme({Brightness brightness = Brightness.light}) {
+  final isDark = brightness == Brightness.dark;
+  final palette = isDark ? EasySubwayPalette.dark : EasySubwayPalette.light;
+  final tokens = isDark ? EasySubwayTokens.dark : EasySubwayTokens.light;
   final baseTextTheme = easySubwayTextTheme(
-    ThemeData(useMaterial3: true).textTheme,
+    ThemeData(brightness: brightness, useMaterial3: true).textTheme,
   );
 
   return ThemeData(
+    brightness: brightness,
     // fromSeed 파생색 대신 시그니처 역할색을 명시해 JSON 색 계약을 유지한다.
     colorScheme:
         ColorScheme.fromSeed(
-          seedColor: EasySubwayAccessibleColors.interactionPrimary,
+          seedColor: palette.accent,
+          brightness: brightness,
         ).copyWith(
-          primary: EasySubwayAccessibleColors.interactionPrimary,
-          onPrimary: EasySubwayAccessibleColors.interactionOnPrimary,
-          secondary: EasySubwayAccessibleColors.interactionSecondarySurface,
-          onSecondary: EasySubwayAccessibleColors.interactionOnBrand,
-          secondaryContainer:
-              EasySubwayAccessibleColors.interactionSecondaryPressedSurface,
-          onSecondaryContainer: EasySubwayAccessibleColors.interactionOnBrand,
-          surface: EasySubwayAccessibleColors.surfaceDefault,
-          onSurface: EasySubwayAccessibleColors.contentPrimary,
-          onSurfaceVariant: EasySubwayAccessibleColors.contentSecondary,
-          outline: EasySubwayAccessibleColors.interactionSecondaryBorder,
-          outlineVariant: EasySubwayAccessibleColors.borderSubtle,
-          error: EasySubwayAccessibleColors.statusDangerContent,
-          onError: EasySubwayAccessibleColors.interactionOnPrimary,
-          errorContainer: EasySubwayAccessibleColors.statusDangerSurface,
-          onErrorContainer: EasySubwayAccessibleColors.statusDangerContent,
+          primary: palette.accent,
+          onPrimary: palette.onPrimary,
+          secondary: palette.interactionSecondarySurface,
+          onSecondary: palette.interactionOnBrand,
+          secondaryContainer: palette.interactionSecondaryPressedSurface,
+          onSecondaryContainer: palette.interactionOnBrand,
+          surface: palette.surface,
+          onSurface: palette.ink,
+          onSurfaceVariant: palette.inkSecondary,
+          outline: palette.interactionSecondaryBorder,
+          outlineVariant: palette.line,
+          error: palette.danger,
+          onError: isDark
+              ? palette.onPrimary
+              : EasySubwayAccessibleColors.interactionOnPrimary,
+          errorContainer: palette.statusDangerSurface,
+          onErrorContainer: palette.danger,
+          surfaceContainerLowest: palette.surface,
+          surfaceContainerLow: palette.surface,
+          surfaceContainer: palette.surface,
+          surfaceContainerHigh: palette.surfaceSubtle,
+          surfaceContainerHighest: palette.surfaceSubtle,
         ),
-    extensions: const [EasySubwayTokens.light],
+    extensions: [tokens, palette],
     textTheme: baseTextTheme,
-    scaffoldBackgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
+    scaffoldBackgroundColor: palette.scaffold,
     // 기본 대화상자 배경은 보랏빛 톤이라 그 위 primary 글자 버튼이 대비
-    // 4.5:1에 못 미친다. 앱의 흰 면으로 맞춘다(#469).
-    dialogTheme: const DialogThemeData(
-      backgroundColor: EasySubwayAccessibleColors.surfaceDefault,
+    // 4.5:1에 못 미친다. 앱의 표면 토큰으로 맞춘다(#469).
+    dialogTheme: DialogThemeData(
+      backgroundColor: palette.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: mainThemeControlRadius),
+      shape: const RoundedRectangleBorder(borderRadius: mainThemeControlRadius),
     ),
     appBarTheme: AppBarTheme(
       centerTitle: false,
       toolbarHeight: 60,
-      backgroundColor: EasySubwayAccessibleColors.primary,
-      foregroundColor: EasySubwayAccessibleColors.onPrimary,
+      backgroundColor: palette.topBarSurface,
+      foregroundColor: palette.topBarForeground,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
-      iconTheme: const IconThemeData(
-        color: EasySubwayAccessibleColors.onPrimary,
+      iconTheme: IconThemeData(color: palette.topBarForeground, size: 26),
+      actionsIconTheme: IconThemeData(
+        color: palette.topBarForeground,
         size: 26,
       ),
       titleTextStyle: baseTextTheme.titleLarge?.copyWith(
-        color: EasySubwayAccessibleColors.onPrimary,
+        color: palette.topBarForeground,
         fontSize: 21,
         fontWeight: EasySubwayFontWeight.emphasis,
         letterSpacing: -0.3,
@@ -72,7 +84,7 @@ ThemeData _buildEasySubwayTheme() {
           ).copyWith(
             backgroundColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.pressed)
-                  ? EasySubwayAccessibleColors.interactionPrimaryPressed
+                  ? palette.accentPressed
                   : null,
             ),
           ),
@@ -82,11 +94,8 @@ ThemeData _buildEasySubwayTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(EasySubwayTouchTarget.general),
-        foregroundColor: EasySubwayAccessibleColors.interactionOnBrand,
-        side: const BorderSide(
-          color: EasySubwayAccessibleColors.interactionSecondaryBorder,
-          width: 1.5,
-        ),
+        foregroundColor: palette.interactionOnBrand,
+        side: BorderSide(color: palette.interactionSecondaryBorder, width: 1.5),
         shape: const RoundedRectangleBorder(
           borderRadius: mainThemeControlRadius,
         ),
@@ -161,9 +170,10 @@ class _StartupLoadingScreenState extends State<_StartupLoadingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     return Scaffold(
       key: const Key('startupLoadingScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: colors.surface,
       body: SafeArea(
         child: Center(
           child: Semantics(
@@ -174,10 +184,10 @@ class _StartupLoadingScreenState extends State<_StartupLoadingScreen> {
                 width: 26,
                 height: 26,
                 child: _showSpinner
-                    ? const CircularProgressIndicator(
+                    ? CircularProgressIndicator(
                         strokeWidth: 2.5,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          EasySubwayAccessibleColors.mutedText,
+                          colors.inkMuted,
                         ),
                       )
                     : null,

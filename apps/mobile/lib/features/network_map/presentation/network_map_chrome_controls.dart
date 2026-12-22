@@ -309,7 +309,7 @@ class NetworkMapTopBar extends StatelessWidget {
         value: SystemUiOverlayStyle.light,
         child: Material(
           key: const Key('networkMapTopBar'),
-          color: EasySubwayAccessibleColors.topBarSurface,
+          color: EasySubwayPalette.of(context).topBarSurface,
           elevation: 0,
           child: EasySubwaySearchBar(
             field: EasySubwaySearchField(
@@ -333,7 +333,7 @@ class NetworkMapTopBar extends StatelessWidget {
       value: SystemUiOverlayStyle.light,
       child: Material(
         key: const Key('networkMapTopBar'),
-        color: EasySubwayAccessibleColors.primary,
+        color: EasySubwayPalette.of(context).topBarSurface,
         elevation: 0,
         // mapChrome 짧은 드롭이 지도 위로 그려지도록 클립하지 않는다.
         clipBehavior: Clip.none,
@@ -384,6 +384,7 @@ class NetworkMapTopBar extends StatelessWidget {
   }
 
   Widget _buildSearchRow(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final currentRegion = routeMapDisplayRegionName(selectedRegion);
     final availableRegions = regions.isEmpty
         ? const [NetworkMapRegion(name: '수도권')]
@@ -436,9 +437,8 @@ class NetworkMapTopBar extends StatelessWidget {
                             currentRegion,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: EasySubwayAccessibleColors
-                                  .interactionOnPrimary,
+                            style: TextStyle(
+                              color: colors.topBarForeground,
                               fontSize: 16,
                               fontWeight: EasySubwayFontWeight.emphasis,
                               letterSpacing: -0.2,
@@ -447,10 +447,9 @@ class NetworkMapTopBar extends StatelessWidget {
                         ),
                         if (canChangeRegion) ...[
                           const SizedBox(width: 2),
-                          const AppSvgIcon.tabler(
+                          AppSvgIcon.tabler(
                             'chevron-down',
-                            color:
-                                EasySubwayAccessibleColors.interactionOnPrimary,
+                            color: colors.topBarForeground,
                             size: 20,
                           ),
                         ],
@@ -474,10 +473,10 @@ class NetworkMapTopBar extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.zero,
       ),
-      icon: const AppSvgIcon.tabler(
+      icon: AppSvgIcon.tabler(
         'menu-2',
         size: 26,
-        color: EasySubwayAccessibleColors.interactionOnPrimary,
+        color: colors.topBarForeground,
       ),
     );
 
@@ -622,6 +621,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
     final fieldRows = <Widget>[
       _draftChromeRow(
         leading: _draftIconButton(
+          color: EasySubwayPalette.of(context).topBarForeground,
           key: const Key('networkMapRouteDraftSwapButton'),
           tooltip: '출발역, 도착역 전환',
           svgIconName: 'arrows-up-down',
@@ -647,6 +647,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
       _draftChromeRow(
         leading: canAddWaypoint
             ? _draftIconButton(
+                color: EasySubwayPalette.of(context).topBarForeground,
                 key: const Key('networkMapRouteDraftAddWaypoint'),
                 tooltip: '경유역 칸 추가',
                 svgIconName: 'plus',
@@ -669,6 +670,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
   }
 
   static Widget _draftIconButton({
+    required Color color,
     required Key key,
     required String tooltip,
     required String svgIconName,
@@ -686,11 +688,7 @@ class NetworkMapTopBarRouteDraft extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero,
         ),
-        icon: AppSvgIcon.tabler(
-          svgIconName,
-          size: 24,
-          color: EasySubwayAccessibleColors.interactionOnPrimary,
-        ),
+        icon: AppSvgIcon.tabler(svgIconName, size: 24, color: color),
       ),
     );
   }

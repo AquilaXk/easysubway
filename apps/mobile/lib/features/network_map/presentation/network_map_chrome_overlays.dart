@@ -70,25 +70,25 @@ class NetworkMapCurrentLocationButton extends StatelessWidget {
       child: ExcludeSemantics(
         child: Material(
           key: const Key('nearbyStationButton'),
-          color: EasySubwayAccessibleColors.surfaceDefault,
+          color: EasySubwayPalette.of(context).surfaceDefault,
           elevation: 0,
-          shape: const CircleBorder(
+          shape: CircleBorder(
             side: BorderSide(
-              color: EasySubwayAccessibleColors.borderSubtle,
+              color: EasySubwayPalette.of(context).borderSubtle,
               width: 1,
             ),
           ),
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onTap,
-            child: const SizedBox(
+            child: SizedBox(
               width: 56,
               height: 56,
               child: Center(
                 child: AppSvgIcon.tabler(
                   'current-location',
                   size: 24,
-                  color: EasySubwayAccessibleColors.contentSecondary,
+                  color: EasySubwayPalette.of(context).contentSecondary,
                 ),
               ),
             ),
@@ -143,9 +143,11 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                           )
                         : null,
                     decoration: BoxDecoration(
-                      color: EasySubwayAccessibleColors.searchFieldSurface,
+                      color: EasySubwayPalette.of(context).searchFieldSurface,
                       border: Border.all(
-                        color: easySubwaySearchFieldBorderColor,
+                        color: easySubwaySearchFieldBorderColor(
+                          EasySubwayPalette.of(context),
+                        ),
                         width: easySubwaySearchFieldBorderWidth,
                       ),
                       borderRadius: easySubwaySearchFieldRadius,
@@ -160,10 +162,10 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                         ? const SizedBox.shrink()
                         : Row(
                             children: [
-                              const AppSvgIcon.tabler(
+                              AppSvgIcon.tabler(
                                 'search',
                                 size: easySubwaySearchFieldIconSize,
-                                color: EasySubwayAccessibleColors.iconMuted,
+                                color: EasySubwayPalette.of(context).iconMuted,
                               ),
                               const SizedBox(
                                 width: easySubwaySearchFieldIconGap,
@@ -176,7 +178,9 @@ class NetworkMapSearchEntryButton extends StatelessWidget {
                                   overflow: isScaledUp
                                       ? TextOverflow.visible
                                       : TextOverflow.ellipsis,
-                                  style: easySubwaySearchFieldHintStyle,
+                                  style: easySubwaySearchFieldHintStyle(
+                                    EasySubwayPalette.of(context),
+                                  ),
                                 ),
                               ),
                             ],

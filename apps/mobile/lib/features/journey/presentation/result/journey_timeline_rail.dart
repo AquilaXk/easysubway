@@ -3,9 +3,7 @@ part of 'journey_timeline.dart';
 /// 선 칸의 한 구간. 탑승은 노선색 실선, 걷기는 회색 점선이다.
 class _Track {
   const _Track.solid(this.color) : dotted = false;
-  const _Track.walk()
-    : color = EasySubwayAccessibleColors.contentMuted,
-      dotted = true;
+  const _Track.walk(this.color) : dotted = true;
 
   final Color color;
   final bool dotted;
@@ -18,9 +16,8 @@ class _StepMarker {
     : kind = _StepMarkerKind.boarding,
       svgIconName = null;
 
-  const _StepMarker.alighting({required this.time})
+  const _StepMarker.alighting({required this.color, required this.time})
     : kind = _StepMarkerKind.alighting,
-      color = EasySubwayAccessibleColors.contentMuted,
       svgIconName = null;
 
   const _StepMarker.endpoint({
@@ -38,9 +35,9 @@ class _StepMarker {
 class _RailSpec {
   const _RailSpec({this.above, this.below, this.marker, this.stopDot = false});
 
-  const _RailSpec.walk()
-    : above = const _Track.walk(),
-      below = const _Track.walk(),
+  _RailSpec.walk(Color color)
+    : above = _Track.walk(color),
+      below = _Track.walk(color),
       marker = null,
       stopDot = false;
 
@@ -57,10 +54,11 @@ class _Rail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final marker = spec.marker;
     if (marker == null) {
       return CustomPaint(
-        painter: _ContinuousRailPainter(spec),
+        painter: _ContinuousRailPainter(spec, stopDotColor: colors.surface),
         child: const SizedBox.expand(),
       );
     }
@@ -84,9 +82,9 @@ class _Rail extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: aboveHeight),
-                _markerIcon(marker),
+                _markerIcon(context, marker),
                 const SizedBox(height: 2),
-                _markerTime(marker),
+                _markerTime(context, marker),
               ],
             ),
           ],
@@ -112,16 +110,15 @@ class _Rail extends StatelessWidget {
     );
   }
 
-  Widget _markerIcon(_StepMarker marker) {
+  Widget _markerIcon(BuildContext context, _StepMarker marker) {
+    final colors = EasySubwayPalette.of(context);
     if (marker.kind == _StepMarkerKind.alighting) {
-      final mutedTone = EasySubwayAccessibleColors.contentMuted.withValues(
-        alpha: 0.65,
-      );
+      final mutedTone = colors.inkMuted.withValues(alpha: 0.65);
       return SizedBox.square(
         dimension: _markerDiameter,
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surface,
+            color: colors.surface,
             shape: CircleBorder(side: BorderSide(color: mutedTone, width: 1.5)),
           ),
           child: Center(
@@ -135,7 +132,7 @@ class _Rail extends StatelessWidget {
         dimension: _markerDiameter,
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: EasySubwayAccessibleColors.surface,
+            color: colors.surface,
             shape: CircleBorder(
               side: BorderSide(color: marker.color, width: 1.5),
             ),
@@ -157,7 +154,7 @@ class _Rail extends StatelessWidget {
           dimension: _endpointDiameter,
           child: DecoratedBox(
             decoration: ShapeDecoration(
-              color: EasySubwayAccessibleColors.surface,
+              color: colors.surface,
               shape: CircleBorder(
                 side: BorderSide(color: marker.color, width: 1.5),
               ),
@@ -175,16 +172,13 @@ class _Rail extends StatelessWidget {
     );
   }
 
-  Widget _markerTime(_StepMarker marker) {
+  Widget _markerTime(BuildContext context, _StepMarker marker) {
+    final colors = EasySubwayPalette.of(context);
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: EasySubwayAccessibleColors.surface,
+        color: colors.surface,
         shape: RoundedRectangleBorder(
-          side: BorderSide(
-            color: EasySubwayAccessibleColors.contentMuted.withValues(
-              alpha: 0.35,
-            ),
-          ),
+          side: BorderSide(color: colors.inkMuted.withValues(alpha: 0.35)),
           borderRadius: BorderRadius.circular(EasySubwayRadius.control / 2),
         ),
       ),
@@ -193,7 +187,7 @@ class _Rail extends StatelessWidget {
           horizontal: _chipHorizontalPadding,
           vertical: 1,
         ),
-        child: Text(marker.time, maxLines: 1, style: _chipStyle),
+        child: Text(marker.time, maxLines: 1, style: _chipStyle(colors)),
       ),
     );
   }
@@ -237,9 +231,10 @@ class _MarkerHeaderTrackPainter extends CustomPainter {
 }
 
 class _ContinuousRailPainter extends CustomPainter {
-  _ContinuousRailPainter(this.spec);
+  _ContinuousRailPainter(this.spec, {required this.stopDotColor});
 
   final _RailSpec spec;
+  final Color stopDotColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -261,14 +256,14 @@ class _ContinuousRailPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(x, size.height / 2),
         _stopDotRadius,
-        Paint()..color = EasySubwayAccessibleColors.surface,
+        Paint()..color = stopDotColor,
       );
     }
   }
 
   @override
   bool shouldRepaint(_ContinuousRailPainter oldDelegate) =>
-      oldDelegate.spec != spec;
+      oldDelegate.spec != spec || oldDelegate.stopDotColor != stopDotColor;
 }
 
 class _TrackSegmentPainter extends CustomPainter {

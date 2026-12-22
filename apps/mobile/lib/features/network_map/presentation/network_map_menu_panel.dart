@@ -36,7 +36,7 @@ class NetworkMapMenuPanel extends StatelessWidget {
       child: Material(
         key: const Key('networkMapMenuPanel'),
         elevation: 0,
-        color: EasySubwayAccessibleColors.surfaceDefault,
+        color: EasySubwayPalette.of(context).surfaceDefault,
         child: SizedBox(
           width: 256,
           height: double.infinity,
@@ -76,14 +76,16 @@ class NetworkMapMenuPanel extends StatelessWidget {
                           if (onOpenSavedItems != null ||
                               onOpenNotificationInbox != null ||
                               onOpenSettings != null) ...[
-                            const Padding(
-                              padding: EdgeInsets.symmetric(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
                                 horizontal: EasySubwaySpacing.lg,
                                 vertical: EasySubwaySpacing.sm,
                               ),
                               child: Divider(
                                 height: 1,
-                                color: EasySubwayAccessibleColors.borderSubtle,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).borderSubtle,
                               ),
                             ),
                             if (onOpenSavedItems != null)
@@ -118,14 +120,16 @@ class NetworkMapMenuPanel extends StatelessWidget {
                               ),
                           ],
                           if (onOpenServiceNotices != null) ...[
-                            const Padding(
-                              padding: EdgeInsets.symmetric(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
                                 horizontal: EasySubwaySpacing.lg,
                                 vertical: EasySubwaySpacing.sm,
                               ),
                               child: Divider(
                                 height: 1,
-                                color: EasySubwayAccessibleColors.borderSubtle,
+                                color: EasySubwayPalette.of(
+                                  context,
+                                ).borderSubtle,
                               ),
                             ),
                             _NetworkMapMenuTile(
@@ -160,31 +164,31 @@ class _NetworkMapMenuHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: EasySubwayAccessibleColors.primary,
-      child: const SafeArea(
+      color: EasySubwayPalette.of(context).topBarSurface,
+      child: SafeArea(
         bottom: false,
         child: SizedBox(
-          key: Key('networkMapMenuHeader'),
+          key: const Key('networkMapMenuHeader'),
           height: easySubwayTopBarContentHeight,
           child: Padding(
-            padding: EdgeInsets.only(left: 24, right: 20),
+            padding: const EdgeInsets.only(left: 24, right: 20),
             child: Row(
               children: [
-                Image(
+                const Image(
                   key: Key('networkMapMenuAppIcon'),
                   image: AssetImage('assets/branding/app_icon/app_icon.png'),
                   width: 44,
                   height: 44,
                   excludeFromSemantics: true,
                 ),
-                SizedBox(width: 12),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     '쉬운 지하철',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: EasySubwayAccessibleColors.onPrimary,
+                      color: EasySubwayPalette.of(context).topBarForeground,
                       fontSize: 21,
                       fontWeight: EasySubwayFontWeight.emphasis,
                       letterSpacing: -0.2,
@@ -237,9 +241,9 @@ class _NetworkMapMenuTile extends StatelessWidget {
                     width: 34,
                     height: 34,
                     child: DecoratedBox(
-                      decoration: const ShapeDecoration(
-                        color: EasySubwayAccessibleColors.surfaceSubtle,
-                        shape: RoundedRectangleBorder(
+                      decoration: ShapeDecoration(
+                        color: EasySubwayPalette.of(context).surfaceSubtle,
+                        shape: const RoundedRectangleBorder(
                           borderRadius: BorderRadius.all(
                             Radius.circular(EasySubwayRadius.control),
                           ),
@@ -249,7 +253,7 @@ class _NetworkMapMenuTile extends StatelessWidget {
                         child: AppSvgIcon.tabler(
                           svgIconName,
                           size: 18,
-                          color: EasySubwayAccessibleColors.contentSecondary,
+                          color: EasySubwayPalette.of(context).contentSecondary,
                         ),
                       ),
                     ),
@@ -260,17 +264,17 @@ class _NetworkMapMenuTile extends StatelessWidget {
                       label,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: EasySubwayAccessibleColors.listRowText,
+                      style: TextStyle(
+                        color: EasySubwayPalette.of(context).listRowText,
                         fontSize: 16,
                         fontWeight: EasySubwayFontWeight.emphasis,
                       ),
                     ),
                   ),
-                  const AppSvgIcon.tabler(
+                  AppSvgIcon.tabler(
                     'chevron-right',
                     size: 18,
-                    color: EasySubwayAccessibleColors.disclosure,
+                    color: EasySubwayPalette.of(context).disclosure,
                   ),
                 ],
               ),

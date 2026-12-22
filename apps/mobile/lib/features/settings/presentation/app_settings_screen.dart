@@ -195,7 +195,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       child: Builder(
         builder: (context) => Scaffold(
           key: const Key('settingsScreen'),
-          backgroundColor: EasySubwayAccessibleColors.scaffoldSurface,
+          backgroundColor: EasySubwayPalette.of(context).scaffoldSurface,
           appBar: easySubwayPageAppBar(
             context,
             key: const Key('settingsAppBar'),

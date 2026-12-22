@@ -92,7 +92,7 @@ class _RouteMapLineStripState extends State<RouteMapLineStrip> {
   Widget build(BuildContext context) {
     return Material(
       key: const Key('routeMapLineStrip'),
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,8 +132,8 @@ class _RouteMapLineStripState extends State<RouteMapLineStrip> {
                   height: 22,
                   child: ColoredBox(
                     color: MediaQuery.highContrastOf(context)
-                        ? EasySubwayAccessibleColors.highContrastText
-                        : EasySubwayAccessibleColors.line,
+                        ? EasySubwayPalette.of(context).highContrastText
+                        : EasySubwayPalette.of(context).line,
                   ),
                 ),
                 const SizedBox(width: EasySubwaySpacing.xs),
@@ -142,10 +142,10 @@ class _RouteMapLineStripState extends State<RouteMapLineStrip> {
               ],
             ),
           ),
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
         ],
       ),
@@ -226,17 +226,17 @@ class _SheetButton extends StatelessWidget {
       tooltip: '노선 선택',
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        shape: const CircleBorder(
-          side: BorderSide(color: EasySubwayAccessibleColors.line),
+        shape: CircleBorder(
+          side: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
         minimumSize: const Size.square(_sheetButtonVisualSize),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
-      icon: const AppSvgIcon.tabler(
+      icon: AppSvgIcon.tabler(
         'chevron-down',
         size: 18,
-        color: EasySubwayAccessibleColors.secondaryText,
+        color: EasySubwayPalette.of(context).secondaryText,
       ),
     );
   }
@@ -255,7 +255,7 @@ Future<void> showRouteMapLineSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: EasySubwayAccessibleColors.surface,
+    backgroundColor: EasySubwayPalette.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
         top: Radius.circular(EasySubwayRadius.sheet),
@@ -292,10 +292,10 @@ class _RouteMapLineSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _SheetHeader(),
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
           Flexible(
             child: SingleChildScrollView(
@@ -330,13 +330,13 @@ class _SheetHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: const Text(
+              child: Text(
                 '노선 선택',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: _sheetTitleFontSize,
                   fontWeight: EasySubwayFontWeight.emphasis,
-                  color: EasySubwayAccessibleColors.text,
+                  color: EasySubwayPalette.of(context).text,
                 ),
               ),
             ),
@@ -344,10 +344,10 @@ class _SheetHeader extends StatelessWidget {
           IconButton(
             tooltip: '닫기',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const AppSvgIcon.tabler(
+            icon: AppSvgIcon.tabler(
               'x',
               size: 20,
-              color: EasySubwayAccessibleColors.secondaryText,
+              color: EasySubwayPalette.of(context).secondaryText,
             ),
           ),
         ],
@@ -371,13 +371,15 @@ class _LineTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const hairline = BorderSide(color: EasySubwayAccessibleColors.line);
+    final hairline = BorderSide(color: EasySubwayPalette.of(context).line);
     return Material(
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         side: hairline,
-        borderRadius: BorderRadius.all(Radius.circular(EasySubwayRadius.card)),
+        borderRadius: const BorderRadius.all(
+          Radius.circular(EasySubwayRadius.card),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -389,10 +391,10 @@ class _LineTable extends StatelessWidget {
             centered: true,
             onTap: () => onSelected(null),
           ),
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
-            color: EasySubwayAccessibleColors.line,
+            color: EasySubwayPalette.of(context).line,
           ),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -402,7 +404,7 @@ class _LineTable extends StatelessWidget {
                 constraints.maxWidth,
               );
               return Table(
-                border: const TableBorder.symmetric(inside: hairline),
+                border: TableBorder.symmetric(inside: hairline),
                 defaultVerticalAlignment:
                     TableCellVerticalAlignment.intrinsicHeight,
                 children: [
@@ -433,14 +435,15 @@ class _LineTable extends StatelessWidget {
   );
 }
 
-TextStyle _cellTextStyle({required bool selected}) => TextStyle(
+TextStyle _cellTextStyle({
+  required bool selected,
+  required EasySubwayPalette colors,
+}) => TextStyle(
   fontSize: _sheetCellFontSize,
   fontWeight: selected
       ? EasySubwayFontWeight.emphasis
       : EasySubwayFontWeight.regular,
-  color: selected
-      ? EasySubwayAccessibleColors.text
-      : EasySubwayAccessibleColors.secondaryText,
+  color: selected ? colors.ink : colors.inkSecondary,
 );
 
 /// 가장 긴 이름이 사용자의 글자 배율 그대로 한 줄에 들어가는 가장 큰 열 수. 1열에서도
@@ -452,9 +455,9 @@ int _sheetColumnCount(
   List<RouteMapLineChoice> choices,
   double tableWidth,
 ) {
-  final style = DefaultTextStyle.of(
-    context,
-  ).style.merge(_cellTextStyle(selected: true));
+  final style = DefaultTextStyle.of(context).style.merge(
+    _cellTextStyle(selected: true, colors: EasySubwayPalette.of(context)),
+  );
   final scaler = MediaQuery.textScalerOf(context);
   final direction = Directionality.of(context);
   var longestName = 0.0;
@@ -509,8 +512,8 @@ class _SheetCell extends StatelessWidget {
         child: ExcludeSemantics(
           child: ColoredBox(
             color: selected
-                ? EasySubwayAccessibleColors.surfaceSubtle
-                : EasySubwayAccessibleColors.surface,
+                ? EasySubwayPalette.of(context).surfaceSubtle
+                : EasySubwayPalette.of(context).surface,
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minHeight: EasySubwayTouchTarget.iconOnly,
@@ -532,7 +535,10 @@ class _SheetCell extends StatelessWidget {
                     Flexible(
                       child: Text(
                         label,
-                        style: _cellTextStyle(selected: selected),
+                        style: _cellTextStyle(
+                          selected: selected,
+                          colors: EasySubwayPalette.of(context),
+                        ),
                       ),
                     ),
                   ],

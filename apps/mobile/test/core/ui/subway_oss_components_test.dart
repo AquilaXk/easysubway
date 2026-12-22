@@ -1194,7 +1194,10 @@ void main() {
       ),
     );
     final countdownText = tester.widget<Text>(find.text('4시간'));
-    expect(countdownText.style?.color, NearbyArrivalRow.calmEtaStyle.color);
+    expect(
+      countdownText.style?.color,
+      NearbyArrivalRow.calmEtaStyle(EasySubwayPalette.light).color,
+    );
     expect(
       countdownText.style?.color,
       isNot(EasySubwayAccessibleColors.statusDestructive),

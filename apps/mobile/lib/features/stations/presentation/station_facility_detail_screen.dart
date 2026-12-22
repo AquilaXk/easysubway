@@ -31,8 +31,10 @@ class FacilityDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final statusColor = _facilityStatusNoticeIconColor(
       facility.statusPresentation.severity,
+      colors,
     );
     final statusTitle = _facilityStatusTitle(facility);
     final displayLabel = facilityStatusDisplayLabel(
@@ -49,7 +51,7 @@ class FacilityDetailScreen extends StatelessWidget {
         : '$statusTitle, $description';
 
     return Scaffold(
-      backgroundColor: EasySubwayAccessibleColors.surface,
+      backgroundColor: EasySubwayPalette.of(context).surface,
       appBar: EasySubwayFamilyAppBar(
         key: const Key('facilityDetailAppBar'),
         title: Text(
@@ -105,8 +107,9 @@ class FacilityDetailScreen extends StatelessWidget {
                                 displayLabel,
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(
-                                      color:
-                                          EasySubwayAccessibleColors.mutedText,
+                                      color: EasySubwayPalette.of(
+                                        context,
+                                      ).mutedText,
                                       height: 1.3,
                                     ),
                               ),
@@ -116,7 +119,9 @@ class FacilityDetailScreen extends StatelessWidget {
                               description,
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
-                                    color: EasySubwayAccessibleColors.mutedText,
+                                    color: EasySubwayPalette.of(
+                                      context,
+                                    ).mutedText,
                                     height: 1.3,
                                   ),
                             ),
@@ -162,15 +167,15 @@ class FacilityDetailScreen extends StatelessWidget {
               child: Text(
                 facility.nextActionDescription,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: EasySubwayAccessibleColors.secondaryText,
+                  color: EasySubwayPalette.of(context).secondaryText,
                   height: 1.35,
                 ),
               ),
             ),
-            const Divider(
+            Divider(
               height: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
             ),
             const SizedBox(height: 20),
             Padding(
@@ -198,10 +203,10 @@ class FacilityDetailScreen extends StatelessWidget {
                       fontWeight: EasySubwayFontWeight.emphasis,
                     ),
                   ),
-                  icon: const AppSvgIcon.tabler(
+                  icon: AppSvgIcon.tabler(
                     'alert-circle',
                     size: 18,
-                    color: EasySubwayAccessibleColors.interactionOnPrimary,
+                    color: EasySubwayPalette.of(context).onPrimary,
                   ),
                   label: const Text('시설 제보'),
                 ),
@@ -248,13 +253,15 @@ String _facilityStatusTitle(StationFacilityInfo facility) {
   return facility.statusTitle;
 }
 
-Color _facilityStatusNoticeIconColor(FacilityStatusSeverity severity) {
+Color _facilityStatusNoticeIconColor(
+  FacilityStatusSeverity severity,
+  EasySubwayPalette colors,
+) {
   return switch (severity) {
-    FacilityStatusSeverity.blocked => EasySubwayAccessibleColors.red,
-    FacilityStatusSeverity.caution => EasySubwayAccessibleColors.amber,
-    FacilityStatusSeverity.needsInfo =>
-      EasySubwayAccessibleColors.statusInfoContent,
-    FacilityStatusSeverity.normal => EasySubwayAccessibleColors.mint,
+    FacilityStatusSeverity.blocked => colors.danger,
+    FacilityStatusSeverity.caution => colors.warn,
+    FacilityStatusSeverity.needsInfo => colors.info,
+    FacilityStatusSeverity.normal => colors.good,
   };
 }
 
@@ -266,7 +273,7 @@ class _FacilityDetailSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: EasySubwayAccessibleColors.scaffoldSurface,
+      color: EasySubwayPalette.of(context).scaffoldSurface,
       child: SizedBox(
         width: double.infinity,
         child: Padding(
@@ -276,7 +283,7 @@ class _FacilityDetailSectionTitle extends StatelessWidget {
             child: Text(
               title,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
                 fontWeight: EasySubwayFontWeight.emphasis,
                 height: 1.25,
               ),

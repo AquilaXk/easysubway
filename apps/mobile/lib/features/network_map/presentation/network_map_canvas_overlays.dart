@@ -10,12 +10,12 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
           label: message,
           child: ExcludeSemantics(
             child: Material(
-              color: EasySubwayAccessibleColors.surfaceDefault,
+              color: EasySubwayPalette.of(context).surfaceDefault,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(EasySubwayRadius.control),
-                side: const BorderSide(
-                  color: EasySubwayAccessibleColors.statusDangerContent,
+                side: BorderSide(
+                  color: EasySubwayPalette.of(context).statusDangerContent,
                 ),
               ),
               child: Padding(
@@ -26,8 +26,8 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
                 child: Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: EasySubwayAccessibleColors.statusDangerContent,
+                  style: TextStyle(
+                    color: EasySubwayPalette.of(context).statusDangerContent,
                     fontSize: 13,
                     fontWeight: EasySubwayFontWeight.emphasis,
                   ),

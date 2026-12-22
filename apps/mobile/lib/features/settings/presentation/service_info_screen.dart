@@ -82,7 +82,7 @@ class ServiceInfoScreen extends StatelessWidget {
 
     return Scaffold(
       key: const Key('serviceInfoScreen'),
-      backgroundColor: EasySubwayAccessibleColors.surfaceScaffold,
+      backgroundColor: EasySubwayPalette.of(context).surfaceScaffold,
       appBar: easySubwayPageAppBar(
         context,
         key: const Key('serviceInfoAppBar'),
@@ -100,13 +100,13 @@ class ServiceInfoScreen extends StatelessWidget {
               children: rows,
             ),
             if (bundledDataPackStale)
-              const Padding(
-                key: Key('serviceInfoFreshnessNotice'),
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+              Padding(
+                key: const Key('serviceInfoFreshnessNotice'),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 child: Text(
                   '최신 정보를 확인하려면 인터넷에 연결해 주세요.',
                   style: TextStyle(
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                     fontSize: 13,
                     height: 1.35,
                   ),
@@ -197,8 +197,8 @@ class _AppVersionFooterState extends State<_AppVersionFooter> {
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
           child: Text(
             label,
-            style: const TextStyle(
-              color: EasySubwayAccessibleColors.mutedText,
+            style: TextStyle(
+              color: EasySubwayPalette.of(context).mutedText,
               fontSize: 13,
               fontWeight: EasySubwayFontWeight.regular,
               height: 1.35,
@@ -229,7 +229,7 @@ class _ServiceInfoSection extends StatelessWidget {
       children: [
         ColoredBox(
           key: Key('serviceInfoSectionHeader-$sectionTitle'),
-          color: EasySubwayAccessibleColors.scaffoldSurface,
+          color: EasySubwayPalette.of(context).scaffoldSurface,
           child: SizedBox(
             width: double.infinity,
             child: Padding(
@@ -239,7 +239,7 @@ class _ServiceInfoSection extends StatelessWidget {
                 child: Text(
                   sectionTitle,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: EasySubwayAccessibleColors.secondaryText,
+                    color: EasySubwayPalette.of(context).secondaryText,
                     fontWeight: EasySubwayFontWeight.emphasis,
                     height: 1.25,
                   ),
@@ -279,7 +279,7 @@ class _ServiceInfoActionTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: SubwayTile(
           leadingIconName: svgIconName,
-          leadingColor: EasySubwayAccessibleColors.contentSecondary,
+          leadingColor: EasySubwayPalette.of(context).contentSecondary,
           title: title,
           onTap: onTap,
         ),

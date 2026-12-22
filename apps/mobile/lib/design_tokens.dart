@@ -21,8 +21,8 @@ abstract final class EasySubwayRadius {
 
 /// v4 의미 색 토큰. 라이트 값은 [EasySubwayAccessibleColors]를 원천으로 한다.
 ///
-/// #1917(다크 모드)이 dark 인스턴스를 추가한다 — 필드를 늘릴 때는
-/// 다크 대응 값을 함께 정의할 수 있는지 확인할 것.
+/// 다크 테마는 [dark] 인스턴스를 쓴다 — 필드를 늘릴 때는 다크 대응 값을
+/// 함께 정의할 수 있는지 확인할 것.
 @immutable
 class EasySubwayTokens extends ThemeExtension<EasySubwayTokens> {
   const EasySubwayTokens({
@@ -55,6 +55,21 @@ class EasySubwayTokens extends ThemeExtension<EasySubwayTokens> {
     // (network_map의 기존 설계 의도 승계).
     mapSelectionAccent: EasySubwayAccessibleColors.mapSelectionAccent,
     mapRegionAccent: EasySubwayAccessibleColors.mapRegionAccent,
+  );
+
+  static const dark = EasySubwayTokens(
+    ink: EasySubwayDarkColors.contentPrimary,
+    inkSecondary: EasySubwayDarkColors.contentSecondary,
+    inkMuted: EasySubwayDarkColors.contentMuted,
+    line: EasySubwayDarkColors.borderSubtle,
+    surface: EasySubwayDarkColors.surfaceDefault,
+    scaffold: EasySubwayDarkColors.surfaceScaffold,
+    accent: EasySubwayDarkColors.interactionPrimary,
+    good: EasySubwayDarkColors.statusSuccessContent,
+    warn: EasySubwayDarkColors.statusWarningContent,
+    danger: EasySubwayDarkColors.statusDangerContent,
+    mapSelectionAccent: EasySubwayDarkColors.mapSelectionAccent,
+    mapRegionAccent: EasySubwayDarkColors.mapRegionAccent,
   );
 
   /// 본문 텍스트.

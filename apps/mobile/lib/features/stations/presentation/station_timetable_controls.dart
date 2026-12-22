@@ -11,7 +11,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
   /// 줄로 내려가 잘리지 않고 위쪽 선택 밑줄과도 간격을 둔다.
   Widget _buildDayAndFilterBar() {
     return ColoredBox(
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
         child: Wrap(
@@ -100,8 +100,8 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                             ? EasySubwayFontWeight.emphasis
                             : EasySubwayFontWeight.regular,
                         color: isSelected
-                            ? EasySubwayAccessibleColors.primary
-                            : EasySubwayAccessibleColors.secondaryText,
+                            ? EasySubwayPalette.of(context).primary
+                            : EasySubwayPalette.of(context).secondaryText,
                       ),
                     ),
                   ),
@@ -109,7 +109,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                     height: 2.5,
                     child: ColoredBox(
                       color: isSelected
-                          ? EasySubwayAccessibleColors.primary
+                          ? EasySubwayPalette.of(context).primary
                           : Colors.transparent,
                     ),
                   ),
@@ -153,14 +153,14 @@ extension _StationTimetableControls on _StationTimetableScreenState {
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: isSelected
-                    ? EasySubwayAccessibleColors.surfaceBrandChrome
-                    : EasySubwayAccessibleColors.surface,
+                    ? EasySubwayPalette.of(context).surfaceBrandChrome
+                    : EasySubwayPalette.of(context).surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(EasySubwayRadius.control),
                   side: BorderSide(
                     color: isSelected
-                        ? EasySubwayAccessibleColors.primary
-                        : EasySubwayAccessibleColors.line,
+                        ? EasySubwayPalette.of(context).primary
+                        : EasySubwayPalette.of(context).line,
                     width: 1,
                   ),
                 ),
@@ -174,8 +174,8 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   label,
                   style: TextStyle(
                     color: isSelected
-                        ? EasySubwayAccessibleColors.primary
-                        : EasySubwayAccessibleColors.secondaryText,
+                        ? EasySubwayPalette.of(context).primary
+                        : EasySubwayPalette.of(context).secondaryText,
                     fontSize: 13,
                     fontWeight: isSelected
                         ? EasySubwayFontWeight.emphasis
@@ -192,7 +192,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
 
   Widget _buildHourSelector(List<int> availableHours, List<int> renderedHours) {
     return Container(
-      color: EasySubwayAccessibleColors.surface,
+      color: EasySubwayPalette.of(context).surface,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -250,13 +250,13 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? EasySubwayAccessibleColors.surfaceBrandChrome
-                      : EasySubwayAccessibleColors.surface,
+                      ? EasySubwayPalette.of(context).surfaceBrandChrome
+                      : EasySubwayPalette.of(context).surface,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: isSelected
-                        ? EasySubwayAccessibleColors.primary
-                        : EasySubwayAccessibleColors.line,
+                        ? EasySubwayPalette.of(context).primary
+                        : EasySubwayPalette.of(context).line,
                     width: isSelected ? 1.2 : 1.0,
                   ),
                 ),
@@ -264,8 +264,8 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                   label,
                   style: TextStyle(
                     color: isSelected
-                        ? EasySubwayAccessibleColors.primary
-                        : EasySubwayAccessibleColors.secondaryText,
+                        ? EasySubwayPalette.of(context).primary
+                        : EasySubwayPalette.of(context).secondaryText,
                     fontSize: 14,
                     fontWeight: isSelected
                         ? EasySubwayFontWeight.emphasis
@@ -292,7 +292,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
       final direction = directions.first;
       final origIndex = _timetable?.directions.indexOf(direction) ?? 0;
       return Container(
-        color: EasySubwayAccessibleColors.surfaceSubtle,
+        color: EasySubwayPalette.of(context).surfaceSubtle,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
           children: [
@@ -308,7 +308,7 @@ extension _StationTimetableControls on _StationTimetableScreenState {
     final right = directions[1];
 
     return Container(
-      color: EasySubwayAccessibleColors.surfaceSubtle,
+      color: EasySubwayPalette.of(context).surfaceSubtle,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -327,10 +327,10 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                 ),
               ),
             ),
-            const VerticalDivider(
+            VerticalDivider(
               width: 1,
               thickness: 1,
-              color: EasySubwayAccessibleColors.line,
+              color: EasySubwayPalette.of(context).line,
             ),
             Expanded(
               child: Padding(
@@ -374,10 +374,10 @@ extension _StationTimetableControls on _StationTimetableScreenState {
 
     return Theme(
       data: Theme.of(context).copyWith(
-        canvasColor: EasySubwayAccessibleColors.surfaceSubtle,
+        canvasColor: EasySubwayPalette.of(context).surfaceSubtle,
         chipTheme: Theme.of(context).chipTheme.copyWith(
-          backgroundColor: EasySubwayAccessibleColors.surfaceSubtle,
-          selectedColor: EasySubwayAccessibleColors.surfaceSubtle,
+          backgroundColor: EasySubwayPalette.of(context).surfaceSubtle,
+          selectedColor: EasySubwayPalette.of(context).surfaceSubtle,
           surfaceTintColor: Colors.transparent,
         ),
       ),
@@ -404,8 +404,8 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                       ? EasySubwayFontWeight.emphasis
                       : EasySubwayFontWeight.regular,
                   color: isSelected
-                      ? EasySubwayAccessibleColors.text
-                      : EasySubwayAccessibleColors.secondaryText,
+                      ? EasySubwayPalette.of(context).text
+                      : EasySubwayPalette.of(context).secondaryText,
                 ),
               ),
             ),
@@ -421,11 +421,11 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                 : direction.name;
           });
         },
-        color: const WidgetStatePropertyAll(
-          EasySubwayAccessibleColors.surfaceSubtle,
+        color: WidgetStatePropertyAll(
+          EasySubwayPalette.of(context).surfaceSubtle,
         ),
-        backgroundColor: EasySubwayAccessibleColors.surfaceSubtle,
-        selectedColor: EasySubwayAccessibleColors.surfaceSubtle,
+        backgroundColor: EasySubwayPalette.of(context).surfaceSubtle,
+        selectedColor: EasySubwayPalette.of(context).surfaceSubtle,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         pressElevation: 0,
@@ -463,18 +463,18 @@ extension _StationTimetableControls on _StationTimetableScreenState {
                 child: Text(
                   current,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: EasySubwayAccessibleColors.secondaryText,
+                  style: TextStyle(
+                    color: EasySubwayPalette.of(context).secondaryText,
                     fontSize: 13,
                     fontWeight: EasySubwayFontWeight.regular,
                   ),
                 ),
               ),
               const SizedBox(width: 2),
-              const AppSvgIcon.tabler(
+              AppSvgIcon.tabler(
                 'chevron-down',
                 size: 16,
-                color: EasySubwayAccessibleColors.secondaryText,
+                color: EasySubwayPalette.of(context).secondaryText,
               ),
             ],
           ),
