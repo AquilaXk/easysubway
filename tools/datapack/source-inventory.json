@@ -9064,21 +9064,21 @@
         ]
       },
       "retainedGwangjuProjectionEvidence": {
-        "snapshotId": "kric-nationwide-timetable-file-gwangju-8a64f28cf152fb1c1e6eb649e587974518ee2376794fb57add777e809ff6832b",
-        "snapshotPath": "tools/datapack/sources/kric-nationwide-timetable-file-gwangju-8a64f28cf152fb1c1e6eb649e587974518ee2376794fb57add777e809ff6832b.json",
-        "contentSha256": "8a64f28cf152fb1c1e6eb649e587974518ee2376794fb57add777e809ff6832b",
-        "retainedSnapshotId": "kric-nationwide-timetable-file-393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
-        "observationRawObjectSha256": "16bd6ffaff4d69e6a82460313860f99344c27395a14886a76a257b4338e50b75",
+        "snapshotId": "kric-nationwide-timetable-file-gwangju-04003691ae58067fe83cc5bafe2bf188fc511fa059b7bd12d4c6e2be87470696",
+        "snapshotPath": "tools/datapack/sources/kric-nationwide-timetable-file-gwangju-04003691ae58067fe83cc5bafe2bf188fc511fa059b7bd12d4c6e2be87470696.json",
+        "contentSha256": "04003691ae58067fe83cc5bafe2bf188fc511fa059b7bd12d4c6e2be87470696",
+        "retainedSnapshotId": "kric-nationwide-timetable-file-61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
+        "observationRawObjectSha256": "dba5dcc2f1494eb50c0cf65f323024a9be7de6344c17f749c5b580cec59e577e",
         "routeNumber": "S2901",
         "recordCount": 15881,
         "recordsSha256": "cb0c1f50c7da47bb580cc0a8136e2adaf03f00a1390d5e1cf077b79532968956"
       },
       "retainedDaejeonProjectionEvidence": {
-        "snapshotId": "kric-nationwide-timetable-file-daejeon-eae55f4bdb7a2f135f3db52a9e08192cc2620e5fa9d251b9bf8c6632dd3bc83b",
-        "snapshotPath": "tools/datapack/sources/kric-nationwide-timetable-file-daejeon-eae55f4bdb7a2f135f3db52a9e08192cc2620e5fa9d251b9bf8c6632dd3bc83b.json",
-        "contentSha256": "eae55f4bdb7a2f135f3db52a9e08192cc2620e5fa9d251b9bf8c6632dd3bc83b",
-        "retainedSnapshotId": "kric-nationwide-timetable-file-393b5550a30d2b2757268a5c519f3781fa62dc8d02177ccdf782e5a8ff7621e5",
-        "observationRawObjectSha256": "16bd6ffaff4d69e6a82460313860f99344c27395a14886a76a257b4338e50b75",
+        "snapshotId": "kric-nationwide-timetable-file-daejeon-94489c7f9866845113ff8c4313ac0b90a7f44b5d0e0c659a0c457ae8bd95f583",
+        "snapshotPath": "tools/datapack/sources/kric-nationwide-timetable-file-daejeon-94489c7f9866845113ff8c4313ac0b90a7f44b5d0e0c659a0c457ae8bd95f583.json",
+        "contentSha256": "94489c7f9866845113ff8c4313ac0b90a7f44b5d0e0c659a0c457ae8bd95f583",
+        "retainedSnapshotId": "kric-nationwide-timetable-file-61295a3c14ae8fa33e18343325a2694858bf247b49c934805b63415fc9ac0385",
+        "observationRawObjectSha256": "dba5dcc2f1494eb50c0cf65f323024a9be7de6344c17f749c5b580cec59e577e",
         "routeNumber": "S3001",
         "recordCount": 460,
         "recordsSha256": "98ec6e60d89bfc7a607e4cd349b267d470bcf8933c627905e6188ea2ccbc009e"
