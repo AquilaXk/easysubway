@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "artifactKind": "datapack-build-spec-hash-evidence",
-  "builderGitSha": "862b1c392e472c74efad113386142a633ff61ece",
+  "builderGitSha": "f650a2ca0e61a486bdd0d69e6c738c362fcdc248",
   "builderVersion": "build-datapack.mjs@26",
   "productionScopeId": "nationwide_routing_android_v1",
   "ledgerHashes": {
@@ -12,7 +12,7 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "9d838c9236f196ce0816b219580d1e0dad7bf00e8b3594209522b8d43e6fcb60",
+      "value": "2f8756a937e518d3745d52899fa75be2637993c4c0ea4c0061126a572c38ae99",
       "exporterKind": "facility-evidence",
       "rowCount": 1591,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
@@ -34,11 +34,11 @@
     "value": "871db9ebfaabfd42ce6ebe8d1c1f59fdebcb443fe3080f7d1c42320d26baedec"
   },
   "sourceInventorySha256": {
-    "value": "ace4b99a188e4e3b99466eee3c0dc77565e07ecc3d2afb305e3f88cd390377a4"
+    "value": "c99589610b4bdcc0ea0690db1f5f003e3a6e3bf7d619bb07abb4279299108778"
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "a632f0f9646ce159e2f1049462b68a79e65cd4b48f1aa77856603dab4162cdb7"
+    "sha256": "47b9a1c360b22d2ae82a84aba2525761c5c241ddfc0874a13408742607e7b032"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
@@ -46,10 +46,10 @@
   },
   "identifiers": {
     "candidateId": {
-      "value": "nationwide-candidate-20261222-seq219"
+      "value": "nationwide-candidate-20261222-seq220"
     },
     "approvalId": {
-      "value": "release-request-nationwide-candidate-20261222-seq219"
+      "value": "release-request-nationwide-candidate-20261222-seq220"
     }
   },
   "perSourceEvidence": [
