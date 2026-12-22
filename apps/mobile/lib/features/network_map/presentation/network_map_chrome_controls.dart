@@ -388,7 +388,10 @@ class NetworkMapTopBar extends StatelessWidget {
         ? const [NetworkMapRegion(name: '수도권')]
         : regions;
     final scaledTopBarHeight = _scaledSearchTopBarHeight(context);
-    final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 22;
+    // 실기기(Android 16 비선형 배율) 실측: 16sp는 1.0x=16.0px,
+    // 1.3x=20.2px, 1.5x=23.0px다. 1.3x부터 검색 버튼을 전폭 둘째 줄로 내려
+    // 힌트 두 줄이 상단바 높이에 눌리지 않게 한다.
+    final isScaledUp = MediaQuery.textScalerOf(context).scale(16) > 18;
 
     Widget buildRegionDropdown({double maxWidth = 148}) => Builder(
       builder: (regionContext) {
