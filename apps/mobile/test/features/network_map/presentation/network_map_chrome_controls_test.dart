@@ -220,10 +220,10 @@ void main() {
           ),
         );
 
-        final hint = tester.widget<Text>(find.text('역명 검색 · 즐겨찾기'));
+        final hint = tester.widget<Text>(find.text('역명 검색'));
         expect(hint.maxLines, probe.maxLines);
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.text('역명 검색 · 즐겨찾기'),
+          find.text('역명 검색'),
         );
         expect(paragraph.textScaler.scale(17), probe.scale17);
         if (probe.maxLines == 2) {
@@ -478,10 +478,10 @@ void main() {
       find.byKey(const Key('heroStationSearchButton')),
     );
     final hintParagraph = tester.renderObject<RenderParagraph>(
-      find.text('역명 검색 · 즐겨찾기'),
+      find.text('역명 검색'),
     );
     expect(hintParagraph.didExceedMaxLines, isFalse);
-    final hintRect = tester.getRect(find.text('역명 검색 · 즐겨찾기'));
+    final hintRect = tester.getRect(find.text('역명 검색'));
     expect(hintRect.top, greaterThanOrEqualTo(heroRect.top));
     expect(hintRect.bottom, lessThanOrEqualTo(heroRect.bottom));
   });
