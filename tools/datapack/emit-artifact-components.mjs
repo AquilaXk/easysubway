@@ -8,6 +8,7 @@ import { constants, zstdCompressSync } from "node:zlib";
 
 import { deriveBundleEdgeProvenance } from "./lib/bundle-edge-provenance.mjs";
 import { admittedItxTimetableSource, buildItxTimetableRows } from "./lib/datapack-itx-admission.mjs";
+import { insertCapitalSubwayFareRows, insertItxFareQuotes, loadCapitalSubwayFareRules } from "./lib/fare-source-rules.mjs";
 import { serviceDaySeconds } from "./lib/service-day-seconds.mjs";
 import { networkEdgeStairColumns } from "./lib/network-edge-stair-columns.mjs";
 import { canonicalJson, selectEffectiveDataPack, validateArtifactComponentManifest, withoutSignature } from "./lib/manifest-validation.mjs";
@@ -140,12 +141,15 @@ export async function emitArtifactComponents(input) {
   const itxTimetable = hasItxRouteServiceEvidence(source)
     ? await admittedItxTimetableSource({ buildSpec, repositoryRoot: root, now: new Date(ids.builtAt) })
     : null;
+  const capitalSubwayFareRules = await loadCapitalSubwayFareRules({
+    repositoryRoot: path.resolve(import.meta.dirname, "../.."),
+  });
 
   return serializeArtifactComponents({
     output, sourceBytes, sourceSchema, sourceSchemaBytes, ids, buildSpec, buildSpecBytes,
     layout, buildContract, mapAssets, evaluationAt, stationLineInput: input.stationLineInput,
     routeEdgeInput: input.routeEdgeInput, routeEdgePolicy, stationElevatorPaths, stationPlatformGaps, transferStairAccess,
-    itxTimetable,
+    itxTimetable, capitalSubwayFareRules,
     skipSourceProjection: input.skipSourceProjection ?? false,
   });
 }
@@ -176,7 +180,8 @@ export function hasItxRouteServiceEvidence(sourcePath) {
 export async function serializeArtifactComponents({
   output, sourceBytes, sourceSchema, sourceSchemaBytes, ids, buildSpec, buildSpecBytes,
   layout, buildContract, mapAssets, evaluationAt, stationLineInput, routeEdgeInput, routeEdgePolicy,
-  stationElevatorPaths, stationPlatformGaps, transferStairAccess, itxTimetable = null, skipSourceProjection = false,
+  stationElevatorPaths, stationPlatformGaps, transferStairAccess, itxTimetable = null, capitalSubwayFareRules = null,
+  skipSourceProjection = false,
 } = {}) {
   requireStationElevatorPaths(stationElevatorPaths);
   requireStationPlatformGaps(stationPlatformGaps);
@@ -205,6 +210,7 @@ export async function serializeArtifactComponents({
       stationPlatformGaps,
       transferStairAccess,
       itxTimetable,
+      capitalSubwayFareRules,
     });
     sourceDb.close(); sourceDb = undefined;
     await Promise.all([snapshot, `${snapshot}-wal`, `${snapshot}-shm`].map((file) => rm(file, { force: true })));
@@ -338,6 +344,12 @@ async function emitServer(out, source, ids, stationSetSha256, buildSpec, buildSp
     for (const [table, columns] of Object.entries(REFERENCES)) copyTable(source, target, table, columns, present, selected, requiredKeys.get(table));
     for (const table of owned) copyTable(source, target, table, undefined, present, selected, requiredKeys.get(table));
     if (name === "timetable") insertItxTimetableRows(target, source, evidenceInput.itxTimetable);
+    if (name === "fare") {
+      if (evidenceInput.capitalSubwayFareRules) {
+        insertCapitalSubwayFareRows(target, source, evidenceInput.capitalSubwayFareRules);
+      }
+      if (evidenceInput.itxTimetable) insertItxFareQuotes(target, source, evidenceInput.itxTimetable);
+    }
     if (name === "topology") {
       if (evidenceInput.skipSourceProjection && evidenceInput.routeEdgeInput?.routeEdges?.length) {
         populateNationwideTopologyEdges(target, sourceBackedRouteEdges(source, evidenceInput.routeEdgeInput.routeEdges));

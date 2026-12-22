@@ -199,8 +199,8 @@ class RaptorPlannerExtractedModulesTest {
 		Instant t1 = Instant.parse("2026-07-01T00:05:00Z");
 		Instant t2 = Instant.parse("2026-07-01T00:06:00Z");
 		Instant t3 = Instant.parse("2026-07-01T00:10:00Z");
-		var ride1 = new JourneyRideProjection("l1", "tr1", "s2", "s1", "s2", "LOCAL", t0, t1, null, null, List.of(), List.of(), List.of(), List.of());
-		var ride2 = new JourneyRideProjection("l2", "tr2", "s3", "s2", "s3", "LOCAL", t2, t3, null, null, List.of(), List.of(), List.of(), List.of());
+		var ride1 = new JourneyRideProjection("l1", "tr1", "s2", "s1", "s2", "LOCAL", t0, t1, null, null, List.of(), List.of(), List.of(), List.of(), "SUBWAY");
+		var ride2 = new JourneyRideProjection("l2", "tr2", "s3", "s2", "s3", "LOCAL", t2, t3, null, null, List.of(), List.of(), List.of(), List.of(), "SUBWAY");
 		assertThatThrownBy(() -> RaptorItineraryProjector.itineraryMetrics(List.of(ride1, ride2), 60))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("consecutive rides require a verified transfer");

@@ -235,7 +235,7 @@ final class JourneyViaChainingPlanner {
 		for (RouteTimetableRaptorPlanner.JourneyItinerary itinerary : chainedItineraries) {
 			candidates.add(new ChainedCandidate(
 				JourneyCandidateMapper.toCandidate(
-					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.officialFareQuotes()),
+					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.fareCatalog()),
 				itinerary.unconfirmedStairFreeTransfer()));
 		}
 		candidates.sort(arrivalOrder);
@@ -405,7 +405,8 @@ final class JourneyViaChainingPlanner {
 			lastRide1.stops(),
 			transferHints,
 			lastRide1.boardingPlatformGaps(),
-			lastRide1.alightingPlatformGaps()
+			lastRide1.alightingPlatformGaps(),
+			lastRide1.serviceClass()
 		));
 		combinedLegs.add(junctionTransfer);
 		combinedLegs.addAll(leg2.legs());
@@ -478,7 +479,8 @@ final class JourneyViaChainingPlanner {
 			List.copyOf(mergedStops),
 			firstRide2.alightingCarDoors(),
 			lastRide1.boardingPlatformGaps(),
-			firstRide2.alightingPlatformGaps()
+			firstRide2.alightingPlatformGaps(),
+			firstRide2.serviceClass()
 		));
 		for (int i = 1; i < legs2.size(); i += 1) {
 			combinedLegs.add(legs2.get(i));

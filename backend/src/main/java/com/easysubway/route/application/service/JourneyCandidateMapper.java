@@ -116,6 +116,16 @@ final class JourneyCandidateMapper {
 		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
 		Map<String, OfficialFareQuote> fareQuotes
 	) {
+		Objects.requireNonNull(fareQuotes, "fareQuotes");
+		return toCandidate(request, effectiveInstant, itinerary, FareCatalog.quotesOnly(fareQuotes));
+	}
+
+	static JourneyCandidate toCandidate(
+		JourneyRequest request,
+		Instant effectiveInstant,
+		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
+		FareCatalog fareCatalog
+	) {
 		requireLegOrder(itinerary);
 		boolean realtime = request.timePolicy() == JourneyRequest.TimePolicy.REALTIME_REQUIRED;
 		List<JourneyCandidate.Leg> legs = new ArrayList<>(itinerary.legs().size());
@@ -186,7 +196,7 @@ final class JourneyCandidateMapper {
 		}
 		Instant plannedDeparture = effectiveInstant;
 		Instant realtimeDeparture = realtime ? effectiveInstant : null;
-		JourneyCandidate.Fare fare = calculateFare(itinerary, fareQuotes);
+		JourneyCandidate.Fare fare = calculateFare(itinerary, fareCatalog);
 		return new JourneyCandidate(
 			journeyId(request, plannedDeparture, itinerary),
 			plannedDeparture,
@@ -228,66 +238,136 @@ final class JourneyCandidateMapper {
 		Map<String, OfficialFareQuote> fareQuotes
 	) {
 		Objects.requireNonNull(fareQuotes, "fareQuotes");
-		BitPackedOdFareStore bitPacked = fareQuotes instanceof BitPackedOdFareStore store ? store : null;
-		RouteTimetableRaptorPlanner.JourneyRideProjection sectionFirstRide = null;
-		RouteTimetableRaptorPlanner.JourneyRideProjection sectionLastRide = null;
-		int adultCard = 0;
-		int adultCash = 0;
-		int youthCard = 0;
-		int youthCash = 0;
-		int childCard = 0;
-		int childCash = 0;
-		SnapshotIdCollector snapshotIds = new SnapshotIdCollector();
+		return calculateFare(itinerary, FareCatalog.quotesOnly(fareQuotes));
+	}
+
+	static JourneyCandidate.Fare calculateFare(
+		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
+		FareCatalog fareCatalog
+	) {
+		Objects.requireNonNull(fareCatalog, "fareCatalog");
+		List<RouteTimetableRaptorPlanner.JourneyRideProjection> sectionRides = new ArrayList<>();
+		var totals = new FareTotals();
 		boolean unavailable = false;
+		String sectionSystem = null;
 
 		for (RouteTimetableRaptorPlanner.JourneyLegProjection leg : itinerary.legs()) {
 			if (leg instanceof RouteTimetableRaptorPlanner.JourneyRideProjection ride) {
-				if (sectionFirstRide == null) sectionFirstRide = ride;
-				sectionLastRide = ride;
+				String system = "ITX_CHEONGCHUN".equals(ride.serviceClass()) ? "ITX_CHEONGCHUN" : "SUBWAY";
+				if (!sectionRides.isEmpty() && !system.equals(sectionSystem)) {
+					if (!unavailable && !applyFareSection(sectionRides, sectionSystem, fareCatalog, totals)) {
+						unavailable = true;
+					}
+					sectionRides.clear();
+					sectionSystem = null;
+				}
+				sectionRides.add(ride);
+				sectionSystem = system;
 			} else if (Boolean.TRUE.equals(
 				((RouteTimetableRaptorPlanner.JourneyAccessProjection) leg).farePenaltyApplies())) {
 				// planner는 탑승 사이 TRANSFER 구간에만 재승차 여부를 싣는다.
-				if (sectionFirstRide == null) {
+				if (sectionRides.isEmpty()) {
 					throw new IllegalArgumentException("Journey re-boarding transfer must follow a ride");
 				}
-				if (!unavailable) {
-					OfficialFareQuote quote = lookupFareQuote(
-						fareQuotes, bitPacked, sectionFirstRide.fromStationId(), sectionLastRide.toStationId());
-					if (quote == null) {
-						unavailable = true;
-					} else {
-						adultCard = Math.addExact(adultCard, quote.gnrlCardFare());
-						adultCash = Math.addExact(adultCash, quote.gnrlCashFare());
-						youthCard = Math.addExact(youthCard, quote.yungCardFare());
-						youthCash = Math.addExact(youthCash, quote.yungCashFare());
-						childCard = Math.addExact(childCard, quote.childCardFare());
-						childCash = Math.addExact(childCash, quote.childCashFare());
-						snapshotIds.add(quote.snapshotId());
-					}
+				if (!unavailable && !applyFareSection(sectionRides, sectionSystem, fareCatalog, totals)) {
+					unavailable = true;
 				}
-				sectionFirstRide = null;
+				sectionRides.clear();
+				sectionSystem = null;
 			}
 		}
-		if (sectionFirstRide == null) {
+		if (sectionRides.isEmpty()) {
 			throw new IllegalArgumentException("Journey itinerary must contain a ride to quote a fare");
 		}
-		if (unavailable) {
+		if (unavailable || !applyFareSection(sectionRides, sectionSystem, fareCatalog, totals)) {
 			return JourneyCandidate.Fare.unavailable();
 		}
-		OfficialFareQuote quote = lookupFareQuote(
-			fareQuotes, bitPacked, sectionFirstRide.fromStationId(), sectionLastRide.toStationId());
-		if (quote == null) {
-			return JourneyCandidate.Fare.unavailable();
+		return totals.available();
+	}
+
+	private static boolean applyFareSection(
+		List<RouteTimetableRaptorPlanner.JourneyRideProjection> rides,
+		String system,
+		FareCatalog fareCatalog,
+		FareTotals totals
+	) {
+		if (rides.isEmpty()) return true;
+		if ("ITX_CHEONGCHUN".equals(system)) {
+			for (RouteTimetableRaptorPlanner.JourneyRideProjection ride : rides) {
+				OfficialFareQuote quote = fareCatalog.quote(ride.fromStationId(), ride.toStationId());
+				if (quote == null) return false;
+				totals.add(quote);
+			}
+			return true;
 		}
-		adultCard = Math.addExact(adultCard, quote.gnrlCardFare());
-		adultCash = Math.addExact(adultCash, quote.gnrlCashFare());
-		youthCard = Math.addExact(youthCard, quote.yungCardFare());
-		youthCash = Math.addExact(youthCash, quote.yungCashFare());
-		childCard = Math.addExact(childCard, quote.childCardFare());
-		childCash = Math.addExact(childCash, quote.childCashFare());
-		snapshotIds.add(quote.snapshotId());
-		return JourneyCandidate.Fare.available(
-			adultCard, adultCash, youthCard, youthCash, childCard, childCash, snapshotIds.toList());
+		RouteTimetableRaptorPlanner.JourneyRideProjection firstRide = rides.getFirst();
+		RouteTimetableRaptorPlanner.JourneyRideProjection lastRide = rides.getLast();
+		OfficialFareQuote wholeQuote = fareCatalog.quote(firstRide.fromStationId(), lastRide.toStationId());
+		if (wholeQuote != null) {
+			totals.add(wholeQuote);
+			return true;
+		}
+		SubwayFareTable table = fareCatalog.subwayFareTable();
+		String zoneId = null;
+		long totalDistanceMeters = 0;
+		for (RouteTimetableRaptorPlanner.JourneyRideProjection ride : rides) {
+			if (!"SUBWAY".equals(ride.serviceClass())) return false;
+			List<String> stopStationIds = new ArrayList<>(ride.stops().size());
+			for (RouteTimetableRaptorPlanner.JourneyStopProjection stop : ride.stops()) {
+				stopStationIds.add(stop.stationId());
+				String stopZone = table.zoneFor(stop.stationId(), ride.lineId());
+				if (stopZone == null) return false;
+				if (zoneId == null) {
+					zoneId = stopZone;
+				} else if (!zoneId.equals(stopZone)) {
+					return false;
+				}
+			}
+			int rideDistance = fareCatalog.subwayDistances().distanceMeters(ride.lineId(), stopStationIds);
+			if (rideDistance <= 0) return false;
+			totalDistanceMeters = Math.addExact(totalDistanceMeters, rideDistance);
+			if (totalDistanceMeters > Integer.MAX_VALUE) return false;
+		}
+		if (zoneId == null || totalDistanceMeters <= 0) return false;
+		SubwayFareTable.Estimate estimate = table.estimate(zoneId, (int) totalDistanceMeters);
+		if (estimate == null) return false;
+		totals.add(estimate);
+		return true;
+	}
+
+	private static final class FareTotals {
+		private int adultCard;
+		private int adultCash;
+		private int youthCard;
+		private int youthCash;
+		private int childCard;
+		private int childCash;
+		private final SnapshotIdCollector snapshotIds = new SnapshotIdCollector();
+
+		void add(OfficialFareQuote quote) {
+			adultCard = Math.addExact(adultCard, quote.gnrlCardFare());
+			adultCash = Math.addExact(adultCash, quote.gnrlCashFare());
+			youthCard = Math.addExact(youthCard, quote.yungCardFare());
+			youthCash = Math.addExact(youthCash, quote.yungCashFare());
+			childCard = Math.addExact(childCard, quote.childCardFare());
+			childCash = Math.addExact(childCash, quote.childCashFare());
+			snapshotIds.add(quote.snapshotId());
+		}
+
+		void add(SubwayFareTable.Estimate estimate) {
+			adultCard = Math.addExact(adultCard, estimate.adultCardWon());
+			adultCash = Math.addExact(adultCash, estimate.adultCashWon());
+			youthCard = Math.addExact(youthCard, estimate.youthCardWon());
+			youthCash = Math.addExact(youthCash, estimate.youthCashWon());
+			childCard = Math.addExact(childCard, estimate.childCardWon());
+			childCash = Math.addExact(childCash, estimate.childCashWon());
+			for (String snapshotId : estimate.sourceSnapshotIds()) snapshotIds.add(snapshotId);
+		}
+
+		JourneyCandidate.Fare available() {
+			return JourneyCandidate.Fare.available(
+				adultCard, adultCash, youthCard, youthCash, childCard, childCash, snapshotIds.toList());
+		}
 	}
 
 	private static final class SnapshotIdCollector {
@@ -309,17 +389,6 @@ final class JourneyCandidateMapper {
 		List<String> toList() {
 			return multiple != null ? List.copyOf(multiple) : List.of(first);
 		}
-	}
-
-	private static OfficialFareQuote lookupFareQuote(
-		Map<String, OfficialFareQuote> fareQuotes,
-		BitPackedOdFareStore bitPacked,
-		String fromStationId,
-		String toStationId
-	) {
-		return bitPacked != null
-			? bitPacked.getQuote(fromStationId, toStationId)
-			: fareQuotes.get(OfficialFareQuote.fareKey(fromStationId, toStationId));
 	}
 
 	private static void requireLegOrder(RouteTimetableRaptorPlanner.JourneyItinerary itinerary) {

@@ -30,6 +30,6 @@ final class TestProjectionRides {
 					fromStationId, null, plannedDeparture, null, realtimeDeparture),
 				new RouteTimetableRaptorPlanner.JourneyStopProjection(
 					toStationId, plannedArrival, null, realtimeArrival, null)),
-			alightingCarDoors, List.of(), List.of());
+			alightingCarDoors, List.of(), List.of(), "SUBWAY");
 	}
 }

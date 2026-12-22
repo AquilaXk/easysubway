@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "capital-subway-fare-rules",
+  "snapshotId": "capital-subway-fare-rules-2026-12",
+  "zone": {
+    "id": "capital-integrated",
+    "nameKo": "수도권 통합요금",
+    "region": "수도권",
+    "currencyCode": "KRW",
+    "sourceId": "capital-subway-official-fare-rules-2026-12"
+  },
+  "rule": {
+    "id": "capital-integrated-standard",
+    "baseCardFare": 1550,
+    "baseCashFare": 1650,
+    "baseDistanceMeters": 10000,
+    "additionalSteps": [
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 5000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      },
+      {
+        "distanceMeters": 8000,
+        "cardFare": 100,
+        "cashFare": 100,
+        "youthCardFare": 80,
+        "youthCashFare": 100,
+        "childCardFare": 50,
+        "childCashFare": 50
+      }
+    ]
+  },
+  "discounts": [
+    {
+      "id": "capital-integrated-youth",
+      "riderType": "YOUTH",
+      "cardFare": 900,
+      "cashFare": 1650,
+      "freeRide": false,
+      "descriptionKo": "청소년 운임"
+    },
+    {
+      "id": "capital-integrated-child",
+      "riderType": "CHILD",
+      "cardFare": 550,
+      "cashFare": 550,
+      "freeRide": false,
+      "descriptionKo": "어린이 운임"
+    }
+  ],
+  "coveredLineIds": [
+    "line-472a81add377",
+    "seoul-2",
+    "line-41a8c75ec9d8",
+    "seoul-4",
+    "line-80fc4d5350d4",
+    "line-3f41718e0833",
+    "line-15b3b8a93259",
+    "line-2b2d9eaa53d0",
+    "line-f0e747248a31",
+    "line-6e39be0cb6e2",
+    "line-54a7b980b7c3",
+    "line-558d0bd8312d",
+    "line-e4939a4b4713",
+    "line-051552e50435",
+    "line-98718184f016",
+    "line-42b5805f3b5a",
+    "line-aefa08ccc0a9",
+    "line-30886152e4f8",
+    "line-62096860ab09",
+    "line-828f04afc588",
+    "line-5500c1600f71"
+  ],
+  "excludedLineIds": [
+    "line-8604048b6430",
+    "line-e9e9a5b520a4",
+    "shinbundang"
+  ]
+}

@@ -153,7 +153,7 @@ class RouteTimetablePlatformGapsTest {
 		var projection = new JourneyRideProjection(
 			LINE_1, "trip-1", "dir", STATION_A, STATION_B, "LOCAL",
 			DATE.atTime(10, 0).toInstant(KST), DATE.atTime(10, 10).toInstant(KST),
-			null, null, List.of(), List.of(), null, null);
+			null, null, List.of(), List.of(), null, null, "SUBWAY");
 		assertThat(projection.boardingPlatformGaps()).isEmpty();
 		assertThat(projection.alightingPlatformGaps()).isEmpty();
 

@@ -16,6 +16,9 @@ import com.easysubway.route.application.port.out.LoadRouteTimetablePort.TransitT
 import com.easysubway.route.application.service.BitPackedOdFareStore;
 import com.easysubway.route.application.service.OfficialFareQuote;
 import com.easysubway.route.application.service.RaptorRouteBundleRuntimeView;
+import com.easysubway.route.application.service.SubwayDistanceTable;
+import com.easysubway.route.application.service.SubwayFareTable;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.github.luben.zstd.Zstd;
 import com.github.luben.zstd.ZstdInputStream;
 import java.io.ByteArrayInputStream;
@@ -105,10 +108,11 @@ public final class RouteBundleSqliteRuntimeCompiler {
 
 	public RaptorRouteBundleRuntimeView compile(Input input) {
 		CompiledPayloads compiled = read(input);
-		return RaptorRouteBundleRuntimeView.compile(
+		return RaptorRouteBundleRuntimeView.compileWithFareTables(
 			input.routeBundleSha256(), input.generation(), compiled.timetable(), compiled.smrtElevatorFacilities(),
 			compiled.fareQuotes(), compiled.canonicalStationLines(), compiled.facilityEdgeIds(),
-			compiled.canonicalStationIds(), compiled.bundleFacilities(), compiled.bundleStationExits());
+			compiled.canonicalStationIds(), compiled.bundleFacilities(), compiled.bundleStationExits(),
+			compiled.subwayFareTable(), compiled.subwayDistances());
 	}
 
 	RouteTimetable readTimetable(Input input) {
@@ -154,13 +158,16 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			var platformGaps = RouteBundleSqliteAccessibilityLoader.loadPlatformGaps(accessibilityConn);
 			var references = components.getFirst().references();
 			var canonicalStationIds = canonicalStationIds(references);
-			Map<String, OfficialFareQuote> fareQuotes = loadFare(
-				byPath.get(FARE_PATH).connection(), canonicalStationIds);
+			var fareConnection = byPath.get(FARE_PATH).connection();
+			Map<String, OfficialFareQuote> fareQuotes = loadFare(fareConnection, canonicalStationIds);
+			SubwayFareTable subwayFareTable = loadSubwayFareTable(fareConnection);
+			SubwayDistanceTable subwayDistances = loadSubwayDistances(topology);
 			var loadedFacilities = RouteBundleSqliteAccessibilityLoader.loadFacilities(accessibilityConn);
 			var bundleStationExits = RouteBundleSqliteAccessibilityLoader.loadStationExits(accessibilityConn);
 			return new CompiledPayloads(loadTimetable(
 				byPath.get(TIMETABLE_PATH).connection(), references, topology, evaluations, carDoorHints, platformGaps),
-				loadedFacilities.smrtElevatorFacilities(), fareQuotes, canonicalStationLines(references),
+				loadedFacilities.smrtElevatorFacilities(), fareQuotes, subwayFareTable, subwayDistances,
+				canonicalStationLines(references),
 				RouteBundleSqliteAccessibilityLoader.indexFacilityEdgeIds(topology), canonicalStationIds,
 				loadedFacilities.bundleFacilities(), bundleStationExits);
 		} catch (IOException | SQLException exception) {
@@ -299,6 +306,126 @@ public final class RouteBundleSqliteRuntimeCompiler {
 			}
 		}
 		return fareStore.build();
+	}
+
+	private static SubwayFareTable loadSubwayFareTable(Connection connection) throws SQLException {
+		boolean hasZones = RouteBundleSqliteSchemaReader.hasTable(connection, "fare_zones");
+		boolean hasRules = RouteBundleSqliteSchemaReader.hasTable(connection, "fare_rules");
+		boolean hasDiscounts = RouteBundleSqliteSchemaReader.hasTable(connection, "fare_discounts");
+		boolean hasStationZones = RouteBundleSqliteSchemaReader.hasTable(connection, "station_fare_zones");
+		if (!hasZones && !hasRules && !hasDiscounts && !hasStationZones) return SubwayFareTable.empty();
+		if (!hasZones || !hasRules || !hasDiscounts || !hasStationZones) {
+			throw new IllegalArgumentException("fare rule tables are incomplete");
+		}
+		var zones = new ArrayList<SubwayFareTable.Zone>();
+		try (var statement = connection.createStatement(); var rows = statement.executeQuery(
+			"SELECT id, source_id FROM fare_zones ORDER BY id COLLATE BINARY")) {
+			while (rows.next()) {
+				zones.add(new SubwayFareTable.Zone(rows.getString(1), rows.getString(2)));
+			}
+		}
+		var rules = new ArrayList<SubwayFareTable.Rule>();
+		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
+			SELECT id, zone_id, base_card_fare, base_cash_fare, base_distance_meters, additional_steps_json
+			FROM fare_rules ORDER BY id COLLATE BINARY
+			""")) {
+			while (rows.next()) {
+				rules.add(new SubwayFareTable.Rule(
+					rows.getString(1), rows.getString(2), rows.getInt(3), rows.getInt(4), rows.getInt(5),
+					parseAdditionalSteps(rows.getString(6), rows.getString(1))));
+			}
+		}
+		var discounts = new ArrayList<SubwayFareTable.Discount>();
+		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
+			SELECT zone_id, rider_type, card_fare, cash_fare
+			FROM fare_discounts ORDER BY zone_id COLLATE BINARY, rider_type COLLATE BINARY
+			""")) {
+			while (rows.next()) {
+				discounts.add(new SubwayFareTable.Discount(
+					rows.getString(1), rows.getString(2), nullableInt(rows, 3), nullableInt(rows, 4)));
+			}
+		}
+		var stationZones = new LinkedHashMap<SubwayFareTable.StationLineKey, String>();
+		try (var statement = connection.createStatement(); var rows = statement.executeQuery("""
+			SELECT station_id, line_id, zone_id
+			FROM station_fare_zones ORDER BY station_id COLLATE BINARY, line_id COLLATE BINARY
+			""")) {
+			while (rows.next()) {
+				var key = new SubwayFareTable.StationLineKey(rows.getString(1), rows.getString(2));
+				if (stationZones.put(key, rows.getString(3)) != null) {
+					throw new IllegalArgumentException("duplicate station fare zone: " + key);
+				}
+			}
+		}
+		return SubwayFareTable.of(zones, rules, discounts, stationZones);
+	}
+
+	private static List<SubwayFareTable.AdditionalStep> parseAdditionalSteps(String json, String ruleId) {
+		JsonNode root;
+		try {
+			root = RouteBundleSqliteSchemaReader.JSON.readTree(json);
+		} catch (IOException exception) {
+			throw new IllegalArgumentException("fare rule additional steps JSON is invalid: " + ruleId, exception);
+		}
+		if (root == null || !root.isArray()) {
+			throw new IllegalArgumentException("fare rule additional steps must be an array: " + ruleId);
+		}
+		var steps = new ArrayList<SubwayFareTable.AdditionalStep>();
+		for (JsonNode node : root) {
+			if (!node.isObject()) {
+				throw new IllegalArgumentException("fare rule additional step must be an object: " + ruleId);
+			}
+			steps.add(new SubwayFareTable.AdditionalStep(
+				requiredInt(node, "distanceMeters", ruleId),
+				requiredInt(node, "cardFare", ruleId),
+				requiredInt(node, "cashFare", ruleId),
+				optionalInt(node, "youthCardFare", ruleId),
+				optionalInt(node, "youthCashFare", ruleId),
+				optionalInt(node, "childCardFare", ruleId),
+				optionalInt(node, "childCashFare", ruleId)));
+		}
+		return steps;
+	}
+
+	private static int requiredInt(JsonNode node, String field, String ruleId) {
+		JsonNode value = node.get(field);
+		if (value == null || !value.isIntegralNumber() || !value.canConvertToInt()) {
+			throw new IllegalArgumentException("fare rule step field is invalid: " + ruleId + "." + field);
+		}
+		return value.intValue();
+	}
+
+	private static Integer optionalInt(JsonNode node, String field, String ruleId) {
+		JsonNode value = node.get(field);
+		if (value == null || value.isNull()) return null;
+		if (!value.isIntegralNumber() || !value.canConvertToInt()) {
+			throw new IllegalArgumentException("fare rule step field is invalid: " + ruleId + "." + field);
+		}
+		return value.intValue();
+	}
+
+	private static Integer nullableInt(java.sql.ResultSet rows, int column) throws SQLException {
+		int value = rows.getInt(column);
+		return rows.wasNull() ? null : value;
+	}
+
+	private static SubwayDistanceTable loadSubwayDistances(
+		Map<String, RouteBundleSqliteAccessibilityLoader.TopologyEdge> topology
+	) {
+		var builder = SubwayDistanceTable.builder();
+		for (var edge : topology.values()) {
+			if (!"RIDE".equals(edge.type()) || !"SUBWAY".equals(edge.serviceClass())
+				|| edge.distanceMeters() <= 0) {
+				continue;
+			}
+			String[] from = edge.fromNodeId().split(":");
+			String[] to = edge.toNodeId().split(":");
+			if (from.length < 2 || to.length < 2 || !from[1].equals(to[1])) {
+				throw new IllegalArgumentException("subway RIDE edge endpoint is invalid: " + edge.id());
+			}
+			builder.add(from[1], from[0], to[0], edge.distanceMeters());
+		}
+		return builder.build();
 	}
 
 	private static RouteTimetable loadTimetable(
@@ -506,6 +633,8 @@ public final class RouteBundleSqliteRuntimeCompiler {
 		RouteTimetable timetable,
 		List<RouteBundleFacilityCatalog.Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> fareQuotes,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances,
 		Set<StationLine> canonicalStationLines,
 		Map<String, Set<String>> facilityEdgeIds,
 		Set<String> canonicalStationIds,

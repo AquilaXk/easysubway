@@ -384,7 +384,8 @@ final class ReverseRaptorItineraryProjector {
 					timetable.platformGaps(
 						ride.trip().stopTimes().get(ride.alightIndex()).stationId(),
 						ride.trip().scheduledTrip().route().lineId(),
-						ride.trip().scheduledTrip().trip().directionId())
+						ride.trip().scheduledTrip().trip().directionId()),
+					ride.trip().scheduledTrip().trip().serviceClass()
 				));
 			}
 		}

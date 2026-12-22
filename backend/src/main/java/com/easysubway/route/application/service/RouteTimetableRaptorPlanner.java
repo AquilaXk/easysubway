@@ -861,12 +861,14 @@ public final class RouteTimetableRaptorPlanner {
 		List<JourneyStopProjection> stops,
 		List<AlightingCarDoor> alightingCarDoors,
 		List<PlatformGap> boardingPlatformGaps,
-		List<PlatformGap> alightingPlatformGaps
+		List<PlatformGap> alightingPlatformGaps,
+		String serviceClass
 	) implements JourneyLegProjection {
 		public JourneyRideProjection {
 			alightingCarDoors = alightingCarDoors == null ? List.of() : List.copyOf(alightingCarDoors);
 			boardingPlatformGaps = boardingPlatformGaps == null ? List.of() : List.copyOf(boardingPlatformGaps);
 			alightingPlatformGaps = alightingPlatformGaps == null ? List.of() : List.copyOf(alightingPlatformGaps);
+			serviceClass = serviceClass == null || serviceClass.isBlank() ? "SUBWAY" : serviceClass;
 		}
 	}
 }

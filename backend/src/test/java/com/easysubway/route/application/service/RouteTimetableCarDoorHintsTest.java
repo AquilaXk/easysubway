@@ -264,7 +264,8 @@ class RouteTimetableCarDoorHintsTest {
 		assertThat(projection10Arg.alightingCarDoors()).isEmpty();
 
 		var projectionNullDoors = new RouteTimetableRaptorPlanner.JourneyRideProjection(
-			"l", "t", "d", "f", "to", "LOCAL", DEPARTURE_INSTANT, DEPARTURE_INSTANT, null, null, List.of(), null, null, null
+			"l", "t", "d", "f", "to", "LOCAL", DEPARTURE_INSTANT, DEPARTURE_INSTANT, null, null, List.of(), null, null, null,
+			"SUBWAY"
 		);
 		assertThat(projectionNullDoors.alightingCarDoors()).isEmpty();
 

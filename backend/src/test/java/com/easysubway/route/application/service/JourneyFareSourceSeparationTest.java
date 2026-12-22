@@ -1,0 +1,261 @@
+package com.easysubway.route.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.easysubway.journey.application.ActiveJourneySnapshotPort.ActiveJourneySnapshot;
+import com.easysubway.journey.application.ActiveJourneySnapshotPort.ActiveServingEvidence;
+import com.easysubway.journey.application.ActiveJourneySnapshotPort.SnapshotBoundaryReceipt;
+import com.easysubway.journey.application.ActiveJourneySnapshotPort.SnapshotMeasurementReceipt;
+import com.easysubway.journey.application.JourneyCandidate;
+import com.easysubway.journey.application.JourneyProfileRaptorPort;
+import com.easysubway.journey.application.JourneyRequest;
+import com.easysubway.journey.application.JourneyRequestMeasurement;
+import com.easysubway.route.application.port.out.LoadRouteTimetablePort;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+@DisplayName("Journey fare source separation: subway distance rule, ITX OD quote, train quote boundary")
+class JourneyFareSourceSeparationTest {
+
+	private static final Instant EFFECTIVE = Instant.parse("2026-12-21T00:00:00Z");
+	private static final String ITX_SNAPSHOT = "itx-cheongchun-source-timetable-20261220184248623";
+	private static final String SUBWAY_SNAPSHOT = "capital-subway-official-fare-rules-2026-12";
+	private static final String GANGNAM = "station-gangnam";
+	private static final String HONGDAE = "station-0f50a307ac33";
+	private static final String SEOUL = "station-2af75c3d707b";
+	private static final String YONGSAN = "station-8aa315864466";
+	private static final String CHUNCHEON = "station-dd14cfb89cbc";
+
+	@Test
+	@DisplayName("용산→춘천 ITX 직행은 공식 ITX OD 운임 9,800원을 반환한다")
+	void yongsanToChuncheonItxDirectUsesOfficialItxFare() {
+		var fare = JourneyRaptorAdapter.calculateFare(
+			itinerary(List.of(ride("line-54a7b980b7c3", YONGSAN, CHUNCHEON, List.of(YONGSAN, CHUNCHEON),
+				"EXPRESS", "ITX_CHEONGCHUN"))),
+			catalog());
+
+		assertThat(fare).isEqualTo(JourneyCandidate.Fare.available(
+			9800, 9800, 9800, 9800, 4900, 4900, List.of(ITX_SNAPSHOT)));
+	}
+
+	@Test
+	@DisplayName("서울역→춘천(지하철+ITX)은 지하철 1,550/1,650원과 ITX 9,800원을 합산한다")
+	void seoulToChuncheonSubwayPlusItxSumsSeparateFareSources() {
+		var fare = JourneyRaptorAdapter.calculateFare(
+			itinerary(List.of(
+				ride("line-472a81add377", SEOUL, YONGSAN, List.of(SEOUL, YONGSAN), "LOCAL", "SUBWAY"),
+				transfer(),
+				ride("line-54a7b980b7c3", YONGSAN, CHUNCHEON, List.of(YONGSAN, CHUNCHEON),
+					"EXPRESS", "ITX_CHEONGCHUN"))),
+			catalog());
+
+		assertThat(fare).isEqualTo(JourneyCandidate.Fare.available(
+			11350, 11450, 10700, 11450, 5450, 5450, List.of(SUBWAY_SNAPSHOT, ITX_SNAPSHOT)));
+	}
+
+	@Test
+	@DisplayName("강남→홍대 지하철 단독은 거리 21.8km에 대해 수도권 거리비례 1,850/1,950원을 계산한다")
+	void gangnamToHongdaeSubwayUsesDistanceProportionalFare() {
+		List<String> stops = List.of(
+			GANGNAM, "station-7dfc6ea6a83c", "station-1d5371828b62", "station-6dd621ec2644",
+			"station-sadang", "station-3c53ef8c3403", "station-8452b0e55dfe", "station-11914f97706a",
+			"station-13a12c16a3c0", "station-02c33dbf2195", "station-cc06f88d487f", "station-b6c9b1f02168",
+			"station-6a5e08288b46", "station-4b3fd398e5cc", "station-d0aceb7dd41f", "station-83e71295d9e9",
+			"station-6b1b2ec1af31", HONGDAE);
+		var fare = JourneyRaptorAdapter.calculateFare(
+			itinerary(List.of(ride("seoul-2", GANGNAM, HONGDAE, stops, "LOCAL", "SUBWAY"))),
+			catalog());
+
+		assertThat(fare).isEqualTo(JourneyCandidate.Fare.available(
+			1850, 1950, 1140, 1950, 700, 700, List.of(SUBWAY_SNAPSHOT)));
+	}
+
+	@Test
+	@DisplayName("RAPTOR 승차 구간 투영은 ITX serviceClass를 보존해 공식 ITX 운임을 계산한다")
+	void raptorProjectionPreservesItxServiceClassForFare() {
+		var calendar = new LoadRouteTimetablePort.ServiceCalendar(
+			"daily", true, true, true, true, true, true, true,
+			LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), "Asia/Seoul");
+		var route = new LoadRouteTimetablePort.TransitRoute(
+			"route-itx", "line-54a7b980b7c3", "ITX", "ITX-청춘", "춘천", "Asia/Seoul");
+		var trip = new LoadRouteTimetablePort.TransitTrip(
+			"trip-itx", "route-itx", "daily", "춘천", "up", "ITX_CHEONGCHUN", "EXPRESS", "2007", 0);
+		var stopTimes = List.of(
+			new LoadRouteTimetablePort.TransitStopTime(
+				"trip-itx", 1, YONGSAN, "line-54a7b980b7c3", 33_000, 33_000, 0, 0),
+			new LoadRouteTimetablePort.TransitStopTime(
+				"trip-itx", 2, CHUNCHEON, "line-54a7b980b7c3", 37_680, 37_680, 0, 0));
+		var timetable = new LoadRouteTimetablePort.RouteTimetable(
+			List.of(calendar), List.of(), List.of(route), List.of(trip), stopTimes,
+			List.of(), List.of(), null, LoadRouteTimetablePort.RouteAccessData.empty());
+		var catalog = catalog();
+		var runtime = RaptorRouteBundleRuntimeView.compileWithFareTables(
+			"a".repeat(64), 7, timetable, List.of(), catalog.quotes(),
+			java.util.Set.of(), Map.of(), java.util.Set.of(YONGSAN, CHUNCHEON), List.of(), List.of(),
+			catalog.subwayFareTable(), catalog.subwayDistances());
+		var request = new JourneyRequest(
+			"01ARZ3NDEKTSV4RRFFQ69G5FAV", YONGSAN, CHUNCHEON,
+			new JourneyRequest.Departure.Scheduled(EFFECTIVE),
+			JourneyRequest.TimePolicy.TIMETABLE_REQUIRED, JourneyRequest.WalkingPace.STANDARD,
+			JourneyRequest.MobilityProfile.STANDARD, JourneyRequest.ConstraintMode.NONE, 0, 1, () -> false);
+		var snapshot = new ActiveJourneySnapshot(
+			"snapshot-1", "bundle-1", "a".repeat(64), "timetable-1", "accessibility-1", 7, runtime,
+			EFFECTIVE.plusSeconds(3_600), true, ActiveServingEvidence.unobservable(),
+			SnapshotBoundaryReceipt.observed(0, 0), SnapshotMeasurementReceipt.unobservable());
+		var candidate = new JourneyRaptorAdapter().plan(
+			request, snapshot, EFFECTIVE, null,
+			new JourneyRequestMeasurement("01ARZ3NDEKTSV4RRFFQ69G5FAV")).candidates().getFirst();
+
+		assertThat(candidate.fare().status()).isEqualTo(JourneyCandidate.FareStatus.AVAILABLE);
+		assertThat(candidate.fare().adultCardWon()).isEqualTo(9800);
+		assertThat(candidate.fare().adultCashWon()).isEqualTo(9800);
+		assertThat(candidate.fare().sourceSnapshotIds()).containsExactly(ITX_SNAPSHOT);
+	}
+
+	@Test
+	@DisplayName("구간 거리·역 구역·ITX OD 중 하나라도 원천이 없으면 여정 전체가 UNAVAILABLE이다")
+	void missingSourceKeepsFareUnavailableInsteadOfEstimating() {
+		var noDistanceCatalog = new FareCatalog(
+			catalog().quotes(), catalog().subwayFareTable(), SubwayDistanceTable.empty());
+		var gangnamHongdae = itinerary(List.of(ride("seoul-2", GANGNAM, HONGDAE,
+			List.of(GANGNAM, HONGDAE), "LOCAL", "SUBWAY")));
+		assertThat(JourneyRaptorAdapter.calculateFare(gangnamHongdae, noDistanceCatalog))
+			.isEqualTo(JourneyCandidate.Fare.unavailable());
+
+		var noItxQuote = itinerary(List.of(ride("line-54a7b980b7c3", YONGSAN, "station-unknown",
+			List.of(YONGSAN, "station-unknown"), "EXPRESS", "ITX_CHEONGCHUN")));
+		assertThat(JourneyRaptorAdapter.calculateFare(noItxQuote, catalog()))
+			.isEqualTo(JourneyCandidate.Fare.unavailable());
+
+		var unmappedZone = itinerary(List.of(ride("unmapped-line", SEOUL, YONGSAN,
+			List.of(SEOUL, YONGSAN), "LOCAL", "SUBWAY")));
+		assertThat(JourneyRaptorAdapter.calculateFare(unmappedZone, catalog()))
+			.isEqualTo(JourneyCandidate.Fare.unavailable());
+	}
+
+	private static FareCatalog catalog() {
+		var rules = SubwayFareTable.of(
+			List.of(new SubwayFareTable.Zone("capital-integrated", SUBWAY_SNAPSHOT)),
+			List.of(new SubwayFareTable.Rule("capital-integrated-standard", "capital-integrated",
+				1550, 1650, 10000, steps())),
+			List.of(
+				new SubwayFareTable.Discount("capital-integrated", "YOUTH", 900, 1650),
+				new SubwayFareTable.Discount("capital-integrated", "CHILD", 550, 550)),
+			stationZones(
+				SEOUL, "line-472a81add377",
+				YONGSAN, "line-472a81add377",
+				GANGNAM, "seoul-2",
+				HONGDAE, "seoul-2",
+				"station-7dfc6ea6a83c", "seoul-2",
+				"station-1d5371828b62", "seoul-2",
+				"station-6dd621ec2644", "seoul-2",
+				"station-sadang", "seoul-2",
+				"station-3c53ef8c3403", "seoul-2",
+				"station-8452b0e55dfe", "seoul-2",
+				"station-11914f97706a", "seoul-2",
+				"station-13a12c16a3c0", "seoul-2",
+				"station-02c33dbf2195", "seoul-2",
+				"station-cc06f88d487f", "seoul-2",
+				"station-b6c9b1f02168", "seoul-2",
+				"station-6a5e08288b46", "seoul-2",
+				"station-4b3fd398e5cc", "seoul-2",
+				"station-d0aceb7dd41f", "seoul-2",
+				"station-83e71295d9e9", "seoul-2",
+				"station-6b1b2ec1af31", "seoul-2"
+			));
+		var gangnamToHongdae = List.of(
+			new TestEdge(GANGNAM, "station-7dfc6ea6a83c", 800),
+			new TestEdge("station-7dfc6ea6a83c", "station-1d5371828b62", 1200),
+			new TestEdge("station-1d5371828b62", "station-6dd621ec2644", 700),
+			new TestEdge("station-6dd621ec2644", "station-sadang", 1700),
+			new TestEdge("station-sadang", "station-3c53ef8c3403", 1600),
+			new TestEdge("station-3c53ef8c3403", "station-8452b0e55dfe", 1700),
+			new TestEdge("station-8452b0e55dfe", "station-11914f97706a", 1000),
+			new TestEdge("station-11914f97706a", "station-13a12c16a3c0", 1100),
+			new TestEdge("station-13a12c16a3c0", "station-02c33dbf2195", 1800),
+			new TestEdge("station-02c33dbf2195", "station-cc06f88d487f", 1100),
+			new TestEdge("station-cc06f88d487f", "station-b6c9b1f02168", 1100),
+			new TestEdge("station-b6c9b1f02168", "station-6a5e08288b46", 1800),
+			new TestEdge("station-6a5e08288b46", "station-4b3fd398e5cc", 1100),
+			new TestEdge("station-4b3fd398e5cc", "station-d0aceb7dd41f", 1200),
+			new TestEdge("station-d0aceb7dd41f", "station-83e71295d9e9", 900),
+			new TestEdge("station-83e71295d9e9", "station-6b1b2ec1af31", 1100),
+			new TestEdge("station-6b1b2ec1af31", HONGDAE, 2000));
+		var distanceBuilder = SubwayDistanceTable.builder()
+			.add("line-472a81add377", SEOUL, YONGSAN, 2600)
+			.add("line-472a81add377", YONGSAN, SEOUL, 2600);
+		for (var edge : gangnamToHongdae) {
+			distanceBuilder.add("seoul-2", edge.from(), edge.to(), edge.distanceMeters());
+		}
+		var quotes = Map.of(
+			OfficialFareQuote.fareKey(YONGSAN, CHUNCHEON),
+			new OfficialFareQuote(YONGSAN, CHUNCHEON, "itx-cheongchun-official-od-fares",
+				ITX_SNAPSHOT, "a".repeat(64), 9800, 9800, 9800, 9800, 4900, 4900));
+		return new FareCatalog(quotes, rules, distanceBuilder.build());
+	}
+
+	private record TestEdge(String from, String to, int distanceMeters) {
+	}
+
+	private static Map<SubwayFareTable.StationLineKey, String> stationZones(
+		String... stationLinePairs
+	) {
+		var zones = new java.util.LinkedHashMap<SubwayFareTable.StationLineKey, String>();
+		for (int index = 0; index < stationLinePairs.length; index += 2) {
+			zones.put(new SubwayFareTable.StationLineKey(
+				stationLinePairs[index], stationLinePairs[index + 1]), "capital-integrated");
+		}
+		return zones;
+	}
+
+	private static List<SubwayFareTable.AdditionalStep> steps() {
+		var steps = new ArrayList<SubwayFareTable.AdditionalStep>();
+		for (int index = 0; index < 8; index += 1) {
+			steps.add(new SubwayFareTable.AdditionalStep(5000, 100, 100, 80, 100, 50, 50));
+		}
+		steps.add(new SubwayFareTable.AdditionalStep(8000, 100, 100, 80, 100, 50, 50));
+		return steps;
+	}
+
+	private static RouteTimetableRaptorPlanner.JourneyRideProjection ride(
+		String lineId,
+		String fromStationId,
+		String toStationId,
+		List<String> stopStationIds,
+		String servicePattern,
+		String serviceClass
+	) {
+		var stops = stopStationIds.stream()
+			.map(stationId -> new RouteTimetableRaptorPlanner.JourneyStopProjection(
+				stationId, null, null, null, null))
+			.toList();
+		return new RouteTimetableRaptorPlanner.JourneyRideProjection(
+			lineId, "trip-" + lineId, toStationId, fromStationId, toStationId, servicePattern,
+			EFFECTIVE, EFFECTIVE.plusSeconds(600), null, null, stops, List.of(), List.of(), List.of(), serviceClass);
+	}
+
+	private static RouteTimetableRaptorPlanner.JourneyAccessProjection transfer() {
+		return new RouteTimetableRaptorPlanner.JourneyAccessProjection(
+			RouteTimetableRaptorPlanner.JourneyAccessKind.TRANSFER,
+			YONGSAN, YONGSAN, 120, 100, false, true, "VERIFIED", null, false, null);
+	}
+
+	private static RouteTimetableRaptorPlanner.JourneyItinerary itinerary(
+		List<RouteTimetableRaptorPlanner.JourneyLegProjection> legs
+	) {
+		int transfers = (int) legs.stream()
+			.filter(RouteTimetableRaptorPlanner.JourneyAccessProjection.class::isInstance).count();
+		var connectionSlack = transfers == 0
+			? new JourneyProfileRaptorPort.NoTransfer()
+			: new JourneyProfileRaptorPort.MinimumTransferSeconds(60);
+		return new RouteTimetableRaptorPlanner.JourneyItinerary(
+			LocalDate.of(2026, 12, 21), EFFECTIVE, EFFECTIVE.plusSeconds(3600), null, null,
+			new JourneyProfileRaptorPort.ItineraryMetrics(transfers, 600, 100, 0, connectionSlack),
+			legs);
+	}
+}

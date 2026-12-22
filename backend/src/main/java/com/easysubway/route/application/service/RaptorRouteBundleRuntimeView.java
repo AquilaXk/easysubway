@@ -27,6 +27,9 @@ public final class RaptorRouteBundleRuntimeView
 	private final RaptorCompiledTimetable compiledTimetable;
 	private final List<Facility> smrtElevatorFacilities;
 	private final BitPackedOdFareStore officialFareQuotes;
+	private final SubwayFareTable subwayFareTable;
+	private final SubwayDistanceTable subwayDistances;
+	private final FareCatalog fareCatalog;
 	private final Set<StationLine> canonicalStationLines;
 	private final Map<String, Set<String>> transitionEdgeIdsByFacility;
 	private final Set<String> canonicalStationIds;
@@ -53,6 +56,8 @@ public final class RaptorRouteBundleRuntimeView
 			compiledTimetable,
 			smrtElevatorFacilities,
 			officialFareQuotes,
+			SubwayFareTable.empty(),
+			SubwayDistanceTable.empty(),
 			canonicalStationLines,
 			filterCompiledTransitionEdges(compiledTimetable, candidateFacilityEdgeIds),
 			canonicalStationIds,
@@ -68,6 +73,39 @@ public final class RaptorRouteBundleRuntimeView
 		RaptorCompiledTimetable compiledTimetable,
 		List<Facility> smrtElevatorFacilities,
 		Map<String, OfficialFareQuote> officialFareQuotes,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances,
+		Set<StationLine> canonicalStationLines,
+		Map<String, Set<String>> candidateFacilityEdgeIds,
+		Set<String> canonicalStationIds,
+		List<BundleFacility> bundleFacilities,
+		List<BundleStationExit> bundleStationExits
+	) {
+		this(
+			routeBundleSha256,
+			generation,
+			compiledTimetable,
+			smrtElevatorFacilities,
+			officialFareQuotes,
+			subwayFareTable,
+			subwayDistances,
+			canonicalStationLines,
+			filterCompiledTransitionEdges(compiledTimetable, candidateFacilityEdgeIds),
+			canonicalStationIds,
+			bundleFacilities,
+			bundleStationExits,
+			true
+		);
+	}
+
+	private RaptorRouteBundleRuntimeView(
+		String routeBundleSha256,
+		long generation,
+		RaptorCompiledTimetable compiledTimetable,
+		List<Facility> smrtElevatorFacilities,
+		Map<String, OfficialFareQuote> officialFareQuotes,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances,
 		Set<StationLine> canonicalStationLines,
 		Map<String, Set<String>> transitionEdgeIdsByFacility,
 		Set<String> canonicalStationIds,
@@ -99,6 +137,9 @@ public final class RaptorRouteBundleRuntimeView
 		this.officialFareQuotes = officialFareQuotes instanceof BitPackedOdFareStore store
 			? store
 			: BitPackedOdFareStore.from(this.canonicalStationIds, officialFareQuotes);
+		this.subwayFareTable = Objects.requireNonNull(subwayFareTable, "subwayFareTable");
+		this.subwayDistances = Objects.requireNonNull(subwayDistances, "subwayDistances");
+		this.fareCatalog = new FareCatalog(this.officialFareQuotes, this.subwayFareTable, this.subwayDistances);
 		this.bundleFacilities = List.copyOf(Objects.requireNonNull(bundleFacilities, "bundleFacilities"));
 		this.bundleStationExits = List.copyOf(Objects.requireNonNull(bundleStationExits, "bundleStationExits"));
 	}
@@ -190,12 +231,45 @@ public final class RaptorRouteBundleRuntimeView
 		List<BundleFacility> bundleFacilities,
 		List<BundleStationExit> bundleStationExits
 	) {
+		return compileWithFareTables(
+			routeBundleSha256,
+			generation,
+			timetable,
+			smrtElevatorFacilities,
+			officialFareQuotes,
+			canonicalStationLines,
+			candidateFacilityEdgeIds,
+			canonicalStationIds,
+			bundleFacilities,
+			bundleStationExits,
+			SubwayFareTable.empty(),
+			SubwayDistanceTable.empty()
+		);
+	}
+
+	/** 번들 fare 구성요소의 거리비례 규칙과 지하철 구간 거리 색인까지 함께 싣는다. */
+	public static RaptorRouteBundleRuntimeView compileWithFareTables(
+		String routeBundleSha256,
+		long generation,
+		RouteTimetable timetable,
+		List<Facility> smrtElevatorFacilities,
+		Map<String, OfficialFareQuote> officialFareQuotes,
+		Set<StationLine> canonicalStationLines,
+		Map<String, Set<String>> candidateFacilityEdgeIds,
+		Set<String> canonicalStationIds,
+		List<BundleFacility> bundleFacilities,
+		List<BundleStationExit> bundleStationExits,
+		SubwayFareTable subwayFareTable,
+		SubwayDistanceTable subwayDistances
+	) {
 		return new RaptorRouteBundleRuntimeView(
 			routeBundleSha256,
 			generation,
 			new RouteTimetableRaptorPlanner().compile(Objects.requireNonNull(timetable, "timetable")),
 			Objects.requireNonNull(smrtElevatorFacilities, "smrtElevatorFacilities"),
 			officialFareQuotes,
+			subwayFareTable,
+			subwayDistances,
 			canonicalStationLines,
 			candidateFacilityEdgeIds,
 			canonicalStationIds,
@@ -228,6 +302,8 @@ public final class RaptorRouteBundleRuntimeView
 			compiledTimetable,
 			smrtElevatorFacilities,
 			officialFareQuotes,
+			subwayFareTable,
+			subwayDistances,
 			canonicalStationLines,
 			transitionEdgeIdsByFacility,
 			canonicalStationIds,
@@ -293,6 +369,10 @@ public final class RaptorRouteBundleRuntimeView
 
 	public Map<String, OfficialFareQuote> officialFareQuotes() {
 		return Collections.unmodifiableMap(officialFareQuotes);
+	}
+
+	public FareCatalog fareCatalog() {
+		return fareCatalog;
 	}
 
 	// #476 F3: 역 시간표 색인은 이 세대 객체에 묶어 처음 쓰일 때 한 번만 만든다. 세대가 바뀌면 새 객체가 새 색인을 만들고,

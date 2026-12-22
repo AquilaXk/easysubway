@@ -689,9 +689,27 @@ export async function admittedItxTimetableSource({
   ));
   if (sha256(sourceBytes) !== reference.sha256) throw new Error("ITX timetable source artifact bytes mismatch");
   const source = JSON.parse(sourceBytes);
+  const completenessBytes = await readFile(await resolveBuildInputPath(
+    reference.completenessEvidencePath,
+    "ITX timetable completeness evidence",
+    repositoryRoot,
+  ));
+  const completenessSha256 = sha256(completenessBytes);
+  if (completenessSha256 !== reference.completenessEvidenceSha256
+    || completenessSha256 !== source.completenessEvidenceSha256) {
+    throw new Error("ITX timetable completeness evidence bytes mismatch");
+  }
+  const completeness = JSON.parse(completenessBytes);
+  if (completeness?.serviceId !== "ITX_CHEONGCHUN"
+    || !Array.isArray(completeness?.serviceDays)
+    || completeness.serviceDays.length === 0) {
+    throw new Error("ITX timetable completeness evidence is invalid");
+  }
   return {
     source,
+    completeness,
     artifactId: reference.artifactId,
+    completenessSha256,
     evidenceHash: source.evidenceHash,
     observedAt: source.observedAt,
   };

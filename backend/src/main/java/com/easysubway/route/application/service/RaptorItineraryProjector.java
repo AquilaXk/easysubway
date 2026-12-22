@@ -181,7 +181,8 @@ final class RaptorItineraryProjector {
 				List.copyOf(stops),
 				alightingCarDoors,
 				timetable.platformGaps(ride.from().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
-				timetable.platformGaps(ride.to().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId())
+				timetable.platformGaps(ride.to().stationId(), ride.lineId(), ride.scheduledTrip().trip().directionId()),
+				ride.trip().serviceClass()
 			));
 		}
 		RideLeg lastRide = path.getLast();

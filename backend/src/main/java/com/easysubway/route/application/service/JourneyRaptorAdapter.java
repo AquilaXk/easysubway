@@ -99,7 +99,7 @@ public final class JourneyRaptorAdapter implements JourneyRaptorPort {
 		// #469: 결과 구성은 planner가 정했다. 여정마다 대표 묶음을 붙이고 계단 없는 경로 결과를 함께 낸다.
 		List<JourneyCandidate> candidates = itineraries.stream()
 			.map(itinerary -> JourneyCandidateMapper.toCandidate(
-					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.officialFareQuotes())
+					requiredRequest, requiredEffectiveInstant, itinerary, routeRuntime.fareCatalog())
 				.withAlternativeCategories(JourneyCandidateMapper.ordered(itinerary.alternativeCategories())))
 			.toList();
 		if (new HashSet<>(candidates.stream().map(JourneyCandidate::journeyId).toList()).size()
@@ -142,5 +142,12 @@ public final class JourneyRaptorAdapter implements JourneyRaptorPort {
 		Map<String, OfficialFareQuote> fareQuotes
 	) {
 		return JourneyCandidateMapper.calculateFare(itinerary, fareQuotes);
+	}
+
+	static JourneyCandidate.Fare calculateFare(
+		RouteTimetableRaptorPlanner.JourneyItinerary itinerary,
+		FareCatalog fareCatalog
+	) {
+		return JourneyCandidateMapper.calculateFare(itinerary, fareCatalog);
 	}
 }
