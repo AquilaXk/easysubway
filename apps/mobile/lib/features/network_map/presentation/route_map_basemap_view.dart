@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 
 import '../domain/map_camera.dart';
@@ -31,6 +31,31 @@ export 'route_map_basemap_tiles.dart' show kRouteMapFadedBasemapOpacity;
 /// 시간으로 옮긴 값이다. 핀치 중에는 매 프레임 배율이 바뀌어 굽지 않는다. 같은 배율의
 /// 팬은 격자를 그대로 쓰고 새로 드러난 타일을 바로 굽는다(#517).
 const Duration kRouteMapBasemapRasterSettleDelay = Duration(milliseconds: 50);
+
+/// 다크 모드 바탕층 색 변환. 흰 배경은 어두운 표면 토큰으로, 어두운 글자·윤곽은
+/// 밝은 잉크 토큰으로 뒤집으면서 노선의 채도는 유지하도록 휘도를 채널마다 뺀다.
+const List<double> kRouteMapDarkBasemapColorMatrix = <double>[
+  0.6040,
+  -1.3322,
+  -0.1345,
+  0,
+  242,
+  -0.3952,
+  -0.3294,
+  -0.1342,
+  0,
+  244,
+  -0.3927,
+  -1.3210,
+  0.8666,
+  0,
+  250,
+  0,
+  0,
+  0,
+  1,
+  0,
+];
 
 const TextStyle _attributionStyle = TextStyle(
   color: Color(0xFF466467),
@@ -641,38 +666,48 @@ class _RouteMapBasemapLayersState extends State<_RouteMapBasemapLayers> {
         ? '노선도 배경 이미지를 불러오지 못했어요.'
         : (overlayFailed ? '선택한 노선 강조 표시를 불러오지 못했어요.' : null);
     _scheduleFailureNotification(failureMessage);
+    final Widget layers;
     if (grid == null) {
-      return RepaintBoundary(
+      layers = RepaintBoundary(
         child: _vectorLayers(basemapInfo?.picture, highlight, attributed: true),
       );
-    }
-    final frame = _tileFrame(grid);
-    final gaps = frame.gaps;
-    return RepaintBoundary(
-      child: Stack(
-        children: [
-          // 아직 굽지 않은 타일 자리만 벡터로 그린다.
-          if (gaps != null)
-            ClipPath(
-              clipper: _TileGapClipper(gaps),
-              clipBehavior: Clip.hardEdge,
-              child: _vectorLayers(
-                basemapInfo!.picture,
-                highlight,
-                attributed: false,
+    } else {
+      final frame = _tileFrame(grid);
+      final gaps = frame.gaps;
+      layers = RepaintBoundary(
+        child: Stack(
+          children: [
+            // 아직 굽지 않은 타일 자리만 벡터로 그린다.
+            if (gaps != null)
+              ClipPath(
+                clipper: _TileGapClipper(gaps),
+                clipBehavior: Clip.hardEdge,
+                child: _vectorLayers(
+                  basemapInfo!.picture,
+                  highlight,
+                  attributed: false,
+                ),
+              ),
+            CustomPaint(
+              size: widget.camera.viewportSize,
+              painter: RouteMapBasemapTilePainter(
+                tiles: frame.tiles,
+                gridOrigin: frame.gridOrigin,
+                devicePixelRatio: grid.content.devicePixelRatio,
               ),
             ),
-          CustomPaint(
-            size: widget.camera.viewportSize,
-            painter: RouteMapBasemapTilePainter(
-              tiles: frame.tiles,
-              gridOrigin: frame.gridOrigin,
-              devicePixelRatio: grid.content.devicePixelRatio,
-            ),
-          ),
-          if (_attributionPainter != null) _layerPaint(null, attributed: true),
-        ],
-      ),
+            if (_attributionPainter != null)
+              _layerPaint(null, attributed: true),
+          ],
+        ),
+      );
+    }
+    if (Theme.of(context).brightness != Brightness.dark) {
+      return layers;
+    }
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(kRouteMapDarkBasemapColorMatrix),
+      child: layers,
     );
   }
 

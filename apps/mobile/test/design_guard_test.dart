@@ -233,6 +233,7 @@ void main() {
             '0xFF466467',
             '0xFF8D8D8D',
             '0xCCFFFFFF',
+            '0xCC161922',
           },
       'lib/app/network_map_screen.dart': {'0x99000000', '0xFF000000'},
       'lib/features/network_map/presentation/network_map_chrome_overlays.dart':
