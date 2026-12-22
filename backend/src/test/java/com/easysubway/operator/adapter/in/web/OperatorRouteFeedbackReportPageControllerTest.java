@@ -131,7 +131,7 @@ class OperatorRouteFeedbackReportPageControllerTest {
 			"basic-user",
 			RouteFeedbackRating.valueOf(rating),
 			comment,
-			LocalDateTime.now()
+			LocalDateTime.of(2026, 6, 17, 9, 5)
 		));
 	}
 }
