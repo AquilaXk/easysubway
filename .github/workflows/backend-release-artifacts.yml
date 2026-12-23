@@ -1123,7 +1123,7 @@ jobs:
             echo "tag digest verification failed for ${tag}: expected ${expected}" >&2
             return 1
           }
-          sha_digest="$(wait_for_tag_digest "${SHA_TAG}" "${IMAGE_DIGEST}" "prebuilt sha tag digest drift")"
+          wait_for_tag_digest "${SHA_TAG}" "${IMAGE_DIGEST}" "prebuilt sha tag digest drift" >/dev/null
           main_tag="ghcr.io/aquilaxk/easysubway-backend:main"
           docker buildx imagetools create --tag "${main_tag}" "${IMAGE_SUBJECT}"
           promoted_digest="$(wait_for_tag_digest "${main_tag}" "${IMAGE_DIGEST}" "promoted :main digest mismatch")"
