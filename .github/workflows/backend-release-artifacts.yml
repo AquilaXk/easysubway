@@ -461,13 +461,31 @@ jobs:
           SHA_TAG: ${{ steps.publish_image.outputs.sha_tag }}
         run: |
           set -euo pipefail
+          wait_for_tag_digest() {
+            local tag="$1" expected="$2" mismatch_message="$3"
+            local attempts="${OCI_TAG_INSPECT_ATTEMPTS:-12}"
+            local interval="${OCI_TAG_INSPECT_INTERVAL_SECONDS:-5}"
+            local attempt output
+            for (( attempt = 1; attempt <= attempts; attempt += 1 )); do
+              if output="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${tag}" 2>&1)"; then
+                if [[ "${output}" == "${expected}" ]]; then
+                  printf '%s\n' "${output}"
+                  return 0
+                fi
+                echo "${mismatch_message}: got ${output}, expected ${expected} (attempt ${attempt}/${attempts})" >&2
+              else
+                echo "tag inspect failed for ${tag}: ${output} (attempt ${attempt}/${attempts})" >&2
+              fi
+              if (( attempt < attempts )); then
+                sleep "${interval}"
+              fi
+            done
+            echo "tag digest verification failed for ${tag}: expected ${expected}" >&2
+            return 1
+          }
           docker buildx imagetools create --tag "${SHA_TAG}" "${IMAGE_SUBJECT}"
-          tagged_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${SHA_TAG}")"
-          if [[ "${tagged_digest}" != "${IMAGE_DIGEST}" ]]; then
-            echo "sha tag digest mismatch: got ${tagged_digest}, expected ${IMAGE_DIGEST}" >&2
-            exit 1
-          fi
-          printf 'tagged verified commit image: %s -> %s\n' "${SHA_TAG}" "${IMAGE_DIGEST}"
+          tagged_digest="$(wait_for_tag_digest "${SHA_TAG}" "${IMAGE_DIGEST}" "sha tag digest mismatch")"
+          printf 'tagged verified commit image: %s -> %s\n' "${SHA_TAG}" "${tagged_digest}"
 
       - name: Publish and verify Journey contract OCI artifact
         shell: bash
@@ -1083,19 +1101,33 @@ jobs:
           SHA_TAG: ${{ needs.backend-release.outputs.sha_tag }}
         run: |
           set -euo pipefail
-          sha_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${SHA_TAG}")"
-          if [[ "${sha_digest}" != "${IMAGE_DIGEST}" ]]; then
-            echo "prebuilt sha tag digest drift: got ${sha_digest}, expected ${IMAGE_DIGEST}" >&2
-            exit 1
-          fi
+          wait_for_tag_digest() {
+            local tag="$1" expected="$2" mismatch_message="$3"
+            local attempts="${OCI_TAG_INSPECT_ATTEMPTS:-12}"
+            local interval="${OCI_TAG_INSPECT_INTERVAL_SECONDS:-5}"
+            local attempt output
+            for (( attempt = 1; attempt <= attempts; attempt += 1 )); do
+              if output="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${tag}" 2>&1)"; then
+                if [[ "${output}" == "${expected}" ]]; then
+                  printf '%s\n' "${output}"
+                  return 0
+                fi
+                echo "${mismatch_message}: got ${output}, expected ${expected} (attempt ${attempt}/${attempts})" >&2
+              else
+                echo "tag inspect failed for ${tag}: ${output} (attempt ${attempt}/${attempts})" >&2
+              fi
+              if (( attempt < attempts )); then
+                sleep "${interval}"
+              fi
+            done
+            echo "tag digest verification failed for ${tag}: expected ${expected}" >&2
+            return 1
+          }
+          sha_digest="$(wait_for_tag_digest "${SHA_TAG}" "${IMAGE_DIGEST}" "prebuilt sha tag digest drift")"
           main_tag="ghcr.io/aquilaxk/easysubway-backend:main"
           docker buildx imagetools create --tag "${main_tag}" "${IMAGE_SUBJECT}"
-          promoted_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${main_tag}")"
-          if [[ "${promoted_digest}" != "${IMAGE_DIGEST}" ]]; then
-            echo "promoted :main digest mismatch: got ${promoted_digest}, expected ${IMAGE_DIGEST}" >&2
-            exit 1
-          fi
-          printf 'promoted verified digest: %s -> %s\n' "${main_tag}" "${IMAGE_DIGEST}"
+          promoted_digest="$(wait_for_tag_digest "${main_tag}" "${IMAGE_DIGEST}" "promoted :main digest mismatch")"
+          printf 'promoted verified digest: %s -> %s\n' "${main_tag}" "${promoted_digest}"
 
       - name: Write promotion summary
         if: ${{ always() }}

@@ -16,3 +16,13 @@ reason = "spring-webmvc 6.2.19 XsltView 경로 제한 취약점이나 XsltView �
 id = "GHSA-549f-4rpc-3rw9"
 ignoreUntil = 2027-02-05
 reason = "spring-web 6.2.19 EscapedErrors XSS 취약점(CVE-2026-59281)이나 EscapedErrors·RequestContext.getErrors·BindStatus·th:utext 사용처가 없고(Thymeleaf th:text 자동 이스케이프 및 JSON API 응답만 사용) Spring 6.2 계열 OSS 수정이 없다(7.0.9 OSS / 6.2.20 Enterprise 전용). Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-qrf8-rpgm-gx6r"
+ignoreUntil = 2027-02-05
+reason = "Spring Boot 3.5.15의 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure advisory(CVE-2026-59414)는 EndpointRequest·PathRequest의 trailing slash 경로 정규화 우회 취약점이나 백엔드는 명시적 requestMatchers만 쓰고 두 matcher를 쓰지 않는다. 수정본은 Boot 4.0.10·4.1.3뿐이고 3.5 계열 OSS 패치가 없다(3.5.16도 영향). Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-53cv-4frm-9p27"
+ignoreUntil = 2027-02-05
+reason = "spring-web 6.2.19 Jetty 12 Core reactive adapter SameSite 응답 쿠키 누락 취약점(CVE-2026-47889)이나 백엔드는 servlet MVC·Tomcat만 쓰고 WebFlux·Jetty reactive adapter를 쓰지 않는다. Spring 6.2 계열 OSS 수정은 없고 7.0.9만 패치됐다. Spring Boot 4 이전 전 재검토(#551)."

@@ -52,12 +52,12 @@ const REQUIREMENT_OUTPUT_KEYS = Object.freeze({
 });
 const STATUS_MAP = { A: "ADDED", M: "MODIFIED", D: "DELETED", R: "RENAMED", C: "COPIED", T: "TYPE_CHANGED", U: "UNMERGED_OR_UNKNOWN" };
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
-const POLICY_SHA256 = "1386b37091a442451e475607cc41883329710807e847821282cb21484f75093b";
+const POLICY_SHA256 = "ca695ee47fcdf73bf871139bab95f046e80b4a05633f94e7288d0d62f6c251e7";
 const CLOSED_POLICY = JSON.parse(readFileSync(new URL("./mobile-changed-path-policy.json", import.meta.url), "utf8"));
 const POLICY_ORACLE = JSON.stringify(CLOSED_POLICY);
 const PATH_RULE_IDS = CLOSED_POLICY.pathRules.map((rule) => rule.id);
 const EXPECTED_PATH_RULE_IDS = [
-  "self", "workflow", "github-config", "root-policy", "toolchain", "android-native", "ios-native", "app-composition", "shared-core", "journey-contract", "journey-v3-generated", "map-catalog", "contracts", "release", "assets", "tests", "tools", "feature-network-map",
+  "self", "workflow", "github-config", "root-policy", "toolchain", "android-native", "ios-native", "app-composition", "shared-core", "journey-contract", "journey-v3-generated", "l10n-generated", "map-catalog", "contracts", "release", "assets", "tests", "tools", "feature-network-map",
   "feature-account", "feature-ads", "feature-attribution", "feature-facility_report", "feature-fare", "feature-favorites", "feature-get_off_alarm", "feature-home", "feature-home_widget", "feature-internal_route", "feature-journey", "feature-mobility_profile", "feature-network_map", "feature-notifications", "feature-onboarding", "feature-preferences", "feature-realtime", "feature-route_draft", "feature-routes", "feature-search_history", "feature-service_notice", "feature-settings", "feature-stations", "feature-support", "feature-train_search",
   "feature-privacy", "feature-contract", "feature-catalog", "feature-native",
 ];

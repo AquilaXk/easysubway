@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import http from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+
+import { jobBlock, runScript, stepBlock } from "../ci/lib/workflow-blocks.mjs";
 
 import {
   BLOCKED_PATHS,
@@ -336,4 +338,108 @@ test("backend-release-artifacts.yml separates sha-<commit> prebuild from CI-gate
   assert.match(workflow, /git\/ref\/heads\/main/);
   assert.match(workflow, /docker buildx imagetools create --tag "\$\{main_tag\}" "\$\{IMAGE_SUBJECT\}"/);
   assert.match(workflow, /promoted :main digest mismatch/);
+});
+
+const EXPECTED_TAG_DIGEST = "sha256:e90dfa6377980e02a7c156bd13bf4fda112df856c8ba8f5544b35945c4c40aa4";
+const TAG_SHA = "45a5d4e7f5cac4b90d38e70affb33cc22c3c5dca";
+const TAG_WORKFLOW = readRepo(".github/workflows/backend-release-artifacts.yml");
+const TAG_STEP_SCRIPT = runScript(
+  stepBlock(jobBlock(TAG_WORKFLOW, "backend-release"), "Tag verified commit image (sha-<commit>)"),
+);
+const PROMOTE_STEP_SCRIPT = runScript(
+  stepBlock(jobBlock(TAG_WORKFLOW, "promote-verified-image"), "Promote verified digest to :main alias"),
+);
+
+function runOciTagStep(script, failMode, { attempts = 3 } = {}) {
+  const root = mkdtempSync(path.join(tmpdir(), "oci-tag-digest-"));
+  try {
+    const bin = path.join(root, "bin");
+    mkdirSync(bin);
+    const state = path.join(root, "state");
+    mkdirSync(state);
+    const calls = path.join(root, "docker-calls.log");
+    writeFileSync(calls, "");
+    writeFileSync(
+      path.join(bin, "docker"),
+      `#!/bin/sh
+set -eu
+printf '%s\\n' "$*" >> "$DOCKER_CALL_LOG"
+if [ "$3" = "create" ]; then exit 0; fi
+if [ "$3" != "inspect" ]; then echo "unexpected docker args: $*" >&2; exit 2; fi
+tag=""
+for arg in "$@"; do tag="$arg"; done
+key="$(printf '%s' "$tag" | tr '/:' '__')"
+count_file="$DOCKER_STATE_DIR/$key.count"
+count=0
+if [ -f "$count_file" ]; then count="$(cat "$count_file")"; fi
+count=$((count + 1))
+printf '%s\\n' "$count" > "$count_file"
+case "$DOCKER_FAIL_MODE" in
+  always_not_found) echo "ERROR: $tag: not found" >&2; exit 1 ;;
+  main_always_mismatch)
+    case "$tag" in
+      *:main) printf '%s\\n' "sha256:0000000000000000000000000000000000000000000000000000000000000000"; exit 0 ;;
+    esac ;;
+esac
+case "$tag" in
+  *:sha-*)
+    if [ "$count" -eq 1 ]; then echo "ERROR: $tag: not found" >&2; exit 1; fi
+    printf '%s\\n' "$EXPECTED_DIGEST" ;;
+  *:main)
+    if [ "$count" -eq 1 ] && [ "$DOCKER_FAIL_MODE" = "recover" ]; then printf '%s\\n' "sha256:1111111111111111111111111111111111111111111111111111111111111111"; exit 0; fi
+    printf '%s\\n' "$EXPECTED_DIGEST" ;;
+  *) echo "unexpected tag $tag" >&2; exit 2 ;;
+esac
+`,
+    );
+    chmodSync(path.join(bin, "docker"), 0o755);
+    const result = spawnSync("bash", ["-c", script], {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+        DOCKER_CALL_LOG: calls,
+        DOCKER_STATE_DIR: state,
+        DOCKER_FAIL_MODE: failMode,
+        EXPECTED_DIGEST: EXPECTED_TAG_DIGEST,
+        IMAGE_SUBJECT: `ghcr.io/aquilaxk/easysubway-backend@${EXPECTED_TAG_DIGEST}`,
+        IMAGE_DIGEST: EXPECTED_TAG_DIGEST,
+        SHA_TAG: `ghcr.io/aquilaxk/easysubway-backend:sha-${TAG_SHA}`,
+        OCI_TAG_INSPECT_ATTEMPTS: String(attempts),
+        OCI_TAG_INSPECT_INTERVAL_SECONDS: "0",
+      },
+      encoding: "utf8",
+    });
+    const dockerCalls = readFileSync(calls, "utf8").trimEnd().split("\n").filter(Boolean);
+    return { result, dockerCalls };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("sha 태그와 :main 승격은 GHCR 태그 전파 지연을 bounded 재시도로 통과한다", () => {
+  const tagRun = runOciTagStep(TAG_STEP_SCRIPT, "recover");
+  assert.equal(tagRun.result.status, 0, tagRun.result.stderr);
+  assert.match(tagRun.result.stdout, new RegExp(`tagged verified commit image: .*sha-${TAG_SHA} -> ${EXPECTED_TAG_DIGEST}`));
+  assert.match(tagRun.result.stderr, /tag inspect failed for .*not found/);
+  assert.equal(tagRun.dockerCalls.length, 3);
+
+  const promoteRun = runOciTagStep(PROMOTE_STEP_SCRIPT, "recover");
+  assert.equal(promoteRun.result.status, 0, promoteRun.result.stderr);
+  assert.match(promoteRun.result.stdout, new RegExp(`promoted verified digest: .*:main -> ${EXPECTED_TAG_DIGEST}`));
+  assert.match(promoteRun.result.stderr, /promoted :main digest mismatch/);
+  assert.equal(promoteRun.dockerCalls.length, 5);
+});
+
+test("sha 태그와 :main 승격은 재시도 뒤에도 불일치면 fail-closed로 실패한다", () => {
+  const missing = runOciTagStep(TAG_STEP_SCRIPT, "always_not_found", { attempts: 3 });
+  assert.notEqual(missing.result.status, 0);
+  assert.match(missing.result.stderr, /tag digest verification failed for .*expected sha256:/);
+  assert.equal(missing.dockerCalls.length, 4);
+
+  const mismatch = runOciTagStep(PROMOTE_STEP_SCRIPT, "main_always_mismatch", { attempts: 3 });
+  assert.notEqual(mismatch.result.status, 0);
+  assert.match(mismatch.result.stderr, /promoted :main digest mismatch/);
+  assert.match(mismatch.result.stderr, /tag digest verification failed for .*:main/);
+  assert.equal(mismatch.dockerCalls.length, 6);
 });

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:easysubway_mobile/core/l10n/app_localization_foundation.dart';
 import 'package:easysubway_mobile/features/mobility_profile/mobility_profile_policy.dart';
 import 'package:easysubway_mobile/features/onboarding/onboarding.dart';
-import 'package:easysubway_mobile/l10n/app_localizations.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';

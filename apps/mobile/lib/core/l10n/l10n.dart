@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 
-import '../../l10n/app_localizations.dart';
+import '../../generated/l10n/app_localizations.dart';
 
-export '../../l10n/app_localizations.dart';
+export '../../generated/l10n/app_localizations.dart';
 
 /// 현재 로케일의 [AppLocalizations]를 반환한다.
 ///

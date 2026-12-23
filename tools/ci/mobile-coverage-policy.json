@@ -81,6 +81,56 @@
       "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-mobile/issues/142",
       "ownerIssueTitle": "[CI][Mobile][P1] Journey 생성 소스 classifier·coverage admission",
       "removalTrigger": "Review immediately when the generated header, Journey V3 generator or receipt relationship, source path, coverage producer, or reservation state changes."
+    },
+    {
+      "id": "L10N_APP_LOCALIZATIONS_GENERATED",
+      "availability": "TRACKED_GENERATED_REQUIRED",
+      "path": "apps/mobile/lib/generated/l10n/app_localizations.dart",
+      "requiredFirstLine": "// GENERATED CODE - DO NOT MODIFY BY HAND",
+      "reason": "Tracked Flutter gen-l10n generated output; ARB, l10n.yaml, and locale policy remain authoritative.",
+      "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-mobile/issues/48",
+      "ownerIssueTitle": "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선",
+      "removalTrigger": "Review immediately when the generated header, l10n.yaml generator output-dir, ARB locale policy, source path, coverage producer, or handwritten/generated boundary changes."
+    },
+    {
+      "id": "L10N_APP_LOCALIZATIONS_EN_GENERATED",
+      "availability": "TRACKED_GENERATED_REQUIRED",
+      "path": "apps/mobile/lib/generated/l10n/app_localizations_en.dart",
+      "requiredFirstLine": "// GENERATED CODE - DO NOT MODIFY BY HAND",
+      "reason": "Tracked Flutter gen-l10n generated output; ARB, l10n.yaml, and locale policy remain authoritative.",
+      "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-mobile/issues/48",
+      "ownerIssueTitle": "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선",
+      "removalTrigger": "Review immediately when the generated header, l10n.yaml generator output-dir, ARB locale policy, source path, coverage producer, or handwritten/generated boundary changes."
+    },
+    {
+      "id": "L10N_APP_LOCALIZATIONS_JA_GENERATED",
+      "availability": "TRACKED_GENERATED_REQUIRED",
+      "path": "apps/mobile/lib/generated/l10n/app_localizations_ja.dart",
+      "requiredFirstLine": "// GENERATED CODE - DO NOT MODIFY BY HAND",
+      "reason": "Tracked Flutter gen-l10n generated output; ARB, l10n.yaml, and locale policy remain authoritative.",
+      "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-mobile/issues/48",
+      "ownerIssueTitle": "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선",
+      "removalTrigger": "Review immediately when the generated header, l10n.yaml generator output-dir, ARB locale policy, source path, coverage producer, or handwritten/generated boundary changes."
+    },
+    {
+      "id": "L10N_APP_LOCALIZATIONS_KO_GENERATED",
+      "availability": "TRACKED_GENERATED_REQUIRED",
+      "path": "apps/mobile/lib/generated/l10n/app_localizations_ko.dart",
+      "requiredFirstLine": "// GENERATED CODE - DO NOT MODIFY BY HAND",
+      "reason": "Tracked Flutter gen-l10n generated output; ARB, l10n.yaml, and locale policy remain authoritative.",
+      "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-mobile/issues/48",
+      "ownerIssueTitle": "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선",
+      "removalTrigger": "Review immediately when the generated header, l10n.yaml generator output-dir, ARB locale policy, source path, coverage producer, or handwritten/generated boundary changes."
+    },
+    {
+      "id": "L10N_APP_LOCALIZATIONS_ZH_GENERATED",
+      "availability": "TRACKED_GENERATED_REQUIRED",
+      "path": "apps/mobile/lib/generated/l10n/app_localizations_zh.dart",
+      "requiredFirstLine": "// GENERATED CODE - DO NOT MODIFY BY HAND",
+      "reason": "Tracked Flutter gen-l10n generated output; ARB, l10n.yaml, and locale policy remain authoritative.",
+      "ownerIssueUrl": "https://github.com/AquilaXk/easysubway-mobile/issues/48",
+      "ownerIssueTitle": "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선",
+      "removalTrigger": "Review immediately when the generated header, l10n.yaml generator output-dir, ARB locale policy, source path, coverage producer, or handwritten/generated boundary changes."
     }
   ],
   "criticalBoundaryRules": {

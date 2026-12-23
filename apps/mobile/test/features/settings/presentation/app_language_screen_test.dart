@@ -2,7 +2,7 @@ import 'package:easysubway_mobile/app/app_locale_host.dart';
 import 'package:easysubway_mobile/core/l10n/app_locale_preference.dart';
 import 'package:easysubway_mobile/core/l10n/app_localization_foundation.dart';
 import 'package:easysubway_mobile/features/settings/presentation/app_language_screen.dart';
-import 'package:easysubway_mobile/l10n/app_localizations.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:easysubway_mobile/mobile_error_reporter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

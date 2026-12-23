@@ -54,6 +54,11 @@ test("Phase 2 canonical policy와 reviewed line-oriented baseline을 닫힌 계�
     ["JOURNEY_V3_ERROR_GENERATED", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
     ["JOURNEY_V3_MODELS_GENERATED", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
     ["JOURNEY_V3_VALIDATION_GENERATED", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
+    ["L10N_APP_LOCALIZATIONS_GENERATED", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_EN_GENERATED", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_JA_GENERATED", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_KO_GENERATED", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_ZH_GENERATED", "TRACKED_GENERATED_REQUIRED"],
   ]);
 });
 
@@ -345,7 +350,16 @@ test("owner issue retry는 최대 두 번과 제한된 provider backoff만 허�
 
 const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 function discoveryInput(dir, event = "workflow_dispatch") {
-  const raw = Buffer.from("SF:lib/accessible_design.dart\nDA:1,0\nLF:1\nLH:0\nend_of_record\nSF:lib/core/database/catalog/catalog_database.g.dart\nDA:1,0\nLF:1\nLH:0\nend_of_record\nSF:lib/core/database/user/user_database.g.dart\nDA:1,0\nLF:1\nLH:0\nend_of_record\n");
+  const raw = Buffer.from([
+    "SF:lib/accessible_design.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/core/database/catalog/catalog_database.g.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/core/database/user/user_database.g.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/generated/l10n/app_localizations.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/generated/l10n/app_localizations_en.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/generated/l10n/app_localizations_ja.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/generated/l10n/app_localizations_ko.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+    "SF:lib/generated/l10n/app_localizations_zh.dart", "DA:1,0", "LF:1", "LH:0", "end_of_record",
+  ].join("\n") + "\n");
   const policyBytes = readFileSync(policyFile); const policy = parsePolicyBytes(policyBytes); const filtered = normalizeLcov(raw.toString("utf8"), { policy, repositoryRoot, policySha256: sha(policyBytes) }); const normalized = Buffer.from(filtered.content);
   const rawFile = path.join(dir, "raw.lcov"); const normalizedFile = path.join(dir, "normalized.lcov"); const filterFile = path.join(dir, "filter.json"); const eventFile = path.join(dir, "event.json");
   writeFileSync(rawFile, raw); writeFileSync(normalizedFile, normalized);
@@ -365,9 +379,9 @@ test("Phase 1 analyzer는 manual artifact를 exact DISCOVERY_REMOTE_RED로 결�
     assert.deepEqual(Object.keys(manual.producer), ["policySha256", "baselineSha256", "filterSha256", "ratchetSha256", "rawLcovSha256", "normalizedLcovSha256", "sourceInventorySha256", "lcovTagSubset"]);
     assert.equal(readFileSync(path.join(dir, "manual", "mobile-coverage-result.json"), "utf8"), `${JSON.stringify(manual, null, 2)}\n`);
     assert.equal(verifyArtifactDirectory(path.join(dir, "manual")).outcome, "DISCOVERY_REMOTE_RED");
-    assert.deepEqual(manual.exclusions.map(({ id }) => id), ["DRIFT_CATALOG_DATABASE_GENERATED", "DRIFT_USER_DATABASE_GENERATED", "JOURNEY_V3_CONTRACT_GENERATED", "JOURNEY_V3_ENUMS_GENERATED", "JOURNEY_V3_ERROR_GENERATED", "JOURNEY_V3_MODELS_GENERATED", "JOURNEY_V3_VALIDATION_GENERATED"]);
+    assert.deepEqual(manual.exclusions.map(({ id }) => id), ["DRIFT_CATALOG_DATABASE_GENERATED", "DRIFT_USER_DATABASE_GENERATED", "JOURNEY_V3_CONTRACT_GENERATED", "JOURNEY_V3_ENUMS_GENERATED", "JOURNEY_V3_ERROR_GENERATED", "JOURNEY_V3_MODELS_GENERATED", "JOURNEY_V3_VALIDATION_GENERATED", "L10N_APP_LOCALIZATIONS_GENERATED", "L10N_APP_LOCALIZATIONS_EN_GENERATED", "L10N_APP_LOCALIZATIONS_JA_GENERATED", "L10N_APP_LOCALIZATIONS_KO_GENERATED", "L10N_APP_LOCALIZATIONS_ZH_GENERATED"]);
     assert.deepEqual(manual.criticalBoundaries.map(({ id }) => id), ["JOURNEY_ROUTE_INGRESS", "JOURNEY_REPOSITORY_DI_STATE_IDENTITY", "DATAPACK_CATALOG_LIFECYCLE", "ACCESSIBILITY_ERROR_TRUTHFULNESS", "ALARM_WIDGET_REPORT_IO", "CRASHLYTICS_PRIVACY", "CONTRACT_ARTIFACT_IDENTITY"]);
-    assert.equal(manual.exclusions.length, 7);
+    assert.equal(manual.exclusions.length, 12);
     assert.equal(manual.coverage.lcovMissingSources.includes("apps/mobile/lib/core/database/catalog/catalog_database.g.dart"), true);
     assert.equal(manual.coverage.lcovMissingSources.includes("apps/mobile/lib/core/database/user/user_database.g.dart"), true);
     const inventory = JSON.parse(readFileSync(path.join(dir, "manual", "mobile-coverage-source-inventory.json"), "utf8"));
@@ -428,7 +442,7 @@ test("PR #140 상태의 tracked Journey 생성 5개와 LCOV 부재를 artifact �
     writeFileSync(options.filterResult, `${JSON.stringify(filter)}\n`);
     const artifact = path.join(dir, "artifact"); const result = analyze(options, { repositoryRoot, reportDirectory: artifact, gitApi });
     const inventory = JSON.parse(readFileSync(path.join(artifact, "mobile-coverage-source-inventory.json"), "utf8"));
-    assert.equal(inventory.summary.sources, new Set([...baseTree.keys(), ...paths]).size); assert.equal(inventory.summary.excluded, 7);
+    assert.equal(inventory.summary.sources, new Set([...baseTree.keys(), ...paths]).size); assert.equal(inventory.summary.excluded, 12);
     assert.equal(paths.every((file) => inventory.sources.filter((source) => source.path === file).length === 1), true);
     assert.deepEqual(result.exclusions.filter((entry) => paths.includes(entry.path)).map(({ presence, lcovRecordPresent, executableLines, coveredLines }) => [presence, lcovRecordPresent, executableLines, coveredLines]), Array(5).fill(["TRACKED_GENERATED", false, 0, 0]));
     assert.equal(verifyArtifactDirectory(artifact, { repositoryRoot, gitApi }).phase, "DISCOVERY_REMOTE_RED");

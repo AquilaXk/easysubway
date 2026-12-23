@@ -73,6 +73,12 @@ test("current policy is byte-bound to the reviewed repository inventory", () => 
   assert.equal(reviewedInventory.publicApis.length, 30);
   assert.equal(reviewedInventory.migrationExceptions.length, 0);
   assert.equal(policy.terminalZeroRequired, true);
+  for (const adapter of [
+    "apps/mobile/lib/core/l10n/l10n.dart",
+    "apps/mobile/lib/features/stations/application/station_search_controller.dart",
+  ]) {
+    assert.equal(reviewedInventory.generatedAdapterPaths.includes(adapter), true, adapter);
+  }
   assert.deepEqual(
     reviewedInventory.publicApis.find((entry) => entry.path.endsWith("/get_off_alarm_reconcile_worker.dart")),
     {

@@ -101,6 +101,27 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   assert.match(dockerfile, /rm -rf \/var\/lib\/apt\/lists\/\*/);
 });
 
+test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, and unique", () => {
+  const osv = read("backend/osv-scanner.toml");
+  const blocks = osv.split("[[IgnoredVulns]]").slice(1);
+  assert.ok(blocks.length >= 5, "expected current backend exception entries");
+  const ids = new Set();
+  for (const block of blocks) {
+    const id = /^id = "(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})"$/mu.exec(block)?.[1];
+    assert.ok(id, "each OSV exception needs one GHSA id");
+    assert.equal(ids.has(id), false, `duplicate OSV exception ${id}`);
+    ids.add(id);
+    assert.match(block, /^ignoreUntil = 2027-02-05$/mu);
+    const reason = /^reason = "([^"]{20,})"$/mu.exec(block)?.[1];
+    assert.ok(reason, `OSV exception ${id} needs a reviewed reason`);
+    assert.match(reason, /\(#\d+\)/u, `OSV exception ${id} needs a tracking issue`);
+    assert.match(reason, /Spring Boot 4 이전 전 재검토/u, `OSV exception ${id} needs a Boot 4 review trigger`);
+  }
+  for (const id of ["GHSA-qrf8-rpgm-gx6r", "GHSA-53cv-4frm-9p27"]) {
+    assert.equal(ids.has(id), true, `${id} must remain explicitly reviewed`);
+  }
+});
+
 test(".trivyignore.yaml misconfiguration exceptions stay path-scoped, time-boxed, and justified", () => {
   const ignore = read(".trivyignore.yaml");
   const misconfigSection = ignore.slice(ignore.indexOf("misconfigurations:"));

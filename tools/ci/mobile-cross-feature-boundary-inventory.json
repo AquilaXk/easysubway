@@ -35,6 +35,7 @@
   "generatedOwnerPrefix": "apps/mobile/lib/generated/",
   "generatedAdapterPaths": [
     "apps/mobile/lib/app/app_dependencies.dart",
+    "apps/mobile/lib/core/l10n/l10n.dart",
     "apps/mobile/lib/features/get_off_alarm/get_off_alarm_subscription.dart",
     "apps/mobile/lib/features/journey/application/journey_get_off_alarm_binding.dart",
     "apps/mobile/lib/features/journey/application/journey_search_controller.dart",
@@ -46,6 +47,7 @@
     "apps/mobile/lib/features/journey/presentation/journey_search_screen.dart",
     "apps/mobile/lib/features/journey/presentation/result/journey_result_view_model.dart",
     "apps/mobile/lib/features/mobility_profile/mobility_preset_labels.dart",
+    "apps/mobile/lib/features/stations/application/station_search_controller.dart",
     "apps/mobile/lib/features/stations/data/server_station_timetable_repository.dart"
   ],
   "publicApis": [

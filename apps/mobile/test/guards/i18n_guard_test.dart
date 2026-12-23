@@ -33,11 +33,33 @@ void main() {
     final l10nYaml = File('l10n.yaml').readAsStringSync();
     expect(l10nYaml, contains('arb-dir: lib/l10n'));
     expect(l10nYaml, contains('template-arb-file: app_ko.arb'));
+    expect(l10nYaml, contains('output-dir: lib/generated/l10n'));
+    expect(
+      l10nYaml,
+      contains('header: "// GENERATED CODE - DO NOT MODIFY BY HAND"'),
+    );
     expect(
       l10nYaml,
       contains('output-localization-file: app_localizations.dart'),
     );
     expect(l10nYaml, contains('nullable-getter: false'));
+
+    const generatedHeader = '// GENERATED CODE - DO NOT MODIFY BY HAND';
+    for (final name in <String>[
+      'app_localizations.dart',
+      'app_localizations_en.dart',
+      'app_localizations_ja.dart',
+      'app_localizations_ko.dart',
+      'app_localizations_zh.dart',
+    ]) {
+      final file = File('lib/generated/l10n/$name');
+      expect(file.existsSync(), isTrue, reason: '$name missing');
+      expect(
+        file.readAsLinesSync().first,
+        generatedHeader,
+        reason: '$name must stay classified as generated output',
+      );
+    }
 
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('generate: true'));

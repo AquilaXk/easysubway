@@ -2,7 +2,7 @@ import 'package:easysubway_mobile/features/get_off_alarm/get_off_alarm_reconcile
 import 'package:easysubway_mobile/core/database/catalog/catalog_database.dart';
 import 'package:easysubway_mobile/core/database/user/user_database.dart';
 import 'package:easysubway_mobile/core/l10n/app_localization_foundation.dart';
-import 'package:easysubway_mobile/l10n/app_localizations.dart';
+import 'package:easysubway_mobile/generated/l10n/app_localizations.dart';
 import 'package:easysubway_mobile/features/home_widget/next_train_widget_repository.dart';
 import 'package:easysubway_mobile/features/home_widget/next_train_widget_configuration_screen.dart';
 import 'package:easysubway_mobile/features/home_widget/next_train_widget_runtime.dart';

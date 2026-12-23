@@ -15,10 +15,16 @@ const EXCLUSIONS = [
   ["JOURNEY_V3_ERROR_GENERATED", "apps/mobile/lib/generated/journey_v3/journey_v3_error.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
   ["JOURNEY_V3_MODELS_GENERATED", "apps/mobile/lib/generated/journey_v3/journey_v3_models.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
   ["JOURNEY_V3_VALIDATION_GENERATED", "apps/mobile/lib/generated/journey_v3/journey_v3_validation.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
+  ["L10N_APP_LOCALIZATIONS_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations.dart", "TRACKED_GENERATED_REQUIRED"],
+  ["L10N_APP_LOCALIZATIONS_EN_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_en.dart", "TRACKED_GENERATED_REQUIRED"],
+  ["L10N_APP_LOCALIZATIONS_JA_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_ja.dart", "TRACKED_GENERATED_REQUIRED"],
+  ["L10N_APP_LOCALIZATIONS_KO_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_ko.dart", "TRACKED_GENERATED_REQUIRED"],
+  ["L10N_APP_LOCALIZATIONS_ZH_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_zh.dart", "TRACKED_GENERATED_REQUIRED"],
 ];
 const HEADER = "// GENERATED CODE - DO NOT MODIFY BY HAND";
 const DRIFT_METADATA = { reason: "Tracked Drift generated output; handwritten schema and adapters remain covered.", ownerIssueUrl: "https://github.com/AquilaXk/easysubway-mobile/issues/48", ownerIssueTitle: "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선", removalTrigger: "Review immediately when the generated header, Drift generation relationship, source path, coverage producer, or handwritten/generated boundary changes." };
 const JOURNEY_METADATA = { reason: "Tracked Journey V3 generated contract output; generator and receipt remain authoritative.", ownerIssueUrl: "https://github.com/AquilaXk/easysubway-mobile/issues/142", ownerIssueTitle: "[CI][Mobile][P1] Journey 생성 소스 classifier·coverage admission", removalTrigger: "Review immediately when the generated header, Journey V3 generator or receipt relationship, source path, coverage producer, or reservation state changes." };
+const L10N_METADATA = { reason: "Tracked Flutter gen-l10n generated output; ARB, l10n.yaml, and locale policy remain authoritative.", ownerIssueUrl: "https://github.com/AquilaXk/easysubway-mobile/issues/48", ownerIssueTitle: "[Build][Mobile][P1] LCOV·diff coverage ratchet — filter-mobile-lcov 확장과 CI 배선", removalTrigger: "Review immediately when the generated header, l10n.yaml generator output-dir, ARB locale policy, source path, coverage producer, or handwritten/generated boundary changes." };
 const fail = (message) => { throw new Error(message); };
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -67,7 +73,7 @@ function validatePolicy(policy, { full = false } = {}) {
   policy.exclusions.forEach((entry, index) => {
     const [id, file, availability] = expectedExclusions[index];
     if (full) exactKeys(entry, policy.transition.phase === "REVIEWED_BASELINE_ENFORCED" ? ["id", "availability", "path", "requiredFirstLine", "reason", "ownerIssueUrl", "ownerIssueTitle", "removalTrigger"] : ["id", "path", "requiredFirstLine", "reason", "ownerIssueUrl", "ownerIssueTitle", "removalTrigger"], "exclusion keys");
-    const metadata = availability === "TRACKED_GENERATED_REQUIRED" ? DRIFT_METADATA : JOURNEY_METADATA;
+    const metadata = id.startsWith("L10N_") ? L10N_METADATA : availability === "TRACKED_GENERATED_REQUIRED" ? DRIFT_METADATA : JOURNEY_METADATA;
     if (!entry || entry.id !== id || entry.path !== file || entry.requiredFirstLine !== HEADER) fail("invalid policy exclusions");
     if (full && ((availability === "TRACKED_GENERATED_REQUIRED" && (entry.reason !== metadata.reason || entry.ownerIssueUrl !== metadata.ownerIssueUrl || entry.ownerIssueTitle !== metadata.ownerIssueTitle || entry.removalTrigger !== metadata.removalTrigger)) || (policy.transition.phase === "REVIEWED_BASELINE_ENFORCED" && (entry.availability !== availability || entry.reason !== metadata.reason || entry.ownerIssueUrl !== metadata.ownerIssueUrl || entry.ownerIssueTitle !== metadata.ownerIssueTitle || entry.removalTrigger !== metadata.removalTrigger)))) fail("invalid policy exclusions");
     if (!full && entry.availability !== undefined && entry.availability !== availability) fail("invalid policy exclusions");

@@ -36,13 +36,20 @@ const writeExclusionTargets = (root) => exclusions.forEach(({ path: file, requir
 
 test("Journey V3의 exact 5개 reservation은 부재 또는 tracked generated 상태만 허용한다", () => {
   const actual = parsePolicyBytes(readFileSync(new URL("./mobile-coverage-policy.json", import.meta.url))).value;
-  assert.equal(actual.exclusions.length, 7);
-  assert.deepEqual(actual.exclusions.slice(2).map(({ path: file, availability }) => [file, availability]), [
+  assert.equal(actual.exclusions.length, 12);
+  assert.deepEqual(actual.exclusions.slice(2, 7).map(({ path: file, availability }) => [file, availability]), [
     ["apps/mobile/lib/generated/journey_v3/journey_v3_contract.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
     ["apps/mobile/lib/generated/journey_v3/journey_v3_enums.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
     ["apps/mobile/lib/generated/journey_v3/journey_v3_error.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
     ["apps/mobile/lib/generated/journey_v3/journey_v3_models.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
     ["apps/mobile/lib/generated/journey_v3/journey_v3_validation.dart", "RESERVED_ABSENT_OR_TRACKED_GENERATED"],
+  ]);
+  assert.deepEqual(actual.exclusions.slice(7).map(({ id, path: file, availability }) => [id, file, availability]), [
+    ["L10N_APP_LOCALIZATIONS_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations.dart", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_EN_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_en.dart", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_JA_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_ja.dart", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_KO_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_ko.dart", "TRACKED_GENERATED_REQUIRED"],
+    ["L10N_APP_LOCALIZATIONS_ZH_GENERATED", "apps/mobile/lib/generated/l10n/app_localizations_zh.dart", "TRACKED_GENERATED_REQUIRED"],
   ]);
 });
 
@@ -200,10 +207,11 @@ test("Phase 2 Journey reservation은 absent/present evidence와 전후 상태를
   const phaseTwo = parsePolicyBytes(readFileSync(new URL("./mobile-coverage-policy.json", import.meta.url))).value;
   const tracked = { ...defaultIo, isTracked: () => true };
   try {
-    for (const entry of phaseTwo.exclusions.slice(0, 2)) { const target = path.join(root, entry.path); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, `${entry.requiredFirstLine}\n`); }
+    for (const entry of phaseTwo.exclusions.filter((candidate) => candidate.availability === "TRACKED_GENERATED_REQUIRED")) { const target = path.join(root, entry.path); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, `${entry.requiredFirstLine}\n`); }
     const ordinary = path.join(root, "apps/mobile/lib/accessible_design.dart"); mkdirSync(path.dirname(ordinary), { recursive: true }); writeFileSync(ordinary, "void main() {}\n");
     const absent = normalizeLcov(record("lib/accessible_design.dart"), { policy: phaseTwo, repositoryRoot: root, io: tracked });
-    assert.deepEqual(absent.result.exclusions.slice(2).map(({ presence, lcovRecordPresent, executableLines, coveredLines }) => [presence, lcovRecordPresent, executableLines, coveredLines]), Array(5).fill(["RESERVED_ABSENT", false, 0, 0]));
+    assert.deepEqual(absent.result.exclusions.slice(2, 7).map(({ presence, lcovRecordPresent, executableLines, coveredLines }) => [presence, lcovRecordPresent, executableLines, coveredLines]), Array(5).fill(["RESERVED_ABSENT", false, 0, 0]));
+    assert.deepEqual(absent.result.exclusions.slice(7).map(({ presence, lcovRecordPresent }) => [presence, lcovRecordPresent]), Array(5).fill(["TRACKED_GENERATED", false]));
     const target = path.join(root, phaseTwo.exclusions[2].path); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, `${phaseTwo.exclusions[2].requiredFirstLine}\n`);
     assert.throws(() => absent.verifySources(), /appeared/i);
     const present = normalizeLcov(record("lib/accessible_design.dart"), { policy: phaseTwo, repositoryRoot: root, io: tracked });
