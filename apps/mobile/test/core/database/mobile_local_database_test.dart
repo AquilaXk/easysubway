@@ -478,6 +478,8 @@ void main() {
     expect(facilities.map((row) => row.read<String>('type')).toSet(), {
       'ELEVATOR',
       'ESCALATOR',
+      'TOILET',
+      'ACCESSIBLE_TOILET',
     });
     expect(
       facilities.map((row) => row.read<String>('name')),
@@ -488,9 +490,17 @@ void main() {
         '상록수역 ESCALATOR 2',
         '상록수역 ESCALATOR 3',
         '상록수역 ESCALATOR 4',
+        '상록수역 TOILET 1',
+        '상록수역 TOILET 2',
+        '상록수역 TOILET 3',
+        '상록수역 TOILET 4',
+        '상록수역 ACCESSIBLE_TOILET 1',
+        '상록수역 ACCESSIBLE_TOILET 2',
+        '상록수역 ACCESSIBLE_TOILET 3',
+        '상록수역 ACCESSIBLE_TOILET 4',
       ]),
     );
-    expect(facilities, hasLength(6));
+    expect(facilities, hasLength(14));
     expect(facilityQualityCount.read<int>('count'), 0);
     expect(
       fieldValidationRecords

@@ -37,6 +37,11 @@ vulnerabilities:
       - pkg:maven/io.projectreactor/reactor-core@3.7.19
     expired_at: 2027-02-05
     statement: "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(GHSA-p9xf-3946-vr35) — 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없고 3.7 계열 OSS 패치 없음(3.8.7만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-59313
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc@6.2.19
+    expired_at: 2027-02-05
+    statement: "spring-webmvc 6.2.19 함수형 웹 프레임워크 SSE 스트림 손상 취약점(GHSA-cqhh-73qg-8434) — 애노테이션 기반 MVC만 쓰고 RouterFunction·ServerResponse.sse() 미사용, Spring 6.2 OSS 패치 없음(7.0.9만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-59282
     purls:
       - pkg:maven/org.springframework/spring-beans@6.2.19
