@@ -69,7 +69,7 @@ function collectStrings(value, output = []) {
   return output;
 }
 
-test("buildMobileConsumptionEvidence는 현재 Journey V3·features 파일만 검사하고 E1·E7·E8을 통과시킨다", () => {
+test("buildMobileConsumptionEvidence는 현재 Journey V3·features 파일만 검사하고 E1·E7·E8·E9를 통과시킨다", () => {
   const evidence = buildMobileConsumptionEvidence({
     candidate,
     repoRoot,
@@ -80,7 +80,7 @@ test("buildMobileConsumptionEvidence는 현재 Journey V3·features 파일만 �
     E1: "PASS",
     E7: "PASS",
     E8: "PASS",
-    E9: "FAIL",
+    E9: "PASS",
   });
   assert.equal(evidence.status, "SATISFIED");
   assert.equal(evidence.checks.E1.pass, true);
@@ -93,17 +93,19 @@ test("buildMobileConsumptionEvidence는 현재 Journey V3·features 파일만 �
     assert.equal(existsSync(path.join(repoRoot, check.filePath)), true, check.filePath);
   }
 
-  // E9는 현재 Journey V3 승차 leg 렌더에 ITX 서비스 식별이 연결되지 않아 fail-closed FAIL이어야 한다.
-  // 다만 검사 대상 파일 자체는 모두 현재 저장소에 실재해야 한다.
+  // E9는 현재 Journey V3 승차 leg 렌더가 ITX 배지를 실제로 그리고, 이를 검증하는
+  // widget test가 존재할 때만 PASS여야 한다.
   const e9 = evidence.checks.E9;
-  assert.equal(e9.result, "FAIL");
+  assert.equal(e9.result, "PASS");
   assert.equal(e9.badgeSource.pass, true);
+  assert.equal(e9.stepSource.pass, true);
+  assert.equal(e9.widgetTest.pass, true);
   for (const checkedFile of e9.checkedFiles) {
     assert.equal(existsSync(path.join(repoRoot, checkedFile)), true, checkedFile);
   }
   assert.doesNotMatch(e9.reasonKo, /<file-not-found>|<class-not-found>/);
   assert.equal(e9.stepSource.filePath, "apps/mobile/lib/features/journey/presentation/result/journey_timeline.dart");
-  assert.equal(e9.widgetTest.filePath, "apps/mobile/test/features/journey/presentation/journey_search_screen_test.dart");
+  assert.equal(e9.widgetTest.filePath, "apps/mobile/test/features/journey/presentation/result/journey_itx_badge_test.dart");
 });
 
 test("모바일 통합 시나리오 근거는 part 파일과 test 선언까지 실제로 존재한다", () => {
@@ -123,6 +125,43 @@ test("모바일 통합 시나리오 근거는 part 파일과 test 선언까지 �
   }
   assert.equal(scenarios, MOBILE_SCENARIO_IDS.size);
   assert.ok(checked > 0);
+});
+
+test("릴리스 모바일 소비 증거는 삭제된 legacy route 파일을 다시 참조하지 않는다", () => {
+  const legacyPaths = [
+    "apps/mobile/lib/route_search.dart",
+    "apps/mobile/test/route_search_request_test.dart",
+    "apps/mobile/test/route_search_test.dart",
+    "apps/mobile/test/route_v2_ingress_test.dart",
+    "apps/mobile/test/core/error/route_search_error_mapping_test.dart",
+  ];
+  const producerFile = "tools/release/build-mobile-consumption-evidence.mjs";
+  const verdictProducerFile = "tools/release/generate-route-integration-verdict.mjs";
+  const sources = [
+    [producerFile, readFileSync(path.join(repoRoot, producerFile), "utf8")],
+    [verdictProducerFile, readFileSync(path.join(repoRoot, verdictProducerFile), "utf8")],
+  ];
+  for (const legacyPath of legacyPaths) {
+    assert.equal(existsSync(path.join(repoRoot, legacyPath)), false, `${legacyPath} is deleted`);
+    for (const [sourceFile, source] of sources) {
+      assert.equal(source.includes(legacyPath), false, `${sourceFile} references deleted ${legacyPath}`);
+    }
+  }
+  const mobileEvidenceTests = ROUTE_INTEGRATION_SCENARIOS
+    .filter((item) => MOBILE_SCENARIO_IDS.has(item.id))
+    .flatMap((item) => item.evidenceTests);
+  for (const evidenceTest of mobileEvidenceTests) {
+    for (const legacyPath of legacyPaths) {
+      assert.equal(evidenceTest.includes(legacyPath), false, `${evidenceTest} references deleted ${legacyPath}`);
+    }
+  }
+  const e9 = ROUTE_INTEGRATION_SCENARIOS.find((item) => item.id === "E9");
+  assert.ok(
+    e9.evidenceTests.includes(
+      "apps/mobile/test/features/journey/presentation/result/journey_itx_badge_test.dart::"
+        + "경춘선 EXPRESS 승차는 급행 대신 ITX-청춘 배지와 낭독 문구로 표시한다",
+    ),
+  );
 });
 
 test("릴리스·스토어 게이트 JSON의 저장소 경로 참조는 모두 실재한다", () => {

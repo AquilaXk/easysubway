@@ -80,8 +80,9 @@ const MOBILE_SCENARIO_EVIDENCE = {
 // PASS가 되려면 다음이 모두 성립해야 한다:
 // - service_pattern_badge.dart에 `ServicePatternBadge.itxCheongchun` 생성자(key
 //   `servicePatternItxCheongchunBadge`)가 존재해야 한다.
-// - 현재 Journey V3 승차 leg 렌더(journey_timeline.dart)가 ITX_CHEONGCHUN을 구분하고
-//   `ServicePatternBadge.itxCheongchun`을 실제로 그려야 한다.
+// - 현재 Journey V3 승차 leg 렌더(journey_timeline.dart)가 `isItxCheongchun`으로 ITX_CHEONGCHUN/
+//   EXPRESS를 구분하고, `servicePatternItxCheongchunBadge` key와 `ITX-청춘` 라벨을 가진
+//   전용 배지를 실제로 그려야 한다.
 // - "ITX-청춘 표시 1회 + generic 급행 배지 0건 + TalkBack semantics 1회"를 검증하는
 //   widget test가 존재해야 한다.
 // 소스·test 중 하나라도 없으면 fail closed FAIL이다.
@@ -95,12 +96,14 @@ const E9_BADGE_SOURCE_MARKERS = [
 ];
 const E9_STEP_SOURCE_FILE = "apps/mobile/lib/features/journey/presentation/result/journey_timeline.dart";
 const E9_STEP_SOURCE_MARKERS = [
-  /isItxCheongchun|ITX_CHEONGCHUN/,
-  "ServicePatternBadge.itxCheongchun(",
+  /isItxCheongchun/,
+  /_itxCheongchunBadge\(/,
+  /Key\(\s*'servicePatternItxCheongchunBadge'/,
+  /'ITX-청춘'/,
 ];
 const E9_WIDGET_TEST = {
-  testFile: "apps/mobile/test/features/journey/presentation/journey_search_screen_test.dart",
-  testNames: ["길찾기 ITX-청춘 승차 leg은 선택 UI 없이 ITX-청춘 서비스 식별을 표시한다"],
+  testFile: "apps/mobile/test/features/journey/presentation/result/journey_itx_badge_test.dart",
+  testNames: ["경춘선 EXPRESS 승차는 급행 대신 ITX-청춘 배지와 낭독 문구로 표시한다"],
 };
 
 function escapeRegExp(value) {

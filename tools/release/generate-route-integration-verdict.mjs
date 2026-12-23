@@ -141,6 +141,8 @@ export const ROUTE_INTEGRATION_SCENARIOS = [
     producerIssue: 2098,
     owner: "planner",
     evidenceTests: [
+      "apps/mobile/test/features/journey/presentation/result/journey_itx_badge_test.dart::경춘선 EXPRESS 승차는 급행 대신 ITX-청춘 배지와 낭독 문구로 표시한다",
+      "apps/mobile/test/features/journey/presentation/result/journey_result_view_model_test.dart::(2-1) ITX-청춘: 경춘선 EXPRESS 승차는 급행이 아니라 ITX-청춘으로 표시한다",
       "apps/mobile/test/features/stations/composite_station_timetable_repository_test.dart::CompositeStationTimetableRepository returns server timetable when available",
       "apps/mobile/test/core/error/error_codes_contract_test.dart::errorCodeCatalog mirrors contracts/error-codes.json wire fields",
     ],
