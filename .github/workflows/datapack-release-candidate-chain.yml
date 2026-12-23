@@ -64,26 +64,31 @@ jobs:
                 } catch {
                   process.exit(0);
                 }
-                const loadJson = (rev, file) => {
+                const readBytes = (rev, file) => {
                   try {
-                    return JSON.parse(execFileSync("git", ["show", rev + ":" + file], { encoding: "utf8" }));
+                    return execFileSync("git", ["show", rev + ":" + file]);
                   } catch {
                     return null;
                   }
                 };
                 const bs = "tools/datapack/release/candidate-build-spec.json";
                 const rr = "tools/datapack/release/release-request.json";
-                const prevSpec = loadJson(before, bs);
-                const currSpec = loadJson(current, bs);
-                const prevReq = loadJson(before, rr);
-                const currReq = loadJson(current, rr);
-                const sameCandidate = typeof prevSpec?.candidateId === "string" && prevSpec.candidateId.length > 0 && prevSpec.candidateId === currSpec?.candidateId;
-                const sameApproval = typeof prevReq?.approvalId === "string" && prevReq.approvalId.length > 0 && prevReq.approvalId === currReq?.approvalId;
-                if (sameCandidate && sameApproval) {
+                const prevSpec = readBytes(before, bs);
+                const currSpec = readBytes(current, bs);
+                const prevReq = readBytes(before, rr);
+                const currReq = readBytes(current, rr);
+                // candidateId·approvalId가 그대로여도 spec 내용과 fixture·ledger 해시가 바뀔 수 있다.
+                // 두 파일 바이트가 모두 같을 때만 RC를 건너뛴다.
+                const unchangedSpec = prevSpec !== null && currSpec !== null && prevSpec.equals(currSpec);
+                const unchangedReq = prevReq !== null && currReq !== null && prevReq.equals(currReq);
+                if (unchangedSpec && unchangedReq) {
                   process.stdout.write("unchanged");
                   process.exit(0);
                 }
-                const gateRepo = typeof currReq?.gateRun?.repository === "string" ? currReq.gateRun.repository : "";
+                const currReqJson = currReq === null ? null : (() => {
+                  try { return JSON.parse(currReq.toString("utf8")); } catch { return null; }
+                })();
+                const gateRepo = typeof currReqJson?.gateRun?.repository === "string" ? currReqJson.gateRun.repository : "";
                 let hasPrevWorkflow = false;
                 try {
                   execFileSync("git", ["cat-file", "-e", before + ":.github/workflows/datapack-release-candidate-chain.yml"], { stdio: "ignore" });
@@ -94,7 +99,7 @@ jobs:
                 }
               ')"
               if [[ "${skip_reason}" == "unchanged" ]]; then
-                echo "::notice title=Release candidate chain::candidateId와 approvalId가 ${BEFORE_SHA}..${GITHUB_SHA} 사이에서 바뀌지 않아 RC dispatch를 건너뛴다."
+                echo "::notice title=Release candidate chain::후보 파일(candidate-build-spec·release-request)이 ${BEFORE_SHA}..${GITHUB_SHA} 사이에서 바뀌지 않아 RC dispatch를 건너뛴다."
                 echo "current=false" >> "${GITHUB_OUTPUT}"
               elif [[ "${skip_reason}" == "pre-monorepo-import" ]]; then
                 echo "::notice title=Release candidate chain::초기 모노레포 이관 push(${BEFORE_SHA}..${GITHUB_SHA})에 포함된 이관 전 저장소 gateRun 후보는 RC dispatch를 건너뛴다."
@@ -193,12 +198,54 @@ jobs:
           done
           echo "release-candidate run ${RC_RUN_ID} did not finish within 60 minutes" >&2
           exit 1
+      # RC가 성공한 뒤 main이 RC 커밋에서 움직였으면 체인 plan이 CHAIN_MAIN_MOVED로 실패한다.
+      # 후보 파일이 그대로면 지금 main에서 RC를 다시 돌리도록 candidate chain을 다시 dispatch하고,
+      # 후보 파일이 바뀌었으면 새 push의 run에 맡긴다. RC가 실패한 경우는 재시도하지 않고 handover가 실패로 드러낸다.
+      - name: Requeue when main moved after the release candidate finished
+        id: main-moved
+        if: ${{ steps.supersede.outputs.current == 'true' && vars.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RC_RUN_ID: ${{ steps.dispatch.outputs.rc_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "${RC_RUN_ID}" =~ ^[1-9][0-9]*$ ]] || { echo "the dispatched RC run id is invalid" >&2; exit 1; }
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "${main_sha}" == "${GITHUB_SHA}" ]]; then
+            echo "proceed=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          [[ "${main_sha}" =~ ^[a-f0-9]{40}$ ]] || { echo "main ref sha is invalid: ${main_sha}" >&2; exit 1; }
+          conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RC_RUN_ID}" --jq '.conclusion // ""')"
+          if [[ "${conclusion}" != "success" ]]; then
+            echo "proceed=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          git fetch --no-tags origin main
+          set +e
+          git diff --quiet "${GITHUB_SHA}" origin/main -- tools/datapack/release/candidate-build-spec.json tools/datapack/release/release-request.json
+          diff_status=$?
+          set -e
+          case "${diff_status}" in
+            0)
+              echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} while RC ran; candidate files are unchanged, so the candidate chain is requeued on the new main."
+              gh workflow run datapack-release-candidate-chain.yml --repo "${GITHUB_REPOSITORY}" --ref main
+              ;;
+            1)
+              echo "::notice title=Release candidate chain::main moved from ${GITHUB_SHA} to ${main_sha} with newer candidate files; the newer push's run takes over."
+              ;;
+            *)
+              echo "candidate main move check failed (git diff exit ${diff_status})" >&2
+              exit "${diff_status}"
+              ;;
+          esac
+          echo "proceed=false" >> "${GITHUB_OUTPUT}"
       # 성공한 RC만 체인으로 넘긴다. 체인 workflow는 입력 run id를 믿지 않고 API로 RC run을 다시 읽어 판정한다.
       # RC가 성공이 아니면(failure·timed_out·startup_failure·cancelled 등) 체인을 시작하지 않고 이 step을 실패시킨다. 보고는 마지막 step이 맡는다.
       # 체인 run은 시계가 아니라 이름 `chain rc=<RC run id>`로 찾는다(체인 workflow의 run-name). 이름이 맞는 run이 생기기 전에는 끝나지 않는다.
       # 체인이 꺼져 있으면(DATAPACK_CROSS_REPO_CHAIN_ENABLED가 true가 아니면) 넘기지도 보고하지도 않는다.
       - name: Hand the release candidate run over to the release chain
-        if: ${{ steps.supersede.outputs.current == 'true' && vars.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' }}
+        if: ${{ steps.supersede.outputs.current == 'true' && steps.main-moved.outputs.proceed == 'true' && vars.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RC_RUN_ID: ${{ steps.dispatch.outputs.rc_run_id }}

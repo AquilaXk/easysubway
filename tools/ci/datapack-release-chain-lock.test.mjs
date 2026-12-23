@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -78,7 +78,7 @@ const FAILURE_REPORT = "Report a release candidate handover failure";
 test("RC chain은 RC가 성공하면 체인 workflow를 dispatch하고 rc_run_id로 묶인 그 run이 생긴 것을 확인한 뒤 끝난다 (data#1158)", async () => {
   const handover = stepBody(rcChain, HANDOVER);
   assert.ok(rcChain.indexOf(handover) < rcChain.indexOf(`      - name: ${FAILURE_REPORT}\n`), "the failure report follows the handover");
-  assert.match(handover, /if: \$\{\{ steps\.supersede\.outputs\.current == 'true' && vars\.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' \}\}/u);
+  assert.match(handover, /if: \$\{\{ steps\.supersede\.outputs\.current == 'true' && steps\.main-moved\.outputs\.proceed == 'true' && vars\.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' \}\}/u);
   assert.match(handover, /GH_TOKEN: \$\{\{ github\.token \}\}/u);
   assert.match(handover, /RC_RUN_ID: \$\{\{ steps\.dispatch\.outputs\.rc_run_id \}\}/u);
   assert.doesNotMatch(runBlock(handover), /\$\{\{/u);
@@ -153,6 +153,100 @@ esac
   assert.notEqual(invalid.status, 0);
   assert.match(invalid.stderr, /invalid/u);
   assert.equal(invalid.calls.length, 0);
+});
+
+test("RC chain은 RC 성공 뒤 main이 움직였으면 후보 파일이 그대로일 때만 지금 main에서 다시 RC를 돌리도록 requeue한다", async () => {
+  const yml = rcChain;
+  const step = stepBody(yml, "Requeue when main moved after the release candidate finished");
+  assert.match(step, /if: \$\{\{ steps\.supersede\.outputs\.current == 'true' && vars\.DATAPACK_CROSS_REPO_CHAIN_ENABLED == 'true' \}\}/u);
+  const script = runBlock(step);
+  assert.doesNotMatch(script, /\$\{\{/u);
+
+  const base = await mkdtemp(path.join(os.tmpdir(), "chain-requeue-origin-"));
+  const origin = path.join(base, "origin");
+  const clone = path.join(base, "clone");
+  try {
+    const env = { ...process.env, PATH: process.env.PATH, HOME: process.env.HOME };
+    await mkdir(origin, { recursive: true });
+    const git = (cwd, ...args) => {
+      const result = spawnSync("/usr/bin/git", args, { cwd, env, encoding: "utf8" });
+      assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    git(origin, "init", "-q", "-b", "main");
+    git(origin, "config", "user.name", "test");
+    git(origin, "config", "user.email", "test@example.invalid");
+    await mkdir(path.join(origin, "tools/datapack/release"), { recursive: true });
+    await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), "{\"candidateId\":\"seq1\"}\n");
+    await writeFile(path.join(origin, "tools/datapack/release/release-request.json"), "{\"candidateId\":\"seq1\"}\n");
+    git(origin, "add", ".");
+    git(origin, "commit", "-q", "-m", "rc commit");
+    const rcSha = git(origin, "rev-parse", "HEAD");
+    git(base, "clone", "-q", origin, clone);
+    // unrelated push after RC: candidate files stay identical.
+    await writeFile(path.join(origin, "README.md"), "moved\n");
+    git(origin, "add", "README.md");
+    git(origin, "commit", "-q", "-m", "unrelated main move");
+    const unrelatedSha = git(origin, "rev-parse", "HEAD");
+
+    const run = async ({ mainSha, conclusion = "success" }) => {
+      const directory = await mkdtemp(path.join(os.tmpdir(), "chain-requeue-"));
+      try {
+        const log = path.join(directory, "calls");
+        const output = path.join(directory, "github-output");
+        await writeFile(log, "");
+        await writeFile(output, "");
+        await writeFile(path.join(directory, "gh"), `#!/bin/bash
+echo "gh $*" >> "${log}"
+case "$*" in
+  *"git/ref/heads/main"*) echo "${mainSha}" ;;
+  *"/actions/runs/7001"*) echo "${conclusion}" ;;
+  "workflow run "*) exit 0 ;;
+  *) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+`);
+        await chmod(path.join(directory, "gh"), 0o755);
+        const result = spawnSync("/bin/bash", ["-e", "-c", script], {
+          cwd: clone,
+          encoding: "utf8",
+          env: { PATH: `${directory}:${process.env.PATH}`, HOME: process.env.HOME, GITHUB_REPOSITORY: "AquilaXk/easysubway-data", GITHUB_SHA: rcSha, RC_RUN_ID: "7001", GITHUB_OUTPUT: output },
+        });
+        return { ...result, output: await readFile(output, "utf8"), calls: (await readFile(log, "utf8")).split("\n").filter(Boolean) };
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    };
+
+    const stable = await run({ mainSha: rcSha });
+    assert.equal(stable.status, 0, stable.stderr);
+    assert.equal(stable.output, "proceed=true\n");
+    assert.equal(stable.calls.some((call) => call.startsWith("gh workflow run")), false);
+
+    const requeued = await run({ mainSha: unrelatedSha });
+    assert.equal(requeued.status, 0, requeued.stderr);
+    assert.equal(requeued.output, "proceed=false\n");
+    assert.ok(requeued.calls.includes("gh workflow run datapack-release-candidate-chain.yml --repo AquilaXk/easysubway-data --ref main"));
+
+    const rcFailed = await run({ mainSha: unrelatedSha, conclusion: "failure" });
+    assert.equal(rcFailed.status, 0, rcFailed.stderr);
+    assert.equal(rcFailed.output, "proceed=true\n");
+    assert.equal(rcFailed.calls.some((call) => call.startsWith("gh workflow run")), false);
+
+    const invalidMain = await run({ mainSha: "not-a-sha" });
+    assert.notEqual(invalidMain.status, 0);
+    assert.match(invalidMain.stderr, /main ref sha is invalid/u);
+
+    // candidate files changed on the new main: the newer push's candidate chain run takes over instead of requeueing.
+    await writeFile(path.join(origin, "tools/datapack/release/candidate-build-spec.json"), "{\"candidateId\":\"seq2\"}\n");
+    git(origin, "commit", "-q", "-am", "new candidate");
+    const newerSha = git(origin, "rev-parse", "HEAD");
+    const newerCandidate = await run({ mainSha: newerSha });
+    assert.equal(newerCandidate.status, 0, newerCandidate.stderr);
+    assert.equal(newerCandidate.output, "proceed=false\n");
+    assert.equal(newerCandidate.calls.some((call) => call.startsWith("gh workflow run")), false);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });
 
 // F1: RC가 dispatch된 뒤 체인이 시작되지 못하는 모든 경우(RC 실패·timed_out·startup_failure·취소, 60분 대기 timeout, dispatch 실패, 체인 run 미발견)를

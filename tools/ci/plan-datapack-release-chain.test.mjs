@@ -367,7 +367,7 @@ test("candidate chain treats only git diff exit 1 as superseded and fails on any
   }
 });
 
-test("candidate chain skips dispatching RC when candidateId and approvalId are unchanged across BEFORE_SHA and GITHUB_SHA", async () => {
+test("candidate chain skips RC only for byte-identical candidate files and reruns when the bound payload changes with the same candidateId and approvalId", async () => {
   const yml = workflowText("datapack-release-candidate-chain.yml");
   const supersede = stepBody(yml, "Skip a candidate superseded on main");
   assert.match(supersede, /BEFORE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/u);
@@ -391,9 +391,15 @@ test("candidate chain skips dispatching RC when candidateId and approvalId are u
     git(origin, "commit", "-q", "-m", "seq181 initial");
     const commit1 = git(origin, "rev-parse", "HEAD");
 
+    // 951처럼 candidateId·approvalId는 seq181 그대로인데 fixture·ledger가 바뀌고 buildSpecSha256만 다시 묶인 push.
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.buildSpecPath),
-      JSON.stringify({ candidateId: "nationwide-candidate-20261109-seq181", productionScopeSha256: "rehashed" }) + "\n",
+      JSON.stringify({
+        candidateId: "nationwide-candidate-20261109-seq181",
+        productionScopeSha256: "rehashed",
+        fixtureSha256: "changed-fixture",
+        facilityEvidenceLedgerHash: "changed-ledger",
+      }) + "\n",
     );
     await writeFile(
       path.join(origin, RELEASE_CANDIDATE_PATHS.releaseRequestPath),
@@ -403,7 +409,7 @@ test("candidate chain skips dispatching RC when candidateId and approvalId are u
         buildSpecSha256: "rehashed",
       }) + "\n",
     );
-    git(origin, "commit", "-q", "-am", "seq181 rehashed");
+    git(origin, "commit", "-q", "-am", "seq181 rebind changed fixture and ledger");
     const commit2 = git(origin, "rev-parse", "HEAD");
 
     git(path.dirname(clone), "clone", "-q", origin, clone);
@@ -418,7 +424,16 @@ test("candidate chain skips dispatching RC when candidateId and approvalId are u
       return { ...result, output: await readFile(output, "utf8") };
     };
 
-    const unchanged = await runWithBefore(commit2, commit1);
+    const rebound = await runWithBefore(commit2, commit1);
+    assert.equal(rebound.status, 0, rebound.stderr);
+    assert.equal(rebound.output, "current=true\n");
+
+    // 후보 파일 바이트가 전혀 바뀌지 않은 push에서만 건너뛴다.
+    await writeFile(path.join(origin, "README.md"), "unrelated\n");
+    git(origin, "add", "README.md");
+    git(origin, "commit", "-q", "-m", "unrelated push after candidate");
+    const commit3 = git(origin, "rev-parse", "HEAD");
+    const unchanged = await runWithBefore(commit3, commit2);
     assert.equal(unchanged.status, 0, unchanged.stderr);
     assert.equal(unchanged.output, "current=false\n");
 
@@ -435,13 +450,13 @@ test("candidate chain skips dispatching RC when candidateId and approvalId are u
       }) + "\n",
     );
     git(origin, "commit", "-q", "-am", "seq182");
-    const commit3 = git(origin, "rev-parse", "HEAD");
+    const commit4 = git(origin, "rev-parse", "HEAD");
 
-    const advanced = await runWithBefore(commit3, commit2);
+    const advanced = await runWithBefore(commit4, commit3);
     assert.equal(advanced.status, 0, advanced.stderr);
     assert.equal(advanced.output, "current=true\n");
 
-    const zeroBefore = await runWithBefore(commit3, "0".repeat(40));
+    const zeroBefore = await runWithBefore(commit4, "0".repeat(40));
     assert.equal(zeroBefore.status, 0, zeroBefore.stderr);
     assert.equal(zeroBefore.output, "current=true\n");
   } finally {
