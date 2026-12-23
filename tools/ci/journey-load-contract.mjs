@@ -156,6 +156,35 @@ export const metricName = (phase, kind) => `phase_${phase}_${kind}`;
 export const swapWindowMetricName = (index) => `phase_swap_window_${index}`;
 
 /**
+ * 측정 단계 전에 서버와 k6의 실행 경로를 목표 도착률까지 올리며 안정될 때까지 기다리는 예열 창이다.
+ * 예열 요청은 batchSize건을 목표 도착률 간격(batchIntervalMs)마다 보내고, 마지막 windowSize건의 p95가 p95LimitMs 이하인
+ * 상태가 stableBatches번 연속 이어져야 측정 단계를 시작한다. 차가운 JVM의 steady 지연(p95 229~288ms)과 예열된 실행(p95 15~50ms)을
+ * 가르는 값이며, maxSeconds 안에 안정되지 않으면 기준을 낮추지 않고 실행을 실패한다.
+ */
+export const LOAD_WARMUP = Object.freeze({
+  batchSize: 64,
+  batchIntervalMs: 320,
+  windowSize: 192,
+  stableBatches: 3,
+  p95LimitMs: 100,
+  maxSeconds: 60,
+});
+
+/** 최근 창의 p95를 가장 가까운 순위로 계산한다. 창이 비면 null이다. */
+export function warmupP95(durations) {
+  if (durations.length === 0) return null;
+  const sorted = [...durations].sort((left, right) => left - right);
+  const rank = Math.ceil(sorted.length * 0.95);
+  return sorted[rank - 1];
+}
+
+/** 예열 창이 측정을 시작할 만큼 충분히 길고 지연 한도 안에 있는가. */
+export function warmupReady(durations, warmup = LOAD_WARMUP) {
+  if (durations.length < warmup.windowSize) return false;
+  return warmupP95(durations.slice(-warmup.windowSize)) <= warmup.p95LimitMs;
+}
+
+/**
  * 단계(시나리오)별 버려진 반복은 k6가 dropped_iterations에 scenario 태그를 붙여 내보낸다. k6 요약에는 임계값이 걸린 하위 지표만 실리므로
  * 항상 참인 임계값을 단계마다 걸어 하위 지표를 만든다(판정은 이 임계값이 아니라 journey-load-verdict.mjs가 한다).
  * 참고: https://grafana.com/docs/k6/latest/using-k6/thresholds/ (태그 하위 지표), https://grafana.com/docs/k6/latest/using-k6/metrics/reference/ (dropped_iterations)

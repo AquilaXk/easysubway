@@ -5,6 +5,7 @@ import {
   FACILITY_MODE_LABELS,
   FACILITY_OUTAGE_CODE,
   LOAD_PLAN,
+  LOAD_WARMUP,
   VIOLATIONS,
   assertLoopbackOrigin,
   buildCorpus,
@@ -21,6 +22,8 @@ import {
   requestIdFor,
   summarizeResponse,
   swapFlipBundle,
+  warmupP95,
+  warmupReady,
 } from './journey-load-contract.mjs';
 
 const SHA_A = 'a'.repeat(64);
@@ -194,6 +197,19 @@ test('distillation reads the per-phase counters and latency trends from the k6 s
   assert.equal(distilled.phases.steady.violations[VIOLATIONS.UNEXPECTED_RESPONSE], 2);
   assert.equal(distilled.phases.swap.requests, 0, 'a phase that never ran reports zero requests');
   assert.equal(distilled.phases.swap.latencyMs, null);
+});
+
+test('warmup readiness waits for a full window whose p95 is inside the limit', () => {
+  assert.equal(warmupP95([]), null);
+  assert.equal(warmupP95([7]), 7);
+  assert.equal(warmupP95(Array.from({ length: 100 }, (_, index) => index + 1)), 95);
+  const fullWindow = (value) => Array.from({ length: LOAD_WARMUP.windowSize }, () => value);
+  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs)), true, 'the limit itself is accepted');
+  assert.equal(warmupReady(fullWindow(LOAD_WARMUP.p95LimitMs + 0.1)), false);
+  assert.equal(warmupReady(fullWindow(10).slice(1)), false, 'a window shorter than windowSize is not enough');
+  assert.equal(warmupReady([...fullWindow(1000), ...fullWindow(10)]), true, 'only the latest window counts');
+  assert.ok(LOAD_WARMUP.maxSeconds > 0 && LOAD_WARMUP.stableBatches > 1);
+  assert.equal(LOAD_WARMUP.batchIntervalMs, LOAD_WARMUP.batchSize * 1000 / LOAD_PLAN.requestsPerSecond);
 });
 
 test('metric names stay valid k6 identifiers', () => {

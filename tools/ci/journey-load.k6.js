@@ -13,6 +13,7 @@ import {
   FIRST_BUNDLE,
   K6_OUTPUT_FILES,
   LOAD_PLAN,
+  LOAD_WARMUP,
   SECOND_BUNDLE,
   assertLoopbackOrigin,
   buildCorpus,
@@ -30,6 +31,8 @@ import {
   swapStrictWindows,
   swapWindowIndexAt,
   swapWindowMetricName,
+  warmupP95,
+  warmupReady,
 } from './journey-load-contract.mjs';
 
 const baseUrl = __ENV.JOURNEY_LOAD_BASE_URL;
@@ -44,7 +47,7 @@ const SEARCH_PATH = '/api/v3/journeys/search';
 const PRE_ALLOCATED_VUS = 64;
 const MAX_VUS = 128;
 const SETUP_WARMUP_PASSES = 3;
-const SETUP_TIMEOUT = '120s';
+const SETUP_TIMEOUT = '180s';
 const MILLIS_PER_SECOND = 1000;
 const REQUESTS_PER_PHASE_ID_BLOCK = 1_000_000;
 /** 단계마다 요청 ID 구간을 따로 쓰고, setup 요청은 그 뒤 구간을 써서 어느 요청도 ID가 겹치지 않는다. */
@@ -124,7 +127,51 @@ export function setup() {
       if (summary.status === 0 || summary.status >= 500) throw new Error(`warmup request failed with ${summary.status} ${summary.code}`);
     });
   }
+  warmUp(corpus, expected, fixture.bundles, setupSequence);
   return { corpus, expected, bundles: fixture.bundles };
+}
+
+/**
+ * 순차 예열만으로 끝내면 백그라운드 JIT 컴파일이 덜 끝난 서버가 측정 단계에 들어가 steady 지연이 치솟는다.
+ * 목표 도착률로 배치를 보내며 최근 창의 p95가 한도 안에서 연속으로 유지될 때까지 기다리고, 판정 경로까지 미리 실행한다.
+ */
+function warmUp(corpus, expected, bundles, startSequence) {
+  const { batchSize, batchIntervalMs, windowSize, stableBatches, p95LimitMs, maxSeconds } = LOAD_WARMUP;
+  const deadline = Date.now() + maxSeconds * MILLIS_PER_SECOND;
+  let sequence = startSequence;
+  let cursor = 0;
+  let durations = [];
+  let stable = 0;
+  while (Date.now() < deadline) {
+    const startedAt = Date.now();
+    const entries = Array.from({ length: batchSize }, (_, offset) => corpus[(cursor + offset) % corpus.length]);
+    cursor = (cursor + batchSize) % corpus.length;
+    const responses = http.batch(entries.map((entry) => ({
+      method: 'POST',
+      url: `${baseUrl}${SEARCH_PATH}`,
+      body: requestBody(entry, requestIdFor(sequence++)),
+      params: { headers: JSON_HEADERS },
+    })));
+    responses.forEach((response, offset) => {
+      const verdict = judgeResponse({
+        phase: 'steady',
+        entry: entries[offset],
+        actual: summarizeResponse(response.status, response.body),
+        expected: expected[entries[offset].index],
+        bundles,
+        facilityMode,
+      });
+      if (!verdict.ok) throw new Error(`warmup request failed: ${verdict.violation} entry=${entries[offset].index}`);
+      durations.push(response.timings.duration);
+    });
+    durations = durations.slice(-windowSize);
+    stable = warmupReady(durations) ? stable + 1 : 0;
+    if (stable >= stableBatches) return;
+    const remaining = batchIntervalMs - (Date.now() - startedAt);
+    if (remaining > 0) sleep(remaining / MILLIS_PER_SECOND);
+  }
+  const p95 = warmupP95(durations.slice(-windowSize));
+  throw new Error(`warmup did not stabilize within ${maxSeconds}s: p95 ${p95 === null ? '-' : p95.toFixed(1)}ms exceeds ${p95LimitMs}ms`);
 }
 
 function requireOk(response, what) {

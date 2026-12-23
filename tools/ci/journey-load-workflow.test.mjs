@@ -99,3 +99,13 @@ test('Backend #520 runs both server configurations in one nightly run and keeps 
   assert.match(k6Script, /const PRE_ALLOCATED_VUS = 64;/);
   assert.match(k6Script, /const MAX_VUS = 128;/);
 });
+
+test('Backend #520 warms the server at the target rate and refuses to start measuring before latency settles', () => {
+  assert.match(k6Script, /http\.batch\(/);
+  assert.match(k6Script, /warmupReady\(durations\)/);
+  assert.match(k6Script, /warmup did not stabilize within/);
+  const warmupCall = k6Script.indexOf('warmUp(corpus, expected, fixture.bundles, setupSequence)');
+  assert.ok(warmupCall > 0, 'setup must run the warmup barrier');
+  assert.ok(warmupCall < k6Script.indexOf('return { corpus, expected, bundles: fixture.bundles };'), 'the barrier must finish before scenarios start');
+  assert.match(k6Script, /sleep\(remaining \/ MILLIS_PER_SECOND\)/);
+});
