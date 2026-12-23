@@ -284,12 +284,13 @@ Color _facilityStatusNoticeIconColor(
   FacilityStatusSeverity severity,
   EasySubwayPalette colors,
 ) {
-  return switch (severity) {
-    FacilityStatusSeverity.blocked => colors.danger,
-    FacilityStatusSeverity.caution => colors.warn,
-    FacilityStatusSeverity.needsInfo => colors.info,
-    FacilityStatusSeverity.normal => colors.good,
+  final colorsBySeverity = <FacilityStatusSeverity, Color>{
+    FacilityStatusSeverity.blocked: colors.danger,
+    FacilityStatusSeverity.caution: colors.warn,
+    FacilityStatusSeverity.needsInfo: colors.info,
+    FacilityStatusSeverity.normal: colors.good,
   };
+  return colorsBySeverity[severity] ?? colors.good;
 }
 
 class _FacilityDetailSectionTitle extends StatelessWidget {

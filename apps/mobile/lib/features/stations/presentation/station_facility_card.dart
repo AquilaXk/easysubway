@@ -179,33 +179,37 @@ class StationFacilityCard extends StatelessWidget {
   }
 
   Widget _facilityStatusBadge(StationFacilityInfo facility) {
-    return switch (facility.statusPresentation.severity) {
-      FacilityStatusSeverity.blocked => SubwayBadge.danger(
+    final severity = facility.statusPresentation.severity;
+    if (severity == FacilityStatusSeverity.blocked) {
+      return SubwayBadge.danger(
         label: facility.statusTitle,
         iconName: 'alert-triangle',
         fontSize: 11,
         iconSize: 12,
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      ),
-      FacilityStatusSeverity.caution => SubwayBadge.warn(
+      );
+    }
+    if (severity == FacilityStatusSeverity.caution) {
+      return SubwayBadge.warn(
         label: facility.statusTitle,
         iconName: 'alert-circle',
         fontSize: 11,
         iconSize: 12,
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      ),
-      FacilityStatusSeverity.needsInfo => SubwayBadge.primary(
-        label: facility.statusTitle,
-        iconName: 'info-circle',
-        fontSize: 11,
-        iconSize: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      ),
-      FacilityStatusSeverity.normal => SubwayBadge.good(
-        label: facility.statusTitle,
-        fontSize: 11,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      ),
-    };
+      );
+    }
+    return severity == FacilityStatusSeverity.needsInfo
+        ? SubwayBadge.primary(
+            label: facility.statusTitle,
+            iconName: 'info-circle',
+            fontSize: 11,
+            iconSize: 12,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          )
+        : SubwayBadge.good(
+            label: facility.statusTitle,
+            fontSize: 11,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          );
   }
 }

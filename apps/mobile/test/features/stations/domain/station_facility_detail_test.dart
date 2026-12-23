@@ -76,6 +76,12 @@ void main() {
     final floorOnly = _facility(floorFrom: 'B1');
     expect(floorOnly.detailFloorLabel, 'B1');
     expect(floorOnly.detailLocationLabel, '');
+
+    expect(_facility(floorTo: '1F').detailFloorLabel, '1F');
+    expect(
+      _facility(description: '미설치 (count=0) 공공데이터 API 기준').detailLocationLabel,
+      '',
+    );
   });
 
   test('상세 없는 시설의 카드 시맨틱은 상세 보기 동작을 안내하지 않는다', () {
