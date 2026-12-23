@@ -16,6 +16,17 @@ vulnerabilities:
       - pkg:maven/org.springframework/spring-web@6.2.19
     expired_at: 2027-02-05
     statement: "spring-web 6.2.19 EscapedErrors XSS 취약점(GHSA-549f-4rpc-3rw9) — EscapedErrors/th:utext 미사용, Spring 6.2 OSS 패치 없음. Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-47889
+    purls:
+      - pkg:maven/org.springframework/spring-web@6.2.19
+    expired_at: 2027-02-05
+    statement: "spring-web 6.2.19 Jetty 12 Core reactive adapter SameSite 응답 쿠키 누락 취약점(GHSA-53cv-4frm-9p27) — 백엔드는 servlet MVC·Tomcat만 쓰고 WebFlux·Jetty reactive adapter 미사용, Spring 6.2 OSS 패치 없음(7.0.9만 패치). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-59414
+    purls:
+      - pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.15
+      - pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.15
+    expired_at: 2027-02-05
+    statement: "Spring Boot 3.5.15 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure EndpointRequest·PathRequest trailing slash 경로 정규화 우회 취약점(GHSA-qrf8-rpgm-gx6r) — 명시적 requestMatchers만 쓰고 두 matcher 미사용, Boot 3.5 계열 OSS 패치 없음(4.0.10·4.1.3만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
 
 misconfigurations:
   - id: KSV-0056

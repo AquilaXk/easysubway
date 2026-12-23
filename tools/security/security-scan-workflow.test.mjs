@@ -80,8 +80,18 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   const vulnSection = ignore.slice(ignore.indexOf("vulnerabilities:"), ignore.indexOf("misconfigurations:"));
   const entries = vulnSection.split(/\n  - id: /).slice(1);
   assert.ok(entries.length >= 1, "expected audited Spring 6.2.19 entries");
+  const allowedPurls = new Set([
+    "pkg:maven/org.springframework/spring-webmvc@6.2.19",
+    "pkg:maven/org.springframework/spring-web@6.2.19",
+    "pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.15",
+    "pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.15",
+  ]);
   for (const entry of entries) {
-    assert.match(entry, /purls:\n      - pkg:maven\/org\.springframework\/spring-(?:webmvc|web)@6\.2\.19/);
+    const purls = [...entry.matchAll(/^      - (pkg:maven\/\S+)$/gmu)].map((match) => match[1]);
+    assert.ok(purls.length >= 1, "each vulnerability exception needs at least one purl");
+    for (const purl of purls) {
+      assert.equal(allowedPurls.has(purl), true, `unexpected vulnerability exception purl ${purl}`);
+    }
     assert.match(entry, /expired_at: 2027-02-05/);
     assert.match(entry, /statement: "[^"]{20,}"/);
   }
@@ -99,6 +109,61 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   );
   assert.match(dockerfile, /rm -f \/usr\/bin\/pebble/);
   assert.match(dockerfile, /rm -rf \/var\/lib\/apt\/lists\/\*/);
+});
+
+test("backend/osv-scanner.toml CVE exceptions and .trivyignore.yaml vulnerabilities match exactly with measured lockfile purls", () => {
+  const ignore = read(".trivyignore.yaml");
+  const osv = read("backend/osv-scanner.toml");
+  const lockedCoordinates = new Set(read("backend/gradle.lockfile").split("\n").map((line) => line.split("=")[0]));
+
+  // 설계: OSV 각 IgnoredVulns의 reason은 정확히 하나의 CVE ID를 명시한다.
+  // GHSA→CVE 대응이 reason에 없는 항목은 허용하지 않으므로 양쪽 CVE ID 집합을 직접 비교한다.
+  const osvByCve = new Map();
+  for (const block of osv.split("[[IgnoredVulns]]").slice(1)) {
+    const ghsa = /^id = "(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})"$/mu.exec(block)?.[1];
+    assert.ok(ghsa, "each OSV exception needs one GHSA id");
+    const reason = /^reason = "([^"]{20,})"$/mu.exec(block)?.[1];
+    assert.ok(reason, `OSV exception ${ghsa} needs a reviewed reason`);
+    const cves = [...new Set(reason.match(/\bCVE-\d{4}-\d{4,}\b/gu) ?? [])];
+    assert.equal(cves.length, 1, `OSV exception ${ghsa} must name exactly one CVE in reason`);
+    const [cve] = cves;
+    assert.equal(osvByCve.has(cve), false, `duplicate OSV exception for ${cve}`);
+    const ignoreUntil = /^ignoreUntil = (\d{4}-\d{2}-\d{2})$/mu.exec(block)?.[1];
+    assert.ok(ignoreUntil, `OSV exception ${ghsa} needs ignoreUntil`);
+    osvByCve.set(cve, { ghsa, ignoreUntil });
+  }
+
+  const vulnSection = ignore.slice(ignore.indexOf("vulnerabilities:"), ignore.indexOf("misconfigurations:"));
+  const trivyByCve = new Map();
+  for (const entry of vulnSection.split(/\n  - id: /).slice(1)) {
+    const cve = /^(CVE-\d{4}-\d{4,})$/mu.exec(entry)?.[1];
+    assert.ok(cve, "each Trivy vulnerability exception needs one CVE id");
+    assert.equal(trivyByCve.has(cve), false, `duplicate Trivy exception for ${cve}`);
+    const expiredAt = /^    expired_at: (\d{4}-\d{2}-\d{2})$/mu.exec(entry)?.[1];
+    assert.ok(expiredAt, `Trivy exception ${cve} needs expired_at`);
+    const statement = /^    statement: "([^"]{20,})"$/mu.exec(entry)?.[1];
+    assert.ok(statement, `Trivy exception ${cve} needs a statement`);
+    const purls = [...entry.matchAll(/^      - (pkg:maven\/\S+)$/gmu)].map((match) => match[1]);
+    assert.ok(purls.length >= 1, `Trivy exception ${cve} needs at least one purl`);
+    for (const purl of purls) {
+      const coordinate = /^pkg:maven\/([^/]+)\/([^@]+)@([^@]+)$/u.exec(purl);
+      assert.ok(coordinate, `Trivy exception ${cve} has malformed purl ${purl}`);
+      const [, group, artifact, version] = coordinate;
+      assert.equal(
+        lockedCoordinates.has(`${group}:${artifact}:${version}`),
+        true,
+        `Trivy exception ${cve} purl ${purl} must match backend/gradle.lockfile`,
+      );
+    }
+    trivyByCve.set(cve, { expiredAt, statement });
+  }
+
+  assert.deepEqual([...trivyByCve.keys()].sort(), [...osvByCve.keys()].sort());
+  for (const [cve, trivy] of trivyByCve) {
+    const osvEntry = osvByCve.get(cve);
+    assert.equal(trivy.expiredAt, osvEntry.ignoreUntil, `${cve} expiry must match OSV ignoreUntil`);
+    assert.match(trivy.statement, new RegExp(osvEntry.ghsa), `${cve} statement must reference ${osvEntry.ghsa}`);
+  }
 });
 
 test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, and unique", () => {
