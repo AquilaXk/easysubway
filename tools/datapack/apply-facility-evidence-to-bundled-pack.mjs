@@ -20,7 +20,10 @@ const DEFAULT_CANONICAL_PACK = "tools/datapack/release/nationwide-production-can
 const DEFAULT_INVENTORY = "tools/datapack/source-inventory.json";
 const DEFAULT_PACK = "apps/mobile/assets/datapacks/nationwide.sqlite.gz";
 const DEFAULT_INDEX = "apps/mobile/assets/datapacks/index.json";
-const FACILITY_TYPES = new Set(["ELEVATOR", "ESCALATOR", "WHEELCHAIR_LIFT", "ACCESSIBILITY_STATUS_PROBE"]);
+const FACILITY_TYPES = new Set([
+  "ELEVATOR", "ESCALATOR", "WHEELCHAIR_LIFT", "ACCESSIBILITY_STATUS_PROBE",
+  "CUSTOMER_CENTER", "NURSING_ROOM", "WHEELCHAIR_CHARGER", "TOILET", "ACCESSIBLE_TOILET",
+]);
 
 function option(name, fallback) {
   const index = process.argv.indexOf(name);

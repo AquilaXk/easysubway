@@ -2410,7 +2410,7 @@ function kricStandardFixture() {
   const ev1 = { dtlLoc: "1번출구", grndDvCd: "1", gubun: "EV", imgPath: null, mlFmlDvCd: null, stinFlor: 1, trfcWeakDvCd: null };
   const ev2 = { ...ev1, dtlLoc: "대합실", grndDvCd: "2" };
   const lift = { ...ev1, dtlLoc: "환승통로", gubun: "WCLF" };
-  const toilet = { ...ev1, dtlLoc: "화장실", gubun: "TOLT" };
+  const toilet = { ...ev1, dtlLoc: "화장실", gubun: "TOLT", trfcWeakDvCd: "1" };
   const query = (stationId, stinCd, rows, overrides = {}) => ({
     stationId, lineId: "line-1", railOprIsttCd: "S1", lnCd: "1", stinCd,
     providerResultCode: "00", status: "PRESENT", terminalPolicy: null, providerRecordHash: sha256(JSON.stringify(rows)), rows, ...overrides,
@@ -2437,7 +2437,7 @@ function kricStandardFixture() {
       { stationId: "station-i", lineId: "line-i", facilityType: "ELEVATOR", evidenceKind: "EXISTS", sourceId: "incheon-transit-accessibility" },
     ],
   };
-  return { snapshot, pack, rows: { ev1, ev2, lift }, otherSource, baseKric };
+  return { snapshot, pack, rows: { ev1, ev2, lift, toilet }, otherSource, baseKric };
 }
 
 test("#3036 수도권 KRIC 조회마다 승강기·휠체어리프트를 팩 시설로 싣고 기반 팩의 KRIC 행은 head snapshot 행으로 바뀐다", () => {
@@ -2448,6 +2448,7 @@ test("#3036 수도권 KRIC 조회마다 승강기·휠체어리프트를 팩 시
   assert.deepEqual(kricFacilities.map(({ id }) => id).sort(), [
     kricStandardFacilityId("station-a", "ELEVATOR", rows.ev1),
     kricStandardFacilityId("station-a", "ELEVATOR", rows.ev2),
+    kricStandardFacilityId("station-a", "TOILET", rows.toilet),
     kricStandardFacilityId("station-b", "WHEELCHAIR_LIFT", rows.lift),
   ].sort());
   assert.equal(kricFacilities.filter(({ id }) => id === baseKric.id).length, 1, "기반 팩과 같은 id는 한 번만 남는다");
@@ -2464,6 +2465,7 @@ test("#3036 수도권 KRIC 조회마다 승강기·휠체어리프트를 팩 시
   assert.deepEqual(kricEvidence.map(({ stationId, facilityType, evidenceKind }) => `${stationId}|${facilityType}|${evidenceKind}`).sort(), [
     "station-a|ELEVATOR|EXISTS",
     "station-a|ESCALATOR|UNKNOWN",
+    "station-a|TOILET|EXISTS",
     "station-a|WHEELCHAIR_LIFT|NOT_EXISTS",
     "station-b|ELEVATOR|NOT_EXISTS",
     "station-b|ESCALATOR|UNKNOWN",
@@ -2488,6 +2490,37 @@ test("#3036 수도권 KRIC 조회마다 승강기·휠체어리프트를 팩 시
   }
   assert.equal(result.stationFacilityEvidence.some((row) => row.stationId === "station-t"), false, "결과 03 조회는 부재를 만들지 않는다");
   assert.deepEqual(result.stationFacilityEvidence.filter((row) => !isKricStandard(row)), [pack.stationFacilityEvidence[1]]);
+});
+
+test("#3036 KRIC ELEC/FEED/INFO/TOLT 행은 정적 편의시설로 싣고 TOLT는 교통약자 구분으로 나눈다", () => {
+  const { snapshot, pack } = kricStandardFixture();
+  const query = snapshot.queries[0];
+  const row = (gubun, dtlLoc, extra = {}) => ({
+    dtlLoc, grndDvCd: "2", gubun, imgPath: null, mlFmlDvCd: null, stinFlor: 1, trfcWeakDvCd: null, ...extra,
+  });
+  const rows = [
+    row("ELEC", "역무실 앞"),
+    row("INFO", "대합실 고객안내센터"),
+    row("FEED", "고객안내센터 내"),
+    row("TOLT", "대합실 화장실", { mlFmlDvCd: "1", trfcWeakDvCd: "1" }),
+    row("TOLT", "대합실 교통약자 화장실", { mlFmlDvCd: "2", trfcWeakDvCd: "2" }),
+  ];
+  const withConvenience = { ...snapshot, queries: [{ ...query, rows, providerRecordHash: sha256(JSON.stringify(rows)) }, ...snapshot.queries.slice(1)] };
+  const result = withCapitalKricFacilities({ pack, snapshot: withConvenience });
+  const convenienceTypes = new Set(["CUSTOMER_CENTER", "NURSING_ROOM", "WHEELCHAIR_CHARGER", "TOILET", "ACCESSIBLE_TOILET"]);
+  const convenience = result.facilities.filter((facility) => isKricStandard(facility) && convenienceTypes.has(facility.type));
+  assert.deepEqual(new Set(convenience.map(({ type }) => type)), convenienceTypes);
+  for (const facility of convenience) {
+    assert.equal(facility.description, rows.find((candidate) => sha256(JSON.stringify(candidate)).slice(0, 16) === facility.providerRecordHash.slice(0, 16))?.dtlLoc);
+    assert.equal(facility.installationStatus, "INSTALLED");
+    assert.equal(facility.operationalStatus, "UNKNOWN");
+    assert.equal(facility.floorFrom, "B1");
+  }
+  const evidence = result.stationFacilityEvidence.filter((row) => isKricStandard(row) && convenienceTypes.has(row.facilityType));
+  assert.deepEqual(new Set(evidence.map(({ facilityType }) => facilityType)), convenienceTypes);
+  assert.ok(evidence.every(({ evidenceKind, installationStatus }) => evidenceKind === "EXISTS" && installationStatus === "INSTALLED"));
+  const wrongWeak = { ...snapshot, queries: [{ ...query, rows: [row("TOLT", "화장실", { trfcWeakDvCd: "3" })] }] };
+  assert.throws(() => withCapitalKricFacilities({ pack, snapshot: wrongWeak }), /unknown KRIC toilet traffic-weak code: 3/);
 });
 
 test("#3036 팩 역-노선에 없는 KRIC 조회와 terminal 정책 밖 결과 03은 조용히 버리지 않고 실패한다", () => {
@@ -2525,27 +2558,30 @@ test("#3036 실제 snapshot의 환승역 고정 사례는 다른 노선 조회�
   assert.deepEqual(kricEvidenceState(result, sindang, lineId("수도권 6호선"), "WHEELCHAIR_LIFT"), ["EXISTS", "STATIC_LOCATION"]);
 });
 
-test("#3036 후보가 고정한 KRIC snapshot의 결과 00 조회 254개(수도권 212 + 대전·광주 42, 시설 보유 201역)가 모두 팩 시설·상태 증거가 되고 에스컬레이터 부재는 없다", async () => {
+test("#3036 후보가 고정한 KRIC snapshot의 결과 00 조회 254개(수도권 212 + 대전·광주 42, 시설 보유 241역)가 모두 팩 시설·상태 증거가 되고 에스컬레이터 부재는 없다", async () => {
   const { snapshot, pack, stationId } = await pinnedCapitalKricInputs();
   const result = withCapitalKricFacilities({ pack, snapshot });
   const isRegionalQuery = ({ railOprIsttCd }) => railOprIsttCd === "DJ" || railOprIsttCd === "GJ";
   const present = snapshot.queries.filter(({ providerResultCode }) => providerResultCode === "00");
   const capitalPresent = present.filter((query) => !isRegionalQuery(query));
   const regionalPresent = present.filter(isRegionalQuery);
-  const routeRows = (query) => [...new Set(query.rows
-    .filter(({ gubun }) => isRegionalQuery(query) ? gubun === "WCLF" : (gubun === "EV" || gubun === "WCLF"))
+  const convenienceCodes = new Set(["ELEC", "FEED", "INFO", "TOLT"]);
+  const facilityRows = (query) => [...new Set(query.rows
+    .filter(({ gubun }) => convenienceCodes.has(gubun) || (isRegionalQuery(query) ? gubun === "WCLF" : (gubun === "EV" || gubun === "WCLF")))
     .map((row) => JSON.stringify(row)))];
+  const convenienceEvidenceCount = (query) => new Set(query.rows
+    .map(rawConvenienceFacilityType).filter(Boolean)).size;
   const kricFacilities = result.facilities.filter(isKricStandard);
   const kricEvidence = result.stationFacilityEvidence.filter(isKricStandard);
 
   assert.equal(present.length, 254);
   assert.equal(capitalPresent.length, 212);
   assert.equal(regionalPresent.length, 42);
-  assert.equal(new Set(kricFacilities.map(({ stationId }) => stationId)).size, 201);
-  assert.equal(kricFacilities.length, present.reduce((sum, query) => sum + routeRows(query).length, 0));
+  assert.equal(new Set(kricFacilities.map(({ stationId }) => stationId)).size, 241);
+  assert.equal(kricFacilities.length, present.reduce((sum, query) => sum + facilityRows(query).length, 0));
   assert.deepEqual(
     new Set(kricFacilities.map(({ stationId, lineId }) => `${stationId}|${lineId}`)),
-    new Set(present.filter((query) => routeRows(query).length > 0).map(({ stationId, lineId }) => `${stationId}|${lineId}`)),
+    new Set(present.filter((query) => facilityRows(query).length > 0).map(({ stationId, lineId }) => `${stationId}|${lineId}`)),
   );
   assert.equal(new Set(kricFacilities.map(({ id }) => id)).size, kricFacilities.length);
   for (const base of pack.facilities.filter(isKricStandard)) {
@@ -2555,8 +2591,8 @@ test("#3036 후보가 고정한 KRIC snapshot의 결과 00 조회 254개(수도�
   assert.equal(new Set(kricEvidence.map(evidenceKey)).size, kricEvidence.length, "(역, 노선, 유형)마다 증거는 하나다");
   assert.equal(
     kricEvidence.length,
-    capitalPresent.length * 3 + regionalPresent.length,
-    "수도권 결과 00 조회마다 세 칸, 대전·광주 결과 00 조회마다 휠체어리프트 한 칸을 채운다",
+    capitalPresent.length * 3 + regionalPresent.length + present.reduce((sum, query) => sum + convenienceEvidenceCount(query), 0),
+    "수도권 결과 00 조회마다 경로 시설 세 칸, 대전·광주 결과 00 조회마다 휠체어리프트 한 칸, 원문에 있는 편의시설 유형마다 EXISTS 한 칸을 채운다",
   );
   assert.deepEqual(new Set(kricEvidence.filter(({ facilityType }) => facilityType === "ESCALATOR").map(({ evidenceKind }) => evidenceKind)), new Set(["UNKNOWN"]));
   const terminal = snapshot.queries.filter(({ providerResultCode }) => providerResultCode === "03");
@@ -2650,7 +2686,7 @@ test("#3036 결과 03이 없어 조회별 코드를 쓰지 않는 snapshot도 �
   const variant = nonMixedKricSnapshot(snapshot);
   assert.equal(variant.queries.some((query) => "providerResultCode" in query), false);
   const distribution = {
-    "EXISTS:STATIC_LOCATION": 228,
+    "EXISTS:STATIC_LOCATION": 1166,
     "UNKNOWN:SOURCE_DOES_NOT_COVER_TYPE": 212,
     "UNKNOWN:STATION_LINE_NOT_QUERIED": 54,
     "NOT_EXISTS:EXHAUSTIVE_LIST_ABSENCE": 181,
@@ -2675,6 +2711,11 @@ test("#3036 혼합 snapshot에서 조회별 결과 코드가 빠진 조회는 �
   );
 });
 
+const rawConvenienceFacilityType = (row) => row.gubun === "ELEC" ? "WHEELCHAIR_CHARGER"
+  : row.gubun === "FEED" ? "NURSING_ROOM"
+    : row.gubun === "INFO" ? "CUSTOMER_CENTER"
+      : row.gubun === "TOLT" ? (row.trfcWeakDvCd === "2" ? "ACCESSIBLE_TOILET" : "TOILET") : null;
+
 // 구현(lib)을 거치지 않고 원문 행에서 직접 쓴 규칙이다. 결과 03이 아닌 조회가 조회된 것이다(혼합 snapshot의 00, 조회별 코드가 없는 snapshot의 모든 조회).
 // 승강기·휠체어리프트는 목록에 없을 때, 그 역의 팩 역-노선이 모두 조회됐고 어느 조회에도 없어야 부재다(대전·광주는 휠체어리프트 칸만 생성).
 function assertKricEvidenceMatchesRawRules({ snapshot, pack }) {
@@ -2695,19 +2736,26 @@ function assertKricEvidenceMatchesRawRules({ snapshot, pack }) {
   };
   const actual = new Map(result.stationFacilityEvidence.filter(isKricStandard)
     .map((row) => [`${row.stationId}|${row.lineId}|${row.facilityType}`, `${row.evidenceKind}:${row.statusMeaning}`]));
-  const expected = new Map(queried.flatMap((query) => (
-    isRegionalQuery(query) ? ["WHEELCHAIR_LIFT"] : Object.keys(KRIC_PACK_EVIDENCE_TYPES)
-  ).map((facilityType) => [`${query.stationId}|${query.lineId}|${facilityType}`, expectedState(query, facilityType)])));
+  const expected = new Map();
+  for (const query of queried) {
+    const routeTypes = isRegionalQuery(query) ? ["WHEELCHAIR_LIFT"] : Object.keys(KRIC_PACK_EVIDENCE_TYPES);
+    for (const facilityType of routeTypes) {
+      expected.set(`${query.stationId}|${query.lineId}|${facilityType}`, expectedState(query, facilityType));
+    }
+    for (const facilityType of new Set(query.rows.map(rawConvenienceFacilityType).filter(Boolean))) {
+      expected.set(`${query.stationId}|${query.lineId}|${facilityType}`, "EXISTS:STATIC_LOCATION");
+    }
+  }
 
-  assert.equal(expected.size, 678);
+  assert.equal(expected.size, 1616);
   assert.deepEqual([...actual].sort(), [...expected].sort());
 }
 
-test("#3036 실제 snapshot의 678개 KRIC 증거는 원문 행에서 직접 쓴 규칙의 상태·의미와 모두 같다", async () => {
+test("#3036 실제 snapshot의 1,616개 KRIC 증거는 원문 행에서 직접 쓴 규칙의 상태·의미와 모두 같다", async () => {
   assertKricEvidenceMatchesRawRules(await pinnedCapitalKricInputs());
 });
 
-test("#3036 조회별 코드를 쓰지 않는 snapshot 모양의 678개 KRIC 증거도 같은 원문 규칙과 모두 같다", async () => {
+test("#3036 조회별 코드를 쓰지 않는 snapshot 모양의 1,616개 KRIC 증거도 같은 원문 규칙과 모두 같다", async () => {
   const { snapshot, pack } = await pinnedCapitalKricInputs();
   assertKricEvidenceMatchesRawRules({ snapshot: nonMixedKricSnapshot(snapshot), pack });
 });
@@ -2756,6 +2804,7 @@ test("#3036 에스컬레이터 snapshot은 결과 00 역-노선의 원천 밖 UN
   const expectedCells = [
     `station-a|ELEVATOR|${KRIC_STANDARD}:EXISTS:STATIC_LOCATION`,
     `station-a|ESCALATOR|${KRIC_ESCALATOR}:EXISTS:STATIC_LOCATION`,
+    `station-a|TOILET|${KRIC_STANDARD}:EXISTS:STATIC_LOCATION`,
     `station-a|WHEELCHAIR_LIFT|${KRIC_STANDARD}:NOT_EXISTS:EXHAUSTIVE_LIST_ABSENCE`,
     `station-b|ELEVATOR|${KRIC_STANDARD}:NOT_EXISTS:EXHAUSTIVE_LIST_ABSENCE`,
     `station-b|ESCALATOR|${KRIC_STANDARD}:UNKNOWN:SOURCE_DOES_NOT_COVER_TYPE`,
@@ -2767,6 +2816,7 @@ test("#3036 에스컬레이터 snapshot은 결과 00 역-노선의 원천 밖 UN
   const expectedFacilityIds = [
     escalatorFacilities[0].id, "facility-incheon-1",
     kricStandardFacilityId("station-a", "ELEVATOR", rows.ev1), kricStandardFacilityId("station-a", "ELEVATOR", rows.ev2),
+    kricStandardFacilityId("station-a", "TOILET", rows.toilet),
     kricStandardFacilityId("station-b", "WHEELCHAIR_LIFT", rows.lift),
   ].sort();
   assert.deepEqual(result.facilities.map(({ id }) => id).sort(), expectedFacilityIds);
@@ -2869,7 +2919,7 @@ test("#3036 전국 후보 팩의 KRIC 시설·증거는 fan-in head snapshot 하
   const head = fanIn.selectedSources.find(({ sourceId }) => sourceId === KRIC_STANDARD).snapshotId;
   const kricRows = [...finalPack.facilities, ...finalPack.stationFacilityEvidence].filter(isKricStandard);
   assert.deepEqual([...new Set(kricRows.map(({ sourceSnapshotId }) => sourceSnapshotId))], [head]);
-  assert.equal(new Set(finalPack.facilities.filter(isKricStandard).map(({ stationId }) => stationId)).size, 201);
+  assert.equal(new Set(finalPack.facilities.filter(isKricStandard).map(({ stationId }) => stationId)).size, 241);
   assert.deepEqual(finalPack.stationFacilityEvidence
     .filter((row) => isKricStandard(row) && row.facilityType === "ESCALATOR" && row.evidenceKind !== "UNKNOWN"), []);
   const ids = finalPack.facilities.map(({ id }) => id);

@@ -4409,7 +4409,7 @@
           "productionUseAllowed": true,
           "coverageStatus": "SOURCE_INVENTORY_COVERED",
           "updateFrequency": "daily",
-          "unsupportedNotes": "production use is limited to official EV/ES/WCLF facility codes in the fresh exhaustive query snapshot"
+          "unsupportedNotes": "official EV/ES/WCLF codes drive route-relevant facility evidence; official ELEC/FEED/INFO/TOLT codes are consumed only as static convenience facilities from rows present in the fresh query snapshot"
         }
       },
       "admissionEvidence": {

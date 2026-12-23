@@ -8,6 +8,7 @@ import {
   KRIC_REGIONAL_WHEELCHAIR_LIFT_LINE_SCOPES,
   KRIC_STANDARD_SOURCE_ID,
   isKricRegionalWheelchairLiftQuery,
+  kricQueryConvenienceFacilities,
   kricQueryFacilities,
   kricQueryResultCode,
   kricStationContexts,
@@ -222,8 +223,10 @@ export function withCapitalKricFacilities({ pack, snapshot }) {
   const facilities = [];
   const evidence = [];
   for (const query of queries) {
-    const observed = kricQueryFacilities({ snapshot, query, stationName: stationNames.get(query.stationId), stationContexts });
-    const rows = observed.facilities.map(({ id, type, name, floorFrom, description, providerFacilityRef, providerRecordHash, evidenceHash }) => ({
+    const stationName = stationNames.get(query.stationId);
+    const observed = kricQueryFacilities({ snapshot, query, stationName, stationContexts });
+    const convenienceFacilities = kricQueryConvenienceFacilities({ snapshot, query, stationName });
+    const rows = [...observed.facilities, ...convenienceFacilities].map(({ id, type, name, floorFrom, description, providerFacilityRef, providerRecordHash, evidenceHash }) => ({
       id,
       stationId: query.stationId,
       lineId: query.lineId,

@@ -7,7 +7,7 @@
   "builderGitSha": "46ce06c2264fa9eea87ca3557b87b2fcee2fe31c",
   "builderVersion": "build-datapack.mjs@26",
   "fixturePath": "tools/datapack/release/nationwide-production-canonical-pack.json",
-  "fixtureSha256": "b8e49343fc066c97149d5d08fb22743e9d4bd3001bb5f645d9eac574afea5f26",
+  "fixtureSha256": "113f7e1c566327be530d86f0518a3f0b4e3e2f03bed832cafa68b5dd4b28f494",
   "assemblySourceIds": [
     "busan-transportation-accessibility",
     "busan-transportation-route-topology",
@@ -760,7 +760,7 @@
   "itxTopologyEvidencePath": "tools/datapack/itx-cheongchun-topology-evidence-20261220184248623.json",
   "itxTopologyEvidenceSha256": "8c57aa23bb6635cdc72bbfcba30bf664489c244e311694c831888a1d5cda8113",
   "approvedAliasLedgerHash": "4e297100e843ff403f6a07adaadfec05a0afe507c9869307f8dcf9c14e869cb4",
-  "facilityEvidenceLedgerHash": "3683b90b62c0cdceb5565531ec23b4830a030a4d8599f20234579aa4c17a7f26",
+  "facilityEvidenceLedgerHash": "fc010210dbda1d224de6b54feb52b547967a7e87526302edb47c49c59a9857c4",
   "routeEvidenceLedgerHash": "bdf0c82069a5a8993ce958fd4ee03259c10886f19286f2e2a5f8e2107ce2c7c4",
   "approvedOverrideSetHash": "ee5364319442d0bb4590d83e149631635c65ab59f1f3254fdbf196e04ec0f3cd"
 }

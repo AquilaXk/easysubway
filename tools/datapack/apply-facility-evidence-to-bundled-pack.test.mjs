@@ -108,10 +108,21 @@ test("canonicalFacilityRows normalizes canonical rows to SQLite-ready values and
   assert.equal(rows.evidence[0].strictRouteEligible, 0);
 });
 
+test("canonicalFacilityRows accepts approved convenience facility types", () => {
+  for (const type of ["CUSTOMER_CENTER", "NURSING_ROOM", "WHEELCHAIR_CHARGER", "TOILET", "ACCESSIBLE_TOILET"]) {
+    const rows = canonicalFacilityRows({
+      facilities: [facility({ type })],
+      stationFacilityEvidence: [evidence({ facilityType: type })],
+    });
+    assert.equal(rows.facilities[0].type, type);
+    assert.equal(rows.evidence[0].facilityType, type);
+  }
+});
+
 test("canonicalFacilityRows rejects missing, unsupported, and duplicate rows", () => {
   assert.throws(() => canonicalFacilityRows({ facilities: [], stationFacilityEvidence: [evidence()] }), /missing/);
   assert.throws(
-    () => canonicalFacilityRows({ facilities: [facility({ type: "TOILET" })], stationFacilityEvidence: [evidence()] }),
+    () => canonicalFacilityRows({ facilities: [facility({ type: "RAMP" })], stationFacilityEvidence: [evidence()] }),
     /unsupported canonical facility type/,
   );
   assert.throws(

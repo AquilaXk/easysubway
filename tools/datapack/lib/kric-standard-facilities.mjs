@@ -11,9 +11,15 @@ export const kricFacilityJournalSourceId = (journal) => (Object.hasOwn(journal, 
 // KRIC 정상 응답 결과 코드. 결과 03(terminal)은 시설 존재·부재를 말하지 않는다.
 export const KRIC_PRESENT_RESULT_CODE = "00";
 const KRIC_MIXED_SNAPSHOT_RESULT_CODE = "MIXED";
-// KRIC official stationCnvFacl contract: EV/ES/WCLF are the only route-relevant facility codes.
+// KRIC official stationCnvFacl contract: EV/ES/WCLF are the route-relevant facility codes.
 const FACILITY_TYPES = new Map([["EV", "ELEVATOR"], ["ES", "ESCALATOR"], ["WCLF", "WHEELCHAIR_LIFT"]]);
-const KRIC_FACILITY_CODES = new Set([...FACILITY_TYPES.keys(), "ELEC", "FEED", "INFO", "TOLT"]);
+// EV/ES/WCLF 외 공식 코드는 경로 판정에 쓰지 않는 정적 편의시설이다. 부재(NOT_EXISTS)를 만들지 않고
+// 원문 행이 있는 경우에만 시설과 EXISTS 증거를 싣는다. TOLT는 교통약자 구분(trfcWeakDvCd)으로 나눈다.
+const CONVENIENCE_FACILITY_TYPES = new Map([["ELEC", "WHEELCHAIR_CHARGER"], ["FEED", "NURSING_ROOM"], ["INFO", "CUSTOMER_CENTER"]]);
+export const KRIC_STANDARD_CONVENIENCE_FACILITY_TYPES = Object.freeze([
+  ...CONVENIENCE_FACILITY_TYPES.values(), "TOILET", "ACCESSIBLE_TOILET",
+]);
+const KRIC_FACILITY_CODES = new Set([...FACILITY_TYPES.keys(), ...CONVENIENCE_FACILITY_TYPES.keys(), "TOLT"]);
 export const KRIC_STANDARD_FACILITY_TYPES = Object.freeze([...FACILITY_TYPES.values()]);
 // stationCnvFacl 문서는 gubun ES를 적지만 실측(2026-10-22 snapshot 213조회, 2,019행)에서 ES는 0행이다.
 // 그래서 목록에 ES가 없다는 것은 부재가 아니라 UNKNOWN이다. production scope의 supportedV1Scope.facilityAbsenceCoverage KRIC 선언과 같아야 한다.
@@ -135,6 +141,9 @@ export function validateKricStandardProviderRows(queries) {
 // coverage report 결속이 쓰며, null인 증거는 결속하지 않는다.
 export function kricRowsOfType(snapshot, rows, facilityType, query) {
   if (!KRIC_FACILITY_PROFILES.has(snapshot?.sourceId)) return null;
+  if (snapshot.sourceId === KRIC_STANDARD_SOURCE_ID && KRIC_STANDARD_CONVENIENCE_FACILITY_TYPES.includes(facilityType)) {
+    return rows.filter((row) => kricConvenienceRowType(row) === facilityType);
+  }
   const profile = kricFacilityProfile(snapshot, query);
   if (!profile.reportedTypes.includes(facilityType)) return null;
   return rows.filter((row) => profile.rowType(row) === facilityType);
@@ -189,6 +198,21 @@ function supportedQueryRows(profile, query) {
   return supportedRows.toSorted((left, right) => codepointCompare(left.providerRecordHash, right.providerRecordHash));
 }
 
+function kricFacilityRow({ snapshot, query, stationName, row, type, idTag, number, providerRecordHash, floorFrom, providerCode }) {
+  const id = `facility-${query.stationId}-${type.toLowerCase()}-${idTag}-${providerRecordHash.slice(0, 16)}`;
+  if (id.length > FACILITY_ID_MAX_LENGTH) throw new Error(`facility identity exceeds ${FACILITY_ID_MAX_LENGTH} characters: ${id}`);
+  return {
+    id,
+    type,
+    name: `${stationName}역 ${type} ${number}`,
+    providerFacilityRef: `${query.railOprIsttCd}:${query.lnCd}:${query.stinCd}:${providerCode}:${providerRecordHash}`,
+    providerRecordHash,
+    floorFrom,
+    description: row.dtlLoc,
+    evidenceHash: hash({ snapshotId: snapshot.snapshotId, query: tuple(query), providerRecordHash }),
+  };
+}
+
 export function kricQueryFacilities({ snapshot, query, stationName, stationContexts }) {
   const profile = kricFacilityProfile(snapshot, query);
   const resultCode = kricQueryResultCode(query, snapshot);
@@ -197,18 +221,11 @@ export function kricQueryFacilities({ snapshot, query, stationName, stationConte
   const facilities = supportedQueryRows(profile, query).map(({ row, type, providerRecordHash }) => {
     const number = (counts.get(type) ?? 0) + 1;
     counts.set(type, number);
-    const id = `facility-${query.stationId}-${type.toLowerCase()}-${profile.idTag}-${providerRecordHash.slice(0, 16)}`;
-    if (id.length > FACILITY_ID_MAX_LENGTH) throw new Error(`facility identity exceeds ${FACILITY_ID_MAX_LENGTH} characters: ${id}`);
-    return {
-      id,
-      type,
-      name: `${stationName}역 ${type} ${number}`,
-      providerFacilityRef: `${query.railOprIsttCd}:${query.lnCd}:${query.stinCd}:${profile.providerCode(row)}:${providerRecordHash}`,
-      providerRecordHash,
+    return kricFacilityRow({
+      snapshot, query, stationName, row, type, idTag: profile.idTag, number, providerRecordHash,
       floorFrom: profile.floorFrom(row),
-      description: row.dtlLoc,
-      evidenceHash: hash({ snapshotId: snapshot.snapshotId, query: tuple(query), providerRecordHash }),
-    };
+      providerCode: profile.providerCode(row),
+    });
   });
   const listedOnQuery = new Set(facilities.map(({ type }) => type));
   const stationContext = stationContexts.get(query.stationId);
@@ -234,4 +251,44 @@ export function kricQueryFacilities({ snapshot, query, stationName, stationConte
     };
   });
   return { facilities, statusEvidence };
+}
+
+function kricConvenienceRowType(row) {
+  if (row.gubun === "TOLT") {
+    if (row.trfcWeakDvCd === "1") return "TOILET";
+    if (row.trfcWeakDvCd === "2") return "ACCESSIBLE_TOILET";
+    throw new Error(`unknown KRIC toilet traffic-weak code: ${row.trfcWeakDvCd ?? "<missing>"}`);
+  }
+  return CONVENIENCE_FACILITY_TYPES.get(row.gubun);
+}
+
+// stationCnvFacl 공식 편의시설 코드(ELEC/FEED/INFO/TOLT)를 정적 시설 행으로 읽는다.
+// 원문 행이 확인된 유형만 만들고, 목록에 없다는 이유로 부재나 UNKNOWN 상태를 만들지 않는다.
+export function kricQueryConvenienceFacilities({ snapshot, query, stationName }) {
+  if (snapshot?.sourceId !== KRIC_STANDARD_SOURCE_ID) return [];
+  const resultCode = kricQueryResultCode(query, snapshot);
+  if (resultCode !== KRIC_PRESENT_RESULT_CODE) throw new Error(`KRIC provider result is not ${KRIC_PRESENT_RESULT_CODE}: ${resultCode ?? "<missing>"}`);
+  const seenProviderRecordHashes = new Set();
+  const supportedRows = [];
+  for (const row of query.rows) {
+    if (!KRIC_FACILITY_CODES.has(row.gubun)) throw new Error(`unknown KRIC facility code: ${row.gubun}`);
+    const type = kricConvenienceRowType(row);
+    if (!type) continue;
+    const floorFrom = kricFloorLabel(row);
+    const providerRecordHash = hash(row);
+    if (seenProviderRecordHashes.has(providerRecordHash)) continue;
+    seenProviderRecordHashes.add(providerRecordHash);
+    supportedRows.push({ row, type, providerRecordHash, floorFrom });
+  }
+  const counts = new Map();
+  return supportedRows
+    .toSorted((left, right) => codepointCompare(left.providerRecordHash, right.providerRecordHash))
+    .map(({ row, type, providerRecordHash, floorFrom }) => {
+      const number = (counts.get(type) ?? 0) + 1;
+      counts.set(type, number);
+      return kricFacilityRow({
+        snapshot, query, stationName, row, type, idTag: "kric-standard", number, providerRecordHash, floorFrom,
+        providerCode: row.gubun,
+      });
+    });
 }

@@ -12,9 +12,9 @@
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "facilityEvidenceLedgerHash": {
-      "value": "3683b90b62c0cdceb5565531ec23b4830a030a4d8599f20234579aa4c17a7f26",
+      "value": "fc010210dbda1d224de6b54feb52b547967a7e87526302edb47c49c59a9857c4",
       "exporterKind": "facility-evidence",
-      "rowCount": 1591,
+      "rowCount": 2529,
       "ledgerSource": "tools/datapack/release/nationwide-production-canonical-pack.json"
     },
     "routeEvidenceLedgerHash": {
@@ -38,7 +38,7 @@
   },
   "fixturePath": {
     "value": "tools/datapack/release/nationwide-production-canonical-pack.json",
-    "sha256": "b8e49343fc066c97149d5d08fb22743e9d4bd3001bb5f645d9eac574afea5f26"
+    "sha256": "113f7e1c566327be530d86f0518a3f0b4e3e2f03bed832cafa68b5dd4b28f494"
   },
   "overrides": {
     "path": "tools/datapack/fixtures/admin-review-overrides.json",
