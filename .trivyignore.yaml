@@ -43,6 +43,11 @@ vulnerabilities:
       - pkg:maven/org.springframework.security/spring-security-web@6.5.11
     expired_at: 2027-02-05
     statement: "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(GHSA-vj7f-9q44-g5xv) — DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더 미사용, 자체 토큰 비교는 MessageDigest.isEqual 사용, 6.5 계열 OSS 패치 없음(7.0.7·7.1.1만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-59273
+    purls:
+      - pkg:maven/org.springframework.security/spring-security-web@6.5.11
+    expired_at: 2027-02-05
+    statement: "Spring Security 6.5.11 ELRequestMatcher 무제한 SpEL 평가 코드 실행 취약점(GHSA-jvvm-h938-83p5) — ELRequestMatcher 미사용, 명시적 requestMatchers만 사용하고 해당 타입 바인딩 경로 없음, 6.5 계열 OSS 패치 없음(7.0.9·7.1.3만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
 
 misconfigurations:
   - id: KSV-0056

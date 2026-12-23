@@ -104,6 +104,7 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   assert.match(ignore, /CVE-2026-47863[\s\S]*?GHSA-5jp2-w3vg-5w3x/);
   assert.match(ignore, /CVE-2026-47857[\s\S]*?GHSA-p9xf-3946-vr35/);
   assert.match(ignore, /CVE-2026-59276[\s\S]*?GHSA-vj7f-9q44-g5xv/);
+  assert.match(ignore, /CVE-2026-59273[\s\S]*?GHSA-jvvm-h938-83p5/);
   assert.doesNotMatch(ignore, /KSV-0118/);
   assert.doesNotMatch(ignore, /CVE-2026-9704[4-9]|CVE-2026-97053/);
   assert.doesNotMatch(ignore, /CVE-2026-150246/);
@@ -194,6 +195,7 @@ test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, a
     "GHSA-5jp2-w3vg-5w3x",
     "GHSA-p9xf-3946-vr35",
     "GHSA-vj7f-9q44-g5xv",
+    "GHSA-jvvm-h938-83p5",
   ]) {
     assert.equal(ids.has(id), true, `${id} must remain explicitly reviewed`);
   }

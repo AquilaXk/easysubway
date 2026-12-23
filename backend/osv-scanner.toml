@@ -41,3 +41,8 @@ reason = "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래
 id = "GHSA-vj7f-9q44-g5xv"
 ignoreUntil = 2027-02-05
 reason = "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(CVE-2026-59276)이나 백엔드는 DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더를 쓰지 않고 자체 토큰 비교에는 MessageDigest.isEqual을 쓴다. 6.5 계열 OSS 패치가 없고 7.0.7·7.1.1만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-jvvm-h938-83p5"
+ignoreUntil = 2027-02-05
+reason = "Spring Security 6.5.11 ELRequestMatcher가 제한 없는 SpEL 평가로 코드 실행을 허용하는 취약점(CVE-2026-59273)이나 백엔드는 ELRequestMatcher를 쓰지 않고 명시적 requestMatchers만 쓰며 해당 타입에 대한 데이터 바인딩 경로도 없다. 6.5 계열 OSS 패치가 없고 7.0.9·7.1.3만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
