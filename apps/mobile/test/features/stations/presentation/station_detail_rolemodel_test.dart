@@ -161,6 +161,13 @@ void main() {
   setUpAll(loadKoreanTestFont);
 
   group('역정보', () {
+    testWidgets('출구 섹션 제목은 참조 앱처럼 출구정보로 붙여 쓴다', (tester) async {
+      await _pump(tester);
+
+      expect(find.text('출구정보'), findsOneWidget);
+      expect(find.text('출구 정보'), findsNothing);
+    });
+
     testWidgets('묶음을 회색 상자로 감싸지 않는다', (tester) async {
       await _pump(tester);
 
@@ -186,11 +193,11 @@ void main() {
       expect(boxedTag, findsNothing);
     });
 
-    testWidgets('출구 정보가 시설정보보다 위에 있다', (tester) async {
+    testWidgets('출구정보가 시설정보보다 위에 있다', (tester) async {
       await _pump(tester);
 
       expect(
-        tester.getTopLeft(find.text('출구 정보')).dy,
+        tester.getTopLeft(find.text('출구정보')).dy,
         lessThan(tester.getTopLeft(find.text('시설정보')).dy),
       );
     });
@@ -271,7 +278,7 @@ void main() {
     });
   });
 
-  group('출구 정보', () {
+  group('출구정보', () {
     testWidgets('주변 시설 문장은 원천 설명 그대로, 제목 없이 쓴다', (tester) async {
       await _pump(tester);
 

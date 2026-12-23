@@ -121,14 +121,14 @@ void _registerStationDetailWidgetTests() {
         // 상시 안전 안내는 제거됐다(#1497).
         expect(find.text('이동 전 현장 안내와 역무원 안내를 확인해 주세요.'), findsNothing);
         expect(find.bySemanticsLabel('상록수역 자세한 안내, 수도권 2호선'), findsOneWidget);
-        // 참조 앱 IA: 방향 바 → 실시간 → 액션 → 출구 정보 → 시설정보 → 하위 안내
+        // 참조 앱 IA: 방향 바 → 실시간 → 액션 → 출구정보 → 시설정보 → 하위 안내
         await tester.scrollUntilVisible(
-          find.text('출구 정보'),
+          find.text('출구정보'),
           120,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('출구 정보'), findsOneWidget);
+        expect(find.text('출구정보'), findsOneWidget);
         expect(find.bySemanticsLabel('1번 출구, 출구 목록 열기'), findsOneWidget);
         // 출구와 엘리베이터 연결은 원천 확인 근거가 없어 쓰지 않는다(#511).
         expect(find.text('엘리베이터 연결'), findsNothing);
@@ -585,12 +585,12 @@ void _registerStationDetailWidgetTests() {
       await tester.drag(find.byType(ListView), const Offset(0, -520));
       await tester.pumpAndSettle();
 
-      // #2078/#2436: 시설 데이터가 없으면 시설 섹션을 숨기고 출구 정보만 유지.
+      // #2078/#2436: 시설 데이터가 없으면 시설 섹션을 숨기고 출구정보만 유지.
       expect(find.text('시설 안내를 준비 중이에요.'), findsNothing);
       expect(find.text('확인 필요 없음'), findsNothing);
       expect(find.bySemanticsLabel('다시 볼 시설 없음'), findsNothing);
       expect(find.text('1번 출구'), findsWidgets);
-      expect(find.text('출구 정보'), findsOneWidget);
+      expect(find.text('출구정보'), findsOneWidget);
       expect(find.text('시설정보'), findsNothing);
       expect(
         find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
@@ -633,9 +633,9 @@ void _registerStationDetailWidgetTests() {
         reportRepository: FakeFacilityReportRepository(),
       );
 
-      // 출구가 없으면 출구 정보 섹션을 숨기고 편의시설 섹션만 그린다.
+      // 출구가 없으면 출구정보 섹션을 숨기고 편의시설 섹션만 그린다.
       expect(find.text('출구 안내를 준비 중이에요.'), findsNothing);
-      expect(find.text('출구 정보'), findsNothing);
+      expect(find.text('출구정보'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('편의시설'),
         120,
@@ -1242,7 +1242,7 @@ void _registerStationDetailWidgetTests() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('stationExitSelector')), findsOneWidget);
-        expect(find.text('출구 정보'), findsOneWidget);
+        expect(find.text('출구정보'), findsOneWidget);
         expect(find.text('장소 정보'), findsNothing);
         expect(find.text('출구와 가까운 하차문'), findsOneWidget);
 

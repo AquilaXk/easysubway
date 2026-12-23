@@ -184,6 +184,7 @@ class _StationDetailDirectionBar extends StatelessWidget {
     final prev = previousStation;
     final next = nextStation;
     final onSelect = onSelectNeighbor;
+    final markLine = line;
     return Semantics(
       container: true,
       header: true,
@@ -195,8 +196,17 @@ class _StationDetailDirectionBar extends StatelessWidget {
           leftName: previousName,
           rightName: nextName,
           stationName: detail.nameKo,
-          badgeText: '',
-          lineColor: line?.badgeColor ?? EasySubwayPalette.of(context).primary,
+          badgeText: markLine?.badgeText ?? '',
+          badgeBuilder: markLine == null
+              ? null
+              : (diameter) => StationLineBadge(
+                  line: markLine,
+                  size: diameter,
+                  maxTextScale: lineMarkFixedChromeMaxTextScale,
+                ),
+          line: markLine,
+          lineColor:
+              markLine?.badgeColor ?? EasySubwayPalette.of(context).primary,
           onLeftNameTap: prev != null && onSelect != null
               ? () => onSelect(prev)
               : null,

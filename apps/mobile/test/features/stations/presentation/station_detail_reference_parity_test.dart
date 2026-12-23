@@ -1,3 +1,5 @@
+import 'package:easysubway_mobile/accessible_design.dart';
+import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/network_map/domain/network_map_models.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
@@ -212,6 +214,104 @@ void main() {
     expect(selectedChip.selected, isTrue);
   });
 
+  testWidgets('상단 실시간 배지는 흰 바탕에 빨강 테두리·빨강 글자다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationDetailScreen(
+          repository: _SadangStationRepository(),
+          realtimeRepository: _PerLineRealtimeRepository(),
+          networkMapRepository: _AdaptiveNetworkMapRepository(),
+          stationId: 'station-sadang',
+          enableRealtimePolling: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final badge = tester.widget<Container>(
+      find.byKey(const Key('stationDetailStatusBadge')),
+    );
+    final shape = badge.decoration! as ShapeDecoration;
+    final border = shape.shape as RoundedRectangleBorder;
+    expect(shape.color, EasySubwayPalette.light.surface);
+    expect(border.side.color, EasySubwayPalette.light.danger);
+    final label = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('stationDetailStatusBadge')),
+        matching: find.text('실시간'),
+      ),
+    );
+    expect(label.style?.color, EasySubwayPalette.light.danger);
+  });
+
+  testWidgets('방향 바 가운데 캡슐은 선택 호선 마크를 보여 주고 호선을 바꾸면 마크도 바뀐다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StationDetailScreen(
+          repository: _SadangStationRepository(),
+          realtimeRepository: _PerLineRealtimeRepository(),
+          networkMapRepository: _AdaptiveNetworkMapRepository(),
+          stationId: 'station-sadang',
+          enableRealtimePolling: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final bar = find.byKey(const Key('stationDetailDirectionBar'));
+    expect(
+      find.descendant(
+        of: bar,
+        matching: find.byKey(const Key('stationLineBadge-seoul-2')),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('stationLineBadgeTab-seoul-4')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: bar,
+        matching: find.byKey(const Key('stationLineBadge-seoul-4')),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('액션 줄은 모서리를 둥글게 하고 출발은 보조 면, 도착은 강조 면으로 구분한다', (tester) async {
+    await _pumpBody(
+      tester,
+      favoriteController: StationFavoriteToggleController(
+        repository: _FavoriteRepository(),
+        stationId: 'station-sadang',
+        initiallyFavorite: false,
+      ),
+    );
+
+    final row = find.byKey(const Key('stationDetailActionRow'));
+    final material = tester.widget<Material>(row);
+    final shape = material.shape! as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(EasySubwayRadius.control));
+    final origin = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byKey(const Key('stationDetailSetOriginButton')),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final destination = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byKey(const Key('stationDetailSetDestinationButton')),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(origin.color, EasySubwayPalette.light.interactionSecondarySurface);
+    expect(destination.color, EasySubwayPalette.light.accent);
+  });
+
   testWidgets('방향 바 아래 실시간 2열 텍스트 뒤 액션 4칸, 출구, 시설, 주소·전화 순서다', (tester) async {
     await _pumpBody(
       tester,
@@ -237,7 +337,7 @@ void main() {
     final actionRow = find.byKey(const Key('stationDetailActionRow'));
     expect(actionRow, findsOneWidget);
     final actionTop = tester.getTopLeft(actionRow).dy;
-    final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
+    final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
     final facilityTop = tester.getTopLeft(find.text('시설정보')).dy;
     final contactTop = tester.getTopLeft(find.text('주소 및 전화번호')).dy;
     expect(directionTop, lessThan(realtimeTop));

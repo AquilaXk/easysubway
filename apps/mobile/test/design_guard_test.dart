@@ -221,6 +221,9 @@ void main() {
         '0xFF9A3412',
         '0xFFFEE2E2',
         '0xFF991B1B',
+        // 출구 번호 표식(출구 선택기·지도 미리보기). 노란 면·어두운 글자·테두리.
+        '0xFFFFD200',
+        '0xFF1F1F1F',
       },
       'lib/features/stations/domain/station_line.dart': {
         '0xFF006D77',

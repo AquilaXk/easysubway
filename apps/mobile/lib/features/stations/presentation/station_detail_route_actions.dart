@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/ui/app_svg_icon.dart';
+import '../../../design_tokens.dart';
 import '../../route_draft/domain/route_draft.dart';
 import '../application/station_detail_controller.dart';
 import '../domain/station_models.dart';
@@ -35,25 +36,32 @@ class StationDetailRouteActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
     final favorite = favoriteController;
     final cells = <Widget>[
       _StationActionCell(
         buttonKey: const Key('stationDetailSetOriginButton'),
         semanticsLabel: '출발역으로 설정',
+        backgroundColor: colors.interactionSecondarySurface,
+        foregroundColor: colors.accent,
         onTap: () => _setOrigin(context),
-        child: const _StationActionLabel('출발'),
+        child: _StationActionLabel('출발', color: colors.accent),
       ),
       _StationActionCell(
         buttonKey: const Key('stationDetailSetDestinationButton'),
         semanticsLabel: '도착역으로 설정',
+        backgroundColor: colors.accent,
+        foregroundColor: colors.onPrimary,
         onTap: () => _setDestination(context),
-        child: const _StationActionLabel('도착'),
+        child: _StationActionLabel('도착', color: colors.onPrimary),
       ),
       _StationActionCell(
         buttonKey: const Key('stationTimetableButton'),
         semanticsLabel: '시간표 보기',
+        backgroundColor: colors.surface,
+        foregroundColor: colors.ink,
         onTap: () => _openTimetable(context),
-        child: const _StationActionLabel('시간표'),
+        child: _StationActionLabel('시간표', color: colors.ink),
       ),
       if (favorite != null)
         _StationFavoriteCell(detail: detail, controller: favorite),
@@ -61,10 +69,10 @@ class StationDetailRouteActions extends StatelessWidget {
 
     return Material(
       key: const Key('stationDetailActionRow'),
-      color: EasySubwayPalette.of(context).surface,
+      color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero,
-        side: BorderSide(color: EasySubwayPalette.of(context).line),
+        borderRadius: BorderRadius.circular(EasySubwayRadius.control),
+        side: BorderSide(color: colors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -73,11 +81,7 @@ class StationDetailRouteActions extends StatelessWidget {
           children: [
             for (var i = 0; i < cells.length; i++) ...[
               if (i > 0)
-                VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: EasySubwayPalette.of(context).line,
-                ),
+                VerticalDivider(width: 1, thickness: 1, color: colors.line),
               Expanded(child: cells[i]),
             ],
           ],
@@ -128,9 +132,10 @@ class StationDetailRouteActions extends StatelessWidget {
 }
 
 class _StationActionLabel extends StatelessWidget {
-  const _StationActionLabel(this.label);
+  const _StationActionLabel(this.label, {required this.color});
 
   final String label;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -139,8 +144,8 @@ class _StationActionLabel extends StatelessWidget {
       textAlign: TextAlign.center,
       style: TextStyle(
         fontSize: 16,
-        fontWeight: EasySubwayFontWeight.regular,
-        color: EasySubwayPalette.of(context).text,
+        fontWeight: EasySubwayFontWeight.emphasis,
+        color: color,
         height: 1.25,
       ),
     );
@@ -151,12 +156,16 @@ class _StationActionCell extends StatelessWidget {
   const _StationActionCell({
     required this.buttonKey,
     required this.semanticsLabel,
+    required this.backgroundColor,
+    required this.foregroundColor,
     required this.onTap,
     required this.child,
   });
 
   final Key buttonKey;
   final String semanticsLabel;
+  final Color backgroundColor;
+  final Color foregroundColor;
   final VoidCallback onTap;
   final Widget child;
 
@@ -168,14 +177,25 @@ class _StationActionCell extends StatelessWidget {
       label: semanticsLabel,
       onTap: onTap,
       excludeSemantics: true,
-      child: InkWell(
-        key: buttonKey,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Center(child: child),
+      child: Material(
+        color: backgroundColor,
+        child: InkWell(
+          key: buttonKey,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              child: Center(
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: foregroundColor),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: foregroundColor),
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

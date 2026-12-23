@@ -74,33 +74,30 @@ class _StationExitSectionState extends State<StationExitSection> {
             children: [
               SizedBox(
                 width: double.infinity,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  // 지도 미리보기를 못 여는 안내 패널은 큰 글자에서 내용만큼 자라도록
-                  // 높이를 고정하지 않고 최소 높이만 둔다.
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: double.infinity,
-                      minHeight: 144,
-                    ),
-                    child: Builder(
-                      builder: (context) {
-                        void openSelected() => _openSelectedExit(context);
-                        return previewBuilder != null
-                            ? previewBuilder(
-                                station: widget.station,
-                                exits: widget.exits,
-                                selectedExitId: selectedExit.id,
-                                onOpenSelected: openSelected,
-                              )
-                            : StationExitMapPreview(
-                                station: widget.station,
-                                exits: widget.exits,
-                                selectedExitId: selectedExit.id,
-                                onOpenSelected: openSelected,
-                              );
-                      },
-                    ),
+                // 지도 미리보기를 못 여는 안내 패널은 큰 글자에서 내용만큼 자라도록
+                // 높이를 고정하지 않고 최소 높이만 둔다.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: double.infinity,
+                    minHeight: 144,
+                  ),
+                  child: Builder(
+                    builder: (context) {
+                      void openSelected() => _openSelectedExit(context);
+                      return previewBuilder != null
+                          ? previewBuilder(
+                              station: widget.station,
+                              exits: widget.exits,
+                              selectedExitId: selectedExit.id,
+                              onOpenSelected: openSelected,
+                            )
+                          : StationExitMapPreview(
+                              station: widget.station,
+                              exits: widget.exits,
+                              selectedExitId: selectedExit.id,
+                              onOpenSelected: openSelected,
+                            );
+                    },
                   ),
                 ),
               ),
@@ -236,7 +233,7 @@ class _ExitSelector extends StatelessWidget {
     final hasNext = selectedIndex < exits.length - 1;
     return Material(
       key: const Key('stationExitSelector'),
-      color: EasySubwayPalette.of(context).surfaceDefault,
+      color: colors.scaffold,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -347,28 +344,23 @@ class _ExitNumberBadge extends StatelessWidget {
     return Container(
       width: side,
       height: side,
-      padding: const EdgeInsets.all(0.8),
-      decoration: ShapeDecoration(
-        color: EasySubwayPalette.of(context).surface,
+      decoration: const ShapeDecoration(
+        color: EasySubwayExitBadgeColors.fill,
         shape: CircleBorder(
-          side: BorderSide(color: EasySubwayPalette.of(context).contentPrimary),
+          side: BorderSide(color: EasySubwayExitBadgeColors.border),
         ),
       ),
       alignment: Alignment.center,
-      child: Container(
-        decoration: ShapeDecoration(
-          color: EasySubwayPalette.of(context).primary,
-          shape: const CircleBorder(),
-        ),
-        alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
         child: Text(
           number,
           maxLines: 1,
           textScaler: scaler,
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 11,
             fontWeight: EasySubwayFontWeight.emphasis,
-            color: EasySubwayPalette.of(context).onPrimary,
+            color: EasySubwayExitBadgeColors.ink,
           ),
         ),
       ),

@@ -401,12 +401,10 @@ class _StationDetailTopBar extends StatelessWidget {
     final badgeColor = timetableMode
         ? EasySubwayPalette.of(context).secondaryText
         : EasySubwayPalette.of(context).red;
-    final badgeFill = timetableMode
-        ? EasySubwayPalette.of(context).surface
-        : EasySubwayPalette.of(context).statusDangerSurface;
+    final badgeFill = EasySubwayPalette.of(context).surface;
     final badgeBorder = timetableMode
         ? EasySubwayPalette.of(context).line
-        : EasySubwayPalette.of(context).statusDangerSurface;
+        : EasySubwayPalette.of(context).danger;
     return Row(
       children: [
         Expanded(
@@ -431,6 +429,7 @@ class _StationDetailTopBar extends StatelessWidget {
             label: badgeLabel,
             child: ExcludeSemantics(
               child: Container(
+                key: const Key('stationDetailStatusBadge'),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 decoration: ShapeDecoration(
                   color: badgeFill,

@@ -69,7 +69,7 @@ class StationDetailNeighbor {
 ///
 /// 특정 역에 하드코딩되지 않고 [StationDetail], [StationFacilityInfo], [StationExitInfo]
 /// 도메인 데이터에 기반하여 방향 문맥, 실시간 도착, 액션 줄([출발], [도착],
-/// [시간표], 즐겨찾기), 출구 정보, 시설 정보(2열 태그·설치 시설 요약),
+/// [시간표], 즐겨찾기), 출구정보, 시설 정보(2열 태그·설치 시설 요약),
 /// 주소·전화·안내·그 밖의 시설·역 안 이동을 표준 규격으로 렌더링한다.
 class StationDetailBody extends StatelessWidget {
   const StationDetailBody({
@@ -276,7 +276,7 @@ class _StationDetailContent extends StatelessWidget {
         : realtimeLineSnapshots[primaryLine.id] ??
               _filterRealtimeSnapshot(realtimeSnapshot, primaryLine.id);
 
-    // 참조 앱처럼 방향 바 → 실시간 2열 → 액션 줄 → 출구 정보 → 시설 → 주소·전화 순으로 둔다.
+    // 참조 앱처럼 방향 바 → 실시간 2열 → 액션 줄 → 출구정보 → 시설 → 주소·전화 순으로 둔다.
     final primaryChildren = <Widget>[
       if (showContextChrome) ...[
         _StationDetailContextChrome(

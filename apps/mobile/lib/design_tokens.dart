@@ -259,6 +259,14 @@ abstract final class EasySubwayCongestionColors {
   static const crowdedContent = Color(0xFF991B1B);
 }
 
+/// 출구 번호 표시 토큰. 출구 선택기와 지도 미리보기 표식이 같은 노란 원을 쓴다.
+/// 노란 면과 어두운 글자·테두리의 대비가 충분해 라이트·다크 표면 모두에서 읽힌다.
+abstract final class EasySubwayExitBadgeColors {
+  static const fill = Color(0xFFFFD200);
+  static const ink = Color(0xFF1F1F1F);
+  static const border = ink;
+}
+
 /// 출발·경유·도착 입력 칸의 역할 점(#509). 상용 지하철 서비스의 입력 칸처럼 출발은
 /// 초록, 도착은 빨강이다. 점은 글자가 아닌 그래픽이라 흰 바탕과 3:1 이상이면
 /// 되고(WCAG 2.1 1.4.11), 세 값 모두 4.5:1을 넘는 기존 토큰을 쓴다.

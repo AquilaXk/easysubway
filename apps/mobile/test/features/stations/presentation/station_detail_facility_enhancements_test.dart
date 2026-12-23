@@ -143,7 +143,7 @@ void main() {
     );
   }
 
-  testWidgets('출구 정보(미니맵 확대, 출구 선택기, 주변 시설 문장, 가까운 하차문)가 렌더링되고 슬롭 버튼이 제거된다', (
+  testWidgets('출구정보(미니맵 확대, 출구 선택기, 주변 시설 문장, 가까운 하차문)가 렌더링되고 슬롭 버튼이 제거된다', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 2400);
@@ -154,7 +154,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody());
     await tester.pumpAndSettle();
 
-    expect(find.text('출구 정보'), findsOneWidget);
+    expect(find.text('출구정보'), findsOneWidget);
     expect(find.text('장소 정보'), findsNothing);
     expect(find.text('상록수역 공영주차장, 본오동 방면'), findsOneWidget);
     expect(find.text('출구와 가까운 하차문'), findsOneWidget);
@@ -240,7 +240,7 @@ void main() {
     await tester.pumpWidget(buildDetailBody(exits: exitsWithoutDoorHint));
     await tester.pumpAndSettle();
 
-    expect(find.text('출구 정보'), findsOneWidget);
+    expect(find.text('출구정보'), findsOneWidget);
     expect(find.text('상록수역 공영주차장'), findsOneWidget);
     // 가짜 산술로 생성된 하차문 및 섹션 타이틀이 없어야 함
     expect(find.text('출구와 가까운 하차문'), findsNothing);
@@ -577,7 +577,7 @@ void main() {
     expect(find.text('화장실 개찰구 밖'), findsOneWidget);
   });
 
-  testWidgets('출구 DB가 비어있으면 출구 정보를 숨기고 시설정보와 상단 액션 줄만 렌더링된다', (tester) async {
+  testWidgets('출구 DB가 비어있으면 출구정보를 숨기고 시설정보와 상단 액션 줄만 렌더링된다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -591,7 +591,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('출구 정보'), findsNothing);
+    expect(find.text('출구정보'), findsNothing);
     expect(find.text('시설정보'), findsOneWidget);
     expect(find.text('시간표'), findsOneWidget);
   });
@@ -609,7 +609,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('출구 정보'), findsNothing);
+    expect(find.text('출구정보'), findsNothing);
     expect(find.text('시설정보'), findsNothing);
     expect(find.text('시간표'), findsOneWidget);
   });

@@ -189,7 +189,7 @@ void main() {
     final actionTop = tester
         .getTopLeft(find.byKey(const Key('stationDetailActionRow')))
         .dy;
-    final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
+    final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
     final infoTop = tester.getTopLeft(find.text('편의시설')).dy;
     final contactTop = tester.getTopLeft(find.text('주소 및 전화번호')).dy;
     final guideTop = tester.getTopLeft(find.text('안내')).dy;
@@ -287,7 +287,7 @@ void main() {
     ];
     await _pumpBody(tester, detail: _station, facilities: facilities);
 
-    final exitTop = tester.getTopLeft(find.text('출구 정보')).dy;
+    final exitTop = tester.getTopLeft(find.text('출구정보')).dy;
     final summaryItem = find.byKey(
       const Key('stationFacilitySummaryItem-엘리베이터'),
     );

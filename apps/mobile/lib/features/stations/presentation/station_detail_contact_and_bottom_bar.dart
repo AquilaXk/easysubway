@@ -194,7 +194,7 @@ class _StationExitInfoSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _StationDetailSectionTitle(title: '출구 정보'),
+        const _StationDetailSectionTitle(title: '출구정보'),
         const SizedBox(height: 12),
         StationExitSection(
           key: ValueKey('stationExitSection-${station.id}'),

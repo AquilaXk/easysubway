@@ -7,6 +7,7 @@ import 'package:kakao_map_sdk/kakao_map_sdk.dart';
 import '../../../accessible_design.dart';
 import '../../../core/external/kakao_map_configuration.dart';
 import '../../../core/ui/app_svg_icon.dart';
+import '../../../design_tokens.dart';
 import '../../../mobile_error_reporter.dart';
 import '../domain/station_models.dart';
 import 'station_exit_map_target.dart';
@@ -265,83 +266,73 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     return SizedBox(
       key: const Key('stationExitMapPreview'),
       height: 144,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ExcludeSemantics(
-              child: builder(
-                key: ValueKey('stationExitNativeMap-$_generation'),
-                option: option,
-                onMapReady: (controller) {
-                  if (mounted && mapGeneration == _generation) {
-                    _onMapReady(controller);
-                  }
-                },
-                onMapError: (error) {
-                  if (mounted && mapGeneration == _generation) {
-                    _onMapError(error);
-                  }
-                },
-              ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(
+            child: builder(
+              key: ValueKey('stationExitNativeMap-$_generation'),
+              option: option,
+              onMapReady: (controller) {
+                if (mounted && mapGeneration == _generation) {
+                  _onMapReady(controller);
+                }
+              },
+              onMapError: (error) {
+                if (mounted && mapGeneration == _generation) {
+                  _onMapError(error);
+                }
+              },
             ),
-            Positioned(
-              left: 8,
-              bottom: 8,
-              child: IgnorePointer(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: EasySubwayPalette.of(
-                      context,
-                    ).surfaceDefault.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: EasySubwayPalette.of(context).line,
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: EasySubwayPalette.of(context).surfaceDefault,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: EasySubwayPalette.of(context).line),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppSvgIcon.tabler(
+                      'external-link',
+                      size: 12,
+                      color: EasySubwayPalette.of(context).primary,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppSvgIcon.tabler(
-                        'external-link',
-                        size: 12,
-                        color: EasySubwayPalette.of(context).primary,
+                    const SizedBox(width: 4),
+                    Text(
+                      '지도 앱에서 보기',
+                      style: TextStyle(
+                        color: EasySubwayPalette.of(context).text,
+                        fontSize: 11,
+                        fontWeight: EasySubwayFontWeight.emphasis,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '지도 앱에서 보기',
-                        style: TextStyle(
-                          color: EasySubwayPalette.of(context).text,
-                          fontSize: 11,
-                          fontWeight: EasySubwayFontWeight.emphasis,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            if (selectedTarget != null)
-              Semantics(
-                button: true,
-                label: selectedTarget.usesStationFallback
-                    ? '${selectedExit.name} 지도 앱에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'
-                    : '${widget.station.displayName} ${selectedExit.name} 지도 앱에서 보기, 새 앱이 열립니다',
-                onTap: widget.onOpenSelected,
-                child: ExcludeSemantics(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onOpenSelected,
-                  ),
+          ),
+          if (selectedTarget != null)
+            Semantics(
+              button: true,
+              label: selectedTarget.usesStationFallback
+                  ? '${selectedExit.name} 지도 앱에서 보기, 출구 좌표가 없어 역 위치 기준으로 새 앱이 열립니다'
+                  : '${widget.station.displayName} ${selectedExit.name} 지도 앱에서 보기, 새 앱이 열립니다',
+              onTap: widget.onOpenSelected,
+              child: ExcludeSemantics(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onOpenSelected,
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -453,16 +444,9 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
   }
 
   Future<PoiStyle> _markerStyle(String number, {required bool selected}) async {
-    final colorScheme = Theme.of(context).colorScheme;
     final size = selected ? 36.0 : 32.0;
     final image = await KImage.fromWidget(
-      _ExitNumberMarker(
-        number: number,
-        selected: selected,
-        primary: colorScheme.primary,
-        onPrimary: colorScheme.onPrimary,
-        surface: colorScheme.surface,
-      ),
+      _ExitNumberMarker(number: number, selected: selected),
       Size.square(size),
       context: context,
     );
@@ -618,27 +602,21 @@ Widget buildStationExitNativeMap({
 }
 
 class _ExitNumberMarker extends StatelessWidget {
-  const _ExitNumberMarker({
-    required this.number,
-    required this.selected,
-    required this.primary,
-    required this.onPrimary,
-    required this.surface,
-  });
+  const _ExitNumberMarker({required this.number, required this.selected});
 
   final String number;
   final bool selected;
-  final Color primary;
-  final Color onPrimary;
-  final Color surface;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: selected ? primary : surface,
+        color: EasySubwayExitBadgeColors.fill,
         shape: BoxShape.circle,
-        border: Border.all(color: primary, width: selected ? 3 : 2),
+        border: Border.all(
+          color: EasySubwayExitBadgeColors.border,
+          width: selected ? 3 : 2,
+        ),
       ),
       child: Center(
         child: FittedBox(
@@ -646,8 +624,8 @@ class _ExitNumberMarker extends StatelessWidget {
             padding: const EdgeInsets.all(5),
             child: Text(
               number,
-              style: TextStyle(
-                color: selected ? onPrimary : primary,
+              style: const TextStyle(
+                color: EasySubwayExitBadgeColors.ink,
                 fontWeight: EasySubwayFontWeight.emphasis,
               ),
             ),

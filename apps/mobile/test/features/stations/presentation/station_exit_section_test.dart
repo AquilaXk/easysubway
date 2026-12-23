@@ -1,5 +1,7 @@
+import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
+import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_exit_section.dart';
 import 'package:flutter/material.dart';
@@ -96,6 +98,43 @@ void main() {
 
     expect(find.text('preview-exit-3'), findsOneWidget);
     expect(find.byKey(const ValueKey('exit-3')), findsOneWidget);
+  });
+
+  testWidgets('출구 선택기는 밝은 회색 바탕에 노란 출구 번호 표식을 쓴다', (tester) async {
+    await _pumpSection(tester);
+
+    final selector = tester.widget<Material>(
+      find.byKey(const Key('stationExitSelector')),
+    );
+    expect(selector.color, EasySubwayPalette.light.scaffold);
+    final current = find.byKey(const Key('stationExitSelectorCurrent'));
+    final badgeFill = find.descendant(
+      of: current,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.decoration is ShapeDecoration &&
+            (widget.decoration! as ShapeDecoration).color ==
+                EasySubwayExitBadgeColors.fill,
+      ),
+    );
+    expect(badgeFill, findsOneWidget);
+    final number = tester.widget<Text>(
+      find.descendant(of: badgeFill, matching: find.text('1')),
+    );
+    expect(number.style?.color, EasySubwayExitBadgeColors.ink);
+  });
+
+  testWidgets('지도 미리보기는 모서리를 둥글게 자르지 않는다', (tester) async {
+    await _pumpSection(tester);
+
+    expect(
+      find.descendant(
+        of: find.byType(StationExitSection),
+        matching: find.byType(ClipRRect),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('출구 선택기는 글자 2.0배에서도 최소 48dp 터치 영역을 유지한다', (tester) async {
