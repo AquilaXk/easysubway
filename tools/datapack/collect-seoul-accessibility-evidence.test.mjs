@@ -1082,10 +1082,11 @@ test("seoul-metro-accessibility is admitted while sibling facility-location stay
     inventory.sources.filter(({ id }) => id === "seoul-metro-facility-location"),
     [],
   );
-  assert.doesNotMatch(
-    await readFile(new URL("../../.env.example", import.meta.url), "utf8"),
-    /^DATA_GO_KR_SERVICE_KEY=/m,
-  );
+  // 접근성 수집과 백엔드 혼잡도 공급자 키가 같은 변수를 쓰므로 키 이름은 두되 값은 빈 자리표시자만 둔다.
+  const dataGoKeyLines = (await readFile(new URL("../../.env.example", import.meta.url), "utf8"))
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("DATA_GO_KR_SERVICE_KEY="));
+  assert.deepEqual(dataGoKeyLines, ["DATA_GO_KR_SERVICE_KEY="]);
 });
 
 // 일시 오류 재시도(#1326, Refs #870): 멱등 GET만, 최대 3번 시도, full jitter(base 2s·cap 20s), Retry-After 존중.

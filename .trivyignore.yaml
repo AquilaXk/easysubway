@@ -37,6 +37,11 @@ vulnerabilities:
       - pkg:maven/io.projectreactor/reactor-core@3.7.19
     expired_at: 2027-02-05
     statement: "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(GHSA-p9xf-3946-vr35) — 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없고 3.7 계열 OSS 패치 없음(3.8.7만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-59282
+    purls:
+      - pkg:maven/org.springframework/spring-beans@6.2.19
+    expired_at: 2027-02-05
+    statement: "spring-beans 6.2.19 데이터 바인딩 무제한 리스트 증가 DoS 취약점(GHSA-96vf-qc2m-7q49) — 백엔드 @ModelAttribute 폼에 on-demand 할당 List 구현이 없어 취약 조건 미충족, Spring 6.2 OSS 패치 없음(7.0.9만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
   - id: CVE-2026-59276
     purls:
       - pkg:maven/org.springframework.security/spring-security-core@6.5.11

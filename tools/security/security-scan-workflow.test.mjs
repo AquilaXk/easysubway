@@ -88,6 +88,7 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
     "pkg:maven/io.projectreactor/reactor-core@3.7.19",
     "pkg:maven/org.springframework.security/spring-security-core@6.5.11",
     "pkg:maven/org.springframework.security/spring-security-web@6.5.11",
+    "pkg:maven/org.springframework/spring-beans@6.2.19",
   ]);
   for (const entry of entries) {
     const purls = [...entry.matchAll(/^      - (pkg:maven\/\S+)$/gmu)].map((match) => match[1]);
@@ -105,6 +106,7 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   assert.match(ignore, /CVE-2026-47857[\s\S]*?GHSA-p9xf-3946-vr35/);
   assert.match(ignore, /CVE-2026-59276[\s\S]*?GHSA-vj7f-9q44-g5xv/);
   assert.match(ignore, /CVE-2026-59273[\s\S]*?GHSA-jvvm-h938-83p5/);
+  assert.match(ignore, /CVE-2026-59282[\s\S]*?GHSA-96vf-qc2m-7q49/);
   assert.doesNotMatch(ignore, /KSV-0118/);
   assert.doesNotMatch(ignore, /CVE-2026-9704[4-9]|CVE-2026-97053/);
   assert.doesNotMatch(ignore, /CVE-2026-150246/);
@@ -196,6 +198,7 @@ test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, a
     "GHSA-p9xf-3946-vr35",
     "GHSA-vj7f-9q44-g5xv",
     "GHSA-jvvm-h938-83p5",
+    "GHSA-96vf-qc2m-7q49",
   ]) {
     assert.equal(ids.has(id), true, `${id} must remain explicitly reviewed`);
   }

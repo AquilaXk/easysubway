@@ -38,6 +38,11 @@ ignoreUntil = 2027-02-05
 reason = "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(CVE-2026-47857)이나 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없다. 3.7 계열 OSS 패치가 없고 3.8.7만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
 
 [[IgnoredVulns]]
+id = "GHSA-96vf-qc2m-7q49"
+ignoreUntil = 2027-02-05
+reason = "spring-beans 6.2.19 데이터 바인딩 무제한 리스트 증가 DoS 취약점(CVE-2026-59282)이나 백엔드 @ModelAttribute 폼은 스칼라 필드만 쓰고 on-demand 할당 List 구현(LazyList·커스텀 List)이 없어 취약 조건을 만족하지 않는다. 6.2 계열 OSS 패치는 없고 7.0.9만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
 id = "GHSA-vj7f-9q44-g5xv"
 ignoreUntil = 2027-02-05
 reason = "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(CVE-2026-59276)이나 백엔드는 DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더를 쓰지 않고 자체 토큰 비교에는 MessageDigest.isEqual을 쓴다. 6.5 계열 OSS 패치가 없고 7.0.7·7.1.1만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."

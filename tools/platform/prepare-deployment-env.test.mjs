@@ -267,6 +267,10 @@ test("DATA_GO_KR_SERVICE_KEY is required and projected into backend.env", () => 
 
   const allowlist = readFileSync(backendAllowlist, "utf8").split("\n").filter(Boolean);
   assert.equal(allowlist.includes(dataGoKey), true);
+  const envExampleLines = readFileSync(new URL(".env.example", root), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith(`${dataGoKey}=`));
+  assert.deepEqual(envExampleLines, [`${dataGoKey}=`]);
 
   for (const missingValue of [undefined, ""]) {
     const fixture = makeFixture({ [dataGoKey]: missingValue });
