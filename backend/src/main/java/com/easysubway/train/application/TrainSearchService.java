@@ -78,6 +78,7 @@ public class TrainSearchService {
 	private final Clock clock;
 	private final Sleeper sleeper;
 	private final Supplier<String> ownerSupplier;
+	private final Supplier<ExecutorService> executorFactory;
 	private final Object l1Lock = new Object();
 	private final Map<String, CachedDecodedLeg> l1 = new LinkedHashMap<>(256, 0.75f, true) {
 		@Override
@@ -96,7 +97,8 @@ public class TrainSearchService {
 			objectMapper,
 			Clock.systemUTC(),
 			duration -> Thread.sleep(duration.toMillis()),
-			() -> UUID.randomUUID().toString()
+			() -> UUID.randomUUID().toString(),
+			Executors::newVirtualThreadPerTaskExecutor
 		);
 	}
 
@@ -108,12 +110,33 @@ public class TrainSearchService {
 		Sleeper sleeper,
 		Supplier<String> ownerSupplier
 	) {
+		this(
+			provider,
+			cache,
+			objectMapper,
+			clock,
+			sleeper,
+			ownerSupplier,
+			Executors::newVirtualThreadPerTaskExecutor
+		);
+	}
+
+	TrainSearchService(
+		TrainSearchProvider provider,
+		TrainSearchCache cache,
+		ObjectMapper objectMapper,
+		Clock clock,
+		Sleeper sleeper,
+		Supplier<String> ownerSupplier,
+		Supplier<ExecutorService> executorFactory
+	) {
 		this.provider = provider;
 		this.cache = cache;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
 		this.sleeper = sleeper;
 		this.ownerSupplier = ownerSupplier;
+		this.executorFactory = Objects.requireNonNull(executorFactory);
 	}
 
 	public Catalog catalog() {
@@ -202,7 +225,7 @@ public class TrainSearchService {
 				);
 				inbound = null;
 			} else {
-				try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+				try (ExecutorService executor = executorFactory.get()) {
 					Future<LegResult> outboundFuture = executor.submit(() -> direction(
 						catalogEntry,
 						normalized.departureStationId(),
@@ -510,7 +533,7 @@ public class TrainSearchService {
 			LegRequest request = requests.getFirst();
 			return List.of(searchType(request, prefetched.get(request.key()), admittedServiceDay, lookupNow, deadline));
 		}
-		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+		try (ExecutorService executor = executorFactory.get()) {
 			List<Future<TypeOutcome>> futures = new ArrayList<>(requests.size());
 			for (LegRequest request : requests) {
 				CachedLeg shared = prefetched.get(request.key());

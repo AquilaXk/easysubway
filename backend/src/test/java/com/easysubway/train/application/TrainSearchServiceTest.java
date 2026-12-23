@@ -24,13 +24,16 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -426,14 +429,22 @@ class TrainSearchServiceTest {
 	@Test
 	void keepsCompletedTypesWhenAnEarlierTypeFinishesAfterTheRequestDeadline() throws Exception {
 		var clock = new TestClock(NOW);
+		var completedTypeSearches = new CountDownLatch(6);
 		provider.catalogTrainTypes = allSupportedTrainTypes();
 		provider.blockingTrainType = "KTX";
-		service = serviceWith(clock, duration -> {});
+		service = serviceWith(
+			clock,
+			duration -> {},
+			() -> new TrackingExecutor(completedTypeSearches)
+		);
 		var pool = Executors.newFixedThreadPool(2);
 		try {
 			var deadlineGate = CompletableFuture.runAsync(() -> {
 				await(provider.blockedSearchStarted, 5);
 				await(cache.sixLegsStored, 5);
+				// Advance the deadline only after the service tasks have completed, not when the leg
+				// first lands in the cache inside a still-running task.
+				await(completedTypeSearches, 5);
 				clock.advance(Duration.ofSeconds(31));
 				provider.continueBlockedSearch.countDown();
 			}, pool);
@@ -925,13 +936,22 @@ class TrainSearchServiceTest {
 	}
 
 	private TrainSearchService serviceWith(Clock clock, TrainSearchService.Sleeper sleeper) {
+		return serviceWith(clock, sleeper, Executors::newVirtualThreadPerTaskExecutor);
+	}
+
+	private TrainSearchService serviceWith(
+		Clock clock,
+		TrainSearchService.Sleeper sleeper,
+		Supplier<ExecutorService> executorFactory
+	) {
 		return new TrainSearchService(
 			provider,
 			cache,
 			new ObjectMapper().registerModule(new JavaTimeModule()),
 			clock,
 			sleeper,
-			() -> "owner"
+			() -> "owner",
+			executorFactory
 		);
 	}
 
@@ -1168,6 +1188,51 @@ class TrainSearchServiceTest {
 			int before = legs.size();
 			legs.values().removeIf(value -> value.expiresAt().isBefore(cutoff));
 			return before - legs.size();
+		}
+	}
+
+	private static final class TrackingExecutor extends AbstractExecutorService {
+		private final ExecutorService delegate = Executors.newVirtualThreadPerTaskExecutor();
+		private final CountDownLatch completed;
+
+		private TrackingExecutor(CountDownLatch completed) {
+			this.completed = completed;
+		}
+
+		@Override
+		public void execute(Runnable command) {
+			delegate.execute(() -> {
+				try {
+					command.run();
+				} finally {
+					completed.countDown();
+				}
+			});
+		}
+
+		@Override
+		public void shutdown() {
+			delegate.shutdown();
+		}
+
+		@Override
+		public java.util.List<Runnable> shutdownNow() {
+			return delegate.shutdownNow();
+		}
+
+		@Override
+		public boolean isShutdown() {
+			return delegate.isShutdown();
+		}
+
+		@Override
+		public boolean isTerminated() {
+			return delegate.isTerminated();
+		}
+
+		@Override
+		public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+			return delegate.awaitTermination(timeout, unit);
 		}
 	}
 
