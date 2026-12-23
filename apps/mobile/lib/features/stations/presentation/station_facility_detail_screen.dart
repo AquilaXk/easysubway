@@ -1,21 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../app/easy_subway_family_app_bar.dart';
 import '../../../core/ui/app_svg_icon.dart';
+import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
 import '../domain/facility_status.dart';
 import '../domain/station_models.dart';
-import 'station_detail_info_row.dart';
+import 'station_facility_visuals.dart';
 import 'station_info_basis_disclosure.dart';
 
 const _stationFacilityDetailPagePadding = EdgeInsets.only(bottom: 32);
-const _stationFacilityDetailSectionPadding = EdgeInsets.fromLTRB(
-  20,
-  14,
-  20,
-  16,
-);
+const _facilityDetailHorizontalPadding = 16.0;
+const _facilityDetailToolbarMinHeight = 60.0;
+const _facilityDetailTitleVerticalPadding = 24.0;
+
+/// AppBar 제목 줄바꿈 측정에 쓰는 실제 레이아웃 치수. `AppBar`는 leading 56dp와
+/// 제목 앞뒤 16dp를 빼고 텍스트를 배치하며 제목 글자 배율을 1.34배로 제한한다.
+const _appBarLeadingWidth = 56.0;
+const _appBarTitleSpacing = 16.0;
+const _appBarMaxTitleTextScaleFactor = 1.34;
 
 class FacilityDetailScreen extends StatelessWidget {
   const FacilityDetailScreen({
@@ -32,11 +38,8 @@ class FacilityDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
-    final statusColor = _facilityStatusNoticeIconColor(
-      facility.statusPresentation.severity,
-      colors,
-    );
-    final statusTitle = _facilityStatusTitle(facility);
+    final showStatus = facility.hasExplicitStatus;
+    final statusTitle = facility.statusTitle;
     final displayLabel = facilityStatusDisplayLabel(
       statusLabel: facility.statusLabel,
       severityLabel: facility.severityLabel,
@@ -45,20 +48,67 @@ class FacilityDetailScreen extends StatelessWidget {
         displayLabel != statusTitle &&
         !statusTitle.contains(displayLabel) &&
         !displayLabel.contains(statusTitle);
-    final description = _facilityDetailStatusDescription(facility);
-    final semanticsLabel = showDisplayLabel
-        ? '$statusTitle, $displayLabel, $description'
-        : '$statusTitle, $description';
+    final guidance = facility.needsAttention
+        ? facility.nextActionDescription.trim()
+        : '';
+    final semanticsLabel = [
+      statusTitle,
+      if (showDisplayLabel) displayLabel,
+      if (guidance.isNotEmpty) guidance,
+    ].join(', ');
+    final titleText = keepWordsWhole(facility.displayName);
+    final titleHeight = _measureFacilityTitleHeight(
+      context,
+      titleText,
+      availableWidth: math.max(
+        1,
+        MediaQuery.sizeOf(context).width -
+            MediaQuery.paddingOf(context).horizontal -
+            _appBarLeadingWidth -
+            _appBarTitleSpacing * 2,
+      ),
+    );
+    final toolbarHeight = math.max(
+      _facilityDetailToolbarMinHeight,
+      titleHeight + _facilityDetailTitleVerticalPadding,
+    );
+    final rows = <_FacilityDetailRowData>[
+      _FacilityDetailRowData(
+        assetPath: facilitySvgAssetFor(facility.type),
+        label: '종류',
+        value: facility.typeLabel,
+      ),
+      _FacilityDetailRowData(
+        svgIconName: 'train',
+        label: '역',
+        value: station.displayName,
+      ),
+      if (facility.detailLocationLabel.isNotEmpty)
+        _FacilityDetailRowData(
+          svgIconName: 'map-pin',
+          label: '위치',
+          value: facility.detailLocationLabel,
+        ),
+      if (facility.detailFloorLabel.isNotEmpty)
+        _FacilityDetailRowData(
+          svgIconName: 'stairs',
+          label: '연결 층',
+          value: facility.detailFloorLabel,
+        ),
+      if (facility.checkedRelativeLabel.isNotEmpty)
+        _FacilityDetailRowData(
+          svgIconName: 'clock',
+          label: '최근 확인',
+          value: facility.checkedRelativeLabel,
+        ),
+    ];
 
     return Scaffold(
-      backgroundColor: EasySubwayPalette.of(context).surface,
+      backgroundColor: colors.surface,
       appBar: EasySubwayFamilyAppBar(
         key: const Key('facilityDetailAppBar'),
-        title: Text(
-          facility.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        toolbarHeight: toolbarHeight,
+        title: Text(titleText, softWrap: true, overflow: TextOverflow.visible),
         backButtonKey: const Key('facilityDetailBackButton'),
         dividerKey: const Key('facilityDetailHeaderDivider'),
       ),
@@ -66,120 +116,90 @@ class FacilityDetailScreen extends StatelessWidget {
         child: ListView(
           padding: _stationFacilityDetailPagePadding,
           children: [
-            const _FacilityDetailSectionTitle(title: '상태'),
-            Semantics(
-              label: semanticsLabel,
-              child: ExcludeSemantics(
-                child: Padding(
-                  key: Key('facilityDetailStatusNotice-${facility.id}'),
-                  padding: _stationFacilityDetailSectionPadding,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
+            if (showStatus)
+              Semantics(
+                label: semanticsLabel,
+                child: ExcludeSemantics(
+                  child: Padding(
+                    key: Key('facilityDetailStatusNotice-${facility.id}'),
+                    padding: const EdgeInsets.fromLTRB(
+                      _facilityDetailHorizontalPadding,
+                      18,
+                      _facilityDetailHorizontalPadding,
+                      14,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: _facilityStatusNoticeIconColor(
+                                facility.statusPresentation.severity,
+                                colors,
+                              ),
+                              shape: BoxShape.circle,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              statusTitle,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    fontWeight: EasySubwayFontWeight.emphasis,
-                                    color: statusColor,
-                                    height: 1.25,
-                                  ),
-                            ),
-                            if (showDisplayLabel) ...[
-                              const SizedBox(height: 3),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                displayLabel,
-                                style: Theme.of(context).textTheme.bodyMedium
+                                statusTitle,
+                                style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(
-                                      color: EasySubwayPalette.of(
-                                        context,
-                                      ).mutedText,
-                                      height: 1.3,
+                                      fontWeight: EasySubwayFontWeight.emphasis,
+                                      color: _facilityStatusNoticeIconColor(
+                                        facility.statusPresentation.severity,
+                                        colors,
+                                      ),
+                                      height: 1.25,
                                     ),
                               ),
+                              if (showDisplayLabel) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  displayLabel,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colors.mutedText,
+                                        height: 1.3,
+                                      ),
+                                ),
+                              ],
+                              if (guidance.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  guidance,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colors.secondaryText,
+                                        height: 1.3,
+                                      ),
+                                ),
+                              ],
                             ],
-                            const SizedBox(height: 3),
-                            Text(
-                              description,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: EasySubwayPalette.of(
-                                      context,
-                                    ).mutedText,
-                                    height: 1.3,
-                                  ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const _FacilityDetailSectionTitle(title: '위치'),
-            Padding(
-              padding: _stationFacilityDetailSectionPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StationDetailInfoRow(
-                    svgIconName: 'train',
-                    text: station.displayName,
-                  ),
-                  const SizedBox(height: 10),
-                  StationDetailInfoRow(
-                    svgIconName: 'stairs',
-                    text: _facilityFloorLabel(facility),
-                  ),
-                  const SizedBox(height: 10),
-                  StationDetailInfoRow(
-                    svgIconName: 'map-pin',
-                    text: facility.locationLabel,
-                  ),
-                  const SizedBox(height: 10),
-                  StationDetailInfoRow(
-                    svgIconName: 'clock',
-                    text: facility.updatedLabel,
-                  ),
-                ],
-              ),
-            ),
-            const _FacilityDetailSectionTitle(title: '이용 안내'),
-            Padding(
-              padding: _stationFacilityDetailSectionPadding,
-              child: Text(
-                facility.nextActionDescription,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: EasySubwayPalette.of(context).secondaryText,
-                  height: 1.35,
-                ),
-              ),
-            ),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: EasySubwayPalette.of(context).line,
-            ),
+            const _FacilityDetailSectionTitle(title: '시설 정보'),
+            _FacilityDetailInfoTable(rows: rows),
+            Divider(height: 1, thickness: 1, color: colors.line),
             const SizedBox(height: 20),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(
+                horizontal: _facilityDetailHorizontalPadding,
+              ),
               child: SizedBox(
                 height: EasySubwayTouchTarget.primary,
                 width: double.infinity,
@@ -206,7 +226,7 @@ class FacilityDetailScreen extends StatelessWidget {
                   icon: AppSvgIcon.tabler(
                     'alert-circle',
                     size: 18,
-                    color: EasySubwayPalette.of(context).onPrimary,
+                    color: colors.onPrimary,
                   ),
                   label: const Text('시설 제보'),
                 ),
@@ -214,7 +234,9 @@ class FacilityDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(
+                horizontal: _facilityDetailHorizontalPadding,
+              ),
               child: StationInfoBasisDisclosure(
                 labels: [
                   facility.fieldValidationLabel,
@@ -230,27 +252,32 @@ class FacilityDetailScreen extends StatelessWidget {
   }
 }
 
-String _facilityFloorLabel(StationFacilityInfo facility) {
-  final from = facility.floorFrom.trim();
-  final to = facility.floorTo.trim();
-  if (from.isEmpty && to.isEmpty) {
-    return '연결 위치 안내 참조';
-  }
-  if (from.isEmpty || to.isEmpty) {
-    return '연결 위치 ${from.isEmpty ? to : from}';
-  }
-  return '연결 위치 $from ↔ $to';
-}
-
-String _facilityDetailStatusDescription(StationFacilityInfo facility) {
-  if (facility.needsAttention) {
-    return '현장 안내와 다르면 시설 제보로 알려 주세요.';
-  }
-  return '시설 안내가 다르면 시설 제보로 알려 주세요.';
-}
-
-String _facilityStatusTitle(StationFacilityInfo facility) {
-  return facility.statusTitle;
+double _measureFacilityTitleHeight(
+  BuildContext context,
+  String title, {
+  required double availableWidth,
+}) {
+  final theme = Theme.of(context);
+  final baseStyle =
+      theme.appBarTheme.titleTextStyle ??
+      theme.textTheme.titleLarge ??
+      const TextStyle(fontSize: 21, fontWeight: EasySubwayFontWeight.emphasis);
+  final style = baseStyle.copyWith(
+    fontSize: 21,
+    fontWeight: EasySubwayFontWeight.emphasis,
+    letterSpacing: -0.3,
+  );
+  final painter = TextPainter(
+    text: TextSpan(text: title, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: _appBarMaxTitleTextScaleFactor),
+    maxLines: null,
+  )..layout(maxWidth: availableWidth);
+  final height = painter.height;
+  painter.dispose();
+  return height;
 }
 
 Color _facilityStatusNoticeIconColor(
@@ -272,25 +299,131 @@ class _FacilityDetailSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: EasySubwayPalette.of(context).scaffoldSurface,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: EasySubwayPalette.of(context).secondaryText,
-                fontWeight: EasySubwayFontWeight.emphasis,
-                height: 1.25,
-              ),
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        _facilityDetailHorizontalPadding,
+        20,
+        _facilityDetailHorizontalPadding,
+        8,
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontSize: 17,
+            color: EasySubwayPalette.of(context).text,
+            fontWeight: EasySubwayFontWeight.emphasis,
+            height: 1.25,
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FacilityDetailRowData {
+  const _FacilityDetailRowData({
+    this.assetPath,
+    this.svgIconName,
+    required this.label,
+    required this.value,
+  });
+
+  final String? assetPath;
+  final String? svgIconName;
+  final String label;
+  final String value;
+}
+
+class _FacilityDetailInfoTable extends StatelessWidget {
+  const _FacilityDetailInfoTable({required this.rows});
+
+  final List<_FacilityDetailRowData> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = EasySubwayPalette.of(context).line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < rows.length; index++) ...[
+          _FacilityDetailInfoRow(data: rows[index]),
+          if (index < rows.length - 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _facilityDetailHorizontalPadding,
+              ),
+              child: Divider(height: 1, thickness: 1, color: line),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _FacilityDetailInfoRow extends StatelessWidget {
+  const _FacilityDetailInfoRow({required this.data});
+
+  final _FacilityDetailRowData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = EasySubwayPalette.of(context);
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final icon = data.assetPath != null
+        ? AppSvgIcon(data.assetPath!, size: 20, color: colors.mutedText)
+        : AppSvgIcon.tabler(
+            data.svgIconName!,
+            size: 20,
+            color: colors.mutedText,
+          );
+    final label = Text(
+      data.label,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        fontSize: 14,
+        color: colors.secondaryText,
+        height: 1.3,
+      ),
+    );
+    final value = Text(
+      data.value,
+      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        fontSize: 15,
+        color: colors.text,
+        height: 1.35,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: _facilityDetailHorizontalPadding,
+        vertical: 14,
+      ),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox(width: 18, height: 18, child: icon),
+                    const SizedBox(width: 8),
+                    Expanded(child: label),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(padding: const EdgeInsets.only(left: 26), child: value),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 18, height: 18, child: icon),
+                const SizedBox(width: 8),
+                SizedBox(width: 64, child: label),
+                const SizedBox(width: 10),
+                Expanded(child: value),
+              ],
+            ),
     );
   }
 }

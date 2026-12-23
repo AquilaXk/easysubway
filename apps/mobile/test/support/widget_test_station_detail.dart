@@ -548,18 +548,22 @@ void _registerStationDetailWidgetTests() {
       expect(
         find.descendant(
           of: find.byKey(const Key('facilityDetailAppBar')),
-          matching: find.text('2번 출구 엘리베이터'),
+          matching: find.text(keepWordsWhole('2번 출구 엘리베이터')),
         ),
         findsOneWidget,
       );
+      expect(find.text('시설 정보'), findsOneWidget);
       expect(find.text('상록수역'), findsOneWidget);
       expect(find.text('이용할 수 없어요'), findsOneWidget);
       expect(find.text('고장·폐쇄, 고장'), findsOneWidget);
-      expect(find.text('현장 안내와 다르면 시설 제보로 알려 주세요.'), findsOneWidget);
+      expect(find.text('현장 안내와 다르면 시설 제보로 알려 주세요.'), findsNothing);
+      expect(find.text('이용 안내'), findsNothing);
       expect(find.text('이동 전 다른 출구와 역무원 안내를 확인하세요.'), findsOneWidget);
-      expect(find.text('연결 위치 B1 ↔ 1F'), findsOneWidget);
+      expect(find.text('연결 층'), findsOneWidget);
+      expect(find.text('B1 ↔ 1F'), findsOneWidget);
       expect(find.text('2번 출구 앞'), findsOneWidget);
-      expect(find.text('최근 확인 어제'), findsOneWidget);
+      expect(find.text('최근 확인'), findsOneWidget);
+      expect(find.text('어제'), findsOneWidget);
       expect(find.text('정보 신뢰도 높음'), findsNothing);
       expect(find.text('출처 공식 파일'), findsNothing);
       expect(

@@ -576,8 +576,69 @@ class StationFacilityInfo {
     floorTo: floorTo,
   );
 
-  String get updatedLabel =>
-      '최근 확인 ${stationVerifiedRelativeLabel(lastUpdatedAt)}';
+  String get checkedRelativeLabel =>
+      stationVerifiedRelativeLabel(lastUpdatedAt).trim();
+
+  String get updatedLabel => '최근 확인 $checkedRelativeLabel';
+
+  /// 원천이 UNKNOWN/빈 값일 때는 운행 상태를 단정하지 않는다.
+  bool get hasExplicitStatus {
+    final normalized = status.trim().toUpperCase();
+    return normalized.isNotEmpty && normalized != 'UNKNOWN';
+  }
+
+  /// 상세 화면에서 보여 줄 구체적 위치 설명. 설치 대수 요약·미설치 로그처럼
+  /// 시설별 상세가 없는 문구는 빈 값으로 둔다.
+  String get detailLocationLabel {
+    final raw = description.trim();
+    if (raw.isEmpty || _aggregateFacilityDescriptionPattern.hasMatch(raw)) {
+      return '';
+    }
+    final label = _facilityUserLocationLabel(raw);
+    if (label.isEmpty ||
+        label == '미설치' ||
+        _countOnlyLocationPattern.hasMatch(label)) {
+      return '';
+    }
+    return label;
+  }
+
+  /// 카드에 한 줄로 보여 줄 위치. 안내 문구 대체값·미설치 기록·제목과 겹치는
+  /// 설치 대수는 숨긴다.
+  String get cardLocationLabel {
+    final label = locationLabel;
+    if (label.isEmpty ||
+        label == '역내 위치 안내 참조' ||
+        label == '미설치' ||
+        (_countOnlyLocationPattern.hasMatch(label) &&
+            displayName.contains(label))) {
+      return '';
+    }
+    return label;
+  }
+
+  /// 상세 화면에서 보여 줄 층 정보(예: `B1 ↔ 1F`). 없으면 빈 값.
+  String get detailFloorLabel {
+    final from = floorFrom.trim();
+    final to = floorTo.trim();
+    if (from.isEmpty && to.isEmpty) {
+      return '';
+    }
+    if (from.isEmpty) {
+      return to;
+    }
+    if (to.isEmpty) {
+      return from;
+    }
+    return '$from ↔ $to';
+  }
+
+  /// 위치·층·주의 상태 중 시설을 상세로 열 만한 근거가 있는지 판단한다.
+  /// 역명·종류·확인 시각처럼 모든 시설에 붙는 공통 값만 있으면 상세 진입을 두지 않는다.
+  bool get hasDetail =>
+      detailLocationLabel.isNotEmpty ||
+      detailFloorLabel.isNotEmpty ||
+      needsAttention;
 
   /// 사용자 친화적 한국어 표준 시설 명칭.
   /// (예: '1번 출구 엘리베이터', '승강기 2호기 (지상 ↔ 대합실)', '한대앞 방면 승강기 2호기')
@@ -593,10 +654,19 @@ class StationFacilityInfo {
     return '$displayName, $typeLabel, $statusTitle, $locationLabel, $updatedLabel, $nextActionLabel';
   }
 
-  /// 시설 카드는 탭하면 상세 화면을 연다. 제보는 상세 화면의 버튼에서만
-  /// 제공하므로 카드 라벨의 다음 행동은 상태별 제보 문구가 아니라 상세 보기다.
+  /// 시설 카드는 상세 데이터가 있을 때만 탭으로 상세 화면을 연다. 제보는 상세
+  /// 화면의 버튼에서만 제공하므로 카드 라벨의 다음 행동은 상세 보기다.
   String get cardSemanticLabel {
-    return '$displayName, $typeLabel, $statusTitle, $locationLabel, $updatedLabel, 시설 상세 보기';
+    final location = cardLocationLabel;
+    final checked = checkedRelativeLabel;
+    return [
+      displayName,
+      typeLabel,
+      statusTitle,
+      if (location.isNotEmpty) location,
+      if (checked.isNotEmpty) '최근 확인 $checked',
+      if (hasDetail) '시설 상세 보기',
+    ].join(', ');
   }
 }
 
@@ -767,27 +837,8 @@ final _countMetaPattern = RegExp(r'\(?\s*count\s*=\s*\d+\s*\)?');
 final _fieldVerificationMetaPattern = RegExp(r'현장\s*(검[증]됨|검[증] 전|재확인\s*필요)');
 final _adminVerifiedMetaPattern = RegExp(r'관리자\s*검[수]');
 final _locationWhitespacePattern = RegExp(r'\s+');
-final _locationCommaPattern = RegExp(r'\s*,\s*');
-final _locationExitNumberPattern = RegExp(r'(\d+)\s*번\s*(출입구|출구)');
-final _locationClosingParenPattern = RegExp(r'\)\s*(?=\S)');
-final _locationFloorParenPrefixPattern = RegExp(
-  r'(\S)\s*(?=\((?:B\d+|\d+(?:\.\d+)?F|\d+층|지하\s*\d+층|지상\s*\d+층)\))',
-);
-final _locationLineNumberPattern = RegExp(r'(\d+호선)\s*(?=[가-힣])');
-final _locationTransferPassagePattern = RegExp(r'(환승통로)\s*(?=[가-힣])');
-final _locationPlatformNumberPattern = RegExp(r'(승강장)\s*(\d+)');
-final _locationTicketGateInsidePattern = RegExp(r'(표내는곳내)\s*(?=[가-힣])');
-final _locationDirectionPrefixPattern = RegExp(r'(\S)\s*(방면|방향)');
-final _locationDirectionSuffixPattern = RegExp(r'(방면|방향)\s*(?=[가-힣0-9])');
-final _locationNounsPattern = RegExp(
-  r'(\S)\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구|출입구|출입문|표내는곳|맞이방)',
-);
-// 역명이 `앞`으로 끝나는 `한대앞 방면`·`동묘앞역`은 역명을 쪼개지 않는다.
-final _locationSideWordsPattern = RegExp(
-  r'(\S)\s*(사이|뒤|옆|근처|중간|앞(?!\s*(?:방면|방향|역)))',
-);
-final _locationAnchoredSuffixPattern = RegExp(r'(출입구|출구|계단)\s*(쪽|측)');
-final _locationAfterSaiPattern = RegExp(r'사이\s*(?![에은는의로다])(?=[가-힣])');
+final _aggregateFacilityDescriptionPattern = RegExp(r'실시간 운행 상태가 아닙니다');
+final _countOnlyLocationPattern = RegExp(r'^\d+대\s*설치$');
 
 /// 시설 위치 원천 설명을 표시용 사용자 문구로 정리한다.
 ///
@@ -832,69 +883,8 @@ String _facilityUserLocationLabel(String description) {
 /// `(1F)1번/2번출입구사이엘리베이터`처럼 붙여 쓰는 경우가 많다. 원천 문자열은
 /// 고치지 않고 화면에 그릴 때 읽기 쉽게 정리하며, 앞 규칙이 만든 공백 위에 다른
 /// 규칙이 다시 적용되도록 안정될 때까지 반복한다.
-String _normalizeFacilityLocationSpacing(String label) {
-  var value = label.replaceAll(_locationWhitespacePattern, ' ').trim();
-  for (var pass = 0; pass < 4; pass++) {
-    final next = _applyFacilityLocationSpacing(value);
-    if (next == value) {
-      break;
-    }
-    value = next;
-  }
-  return value.replaceAll(_locationWhitespacePattern, ' ').trim();
-}
-
-String _applyFacilityLocationSpacing(String label) {
-  var value = label;
-  value = value.replaceAllMapped(_locationCommaPattern, (match) => ', ');
-  value = value.replaceAllMapped(
-    _locationExitNumberPattern,
-    (match) => '${match[1]}번 ${match[2]}',
-  );
-  value = value.replaceAllMapped(_locationClosingParenPattern, (match) => ') ');
-  value = value.replaceAllMapped(
-    _locationFloorParenPrefixPattern,
-    (match) => '${match[1]} ',
-  );
-  value = value.replaceAllMapped(
-    _locationLineNumberPattern,
-    (match) => '${match[1]} ',
-  );
-  value = value.replaceAllMapped(
-    _locationTransferPassagePattern,
-    (match) => '${match[1]} ',
-  );
-  value = value.replaceAllMapped(
-    _locationPlatformNumberPattern,
-    (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(
-    _locationTicketGateInsidePattern,
-    (match) => '${match[1]} ',
-  );
-  value = value.replaceAllMapped(
-    _locationDirectionPrefixPattern,
-    (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(
-    _locationDirectionSuffixPattern,
-    (match) => '${match[1]} ',
-  );
-  value = value.replaceAllMapped(
-    _locationNounsPattern,
-    (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(
-    _locationSideWordsPattern,
-    (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(
-    _locationAnchoredSuffixPattern,
-    (match) => '${match[1]} ${match[2]}',
-  );
-  value = value.replaceAllMapped(_locationAfterSaiPattern, (match) => '사이 ');
-  return value;
-}
+String _normalizeFacilityLocationSpacing(String label) =>
+    normalizeFacilityDescriptionSpacing(label);
 
 String _dataSourceLabel(String dataSourceType) {
   return switch (dataSourceType) {

@@ -10,9 +10,10 @@ import '../../../design_tokens.dart';
 import '../domain/facility_status.dart';
 import '../domain/station_models.dart';
 import 'station_facility_detail_screen.dart';
+import 'station_facility_visuals.dart';
 
-/// 시설 상세 목록의 압축 행. 탭하면 [FacilityDetailScreen]을 열고,
-/// 제보 버튼은 상세 화면 안에만 둔다.
+/// 시설 상세 목록의 압축 행. 상세 데이터가 있는 시설만 탭하면
+/// [FacilityDetailScreen]을 열고, 제보 버튼은 상세 화면 안에만 둔다.
 class StationFacilityCard extends StatelessWidget {
   const StationFacilityCard({
     required this.facility,
@@ -29,7 +30,9 @@ class StationFacilityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colors = EasySubwayPalette.of(context);
-    final style = _resolveFacilityStyle(facility, colors);
+    final style = resolveFacilityCardStyle(facility, colors);
+    final hasDetail = facility.hasDetail;
+    final locationText = facility.cardLocationLabel;
     final isToilet =
         facility.type == 'TOILET' ||
         facility.type == 'ACCESSIBLE_TOILET' ||
@@ -60,10 +63,103 @@ class StationFacilityCard extends StatelessWidget {
       );
     }
 
+    final cardKey = Key('stationFacilityCard-${facility.id}');
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: style.iconBgColor,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: style.iconBorderColor, width: 1),
+            ),
+            child: Center(
+              child: SvgPicture.asset(
+                style.svgAsset,
+                key: const Key('facilityCardIcon'),
+                width: 22,
+                height: 22,
+                colorFilter: ColorFilter.mode(style.iconColor, BlendMode.srcIn),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  facility.displayName,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: EasySubwayFontWeight.emphasis,
+                    color: EasySubwayPalette.of(context).text,
+                    height: 1.25,
+                  ),
+                ),
+                if (isToilet || facility.needsAttention) ...[
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (isToilet)
+                        isInsideGate
+                            ? const SubwayBadge.primary(
+                                label: '개찰구 안쪽 (운임구역 내)',
+                                fontSize: 11,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                              )
+                            : const SubwayBadge(
+                                label: '개찰구 바깥쪽 (대합실)',
+                                fontSize: 11,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                              ),
+                      if (facility.needsAttention)
+                        _facilityStatusBadge(facility),
+                    ],
+                  ),
+                ],
+                if (locationText.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    locationText,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: EasySubwayPalette.of(context).secondaryText,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (hasDetail) ...[
+            const SizedBox(width: 6),
+            AppSvgIcon.tabler(
+              'chevron-right',
+              color: EasySubwayPalette.of(context).mutedText,
+              size: 18,
+            ),
+          ],
+        ],
+      ),
+    );
+
     return Semantics(
+      key: hasDetail ? null : cardKey,
       container: true,
       label: facility.cardSemanticLabel,
-      button: true,
+      button: hasDetail,
       child: Material(
         color: EasySubwayPalette.of(context).surface,
         shape: RoundedRectangleBorder(
@@ -71,104 +167,13 @@ class StationFacilityCard extends StatelessWidget {
           side: BorderSide(color: EasySubwayPalette.of(context).line),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: Key('stationFacilityCard-${facility.id}'),
-          onTap: openDetail,
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: style.iconBgColor,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: style.iconBorderColor,
-                        width: 1,
-                      ),
-                    ),
-                    child: Center(
-                      child: SvgPicture.asset(
-                        style.svgAsset,
-                        key: const Key('facilityCardIcon'),
-                        width: 22,
-                        height: 22,
-                        colorFilter: ColorFilter.mode(
-                          style.iconColor,
-                          BlendMode.srcIn,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          facility.displayName,
-                          style: textTheme.titleMedium?.copyWith(
-                            fontSize: 15,
-                            fontWeight: EasySubwayFontWeight.emphasis,
-                            color: EasySubwayPalette.of(context).text,
-                            height: 1.25,
-                          ),
-                        ),
-                        if (isToilet || facility.needsAttention) ...[
-                          const SizedBox(height: 5),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              if (isToilet)
-                                isInsideGate
-                                    ? const SubwayBadge.primary(
-                                        label: '개찰구 안쪽 (운임구역 내)',
-                                        fontSize: 11,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 3,
-                                        ),
-                                      )
-                                    : const SubwayBadge(
-                                        label: '개찰구 바깥쪽 (대합실)',
-                                        fontSize: 11,
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 3,
-                                        ),
-                                      ),
-                              if (facility.needsAttention)
-                                _facilityStatusBadge(facility),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Text(
-                          facility.locationLabel,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: EasySubwayPalette.of(context).secondaryText,
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  AppSvgIcon.tabler(
-                    'chevron-right',
-                    color: EasySubwayPalette.of(context).mutedText,
-                    size: 18,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: hasDetail
+            ? InkWell(
+                key: cardKey,
+                onTap: openDetail,
+                child: ExcludeSemantics(child: content),
+              )
+            : ExcludeSemantics(child: content),
       ),
     );
   }
@@ -203,64 +208,4 @@ class StationFacilityCard extends StatelessWidget {
       ),
     };
   }
-}
-
-class _FacilityStyle {
-  const _FacilityStyle({
-    required this.iconColor,
-    required this.iconBgColor,
-    required this.iconBorderColor,
-    required this.svgAsset,
-  });
-
-  final String svgAsset;
-  final Color iconColor;
-  final Color iconBgColor;
-  final Color iconBorderColor;
-}
-
-String _resolveFacilitySvg(String type) {
-  return switch (type.trim().toUpperCase()) {
-    'ELEVATOR' => 'assets/icons/elevator.svg',
-    'ESCALATOR' => 'assets/icons/escalator.svg',
-    'ACCESSIBLE_TOILET' => 'assets/icons/diabled_toilet.svg',
-    'TOILET' => 'assets/icons/toilet.svg',
-    'NURSING_ROOM' => 'assets/icons/nursing.svg',
-    'LOST_ITEM' || 'LOST_AND_FOUND' => 'assets/icons/lost_item.svg',
-    'WHEELCHAIR_CHARGER' || 'CHARGER' || 'CHARGE' => 'assets/icons/charge.svg',
-    'WHEELCHAIR_LIFT' || 'RAMP' => 'assets/icons/wheelchair_lift.svg',
-    'CUSTOMER_CENTER' || 'STATION_OFFICE' => 'assets/icons/tabler/headset.svg',
-    _ => 'assets/icons/tabler/info-circle.svg',
-  };
-}
-
-_FacilityStyle _resolveFacilityStyle(
-  StationFacilityInfo facility,
-  EasySubwayPalette colors,
-) {
-  final svgAsset = _resolveFacilitySvg(facility.type);
-
-  final severity = facility.statusPresentation.severity;
-  final needsInfo = severity == FacilityStatusSeverity.needsInfo;
-  return switch (severity) {
-    FacilityStatusSeverity.blocked => _FacilityStyle(
-      svgAsset: svgAsset,
-      iconColor: colors.red,
-      iconBgColor: colors.surfaceSubtle,
-      iconBorderColor: colors.line,
-    ),
-    FacilityStatusSeverity.caution => _FacilityStyle(
-      svgAsset: svgAsset,
-      iconColor: colors.amber,
-      iconBgColor: colors.surfaceSubtle,
-      iconBorderColor: colors.line,
-    ),
-    FacilityStatusSeverity.needsInfo ||
-    FacilityStatusSeverity.normal => _FacilityStyle(
-      svgAsset: svgAsset,
-      iconColor: needsInfo ? colors.needsInfo : colors.primary,
-      iconBgColor: needsInfo ? colors.surfaceSubtle : colors.surfaceBrandChrome,
-      iconBorderColor: colors.line,
-    ),
-  };
 }

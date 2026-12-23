@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_facility_card.dart';
@@ -321,11 +323,11 @@ void main() {
     },
   );
 
-  testWidgets('StationFacilityCard은 위치 라벨 정제 로직을 통해 미설치 및 n대 설치를 자연어로 정제한다', (
+  testWidgets('StationFacilityCard은 미설치 기록을 노출하지 않고 n대 설치·위치만 자연어로 정제한다', (
     tester,
   ) async {
     const facilities = [
-      ('미설치 (count=0) 공공데이터 API 기준', '미설치'),
+      ('미설치 (count=0) 공공데이터 API 기준', null),
       ('3대 설치 (현황 기준)', '3대 설치'),
       ('1번 출구 앞 (count=2) 현장 검증됨 관리자 검수', '1번 출구 앞'),
     ];
@@ -357,7 +359,122 @@ void main() {
         ),
       );
 
-      expect(find.text(expected), findsOneWidget);
+      expect(find.textContaining('미설치'), findsNothing, reason: rawDesc);
+      expect(find.text('역내 위치 안내 참조'), findsNothing, reason: rawDesc);
+      if (expected == null) {
+        expect(find.text('연결 위치 안내 참조'), findsNothing, reason: rawDesc);
+      } else {
+        expect(find.text(expected), findsOneWidget, reason: rawDesc);
+      }
+    }
+  });
+
+  testWidgets('상세 데이터가 없는 시설 카드는 탭·화살표·상세 보기 안내 없이 조용히 표시된다', (tester) async {
+    const noDetailEscalator = StationFacilityInfo(
+      id: 'facility-indeokwon-escalator-1',
+      stationId: 'station-sangnoksu',
+      exitId: '',
+      type: 'ESCALATOR',
+      name: '인덕원역 ESCALATOR 1',
+      floorFrom: '',
+      floorTo: '',
+      description: '',
+      status: 'UNKNOWN',
+      dataConfidence: 'HIGH',
+      lastUpdatedAt: '2026-12-23',
+    );
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StationFacilityCard(
+              facility: noDetailEscalator,
+              station: testStation,
+              onReportTap: () {},
+            ),
+          ),
+        ),
+      );
+
+      final cardFinder = find.byKey(
+        const Key('stationFacilityCard-facility-indeokwon-escalator-1'),
+      );
+      expect(cardFinder, findsOneWidget);
+      expect(find.text('에스컬레이터 1호기'), findsOneWidget);
+      expect(find.text('역내 위치 안내 참조'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SvgPicture &&
+              widget.bytesLoader is SvgAssetLoader &&
+              (widget.bytesLoader as SvgAssetLoader).assetName.endsWith(
+                'chevron-right.svg',
+              ),
+        ),
+        findsNothing,
+      );
+
+      final node = tester.getSemantics(cardFinder);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+      expect(node.getSemanticsData().flagsCollection.isButton, isFalse);
+      expect(node.label, isNot(contains('시설 상세 보기')));
+
+      await tester.tap(cardFinder, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(FacilityDetailScreen), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('설치 대수 요약 시설 카드는 중복 문구 없이 상세 진입 없이 표시된다', (tester) async {
+    const aggregateElevator = StationFacilityInfo(
+      id: 'facility-busan-elevator-install',
+      stationId: 'station-sangnoksu',
+      exitId: '',
+      type: 'ELEVATOR',
+      name: '동매역 엘리베이터 설치 정보',
+      floorFrom: '',
+      floorTo: '',
+      description: '부산교통공사 편의시설 API 기준 엘리베이터 10대 설치 정보이며 실시간 운행 상태가 아닙니다.',
+      status: 'UNKNOWN',
+      dataConfidence: 'LOW',
+      lastUpdatedAt: '2026-12-23',
+    );
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StationFacilityCard(
+              facility: aggregateElevator,
+              station: testStation,
+              onReportTap: () {},
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('역내 엘리베이터 (10대 설치)'), findsOneWidget);
+      expect(find.text('10대 설치'), findsNothing);
+      expect(find.textContaining('실시간 운행 상태가 아닙니다'), findsNothing);
+      final node = tester.getSemantics(
+        find.byKey(
+          const Key('stationFacilityCard-facility-busan-elevator-install'),
+        ),
+      );
+      expect(node.label, isNot(contains('시설 상세 보기')));
+      await tester.tap(
+        find.byKey(
+          const Key('stationFacilityCard-facility-busan-elevator-install'),
+        ),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FacilityDetailScreen), findsNothing);
+    } finally {
+      semantics.dispose();
     }
   });
 

@@ -16,6 +16,7 @@ class EasySubwayFamilyAppBar extends StatelessWidget
     this.onBack,
     this.backButtonKey,
     this.dividerKey,
+    this.toolbarHeight = 60,
     super.key,
   });
 
@@ -25,9 +26,10 @@ class EasySubwayFamilyAppBar extends StatelessWidget
   final VoidCallback? onBack;
   final Key? backButtonKey;
   final Key? dividerKey;
+  final double toolbarHeight;
 
   @override
-  Size get preferredSize => const Size.fromHeight(60);
+  Size get preferredSize => Size.fromHeight(toolbarHeight);
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +41,7 @@ class EasySubwayFamilyAppBar extends StatelessWidget
       onBack: onBack,
       backButtonKey: backButtonKey ?? const Key('easySubwayFamilyAppBarBack'),
       dividerKey: dividerKey,
+      toolbarHeight: toolbarHeight,
     );
   }
 }

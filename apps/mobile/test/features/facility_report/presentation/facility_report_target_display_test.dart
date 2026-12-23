@@ -73,7 +73,7 @@ const _rawElevatorFacility = StationFacilityInfo(
   name: '사당역 ELEVATOR 1',
   floorFrom: '',
   floorTo: '',
-  description: '',
+  description: '대합실 중앙',
   status: 'UNKNOWN',
   dataConfidence: 'HIGH',
   lastUpdatedAt: '2026-12-17',

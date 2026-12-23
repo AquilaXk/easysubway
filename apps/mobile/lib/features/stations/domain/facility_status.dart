@@ -160,10 +160,9 @@ final _exitNumberSeparatorPattern = RegExp(r'[,·]\s*');
 final _elevatorUnitPattern = RegExp(
   r'(?:ELEVATOR|elevator|승강기|호기)\s*#?\s*(\d+)',
 );
-final _directionLabelPattern = RegExp(r'([가-힣a-zA-Z0-9]+)\s*(?:방향|방면)');
-final _directionLineNumberPattern = RegExp(r'^(\d+호선)(?=\S)');
-final _parentheticalPattern = RegExp(r'\([^)]*\)');
-final _directionPrefixNoisePattern = RegExp(r'^(?:.*[내외]|대합실|승강장|개찰구|표내는곳)+');
+final _directionLabelPattern = RegExp(
+  r'(?:(\d+호선)\s+)?([가-힣a-zA-Z0-9]+)\s+(?:방향|방면)',
+);
 final _descExitNumberPattern = RegExp(r'(\d+(?:[,\·]\s*\d+)*)\s*번\s*출구');
 final _installedCountPattern = RegExp(r'(\d+)대\s*설치');
 final _escalatorUnitPattern = RegExp(
@@ -172,6 +171,128 @@ final _escalatorUnitPattern = RegExp(
 final _liftUnitPattern = RegExp(r'(?:LIFT|lift|리프트|호기)\s*#?\s*(\d+)');
 final _basementFloorPattern = RegExp(r'^B(\d+)$');
 final _aboveGroundFloorPattern = RegExp(r'^(\d+)F$');
+
+final _facilityWhitespacePattern = RegExp(r'\s+');
+final _facilityCommaPattern = RegExp(r'\s*,\s*');
+final _facilityExitNumberPattern = RegExp(r'(\d+)\s*번\s*(출입구|출구)');
+final _facilityClosingParenPattern = RegExp(r'\)\s*(?=\S)');
+final _facilityFloorParenPrefixPattern = RegExp(
+  r'(\S)\s*(?=\((?:B\d+|\d+(?:\.\d+)?F|\d+층|지하\s*\d+층|지상\s*\d+층)\))',
+);
+final _facilityLineNumberPattern = RegExp(r'(\d+호선)\s*(?=[가-힣])');
+final _facilityTransferPassagePattern = RegExp(r'(환승통로)\s*(?=[가-힣])');
+final _facilityPlatformNumberPattern = RegExp(r'(승강장)\s*(\d+)');
+final _facilityTicketGateInsidePattern = RegExp(r'(표내는곳내)\s*(?=[가-힣])');
+final _facilityTicketGateSpacedPattern = RegExp(
+  r'(표 내는 곳 내|표 내는 곳)\s*(?=[가-힣])',
+);
+final _facilityComplexNounBoundaryPattern = RegExp(
+  r'(상가층|대합실|운임구역)(?=\d+호선|중앙|수유실|고객센터|화장실|엘리베이터|계단|통로|안내|표)',
+);
+final _facilityCenterBeforeTicketPattern = RegExp(r'(중앙)(?=표)');
+final _facilityDirectionPrefixPattern = RegExp(r'(\S)\s*(방면|방향)');
+final _facilityDirectionSuffixPattern = RegExp(r'(방면|방향)\s*(?=[가-힣0-9])');
+final _facilityNounsPattern = RegExp(
+  r'(\S)\s*(계단|엘리베이터|에스컬레이터|화장실|승강장|대합실|개찰구|출입구|출입문|표내는곳|맞이방)',
+);
+// 역명이 `앞`으로 끝나는 `한대앞 방면`·`동묘앞역`은 역명을 쪼개지 않는다.
+final _facilitySideWordsPattern = RegExp(
+  r'(\S)\s*(사이|뒤|옆|근처|중간|안쪽|앞(?!\s*(?:방면|방향|역)))',
+);
+final _facilityAnchoredSuffixPattern = RegExp(r'(출입구|출구|계단)\s*(쪽|측)');
+final _facilityAfterSaiPattern = RegExp(r'사이\s*(?![에은는의로다])(?=[가-힣])');
+// `옆판교역`, `안쪽양재시민의숲역`처럼 조사가 아닌 말이 바로 붙을 때만 띄운다.
+final _facilitySideWordSuffixPattern = RegExp(r'(안쪽|옆)(?![에은는의로다으])(?=[가-힣])');
+
+/// 원천 시설 설명의 붙은 경계를 표시용으로만 띄어 쓴다.
+///
+/// `(B1)표내는곳안쪽`, `(B3)판교역방향`, `화장실옆판교역`처럼 전국 원천이
+/// 붙여 쓴 문구를 화면에 그릴 때 읽기 쉽게 정리한다. 원천 `description` 값은
+/// 바꾸지 않고, 앞 규칙이 만든 공백 위에 다른 규칙이 다시 적용되도록 안정될
+/// 때까지 반복한다. `양재시민의숲역`·`한대앞` 같은 역명은 쪼개지 않는다.
+String normalizeFacilityDescriptionSpacing(String label) {
+  var value = label
+      .replaceAll('표내는곳내', '표 내는 곳 내')
+      .replaceAll('표내는곳', '표 내는 곳')
+      .replaceAll(_facilityWhitespacePattern, ' ')
+      .trim();
+  for (var pass = 0; pass < 4; pass++) {
+    final next = _applyFacilityDescriptionSpacing(value);
+    if (next == value) {
+      break;
+    }
+    value = next;
+  }
+  return value.replaceAll(_facilityWhitespacePattern, ' ').trim();
+}
+
+String _applyFacilityDescriptionSpacing(String label) {
+  var value = label;
+  value = value.replaceAllMapped(_facilityCommaPattern, (match) => ', ');
+  value = value.replaceAllMapped(
+    _facilityExitNumberPattern,
+    (match) => '${match[1]}번 ${match[2]}',
+  );
+  value = value.replaceAllMapped(_facilityClosingParenPattern, (match) => ') ');
+  value = value.replaceAllMapped(
+    _facilityFloorParenPrefixPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityLineNumberPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityTransferPassagePattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityPlatformNumberPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    _facilityTicketGateInsidePattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityTicketGateSpacedPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityComplexNounBoundaryPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityCenterBeforeTicketPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityDirectionPrefixPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    _facilityDirectionSuffixPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityNounsPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    _facilitySideWordsPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(
+    _facilitySideWordSuffixPattern,
+    (match) => '${match[1]} ',
+  );
+  value = value.replaceAllMapped(
+    _facilityAnchoredSuffixPattern,
+    (match) => '${match[1]} ${match[2]}',
+  );
+  value = value.replaceAllMapped(_facilityAfterSaiPattern, (match) => '사이 ');
+  return value;
+}
 
 String formatFacilityDisplayName({
   required String name,
@@ -226,22 +347,18 @@ String formatFacilityDisplayName({
     // 3. 역사 상세 설명(description)에서 방면/출구/동선 추출
     if (cleanDesc.isNotEmpty) {
       // (a) 방면/방향 (예: '한대앞방향', '반월방향', '총신대입구방면')
-      final dirMatch = _directionLabelPattern.firstMatch(
-        cleanDesc.replaceAll(_parentheticalPattern, ''),
-      );
+      final normalizedDesc = normalizeFacilityDescriptionSpacing(cleanDesc);
+      final dirMatch = _directionLabelPattern.firstMatch(normalizedDesc);
       if (dirMatch != null) {
-        var dir = dirMatch.group(1)!;
-        dir = dir.replaceAll(_directionPrefixNoisePattern, '');
-        dir = dir.replaceFirstMapped(
-          _directionLineNumberPattern,
-          (match) => '${match[1]} ',
-        );
-        if (dir.isNotEmpty) {
-          if (unitNumber != null) {
-            return '$dir 방면 승강기 $unitNumber호기';
-          }
-          return '$dir 방면 승강기';
+        final lineNumber = dirMatch.group(1);
+        final directionName = dirMatch.group(2)!;
+        final dir = lineNumber == null
+            ? directionName
+            : '$lineNumber $directionName';
+        if (unitNumber != null) {
+          return '$dir 방면 승강기 $unitNumber호기';
         }
+        return '$dir 방면 승강기';
       }
 
       // (b) 출구 번호 (예: '9,10번출구사이', '1번출구 앞')

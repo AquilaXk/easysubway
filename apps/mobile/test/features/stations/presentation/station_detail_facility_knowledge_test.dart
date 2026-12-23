@@ -160,8 +160,28 @@ void main() {
     expect(find.textContaining('없음'), findsNothing);
   });
 
-  testWidgets('시설정보 목록과 태그는 읽기 전용이고 개별 시설 카드만 탭 동작을 가진다', (tester) async {
-    await _pumpDetail(tester, detail: _withAbsences(const {'WHEELCHAIR_LIFT'}));
+  testWidgets('시설정보 목록과 태그는 읽기 전용이고 상세가 있는 개별 시설 카드만 탭 동작을 가진다', (
+    tester,
+  ) async {
+    await _pumpDetail(
+      tester,
+      detail: _withAbsences(const {'WHEELCHAIR_LIFT'}),
+      facilities: [
+        const StationFacilityInfo(
+          id: 'facility-geumnamno-ELEVATOR',
+          stationId: 'station-geumnamno-4ga',
+          exitId: '',
+          type: 'ELEVATOR',
+          name: '금남로4가역 엘리베이터 설치 정보',
+          floorFrom: 'B1',
+          floorTo: '1F',
+          description: '1번 출구 앞',
+          status: 'UNKNOWN',
+          dataConfidence: 'HIGH',
+          lastUpdatedAt: '2026-09-09',
+        ),
+      ],
+    );
 
     expect(
       tester
@@ -187,6 +207,23 @@ void main() {
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
       isTrue,
+    );
+
+    // 상세 데이터가 없는 개별 시설 카드는 탭 동작을 갖지 않는다.
+    await _pumpDetail(
+      tester,
+      facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
+    );
+    final readOnlyCard = find.byKey(
+      const Key('stationFacilityCard-facility-geumnamno-ESCALATOR'),
+    );
+    expect(readOnlyCard, findsOneWidget);
+    expect(
+      tester
+          .getSemantics(readOnlyCard)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isFalse,
     );
   });
 

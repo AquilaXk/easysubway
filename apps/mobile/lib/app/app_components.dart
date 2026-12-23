@@ -59,6 +59,7 @@ AppBar buildEasySubwayColoredAppBar(
   bool showBackButton = true,
   bool backEnabled = true,
   VoidCallback? onBack,
+  double toolbarHeight = 60,
 }) {
   assert(titleText != null || titleWidget != null);
   final colors = EasySubwayPalette.of(context);
@@ -118,7 +119,7 @@ AppBar buildEasySubwayColoredAppBar(
   return AppBar(
     key: key,
     title: titleWidget ?? Text(titleText!, style: titleTextStyle),
-    toolbarHeight: 60,
+    toolbarHeight: toolbarHeight,
     backgroundColor: backgroundColor,
     foregroundColor: foregroundColor,
     iconTheme: iconTheme,
