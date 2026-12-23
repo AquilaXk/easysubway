@@ -17,14 +17,14 @@ class _StationOfficeContactSection extends StatelessWidget {
 
   final StationDetail detail;
 
-  String _lineNameFor(StationContact contact) {
-    final direct = contact.lineName.trim();
+  String _lineNameFor(BuildContext context, StationContact contact) {
+    final direct = contact.lineDisplayNameOf(context.l10n).trim();
     if (direct.isNotEmpty) {
       return direct;
     }
     for (final line in detail.lines) {
       if (line.id == contact.lineId && line.name.trim().isNotEmpty) {
-        return line.name.trim();
+        return line.displayNameOf(context.l10n).trim();
       }
     }
     return '';
@@ -44,7 +44,9 @@ class _StationOfficeContactSection extends StatelessWidget {
           if (index > 0) const SizedBox(height: EasySubwaySpacing.xs),
           _StationOfficeContactButton(
             contact: contacts[index],
-            lineName: showLineName ? _lineNameFor(contacts[index]) : '',
+            lineName: showLineName
+                ? _lineNameFor(context, contacts[index])
+                : '',
             showLabel: index == 0,
           ),
         ],

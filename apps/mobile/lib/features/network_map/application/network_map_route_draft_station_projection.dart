@@ -18,8 +18,13 @@ RouteDraftStation networkMapRouteDraftStation(
   return RouteDraftStation(
     id: station.id,
     nameKo: station.nameKo,
+    nameEn: station.nameEn,
+    nameJa: station.nameJa,
+    nameZhHans: station.nameZhHans,
+    nameZhHant: station.nameZhHant,
     lineId: lineId,
     lineName: line?.name ?? '',
+    lineNameEn: line?.nameEn ?? '',
     lineColor: line?.color ?? '',
     stationCode: station.stationCode,
   );

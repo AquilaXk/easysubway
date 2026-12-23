@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
 import '../../../core/l10n/l10n.dart';
-import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
 import '../application/station_search_controller.dart';
@@ -87,19 +86,16 @@ class StationSearchBody extends StatelessWidget {
             key: Key(
               'stationSearchResult-${row.result.id}-${row.line?.id ?? 'none'}',
             ),
-            stationName: localizedStationNameWithSuffix(
-              l10n,
-              row.result.nameKo,
-            ),
+            stationName: row.result.localizedDisplayNameOf(l10n),
             query: query,
             line: row.line,
             semanticLabel: row.line == null
                 ? l10n.searchResultSelect(
-                    localizedStationNameWithSuffix(l10n, row.result.nameKo),
+                    row.result.localizedDisplayNameOf(l10n),
                   )
                 : l10n.searchResultSelectWithLine(
-                    localizedStationNameWithSuffix(l10n, row.result.nameKo),
-                    row.line!.name,
+                    row.result.localizedDisplayNameOf(l10n),
+                    row.line!.displayNameOf(l10n),
                   ),
             onTap: () => onResultTap(row.result, row.line),
           ),

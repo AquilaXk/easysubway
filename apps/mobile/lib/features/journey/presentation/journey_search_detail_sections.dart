@@ -628,7 +628,7 @@ extension _JourneySearchDetailSections on _JourneySearchScreenState {
       context.l10n.journeyShareArrival(summary.arrivalTime),
       ?stairStatus,
     ];
-    return '${_draft.origin!.displayName} → ${_draft.destination!.displayName}\n'
+    return '${_draft.origin!.displayNameOf(context.l10n)} → ${_draft.destination!.displayNameOf(context.l10n)}\n'
         '${details.join(' · ')}';
   }
 

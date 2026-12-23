@@ -543,7 +543,7 @@ class _NetworkMapCanvasState extends State<NetworkMapCanvas>
           if (data.stations.isEmpty) {
             return const OriginalRouteMapUnavailable();
           }
-          _ensureStructuredRouteMap(data);
+          _ensureStructuredRouteMap(context.l10n, data);
           _scheduleRealtimeTrainContextSync(camera, geometry, data);
           final selectedStation = _selectedStationIn(data);
           return Stack(

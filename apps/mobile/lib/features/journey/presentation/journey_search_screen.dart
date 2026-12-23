@@ -25,7 +25,6 @@ import 'result/journey_result_widgets.dart';
 import 'result/journey_timeline.dart';
 import '../../../generated/journey_v3/journey_v3_contract.dart';
 import '../../../core/crashlytics/mobile_crash_reporting.dart';
-import '../../../core/l10n/station_name_l10n.dart';
 
 import '../../../accessible_design.dart';
 import '../../../design_tokens.dart';
@@ -117,6 +116,7 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
 
   final Map<String, String> _resolvedStationNames = {};
   final Set<String> _requestedStationNames = {};
+  String? _resolvedStationLocale;
   final Set<String> _expandedRideKeys = {};
   final Set<TransferGuideKey> _expandedTransferGuideKeys = {};
 
@@ -444,6 +444,24 @@ class _JourneySearchScreenState extends State<JourneySearchScreen>
   String _stationName(String stationId) =>
       _resolvedStationNames[stationId] ??
       context.l10n.journeyFallbackStationName;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = context.l10n.localeName;
+    final previous = _resolvedStationLocale;
+    if (previous == null || previous == locale) {
+      _resolvedStationLocale = locale;
+      return;
+    }
+    _resolvedStationLocale = locale;
+    _resolvedStationNames.clear();
+    _requestedStationNames.clear();
+    final response = _controller.state.response;
+    if (response != null) {
+      _resolveStationNames(response);
+    }
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {

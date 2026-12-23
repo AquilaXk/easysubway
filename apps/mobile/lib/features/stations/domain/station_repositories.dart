@@ -1,4 +1,6 @@
 import 'package:clock/clock.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import 'station_line.dart';
 import 'station_models.dart';
 
@@ -26,6 +28,50 @@ abstract class StationSearchRepository {
 /// 여러 역 ID의 표시 이름을 한 번의 조회로 해소하는 선택 계약.
 abstract interface class StationNameBatchRepository {
   Future<Map<String, String>> findStationNamesByIds(
+    Iterable<String> stationIds,
+  );
+}
+
+/// 데이터팩 역명의 언어별 원천 값을 담는 묶음. 화면은 앱 로케일에 맞춰
+/// [localizedDisplayNameOf]로 고른다.
+class StationNameRecord {
+  const StationNameRecord({
+    required this.nameKo,
+    this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
+  });
+
+  final String nameKo;
+  final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
+
+  String localizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String localizedDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        nameKo,
+        nameEn: nameEn,
+        nameJa: nameJa,
+        nameZhHans: nameZhHans,
+        nameZhHant: nameZhHant,
+      );
+}
+
+/// 여러 역 ID의 언어별 역명 레코드를 한 번에 읽는 선택 계약.
+abstract interface class StationLocalizedNameBatchRepository {
+  Future<Map<String, StationNameRecord>> findStationNameRecordsByIds(
     Iterable<String> stationIds,
   );
 }
@@ -94,10 +140,22 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
   const RecentRouteSearchEntry({
     required this.originStationId,
     required this.originStationName,
+    this.originStationNameEn = '',
+    this.originStationNameJa = '',
+    this.originStationNameZhHans = '',
+    this.originStationNameZhHant = '',
     this.waypointStationId,
     this.waypointStationName,
+    this.waypointStationNameEn = '',
+    this.waypointStationNameJa = '',
+    this.waypointStationNameZhHans = '',
+    this.waypointStationNameZhHant = '',
     required this.destinationStationId,
     required this.destinationStationName,
+    this.destinationStationNameEn = '',
+    this.destinationStationNameJa = '',
+    this.destinationStationNameZhHans = '',
+    this.destinationStationNameZhHant = '',
     required this.region,
     required this.searchedAt,
     this.originLines = const [],
@@ -107,10 +165,22 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
 
   final String originStationId;
   final String originStationName;
+  final String originStationNameEn;
+  final String originStationNameJa;
+  final String originStationNameZhHans;
+  final String originStationNameZhHant;
   final String? waypointStationId;
   final String? waypointStationName;
+  final String waypointStationNameEn;
+  final String waypointStationNameJa;
+  final String waypointStationNameZhHans;
+  final String waypointStationNameZhHant;
   final String destinationStationId;
   final String destinationStationName;
+  final String destinationStationNameEn;
+  final String destinationStationNameJa;
+  final String destinationStationNameZhHans;
+  final String destinationStationNameZhHant;
   final String region;
   final List<StationSearchLine> originLines;
   final List<StationSearchLine> waypointLines;
@@ -118,6 +188,77 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
 
   @override
   final DateTime searchedAt;
+
+  RecentRouteSearchEntry withLocalizedNames({
+    required StationNameRecord? origin,
+    required StationNameRecord? waypoint,
+    required StationNameRecord? destination,
+  }) {
+    return RecentRouteSearchEntry(
+      originStationId: originStationId,
+      originStationName: origin?.nameKo ?? originStationName,
+      originStationNameEn: origin?.nameEn ?? originStationNameEn,
+      originStationNameJa: origin?.nameJa ?? originStationNameJa,
+      originStationNameZhHans: origin?.nameZhHans ?? originStationNameZhHans,
+      originStationNameZhHant: origin?.nameZhHant ?? originStationNameZhHant,
+      waypointStationId: waypointStationId,
+      waypointStationName: waypointStationName,
+      waypointStationNameEn: waypoint?.nameEn ?? waypointStationNameEn,
+      waypointStationNameJa: waypoint?.nameJa ?? waypointStationNameJa,
+      waypointStationNameZhHans:
+          waypoint?.nameZhHans ?? waypointStationNameZhHans,
+      waypointStationNameZhHant:
+          waypoint?.nameZhHant ?? waypointStationNameZhHant,
+      destinationStationId: destinationStationId,
+      destinationStationName: destination?.nameKo ?? destinationStationName,
+      destinationStationNameEn: destination?.nameEn ?? destinationStationNameEn,
+      destinationStationNameJa: destination?.nameJa ?? destinationStationNameJa,
+      destinationStationNameZhHans:
+          destination?.nameZhHans ?? destinationStationNameZhHans,
+      destinationStationNameZhHant:
+          destination?.nameZhHant ?? destinationStationNameZhHant,
+      region: region,
+      searchedAt: searchedAt,
+      originLines: originLines,
+      waypointLines: waypointLines,
+      destinationLines: destinationLines,
+    );
+  }
+
+  String originDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        originStationName,
+        nameEn: originStationNameEn,
+        nameJa: originStationNameJa,
+        nameZhHans: originStationNameZhHans,
+        nameZhHant: originStationNameZhHant,
+      );
+
+  String? waypointDisplayNameOf(AppLocalizations l10n) {
+    final name = waypointStationName?.trim();
+    if (name == null || name.isEmpty) {
+      return null;
+    }
+    return localizedStationNameWithSuffix(
+      l10n,
+      name,
+      nameEn: waypointStationNameEn,
+      nameJa: waypointStationNameJa,
+      nameZhHans: waypointStationNameZhHans,
+      nameZhHant: waypointStationNameZhHant,
+    );
+  }
+
+  String destinationDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        destinationStationName,
+        nameEn: destinationStationNameEn,
+        nameJa: destinationStationNameJa,
+        nameZhHans: destinationStationNameZhHans,
+        nameZhHant: destinationStationNameZhHant,
+      );
 
   RecentRouteSearchEntry withLines({
     List<StationSearchLine> originLines = const [],
@@ -127,10 +268,22 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
     return RecentRouteSearchEntry(
       originStationId: originStationId,
       originStationName: originStationName,
+      originStationNameEn: originStationNameEn,
+      originStationNameJa: originStationNameJa,
+      originStationNameZhHans: originStationNameZhHans,
+      originStationNameZhHant: originStationNameZhHant,
       waypointStationId: waypointStationId,
       waypointStationName: waypointStationName,
+      waypointStationNameEn: waypointStationNameEn,
+      waypointStationNameJa: waypointStationNameJa,
+      waypointStationNameZhHans: waypointStationNameZhHans,
+      waypointStationNameZhHant: waypointStationNameZhHant,
       destinationStationId: destinationStationId,
       destinationStationName: destinationStationName,
+      destinationStationNameEn: destinationStationNameEn,
+      destinationStationNameJa: destinationStationNameJa,
+      destinationStationNameZhHans: destinationStationNameZhHans,
+      destinationStationNameZhHant: destinationStationNameZhHant,
       region: region,
       searchedAt: searchedAt,
       originLines: originLines,
@@ -145,6 +298,16 @@ class RecentRouteSearchEntry extends RecentSearchEntry {
     final waypoint = waypointStationName?.trim();
     if (waypoint != null && waypoint.isNotEmpty) {
       return '$origin → ${_withStationSuffix(waypoint)} → $destination';
+    }
+    return '$origin → $destination';
+  }
+
+  String localizedDisplayLabelOf(AppLocalizations l10n) {
+    final origin = originDisplayNameOf(l10n);
+    final destination = destinationDisplayNameOf(l10n);
+    final waypoint = waypointDisplayNameOf(l10n);
+    if (waypoint != null && waypoint.isNotEmpty) {
+      return '$origin → $waypoint → $destination';
     }
     return '$origin → $destination';
   }

@@ -593,8 +593,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onShellBackToHome: closeRouteTab,
           getOffAlarmController: widget.getOffAlarmController,
           favoriteRouteRepository: favoriteRouteRepository,
-          stationNameResolver: journeyAlarmStationNameResolver(repository),
-          stationNamesResolver: journeyAlarmStationNamesResolver(repository),
+          stationNameResolver: journeyAlarmStationNameResolver(
+            repository,
+            l10n: context.l10n,
+          ),
+          stationNamesResolver: journeyAlarmStationNamesResolver(
+            repository,
+            l10n: context.l10n,
+          ),
           transferGuideRepository: widget.transferGuideRepository,
           onOpenStation: (stationId) => unawaited(
             showStationDetailSheet<void>(
@@ -650,12 +656,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               RouteDraftStation(
                 id: favorite.originStationId,
                 nameKo: favorite.originStationName,
+                nameEn: favorite.originStationNameEn,
+                nameJa: favorite.originStationNameJa,
+                nameZhHans: favorite.originStationNameZhHans,
+                nameZhHant: favorite.originStationNameZhHant,
               ),
             );
             _routeDraftController.setDestination(
               RouteDraftStation(
                 id: favorite.destinationStationId,
                 nameKo: favorite.destinationStationName,
+                nameEn: favorite.destinationStationNameEn,
+                nameJa: favorite.destinationStationNameJa,
+                nameZhHans: favorite.destinationStationNameZhHans,
+                nameZhHant: favorite.destinationStationNameZhHant,
               ),
             );
             Navigator.of(context).popUntil((route) => route.isFirst);

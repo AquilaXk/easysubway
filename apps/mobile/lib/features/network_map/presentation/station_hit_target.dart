@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/l10n.dart';
 import '../domain/map_camera.dart';
 import '../domain/network_map_models.dart';
 import '../domain/network_map_station_tap_score.dart';
@@ -39,7 +40,7 @@ class NetworkMapStationHitTarget extends StatelessWidget {
     // 버튼 시맨틱을 유지한다.
     return Semantics(
       button: true,
-      label: station.displayName,
+      label: station.displayNameOf(context.l10n),
       onTap: onTap,
       child: const SizedBox.expand(),
     );

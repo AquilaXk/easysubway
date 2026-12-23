@@ -1,4 +1,5 @@
 import '../../../core/external/kakao_map_launcher.dart';
+import '../../../core/l10n/l10n.dart';
 import '../domain/station_models.dart';
 
 final class StationExitMapTarget {
@@ -14,13 +15,16 @@ final class StationExitMapTarget {
 StationExitMapTarget? stationExitMapTarget({
   required StationDetail station,
   required StationExitInfo exit,
+  AppLocalizations? l10n,
 }) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
+  final stationDisplayName = station.displayNameOf(labels);
   final exitLatitude = exit.latitude;
   final exitLongitude = exit.longitude;
   if (exitLatitude != null && exitLongitude != null) {
     return StationExitMapTarget(
       target: KakaoMapTarget(
-        label: '${station.displayName} ${exit.name}',
+        label: '$stationDisplayName ${exit.name}',
         latitude: exitLatitude,
         longitude: exitLongitude,
       ),
@@ -35,7 +39,7 @@ StationExitMapTarget? stationExitMapTarget({
   }
   return StationExitMapTarget(
     target: KakaoMapTarget(
-      label: station.displayName,
+      label: stationDisplayName,
       latitude: stationLatitude,
       longitude: stationLongitude,
     ),

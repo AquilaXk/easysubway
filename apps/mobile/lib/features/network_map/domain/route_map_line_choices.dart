@@ -1,5 +1,8 @@
 import 'dart:ui' show Color;
 
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
+
 import '../../stations/domain/station_line.dart';
 import 'network_map_models.dart';
 
@@ -8,6 +11,7 @@ class RouteMapLineChoice {
   const RouteMapLineChoice({
     required this.lineId,
     required this.name,
+    this.nameEn = '',
     required this.markLabel,
     required this.color,
   });
@@ -18,6 +22,7 @@ class RouteMapLineChoice {
     return RouteMapLineChoice(
       lineId: line.id,
       name: name,
+      nameEn: line.nameEn,
       markLabel: number?.toString() ?? String.fromCharCode(name.runes.first),
       color: stationLineColor(line.color),
     );
@@ -27,6 +32,12 @@ class RouteMapLineChoice {
 
   /// 시트 칸과 노선 줄 칩에 쓰는 이름(`1호선`, `공항`, `GTX-A`).
   final String name;
+
+  /// 데이터팩 `lines.name_en`. 비어 있으면 한국어 [name]으로 폴백한다.
+  final String nameEn;
+
+  String displayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, name, nameEn: nameEn);
 
   /// 원형 마크 안 글자. 번호 노선은 번호, 이름 노선은 이름의 첫 글자다.
   final String markLabel;

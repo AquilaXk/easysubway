@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
+
 /// 길찾기 draft에서 채우려는 칸(출발/도착). 지도 탭·텍스트 검색 어느 경로든
 /// 같은 칸을 지정해 동일한 [RouteDraft] 상태로 수렴시키기 위해 쓴다.
 enum RouteDraftSlot { origin, destination, waypoint }
@@ -21,20 +24,42 @@ class RouteDraftStation {
   const RouteDraftStation({
     required this.id,
     required this.nameKo,
+    this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     this.lineId = '',
     this.lineName = '',
+    this.lineNameEn = '',
     this.lineColor = '',
     this.stationCode = '',
   });
 
   final String id;
   final String nameKo;
+  final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String lineId;
   final String lineName;
+  final String lineNameEn;
   final String lineColor;
   final String stationCode;
 
   String get displayName => stationNameWithSuffix(nameKo);
+
+  String displayNameOf(AppLocalizations l10n) => localizedStationNameWithSuffix(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String lineDisplayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, lineName, nameEn: lineNameEn);
 
   bool get hasLine => lineId.trim().isNotEmpty;
 }

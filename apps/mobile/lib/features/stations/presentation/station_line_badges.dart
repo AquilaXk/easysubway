@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../design_tokens.dart';
 import '../domain/station_line.dart';
@@ -146,7 +147,7 @@ class StationLineBadgeTab extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${line.name} 선택',
+      label: '${line.displayNameOf(context.l10n)} 선택',
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(

@@ -181,6 +181,7 @@ class _StationExitSectionState extends State<StationExitSection> {
     final mapTarget = stationExitMapTarget(
       station: widget.station,
       exit: widget.exits[_selectedIndex],
+      l10n: context.l10n,
     );
     if (mapTarget == null) {
       return;

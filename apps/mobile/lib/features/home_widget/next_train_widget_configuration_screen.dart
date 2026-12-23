@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../accessible_design.dart';
 import '../../app/app_components.dart';
+import '../../core/l10n/l10n.dart';
 import '../../core/ui/app_svg_icon.dart';
 import 'next_train_widget_repository.dart';
 
@@ -63,8 +64,8 @@ class _NextTrainWidgetConfigurationScreenState
               for (final selection in selections)
                 ListTile(
                   enabled: !_submitting,
-                  title: Text(selection.stationName),
-                  subtitle: Text(selection.lineName),
+                  title: Text(selection.stationDisplayNameOf(context.l10n)),
+                  subtitle: Text(selection.lineDisplayNameOf(context.l10n)),
                   trailing: AppSvgIcon.tabler(
                     'chevron-right',
                     size: 20,

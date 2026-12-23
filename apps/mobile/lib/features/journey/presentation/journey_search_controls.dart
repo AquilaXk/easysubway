@@ -406,13 +406,11 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final l10n = context.l10n;
     final originName = _draft.origin == null
         ? l10n.searchSlotOrigin
-        : localizedStationNameWithSuffix(l10n, _draft.origin!.nameKo);
-    final waypointName = _draft.waypoint == null
-        ? null
-        : localizedStationNameWithSuffix(l10n, _draft.waypoint!.nameKo);
+        : _draft.origin!.displayNameOf(l10n);
+    final waypointName = _draft.waypoint?.displayNameOf(l10n);
     final destinationName = _draft.destination == null
         ? l10n.searchSlotDestination
-        : localizedStationNameWithSuffix(l10n, _draft.destination!.nameKo);
+        : _draft.destination!.displayNameOf(l10n);
     return Container(
       key: const Key('journey-result-route-header'),
       padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
@@ -547,13 +545,13 @@ extension _JourneySearchControls on _JourneySearchScreenState {
     final l10n = context.l10n;
     final originName = _draft.origin == null
         ? l10n.searchSlotOrigin
-        : localizedStationNameWithSuffix(l10n, _draft.origin!.nameKo);
+        : _draft.origin!.displayNameOf(l10n);
     final destinationName = _draft.destination == null
         ? l10n.searchSlotDestination
-        : localizedStationNameWithSuffix(l10n, _draft.destination!.nameKo);
+        : _draft.destination!.displayNameOf(l10n);
     final waypointName = waypoint == null
         ? l10n.searchSlotWaypoint
-        : localizedStationNameWithSuffix(l10n, waypoint.nameKo);
+        : waypoint.displayNameOf(l10n);
     final canSwap =
         controlsEnabled && _draft.origin != null && _draft.destination != null;
     final stationFontSize = compact ? 16.0 : 18.0;

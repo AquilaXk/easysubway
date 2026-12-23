@@ -3,6 +3,8 @@ import 'package:drift/drift.dart';
 import '../../core/database/catalog/canonical_station_id.dart';
 import '../../core/database/catalog/catalog_database.dart';
 import '../../core/database/user/user_database.dart';
+import '../../core/l10n/l10n.dart';
+import '../../core/l10n/station_name_l10n.dart';
 import '../stations/domain/station_repositories.dart';
 
 enum NextTrainWidgetStatus { available, timetableUnavailable }
@@ -12,12 +14,34 @@ class WidgetStationSelection {
     required this.stationId,
     required this.lineId,
     required this.stationName,
+    this.stationNameEn = '',
+    this.stationNameJa = '',
+    this.stationNameZhHans = '',
+    this.stationNameZhHant = '',
     required this.lineName,
+    this.lineNameEn = '',
   });
   final String stationId;
   final String lineId;
   final String stationName;
+  final String stationNameEn;
+  final String stationNameJa;
+  final String stationNameZhHans;
+  final String stationNameZhHant;
   final String lineName;
+  final String lineNameEn;
+
+  String stationDisplayNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    stationName,
+    nameEn: stationNameEn,
+    nameJa: stationNameJa,
+    nameZhHans: stationNameZhHans,
+    nameZhHant: stationNameZhHant,
+  );
+
+  String lineDisplayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, lineName, nameEn: lineNameEn);
 }
 
 class NextTrainDirection {
@@ -76,7 +100,16 @@ class NextTrainWidgetRepository {
     if (stationIds.isEmpty) return const [];
     final placeholders = List.filled(stationIds.length, '?').join(',');
     final rows = await catalogDatabase.customSelect('''
-      SELECT DISTINCT s.id AS station_id, sl.line_id, s.name_ko AS station_name, l.name_ko AS line_name
+      SELECT DISTINCT
+        s.id AS station_id,
+        sl.line_id,
+        s.name_ko AS station_name,
+        s.name_en AS station_name_en,
+        s.name_ja AS station_name_ja,
+        s.name_zh_hans AS station_name_zh_hans,
+        s.name_zh_hant AS station_name_zh_hant,
+        l.name_ko AS line_name,
+        l.name_en AS line_name_en
       FROM stations s JOIN station_lines sl ON sl.station_id = s.id JOIN lines l ON l.id = sl.line_id
       WHERE s.id IN ($placeholders) ORDER BY s.name_ko, l.name_ko
     ''', variables: stationIds.map(Variable.withString).toList()).get();
@@ -86,7 +119,12 @@ class NextTrainWidgetRepository {
           stationId: row.read<String>('station_id'),
           lineId: row.read<String>('line_id'),
           stationName: row.read<String>('station_name'),
+          stationNameEn: row.read<String?>('station_name_en') ?? '',
+          stationNameJa: row.read<String?>('station_name_ja') ?? '',
+          stationNameZhHans: row.read<String?>('station_name_zh_hans') ?? '',
+          stationNameZhHant: row.read<String?>('station_name_zh_hant') ?? '',
           lineName: row.read<String>('line_name'),
+          lineNameEn: row.read<String?>('line_name_en') ?? '',
         ),
       ),
     );
@@ -109,7 +147,12 @@ class NextTrainWidgetRepository {
               stationId: canonicalStationId,
               lineId: selection.lineId,
               stationName: selection.stationName,
+              stationNameEn: selection.stationNameEn,
+              stationNameJa: selection.stationNameJa,
+              stationNameZhHans: selection.stationNameZhHans,
+              stationNameZhHant: selection.stationNameZhHant,
               lineName: selection.lineName,
+              lineNameEn: selection.lineNameEn,
             );
       final timetable = await timetableRepository.loadNextStationTimetable(
         stationId: canonicalSelection.stationId,

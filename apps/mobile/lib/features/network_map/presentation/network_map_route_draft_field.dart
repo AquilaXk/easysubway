@@ -58,11 +58,12 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
     final filledStation = station;
     final showLineBadge = filledStation != null && filledStation.hasLine;
     final valueText = filled
-        ? localizedStationNameWithSuffix(l10n, filledStation!.nameKo)
+        ? filledStation!.displayNameOf(l10n)
         : valuePlaceholder;
-    final lineNameLabel =
-        showLineBadge && filledStation.lineName.trim().isNotEmpty
-        ? filledStation.lineName.trim()
+    final lineNameLabel = showLineBadge
+        ? filledStation.lineDisplayNameOf(l10n).trim().isEmpty
+              ? null
+              : filledStation.lineDisplayNameOf(l10n).trim()
         : null;
     final searchLabel = _searchLabel(context);
     final filledSemanticsCore = lineNameLabel == null
@@ -251,7 +252,7 @@ class _NetworkMapRouteDraftField extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      filledStation!.displayName,
+                      filledStation!.displayNameOf(l10n),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(

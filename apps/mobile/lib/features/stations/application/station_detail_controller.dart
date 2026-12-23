@@ -500,7 +500,21 @@ class StationDetailController extends ChangeNotifier {
         final reverse = _reversedDirectionSequenceLineIds.contains(line.id);
         final context = StationDirectionContext(
           previousStation: reverse ? pair.rightName : pair.leftName,
+          previousStationEn:
+              (reverse ? pair.rightNameEn : pair.leftNameEn) ?? '',
+          previousStationJa:
+              (reverse ? pair.rightNameJa : pair.leftNameJa) ?? '',
+          previousStationZhHans:
+              (reverse ? pair.rightNameZhHans : pair.leftNameZhHans) ?? '',
+          previousStationZhHant:
+              (reverse ? pair.rightNameZhHant : pair.leftNameZhHant) ?? '',
           nextStation: reverse ? pair.leftName : pair.rightName,
+          nextStationEn: (reverse ? pair.leftNameEn : pair.rightNameEn) ?? '',
+          nextStationJa: (reverse ? pair.leftNameJa : pair.rightNameJa) ?? '',
+          nextStationZhHans:
+              (reverse ? pair.leftNameZhHans : pair.rightNameZhHans) ?? '',
+          nextStationZhHant:
+              (reverse ? pair.leftNameZhHant : pair.rightNameZhHant) ?? '',
           previousStationId: reverse ? pair.rightStationId : pair.leftStationId,
           nextStationId: reverse ? pair.leftStationId : pair.rightStationId,
         );

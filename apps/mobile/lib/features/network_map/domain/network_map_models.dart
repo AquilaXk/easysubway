@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
+
 import 'route_map_label_polygon.dart';
 import 'route_map_major_stations.dart';
 import 'route_map_min_scale.dart';
@@ -187,14 +190,19 @@ class NetworkMapLine {
   const NetworkMapLine({
     required this.id,
     required this.name,
+    this.nameEn = '',
     required this.color,
     required this.region,
   });
 
   final String id;
   final String name;
+  final String nameEn;
   final String color;
   final String region;
+
+  String displayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, name, nameEn: nameEn);
 
   factory NetworkMapLine.fromJson(Map<String, Object?> json) {
     final id = _optionalTrimmedString(json, 'id');
@@ -210,7 +218,14 @@ class NetworkMapLine {
         'NetworkMapLine requires non-empty id, name, and color',
       );
     }
-    return NetworkMapLine(id: id, name: name, color: color, region: region);
+    final nameEn = _optionalTrimmedString(json, 'nameEn');
+    return NetworkMapLine(
+      id: id,
+      name: name,
+      nameEn: nameEn,
+      color: color,
+      region: region,
+    );
   }
 
   static String _optionalString(Map<String, Object?> json, String key) {
@@ -234,6 +249,9 @@ class NetworkMapStation {
     required this.id,
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     required this.region,
     required this.lineId,
     required this.stationCode,
@@ -244,6 +262,9 @@ class NetworkMapStation {
   final String id;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String region;
   final String lineId;
   final String stationCode;
@@ -252,11 +273,32 @@ class NetworkMapStation {
 
   String get displayName => nameKo.endsWith('역') ? nameKo : '$nameKo역';
 
+  String localizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String displayNameOf(AppLocalizations l10n) => localizedStationNameWithSuffix(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
   factory NetworkMapStation.fromJson(Map<String, Object?> json) {
     return NetworkMapStation(
       id: json['id'] as String? ?? '',
       nameKo: json['nameKo'] as String? ?? '',
       nameEn: json['nameEn'] as String? ?? '',
+      nameJa: json['nameJa'] as String? ?? '',
+      nameZhHans: json['nameZhHans'] as String? ?? '',
+      nameZhHant: json['nameZhHant'] as String? ?? '',
       region: json['region'] as String? ?? '',
       lineId: json['lineId'] as String? ?? '',
       stationCode: json['stationCode'] as String? ?? '',
@@ -272,6 +314,9 @@ class NetworkMapStation {
     String? id,
     String? nameKo,
     String? nameEn,
+    String? nameJa,
+    String? nameZhHans,
+    String? nameZhHant,
     String? region,
     String? lineId,
     String? stationCode,
@@ -282,6 +327,9 @@ class NetworkMapStation {
       id: id ?? this.id,
       nameKo: nameKo ?? this.nameKo,
       nameEn: nameEn ?? this.nameEn,
+      nameJa: nameJa ?? this.nameJa,
+      nameZhHans: nameZhHans ?? this.nameZhHans,
+      nameZhHant: nameZhHant ?? this.nameZhHant,
       region: region ?? this.region,
       lineId: lineId ?? this.lineId,
       stationCode: stationCode ?? this.stationCode,

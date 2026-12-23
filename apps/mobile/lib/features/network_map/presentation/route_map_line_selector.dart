@@ -200,7 +200,7 @@ class _LineChip extends StatelessWidget {
       container: true,
       button: true,
       selected: selected,
-      label: choice.name,
+      label: choice.displayNameOf(context.l10n),
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
@@ -223,7 +223,7 @@ class _LineChip extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(_selectedHaloWidth),
                   child: LineMark(
-                    label: choice.name,
+                    label: choice.displayNameOf(context.l10n),
                     color: lineInkOnWhite(choice.color),
                     size: _chipMarkSize,
                     maxTextScale: lineMarkFixedChromeMaxTextScale,
@@ -437,7 +437,7 @@ class _LineTable extends StatelessWidget {
                       children: [
                         for (var column = 0; column < columns; column++)
                           start + column < choices.length
-                              ? _lineCell(choices[start + column])
+                              ? _lineCell(context, choices[start + column])
                               : const SizedBox.shrink(),
                       ],
                     ),
@@ -450,13 +450,14 @@ class _LineTable extends StatelessWidget {
     );
   }
 
-  Widget _lineCell(RouteMapLineChoice choice) => _SheetCell(
-    key: Key('routeMapLineSheetCell-${choice.lineId}'),
-    label: choice.name,
-    selected: choice.lineId == selectedLineId,
-    leading: LineMark(label: choice.markLabel, color: choice.color),
-    onTap: () => onSelected(choice.lineId),
-  );
+  Widget _lineCell(BuildContext context, RouteMapLineChoice choice) =>
+      _SheetCell(
+        key: Key('routeMapLineSheetCell-${choice.lineId}'),
+        label: choice.displayNameOf(context.l10n),
+        selected: choice.lineId == selectedLineId,
+        leading: LineMark(label: choice.markLabel, color: choice.color),
+        onTap: () => onSelected(choice.lineId),
+      );
 }
 
 TextStyle _cellTextStyle({
@@ -487,7 +488,7 @@ int _sheetColumnCount(
   var longestName = 0.0;
   for (final choice in choices) {
     final painter = TextPainter(
-      text: TextSpan(text: choice.name, style: style),
+      text: TextSpan(text: choice.displayNameOf(context.l10n), style: style),
       textDirection: direction,
       textScaler: scaler,
       maxLines: 1,

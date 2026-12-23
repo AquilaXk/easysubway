@@ -297,10 +297,14 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
           builder: (_) => StationTimetableScreen(
             stationId: station.id,
             stationName: station.nameKo,
+            stationNameEn: station.nameEn,
+            stationNameJa: station.nameJa,
+            stationNameZhHans: station.nameZhHans,
+            stationNameZhHant: station.nameZhHant,
             lines: station.lines,
             repository: widget.timetableRepository,
-            previousStation: adjacent.leftName,
-            nextStation: adjacent.rightName,
+            previousStation: adjacent.leftDisplayNameOf(context.l10n),
+            nextStation: adjacent.rightDisplayNameOf(context.l10n),
           ),
         ),
       ),
@@ -351,7 +355,15 @@ extension _NetworkMapNearbyActions on _NetworkMapScreenState {
     );
     return NearbyAdjacentStations(
       leftName: pair.leftName,
+      leftNameEn: pair.leftNameEn ?? '',
+      leftNameJa: pair.leftNameJa ?? '',
+      leftNameZhHans: pair.leftNameZhHans ?? '',
+      leftNameZhHant: pair.leftNameZhHant ?? '',
       rightName: pair.rightName,
+      rightNameEn: pair.rightNameEn ?? '',
+      rightNameJa: pair.rightNameJa ?? '',
+      rightNameZhHans: pair.rightNameZhHans ?? '',
+      rightNameZhHant: pair.rightNameZhHant ?? '',
       leftStationId: pair.leftStationId,
       rightStationId: pair.rightStationId,
     );

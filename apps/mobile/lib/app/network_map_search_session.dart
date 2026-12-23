@@ -225,12 +225,20 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
       RouteDraftStation(
         id: entry.originStationId,
         nameKo: entry.originStationName,
+        nameEn: entry.originStationNameEn,
+        nameJa: entry.originStationNameJa,
+        nameZhHans: entry.originStationNameZhHans,
+        nameZhHant: entry.originStationNameZhHant,
       ),
     );
     controller.setDestination(
       RouteDraftStation(
         id: entry.destinationStationId,
         nameKo: entry.destinationStationName,
+        nameEn: entry.destinationStationNameEn,
+        nameJa: entry.destinationStationNameJa,
+        nameZhHans: entry.destinationStationNameZhHans,
+        nameZhHant: entry.destinationStationNameZhHant,
       ),
     );
     final waypointId = entry.waypointStationId;
@@ -240,7 +248,14 @@ class NetworkMapSearchSessionState extends State<NetworkMapSearchSession> {
         waypointName != null &&
         waypointName.isNotEmpty) {
       controller.setWaypoint(
-        RouteDraftStation(id: waypointId, nameKo: waypointName),
+        RouteDraftStation(
+          id: waypointId,
+          nameKo: waypointName,
+          nameEn: entry.waypointStationNameEn,
+          nameJa: entry.waypointStationNameJa,
+          nameZhHans: entry.waypointStationNameZhHans,
+          nameZhHant: entry.waypointStationNameZhHant,
+        ),
       );
     }
   }

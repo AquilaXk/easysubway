@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../accessible_design.dart';
-import '../../../core/format/station_name_format.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/subway_badge.dart';
@@ -146,7 +146,10 @@ class FacilityReportHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
-    final stationDisplayName = formatKoreanStationName(target.stationName);
+    final stationDisplayName = localizedStationNameWithSuffix(
+      l10n,
+      target.stationName,
+    );
 
     return Semantics(
       label: l10n.reportTargetSemantics(

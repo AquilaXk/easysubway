@@ -20,6 +20,7 @@ class DriftStationRepository
     implements
         StationSearchRepository,
         StationNameBatchRepository,
+        StationLocalizedNameBatchRepository,
         StationSearchCache,
         StationLineFilterRepository,
         NetworkMapRepository {
@@ -121,6 +122,11 @@ class DriftStationRepository
   ) => _findStationNamesByIds(stationIds);
 
   @override
+  Future<Map<String, StationNameRecord>> findStationNameRecordsByIds(
+    Iterable<String> stationIds,
+  ) => _findStationNameRecordsByIds(stationIds);
+
+  @override
   Future<List<StationExitInfo>> listStationExits(String stationId) =>
       _listStationExits(stationId);
 
@@ -138,7 +144,7 @@ class DriftStationRepository
     final lineRows = await database
         .customSelect(
           '''
-          SELECT DISTINCT l.id, l.name_ko, l.color, COALESCE(rmp.region, s.region, '') AS region
+          SELECT DISTINCT l.id, l.name_ko, l.name_en, l.color, COALESCE(rmp.region, s.region, '') AS region
           FROM route_map_positions rmp
           JOIN station_lines sl
             ON sl.station_id = rmp.station_id
@@ -156,6 +162,7 @@ class DriftStationRepository
           (row) => NetworkMapLine(
             id: row.read<String>('id'),
             name: row.read<String>('name_ko'),
+            nameEn: row.read<String?>('name_en') ?? '',
             color: row.read<String>('color'),
             region: row.read<String>('region'),
           ),
@@ -181,6 +188,9 @@ class DriftStationRepository
               s.id,
               s.name_ko,
               s.name_en,
+              s.name_ja,
+              s.name_zh_hans,
+              s.name_zh_hant,
               s.region,
               sl.line_id,
               sl.station_code,
@@ -240,6 +250,9 @@ class DriftStationRepository
             id: stationId,
             nameKo: row.read<String>('name_ko'),
             nameEn: row.read<String>('name_en'),
+            nameJa: row.read<String?>('name_ja') ?? '',
+            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+            nameZhHant: row.read<String?>('name_zh_hant') ?? '',
             region: row.read<String>('region'),
             lineId: rowLineId,
             stationCode: row.read<String>('station_code'),
@@ -560,6 +573,7 @@ class DriftStationRepository
             CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value,
             l.id AS line_id,
             l.name_ko AS line_name,
+            l.name_en AS line_name_en,
             l.color AS line_color,
             sl.station_code,
             sl.platform_info
@@ -605,6 +619,7 @@ class DriftStationRepository
           StationSearchLine(
             id: lineId,
             name: row.read<String>('line_name'),
+            nameEn: row.read<String?>('line_name_en') ?? '',
             color: row.read<String>('line_color'),
             stationCode: row.read<String>('station_code'),
             platformInfo: StationPlatformInfo.fromRaw(

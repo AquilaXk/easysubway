@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
 import '../../../core/l10n/l10n.dart';
-import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/line_mark.dart';
 import '../../../core/ui/name_with_marks.dart';
@@ -128,7 +127,7 @@ class _FavoriteStationItem extends StatelessWidget {
     final l10n = context.l10n;
     final onSelected = this.onSelected;
     final isEnabled = enabled && onSelected != null;
-    final name = localizedStationNameWithSuffix(l10n, favorite.nameKo);
+    final name = favorite.localizedDisplayNameOf(l10n);
     final lineId = favorite.lineId.trim();
     final lines = lineId.isEmpty
         ? favorite.lines
@@ -136,7 +135,9 @@ class _FavoriteStationItem extends StatelessWidget {
               .where((line) => line.id == lineId)
               .toList(growable: false);
     final displayLines = lines.isEmpty ? favorite.lines : lines;
-    final lineNames = displayLines.map((line) => line.name).join(', ');
+    final lineNames = displayLines
+        .map((line) => line.displayNameOf(l10n))
+        .join(', ');
     final semanticsLabel = lineNames.isEmpty
         ? l10n.recentSearchFavoriteSelect(name)
         : l10n.recentSearchFavoriteSelectWithLines(name, lineNames);
@@ -372,8 +373,8 @@ class _RecentSearchItem extends StatelessWidget {
           'recentRouteSearchRemove-${entry.originStationId}-'
           '${entry.waypointStationId ?? ''}-${entry.destinationStationId}',
         ),
-        l10n.recentSearchRemoveRoute(entry.displayLabel),
-        l10n.recentSearchRouteSemantics(entry.displayLabel),
+        l10n.recentSearchRemoveRoute(entry.localizedDisplayLabelOf(l10n)),
+        l10n.recentSearchRouteSemantics(entry.localizedDisplayLabelOf(l10n)),
         _RouteStationsLabel(entry: entry, textStyle: titleStyle),
       ),
     };
@@ -497,13 +498,13 @@ class _RouteStationsLabel extends StatelessWidget {
       fontWeight: EasySubwayFontWeight.regular,
       height: 1.25,
     );
-    final waypointName = entry.waypointStationName?.trim();
+    final waypointName = entry.waypointDisplayNameOf(l10n);
     final hasWaypoint = waypointName != null && waypointName.isNotEmpty;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          _station(l10n, entry.originStationName, entry.originLines),
+          _station(l10n, entry.originDisplayNameOf(l10n), entry.originLines),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text('→', style: arrowStyle),
@@ -515,7 +516,11 @@ class _RouteStationsLabel extends StatelessWidget {
               child: Text('→', style: arrowStyle),
             ),
           ],
-          _station(l10n, entry.destinationStationName, entry.destinationLines),
+          _station(
+            l10n,
+            entry.destinationDisplayNameOf(l10n),
+            entry.destinationLines,
+          ),
         ],
       ),
     );
@@ -523,10 +528,9 @@ class _RouteStationsLabel extends StatelessWidget {
 
   Widget _station(
     AppLocalizations l10n,
-    String name,
+    String label,
     List<StationSearchLine> lines,
   ) {
-    final label = localizedStationNameWithSuffix(l10n, name);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -551,6 +555,8 @@ String _recentStationSemanticsLabel(
   if (entry.lines.isEmpty) {
     return l10n.recentSearchStationSemantics(entry.query);
   }
-  final lineNames = entry.lines.map((line) => line.name).join(', ');
+  final lineNames = entry.lines
+      .map((line) => line.displayNameOf(l10n))
+      .join(', ');
   return l10n.recentSearchStationLinesSemantics(entry.query, lineNames);
 }

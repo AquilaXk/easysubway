@@ -125,7 +125,8 @@ class NetworkMapDraftPin extends StatelessWidget {
               height: _pinHeight,
               child: Semantics(
                 container: true,
-                label: '${station.displayName}, $semanticSuffix',
+                label:
+                    '${station.displayNameOf(context.l10n)}, $semanticSuffix',
                 child: ExcludeSemantics(
                   child: Stack(
                     clipBehavior: Clip.none,

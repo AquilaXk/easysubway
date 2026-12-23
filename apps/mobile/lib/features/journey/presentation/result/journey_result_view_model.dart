@@ -1,8 +1,8 @@
 import '../../../../generated/journey_v3/journey_v3_contract.dart';
-import '../../../route_draft/domain/route_draft.dart';
 import '../../../stations/domain/station_line.dart';
 import '../../../../core/format/date_time_labels.dart';
 import '../../../../core/l10n/l10n.dart';
+import '../../../../core/l10n/station_name_l10n.dart';
 import '../../domain/journey_line_options.dart';
 
 final _koL10n = lookupAppLocalizations(const Locale('ko'));
@@ -298,7 +298,8 @@ final class JourneyDepartureNode extends JourneyTimelineNode {
   final String walkLabel;
   final AppLocalizations l10n;
 
-  String get stationHeading => stationNameWithSuffix(stationName);
+  String get stationHeading =>
+      localizedStationNameWithSuffix(l10n, stationName);
 
   String get semanticsLabel =>
       l10n.journeyDepartureNodeSemantics(stationName, departureTime, walkLabel);
@@ -350,7 +351,10 @@ final class JourneyRideNode extends JourneyTimelineNode {
       directionLabel: leg.directionStationId.isEmpty
           ? null
           : l10n.realtimeDirectionToward(
-              stationNameWithSuffix(stationName(leg.directionStationId)),
+              localizedStationNameWithSuffix(
+                l10n,
+                stationName(leg.directionStationId),
+              ),
             ),
       departureTime: kstTime(departure),
       arrivalTime: kstTime(arrival),
@@ -391,6 +395,7 @@ final class JourneyRideNode extends JourneyTimelineNode {
                   final DateTime time => kstTime(time),
                   null => null,
                 },
+                l10n: l10n,
               ),
             ),
       ),
@@ -447,9 +452,11 @@ final class JourneyRideNode extends JourneyTimelineNode {
   final int? remainingMinutes;
   final AppLocalizations l10n;
 
-  String get boardingHeading => stationNameWithSuffix(boardingStationName);
+  String get boardingHeading =>
+      localizedStationNameWithSuffix(l10n, boardingStationName);
 
-  String get alightingHeading => stationNameWithSuffix(alightingStationName);
+  String get alightingHeading =>
+      localizedStationNameWithSuffix(l10n, alightingStationName);
 
   /// 열차 카드의 남은 분(`11분`).
   String? get remainingLabel => switch (remainingMinutes) {
@@ -535,21 +542,27 @@ final class JourneyArrivalNode extends JourneyTimelineNode {
   final String walkLabel;
   final AppLocalizations l10n;
 
-  String get stationHeading => stationNameWithSuffix(stationName);
+  String get stationHeading =>
+      localizedStationNameWithSuffix(l10n, stationName);
 
   String get semanticsLabel =>
       l10n.journeyArrivalNodeSemantics(stationName, arrivalTime, walkLabel);
 }
 
 class JourneyIntermediateStop {
-  const JourneyIntermediateStop._({required this.name, required this.time});
+  const JourneyIntermediateStop._({
+    required this.name,
+    required this.time,
+    required this.l10n,
+  });
 
   final String name;
 
   /// 서버가 시각을 하나도 주지 않은 정차역이면 null이다.
   final String? time;
+  final AppLocalizations l10n;
 
-  String get heading => stationNameWithSuffix(name);
+  String get heading => localizedStationNameWithSuffix(l10n, name);
 }
 
 /// 결과 탭의 기준. 서버 대표 묶음(`alternativeCategories`)과 같은 순서다.

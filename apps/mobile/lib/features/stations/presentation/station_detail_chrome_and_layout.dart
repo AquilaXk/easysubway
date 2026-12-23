@@ -26,7 +26,7 @@ class _StationDetailContextChrome extends StatelessWidget {
 
   Widget _nameWithMark(BuildContext context) {
     final name = Text(
-      detail.displayName,
+      detail.displayNameOf(context.l10n),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -93,7 +93,7 @@ class _StationDetailContextChrome extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(
-                  detail.displayName,
+                  detail.displayNameOf(context.l10n),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: EasySubwayFontWeight.emphasis,
                     color: EasySubwayPalette.of(context).text,
@@ -147,8 +147,8 @@ class _NeighborStationButton extends StatelessWidget {
         ),
         child: Text(
           alignment == Alignment.centerRight
-              ? '${localizedStationNameWithSuffix(context.l10n, value.nameKo)} >'
-              : '< ${localizedStationNameWithSuffix(context.l10n, value.nameKo)}',
+              ? '${value.displayNameOf(context.l10n)} >'
+              : '< ${value.displayNameOf(context.l10n)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: alignment == Alignment.centerRight
@@ -195,7 +195,7 @@ class _StationDetailDirectionBar extends StatelessWidget {
         child: NearbyStationLineBar(
           leftName: previousName,
           rightName: nextName,
-          stationName: detail.nameKo,
+          stationName: detail.localizedNameOf(context.l10n),
           badgeText: markLine?.badgeText ?? '',
           badgeBuilder: markLine == null
               ? null

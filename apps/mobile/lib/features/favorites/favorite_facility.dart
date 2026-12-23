@@ -27,6 +27,9 @@ class FavoriteFacility {
     required this.stationId,
     required this.stationNameKo,
     required this.stationNameEn,
+    this.stationNameJa = '',
+    this.stationNameZhHans = '',
+    this.stationNameZhHant = '',
     required this.exitId,
     required this.type,
     required this.name,
@@ -46,6 +49,9 @@ class FavoriteFacility {
   final String stationId;
   final String stationNameKo;
   final String stationNameEn;
+  final String stationNameJa;
+  final String stationNameZhHans;
+  final String stationNameZhHant;
   final String exitId;
   final String type;
   final String name;
@@ -62,7 +68,14 @@ class FavoriteFacility {
   String get stationLabel => stationLabelOf(_koFavoriteL10n);
 
   String stationLabelOf(AppLocalizations l10n) =>
-      localizedStationNameWithSuffix(l10n, stationNameKo);
+      localizedStationNameWithSuffix(
+        l10n,
+        stationNameKo,
+        nameEn: stationNameEn,
+        nameJa: stationNameJa,
+        nameZhHans: stationNameZhHans,
+        nameZhHant: stationNameZhHant,
+      );
 
   String get displayName => displayNameOf(_koFavoriteL10n);
 

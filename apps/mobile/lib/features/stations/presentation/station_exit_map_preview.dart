@@ -263,6 +263,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
     final selectedTarget = stationExitMapTarget(
       station: widget.station,
       exit: selectedExit,
+      l10n: context.l10n,
     );
 
     return SizedBox(
@@ -328,7 +329,7 @@ class _StationExitMapPreviewState extends State<StationExitMapPreview>
                       selectedExit.name,
                     )
                   : l10n.stationExitMapOpenInAppSemantics(
-                      widget.station.displayName,
+                      widget.station.displayNameOf(context.l10n),
                       selectedExit.name,
                     ),
               onTap: widget.onOpenSelected,

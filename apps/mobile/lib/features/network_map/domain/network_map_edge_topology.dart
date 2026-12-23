@@ -101,7 +101,15 @@ NetworkMapStation? _stationForEdgeEndpoint(
 /// 노선도 하단 패널의 이전/다음 역을 카탈로그 topology edge에서 고른다.
 ({
   String? leftName,
+  String? leftNameEn,
+  String? leftNameJa,
+  String? leftNameZhHans,
+  String? leftNameZhHant,
   String? rightName,
+  String? rightNameEn,
+  String? rightNameJa,
+  String? rightNameZhHans,
+  String? rightNameZhHant,
   String? leftStationId,
   String? rightStationId,
 })
@@ -116,7 +124,15 @@ networkMapAdjacentStationPair({
   if (selectedStations == null || selectedStations.isEmpty) {
     return (
       leftName: null,
+      leftNameEn: null,
+      leftNameJa: null,
+      leftNameZhHans: null,
+      leftNameZhHant: null,
       rightName: null,
+      rightNameEn: null,
+      rightNameJa: null,
+      rightNameZhHans: null,
+      rightNameZhHant: null,
       leftStationId: null,
       rightStationId: null,
     );
@@ -169,7 +185,15 @@ networkMapAdjacentStationPair({
 
   return (
     leftName: left?.nameKo,
+    leftNameEn: left?.nameEn,
+    leftNameJa: left?.nameJa,
+    leftNameZhHans: left?.nameZhHans,
+    leftNameZhHant: left?.nameZhHant,
     rightName: right?.nameKo,
+    rightNameEn: right?.nameEn,
+    rightNameJa: right?.nameJa,
+    rightNameZhHans: right?.nameZhHans,
+    rightNameZhHant: right?.nameZhHant,
     leftStationId: left?.id,
     rightStationId: right?.id,
   );

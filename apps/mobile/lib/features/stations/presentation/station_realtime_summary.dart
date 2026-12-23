@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../core/format/date_time_labels.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../realtime/realtime_repository.dart';
 import '../domain/station_direction_context.dart';
 
@@ -310,11 +311,33 @@ List<_RealtimeGroup> _groupRealtimeArrivals(
     final next = _trimmedOrNull(
       lineContext != null ? lineContext.nextStation : nextStation,
     );
+    final displayPrevious = lineContext != null && previous != null
+        ? localizedStationName(
+            l10n,
+            previous,
+            nameEn: lineContext.previousStationEn,
+            nameJa: lineContext.previousStationJa,
+            nameZhHans: lineContext.previousStationZhHans,
+            nameZhHant: lineContext.previousStationZhHant,
+          )
+        : previous;
+    final displayNext = lineContext != null && next != null
+        ? localizedStationName(
+            l10n,
+            next,
+            nameEn: lineContext.nextStationEn,
+            nameJa: lineContext.nextStationJa,
+            nameZhHans: lineContext.nextStationZhHans,
+            nameZhHant: lineContext.nextStationZhHant,
+          )
+        : next;
     final dir = _resolveDirectionLabel(
       arrival,
       l10n,
       previousStation: previous,
       nextStation: next,
+      displayPreviousStation: displayPrevious,
+      displayNextStation: displayNext,
     );
     map.putIfAbsent(dir, () => []).add(arrival);
   }
@@ -334,26 +357,30 @@ String _resolveDirectionLabel(
   AppLocalizations l10n, {
   String? previousStation,
   String? nextStation,
+  String? displayPreviousStation,
+  String? displayNextStation,
 }) {
   final rawDir = arrival.direction.trim();
   final dest = arrival.destination.trim();
   final isDown = rawDir.contains('하행') || rawDir.contains('외선');
   final isUp = rawDir.contains('상행') || rawDir.contains('내선');
+  final displayPrevious = displayPreviousStation ?? previousStation;
+  final displayNext = displayNextStation ?? nextStation;
 
   if (isDown && !isUp) {
-    if (nextStation != null) {
-      return l10n.realtimeDirectionToward(nextStation);
+    if (displayNext != null) {
+      return l10n.realtimeDirectionToward(displayNext);
     }
   } else if (isUp && !isDown) {
-    if (previousStation != null) {
-      return l10n.realtimeDirectionToward(previousStation);
+    if (displayPrevious != null) {
+      return l10n.realtimeDirectionToward(displayPrevious);
     }
   } else if (previousStation != null &&
       (rawDir.contains(previousStation) || dest.contains(previousStation))) {
-    return l10n.realtimeDirectionToward(previousStation);
+    return l10n.realtimeDirectionToward(displayPrevious ?? previousStation);
   } else if (nextStation != null &&
       (rawDir.contains(nextStation) || dest.contains(nextStation))) {
-    return l10n.realtimeDirectionToward(nextStation);
+    return l10n.realtimeDirectionToward(displayNext ?? nextStation);
   }
 
   if (rawDir.isNotEmpty && !_isGenericDirectionWord(rawDir)) {

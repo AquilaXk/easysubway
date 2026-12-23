@@ -1,6 +1,42 @@
 part of 'drift_station_repository.dart';
 
 extension _DriftStationDetails on DriftStationRepository {
+  Future<Map<String, StationNameRecord>> _findStationNameRecordsByIds(
+    Iterable<String> stationIds,
+  ) async {
+    final ids = stationIds.toSet().toList(growable: false);
+    if (ids.isEmpty) {
+      return const <String, StationNameRecord>{};
+    }
+    final names = <String, StationNameRecord>{};
+    const chunkSize = 500;
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final chunk = ids.sublist(start, math.min(start + chunkSize, ids.length));
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await database
+          .customSelect(
+            '''
+            SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant
+            FROM stations
+            WHERE id IN ($placeholders)
+            ''',
+            variables: [for (final id in chunk) Variable.withString(id)],
+            readsFrom: {database.stations},
+          )
+          .get();
+      for (final row in rows) {
+        names[row.read<String>('id')] = StationNameRecord(
+          nameKo: row.read<String>('name_ko'),
+          nameEn: row.read<String?>('name_en') ?? '',
+          nameJa: row.read<String?>('name_ja') ?? '',
+          nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+          nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+        );
+      }
+    }
+    return names;
+  }
+
   Future<Map<String, String>> _findStationNamesByIds(
     Iterable<String> stationIds,
   ) async {
@@ -42,6 +78,9 @@ extension _DriftStationDetails on DriftStationRepository {
       id: summary.id,
       nameKo: summary.nameKo,
       nameEn: summary.nameEn,
+      nameJa: summary.nameJa,
+      nameZhHans: summary.nameZhHans,
+      nameZhHant: summary.nameZhHant,
       nameSub: summary.nameSub,
       region: summary.region,
       latitude: summary.latitude,
@@ -65,6 +104,7 @@ extension _DriftStationDetails on DriftStationRepository {
           SELECT
             sc.line_id,
             COALESCE(l.name_ko, '') AS line_name,
+            COALESCE(l.name_en, '') AS line_name_en,
             sc.phone
           FROM station_contacts sc
           LEFT JOIN lines l ON l.id = sc.line_id
@@ -83,6 +123,7 @@ extension _DriftStationDetails on DriftStationRepository {
         (row) => StationContact(
           lineId: row.read<String>('line_id').trim(),
           lineName: row.read<String>('line_name').trim(),
+          lineNameEn: row.read<String?>('line_name_en')?.trim() ?? '',
           phone: row.read<String>('phone').trim(),
         ),
       ),

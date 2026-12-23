@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import '../../../core/format/station_name_format.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../favorites/favorite_facility.dart';
 import '../../stations/domain/station_models.dart';
@@ -24,7 +23,7 @@ class FacilityReportTarget {
     final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     return FacilityReportTarget(
       stationId: station.id,
-      stationName: formatKoreanStationName(station.nameKo),
+      stationName: station.displayNameOf(labels),
       facilityId: facility.id,
       facilityName: facility.displayNameOf(labels),
       facilityTypeLabel: facility.typeLabelOf(labels),
@@ -40,7 +39,7 @@ class FacilityReportTarget {
     final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     return FacilityReportTarget(
       stationId: favorite.stationId,
-      stationName: formatKoreanStationName(favorite.stationNameKo),
+      stationName: favorite.stationLabelOf(labels),
       facilityId: favorite.facilityId,
       facilityName: favorite.displayNameOf(labels),
       facilityTypeLabel: favorite.typeLabelOf(labels),

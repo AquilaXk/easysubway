@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/database/catalog/catalog_database.dart';
 import '../../../core/database/user/user_database.dart' as user_db;
 import '../../stations/domain/station_models.dart';
 import '../../stations/domain/station_line.dart';
@@ -8,10 +9,12 @@ import '../../stations/domain/station_repositories.dart';
 class DriftSearchHistoryRepository implements SearchHistoryRepository {
   DriftSearchHistoryRepository({
     required this.userDatabase,
+    this.catalogDatabase,
     this.maxEntries = 10,
   });
 
   final user_db.UserDatabase userDatabase;
+  final CatalogDatabase? catalogDatabase;
   final int maxEntries;
 
   @override
@@ -272,6 +275,33 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
       );
     }
 
+    final catalog = catalogDatabase;
+    if (catalog != null) {
+      final routeIds = <String>{};
+      for (final entry in entries) {
+        if (entry is RecentRouteSearchEntry) {
+          routeIds.add(entry.originStationId);
+          if (entry.waypointStationId != null) {
+            routeIds.add(entry.waypointStationId!);
+          }
+          routeIds.add(entry.destinationStationId);
+        }
+      }
+      final records = await _loadStationNameRecords(catalog, routeIds);
+      for (var i = 0; i < entries.length; i++) {
+        final entry = entries[i];
+        if (entry is RecentRouteSearchEntry) {
+          entries[i] = entry.withLocalizedNames(
+            origin: records[entry.originStationId],
+            waypoint: entry.waypointStationId == null
+                ? null
+                : records[entry.waypointStationId],
+            destination: records[entry.destinationStationId],
+          );
+        }
+      }
+    }
+
     entries.sort((a, b) => b.searchedAt.compareTo(a.searchedAt));
     if (entries.length <= limit) {
       return List<RecentSearchEntry>.unmodifiable(entries);
@@ -400,6 +430,46 @@ class DriftSearchHistoryRepository implements SearchHistoryRepository {
   }
 
   String _placeholders(int count) => List.filled(count, '?').join(', ');
+
+  Future<Map<String, StationNameRecord>> _loadStationNameRecords(
+    CatalogDatabase catalog,
+    Set<String> stationIds,
+  ) async {
+    if (stationIds.isEmpty) {
+      return const <String, StationNameRecord>{};
+    }
+    final records = <String, StationNameRecord>{};
+    final ids = stationIds.toList(growable: false);
+    for (var start = 0; start < ids.length; start += 500) {
+      final end = start + 500 > ids.length ? ids.length : start + 500;
+      final chunk = ids.sublist(start, end);
+      final rows = await catalog
+          .customSelect(
+            '''
+            SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant
+            FROM stations
+            WHERE id IN (${_placeholders(chunk.length)})
+            ''',
+            variables: [for (final id in chunk) Variable.withString(id)],
+            readsFrom: {catalog.stations},
+          )
+          .get();
+      for (final row in rows) {
+        final nameKo = row.read<String?>('name_ko') ?? '';
+        if (nameKo.trim().isEmpty) {
+          continue;
+        }
+        records[row.read<String>('id')] = StationNameRecord(
+          nameKo: nameKo,
+          nameEn: row.read<String?>('name_en') ?? '',
+          nameJa: row.read<String?>('name_ja') ?? '',
+          nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+          nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+        );
+      }
+    }
+    return records;
+  }
 }
 
 List<StationSearchLine> _linesFromStored({

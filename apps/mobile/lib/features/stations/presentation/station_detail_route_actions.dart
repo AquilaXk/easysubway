@@ -101,21 +101,34 @@ class StationDetailRouteActions extends StatelessWidget {
     );
   }
 
+  RouteDraftStation _draftStation() => RouteDraftStation(
+    id: detail.id,
+    nameKo: detail.nameKo,
+    nameEn: detail.nameEn,
+    nameJa: detail.nameJa,
+    nameZhHans: detail.nameZhHans,
+    nameZhHant: detail.nameZhHant,
+  );
+
   void _setOrigin(BuildContext context) {
-    final station = RouteDraftStation(id: detail.id, nameKo: detail.nameKo);
+    final station = _draftStation();
     routeDraftController?.setOrigin(station);
     if (routeDraftController?.draft.hasSameOriginDestination ?? false) {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(context.l10n.stationActionOriginSet(station.displayName)),
+        content: Text(
+          context.l10n.stationActionOriginSet(
+            station.displayNameOf(context.l10n),
+          ),
+        ),
       ),
     );
   }
 
   void _setDestination(BuildContext context) {
-    final station = RouteDraftStation(id: detail.id, nameKo: detail.nameKo);
+    final station = _draftStation();
     routeDraftController?.setDestination(station);
     if (routeDraftController?.draft.hasSameOriginDestination ?? false) {
       return;
@@ -123,7 +136,9 @@ class StationDetailRouteActions extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          context.l10n.stationActionDestinationSet(station.displayName),
+          context.l10n.stationActionDestinationSet(
+            station.displayNameOf(context.l10n),
+          ),
         ),
       ),
     );
@@ -136,6 +151,10 @@ class StationDetailRouteActions extends StatelessWidget {
           builder: (_) => StationTimetableScreen(
             stationId: detail.id,
             stationName: detail.nameKo,
+            stationNameEn: detail.nameEn,
+            stationNameJa: detail.nameJa,
+            stationNameZhHans: detail.nameZhHans,
+            stationNameZhHant: detail.nameZhHant,
             lines: detail.lines,
             repository: timetableRepository,
             previousStation: previousStationName,
@@ -263,7 +282,7 @@ class _StationFavoriteCell extends StatelessWidget {
         return Semantics(
           container: true,
           button: true,
-          label: '${detail.displayName} $actionLabel',
+          label: '${detail.displayNameOf(l10n)} $actionLabel',
           onTap: onPressed,
           excludeSemantics: true,
           child: InkWell(

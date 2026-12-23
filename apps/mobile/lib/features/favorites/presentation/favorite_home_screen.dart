@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../accessible_design.dart';
 import '../../../app/app_components.dart';
 import '../../../core/l10n/l10n.dart';
-import '../../../core/l10n/station_name_l10n.dart';
 import '../../../core/ui/app_svg_icon.dart';
 import '../../../core/ui/word_joiner_text.dart';
 import '../../../design_tokens.dart';
@@ -481,7 +480,7 @@ class _FavoriteHomeStationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final name = localizedStationNameWithSuffix(l10n, station.nameKo);
+    final name = station.localizedDisplayNameOf(l10n);
     final lineLabel = station.lineLabelOf(l10n);
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
@@ -574,14 +573,8 @@ class _FavoriteHomeRouteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final originName = localizedStationNameWithSuffix(
-      l10n,
-      route.originStationName,
-    );
-    final destinationName = localizedStationNameWithSuffix(
-      l10n,
-      route.destinationStationName,
-    );
+    final originName = route.originDisplayNameOf(l10n);
+    final destinationName = route.destinationDisplayNameOf(l10n);
     final mobilityLabel = route.mobilityLabelOf(l10n);
     final detailParts = [
       if (route.lineLabel.trim().isNotEmpty) route.lineLabel.trim(),

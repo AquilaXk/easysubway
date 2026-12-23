@@ -294,7 +294,10 @@ class AppDependencies {
           searchHistoryRepository ??
           (userDatabase == null
               ? null
-              : DriftSearchHistoryRepository(userDatabase: userDatabase)),
+              : DriftSearchHistoryRepository(
+                  userDatabase: userDatabase,
+                  catalogDatabase: catalogDatabase,
+                )),
       networkMapRepository: resolvedNetworkMapRepository,
       networkMapViewportRepository:
           networkMapViewportRepository ??

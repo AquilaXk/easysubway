@@ -1,4 +1,5 @@
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import '../../mobility_profile/mobility_preset_labels.dart';
 
 abstract class FavoriteRouteRepository {
@@ -58,8 +59,16 @@ class FavoriteRoute {
     required this.routeSearchId,
     required this.originStationId,
     required this.originStationName,
+    this.originStationNameEn = '',
+    this.originStationNameJa = '',
+    this.originStationNameZhHans = '',
+    this.originStationNameZhHant = '',
     required this.destinationStationId,
     required this.destinationStationName,
+    this.destinationStationNameEn = '',
+    this.destinationStationNameJa = '',
+    this.destinationStationNameZhHans = '',
+    this.destinationStationNameZhHant = '',
     required this.mobilityType,
     required this.status,
     required this.lineId,
@@ -82,6 +91,22 @@ class FavoriteRoute {
         json,
         'originStationName',
       ),
+      originStationNameEn: _optionalFavoriteRouteString(
+        json,
+        'originStationNameEn',
+      ),
+      originStationNameJa: _optionalFavoriteRouteString(
+        json,
+        'originStationNameJa',
+      ),
+      originStationNameZhHans: _optionalFavoriteRouteString(
+        json,
+        'originStationNameZhHans',
+      ),
+      originStationNameZhHant: _optionalFavoriteRouteString(
+        json,
+        'originStationNameZhHant',
+      ),
       destinationStationId: _requiredFavoriteRouteString(
         json,
         'destinationStationId',
@@ -89,6 +114,22 @@ class FavoriteRoute {
       destinationStationName: _requiredFavoriteRouteString(
         json,
         'destinationStationName',
+      ),
+      destinationStationNameEn: _optionalFavoriteRouteString(
+        json,
+        'destinationStationNameEn',
+      ),
+      destinationStationNameJa: _optionalFavoriteRouteString(
+        json,
+        'destinationStationNameJa',
+      ),
+      destinationStationNameZhHans: _optionalFavoriteRouteString(
+        json,
+        'destinationStationNameZhHans',
+      ),
+      destinationStationNameZhHant: _optionalFavoriteRouteString(
+        json,
+        'destinationStationNameZhHant',
       ),
       mobilityType: _requiredFavoriteRouteString(json, 'mobilityType'),
       status: _requiredFavoriteRouteString(json, 'status'),
@@ -110,8 +151,16 @@ class FavoriteRoute {
   final String routeSearchId;
   final String originStationId;
   final String originStationName;
+  final String originStationNameEn;
+  final String originStationNameJa;
+  final String originStationNameZhHans;
+  final String originStationNameZhHant;
   final String destinationStationId;
   final String destinationStationName;
+  final String destinationStationNameEn;
+  final String destinationStationNameJa;
+  final String destinationStationNameZhHans;
+  final String destinationStationNameZhHant;
   final String mobilityType;
   final String status;
   final String lineId;
@@ -128,10 +177,51 @@ class FavoriteRoute {
   String statusLabelOf(AppLocalizations l10n) =>
       needsResearch ? l10n.favoriteNeedsResearch : status;
 
+  String originLocalizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    originStationName,
+    nameEn: originStationNameEn,
+    nameJa: originStationNameJa,
+    nameZhHans: originStationNameZhHans,
+    nameZhHant: originStationNameZhHant,
+  );
+
+  String destinationLocalizedNameOf(AppLocalizations l10n) =>
+      localizedStationName(
+        l10n,
+        destinationStationName,
+        nameEn: destinationStationNameEn,
+        nameJa: destinationStationNameJa,
+        nameZhHans: destinationStationNameZhHans,
+        nameZhHant: destinationStationNameZhHant,
+      );
+
+  String originDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        originStationName,
+        nameEn: originStationNameEn,
+        nameJa: originStationNameJa,
+        nameZhHans: originStationNameZhHans,
+        nameZhHant: originStationNameZhHant,
+      );
+
+  String destinationDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        destinationStationName,
+        nameEn: destinationStationNameEn,
+        nameJa: destinationStationNameJa,
+        nameZhHans: destinationStationNameZhHans,
+        nameZhHant: destinationStationNameZhHant,
+      );
+
   String get summaryTitle => summaryTitleOf(_koFavoriteRouteL10n);
 
-  String summaryTitleOf(AppLocalizations l10n) =>
-      l10n.favoriteRouteFromTo(originStationName, destinationStationName);
+  String summaryTitleOf(AppLocalizations l10n) => l10n.favoriteRouteFromTo(
+    originLocalizedNameOf(l10n),
+    destinationLocalizedNameOf(l10n),
+  );
 
   String get lineLabel => lineName;
 

@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
+
 /// `station_lines.platform_info` JSON 원천 값. 공식 원천은 승강장 구조·내리는 문
 /// 방향·반대편 이동 가능 여부를 `platformType`·`unloadDoor`·`oppositeCrossing`으로,
 /// 화장실 개찰구 위치를 `toiletGate`로 담는다. 값이 없거나 해석할 수 없으면 빈 값으로
@@ -55,6 +58,7 @@ class StationSearchLine {
   const StationSearchLine({
     required this.id,
     required this.name,
+    this.nameEn = '',
     required this.color,
     required this.stationCode,
     this.platformInfo = const StationPlatformInfo(),
@@ -64,6 +68,7 @@ class StationSearchLine {
     return StationSearchLine(
       id: _requiredString(json, 'id'),
       name: _requiredString(json, 'name'),
+      nameEn: _stringOrEmpty(json, 'nameEn'),
       color: _requiredString(json, 'color'),
       stationCode: _requiredString(json, 'stationCode'),
       platformInfo: StationPlatformInfo.fromRaw(json['platformInfo']),
@@ -72,9 +77,13 @@ class StationSearchLine {
 
   final String id;
   final String name;
+  final String nameEn;
   final String color;
   final String stationCode;
   final StationPlatformInfo platformInfo;
+
+  String displayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, name, nameEn: nameEn);
 
   String get badgeText => stationLineBadgeText(name);
 
@@ -313,4 +322,9 @@ String _requiredString(Map<String, Object?> json, String key) {
     return value;
   }
   throw FormatException('Missing required station field: $key');
+}
+
+String _stringOrEmpty(Map<String, Object?> json, String key) {
+  final value = json[key];
+  return value is String ? value : '';
 }

@@ -6,13 +6,29 @@
 class StationDirectionContext {
   const StationDirectionContext({
     this.previousStation,
+    this.previousStationEn = '',
+    this.previousStationJa = '',
+    this.previousStationZhHans = '',
+    this.previousStationZhHant = '',
     this.nextStation,
+    this.nextStationEn = '',
+    this.nextStationJa = '',
+    this.nextStationZhHans = '',
+    this.nextStationZhHant = '',
     this.previousStationId,
     this.nextStationId,
   });
 
   final String? previousStation;
+  final String previousStationEn;
+  final String previousStationJa;
+  final String previousStationZhHans;
+  final String previousStationZhHant;
   final String? nextStation;
+  final String nextStationEn;
+  final String nextStationJa;
+  final String nextStationZhHans;
+  final String nextStationZhHant;
   final String? previousStationId;
   final String? nextStationId;
 

@@ -898,11 +898,15 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
         showContextChrome: false,
         showRealtimeSection: false,
         onClose: null,
-        previousStation: networkMapStationDetailNeighbor(
+        previousStation: networkMapAdjacentNeighbor(
           adjacentStations.previousNeighbor,
+          adjacentStations,
+          isPrevious: true,
         ),
-        nextStation: networkMapStationDetailNeighbor(
+        nextStation: networkMapAdjacentNeighbor(
           adjacentStations.nextNeighbor,
+          adjacentStations,
+          isPrevious: false,
         ),
         onSelectNeighbor: _selectNearbyNeighborStation,
         lineForChrome: selectedLine,
@@ -930,6 +934,7 @@ class _NetworkMapScreenState extends State<NetworkMapScreen> {
         successBuilder: (context) => buildNetworkMapNearbyPanelSuccessContent(
           results: data.results,
           realtime: _nearbyRealtimeForDisplay,
+          l10n: context.l10n,
           selectedLineId: _nearbySelectedLineId,
           dataSource: _nearbyDataSource,
           timetable: _nearbyTimetableForDisplay,

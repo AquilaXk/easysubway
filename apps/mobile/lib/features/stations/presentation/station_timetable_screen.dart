@@ -28,6 +28,10 @@ class StationTimetableScreen extends StatefulWidget {
   const StationTimetableScreen({
     required this.stationId,
     required this.stationName,
+    this.stationNameEn = '',
+    this.stationNameJa = '',
+    this.stationNameZhHans = '',
+    this.stationNameZhHant = '',
     required this.lines,
     this.repository,
     this.previousStation,
@@ -40,6 +44,10 @@ class StationTimetableScreen extends StatefulWidget {
 
   final String stationId;
   final String stationName;
+  final String stationNameEn;
+  final String stationNameJa;
+  final String stationNameZhHans;
+  final String stationNameZhHant;
   final List<StationSearchLine> lines;
   final StationTimetableRepository? repository;
   final String? previousStation;
@@ -376,9 +384,21 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
   Widget build(BuildContext context) {
     final colors = EasySubwayPalette.of(context);
     final l10n = context.l10n;
+    final stationLocalizedName = localizedStationName(
+      l10n,
+      widget.stationName,
+      nameEn: widget.stationNameEn,
+      nameJa: widget.stationNameJa,
+      nameZhHans: widget.stationNameZhHans,
+      nameZhHant: widget.stationNameZhHant,
+    );
     final stationDisplayName = localizedStationNameWithSuffix(
       l10n,
       widget.stationName,
+      nameEn: widget.stationNameEn,
+      nameJa: widget.stationNameJa,
+      nameZhHans: widget.stationNameZhHans,
+      nameZhHant: widget.stationNameZhHant,
     );
     final timetable = _timetable;
     final currentLine =
@@ -389,7 +409,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
       colors.surface,
     );
     final lineDisplayName = currentLine != null
-        ? _formatLineName(currentLine.name)
+        ? _formatLineName(currentLine.displayNameOf(l10n))
         : '';
 
     final effectiveNow = _effectiveNow;
@@ -433,7 +453,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
         automaticallyImplyLeading: false,
         title: Semantics(
           header: true,
-          label: l10n.stationTimetableTitleSemantics(widget.stationName),
+          label: l10n.stationTimetableTitleSemantics(stationLocalizedName),
           child: ExcludeSemantics(
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -511,7 +531,7 @@ class _StationTimetableScreenState extends State<StationTimetableScreen>
                             materialTapTargetSize: MaterialTapTargetSize.padded,
                             showCheckmark: false,
                             label: Text(
-                              _formatLineName(line.name),
+                              _formatLineName(line.displayNameOf(l10n)),
                               style: TextStyle(
                                 fontWeight: _lineId == line.id
                                     ? EasySubwayFontWeight.boldForContrast

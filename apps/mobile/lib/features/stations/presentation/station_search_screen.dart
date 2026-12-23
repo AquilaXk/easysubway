@@ -389,6 +389,10 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       _routeDraftStationFromRecent(
         id: entry.originStationId,
         nameKo: entry.originStationName,
+        nameEn: entry.originStationNameEn,
+        nameJa: entry.originStationNameJa,
+        nameZhHans: entry.originStationNameZhHans,
+        nameZhHant: entry.originStationNameZhHant,
         lines: entry.originLines,
       ),
     );
@@ -396,6 +400,10 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
       _routeDraftStationFromRecent(
         id: entry.destinationStationId,
         nameKo: entry.destinationStationName,
+        nameEn: entry.destinationStationNameEn,
+        nameJa: entry.destinationStationNameJa,
+        nameZhHans: entry.destinationStationNameZhHans,
+        nameZhHant: entry.destinationStationNameZhHant,
         lines: entry.destinationLines,
       ),
     );
@@ -409,6 +417,10 @@ class _StationSearchScreenState extends State<StationSearchScreen> {
         _routeDraftStationFromRecent(
           id: waypointId,
           nameKo: waypointName,
+          nameEn: entry.waypointStationNameEn,
+          nameJa: entry.waypointStationNameJa,
+          nameZhHans: entry.waypointStationNameZhHans,
+          nameZhHant: entry.waypointStationNameZhHant,
           lines: entry.waypointLines,
         ),
       );
@@ -599,8 +611,13 @@ RouteDraftStation _routeDraftStationFromSearch(
   return RouteDraftStation(
     id: result.id,
     nameKo: result.nameKo,
+    nameEn: result.nameEn,
+    nameJa: result.nameJa,
+    nameZhHans: result.nameZhHans,
+    nameZhHant: result.nameZhHant,
     lineId: resolved?.id ?? '',
     lineName: resolved?.name ?? '',
+    lineNameEn: resolved?.nameEn ?? '',
     lineColor: resolved?.color ?? '',
     stationCode: resolved?.stationCode ?? '',
   );
@@ -609,14 +626,23 @@ RouteDraftStation _routeDraftStationFromSearch(
 RouteDraftStation _routeDraftStationFromRecent({
   required String id,
   required String nameKo,
+  String nameEn = '',
+  String nameJa = '',
+  String nameZhHans = '',
+  String nameZhHant = '',
   required List<StationSearchLine> lines,
 }) {
   final resolved = lines.firstOrNull;
   return RouteDraftStation(
     id: id,
     nameKo: nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
     lineId: resolved?.id ?? '',
     lineName: resolved?.name ?? '',
+    lineNameEn: resolved?.nameEn ?? '',
     lineColor: resolved?.color ?? '',
     stationCode: resolved?.stationCode ?? '',
   );

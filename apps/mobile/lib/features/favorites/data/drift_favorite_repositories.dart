@@ -132,6 +132,9 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
           lineId: favoritedLineId,
           nameKo: metadata.nameKo,
           nameEn: metadata.nameEn,
+          nameJa: metadata.nameJa,
+          nameZhHans: metadata.nameZhHans,
+          nameZhHant: metadata.nameZhHant,
           region: metadata.region,
           dataQualityLevel: metadata.dataQualityLevel,
           dataSourceType: metadata.dataSourceType,
@@ -212,12 +215,16 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
               s.id,
               s.name_ko,
               s.name_en,
+              s.name_ja,
+              s.name_zh_hans,
+              s.name_zh_hant,
               s.region,
               s.data_quality_level,
               s.data_source_type,
               CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value,
               l.id AS line_id,
               l.name_ko AS line_name,
+              l.name_en AS line_name_en,
               l.color AS line_color,
               sl.station_code
             FROM stations s
@@ -241,6 +248,9 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
           () => _BatchStationMetadata(
             nameKo: row.read<String>('name_ko'),
             nameEn: row.read<String?>('name_en') ?? '',
+            nameJa: row.read<String?>('name_ja') ?? '',
+            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+            nameZhHant: row.read<String?>('name_zh_hant') ?? '',
             region: row.read<String?>('region') ?? '',
             dataQualityLevel: row.read<String?>('data_quality_level') ?? '',
             dataSourceType: row.read<String?>('data_source_type') ?? '',
@@ -255,6 +265,7 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
             StationSearchLine(
               id: lineId,
               name: row.read<String>('line_name'),
+              nameEn: row.read<String?>('line_name_en') ?? '',
               color: row.read<String>('line_color'),
               stationCode: row.read<String>('station_code'),
             ),
@@ -310,6 +321,9 @@ class DriftFavoriteStationRepository implements FavoriteStationRepository {
       lineId: normalizedLineId,
       nameKo: metadata.nameKo,
       nameEn: metadata.nameEn,
+      nameJa: metadata.nameJa,
+      nameZhHans: metadata.nameZhHans,
+      nameZhHant: metadata.nameZhHant,
       region: metadata.region,
       dataQualityLevel: metadata.dataQualityLevel,
       dataSourceType: metadata.dataSourceType,
@@ -546,6 +560,9 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
               f.status,
               s.name_ko AS station_name_ko,
               s.name_en AS station_name_en,
+              s.name_ja AS station_name_ja,
+              s.name_zh_hans AS station_name_zh_hans,
+              s.name_zh_hant AS station_name_zh_hant,
               s.data_source_type,
               CAST(s.last_verified_at AS INTEGER) AS last_verified_at_value
             FROM facilities f
@@ -617,6 +634,9 @@ class DriftFavoriteFacilityRepository implements FavoriteFacilityRepository {
       stationId: row.read<String>('station_id'),
       stationNameKo: row.read<String>('station_name_ko'),
       stationNameEn: row.read<String?>('station_name_en') ?? '',
+      stationNameJa: row.read<String?>('station_name_ja') ?? '',
+      stationNameZhHans: row.read<String?>('station_name_zh_hans') ?? '',
+      stationNameZhHant: row.read<String?>('station_name_zh_hant') ?? '',
       exitId: row.read<String?>('exit_id') ?? '',
       type: row.read<String?>('type') ?? '',
       name: row.read<String?>('name') ?? '',
@@ -709,7 +729,7 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
     }
 
     final stationNamesById = stationIds.isEmpty
-        ? const <String, String>{}
+        ? const <String, StationNameRecord>{}
         : await _stationNamesBatch(stationIds.toList(growable: false));
     final favorites = [
       for (final row in validRows)
@@ -719,11 +739,28 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
           routeSearchId: row.routeId,
           originStationId: row.originStationId,
           originStationName:
-              stationNamesById[row.originStationId] ?? row.originStationId,
+              stationNamesById[row.originStationId]?.nameKo ??
+              row.originStationId,
+          originStationNameEn:
+              stationNamesById[row.originStationId]?.nameEn ?? '',
+          originStationNameJa:
+              stationNamesById[row.originStationId]?.nameJa ?? '',
+          originStationNameZhHans:
+              stationNamesById[row.originStationId]?.nameZhHans ?? '',
+          originStationNameZhHant:
+              stationNamesById[row.originStationId]?.nameZhHant ?? '',
           destinationStationId: row.destinationStationId,
           destinationStationName:
-              stationNamesById[row.destinationStationId] ??
+              stationNamesById[row.destinationStationId]?.nameKo ??
               row.destinationStationId,
+          destinationStationNameEn:
+              stationNamesById[row.destinationStationId]?.nameEn ?? '',
+          destinationStationNameJa:
+              stationNamesById[row.destinationStationId]?.nameJa ?? '',
+          destinationStationNameZhHans:
+              stationNamesById[row.destinationStationId]?.nameZhHans ?? '',
+          destinationStationNameZhHant:
+              stationNamesById[row.destinationStationId]?.nameZhHant ?? '',
           mobilityType: row.mobilityType,
           status: 'RESEARCH_REQUIRED',
           lineId: '',
@@ -834,14 +871,17 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
     return snapshots;
   }
 
-  Future<Map<String, String>> _stationNamesBatch(
+  Future<Map<String, StationNameRecord>> _stationNamesBatch(
     List<String> stationIds,
   ) async {
-    final namesById = <String, String>{};
+    final namesById = <String, StationNameRecord>{};
     for (final chunk in _chunkValues(stationIds)) {
       final rows = await catalogDatabase
           .customSelect(
-            'SELECT id, name_ko FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})',
+            '''
+            SELECT id, name_ko, name_en, name_ja, name_zh_hans, name_zh_hant
+            FROM stations WHERE id IN (${_sqlPlaceholders(chunk.length)})
+            ''',
             variables: [for (final id in chunk) Variable.withString(id)],
             readsFrom: {catalogDatabase.stations},
           )
@@ -850,7 +890,13 @@ class DriftFavoriteRouteRepository implements FavoriteRouteRepository {
         final stationId = row.read<String>('id');
         final catalogName = row.read<String?>('name_ko')?.trim() ?? '';
         if (catalogName.isNotEmpty) {
-          namesById[stationId] = catalogName;
+          namesById[stationId] = StationNameRecord(
+            nameKo: catalogName,
+            nameEn: row.read<String?>('name_en') ?? '',
+            nameJa: row.read<String?>('name_ja') ?? '',
+            nameZhHans: row.read<String?>('name_zh_hans') ?? '',
+            nameZhHant: row.read<String?>('name_zh_hant') ?? '',
+          );
         }
       }
     }
@@ -862,6 +908,9 @@ class _BatchStationMetadata {
   _BatchStationMetadata({
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     required this.region,
     required this.dataQualityLevel,
     required this.dataSourceType,
@@ -870,6 +919,9 @@ class _BatchStationMetadata {
 
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String region;
   final String dataQualityLevel;
   final String dataSourceType;
@@ -894,6 +946,9 @@ class FavoriteStationBuilder {
     this.lineId = '',
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     required this.region,
     required this.dataQualityLevel,
     required this.dataSourceType,
@@ -905,6 +960,9 @@ class FavoriteStationBuilder {
   final String lineId;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String region;
   final String dataQualityLevel;
   final String dataSourceType;
@@ -919,6 +977,9 @@ class FavoriteStationBuilder {
       lineId: lineId,
       nameKo: nameKo,
       nameEn: nameEn,
+      nameJa: nameJa,
+      nameZhHans: nameZhHans,
+      nameZhHant: nameZhHant,
       region: region,
       dataQualityLevel: dataQualityLevel,
       dataSourceType: dataSourceType,

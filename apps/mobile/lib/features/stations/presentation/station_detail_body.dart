@@ -58,10 +58,39 @@ String? _trimmedText(String? value) {
 
 /// 이전·다음 역 맥락(노선도 확장·시트 상단 chrome용).
 class StationDetailNeighbor {
-  const StationDetailNeighbor({required this.stationId, required this.nameKo});
+  const StationDetailNeighbor({
+    required this.stationId,
+    required this.nameKo,
+    this.nameEn = '',
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
+  });
 
   final String stationId;
   final String nameKo;
+  final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
+
+  String localizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String displayNameOf(AppLocalizations l10n) => localizedStationNameWithSuffix(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
 }
 
 /// 전국 전역에 공통 적용되는 상용 지하철 서비스와 같은 역 상세 화면 본문.
@@ -233,28 +262,68 @@ class _StationDetailContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final primaryLine =
         selectedLine ?? lineForChrome ?? _primaryStationLine(detail);
     final lineContext = primaryLine == null
         ? null
         : realtimeDirectionContexts[primaryLine.id];
     // 선택 호선 문맥이 있으면 시트 호출부의 첫 호선 인접 역보다 우선한다.
-    final contextPreviousName = _trimmedText(lineContext?.previousStation);
-    final contextNextName = _trimmedText(lineContext?.nextStation);
+    final contextPreviousName = lineContext?.previousStation == null
+        ? null
+        : localizedStationName(
+            l10n,
+            lineContext!.previousStation!,
+            nameEn: lineContext.previousStationEn,
+            nameJa: lineContext.previousStationJa,
+            nameZhHans: lineContext.previousStationZhHans,
+            nameZhHant: lineContext.previousStationZhHant,
+          );
+    final contextNextName = lineContext?.nextStation == null
+        ? null
+        : localizedStationName(
+            l10n,
+            lineContext!.nextStation!,
+            nameEn: lineContext.nextStationEn,
+            nameJa: lineContext.nextStationJa,
+            nameZhHans: lineContext.nextStationZhHans,
+            nameZhHant: lineContext.nextStationZhHant,
+          );
     final directionPreviousName =
-        contextPreviousName ?? _trimmedText(previousStation?.nameKo);
+        contextPreviousName ??
+        _trimmedText(previousStation?.localizedNameOf(l10n));
     final directionNextName =
-        contextNextName ?? _trimmedText(nextStation?.nameKo);
+        contextNextName ?? _trimmedText(nextStation?.localizedNameOf(l10n));
     StationDetailNeighbor? resolveNeighbor({
       required String? contextName,
       required String? contextId,
       required StationDetailNeighbor? explicit,
+      required bool isPrevious,
     }) {
-      if (contextName != null) {
+      if (lineContext != null && contextName != null) {
         final id = _trimmedText(contextId);
         return id == null
             ? null
-            : StationDetailNeighbor(stationId: id, nameKo: contextName);
+            : StationDetailNeighbor(
+                stationId: id,
+                nameKo:
+                    (isPrevious
+                        ? lineContext.previousStation
+                        : lineContext.nextStation) ??
+                    contextName,
+                nameEn: isPrevious
+                    ? lineContext.previousStationEn
+                    : lineContext.nextStationEn,
+                nameJa: isPrevious
+                    ? lineContext.previousStationJa
+                    : lineContext.nextStationJa,
+                nameZhHans: isPrevious
+                    ? lineContext.previousStationZhHans
+                    : lineContext.nextStationZhHans,
+                nameZhHant: isPrevious
+                    ? lineContext.previousStationZhHant
+                    : lineContext.nextStationZhHant,
+              );
       }
       return _trimmedText(explicit?.nameKo) == null ? null : explicit;
     }
@@ -263,11 +332,13 @@ class _StationDetailContent extends StatelessWidget {
       contextName: contextPreviousName,
       contextId: lineContext?.previousStationId,
       explicit: previousStation,
+      isPrevious: true,
     );
     final directionNext = resolveNeighbor(
       contextName: contextNextName,
       contextId: lineContext?.nextStationId,
       explicit: nextStation,
+      isPrevious: false,
     );
     final showDirectionBar = !showContextChrome && showRealtimeSection;
     final timetablePreviousName = directionPreviousName;
@@ -323,7 +394,6 @@ class _StationDetailContent extends StatelessWidget {
     ];
 
     final hasExits = exits.isNotEmpty;
-    final l10n = context.l10n;
     final stationInfo = _StationInfoSection.contentOf(
       station: detail,
       facilities: facilities,

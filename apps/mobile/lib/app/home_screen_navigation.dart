@@ -1,26 +1,46 @@
 part of 'home_screen.dart';
 
 Future<String> Function(String stationId) journeyAlarmStationNameResolver(
-  StationSearchRepository repository,
-) {
+  StationSearchRepository repository, {
+  AppLocalizations? l10n,
+}) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   return (stationId) async {
     final station = await repository.getStationDetail(stationId);
     if (station.id != stationId) {
       throw StateError('station identity mismatch');
     }
-    return station.nameKo;
+    return station.localizedNameOf(labels);
   };
 }
 
 Future<Map<String, String>> Function(Set<String> stationIds)
-journeyAlarmStationNamesResolver(StationSearchRepository repository) {
+journeyAlarmStationNamesResolver(
+  StationSearchRepository repository, {
+  AppLocalizations? l10n,
+}) {
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
   final StationNameBatchRepository? batchRepository =
       repository is StationNameBatchRepository
       ? repository as StationNameBatchRepository
       : null;
+  final StationLocalizedNameBatchRepository? localizedRepository =
+      repository is StationLocalizedNameBatchRepository
+      ? repository as StationLocalizedNameBatchRepository
+      : null;
   return (stationIds) async {
     if (stationIds.isEmpty) {
       return const <String, String>{};
+    }
+    if (localizedRepository != null) {
+      final records = await localizedRepository.findStationNameRecordsByIds(
+        stationIds,
+      );
+      return <String, String>{
+        for (final stationId in stationIds)
+          if (records[stationId] != null)
+            stationId: records[stationId]!.localizedNameOf(labels),
+      };
     }
     if (batchRepository != null) {
       final names = await batchRepository.findStationNamesByIds(stationIds);
@@ -34,7 +54,7 @@ journeyAlarmStationNamesResolver(StationSearchRepository repository) {
       if (station.id != stationId) {
         throw StateError('station identity mismatch');
       }
-      names[stationId] = station.nameKo;
+      names[stationId] = station.localizedNameOf(labels);
     }
     return names;
   };
@@ -193,6 +213,10 @@ extension _HomeScreenNavigation on _HomeScreenState {
         builder: (_) => StationTimetableScreen(
           stationId: detail.id,
           stationName: detail.nameKo,
+          stationNameEn: detail.nameEn,
+          stationNameJa: detail.nameJa,
+          stationNameZhHans: detail.nameZhHans,
+          stationNameZhHant: detail.nameZhHant,
           lines: detail.lines,
           repository: widget.timetableRepository,
         ),

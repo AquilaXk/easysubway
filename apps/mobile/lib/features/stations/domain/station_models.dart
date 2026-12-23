@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import '../../../core/format/station_name_format.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/station_name_l10n.dart';
 import 'facility_status.dart';
 import 'station_line.dart';
 
@@ -14,6 +15,9 @@ class FavoriteStation {
     this.lineId = '',
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     required this.region,
     required this.dataQualityLevel,
     this.dataSourceType = '',
@@ -29,6 +33,9 @@ class FavoriteStation {
   final String lineId;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String region;
   final String dataQualityLevel;
   final String dataSourceType;
@@ -49,13 +56,36 @@ class FavoriteStation {
     if (lines.isEmpty) {
       return l10n.stationLineNoInfo;
     }
-    return lines.map((line) => line.name).join(', ');
+    return lines.map((line) => line.displayNameOf(l10n)).join(', ');
   }
+
+  String localizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String localizedDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        nameKo,
+        nameEn: nameEn,
+        nameJa: nameJa,
+        nameZhHans: nameZhHans,
+        nameZhHant: nameZhHant,
+      );
 
   String get semanticLabel => semanticLabelOf(_koL10n);
 
   String semanticLabelOf(AppLocalizations l10n) {
-    return l10n.favoriteStationSemantic(nameKo, lineLabelOf(l10n), region);
+    return l10n.favoriteStationSemantic(
+      localizedNameOf(l10n),
+      lineLabelOf(l10n),
+      region,
+    );
   }
 }
 
@@ -141,8 +171,30 @@ class StationSearchResult {
     if (lines.isEmpty) {
       return l10n.stationLineNoInfo;
     }
-    return lines.map((line) => line.name).join(', ');
+    return lines.map((line) => line.displayNameOf(l10n)).join(', ');
   }
+
+  String lineDisplayNameOf(AppLocalizations l10n, StationSearchLine line) =>
+      line.displayNameOf(l10n);
+
+  String localizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String localizedDisplayNameOf(AppLocalizations l10n) =>
+      localizedStationNameWithSuffix(
+        l10n,
+        nameKo,
+        nameEn: nameEn,
+        nameJa: nameJa,
+        nameZhHans: nameZhHans,
+        nameZhHant: nameZhHant,
+      );
 
   String get distanceLabel => distanceLabelOf(_koL10n);
 
@@ -162,10 +214,11 @@ class StationSearchResult {
   String semanticLabelOf(AppLocalizations l10n) {
     final distance = distanceLabelOf(l10n);
     final line = lineLabelOf(l10n);
+    final name = localizedNameOf(l10n);
     if (distance.isEmpty) {
-      return '$nameKo, $line, $region';
+      return '$name, $line, $region';
     }
-    return '$nameKo, $distance, $line, $region';
+    return '$name, $distance, $line, $region';
   }
 }
 
@@ -181,6 +234,9 @@ StationSearchResult stationSearchResultFromFavorite(FavoriteStation favorite) {
     id: favorite.stationId,
     nameKo: favorite.nameKo,
     nameEn: favorite.nameEn,
+    nameJa: favorite.nameJa,
+    nameZhHans: favorite.nameZhHans,
+    nameZhHant: favorite.nameZhHant,
     region: favorite.region,
     dataQualityLevel: favorite.dataQualityLevel,
     dataSourceType: favorite.dataSourceType,
@@ -214,6 +270,7 @@ class StationContact {
   const StationContact({
     required this.lineId,
     this.lineName = '',
+    this.lineNameEn = '',
     required this.phone,
   });
 
@@ -221,6 +278,7 @@ class StationContact {
     return StationContact(
       lineId: _requiredString(json, 'lineId'),
       lineName: _stringOrEmpty(json, 'lineName'),
+      lineNameEn: _stringOrEmpty(json, 'lineNameEn'),
       phone: _requiredString(json, 'phone'),
     );
   }
@@ -230,7 +288,11 @@ class StationContact {
 
   final String lineId;
   final String lineName;
+  final String lineNameEn;
   final String phone;
+
+  String lineDisplayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, lineName, nameEn: lineNameEn);
 
   String get spokenPhone => phone
       .trim()
@@ -243,6 +305,9 @@ class StationDetail {
     required this.id,
     required this.nameKo,
     required this.nameEn,
+    this.nameJa = '',
+    this.nameZhHans = '',
+    this.nameZhHant = '',
     this.nameSub = '',
     required this.region,
     this.latitude,
@@ -297,6 +362,9 @@ class StationDetail {
       id: _requiredString(json, 'id'),
       nameKo: _requiredString(json, 'nameKo'),
       nameEn: _requiredString(json, 'nameEn'),
+      nameJa: _stringOrEmpty(json, 'nameJa'),
+      nameZhHans: _stringOrEmpty(json, 'nameZhHans'),
+      nameZhHant: _stringOrEmpty(json, 'nameZhHant'),
       nameSub: _stringOrEmpty(json, 'nameSub'),
       region: _requiredString(json, 'region'),
       latitude: _optionalDouble(json, 'latitude'),
@@ -326,6 +394,9 @@ class StationDetail {
   final String id;
   final String nameKo;
   final String nameEn;
+  final String nameJa;
+  final String nameZhHans;
+  final String nameZhHant;
   final String nameSub;
   final String region;
   final double? latitude;
@@ -353,15 +424,36 @@ class StationDetail {
     if (lines.isEmpty) {
       return l10n.stationLineNoInfo;
     }
-    return lines.map((line) => line.name).join(', ');
+    return lines.map((line) => line.displayNameOf(l10n)).join(', ');
   }
+
+  String lineDisplayNameOf(AppLocalizations l10n, StationSearchLine line) =>
+      line.displayNameOf(l10n);
+
+  String localizedNameOf(AppLocalizations l10n) => localizedStationName(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+
+  String displayNameOf(AppLocalizations l10n) => localizedStationNameWithSuffix(
+    l10n,
+    nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
 
   String get displayName => formatKoreanStationName(nameKo);
 
   String get semanticLabel => semanticLabelOf(_koL10n);
 
   String semanticLabelOf(AppLocalizations l10n) {
-    return l10n.stationDetailSemantic(displayName, lineLabelOf(l10n));
+    return l10n.stationDetailSemantic(displayNameOf(l10n), lineLabelOf(l10n));
   }
 }
 
@@ -859,6 +951,7 @@ class SubwayLineOption {
   const SubwayLineOption({
     required this.id,
     required this.name,
+    this.nameEn = '',
     required this.color,
     required this.region,
     required this.lineCode,
@@ -869,6 +962,7 @@ class SubwayLineOption {
     return SubwayLineOption(
       id: _requiredString(json, 'id'),
       name: _requiredString(json, 'name'),
+      nameEn: _stringOrEmpty(json, 'nameEn'),
       color: _requiredString(json, 'color'),
       region: _requiredString(json, 'region'),
       lineCode: _stringOrEmpty(json, 'lineCode'),
@@ -878,10 +972,14 @@ class SubwayLineOption {
 
   final String id;
   final String name;
+  final String nameEn;
   final String color;
   final String region;
   final String lineCode;
   final bool active;
+
+  String displayNameOf(AppLocalizations l10n) =>
+      localizedLineName(l10n, name, nameEn: nameEn);
 
   String get semanticLabel => name;
 
@@ -900,6 +998,7 @@ class SubwayLineOption {
   StationSearchLine get badgeLine => StationSearchLine(
     id: id,
     name: name,
+    nameEn: nameEn,
     color: color,
     stationCode: lineCode,
   );

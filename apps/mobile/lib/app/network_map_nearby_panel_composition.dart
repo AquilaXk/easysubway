@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/format/date_time_labels.dart';
+import '../core/l10n/l10n.dart';
 import '../core/ui/line_mark.dart';
 import '../features/network_map/application/network_map_nearby_panel_state.dart';
 import '../features/network_map/domain/nearby_adjacent_stations.dart';
@@ -18,14 +19,36 @@ import '../features/stations/presentation/station_line_badges.dart';
 
 /// Network Map adjacent identity를 Station Detail app-composition 값으로 바꾼다.
 StationDetailNeighbor? networkMapStationDetailNeighbor(
-  NearbyAdjacentStationIdentity? identity,
-) {
+  NearbyAdjacentStationIdentity? identity, {
+  String nameEn = '',
+  String nameJa = '',
+  String nameZhHans = '',
+  String nameZhHant = '',
+}) {
   if (identity == null) {
     return null;
   }
   return StationDetailNeighbor(
     stationId: identity.stationId,
     nameKo: identity.nameKo,
+    nameEn: nameEn,
+    nameJa: nameJa,
+    nameZhHans: nameZhHans,
+    nameZhHant: nameZhHant,
+  );
+}
+
+StationDetailNeighbor? networkMapAdjacentNeighbor(
+  NearbyAdjacentStationIdentity? identity,
+  NearbyAdjacentStations adjacent, {
+  required bool isPrevious,
+}) {
+  return networkMapStationDetailNeighbor(
+    identity,
+    nameEn: isPrevious ? adjacent.leftNameEn : adjacent.rightNameEn,
+    nameJa: isPrevious ? adjacent.leftNameJa : adjacent.rightNameJa,
+    nameZhHans: isPrevious ? adjacent.leftNameZhHans : adjacent.rightNameZhHans,
+    nameZhHant: isPrevious ? adjacent.leftNameZhHant : adjacent.rightNameZhHant,
   );
 }
 
@@ -48,6 +71,7 @@ StationSearchLine? networkMapNearbySelectedLine(
 NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
   required List<StationSearchResult> results,
   required RealtimeSnapshot realtime,
+  AppLocalizations? l10n,
   required String? selectedLineId,
   required NetworkMapNearbyPanelDataSource dataSource,
   required StationTimetable? timetable,
@@ -65,10 +89,19 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
   final selectedLine = networkMapNearbySelectedLine(primary, selectedLineId);
   final lineColor = _networkMapNearbySelectedLineColor(selectedLine);
   final selectNeighbor = onSelectNeighbor;
-  final previous = networkMapStationDetailNeighbor(
+  final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
+  final leftName = adjacentStations.leftDisplayNameOf(labels);
+  final rightName = adjacentStations.rightDisplayNameOf(labels);
+  final previous = networkMapAdjacentNeighbor(
     adjacentStations.previousNeighbor,
+    adjacentStations,
+    isPrevious: true,
   );
-  final next = networkMapStationDetailNeighbor(adjacentStations.nextNeighbor);
+  final next = networkMapAdjacentNeighbor(
+    adjacentStations.nextNeighbor,
+    adjacentStations,
+    isPrevious: false,
+  );
   final isRealtime = dataSource == NetworkMapNearbyPanelDataSource.realtime;
   return (
     controlRow: NearbyPanelControlRow(
@@ -81,9 +114,9 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
       ),
     ),
     stationBar: NearbyStationLineBar(
-      leftName: adjacentStations.leftName,
-      rightName: adjacentStations.rightName,
-      stationName: primary.nameKo,
+      leftName: leftName,
+      rightName: rightName,
+      stationName: primary.localizedNameOf(labels),
       badgeText: selectedLine?.badgeText ?? '',
       lineColor: lineColor,
       badgeBuilder: selectedLine == null
@@ -123,16 +156,16 @@ NetworkMapNearbyPanelSuccessContent buildNetworkMapNearbyPanelSuccessContent({
                   ),
               ],
             ),
-            leftName: adjacentStations.leftName,
-            rightName: adjacentStations.rightName,
+            leftName: leftName,
+            rightName: rightName,
             onOpenDirection: onOpenTimetable,
             now: now,
           )
         : NearbyTimetablePanel(
             data: _networkMapNearbyTimetablePanelData(timetable),
             loading: timetableLoading,
-            leftName: adjacentStations.leftName,
-            rightName: adjacentStations.rightName,
+            leftName: leftName,
+            rightName: rightName,
             expressBadgeBuilder: () => const ServicePatternBadge.express(),
             onOpenDirection: onOpenTimetable,
             now: now,

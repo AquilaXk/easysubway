@@ -101,7 +101,10 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
         final realtime = widget.realtimeActionFor?.call(selectedStation);
         final timetable = widget.timetableActionFor?.call(selectedStation);
         final detail = widget.detailActionFor?.call(selectedStation);
-        final hasStationName = selectedStation.displayName.trim().isNotEmpty;
+        final hasStationName = selectedStation
+            .displayNameOf(context.l10n)
+            .trim()
+            .isNotEmpty;
         final textScale = MediaQuery.textScalerOf(context).scale(1.0);
         final baseTextStyle = DefaultTextStyle.of(context).style;
         // #2109: 배치 규칙은 stationPopoverPlacement 단일 함수가 소유한다
@@ -148,7 +151,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
             width: menuWidth,
             maxHeight: placement.availableHeight,
             arrowCenterX: placement.arrowCenterX,
-            stationName: selectedStation.displayName,
+            stationName: selectedStation.displayNameOf(context.l10n),
             selectedSlots: selectedSlots,
             disabledSlots: stationPopoverDisabledSlots(
               stationId: selectedStation.id,
@@ -216,7 +219,7 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     NetworkMapData data,
   ) {
     final attribution = _attributionTextByRegion?[data.selectedRegion];
-    _ensureStructuredRouteMap(data);
+    _ensureStructuredRouteMap(context.l10n, data);
     final map = _structuredRouteMapCache!;
     final lineColors = _structuredLineColorsCache!;
     final labelTextByStationId = _structuredLabelTextCache!;
@@ -276,12 +279,16 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     );
   }
 
-  void _ensureStructuredRouteMap([NetworkMapData? dataOverride]) {
+  void _ensureStructuredRouteMap([
+    AppLocalizations? l10n,
+    NetworkMapData? dataOverride,
+  ]) {
+    final labels = l10n ?? lookupAppLocalizations(const Locale('ko'));
     final data = dataOverride ?? _alignedData(widget.data);
     // geometry 캐시와 동일하게 identityHashCode를 포함해, 같은 region·같은 개수라도
     // data 인스턴스가 바뀌면(좌표 수정/노선 교체) 재계산되게 한다(overlay와 정합).
     final key =
-        '${data.selectedRegion}:${identityHashCode(data.stations)}:${data.stations.length}:${data.lines.length}';
+        '${labels.localeName}:${data.selectedRegion}:${identityHashCode(data.stations)}:${data.stations.length}:${data.lines.length}';
     if (_structuredCacheKey == key && _structuredRouteMapCache != null) {
       return;
     }
@@ -299,10 +306,11 @@ extension _NetworkMapCanvasOverlays on _NetworkMapCanvasState {
     });
     _structuredLabelTextCache = {
       for (final station in data.stations)
-        station.id: routeMapStationLabel(station.nameKo),
+        station.id: routeMapStationLabel(station.localizedNameOf(labels)),
     };
     _structuredLineBadgeLabelCache = {
-      for (final line in data.lines) line.id: routeMapLineBadgeLabel(line.name),
+      for (final line in data.lines)
+        line.id: routeMapLineBadgeLabel(line.displayNameOf(labels)),
     };
     _realtimeTrainProjectorCache = RealtimeTrainProjector.fromMapData(
       data: data,
