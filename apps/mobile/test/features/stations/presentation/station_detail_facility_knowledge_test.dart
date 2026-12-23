@@ -5,7 +5,6 @@ import 'package:easysubway_mobile/features/stations/application/station_detail_c
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_facility_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,7 +58,7 @@ StationDetail _withAbsences(Set<String> absentTypes, {String nameSub = ''}) {
 
 final _geumnamnoFacilities = [
   _installed('ELEVATOR', '금남로4가역 엘리베이터 설치 정보'),
-  _installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보'),
+  _installed('BICYCLE', '금남로4가역 자전거 보관대'),
 ];
 
 const _uncoveredLabels = ['물품보관소'];
@@ -67,21 +66,15 @@ const _uncoveredLabels = ['물품보관소'];
 const _summaryLabelsInOrder = [
   '고객안내센터',
   '엘리베이터',
-  '에스컬레이터',
+  '환승주차장',
   '자전거보관소',
   '휠체어 리프트',
-  '경사로',
   '만남의장소',
   '문화공간',
   '민원발급기',
-  '환승주차장',
-  '관광안내소',
-  '기차표예매소',
-  '유실물센터',
-  '물품보관소',
 ];
 
-const _accessibilityLabelsInOrder = ['장애인 화장실', '수유시설', '휠체어 리프트', '휠체어 충전'];
+const _accessibilityLabelsInOrder = ['장애인 화장실', '수유시설', '휠체어 충전', '휠체어 리프트'];
 
 Finder get _summary => find.byKey(const Key('stationFacilitySummary'));
 
@@ -91,15 +84,32 @@ Finder _summaryItem(String label) =>
 Finder _accessibilityItem(String label) =>
     find.byKey(Key('stationAccessibilityItem-$label'));
 
-List<String> _accessibilityLabels(WidgetTester tester) => [
-  for (final label in _accessibilityLabelsInOrder)
-    if (_accessibilityItem(label).evaluate().isNotEmpty) label,
-];
+List<String> _labelsInLayoutOrder(
+  WidgetTester tester,
+  List<String> candidates,
+  Finder Function(String label) itemOf,
+) {
+  final labels = [
+    for (final label in candidates)
+      if (itemOf(label).evaluate().isNotEmpty) label,
+  ];
+  labels.sort((a, b) {
+    final rectA = tester.getRect(itemOf(a));
+    final rectB = tester.getRect(itemOf(b));
+    final byTop = rectA.top.compareTo(rectB.top);
+    return byTop != 0 ? byTop : rectA.left.compareTo(rectB.left);
+  });
+  return labels;
+}
 
-List<String> _summaryLabels(WidgetTester tester) => [
-  for (final label in _summaryLabelsInOrder)
-    if (_summaryItem(label).evaluate().isNotEmpty) label,
-];
+List<String> _accessibilityLabels(WidgetTester tester) => _labelsInLayoutOrder(
+  tester,
+  _accessibilityLabelsInOrder,
+  _accessibilityItem,
+);
+
+List<String> _summaryLabels(WidgetTester tester) =>
+    _labelsInLayoutOrder(tester, _summaryLabelsInOrder, _summaryItem);
 
 Future<void> _pumpDetail(
   WidgetTester tester, {
@@ -150,7 +160,7 @@ void main() {
 
     expect(find.text('시설정보'), findsNothing);
     expect(find.text('편의시설'), findsOneWidget);
-    expect(_summaryLabels(tester), ['엘리베이터', '에스컬레이터']);
+    expect(_summaryLabels(tester), ['엘리베이터', '자전거보관소']);
     expect(find.text('교통약자정보'), findsNothing);
     expect(
       find.descendant(
@@ -169,13 +179,13 @@ void main() {
   testWidgets('원천이 미설치를 확인한 유형은 묶음에서 빠진다', (tester) async {
     await _pumpDetail(tester, detail: _withAbsences(const {'WHEELCHAIR_LIFT'}));
 
-    expect(_summaryLabels(tester), ['엘리베이터', '에스컬레이터']);
+    expect(_summaryLabels(tester), ['엘리베이터', '자전거보관소']);
     expect(_summaryItem('휠체어 리프트'), findsNothing);
     expect(find.text('편의시설'), findsOneWidget);
     expect(find.textContaining('없음'), findsNothing);
   });
 
-  testWidgets('시설정보 태그는 읽기 전용이고 상세가 있는 요약 항목만 탭 동작을 가진다', (tester) async {
+  testWidgets('시설정보 태그와 요약 항목은 상세 데이터가 있어도 탭 동작을 갖지 않는다', (tester) async {
     await _pumpDetail(
       tester,
       detail: _withAbsences(const {'WHEELCHAIR_LIFT'}),
@@ -196,43 +206,27 @@ void main() {
       ],
     );
 
+    final summary = _summaryItem('엘리베이터');
     expect(
       tester
-          .getSemantics(_summaryItem('엘리베이터'))
-          .getSemanticsData()
-          .hasAction(SemanticsAction.tap),
-      isTrue,
-    );
-    expect(
-      find.byKey(const Key('stationFacilityCard-facility-geumnamno-ELEVATOR')),
-      findsNothing,
-    );
-    await tester.tap(_summaryItem('엘리베이터'));
-    await tester.pumpAndSettle();
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
-
-    // 상세 데이터가 없는 시설의 요약 항목은 탭 동작을 갖지 않는다.
-    await _pumpDetail(
-      tester,
-      facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
-    );
-    final readOnlyCard = find.byKey(
-      const Key('stationFacilitySummaryItem-에스컬레이터'),
-    );
-    expect(readOnlyCard, findsOneWidget);
-    expect(
-      tester
-          .getSemantics(readOnlyCard)
+          .getSemantics(summary)
           .getSemanticsData()
           .hasAction(SemanticsAction.tap),
       isFalse,
     );
+    expect(
+      find.descendant(of: summary, matching: find.byType(InkWell)),
+      findsNothing,
+    );
+    await tester.tap(summary);
+    await tester.pumpAndSettle();
+    expect(find.text('편의시설'), findsOneWidget);
   });
 
   testWidgets('설치 기록이 있는 유형은 미설치 증거보다 우선해 묶음에 남는다', (tester) async {
     await _pumpDetail(tester, detail: _withAbsences(const {'ELEVATOR'}));
 
-    expect(_summaryLabels(tester), ['엘리베이터', '에스컬레이터']);
+    expect(_summaryLabels(tester), ['엘리베이터', '자전거보관소']);
   });
 
   testWidgets('시설 행도 미설치 증거도 없는 유형은 시설정보를 그리지 않는다', (tester) async {
@@ -249,17 +243,13 @@ void main() {
   testWidgets('태그가 없으면 시설정보 제목을 빼고 편의시설 묶음만 둔다', (tester) async {
     await _pumpDetail(
       tester,
-      facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
+      facilities: [_installed('BICYCLE', '금남로4가역 자전거 보관대')],
     );
 
     expect(find.text('시설정보'), findsNothing);
     expect(find.text('편의시설'), findsOneWidget);
-    expect(_summaryLabels(tester), ['에스컬레이터']);
+    expect(_summaryLabels(tester), ['자전거보관소']);
     expect(find.text('그 밖의 시설'), findsNothing);
-    expect(
-      find.byKey(const Key('stationFacilityCard-facility-geumnamno-ESCALATOR')),
-      findsNothing,
-    );
   });
 
   testWidgets('시설 행이 없고 미설치 증거만 있는 역은 시설정보 제목까지 뺀다', (tester) async {
@@ -284,11 +274,11 @@ void main() {
       detail: _withAbsences(const {'ELEVATOR', 'WHEELCHAIR_LIFT'}),
       facilities: [
         _installed('BICYCLE', '자전거 보관대'),
-        _installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보'),
+        _installed('CUSTOMER_CENTER', '고객 안내 센터'),
       ],
     );
 
-    expect(_summaryLabels(tester), ['에스컬레이터', '자전거보관소']);
+    expect(_summaryLabels(tester), ['고객안내센터', '자전거보관소']);
     expect(find.text('편의시설'), findsOneWidget);
     expect(find.text('교통약자정보'), findsNothing);
     expect(_summaryItem('엘리베이터'), findsNothing);
@@ -297,12 +287,12 @@ void main() {
     await _pumpDetail(
       tester,
       detail: _withAbsences(const {'ELEVATOR', 'WHEELCHAIR_LIFT'}),
-      facilities: [_installed('ESCALATOR', '금남로4가역 에스컬레이터 설치 정보')],
+      facilities: [_installed('BICYCLE', '자전거 보관대')],
     );
 
     expect(find.text('시설정보'), findsNothing);
-    expect(find.text('자전거보관소'), findsNothing);
-    expect(_summaryLabels(tester), ['에스컬레이터']);
+    expect(_summaryItem('고객안내센터'), findsNothing);
+    expect(_summaryLabels(tester), ['자전거보관소']);
   });
 
   testWidgets('원천이 확인한 시설을 참조 앱 편의시설 순서와 이름으로 렌더한다', (tester) async {
@@ -325,18 +315,24 @@ void main() {
     expect(_summaryLabels(tester), [
       '고객안내센터',
       '엘리베이터',
+      '환승주차장',
       '자전거보관소',
       '휠체어 리프트',
       '만남의장소',
       '문화공간',
       '민원발급기',
-      '환승주차장',
-      '관광안내소',
-      '기차표예매소',
     ]);
     expect(find.text('편의시설'), findsOneWidget);
     expect(find.text('교통약자정보'), findsOneWidget);
     expect(_accessibilityLabels(tester), ['휠체어 리프트']);
+    expect(
+      find.descendant(of: _summary, matching: find.text('관광안내소')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: _summary, matching: find.text('기차표예매소')),
+      findsNothing,
+    );
   });
 
   testWidgets('교통약자 시설은 참조 앱 교통약자정보 표의 라벨·값·아이콘으로 렌더한다', (tester) async {
@@ -351,7 +347,8 @@ void main() {
       ],
     );
 
-    expect(_summaryLabels(tester), ['에스컬레이터', '유실물센터', '물품보관소']);
+    expect(_summaryLabels(tester), isEmpty);
+    expect(find.text('편의시설'), findsNothing);
     expect(_accessibilityLabels(tester), ['장애인 화장실', '수유시설']);
     expect(find.text('교통약자정보'), findsOneWidget);
     expect(
@@ -375,22 +372,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    for (final id in [
-      'ACCESSIBLE_TOILET',
-      'NURSING_ROOM',
-      'LOST_ITEM',
-      'LOCKER',
-      'ESCALATOR',
-    ]) {
-      expect(
-        find.byKey(Key('stationFacilityCard-facility-geumnamno-$id')),
-        findsNothing,
-        reason: id,
-      );
-    }
   });
 
-  testWidgets('교통약자정보 행은 주의 상태 문구를 값으로 보여 주고 상세로 연다', (tester) async {
+  testWidgets('교통약자정보 행은 주의 상태 문구를 값으로 보여 주고 탭 동작이 없다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: const [
@@ -419,10 +403,21 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(tester.getSemantics(row).label, contains('시설 상세 보기'));
+    expect(tester.getSemantics(row).label, contains('이용할 수 없어요'));
+    expect(
+      tester
+          .getSemantics(row)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isFalse,
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(InkWell)),
+      findsNothing,
+    );
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
+    expect(find.text('교통약자정보'), findsOneWidget);
 
     await _pumpDetail(
       tester,
@@ -451,7 +446,7 @@ void main() {
     );
   });
 
-  testWidgets('주차장·유실물센터·물품보관소도 편의시설 묶음에 한 번씩만 둔다', (tester) async {
+  testWidgets('환승주차장만 편의시설 묶음에 두고 유실물센터·물품보관소는 그리지 않는다', (tester) async {
     await _pumpDetail(
       tester,
       facilities: [
@@ -461,10 +456,12 @@ void main() {
       ],
     );
 
-    expect(_summaryLabels(tester), ['환승주차장', '유실물센터', '물품보관소']);
+    expect(_summaryLabels(tester), ['환승주차장']);
     expect(find.text('편의시설'), findsOneWidget);
     expect(find.text('교통약자정보'), findsNothing);
     expect(_summaryItem('자전거보관소'), findsNothing);
+    expect(_summaryItem('유실물센터'), findsNothing);
+    expect(_summaryItem('물품보관소'), findsNothing);
   });
 
   testWidgets('설치 시설 이름은 편의시설과 교통약자정보에서 한 번씩만 읽고 개별 카드 라벨을 만들지 않는다', (
@@ -493,18 +490,6 @@ void main() {
     expect(_summaryItem('휠체어 리프트'), findsNothing);
     expect(find.textContaining('있음'), findsNothing);
     expect(find.textContaining('없음'), findsNothing);
-    for (final id in [
-      'ELEVATOR',
-      'BICYCLE',
-      'ACCESSIBLE_TOILET',
-      'NURSING_ROOM',
-    ]) {
-      expect(
-        find.byKey(Key('stationFacilityCard-facility-geumnamno-$id')),
-        findsNothing,
-        reason: id,
-      );
-    }
   });
 
   testWidgets('화면에 그릴 항목이 없는 미설치 증거만 있는 역은 시설정보 구역과 여백을 두지 않는다', (
@@ -873,7 +858,7 @@ void main() {
     expect(find.text('편의시설'), findsOneWidget);
     expect(find.text('교통약자정보'), findsOneWidget);
     expect(_summary, findsOneWidget);
-    expect(_summaryLabels(tester), ['엘리베이터', '휠체어 리프트', '환승주차장']);
+    expect(_summaryLabels(tester), ['엘리베이터', '환승주차장', '휠체어 리프트']);
     expect(_accessibilityLabels(tester), ['장애인 화장실', '휠체어 리프트']);
     final expectedIcons = {
       '엘리베이터': 'assets/icons/elevator.svg',
@@ -943,7 +928,7 @@ void main() {
         textScale: scale,
       );
       expect(tester.takeException(), isNull, reason: scale.toString());
-      expect(_summaryLabels(tester), hasLength(10), reason: scale.toString());
+      expect(_summaryLabels(tester), hasLength(8), reason: scale.toString());
       expect(
         _accessibilityLabels(tester),
         hasLength(3),
@@ -974,6 +959,178 @@ void main() {
           );
         }
       }
+    }
+  });
+
+  testWidgets('참조 앱 실화면에 없는 편의시설 유형은 그리지 않는다', (tester) async {
+    await _pumpDetail(
+      tester,
+      facilities: [
+        _installed('ELEVATOR', '엘리베이터'),
+        _installed('ESCALATOR', '에스컬레이터'),
+        _installed('RAMP', '경사로'),
+        _installed('PARKING', '환승 주차장'),
+        _installed('BICYCLE', '자전거 보관대'),
+        _installed('CUSTOMER_CENTER', '고객 안내 센터'),
+        _installed('WHEELCHAIR_LIFT', '휠체어 리프트'),
+        _installed('MEETING_POINT', '만남의 장소'),
+        _installed('CULTURE_SPACE', '문화 공간'),
+        _installed('DOCUMENT_MACHINE', '무인 민원 발급기'),
+        _installed('TOURIST_CENTER', '관광 안내소'),
+        _installed('TRAIN_OFFICE', '기차표 예매소'),
+        _installed('LOST_ITEM', '유실물 센터'),
+        _installed('LOCKER', '물품 보관함'),
+      ],
+    );
+
+    expect(_summaryLabels(tester), [
+      '고객안내센터',
+      '엘리베이터',
+      '환승주차장',
+      '자전거보관소',
+      '휠체어 리프트',
+      '만남의장소',
+      '문화공간',
+      '민원발급기',
+    ]);
+    for (final label in const [
+      '에스컬레이터',
+      '경사로',
+      '관광안내소',
+      '기차표예매소',
+      '유실물센터',
+      '물품보관소',
+    ]) {
+      expect(
+        find.descendant(of: _summary, matching: find.text(label)),
+        findsNothing,
+        reason: label,
+      );
+    }
+  });
+
+  testWidgets('참조 앱 실측 행 높이와 글자 크기를 따른다', (tester) async {
+    await _pumpDetail(
+      tester,
+      facilities: const [
+        StationFacilityInfo(
+          id: 'facility-platform-1',
+          stationId: 'station-geumnamno-4ga',
+          exitId: '',
+          type: 'PLATFORM',
+          name: '승강장',
+          floorFrom: 'B2',
+          floorTo: 'B2',
+          description: '상대식 승강장',
+          status: 'NORMAL',
+          dataConfidence: 'HIGH',
+          lastUpdatedAt: '2026-09-09',
+        ),
+        StationFacilityInfo(
+          id: 'facility-elevator-1',
+          stationId: 'station-geumnamno-4ga',
+          exitId: '',
+          type: 'ELEVATOR',
+          name: '엘리베이터',
+          floorFrom: '',
+          floorTo: '',
+          description: '',
+          status: 'UNKNOWN',
+          dataConfidence: 'HIGH',
+          lastUpdatedAt: '2026-09-09',
+        ),
+        StationFacilityInfo(
+          id: 'facility-toilet-1',
+          stationId: 'station-geumnamno-4ga',
+          exitId: '',
+          type: 'ACCESSIBLE_TOILET',
+          name: '장애인 화장실',
+          floorFrom: '',
+          floorTo: '',
+          description: '',
+          status: 'UNKNOWN',
+          dataConfidence: 'HIGH',
+          lastUpdatedAt: '2026-09-09',
+        ),
+      ],
+    );
+
+    expect(_summaryItem('엘리베이터'), findsOneWidget);
+    expect(tester.getSize(_summaryItem('엘리베이터')).height, 34);
+    expect(
+      find.byKey(const Key('stationFacilityTagItem-승강장 양쪽')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .getSize(find.byKey(const Key('stationFacilityTagItem-승강장 양쪽')))
+          .height,
+      35,
+    );
+    final toiletRow = _accessibilityItem('장애인 화장실');
+    expect(toiletRow, findsOneWidget);
+    expect(tester.getSize(toiletRow).height, 44);
+
+    final title = tester.widget<Text>(find.text('편의시설'));
+    expect(title.style?.fontSize, 17);
+    final itemLabel = tester.widget<Text>(
+      find.descendant(of: _summaryItem('엘리베이터'), matching: find.text('엘리베이터')),
+    );
+    expect(itemLabel.style?.fontSize, 15);
+  });
+
+  testWidgets('교통약자정보 행은 참조 앱 순서이고 시설 항목과 함께 탭 동작이 없다', (tester) async {
+    await _pumpDetail(
+      tester,
+      facilities: [
+        _installed('ELEVATOR', '1번 출구 엘리베이터'),
+        _installed('ACCESSIBLE_TOILET', '장애인 화장실'),
+        _installed('NURSING_ROOM', '수유실'),
+        _installed('WHEELCHAIR_CHARGER', '휠체어 충전기'),
+        _installed('WHEELCHAIR_LIFT', '휠체어 리프트'),
+      ],
+    );
+
+    final rows = [
+      '장애인 화장실',
+      '수유시설',
+      '휠체어 충전',
+      '휠체어 리프트',
+    ].map(_accessibilityItem).toList();
+    for (final row in rows) {
+      expect(row, findsOneWidget);
+    }
+    for (var i = 1; i < rows.length; i++) {
+      expect(
+        tester.getTopLeft(rows[i - 1]).dy,
+        lessThan(tester.getTopLeft(rows[i]).dy),
+      );
+    }
+
+    final summary = _summaryItem('엘리베이터');
+    expect(
+      find.descendant(of: summary, matching: find.byType(InkWell)),
+      findsNothing,
+    );
+    expect(
+      tester
+          .getSemantics(summary)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isFalse,
+    );
+    for (final row in rows) {
+      expect(
+        find.descendant(of: row, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      expect(
+        tester
+            .getSemantics(row)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isFalse,
+      );
     }
   });
 }

@@ -536,9 +536,6 @@ void main() {
     final actual = countPerFile(RegExp(r'\bCard\('));
     expectRatchet(actual, {
       // 역·시설 상세 패밀리룩(#2436): 상태/출구/시설 카드 Card 제거.
-      // 안내 확인 방법 카드는 두 화면이 공유하는 canonical component로 이동했다.
-      'lib/features/stations/presentation/station_info_basis_disclosure.dart':
-          1,
       // 동일 총량 중 주변 역 검색 카드 1곳은 canonical presentation 경로로 이동했다.
       'lib/features/stations/presentation/station_search_body.dart': 1,
       // 의도 잔존: AppCard 공용 래퍼·정보 카드 2곳 — 무박스 전환 대상

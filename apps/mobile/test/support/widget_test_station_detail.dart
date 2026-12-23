@@ -143,16 +143,23 @@ void _registerStationDetailWidgetTests() {
         await tester.pumpAndSettle();
         expect(find.text('시설정보'), findsNothing);
         expect(find.text('편의시설'), findsOneWidget);
-        expect(
-          find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-          findsOneWidget,
+        final elevatorSummary = find.byKey(
+          const Key('stationFacilitySummaryItem-엘리베이터'),
         );
+        expect(elevatorSummary, findsOneWidget);
         expect(
           find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-          findsOneWidget,
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('stationFacilitySummary')),
+            matching: find.text('에스컬레이터'),
+          ),
+          findsNothing,
         );
 
-        // 개별 시설은 메인 화면 카드 목록 없이 유형별 목록으로 들어간다.
+        // 참조 앱처럼 개별 시설 카드 목록이나 시설 상세·제보 진입을 두지 않는다.
         expect(find.text('그 밖의 시설'), findsNothing);
         for (final id in const [
           'facility-sangnoksu-elevator-1',
@@ -162,9 +169,6 @@ void _registerStationDetailWidgetTests() {
           expect(find.byKey(Key('stationFacilityCard-$id')), findsNothing);
         }
         expect(find.text('시설 제보'), findsNothing);
-        final elevatorSummary = find.byKey(
-          const Key('stationFacilitySummaryItem-엘리베이터'),
-        );
         expect(
           tester.getSemantics(elevatorSummary).label,
           contains('이용할 수 없어요'),
@@ -173,45 +177,14 @@ void _registerStationDetailWidgetTests() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('stationFacilityListScreen')),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
         expect(
           find.byKey(
             const Key('stationFacilityCard-facility-sangnoksu-elevator-1'),
           ),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(
-            const Key('stationFacilityCard-facility-sangnoksu-elevator-2'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(
-            '1번 출구 엘리베이터, 엘리베이터, 정상 운행, 1번 출구 앞, 최근 확인 3일 전, 시설 상세 보기',
-          ),
-          findsOneWidget,
-        );
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('stationFacilitySummaryItem-에스컬레이터')),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        final escalatorSummary = find.byKey(
-          const Key('stationFacilitySummaryItem-에스컬레이터'),
-        );
-        expect(
-          find.descendant(of: escalatorSummary, matching: find.text('정상 운행')),
           findsNothing,
-        );
-        expect(
-          tester.getSemantics(escalatorSummary).label,
-          isNot(contains('정상 운행')),
         );
         // 메인 화면에는 시설 제보 버튼을 두지 않는다.
         expect(find.text('상세 보기'), findsNothing);
@@ -258,7 +231,7 @@ void _registerStationDetailWidgetTests() {
     });
   });
 
-  testWidgets('역 상세 두 host는 시설 제보 callback 누락을 명시적 실패로 닫는다', (tester) async {
+  testWidgets('역 상세 두 host는 시설 상세·제보 진입 없이 편의시설 항목만 보여준다', (tester) async {
     final repository = FakeStationSearchRepository(
       stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
       stationFacilities: const [
@@ -278,38 +251,32 @@ void _registerStationDetailWidgetTests() {
       ],
     );
 
-    Future<void> expectUnavailable(Widget host) async {
+    Future<void> expectStatic(Widget host) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: host)));
       await tester.pumpAndSettle();
-      await _openFacilityDetailFromStation(
-        tester,
-        'facility-sangnoksu-elevator-1',
+      final summary = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
+      await tester.scrollUntilVisible(
+        summary,
+        120,
+        scrollable: find.byType(Scrollable).last,
       );
-      final reportButton = find.byKey(
-        const Key('facilityDetailReportButton-facility-sangnoksu-elevator-1'),
-      );
-      if (reportButton.evaluate().isEmpty) {
-        await tester.scrollUntilVisible(
-          reportButton,
-          120,
-          scrollable: find.byType(Scrollable).last,
-        );
-      }
-      await tester.ensureVisible(reportButton);
       await tester.pumpAndSettle();
-      await tester.tap(reportButton);
+      expect(summary, findsOneWidget);
+      await tester.tap(summary);
       await tester.pumpAndSettle();
-      expect(find.text('시설 제보 화면을 열 수 없어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
+      expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
+      expect(find.text('시설 제보'), findsNothing);
     }
 
-    await expectUnavailable(
+    await expectStatic(
       StationDetailScreen(
         repository: repository,
         reportRepository: FakeFacilityReportRepository(),
         stationId: 'station-sangnoksu',
       ),
     );
-    await expectUnavailable(
+    await expectStatic(
       StationDetailExpandHost(
         repository: repository,
         reportRepository: FakeFacilityReportRepository(),
@@ -442,8 +409,8 @@ void _registerStationDetailWidgetTests() {
           id: 'facility-needs-check',
           stationId: 'station-sangnoksu',
           exitId: 'exit-sangnoksu-3',
-          type: 'ESCALATOR',
-          name: '3번 출구 에스컬레이터',
+          type: 'BICYCLE',
+          name: '3번 출구 자전거보관소',
           floorFrom: 'B1',
           floorTo: '1F',
           description: '3번 출구 앞',
@@ -483,7 +450,7 @@ void _registerStationDetailWidgetTests() {
       expect(find.text('1번 출구 엘리베이터'), findsNothing);
       expect(find.text('정상 운행'), findsNothing);
       final cautionItem = find.byKey(
-        const Key('stationFacilitySummaryItem-에스컬레이터'),
+        const Key('stationFacilitySummaryItem-자전거보관소'),
       );
       await tester.scrollUntilVisible(
         cautionItem,
@@ -491,6 +458,7 @@ void _registerStationDetailWidgetTests() {
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
+      expect(cautionItem, findsOneWidget);
       expect(find.text('가기 전에 확인해 주세요'), findsOneWidget);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -499,9 +467,10 @@ void _registerStationDetailWidgetTests() {
     }
   });
 
-  testWidgets('시설 상세는 실제 시설 데이터로 시설 제보 진입을 보여준다', (tester) async {
+  testWidgets('역 상세는 고장 시설을 요약 항목의 상태 문구로만 보여 주고 상세·제보로 보내지 않는다', (
+    tester,
+  ) async {
     await withClock(Clock.fixed(DateTime(2026, 6, 15)), () async {
-      final reportRepository = FakeFacilityReportRepository();
       final repository = FakeStationSearchRepository(
         nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
         stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
@@ -527,126 +496,47 @@ void _registerStationDetailWidgetTests() {
       await _pumpStationDetailForTest(
         tester,
         repository: repository,
-        reportRepository: reportRepository,
+        reportRepository: FakeFacilityReportRepository(),
       );
+      final summary = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
       await tester.scrollUntilVisible(
-        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+        summary,
         120,
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('facilityDetailAppBar')),
-          matching: find.text(keepWordsWhole('2번 출구 엘리베이터')),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('시설정보'), findsOneWidget);
-      expect(find.text('상록수역'), findsOneWidget);
       expect(find.text('이용할 수 없어요'), findsOneWidget);
-      expect(find.text('고장·폐쇄, 고장'), findsOneWidget);
-      expect(find.text('현장 안내와 다르면 시설 제보로 알려 주세요.'), findsNothing);
-      expect(find.text('이용 안내'), findsNothing);
-      expect(find.text('이동 전 다른 출구와 역무원 안내를 확인하세요.'), findsOneWidget);
-      expect(find.text('연결 층'), findsOneWidget);
-      expect(find.text(keepWordsWhole('B1 ↔ 1F')), findsOneWidget);
-      expect(find.text(keepWordsWhole('2번 출구 앞')), findsOneWidget);
-      expect(find.text('최근 확인'), findsOneWidget);
-      expect(find.text('어제'), findsOneWidget);
-      expect(find.text('정보 신뢰도 높음'), findsNothing);
-      expect(find.text('출처 공식 파일'), findsNothing);
-      expect(
-        find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'),
-        findsOneWidget,
-      );
-      await tester.ensureVisible(
-        find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'));
-      await tester.pumpAndSettle();
-      expect(find.text('안내 확인 방법'), findsOneWidget);
-      expect(find.text('최근 확인했어요'), findsNothing);
-      expect(find.text('최근 확인된 정보예요'), findsNothing);
-      expect(find.text('공식 안내'), findsOneWidget);
+      expect(tester.getSemantics(summary).label, contains('이용할 수 없어요'));
       expectNoForbiddenUserCopy(tester);
 
-      await tester.scrollUntilVisible(
-        find.byKey(
-          const Key('facilityDetailReportButton-facility-sangnoksu-elevator-2'),
-        ),
-        120,
-        scrollable: find.byType(Scrollable).last,
-      );
+      await tester.tap(summary);
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(FilledButton, '시설 제보'), findsOneWidget);
-      await tester.tap(
-        find.byKey(
-          const Key('facilityDetailReportButton-facility-sangnoksu-elevator-2'),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('facilityReportAppBar')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('facilityReportAppBar')),
-          matching: find.text('시설 제보'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('2번 출구 엘리베이터'), findsOneWidget);
-      expect(find.text('어떤 일인가요?'), findsOneWidget);
-      await _showFacilityReportSubmitButton(tester);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('facilityReportSubmitButton')),
-          matching: find.text('보내기'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
+      expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
+      expect(find.widgetWithText(FilledButton, '시설 제보'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, '안내 확인 방법 보기'), findsNothing);
     });
   });
 
-  testWidgets('역 상세에서 연 시설 신고는 앱에 주입한 사진 복구 대상을 저장한다', (tester) async {
-    final repository = FakeStationSearchRepository(
-      nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      stationFacilities: const [
-        StationFacilityInfo(
-          id: 'facility-sangnoksu-elevator-1',
-          stationId: 'station-sangnoksu',
-          exitId: 'exit-sangnoksu-1',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '1번 출구 앞',
-          status: 'BROKEN',
-          dataConfidence: 'HIGH',
-          dataSourceType: 'OFFICIAL_FILE',
-          lastUpdatedAt: '2026-06-14',
-        ),
-      ],
-    );
+  testWidgets('시설 신고 화면은 앱에 주입한 초안 대상 저장소에 대상을 남긴다', (tester) async {
     final draftTargetStore = MemoryFacilityReportDraftTargetStore();
-
-    await _pumpStationDetailForTest(
-      tester,
-      repository: repository,
-      reportRepository: FakeFacilityReportRepository(),
-      facilityReportDraftTargetStore: draftTargetStore,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          draftTargetStore: draftTargetStore,
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '이용할 수 없어요',
+          ),
+        ),
+      ),
     );
-    await _openFacilityReportFromStation(
-      tester,
-      'facility-sangnoksu-elevator-1',
-    );
+    await tester.pumpAndSettle();
     await tester.dragUntilVisible(
       find.byKey(const Key('facilityReportAddPhotoButton')),
       find.byType(Scrollable).first,

@@ -227,61 +227,6 @@ Future<void> _pumpStationDetailForTest(
   }
 }
 
-Future<void> _openFacilityDetailFromStation(
-  WidgetTester tester,
-  String facilityId,
-) async {
-  var target = find.byKey(Key('stationFacilityCard-$facilityId'));
-  if (target.evaluate().isEmpty) {
-    final summary = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
-    await tester.scrollUntilVisible(
-      summary,
-      120,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.ensureVisible(summary);
-    await tester.pumpAndSettle();
-    await tester.tap(summary);
-    await tester.pumpAndSettle();
-    target = find.byKey(Key('stationFacilityCard-$facilityId'));
-    if (target.evaluate().isEmpty) {
-      return;
-    }
-  }
-  if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      target,
-      120,
-      scrollable: find.byType(Scrollable).last,
-    );
-  }
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
-  await tester.tap(target);
-  await tester.pumpAndSettle();
-}
-
-Future<void> _openFacilityReportFromStation(
-  WidgetTester tester,
-  String facilityId,
-) async {
-  await _openFacilityDetailFromStation(tester, facilityId);
-  final reportButton = find.byKey(
-    Key('facilityDetailReportButton-$facilityId'),
-  );
-  if (reportButton.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      reportButton,
-      120,
-      scrollable: find.byType(Scrollable).last,
-    );
-  }
-  await tester.ensureVisible(reportButton);
-  await tester.pumpAndSettle();
-  await tester.tap(reportButton);
-  await tester.pumpAndSettle();
-}
-
 Future<void> _pumpNetworkMapForGpsTest(
   WidgetTester tester, {
   required FakeStationSearchRepository repository,

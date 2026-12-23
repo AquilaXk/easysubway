@@ -752,12 +752,12 @@ void main() {
     );
 
     expect(elevator.dataConfidence, 'HIGH');
-    expect(elevator.semanticLabel, isNot(contains('시설 상태가 확인됐어요')));
+    expect(elevator.statusTitle, isNot(contains('시설 상태가 확인됐어요')));
     expect(elevator.lastUpdatedAt, '2026-06-19');
     expect(escalator.dataConfidence, 'LOW');
-    expect(escalator.semanticLabel, isNot(contains('최신 상태를 준비 중이에요')));
+    expect(escalator.statusTitle, isNot(contains('최신 상태를 준비 중이에요')));
     expect(toilet.dataConfidence, 'LOW');
-    expect(toilet.semanticLabel, isNot(contains('최신 상태를 준비 중이에요')));
+    expect(toilet.statusTitle, isNot(contains('최신 상태를 준비 중이에요')));
   });
 
   test('현장 검증 기록이 없는 시설은 역 기준일이 아니라 시설 자체 검증일을 쓴다', () async {
@@ -808,7 +808,7 @@ void main() {
     );
     expect(elevator.dataConfidence, 'LOW');
     expect(elevator.lastUpdatedAt, '2026-06-20');
-    expect(elevator.semanticLabel, isNot(contains('최신 상태를 준비 중이에요')));
+    expect(elevator.statusTitle, isNot(contains('최신 상태를 준비 중이에요')));
   });
 
   test('존재하지 않는 역 상세 조회는 역 검색 예외를 던진다', () async {

@@ -576,11 +576,6 @@ class StationFacilityInfo {
     floorTo: floorTo,
   );
 
-  String get checkedRelativeLabel =>
-      stationVerifiedRelativeLabel(lastUpdatedAt).trim();
-
-  String get updatedLabel => '최근 확인 $checkedRelativeLabel';
-
   /// 원천이 UNKNOWN/빈 값일 때는 운행 상태를 단정하지 않는다.
   bool get hasExplicitStatus {
     final normalized = status.trim().toUpperCase();
@@ -598,20 +593,6 @@ class StationFacilityInfo {
     if (label.isEmpty ||
         label == '미설치' ||
         _countOnlyLocationPattern.hasMatch(label)) {
-      return '';
-    }
-    return label;
-  }
-
-  /// 카드에 한 줄로 보여 줄 위치. 안내 문구 대체값·미설치 기록·제목과 겹치는
-  /// 설치 대수는 숨긴다.
-  String get cardLocationLabel {
-    final label = locationLabel;
-    if (label.isEmpty ||
-        label == '역내 위치 안내 참조' ||
-        label == '미설치' ||
-        (_countOnlyLocationPattern.hasMatch(label) &&
-            displayName.contains(label))) {
       return '';
     }
     return label;
@@ -668,13 +649,6 @@ class StationFacilityInfo {
     return '$from ↔ $to';
   }
 
-  /// 위치·층·주의 상태 중 시설을 상세로 열 만한 근거가 있는지 판단한다.
-  /// 역명·종류·확인 시각처럼 모든 시설에 붙는 공통 값만 있으면 상세 진입을 두지 않는다.
-  bool get hasDetail =>
-      detailLocationLabel.isNotEmpty ||
-      detailFloorLabel.isNotEmpty ||
-      needsAttention;
-
   /// 사용자 친화적 한국어 표준 시설 명칭.
   /// (예: '1번 출구 엘리베이터', '승강기 2호기 (지상 ↔ 대합실)', '한대앞 방면 승강기 2호기')
   String get displayName => formatFacilityDisplayName(
@@ -684,25 +658,6 @@ class StationFacilityInfo {
     floorFrom: floorFrom,
     floorTo: floorTo,
   );
-
-  String get semanticLabel {
-    return '$displayName, $typeLabel, $statusTitle, $locationLabel, $updatedLabel, $nextActionLabel';
-  }
-
-  /// 시설 카드는 상세 데이터가 있을 때만 탭으로 상세 화면을 연다. 제보는 상세
-  /// 화면의 버튼에서만 제공하므로 카드 라벨의 다음 행동은 상세 보기다.
-  String get cardSemanticLabel {
-    final location = cardLocationLabel;
-    final checked = checkedRelativeLabel;
-    return [
-      displayName,
-      typeLabel,
-      statusTitle,
-      if (location.isNotEmpty) location,
-      if (checked.isNotEmpty) '최근 확인 $checked',
-      if (hasDetail) '시설 상세 보기',
-    ].join(', ');
-  }
 }
 
 /// 시설 유형을 참조 앱 편의시설 순서에 맞춘다.

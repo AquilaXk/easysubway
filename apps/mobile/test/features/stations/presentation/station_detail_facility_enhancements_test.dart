@@ -8,8 +8,6 @@ import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_facility_card.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_facility_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -616,7 +614,7 @@ void main() {
     expect(find.text('시간표'), findsOneWidget);
   });
 
-  testWidgets('편의시설 항목 탭 시 시설 상세로 가고 상세 화면의 제보 버튼이 콜백을 호출한다', (tester) async {
+  testWidgets('편의시설 항목과 교통약자정보 행을 눌러도 상세 화면이나 제보로 이동하지 않는다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -632,7 +630,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 엘리베이터 탭 → 상세 화면 → 제보
     final evButton = find.byKey(const Key('stationFacilitySummaryItem-엘리베이터'));
     await tester.scrollUntilVisible(
       evButton,
@@ -646,45 +643,19 @@ void main() {
     );
     await tester.tap(evButton);
     await tester.pumpAndSettle();
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
-    final evReport = find.byKey(
-      const Key('facilityDetailReportButton-facility-ev-1'),
-    );
-    await tester.ensureVisible(evReport);
-    await tester.pumpAndSettle();
-    await tester.tap(evReport);
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
+    expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
+    expect(reportedTarget, isNull);
 
-    expect(reportedTarget, isNotNull);
-    expect(reportedTarget!.stationId, 'station-sangnoksu');
-    expect(reportedTarget!.stationName, '상록수역');
-    expect(reportedTarget!.facilityId, 'facility-ev-1');
-    expect(reportedTarget!.facilityName, '1번 출구 엘리베이터');
-    expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
-    expect(reportedTarget!.facilityStatusLabel, '정상');
-
-    // 장애인화장실 교통약자정보 행 → 상세 화면 → 제보
-    reportedTarget = null;
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
     final toiletButton = find.byKey(
       const Key('stationAccessibilityItem-장애인 화장실'),
     );
     expect(toiletButton, findsOneWidget);
     await tester.tap(toiletButton);
     await tester.pumpAndSettle();
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
-    final toiletReport = find.byKey(
-      const Key('facilityDetailReportButton-facility-toilet-2'),
-    );
-    await tester.ensureVisible(toiletReport);
-    await tester.pumpAndSettle();
-    await tester.tap(toiletReport);
-    await tester.pumpAndSettle();
-
-    expect(reportedTarget, isNotNull);
-    expect(reportedTarget!.facilityId, 'facility-toilet-2');
-    expect(reportedTarget!.facilityName, '승강장 장애인 화장실');
+    expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
+    expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
+    expect(reportedTarget, isNull);
   });
 
   testWidgets('하단 출발/도착 및 시간표 버튼 터치 시 스낵바 안내 및 콜백이 실행된다', (tester) async {
@@ -793,7 +764,9 @@ void main() {
     expect(controller.draft.destination?.id, 'station-sangnoksu');
   });
 
-  testWidgets('휠체어 리프트 시설이 있을 때 전용 키로 상세 진입 버튼이 제공된다', (tester) async {
+  testWidgets('휠체어 리프트 시설이 있을 때 편의시설과 교통약자정보에 동적으로 표시되고 탭 동작이 없다', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -818,21 +791,25 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final liftButton = find.byKey(
+    final liftItem = find.byKey(
       const Key('stationFacilitySummaryItem-휠체어 리프트'),
     );
     await tester.scrollUntilVisible(
-      liftButton,
+      liftItem,
       120,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(liftButton, findsOneWidget);
-    await tester.tap(liftButton);
+    expect(liftItem, findsOneWidget);
+    expect(
+      find.byKey(const Key('stationAccessibilityItem-휠체어 리프트')),
+      findsOneWidget,
+    );
+    await tester.tap(liftItem);
     await tester.pumpAndSettle();
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
+    expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
     expect(
       find.byKey(const Key('facilityDetailReportButton-facility-lift-1')),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
@@ -1220,77 +1197,7 @@ void main() {
     expect(listState.position.pixels, closeTo(0, 0.1));
   });
 
-  testWidgets('StationFacilityCard는 최근 확인을 포함한 시설 정보를 하나의 버튼으로 읽는다', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    try {
-      final facility = testFacilities.first;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              child: StationFacilityCard(
-                facility: facility,
-                station: testStation,
-                onReportTap: _noop,
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final cardFinder = find.byType(StationFacilityCard);
-      expect(cardFinder, findsOneWidget);
-      final node = tester.getSemantics(cardFinder);
-      expect(node.label, contains(facility.updatedLabel));
-      expect(node.label, contains('시설 상세 보기'));
-      expect(node.label, isNot(contains('시설 제보')));
-      expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
-    } finally {
-      semantics.dispose();
-    }
-  });
-
-  testWidgets('교통약자정보 행의 제보 버튼은 역·시설 제보 대상으로 연결된다', (tester) async {
-    tester.view.physicalSize = const Size(800, 2400);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    FacilityReportTarget? reportedTarget;
-    await tester.pumpWidget(
-      buildDetailBody(
-        onOpenFacilityReport: (target) async {
-          reportedTarget = target;
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final row = find.byKey(const Key('stationAccessibilityItem-장애인 화장실'));
-    expect(row, findsOneWidget);
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
-
-    final report = find.byKey(
-      const Key('facilityDetailReportButton-facility-toilet-2'),
-    );
-    await tester.ensureVisible(report);
-    await tester.pumpAndSettle();
-    await tester.tap(report);
-    await tester.pumpAndSettle();
-
-    expect(reportedTarget, isNotNull);
-    expect(reportedTarget!.stationId, 'station-sangnoksu');
-    expect(reportedTarget!.facilityId, 'facility-toilet-2');
-  });
-
-  testWidgets('편의시설 주의 상태는 스크린리더 라벨에 함께 노출되고 탭하면 상세로 간다', (tester) async {
+  testWidgets('편의시설 주의 상태는 스크린리더 라벨에 함께 노출되고 탭 동작이 없다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1323,29 +1230,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('이용할 수 없어요'), findsWidgets);
-      final bikeCard = find.byKey(
+      final bikeItem = find.byKey(
         const Key('stationFacilitySummaryItem-자전거보관소'),
       );
-      expect(tester.getSemantics(bikeCard).label, contains('이용할 수 없어요'));
+      expect(tester.getSemantics(bikeItem).label, contains('이용할 수 없어요'));
 
       await tester.scrollUntilVisible(
-        bikeCard,
+        bikeItem,
         120,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(bikeCard);
+      await tester.tap(bikeItem);
       await tester.pumpAndSettle();
-      expect(find.byType(FacilityDetailScreen), findsOneWidget);
-
-      final report = find.byKey(
-        const Key('facilityDetailReportButton-facility-bike-1'),
-      );
-      await tester.ensureVisible(report);
-      await tester.pumpAndSettle();
-      await tester.tap(report);
-      await tester.pumpAndSettle();
-      expect(reportedTarget, isNotNull);
-      expect(reportedTarget!.facilityId, 'facility-bike-1');
+      expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
+      expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
+      expect(reportedTarget, isNull);
     } finally {
       semantics.dispose();
     }

@@ -2,7 +2,6 @@ import 'package:easysubway_mobile/accessible_design.dart';
 import 'package:easysubway_mobile/app/app_components.dart';
 import 'package:easysubway_mobile/core/ui/app_svg_icon.dart';
 import 'package:easysubway_mobile/core/ui/line_mark.dart';
-import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/design_tokens.dart';
 import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_form_components.dart';
 import 'package:easysubway_mobile/features/network_map/presentation/nearby_direction_title.dart';
@@ -11,7 +10,6 @@ import 'package:easysubway_mobile/features/stations/application/station_search_c
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_info_row.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_facility_card.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_recent_search_section.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_search_body.dart';
 import 'package:flutter/material.dart';
@@ -157,7 +155,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('StationFacilityCard 현장 확인 시설은 안내색 배경을 쓴다', (tester) async {
+  testWidgets('StationDetailBody 편의시설 현장 확인 항목은 어두운 테마에서도 렌더한다', (
+    tester,
+  ) async {
     const station = StationDetail(
       id: 'station-sangnoksu',
       nameKo: '상록수',
@@ -183,18 +183,26 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: _theme(),
+        theme: _theme(dark: true),
         home: Scaffold(
-          body: StationFacilityCard(
-            facility: facility,
-            station: station,
-            onReportTap: () {},
+          body: StationDetailBody(
+            state: const StationDetailState(
+              status: StationDetailStatus.success,
+              detail: station,
+              facilities: [facility],
+            ),
+            onRetryRealtime: () {},
+            onOpenFacilityReport: (_) async {},
           ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text(keepWordsWhole('1번 출구 엘리베이터')), findsOneWidget);
+    expect(
+      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

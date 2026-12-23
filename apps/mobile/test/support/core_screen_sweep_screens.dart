@@ -367,15 +367,6 @@ final sweepScreens = <SweepScreen>[
     );
     await context.tester.pumpAndSettle();
   }, find.byKey(const Key('userDataDeletionResultScreen'))),
-  SweepScreen('시설 상세', (context) async {
-    await _openStationDetail(context);
-    // 큰 글자에서는 편의시설 항목이 화면 밖에 있어 지연 생성 목록을 스크롤해 연다.
-    await scrollAndTapEntry(
-      context.tester,
-      find.byKey(const Key('stationFacilitySummaryItem-엘리베이터')),
-      scrollable: verticalScrollableIn(const Key('stationDetailSheet')),
-    );
-  }, find.byKey(const Key('facilityDetailAppBar'))),
   SweepScreen('오류 참조 번호 시트', (context) async {
     unawaited(
       showErrorReferenceSheet(

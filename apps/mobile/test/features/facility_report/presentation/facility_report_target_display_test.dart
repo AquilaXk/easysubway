@@ -5,10 +5,8 @@ import 'package:easysubway_mobile/features/facility_report/domain/facility_repor
 import 'package:easysubway_mobile/features/facility_report/presentation/facility_report_screen.dart';
 import 'package:easysubway_mobile/features/favorites/favorite_facility.dart';
 import 'package:easysubway_mobile/features/favorites/presentation/favorite_home_screen.dart';
-import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -98,59 +96,26 @@ const _rawFavoriteFacility = FavoriteFacility(
 );
 
 void main() {
-  testWidgets('역 상세 시설 제보 대상은 원시 ENUM과 원시 시설명 대신 한국어 표시값을 쓴다', (tester) async {
+  testWidgets('역 시설 제보 대상은 원시 ENUM과 원시 시설명 대신 한국어 표시값을 쓴다', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final semanticsHandle = tester.ensureSemantics();
     try {
-      FacilityReportTarget? reportedTarget;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StationDetailBody(
-              state: const StationDetailState(
-                status: StationDetailStatus.success,
-                detail: _rawElevatorStation,
-                exits: [],
-                facilities: [_rawElevatorFacility],
-              ),
-              onRetryRealtime: () {},
-              onOpenFacilityReport: (target) async {
-                reportedTarget = target;
-              },
-            ),
-          ),
-        ),
+      final reportedTarget = FacilityReportTarget.fromStationFacility(
+        station: _rawElevatorStation,
+        facility: _rawElevatorFacility,
       );
-      await tester.pumpAndSettle();
-
-      final detailButton = find.byKey(
-        const Key('stationFacilitySummaryItem-엘리베이터'),
-      );
-      expect(detailButton, findsOneWidget);
-      await tester.tap(detailButton);
-      await tester.pumpAndSettle();
-      final reportButton = find.byKey(
-        const Key('facilityDetailReportButton-facility-sadang-elevator-1'),
-      );
-      expect(reportButton, findsOneWidget);
-      await tester.ensureVisible(reportButton);
-      await tester.pumpAndSettle();
-      await tester.tap(reportButton);
-      await tester.pumpAndSettle();
-
-      expect(reportedTarget, isNotNull);
-      expect(reportedTarget!.stationName, '사당역');
-      expect(reportedTarget!.facilityName, '엘리베이터 1호기');
-      expect(reportedTarget!.facilityTypeLabel, '엘리베이터');
-      expect(reportedTarget!.facilityStatusLabel, '정상 운행');
+      expect(reportedTarget.stationName, '사당역');
+      expect(reportedTarget.facilityName, '엘리베이터 1호기');
+      expect(reportedTarget.facilityTypeLabel, '엘리베이터');
+      expect(reportedTarget.facilityStatusLabel, '정상 운행');
 
       await tester.pumpWidget(
         MaterialApp(
           home: FacilityReportScreen(
             repository: _UnusedFacilityReportRepository(),
-            target: reportedTarget!,
+            target: reportedTarget,
           ),
         ),
       );

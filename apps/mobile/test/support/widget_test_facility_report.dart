@@ -77,78 +77,27 @@ void _registerFacilityReportWidgetTests() {
     expect(journeyRepository.requests.single.walkingPace, WalkingPace.fast);
   });
 
-  testWidgets('시설 상세 needsInfo 상태 아이콘은 정보 역할색을 사용한다', (tester) async {
-    const facility = StationFacilityInfo(
-      id: 'facility-needs-info',
-      stationId: 'station-sangnoksu',
-      exitId: 'exit-sangnoksu-1',
-      type: 'ELEVATOR',
-      name: '1번 출구 엘리베이터',
-      floorFrom: 'B1',
-      floorTo: '1F',
-      description: '1번 출구 앞',
-      status: 'NEEDS_CHECK',
-      dataConfidence: 'LOW',
-      lastUpdatedAt: '2026-06-12',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FacilityDetailScreen(
-          station: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-          facility: facility,
-          onReportTap: () {},
-        ),
-      ),
-    );
-
-    expect(find.text('정상 운행'), findsOneWidget);
-    final statusIcon = tester.widget<Container>(
-      find.descendant(
-        of: find.byKey(
-          const Key('facilityDetailStatusNotice-facility-needs-info'),
-        ),
-        matching: find.byType(Container),
-      ),
-    );
-    expect(
-      (statusIcon.decoration! as BoxDecoration).color,
-      EasySubwayAccessibleColors.mint,
-    );
-  });
-
   testWidgets('시설 신고 화면은 신고 유형과 내용을 보내고 접수 결과를 보여준다', (tester) async {
     final semanticsHandle = tester.ensureSemantics();
     final reportRepository = FakeFacilityReportRepository();
-    final stationRepository = FakeStationSearchRepository(
-      nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      stationFacilities: const [
-        StationFacilityInfo(
-          id: 'facility-sangnoksu-elevator-1',
-          stationId: 'station-sangnoksu',
-          exitId: 'exit-sangnoksu-1',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '1번 출구 앞',
-          status: 'NORMAL',
-          dataConfidence: 'HIGH',
-          lastUpdatedAt: '2026-06-12',
-        ),
-      ],
-    );
 
     try {
-      await _pumpStationDetailForTest(
-        tester,
-        repository: stationRepository,
-        reportRepository: reportRepository,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FacilityReportScreen(
+            repository: reportRepository,
+            target: const FacilityReportTarget(
+              stationId: 'station-sangnoksu',
+              stationName: '상록수',
+              facilityId: 'facility-sangnoksu-elevator-1',
+              facilityName: '1번 출구 엘리베이터',
+              facilityTypeLabel: '엘리베이터',
+              facilityStatusLabel: '정상',
+            ),
+          ),
+        ),
       );
-      await _openFacilityReportFromStation(
-        tester,
-        'facility-sangnoksu-elevator-1',
-      );
+      await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('facilityReportAppBar')), findsOneWidget);
       expect(
@@ -1318,44 +1267,24 @@ void _registerFacilityReportWidgetTests() {
     );
   });
 
-  testWidgets('시설 신고 화면은 시설 상세에서도 위치 권한을 요청하지 않는다', (tester) async {
-    final locationProvider = FakeCurrentLocationProvider(
-      error: const CurrentLocationException(
-        '휴대전화의 위치 기능을 켜 주세요. 가까운 역을 찾는 데 필요합니다.',
-      ),
-      needsPermissionRequest: false,
-    );
-    final stationRepository = FakeStationSearchRepository(
-      nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      stationFacilities: const [
-        StationFacilityInfo(
-          id: 'facility-sangnoksu-elevator-1',
-          stationId: 'station-sangnoksu',
-          exitId: 'exit-sangnoksu-1',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '1번 출구 앞',
-          status: 'NORMAL',
-          dataConfidence: 'HIGH',
-          lastUpdatedAt: '2026-06-12',
+  testWidgets('시설 신고 화면은 위치 권한을 요청하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: FakeFacilityReportRepository(),
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
         ),
-      ],
+      ),
     );
+    await tester.pumpAndSettle();
 
-    await _pumpStationDetailForTest(
-      tester,
-      repository: stationRepository,
-      reportRepository: FakeFacilityReportRepository(),
-    );
-    await _openFacilityReportFromStation(
-      tester,
-      'facility-sangnoksu-elevator-1',
-    );
-
-    expect(locationProvider.requestCount, 0);
     expect(
       find.byKey(const Key('facilityReportAttachLocationButton')),
       findsNothing,
@@ -1455,35 +1384,22 @@ void _registerFacilityReportWidgetTests() {
 
   testWidgets('시설 신고 화면은 위치 권한 오류를 안내하지 않는다', (tester) async {
     final reportRepository = FakeFacilityReportRepository();
-    final stationRepository = FakeStationSearchRepository(
-      nextResults: [_stationResult(id: 'station-sangnoksu', name: '상록수')],
-      stationDetail: _stationDetail(id: 'station-sangnoksu', name: '상록수'),
-      stationFacilities: const [
-        StationFacilityInfo(
-          id: 'facility-sangnoksu-elevator-1',
-          stationId: 'station-sangnoksu',
-          exitId: 'exit-sangnoksu-1',
-          type: 'ELEVATOR',
-          name: '1번 출구 엘리베이터',
-          floorFrom: 'B1',
-          floorTo: '1F',
-          description: '1번 출구 앞',
-          status: 'NORMAL',
-          dataConfidence: 'HIGH',
-          lastUpdatedAt: '2026-06-12',
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FacilityReportScreen(
+          repository: reportRepository,
+          target: const FacilityReportTarget(
+            stationId: 'station-sangnoksu',
+            stationName: '상록수',
+            facilityId: 'facility-sangnoksu-elevator-1',
+            facilityName: '1번 출구 엘리베이터',
+            facilityTypeLabel: '엘리베이터',
+            facilityStatusLabel: '정상',
+          ),
         ),
-      ],
+      ),
     );
-
-    await _pumpStationDetailForTest(
-      tester,
-      repository: stationRepository,
-      reportRepository: reportRepository,
-    );
-    await _openFacilityReportFromStation(
-      tester,
-      'facility-sangnoksu-elevator-1',
-    );
+    await tester.pumpAndSettle();
 
     expect(find.text('현재 위치를 사용할 수 없어요.'), findsNothing);
     expect(

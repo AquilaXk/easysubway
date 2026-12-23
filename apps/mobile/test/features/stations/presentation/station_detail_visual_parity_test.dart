@@ -1,5 +1,4 @@
 import 'package:easysubway_mobile/core/external/kakao_map_launcher.dart';
-import 'package:easysubway_mobile/core/ui/word_joiner_text.dart';
 import 'package:easysubway_mobile/features/facility_report/domain/facility_report_target.dart';
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
 import 'package:easysubway_mobile/features/stations/application/station_detail_controller.dart';
@@ -8,7 +7,6 @@ import 'package:easysubway_mobile/features/stations/domain/station_line.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_models.dart';
 import 'package:easysubway_mobile/features/stations/domain/station_repositories.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_detail_body.dart';
-import 'package:easysubway_mobile/features/stations/presentation/station_facility_detail_screen.dart';
 import 'package:easysubway_mobile/features/stations/presentation/station_realtime_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -208,9 +206,7 @@ void main() {
     expect(find.text('역정보'), findsNothing);
   });
 
-  testWidgets('시설 그리드 항목을 누르면 시설 상세로 가고 시설 제보 버튼은 상세 화면에만 하나 둔다', (
-    tester,
-  ) async {
+  testWidgets('시설 그리드 항목은 상세 데이터가 있어도 탭 동작이나 제보 진입을 만들지 않는다', (tester) async {
     FacilityReportTarget? reported;
     await _pumpBody(
       tester,
@@ -232,24 +228,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(gridItem, findsOneWidget);
+    expect(
+      find.descendant(of: gridItem, matching: find.byType(InkWell)),
+      findsNothing,
+    );
     await tester.tap(gridItem);
     await tester.pumpAndSettle();
 
-    expect(find.byType(FacilityDetailScreen), findsOneWidget);
-    expect(find.text(keepWordsWhole('9, 10번 출구 사이')), findsOneWidget);
+    expect(find.byType(StationDetailBody), findsOneWidget);
+    expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
+    expect(find.byKey(const Key('facilityReportAppBar')), findsNothing);
     expect(reported, isNull);
-
-    final reportButton = find.byKey(
-      const Key('facilityDetailReportButton-ev-1'),
-    );
-    expect(reportButton, findsOneWidget);
-    await tester.ensureVisible(reportButton);
-    await tester.pumpAndSettle();
-    await tester.tap(reportButton);
-    await tester.pumpAndSettle();
-
-    expect(reported, isNotNull);
-    expect(reported!.facilityId, 'ev-1');
   });
 
   test('시설 위치 원천 설명은 전국 원천의 출입구·동선 표현까지 표시할 때만 띄어쓴다', () {
@@ -283,7 +272,7 @@ void main() {
     }
   });
 
-  testWidgets('개별 시설은 메인 화면 카드 목록을 만들지 않고 유형별 목록에서 숫자 순으로 고른다', (tester) async {
+  testWidgets('개별 시설은 카드·유형 목록 없이 편의시설 묶음 항목 하나로만 보여 준다', (tester) async {
     final facilities = [
       _facility('ev-2', name: '2번 출구 엘리베이터', description: '2번 출구 앞'),
       _facility('ev-1', name: '1번 출구 엘리베이터', description: '1번 출구 앞'),
@@ -315,14 +304,8 @@ void main() {
 
     await tester.tap(summaryItem);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('stationFacilityListScreen')), findsOneWidget);
-    expect(find.byKey(const Key('stationFacilityCard-ev-1')), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.byKey(const Key('stationFacilityCard-ev-1'))).dy,
-      lessThan(
-        tester.getTopLeft(find.byKey(const Key('stationFacilityCard-ev-2'))).dy,
-      ),
-    );
+    expect(find.byKey(const Key('stationFacilityListScreen')), findsNothing);
+    expect(find.byKey(const Key('facilityDetailAppBar')), findsNothing);
   });
 
   testWidgets('시간표 요약 카드 대신 상단 액션 줄의 시간표 버튼으로 진입한다', (tester) async {

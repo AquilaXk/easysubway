@@ -25,8 +25,6 @@ import '../domain/station_models.dart';
 import '../domain/station_repositories.dart';
 import 'station_detail_route_actions.dart';
 import 'station_exit_section.dart';
-import 'station_facility_detail_screen.dart';
-import 'station_facility_list_screen.dart';
 import 'station_layout_summary.dart';
 import 'station_line_badges.dart';
 import 'station_realtime_summary.dart';
@@ -339,17 +337,9 @@ class _StationDetailContent extends StatelessWidget {
           mapPreviewBuilder: mapPreviewBuilder,
         ),
       if (stationInfo.hasFacilityInfo)
-        _StationInfoSection(
-          content: stationInfo,
-          station: detail,
-          onOpenFacilityReport: onOpenFacilityReport,
-        ),
+        _StationInfoSection(content: stationInfo),
       if (stationInfo.hasAccessibility)
-        _StationAccessibilitySection(
-          entries: stationInfo.accessibility,
-          station: detail,
-          onOpenFacilityReport: onOpenFacilityReport,
-        ),
+        _StationAccessibilitySection(entries: stationInfo.accessibility),
       if (detail.contacts.isNotEmpty)
         _StationOfficeContactSection(detail: detail),
       if (detail.nameSub.trim().isNotEmpty)
@@ -479,7 +469,7 @@ class _StationDetailSectionBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.only(top: 28, bottom: 32),
       child: Container(
         height: 8,
         color: EasySubwayPalette.of(context).surfaceSubtle,

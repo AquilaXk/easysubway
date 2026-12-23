@@ -1520,21 +1520,25 @@ void main() {
       expect(ramp.nextActionLabel, '역무원 도움 요청');
       expect(ramp.confidenceLabel, '');
       expect(ramp.statusTitle, '가기 전에 확인해 주세요');
-      expect(
-        ramp.semanticLabel,
-        '1번 출구 경사로, 경사로, 가기 전에 확인해 주세요, 1F-B1, 최근 확인 2일 전, 역무원 도움 요청',
-      );
+      expect(ramp.displayName, '1번 출구 경사로');
+      expect(ramp.typeLabel, '경사로');
+      expect(ramp.statusTitle, '가기 전에 확인해 주세요');
+      expect(ramp.locationLabel, '1F-B1');
+      expect(ramp.nextActionLabel, '역무원 도움 요청');
       expect(customerCenter.typeLabel, '고객센터');
       expect(customerCenter.statusLabel, '확인 완료');
       expect(customerCenter.severityLabel, '정상');
       expect(customerCenter.fieldValidationLabel, '');
       expect(customerCenter.statusTitle, '정상 운행');
-      expect(customerCenter.semanticLabel, isNot(contains('정보 신뢰도')));
-      expect(customerCenter.semanticLabel, isNot(contains('현장 검증')));
-      expect(customerCenter.semanticLabel, isNot(contains('출처')));
+      expect(customerCenter.dataSourceLabel, isNot(contains('정보 신뢰도')));
+      expect(customerCenter.fieldValidationLabel, isNot(contains('현장 검증')));
+      expect(customerCenter.dataSourceLabel, isNot(contains('출처')));
       expect(_stationFacility(status: 'UNKNOWN').statusLabel, '정상 운행');
       expect(uncheckedDescription.locationLabel, '이동 보조 시설');
-      expect(uncheckedDescription.semanticLabel, isNot(contains('현장 검증')));
+      expect(
+        uncheckedDescription.fieldValidationLabel,
+        isNot(contains('현장 검증')),
+      );
       expect(metadataOnlyDescription.locationLabel, 'B1-1F');
 
       final uninstalledWithLogDesc = _stationFacility(
