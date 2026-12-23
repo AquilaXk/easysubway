@@ -22,6 +22,7 @@
     "EASYSUBWAY_TAGO_TRAIN_SERVICE_KEY": ["backend"],
     "EASYSUBWAY_SEOUL_TOPIS_SERVICE_KEY": ["backend"],
     "EASYSUBWAY_SEOUL_METRO_ELEVATOR_SERVICE_KEY": ["backend"],
+    "DATA_GO_KR_SERVICE_KEY": ["backend", "datapack-release"],
     "EASYSUBWAY_TRAIN_SEARCH_RATE_LIMIT_PER_DAY": ["backend"],
     "EASYSUBWAY_REPORT_RECEIPT_PEPPER": ["backend"],
     "EASYSUBWAY_REPORT_UPLOAD_BUCKET": ["backend"],

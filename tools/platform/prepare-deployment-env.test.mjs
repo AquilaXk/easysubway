@@ -261,6 +261,40 @@ test("EASYSUBWAY_SEOUL_METRO_ELEVATOR_SERVICE_KEY is required and projected into
   }
 });
 
+test("DATA_GO_KR_SERVICE_KEY is required and projected into backend.env", () => {
+  const dataGoKey = "DATA_GO_KR_SERVICE_KEY";
+  const dataGoValue = "synthetic-data-go-kr-key";
+
+  const allowlist = readFileSync(backendAllowlist, "utf8").split("\n").filter(Boolean);
+  assert.equal(allowlist.includes(dataGoKey), true);
+
+  for (const missingValue of [undefined, ""]) {
+    const fixture = makeFixture({ [dataGoKey]: missingValue });
+    try {
+      const result = run(fixture);
+      assert.equal(result.status, 1, `Expected failure when ${dataGoKey} is missing or empty`);
+      assert.match(result.stderr, new RegExp(dataGoKey));
+      assert.equal(result.stderr.includes(dataGoValue), false);
+      assert.deepEqual(
+        existsSync(fixture.outputDirectory) ? readdirSync(fixture.outputDirectory) : [],
+        [],
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  }
+
+  const fixture = makeFixture({ [dataGoKey]: dataGoValue });
+  try {
+    const result = run(fixture);
+    assert.equal(result.status, 0, result.stderr);
+    const backendEnv = readFileSync(join(fixture.outputDirectory, "backend.env"), "utf8");
+    assert.match(backendEnv, new RegExp(`^${dataGoKey}=${dataGoValue}$`, "m"));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("JVM option injection variables are excluded from allowlists and stripped from rendered env files", () => {
   const forbiddenJvmKeys = [
     "JAVA_TOOL_OPTIONS",
@@ -313,6 +347,7 @@ function makeFixture(overrides = {}) {
     ["EASYSUBWAY_ADS_ASSET_ORIGIN", "https://assets.aquilaxk.site"],
     ["EASYSUBWAY_TAGO_TRAIN_SERVICE_KEY", "synthetic-tago-key"],
     ["EASYSUBWAY_SEOUL_METRO_ELEVATOR_SERVICE_KEY", "synthetic-elevator-key"],
+    ["DATA_GO_KR_SERVICE_KEY", "synthetic-data-go-kr-key"],
     ["EASYSUBWAY_ADS_EVENT_DAILY_CAP", "1"],
     ["EASYSUBWAY_ROUTE_V2_ORIGIN_SECRET", "a".repeat(43)],
     ["EASYSUBWAY_ROUTE_V2_PLAY_INTEGRITY_CERTIFICATE_SHA256", "b".repeat(43)],
