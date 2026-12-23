@@ -10,7 +10,7 @@
 //     --requested-by <요청자> --approved-by <승인자> [--gate-run <이 후보를 만드는 CI run 기록 JSON, 절대 경로>]
 //
 // 순서: 5권역 fan-in(--evaluated-at) → 소유권 원장 → prepare-nationwide-candidate-run → build-nationwide-candidate(spec·scope·request·hash)
-//       → route-edge 정책 sync(전국 route-edge 입력, #866) → 결속 검증
+//       → route-edge 정책 sync(전국 route-edge 입력, #866) → 번들 시설 근거 sync → 결속 검증
 //       → 후보 입력 매니페스트 기록·OCI 발행(#942, EASYSUBWAY_OBJECT_STORAGE_PREAUTH_BASE_URL 필요).
 // - 승인 역할은 명시 인자로만 받는다. 환경 변수나 이전 후보의 승인으로 채우지 않는다. 요청자와 승인자는 달라야 한다.
 // - 깨끗한 worktree에서만 실행한다. builder git SHA가 실제 코드를 가리켜야 하기 때문이다.
@@ -63,6 +63,7 @@ const LEDGER_FIELDS = Object.freeze([
 ]);
 
 export const BUNDLED_DATAPACK_INDEX_PATH = "apps/mobile/assets/datapacks/index.json";
+export const BUNDLED_DATAPACK_PATH = "apps/mobile/assets/datapacks/nationwide.sqlite.gz";
 const UTC_MILLIS_PATTERN = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/u;
 export const NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS = Object.freeze([
   CURRENT_FIVE_REGION_SOURCE_FAN_IN_PATH,
@@ -79,12 +80,13 @@ export const NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS = Object.freeze([
   ...CANDIDATE_RELEASE_OUTPUTS,
   ROUTE_EDGE_POLICY_PATH,
   CANDIDATE_INPUT_MANIFEST_PATH,
+  BUNDLED_DATAPACK_PATH,
   BUNDLED_DATAPACK_INDEX_PATH,
 ]);
 const PREPARATION_PATH = "tools/datapack/release/nationwide-candidate-preparation.json";
 const STEPS = Object.freeze([
   "five-region fan-in", "ownership ledger", "nationwide candidate preparation", "nationwide candidate build",
-  "route edge policy sync",
+  "route edge policy sync", "bundled facility evidence sync",
 ]);
 // #942: 결속 검증을 통과한 후보만 입력 매니페스트를 기록하고, 그 바이트를 OCI 공개 읽기 경로에 올린다.
 const INPUT_STEPS = Object.freeze(["candidate input record", "candidate input publish"]);
@@ -333,6 +335,11 @@ export async function runNationwideCandidateRefreshStep({ name, repositoryRoot, 
       readAdmittedItxRideEdgeSetSha256Impl: (root) =>
         readAdmittedItxRideEdgeSetSha256(root, { buildNow: new Date(evaluatedAt) }),
     });
+    return;
+  }
+  if (name === "bundled facility evidence sync") {
+    // 정본 팩이 새 접근성 시설 snapshot으로 다시 만들어지면 번들 팩 시설 행·색인 해시도 같은 커밋에서 맞춘다.
+    await runNodeScript(repositoryRoot, "apply-facility-evidence-to-bundled-pack.mjs", ["--root", repositoryRoot]);
     return;
   }
   if (name === "candidate input record") {

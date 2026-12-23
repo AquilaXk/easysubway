@@ -26,6 +26,7 @@ export async function committedCandidateInputManifest(root = ROOT) {
 // nationwide-candidate-pin-consistency.test.mjs가 확인한다.
 export const CANDIDATE_OUTPUT_PATHS = Object.freeze([
   "apps/mobile/assets/datapacks/index.json",
+  "apps/mobile/assets/datapacks/nationwide.sqlite.gz",
   "release/product-gates/production-datapack-scope.json",
   "release/product-gates/route-edge-evaluation-policy.json",
   "tools/datapack/release/candidate-build-spec.json",

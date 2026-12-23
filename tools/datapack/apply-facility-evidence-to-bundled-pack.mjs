@@ -14,7 +14,7 @@ import { gunzipWithLimit } from "./lib/bounded-zlib.mjs";
 import { codepointCompare } from "../lib/codepoint-compare.mjs";
 import { sha256 } from "../lib/hash.mjs";
 
-const root = path.resolve(import.meta.dirname, "../..");
+const defaultRoot = path.resolve(import.meta.dirname, "../..");
 const BUNDLED_CATALOG_USER_VERSION = 19;
 const DEFAULT_CANONICAL_PACK = "tools/datapack/release/nationwide-production-canonical-pack.json";
 const DEFAULT_INVENTORY = "tools/datapack/source-inventory.json";
@@ -255,6 +255,7 @@ function assertBundleIdentity(index, gzipBytes, sqliteBytes) {
 }
 
 async function main() {
+  const root = path.resolve(option("--root", defaultRoot));
   const packPath = path.resolve(root, option("--pack", DEFAULT_PACK));
   const indexPath = path.resolve(root, option("--index", DEFAULT_INDEX));
   const canonicalPath = path.resolve(root, option("--canonical", DEFAULT_CANONICAL_PACK));

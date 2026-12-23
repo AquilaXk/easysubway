@@ -3,11 +3,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
+import { gzipBundledPack } from "./apply-accessibility-evidence-to-bundled-pack.mjs";
 import {
   BUNDLED_DATAPACK_INDEX_PATH,
+  BUNDLED_DATAPACK_PATH,
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS,
   deriveBundledDatapackFreshnessExpiresAt,
   nationwideCandidateRefreshViolations,
@@ -304,7 +308,10 @@ test("전국 후보 갱신은 번들 index freshnessExpiresAt을 자동 갱신�
 const ROUTE_EDGE_POLICY = "release/product-gates/route-edge-evaluation-policy.json";
 const NATIONWIDE_ROUTE_EDGE_INPUT = "tools/datapack/release/nationwide-route-edge-input.json";
 const ITX_CONTRACT = "tools/datapack/itx-cheongchun-coverage-contract.json";
-const STEPS = ["five-region fan-in", "ownership ledger", "nationwide candidate preparation", "nationwide candidate build", "route edge policy sync"];
+const STEPS = [
+  "five-region fan-in", "ownership ledger", "nationwide candidate preparation", "nationwide candidate build",
+  "route edge policy sync", "bundled facility evidence sync",
+];
 // #942: 결속 검증을 통과한 뒤에만 후보 입력 매니페스트를 기록하고 OCI에 올린다.
 const INPUT_STEPS = ["candidate input record", "candidate input publish"];
 const CANDIDATE_INPUT_MANIFEST = "tools/datapack/release/nationwide-candidate-input-manifest.json";
@@ -324,6 +331,7 @@ async function copiedRepository(t) {
   ];
   for (const relative of [...new Set([
     ...NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS,
+    "tools/datapack/source-inventory.json",
     "tools/datapack/release/source-snapshots.json",
     "tools/datapack/fixtures/admin-review-overrides.json",
     ITX_CONTRACT,
@@ -496,10 +504,59 @@ test("#866 route-edge 정책 sync가 실패하면 정책을 포함한 모든 출
       if (context.name === "route edge policy sync") await runNationwideCandidateRefreshStep(context);
     },
   }), /전국 후보 갱신 실패 \(route edge policy sync\): .*hash mismatch/s);
-  assert.deepEqual(steps, STEPS);
+  assert.deepEqual(steps, STEPS.slice(0, -1));
   const after = await Promise.all(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.map((relative) => readFile(path.join(repositoryRoot, relative))));
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.forEach((relative, index) => assert.deepEqual(after[index], before[index], relative));
   assert.deepEqual(await readFile(path.join(repositoryRoot, ROUTE_EDGE_POLICY)), await readFile(path.join(root, ROUTE_EDGE_POLICY)));
+});
+
+test("전국 후보 갱신은 번들 팩 시설 근거를 정본 팩에 동기화하고 실패 시 번들 팩까지 되돌린다", async (t) => {
+  assert.ok(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.includes(BUNDLED_DATAPACK_PATH));
+  const repositoryRoot = await copiedRepository(t);
+  const packPath = path.join(repositoryRoot, BUNDLED_DATAPACK_PATH);
+  const indexPath = path.join(repositoryRoot, BUNDLED_DATAPACK_INDEX_PATH);
+  const originalPack = await readFile(packPath);
+  const originalIndex = await readFile(indexPath);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bundled-facility-sync-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const sqlitePath = path.join(directory, "nationwide.sqlite");
+  await writeFile(sqlitePath, gunzipSync(originalPack));
+  const database = new DatabaseSync(sqlitePath);
+  database.prepare("UPDATE facilities SET name = 'stale facility name' WHERE id = (SELECT id FROM facilities ORDER BY id LIMIT 1)").run();
+  database.close();
+  const stalePack = gzipBundledPack(await readFile(sqlitePath));
+  await writeFile(packPath, stalePack);
+
+  const fanIn = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/current-five-region-source-fan-in.json")));
+  const request = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/release-request.json")));
+  const buildSpec = JSON.parse(await readFile(path.join(repositoryRoot, "tools/datapack/release/candidate-build-spec.json")));
+  const steps = [];
+  await refreshNationwideCandidate({
+    repositoryRoot,
+    ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),
+    assertCleanWorktree: async () => {},
+    runStep: async (context) => {
+      steps.push(context.name);
+      if (context.name === "bundled facility evidence sync") await runNationwideCandidateRefreshStep(context);
+    },
+  });
+  assert.deepEqual(steps, [...STEPS, ...INPUT_STEPS]);
+  assert.notDeepEqual(await readFile(packPath), stalePack);
+  await runNodeScript(repositoryRoot, "apply-facility-evidence-to-bundled-pack.mjs", ["--root", repositoryRoot, "--check"]);
+
+  await writeFile(packPath, stalePack);
+  const indexBeforeFailure = await readFile(indexPath);
+  await assert.rejects(refreshNationwideCandidate({
+    repositoryRoot,
+    ...(await committedCandidateArgs(t, { fanIn, request, buildSpec })),
+    assertCleanWorktree: async () => {},
+    runStep: async (context) => {
+      if (context.name === "bundled facility evidence sync") await runNationwideCandidateRefreshStep(context);
+      if (context.name === "candidate input publish") throw new Error("injected publish failure");
+    },
+  }), /전국 후보 갱신 실패 \(candidate input publish\): injected publish failure/);
+  assert.deepEqual(await readFile(packPath), stalePack);
+  assert.deepEqual(await readFile(indexPath), indexBeforeFailure);
 });
 
 // #866 F1: 정책 단계의 ITX 원천 승인은 벽시계(EASYSUBWAY_DATAPACK_BUILD_NOW 또는 현재 시각)가 아니라 후보 시계(--evaluated-at)로 판정한다.
@@ -548,7 +605,7 @@ test("#866 F1 후보 시계가 ITX freshUntil 이후면 벽시계가 신선해�
       if (context.name === "route edge policy sync") await runNationwideCandidateRefreshStep(context);
     },
   }), /전국 후보 갱신 실패 \(route edge policy sync\): ITX topology source artifact is expired/);
-  assert.deepEqual(steps, STEPS);
+  assert.deepEqual(steps, STEPS.slice(0, -1));
   const after = await Promise.all(NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.map((relative) => readFile(path.join(repositoryRoot, relative))));
   NATIONWIDE_CANDIDATE_REFRESH_OUTPUTS.forEach((relative, index) => assert.deepEqual(after[index], before[index], relative));
 });
