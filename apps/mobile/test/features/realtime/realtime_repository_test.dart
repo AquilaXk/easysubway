@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:easysubway_mobile/features/realtime/realtime_repository.dart';
+import 'package:easysubway_mobile/mobile_error_reporter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -304,6 +306,44 @@ void main() {
           isTrue,
         ),
       ),
+    );
+  });
+
+  test('realtime API 저장소는 전송 계층이 아닌 API 예외를 보고하고 제공자 오류로 닫는다', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((request) async {
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set(HttpHeaders.locationHeader, '/redirected');
+      await request.response.close();
+    });
+    final repository = RealtimeApiRepository(
+      baseUri: Uri.parse('http://${server.address.host}:${server.port}'),
+    );
+    final reported = <FlutterErrorDetails>[];
+    RealtimeException? caught;
+    await runWithMobileErrorReporter(reported.add, () async {
+      try {
+        await repository.arrivals(
+          const RealtimeStationQuery(
+            stationId: 'station-gangnam',
+            lineId: 'seoul-2',
+            stationQueryName: '강남',
+          ),
+        );
+      } on RealtimeException catch (error) {
+        caught = error;
+      }
+    });
+
+    expect(caught, isNotNull);
+    expect(caught!.message, '실시간 정보를 불러오지 못했어요.');
+    expect(caught!.isNetworkFailure, isFalse);
+    expect(reported, hasLength(1));
+    expect(
+      reported.single.context.toString(),
+      contains('실시간 도착 정보 조회 중 예외가 발생했습니다.'),
     );
   });
 
