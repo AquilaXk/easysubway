@@ -26,3 +26,18 @@ reason = "Spring Boot 3.5.15의 spring-boot-autoconfigure·spring-boot-actuator-
 id = "GHSA-53cv-4frm-9p27"
 ignoreUntil = 2027-02-05
 reason = "spring-web 6.2.19 Jetty 12 Core reactive adapter SameSite 응답 쿠키 누락 취약점(CVE-2026-47889)이나 백엔드는 servlet MVC·Tomcat만 쓰고 WebFlux·Jetty reactive adapter를 쓰지 않는다. Spring 6.2 계열 OSS 수정은 없고 7.0.9만 패치됐다. Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-5jp2-w3vg-5w3x"
+ignoreUntil = 2027-02-05
+reason = "reactor-core 3.7.19 Flux.bufferTimeout fair-backpressure 경합으로 파이프라인이 멈추는 취약점(CVE-2026-47863)이나 백엔드 소스는 Reactor·Flux를 쓰지 않아 bufferTimeout 사용처가 없다. 3.7 계열 OSS 패치가 없고 3.8.7만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-p9xf-3946-vr35"
+ignoreUntil = 2027-02-05
+reason = "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(CVE-2026-47857)이나 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없다. 3.7 계열 OSS 패치가 없고 3.8.7만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."
+
+[[IgnoredVulns]]
+id = "GHSA-vj7f-9q44-g5xv"
+ignoreUntil = 2027-02-05
+reason = "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(CVE-2026-59276)이나 백엔드는 DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더를 쓰지 않고 자체 토큰 비교에는 MessageDigest.isEqual을 쓴다. 6.5 계열 OSS 패치가 없고 7.0.7·7.1.1만 수정됐다. Spring Boot 4 이전 전 재검토(#551)."

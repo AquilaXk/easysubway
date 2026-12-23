@@ -27,6 +27,22 @@ vulnerabilities:
       - pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.15
     expired_at: 2027-02-05
     statement: "Spring Boot 3.5.15 spring-boot-autoconfigure·spring-boot-actuator-autoconfigure EndpointRequest·PathRequest trailing slash 경로 정규화 우회 취약점(GHSA-qrf8-rpgm-gx6r) — 명시적 requestMatchers만 쓰고 두 matcher 미사용, Boot 3.5 계열 OSS 패치 없음(4.0.10·4.1.3만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-47863
+    purls:
+      - pkg:maven/io.projectreactor/reactor-core@3.7.19
+    expired_at: 2027-02-05
+    statement: "reactor-core 3.7.19 Flux.bufferTimeout fair-backpressure 경합으로 파이프라인이 멈추는 취약점(GHSA-5jp2-w3vg-5w3x) — 백엔드 소스는 Reactor·Flux를 쓰지 않아 bufferTimeout 사용처가 없고 3.7 계열 OSS 패치 없음(3.8.7만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-47857
+    purls:
+      - pkg:maven/io.projectreactor/reactor-core@3.7.19
+    expired_at: 2027-02-05
+    statement: "reactor-core 3.7.19 Flux.windowTimeout fair-backpressure 인덱스 래프어라운드로 스트림이 멈추는 취약점(GHSA-p9xf-3946-vr35) — 백엔드 소스는 Reactor·Flux를 쓰지 않아 windowTimeout 사용처가 없고 3.7 계열 OSS 패치 없음(3.8.7만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
+  - id: CVE-2026-59276
+    purls:
+      - pkg:maven/org.springframework.security/spring-security-core@6.5.11
+      - pkg:maven/org.springframework.security/spring-security-web@6.5.11
+    expired_at: 2027-02-05
+    statement: "Spring Security 6.5.11 보안 민감 값 비상수 시간 비교 취약점(GHSA-vj7f-9q44-g5xv) — DigestAuthenticationFilter·KeyBasedPersistenceTokenService·InMemoryOAuth2AuthorizationService·password4j 인코더 미사용, 자체 토큰 비교는 MessageDigest.isEqual 사용, 6.5 계열 OSS 패치 없음(7.0.7·7.1.1만 수정). Spring Boot 4 이전 시 재검토(backend/osv-scanner.toml 동기화)."
 
 misconfigurations:
   - id: KSV-0056

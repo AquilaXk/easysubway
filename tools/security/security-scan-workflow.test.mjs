@@ -79,12 +79,15 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   const osv = read("backend/osv-scanner.toml");
   const vulnSection = ignore.slice(ignore.indexOf("vulnerabilities:"), ignore.indexOf("misconfigurations:"));
   const entries = vulnSection.split(/\n  - id: /).slice(1);
-  assert.ok(entries.length >= 1, "expected audited Spring 6.2.19 entries");
+  assert.ok(entries.length >= 1, "expected audited lockfile dependency entries");
   const allowedPurls = new Set([
     "pkg:maven/org.springframework/spring-webmvc@6.2.19",
     "pkg:maven/org.springframework/spring-web@6.2.19",
     "pkg:maven/org.springframework.boot/spring-boot-autoconfigure@3.5.15",
     "pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure@3.5.15",
+    "pkg:maven/io.projectreactor/reactor-core@3.7.19",
+    "pkg:maven/org.springframework.security/spring-security-core@6.5.11",
+    "pkg:maven/org.springframework.security/spring-security-web@6.5.11",
   ]);
   for (const entry of entries) {
     const purls = [...entry.matchAll(/^      - (pkg:maven\/\S+)$/gmu)].map((match) => match[1]);
@@ -98,6 +101,9 @@ test(".trivyignore.yaml enforces time-boxed purl-scoped vulnerability exceptions
   assert.match(osv, /ignoreUntil = 2027-02-05/);
   assert.match(ignore, /CVE-2026-47884[\s\S]*?GHSA-pc63-qcmh-9cmg/);
   assert.match(ignore, /CVE-2026-47890[\s\S]*?GHSA-j9f9-w8pj-32f8/);
+  assert.match(ignore, /CVE-2026-47863[\s\S]*?GHSA-5jp2-w3vg-5w3x/);
+  assert.match(ignore, /CVE-2026-47857[\s\S]*?GHSA-p9xf-3946-vr35/);
+  assert.match(ignore, /CVE-2026-59276[\s\S]*?GHSA-vj7f-9q44-g5xv/);
   assert.doesNotMatch(ignore, /KSV-0118/);
   assert.doesNotMatch(ignore, /CVE-2026-9704[4-9]|CVE-2026-97053/);
   assert.doesNotMatch(ignore, /CVE-2026-150246/);
@@ -182,7 +188,13 @@ test("backend/osv-scanner.toml exceptions stay time-boxed, justified, tracked, a
     assert.match(reason, /\(#\d+\)/u, `OSV exception ${id} needs a tracking issue`);
     assert.match(reason, /Spring Boot 4 이전 전 재검토/u, `OSV exception ${id} needs a Boot 4 review trigger`);
   }
-  for (const id of ["GHSA-qrf8-rpgm-gx6r", "GHSA-53cv-4frm-9p27"]) {
+  for (const id of [
+    "GHSA-qrf8-rpgm-gx6r",
+    "GHSA-53cv-4frm-9p27",
+    "GHSA-5jp2-w3vg-5w3x",
+    "GHSA-p9xf-3946-vr35",
+    "GHSA-vj7f-9q44-g5xv",
+  ]) {
     assert.equal(ids.has(id), true, `${id} must remain explicitly reviewed`);
   }
 });
