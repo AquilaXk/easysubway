@@ -103,6 +103,13 @@ void main() {
       ).accessibilitySummaryValue,
       '설치',
     );
+    expect(
+      _facility(
+        name: '엘리베이터 설치 정보',
+        description: '실시간 운행 상태가 아닙니다',
+      ).accessibilitySummaryValue,
+      '설치',
+    );
     expect(_facility().accessibilitySummaryValue, '설치');
   });
 
