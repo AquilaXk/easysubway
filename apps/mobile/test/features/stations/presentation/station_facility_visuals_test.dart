@@ -99,4 +99,39 @@ void main() {
       '에스컬레이터 11호기',
     ]);
   });
+
+  test('같은 유형·호기에서 호기 유무·위치·id 순서로 비교한다', () {
+    StationFacilityInfo custom({
+      required String id,
+      required String name,
+      required String description,
+    }) => StationFacilityInfo(
+      id: id,
+      stationId: 'station-gangnam',
+      exitId: '',
+      type: 'ELEVATOR',
+      name: name,
+      floorFrom: '',
+      floorTo: '',
+      description: description,
+      status: 'UNKNOWN',
+      dataConfidence: 'HIGH',
+      lastUpdatedAt: '2026-12-23',
+    );
+
+    final locationA = custom(id: 'a', name: '테스트 엘리베이터', description: '나 위치');
+    final locationB = custom(id: 'b', name: '테스트 엘리베이터', description: '가 위치');
+    expect(compareFacilityNaturalOrder(locationA, locationB), greaterThan(0));
+    expect(compareFacilityNaturalOrder(locationB, locationA), lessThan(0));
+
+    final idA = custom(id: 'a', name: '테스트 엘리베이터', description: '');
+    final idB = custom(id: 'b', name: '테스트 엘리베이터', description: '');
+    expect(compareFacilityNaturalOrder(idA, idB), lessThan(0));
+
+    final withUnit = custom(id: 'c', name: 'ELEVATOR 1', description: '');
+    final withoutUnit = custom(id: 'd', name: '테스트 엘리베이터', description: '');
+    expect(compareFacilityNaturalOrder(withUnit, withoutUnit), lessThan(0));
+    expect(compareNaturalText('A', 'A1'), lessThan(0));
+    expect(compareNaturalText('A1', 'A'), greaterThan(0));
+  });
 }

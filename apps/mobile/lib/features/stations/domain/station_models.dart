@@ -639,7 +639,7 @@ class StationFacilityInfo {
             .trim(),
       );
       if (normalized.isNotEmpty &&
-          normalized != '미설치' &&
+          !normalized.contains('미설치') &&
           normalized != '역내 위치 안내 참조' &&
           !_aggregateFacilityDescriptionPattern.hasMatch(normalized)) {
         return normalized;

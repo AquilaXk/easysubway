@@ -97,6 +97,12 @@ void main() {
       '10대 설치',
     );
     expect(_facility(floorFrom: 'B2').accessibilitySummaryValue, 'B2');
+    expect(
+      _facility(
+        description: '미설치 (count=0) 공공데이터 API 기준',
+      ).accessibilitySummaryValue,
+      '설치',
+    );
     expect(_facility().accessibilitySummaryValue, '설치');
   });
 

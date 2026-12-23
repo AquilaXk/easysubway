@@ -166,6 +166,22 @@ void main() {
       '4, 5번 출구 엘리베이터 (1호기)',
     );
     expect(
+      formatFacilityDisplayName(
+        name: 'ELEVATOR',
+        type: 'ELEVATOR',
+        description: '한대앞방향',
+      ),
+      '한대앞 방면 엘리베이터',
+    );
+    expect(
+      formatFacilityDisplayName(
+        name: 'ELEVATOR',
+        type: 'ELEVATOR',
+        description: '(B1)4번/5번출입구방향',
+      ),
+      '4, 5번 출구 엘리베이터',
+    );
+    expect(
       formatFacilityDisplayName(name: 'ELEVATOR', type: 'ELEVATOR'),
       '역사 엘리베이터',
     );

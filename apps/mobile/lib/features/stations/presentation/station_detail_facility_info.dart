@@ -523,32 +523,23 @@ class _AccessibilityInfoRow extends StatelessWidget {
       value,
       if (hasDetail) '시설 상세 보기',
     ].join(', ');
+    void openDetail() => _openFacilityEntry(
+      context,
+      entry: entry,
+      station: station,
+      onOpenFacilityReport: onOpenFacilityReport,
+    );
     return Semantics(
       key: Key('stationAccessibilityItem-${entry.kind.label}'),
       container: true,
       button: hasDetail,
       label: semanticLabel,
-      onTap: hasDetail
-          ? () => _openFacilityEntry(
-              context,
-              entry: entry,
-              station: station,
-              onOpenFacilityReport: onOpenFacilityReport,
-            )
-          : null,
+      onTap: hasDetail ? openDetail : null,
       excludeSemantics: true,
       child: hasDetail
           ? Material(
               color: colors.surface,
-              child: InkWell(
-                onTap: () => _openFacilityEntry(
-                  context,
-                  entry: entry,
-                  station: station,
-                  onOpenFacilityReport: onOpenFacilityReport,
-                ),
-                child: row,
-              ),
+              child: InkWell(onTap: openDetail, child: row),
             )
           : row,
     );
@@ -617,8 +608,6 @@ class _StationInfoContent {
   bool get hasFacilityInfo => tags.isNotEmpty || amenities.isNotEmpty;
 
   bool get hasAccessibility => accessibility.isNotEmpty;
-
-  bool get isEmpty => !hasFacilityInfo && !hasAccessibility;
 }
 
 class _FacilityEntry {

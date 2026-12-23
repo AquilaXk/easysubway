@@ -423,6 +423,32 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.byType(FacilityDetailScreen), findsOneWidget);
+
+    await _pumpDetail(
+      tester,
+      facilities: const [
+        StationFacilityInfo(
+          id: 'facility-acc-toilet-caution',
+          stationId: 'station-geumnamno-4ga',
+          exitId: '',
+          type: 'ACCESSIBLE_TOILET',
+          name: '장애인 화장실',
+          floorFrom: 'B1',
+          floorTo: 'B1',
+          description: '1번 출구 앞',
+          status: 'UNDER_CONSTRUCTION',
+          dataConfidence: 'HIGH',
+          lastUpdatedAt: '2026-12-23',
+        ),
+      ],
+    );
+    expect(
+      find.descendant(
+        of: _accessibilityItem('장애인 화장실'),
+        matching: find.text(keepWordsWhole('가기 전에 확인해 주세요')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('주차장·유실물센터·물품보관소도 편의시설 묶음에 한 번씩만 둔다', (tester) async {
